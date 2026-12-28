@@ -207,13 +207,16 @@ pub fn act<S: 'static>(
                 (_, false) => Attempt::Wait(format!("{target:?} to stop moving")),
             }
         }
-        "press" => {
+        "press" | "double_press" => {
             let aimed: Aimed = args!(action, payload);
+            let presses = if action == "press" { 1 } else { 2 };
             pointer(rt, &aimed, |rt, (x, y)| {
                 hooks.acted();
                 rt.pointer_move(x, y);
-                rt.pointer_down(x, y);
-                rt.pointer_up(x, y);
+                for _ in 0..presses {
+                    rt.pointer_down(x, y);
+                    rt.pointer_up(x, y);
+                }
             })
         }
         "hover" => {

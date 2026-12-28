@@ -167,6 +167,7 @@ struct TabView {
     acting_id: u64,
     url: String,
     title: String,
+    name: String,
     pinned: bool,
     web: Option<Retained<PageView>>,
 }
@@ -218,6 +219,7 @@ impl TabViews {
                 id: tab.id.clone(),
                 title: tab.title.clone(),
                 url: tab.live_url(),
+                name: tab.name.clone(),
                 pinned: tab.pinned,
             })
             .collect()
@@ -568,6 +570,7 @@ impl BrowserHost for WebKitHost {
                 acting_id: i as u64,
                 url: tab.url.clone(),
                 title: tab.title.clone(),
+                name: tab.name.clone(),
                 pinned: tab.pinned,
                 web: None,
             })
@@ -623,6 +626,7 @@ impl BrowserHost for WebKitHost {
                 acting_id,
                 url: tab.url,
                 title: tab.title,
+                name: tab.name,
                 pinned: tab.pinned,
                 web: None,
             });
@@ -655,6 +659,16 @@ impl BrowserHost for WebKitHost {
                 web.ivars().pinned.set(pinned);
             }
             super::move_behind_pinned(&mut views.tabs, &mut views.shown, index, |tab| tab.pinned);
+        }
+        tell_tabs(page, &shown.tabs.borrow());
+    }
+
+    fn name_tab(&mut self, page: &PageId, index: usize, name: &str) {
+        let Some(shown) = self.pages.get(page) else {
+            return;
+        };
+        if let Some(tab) = shown.tabs.borrow_mut().tabs.get_mut(index) {
+            tab.name = name.to_owned();
         }
         tell_tabs(page, &shown.tabs.borrow());
     }

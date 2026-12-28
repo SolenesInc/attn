@@ -41,6 +41,7 @@ fn holds(world: &mut World, url: &str) {
                 id: TAB.into(),
                 title: String::new(),
                 url: url.into(),
+                name: String::new(),
                 pinned: false,
             }],
             shown: 0,
@@ -539,10 +540,13 @@ fn the_history_outlives_a_restart_for_her_user_alone_until_a_page_or_all_of_it_i
 
 #[test]
 fn a_favorite_and_a_pinned_tab_are_suggested_and_say_what_they_are() {
-    let favorites = json!([{"url": "https://plans.example/", "name": "Plans"}]).to_string();
+    let favorites = json!([{"url": "https://plans.example/", "name": "Plans"},
+        {"url": "https://wiki.example/", "name": "📚", "title": "Handbook"}])
+    .to_string();
     let mut pinned = browser_at("https://plans.example/board");
     pinned["tabs"] = json!([{
-        "id": TAB, "url": "https://plans.example/board", "title": "Board of plans", "pinned": true,
+        "id": TAB, "url": "https://plans.example/board", "title": "Board of plans",
+        "name": "Kanban", "pinned": true,
     }]);
     let (mut world, _engines) = start_in(
         &[ON, ("browser.favorites", &favorites)],
@@ -573,4 +577,9 @@ fn a_favorite_and_a_pinned_tab_are_suggested_and_say_what_they_are() {
         said.contains(&"Pinned tab, plans.example/board".to_owned()),
         "{said:?}"
     );
+    for (typed, name) in [("kanb", "Kanban"), ("board", "Kanban"), ("handb", "📚")] {
+        types(&mut world, typed);
+        let rows = rows(&mut world);
+        assert!(rows.iter().any(|row| row == name), "{typed}: {rows:?}");
+    }
 }

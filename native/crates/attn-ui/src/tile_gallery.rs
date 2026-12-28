@@ -6,9 +6,9 @@ use rune::{Cx, El, Playground, Story, TextEdit, Tx, col, el};
 
 use crate::blocks::{
     Block, Card, Checklist, FloatingPanel, IdLabel, IdMark, IdPlace, Inline, LaunchCard, LinkBar,
-    Notice, Prose, Settling, SettlingChip, Stack, Status, StepMark, Tabs, TerminalBar, TileHeader,
-    Verdict, VerdictChip, drag_ghost, drop_target, id_list, id_scrim, lantern, name_in_place,
-    terminal_notices, terminal_status, tip,
+    Notice, Prose, Settling, SettlingChip, Stack, Status, StepMark, Tab, Tabs, TerminalBar,
+    TileHeader, Verdict, VerdictChip, bar_link, drag_ghost, drop_target, id_list, id_scrim,
+    lantern, name_in_place, terminal_notices, terminal_status, tip,
 };
 use crate::colors::scheme_for;
 use crate::system::{
@@ -82,14 +82,14 @@ pub const TILE_SUBJECTS: &[TileSubject] = &[
         "tile-tabs",
         "Tiles/Tabs",
         &["story.tabs"],
-        &["Rest", "Long", "Smallest long"],
+        &["Rest", "Renamed", "Long", "Smallest long"],
         Some(".tab.1"),
     ),
     (
         "tile-link-bar",
         "Tiles/Link bar",
         &["story.links"],
-        &["Rest", "Long", "Smallest long"],
+        &["Rest", "Renamed", "Long", "Smallest long"],
         Some(".link.1"),
     ),
     (
@@ -172,10 +172,14 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
             Story::new("Tiles/Status", Tiles::default, status_story).variant("Rest", |_| {}),
         ))
         .story(common(
-            Story::new("Tiles/Tabs", Tiles::default, tabs_story).variant("Rest", |_| {}),
+            Story::new("Tiles/Tabs", Tiles::default, tabs_story)
+                .variant("Rest", |_| {})
+                .variant("Renamed", |s| s.on = true),
         ))
         .story(common(
-            Story::new("Tiles/Link bar", Tiles::default, link_bar_story).variant("Rest", |_| {}),
+            Story::new("Tiles/Link bar", Tiles::default, link_bar_story)
+                .variant("Rest", |_| {})
+                .variant("Renamed", |s| s.on = true),
         ))
         .story(common(
             Story::new("Tiles/Header", Tiles::default, header_story)
@@ -520,14 +524,11 @@ fn tabs_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
         .fold(
             Tabs::new("story.tabs", "Open review documents"),
             |tabs, (i, name)| {
-                tabs.tab(
-                    format!("story.tabs.tab.{i}"),
-                    *name,
-                    i == 0,
-                    None,
-                    &t,
-                    pressed,
-                )
+                let tab = Tab::new(format!("story.tabs.tab.{i}"), *name)
+                    .shown(i == 0)
+                    .corner_pin(s.on)
+                    .news(s.on && i == 1);
+                tabs.push(tab.build(&t).on_press(pressed))
             },
         )
         .build(&t);
@@ -539,6 +540,8 @@ fn link_bar_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
     let t = tokens(cx);
     let names = if s.long {
         [LONG_DOCUMENT, "Mailbox", "Calendar"]
+    } else if s.on {
+        ["M", "D", "C"]
     } else {
         ["Mailbox", "Calendar", "Chat"]
     };
@@ -556,7 +559,11 @@ fn link_bar_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
                     IconSize::Small,
                 )
                 .size(Size::Small);
-                bar.link(key, *name, control, &t, pressed, pressed)
+                bar.push(
+                    bar_link(key, *name, (!s.on).then_some(control), &t)
+                        .on_press(pressed)
+                        .on_middle_press(pressed),
+                )
             },
         )
         .build(&t);

@@ -185,7 +185,9 @@ fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterato
             tile: leaf.id.clone(),
             id: tab.id.clone(),
             index,
-            title: if tab.title.is_empty() {
+            title: if !tab.name.is_empty() {
+                tab.name.clone()
+            } else if tab.title.is_empty() {
                 web_site(&tab.url)
             } else {
                 tab.title.clone()

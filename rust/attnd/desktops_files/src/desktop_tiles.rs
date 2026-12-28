@@ -219,11 +219,15 @@ fn browser_tabs_of(
         }
         let url = validate_browser_url(&tab.url)
             .map_err(|err| refused(Code::Invalid, format!("tab {i}: {err}")))?;
-        let title = tab.title.as_deref().unwrap_or_default().trim();
+        let shortened = |text: Option<String>| -> String {
+            let text = text.unwrap_or_default();
+            text.trim().chars().take(BROWSER_TAB_TITLE_RUNES).collect()
+        };
         parsed.push(Tab {
             id: id.into(),
             url,
-            title: title.chars().take(BROWSER_TAB_TITLE_RUNES).collect(),
+            title: shortened(tab.title),
+            name: shortened(tab.name),
             pinned: tab.pinned.unwrap_or_default(),
         });
     }

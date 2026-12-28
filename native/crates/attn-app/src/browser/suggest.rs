@@ -35,6 +35,24 @@ pub(crate) struct Starred {
     pub(crate) kind: Kind,
     pub(crate) url: String,
     pub(crate) title: String,
+    /// What the person renamed it to; empty when they did not.
+    pub(crate) name: String,
+}
+
+impl Starred {
+    fn shown<'a>(&'a self, title: &'a str) -> &'a str {
+        match self.name.as_str() {
+            "" => title,
+            name => name,
+        }
+    }
+
+    fn fit(&self, typed: &[&str]) -> Option<f64> {
+        fit(
+            &words(&self.url, &format!("{}\n{}", self.name, self.title)),
+            typed,
+        )
+    }
 }
 
 #[derive(Debug, Default)]
@@ -107,13 +125,18 @@ pub(crate) fn suggest(
     let mut found: Vec<Candidate> = Vec::new();
     if !typed.starts_with('?') && !typed_words.is_empty() {
         for page in visited {
-            if let Some(fit) = fit(&page.words, &typed_words) {
-                let star = starred.iter().find(|star| star.url == page.url);
+            let star = starred.iter().find(|star| star.url == page.url);
+            let named = star.filter(|star| !star.name.is_empty());
+            let fits = [
+                fit(&page.words, &typed_words),
+                named.and_then(|star| star.fit(&typed_words)),
+            ];
+            if let Some(fit) = fits.into_iter().flatten().reduce(f64::max) {
                 let worth = page.worth(now) + star.map_or(0.0, |_| STARRED_WORTH);
                 found.push(Candidate {
                     kind: star.map_or(Kind::Visited, |star| star.kind),
                     url: &page.url,
-                    title: &page.title,
+                    title: star.map_or(&page.title, |star| star.shown(&page.title)),
                     bare: bare(&page.url),
                     visits: page.visits,
                     score: fit * worth,
@@ -122,12 +145,12 @@ pub(crate) fn suggest(
         }
         for star in starred {
             if !found.iter().any(|page| page.url == star.url)
-                && let Some(fit) = fit(&words(&star.url, &star.title), &typed_words)
+                && let Some(fit) = star.fit(&typed_words)
             {
                 found.push(Candidate {
                     kind: star.kind,
                     url: &star.url,
-                    title: &star.title,
+                    title: star.shown(&star.title),
                     bare: bare(&star.url),
                     visits: 0,
                     score: fit * STARRED_WORTH,

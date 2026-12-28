@@ -94,6 +94,8 @@ from_json! {
         #[serde(skip_serializing_if = "is_default")]
         pub title: String,
         #[serde(skip_serializing_if = "is_default")]
+        pub name: String,
+        #[serde(skip_serializing_if = "is_default")]
         pub pinned: bool,
     }
 

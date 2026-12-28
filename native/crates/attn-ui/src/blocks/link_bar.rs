@@ -1,7 +1,8 @@
-use rune::{El, Tx, row};
+use rune::{El, row};
 
+use super::tabs::LEAST_MEASURE;
 use crate::Tokens;
-use crate::system::{IconButton, Radius, Space, Type, door, layers, words};
+use crate::system::{IconButton, Radius, Size, Space, Type, door, layers, words};
 
 /// The widest a link stands before its name gives way.
 const LINK_MEASURE: f32 = 160.0;
@@ -23,37 +24,10 @@ impl LinkBar {
         }
     }
 
-    /// A link keyed `key` named `name` that `press` opens, and `aside` opens on a middle press.
-    pub fn link<S: 'static>(
-        mut self,
-        key: impl Into<String>,
-        name: impl Into<String>,
-        control: IconButton,
-        t: &Tokens,
-        press: impl Fn(&mut S, &mut Tx) + 'static,
-        aside: impl Fn(&mut S, &mut Tx) + 'static,
-    ) -> Self {
-        let name = name.into();
-        let said = words(name.clone(), Type::Control, t.text_secondary)
-            .single_line()
-            .truncate()
-            .shrink();
-        let link = door::gap(row().items_center(), Space::S2)
-            .child(said)
-            .child(El::from(control.build(t)).group_opacity(0.0, 1.0))
-            .key(key.into())
-            .role("link")
-            .label(name)
-            .w_fit()
-            .max_w(LINK_MEASURE)
-            .hover_group()
-            .hover(layers::hover_layer(t.bg_elevated, t))
-            .on_press(press)
-            .on_middle_press(aside);
-        self.links.push(door::corner(
-            door::inset(link, Space::S6, Space::S2),
-            Radius::Control,
-        ));
+    /// A [`bar_link`] with what pressing it does, or the [`name_field`](super::name_field) in its
+    /// place.
+    pub fn push(mut self, link: El) -> Self {
+        self.links.push(link);
         self
     }
 
@@ -70,4 +44,33 @@ impl LinkBar {
             .children(self.links);
         door::gap(door::inset(bar, Space::S12, Space::S4), Space::S2)
     }
+}
+
+/// A link of a [`LinkBar`] keyed `key` named `name`, with room for a `control` that shows under
+/// the pointer.
+pub fn bar_link(
+    key: impl Into<String>,
+    name: impl Into<String>,
+    control: Option<IconButton>,
+    t: &Tokens,
+) -> El {
+    let name = name.into();
+    let said = words(name.clone(), Type::Control, t.text_secondary)
+        .single_line()
+        .truncate()
+        .shrink();
+    let control = control.map(|control| El::from(control.build(t)).group_opacity(0.0, 1.0));
+    let link = door::gap(row().center(), Space::S2)
+        .child(said)
+        .children(control)
+        .key(key.into())
+        .role("link")
+        .label(name)
+        .w_fit()
+        .min_w(LEAST_MEASURE)
+        .min_h(Size::Small.height() + 2.0 * Space::S2.pt())
+        .max_w(LINK_MEASURE)
+        .hover_group()
+        .hover(layers::hover_layer(t.bg_elevated, t));
+    door::corner(door::inset(link, Space::S6, Space::S2), Radius::Control)
 }

@@ -7,6 +7,7 @@ pub(crate) mod favorites;
 mod host;
 mod kept;
 pub(crate) mod permissions;
+mod rename;
 mod suggest;
 mod suggestions;
 mod view;
@@ -156,6 +157,7 @@ pub struct Browsers {
     /// Each download waiting for confirmation, and since when on this window's clock.
     confirming: Vec<(String, u32, f64)>,
     suggestions: Option<suggestions::Suggestions>,
+    rename: Option<rename::Rename>,
     /// How far down the window the suggestions reach.
     suggestions_end: f32,
     /// The desktops the host last heard the browser tiles of.
@@ -237,8 +239,9 @@ impl Tabs {
     fn same_but_titles(&self, other: &Tabs) -> bool {
         self.shown == other.shown
             && self.tabs.len() == other.tabs.len()
-            && (self.tabs.iter().zip(&other.tabs))
-                .all(|(a, b)| a.id == b.id && a.url == b.url && a.pinned == b.pinned)
+            && (self.tabs.iter().zip(&other.tabs)).all(|(a, b)| {
+                a.id == b.id && a.url == b.url && a.name == b.name && a.pinned == b.pinned
+            })
     }
 
     /// The tabs a restart brings back: all but the empty ones, showing the shown one, or the one
@@ -1405,6 +1408,7 @@ fn wire_tabs(tabs: &Tabs) -> Vec<BrowserTab> {
             id: tab.id.clone(),
             url: tab.url.clone(),
             title: (!tab.title.is_empty()).then(|| tab.title.clone()),
+            name: (!tab.name.is_empty()).then(|| tab.name.clone()),
             pinned: tab.pinned.then_some(true),
         })
         .collect()
@@ -1423,6 +1427,7 @@ fn stored_tabs(state: &State, page: &TileKey) -> Option<Tabs> {
                 id: tab.id,
                 title: tab.title,
                 url: tab.url,
+                name: tab.name,
                 pinned: tab.pinned,
             })
             .collect(),
@@ -1550,7 +1555,8 @@ pub(crate) fn shows_one_page(state: &State, page: &TileKey) -> bool {
     shared.pages.contains_key(page) && !shared.tabs.contains_key(page)
 }
 
-/// Pins or unpins the tab at `index`, or the shown one.
+/// Pins or unpins the tab at `index`, or the shown one. Its name goes with its pin: links load other
+/// pages in an unpinned tab, which the name would not fit.
 pub(crate) fn toggle_pin(state: &mut State, page: &TileKey, index: Option<usize>, tx: &mut Tx) {
     let id = PageId::Tile(page.clone());
     let open = host::open_tabs(&id);
@@ -1564,7 +1570,12 @@ pub(crate) fn toggle_pin(state: &mut State, page: &TileKey, index: Option<usize>
         let notice = "Open a page before you pin its tab.".to_owned();
         return state.window.notify(notice, tx);
     };
-    host::with_host(|h| h.pin_tab(&id, at, !tab.pinned));
+    host::with_host(|h| {
+        if !tab.name.is_empty() {
+            h.name_tab(&id, at, "");
+        }
+        h.pin_tab(&id, at, !tab.pinned);
+    });
     let agents = |open: Option<OpenTabs>| open.map(|open| open.agents_tab().id.clone());
     if agents(host::open_tabs(&id)) != agents(open) {
         fail_waits(state, page, TAB_CHANGED);

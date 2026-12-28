@@ -1,9 +1,10 @@
 use attn_client::TileKey;
 use attn_ui::Tokens;
-use attn_ui::blocks::{LinkBar, Notice, Page, Prose, Tabs};
+use attn_ui::blocks::{LinkBar, Notice, Page, Prose, Tab, Tabs, bar_link};
 use attn_ui::system::{IconButton, IconSize, Size, TextInput, icon_button};
 use rune::{El, Tx, col};
 
+use super::rename::{self, Named};
 use crate::State;
 
 pub(crate) fn page_key(page: &TileKey) -> String {
@@ -59,6 +60,18 @@ pub(crate) fn tabs_key(page: &TileKey) -> String {
     format!("tile.{}.tabs.{}", page.tile, page.desktop)
 }
 
+pub(super) fn name_key(page: &TileKey) -> String {
+    format!("tile.{}.name.{}", page.tile, page.desktop)
+}
+
+/// What the pointer over a tab or a favorite shows: the page's own title and its address.
+fn page_help(title: &str, url: &str) -> String {
+    match title.trim() {
+        "" => url.to_owned(),
+        title => format!("{title}\n{url}"),
+    }
+}
+
 pub(crate) fn page_area(state: &State, page: &TileKey, t: &Tokens) -> El {
     let area = page_slot(page_key(page));
     if super::hosts_pages() {
@@ -68,7 +81,7 @@ pub(crate) fn page_area(state: &State, page: &TileKey, t: &Tokens) -> El {
             .grow(1.0)
             .min_h(0.0)
             .children(favorites_bar(state, page, t))
-            .children(strip.map(|strip| tab_strip(page, &strip, t)))
+            .children(strip.map(|strip| tab_strip(state, page, &strip, t)))
             .children(fallback_notice(state, page, t))
             .children(super::permissions::notices(state, page, t))
             .child(area)
@@ -130,36 +143,63 @@ fn favorites_bar(state: &State, page: &TileKey, t: &Tokens) -> Option<El> {
     let key = format!("tile.{}.favorites.{}", page.tile, page.desktop);
     let bar = LinkBar::new(key.clone(), "Favorites");
     let bar = (favorites.into_iter().enumerate()).fold(bar, |bar, (index, favorite)| {
+        if let Some(field) = rename::favorite_field(state, page, &favorite.url, t) {
+            return bar.push(field);
+        }
         let link_key = format!("{key}.{index}");
-        let (shown, behind) = (page.clone(), page.clone());
-        let (url, aside, removed) = (favorite.url.clone(), favorite.url.clone(), favorite.url);
-        let remove = icon_button(
-            format!("{link_key}.remove"),
-            format!("Remove {} from favorites", favorite.name),
-            attn_ui::glyph::TIMES,
-            IconSize::Small,
-        )
-        .size(Size::Small)
-        .on_press(move |state: &mut State, tx: &mut Tx| {
-            super::favorites::remove(state, &removed, tx)
+        let help = page_help(favorite.page_title(), &favorite.url);
+        let (shown, behind, menu) = (page.clone(), page.clone(), page.clone());
+        let (url, aside, removed) = (
+            favorite.url.clone(),
+            favorite.url.clone(),
+            favorite.url.clone(),
+        );
+        let remove = favorite.title.is_none().then(|| {
+            icon_button(
+                format!("{link_key}.remove"),
+                format!("Remove {} from favorites", favorite.name),
+                attn_ui::glyph::TIMES,
+                IconSize::Small,
+            )
+            .size(Size::Small)
+            .on_press(move |state: &mut State, tx: &mut Tx| {
+                super::favorites::remove(state, &removed, tx)
+            })
         });
-        bar.link(
-            link_key,
-            favorite.name,
-            remove,
-            t,
-            move |state, tx| super::favorites::open(state, &shown, &url, tx),
-            move |state, tx| super::favorites::open_behind(state, &behind, &aside, tx),
-        )
+        let link = bar_link(link_key, favorite.name.clone(), remove, t)
+            .help(help)
+            .on_press(move |state: &mut State, tx: &mut Tx| {
+                rename::save(state, tx);
+                super::favorites::open(state, &shown, &url, tx)
+            })
+            .on_middle_press(move |state: &mut State, tx: &mut Tx| {
+                super::favorites::open_behind(state, &behind, &aside, tx)
+            })
+            .on_secondary_press(move |state: &mut State, at, tx| {
+                let name = favorite.name.clone();
+                rename::favorite_menu(state, &menu, &favorite.url, name, at, tx)
+            });
+        bar.push(link)
     });
     Some(bar.build(t))
 }
 
-fn tab_strip(page: &TileKey, strip: &super::Tabs, t: &Tokens) -> El {
+fn tab_strip(state: &State, page: &TileKey, strip: &super::Tabs, t: &Tokens) -> El {
     let key = tabs_key(page);
     let mut tabs = Tabs::new(key.clone(), "Browser tabs");
     for (index, tab) in strip.tabs.iter().enumerate() {
-        let name = if tab.is_empty() {
+        let id = Named::Tab(tab.id.clone());
+        let field = (tab.pinned)
+            .then(|| rename::field(state, page, &id, t))
+            .flatten();
+        if let Some(field) = field {
+            tabs = tabs.push(field);
+            continue;
+        }
+        let named = !tab.name.is_empty();
+        let name = if named {
+            tab.name.clone()
+        } else if tab.is_empty() {
             "New tab".to_owned()
         } else if tab.title.trim().is_empty() {
             tab.url.clone()
@@ -169,7 +209,7 @@ fn tab_strip(page: &TileKey, strip: &super::Tabs, t: &Tokens) -> El {
         let (pressed, toggled) = (page.clone(), page.clone());
         let tab_key = format!("{key}.{index}");
         let shown = index == strip.shown;
-        let pin = (tab.pinned || (shown && !tab.is_empty())).then(|| {
+        let pin = (!named && (tab.pinned || (shown && !tab.is_empty()))).then(|| {
             pin_button(
                 format!("{tab_key}.pin"),
                 pin_label(tab.pinned),
@@ -178,14 +218,33 @@ fn tab_strip(page: &TileKey, strip: &super::Tabs, t: &Tokens) -> El {
                 move |state, tx| super::toggle_pin(state, &toggled, Some(index), tx),
             )
         });
-        tabs = tabs.tab(
-            tab_key,
-            name,
-            shown,
-            pin,
-            t,
-            move |state: &mut State, _: &mut Tx| super::show_tab(state, &pressed, index),
-        );
+        let mut drawn = Tab::new(tab_key, name.clone())
+            .shown(shown)
+            .control(pin)
+            .corner_pin(named)
+            .news(named && rename::starts_with_a_count(&tab.title))
+            .build(t)
+            .on_press(move |state: &mut State, tx: &mut Tx| {
+                rename::save(state, tx);
+                super::show_tab(state, &pressed, index)
+            });
+        if !tab.is_empty() {
+            drawn = drawn.help(page_help(&tab.title, &tab.url));
+        }
+        if tab.pinned {
+            let (menu, twice) = (page.clone(), page.clone());
+            let (id, was) = (tab.id.clone(), name.clone());
+            let twice_id = id.clone();
+            drawn = drawn
+                .on_secondary_press(move |_: &mut State, at, tx| {
+                    rename::tab_menu(&menu, &id, index, was.clone(), at, tx)
+                })
+                .on_double_press(move |state: &mut State, tx: &mut Tx| {
+                    let named = Named::Tab(twice_id.clone());
+                    rename::start(state, &twice, named, name.clone(), tx)
+                });
+        }
+        tabs = tabs.push(drawn);
     }
     tabs.build(t)
 }

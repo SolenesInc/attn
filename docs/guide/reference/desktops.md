@@ -120,12 +120,23 @@ see a pinned tab, a link from a session, a document or an agent opens in another
 tab, and the next one reuses it. Only you change a pinned tab's address, and
 Cmd+W leaves it open. Closing the tile closes it.
 
+To give a pinned tab a name of your own, right-click it and choose **Rename**, or
+double-click it. Any text works, and an emoji alone makes the tab as small as a
+button. Enter saves the name, as does moving to another field, tab or page, and
+Esc leaves it as it was. To go back to the page's title, save an empty name. Rest the
+pointer on the tab to read the page's title and address. A renamed tab shows its
+pin in the corner; to unpin it, use the right-click menu, which also drops the
+name. A dot in the other corner says that the page's title starts with a count,
+such as "(3) Inbox".
+
 To keep a page one click away, press the star in the tile's header. The page
 joins a bar of favorites under the address, in every browser tile of the profile.
 Click a favorite to open it in the tab you see, or in another tab when that one
-is pinned. Cmd+click opens it in a new tab behind the page. To remove one, press
-the star again on its page, or the × on it in the bar. A favorite is only a
-shortcut: to keep a page from being replaced, pin its tab.
+is pinned. Cmd+click opens it in a new tab behind the page. Right-click a
+favorite to rename it as you would a pinned tab, or to remove it. You can also
+remove it with the star on its page or, if you have not renamed it, the × on it
+in the bar. A favorite is only a shortcut: to keep a page from being replaced,
+pin its tab.
 
 Agents act on the tab you see. While that one is empty or pinned, they act on
 another tab, and while every tab is pinned they can only read the page or open

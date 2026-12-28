@@ -274,6 +274,9 @@ impl BrowserHost for Scripted {
             browser::move_behind_pinned(&mut open.tabs, &mut open.shown, index, |tab| tab.pinned);
         });
     }
+    fn name_tab(&mut self, page: &PageId, index: usize, name: &str) {
+        with_open(page, |open| open.tabs[index].name = name.to_owned());
+    }
     fn select_tab(&mut self, page: &PageId, index: usize) {
         self.note(page, Asked::SelectTab(index));
         with_open(page, |open| open.shown = index);
@@ -1857,6 +1860,7 @@ fn tabs_at(urls: &[&str]) -> Vec<Tab> {
             id: format!("tab-{i}"),
             title: format!("Title of {url}"),
             url: (*url).into(),
+            name: String::new(),
             pinned: false,
         })
         .collect()
@@ -3710,12 +3714,14 @@ fn step_tab_ignores_home_and_popped_out_tiles_in_the_main_window_and_steps_a_non
                     id: "t1".into(),
                     title: "One".into(),
                     url: START.into(),
+                    name: String::new(),
                     pinned: false,
                 },
                 Tab {
                     id: "t2".into(),
                     title: "Two".into(),
                     url: OTHER.into(),
+                    name: String::new(),
                     pinned: false,
                 },
             ],
@@ -4040,12 +4046,14 @@ fn a_newly_opened_background_tab_reports_its_requested_url_before_webkit_navigat
                 id: "t1".into(),
                 title: "Start".into(),
                 url: START.into(),
+                name: String::new(),
                 pinned: false,
             },
             Tab {
                 id: "t2".into(),
                 title: String::new(),
                 url: browser::tab_url(None, OTHER),
+                name: String::new(),
                 pinned: false,
             },
         ],
@@ -4474,6 +4482,185 @@ fn a_pinned_tab_follows_its_own_page_and_comes_back_alone_after_a_restart() {
     rest(&mut world);
 }
 
+fn strip_tab(index: usize) -> Target {
+    Target::key(format!("{}.{index}", strip_key()))
+}
+
+fn name_field() -> Target {
+    Target::key(format!("tile.{TILE}.name.{DESKTOP}"))
+}
+
+fn picks_in_the_menu_of(world: &mut World, target: Target, item: &str) {
+    world.gesture(|app| app.right_click(target));
+    let menu = world.runtime().popup_menu().expect("a menu is open");
+    assert!(menu.find(item).is_some(), "the menu offers {item}");
+    world.gesture(|app| app.runtime.resolve_popup(Some(item)).unwrap());
+}
+
+/// Types `name` over the name in the field, which opens with the name selected.
+fn names_it(world: &mut World, name: &str) {
+    assert!(world.screen().find(name_field()).is_some());
+    if name.is_empty() {
+        key(world, Key::Backspace, Mods::default());
+    } else {
+        world.gesture(|app| app.type_text(name));
+    }
+    key(world, Key::Enter, Mods::default());
+    assert!(world.screen().find(name_field()).is_none());
+}
+
+fn name_shown(world: &World, target: Target) -> Option<String> {
+    world.screen().find(target).and_then(|shown| shown.name)
+}
+
+fn page_is_titled(world: &mut World, title: &str) {
+    with_open(&page_id(), |open| open.tabs[0].title = title.into());
+    engine_tells(world);
+}
+
+#[test]
+fn a_renamed_pinned_tab_keeps_its_name_and_stands_small_until_it_is_unpinned() {
+    let (mut world, _engine) = start_pinned();
+    page_is_titled(&mut world, "Inbox of everything - Mail");
+    let named = |world: &World| name_shown(world, strip_tab(0));
+    let stored_name = |world: &World| {
+        let last = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
+        last["tile_tabs"][0]["name"].clone()
+    };
+    let wide = world.rect(&format!("{}.0", strip_key()))[2];
+    assert_eq!(stored_name(&world), Value::Null);
+
+    picks_in_the_menu_of(&mut world, strip_tab(0), "rename");
+    names_it(&mut world, "📬");
+    engine_tells(&mut world);
+    assert_eq!(named(&world).as_deref(), Some("📬"));
+    assert_eq!(stored_name(&world), json!("📬"), "a rename alone is stored");
+    let small = world.rect(&format!("{}.0", strip_key()));
+    assert!(small[2] < 48.0 && small[2] < wide / 3.0, "{small:?}");
+    assert!(small[2] >= 32.0 && small[3] >= 24.0, "{small:?}");
+    rest(&mut world);
+
+    page_is_titled(&mut world, "(3) Inbox");
+    with_open(&page_id(), |open| open.tabs[0].url = OTHER.into());
+    engine_tells(&mut world);
+    assert_eq!(named(&world).as_deref(), Some("📬"));
+    let mut layout = stored_layout(&world);
+    let id = layout["tabs"][0]["id"].as_str().unwrap().to_owned();
+    let other = json!({"id": "tab-other", "url": THIRD});
+    layout["tabs"].as_array_mut().unwrap().push(other);
+    let tree = row(vec![pane("a"), layout]);
+    drop(world);
+
+    let (mut world, _engine) = start_on(daemon(tree));
+    engine_tells(&mut world);
+    assert_eq!(named(&world).as_deref(), Some("📬"), "after a restart");
+    let in_the_sidebar = Target::key(tab_row_key(DESKTOP, &id));
+    let row = name_shown(&world, in_the_sidebar);
+    assert_eq!(row.as_deref(), Some("Show pinned tab 📬"));
+
+    picks_in_the_menu_of(&mut world, strip_tab(0), "rename");
+    names_it(&mut world, "");
+    engine_tells(&mut world);
+    page_is_titled(&mut world, "Inbox");
+    assert_eq!(named(&world).as_deref(), Some("Inbox"));
+    assert_eq!(stored_name(&world), Value::Null);
+
+    world.gesture(|app| {
+        app.click(strip_tab(0));
+        app.click(strip_tab(0));
+    });
+    names_it(&mut world, "Mail");
+    engine_tells(&mut world);
+    assert_eq!(named(&world).as_deref(), Some("Mail"));
+
+    picks_in_the_menu_of(&mut world, strip_tab(0), "unpin");
+    engine_tells(&mut world);
+    assert_eq!(open_tabs(), holds(&[OTHER, THIRD], 0));
+    assert_eq!(
+        stored_name(&world),
+        Value::Null,
+        "the name goes with the pin"
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn escape_leaves_a_name_as_it_was_and_going_to_another_field_saves_it() {
+    let (mut world, _engine) = start_pinned();
+    page_is_titled(&mut world, "Inbox");
+    let named = |world: &World| name_shown(world, strip_tab(0));
+
+    picks_in_the_menu_of(&mut world, strip_tab(0), "rename");
+    world.gesture(|app| app.type_text("Wrong"));
+    key(&mut world, Key::Escape, Mods::default());
+    assert!(world.screen().find(name_field()).is_none());
+    engine_tells(&mut world);
+    assert_eq!(named(&world).as_deref(), Some("Inbox"));
+
+    picks_in_the_menu_of(&mut world, strip_tab(0), "rename");
+    world.gesture(|app| {
+        app.runtime
+            .ime(rune::Ime::Preedit("´".into(), None, Vec::new()))
+    });
+    key(&mut world, Key::Escape, Mods::default());
+    assert!(
+        world.screen().find(name_field()).is_some(),
+        "Esc while an accent is composed leaves the field open"
+    );
+    world.gesture(|app| app.runtime.ime(rune::Ime::Commit("é".into())));
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}"))));
+    assert!(world.screen().find(name_field()).is_none());
+    engine_tells(&mut world);
+    assert_eq!(named(&world).as_deref(), Some("é"));
+}
+
+#[test]
+fn renaming_the_next_tab_or_showing_it_saves_the_name_typed_so_far() {
+    let mut browser = browser_at(MAIL);
+    browser["tabs"] = json!([
+        {"id": "tab-a", "url": MAIL, "title": "Mail", "pinned": true},
+        {"id": "tab-b", "url": OTHER, "title": "Other", "pinned": true},
+    ]);
+    let stored = json!([{"url": DOCS, "name": "Docs"}]).to_string();
+    let tree = row(vec![pane("a"), browser]);
+    let (mut world, _engine) = start_on(daemon_with(tree, &[(FAVORITES, &stored)]));
+    engine_tells(&mut world);
+    let names = |world: &World| [0, 1].map(|tab| name_shown(world, strip_tab(tab)).unwrap());
+
+    picks_in_the_menu_of(&mut world, strip_tab(0), "rename");
+    world.gesture(|app| app.type_text("A"));
+    picks_in_the_menu_of(&mut world, strip_tab(1), "rename");
+    names_it(&mut world, "B");
+    engine_tells(&mut world);
+    assert_eq!(names(&world), ["A", "B"]);
+
+    picks_in_the_menu_of(&mut world, strip_tab(0), "rename");
+    world.gesture(|app| app.type_text("C"));
+    world.gesture(|app| {
+        app.click(strip_tab(1));
+        app.click(strip_tab(1));
+    });
+    names_it(&mut world, "D");
+    engine_tells(&mut world);
+    assert_eq!(names(&world), ["C", "D"]);
+
+    picks_in_the_menu_of(&mut world, strip_tab(0), "rename");
+    world.gesture(|app| app.type_text("E"));
+    picks_in_the_menu_of(&mut world, Target::key(favorite_key(0)), "rename");
+    names_it(&mut world, "F");
+    engine_tells(&mut world);
+    assert_eq!(names(&world), ["E", "D"]);
+    let set = world.daemon.sent_of("set_setting").pop().unwrap();
+    assert!(set["value"].as_str().unwrap().contains("\"name\":\"F\""));
+
+    picks_in_the_menu_of(&mut world, strip_tab(0), "rename");
+    world.gesture(|app| app.type_text("G"));
+    world.gesture(|app| app.click(strip_tab(1)));
+    assert!(world.screen().find(name_field()).is_none());
+    engine_tells(&mut world);
+    assert_eq!(names(&world), ["G", "D"]);
+}
+
 #[test]
 fn links_leave_a_pinned_tab_and_reuse_one_other_tab() {
     let (mut world, engine) = start_pinned();
@@ -4894,6 +5081,44 @@ fn the_star_adds_and_removes_the_shown_page_and_the_bar_hides_without_favorites(
 }
 
 #[test]
+fn a_renamed_favorite_takes_its_pages_title_back_when_its_name_is_emptied() {
+    let stored = json!([{"url": DOCS, "name": "The docs"}, {"url": THIRD, "name": "Third"}]);
+    let (mut world, engine) = start_on(keeping_settings(&[(FAVORITES, &stored.to_string())]));
+    engine.take();
+    let kept = |world: &World| -> Value {
+        let set = world.daemon.sent_of("set_setting").pop().unwrap();
+        serde_json::from_str(set["value"].as_str().unwrap()).unwrap()
+    };
+    let favorite = || Target::key(favorite_key(0));
+
+    picks_in_the_menu_of(&mut world, favorite(), "rename");
+    names_it(&mut world, "📚");
+    world.settle();
+    assert_eq!(favorites_shown(&world), ["📚", "Third"]);
+    let renamed = json!([
+        {"url": DOCS, "name": "📚", "title": "The docs"}, {"url": THIRD, "name": "Third"},
+    ]);
+    assert_eq!(kept(&world), renamed);
+    assert_eq!(tab_asks(engine.take()), [], "renaming opens nothing");
+
+    picks_in_the_menu_of(&mut world, favorite(), "rename");
+    names_it(&mut world, "D");
+    world.settle();
+    assert_eq!(favorites_shown(&world), ["D", "Third"]);
+
+    picks_in_the_menu_of(&mut world, favorite(), "rename");
+    names_it(&mut world, "");
+    world.settle();
+    assert_eq!(favorites_shown(&world), ["The docs", "Third"]);
+    assert_eq!(kept(&world), stored);
+
+    picks_in_the_menu_of(&mut world, favorite(), "remove");
+    world.settle();
+    assert_eq!(favorites_shown(&world), ["Third"]);
+    rest(&mut world);
+}
+
+#[test]
 fn a_favorite_opens_here_beside_a_pinned_tab_or_behind_with_command() {
     let stored = json!([{"url": DOCS, "name": "Docs"}, {"url": THIRD, "name": "Third"}]);
     let (mut world, engine) = start_on(keeping_settings(&[(FAVORITES, &stored.to_string())]));
@@ -5026,6 +5251,19 @@ fn a_popped_out_tile_stars_its_page_and_opens_a_favorite_in_its_window() {
     assert!(set["value"].as_str().unwrap().contains(MAIL));
     world.tile_gesture(&window, |app| app.click(Target::key(favorite_key(0))));
     assert_eq!(tab_asks(engine.take()), [Asked::Navigate(DOCS.into())]);
+
+    world.tile_gesture(&window, |app| app.right_click(Target::key(favorite_key(0))));
+    world.tile_gesture(&window, |app| {
+        app.runtime.resolve_popup(Some("rename")).unwrap()
+    });
+    world.tile_gesture(&window, |app| app.type_text("📚"));
+    let enter = KeyEvent {
+        key: Key::Enter,
+        mods: Mods::default(),
+    };
+    world.tile_gesture(&window, |app| app.key(enter));
+    let set = world.daemon.sent_of("set_setting").pop().unwrap();
+    assert!(set["value"].as_str().unwrap().contains("📚"));
 }
 
 fn download(profile: &str, id: u32, state: DownloadState) -> Heard {

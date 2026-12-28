@@ -5895,6 +5895,8 @@ model BrowserTab {
   id: string;
   url: string;
   title?: string;
+  // The person's own name for a pinned tab, shown in place of its title.
+  name?: string;
   pinned?: boolean;
 }
 

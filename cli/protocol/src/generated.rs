@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "8cac50180657";
+pub const PROTOCOL_VERSION: &str = "0c5f20cf8e6d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3792,13 +3792,15 @@ read_object!(BrowserResult requires [0] reads [0 "data" data required]);
 pub struct BrowserTab {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pinned: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub url: String,
 }
 
-read_object!(BrowserTab requires [0, 3] reads [0 "id" id required, 1 "pinned" pinned plain, 2 "title" title plain, 3 "url" url required]);
+read_object!(BrowserTab requires [0, 4] reads [0 "id" id required, 1 "name" name plain, 2 "pinned" pinned plain, 3 "title" title plain, 4 "url" url required]);
 pub type BuiltinDelegationRole = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BusConsumerStatus {

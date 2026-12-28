@@ -3,7 +3,7 @@ use attn_protocol::Session;
 use attn_protocol::session_id::short;
 use attn_term::mouse;
 use attn_ui::Tokens;
-use attn_ui::blocks::{HeaderPiece, Settling, SettlingChip, Shelf, Tabs, TileHeader};
+use attn_ui::blocks::{HeaderPiece, Settling, SettlingChip, Shelf, Tab, Tabs, TileHeader};
 use attn_ui::colors::TerminalColors;
 use attn_ui::system::{Button as SystemButton, IconSize, Look, Size, icon_button};
 use rune::{Drag, El, Mods, PointerButton, Tx, col, el, memo};
@@ -327,15 +327,12 @@ fn review_tabs(desktop: &Desktop, view: super::layout::View, t: &Tokens) -> Opti
         Tabs::new("review.tabs", "Open review documents"),
         |tabs, (id, name)| {
             let (desktop, leaf) = (desktop.id.clone(), id.clone());
-            tabs.tab(
-                format!("review.tab.{id}"),
-                name,
-                id == shown,
-                None,
-                t,
-                move |state: &mut State, tx: &mut Tx| {
-                    super::actions::focus_leaf(state, &desktop, &leaf, tx)
-                },
+            let tab = Tab::new(format!("review.tab.{id}"), name).shown(id == shown);
+            tabs.push(
+                tab.build(t)
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
+                        super::actions::focus_leaf(state, &desktop, &leaf, tx)
+                    }),
             )
         },
     );

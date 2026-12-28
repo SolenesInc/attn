@@ -19,6 +19,10 @@ export class NativeAppDriver {
     return this.#pointer('press', { target, ...(opts.at ? { at: opts.at } : {}) }, opts);
   }
 
+  doubleClick(target, opts = {}) {
+    return this.#pointer('double_press', { target, ...(opts.at ? { at: opts.at } : {}) }, opts);
+  }
+
   hover(target, opts = {}) {
     return this.#pointer('hover', { target, ...(opts.at ? { at: opts.at } : {}) }, opts);
   }

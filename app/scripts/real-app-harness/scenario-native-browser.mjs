@@ -341,6 +341,18 @@ try {
     const { notice } = await driver.state('window');
     runner.assert(notice?.includes('pinned') && tabs().length === 1, 'the close key leaves the pinned tab and says why', { notice, tabs: tabs() });
 
+    const nameField = { key: `tile.${TILE}.name.${desktop.id}` };
+    await driver.doubleClick(strip(0));
+    await driver.typeInto(nameField, '📬');
+    await driver.pressKey('enter');
+    await observer.waitFor(() => tabs()[0]?.name === '📬', 'the new name is stored');
+    await driver.waitFor({ ...strip(0), name: '📬' });
+    await driver.doubleClick(strip(0));
+    await driver.waitFor(nameField);
+    await driver.pressKey('backspace');
+    await driver.pressKey('enter');
+    await observer.waitFor(() => tabs().length === 1 && !tabs()[0].name, 'an empty name brings the title back');
+
     await driver.click(strip(0, '.pin'));
     await observer.waitFor(() => tabs().length === 0 && stored().tile_params === at('page'), 'unpinning leaves one plain tab');
     await driver.waitFor(strip(0), { gone: true });

@@ -64,6 +64,7 @@ type Tab struct {
 	ID     string `json:"id"`
 	URL    string `json:"url"`
 	Title  string `json:"title,omitempty"`
+	Name   string `json:"name,omitempty"`
 	Pinned bool   `json:"pinned,omitempty"`
 }
 

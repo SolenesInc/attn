@@ -16,6 +16,10 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   **Stop** while it runs. A failure shows as **Failed**, with the last lines and
   **Run again**. `attn automation output` and `attn automation stop` do the same
   from a terminal.
+- **Name your pinned browser tabs and favorites.** Right-click one and choose
+  **Rename**, or double-click a pinned tab, and type any name. A single emoji
+  makes it as small as a button. Rest the pointer on it to read the page's title
+  and address. An empty name brings the page's title back.
 
 ## [2026-12-27]
 

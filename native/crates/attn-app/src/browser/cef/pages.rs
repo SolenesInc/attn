@@ -196,6 +196,7 @@ struct TabPage {
     acting_id: u64,
     url: String,
     title: String,
+    name: String,
     pinned: bool,
     asked: bool,
     opener: Option<u64>,
@@ -459,6 +460,7 @@ impl Page {
                 id: tab.id.clone(),
                 title: tab.title.clone(),
                 url: tab.url.clone(),
+                name: tab.name.clone(),
                 pinned: tab.pinned,
             })
             .collect()
@@ -1355,6 +1357,7 @@ impl Owner {
                 acting_id,
                 url,
                 title: String::new(),
+                name: String::new(),
                 pinned: false,
                 asked: true,
                 opener: Some(self.acting_id),
@@ -1487,6 +1490,7 @@ impl BrowserHost for ChromiumHost {
                     acting_id: i as u64,
                     url: tab.url.clone(),
                     title: tab.title.clone(),
+                    name: tab.name.clone(),
                     pinned: tab.pinned,
                     asked: false,
                     opener: None,
@@ -1539,6 +1543,7 @@ impl BrowserHost for ChromiumHost {
                 acting_id,
                 url: tab.url,
                 title: tab.title,
+                name: tab.name,
                 pinned: tab.pinned,
                 asked: false,
                 opener: None,
@@ -1575,6 +1580,16 @@ impl BrowserHost for ChromiumHost {
             };
             tab.pinned = pinned;
             move_behind_pinned(&mut page.tabs, &mut page.shown, index, |tab| tab.pinned);
+        }
+        tell(shared.borrow().told());
+    }
+
+    fn name_tab(&mut self, page: &PageId, index: usize, name: &str) {
+        let Some(shared) = &self.page(page) else {
+            return;
+        };
+        if let Some(tab) = shared.borrow_mut().tabs.get_mut(index) {
+            tab.name = name.to_owned();
         }
         tell(shared.borrow().told());
     }

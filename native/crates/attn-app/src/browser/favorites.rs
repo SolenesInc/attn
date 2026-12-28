@@ -14,6 +14,15 @@ const SETTING: &str = "browser.favorites";
 pub(super) struct Favorite {
     pub url: String,
     pub name: String,
+    /// The page's own title, once the person gave the favorite another name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+impl Favorite {
+    pub(super) fn page_title(&self) -> &str {
+        self.title.as_deref().unwrap_or(&self.name)
+    }
 }
 
 pub(super) fn all(state: &State) -> Vec<Favorite> {
@@ -52,13 +61,32 @@ pub(crate) fn toggle_shown(state: &mut State, page: &TileKey, tx: &mut Tx) {
         "" => url.clone(),
         title => title.to_owned(),
     };
-    favorites.push(Favorite { url, name });
+    favorites.push(Favorite {
+        url,
+        name,
+        title: None,
+    });
     store(state, &favorites, tx);
 }
 
 pub(super) fn remove(state: &mut State, url: &str, tx: &mut Tx) {
     let mut favorites = all(state);
     favorites.retain(|favorite| favorite.url != url);
+    store(state, &favorites, tx);
+}
+
+/// Gives a favorite the person's own name, or its page's title again when `name` is empty.
+pub(super) fn rename(state: &mut State, url: &str, name: &str, tx: &mut Tx) {
+    let mut favorites = all(state);
+    let Some(favorite) = favorites.iter_mut().find(|favorite| favorite.url == url) else {
+        return;
+    };
+    let title = favorite.page_title().to_owned();
+    (favorite.name, favorite.title) = if name.is_empty() || name == title {
+        (title, None)
+    } else {
+        (name.to_owned(), Some(title))
+    };
     store(state, &favorites, tx);
 }
 

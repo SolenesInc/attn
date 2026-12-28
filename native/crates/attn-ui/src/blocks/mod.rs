@@ -176,9 +176,9 @@ pub use shelf_row::{Laid, ShelfRow};
 pub(crate) fn stacked(blocks: Vec<Block>) -> rune::El {
     block::spaced(blocks, block::inner_gap, None)
 }
-pub use link_bar::LinkBar;
+pub use link_bar::{LinkBar, bar_link};
 pub use surface::Surface;
-pub use tabs::Tabs;
+pub use tabs::{Tab, Tabs, name_field};
 pub use terminal_bar::TerminalBar;
 pub use terminal_notices::terminal_notices;
 pub use terminal_status::terminal_status;

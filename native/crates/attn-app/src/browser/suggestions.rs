@@ -35,12 +35,18 @@ fn starred(state: &State) -> Vec<Starred> {
             kind: Kind::Pinned,
             url: tab.url,
             title: tab.title,
+            name: tab.name,
         });
     (favorites::all(state).into_iter())
-        .map(|favorite| Starred {
+        .map(|favorite| match favorite.title {
+            Some(title) => (favorite.url, title, favorite.name),
+            None => (favorite.url, favorite.name, String::new()),
+        })
+        .map(|(url, title, name)| Starred {
             kind: Kind::Favorite,
-            url: favorite.url,
-            title: favorite.name,
+            url,
+            title,
+            name,
         })
         .chain(pinned)
         .collect()

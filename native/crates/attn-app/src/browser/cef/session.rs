@@ -326,6 +326,7 @@ mod tests {
             id: id.into(),
             title: String::new(),
             url: "https://example.com/".into(),
+            name: String::new(),
             pinned: false,
         }
     }

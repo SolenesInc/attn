@@ -28,6 +28,7 @@ pub trait BrowserHost {
     fn tabs(&self, page: &PageId) -> Option<OpenTabs>;
     /// Pins or unpins a tab and moves it behind the pinned ones ([`move_behind_pinned`]).
     fn pin_tab(&mut self, page: &PageId, index: usize, pinned: bool);
+    fn name_tab(&mut self, page: &PageId, index: usize, name: &str);
     fn select_tab(&mut self, page: &PageId, index: usize);
     fn close_tab(&mut self, page: &PageId, index: usize);
     fn navigate(&mut self, page: &PageId, url: &str);
@@ -259,6 +260,8 @@ pub struct Tab {
     pub id: String,
     pub title: String,
     pub url: String,
+    /// The person's own name for a pinned tab, shown in place of its title; empty for none.
+    pub name: String,
     /// Only the person changes its address, and links go to another tab.
     pub pinned: bool,
 }
@@ -305,6 +308,7 @@ impl Tab {
             id: uuid::Uuid::new_v4().to_string(),
             title: String::new(),
             url: url.to_owned(),
+            name: String::new(),
             pinned: false,
         }
     }
@@ -527,6 +531,9 @@ impl BrowserHost for Hosts {
     }
     fn pin_tab(&mut self, page: &PageId, index: usize, pinned: bool) {
         self.host(page).pin_tab(page, index, pinned);
+    }
+    fn name_tab(&mut self, page: &PageId, index: usize, name: &str) {
+        self.host(page).name_tab(page, index, name);
     }
     fn select_tab(&mut self, page: &PageId, index: usize) {
         self.host(page).select_tab(page, index);

@@ -180,7 +180,7 @@ impl Reading<'_> {
     }
 
     fn tab(&mut self, id: Id, tab: &mut Tab) {
-        let fields = &["id", "url", "title", "pinned"];
+        let fields = &["id", "url", "title", "name", "pinned"];
         self.object(
             id,
             "layouttree.Tab",
@@ -189,6 +189,7 @@ impl Reading<'_> {
                 "id" => reading.string(value, "string", &mut tab.id),
                 "url" => reading.string(value, "string", &mut tab.url),
                 "title" => reading.string(value, "string", &mut tab.title),
+                "name" => reading.string(value, "string", &mut tab.name),
                 _ => reading.boolean(value, &mut tab.pinned),
             },
         );
