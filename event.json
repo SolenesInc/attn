@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: backup announced before old backups were pruned",
+  "at": "2026-12-28T18:06:13.123Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52346192241",
+  "repairs": "9f8a533555"
+}
