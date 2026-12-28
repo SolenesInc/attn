@@ -94,6 +94,7 @@ const (
 	CompactingClosePlacing         = "compacting-close-placing"
 	SessionSnoozeArrived           = "session-snooze-arrived"
 	SessionTeardownPrepared        = "session-teardown-prepared"
+	SessionCloseAwaited            = "session-close-awaited"
 	SessionTeardownKilling         = "session-teardown-killing"
 	AgentCloseDrained              = "agent-close-drained"
 	SessionCloseReleasing          = "session-close-releasing"

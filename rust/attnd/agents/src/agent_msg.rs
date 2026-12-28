@@ -187,9 +187,17 @@ impl Daemon {
         if let Some(detail) = content_refusal(content) {
             return Then::answer(&refused(detail));
         }
-        let address = self
-            .message_address(&caller, &sender.profile, args.target.trim())
+        let target = args.target.trim();
+        let mut address = self
+            .message_address(&caller, &sender.profile, target)
             .await?;
+        if let Some(holder) = self.inbox_holder(&address).await
+            && self.outlast_session_close(&holder.id).await
+        {
+            address = self
+                .message_address(&caller, &sender.profile, target)
+                .await?;
+        }
         if let Some(member) = address.as_member()
             && let Ok(retired) = self.crew_member(member.as_str()).await
             && retired.retired

@@ -313,6 +313,8 @@ pub trait SessionsInterface {
     async fn settle_launch_phase_after_run(&self, id: &str);
     async fn lock_session_lifecycle(&self, id: &str) -> SessionLease;
     async fn sync_session_monitor_liveness(&self, id: &str, recoverable: bool);
+    fn session_close_under_way(&self, id: &str) -> bool;
+    async fn outlast_session_close(&self, id: &str) -> bool;
     async fn wait_for_session_teardown(&self, id: &str);
     fn session_teardown_in_flight(&self, id: &str) -> bool;
     async fn lifetime(&self, id: &str) -> Lifetime;

@@ -404,10 +404,15 @@ impl Daemon {
         if self.life.ended() || !self.role.active() {
             return Ok(Receipt::default());
         }
-        let recipient = self.inbox_recipient(to).await?;
-        if let Some(holder) = recipient.holder {
-            let outstanding = recipient.member.is_none();
-            return self.ring_session(ctx, &holder.id, outstanding).await;
+        let mut recipient = self.inbox_recipient(to).await?;
+        while let Some(holder) = &recipient.holder {
+            if let Some(mut bell) = self.lock_open_doorbell(ctx, &holder.id).await {
+                let outstanding = recipient.member.is_none();
+                return self
+                    .ring_session_locked(ctx, &holder.id, &mut bell, outstanding)
+                    .await;
+            }
+            recipient = self.inbox_recipient(to).await?;
         }
         self.discard_ineligible_bells_of(std::slice::from_ref(to))
             .await?;
@@ -579,9 +584,27 @@ impl Daemon {
         session: &SessionID,
         outstanding: bool,
     ) -> Result<Receipt> {
-        let mut bell = self.lock_doorbell(ctx, session).await;
-        self.ring_session_locked(ctx, session, &mut bell, outstanding)
-            .await
+        loop {
+            if let Some(mut bell) = self.lock_open_doorbell(ctx, session).await {
+                return self
+                    .ring_session_locked(ctx, session, &mut bell, outstanding)
+                    .await;
+            }
+        }
+    }
+
+    /// The doorbell of a session that no close has. None once a close that had it has settled, or when one began while
+    /// the doorbell was awaited: the caller looks again.
+    async fn lock_open_doorbell(
+        &self,
+        ctx: &CancelCtx,
+        session: &SessionID,
+    ) -> Option<Turn<Doorbell>> {
+        if self.outlast_session_close(session).await {
+            return None;
+        }
+        let bell = self.lock_doorbell(ctx, session).await;
+        (!self.session_close_under_way(session)).then_some(bell)
     }
 
     async fn ring_session_locked(
@@ -1331,7 +1354,13 @@ impl Daemon {
             Box::pin(async move {
                 let ctx = CancelCtx::background();
                 let gate: Arc<Gate<Doorbell>> = gate;
-                let mut bell = gate.lock(&ctx).await;
+                let mut bell = loop {
+                    d.outlast_session_close(&session).await;
+                    let bell = gate.lock(&ctx).await;
+                    if !d.session_close_under_way(&session) {
+                        break bell;
+                    }
+                };
                 if !is_armed(timer(&bell), id) {
                     return;
                 }

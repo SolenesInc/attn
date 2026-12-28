@@ -2,12 +2,14 @@ use std::sync::Arc;
 
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_protocol::Session;
+use attn_rt::pausepoint;
 use attn_session_monitor::session_lifecycle::SessionPhase::*;
 use attn_session_monitor::session_lifecycle::*;
 use attn_session_monitor::{Cause, Change};
 use attn_store::SessionClose;
 
 use crate::prelude::*;
+use attnd_base::pausepoints;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -129,7 +131,7 @@ impl Daemon {
         closed: &SessionClose,
     ) -> Option<SessionLease> {
         let lifecycles = self.sessions.lifecycles();
-        let _waiting = lifecycles.wait_to_close(id);
+        let close = lifecycles.announce_close(id);
         loop {
             lifecycles.cancel_and_wait_launch(id).await;
             let lease = lifecycles.lock(id).await;
@@ -141,7 +143,7 @@ impl Daemon {
                 Box::pin(self.drop_launch_session(id)).await;
                 return None;
             }
-            return Some(lease);
+            return Some(lease.closing(close));
         }
     }
 
@@ -164,6 +166,20 @@ impl Daemon {
 
     pub async fn wait_for_session_teardown(&self, id: &str) {
         self.sessions.lifecycles().wait_for_teardown(id).await;
+    }
+
+    pub fn session_close_under_way(&self, id: &str) -> bool {
+        self.sessions.lifecycles().close_under_way(id).is_some()
+    }
+
+    /// Waits until the session is either closed or open. False when it was not closing.
+    pub async fn outlast_session_close(&self, id: &str) -> bool {
+        let Some(settled) = self.sessions.lifecycles().close_under_way(id) else {
+            return false;
+        };
+        pausepoint::at(pausepoints::SESSION_CLOSE_AWAITED).await;
+        settled.cancelled().await;
+        true
     }
 
     pub fn begin_session_release(&self, id: &str) -> Releasing {

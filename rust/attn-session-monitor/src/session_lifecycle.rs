@@ -68,9 +68,16 @@ struct Entry {
     phase: SessionPhase,
     phase_known: bool,
     launch: Option<Launch>,
-    close_waiting: usize,
+    closes: Closes,
     tearing_down: Option<CancellationToken>,
     releasing: usize,
+}
+
+/// The closes that have the session or wait for it, and the token that says when the last of them has let go.
+#[derive(Default)]
+struct Closes {
+    count: usize,
+    settled: CancellationToken,
 }
 
 struct Launch {
@@ -84,14 +91,14 @@ struct Launch {
 impl Entry {
     fn idle(&self) -> bool {
         self.launch.is_none()
-            && self.close_waiting == 0
+            && self.closes.count == 0
             && self.tearing_down.is_none()
             && self.releasing == 0
             && self.phase == Closed
     }
 
     fn closing(&self) -> bool {
-        self.close_waiting > 0 || self.tearing_down.is_some()
+        self.closes.count > 0 || self.tearing_down.is_some()
     }
 
     fn launches(&self) -> bool {
@@ -146,6 +153,17 @@ pub struct SessionLifecycles {
 /// Held by whoever changes a session's launch, terminals or end. Dropping it lets the next one in.
 pub struct SessionLease {
     _gate: KeyedGuard<String>,
+    _close: Option<CloseUnderWay>,
+}
+
+impl SessionLease {
+    /// The lease of a caller that closes the session.
+    pub fn closing(self, close: CloseUnderWay) -> SessionLease {
+        SessionLease {
+            _close: Some(close),
+            ..self
+        }
+    }
 }
 
 /// One run of a launch. Dropping it ends it.
@@ -216,17 +234,22 @@ impl Drop for Releasing {
     }
 }
 
-/// Held by a close until it has the session. No launch begins meanwhile.
-pub struct CloseWaiting {
+/// Held by a close from before it has the session until its record is closed. No launch begins meanwhile.
+pub struct CloseUnderWay {
     entries: Arc<Mutex<Entries>>,
     id: String,
 }
 
-impl Drop for CloseWaiting {
+impl Drop for CloseUnderWay {
     fn drop(&mut self) {
-        self.entries
-            .lock()
-            .change(&self.id, |entry| entry.close_waiting -= 1);
+        let settled = self.entries.lock().change(&self.id, |entry| {
+            entry.closes.count -= 1;
+            let last = entry.closes.count == 0;
+            last.then(|| std::mem::take(&mut entry.closes.settled))
+        });
+        if let Some(settled) = settled {
+            settled.cancel();
+        }
     }
 }
 
@@ -306,6 +329,7 @@ impl SessionLifecycles {
     pub async fn lock(&self, id: &str) -> SessionLease {
         SessionLease {
             _gate: self.gates.lock(id.to_string()).await,
+            _close: None,
         }
     }
 
@@ -438,17 +462,24 @@ impl SessionLifecycles {
             }
         }
         drop(entries);
-        Ok(lease)
+        Ok(lease.closing(self.announce_close(id)))
     }
 
-    pub fn wait_to_close(&self, id: &str) -> CloseWaiting {
+    pub fn announce_close(&self, id: &str) -> CloseUnderWay {
         self.entries
             .lock()
-            .change(id, |entry| entry.close_waiting += 1);
-        CloseWaiting {
+            .change(id, |entry| entry.closes.count += 1);
+        CloseUnderWay {
             entries: self.entries.clone(),
             id: id.into(),
         }
+    }
+
+    /// Says when the record of a session that is closing is closed, or stays open. None when no close is under way.
+    pub fn close_under_way(&self, id: &str) -> Option<CancellationToken> {
+        let entries = self.entries.lock();
+        let closes = &entries.by_id.get(id)?.closes;
+        (closes.count > 0).then(|| closes.settled.clone())
     }
 
     /// The caller holds the session's lease.
@@ -535,7 +566,7 @@ mod tests {
         let lifecycles = SessionLifecycles::default();
         let life = CancelCtx::background();
         let run = lifecycles.begin_launch(&life, "s").unwrap();
-        let waiting = lifecycles.wait_to_close("s");
+        let closing = lifecycles.announce_close("s");
         let launch = async {
             run.ctx.done().await;
             assert!(lifecycles.launch_closing("s"));
@@ -549,7 +580,7 @@ mod tests {
             "session s cannot transition from closing to launching"
         );
         lifecycles.mark("s", Closed).unwrap();
-        drop(waiting);
+        drop(closing);
         assert!(lifecycles.begin_launch(&life, "s").is_ok());
         assert_eq!(lifecycles.phase_of("s"), (Launching, true));
     }

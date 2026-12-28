@@ -48,9 +48,7 @@ func (b *workerWorld) open(session string) bool {
 
 func (b *workerWorld) writes(target, words string) {
 	b.t.Helper()
-	if sent, err := b.cli.AgentMsg(target, b.bot.SessionID, words); err != nil || !strings.Contains(sent.Detail, "reopened session") {
-		b.t.Fatalf("the bot's message to %s = %+v, %v; want the worker opened again", target, sent, err)
-	}
+	sendAgentMessage(b.t, b.cli, string(b.bot.SessionID), target, words)
 }
 
 func TestAFinishedWorkerClosesOnlyAfterItsBotReadTheResultAndComesBackForEachMessage(t *testing.T) {
