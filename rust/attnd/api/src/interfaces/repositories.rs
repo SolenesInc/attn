@@ -116,7 +116,7 @@ pub trait RepositoriesInterface {
         id: &str,
         worktree: &LaunchedWorktree,
         host: &str,
-    );
+    ) -> GitResult<()>;
     async fn route_repository(
         self: &Arc<Self>,
         ctx: &CancelCtx,

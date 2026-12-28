@@ -5,6 +5,7 @@ use std::ops::ControlFlow;
 use std::time::SystemTime;
 
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
+use attn_machine::jobs::NewJob;
 use attn_protocol::{Session, SessionID, TerminalID};
 use attn_rt::bus::Event;
 use attn_rt::gojson::{from_json, is_default, to_json};
@@ -17,6 +18,7 @@ use crate::asks::close_session_asks;
 use crate::bot_versions::delete_bot_versions;
 use crate::error::{Doing, Result, StoreError};
 use crate::files::Files;
+use crate::job_store::enqueue_in;
 use crate::session_labels::SessionLabels;
 use crate::session_ledger::{session_closed_in, session_is_closed};
 use crate::sql::{Row, Sql};
@@ -346,7 +348,12 @@ impl Files<'_> {
         Ok(session)
     }
 
-    fn delete_session_rows(&self, id: &str, closed_ask_fact: &str) -> Result<Vec<String>> {
+    fn delete_session_rows(
+        &self,
+        id: &str,
+        closed_ask_fact: &str,
+        following: Option<NewJob>,
+    ) -> Result<Vec<String>> {
         let tx = self.begin()?;
         delete_bot_versions(&tx, "session_id", id).doing(|| "drop bot_versions")?;
         let asks = close_session_asks(&tx, id, false)?;
@@ -381,6 +388,9 @@ impl Files<'_> {
                 .doing(|| format!("drop {table}"))?;
         }
         bus::append_facts_for_ids(&tx, closed_ask_fact, &asks, self.store.clock.wall())?;
+        if let Some(job) = following {
+            enqueue_in(&tx, job, self.store.clock.now()).doing(|| "job after the removal")?;
+        }
         tx.commit()?;
         Ok(asks)
     }
@@ -512,17 +522,28 @@ impl Store {
 
     /// Removes the session and what goes with it, open or closed. A copy stays. The answer are the asks that went too.
     pub async fn remove_session(&self, id: &str, closed_ask_fact: &str) -> Vec<String> {
+        let removed = self.remove_session_followed_by(id, closed_ask_fact, None);
+        removed.await.unwrap_or_default()
+    }
+
+    /// Removes the session, and saves the job that must follow with that. None when the session stays.
+    pub async fn remove_session_followed_by(
+        &self,
+        id: &str,
+        closed_ask_fact: &str,
+        following: Option<NewJob>,
+    ) -> Option<Vec<String>> {
         let failed = format!("Remove: session {id}");
         let (id, fact) = (id.to_string(), closed_ask_fact.to_string());
         let remove = move |files: &mut Files| {
             if files.of_session(&id).1 {
-                return Ok(Vec::new());
+                return Ok(None);
             }
-            let asks = files.delete_session_rows(&id, &fact)?;
+            let asks = files.delete_session_rows(&id, &fact, following)?;
             files.forget_session_cost(&id);
             files.unplace_sessions("Remove", "session_id = ?", [&id]);
             files.announce_terminal_bindings();
-            Ok(asks)
+            Ok(Some(asks))
         };
         self.0.or_log(failed, self.0.locked(remove).await)
     }

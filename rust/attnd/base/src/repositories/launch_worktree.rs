@@ -1,3 +1,4 @@
+use attn_machine::jobs::Job;
 use attn_protocol::LaunchStep;
 use attn_rt::gojson::is_default;
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,29 @@ pub struct LaunchedWorktree {
     pub providers: Vec<String>,
     #[serde(skip_serializing_if = "is_default")]
     pub after_create: Vec<String>,
+}
+
+pub const DROPPED_KIND: &str = "launch_dropped";
+
+/// What the job that follows a dropped launch is told.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DroppedLaunch {
+    /// The own id of the machine that dropped it, because the home can move before the job runs.
+    pub machine: String,
+    pub session: String,
+    pub profile: String,
+    /// Where the launch made its worktree. Empty for the machine that dropped it.
+    pub host: String,
+    pub worktree: LaunchedWorktree,
+}
+
+pub fn profiles_of_dropped(job: &Job) -> Vec<String> {
+    let dropped: DroppedLaunch = job.decode_payload().unwrap_or_default();
+    Some(dropped.profile)
+        .filter(|profile| !profile.is_empty())
+        .into_iter()
+        .collect()
 }
 
 /// One step that a launch takes for its worktree.

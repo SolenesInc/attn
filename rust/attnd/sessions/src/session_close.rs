@@ -3,6 +3,7 @@ use std::sync::Arc;
 use attn_foundation::crashpoint;
 use attn_foundation::who::{Actor, Address, Party};
 use attn_harness::harness::{Lifetime, RunEndReason};
+use attn_machine::jobs::{EnqueueOptions, NewJob, encode};
 use attn_protocol::{
     AgentLaunchCloseMessage, KillSessionMessage, Session, TerminalKillMessage, UnregisterMessage,
 };
@@ -28,6 +29,7 @@ use attnd_base::daemon::facts::{
 };
 use attnd_base::daemon::route::Nothing;
 use attnd_base::pausepoints;
+use attnd_base::repositories::launch_worktree::{DROPPED_KIND, DroppedLaunch};
 use attnd_base::sessions::session_close::SessionTeardown;
 use attnd_base::terminals::terminal_end::{gone, no_such_terminal, signal_name};
 use attnd_macros::methods;
@@ -38,6 +40,8 @@ use attnd_state::daemon::websocket::WsClient;
 const SHELL: &str = "shell";
 
 const CRASH_BEFORE_KILL: &str = "session-teardown-before-kill";
+
+const CRASH_LAUNCH_DROPPED: &str = "launch-dropped";
 
 const CRASH_BEFORE_NOTIFICATION: &str = "session-close-before-driver-notification";
 
@@ -551,9 +555,22 @@ impl Daemon {
     }
 
     pub async fn discard_spawn_session(self: &Arc<Self>, id: &str) {
+        self.discard_session_followed_by(id, None).await;
+    }
+
+    /// False when the session stays, and then the job was not saved either.
+    async fn discard_session_followed_by(
+        self: &Arc<Self>,
+        id: &str,
+        following: Option<NewJob>,
+    ) -> bool {
         let session = self.store.session(id).await;
         let in_server = self.lifetime(id).await == Lifetime::InServer;
-        self.store.remove_session(id, "").await;
+        let removed = self
+            .store
+            .remove_session_followed_by(id, "", following)
+            .await
+            .is_some();
         self.forget_monitor(id).await;
         self.mark_session_closed(id);
         if let Some(session) = session.filter(|_| in_server) {
@@ -563,23 +580,52 @@ impl Daemon {
                     .await;
             });
         }
+        removed
+    }
+
+    /// The job that throws away the worktree of a launch. None when the launch has none.
+    async fn dropped_launch_job(&self, id: &str, profile: &str) -> Option<NewJob> {
+        let (_, request) = self.stored_launch_request(id).await.ok()?;
+        let dropped = DroppedLaunch {
+            machine: self.store.machine_id().into(),
+            session: id.into(),
+            profile: profile.into(),
+            host: request.spawn.host.clone().unwrap_or_default(),
+            worktree: request.worktree?,
+        };
+        let payload = encode(&dropped).map_err(|err| {
+            self.logf(&format!("launch {id}: keep what to remove of it: {err}"));
+        });
+        let options = EnqueueOptions {
+            payload: payload.ok()?,
+            ..EnqueueOptions::default()
+        };
+        Some(NewJob::new(DROPPED_KIND, options))
     }
 
     /// A session whose terminal never started leaves no closed session behind.
     pub async fn drop_launch_session(self: &Arc<Self>, id: &str) {
         let mut unregistered = None;
+        let mut profile = String::new();
         if let Some(session) = self.store.session(id).await {
+            profile.clone_from(&session.profile_id);
             unregistered = Some(self.session_for_broadcast(session).await);
         }
-        let request = self.stored_launch_request(id).await.ok();
+        let job = self.dropped_launch_job(id, &profile).await;
         let placed_in = self.profile_placed_in(id).await;
-        self.discard_spawn_session(id).await;
+        let runner = self.jobs.runner();
+        let followed = job
+            .as_ref()
+            .zip(runner.as_ref())
+            .map(|(job, runner)| runner.follow(&job.id));
+        let removed = self.discard_session_followed_by(id, job).await;
+        crashpoint::at(CRASH_LAUNCH_DROPPED).await;
+        if let Some(runner) = &runner {
+            runner.wake();
+        }
         self.announce_unplacement(id, placed_in).await;
-        if let Some((_, request)) = request
-            && let Some(worktree) = &request.worktree
-        {
-            let host = request.spawn.host.as_deref().unwrap_or_default();
-            Box::pin(self.remove_dropped_launch_worktree(id, worktree, host)).await;
+        if let Some(followed) = followed.filter(|_| removed) {
+            followed.ended().await;
         }
         if let Some(session) = unregistered {
             #[expect(

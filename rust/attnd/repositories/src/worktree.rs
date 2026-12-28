@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use attn_foundation::crashpoint;
 use attn_foundation::who::Actor;
 use attn_git::checkout::Verdict;
 use attn_git::checkout_coordinator::{
@@ -48,6 +49,8 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::websocket::WsClient;
+
+const CRASH_DROPPED_FOLDER_GONE: &str = "dropped-launch-folder-gone";
 
 #[derive(Debug, Clone)]
 pub struct DeleteError {
@@ -827,9 +830,13 @@ impl Daemon {
             .map_err(|err| err.within(&format!("worktree {path} was left in place")))?;
         let delete_branch =
             branch_made && self.worktree_branch_is_deletable(branch, plan.keep_branch);
-        let provided = self
-            .dispatch_worktree_delete_provider(repo, path, branch)
-            .await;
+        let provided = match gone(path).await {
+            true => Ok(false),
+            false => {
+                self.dispatch_worktree_delete_provider(repo, path, branch)
+                    .await
+            }
+        };
         let handled = !matches!(provided, Ok(false));
         if handled && !self.worktree_deletion_happened(ctx, repo, path).await {
             let err = provided.err().unwrap_or_else(|| {
@@ -859,6 +866,7 @@ impl Daemon {
                 } else {
                     client.delete_worktree(&ctx, repo, path, true).await?;
                 }
+                crashpoint::at(CRASH_DROPPED_FOLDER_GONE).await;
                 if delete_branch {
                     self.delete_worktree_branch(&ctx, &client, repo, branch)
                         .await;

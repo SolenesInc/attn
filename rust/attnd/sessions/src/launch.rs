@@ -568,8 +568,10 @@ impl Daemon {
         let id = req.msg.id.clone();
         if !req.recorded {
             if let Some(worktree) = &req.worktree {
-                self.remove_dropped_launch_worktree(&id, worktree, req.host())
-                    .await;
+                let removed = self.remove_dropped_launch_worktree(&id, worktree, req.host());
+                if let Err(err) = removed.await {
+                    self.logf(&format!("launch {id}: {err}"));
+                }
             }
             return failure;
         }

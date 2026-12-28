@@ -47,6 +47,7 @@ pub fn register(f: &mut Features) {
     session_pull_requests::register(f);
     session_pull_request_refresh::register(f);
     git_operation::register(f);
+    launch_worktree::register(f);
     checkout_machine::register(f);
     worktree::register(f);
     worktree_removed::register(f);

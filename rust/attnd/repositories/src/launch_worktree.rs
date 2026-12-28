@@ -10,6 +10,7 @@ use attn_git::checkout_coordinator::{
 use attn_git::git_executor::{GitLane, GitTask, GitTaskKind};
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result, disk};
+use attn_machine::jobs::{Failure, HandlerConfig};
 use attn_protocol::{
     CreateWorktreeFromBranchMessage, CreateWorktreeMessage, GetRepoInfoMessage,
     GetRepoInfoResultMessage, LaunchStep, LaunchWorktree, WorktreeCreation,
@@ -24,12 +25,16 @@ use crate::worktree_machine::NotAdopted;
 use attnd_api::repositories::launch_worktree::WorktreeLaunch;
 use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::plugins::worktree::AfterCreate;
-use attnd_base::repositories::launch_worktree::{LaunchedWorktree, WorktreeStep, step};
+use attnd_base::repositories::launch_worktree::{
+    DROPPED_KIND, DroppedLaunch, LaunchedWorktree, WorktreeStep, step,
+};
 use attnd_base::repositories::worktree::{DeleteOptions, WorktreeRequest};
+use attnd_base::repositories::worktree_saved::RemovalFailure;
 use attnd_base::repositories::worktree_surface::normalized;
 use attnd_base::repositories::worktree_unrecoverable::observing;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
+use attnd_state::daemon::features::{Features, Runs};
 
 const LAUNCH_WORKTREE_MADE: &str = "launch-worktree-made-crash";
 
@@ -38,6 +43,18 @@ const STEP_REPOSITORY: &str = "repository";
 const STEP_WORKTREE: &str = "worktree";
 
 const STEP_WORKTREE_HOOK: &str = "worktree_hook";
+
+pub fn register(f: &mut Features) {
+    let config = HandlerConfig {
+        max_concurrent: usize::MAX,
+        ..HandlerConfig::default()
+    };
+    f.job(DROPPED_KIND, Runs::AtHome, config, |d, _, job| async move {
+        let removed = d.follow_dropped_launch(job.decode_payload()?).await;
+        removed.map_err(|err| Failure::from(err.to_string()))?;
+        Ok(String::new())
+    });
+}
 
 fn text(value: &Option<String>) -> &str {
     value.as_deref().unwrap_or_default()
@@ -459,9 +476,9 @@ impl Daemon {
         id: &str,
         worktree: &LaunchedWorktree,
         host: &str,
-    ) {
+    ) -> Result<()> {
         if worktree.shared {
-            return;
+            return Ok(());
         }
         let unclaimed = worktree.path.is_empty();
         let path = match unclaimed {
@@ -469,27 +486,42 @@ impl Daemon {
             false => &worktree.path,
         };
         if path.is_empty() {
-            return;
+            return Ok(());
         }
         if !host.is_empty() {
             self.logf(&format!(
                 "launch {id}: kept the worktree {path} on {host} that the dropped launch made"
             ));
-            return;
+            return Ok(());
         }
         let maintenance = &self.repositories.maintenance;
         let protection = maintenance
             .protect_from_automatic_cleanup(self.life.ctx())
             .await;
         let path = &canonical(path).await;
-        let removed = self
-            .remove_dropped(&protection, id, worktree, path, unclaimed)
-            .await;
-        if let Err(err) = removed {
+        let removed = self.remove_dropped(&protection, id, worktree, path, unclaimed);
+        let removed = removed.await;
+        removed.map_err(|err| err.within(&format!("remove the worktree {path} it made")))
+    }
+
+    /// Safe to run twice: a second run goes on with what the first left.
+    async fn follow_dropped_launch(self: &Arc<Self>, dropped: DroppedLaunch) -> Result<()> {
+        let DroppedLaunch {
+            machine,
+            session,
+            host,
+            worktree,
+            ..
+        } = dropped;
+        if !self.is_here(&machine) {
             self.logf(&format!(
-                "launch {id}: remove the worktree {path} it made: {err}"
+                "launch {session}: kept the worktree {} on {machine}, which was the home when the launch was dropped",
+                worktree.path
             ));
+            return Ok(());
         }
+        self.remove_dropped_launch_worktree(&session, &worktree, &host)
+            .await
     }
 
     async fn remove_dropped(
@@ -509,7 +541,7 @@ impl Daemon {
             .acquire_exclusive(ctx, key, LeaseKind::Removing)
             .await?;
         loop {
-            if unclaimed && stat_missing(path).await {
+            if unclaimed && worktree.branch_made_at.is_empty() && stat_missing(path).await {
                 return Ok(());
             }
             if !main_repo.is_empty() && !branch.is_empty() {
@@ -529,7 +561,9 @@ impl Daemon {
                 break;
             }
         }
-        if let Err(err) = self.verify_delegation_worktree_owner(path, id).await {
+        if !stat_missing(path).await
+            && let Err(err) = self.verify_delegation_worktree_owner(path, id).await
+        {
             let planned = unclaimed
                 && err.not_found()
                 && self.is_planned_launch_worktree(ctx, worktree, path).await;
@@ -565,9 +599,16 @@ impl Daemon {
             reason: "its launch was dropped before its session started".into(),
             ..DeleteOptions::default()
         };
-        self.dispose_unstarted_launch(protection, &wt, branch_made, &opts, lease)
-            .await
-            .map_err(|failed| failed.into_error())?;
+        let disposed = self
+            .dispose_unstarted_launch(protection, &wt, branch_made, &opts, lease)
+            .await;
+        match disposed {
+            Err(failed @ RemovalFailure::Kept(_)) => {
+                self.logf(&format!("launch {id}: {failed}"));
+                return Ok(());
+            }
+            disposed => disposed.map_err(|failed| failed.into_error())?,
+        }
         self.record_worktree_removal(&wt, &opts, self.clock.wall())
             .await;
         Ok(())

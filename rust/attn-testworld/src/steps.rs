@@ -53,7 +53,13 @@ pub fn git_repository(world: &World, name: &str) -> PathBuf {
     repo
 }
 
-fn git(repo: &Path, args: &[&str]) {
+/// The branches of the repository, by name.
+pub fn branches(repo: &Path) -> Vec<String> {
+    let listed = git(repo, &["branch", "--format=%(refname:short)"]);
+    listed.lines().map(String::from).collect()
+}
+
+fn git(repo: &Path, args: &[&str]) -> String {
     let mut git = Command::new("git");
     git.env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap());
@@ -67,4 +73,5 @@ fn git(repo: &Path, args: &[&str]) {
     ]);
     let ran = git.current_dir(repo).args(args).output().unwrap();
     assert!(ran.status.success(), "git {args:?}: {ran:?}");
+    String::from_utf8(ran.stdout).unwrap()
 }

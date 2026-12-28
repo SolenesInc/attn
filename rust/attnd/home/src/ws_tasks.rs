@@ -17,6 +17,7 @@ use attnd_base::documents::doc_conversion::{self, KIND as DOCUMENT_CONVERSION_KI
 use attnd_base::home::ws_tasks::{JobOwners, job_subject};
 use attnd_base::monitor::activity::KIND as SESSION_ACTIVITY_KIND;
 use attnd_base::monitor::title::KIND as SESSION_TITLE_KIND;
+use attnd_base::repositories::launch_worktree::{self, DROPPED_KIND as LAUNCH_DROPPED_KIND};
 use attnd_base::repositories::session_pull_request_refresh::SETTLE_KIND as SESSION_PULL_REQUEST_SETTLE_KIND;
 use attnd_base::repositories::worktree_removed::{self, KIND as WORKTREE_REMOVED_KIND};
 use attnd_base::sessions::session_exit::KIND as SESSION_EXITED_KIND;
@@ -59,7 +60,8 @@ fn is_profile_owned(job: &Job) -> bool {
         | SESSION_TITLE_KIND
         | SESSION_PULL_REQUEST_SETTLE_KIND
         | DOCUMENT_CONVERSION_KIND
-        | SESSION_EXITED_KIND => true,
+        | SESSION_EXITED_KIND
+        | LAUNCH_DROPPED_KIND => true,
         CONVERSATION_KEEP_KIND => !matches!(job.unique_key.as_str(), "" | "all"),
         WORKTREE_REMOVED_KIND => !worktree_removed::profiles_of(job).is_empty(),
         _ => false,
@@ -110,6 +112,7 @@ impl Daemon {
             CONVERSATION_KEEP_KIND if is_profile_owned(job) => vec![job.unique_key.clone()],
             WORKTREE_REMOVED_KIND => worktree_removed::profiles_of(job),
             DOCUMENT_CONVERSION_KIND => vec![doc_conversion::profile_of(job)],
+            LAUNCH_DROPPED_KIND => launch_worktree::profiles_of_dropped(job),
             _ => Vec::new(),
         }
     }
