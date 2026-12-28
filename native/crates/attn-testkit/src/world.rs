@@ -313,6 +313,11 @@ pub struct Heard {
     pub caret: Option<(usize, usize)>,
 }
 
+fn scripted_app(prefs: rune::prefs::Prefs) -> rune::App<State> {
+    attn_app::use_prefs(prefs);
+    attn_app::app()
+}
+
 impl World {
     /// Starts the app against `daemon` and returns once both are quiet: after the handshake,
     /// or after the app gave up on the daemon.
@@ -343,7 +348,7 @@ impl World {
             daemon.serving_machine(&machine),
             Some(machine),
             size,
-            attn_app::whats_new::seen_prefs(),
+            scripted_app(attn_app::whats_new::seen_prefs()),
             INSTANCE,
             data_dir,
         )
@@ -359,7 +364,7 @@ impl World {
             daemon,
             None,
             size,
-            attn_app::whats_new::seen_prefs(),
+            scripted_app(attn_app::whats_new::seen_prefs()),
             INSTANCE,
             None,
         )
@@ -372,7 +377,7 @@ impl World {
             daemon,
             None,
             VIEWPORT,
-            attn_app::whats_new::seen_prefs(),
+            scripted_app(attn_app::whats_new::seen_prefs()),
             INSTANCE,
             Some(data_dir),
         )
@@ -384,7 +389,7 @@ impl World {
             daemon.instance(instance),
             None,
             VIEWPORT,
-            attn_app::whats_new::seen_prefs(),
+            scripted_app(attn_app::whats_new::seen_prefs()),
             instance,
             None,
         )
@@ -393,7 +398,12 @@ impl World {
     /// [`World::start`] for someone whose app settings are `prefs`, such as a first launch's
     /// empty store or a file an earlier world saved to.
     pub fn start_with_prefs(daemon: Daemon, prefs: rune::prefs::Prefs) -> World {
-        World::start_with(daemon, None, VIEWPORT, prefs, INSTANCE, None)
+        World::start_with(daemon, None, VIEWPORT, scripted_app(prefs), INSTANCE, None)
+    }
+
+    pub fn launch_native_app(daemon: Daemon, prefs: rune::prefs::Prefs) -> World {
+        let app = attn_app::native_app("com.attn.wire", prefs);
+        World::start_with(daemon, None, VIEWPORT, app, INSTANCE, None)
     }
 
     /// [`World::start_with_prefs`] with a window `size` points wide and tall.
@@ -402,19 +412,18 @@ impl World {
         size: (f32, f32),
         prefs: rune::prefs::Prefs,
     ) -> World {
-        World::start_with(daemon, None, size, prefs, INSTANCE, None)
+        World::start_with(daemon, None, size, scripted_app(prefs), INSTANCE, None)
     }
 
     fn start_with(
         daemon: Daemon,
         machine: Option<Daemon>,
         size: (f32, f32),
-        prefs: rune::prefs::Prefs,
+        app: rune::App<State>,
         instance: &str,
         custom_data_dir: Option<std::path::PathBuf>,
     ) -> World {
         crate::machine::settle();
-        attn_app::use_prefs(prefs);
         attn_app::use_hour_cycle(attn_app::HourCycle::TwentyFour);
         attn_app::record_editor_launches();
         attn_app::record_system_links();
@@ -512,7 +521,7 @@ impl World {
             system_dark: true,
             scale: 2.0,
         };
-        let mut runtime = attn_app::app().headless_runtime(size, env);
+        let mut runtime = app.headless_runtime(size, env);
         crate::machine::frame_window(&mut runtime);
         runtime.set_key_platform(crate::platform());
         APP_ON_KEY.get_or_init(|| runtime.on_key.expect("the app hears keys"));

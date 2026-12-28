@@ -1049,11 +1049,11 @@ fn main_reopened(state: &mut State, _: bool, _: &mut Tx) -> bool {
     true
 }
 
-pub fn native_app(bundle_id: &str) -> rune::App<State> {
+pub fn native_app(bundle_id: &str, prefs: rune::prefs::Prefs) -> rune::App<State> {
     let app = build_app(State::native)
         .compositor(screen::Screens::default())
         .playground(attn_ui::playground());
-    let app = frame::restored(app, bundle_id)
+    let app = frame::restored(app, bundle_id, prefs)
         .keep_running()
         .on_close(main_closed)
         .on_reopen(main_reopened)

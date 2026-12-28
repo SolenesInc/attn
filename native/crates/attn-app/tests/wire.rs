@@ -204,4 +204,5 @@ mod wire {
     mod update_run;
     mod video_player;
     mod vim_reading;
+    mod whats_new;
 }

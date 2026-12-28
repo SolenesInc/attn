@@ -21,8 +21,7 @@ thread_local! {
     static FOLDERS: RefCell<Folders> = RefCell::new(Folders::default());
 }
 
-pub(crate) fn restored(app: App<State>, bundle_id: &str) -> App<State> {
-    let prefs = Prefs::open(bundle_id);
+pub(crate) fn restored(app: App<State>, bundle_id: &str, prefs: Prefs) -> App<State> {
     let mut options = WindowOptions::default();
     options.always_on_top = harness_keeps_on_top();
     let app = match prefs.get::<Saved>(KEY) {
@@ -35,13 +34,9 @@ pub(crate) fn restored(app: App<State>, bundle_id: &str) -> App<State> {
         }
         None => app.window_options(options),
     };
-    let mut prefs = Some(prefs);
-    let folders = Folders::of_this_machine(bundle_id);
-    app.on_window(move |window| {
-        if let Some(prefs) = prefs.take() {
-            use_prefs(prefs);
-        }
-        use_folders(folders.clone());
+    use_prefs(prefs);
+    use_folders(Folders::of_this_machine(bundle_id));
+    app.on_window(|window| {
         #[cfg(target_os = "macos")]
         parked::keep(window);
         MAIN.set(Some(window.clone()));

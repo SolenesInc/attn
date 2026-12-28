@@ -47,7 +47,8 @@ fn main() -> ExitCode {
         ALLOCATOR.start();
         attn_app::frame_recorder::start(&debug);
     }
-    let app = attn_app::native_app(&launch.instance.bundle_id)
+    let prefs = rune::prefs::Prefs::open(&launch.instance.bundle_id);
+    let app = attn_app::native_app(&launch.instance.bundle_id, prefs)
         .on_frame_encoded({
             let (frames, performance, frame_cost, shown) = (
                 frames.clone(),
