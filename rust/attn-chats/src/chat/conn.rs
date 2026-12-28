@@ -460,6 +460,7 @@ impl Conn {
 
     /// Returns once the agent has ended and the log has all it wrote.
     pub(super) async fn run(&mut self, ctx: &CancelCtx) -> Result<(), Error> {
+        self.chat.report_usage().await;
         let mut watch = self.watch(ctx).await?;
         let mut sent = 0;
         let mut seen = -1;
@@ -760,6 +761,7 @@ impl Conn {
             }
         }
         let answers = batch.entries.iter().any(answers_run);
+        let last_spent = ended && batch.entries.iter().any(ends_with_usage);
         let rolls_back = batch.inputs.iter().any(rolls_back_input);
         let (committing, committed) = commit_points(self.chat.h.def().protocol);
         pausepoint::at(committing).await;
@@ -786,6 +788,9 @@ impl Conn {
         }
         for spent in step.spent_beside {
             chat.report_beside(spent).await;
+        }
+        if last_spent {
+            chat.report_usage().await;
         }
         if !step.start_refusal.is_empty() {
             chat.beside.drop_question(&step.start_refusal);
@@ -868,6 +873,17 @@ fn answers_run(change: &Change) -> bool {
         }) => end.outcome == Outcome::ANSWERED,
         _ => false,
     }
+}
+
+fn ends_with_usage(change: &Change) -> bool {
+    let Change::Add(Add {
+        data: Data::End(end),
+        ..
+    }) = change
+    else {
+        return false;
+    };
+    end.usage.is_some()
 }
 
 fn rolls_back_input(change: &InputChange) -> bool {

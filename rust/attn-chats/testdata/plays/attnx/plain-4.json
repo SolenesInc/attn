@@ -116,9 +116,6 @@
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-1\"}",
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "timers": [
       "chat-idle about 15m"
     ],

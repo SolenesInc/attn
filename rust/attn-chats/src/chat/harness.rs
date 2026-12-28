@@ -404,7 +404,9 @@ impl Harness {
         };
         sessions.restore_run(session, chat.epoch()).await;
         chat.mark_bots_own().await?;
-        chat.recover(ctx).await?;
+        if !chat.recover(ctx).await? {
+            chat.report_usage().await;
+        }
         chat.claim(ctx).await?;
         chat.go_on(ctx).await?;
         chat.report_rested().await?;

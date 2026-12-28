@@ -292,6 +292,7 @@
       "[\"cron\",\"attnx_release_check\",21600000,true]",
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,24,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]"
@@ -398,7 +399,6 @@
     "said": [
       "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]",
       "the daemon died",
       "[\"cron\",\"attnx_release_check\",21600000,true]",
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
@@ -413,7 +413,7 @@
     "died": [
       [
         0,
-        3
+        2
       ]
     ],
     "at": [
@@ -492,6 +492,7 @@
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,43,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"]]]"
@@ -686,6 +687,7 @@
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,61,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"]]]"
@@ -887,6 +889,7 @@
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,81,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]"
@@ -1029,7 +1032,6 @@
     "said": [
       "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]",
       "the daemon died",
       "[\"cron\",\"attnx_release_check\",21600000,true]",
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
@@ -1044,7 +1046,7 @@
     "died": [
       [
         0,
-        3
+        2
       ]
     ],
     "at": [
@@ -1297,7 +1299,6 @@
     "said": [
       "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]",
       "the daemon died",
       "[\"cron\",\"attnx_release_check\",21600000,true]",
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
@@ -1312,7 +1313,7 @@
     "died": [
       [
         0,
-        3
+        2
       ]
     ],
     "at": [
@@ -1353,7 +1354,6 @@
     "said": [
       "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]",
       "the daemon died",
       "[\"cron\",\"attnx_release_check\",21600000,true]",
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
@@ -1368,7 +1368,7 @@
     "died": [
       [
         0,
-        3
+        2
       ]
     ],
     "at": [
@@ -1491,7 +1491,6 @@
     "said": [
       "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]",
       "the daemon died",
       "[\"cron\",\"attnx_release_check\",21600000,true]",
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
@@ -1507,7 +1506,7 @@
     "died": [
       [
         0,
-        3
+        2
       ]
     ],
     "at": [
@@ -1847,6 +1846,7 @@
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/25\",\"gpt-6.1-terra\",\"24000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,139,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/25\",\"gpt-6.1-terra\",\"24000 50 300 20 0 0 0.000000000\"]]]"

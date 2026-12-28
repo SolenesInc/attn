@@ -547,7 +547,6 @@
     "said": [
       "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"]]]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,46,false,false,false,\"\",null,0,null,false]"
@@ -682,8 +681,7 @@
     ],
     "said": [
       "[\"run\",\"models --all\"]",
-      "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"run\",\"account\"]"
     ],
     "rows": [
       "chat chat: position=63 | journal_offset=1243 | out_seq=13 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-6/61\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-6\",\"request\":\"input-6/61\"}]",
@@ -1018,8 +1016,7 @@
     ],
     "said": [
       "[\"run\",\"models --all\"]",
-      "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"run\",\"account\"]"
     ],
     "rows": [
       "chat chat: position=92 | journal_offset=2246 | out_seq=19 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-8/90\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-8\",\"request\":\"input-8/90\"}]",
@@ -1076,8 +1073,7 @@
     ],
     "said": [
       "[\"run\",\"models --all\"]",
-      "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"run\",\"account\"]"
     ],
     "rows": [
       "chat chat: position=96 | journal_offset=2443 | out_seq=20 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-8/90\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-9/94\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-8\",\"request\":\"input-8/90\"},{\"input\":\"input-9\",\"request\":\"input-9/94\"}]",
@@ -1282,7 +1278,6 @@
     "said": [
       "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"]]]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,108,false,false,false,\"\",null,0,null,false]"
@@ -1445,8 +1440,7 @@
     ],
     "said": [
       "[\"run\",\"models --all\"]",
-      "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"run\",\"account\"]"
     ],
     "rows": [
       "chat chat: position=126 | journal_offset=1905 | out_seq=26 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-11/124\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-11\",\"request\":\"input-11/124\"}]",
@@ -1678,7 +1672,6 @@
     "said": [
       "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"]]]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,137,false,false,false,\"\",null,0,null,false]"
@@ -1841,8 +1834,7 @@
     ],
     "said": [
       "[\"run\",\"models --all\"]",
-      "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"run\",\"account\"]"
     ],
     "rows": [
       "chat chat: position=157 | journal_offset=1672 | out_seq=32 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-13/155\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-13\",\"request\":\"input-13/155\"}]",
@@ -2162,8 +2154,7 @@
     ],
     "said": [
       "[\"run\",\"models --all\"]",
-      "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"run\",\"account\"]"
     ],
     "rows": [
       "chat chat: position=186 | journal_offset=2397 | out_seq=39 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-15/184\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-15\",\"request\":\"input-15/184\"}]",

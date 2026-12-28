@@ -74,7 +74,6 @@ impl Tail {
             if let Some(newest) = self.newest.clone() {
                 self.follow(chat, &newest).await;
             }
-            chat.report_usage().await;
             return Ok(());
         }
         if position > 0 && position <= self.seen {

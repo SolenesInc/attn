@@ -760,7 +760,6 @@
       "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"and again\"},\"parent_tool_use_id\":null}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30276\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
       "[\"prompt\",\"chat\",true,\"and again\",true,false,true]",
       "[\"turn\",\"chat\",true,1,37,false,false,false,\"\",null,0,null,false]"
     ],
@@ -1127,7 +1126,6 @@
       "{\"request_id\":\"<request2>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"appendSystemPrompt\":\"You run inside attn.\\ntools: true\\nUse them.\",\"systemPromptSnapshot\":false,\"mcpServers\":{\"attn\":{\"headers\":{\"Authorization\":\"Bearer ${ATTN_AGENT_CREDENTIAL}\"},\"type\":\"http\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"}}}}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30276\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/48081\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30276\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/48081\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,54,false,false,false,\"\",null,0,null,false]"
     ],
@@ -1727,7 +1725,6 @@
       "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"once more\"},\"parent_tool_use_id\":null}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30276\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/48081\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/38411\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"prompt\",\"chat\",true,\"once more\",true,false,true]",
       "[\"turn\",\"chat\",true,1,82,false,false,false,\"\",null,0,null,false]"
     ],

@@ -138,7 +138,6 @@
       "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"two\"},\"parent_tool_use_id\":null}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/9842\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
       "[\"prompt\",\"chat\",true,\"two\",true,false,true]",
       "[\"turn\",\"chat\",true,1,16,false,false,false,\"\",null,0,null,false]"
     ],
@@ -224,7 +223,6 @@
       "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"three\"},\"parent_tool_use_id\":null}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/9842\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/15473\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"prompt\",\"chat\",true,\"three\",true,false,true]",
       "[\"turn\",\"chat\",true,1,24,false,false,false,\"\",null,0,null,false]"
     ],
@@ -463,7 +461,6 @@
     ],
     "said": [
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/9842\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/15473\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent1>/21105\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/9835\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/9842\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/15473\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent1>/21105\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/9835\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,51,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
@@ -620,7 +617,6 @@
       "{\"request_id\":\"<request4>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"appendSystemPrompt\":\"You run inside attn.\\ntools: true\\nUse them.\",\"systemPromptSnapshot\":false,\"mcpServers\":{\"attn\":{\"headers\":{\"Authorization\":\"Bearer ${ATTN_AGENT_CREDENTIAL}\"},\"type\":\"http\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"}}}}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/9842\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/15473\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent1>/21105\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/9835\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent3>/9824\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/9842\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/15473\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent1>/21105\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/9835\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent3>/9824\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,66,false,false,false,\"\",null,0,null,false]"
     ],

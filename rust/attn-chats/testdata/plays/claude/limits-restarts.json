@@ -428,7 +428,6 @@
       "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"two\"},\"parent_tool_use_id\":null}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30439\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
       "[\"prompt\",\"chat\",true,\"two\",true,false,true]",
       "[\"turn\",\"chat\",true,1,25,false,false,false,\"\",null,0,null,false]"
     ],
@@ -809,7 +808,6 @@
       "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"three\"},\"parent_tool_use_id\":null}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30439\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/40304\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"prompt\",\"chat\",true,\"three\",true,false,true]",
       "[\"turn\",\"chat\",true,1,43,false,false,false,\"\",null,0,null,false]"
     ],
@@ -1124,7 +1122,6 @@
       "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"four\"},\"parent_tool_use_id\":null}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30439\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/40304\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent1>/49672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"prompt\",\"chat\",true,\"four\",true,false,true]",
       "[\"turn\",\"chat\",true,1,58,false,false,false,\"\",null,0,null,false]"
     ],
@@ -1461,7 +1458,6 @@
       "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"five\"},\"parent_tool_use_id\":null}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30439\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/40304\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent1>/49672\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent1>/59116\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"prompt\",\"chat\",true,\"five\",true,false,true]",
       "[\"turn\",\"chat\",true,1,74,false,false,false,\"\",null,0,null,false]"
     ],

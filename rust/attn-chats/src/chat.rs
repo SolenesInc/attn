@@ -731,21 +731,21 @@ impl Chat {
         state.resting = Some((armed, timer));
     }
 
-    /// Takes up the agent that ran when the last daemon stopped.
-    async fn recover(self: &Arc<Self>, _ctx: &CancelCtx) -> Result<(), Error> {
+    /// Takes up the agent that ran when the last daemon stopped. False when there is none.
+    async fn recover(self: &Arc<Self>, _ctx: &CancelCtx) -> Result<bool, Error> {
         let head = self.log.head().await?;
         let journal = &head.journal.host;
         if !head.journal_ended.is_empty() && head.journal_ended == *journal {
             self.remove_journal(journal).await;
-            return Ok(());
+            return Ok(false);
         }
         let Some((incarnation, id)) = journal_of(journal) else {
-            return Ok(());
+            return Ok(false);
         };
         let hosts = (self.h.deps().hosts)().await?;
         let host = hosts.find(incarnation).await?;
         if !exists(&host.agent_dir(id)).await? {
-            return Ok(());
+            return Ok(false);
         }
         let id = id.to_string();
         let mut state = self.state.lock().await;
@@ -758,7 +758,7 @@ impl Chat {
             state.agent = Some(agent.clone());
             self.host().life().go("chat", self.clone().run(agent));
         }
-        Ok(())
+        Ok(true)
     }
 
     async fn has_agent(&self) -> bool {

@@ -239,7 +239,6 @@
     ],
     "said": [
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30219\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30219\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
       "[\"turn\",\"chat\",true,1,26,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [

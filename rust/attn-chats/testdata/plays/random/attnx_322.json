@@ -276,9 +276,6 @@
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-6\"}",
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/2\",\"claude-opus-5-6\",\"1000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "at": [
       13,
       1534
@@ -427,7 +424,6 @@
     "said": [
       "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/2\",\"claude-opus-5-6\",\"1000 50 300 20 0 0 0.000000000\"]]]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/2\",\"claude-opus-5-6\",\"1000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,17,false,false,false,\"\",null,0,null,false]"
@@ -620,7 +616,6 @@
     "did": "{\"do\":\"deliver\",\"input\":\"storm-3\",\"text\":\"look at @file.rs and\\nsay why\",\"turn\":\"steer\",\"voice\":\"attn\"}",
     "gives": "[1,true,\"\",1,false]",
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/2\",\"claude-opus-5-6\",\"1000 50 300 20 0 0 0.000000000\"]]]",
       "[\"left\",\"chat\",{\"harness\":\"codex\",\"model\":\"opus\"}]"
     ],
     "rows": [
@@ -651,7 +646,6 @@
     "did": "{\"do\":\"deliver\",\"input\":\"input-15\",\"text\":\"go on\",\"turn\":\"steer\"}",
     "gives": "[1,true,\"\",1,false]",
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/2\",\"claude-opus-5-6\",\"1000 50 300 20 0 0 0.000000000\"]]]",
       "[\"left\",\"chat\",{\"harness\":\"codex\",\"model\":\"opus\"}]"
     ],
     "rows": [
@@ -739,7 +733,6 @@
     "did": "{\"do\":\"deliver\",\"input\":\"input-17\",\"text\":\"go on\",\"turn\":\"steer\"}",
     "gives": "[1,true,\"\",1,false]",
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/2\",\"claude-opus-5-6\",\"1000 50 300 20 0 0 0.000000000\"]]]",
       "[\"left\",\"chat\",{\"harness\":\"codex\",\"model\":\"opus\"}]"
     ],
     "rows": [

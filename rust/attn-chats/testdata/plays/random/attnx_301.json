@@ -353,7 +353,6 @@
       "{\"type\":\"submit\",\"request\":\"continue/end/<agent1>/3\",\"content\":[{\"type\":\"text\",\"text\":\"Another agent finished.\\n\\nThe user stopped your last turn.\\nCarry on from where you stopped.\"}],\"mode\":\"followUp\"}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"]]]",
       "[\"prompt\",\"chat\",true,\"The user stopped your last turn.\\nCarry on from where you stopped.\",true,false,false]",
       "[\"turn\",\"chat\",true,1,35,false,false,false,\"\",null,0,null,false]"
     ],
@@ -474,9 +473,6 @@
     "read": [
       "{\"type\":\"submit\",\"request\":\"input-6/47\",\"content\":[{\"type\":\"text\",\"text\":\"go on\"}],\"mode\":\"steer\"}"
     ],
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "rows": [
       "chat chat: position=49 | journal_offset=3792 | out_seq=9 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-6/47\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-6\",\"request\":\"input-6/47\"}]",
       "new table=input | chat=chat | id=input-6 | seq=7 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
@@ -558,9 +554,6 @@
     "gives": "[1,true,\"\",1,false]",
     "read": [
       "{\"type\":\"submit\",\"request\":\"input-7/58\",\"content\":[{\"type\":\"text\",\"text\":\"go on\"}],\"mode\":\"steer\"}"
-    ],
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
       "chat chat: position=60 | journal_offset=1184 | out_seq=12 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-6/47\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-7/58\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-6\",\"request\":\"input-6/47\"},{\"input\":\"input-7\",\"request\":\"input-7/58\"}]",
@@ -743,9 +736,6 @@
     "read": [
       "{\"type\":\"stop\"}"
     ],
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "rows": [
       "chat chat: position=77 | journal_offset=4089 | out_seq=16 | journal_state.stopping=true",
       "new table=entry | chat=chat | seq=24 | id=stop/input-9 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=76",
@@ -795,9 +785,6 @@
     "gives": "[1,true,\"\",1,false]",
     "read": [
       "{\"type\":\"submit\",\"request\":\"input-10/81\",\"content\":[{\"type\":\"text\",\"text\":\"go on\"}],\"mode\":\"steer\"}"
-    ],
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
       "chat chat: position=83 | journal_offset=5197 | out_seq=18 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-10/81\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-10\",\"request\":\"input-10/81\"}]",
@@ -853,9 +840,6 @@
     "read": [
       "{\"type\":\"submit\",\"request\":\"input-11/87\",\"content\":[{\"type\":\"text\",\"text\":\"go on\"}],\"mode\":\"steer\"}"
     ],
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "rows": [
       "chat chat: position=89 | journal_offset=5959 | out_seq=19 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-10/81\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-11/87\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-10\",\"request\":\"input-10/81\"},{\"input\":\"input-11\",\"request\":\"input-11/87\"}]",
       "new table=input | chat=chat | id=input-11 | seq=12 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
@@ -880,9 +864,6 @@
     "gives": "[1,true,\"\",1,false]",
     "read": [
       "{\"type\":\"submit\",\"request\":\"input-12/91\",\"content\":[{\"type\":\"text\",\"text\":\"go on\"}],\"mode\":\"steer\"}"
-    ],
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
       "chat chat: position=93 | journal_offset=6158 | out_seq=20 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-10/81\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-11/87\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-12/91\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-10\",\"request\":\"input-10/81\"},{\"input\":\"input-11\",\"request\":\"input-11/87\"},{\"input\":\"input-12\",\"request\":\"input-12/91\"}]",
@@ -1022,9 +1003,6 @@
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-14\",\"text\":\"go on\",\"turn\":\"\"}",
     "gives": "[1,true,\"\",0,false]",
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"gpt-6.1-terra\",\"20000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "rows": [
       "chat chat: position=106",
       "new table=input | chat=chat | id=input-14 | seq=15 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
@@ -1063,9 +1041,6 @@
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-15\",\"text\":\"go on\",\"turn\":\"\"}",
     "gives": "[1,true,\"\",0,false]",
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"gpt-6.1-terra\",\"20000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "rows": [
       "chat chat: position=111",
       "new table=input | chat=chat | id=input-15 | seq=16 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
@@ -1116,9 +1091,6 @@
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-16\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
     "gives": "[1,true,\"\",0,false]",
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"gpt-6.1-terra\",\"20000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "rows": [
       "chat chat: position=115",
       "new table=input | chat=chat | id=input-16 | seq=17 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=stored | ring_settled=1"
@@ -1198,9 +1170,6 @@
   {
     "did": "{\"do\":\"deliver\",\"input\":\"storm-2\",\"text\":\"/no-such-command now\",\"turn\":\"steer\",\"voice\":\"\"}",
     "gives": "[1,true,\"\",0,false]",
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"gpt-6.1-terra\",\"20000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "rows": [
       "chat chat: position=122",
       "new table=input | chat=chat | id=storm-2 | seq=20 | author_id=ada | author_name=Ada | text=/no-such-command now | turn=steer | state=stored | ring_settled=1"
@@ -1234,9 +1203,6 @@
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-18\",\"text\":\"go on\",\"turn\":\"\"}",
     "gives": "[1,true,\"\",0,false]",
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"gpt-6.1-terra\",\"20000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "rows": [
       "chat chat: position=126",
       "new table=input | chat=chat | id=input-18 | seq=21 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"

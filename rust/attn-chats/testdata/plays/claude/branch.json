@@ -138,7 +138,6 @@
       "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"two\"},\"parent_tool_use_id\":null}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/9842\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
       "[\"prompt\",\"chat\",true,\"two\",true,false,true]",
       "[\"turn\",\"chat\",true,1,16,false,false,false,\"\",null,0,null,false]"
     ],
@@ -224,7 +223,6 @@
       "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"three\"},\"parent_tool_use_id\":null}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/9842\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/15473\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"prompt\",\"chat\",true,\"three\",true,false,true]",
       "[\"turn\",\"chat\",true,1,24,false,false,false,\"\",null,0,null,false]"
     ],
@@ -420,7 +418,6 @@
       "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"four\"},\"parent_tool_use_id\":null}"
     ],
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/9842\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/15473\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent1>/21105\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/9835\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]",
       "[\"prompt\",\"chat\",true,\"four\",true,false,true]",
       "[\"turn\",\"chat\",true,1,46,false,false,false,\"\",null,0,null,false]"
     ],

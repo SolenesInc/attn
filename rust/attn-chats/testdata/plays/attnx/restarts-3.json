@@ -453,8 +453,7 @@
     ],
     "said": [
       "[\"run\",\"models --all\"]",
-      "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"run\",\"account\"]"
     ],
     "rows": [
       "chat chat: position=51 | journal_offset=1221 | out_seq=11 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-3/49\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-3\",\"request\":\"input-3/49\"}]",
@@ -1186,8 +1185,7 @@
     ],
     "said": [
       "[\"run\",\"models --all\"]",
-      "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"run\",\"account\"]"
     ],
     "rows": [
       "chat chat: position=128 | journal_offset=2256 | out_seq=31 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-3/121\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-8/126\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-3\",\"request\":\"input-3/121\"},{\"input\":\"input-8\",\"request\":\"input-8/126\"}]",
@@ -1463,8 +1461,7 @@
     ],
     "said": [
       "[\"run\",\"models --all\"]",
-      "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"run\",\"account\"]"
     ],
     "rows": [
       "chat chat: position=144 | journal_offset=4046 | out_seq=34 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-3/121\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-8/126\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-10/142\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-3\",\"request\":\"input-3/121\"},{\"input\":\"input-8\",\"request\":\"input-8/126\"},{\"input\":\"input-10\",\"request\":\"input-10/142\"}]",
@@ -1521,8 +1518,7 @@
     ],
     "said": [
       "[\"run\",\"models --all\"]",
-      "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"run\",\"account\"]"
     ],
     "rows": [
       "chat chat: position=148 | journal_offset=4247 | out_seq=35 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-3/121\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-8/126\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-10/142\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-11/146\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-3\",\"request\":\"input-3/121\"},{\"input\":\"input-8\",\"request\":\"input-8/126\"},{\"input\":\"input-10\",\"request\":\"input-10/142\"},{\"input\":\"input-11\",\"request\":\"input-11/146\"}]",
@@ -1668,8 +1664,7 @@
     ],
     "said": [
       "[\"run\",\"models --all\"]",
-      "[\"run\",\"account\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"]]]"
+      "[\"run\",\"account\"]"
     ],
     "rows": [
       "chat chat: position=155 | journal_offset=5011 | out_seq=36 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-3/121\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-8/126\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-10/142\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-11/146\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-13/153\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-3\",\"request\":\"input-3/121\"},{\"input\":\"input-8\",\"request\":\"input-8/126\"},{\"input\":\"input-10\",\"request\":\"input-10/142\"},{\"input\":\"input-11\",\"request\":\"input-11/146\"},{\"input\":\"input-13\",\"request\":\"input-13/153\"}]",

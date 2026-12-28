@@ -890,7 +890,6 @@
     "did": "{\"do\":\"deliver\",\"input\":\"m-1\",\"text\":\"with haiku\"}",
     "gives": "[1,true,\"\",0,false]",
     "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/34538\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]",
       "[\"turn\",\"chat\",true,1,54,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [

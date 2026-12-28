@@ -323,9 +323,6 @@
     "read": [
       "{\"type\":\"submit\",\"request\":\"input-7/43\",\"content\":[{\"type\":\"text\",\"text\":\"go on\"}],\"mode\":\"steer\"}"
     ],
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/7\",\"gpt-6.1-terra\",\"6000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "rows": [
       "chat chat: position=45 | journal_offset=6093 | out_seq=14 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/38\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-7/43\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/38\"},{\"input\":\"input-7\",\"request\":\"input-7/43\"}]",
       "new table=input | chat=chat | id=input-7 | seq=7 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
@@ -457,9 +454,6 @@
     "read": [
       "{\"type\":\"submit\",\"request\":\"input-9/61\",\"content\":[{\"type\":\"text\",\"text\":\"go on\"}],\"mode\":\"steer\"}"
     ],
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/7\",\"gpt-6.1-terra\",\"6000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "rows": [
       "chat chat: position=63 | journal_offset=8308 | out_seq=18 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/38\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-7/43\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-9/61\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/38\"},{\"input\":\"input-7\",\"request\":\"input-7/43\"},{\"input\":\"input-9\",\"request\":\"input-9/61\"}]",
       "new table=input | chat=chat | id=input-9 | seq=9 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
@@ -484,9 +478,6 @@
     "gives": "[1,true,\"\",1,false]",
     "read": [
       "{\"type\":\"submit\",\"request\":\"input-10/65\",\"content\":[{\"type\":\"text\",\"text\":\"go on\"}],\"mode\":\"steer\"}"
-    ],
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/7\",\"gpt-6.1-terra\",\"6000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
       "chat chat: position=67 | journal_offset=8506 | out_seq=19 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/38\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-7/43\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-9/61\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-10/65\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/38\"},{\"input\":\"input-7\",\"request\":\"input-7/43\"},{\"input\":\"input-9\",\"request\":\"input-9/61\"},{\"input\":\"input-10\",\"request\":\"input-10/65\"}]",
@@ -553,9 +544,6 @@
     "gives": "[1,true,\"\",1,false]",
     "read": [
       "{\"type\":\"submit\",\"request\":\"input-12/72\",\"content\":[{\"type\":\"text\",\"text\":\"go on\"}],\"mode\":\"steer\"}"
-    ],
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/7\",\"gpt-6.1-terra\",\"6000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
       "chat chat: position=74 | journal_offset=9268 | out_seq=20 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/38\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-7/43\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-9/61\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-10/65\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-12/72\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/38\"},{\"input\":\"input-7\",\"request\":\"input-7/43\"},{\"input\":\"input-9\",\"request\":\"input-9/61\"},{\"input\":\"input-10\",\"request\":\"input-10/65\"},{\"input\":\"input-12\",\"request\":\"input-12/72\"}]",

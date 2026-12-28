@@ -249,9 +249,6 @@
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-4\"}",
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "at": [
       23,
       2576
@@ -329,9 +326,6 @@
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"storm-stop-0\",\"target\":{\"conversation\":\"chat\",\"entry\":8}}",
     "err": "what this Stop was for already ended; nothing was stopped",
-    "said": [
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]"
-    ],
     "at": [
       23,
       2576
