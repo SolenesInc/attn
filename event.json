@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A stale terminal snapshot can overwrite the live state, so a working agent reads as stuck",
+  "at": "2026-12-28T22:55:26.600Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52373890177",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "28156dac5752e39e1565a157f952781cdfb77cc6"
+}
