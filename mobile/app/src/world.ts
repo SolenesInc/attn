@@ -500,6 +500,7 @@ type Options = {
   readonly platform?: 'android' | 'ios'
   readonly drafts?: ReadonlyArray<DraftCopy>
   readonly comments?: ReadonlyArray<KeptComment>
+  readonly storageFails?: boolean
 }
 
 const sendingFailure = (message: string) => new PhoneError({ message })
@@ -671,7 +672,8 @@ const makeWorld = (options: Options) =>
       keepComment: (_, id, comment) =>
         Effect.sync(() => {
           comments.delete(id)
-          if (comment !== null) comments.set(id, comment)
+          if (comment !== null && options.storageFails !== true) comments.set(id, comment)
+          return options.storageFails !== true
         }),
       keptComments: () => Effect.sync(() => [...comments.values()]),
       forgetOldFiles: (pairings) => Effect.sync(() => void filesKeptFor.push(pairings.map(({ id }) => id))),

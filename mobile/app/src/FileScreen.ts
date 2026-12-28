@@ -261,19 +261,44 @@ const passageOf = (file: SavedFile, text: string, from: number, to: number): Pas
   }
 }
 
-const passagesOf = (owner: OwnerModel, commented: FileNamed | null, body: string) => {
-  if (commented === null) return {}
-  const chosen = owner.commentDrafts[fileKey(commented)]?.passage ?? null
-  return {
-    passages: {
-      press: (from: number, to: number) => AppMessage.PressedPassage({ from, to }),
-      isChosen: (from: number, to: number) =>
-        chosen !== null && chosen.from === from && chosen.to === to && chosen.text === body.slice(from, to),
-    },
-  }
+type Drawing = Pick<OwnerModel, 'homes' | 'lookedUp' | 'dark' | 'os' | 'diagrams'>
+
+const passagesOf = (chosen: Passage | null, body: string) => ({
+  passages: {
+    press: (from: number, to: number) => AppMessage.PressedPassage({ from, to }),
+    isChosen: (from: number, to: number) =>
+      chosen !== null && chosen.from === from && chosen.to === to && chosen.text === body.slice(from, to),
+  },
+})
+
+const drawMarkdown = (
+  h: H,
+  pairingId: string,
+  file: SavedFile,
+  text: string,
+  chosen: Passage | null,
+  homes: Drawing['homes'],
+  lookedUp: Drawing['lookedUp'],
+  diagrams: Drawing['diagrams'],
+  dark: boolean,
+  os: string,
+) => MarkdownFile(h, { homes, lookedUp, diagrams, dark, os }, pairingId, file, text, chosen)
+
+const LazyMarkdown = (h: H, owner: OwnerModel, pairingId: string, file: SavedFile, text: string): any => {
+  const commented = commentedFile({ pairingId, target: '' }, file.notebookPath)
+  const chosen = commented === null ? null : (owner.commentDrafts[fileKey(commented)]?.passage ?? null)
+  const { homes, lookedUp, diagrams, dark, os } = owner
+  return h.lazy(drawMarkdown, pairingId, file, text, chosen, homes, lookedUp, diagrams, dark, os)
 }
 
-const MarkdownFile = (h: H, owner: OwnerModel, pairingId: string, file: SavedFile, text: string) => {
+const MarkdownFile = (
+  h: H,
+  owner: Drawing,
+  pairingId: string,
+  file: SavedFile,
+  text: string,
+  chosen: Passage | null,
+) => {
   const palette = paletteOf(owner)
   const { above, body } = splitFrontmatter(text)
   return h.view
@@ -304,7 +329,7 @@ const MarkdownFile = (h: H, owner: OwnerModel, pairingId: string, file: SavedFil
             mentionsShown(owner, pairingId),
             pressIn(pairingId, file),
           ),
-          ...passagesOf(owner, commentedFile({ pairingId, target: '' }, file.notebookPath), body),
+          ...(file.notebookPath === undefined ? {} : passagesOf(chosen, body)),
         },
         body,
       ),
@@ -329,7 +354,7 @@ const Shown = (
         .prop('accessibilityLabel', file.name)
         .style({ width: '100%', height: 420, resizeMode: 'contain' })
     case HomeGatewayFileKind.Markdown:
-      return text === null ? null : MarkdownFile(h, owner, pairingId, file, text)
+      return text === null ? null : LazyMarkdown(h, owner, pairingId, file, text)
     case HomeGatewayFileKind.Text:
       return text === null
         ? null
@@ -447,6 +472,9 @@ const lastPart = (target: string) => {
 
 const commentedIn = (state: FileState, pairingId: string) =>
   state.status === 'saved' ? commentedFile({ pairingId, target: '' }, state.file.notebookPath) : null
+
+const unopenedNote = ({ pairingId, target, notebook }: FileNamed) =>
+  commentedFile({ pairingId, target: '' }, notebook === '' ? target : undefined)
 
 /** What the comments on a file were read for: the home that answers now, and how many comments it has taken. */
 const readingOf = (owner: OwnerModel, commented: FileNamed | null) =>
@@ -600,6 +628,8 @@ export const FileScreen = Native.component({
     const owner = h.reads.owner
     const palette = paletteOf(owner)
     const commented = commentedIn(state, h.props.pairingId)
+    const barFile = commented ?? (state.status === 'saved' ? null : unopenedNote(h.props))
+    const bar = barFile === null ? null : CommentBar(h, owner, barFile, comments, commented !== null)
     const name =
       state.status === 'saved' || state.status === 'receiving' ? state.file.name : lastPart(h.props.target)
     return h.view.style({ flex: 1 }).children(
@@ -607,7 +637,7 @@ export const FileScreen = Native.component({
         h,
         owner,
         { back: '‹ Back' },
-        pageScroll(h, commented === null).children(
+        pageScroll(h, bar === null).children(
           h.view
             .prop('testID', 'file-screen')
             .style({ gap: 14 })
@@ -626,7 +656,7 @@ export const FileScreen = Native.component({
                 : Waiting(h, owner, h.props, state),
             ),
         ),
-        commented === null ? null : CommentBar(h, owner, commented, comments),
+        bar,
       ),
       showsComments && comments !== null && state.status === 'saved'
         ? CommentSheet(

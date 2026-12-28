@@ -348,6 +348,8 @@ export const OwnerModel = Schema.Struct({
   commentDrafts: Schema.Record(Schema.String, CommentDraft),
   /** The comments that no home has confirmed, in the order in which the person sent them. */
   comments: Schema.Array(KeptComment),
+  /** The comments, by id, that this phone could not store and holds only while the app runs. */
+  unstoredComments: Schema.Array(Schema.String),
   commentAnswers: Schema.Record(Schema.String, CommentAnswer),
   composers: Schema.Record(Schema.String, Composer),
   chatDrafts: Schema.Record(Schema.String, ChatDraft),
@@ -604,6 +606,7 @@ const ownerCases = {
     outcome: Schema.Literals(['sent', 'refused', 'lost']),
     said: Schema.String,
   },
+  StoredComment: { id: Schema.String, isStored: Schema.Boolean },
   PressedRetryComment: { id: Schema.String },
   PressedDiscardComment: { id: Schema.String },
   ShowedSeeds: { visuals: Schema.Array(SeedVisuals) },

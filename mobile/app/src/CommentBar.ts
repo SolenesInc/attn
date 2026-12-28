@@ -41,7 +41,12 @@ const Failure = (h: H, palette: Palette, id: string, text: string, refusal: stri
     .prop('testID', 'comment-refused')
     .style({ gap: 6 })
     .children(
-      Alert(h, palette, `“${shortText(text)}” was not sent: ${refusal}`),
+      Alert(h, palette, `Not sent: ${refusal}`),
+      h.text
+        .prop('selectable', true)
+        .prop('numberOfLines', 6)
+        .style({ fontSize: 14, lineHeight: 19, color: palette.text })
+        .children(text),
       h.view
         .style({ flexDirection: 'row', gap: 20 })
         .children(
@@ -80,8 +85,17 @@ const Chosen = (h: H, palette: Palette, file: FileNamed, passage: Passage) =>
 const goesTo = (comments: FileComments | null) =>
   comments === null || comments.goesTo.length === 0 ? '' : `To ${named(comments.goesTo)}`
 
-/** The field at the bottom of a file, which comments on the file or on the passage that the person chose. */
-export const CommentBar = (h: H, owner: OwnerModel, file: FileNamed, comments: FileComments | null) => {
+/**
+ * The field at the bottom of a file, which comments on the file or on the passage that the person chose. A file that did
+ * not open has no field, only the comments that its home refused.
+ */
+export const CommentBar = (
+  h: H,
+  owner: OwnerModel,
+  file: FileNamed,
+  comments: FileComments | null,
+  isOpen: boolean,
+) => {
   const palette = paletteOf(owner)
   const chat = owner.dark ? chatDark : chatLight
   const home = owner.homes.find(({ pairing }) => pairing.id === file.pairingId)
@@ -96,6 +110,12 @@ export const CommentBar = (h: H, owner: OwnerModel, file: FileNamed, comments: F
     borderTopColor: palette.line,
     backgroundColor: palette.page,
   })
+  const key = fileKey(file)
+  const kept = owner.comments.filter((comment) => fileKey(comment.file) === key)
+  const refused = kept
+    .filter(({ refusal }) => refusal !== '')
+    .map((comment) => Failure(h, palette, comment.id, comment.text, comment.refusal))
+  if (!isOpen) return refused.length === 0 ? null : frame.children(...refused)
   if (home.api > 0 && home.api < homeCommentsApi)
     return frame.children(
       h.text
@@ -105,9 +125,7 @@ export const CommentBar = (h: H, owner: OwnerModel, file: FileNamed, comments: F
           `attn on ${homeName} is too old to take comments from a phone. Update it to the latest attn.`,
         ),
     )
-  const key = fileKey(file)
   const { text, passage } = owner.commentDrafts[key] ?? emptyComment
-  const kept = owner.comments.filter((comment) => fileKey(comment.file) === key)
   const waiting = kept.filter(({ refusal }) => refusal === '')
   const said = owner.commentAnswers[key]?.said ?? ''
   const noReceiver = comments?.noReceiver ?? ''
@@ -115,9 +133,7 @@ export const CommentBar = (h: H, owner: OwnerModel, file: FileNamed, comments: F
   const threads = comments?.threads.length ?? 0
   const to = goesTo(comments)
   return frame.children(
-    ...kept
-      .filter(({ refusal }) => refusal !== '')
-      .map((comment) => Failure(h, palette, comment.id, comment.text, comment.refusal)),
+    ...refused,
     waiting.length === 0
       ? null
       : h.text
@@ -127,9 +143,11 @@ export const CommentBar = (h: H, owner: OwnerModel, file: FileNamed, comments: F
           .children(
             home.status === 'online'
               ? 'Sending…'
-              : waiting.length === 1
-                ? `“${shortText(waiting[0]!.text)}” is kept on this phone. It is sent when ${homeName} is back.`
-                : `${waiting.length} comments are kept on this phone. They are sent when ${homeName} is back.`,
+              : waiting.some(({ id }) => owner.unstoredComments.includes(id))
+                ? `This phone could not store your comment. Keep attn open until ${homeName} is back, or the comment is lost.`
+                : waiting.length === 1
+                  ? `“${shortText(waiting[0]!.text)}” is kept on this phone. It is sent when ${homeName} is back.`
+                  : `${waiting.length} comments are kept on this phone. They are sent when ${homeName} is back.`,
           ),
     said === ''
       ? null

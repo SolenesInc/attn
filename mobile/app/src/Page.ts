@@ -15,7 +15,7 @@ import { pushHomeKey } from 'attn-phone-core/push'
 import { Empty, PrimaryButton, QuietButton, dark, light, type H, type Palette } from './ui'
 import { galleryPage, webView, zoomPage } from './WebView'
 
-export const paletteOf = (owner: OwnerModel): Palette => (owner.dark ? dark : light)
+export const paletteOf = (owner: Pick<OwnerModel, 'dark'>): Palette => (owner.dark ? dark : light)
 
 export const PushNotes = (h: H, owner: OwnerModel, palette: Palette) => {
   const refused = owner.homes.flatMap(({ pairing }, index, homes) => {
@@ -206,6 +206,6 @@ export const ZoomView = (h: H, owner: OwnerModel, zoom: Zoom | null, swipeWidth:
 }
 
 export const diagramShown =
-  (owner: OwnerModel) =>
+  (owner: Pick<OwnerModel, 'diagrams'>) =>
   (code: string): DiagramState =>
     owner.diagrams[code] ?? { status: 'loading' }

@@ -122,6 +122,12 @@ func TestAPhonesCommentOnANoteStandsOnTheNoteAndReachesTheProfilesChiefOnce(t *t
 	if err := cli.RunCommand("doc threads", other, map[string]any{"path": path}, &threads); err == nil {
 		t.Fatal("a session that nobody invited reads the comments")
 	}
+	crewHandoff(t, cli, string(next), "Still the comments.", false)
+	startConfiguredChief(t, w, cli)
+	startDocCollab(t, app, path, "", []protocol.SessionID{other}, "")
+	if err := cli.RunCommand("doc threads", chiefSession(t, cli), map[string]any{"path": path}, &threads); err != nil {
+		t.Fatalf("inviting another session shut out the Chief, whom the app could not show: %v", err)
+	}
 
 	for _, target := range []string{"../outside.md", filepath.Join(w.Dir, "outside.md"), "missing.md"} {
 		if read := phone.readsComments(target); read.Error == nil {

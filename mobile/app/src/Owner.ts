@@ -1580,6 +1580,7 @@ export const initialModel: OwnerModel = {
   notebookOf: null,
   commentDrafts: {},
   comments: [],
+  unstoredComments: [],
   commentAnswers: {},
   surfaces: {},
   surfaceRuns: 0,
@@ -2042,6 +2043,10 @@ export const Owner = Native.component({
       const out = answeredComment($.model, answer)
       return $.set(out.model).run(...out.commands)
     },
+    StoredComment: ($, { id, isStored }) =>
+      $.evolve({
+        unstoredComments: (ids) => [...ids.filter((other) => other !== id), ...(isStored ? [] : [id])],
+      }),
     PressedRetryComment: ($, { id }) => {
       const out = retriedComment($.model, id)
       return $.set(out.model).run(...out.commands)

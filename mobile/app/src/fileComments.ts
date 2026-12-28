@@ -97,6 +97,7 @@ export class SendComment extends Command.Service<SendComment>()('attn/SendCommen
 
 export class KeepComment extends Command.Service<KeepComment>()('attn/KeepComment', {
   args: { pairingId: Schema.String, id: Schema.String, comment: Schema.NullOr(KeptComment) },
+  success: OwnerMessage,
   mode: 'queue',
   group: ['id'],
 }) {
@@ -105,7 +106,9 @@ export class KeepComment extends Command.Service<KeepComment>()('attn/KeepCommen
       Phone,
       (phone) =>
         ({ pairingId, id, comment }) =>
-          phone.keepComment(pairingId, id, comment),
+          Effect.map(phone.keepComment(pairingId, id, comment), (isStored) =>
+            OwnerMessage.StoredComment({ id, isStored }),
+          ),
     ),
   )
 }

@@ -221,6 +221,36 @@ impl Daemon {
         })
     }
 
+    /// The crew members in a document's Collab whose session has ended. The app could not show them, so their absence
+    /// from what it asks for does not mean that the user removed them.
+    async fn members_without_a_shown_session(
+        &self,
+        profile_id: &str,
+        backing: &DocBacking,
+        asked: &Collab,
+    ) -> Vec<Author> {
+        let before = self.active_doc_collab(backing).await;
+        let before = before.filter(|before| before.profile_id == profile_id);
+        let store = self.store.for_profile(profile_id);
+        let mut unshown = Vec::new();
+        for mut author in before.unwrap_or_default().collaborators {
+            let Ok(member) = MemberKey::parse(&author.member) else {
+                continue;
+            };
+            let is_asked = asked
+                .collaborators
+                .iter()
+                .any(|asked| asked.member == author.member);
+            if is_asked || store.session(&author.session_id).await.is_some() {
+                continue;
+            }
+            let session = self.live_session_of(&Party::member(member)).await;
+            author.session_id = session.map_or_else(String::new, |session| session.to_string());
+            unshown.push(author);
+        }
+        unshown
+    }
+
     async fn set_collab(
         self: &Arc<Self>,
         client: &Arc<WsClient>,
@@ -233,7 +263,11 @@ impl Daemon {
         let host = msg.host.as_deref().unwrap_or_default();
         let backing = self.resolve_doc_backing(profile_id, host, &msg.path, "");
         let backing = backing.await?;
-        let next = self.asked_collab(profile_id, msg).await?;
+        let mut next = self.asked_collab(profile_id, msg).await?;
+        if next.active {
+            let unshown = self.members_without_a_shown_session(profile_id, &backing, &next);
+            next.collaborators.extend(unshown.await);
+        }
         let opens = if msg.active {
             true
         } else {
@@ -251,9 +285,10 @@ impl Daemon {
                     .filter(|before| before.active);
                 let before = before.map_or(&[][..], |before| &before.collaborators);
                 let is_invited = |author: &&Author| {
-                    !before
-                        .iter()
-                        .any(|before| before.session_id == author.session_id)
+                    !before.iter().any(|before| {
+                        before.session_id == author.session_id
+                            || (!author.member.is_empty() && before.member == author.member)
+                    })
                 };
                 let invited = collab.collaborators.iter().filter(is_invited);
                 let invited: Vec<String> =

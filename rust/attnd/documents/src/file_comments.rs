@@ -55,9 +55,10 @@ impl Actor {
                 policy,
                 collaborators: Vec::new(),
             });
+        let is_same = |one: &str, other: &str| !one.is_empty() && one == other;
         collab.collaborators.retain(|author| {
-            author.member != receiver.member
-                && (author.session_id.is_empty() || author.session_id != receiver.session_id)
+            !is_same(&author.member, &receiver.member)
+                && !is_same(&author.session_id, &receiver.session_id)
         });
         collab.collaborators.push(receiver);
         let has_collab_changed = before.as_ref() != Some(&collab);

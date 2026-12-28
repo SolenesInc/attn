@@ -401,8 +401,12 @@ export class Phone extends Context.Service<
     /** Puts a draft on this phone's storage, or removes it once its home has it. */
     readonly keepDraft: (open: DraftOf, copy: DraftCopy | null) => Effect.Effect<void>
     readonly keptDrafts: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<ReadonlyArray<DraftCopy>>
-    /** Keeps a comment on this phone's storage until its home has it, or removes it. */
-    readonly keepComment: (pairingId: string, id: string, comment: KeptComment | null) => Effect.Effect<void>
+    /** Keeps a comment on this phone's storage until its home has it, or removes it. Answers whether it did. */
+    readonly keepComment: (
+      pairingId: string,
+      id: string,
+      comment: KeptComment | null,
+    ) => Effect.Effect<boolean>
     readonly keptComments: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<ReadonlyArray<KeptComment>>
     readonly forgetOldFiles: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<void>
     readonly copy: (text: string) => Effect.Effect<void, PhoneError>
@@ -761,7 +765,10 @@ export class Phone extends Context.Service<
               .files()
               .keepDraft(commentPath(pairingId, id), comment === null ? null : JSON.stringify(comment)),
           ).pipe(
-            Effect.catch((error) => Effect.logError('attn could not keep a comment on this phone', error)),
+            Effect.as(true),
+            Effect.catch((error) =>
+              Effect.as(Effect.logError('attn could not keep a comment on this phone', error), false),
+            ),
           ),
         keptComments: (pairings) =>
           Effect.try(() => native.files().drafts().filter(holdsComment)).pipe(

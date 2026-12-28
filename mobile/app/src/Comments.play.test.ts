@@ -257,7 +257,7 @@ describe('comments on a note', () => {
           yield* opensPlan(w)
           yield* w
             .expect(testId('comment-refused'))
-            .toHaveText(/“From before” was not sent: the Notebook holds no such note/)
+            .toHaveText(/Not sent: the Notebook holds no such note.*From before/)
           yield* w.press(role('button', 'Send again'))
           assert.strictEqual(sentComments(w).at(-1)?.['id'], 'c1')
           yield* w.replyTo(w.home(personal).request('file_comment'), took({ error: 'still not' }))
@@ -265,6 +265,37 @@ describe('comments on a note', () => {
           assert.deepStrictEqual(w.comments(), [])
         }),
       { comments: [kept] },
+    ),
+  )
+
+  it.effect('shows a refused comment whose note is gone, so that it can be read and discarded', () =>
+    onPlan(
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.press(role('tab', 'Notebook'))
+          yield* w.press(testId('notebook-unsent'))
+          yield* w.tellFile({ _tag: 'Failed', message: 'There is no such note.', refused: true })
+          yield* w.expect(testId('comment-refused')).toHaveText(/no such note.*From before/)
+          yield* w.expect(comment).toBeAbsent()
+          yield* w.press(role('button', 'Discard'))
+          assert.deepStrictEqual(w.comments(), [])
+        }),
+      { comments: [{ ...kept, refusal: 'no such note' }] },
+    ),
+  )
+
+  it.effect('does not say that a comment is kept when the phone could not store it', () =>
+    phone({ pairings: [personal], storageFails: true }, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).welcome(homeCommentsApi)
+        yield* w.online(personal)
+        yield* opensPlan(w)
+        yield* readsComments(w)
+        yield* w.home(personal).offline()
+        yield* w.type(comment, 'Hello')
+        yield* w.press(send)
+        yield* w.expect(testId('comment-waiting')).toHaveText(/could not store.*Keep attn open/)
+      }),
     ),
   )
 

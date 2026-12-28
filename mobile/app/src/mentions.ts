@@ -65,7 +65,10 @@ const sessionMark = (palette: ChatPalette, state: QueueSession['state'], live: b
   return { drawn: 'dot', color, label: stateLabels[shown] }
 }
 
-export const mentionsShown = (owner: OwnerModel, pairingId: string): ShowMention => {
+export const mentionsShown = (
+  owner: Pick<OwnerModel, 'homes' | 'lookedUp' | 'dark' | 'os'>,
+  pairingId: string,
+): ShowMention => {
   const home = owner.homes.find((candidate) => candidate.pairing.id === pairingId)
   if (home === undefined) return () => ({ status: 'absent' })
   if (home.api > 0 && home.api < homeMentionsApi) return () => ({ status: 'unserved' })

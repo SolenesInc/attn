@@ -275,12 +275,14 @@ Collab.
 - To read the comments and the replies, tap the number of comments above the
   field. You can reply to them on your computer.
 
-The comment also stands on the note in attn on your computer. It turns on Collab
-for the note. When you turn Collab off there, the comments stay on the note, but
-the agents stop seeing them.
+The comment also shows on the note in attn on your computer, because it turns on
+Collab for the note. When you turn Collab off there, the comments no longer show
+there, and the agents stop seeing them. attn shows no comments on other files in
+the Notebook, such as pictures and `.attndoc` files: the agents still get yours,
+and the phone says that only they have it.
 
-When the note holds the same part more than once, or has changed since you
-opened it, attn cannot tell which part you mean. The comment then goes to the
+When the note holds the same part more than once, or that part has changed since
+you opened the note, attn cannot tell which part you mean. The comment then goes to the
 whole note and quotes the part, and the phone says so.
 
 A comment that you send while the computer is away stays on the phone, also when
