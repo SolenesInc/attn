@@ -40,6 +40,7 @@ fn acting(mut n: Notification, actions: &[(&str, &str, &str)]) -> Notification {
                 kind: (*kind).into(),
                 label: (*label).into(),
                 target_id: (*target).into(),
+                ..NotificationAction::default()
             })
             .collect(),
     );

@@ -17,6 +17,7 @@ use rune::{TextEdit, Tx};
 
 use super::query::{base_name, matches_words};
 use crate::State;
+use crate::notifications::is_leaving;
 use crate::requests::Answer;
 
 pub(crate) use view::{back_out, inspector, list, panel_key, row_menu, status, toolbar};
@@ -47,6 +48,8 @@ pub struct Worktrees {
     pub scope: Scope,
     pub query: TextEdit,
     selected_profile: String,
+    /// The outpost whose worktrees show, by its machine id. None is the home.
+    pub(super) machine: Option<String>,
     registry: Option<Registry>,
     sweep_log: Vec<WorktreeSweepEntry>,
     error: Option<StatusError>,
@@ -366,8 +369,8 @@ pub(crate) struct LiveSession {
     pub name: String,
 }
 
-pub(crate) fn is_local_profile_session(state: &State, s: &attn_protocol::Session) -> bool {
-    s.host.is_none()
+pub(crate) fn is_profile_session_here(state: &State, s: &attn_protocol::Session) -> bool {
+    s.host == state.window.ledger.worktrees.machine
         && (state.facts.profiles.selected.is_empty()
             || s.profile_id == state.facts.profiles.selected)
 }
@@ -379,7 +382,7 @@ pub(crate) fn live_sessions(state: &State, path: &str) -> Vec<LiveSession> {
         .sessions
         .iter()
         .filter(|s| {
-            is_local_profile_session(state, s)
+            is_profile_session_here(state, s)
                 && (s.directory == path || s.directory.starts_with(&inside))
         })
         .map(|s| LiveSession {
@@ -424,9 +427,12 @@ pub(crate) fn saved_verbs(ledger: &Worktrees, saved: &SavedWorktree) -> Vec<Verb
 
 pub(crate) fn verbs(state: &State, worktree: &Worktree) -> Vec<Verb> {
     let ledger = &state.window.ledger.worktrees;
+    if ledger.machine.is_some() {
+        return vec![Verb::Keep(!worktree.pinned.unwrap_or_default())];
+    }
     let flagged = |id: &str| {
         state.facts.sessions.iter().any(|s| {
-            is_local_profile_session(state, s) && s.id == id && s.priority.unwrap_or_default()
+            is_profile_session_here(state, s) && s.id == id && s.priority.unwrap_or_default()
         })
     };
     let mut verbs = vec![
@@ -493,6 +499,8 @@ pub(crate) fn active_rows(state: &State) -> Vec<Row<'_>> {
         .filter(|w| {
             let pinned = if w.pinned.unwrap_or_default() {
                 "kept pinned"
+            } else if is_leaving(w) {
+                "deleting"
             } else {
                 ""
             };
@@ -569,17 +577,31 @@ pub(crate) fn selected_key(state: &State) -> Option<String> {
 }
 
 pub(crate) fn enter(state: &mut State, path: Option<String>, tx: &mut Tx) {
-    let profile = state.facts.profiles.selected.clone();
-    let ledger = &mut state.window.ledger.worktrees;
-    *ledger = ledger.reset(path, &profile);
+    state.window.ledger.worktrees = reset(state, None, path);
     read(state, tx);
 }
 
+pub(super) fn reset(
+    state: &mut State,
+    machine: Option<String>,
+    selected: Option<String>,
+) -> Worktrees {
+    let profile = &state.facts.profiles.selected;
+    let ledger = &mut state.window.ledger.worktrees;
+    ledger.reset(machine, selected, profile)
+}
+
 impl Worktrees {
-    pub(super) fn reset(&mut self, selected: Option<String>, profile: &str) -> Worktrees {
-        if self.selected_profile != profile {
+    fn reset(
+        &mut self,
+        machine: Option<String>,
+        selected: Option<String>,
+        profile: &str,
+    ) -> Worktrees {
+        if self.selected_profile != profile || self.machine != machine {
             return Worktrees {
                 selected_profile: profile.to_owned(),
+                machine,
                 epoch: self.epoch + 1,
                 log_epoch: self.log_epoch + 1,
                 selected,
@@ -590,6 +612,7 @@ impl Worktrees {
         rows.retain(|_, row_state| row_state.is_busy());
         Worktrees {
             selected_profile: profile.to_owned(),
+            machine,
             registry: self.registry.take(),
             preview: self
                 .preview
@@ -608,10 +631,11 @@ pub(crate) fn read(state: &mut State, tx: &mut Tx) {
     let ledger = &mut state.window.ledger.worktrees;
     ledger.epoch += 1;
     ledger.seen = state.facts.worktrees.seq;
-    let epoch = ledger.epoch;
+    let (epoch, machine) = (ledger.epoch, ledger.machine.clone());
     state.ask(
         |request_id| WorktreeListMessage {
             request_id: Some(request_id),
+            machine,
             ..WorktreeListMessage::new()
         },
         move |state, answer, _| {
@@ -688,6 +712,10 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let pushes = state.facts.worktrees.clone();
     let ledger = &mut state.window.ledger.worktrees;
     if pushes.seq == ledger.seen {
+        return;
+    }
+    if ledger.machine.is_some() {
+        ledger.seen = pushes.seq;
         return;
     }
     let Some(news) = pushes.since(ledger.seen) else {
@@ -869,23 +897,25 @@ pub(crate) fn run(state: &mut State, key: &str, verb: Verb, tx: &mut Tx) {
 fn keep_worktree(state: &mut State, worktree: Worktree, keep: bool, tx: &mut Tx) {
     let path = worktree.path;
     let profile = state.facts.profiles.selected.clone();
+    let machine = state.window.ledger.worktrees.machine.clone();
     state
         .window
         .ledger
         .worktrees
         .rows
         .insert(path.clone(), RowState::Busy(RowVerb::Keep(keep)));
-    let asked = path.clone();
+    let (asked, of_machine) = (path.clone(), machine.clone());
     state.ask(
         |request_id| WorktreeKeepMessage {
             request_id: Some(request_id),
             path: asked,
             keep,
+            machine: of_machine,
             ..WorktreeKeepMessage::new()
         },
         move |state, answer, _| {
             let ledger = &mut state.window.ledger.worktrees;
-            if ledger.selected_profile != profile {
+            if ledger.selected_profile != profile || ledger.machine != machine {
                 return;
             }
             let updated = answer

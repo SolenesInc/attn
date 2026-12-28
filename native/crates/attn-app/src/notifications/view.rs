@@ -221,6 +221,9 @@ fn detail(state: &State, n: &Notification, key: &str, t: &Tokens) -> Vec<Block> 
                 .child(words(said.to_owned(), Type::Body, t.text_primary).wrap_anywhere()),
         )
     };
+    if let Some(machine) = super::leaving::machine(n) {
+        return super::leaving::blocks(state, n, machine, key, t);
+    }
     let mut parts = Vec::new();
     if !n.trigger.is_empty() {
         parts.push(fact("trigger", Some("Trigger"), &n.trigger));

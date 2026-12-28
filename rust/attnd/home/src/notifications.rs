@@ -57,6 +57,7 @@ fn shown(rec: NotificationRecord) -> Notification {
             kind: action.kind,
             label: action.label,
             target_id: action.target_id,
+            ..Default::default()
         })
         .collect();
     Notification {

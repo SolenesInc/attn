@@ -527,6 +527,14 @@ pub fn relative_stamp(at_ms: i64, now_ms: i64) -> String {
     }
 }
 
+/// How long something has sat unused, in days from the first one on.
+pub fn idle_stamp(at_ms: i64, now_ms: i64) -> String {
+    match (now_ms - at_ms).div_euclid(1000 * DAY_S) {
+        ..=0 => relative_stamp(at_ms, now_ms),
+        days => format!("{days}d"),
+    }
+}
+
 pub fn until_stamp(at_ms: i64, now_ms: i64) -> String {
     let seconds = (at_ms - now_ms + 500).div_euclid(1000);
     if seconds < 45 {

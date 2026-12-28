@@ -1,6 +1,7 @@
+mod leaving;
 mod view;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use attn_protocol::{
     DeclineUpdateMessage, Notification, NotificationListMessage, NotificationListResultMessage,
@@ -12,6 +13,7 @@ use crate::State;
 use crate::requests::{Answer, Refused};
 use crate::shell::Layer;
 
+pub(crate) use leaving::is_leaving;
 pub(crate) use view::{CRITICAL, bar_notice, critical_strip, panel, title_button};
 
 #[derive(Default)]
@@ -24,6 +26,7 @@ pub(crate) struct Panel {
     expanded: Option<String>,
     diagnostic: bool,
     retrying: BTreeSet<String>,
+    leaving: BTreeMap<String, leaving::Leaving>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,11 +134,13 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
         panel.list = None;
         panel.error = None;
         panel.expanded = None;
+        panel.leaving.clear();
         panel.epoch += 1;
     }
     if !is_open(state) || !connected {
         return;
     }
+    leaving::follow(state, tx);
     if !was_connected || state.window.notifications.seen != state.facts.notifications.changes {
         read(state, tx);
     }
@@ -184,6 +189,8 @@ pub(crate) fn toggle_row(state: &mut State, id: &str, tx: &mut Tx) {
     }
     panel.expanded = Some(id.to_owned());
     panel.diagnostic = false;
+    let lists = panel.list.iter().flatten().find(|n| n.id == id);
+    let machine = lists.and_then(leaving::machine).map(str::to_owned);
     let unread = panel
         .list
         .iter()
@@ -191,6 +198,9 @@ pub(crate) fn toggle_row(state: &mut State, id: &str, tx: &mut Tx) {
         .any(|n| n.id == id && n.read_at.is_empty());
     if unread {
         mark_read(state, Some(id.to_owned()), tx);
+    }
+    if let Some(machine) = machine {
+        leaving::read(state, machine, tx);
     }
 }
 

@@ -168,7 +168,28 @@ pub(crate) fn open(state: &mut State, tab: Tab, tx: &mut Tx) {
             .get(query::FILTERS_SETTING)
             .map(String::as_str),
     );
-    open_on(state, tab, filters, None, tx);
+    let worktrees = worktrees::reset(state, None, None);
+    open_on(state, tab, filters, None, worktrees, tx);
+}
+
+/// The Worktrees tab for one machine, the home when none is named, on the sought worktree.
+pub(crate) fn open_worktrees(
+    state: &mut State,
+    machine: Option<String>,
+    sought: Option<String>,
+    query: &str,
+    tx: &mut Tx,
+) {
+    let mut worktrees = worktrees::reset(state, machine, sought);
+    worktrees.query = TextEdit::new(query);
+    open_on(
+        state,
+        Tab::Worktrees,
+        Filters::default(),
+        None,
+        worktrees,
+        tx,
+    );
 }
 
 pub(crate) fn open_session(state: &mut State, entry: SessionLedgerEntry, tx: &mut Tx) {
@@ -178,7 +199,15 @@ pub(crate) fn open_session(state: &mut State, entry: SessionLedgerEntry, tx: &mu
         crate::frame::raise_main();
         return;
     }
-    open_on(state, Tab::Sessions, Filters::default(), Some(entry), tx);
+    let worktrees = worktrees::reset(state, None, None);
+    open_on(
+        state,
+        Tab::Sessions,
+        Filters::default(),
+        Some(entry),
+        worktrees,
+        tx,
+    );
 }
 
 fn open_on(
@@ -186,6 +215,7 @@ fn open_on(
     tab: Tab,
     filters: Filters,
     sought: Option<SessionLedgerEntry>,
+    worktrees: worktrees::Worktrees,
     tx: &mut Tx,
 ) {
     let named_with = profile_names(state);
@@ -201,11 +231,6 @@ fn open_on(
     let epoch = state.window.ledger.epoch;
     let mut conversations = conversations::Kept::default();
     conversations.epoch = state.window.ledger.conversations.epoch;
-    let worktrees = state
-        .window
-        .ledger
-        .worktrees
-        .reset(None, &state.facts.profiles.selected);
     let query = match &sought {
         Some(entry) => short(&entry.id).into_owned(),
         None => query::format(&filters, &named_with),

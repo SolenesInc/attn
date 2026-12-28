@@ -14133,6 +14133,9 @@ type Notification struct {
 }
 
 type NotificationAction struct {
+	// DueAt corresponds to the JSON schema field "due_at".
+	DueAt *string `json:"due_at,omitempty,omitzero"`
+
 	// Kind corresponds to the JSON schema field "kind".
 	Kind string `json:"kind"`
 
@@ -23619,6 +23622,9 @@ type WorktreeKeepMessage struct {
 	// Keep corresponds to the JSON schema field "keep".
 	Keep bool `json:"keep"`
 
+	// Machine corresponds to the JSON schema field "machine".
+	Machine *string `json:"machine,omitempty,omitzero"`
+
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
@@ -23654,6 +23660,9 @@ type WorktreeListMessage struct {
 
 	// Limit corresponds to the JSON schema field "limit".
 	Limit *int `json:"limit,omitempty,omitzero"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine *string `json:"machine,omitempty,omitzero"`
 
 	// MainRepo corresponds to the JSON schema field "main_repo".
 	MainRepo *string `json:"main_repo,omitempty,omitzero"`

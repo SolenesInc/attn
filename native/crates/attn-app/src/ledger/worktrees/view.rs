@@ -4,12 +4,14 @@ use attn_protocol::{
 use attn_ui::Tokens;
 use attn_ui::blocks::inspector::{aside, lines, value};
 use attn_ui::blocks::{Block, Facts, Inline, Inspector, List};
-use attn_ui::system::{IconSize, ListRow, Look, Reveal, Type, icon_button, words};
+use attn_ui::system::{
+    Button, IconSize, ListRow, Look, Reveal, Size, Tone, Type, icon_button, tag, words,
+};
 use rune::{El, Key, KeyEvent, Tx};
 
 use super::super::mark::{Glyph, mark};
 use super::super::query::{
-    base_name, full_stamp, name_ids, relative_stamp, tilde_path, until_stamp,
+    base_name, full_stamp, idle_stamp, name_ids, relative_stamp, tilde_path, until_stamp,
 };
 use super::super::view::{
     chosen as chosen_button, kicker_line, link, query_field, row_verb, status_link, status_text,
@@ -17,10 +19,11 @@ use super::super::view::{
 };
 use super::super::{LIST, QUERY};
 use super::{
-    Preview, Row, RowState, Scope, Verb, is_local_profile_session, live_sessions, refreshing,
+    Preview, Row, RowState, Scope, Verb, is_profile_session_here, live_sessions, refreshing,
     row_verbs, saved_key, saved_verbs, verbs,
 };
 use crate::State;
+use crate::notifications::is_leaving;
 use crate::settings::machines::bytes_text;
 use crate::sidebar::queue::epoch_ms;
 use attn_ui::system::DotSize;
@@ -29,7 +32,7 @@ pub(crate) fn toolbar(state: &State, t: &Tokens) -> El {
     let ledger = &state.window.ledger.worktrees;
     let field = query_field(
         &ledger.query,
-        "repo:attn  branch  dirty  merged  words",
+        "repo:attn  branch  dirty  merged  deleting  words",
         |state: &mut State| &mut state.window.ledger.worktrees.query,
         |state: &mut State, _: &mut Tx| super::query_edited(state),
         query_key,
@@ -49,7 +52,23 @@ pub(crate) fn toolbar(state: &State, t: &Tokens) -> El {
             )
             .on_press(move |state: &mut State, tx: &mut Tx| super::set_scope(state, scope, tx))
         }));
-    toolbar_line(vec![scopes, field], Vec::new(), t)
+    let first = match &ledger.machine {
+        None => scopes,
+        Some(machine) => machine_chip(state, machine, t),
+    };
+    toolbar_line(vec![first, field], Vec::new(), t)
+}
+
+/// Names the outpost whose worktrees show. Pressing it goes back to the home's.
+fn machine_chip(state: &State, machine: &str, t: &Tokens) -> El {
+    let name = crate::desktop::outpost_name(machine, &state.facts.outposts);
+    Button::new(format!("{name} {}", attn_ui::glyph::TIMES))
+        .size(Size::Compact)
+        .chosen(true)
+        .on_press(|state: &mut State, tx: &mut Tx| super::enter(state, None, tx))
+        .build(t)
+        .key("ledger.machine")
+        .into()
 }
 
 pub(crate) fn list(state: &State, t: &Tokens) -> El {
@@ -168,9 +187,14 @@ fn state_words(w: &Worktree) -> Vec<String> {
     out
 }
 
+const LEAVING: &str = "about to be deleted";
+
 fn sweep_word(w: &Worktree, now_ms: i64) -> String {
     if w.pinned.unwrap_or_default() {
         return "kept".into();
+    }
+    if is_leaving(w) {
+        return LEAVING.into();
     }
     match w.sweep_status.as_deref().unwrap_or_default() {
         "" => "not decided".into(),
@@ -192,12 +216,14 @@ fn row_meta(state: &State, w: &Worktree) -> Vec<String> {
             if live == 1 { "session" } else { "sessions" }
         ));
     }
-    meta.push(sweep_word(w, state.window.now_ms));
+    if !is_leaving(w) {
+        meta.push(sweep_word(w, state.window.now_ms));
+    }
     if refreshing(state, &w.path) {
         meta.push("refreshing…".into());
     }
     if let Some(at) = w.last_activity_at.as_deref().and_then(epoch_ms) {
-        meta.push(format!("idle {}", relative_stamp(at, state.window.now_ms)));
+        meta.push(format!("idle {}", idle_stamp(at, state.window.now_ms)));
     }
     if let Some(decision) = state.window.ledger.worktrees.decision(&w.path) {
         meta.push(cleanup_words(decision));
@@ -253,7 +279,7 @@ fn glyph(state: &State, w: &Worktree) -> Glyph {
         Glyph::Error
     } else if w.pinned.unwrap_or_default() {
         Glyph::Pinned
-    } else if w.sweep_status.as_deref() == Some("scheduled") {
+    } else if is_leaving(w) || w.sweep_status.as_deref() == Some("scheduled") {
         Glyph::Scheduled
     } else if w.dirty.unwrap_or_default()
         || w.unpushed.is_some_and(|n| n > 0)
@@ -301,7 +327,16 @@ fn worktree_row(state: &State, w: &Worktree, selected: bool, t: &Tokens) -> (Lis
         .on_press(move |state: &mut State, _: &mut Tx| open_menu(state, &p))
     });
     let chosen = path.clone();
-    let row = ListRow::new(format!("ledger.row.{path}"), name.clone())
+    let mut row = ListRow::new(format!("ledger.row.{path}"), name.clone());
+    if is_leaving(w) {
+        row = row.kept_aside(tag(
+            format!("ledger.row.{path}.leaving"),
+            LEAVING,
+            Tone::Warn,
+            t,
+        ));
+    }
+    let row = row
         .lead(mark(glyph(state, w), DotSize::Regular, t))
         .title(name)
         .subtitle_keyed(
@@ -438,7 +473,7 @@ fn session_label(state: &State, id: &str) -> Option<String> {
         .facts
         .sessions
         .iter()
-        .find(|s| is_local_profile_session(state, s) && s.id == id)
+        .find(|s| is_profile_session_here(state, s) && s.id == id)
         .map(|s| crate::sidebar::model::display_name(s, &state.facts.harnesses))
 }
 
@@ -569,14 +604,14 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
             t,
         )
     });
-    let reason = w
-        .sweep_reason
-        .as_deref()
-        .filter(|r| !r.is_empty())
-        .map(|r| {
-            aside(name_ids(r, |id| session_label(state, id)), t)
-                .key("ledger.inspector.sweep-reason")
-        });
+    let leaving = is_leaving(w).then_some(w.sweep_at.as_deref());
+    let deleted_at = leaving.flatten().and_then(epoch_ms).map(full_stamp);
+    let reason = match deleted_at {
+        Some(at) => Some(format!("will be deleted after {at}")),
+        None => (w.sweep_reason.as_deref().filter(|r| !r.is_empty()))
+            .map(|r| name_ids(r, |id| session_label(state, id))),
+    }
+    .map(|reason| aside(reason, t).key("ledger.inspector.sweep-reason"));
     let kept_since = w
         .pinned
         .unwrap_or_default()
@@ -586,13 +621,19 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
     let next_check = w
         .next_check_at
         .as_deref()
+        .filter(|_| leaving.is_none())
         .and_then(epoch_ms)
         .map(|at| aside(format!("next check {}", until_or_due(at, now)), t));
     let sweep_lines = lines(
-        std::iter::once(value(&sweep, t))
-            .chain(reason)
-            .chain(kept_since)
-            .chain(next_check),
+        std::iter::once(match leaving {
+            Some(_) => {
+                El::from(tag("ledger.inspector.leaving", LEAVING, Tone::Warn, t)).self_start()
+            }
+            None => value(&sweep, t),
+        })
+        .chain(reason)
+        .chain(kept_since)
+        .chain(next_check),
     );
     let cleanup = ledger.decision(&path).map(|decision| {
         lines(
@@ -607,6 +648,7 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
     let live = live_sessions(state, &path);
     let none_live = live.is_empty().then(|| aside("none live here", t));
     let led_by_link = none_live.is_none();
+    let away = ledger.machine.is_some();
     let sessions = lines(
         none_live
             .into_iter()
@@ -629,7 +671,7 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
                     },
                 )
             }))
-            .chain(std::iter::once({
+            .chain((!away).then(|| {
                 let p = path.clone();
                 link(
                     "ledger.inspector.sessions-here",
@@ -648,9 +690,12 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
     } else {
         Verb::Delete
     };
+    let keep = Verb::Keep(!w.pinned.unwrap_or_default());
     let actions = action_buttons(
         &path,
-        vec![Verb::Keep(!w.pinned.unwrap_or_default()), delete],
+        std::iter::once(keep)
+            .chain((!away).then_some(delete))
+            .collect(),
         row_state,
         t,
     );
@@ -861,51 +906,9 @@ fn saved_inspector(state: &State, s: &SavedWorktree, copied: Option<&str>, t: &T
         .build(t)
 }
 
-pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
+/// What the home can do about its own worktrees: read them again, and preview their cleanup.
+fn upkeep(state: &State, t: &Tokens) -> [El; 2] {
     let ledger = &state.window.ledger.worktrees;
-    let mut counts = Vec::new();
-    match ledger.scope {
-        Scope::Active => {
-            let all = super::active_rows(state);
-            let saved = all.iter().filter(|r| matches!(r, Row::Saved(_))).count();
-            let rows: Vec<&Worktree> = all
-                .iter()
-                .filter_map(|r| match r {
-                    Row::Live(w) => Some(*w),
-                    Row::Saved(_) => None,
-                })
-                .collect();
-            let shown = rows.len();
-            let kept = rows.iter().filter(|w| w.pinned.unwrap_or_default()).count();
-            let dirty = rows.iter().filter(|w| w.dirty.unwrap_or_default()).count();
-            let scheduled = rows
-                .iter()
-                .filter(|w| {
-                    w.sweep_status.as_deref() == Some("scheduled") && !w.pinned.unwrap_or_default()
-                })
-                .count();
-            counts.push(format!(
-                "{shown} {}",
-                if shown == 1 { "worktree" } else { "worktrees" }
-            ));
-            for (n, words) in [
-                (kept, "kept"),
-                (dirty, "dirty"),
-                (scheduled, "scheduled"),
-                (saved, "saved"),
-            ] {
-                if n > 0 {
-                    counts.push(format!("{n} {words}"));
-                }
-            }
-            let hidden = ledger.all().len() + ledger.saved().len() - all.len();
-            if hidden > 0 {
-                counts.push(format!("{hidden} hidden by the query"));
-            }
-        }
-        Scope::Removed => counts.push(format!("{} removed", super::removed_rows(state).len())),
-    }
-    let mut out = vec![status_text(counts.join("  ·  "), t.text_tertiary).key("ledger.counts")];
     let asked = match ledger.refresh_asked_at() {
         Some(at) => {
             format!(
@@ -915,11 +918,9 @@ pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
         }
         None => "refresh".into(),
     };
-    out.push(
-        status_link("ledger.refresh", asked, t)
-            .on_press(|state: &mut State, tx: &mut Tx| super::refresh(state, tx)),
-    );
-    out.push(match ledger.preview() {
+    let refresh = status_link("ledger.refresh", asked, t)
+        .on_press(|state: &mut State, tx: &mut Tx| super::refresh(state, tx));
+    let preview = match ledger.preview() {
         Some(Preview::Reading { progress, .. }) => {
             let said = match progress {
                 Some(p) => format!(
@@ -946,7 +947,60 @@ pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
             status_link("ledger.preview", said, t)
                 .on_press(|state: &mut State, tx: &mut Tx| super::preview(state, tx))
         }
-    });
+    };
+    [refresh, preview]
+}
+
+pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
+    let ledger = &state.window.ledger.worktrees;
+    let mut counts = Vec::new();
+    match ledger.scope {
+        Scope::Active => {
+            let all = super::active_rows(state);
+            let saved = all.iter().filter(|r| matches!(r, Row::Saved(_))).count();
+            let rows: Vec<&Worktree> = all
+                .iter()
+                .filter_map(|r| match r {
+                    Row::Live(w) => Some(*w),
+                    Row::Saved(_) => None,
+                })
+                .collect();
+            let shown = rows.len();
+            let kept = rows.iter().filter(|w| w.pinned.unwrap_or_default()).count();
+            let dirty = rows.iter().filter(|w| w.dirty.unwrap_or_default()).count();
+            let leaving = rows.iter().filter(|w| is_leaving(w)).count();
+            let scheduled = rows
+                .iter()
+                .filter(|w| {
+                    w.sweep_status.as_deref() == Some("scheduled") && !w.pinned.unwrap_or_default()
+                })
+                .count();
+            counts.push(format!(
+                "{shown} {}",
+                if shown == 1 { "worktree" } else { "worktrees" }
+            ));
+            for (n, words) in [
+                (kept, "kept"),
+                (dirty, "dirty"),
+                (leaving, LEAVING),
+                (scheduled, "scheduled"),
+                (saved, "saved"),
+            ] {
+                if n > 0 {
+                    counts.push(format!("{n} {words}"));
+                }
+            }
+            let hidden = ledger.all().len() + ledger.saved().len() - all.len();
+            if hidden > 0 {
+                counts.push(format!("{hidden} hidden by the query"));
+            }
+        }
+        Scope::Removed => counts.push(format!("{} removed", super::removed_rows(state).len())),
+    }
+    let mut out = vec![status_text(counts.join("  ·  "), t.text_tertiary).key("ledger.counts")];
+    if ledger.machine.is_none() {
+        out.extend(upkeep(state, t));
+    }
     if let Some(error) = ledger.error() {
         out.push(
             status_text(error.to_owned(), t.error)

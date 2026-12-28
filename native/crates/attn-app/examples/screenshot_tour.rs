@@ -10762,6 +10762,207 @@ fn notifications(dark: bool) {
     snap(&mut world, "notifications", dark);
 }
 
+/// A machine's cleanup warning over the worktrees that its cleanup is about to delete. Keeping one is remembered.
+fn cleanup_warning(
+    dark: bool,
+    leaving: usize,
+    outpost: Option<(&str, &str)>,
+    due_in_days: i64,
+) -> World {
+    const WORK: [(&str, &str, i64); 30] = [
+        ("attn", "fix-login-redirect", 21),
+        ("attn", "faster-search", 19),
+        ("oven", "preview-logs", 18),
+        ("nisse", "calendar-sync", 16),
+        ("shell-config", "fish-prompt", 15),
+        ("attn", "release-notes", 14),
+        ("oven", "postgres-upgrade", 14),
+        ("attn", "sidebar-icons", 13),
+        ("nisse", "reminder-sounds", 13),
+        ("attn", "tidy-shortcuts", 12),
+        ("attn", "quieter-bell", 12),
+        ("oven", "cron-times", 12),
+        ("blood", "better-errors", 12),
+        ("attn", "copy-as-markdown", 11),
+        ("attn", "paste-images", 11),
+        ("nisse", "week-view", 11),
+        ("oven", "alias-check", 11),
+        ("attn", "diff-colors", 10),
+        ("blood", "faster-lexer", 10),
+        ("attn", "drag-tabs", 10),
+        ("shell-config", "git-aliases", 10),
+        ("attn", "queue-order", 9),
+        ("oven", "log-search", 9),
+        ("attn", "font-sizes", 9),
+        ("nisse", "family-colors", 9),
+        ("attn", "link-previews", 9),
+        ("blood", "store-cleanup", 8),
+        ("attn", "empty-states", 8),
+        ("oven", "backup-names", 8),
+        ("attn", "menu-icons", 8),
+    ];
+    const DAY: i64 = 24 * 60;
+    let worktree = |repo: &str, name: &str, idle: i64| Worktree {
+        path: format!("/home/me/projects/{repo}--{name}"),
+        branch: name.into(),
+        main_repo: format!("/home/me/projects/{repo}"),
+        observed_at: Some(minutes_ago(20)),
+        last_activity_at: Some(minutes_ago(idle * DAY)),
+        ..Worktree::default()
+    };
+    let due_at = minutes_ago(-due_in_days * DAY);
+    let mut held: Vec<Worktree> = WORK[..leaving]
+        .iter()
+        .map(|(repo, name, idle)| Worktree {
+            sweep_status: Some("leaving".into()),
+            sweep_at: Some(due_at.clone()),
+            next_check_at: Some(due_at.clone()),
+            ..worktree(repo, name, *idle)
+        })
+        .collect();
+    held.push(Worktree {
+        sweep_status: Some("scheduled".into()),
+        sweep_reason: Some("idle 3 of 7 days".into()),
+        sweep_at: Some(minutes_ago(-4 * DAY)),
+        ..worktree("attn", "voice-notes", 3)
+    });
+    held.push(Worktree {
+        pinned: Some(true),
+        sweep_status: Some("pinned".into()),
+        sweep_reason: Some("kept forever by you".into()),
+        ..worktree("oven", "worker-spike", 30)
+    });
+    let held = std::sync::Arc::new(std::sync::Mutex::new(held));
+
+    let machine = outpost.map_or("home-machine", |(name, _)| name);
+    let warning = Notification {
+        id: format!("worktree_sweep_start:{machine}"),
+        kind: "worktree_sweep_start".into(),
+        severity: "warning".into(),
+        title: format!(
+            "Worktree cleanup on {}",
+            outpost.map_or("home", |(name, _)| name)
+        ),
+        source_kind: "machine".into(),
+        source_id: machine.into(),
+        created_at: minutes_ago(12),
+        actions: Some(vec![attn_protocol::NotificationAction {
+            kind: "list_leaving_worktrees".into(),
+            label: "Show worktrees".into(),
+            target_id: machine.into(),
+            due_at: Some(due_at),
+        }]),
+        ..Notification::default()
+    };
+
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    state.home_name = Some("home".into());
+    let work = [
+        "Search",
+        "Login",
+        "Release notes",
+        "Backups",
+        "Icons",
+        "Docs",
+        "Calendar",
+        "Colors",
+    ];
+    for (session, label) in state.sessions.iter_mut().flatten().zip(work) {
+        session.label = label.into();
+    }
+    state.outposts = outpost.map(|(name, reached)| {
+        vec![attn_protocol::OutpostInfo {
+            id: name.into(),
+            name: name.into(),
+            destination: format!("{name}:22"),
+            state: reached.into(),
+            reach: "reachable".into(),
+            state_since: minutes_ago(DAY),
+            ..Default::default()
+        }]
+    });
+    let daemon = scripted().state(state);
+    daemon.on("notification_list", move |r: &Request| {
+        message(NotificationListResultMessage {
+            request_id: r["request_id"].as_str().unwrap_or_default().into(),
+            success: true,
+            notifications: Some(vec![warning.clone()]),
+            unread_count: 1,
+            ..NotificationListResultMessage::new()
+        })
+    });
+    daemon.on("notification_mark_read", |_: &Request| ());
+    daemon.on("session_list", |r: &Request| {
+        message(SessionListResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            result: Some(SessionListResult::default()),
+            ..SessionListResultMessage::new()
+        })
+    });
+    let listed = held.clone();
+    let lost = outpost.is_some_and(|(_, reached)| reached != "connected");
+    daemon.on("worktree_list", move |r: &Request| {
+        message(WorktreeListResultEvent {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: !lost,
+            worktree_list_result: WorktreeListResult {
+                worktrees: listed.lock().unwrap().clone(),
+                ..WorktreeListResult::default()
+            },
+            ..WorktreeListResultEvent::new()
+        })
+    });
+    daemon.on("worktree_keep", move |r: &Request| {
+        let keep = r["keep"].as_bool().unwrap();
+        let mut held = held.lock().unwrap();
+        let mut worktrees = held.iter_mut();
+        let kept = worktrees
+            .find(|w| w.path == r["path"].as_str().unwrap())
+            .unwrap();
+        kept.pinned = Some(keep);
+        kept.sweep_status = Some(if keep { "pinned" } else { "leaving" }.into());
+        message(attn_protocol::WorktreeKeepResultEvent {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: true,
+            worktrees: Some(vec![kept.clone()]),
+            ..attn_protocol::WorktreeKeepResultEvent::new()
+        })
+    });
+    let mut world = start(daemon);
+    click(&mut world, Target::key("titlebar.notifications"));
+    click(
+        &mut world,
+        Target::key(format!("notifications.row.worktree_sweep_start:{machine}")),
+    );
+    world
+}
+
+fn cleanup_warnings(dark: bool) {
+    let row = |machine: &str| format!("notifications.row.worktree_sweep_start:{machine}");
+    let key = |part: &str| Target::key(format!("{}.{part}", row("home-machine")));
+    let draw = |name: &str, leaving, outpost, due_in_days, pressed: Option<Target>| {
+        let mut world = cleanup_warning(dark, leaving, outpost, due_in_days);
+        if let Some(target) = pressed {
+            click(&mut world, target);
+        }
+        snap(&mut world, &format!("cleanup-warning-{name}"), dark);
+    };
+    let search = "leaving./home/me/projects/attn--faster-search";
+    let on_oma = Target::key(format!("{}.{search}", row("oma")));
+    let oma = Some(("oma", "connected"));
+    draw("1", 1, None, 3, None);
+    draw("3", 3, None, 3, None);
+    draw("30", 30, None, 3, None);
+    draw("kept", 30, None, 3, Some(key("keep-all")));
+    draw("begun", 3, None, -1, None);
+    draw("other-machine", 3, oma, 3, None);
+    draw("unreachable", 3, Some(("oma", "lost")), 3, None);
+    draw("ledger-one", 3, None, 3, Some(key(search)));
+    draw("ledger-all", 30, None, 3, Some(key("show-all")));
+    draw("ledger-other-machine", 3, oma, 3, Some(on_oma));
+}
+
 fn session_menu(dark: bool) {
     let mut world = with_document(dark);
     click(&mut world, Target::key("sidebar.session.s0.actions"));
@@ -13351,6 +13552,7 @@ fn notifications_listed(dark: bool) {
             kind: "retry_task".into(),
             label: "Retry".into(),
             target_id: "task-1".into(),
+            ..Default::default()
         }]),
         ..notification("failed", "critical", "Nightly dependency upgrade failed")
     };
@@ -13364,6 +13566,7 @@ fn notifications_listed(dark: bool) {
                 kind: "resume_session".into(),
                 label: "Resume".into(),
                 target_id: "s-closed".into(),
+                ..Default::default()
             }]),
             ..notification("closed", "info", "attn closed exo vault sync")
         },
@@ -14536,6 +14739,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
             manage_crew(dark, "scout", "seeds", "crew-seeds")
         });
         scene("notifications", || notifications(dark));
+        scene("cleanup_warnings", || cleanup_warnings(dark));
         scene("session_menu", || session_menu(dark));
         scene("queue_home", || queue_home(dark));
         scene("queue_agent_list", || queue_agent_list(dark));

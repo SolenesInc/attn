@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "852b408ff4b2";
+pub const PROTOCOL_VERSION: &str = "96f18205ea54";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -18605,12 +18605,14 @@ pub struct Notification {
 read_object!(Notification requires [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] reads [0 "actions" actions many_or_none, 1 "body" body required, 2 "cause" cause required, 3 "created_at" created_at required, 4 "detail" detail required, 5 "diagnostic" diagnostic required, 6 "id" id required, 7 "impact" impact required, 8 "kind" kind required, 9 "read_at" read_at required, 10 "severity" severity required, 11 "source_id" source_id required, 12 "source_kind" source_kind required, 13 "title" title required, 14 "trigger" trigger required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct NotificationAction {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due_at: Option<String>,
     pub kind: String,
     pub label: String,
     pub target_id: String,
 }
 
-read_object!(NotificationAction requires [0, 1, 2] reads [0 "kind" kind required, 1 "label" label required, 2 "target_id" target_id required]);
+read_object!(NotificationAction requires [1, 2, 3] reads [0 "due_at" due_at plain, 1 "kind" kind required, 2 "label" label required, 3 "target_id" target_id required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct NotificationListMessage {
     pub cmd: String,
@@ -30165,6 +30167,8 @@ impl WorktreeDiscardResultEvent {
 pub struct WorktreeKeepMessage {
     pub cmd: String,
     pub keep: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -30175,13 +30179,14 @@ impl Default for WorktreeKeepMessage {
         Self {
             cmd: "worktree_keep".to_string(),
             keep: Default::default(),
+            machine: Default::default(),
             path: Default::default(),
             request_id: Default::default(),
         }
     }
 }
 
-read_object!(WorktreeKeepMessage requires [0, 1, 2] reads [0 "cmd" cmd required, 1 "keep" keep required, 2 "path" path required, 3 "request_id" request_id plain]);
+read_object!(WorktreeKeepMessage requires [0, 1, 3] reads [0 "cmd" cmd required, 1 "keep" keep required, 2 "machine" machine plain, 3 "path" path required, 4 "request_id" request_id plain]);
 
 impl WorktreeKeepMessage {
     #[must_use]
@@ -30237,6 +30242,8 @@ pub struct WorktreeListMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub main_repo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
@@ -30249,6 +30256,7 @@ impl Default for WorktreeListMessage {
         Self {
             cmd: "worktree_list".to_string(),
             limit: Default::default(),
+            machine: Default::default(),
             main_repo: Default::default(),
             profile: Default::default(),
             request_id: Default::default(),
@@ -30256,7 +30264,7 @@ impl Default for WorktreeListMessage {
     }
 }
 
-read_object!(WorktreeListMessage requires [0] reads [0 "cmd" cmd required, 1 "limit" limit plain, 2 "main_repo" main_repo plain, 3 "profile" profile plain, 4 "request_id" request_id plain]);
+read_object!(WorktreeListMessage requires [0] reads [0 "cmd" cmd required, 1 "limit" limit plain, 2 "machine" machine plain, 3 "main_repo" main_repo plain, 4 "profile" profile plain, 5 "request_id" request_id plain]);
 
 impl WorktreeListMessage {
     #[must_use]

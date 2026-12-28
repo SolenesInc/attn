@@ -413,10 +413,11 @@ model Worktree {
   last_activity_at?: string;
   refresh_error?: string;
 
-  // "scheduled" | "pinned" | "kept_dirty" | "kept_detached" |
+  // "scheduled" | "leaving" | "pinned" | "kept_dirty" | "kept_detached" |
   // "kept_live_session" | "kept_stale" | "kept_unsaveable" | "kept_in_use" | "kept_outside_attn"
   sweep_status?: string;
   sweep_reason?: string;
+  // Leaving: cleanup judged that the worktree goes, and waits only for sweep_at.
   // While scheduled, the date the worktree becomes eligible; while kept_dirty or kept_unsaveable,
   // when the sweep reads what it holds again.
   sweep_at?: string;
@@ -2738,6 +2739,7 @@ model WorktreeListMessage {
   main_repo?: string;
   limit?: int32;
   profile?: string; // The profile asking, which sees the recovery of the saved worktrees it worked in
+  machine?: string; // The machine whose worktrees this lists, by id; absent lists those where the request arrives
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 
@@ -2761,6 +2763,7 @@ model WorktreeKeepMessage {
   cmd: "worktree_keep";
   path: string;
   keep: boolean;
+  machine?: string; // The machine that has the worktree, by id; absent is where the request arrives
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 
@@ -11841,6 +11844,7 @@ model NotificationAction {
   kind: string;
   label: string;
   target_id: string;
+  due_at?: string; // When what the action is about begins; absent when it has no date
 }
 
 model Notification {
