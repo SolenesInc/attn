@@ -44,7 +44,7 @@ impl Start<'_> {
     fn delegate(&self, chat: bool) -> String {
         let folder = self.w.path("shop");
         let args = json!({"brief": "# Discount field", "cwd": folder, "agent": CLAUDE, "chat": chat, "model": "default"});
-        let made: DelegateResult = self.cli.run_from("lead", "delegate", args);
+        let made: DelegateResult = self.cli.run_as("lead", "delegate", args);
         made.session_id
     }
 
@@ -180,7 +180,7 @@ fn every_way_to_start_a_session_runs_the_exact_model_that_the_session_shows() {
         }),
         ("a reopened session", &|| {
             let args = json!({"self": true, "target": "", "reason": "finished"});
-            let _: Value = cli.run_from(&kept, "agent close", args);
+            let _: Value = cli.run_as(&kept, "agent close", args);
             reopen(&app, &kept);
             Shown::Terminal(kept.clone())
         }),
@@ -193,7 +193,7 @@ fn every_way_to_start_a_session_runs_the_exact_model_that_the_session_shows() {
             let _: Value = cli.run("crew set", args);
             let _: Value = cli.run("crew apply", json!({"member": "trellis"}));
             let args = json!({"letter": "The till is counted."});
-            let filed: CrewHandoffResult = cli.run_from(&member, "handoff", args);
+            let filed: CrewHandoffResult = cli.run_as(&member, "handoff", args);
             Shown::Terminal(filed.session_id.expect("a successor"))
         }),
         ("the chief", &|| Shown::Terminal(start.chief())),
