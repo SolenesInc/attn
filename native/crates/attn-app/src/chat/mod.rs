@@ -314,6 +314,9 @@ fn gap_between(prev: Option<RowKind>, next: Option<RowKind>) -> RowGap {
     if prev == Some(RowKind::User) && next == Some(RowKind::User) {
         return RowGap::Joined;
     }
+    if prev == Some(RowKind::Assistant) && next == Some(RowKind::Card) {
+        return RowGap::ToItsCard;
+    }
     let pb = gap_block(prev);
     let nb = gap_block(next);
     let next_turn = prev == Some(RowKind::Assistant) && next == Some(RowKind::Work);

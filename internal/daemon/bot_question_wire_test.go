@@ -60,7 +60,7 @@ func questionCards(t *testing.T, app *testworld.Peer, session protocol.SessionID
 	t.Helper()
 	var cards []string
 	for _, r := range readChatRows(t, app, protocol.ChatRowsMessage{SessionID: session}).Rows {
-		if r.Tag != "card" {
+		if r.Tag != "card" || r.Screen != "question" {
 			continue
 		}
 		var subject struct {

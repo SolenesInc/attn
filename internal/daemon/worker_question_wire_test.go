@@ -87,7 +87,7 @@ func (b *botsWorker) takesUsersAnswer(ask string) *fakeagent.HeadlessTask {
 
 func (b *botsWorker) requireOneCard(ask string) {
 	b.t.Helper()
-	b.awaitRow(b.bot.SessionID, func(row chatRow) bool { return row.Tag == "card" })
+	b.awaitRow(b.bot.SessionID, func(row chatRow) bool { return row.Tag == "card" && row.Screen == "question" })
 	b.settle()
 	if got, want := questionCards(b.t, b.app, b.bot.SessionID), []string{"bots/question " + ask + " " + workersCard}; !slices.Equal(got, want) {
 		b.t.Fatalf("the bot's chat holds the cards %q, want %q", got, want)

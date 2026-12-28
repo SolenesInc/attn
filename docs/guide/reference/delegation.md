@@ -11,8 +11,10 @@ inspect and steer, because the delegate is a full agent.
 Ask any agent to delegate work to another agent. The delegate opens at the end of
 the row on your agent's desktop, without taking your focus, or on whichever
 desktop you ask for. A bot's worker opens on no desktop, even when you name one,
-and is in no sidebar, queue or phone list. [The ledger](sessions.md#the-ledger)
-shows it, and Focus there opens it beside the bot's chat.
+and is in no sidebar, queue or phone list. The bot's chat shows its workers in a
+line under the message that started them, with the state of each. Press a worker in
+the line, or Focus in [the ledger](sessions.md#the-ledger), to open it beside the
+chat.
 
 Attn records your delegation chain. Cmd+Shift+Up (Ctrl+Alt+O on Linux)
 takes you from a delegate back to the agent that started it. Cmd+I (Ctrl+Shift+I
@@ -112,8 +114,8 @@ the last change was typed in and when.
 ## Steering a delegate
 
 Open the delegate's tile and talk to the delegate, like any agent. When you're
-done, close the delegate like any agent. Open a bot's worker from
-[the ledger](sessions.md#the-ledger) first.
+done, close the delegate like any agent. Open a bot's worker from the bot's chat
+or [the ledger](sessions.md#the-ledger) first.
 
 A bot's worker closes by itself: some time after its seed is harvested or
 withered, and only once the agent that started it, or the bot when that agent

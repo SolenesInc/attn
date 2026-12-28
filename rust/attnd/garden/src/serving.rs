@@ -204,6 +204,7 @@ fn app(f: &mut Features) {
     serve!(garden_seeds_page_get, Beside);
     serve!(garden_search_get, Beside);
     serve!(garden_seeds_lookup, Beside);
+    serve!(garden_plot_get, Beside);
     f.commands.app(
         Daemon::garden_bed_save,
         Beside,

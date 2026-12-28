@@ -1,13 +1,14 @@
 //! The asks that hold a seed or a session: what they refuse, and what becomes of them when the seed closes.
 
+use attn_asks::ask;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::{Actor, Address};
 use attn_garden::garden::{Seed, Verb};
 use attn_garden::inbox::{Item, NOTICE};
 use attn_protocol::go_values::{REFUSAL_WRONG_STATE, STATUS_HARVESTED};
-use attn_protocol::{SeedClosedAsk, SeedOpenAsk};
-use attn_rt::golang::quote;
+use attn_protocol::{SeedAnswer, SeedClosedAsk, SeedOpenAsk};
+use attn_rt::golang::{parse_rfc3339, quote};
 use attn_store::{Ask, StoreError};
 use uuid::Uuid;
 
@@ -54,6 +55,39 @@ async fn undismissed_note(asks: &[Ask]) -> String {
 
 #[methods]
 impl Daemon {
+    /// Of these seeds, the answers to their agents' asks, oldest first.
+    pub async fn answers_of_seeds(&self, seeds: &[attn_protocol::Seed]) -> Vec<SeedAnswer> {
+        let mut answers = Vec::new();
+        for seed in seeds {
+            let asked = self.store.asks_to(&Address::tender_of(&seed.id[..])).await;
+            let asked = asked.unwrap_or_else(|err| {
+                let id = &seed.id;
+                self.logf(&format!("asks: read the answers of {id}: {err}"));
+                Vec::new()
+            });
+            for asked in asked.into_iter().filter(|asked| asked.reply.is_some()) {
+                let by_bot = asked.is_kept_from_user();
+                let Ok(shown) = self.read_ask(asked).await else {
+                    continue;
+                };
+                let answered = ask::question_and_answer(&shown.wire);
+                let reply = shown.wire.reply.unwrap_or_default();
+                if let Some((question, answer)) = answered {
+                    answers.push(SeedAnswer {
+                        seed_id: seed.id.clone(),
+                        question,
+                        answer,
+                        answered_by: reply.answered_by.filter(|_| by_bot),
+                        reason: reply.reason,
+                        answered_at: reply.answered_at,
+                    });
+                }
+            }
+        }
+        answers.sort_by_key(|answer| parse_rfc3339(&answer.answered_at));
+        answers
+    }
+
     pub async fn seed_open_asks(&self, seed: &str) -> Vec<SeedOpenAsk> {
         let asks = self.store.open_asks_to(&Address::tender_of(seed)).await;
         let asks = asks.unwrap_or_else(|err| {

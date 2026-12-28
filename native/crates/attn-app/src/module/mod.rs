@@ -5,8 +5,8 @@ use std::sync::Arc;
 use attn_client::{Facts, ModuleData, TileKey};
 use attn_protocol::{
     AskGetMessage, AutomationStatesGetMessage, AutomationVersionsGetMessage, BotVersionsGetMessage,
-    ChangeModuleDataMessage, ChangeModuleDataResultEvent, ModuleRunTile, RunModuleCommandMessage,
-    RunModuleCommandResultEvent, Session,
+    ChangeModuleDataMessage, ChangeModuleDataResultEvent, GardenPlotGetMessage, ModuleRunTile,
+    RunModuleCommandMessage, RunModuleCommandResultEvent, Seed, SeedAnswer, Session,
 };
 use attn_tile::give_way;
 use attn_tile::store::Change;
@@ -920,7 +920,8 @@ pub(crate) struct Feed {
     home_open: bool,
     reach_at: (usize, usize, bool),
     asks_at: usize,
-    garden_at: usize,
+    garden_at: (usize, usize),
+    plots_fed: BTreeSet<String>,
     sessions: HashMap<String, u64>,
     slices: HashMap<&'static str, BTreeMap<String, Data>>,
     module_data_at: usize,
@@ -934,6 +935,12 @@ pub(crate) struct Feed {
     bot_maker_at: Option<u64>,
     versions_asked: BTreeMap<String, (i64, i64)>,
     asks_asked: BTreeSet<String>,
+    /// The seeds that the subjects of the shown screens name.
+    plots_named: BTreeSet<String>,
+    /// The garden and the sessions that the app last compared the plots with.
+    plots_seen: (usize, usize),
+    /// What the garden and the sessions showed of each plot when the app last asked for it.
+    plots_asked: BTreeMap<String, u64>,
     asks_drawn: BTreeMap<TileKey, BTreeSet<String>>,
     bots_enabled: bool,
     automations_at: (usize, usize),
@@ -1111,9 +1118,11 @@ impl Feed {
                 .collect();
             self.slice("open_asks", asks, &mut changes);
         }
-        if sessions_moved || at(&facts.garden) != self.garden_at {
-            self.garden_at = at(&facts.garden);
-            let (seeds, beds) = seeds_and_beds(facts, &mine);
+        let garden_at = (at(&facts.garden), at(&facts.plots_read));
+        if sessions_moved || garden_at != self.garden_at || self.plots_named != self.plots_fed {
+            self.garden_at = garden_at;
+            self.plots_fed.clone_from(&self.plots_named);
+            let (seeds, beds) = seeds_and_beds(facts, &mine, &self.plots_named);
             self.slice("seeds", seeds, &mut changes);
             self.slice("beds", beds, &mut changes);
         }
@@ -1352,16 +1361,61 @@ fn desktops_and_placements(
     (desktops, placements)
 }
 
+fn answer_of(answer: &SeedAnswer) -> Data {
+    let text = |value: &Option<String>| value.as_deref().map(Data::from);
+    let fields = [
+        ("question", Some(Data::from(answer.question.as_str()))),
+        ("answer", Some(Data::from(answer.answer.as_str()))),
+        ("by", text(&answer.answered_by)),
+        ("reason", text(&answer.reason)),
+        ("answered_at", Some(Data::from(answer.answered_at.as_str()))),
+    ];
+    Data::Map(
+        (fields.into_iter())
+            .filter_map(|(name, value)| Some((name.to_owned(), value?)))
+            .collect(),
+    )
+}
+
 fn seeds_and_beds(
     facts: &Facts,
     mine: &[&Session],
+    named: &BTreeSet<String>,
 ) -> (BTreeMap<String, Data>, BTreeMap<String, Data>) {
     let selected = &facts.profiles.selected;
+    let garden = facts.garden.of(selected);
     let staked: HashSet<&str> = (mine.iter()).filter_map(|s| s.seed_id.as_deref()).collect();
     let text = |value: &Option<String>| value.as_deref().map(Data::from);
-    let seeds = (facts.garden.of(selected).iter())
-        .filter(|seed| staked.contains(seed.id.as_str()))
+    let read: Vec<_> = (named.iter())
+        .filter_map(|id| facts.plots_read.get(id))
+        .collect();
+    let answers = |seed: &str| {
+        let given = (read.iter())
+            .filter_map(|read| read.answers.as_ref())
+            .find(|given| given.iter().any(|answer| answer.seed_id == seed))?;
+        let given = given.iter().filter(|answer| answer.seed_id == seed);
+        Some(Data::List(given.map(answer_of).collect()))
+    };
+    let result = |seed: &str| {
+        let mut results = (read.iter())
+            .filter_map(|read| read.results.as_ref())
+            .flatten();
+        let result = results.find(|result| result.seed_id == seed)?;
+        let fields = [
+            ("reader", result.reader.as_deref()),
+            ("told_at", result.told_at.as_deref()),
+        ];
+        let fields = (fields.into_iter())
+            .filter_map(|(name, value)| Some((name.to_owned(), Data::from(value?))));
+        Some(Data::Map(fields.collect()))
+    };
+    let plots = crate::garden::model::Plots::of(garden);
+    let live = (named.iter()).flat_map(|id| plots.plot(id));
+    let staked = (garden.iter()).filter(|seed| staked.contains(seed.id.as_str()));
+    let seeds = (read.iter().flat_map(|read| &read.seeds))
+        .chain(live.chain(staked).map(Arc::as_ref))
         .map(|seed| {
+            let plot = crate::garden::model::parent_of(seed);
             let fields = [
                 ("id", Some(Data::from(seed.id.as_str()))),
                 ("title", Some(Data::from(seed.title.as_str()))),
@@ -1369,6 +1423,15 @@ fn seeds_and_beds(
                 ("status", Some(Data::from(seed.status.as_str()))),
                 ("bed_id", text(&seed.bed_id)),
                 ("pulse", text(&seed.pulse)),
+                (
+                    "part_of",
+                    Some(plot).filter(|id| !id.is_empty()).map(Data::from),
+                ),
+                ("agent", text(&seed.last_execution_id)),
+                ("reason", text(&seed.reason)),
+                ("answers", answers(&seed.id)),
+                ("result", result(&seed.id)),
+                ("created_at", Some(Data::from(seed.created_at.as_str()))),
             ];
             let fields = (fields.into_iter())
                 .filter_map(|(name, value)| Some((name.to_owned(), value?)))
@@ -1469,6 +1532,7 @@ pub(crate) fn feed(
     } else {
         None
     };
+    ask_plots(state, vis);
     let seen = Seen {
         on_screen: state.window.on_screen(&state.facts),
         tiles: vis
@@ -1665,6 +1729,61 @@ fn ask_unlisted_asks(state: &mut State, vis: &crate::visibility::SurfaceVisibili
     }
 }
 
+/// Asks the home for the plot of each seed that a shown screen's subject names. It asks again once the garden shows
+/// another seed of it, or one in another state, because the garden holds no closed seed, and once an agent of it, or
+/// one that has yet to read what came of it, goes to another state.
+fn ask_plots(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
+    let named = named_by_subjects(state, vis, |subject| id_named(subject, "seed"));
+    let seen = (at(&state.facts.garden), at(&state.facts.sessions));
+    let moved = std::mem::replace(&mut state.modules.plots_seen, seen) != seen;
+    if named == state.modules.plots_named
+        && !moved
+        && named.len() == state.modules.plots_asked.len()
+    {
+        return;
+    }
+    (state.modules.plots_asked).retain(|id, _| named.contains(id));
+    let sessions: HashMap<&str, &Session> = (state.facts.sessions.iter())
+        .map(|session| (session.id.as_str(), session))
+        .collect();
+    let at_work = |seed: &Seed| {
+        let agent = sessions.get(seed.last_execution_id.as_deref()?)?;
+        Some(agent.state.as_str()).filter(|state| *state != "idle")
+    };
+    let plots =
+        crate::garden::model::Plots::of(state.facts.garden.of(&state.facts.profiles.selected));
+    for id in &named {
+        let mut hasher = std::hash::DefaultHasher::new();
+        for seed in plots.plot(id) {
+            (&seed.id, &seed.status, at_work(seed)).hash(&mut hasher);
+        }
+        if let Some(read) = state.facts.plots_read.get(id) {
+            let readers = read.results.iter().flatten();
+            let untold = readers.filter(|result| result.told_at.is_none());
+            for reader in untold.filter_map(|result| result.reader.as_deref()) {
+                (sessions.get(reader))
+                    .map(|reader| (&reader.state, &reader.turn_settled_at))
+                    .hash(&mut hasher);
+            }
+            for state in read.seeds.iter().filter_map(at_work) {
+                state.hash(&mut hasher);
+            }
+        }
+        let shown = hasher.finish();
+        if state.modules.plots_asked.get(id) == Some(&shown) {
+            continue;
+        }
+        let asked = state.daemon.send(&GardenPlotGetMessage {
+            seed_id: id.clone(),
+            ..GardenPlotGetMessage::new()
+        });
+        if asked.is_ok() {
+            state.modules.plots_asked.insert(id.clone(), shown);
+        }
+    }
+    state.modules.plots_named = named;
+}
+
 /// Whether a screen was drawn first, or draws other asks, since this last said so.
 pub(crate) fn asks_drawn_moved(state: &mut State) -> bool {
     let drawn = state.scripts.asks_by_screen();
@@ -1704,6 +1823,7 @@ pub(crate) fn reconnected(state: &mut State) {
     state.modules.automations_asked = None;
     state.modules.automation_versions_asked.clear();
     state.modules.asks_asked.clear();
+    state.modules.plots_asked.clear();
 }
 
 /// Lets go of this window's screens, for a window that closes or shows another tile.

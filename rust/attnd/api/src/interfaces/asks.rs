@@ -6,7 +6,7 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::who::Actor;
 use attn_garden::garden::Seed;
 use attn_protocol::{
-    AskAnswerMessage, AskSeedMention, AttachmentOwner, ChatPicture, Draft, DraftOwner,
+    AskAnswerMessage, AskSeedMention, AttachmentOwner, ChatPicture, Draft, DraftOwner, SeedAnswer,
     SeedClosedAsk, SeedOpenAsk, Session, SessionPlacePicture, SpawnSessionMessage,
 };
 use attn_rt::BoxFuture;
@@ -91,6 +91,7 @@ pub trait AsksInterface {
     async fn asks_shown_in(&self, profile: &str) -> Vec<attn_protocol::Ask>;
     async fn require_ask_in_profile(&self, selected: &str, id: &str) -> Result<(), Denied>;
     async fn read_ask(&self, stored: Ask) -> Result<ShownAsk, HandlerError>;
+    async fn answers_of_seeds(&self, seeds: &[attn_protocol::Seed]) -> Vec<SeedAnswer>;
     async fn seed_open_asks(&self, seed: &str) -> Vec<SeedOpenAsk>;
     async fn refuse_release_with_open_asks(
         &self,

@@ -8,7 +8,8 @@
 --   machines      key: host id         Machine: "local" for this machine; a session's host names another
 --   open_asks     key: session id      Asks: absent while the agent has no open ask
 --   asks          key: ask id          Ask: each open ask of the profile
---   seeds         key: seed id         Seed: each seed an agent's seed_id names, the seed it tends
+--   seeds         key: seed id         Seed: each seed an agent's seed_id names, the seed it tends; and the seed that a
+--                                      shown screen's subject has as seed, with every seed below it, also closed ones
 --   waits         key: seed id         Wait: each growing seed with an open wait
 --   beds          key: bed id          Bed: every bed of the profile
 --   settings      key: setting name    string: "true" or "false" for a switch, read with
@@ -228,6 +229,25 @@ export type Seed = {
 	status: string, -- planted, growing, harvested, withered or parked
 	bed_id: string?, -- the bed the seed is in, its plot's bed for a child; absent when in none
 	pulse: string?, -- the one-line status its agent keeps current
+	part_of: string?, -- the seed whose plot it is in
+	agent: string?, -- the session that works it, or worked it last, which may have closed
+	reason: string?, -- why it was harvested or withered
+	answers: { SeedAnswer }?, -- the answers to its agent's asks, oldest first
+	created_at: string,
+	result: SeedResult?, -- for a closed seed of a plot that the screen's subject names; nil until attn has looked
+}
+
+export type SeedResult = {
+	reader: string?, -- the agent that started the seed's agent; nil when none did, or when the seed was withered after its agent had closed
+	told_at: string?, -- when the reader first wrote in its chat after it read the result; nil until then
+}
+
+export type SeedAnswer = {
+	question: string,
+	answer: string,
+	by: string?, -- the bot that answered; absent when the user did
+	reason: string?, -- why the bot answered so
+	answered_at: string,
 }
 
 export type Bed = {

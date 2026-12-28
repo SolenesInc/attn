@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::SystemTime;
 
-use attn_foundation::who::{Actor, Address};
+use attn_foundation::who::{Actor, Address, Party};
 use attn_garden::garden::events::stronger_change;
 use attn_garden::inbox::{
     self, DEFAULT_INBOX_LIMIT, Item, MAX_ATTEMPTS, MAX_INBOX_LIMIT, Message, PEER_MESSAGE,
@@ -25,6 +25,13 @@ pub struct InboxKey {
     pub to: Address,
     pub kind: String,
     pub key: String,
+}
+
+/// What an agent was told of a seed, by the seed or by the seed's agent.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ToldOfSeed {
+    pub unread: bool,
+    pub last_read_at: Option<SystemTime>,
 }
 
 /// Takes back what nobody has read.
@@ -409,6 +416,37 @@ impl Store {
         let id = id.to_string();
         self.0
             .read(move |files| inbox_item_by_id(files.home(), &id))
+            .await
+    }
+
+    pub async fn told_of_seed(
+        &self,
+        addresses: Vec<Address>,
+        seed: &str,
+        agent: &SessionID,
+    ) -> Result<ToldOfSeed> {
+        let (seed, agent) = (
+            seed.to_string(),
+            Party::session(&agent[..]).actor().to_string(),
+        );
+        self.0
+            .read(move |files| {
+                let query = "
+		SELECT read_at FROM inbox_items
+		WHERE kind = ? AND source_id = ? AND address IN (SELECT value FROM json_each(?))
+		UNION ALL
+		SELECT i.read_at FROM inbox_items i JOIN peer_messages p ON p.id = i.source_id
+		WHERE i.kind = ? AND p.sender = ? AND i.address IN (SELECT value FROM json_each(?))";
+                let to = address_json(&addresses);
+                let read: Vec<String> = files.home().column(
+                    query,
+                    params![SEED_UPDATE, seed, to, PEER_MESSAGE, agent, to],
+                )?;
+                Ok(ToldOfSeed {
+                    unread: read.iter().any(String::is_empty),
+                    last_read_at: read.iter().filter_map(|at| parse_store_time(at)).max(),
+                })
+            })
             .await
     }
 

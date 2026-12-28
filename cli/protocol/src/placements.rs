@@ -115,6 +115,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("files_linked", &[(Locator::Home, "")]),
     ("find_missing_files", &[(Locator::Machine, "host"), (Locator::Here, "")]),
     ("forward_analytics", &[(Locator::Home, "")]),
+    ("garden_plot_get", &[(Locator::Home, "")]),
     ("get_kitty_image", &[(Locator::Terminal, "id")]),
     ("get_repo_info", &[(Locator::Machine, "host"), (Locator::Here, "")]),
     ("get_screen_snapshot", &[(Locator::Terminal, "id")]),

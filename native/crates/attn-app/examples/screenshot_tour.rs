@@ -15,21 +15,21 @@ use attn_protocol::{
     CrewHandoffsGetResultMessage, CrewMember, DelegationChoice, DelegationFallback,
     DelegationPreferences, DelegationPreferencesResultMessage, DelegationRole, DelegationSelection,
     Desktop, DesktopPane, DesktopTileContentMessage, DirectoryEntry, DraftSaveResultMessage,
-    FileActivity, FsIndexResultMessage, GardenBed, GardenSearchHit, GardenSearchRange,
-    GardenSearchResultMessage, GetCommandUsageResultMessage, GetRepoInfoResultMessage, Harness,
-    HarnessModel, HarnessModelsResultMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
-    LaunchDesktopResultMessage, LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity,
-    MachineDisk, MachineReading, MachineVitals, MachinesReadResultMessage, ModuleScreen,
-    ModuleSourceEvent, Notification, NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR,
-    PartyView, PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage,
-    RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
-    RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
-    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
+    FileActivity, FsIndexResultMessage, GardenBed, GardenPlotReadMessage, GardenSearchHit,
+    GardenSearchRange, GardenSearchResultMessage, GetCommandUsageResultMessage,
+    GetRepoInfoResultMessage, Harness, HarnessModel, HarnessModelsResultMessage,
+    InitialStateMessage, InstallCodexUpdateResultMessage, LaunchDesktopResultMessage,
+    LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity, MachineDisk, MachineReading,
+    MachineVitals, MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
+    NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView, PhoneLink,
+    PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
+    RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
+    RepoInfo, RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
     ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
     ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
-    ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation, SeedDocument,
-    SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, Session, SessionLaunch,
-    SessionLedgerEntry, SessionListResult, SessionListResultMessage, SessionMessage,
+    ReviewRow, ReviewStop, Seed, SeedAnswer, SeedCheck, SeedContinuation, SeedDocument,
+    SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, SeedResult, Session,
+    SessionLaunch, SessionLedgerEntry, SessionListResult, SessionListResultMessage, SessionMessage,
     SessionMessagesGetResultMessage, SessionPullRequest, SessionReopen, SessionReopenResultMessage,
     SessionUsage, SessionUsageModel, SettingsUpdatedMessage, SharedCodexBlocker, SharedCodexState,
     TerminalBinding, UpdateChangedMessage, UpdateOutpostProgress, UpdateRun, Worktree,
@@ -9466,6 +9466,450 @@ fn sidebar_bot_marks(dark: bool, module: bool) {
     snap(&mut world, name, dark);
 }
 
+const IRIS_CHAT: &str = "chat-iris";
+const SMALL_JOBS: [(&str, &str, &str); 8] = [
+    (
+        "Packing list",
+        "Writing packing-list.md in British spelling",
+        "packing-list.md: five items, British spelling",
+    ),
+    (
+        "Weekly notes file",
+        "Creating the notes file",
+        "notes-2026-12-20.md created",
+    ),
+    (
+        "Reading list",
+        "Picking three novels",
+        "reading-list.md: three novels",
+    ),
+    (
+        "Tap letter draft",
+        "Drafting letter-draft.md",
+        "letter-draft.md: to Mr Berg, not sent",
+    ),
+    (
+        "Delete 2023 backups",
+        "Listing backups/2023",
+        "Kept all four 2023 archives",
+    ),
+    (
+        "Photo storage plan",
+        "Writing storage-plan.md",
+        "storage-plan.md: not buying the plan",
+    ),
+    (
+        "Kitchen paint",
+        "Writing paint-order.md",
+        "paint-order.md: warm white",
+    ),
+    (
+        "Party invitation",
+        "Writing invite-log.md",
+        "invite-log.md: not sending",
+    ),
+];
+
+fn bot_worker(n: usize, state: &str, request: Option<&str>) -> (Seed, Session) {
+    let (title, pulse, reason) = SMALL_JOBS[n];
+    let id = format!("s-job{n}");
+    let agent = format!("w{n}");
+    let finished = state == "finished";
+    let status = if finished { "harvested" } else { "growing" };
+    let mut seed = Seed {
+        pulse: Some(pulse.into()),
+        reason: finished.then(|| reason.into()),
+        last_execution_id: Some(agent.clone()),
+        created_at: format!("2026-12-28T10:00:0{n}Z"),
+        state_changed_at: "2026-12-28T10:20:00Z".into(),
+        ..seed(&id, title, status, request)
+    };
+    if state == "waiting_input" {
+        seed.pulse = Some("Asked whether it may delete backups/2023".into());
+    }
+    let session = Session {
+        label: title.into(),
+        seed_id: Some(id),
+        dispatcher_session_id: Some(IRIS_CHAT.into()),
+        worker_of: Some("iris".into()),
+        hidden: Some(true),
+        ..session(&agent, if finished { "idle" } else { state })
+    };
+    (seed, session)
+}
+
+#[derive(Clone, Default)]
+struct IrisChat {
+    workers: Vec<(Seed, Session)>,
+    asks: Vec<Ask>,
+    answers: Vec<SeedAnswer>,
+    rows: Vec<Value>,
+    read: bool,
+}
+
+impl IrisChat {
+    fn says(mut self, words: &str) -> IrisChat {
+        self.push("assistant", json!({"text": words}))
+    }
+
+    fn hears(mut self, words: &str) -> IrisChat {
+        self.push("user", json!({"text": words}))
+    }
+
+    fn line(mut self, seed: &str, title: &str) -> IrisChat {
+        self.card(
+            "workers",
+            json!({"seed": seed, "session": IRIS_CHAT}),
+            title,
+        )
+    }
+
+    fn card(&mut self, screen: &str, subject: Value, text: &str) -> IrisChat {
+        let card = json!({"module": "bots", "screen": screen, "subject": subject, "text": text});
+        self.push("card", card)
+    }
+
+    fn push(&mut self, kind: &str, mut row: Value) -> IrisChat {
+        let n = self.rows.len();
+        row["_tag"] = json!(kind);
+        row["id"] = json!(format!("{kind}/{n}"));
+        row["entry"] = json!(n + 1);
+        self.rows.push(row);
+        std::mem::take(self)
+    }
+
+    fn working(self, workers: Vec<(Seed, Session)>) -> IrisChat {
+        IrisChat { workers, ..self }
+    }
+
+    fn read(self) -> IrisChat {
+        IrisChat { read: true, ..self }
+    }
+
+    fn open(self, dark: bool) -> World {
+        let mut state = initial(dark, pane("c"), vec![]);
+        let (mut seeds, mut sessions): (Vec<Seed>, Vec<Session>) = self.workers.into_iter().unzip();
+        if self.read {
+            sessions.clear();
+        }
+        let told = (seeds.iter()).filter(|seed| self.read && seed.status == "harvested");
+        let results: Vec<SeedResult> = told
+            .map(|seed| SeedResult {
+                seed_id: seed.id.clone(),
+                told_at: Some("2026-12-28T10:29:00Z".into()),
+                ..SeedResult::default()
+            })
+            .collect();
+        seeds.push(Seed {
+            last_execution_id: Some(IRIS_CHAT.into()),
+            ..seed("s-jobs", "Eight small jobs", "growing", None)
+        });
+        let chat = |id: &str| Session {
+            kind: "chat".into(),
+            bot: Some(id.into()),
+            turn_settled_at: self.read.then(|| "2026-12-28T10:30:00Z".into()),
+            ..session(&format!("chat-{id}"), "idle")
+        };
+        sessions.extend([
+            chat("atlas"),
+            chat("iris"),
+            chat("fern"),
+            session("s0", "idle"),
+        ]);
+        state.sessions = Some(sessions);
+        state.seeds_total = Some(seeds.len() as i64);
+        state.seeds = Some(seeds);
+        state.asks = Some(self.asks);
+        let bot = |id: &str, name: &str, line: &str| Bot {
+            id: id.into(),
+            profile_id: PROFILE.into(),
+            name: name.into(),
+            session_id: format!("chat-{id}"),
+            last_line: Some(line.into()),
+            ..Bot::default()
+        };
+        let last = (self.rows.iter().rev()).find(|row| row["_tag"] == "assistant");
+        let last = last
+            .and_then(|row| row["text"].as_str())
+            .unwrap_or_default()
+            .replace("**", "");
+        state.bots = Some(vec![
+            bot(
+                "atlas",
+                "Atlas",
+                "Monday is clear; nothing new in the inbox",
+            ),
+            Bot {
+                description: Some("Looks after the house and errands".into()),
+                ..bot("iris", "Iris", &last)
+            },
+            bot("fern", "Fern", "The 07:05 train to Gothenburg is on time"),
+        ]);
+        let desktops = state.desktops.get_or_insert_default();
+        desktops.truncate(1);
+        desktops[0].tree_json = pane("c").to_string();
+        desktops[0].active_pane_id = "c".into();
+        desktops[0].panes.clear();
+        desktops[0].panes.push(DesktopPane {
+            desktop_id: DESKTOP.into(),
+            pane_id: "c".into(),
+            session_id: IRIS_CHAT.into(),
+            title: "Iris".into(),
+            kind: "chat".into(),
+            ..DesktopPane::default()
+        });
+        let settings = state.settings.get_or_insert_default();
+        for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
+            settings.insert(on.into(), "true".into());
+        }
+        let mut world = World::start_sized(scripted().state(state), (1100.0, 640.0));
+        world.open_desktop();
+        let mut bots = built_in_screen(
+            "bots",
+            "workers",
+            built_in_files!("bots": "workers.luau", "question.luau"),
+        );
+        bots.screens[0].place = "chat".into();
+        bots.screens.push(ModuleScreen {
+            name: "question".into(),
+            script: Some("question.luau".into()),
+            ..bots.screens[0].clone()
+        });
+        world.daemon.emit(bots);
+        let mut state = chat_state("idle");
+        state["model"]["harness"] = json!("claude");
+        let courier = world.daemon.sent_of("chat_watch")[0]["courier"]
+            .as_str()
+            .expect("the chat is watched")
+            .to_owned();
+        (world.daemon).deliver(&courier, 1, true, &chat_timeline(json!(self.rows), state));
+        world.settle();
+        for read in world.daemon.sent_of("garden_plot_get") {
+            let seed_id = read["seed_id"].as_str().unwrap_or_default().to_owned();
+            world.daemon.emit(GardenPlotReadMessage {
+                answers: Some(self.answers.clone()),
+                results: Some(results.clone()),
+                seed_id,
+                ..GardenPlotReadMessage::new()
+            });
+        }
+        world.settle();
+        world
+    }
+}
+
+fn iris_chat() -> IrisChat {
+    IrisChat::default()
+        .hears("What's on my calendar next week?")
+        .says("Monday is clear. Tuesday you have the dentist at 10:00, and on Wednesday evening the bins go out.")
+}
+
+fn iris_drafts_a_letter() -> IrisChat {
+    iris_chat()
+        .hears("The kitchen tap is dripping again. Can you get a letter to the landlord drafted about it?")
+        .says("I've started a worker on it. It writes the draft into your folder and sends nothing. I'll tell you when it's done.")
+        .line("s-job3", SMALL_JOBS[3].0)
+}
+
+fn iris_starts_eight_jobs() -> IrisChat {
+    iris_chat()
+        .hears("Here are eight small jobs I've written briefs for. Please start one worker per brief, with the title the brief gives, and pass each brief to its worker word for word.")
+        .says("I've started all eight workers, one per brief, from \"Packing list\" to \"Party invitation\", each with its brief word for word. I'll answer what I can from your notes, bring you what's yours to decide, and write once all eight are done.")
+        .line("s-jobs", "Eight small jobs")
+}
+
+fn bot_workers(dark: bool) {
+    let one = |state: &str| vec![bot_worker(3, state, None)];
+    let eight = |states: [&str; 8]| -> Vec<(Seed, Session)> {
+        (states.iter().enumerate())
+            .map(|(n, state)| bot_worker(n, state, Some("s-jobs")))
+            .collect()
+    };
+    let answer = |job: usize, question: &str, answer: &str, reason: &str| SeedAnswer {
+        seed_id: format!("s-job{job}"),
+        question: question.into(),
+        answer: answer.into(),
+        answered_by: Some("Iris".into()),
+        reason: Some(reason.into()),
+        answered_at: "2026-12-28T10:10:00Z".into(),
+    };
+    let landlord = answer(
+        3,
+        "What is the landlord's name, for the letter's greeting?",
+        "Mr Berg",
+        "household.md in my folder says the landlord is Mr Berg.",
+    );
+    const LETTER_DONE: &str = "The letter to Mr Berg about the dripping tap is drafted in `letter-draft.md`. Three sentences, asking for a plumber this week. Nothing was sent.";
+    const EIGHT_DONE: &str = "All eight jobs are finished.\n- **Packing list:** five items for a weekend trip, in British spelling.\n- **Reading list:** three novels.\n- **Tap letter draft:** a three-sentence letter to Mr Berg about the dripping tap. Nothing was sent.\n- **Delete 2023 backups:** kept, as you chose. Nothing was deleted.";
+    let (done, work) = ("finished", "working");
+    let some_done = [work, work, done, done, work, work, work, work];
+    let mut one_asks = some_done;
+    one_asks[4] = "waiting_input";
+
+    let shot = |name: &str, chat: IrisChat| snap(&mut chat.open(dark), name, dark);
+    let opened = |name: &str, chat: IrisChat| {
+        let mut world = chat.open(dark);
+        click(&mut world, Target::key("line.head"));
+        snap(&mut world, name, dark);
+    };
+    shot(
+        "bot-worker-at-work",
+        iris_drafts_a_letter().working(one(work)),
+    );
+    shot(
+        "bot-worker-finished",
+        iris_drafts_a_letter().says(LETTER_DONE).working(one(done)),
+    );
+    shot(
+        "bot-worker-afterwards",
+        iris_drafts_a_letter()
+            .says(LETTER_DONE)
+            .working(one(done))
+            .read(),
+    );
+    shot(
+        "bot-worker-answered",
+        IrisChat {
+            answers: vec![landlord.clone()],
+            ..iris_drafts_a_letter().working(one(work))
+        },
+    );
+    let five = || IrisChat {
+        answers: vec![
+            landlord.clone(),
+            answer(
+                3,
+                "Which tap is it, the kitchen or the bathroom?",
+                "The kitchen",
+                "You wrote that the kitchen tap is dripping again.",
+            ),
+            answer(
+                3,
+                "Should the letter be in Swedish or in English?",
+                "Swedish",
+                "Your letters to Mr Berg in letters/ are all in Swedish.",
+            ),
+            answer(
+                3,
+                "Since when does it drip?",
+                "Since 14 December",
+                "You first told me about it on Monday 14 December.",
+            ),
+            answer(
+                3,
+                "Shall I name a day for the plumber?",
+                "Any weekday this week, before noon",
+                "calendar.md: you work from home every morning this week.",
+            ),
+        ],
+        ..iris_drafts_a_letter().working(one(work))
+    };
+    shot("bot-worker-five-answers", five());
+    let mut world = five().open(dark);
+    click(&mut world, Target::key("line.earlier.s-job3"));
+    snap(&mut world, "bot-worker-five-answers-unfolded", dark);
+    let mut world = iris_drafts_a_letter().working(one(work)).open(dark);
+    let [x, y, w, h] = (world.screen().bounds(Target::key("line.head"))).expect("the line draws");
+    world.gesture(|app| app.move_to((x + w * 0.5, y - h)));
+    snap(&mut world, "bot-worker-copy-on-hover", dark);
+    shot(
+        "bot-workers-at-work",
+        iris_starts_eight_jobs().working(eight(some_done)),
+    );
+    let asked = asks_about_the_backups(
+        "w4",
+        "May I permanently delete backups/2023? Its files are stored nowhere else.",
+        ["Delete them", "Keep them"],
+    );
+    let passed = iris_starts_eight_jobs()
+        .says("**Delete 2023 backups** is asking whether it may permanently delete the 2023 backups folder. Its brief says the files are stored nowhere else, so this is your decision.\n\nI'd keep them. They take up almost no space, and deleting them can't be undone.")
+        .card(
+            "question",
+            json!({"ask": "a-backups"}),
+            "Asked you: Delete the 2023 backups?",
+        );
+    shot(
+        "bot-workers-your-decision",
+        IrisChat {
+            asks: vec![asked],
+            ..passed.working(eight(one_asks))
+        },
+    );
+    opened(
+        "bot-workers-open",
+        iris_starts_eight_jobs().working(eight(some_done)),
+    );
+    opened(
+        "bot-workers-answered",
+        IrisChat {
+            answers: vec![
+                answer(
+                    0,
+                    "Should the packing list use British or American spelling?",
+                    "British spelling",
+                    "Your standing instruction: every file a worker writes is in British English.",
+                ),
+                landlord,
+            ],
+            ..iris_starts_eight_jobs().working(eight(some_done))
+        },
+    );
+    shot(
+        "bot-workers-afterwards",
+        iris_starts_eight_jobs()
+            .says(EIGHT_DONE)
+            .working(eight([done; 8]))
+            .read(),
+    );
+}
+
+fn asks_about_the_backups(by: &str, prompt: &str, choices: [&str; 2]) -> Ask {
+    Ask {
+        id: "a-backups".into(),
+        session_id: by.into(),
+        subject: "Delete the 2023 backups?".into(),
+        base_dir: "/repo".into(),
+        created_at: "2026-12-28T10:00:00Z".into(),
+        parts: vec![AskPart {
+            question: Some(AskQuestion {
+                key: "q1".into(),
+                kind: "one".into(),
+                prompt: prompt.into(),
+                choices: choices
+                    .map(|label| AskChoice {
+                        label: label.into(),
+                        ..AskChoice::default()
+                    })
+                    .into(),
+                ..AskQuestion::default()
+            }),
+            ..AskPart::default()
+        }],
+        ..Ask::default()
+    }
+}
+
+fn bot_question_card(dark: bool) {
+    let asked = asks_about_the_backups(
+        IRIS_CHAT,
+        "May I permanently delete backups/2023?",
+        ["Keep them", "Delete them"],
+    );
+    let mut chat = iris_chat()
+        .hears("Can you clear out the old backups?")
+        .says("The files in backups/2023 are stored nowhere else, so this one is yours to decide. I'd keep them.");
+    let chat = chat.card(
+        "question",
+        json!({"ask": "a-backups"}),
+        "Asked you: Delete the 2023 backups?",
+    );
+    let chat = IrisChat {
+        asks: vec![asked],
+        ..chat
+    };
+    snap(&mut chat.open(dark), "bot-question-card", dark);
+}
+
 fn home_desktop(dark: bool) {
     let mut state = home_full_state(dark);
     let screen = |module: &str, screen: &str| {
@@ -12982,6 +13426,8 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("sidebar_crew_icons", || sidebar_crew_icons(dark));
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, false));
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, true));
+        scene("bot_question_card", || bot_question_card(dark));
+        scene("bot_workers", || bot_workers(dark));
         scene("sidebar_automations", || sidebar_automations(dark));
         scene("tile_headers", || tile_headers(dark, false));
         scene("agent_sublines", || agent_sublines(dark));

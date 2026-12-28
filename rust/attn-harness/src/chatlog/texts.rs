@@ -24,6 +24,13 @@ fn keep_newer(held: &mut Option<Entry>, entry: &Entry) {
     }
 }
 
+fn ended_at(entry: &Entry) -> i64 {
+    match &*entry.data {
+        Data::End(end) => end.at,
+        _ => 0,
+    }
+}
+
 impl Texts {
     pub fn of(bots_own: bool) -> Texts {
         Texts {
@@ -120,6 +127,32 @@ impl Chat {
     /// What the open run tells of its texts.
     pub async fn open_texts(&self) -> Result<Texts, Error> {
         self.texts_before(NEWEST).await
+    }
+
+    /// When the first run ended that shows a message sent at that time or later, in milliseconds. It finds that place in
+    /// the log by halves, and then reads one run after another.
+    pub async fn told_since(&self, at: i64) -> Result<Option<i64>, Error> {
+        let (mut before, mut until) = (0, self.last_end().await?);
+        while before < until {
+            let middle = before + (until - before) / 2;
+            match self.first(middle, Kind::End).await? {
+                Some(end) if ended_at(&end) < at => before = end.seq,
+                _ => until = middle,
+            }
+        }
+        while let Some(end) = self.first(before, Kind::End).await? {
+            let mut texts = Texts::of(self.is_bots_own().await?);
+            for entry in &self.told_before(end.seq).await?.entries {
+                texts.hear(entry);
+            }
+            texts.hear(&end);
+            let message = texts.newest().map(|message| &*message.data);
+            if matches!(message, Some(Data::Assistant(said)) if said.at >= at) {
+                return Ok(Some(ended_at(&end)));
+            }
+            before = end.seq;
+        }
+        Ok(None)
     }
 
     /// What the whole run that the end ended tells of its texts.

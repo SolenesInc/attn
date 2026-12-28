@@ -12994,6 +12994,7 @@
       "state_updated_at": "2025-02-01T10:00:02.5Z",
       "turn_by_agent": true,
       "turn_opened_at": "2025-02-01T10:00:06Z",
+      "turn_settled_at": "2025-02-01T10:00:05Z",
       "turn_snoozed_until": "2025-02-01T10:00:50Z"
      }
     }

@@ -9495,6 +9495,31 @@ type GardenClosedTally struct {
 	Withered int `json:"withered"`
 }
 
+type GardenPlotGetMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+}
+
+type GardenPlotReadMessage struct {
+	// Answers corresponds to the JSON schema field "answers".
+	Answers []SeedAnswer `json:"answers,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Results corresponds to the JSON schema field "results".
+	Results []SeedResult `json:"results,omitempty,omitzero"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+
+	// Seeds corresponds to the JSON schema field "seeds".
+	Seeds []Seed `json:"seeds"`
+}
+
 type GardenSearchHit struct {
 	// IDHit corresponds to the JSON schema field "id_hit".
 	IDHit bool `json:"id_hit"`
@@ -17389,6 +17414,26 @@ type Seed struct {
 	Wait *SeedWaitView `json:"wait,omitempty,omitzero"`
 }
 
+type SeedAnswer struct {
+	// Answer corresponds to the JSON schema field "answer".
+	Answer string `json:"answer"`
+
+	// AnsweredAt corresponds to the JSON schema field "answered_at".
+	AnsweredAt string `json:"answered_at"`
+
+	// AnsweredBy corresponds to the JSON schema field "answered_by".
+	AnsweredBy *string `json:"answered_by,omitempty,omitzero"`
+
+	// Question corresponds to the JSON schema field "question".
+	Question string `json:"question"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+}
+
 type SeedAttachedFile struct {
 	// Filename corresponds to the JSON schema field "filename".
 	Filename *string `json:"filename,omitempty,omitzero"`
@@ -18556,6 +18601,17 @@ type SeedRelation struct {
 	Title string `json:"title"`
 }
 
+type SeedResult struct {
+	// Reader corresponds to the JSON schema field "reader".
+	Reader *SessionID `json:"reader,omitempty,omitzero"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+
+	// ToldAt corresponds to the JSON schema field "told_at".
+	ToldAt *string `json:"told_at,omitempty,omitzero"`
+}
+
 type SeedResumeMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -19504,6 +19560,9 @@ type Session struct {
 
 	// TurnOwed corresponds to the JSON schema field "turn_owed".
 	TurnOwed *bool `json:"turn_owed,omitempty,omitzero"`
+
+	// TurnSettledAt corresponds to the JSON schema field "turn_settled_at".
+	TurnSettledAt *string `json:"turn_settled_at,omitempty,omitzero"`
 
 	// TurnSnoozedUntil corresponds to the JSON schema field "turn_snoozed_until".
 	TurnSnoozedUntil *string `json:"turn_snoozed_until,omitempty,omitzero"`

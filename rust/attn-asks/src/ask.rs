@@ -25,7 +25,8 @@ use attn_rt::golang::{parse_rfc3339, quote, rfc3339};
 
 pub use answer::{
     ArtifactNames, MAX_ANSWER_BYTES, Sent, answered, awaits_answer, dismissed, files_by_question,
-    follow_up, follow_up_to_bot, outcome, reply, reply_to_bot, run_duration, run_status,
+    follow_up, follow_up_to_bot, outcome, question_and_answer, reply, reply_to_bot, run_duration,
+    run_status,
 };
 pub use commands::{Command, SHELLS, commands};
 pub use images::{image_paths, image_type, resolve_image, shown_images};

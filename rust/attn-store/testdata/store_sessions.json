@@ -61,6 +61,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -232,6 +233,7 @@
        "succeeds": "gone",
        "turn_by_agent": true,
        "turn_opened_at": "2025-01-02T00:00:05Z",
+       "turn_settled_at": "2025-01-02T00:00:04Z",
        "turn_snoozed_until": "2025-03-01T00:00:00Z"
       },
       {
@@ -310,6 +312,7 @@
        "succeeds": "gone",
        "turn_by_agent": true,
        "turn_opened_at": "2025-01-02T00:00:05Z",
+       "turn_settled_at": "2025-01-02T00:00:04Z",
        "turn_snoozed_until": "2025-03-01T00:00:00Z"
       }
      ]
@@ -649,6 +652,7 @@
        "succeeds": "gone",
        "turn_by_agent": true,
        "turn_opened_at": "2025-01-02T00:00:05Z",
+       "turn_settled_at": "2025-01-02T00:00:04Z",
        "turn_snoozed_until": "2025-03-01T00:00:00Z"
       },
       {
@@ -940,6 +944,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -1008,6 +1013,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -1051,6 +1057,7 @@
       "state_updated_at": "2025-01-02T00:00:01Z",
       "succeeds": "gone",
       "turn_opened_at": "2025-02-01T10:00:20Z",
+      "turn_settled_at": "2025-02-01T10:00:10Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -1092,6 +1099,7 @@
       "state_updated_at": "2025-01-02T00:00:01Z",
       "succeeds": "gone",
       "turn_opened_at": "2025-02-01T10:00:20Z",
+      "turn_settled_at": "2025-02-01T10:00:10Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -1133,6 +1141,7 @@
       "state_updated_at": "2025-01-02T00:00:01Z",
       "succeeds": "gone",
       "turn_opened_at": "2025-02-01T10:00:20Z",
+      "turn_settled_at": "2025-02-01T10:00:10Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -1269,6 +1278,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-02-01T10:00:06Z",
+      "turn_settled_at": "2025-02-01T10:00:05Z",
       "turn_snoozed_until": "2025-02-01T10:00:50Z"
      }
     },
@@ -1575,6 +1585,7 @@
       "state_updated_at": "2025-02-01T10:00:02.5Z",
       "turn_by_agent": true,
       "turn_opened_at": "2025-02-01T10:00:06Z",
+      "turn_settled_at": "2025-02-01T10:00:05Z",
       "turn_snoozed_until": "2025-02-01T10:00:50Z"
      }
     },
@@ -1640,6 +1651,7 @@
       "state_updated_at": "2025-02-01T10:00:02.5Z",
       "turn_by_agent": true,
       "turn_opened_at": "2025-02-01T10:00:06Z",
+      "turn_settled_at": "2025-02-01T10:00:05Z",
       "turn_snoozed_until": "2025-02-01T10:00:50Z"
      }
     },
@@ -1715,6 +1727,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-02-01T10:00:06Z",
+      "turn_settled_at": "2025-02-01T10:00:05Z",
       "turn_snoozed_until": "2025-02-01T10:00:50Z"
      }
     },
@@ -1774,6 +1787,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-02-01T10:00:06Z",
+      "turn_settled_at": "2025-02-01T10:00:05Z",
       "turn_snoozed_until": "2025-02-01T10:00:50Z"
      }
     },
@@ -3622,6 +3636,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -3704,6 +3719,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -4366,6 +4382,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -4418,6 +4435,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -6540,6 +6558,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -6583,6 +6602,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -6975,6 +6995,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -7029,6 +7050,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -9198,6 +9220,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-02-01T10:00:06Z",
+      "turn_settled_at": "2025-02-01T10:00:05Z",
       "turn_snoozed_until": "2025-02-01T10:00:50Z"
      }
     },
@@ -10730,6 +10753,7 @@
       "state_updated_at": "2025-02-01T10:00:02.5Z",
       "turn_by_agent": true,
       "turn_opened_at": "2025-02-01T10:00:06Z",
+      "turn_settled_at": "2025-02-01T10:00:05Z",
       "turn_snoozed_until": "2025-02-01T10:00:50Z"
      }
     },
@@ -11285,6 +11309,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },
@@ -12069,6 +12094,7 @@
       "succeeds": "gone",
       "turn_by_agent": true,
       "turn_opened_at": "2025-01-02T00:00:05Z",
+      "turn_settled_at": "2025-01-02T00:00:04Z",
       "turn_snoozed_until": "2025-03-01T00:00:00Z"
      }
     },

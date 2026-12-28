@@ -9,7 +9,8 @@ use attn_garden::garden::live_window;
 use attn_garden::layouttree::tile_leaves;
 use attn_garden::profiles::Desktop;
 use attn_modules::modules::{RESERVED_NAME, format_path};
-use attn_protocol::{Ask, AutomationProvenance, PR, Seed, Session, SessionID};
+use attn_protocol::go_values::EDGE_PART_OF;
+use attn_protocol::{Ask, AutomationProvenance, PR, Seed, SeedAnswer, Session, SessionID};
 use attn_rt::golang::text::to_lower;
 use serde::Serialize;
 use serde_json::value::{RawValue, to_raw_value};
@@ -85,6 +86,70 @@ struct CardSeed<'a> {
     bed_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pulse: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    part_of: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'a str>,
+    created_at: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    answers: Option<Vec<CardAnswer<'a>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    result: Option<CardResult<'a>>,
+}
+
+#[derive(Serialize)]
+struct CardResult<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reader: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    told_at: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct CardAnswer<'a> {
+    question: &'a str,
+    answer: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    by: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'a str>,
+    answered_at: &'a str,
+}
+
+impl CardAnswer<'_> {
+    fn of(answer: &SeedAnswer) -> CardAnswer<'_> {
+        CardAnswer {
+            question: &answer.question,
+            answer: &answer.answer,
+            by: answer.answered_by.as_deref(),
+            reason: answer.reason.as_deref(),
+            answered_at: &answer.answered_at,
+        }
+    }
+}
+
+impl CardSeed<'_> {
+    fn of(seed: &Seed) -> CardSeed<'_> {
+        let mut edges = seed.edges.iter();
+        CardSeed {
+            id: &seed.id,
+            title: &seed.title,
+            step_slug: &seed.step_slug,
+            status: &seed.status,
+            bed_id: seed.bed_id.as_deref(),
+            pulse: seed.pulse.as_deref(),
+            part_of: edges
+                .find(|edge| edge.kind == EDGE_PART_OF)
+                .map(|edge| &edge.to[..]),
+            agent: seed.last_execution_id.as_deref(),
+            reason: seed.reason.as_deref(),
+            created_at: &seed.created_at,
+            answers: None,
+            result: None,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -315,15 +380,7 @@ impl ModuleFacts {
         let tended: HashSet<&str> = tended.collect();
         for seed in &self.seeds {
             if tended.contains(&seed.id[..]) {
-                let shown = CardSeed {
-                    id: &seed.id,
-                    title: &seed.title,
-                    step_slug: &seed.step_slug,
-                    status: &seed.status,
-                    bed_id: seed.bed_id.as_deref(),
-                    pulse: seed.pulse.as_deref(),
-                };
-                data.put("seeds", &seed.id, shown);
+                data.put("seeds", &seed.id, CardSeed::of(seed));
             }
             if let Some(wait) = open_wait(seed) {
                 let shown = CardWait {
@@ -437,18 +494,20 @@ impl Daemon {
     pub async fn attn_card_data(self: &Arc<Self>, profile: &str, subjects: &[Value]) -> HeldData {
         let sessions = self.sessions_shown_in(profile, false).await;
         let asks = self.asks_shown_in(profile).await.into_iter();
+        let (seeds, named_seeds) = self.card_seeds(profile, subjects).await;
         let facts = ModuleFacts {
             profile: profile.into(),
             harnesses: self.harness_names(),
             sessions: self.sessions_for_broadcast(sessions).await,
             crew: self.crew_for_profile(profile).await,
             asks: asks.filter(|ask| ask.reply.is_none()).collect(),
-            seeds: self.card_seeds(profile).await,
+            seeds,
         };
         let settings = self.settings_snapshot(profile).await;
         let data = &mut CardData::new(self);
         facts.put_sessions(data);
         facts.put_garden(data);
+        self.put_named_seeds(&named_seeds, data).await;
         self.put_answered_asks(profile, subjects, data).await;
         facts.put_crew(data);
         match self.store.profile_arrangement_seq(profile).await {
@@ -496,19 +555,50 @@ impl Daemon {
         std::mem::take(&mut data.held)
     }
 
-    pub async fn card_seeds(self: &Arc<Self>, profile: &str) -> Vec<Seed> {
+    /// The seeds that a card reads of the garden, then those that the subjects name, with the seeds below them.
+    pub async fn card_seeds(
+        self: &Arc<Self>,
+        profile: &str,
+        subjects: &[Value],
+    ) -> (Vec<Seed>, Vec<Seed>) {
         let read = match self.read_garden(profile).await {
             Ok(read) => read,
             Err(err) => {
                 if !err.is_undeclared() {
                     self.logf(&format!("Home Gateway: reading seeds for cards: {err}"));
                 }
-                return Vec::new();
+                return Default::default();
             }
         };
         let pinned = self.pinned_seeds(&read).await;
         let live = live_window(read.seeds(), read.plots(), &pinned);
-        self.seeds_without_bodies(&read, &live).await
+        let mut named = Vec::new();
+        for id in subject_names(subjects, &["seed"]) {
+            named.extend(read.plots().in_plot(&id).into_iter().cloned());
+        }
+        (
+            self.seeds_without_bodies(&read, &live).await,
+            self.seeds_without_bodies(&read, &named).await,
+        )
+    }
+
+    async fn put_named_seeds(self: &Arc<Self>, named: &[Seed], data: &mut CardData<'_>) {
+        let answers = self.answers_of_seeds(named).await;
+        let results = self.results_of_seeds(named).await;
+        for seed in named {
+            let answers = answers.iter().filter(|answer| answer.seed_id == seed.id);
+            let answers: Vec<CardAnswer> = answers.map(CardAnswer::of).collect();
+            let result = results.iter().find(|result| result.seed_id == seed.id);
+            let shown = CardSeed {
+                answers: (!answers.is_empty()).then_some(answers),
+                result: result.map(|result| CardResult {
+                    reader: result.reader.as_deref(),
+                    told_at: result.told_at.as_deref(),
+                }),
+                ..CardSeed::of(seed)
+            };
+            data.put("seeds", &seed.id, shown);
+        }
     }
 
     /// Gives the native view the answered asks that shown cards are about. `ui.ask` draws one; a script does not read

@@ -2,14 +2,15 @@ use std::rc::Rc;
 
 use attn_client::{Row, RowKind};
 use attn_ui::blocks::{
-    CHAT_MEASURE, CallLine, CallMark, CallWhat, DiffSign, Kept, USER_FOLD_HEIGHT, call_detail,
-    call_diff_card, call_read_card, call_shell_card, call_tool_card, chat_compaction,
-    chat_from_line, chat_given, chat_measure, chat_notice, chat_row, folded_body, person_said,
-    spaced_row, thought_row, thought_said, within_work, work_line, work_rail,
+    CHAT_MEASURE, CallLine, CallMark, CallWhat, DiffSign, Kept, RowGap, USER_FOLD_HEIGHT,
+    call_detail, call_diff_card, call_read_card, call_shell_card, call_tool_card, chat_answer,
+    chat_card_row, chat_compaction, chat_from_line, chat_given, chat_measure, chat_notice,
+    chat_row, folded_body, person_said, spaced_row, thought_row, thought_said, within_work,
+    work_line, work_rail,
 };
 use attn_ui::system::{Button, Look, Part, Said, Size, Type, words};
 use attn_ui::{GlyphButton, Tokens, glyph};
-use rune::{El, Tx, col, memo, row};
+use rune::{El, Tx, col, memo};
 use rune_kit::Markdown;
 use serde_json::Value;
 
@@ -68,7 +69,7 @@ pub(super) fn build(
     if item.row.kind() == Some(RowKind::Card) {
         let selected = tile.row() == Some(item.key.as_str());
         let card = super::cards::card(state, pane, session, (i, &item.row), t);
-        return spaced_row(chat_measure(chat_row(card, selected, t)), item.gap);
+        return spaced_row(chat_measure(chat_card_row(card, selected, t)), item.gap);
     }
     let open = tile.is_open(&item.key, &item.row);
     let selected = tile.row() == Some(item.key.as_str());
@@ -172,6 +173,7 @@ pub(super) fn build(
                 ids: &ids,
                 row: &item.row,
                 folded_in: within.is_some(),
+                gap,
                 open,
                 reading,
                 streaming_thought,
@@ -295,6 +297,7 @@ struct RowCtx<'a> {
     ids: &'a crate::markdown::ids::Ids,
     row: &'a Row,
     folded_in: bool,
+    gap: RowGap,
     open: bool,
     reading: Unfolding,
     streaming_thought: bool,
@@ -405,8 +408,7 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
                     t,
                 )
                 .key(format!("tile.{}.chat.copy.{}", ctx.pane, ctx.row.id()));
-                let bar = chat_measure(row().w_full().justify_end().child(copy));
-                col().w_full().hover_group().child(body).child(bar)
+                chat_answer(body, copy, ctx.gap == RowGap::ToItsCard)
             }
         }
         Some(RowKind::Reasoning) => reasoning(ctx, value, t),

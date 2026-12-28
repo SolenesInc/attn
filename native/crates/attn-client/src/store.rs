@@ -5,13 +5,13 @@ use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, AutomationState, AutomationVersion, Bot, BotVersion, CrewMember,
-    DaemonWarning, DesktopTileContentMessage, Draft, GardenBed, GardenClosedCounts, GitOperation,
-    Harness, HomePathsResult, InitialStateMessage, ModuleDataChangedEvent, ModuleFolderEvent,
-    ModulePersonCommand, ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent,
-    ModuleSourcesEvent, OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo,
-    PluginIssue, Profile, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session,
-    SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
-    WorktreeSweepEntry,
+    DaemonWarning, DesktopTileContentMessage, Draft, GardenBed, GardenClosedCounts,
+    GardenPlotReadMessage, GitOperation, Harness, HomePathsResult, InitialStateMessage,
+    ModuleDataChangedEvent, ModuleFolderEvent, ModulePersonCommand, ModuleProgramsEvent,
+    ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR,
+    PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed,
+    SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState,
+    TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -223,6 +223,9 @@ pub struct Facts {
     /// The asks out of that list that the app read by id, such as one a chat's card names; none
     /// for an id with no ask in the profile.
     pub asks_read: Arc<BTreeMap<String, Option<Ask>>>,
+    /// Each plot that the app read by the id of its seed, closed seeds too. It has no seeds for an id with no seed in
+    /// the profile.
+    pub plots_read: Arc<BTreeMap<String, GardenPlotReadMessage>>,
     /// The terminals an ask or a home move's check holds in place of a pane, as the home last
     /// bound them.
     pub held_terminals: Arc<Vec<TerminalBinding>>,
@@ -1433,6 +1436,13 @@ impl Store {
         });
     }
 
+    pub(crate) fn set_plot_read(&self, read: GardenPlotReadMessage) {
+        self.change(|facts| {
+            Arc::make_mut(&mut facts.plots_read).insert(read.seed_id.clone(), read);
+            Slices::GARDEN
+        });
+    }
+
     pub(crate) fn set_ask_read(&self, id: String, ask: Option<Ask>) {
         self.change(|facts| {
             if facts.asks.iter().any(|listed| listed.id == id) {
@@ -1869,6 +1879,7 @@ impl Store {
                 }
                 facts.asks = Arc::default();
                 facts.asks_read = Arc::default();
+                facts.plots_read = Arc::default();
                 facts.drafts = Arc::default();
                 facts.held_terminals = Arc::default();
                 facts.vents = Arc::default();

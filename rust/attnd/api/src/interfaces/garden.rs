@@ -170,6 +170,10 @@ pub trait GardenInterface {
         admitted: Admitted,
         cause: ResumeCause,
     ) -> std::result::Result<SeedResumed, ResumeError>;
+    async fn results_of_seeds(
+        self: &Arc<Self>,
+        seeds: &[attn_protocol::Seed],
+    ) -> Vec<attn_protocol::SeedResult>;
     async fn lock_garden_roles(&self) -> GardenRoles<'_>;
     async fn discard_ineligible_bells(
         &self,

@@ -164,7 +164,7 @@ impl CardCall {
         let facts = ModuleFacts {
             harnesses: self.d.harness_names(),
             sessions: self.d.sessions_for_broadcast(sessions).await,
-            seeds: self.d.card_seeds(&self.profile).await,
+            seeds: self.d.card_seeds(&self.profile, &[]).await.0,
             ..ModuleFacts::default()
         };
         match facts.seed(&id).filter(|seed| open_wait(seed).is_some()) {

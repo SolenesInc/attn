@@ -37,6 +37,7 @@ pub(crate) use crate::places::{DaemonMethods as _, PlaceMethods as _};
 pub(crate) use crate::planting::DaemonMethods as _;
 pub(crate) use crate::push::DaemonMethods as _;
 pub(crate) use crate::read::{DaemonMethods as _, GardenReadMethods as _};
+pub(crate) use crate::results::DaemonMethods as _;
 pub(crate) use crate::resume::DaemonMethods as _;
 pub(crate) use crate::roles::DaemonMethods as _;
 pub(crate) use crate::scope::DaemonMethods as _;

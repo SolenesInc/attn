@@ -51,4 +51,5 @@ pub(crate) use crate::routine_commands::DaemonMethods as _;
 pub(crate) use crate::routine_runs::DaemonMethods as _;
 pub(crate) use crate::routines::DaemonMethods as _;
 pub(crate) use crate::worker_questions::DaemonMethods as _;
+pub(crate) use crate::workers_line::DaemonMethods as _;
 pub(crate) use crate::ws_automations::DaemonMethods as _;

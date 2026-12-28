@@ -6,16 +6,16 @@ use attn_foundation::protocol::refusal_of;
 use attn_foundation::who::Actor;
 use attn_protocol::{
     GardenBed, GardenBedDeleteMessage, GardenBedDeleteResultMessage, GardenBedSaveMessage,
-    GardenBedSaveResultMessage, GardenSearchMessage, GardenSearchResultMessage,
-    GardenSeedsLookupMessage, GardenSeedsLookupResultMessage, GardenSeedsPageMessage,
-    GardenSeedsPageResultMessage, SeedAuthorizationMessage, SeedAuthorizationResult,
-    SeedAuthorizationResultMessage, SeedBedSetMessage, SeedBedSetResultMessage, SeedCheckMessage,
-    SeedCheckResult, SeedCheckResultMessage, SeedDocumentGetMessage, SeedDocumentGetResultMessage,
-    SeedFileTransferMessage, SeedFileTransferResult, SeedFileTransferResultMessage,
-    SeedNoteMessage, SeedNoteResult, SeedNoteResultMessage, SeedResumeMessage,
-    SeedSendToChiefMessage, SeedSendToChiefResult, SeedSendToChiefResultMessage,
-    SeedTransitionMessage, SeedTransitionResult, SeedTransitionResultMessage, SeedWaitEndMessage,
-    SessionID,
+    GardenBedSaveResultMessage, GardenPlotGetMessage, GardenPlotReadMessage, GardenSearchMessage,
+    GardenSearchResultMessage, GardenSeedsLookupMessage, GardenSeedsLookupResultMessage,
+    GardenSeedsPageMessage, GardenSeedsPageResultMessage, SeedAuthorizationMessage,
+    SeedAuthorizationResult, SeedAuthorizationResultMessage, SeedBedSetMessage,
+    SeedBedSetResultMessage, SeedCheckMessage, SeedCheckResult, SeedCheckResultMessage,
+    SeedDocumentGetMessage, SeedDocumentGetResultMessage, SeedFileTransferMessage,
+    SeedFileTransferResult, SeedFileTransferResultMessage, SeedNoteMessage, SeedNoteResult,
+    SeedNoteResultMessage, SeedResumeMessage, SeedSendToChiefMessage, SeedSendToChiefResult,
+    SeedSendToChiefResultMessage, SeedTransitionMessage, SeedTransitionResult,
+    SeedTransitionResultMessage, SeedWaitEndMessage, SessionID,
 };
 use attn_rt::CancelGuard;
 use attn_rt::receive::{Denied, From, Reply, SocketCaller, in_order_beside};
@@ -444,6 +444,27 @@ impl Daemon {
             success: error.is_none(),
             seeds: seeds.unwrap_or_default(),
             error,
+        };
+        self.send_to_client(&from.client, &reply);
+    }
+
+    /// Answers nothing when the garden cannot be read, so that the app keeps what it has.
+    pub async fn garden_plot_get(self: Arc<Self>, from: From<Self>, m: GardenPlotGetMessage) {
+        let read = match self.read_garden(&from.profile).await {
+            Ok(read) => read,
+            Err(err) => {
+                return self.logf(&format!("garden: read the plot {}: {err}", m.seed_id));
+            }
+        };
+        let plot = read.plots().in_plot(&m.seed_id);
+        let plot: Vec<_> = plot.into_iter().cloned().collect();
+        let seeds = self.seeds_without_bodies(&read, &plot).await;
+        let reply = GardenPlotReadMessage {
+            answers: Some(self.answers_of_seeds(&seeds).await),
+            results: Some(self.results_of_seeds(&seeds).await),
+            seeds,
+            seed_id: m.seed_id,
+            ..GardenPlotReadMessage::new()
         };
         self.send_to_client(&from.client, &reply);
     }

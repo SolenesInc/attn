@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, Bot, BotLineMention, BotVersionsMessage, CrewMember, GardenBed,
-    GardenSeedsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage, ModuleScreen,
-    ModuleSourceEvent, NotificationsUpdatedMessage, PR, PhonePairing, PhonesUpdatedMessage, Seed,
-    Session, SettingsUpdatedMessage,
+    GardenPlotReadMessage, GardenSeedsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage,
+    ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, PR, PhonePairing,
+    PhonesUpdatedMessage, Seed, SeedAnswer, SeedEdge, SeedResult, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
@@ -634,9 +634,9 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
     bot_chat.kind = "chat".into();
     bot_chat.bot = Some("ledger".into());
     let mut state = queue(one_desktop(vec![
+        bot_chat,
         staked("a", "s-1"),
         run.clone(),
-        bot_chat,
         snoozed("z", 60),
     ]));
     if let Some(first) = state.desktops.as_mut().and_then(|d| d.first_mut()) {
@@ -720,6 +720,12 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
     world.daemon.emit(garden(vec![
         Seed {
             pulse: Some("Writing the guide".into()),
+            reason: Some("Written".into()),
+            last_execution_id: Some("a".into()),
+            edges: vec![SeedEdge {
+                kind: "part-of".into(),
+                to: "s-2".into(),
+            }],
             ..in_bed("s-1", "b-attn")
         },
         super::module_sessions_home::troubled("s-2", "Ship the release"),
@@ -750,12 +756,28 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
     });
     let chat_timeline = json!([{"_tag": "timeline", "timeline": {
         "conversation": "c1",
-        "rows": [],
+        "rows": [{"_tag": "card", "id": "card/guide", "entry": 1, "module": "sessions", "screen": "guide",
+                  "subject": {"seed": "s-1"}, "text": "The guide"}],
         "state": {"model": {"harness": "claude", "model": "claude-sonnet-4-6", "effort": "medium"}}
     }}]);
     world
         .daemon
         .deliver("wire-client/c", 1, true, &chat_timeline);
+    world.daemon.emit(GardenPlotReadMessage {
+        seed_id: "s-1".into(),
+        answers: Some(vec![SeedAnswer {
+            seed_id: "s-1".into(),
+            question: "How long?".into(),
+            answer: "Two pages".into(),
+            ..SeedAnswer::default()
+        }]),
+        results: Some(vec![SeedResult {
+            seed_id: "s-1".into(),
+            reader: Some("c".into()),
+            ..SeedResult::default()
+        }]),
+        ..GardenPlotReadMessage::new()
+    });
     let lists = [
         ("placements", "Placement"),
         ("desktops", "Desktop"),
@@ -776,6 +798,9 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
     ];
     world.settle_until("the screen saw an item of every list", |world| {
         lists.iter().all(|(list, _)| !fed(world, list).is_empty())
+    });
+    world.settle_until("the screen saw what the card's seed was told", |world| {
+        fed(world, "seeds").contains(&"result".to_owned())
     });
     for (list, luau_type) in lists {
         assert_eq!(

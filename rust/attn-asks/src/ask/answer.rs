@@ -181,19 +181,38 @@ impl Entry<'_> {
     }
 
     fn bot_line(&self, client: &str) -> String {
-        let answer = &self.answer;
-        let mut said = answer.picked.clone();
-        let words = [&answer.other, &answer.text, &answer.condition];
-        let words = words
-            .into_iter()
-            .flatten()
-            .filter(|words| !words.is_empty());
-        said.extend(words.cloned());
+        let mut said = in_words(&self.answer);
         if !self.files.is_empty() {
             said.push(file_lines(&self.files).trim().into());
         }
         bot_line(client, &self.question.prompt, &said.join(", "))
     }
+}
+
+fn in_words(answer: &AskAnswer) -> Vec<String> {
+    let mut said = answer.picked.clone();
+    let words = [&answer.other, &answer.text, &answer.condition];
+    let words = words
+        .into_iter()
+        .flatten()
+        .filter(|words| !words.is_empty());
+    said.extend(words.cloned());
+    said
+}
+
+/// What was asked and answered, each as one line. The ask's subject stands for no question or for several. None for an ask
+/// that has no answer in words.
+pub fn question_and_answer(ask: &Ask) -> Option<(String, String)> {
+    let reply = ask.reply.as_ref()?;
+    let mut said: Vec<String> = reply.answers.iter().flat_map(in_words).collect();
+    let note = reply.note.as_deref().unwrap_or_default().trim();
+    said.extend(Some(note.into()).filter(|note: &String| !note.is_empty()));
+    let mut asked = questions(&ask.parts);
+    let question = match (asked.next(), asked.next()) {
+        (Some(only), None) => &only.prompt,
+        _ => &ask.subject,
+    };
+    (!said.is_empty()).then(|| (plain(question), said.join(", ")))
 }
 
 fn bot_line(client: &str, question: &str, answer: &str) -> String {

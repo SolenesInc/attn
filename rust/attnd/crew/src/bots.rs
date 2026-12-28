@@ -47,6 +47,8 @@ pub(super) const BOT_RUN_SCREEN: &str = "run";
 
 pub(super) const BOT_ASK_SCREEN: &str = "question";
 
+pub(super) const BOT_WORKERS_SCREEN: &str = "workers";
+
 pub(super) const BOT_ASK_CARDS: &str = "ask/";
 
 /// What a bot is given anew, and by whom. An empty model or effort keeps what its chat has.

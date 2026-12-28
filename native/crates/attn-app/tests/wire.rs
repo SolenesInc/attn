@@ -71,6 +71,7 @@ mod wire {
     mod automations;
     mod bot_change_cards;
     mod bot_routines;
+    mod bot_workers_line;
     mod bots;
     mod browser;
     mod browser_engine;

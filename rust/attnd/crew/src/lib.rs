@@ -46,6 +46,7 @@ mod routine_commands;
 mod routine_runs;
 mod routines;
 mod worker_questions;
+mod workers_line;
 mod ws_automations;
 
 use std::error::Error;

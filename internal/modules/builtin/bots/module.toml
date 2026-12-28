@@ -16,3 +16,7 @@ place  = "chat"
 [screen.question]
 script = "question.luau"
 place  = "chat"
+
+[screen.workers]
+script = "workers.luau"
+place  = "chat"

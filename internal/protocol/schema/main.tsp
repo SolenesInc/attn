@@ -262,6 +262,7 @@ model Session {
   turn_owed?: boolean;          // True when the user owes this session a turn. Derived at broadcast from the turn stamps plus the queue's exclusions (shell, chief); never stored, and never recomputed by a client.
   turn_opened_at?: string;      // ISO timestamp the outstanding turn opened; the queue's sort key. Absent when nothing is owed.
   priority?: boolean;
+  turn_settled_at?: string;     // ISO timestamp of the newest settle of this session's turn, whether one is owed now or not. Absent when none was settled yet.
   turn_by_agent?: boolean;      // True when the agent made the latest change to its turn: it opened the turn with `attn turn open`, settled it with `attn turn settle`, or went back to work on a notification, which settles a turn that opened on its own. The user answering the agent's ask also settles its turn this way: the answer hands the turn back to the agent. A notification run does not settle a turn the agent opened, and the app does not move the user when the turn they are looking at closes this way. Absent once the user or the session's state changes the turn.
   turn_snoozed_until?: string;  // ISO timestamp a live snooze runs to. Present only while the deferral holds; its presence is what puts the row in the sidebar's snoozed section, and while it is set no state can open a turn for this session except one that breaks through.
   auto_settle_fires_at?: string; // ISO timestamp the auto-settle countdown will close this session's turn. Present only while the countdown is running, which is the whole contract: it is what the terminal tile animates against, and its absence is what says nothing is pending. Absent during the arm delay, when auto-settle is off, and after a cancel.
@@ -6609,6 +6610,14 @@ model AskGetMessage {
   ask_id: string;
 }
 
+// Read a seed with every seed below it, closed ones too, for the screen whose subject names it, answered with
+// garden_plot_read.
+@extension("x-on", #{ home: true })
+model GardenPlotGetMessage {
+  cmd: "garden_plot_get";
+  seed_id: string;
+}
+
 // Remove a bot and its bot chat. Its bot folder stays.
 @extension("x-on", #{ home: true })
 model BotRemoveMessage {
@@ -10701,6 +10710,32 @@ model BotVersionsMessage {
   event: "bot_versions";
   bot: string;
   versions: BotVersion[];       // The instructions, then the description, newest first
+}
+
+// The seeds of the plot that garden_plot_get names, without their bodies.
+model GardenPlotReadMessage {
+  event: "garden_plot_read";
+  seed_id: string;
+  seeds: Seed[];                // In the garden's order, the named seed among them. Empty when the profile has no such seed
+  answers?: SeedAnswer[];       // What the agents of these seeds asked and were answered, oldest first
+  results?: SeedResult[];       // One for each closed seed
+}
+
+// Who reads what came of a closed seed, and whether it has said something in its chat since.
+model SeedResult {
+  seed_id: string;
+  reader?: SessionID;           // The agent that started the seed's agent. Absent when none did, or when the seed's agent had closed before the seed was withered
+  told_at?: string;             // When the first run ended that shows a message it sent after it read all that the seed and its agent told it
+}
+
+// An answered ask about a seed, as one line each.
+model SeedAnswer {
+  seed_id: string;
+  question: string;             // The question's text, or the ask's subject when it holds none or several
+  answer: string;
+  answered_by?: string;         // Who answered in its own name; absent when the user did
+  reason?: string;              // Why it answered so
+  answered_at: string;
 }
 
 // The ask that ask_get names, open or answered.

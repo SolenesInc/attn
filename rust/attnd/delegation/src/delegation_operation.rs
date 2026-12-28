@@ -542,6 +542,7 @@ impl Daemon {
             .map_err(|err| format!("watch the delegation's seed: {err}"))?;
         let launched = self.launch_delegate(protection, launch, record, resolved.as_ref());
         let mut result = launched.await?;
+        self.worker_started(&record.operation.session_id).await;
         result.repository = placement;
         result.routing = target.route;
         Ok(Done {

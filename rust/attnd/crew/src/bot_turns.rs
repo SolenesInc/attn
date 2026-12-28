@@ -127,6 +127,7 @@ impl Daemon {
         let Some(bot) = self.bot_of_session(session).await else {
             return;
         };
+        self.place_workers_lines(&bot).await;
         if !turn_owed(&view) {
             self.show_open_question(&bot).await;
             return;

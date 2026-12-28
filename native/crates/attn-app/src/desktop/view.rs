@@ -165,6 +165,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                 std::sync::Arc::as_ptr(&facts.bot_versions) as usize,
                 std::sync::Arc::as_ptr(&facts.automations) as usize,
                 std::sync::Arc::as_ptr(&facts.automation_versions) as usize,
+                std::sync::Arc::as_ptr(&facts.plots_read) as usize,
             ),
             crate::sidebar::bots::enabled(facts),
             (

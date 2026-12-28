@@ -8,13 +8,13 @@ use attn_protocol::{
     AuthorsUpdatedMessage, AutomationStatesMessage, AutomationVersionsMessage,
     AutomationsChangedMessage, BotVersionsMessage, BotsUpdatedMessage, ClientHelloMessage,
     CommandErrorMessage, CourierEndedEvent, CrewUpdatedMessage, DraftUpdatedMessage,
-    DraftsUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage, GardenSeedsChangedMessage,
-    GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage,
-    GitOperationStartedMessage, HarnessCatalogMessage, HarnessModelsChangedMessage,
-    HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage, InitialStateMessage,
-    InstallCodexUpdateResultMessage, KittyImageResultMessage, KittyPlacementsMessage,
-    ModuleDataChangedEvent, ModuleFolderEvent, ModuleProgramsEvent, ModuleRemovedEvent,
-    ModuleSourceEvent, ModuleSourcesEvent, NotificationListResultMessage,
+    DraftsUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage, GardenPlotReadMessage,
+    GardenSeedsChangedMessage, GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage,
+    GitHubHostsUpdatedMessage, GitOperationStartedMessage, HarnessCatalogMessage,
+    HarnessModelsChangedMessage, HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage,
+    InitialStateMessage, InstallCodexUpdateResultMessage, KittyImageResultMessage,
+    KittyPlacementsMessage, ModuleDataChangedEvent, ModuleFolderEvent, ModuleProgramsEvent,
+    ModuleRemovedEvent, ModuleSourceEvent, ModuleSourcesEvent, NotificationListResultMessage,
     NotificationsUpdatedMessage, OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage,
     PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
     PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage, QuickCaptureUnreadMessage,
@@ -1192,6 +1192,11 @@ impl Task {
             "ask_read" => {
                 let message: AskReadMessage = parse(&header.event, text)?;
                 self.store.set_ask_read(message.ask_id, message.ask);
+                None
+            }
+            "garden_plot_read" => {
+                let message: GardenPlotReadMessage = parse(&header.event, text)?;
+                self.store.set_plot_read(message);
                 None
             }
             "bot_versions" => {

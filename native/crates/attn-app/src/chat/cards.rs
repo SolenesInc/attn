@@ -198,11 +198,12 @@ fn arrived(facts: &Facts, subject: &Value) -> bool {
     names.iter().all(|(kind, id)| {
         let id = id.as_str().unwrap_or_default();
         match kind.as_str() {
-            "seed" => facts
-                .garden
-                .of(&facts.profiles.selected)
-                .iter()
-                .any(|seed| seed.id == id),
+            "seed" => {
+                let read = facts.plots_read.get(id);
+                let garden = facts.garden.of(&facts.profiles.selected);
+                read.is_some_and(|read| !read.seeds.is_empty())
+                    || garden.iter().any(|seed| seed.id == id)
+            }
             "ask" => facts.ask(id).is_some(),
             "bot" => {
                 facts.bots.iter().any(|bot| bot.id == id) && facts.bot_versions.contains_key(id)

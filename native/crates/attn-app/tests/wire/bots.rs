@@ -20,6 +20,7 @@ use super::sidebar::{chord, session};
 const PAGE: &str = include_str!("../../../../../internal/modules/builtin/bots/page.luau");
 const CHANGE: &str = include_str!("../../../../../internal/modules/builtin/bots/change.luau");
 const QUESTION: &str = include_str!("../../../../../internal/modules/builtin/bots/question.luau");
+const WORKERS: &str = include_str!("../../../../../internal/modules/builtin/bots/workers.luau");
 const DIFF: &str = include_str!("../../../../../internal/modules/builtin/bots/diff.luau");
 const ROUTINES: &str = include_str!("../../../../../internal/modules/builtin/bots/routines.luau");
 const WHEN: &str = include_str!("../../../../../internal/modules/builtin/bots/when.luau");
@@ -35,6 +36,7 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
             ("page.luau".to_owned(), PAGE.to_owned()),
             ("change.luau".to_owned(), CHANGE.to_owned()),
             ("question.luau".to_owned(), QUESTION.to_owned()),
+            ("workers.luau".to_owned(), WORKERS.to_owned()),
             ("diff.luau".to_owned(), DIFF.to_owned()),
             ("routines.luau".to_owned(), ROUTINES.to_owned()),
             ("when.luau".to_owned(), WHEN.to_owned()),
@@ -64,6 +66,12 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
                 name: "question".into(),
                 place: "chat".into(),
                 script: Some("question.luau".into()),
+                ..ModuleScreen::default()
+            },
+            ModuleScreen {
+                name: "workers".into(),
+                place: "chat".into(),
+                script: Some("workers.luau".into()),
                 ..ModuleScreen::default()
             },
         ],

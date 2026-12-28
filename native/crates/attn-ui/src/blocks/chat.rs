@@ -41,6 +41,8 @@ pub enum RowGap {
     #[default]
     None,
     Joined,
+    /// To the card that belongs to the message above it.
+    ToItsCard,
     Small,
     Medium,
     Large,
@@ -51,6 +53,7 @@ impl RowGap {
         match self {
             RowGap::None => Space::S0,
             RowGap::Joined => Space::S2,
+            RowGap::ToItsCard => Space::S0,
             RowGap::Small => Space::S4,
             RowGap::Medium => Space::S8,
             RowGap::Large => Space::S24,
@@ -1164,19 +1167,41 @@ pub fn within_work(rail: El, inner: El, gap: RowGap) -> El {
 }
 
 pub fn chat_row(inner: El, selected: bool, t: &Tokens) -> El {
+    chat_ground(inner, selected, t).w_full()
+}
+
+fn chat_ground(inner: El, selected: bool, t: &Tokens) -> El {
     let ground = if selected {
         t.bg_selected
     } else {
         rune::Color::TRANSPARENT
     };
     door::corner(
-        door::inset(
-            col().w_full().fill(ground).child(inner),
-            Space::S8,
-            Space::S4,
-        ),
+        door::inset(col().fill(ground).child(inner), Space::S8, Space::S4),
         Radius::Control,
     )
+}
+
+/// A card's row, whose card has the edges of the messages and of the composer. The ground of a
+/// selected one shows around the card.
+pub fn chat_card_row(card: El, selected: bool, t: &Tokens) -> El {
+    let ground = chat_ground(card, selected, t);
+    col().w_full().child(door::hang(ground, Space::S8))
+}
+
+/// `body` with `copy`, the control that copies it: on a line of its own under `body`, or over
+/// the end of its last line when a card of the message follows.
+pub fn chat_answer(body: El, copy: El, card_follows: bool) -> El {
+    let copy = chat_measure(row().w_full().justify_end().child(copy));
+    let copy = match card_follows {
+        true => col()
+            .w_full()
+            .justify_end()
+            .child(copy)
+            .pin(None, Some(0.0), Some(0.0), Some(0.0)),
+        false => copy,
+    };
+    col().w_full().hover_group().child(body).child(copy)
 }
 
 pub fn chat_dock(key: impl Into<String>, parts: Vec<El>, t: &Tokens) -> El {

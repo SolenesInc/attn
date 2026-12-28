@@ -25,6 +25,40 @@ pub(crate) fn parent_of(seed: &Seed) -> &str {
         .map_or("", |e| e.to.as_str())
 }
 
+/// Seeds by their id and by the seed they are part of, to find the seeds of many plots.
+pub(crate) struct Plots<'a> {
+    by_id: HashMap<&'a str, &'a Arc<Seed>>,
+    below: HashMap<&'a str, Vec<&'a Arc<Seed>>>,
+}
+
+impl<'a> Plots<'a> {
+    pub(crate) fn of(seeds: &'a [Arc<Seed>]) -> Plots<'a> {
+        let mut below: HashMap<&str, Vec<&Arc<Seed>>> = HashMap::new();
+        for seed in seeds {
+            below.entry(parent_of(seed)).or_default().push(seed);
+        }
+        Plots {
+            by_id: seeds.iter().map(|seed| (seed.id.as_str(), seed)).collect(),
+            below,
+        }
+    }
+
+    /// The seed with every seed below it, as far as these seeds hold them.
+    pub(crate) fn plot(&self, id: &str) -> Vec<&'a Arc<Seed>> {
+        let mut found: Vec<&Arc<Seed>> = self.by_id.get(id).copied().into_iter().collect();
+        let mut next = 0;
+        while let Some(seed) = found.get(next) {
+            let below = self.below.get(seed.id.as_str()).into_iter().flatten();
+            let new: Vec<_> = (below.copied())
+                .filter(|seed| !found.iter().any(|known| known.id == seed.id))
+                .collect();
+            found.extend(new);
+            next += 1;
+        }
+        found
+    }
+}
+
 pub(crate) fn is_closed(seed: &Seed) -> bool {
     matches!(seed.status.as_str(), "harvested" | "withered")
 }

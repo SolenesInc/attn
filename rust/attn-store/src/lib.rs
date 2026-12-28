@@ -159,7 +159,9 @@ pub use home_paths::{
     HOME_BOUND_AUTOMATION, HOME_BOUND_CREW, HomeBoundPath, expand_from_home, follow_notebook,
 };
 pub use home_store::{Fence, HomeStore};
-pub use inbox::{InboxAttempt, InboxBatch, InboxDelivery, InboxItem, InboxKey, inbox_ring_stamp};
+pub use inbox::{
+    InboxAttempt, InboxBatch, InboxDelivery, InboxItem, InboxKey, ToldOfSeed, inbox_ring_stamp,
+};
 pub use job_store::JobStore;
 pub use jobs::JobRecord;
 pub use kept_conversations::{ConversationPin, ConversationSession, KeptConversation};

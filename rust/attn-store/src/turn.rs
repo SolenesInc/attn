@@ -65,6 +65,7 @@ pub fn apply_turn_stamps(session: &mut Session, stamps: &TurnStamps) {
         .opened_at
         .filter(|_| stamps.opened_at > stamps.settled_at)
         .map(golang::rfc3339_nano);
+    session.turn_settled_at = stamps.settled_at.map(golang::rfc3339_nano);
     session.turn_snoozed_until = stamps.snoozed_until.map(golang::rfc3339_nano);
     let by_agent = attention::turn_by_agent(stamps.opened_at, stamps.settled_at, stamps.agent_at);
     session.turn_by_agent = by_agent.then_some(true);
