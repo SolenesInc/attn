@@ -461,10 +461,7 @@ fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t:
         .select(
             format!("{key}.open"),
             format!("{named}: {}", pr.title),
-            move |state: &mut State, tx: &mut Tx| {
-                visit(state, &visited);
-                open_url(state, &url, tx)
-            },
+            move |state: &mut State, tx: &mut Tx| open(state, &visited, &url, tx),
         )
         .help(format!("Open {heading} on GitHub"))
         .build(t)
@@ -512,7 +509,7 @@ pub(crate) fn start_session(state: &mut State, id: &str, spot: Spot, choose: boo
 
 pub(crate) fn open(state: &mut State, id: &str, url: &str, tx: &mut Tx) {
     visit(state, id);
-    open_url(state, url, tx);
+    crate::markdown::links::open_held(state, url, tx.mods(), tx);
 }
 
 fn marks(pr: &PR, key: &str, t: &Tokens) -> Vec<El> {
@@ -845,14 +842,6 @@ fn repo_group(
                 .into_iter()
                 .flatten(),
         )
-}
-
-fn open_url(state: &mut State, url: &str, tx: &mut Tx) {
-    if let Err(why) = tx.open_url(url) {
-        state
-            .window
-            .notify(format!("Could not open {url}: {why}"), tx);
-    }
 }
 
 pub(crate) fn merge_confirmation(state: &State, t: &Tokens) -> Vec<El> {

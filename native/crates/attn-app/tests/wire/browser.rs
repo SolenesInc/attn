@@ -3280,6 +3280,232 @@ fn a_command_shift_click_on_a_link_in_a_seed_closes_the_full_garden_over_the_bro
     rest(&mut world);
 }
 
+const PULL_REQUEST: &str = "https://github.com/northwind/atlas/pull/418";
+const REVIEWED: &str = "https://github.com/northwind/atlas/pull/412";
+
+/// Clicks `target` plain, with Command and with Command and Shift, and checks that only the last
+/// asks for a browser tile at `url` and that the others open the default browser.
+fn only_command_shift_docks(world: &mut World, target: &Target, url: &str) {
+    let command = Mods {
+        shift: false,
+        ..command_shift()
+    };
+    for mods in [Mods::default(), command] {
+        world.gesture(|app| app.hold(mods));
+        world.gesture(|app| app.click(target.clone()));
+        world.gesture(|app| app.hold(Mods::default()));
+        world.settle();
+        assert_eq!(world.opened_links(), [url], "{target:?} with {mods:?}");
+    }
+    let docked = world.daemon.sent_of("desktop_dock_tile").len();
+    world.gesture(|app| app.hold(command_shift()));
+    world.gesture(|app| app.click(target.clone()));
+    world.gesture(|app| app.hold(Mods::default()));
+    world.settle();
+    assert!(world.opened_links().is_empty(), "{target:?}");
+    let sent = world.daemon.sent_of("desktop_dock_tile");
+    assert_eq!(sent.len(), docked + 1, "{target:?}");
+    assert_eq!(sent[docked]["tile_kind"], "browser");
+    assert_eq!(sent[docked]["tile_params"], url);
+}
+
+fn with_session_pull_requests() -> Daemon {
+    let daemon = daemon_of(session_pull_requests());
+    docks(&daemon);
+    daemon
+}
+
+fn session_pull_requests() -> InitialStateMessage {
+    let mut initial = initial_state(row(vec![pane("a")]), &[]);
+    let pull_request = |number: i64, state: &str| attn_protocol::SessionPullRequest {
+        repository: "github.com/northwind/atlas".into(),
+        number,
+        url: format!("https://github.com/northwind/atlas/pull/{number}"),
+        title: Some(format!("Change {number}")),
+        created_at: "2026-08-30T12:00:00Z".into(),
+        state: state.into(),
+        ..attn_protocol::SessionPullRequest::default()
+    };
+    let agent = &mut initial.sessions.as_mut().expect("the agent")[0];
+    agent.pull_requests = Some(vec![pull_request(418, "open"), pull_request(377, "merged")]);
+    agent.automation = Some(attn_protocol::AutomationProvenance {
+        definition_id: 1,
+        definition_name: "Requested PR review".into(),
+        run_id: "run-1".into(),
+        trigger_type: "manual".into(),
+        pull_request: Some(attn_protocol::PullRequestProvenance {
+            repository: "github.com/northwind/atlas".into(),
+            number: 412,
+            url: REVIEWED.into(),
+            ..attn_protocol::PullRequestProvenance::default()
+        }),
+        ..attn_protocol::AutomationProvenance::default()
+    });
+    initial
+}
+
+#[test]
+fn a_pull_request_opens_from_the_header_and_its_card_in_the_browser_tile_with_command_and_shift() {
+    let (mut world, engine) = start_on(with_session_pull_requests());
+    only_command_shift_docks(
+        &mut world,
+        &Target::key("tile.a.automation.target"),
+        REVIEWED,
+    );
+    let card = "tile.a.details.popover";
+    let merged = "https://github.com/northwind/atlas/pull/377";
+    for (piece, url) in [("title", PULL_REQUEST), ("pr.1", merged)] {
+        world.gesture(|app| app.click(Target::key("tile.a.details")));
+        only_command_shift_docks(&mut world, &Target::key(format!("{card}.{piece}")), url);
+        assert!(world.screen().find(Target::key(card)).is_none(), "{piece}");
+    }
+
+    world.gesture(|app| app.click(Target::key("tile.a.details")));
+    key(&mut world, Key::Enter, Mods::default());
+    assert_eq!(world.opened_links(), [PULL_REQUEST]);
+    assert!(world.screen().find(Target::key(card)).is_some());
+    let docked = world.daemon.sent_of("desktop_dock_tile").len();
+    key(&mut world, Key::Enter, command_shift());
+    world.settle();
+    assert!(world.opened_links().is_empty());
+    let sent = world.daemon.sent_of("desktop_dock_tile");
+    assert_eq!(sent.len(), docked + 1);
+    assert_eq!(sent[docked]["tile_params"], PULL_REQUEST);
+    lay_out(&mut world, with_browser(PULL_REQUEST), 2);
+    assert!(engine.shown().is_some(), "the tile's page shows");
+    rest(&mut world);
+}
+
+#[test]
+fn a_pull_request_in_the_chain_card_opens_in_the_browser_tile_with_command_and_shift() {
+    let mut initial = session_pull_requests();
+    let agents = initial.sessions.as_mut().expect("the agent");
+    agents[0].dispatcher_session_id = Some("s-b".into());
+    agents.push(Session {
+        id: "s-b".into(),
+        label: "dispatcher".into(),
+        ..agents[0].clone()
+    });
+    agents[1].dispatcher_session_id = None;
+    let daemon = daemon_of(initial);
+    docks(&daemon);
+    let (mut world, _engine) = start_on(daemon);
+    let link = Target::key("tile.a.role.popover.picked.p");
+
+    world.gesture(|app| app.click(Target::key("tile.a.role")));
+    world.gesture(|app| app.click(link.clone()));
+    assert_eq!(world.opened_links(), [PULL_REQUEST]);
+    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
+
+    world.gesture(|app| app.click(Target::key("tile.a.role")));
+    command_shift_click(&mut world, link);
+    assert!(world.opened_links().is_empty());
+    let docked = world.daemon.sent_of("desktop_dock_tile");
+    assert_eq!(docked.len(), 1);
+    assert_eq!(docked[0]["tile_params"], PULL_REQUEST);
+    rest(&mut world);
+}
+
+#[test]
+fn a_command_shift_click_on_a_pull_request_on_home_visits_it_and_shows_the_browser_tile() {
+    let mut initial = initial_state(row(vec![pane("a")]), &[]);
+    initial.prs = Some(vec![attn_protocol::PR {
+        id: "p1".into(),
+        number: 418,
+        role: "reviewer".into(),
+        title: "Change 418".into(),
+        repo: "northwind/atlas".into(),
+        author: "someone".into(),
+        reason: "review_requested".into(),
+        url: PULL_REQUEST.into(),
+        host: "github.com".into(),
+        state: "waiting".into(),
+        ..attn_protocol::PR::default()
+    }]);
+    let daemon = daemon_of(initial);
+    daemon.on("pr_visited", |_| ());
+    docks(&daemon);
+    let engine = scripted();
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+
+    only_command_shift_docks(&mut world, &Target::key("home.pr.p1.role"), PULL_REQUEST);
+    assert_eq!(world.daemon.sent_of("pr_visited").len(), 3);
+    lay_out(
+        &mut world,
+        row(vec![pane("a"), browser_at(PULL_REQUEST)]),
+        2,
+    );
+    assert!(engine.shown().is_some(), "the tile's page shows");
+    rest(&mut world);
+}
+
+#[test]
+fn the_links_a_seed_shows_beside_its_text_open_in_the_browser_tile_with_command_and_shift() {
+    const RUN: &str = "https://ci.example.test/run/9";
+    const DESIGN: &str = "https://example.test/design";
+    let mut seed = super::garden::seed("s-merge11", "a seed that waits on a merge");
+    seed.harvest_when = Some(attn_protocol::SeedHarvestCondition {
+        pull_request: "github.com:northwind/atlas#418".into(),
+        url: PULL_REQUEST.into(),
+        ..attn_protocol::SeedHarvestCondition::default()
+    });
+    seed.checks = Some(vec![attn_protocol::SeedCheck {
+        id: "C1".into(),
+        text: "The run is green".into(),
+        state: "reported".into(),
+        report: Some(attn_protocol::SeedCheckReport {
+            summary: "Green".into(),
+            evidence: vec![attn_protocol::SeedCheckEvidence {
+                url: Some(RUN.into()),
+                ..attn_protocol::SeedCheckEvidence::default()
+            }],
+            ..attn_protocol::SeedCheckReport::default()
+        }),
+        ..attn_protocol::SeedCheck::default()
+    }]);
+    let mut initial = initial_state(row(vec![pane("a")]), &[("garden_v2_enabled", "true")]);
+    initial.seeds_total = Some(1);
+    initial.seeds = Some(vec![seed.clone()]);
+    let sessions = initial.sessions.clone().unwrap_or_default();
+    let daemon = daemon_of(initial);
+    super::garden::attach_garden_handlers(&daemon, vec![seed.clone()], sessions, Vec::new());
+    daemon.on("seed_document_get", move |r| {
+        message(attn_protocol::SeedDocumentGetResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            document: Some(attn_protocol::SeedDocument {
+                seed: seed.clone(),
+                references: vec![attn_protocol::SeedLinkedDocument {
+                    kind: "url".into(),
+                    url: Some(DESIGN.into()),
+                    ..attn_protocol::SeedLinkedDocument::default()
+                }],
+                ..attn_protocol::SeedDocument::default()
+            }),
+            ..attn_protocol::SeedDocumentGetResultMessage::new()
+        })
+    });
+    docks(&daemon);
+    let (mut world, _engine) = start_on(daemon);
+    world.gesture(|app| app.key(chord_of(Action::BoardOpen)));
+    super::garden::list_all(&mut world);
+    super::garden::open_row(&mut world, "a seed that waits on a merge");
+    world.settle();
+
+    for (link, url) in [
+        (
+            Target::role("link").name("harvests when northwind/atlas#418 merges"),
+            PULL_REQUEST,
+        ),
+        (Target::key("garden.check.C1.evidence.0"), RUN),
+        (Target::key("garden.reference.0.open"), DESIGN),
+    ] {
+        super::garden::bring_into_view(&mut world, &link);
+        only_command_shift_docks(&mut world, &link, url);
+    }
+    rest(&mut world);
+}
+
 #[test]
 fn a_link_sent_to_a_popped_out_browser_tile_leaves_the_asks_sheet_open() {
     let (mut world, _engine, _window) = start_popped_out(START);

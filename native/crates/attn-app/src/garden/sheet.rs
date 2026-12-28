@@ -294,11 +294,7 @@ impl Sheet<'_> {
             .into();
         link.help(url.clone())
             .on_press(move |state: &mut State, tx: &mut Tx| {
-                if let Err(why) = tx.open_url(&url) {
-                    state
-                        .window
-                        .notify(format!("Could not open {url}: {why}"), tx);
-                }
+                crate::markdown::links::open_held(state, &url, tx.mods(), tx)
             })
             .role("link")
             .label(sentence)

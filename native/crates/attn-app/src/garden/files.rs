@@ -17,6 +17,7 @@ use crate::files::{
     self, With,
     place::{self, From, Thing},
 };
+use crate::markdown::links;
 
 struct Presented {
     kind: String,
@@ -229,7 +230,7 @@ impl Sheet<'_> {
             )
             .help(href.clone())
             .on_press(move |state: &mut State, tx: &mut Tx| {
-                place::show(state, Thing::Web(href.clone()), from.clone(), tx)
+                open_page(state, &href, from.clone(), tx)
             })
             .role("link")
         } else if !shown_as.path.is_empty() && !gone {
@@ -386,9 +387,16 @@ fn label_of(reference: &SeedLinkedDocument) -> &str {
 pub(super) fn open_evidence(state: &mut State, seed: &str, opens: &Opens, from: From, tx: &mut Tx) {
     match opens {
         Opens::Kept { filename, .. } => open_kept(state, seed, filename, from, tx),
-        Opens::Page(url) => place::show(state, Thing::Web(url.clone()), from, tx),
+        Opens::Page(url) => open_page(state, url, from, tx),
         Opens::File(path) => open_at_home(state, path, from, tx),
     }
+}
+
+fn open_page(state: &mut State, url: &str, from: From, tx: &mut Tx) {
+    if links::wants_browser_tile(tx.mods()) {
+        return links::open_external(state, url, true, tx);
+    }
+    place::show(state, Thing::Web(url.to_owned()), from, tx);
 }
 
 fn move_out(spot: &Spot, filename: &str, tx: &mut Tx) {

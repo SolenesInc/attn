@@ -75,10 +75,14 @@ and Cmd+T (Ctrl+Shift+T on Linux) starts with a shell picked. Cmd+D (Ctrl+Shift+
 on Linux) opens a shell beside the tile you're looking at, and Cmd+Shift+D
 (Ctrl+Alt+D on Linux) opens one below it. On macOS, Cmd+Shift+B puts you in the
 address field of the desktop's browser tile, opening one beside the active tile
-when the desktop has none. A desktop has one browser tile. On macOS,
-Cmd+Shift-click a web link in a markdown file, a seed, the Notebook, review prose or an ask to open it in that
-tile, or right-click the link and choose **Open in browser tile**. Other clicks
-open links as before.
+when the desktop has none. A desktop has one browser tile.
+
+On macOS, Cmd+Shift-click opens a web link in that tile instead of your default
+browser. It works on links in a markdown file, a seed, the Notebook, review prose
+or an ask, on Home's pull requests, and in the pull request card under an agent's
+title bar. In that card, Cmd+Shift+Enter does the same for the pull request you
+picked. In text, you can also right-click a link and choose **Open in browser
+tile**. Other clicks open links as before.
 
 Enter in the address field opens an address, such as `bliss.co`, `localhost:3000` or
 `192.168.1.1`, and searches Google for anything else, as Chrome does. To search for

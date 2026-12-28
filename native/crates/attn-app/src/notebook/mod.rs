@@ -1997,8 +1997,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
                 scroll_to_heading(state, key, &anchor, tx);
             }
             Some(crate::markdown::links::Target::External(url)) => {
-                let in_tile = crate::markdown::links::wants_browser_tile(tx);
-                crate::markdown::links::open_external(state, &url, in_tile, tx)
+                crate::markdown::links::open_held(state, &url, tx.mods(), tx)
             }
             Some(crate::markdown::links::Target::Artifact {
                 id: artifact,
@@ -2073,7 +2072,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
         links::NoteLink::Note { .. } => {}
         links::NoteLink::External(url)
             if crate::markdown::links::is_web(&url)
-                && crate::markdown::links::wants_browser_tile(tx) =>
+                && crate::markdown::links::wants_browser_tile(tx.mods()) =>
         {
             crate::markdown::links::open_external(state, &url, true, tx)
         }

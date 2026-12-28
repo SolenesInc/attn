@@ -582,7 +582,7 @@ fn open_link(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Res
         return Ok(());
     }
     let in_tile = match args.text("where").as_deref() {
-        None => crate::markdown::links::wants_browser_tile(tx),
+        None => crate::markdown::links::wants_browser_tile(tx.mods()),
         Some("tile") => true,
         Some("system") => false,
         Some(other) => return Err(format!("where is tile or system, not {other}")),

@@ -500,7 +500,7 @@ pub(super) fn follow(state: &mut State, go: &Go, beside: Option<&str>, tx: &mut 
         Go::Seed(id) => go_to_seed(state, id, beside, tx),
         Go::PullRequest(url) => {
             header_pop::close(state);
-            super::provenance::open(state, url, tx);
+            crate::markdown::links::open_held(state, url, tx.mods(), tx);
         }
         Go::Ask(id) => {
             header_pop::close(state);

@@ -4,12 +4,13 @@ use attn_ui::blocks::{Block, Cells, HeaderPiece, Inline, Popover, Stack, run_mar
 use attn_ui::system::{
     DotShape, DotSize, IconSize, Link, ListRow, Type, dot, glyph, icon, keys_hint, width_of, words,
 };
-use rune::{Color, El, Key, KeyEvent, Tx, col};
+use rune::{Chord, Color, El, Key, KeyEvent, Mods, Tx, col};
 use rune_kit::Placement;
 
 use super::fit::{Level, Widths};
 use super::header_pop::{self, Pop, What};
-use crate::State;
+use crate::markdown::links::{open_held, wants_browser_tile};
+use crate::{Binding, State};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Line {
@@ -333,7 +334,7 @@ fn face(leaf: &str, session: &str, line: &Line, level: Level, t: Option<&Tokens>
                         accent,
                         move |link| {
                             link.on_press(move |state: &mut State, tx: &mut Tx| {
-                                open(state, &url, tx)
+                                open_held(state, &url, tx.mods(), tx)
                             })
                         },
                     )
@@ -629,7 +630,7 @@ fn details(key: &str, all: &[&SessionPullRequest], picked: usize, now_ms: i64, t
     )
     .description(format!("Open {} on GitHub", name(pr)))
     .min_w(0.0)
-    .on_press(move |state: &mut State, tx: &mut Tx| open(state, &url, tx));
+    .on_press(move |state: &mut State, tx: &mut Tx| open_from_card(state, &url, tx.mods(), tx));
     let title = Stack::steady(
         title,
         others().map(|pr| words(title_of(pr), Type::Name, t.text_primary).wrap_anywhere()),
@@ -734,7 +735,9 @@ fn list(key: &str, all: &[&SessionPullRequest], picked: usize, t: &Tokens) -> El
             .cursor(chosen)
             .chosen(chosen)
             .tint(chosen.then_some(t.accent))
-            .on_press(move |state: &mut State, tx: &mut Tx| open(state, &url, tx))
+            .on_press(move |state: &mut State, tx: &mut Tx| {
+                open_from_card(state, &url, tx.mods(), tx)
+            })
             .build(t)
             .focus_selected(chosen)
             .on_pointer_move_local(move |state: &mut State, _, tx: &mut Tx| {
@@ -751,6 +754,8 @@ fn list(key: &str, all: &[&SessionPullRequest], picked: usize, t: &Tokens) -> El
 /// How wide the details stand: as wide as the delegation chain, so a title of 60 characters
 /// keeps two lines in `Name`.
 const DETAILS_W: f32 = 400.0;
+
+const IN_BROWSER_TILE: &str = "mod+shift+enter";
 
 pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let session = state.facts.sessions.iter().find(|s| s.id == pop.session)?;
@@ -788,10 +793,13 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
             )
         })
         .into_iter()
-        .chain([
-            keys_hint(["↵"], "open", t),
-            keys_hint(["C"], "copy link", t),
-        ]);
+        .chain([keys_hint(["↵"], "open", t)])
+        .chain(crate::browser::hosts_pages().then(|| {
+            let chord = Chord::parse(IN_BROWSER_TILE).expect("the card's chord parses");
+            let caps = state.keymap.keycaps(Binding::Chord(chord));
+            keys_hint(caps, "browser tile", t)
+        }))
+        .chain([keys_hint(["C"], "copy link", t)]);
     let surface = match header_pop::foot(state, pop, moves, None, t) {
         Some(foot) => surface.actions(foot),
         None => surface,
@@ -838,7 +846,7 @@ fn details_key(state: &mut State, urls: &[String], ev: &KeyEvent, tx: &mut Tx) -
         Key::Up => pop.picked = pop.picked.saturating_sub(1),
         Key::Enter => {
             let url = urls[pop.picked.min(last)].clone();
-            open(state, &url, tx);
+            open_from_card(state, &url, ev.mods, tx);
         }
         Key::Text(c) if plain && c == "c" => tx.copy(urls[pop.picked.min(last)].clone()),
         _ => return false,
@@ -846,10 +854,11 @@ fn details_key(state: &mut State, urls: &[String], ev: &KeyEvent, tx: &mut Tx) -
     true
 }
 
-pub(crate) fn open(state: &mut State, url: &str, tx: &mut Tx) {
-    if let Err(why) = tx.open_url(url) {
-        state
-            .window
-            .notify(format!("Could not open {url}: {why}"), tx);
+/// Opens a pull request picked in the card. The browser tile hides its page while a card is open,
+/// so the card closes when the page goes there.
+fn open_from_card(state: &mut State, url: &str, held: Mods, tx: &mut Tx) {
+    if wants_browser_tile(held) && crate::browser::hosts_pages() {
+        header_pop::close_returning_focus(state, tx);
     }
+    open_held(state, url, held, tx);
 }

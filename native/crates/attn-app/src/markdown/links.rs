@@ -2,7 +2,7 @@ use attn_protocol::FileAddress;
 use attn_protocol::go_values::{IMAGE_FILE_TYPES, MARKDOWN_FILE_TYPES};
 use attn_term::links::{looks_like_path, split_line_col};
 use percent_encoding::percent_decode_str;
-use rune::{PointerPress, PopupItem, PopupMenu, Tx};
+use rune::{Mods, PointerPress, PopupItem, PopupMenu, Tx};
 
 use crate::State;
 use crate::files::{
@@ -263,9 +263,14 @@ enum Browser {
     Tile,
 }
 
-pub(crate) fn wants_browser_tile(tx: &Tx) -> bool {
-    let mods = tx.mods();
-    mods.cmd && mods.shift
+pub(crate) fn wants_browser_tile(held: Mods) -> bool {
+    held.cmd && held.shift
+}
+
+/// Opens `url`, pressed or typed with `held`, in attn's browser tile with ⌘⇧ and in the default
+/// browser otherwise.
+pub(crate) fn open_held(state: &mut State, url: &str, held: Mods, tx: &mut Tx) {
+    open_external(state, url, wants_browser_tile(held), tx);
 }
 
 pub(crate) fn open_external(state: &mut State, url: &str, in_tile: bool, tx: &mut Tx) {
@@ -295,7 +300,7 @@ pub(crate) fn follow(state: &mut State, document: &Document, href: &str, tx: &mu
 }
 
 pub(crate) fn follow_pressed(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
-    let browser = match (wants_browser_tile(tx), tx.mods().cmd) {
+    let browser = match (wants_browser_tile(tx.mods()), tx.mods().cmd) {
         (true, _) => Browser::Tile,
         (false, true) => Browser::Default,
         (false, false) => Browser::Usual,
