@@ -62,6 +62,14 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   chats** in Settings → Chat. Every Codex chat now compacts in the background at
   85% of its context window.
 
+### Fixed
+- **A document stays where you left it.** Notes, plans, seeds and asks open
+  again at the paragraph you were reading after you change desktops or profiles,
+  go Home, show another tile alone, pop a tile out, or restart attn. When
+  somebody edited the text meanwhile, attn finds the paragraph again, or the
+  nearest one that is left. A half-written comment and an open find field also
+  wait for you when you change profiles.
+
 ## [2026-12-27]
 
 ### Added

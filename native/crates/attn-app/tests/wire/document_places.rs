@@ -248,7 +248,7 @@ fn a_document_popped_out_and_brought_back_stays_at_its_paragraph() {
 fn a_document_is_where_it_was_left_after_attn_restarts() {
     let folder = tempfile::tempdir().unwrap();
     let prefs = || {
-        let mut prefs = Prefs::at(&folder.path().join("prefs.json"));
+        let mut prefs = Prefs::at(folder.path().join("prefs.json"));
         let seen = attn_app::whats_new::RELEASE.to_owned();
         prefs.set(attn_app::whats_new::SEEN_PREF, &seen).unwrap();
         prefs
