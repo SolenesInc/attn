@@ -12,9 +12,9 @@ use tokio::sync::Notify;
 use tokio::time::{Instant, timeout_at};
 use tokio_util::sync::CancellationToken;
 
-use super::{Agent, CALL_TIMEOUT, Config, Error, agent_dir};
+use super::{Agent, CALL_TIMEOUT, Config, EXIT_POLL, Error, agent_dir};
 use crate::conn::Conn;
-use crate::process::alive;
+use crate::process::{alive, gone_within};
 use crate::ptyhost::HostRegistry;
 use crate::ptyworker::{HelloParams, METHOD_HELLO, RpcError};
 
@@ -194,11 +194,20 @@ impl Host {
         method: &str,
         params: &serde_json::Value,
     ) -> Result<T, Error> {
-        let mut conn = self.dial(ctx).await?;
-        match conn.call(ctx, method, params).await {
-            Err(Error::Failed(_)) if !self.alive().await => Err(Error::Gone),
-            answer => answer,
-        }
+        let answer = async { self.dial(ctx).await?.call(ctx, method, params).await };
+        self.or_gone(ctx, answer.await).await
+    }
+
+    /// The answer, or `Error::Gone` in place of an error that comes from the end of the host. The sockets of a process close
+    /// before the process has ended.
+    async fn or_gone<T>(&self, ctx: &CancelCtx, answer: Result<T, Error>) -> Result<T, Error> {
+        let ends = gone_within(self.entry.host_pid, CALL_TIMEOUT, EXIT_POLL);
+        let gone = match &answer {
+            Err(Error::Broken(_)) => ctx.wait(ends).await.unwrap_or(false),
+            Err(Error::Failed(_) | Error::Ended(_)) => !self.alive().await,
+            _ => false,
+        };
+        if gone { Err(Error::Gone) } else { answer }
     }
 
     async fn dial(&self, ctx: &CancelCtx) -> Result<RpcConn, Error> {
@@ -207,11 +216,10 @@ impl Host {
             Ok(dialed) => dialed.map_err(Error::from),
             Err(ended) => Err(Error::Ended(ended)),
         };
-        let conn = match dialed {
-            Err(_) if !self.alive().await => return Err(Error::Gone),
-            dialed => dialed?,
+        let mut conn = RpcConn {
+            conn: dialed?,
+            calls: 0,
         };
-        let mut conn = RpcConn { conn, calls: 0 };
         let hello = HelloParams {
             rpc_major: RPC_MAJOR,
             rpc_minor: RPC_MINOR,
@@ -236,8 +244,12 @@ impl Host {
         if let Some(watch) = self.watching.lock().watch(self, agent) {
             return Ok(watch);
         }
-        let mut conn = self.dial(ctx).await?;
-        let IgnoredAny = conn.call(ctx, "watch", &json!({})).await?;
+        let opened = async {
+            let mut conn = self.dial(ctx).await?;
+            let IgnoredAny = conn.call(ctx, "watch", &json!({})).await?;
+            Ok(conn)
+        };
+        let conn = self.or_gone(ctx, opened.await).await?;
         let (watch, stream) = {
             let mut watching = self.watching.lock();
             let stream = watching.open();

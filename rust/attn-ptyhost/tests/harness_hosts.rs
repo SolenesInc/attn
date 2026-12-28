@@ -363,6 +363,23 @@ async fn a_reaped_host_is_gone_with_its_agents_and_their_journals_stay() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_is_killed_while_it_is_asked_is_gone() {
+    let w = World::new();
+    let host = w.start("busy", &["cat"]).await;
+    assert_eq!(unsafe { libc::kill(host.pid(), libc::SIGSTOP) }, 0);
+    let asked = {
+        let (host, ctx) = (host.clone(), w.ctx.clone());
+        tokio::spawn(async move { host.watch(&ctx, "busy").await.err() })
+    };
+    let answer = host.write(&w.ctx, "busy", 1, "late");
+    let killed = async { assert_eq!(unsafe { libc::kill(host.pid(), libc::SIGKILL) }, 0) };
+    let (answer, ()) = tokio::join!(answer, killed);
+    assert_eq!(answer, Err(Error::Gone));
+    assert_eq!(asked.await.unwrap(), Some(Error::Gone));
+    w.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_host_that_ends_before_it_is_ready_says_how_and_where_its_log_is() {
     let mut w = World::new();
     let program = w.dir.path().join("host");

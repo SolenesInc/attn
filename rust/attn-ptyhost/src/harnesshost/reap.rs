@@ -1,16 +1,13 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use attn_machine::procreap::{ReapOutcome, ReapResult};
 use attn_rt::golang::filepath::{base, dir, join};
 use attn_rt::{CancelCtx, Lifetime, files};
 
-use super::{CALL_TIMEOUT, Config, Error, FLAG, Hosts, hosts_dir, incarnation_of};
+use super::{CALL_TIMEOUT, Config, EXIT_POLL, Error, FLAG, Hosts, hosts_dir, incarnation_of};
 use crate::process::{alive, gone_within, running_with};
 use crate::ptyhost::{HostRegistry, read_host_registry};
 use crate::records::{files_of_daemons, is_json};
-
-const EXIT_POLL: Duration = Duration::from_millis(20);
 
 /// Shuts down every host under the data folder and its agents, one after another. A process that does not prove to be
 /// the host of its record is left alone.

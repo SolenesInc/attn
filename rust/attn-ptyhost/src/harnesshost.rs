@@ -35,6 +35,7 @@ pub use reap::{reap_data_dir, running_host_pids};
 pub const FLAG: &str = "--harness-host";
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
+const EXIT_POLL: Duration = Duration::from_millis(20);
 const READY_TIMEOUT: Duration = Duration::from_secs(45);
 const READY_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -44,6 +45,8 @@ pub enum Error {
     Gone,
     Refused(RpcError),
     Ended(CtxError),
+    /// The connection broke, as it does when the process of the host ends.
+    Broken(String),
     Failed(String),
 }
 
@@ -75,7 +78,7 @@ impl std::fmt::Display for Error {
             Error::Gone => to.write_str("harness host is gone"),
             Error::Refused(why) => write!(to, "harness host: {}: {}", why.code, why.message),
             Error::Ended(why) => why.fmt(to),
-            Error::Failed(why) => to.write_str(why),
+            Error::Broken(why) | Error::Failed(why) => to.write_str(why),
         }
     }
 }
@@ -84,7 +87,10 @@ impl std::error::Error for Error {}
 
 impl From<ConnError> for Error {
     fn from(err: ConnError) -> Error {
-        Error::Failed(err.to_string())
+        match err {
+            ConnError::Unreadable(why) => Error::Failed(why),
+            err => Error::Broken(err.to_string()),
+        }
     }
 }
 
