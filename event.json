@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "macOS Daemons (2): two test lanes starve the runner, outpost tests fail",
+  "at": "2026-12-28T15:26:03.561Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52285878953",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "a9c1bf27632c2ad70ac16bb1bfec62883fb1f757"
+}
