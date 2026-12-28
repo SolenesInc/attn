@@ -7,18 +7,18 @@ exclude = ["cli", "rust"]
 edition = "2024"
 
 [workspace.dependencies]
-rune = { git = "https://github.com/SolenesInc/rune", rev = "bd802b4dab0f095a256a0e594d6ec7a4266fe805" }
-rune-core = { git = "https://github.com/SolenesInc/rune", rev = "bd802b4dab0f095a256a0e594d6ec7a4266fe805" }
+rune = { git = "https://github.com/SolenesInc/rune", rev = "aa042f8224d62c7982751a79cdb61e9189e11860" }
+rune-core = { git = "https://github.com/SolenesInc/rune", rev = "aa042f8224d62c7982751a79cdb61e9189e11860" }
 rune-luau = { path = "crates/rune-luau" }
-rune-kit = { git = "https://github.com/SolenesInc/rune", rev = "bd802b4dab0f095a256a0e594d6ec7a4266fe805" }
-rune-mac = { git = "https://github.com/SolenesInc/rune", rev = "bd802b4dab0f095a256a0e594d6ec7a4266fe805" }
-rune-perf = { git = "https://github.com/SolenesInc/rune", rev = "bd802b4dab0f095a256a0e594d6ec7a4266fe805" }
-procwatch = { git = "https://github.com/SolenesInc/rune", rev = "bd802b4dab0f095a256a0e594d6ec7a4266fe805" }
+rune-kit = { git = "https://github.com/SolenesInc/rune", rev = "aa042f8224d62c7982751a79cdb61e9189e11860" }
+rune-mac = { git = "https://github.com/SolenesInc/rune", rev = "aa042f8224d62c7982751a79cdb61e9189e11860" }
+rune-perf = { git = "https://github.com/SolenesInc/rune", rev = "aa042f8224d62c7982751a79cdb61e9189e11860" }
+procwatch = { git = "https://github.com/SolenesInc/rune", rev = "aa042f8224d62c7982751a79cdb61e9189e11860" }
 
 # Rune's own [patch.crates-io], repeated: cargo ignores a dependency's [patch].
 # Keep this list equal to Rune's at the pinned rev.
 [patch.crates-io]
-luau0-src = { git = "https://github.com/SolenesInc/rune", rev = "bd802b4dab0f095a256a0e594d6ec7a4266fe805" }
+luau0-src = { git = "https://github.com/SolenesInc/rune", rev = "aa042f8224d62c7982751a79cdb61e9189e11860" }
 
 # Source installs' app: release, compiled so that an edit rebuilds only the
 # pieces of attn-app it touched, which takes incremental, no LTO and 4096 units

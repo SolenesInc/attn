@@ -10,6 +10,7 @@ unused_dependencies = "allow"
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 bitflags = { version = "2", default-features = false, features = ["std"] }
 bytemuck = { version = "1", default-features = false, features = ["derive", "extern_crate_alloc"] }
+libc = "0.2"
 memchr = "2"
 miniz_oxide = { version = "0.9", features = ["simd"] }
 once_cell = { version = "1", default-features = false, features = ["std"] }
