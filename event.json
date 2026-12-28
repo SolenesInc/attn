@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: plugin module program left running when its plugin is disabled as it starts",
+  "at": "2026-12-28T07:09:46.102Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52220065528"
+}
