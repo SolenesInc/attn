@@ -34,6 +34,7 @@ import { Effect, Schema, Stream } from 'effect'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
 import { mentionedIn, mentionsShown, wordsShown } from '../mentions'
+import { sessionFilesOf } from '../sessionFiles'
 import {
   AppMessage,
   FollowedChatView,
@@ -486,6 +487,13 @@ const Header = (
         ),
       ),
       treeOpen === undefined ? null : TreeButton(h, palette, treeOpen),
+      button(
+        'files',
+        21,
+        palette.text,
+        'Files',
+        AppMessage.PressedSessionFiles({ pairingId: home.pairing.id, sessionId: session.id }),
+      ),
       home.api >= homePushBellApi
         ? button(
             bell?.level === 'none' ? 'bellOff' : 'bell',
@@ -1452,6 +1460,7 @@ export const ChatScreen = Native.component({
       palette,
       mention: mentionsShown(owner, open.pairingId),
       mentions: wordsShown(owner, open.pairingId),
+      files: sessionFilesOf(owner, open),
       state: view?.state,
       waits: !away && calls.length > 0,
       ringed: calls.length > 1 ? (askedCall(local.permission) ?? calls[0]!.id) : undefined,

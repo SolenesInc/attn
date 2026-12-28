@@ -1,3 +1,4 @@
+import type { Tapped } from '../sessionFiles'
 import type { GhosttyCell, GhosttyTerminal } from './ghostty/index'
 
 export type TextCell = { readonly text: string; readonly uri: string | null }
@@ -70,11 +71,14 @@ export const lineText = (line: TextLine): string =>
     .join('')
     .trimEnd()
 
+const textBefore = (line: TextLine, index: number) =>
+  line.cells.slice(0, index).reduce((length, { text }) => length + text.length, 0)
+
 const linkOnRow = (line: TextLine, index: number): string | null => {
   const cell = line.cells[index]
   if (!cell) return null
   if (cell.uri !== null) return webScheme.test(cell.uri) ? cell.uri : null
-  const at = line.cells.slice(0, index).reduce((length, before) => length + before.text.length, 0)
+  const at = textBefore(line, index)
   const text = line.cells.map((one) => one.text).join('')
   for (const match of text.matchAll(written)) {
     const url = match[0].replace(trailing, '')
@@ -83,16 +87,36 @@ const linkOnRow = (line: TextLine, index: number): string | null => {
   return null
 }
 
+const rowsMeant = (row: number) => [row, row - 1, row + 1]
+
 export const linkNear = (
   lines: ReadonlyArray<TextLine>,
   cols: number,
   row: number,
   col: number,
 ): string | null => {
-  for (const near of [row, row - 1, row + 1]) {
+  for (const near of rowsMeant(row)) {
     const line = lines.findLast((candidate) => candidate.row <= near)
     const link = line ? linkOnRow(line, (near - line.row) * cols + col) : null
     if (link !== null) return link
   }
   return null
+}
+
+// A path that a program broke itself goes on over at most this many lines to each side of a tap.
+const brokenLines = 4
+
+export const rowsNear = (lines: ReadonlyArray<TextLine>, cols: number, row: number, col: number): Tapped => {
+  const tapped = lines.findLastIndex((line) => line.row <= row)
+  const first = Math.max(0, tapped - brokenLines)
+  const near = lines.slice(first, tapped + brokenLines + 1)
+  return {
+    rows: near.map(lineText),
+    spots: rowsMeant(row).flatMap((meant) => {
+      const index = near.findLastIndex((line) => line.row <= meant)
+      const line = near[index]
+      const cell = line === undefined ? -1 : (meant - line.row) * cols + col
+      return line?.cells[cell] === undefined ? [] : [{ row: index, at: textBefore(line, cell) }]
+    }),
+  }
 }

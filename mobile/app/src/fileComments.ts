@@ -1,6 +1,6 @@
 import * as Command from '@effect/ui/Command'
 import { shownBySurface } from 'attn-phone-core/moduleCards'
-import { homeCommentsApi } from 'attn-phone-core/link'
+import { homeCommentsApi, homeSessionFilesApi } from 'attn-phone-core/link'
 import type { Home } from 'attn-phone-core/queue'
 import { Effect, Schema } from 'effect'
 import {
@@ -13,6 +13,7 @@ import {
   type OwnerModel,
 } from './model'
 import { Phone } from './Phone'
+import type { OpenedFile } from './savedFiles'
 
 export const shownByOf = ({ askId, sessionId, entryId, seedId, surfaceId, notebook }: FileNamed) => ({
   ...(askId === undefined ? {} : { ask_id: askId }),
@@ -23,9 +24,22 @@ export const shownByOf = ({ askId, sessionId, entryId, seedId, surfaceId, notebo
   ...(notebook === undefined ? {} : { notebook }),
 })
 
-/** The file as comments name it: a note by its own path, whichever link opened it. */
-export const commentedFile = (named: FileNamed, notebookPath: string | undefined): FileNamed | null =>
-  notebookPath === undefined ? null : { pairingId: named.pairingId, notebook: '', target: notebookPath }
+/** The file as comments name it, whichever link opened it: a note by its own path, a session's file by its whole path. */
+export const commentedFile = (
+  { pairingId, sessionId }: FileNamed,
+  { notebookPath, sessionPath }: Pick<OpenedFile, 'notebookPath' | 'sessionPath'>,
+): FileNamed | null => {
+  if (notebookPath !== undefined) return { pairingId, notebook: '', target: notebookPath }
+  return sessionId === undefined || sessionPath === undefined
+    ? null
+    : { pairingId, sessionId, target: sessionPath }
+}
+
+/** What a person calls the file that a comment is on. */
+export const fileWord = ({ notebook }: FileNamed) => (notebook === undefined ? 'file' : 'note')
+
+export const commentsApiOf = ({ notebook }: FileNamed) =>
+  notebook === undefined ? homeSessionFilesApi : homeCommentsApi
 
 export const commentsOn = (pairingId: string) => `${pairingId} `
 
@@ -34,8 +48,8 @@ export const fileKey = (file: FileNamed) =>
 
 export const emptyComment: CommentDraft = { text: '', passage: null }
 
-export const takesComments = (home: Home | undefined): home is Home =>
-  home?.status === 'online' && home.api >= homeCommentsApi
+export const takesComments = (home: Home | undefined, file: FileNamed): home is Home =>
+  home?.status === 'online' && home.api >= commentsApiOf(file)
 
 export const named = (names: ReadonlyArray<string>) =>
   names.length < 2 ? (names[0] ?? 'nobody') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
@@ -45,12 +59,13 @@ const saidOf = (
   sentTo: ReadonlyArray<string>,
   isOnPassage: boolean,
   isOnFile: boolean,
+  word: string,
 ) => {
   const sent = `Sent to ${named(sentTo)}.`
   if (!isOnFile)
     return `${sent} attn shows no comments on this kind of file, so only ${named(sentTo)} has it.`
   return hadPassage && !isOnPassage
-    ? `${sent} attn could not tell which passage you meant, because the note holds it more than once or has changed. The comment is about the whole note and quotes the passage.`
+    ? `${sent} attn could not tell which passage you meant, because the ${word} holds it more than once or has changed. The comment is about the whole ${word} and quotes the passage.`
     : sent
 }
 
@@ -83,7 +98,13 @@ export class SendComment extends Command.Service<SendComment>()('attn/SendCommen
                 ? OwnerMessage.AnsweredComment({
                     id,
                     outcome: 'sent',
-                    said: saidOf(passage !== null, reply.sent_to, reply.is_on_passage, reply.is_on_file),
+                    said: saidOf(
+                      passage !== null,
+                      reply.sent_to,
+                      reply.is_on_passage,
+                      reply.is_on_file,
+                      fileWord(file),
+                    ),
                   })
                 : OwnerMessage.AnsweredComment({ id, outcome: 'refused', said: reply.error })
             },
@@ -178,7 +199,7 @@ const homeOf = (model: OwnerModel, comment: KeptComment) =>
   model.homes.find(({ pairing }) => pairing.id === comment.file.pairingId)
 
 const sendable = (model: OwnerModel, comment: KeptComment) =>
-  takesComments(homeOf(model, comment)) ? [SendComment.make({ comment })] : []
+  takesComments(homeOf(model, comment), comment.file) ? [SendComment.make({ comment })] : []
 
 /** The comments that wait for a home that just answered. */
 export const waitingComments = (model: OwnerModel, pairingId: string) =>

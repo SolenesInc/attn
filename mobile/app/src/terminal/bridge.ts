@@ -1,4 +1,5 @@
 import type { TerminalScreen } from 'attn-phone-core/homeGateway/generated'
+import type { Tapped } from 'attn-phone-core/sessionFiles'
 import type { TerminalKey } from 'attn-phone-core/terminal/keys'
 
 export type ToPage =
@@ -16,7 +17,7 @@ export type FromPage =
   | { readonly t: 'input'; readonly data: string }
   | { readonly t: 'grant'; readonly bytes: number }
   | { readonly t: 'status'; readonly text: string }
-  | { readonly t: 'tap' }
+  | { readonly t: 'tap'; readonly near: Tapped }
   | { readonly t: 'link'; readonly url: string }
 
 const chunk = 0x2000

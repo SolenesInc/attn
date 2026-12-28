@@ -5,8 +5,9 @@ import * as Subscription from '@effect/ui/Subscription'
 import { isFileLink } from 'attn-phone-core/files'
 import { clockTime, dayName, sameDay } from 'attn-phone-core/chat/words'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
-import { homeFilesApi, homeNotebookApi } from 'attn-phone-core/link'
+import { homeFilesApi, homeNotebookApi, homeSessionFilesApi } from 'attn-phone-core/link'
 import { addressedIds } from 'attn-phone-core/mentions'
+import type { Home } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
 import { AttnDocBody, parsedAttnDocText } from './AttnDoc'
 import { CommentBar, CommentSheet } from './CommentBar'
@@ -277,18 +278,32 @@ const drawMarkdown = (
   file: SavedFile,
   text: string,
   chosen: Passage | null,
+  takesPassages: boolean,
   homes: Drawing['homes'],
   lookedUp: Drawing['lookedUp'],
   diagrams: Drawing['diagrams'],
   dark: boolean,
   os: string,
-) => MarkdownFile(h, { homes, lookedUp, diagrams, dark, os }, pairingId, file, text, chosen)
+) => MarkdownFile(h, { homes, lookedUp, diagrams, dark, os }, pairingId, file, text, chosen, takesPassages)
 
-const LazyMarkdown = (h: H, owner: OwnerModel, pairingId: string, file: SavedFile, text: string): any => {
-  const commented = commentedFile({ pairingId, target: '' }, file.notebookPath)
+const LazyMarkdown = (h: H, owner: OwnerModel, named: FileNamed, file: SavedFile, text: string): any => {
+  const { pairingId } = named
+  const commented = commentedFile(named, file)
   const chosen = commented === null ? null : (owner.commentDrafts[fileKey(commented)]?.passage ?? null)
   const { homes, lookedUp, diagrams, dark, os } = owner
-  return h.lazy(drawMarkdown, pairingId, file, text, chosen, homes, lookedUp, diagrams, dark, os)
+  return h.lazy(
+    drawMarkdown,
+    pairingId,
+    file,
+    text,
+    chosen,
+    commented !== null,
+    homes,
+    lookedUp,
+    diagrams,
+    dark,
+    os,
+  )
 }
 
 const MarkdownFile = (
@@ -298,6 +313,7 @@ const MarkdownFile = (
   file: SavedFile,
   text: string,
   chosen: Passage | null,
+  takesPassages: boolean,
 ) => {
   const palette = paletteOf(owner)
   const { above, body } = splitFrontmatter(text)
@@ -329,7 +345,7 @@ const MarkdownFile = (
             mentionsShown(owner, pairingId),
             pressIn(pairingId, file),
           ),
-          ...(file.notebookPath === undefined ? {} : passagesOf(chosen, body)),
+          ...(takesPassages ? passagesOf(chosen, body) : {}),
         },
         body,
       ),
@@ -339,13 +355,13 @@ const MarkdownFile = (
 const Shown = (
   h: H,
   owner: OwnerModel,
-  pairingId: string,
+  named: FileNamed,
   file: SavedFile,
   text: string | null,
   toggled: Blocks,
 ) => {
   const palette = paletteOf(owner)
-  if (isAttnDoc(file)) return text === null ? null : Doc(h, owner, pairingId, file, text, toggled)
+  if (isAttnDoc(file)) return text === null ? null : Doc(h, owner, named.pairingId, file, text, toggled)
   switch (file.kind) {
     case HomeGatewayFileKind.Picture:
       return Image(h, { source: { uri: file.uri }, resizeMethod: 'resize' })
@@ -354,7 +370,7 @@ const Shown = (
         .prop('accessibilityLabel', file.name)
         .style({ width: '100%', height: 420, resizeMode: 'contain' })
     case HomeGatewayFileKind.Markdown:
-      return text === null ? null : LazyMarkdown(h, owner, pairingId, file, text)
+      return text === null ? null : LazyMarkdown(h, owner, named, file, text)
     case HomeGatewayFileKind.Text:
       return text === null
         ? null
@@ -378,7 +394,7 @@ const Shown = (
 const Saved = (
   h: H,
   owner: OwnerModel,
-  pairingId: string,
+  named: FileNamed,
   file: SavedFile,
   text: string | null,
   note: string,
@@ -409,7 +425,7 @@ const Saved = (
           )
         : null,
       readsText(file) && text === null && note === '' ? Said(h, palette, 'Opening…') : null,
-      Shown(h, owner, pairingId, file, text, toggled),
+      Shown(h, owner, named, file, text, toggled),
       QuietButton(h, palette, 'Share…', AppMessage.PressedShareFile()),
       Said(
         h,
@@ -470,15 +486,33 @@ const lastPart = (target: string) => {
   }
 }
 
-const commentedIn = (state: FileState, pairingId: string) =>
-  state.status === 'saved' ? commentedFile({ pairingId, target: '' }, state.file.notebookPath) : null
+const commentedIn = (state: FileState, named: FileNamed) =>
+  state.status === 'saved' ? commentedFile(named, state.file) : null
 
-const unopenedNote = ({ pairingId, target, notebook }: FileNamed) =>
-  commentedFile({ pairingId, target: '' }, notebook === '' ? target : undefined)
+/** The file that kept comments are on, when it did not open. */
+const unopened = (named: FileNamed) =>
+  named.entryId === undefined
+    ? commentedFile(
+        named,
+        named.notebook === ''
+          ? { notebookPath: named.target }
+          : named.notebook === undefined
+            ? { sessionPath: named.target }
+            : {},
+      )
+    : null
+
+/** Says whether the session showed the file from a home that is too old to take comments on it. */
+const lacksComments = (home: Home | undefined, { sessionId }: FileNamed, file: SavedFile) =>
+  sessionId !== undefined &&
+  file.notebookPath === undefined &&
+  home !== undefined &&
+  home.api > 0 &&
+  home.api < homeSessionFilesApi
 
 /** What the comments on a file were read for: the home that answers now, and how many comments it has taken. */
 const readingOf = (owner: OwnerModel, commented: FileNamed | null) =>
-  commented !== null && takesComments(homeOf(owner, commented.pairingId))
+  commented !== null && takesComments(homeOf(owner, commented.pairingId), commented)
     ? `${owner.commentAnswers[fileKey(commented)]?.count ?? 0}`
     : null
 
@@ -526,7 +560,7 @@ export const FileScreen = Native.component({
       case 'Mounted':
       case 'ChangedOwner': {
         const served = servedBy($.reads.owner, $.props)
-        const commented = commentedIn(state, $.props.pairingId)
+        const commented = commentedIn(state, $.props)
         const commentsRead = readingOf($.reads.owner, commented)
         if (commented !== null && commentsRead !== $.model.commentsRead)
           return $.evolve({ served, commentsRead }).run(
@@ -541,7 +575,7 @@ export const FileScreen = Native.component({
         return $.evolve({ state: { status: 'receiving', file: message.file, received: message.received } })
       case 'SavedFile': {
         const saved = { status: 'saved' as const, file: message.file, text: null }
-        const commented = commentedIn(saved, $.props.pairingId)
+        const commented = commentedIn(saved, $.props)
         const commentsRead = readingOf($.reads.owner, commented)
         return $.evolve({ state: saved, commentsRead }).run(
           ...onceSaved(os, message.file),
@@ -557,7 +591,7 @@ export const FileScreen = Native.component({
         })
       }
       case 'PressedPassage': {
-        const commented = commentedIn(state, $.props.pairingId)
+        const commented = commentedIn(state, $.props)
         if (commented === null || state.status !== 'saved' || state.text === null) return $.model
         const passage = passageOf(state.file, state.text, message.from, message.to)
         const chosen = ($.reads.owner.commentDrafts[fileKey(commented)] ?? emptyComment).passage
@@ -565,7 +599,7 @@ export const FileScreen = Native.component({
         return $.send(Owner, AppMessage.ChosePassage({ file: commented, passage: isChosen ? null : passage }))
       }
       case 'PressedComments': {
-        const commented = commentedIn(state, $.props.pairingId)
+        const commented = commentedIn(state, $.props)
         return $.evolve({ showsComments: true }).run(
           ...(commented !== null && $.model.commentsRead !== null
             ? [ReadComments.make({ file: commented })]
@@ -627,9 +661,11 @@ export const FileScreen = Native.component({
   view: (h, { state, note, toggled, zoom, zoomWidth, comments, showsComments }) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
-    const commented = commentedIn(state, h.props.pairingId)
-    const barFile = commented ?? (state.status === 'saved' ? null : unopenedNote(h.props))
-    const bar = barFile === null ? null : CommentBar(h, owner, barFile, comments, commented !== null)
+    const commented = commentedIn(state, h.props)
+    const old =
+      state.status === 'saved' && lacksComments(homeOf(owner, h.props.pairingId), h.props, state.file)
+    const barFile = commented ?? (old ? h.props : state.status === 'saved' ? null : unopened(h.props))
+    const bar = barFile === null ? null : CommentBar(h, owner, barFile, comments, commented !== null || old)
     const name =
       state.status === 'saved' || state.status === 'receiving' ? state.file.name : lastPart(h.props.target)
     return h.view.style({ flex: 1 }).children(
@@ -652,7 +688,7 @@ export const FileScreen = Native.component({
                     .style({ fontSize: 13, color: palette.muted })
                     .children(notePath(state) ?? lastPart(h.props.target)),
               state.status === 'saved'
-                ? Saved(h, owner, h.props.pairingId, state.file, state.text, note, toggled)
+                ? Saved(h, owner, h.props, state.file, state.text, note, toggled)
                 : Waiting(h, owner, h.props, state),
             ),
         ),

@@ -21,6 +21,8 @@ export const OpenedFile = Schema.Struct({
   copyMadeAt: Schema.NullOr(Schema.Finite),
   /** The file's path in the Notebook, when it was opened there. */
   notebookPath: Schema.optionalKey(Schema.String),
+  /** The file's path among those of the session that showed it, when it takes comments there. */
+  sessionPath: Schema.optionalKey(Schema.String),
 })
 export type OpenedFile = typeof OpenedFile.Type
 
@@ -54,6 +56,7 @@ const openedFile = (opened: HomeGatewayFileOpened): OpenedFile => ({
   bytes: opened.bytes,
   copyMadeAt: opened.copy_made_at?.getTime() ?? null,
   ...(opened.notebook_path === undefined ? {} : { notebookPath: opened.notebook_path }),
+  ...(opened.session_path === undefined ? {} : { sessionPath: opened.session_path }),
 })
 
 const savedName = ({ name, media_type }: HomeGatewayFileOpened) => {

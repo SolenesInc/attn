@@ -293,6 +293,32 @@ discard it. The Notebook tab names each note with a comment that waits.
 Commenting needs a recent attn on the computer too. The phone says when the
 computer needs an update.
 
+## Open a session's files
+
+Tap **Files** at the top of an agent's terminal, or the folder at the top of a
+chat, to list the files that the agent edited, opened or sent with attn, or
+named in what it wrote. The latest come first. Tap one to open it.
+
+A tap on the path of a listed file also opens it, in the terminal and in a
+chat's messages, also when the path goes on over two rows.
+
+A comment on a file goes to the agent whose list you opened it from, or to the
+crew member that the agent runs. It works as [on a note](#comment-on-a-note),
+with these differences:
+
+- In attn on your computer, only Markdown files show the comment. The agent gets
+  a comment on any other file as a message, and the phone says that only the
+  agent has it.
+- **Queue** names each file with a comment that waits.
+- An agent that you closed takes no more comments, and its files no longer open.
+
+The list holds only files on the agent's own machine that are still there.
+Hidden files, and files in another profile's Notebook, stay out. A file that the
+agent named in a chat before you updated attn is not in the list.
+
+The phone cannot edit, move or delete a file. The list needs a recent attn on
+the computer, and says when the computer needs an update.
+
 ## Remove a pairing
 
 - To stop a phone reaching a profile from the computer, click **Revoke** next

@@ -57,7 +57,7 @@ mountTerminal(
   document.getElementById('terminal')!,
   open,
   (text) => post({ t: 'status', text }),
-  () => post({ t: 'tap' }),
+  (near) => post({ t: 'tap', near }),
   (url) => post({ t: 'link', url }),
   () => scrollToBottom,
 )

@@ -1019,7 +1019,9 @@ model HomeGatewayChatDraftSaveResult {
 // Where the phone shows the link it follows: an ask, one message of a chat's
 // agent, a seed, a surface, a module's card or the Notebook. Exactly one of
 // ask_id, session_id, seed_id, surface_id, module and notebook is set.
-// entry_id goes with session_id: the message's id in the chat's rows.
+// entry_id goes with session_id: the message's id in the chat's rows. Since
+// api 49, session_id without entry_id says that the target is the path of one
+// of that session's session_files.
 model HomeGatewayFileShownBy {
   ask_id?: string;
   session_id?: string;

@@ -9,6 +9,11 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 ## [2026-12-28]
 
 ### Added
+- **Open a session's files on the phone.** **Files** on an agent's screen lists
+  what the agent edited, opened, sent or named. Tap one to read it, or tap its
+  path in the terminal or the chat. A comment on the file goes to that agent.
+  Update attn on the computer too. See
+  [The phone app](docs/guide/reference/phone-app.md#open-a-sessions-files).
 - **Comment on a note from the phone.** Tap a paragraph, a heading, a list item
   or a table, or nothing for the whole note, and send. The profile's Chief gets
   the comment, it stands on the note on your computer too, and the replies show

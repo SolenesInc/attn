@@ -145,7 +145,7 @@ impl Daemon {
         }
         let (soon, _done) = ctx.with_timeout(READ_TIME);
         let read = TerminalReadTextMessage {
-            terminal_id: terminal.into(),
+            terminal_id: terminal,
             mode: "scrollback".into(),
             lines: READ_ROWS,
             ..TerminalReadTextMessage::new()

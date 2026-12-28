@@ -1045,6 +1045,7 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     commentDrafts: withoutPrefix(model.commentDrafts, commentsOn(pairingId)),
     comments: model.comments.filter(({ file }) => file.pairingId !== pairingId),
     commentAnswers: withoutPrefix(model.commentAnswers, commentsOn(pairingId)),
+    sessionFiles: withoutPrefix(model.sessionFiles, composerKey({ pairingId, sessionId: '' })),
     drafts: withoutPrefix(model.drafts, askKey(pairingId, '')),
     answering: withoutPrefix(model.answering, askKey(pairingId, '')),
   }
@@ -1582,6 +1583,7 @@ export const initialModel: OwnerModel = {
   comments: [],
   unstoredComments: [],
   commentAnswers: {},
+  sessionFiles: {},
   surfaces: {},
   surfaceRuns: 0,
   seedNotes: {},
@@ -2043,6 +2045,17 @@ export const Owner = Native.component({
       const out = answeredComment($.model, answer)
       return $.set(out.model).run(...out.commands)
     },
+    ListedSessionFiles: ($, { listing, ...session }) =>
+      $.evolve({
+        sessionFiles: (listings) => {
+          const key = composerKey(session)
+          const before = listings[key]
+          return {
+            ...listings,
+            [key]: listing.error !== '' && before ? { ...before, error: listing.error } : listing,
+          }
+        },
+      }),
     StoredComment: ($, { id, isStored }) =>
       $.evolve({
         unstoredComments: (ids) => [...ids.filter((other) => other !== id), ...(isStored ? [] : [id])],

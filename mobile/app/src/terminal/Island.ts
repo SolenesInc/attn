@@ -2,8 +2,10 @@ import * as Mount from '@effect/ui/Mount'
 import * as Native from '@effect/ui-native/Native'
 import type { NativeNode } from '@effect/ui-native/NativeHost'
 import type { OpenTerminal, TerminalRequest, TerminalSink } from 'attn-phone-core/link'
+import type { Tapped } from 'attn-phone-core/sessionFiles'
 import type { TerminalKey } from 'attn-phone-core/terminal/keys'
 import { Effect, FiberSet, Queue, Schema, Stream } from 'effect'
+import { TappedRows } from '../model'
 import { replyFailure } from '../Owner'
 import { Phone } from '../Phone'
 import { bytesToBase64, type FromPage, type ToPage } from './bridge'
@@ -18,7 +20,7 @@ const FromPage: Schema.Codec<FromPage> = Schema.Union([
   Schema.Struct({ t: Schema.Literal('input'), data: Schema.String }),
   Schema.Struct({ t: Schema.Literal('grant'), bytes: Schema.Finite }),
   Schema.Struct({ t: Schema.Literal('status'), text: Schema.String }),
-  Schema.Struct({ t: Schema.Literal('tap') }),
+  Schema.Struct({ t: Schema.Literal('tap'), near: TappedRows }),
   Schema.Struct({ t: Schema.Literal('link'), url: Schema.String }),
 ])
 
@@ -54,7 +56,7 @@ export const TerminalWebView = (pairingId: string, terminalId: string) =>
 
 export type IslandEvent =
   | { readonly _tag: 'Status'; readonly text: string }
-  | { readonly _tag: 'Tapped' }
+  | { readonly _tag: 'Tapped'; readonly near: Tapped }
   | { readonly _tag: 'PressedLink'; readonly url: string }
   | { readonly _tag: 'NotSent' }
 
@@ -148,7 +150,7 @@ export const TerminalIsland = Mount.makeStream(
             case 'status':
               return emit({ _tag: 'Status', text: value.text })
             case 'tap':
-              return emit({ _tag: 'Tapped' })
+              return emit({ _tag: 'Tapped', near: value.near })
             case 'link':
               return emit({ _tag: 'PressedLink', url: value.url })
           }

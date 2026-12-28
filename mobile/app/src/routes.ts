@@ -13,6 +13,9 @@ export const AppRoute = Route.union({
     params: { pairingId: Schema.String },
     search: { folder: Schema.String },
   }),
+  SessionFiles: Route.make('/session-files/:pairingId/:sessionId', {
+    params: { pairingId: Schema.String, sessionId: Schema.String },
+  }),
   Timing: Route.make('/timing'),
   Ask: Route.make('/ask/:pairingId/:askId', { params: { pairingId: Schema.String, askId: Schema.String } }),
   Seed: Route.make('/seed/:pairingId/:seedId', {
@@ -111,6 +114,10 @@ export const navigationOf = (message: AppMessage) => {
     case 'PressedFile': {
       const { _tag, pairingId, ...search } = message
       return open(AppRoute.File({ params: { pairingId }, search }))
+    }
+    case 'PressedSessionFiles': {
+      const { pairingId, sessionId } = message
+      return open(AppRoute.SessionFiles({ params: { pairingId, sessionId } }))
     }
     case 'PressedNotebookFolder':
       return open(

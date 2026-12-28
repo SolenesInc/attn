@@ -14,6 +14,7 @@ import { AskEntry } from './AskScreen'
 import { EndedWaitEntry, OpenWaitEntry } from './GardenScreen'
 import { AppMessage, isOwnerMessage, type CrewStart, type Forget, type OwnerModel } from './model'
 import { Owner, askRows } from './Owner'
+import { UnsentComments } from './CommentBar'
 import { navigationOf } from './routes'
 import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
 import { ForgetButtons, ForgetWarning } from './PairingsScreen'
@@ -344,7 +345,11 @@ export const Queue = Native.component({
         title: 'Queue',
         ...(waiting > 0 ? { note: { text: `${waiting} waiting`, color: palette.waiting } } : {}),
       },
-      pageScroll(h).children(PushNotes(h, owner, palette), QueueBody(h, owner, palette)),
+      pageScroll(h).children(
+        PushNotes(h, owner, palette),
+        UnsentComments(h, owner, palette, owner.homes, ({ notebook }) => notebook === undefined),
+        QueueBody(h, owner, palette),
+      ),
     )
   },
 })

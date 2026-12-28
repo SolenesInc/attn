@@ -1557,11 +1557,11 @@ describe('answering an agent from the phone', () => {
       Effect.gen(function* () {
         yield* withSessions(4)(w)
         yield* openSession(w, landTheFix, personal, 't-a')
-        yield* w.page(personal, 't-a', { t: 'tap' })
+        yield* w.page(personal, 't-a', { t: 'tap', near: { rows: ['$ '], spots: [{ row: 0, at: 0 }] } })
         w.device.showKeyboard(336)
         yield* w.settle
         assert.isTrue(yield* keyboardOpen(w))
-        yield* w.page(personal, 't-a', { t: 'tap' })
+        yield* w.page(personal, 't-a', { t: 'tap', near: { rows: ['$ '], spots: [{ row: 0, at: 0 }] } })
         assert.isFalse(yield* keyboardOpen(w))
       }),
     ),

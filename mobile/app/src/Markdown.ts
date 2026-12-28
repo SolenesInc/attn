@@ -12,6 +12,7 @@ import {
   type Parsed,
 } from 'attn-phone-core/asks/markdown'
 import { broughtName, isFileLink } from 'attn-phone-core/files'
+import { fileNamed, splitFiles, type ListedFiles } from 'attn-phone-core/sessionFiles'
 import { mentionOf, mentionOfWhole, type MentionIndex } from 'attn-phone-core/mentions'
 import type { Code as CodeNode, Nodes, RootContent, Table } from 'mdast'
 import { type KnownMention, type MentionFont, MentionWords, type ShowMention } from './mentions'
@@ -69,6 +70,8 @@ export type MarkdownContext = {
   readonly openMention: ((seedId: string) => AppMessage) | null
   readonly files: ReadonlyMap<string, Place>
   readonly press: (href: string) => AppMessage
+  /** The listed files that a tap on their written paths opens. */
+  readonly paths?: { readonly listed: ListedFiles; readonly press: (path: string) => AppMessage }
   /** Lets a tap choose a block, which goes by its place in the text. */
   readonly passages?: {
     readonly press: (from: number, to: number) => AppMessage
@@ -179,7 +182,11 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
   const drawsEffects = (node: Nodes): boolean => {
     switch (node.type) {
       case 'inlineCode':
-        return look.inlineCode.rounded !== undefined || idInCode(node.value) !== null
+        return (
+          look.inlineCode.rounded !== undefined ||
+          idInCode(node.value) !== null ||
+          pathInCode(node.value) !== null
+        )
       case 'link':
       case 'linkReference':
       case 'delete':
@@ -197,11 +204,30 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     text: Native.TextElement<AppMessage, any, Native.TextEvents>,
   ): Block => (drawsEffects(node) ? roundedBackdrop.key(key).children(text) : text.key(key))
 
+  const pathLink = (path: string, label: string, shown: Inline) =>
+    h.text
+      .prop('accessibilityRole', 'link')
+      .prop('accessibilityLabel', label)
+      .prop('accessibilityHint', path)
+      .style({ color: palette.accent, textDecorationLine: 'underline' })
+      .on('press', () => context.paths!.press(path))
+      .children(shown)
+
+  const pathText = (text: string): ReadonlyArray<Inline> =>
+    context.paths === undefined
+      ? [text]
+      : splitFiles(context.paths.listed, text).map((piece) =>
+          typeof piece === 'string' ? piece : pathLink(piece.path, piece.text, piece.text),
+        )
+
+  const pathInCode = (code: string) =>
+    context.paths === undefined ? null : fileNamed(context.paths.listed, code)
+
   const mentionText = (text: string, font: MentionFont): ReadonlyArray<Inline> => {
     const { mention, mentions, openMention } = context
-    if (!mentions) return [text]
-    return mentions.split(text).map((piece) => {
-      if (typeof piece === 'string') return piece
+    if (!mentions) return pathText(text)
+    return mentions.split(text).flatMap((piece) => {
+      if (typeof piece === 'string') return pathText(piece)
       const shown = mention(piece.mention)
       if (shown.status === 'known') return MentionWords(h, shown, font, piece.text, [piece.text])
       if (shown.status === 'absent' || !openMention) return piece.text
@@ -273,17 +299,18 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
         const { rounded, ...style } = look.inlineCode
         const written = broughtName(node.value) ?? node.value
         const known = inLink ? null : idInCode(node.value)
+        const path = inLink || known ? null : pathInCode(node.value)
         const code = h.text.style({
           ...monospace,
           ...style,
-          ...(inLink || known ? { color: undefined } : {}),
+          ...(inLink || known || path !== null ? { color: undefined } : {}),
         })
         if (known)
           return [
             MentionWords(h, known, { ...font, wordSize: style.fontSize }, written, [code.children(written)]),
           ]
-        if (rounded === undefined) return [code.children(written)]
-        return [RoundedWords(h, rounded, code, written)]
+        const shown = rounded === undefined ? code.children(written) : RoundedWords(h, rounded, code, written)
+        return [path === null ? shown : pathLink(path, written, shown)]
       }
       case 'break':
         return ['\n']

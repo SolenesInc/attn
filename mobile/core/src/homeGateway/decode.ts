@@ -12,6 +12,7 @@ import {
   HomeGatewayPushBellScope,
   HomeGatewayPushLevel,
   HomeGatewaySeedStatus,
+  HomeGatewaySessionFileUse,
   HomeGatewaySessionKind,
   HomeGatewaySessionState,
   HomeGatewayWaitConditionKind,
@@ -58,6 +59,7 @@ import {
   type HomeGatewaySeedBodyMismatch,
   type HomeGatewaySeedDetail,
   type HomeGatewaySeedChanged,
+  type HomeGatewaySessionFilesResult,
   type HomeGatewaySeedError,
   type HomeGatewaySeedLookupResult,
   type HomeGatewaySeedResult,
@@ -99,6 +101,7 @@ export type HomeGatewayEvent =
   | HomeGatewayNotebookResult
   | HomeGatewayFileCommentResult
   | HomeGatewayFileCommentsResult
+  | HomeGatewaySessionFilesResult
   | HomeGatewayArtifactChunk
   | HomeGatewayArtifactError
   | HomeGatewayArtifactChanged
@@ -159,6 +162,8 @@ const waitConditionKinds = new Set<string>(Object.values(HomeGatewayWaitConditio
 const pushLevels = new Set<string>(Object.values(HomeGatewayPushLevel))
 
 const fileKinds = new Set<string>(Object.values(HomeGatewayFileKind))
+
+const sessionFileUses = new Set<string>(Object.values(HomeGatewaySessionFileUse))
 
 const approvalRuleScopes = new Set<string>(Object.values(HomeGatewayApprovalRuleScope))
 
@@ -348,6 +353,17 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayFileCommentResult(frame)
     case 'file_comments_result':
       return Convert.toHomeGatewayFileCommentsResult(frame)
+    case 'session_files_result':
+      return Convert.toHomeGatewaySessionFilesResult(
+        JSON.stringify({
+          ...message,
+          files: Array.isArray(message.files)
+            ? message.files.map((file: unknown) =>
+                withKnown(file, 'how', sessionFileUses, HomeGatewaySessionFileUse.Unknown),
+              )
+            : message.files,
+        }),
+      )
     case 'artifact_chunk':
       return Convert.toHomeGatewayArtifactChunk(frame)
     case 'artifact_error':

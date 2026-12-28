@@ -273,7 +273,7 @@ describe('comments on a note', () => {
       (w) =>
         Effect.gen(function* () {
           yield* w.press(role('tab', 'Notebook'))
-          yield* w.press(testId('notebook-unsent'))
+          yield* w.press(testId('unsent-comment'))
           yield* w.tellFile({ _tag: 'Failed', message: 'There is no such note.', refused: true })
           yield* w.expect(testId('comment-refused')).toHaveText(/no such note.*From before/)
           yield* w.expect(comment).toBeAbsent()
@@ -304,7 +304,7 @@ describe('comments on a note', () => {
       Effect.gen(function* () {
         yield* w.home(personal).offline()
         yield* w.press(role('tab', 'Notebook'))
-        yield* w.expect(testId('notebook-unsent')).toHaveText('A comment on plan is sent when Mac is back.')
+        yield* w.expect(testId('unsent-comment')).toHaveText('A comment on plan is sent when Mac is back.')
       }),
     ),
   )

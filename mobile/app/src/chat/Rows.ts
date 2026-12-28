@@ -29,6 +29,7 @@ import {
 import { withBroughtNames } from 'attn-phone-core/files'
 import type { ChatTree } from 'attn-phone-core/chat/tree'
 import type { MentionIndex } from 'attn-phone-core/mentions'
+import type { ListedFiles } from 'attn-phone-core/sessionFiles'
 import { ParsedMarkdown, plainContext, pressLink, type MarkdownContext, type MarkdownLook } from '../Markdown'
 import { Surface } from '../Surface'
 import { Card } from './Card'
@@ -49,6 +50,7 @@ export type Shown = {
   readonly palette: ChatPalette
   readonly mention: ShowMention
   readonly mentions: MentionIndex
+  readonly files: ListedFiles | undefined
   readonly state: ChatState | undefined
   readonly waits: boolean
   readonly ringed: string | undefined
@@ -98,12 +100,21 @@ const lookOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownLook => 
 })
 
 const contextOf = (
-  { palette, open, mention, mentions }: Shown,
+  { palette, open, mention, mentions, files }: Shown,
   entryId: string,
   size: 'answer' | 'work',
 ): MarkdownContext => ({
   ...plainContext(palette, () => ({ status: 'loading' }), mention, pressLink({ ...open, entryId })),
   mentions,
+  ...(files === undefined
+    ? {}
+    : {
+        paths: {
+          listed: files,
+          press: (target: string) =>
+            AppMessage.PressedFile({ pairingId: open.pairingId, sessionId: open.sessionId, target }),
+        },
+      }),
   look: lookOf(palette, size),
 })
 

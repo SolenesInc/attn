@@ -11,7 +11,8 @@ import {
 } from './render/terminalSizing'
 import { createTextLayer } from './textLayer'
 import { applicationWheelInput, scrolledViewportCells } from 'attn-phone-core/terminal/render/ghosttyScroll'
-import { linkNear, textLines } from 'attn-phone-core/terminal/screenText'
+import type { Tapped } from 'attn-phone-core/sessionFiles'
+import { linkNear, rowsNear, textLines } from 'attn-phone-core/terminal/screenText'
 import {
   terminalCreditBytes,
   type OpenTerminal,
@@ -42,7 +43,7 @@ export const mountTerminal = (
   element: HTMLElement,
   openTerminal: OpenTerminalOn,
   onStatus: (text: string) => void,
-  onTap: () => void,
+  onTap: (near: Tapped) => void,
   onLink: (url: string) => void,
   scrollToBottom: () => string | null,
 ): (() => void) => {
@@ -217,12 +218,6 @@ export const mountTerminal = (
   }
   const shownLines = (shown: GhosttyTerminal) =>
     textLines(shown, shown.getScrollbackLength() - shownHistory, shown.rows)
-  const linkAt = (event: MouseEvent) => {
-    if (!terminal) return null
-    const { col, row } = cellAt(event, terminal)
-    const bufferRow = terminal.getScrollbackLength() - shownHistory + row
-    return linkNear(shownLines(terminal), terminal.cols, bufferRow, col)
-  }
 
   let dragFrom: { x: number; y: number } | null = null
   let dismissing = false
@@ -235,8 +230,12 @@ export const mountTerminal = (
   }
   const tap = (event: MouseEvent) => {
     if (dismissing) return textLayer.clear()
-    const link = linkAt(event)
-    if (link === null) onTap()
+    if (!terminal) return onTap({ rows: [], spots: [] })
+    const { col, row } = cellAt(event, terminal)
+    const bufferRow = terminal.getScrollbackLength() - shownHistory + row
+    const lines = shownLines(terminal)
+    const link = linkNear(lines, terminal.cols, bufferRow, col)
+    if (link === null) onTap(rowsNear(lines, terminal.cols, bufferRow, col))
     else onLink(link)
   }
   const wheelAt = (event: MouseEvent, lines: number) => {

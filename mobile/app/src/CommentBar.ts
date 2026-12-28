@@ -1,10 +1,9 @@
 import { Modal, Pressable, SafeArea } from '@effect/ui-native/kit'
 import { parsedMarkdown, textOf } from 'attn-phone-core/asks/markdown'
 import { clockTime, counted, dayName, sameDay } from 'attn-phone-core/chat/words'
-import { homeCommentsApi } from 'attn-phone-core/link'
 import type { Nodes } from 'mdast'
 import { Icon } from './chat/Marks'
-import { emptyComment, fileKey, named } from './fileComments'
+import { commentsApiOf, emptyComment, fileKey, fileWord, named, takesComments } from './fileComments'
 import { Markdown, type MarkdownContext } from './Markdown'
 import { AppMessage, type FileComments, type FileNamed, type OwnerModel, type Passage } from './model'
 import { paletteOf } from './Page'
@@ -77,7 +76,7 @@ const Chosen = (h: H, palette: Palette, file: FileNamed, passage: Passage) =>
       })
         .prop('accessible', true)
         .prop('accessibilityRole', 'button')
-        .prop('accessibilityLabel', 'Comment on the whole note')
+        .prop('accessibilityLabel', `Comment on the whole ${fileWord(file)}`)
         .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
         .children(Icon(h, 'close', 18, palette.muted)),
     )
@@ -116,13 +115,13 @@ export const CommentBar = (
     .filter(({ refusal }) => refusal !== '')
     .map((comment) => Failure(h, palette, comment.id, comment.text, comment.refusal))
   if (!isOpen) return refused.length === 0 ? null : frame.children(...refused)
-  if (home.api > 0 && home.api < homeCommentsApi)
+  if (home.api > 0 && home.api < commentsApiOf(file))
     return frame.children(
       h.text
         .key('old-home')
         .style(small(palette))
         .children(
-          `attn on ${homeName} is too old to take comments from a phone. Update it to the latest attn.`,
+          `attn on ${homeName} is too old to take comments ${file.notebook === undefined ? 'on a session’s files ' : ''}from a phone. Update it to the latest attn.`,
         ),
     )
   const { text, passage } = owner.commentDrafts[key] ?? emptyComment
@@ -162,7 +161,7 @@ export const CommentBar = (
       : h.text
           .key('unread')
           .style(small(palette))
-          .children(`The comments on this note could not be read: ${comments.error}`),
+          .children(`The comments on this ${fileWord(file)} could not be read: ${comments.error}`),
     noReceiver === '' ? null : h.view.key('no-receiver').children(Alert(h, palette, noReceiver)),
     to === '' && threads === 0
       ? null
@@ -205,7 +204,9 @@ export const CommentBar = (
         h.input
           .key('comment')
           .value(text)
-          .placeholder(passage === null ? 'Comment on the whole note' : 'Comment on this passage')
+          .placeholder(
+            passage === null ? `Comment on the whole ${fileWord(file)}` : 'Comment on this passage',
+          )
           .prop('multiline', true)
           .prop('accessibilityLabel', 'Comment')
           .prop('placeholderTextColor', palette.muted)
@@ -338,7 +339,7 @@ export const CommentSheet = (h: H, owner: OwnerModel, comments: FileComments, co
                           ? h.text
                               .key('gone')
                               .style(small(palette))
-                              .children('This passage is no longer in the note.')
+                              .children('This passage is no longer in the text.')
                           : null,
                         ...thread.messages.map((message) =>
                           h.view
@@ -363,4 +364,50 @@ export const CommentSheet = (h: H, owner: OwnerModel, comments: FileComments, co
         ),
     ),
   )
+}
+
+/** The comments that did not reach their home yet, for a screen that does not show the file. */
+export const UnsentComments = (
+  h: H,
+  owner: OwnerModel,
+  palette: Palette,
+  homes: OwnerModel['homes'],
+  isShown: (file: FileNamed) => boolean,
+) => {
+  const unsent = homes.flatMap((home) =>
+    owner.comments
+      .filter(
+        ({ file, refusal }) =>
+          file.pairingId === home.pairing.id &&
+          isShown(file) &&
+          (refusal !== '' || !takesComments(home, file)),
+      )
+      .map((comment) => ({ ...comment, homeName: home.pairing.homeName })),
+  )
+  return unsent.length === 0
+    ? null
+    : h.view
+        .key('unsent')
+        .style({ gap: 10 })
+        .children(
+          ...unsent.map(({ id, file, refusal, homeName }) => {
+            const name = file.target.slice(file.target.lastIndexOf('/') + 1).replace(/\.(md|attndoc)$/i, '')
+            return Pressable(h, {
+              onPress: AppMessage.PressedFile(file),
+              props: { pressedStyle: { opacity: 0.5 } },
+            })
+              .key(id)
+              .prop('testID', 'unsent-comment')
+              .prop('accessibilityRole', 'button')
+              .children(
+                h.text
+                  .style({ ...small(palette), color: refusal === '' ? palette.muted : palette.error })
+                  .children(
+                    refusal === ''
+                      ? `A comment on ${name} is sent when ${homeName} is back.`
+                      : `A comment on ${name} was not sent. Open the ${fileWord(file)} to send it again.`,
+                  ),
+              )
+          }),
+        )
 }

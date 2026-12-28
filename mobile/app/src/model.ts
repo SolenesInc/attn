@@ -18,6 +18,7 @@ import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { SurfaceChange } from 'attn-phone-core/link'
 import type { StepMove } from 'attn-phone-core/surface/answers'
 import type { Places } from 'attn-phone-core/surface/places'
+import { HomeGatewaySessionFileUse } from 'attn-phone-core/homeGateway/generated'
 import { terminalKeys } from 'attn-phone-core/terminal/keys'
 import { artifactKeys } from './artifactPage'
 import { Schema } from 'effect'
@@ -313,6 +314,17 @@ export const KeptComment = Schema.Struct({
 })
 export type KeptComment = typeof KeptComment.Type
 
+/** The files that a session showed or named, as its home last listed them. */
+export const SessionFilesListing = Schema.Struct({
+  folder: Schema.String,
+  files: Schema.Array(
+    Schema.Struct({ path: Schema.String, how: Schema.Enum(HomeGatewaySessionFileUse), at: Schema.Finite }),
+  ),
+  more: Schema.Boolean,
+  error: Schema.String,
+})
+export type SessionFilesListing = typeof SessionFilesListing.Type
+
 /** Where the last comment on a file went. `count` tells a new answer from the one before. */
 export const CommentAnswer = Schema.Struct({ count: Schema.Finite, said: Schema.String })
 export type CommentAnswer = typeof CommentAnswer.Type
@@ -351,6 +363,7 @@ export const OwnerModel = Schema.Struct({
   /** The comments, by id, that this phone could not store and holds only while the app runs. */
   unstoredComments: Schema.Array(Schema.String),
   commentAnswers: Schema.Record(Schema.String, CommentAnswer),
+  sessionFiles: Schema.Record(Schema.String, SessionFilesListing),
   composers: Schema.Record(Schema.String, Composer),
   chatDrafts: Schema.Record(Schema.String, ChatDraft),
   dark: Schema.Boolean,
@@ -410,6 +423,12 @@ export type NotebookListing = typeof NotebookListing.Type
 
 const Seeded = { pairingId: Schema.String, seedId: Schema.String }
 const Asked = { pairingId: Schema.String, askId: Schema.String }
+/** The rows of a terminal around a tap, and the places in them that it may have meant, the likeliest first. */
+export const TappedRows = Schema.Struct({
+  rows: Schema.Array(Schema.String),
+  spots: Schema.Array(Schema.Struct({ row: Schema.Finite, at: Schema.Finite })),
+})
+
 const Sessioned = { pairingId: Schema.String, sessionId: Schema.String }
 const Surfaced = { pairingId: Schema.String, surfaceId: Schema.String }
 
@@ -606,6 +625,7 @@ const ownerCases = {
     outcome: Schema.Literals(['sent', 'refused', 'lost']),
     said: Schema.String,
   },
+  ListedSessionFiles: { ...Sessioned, listing: SessionFilesListing },
   StoredComment: { id: Schema.String, isStored: Schema.Boolean },
   PressedRetryComment: { id: Schema.String },
   PressedDiscardComment: { id: Schema.String },
@@ -635,6 +655,8 @@ const screenCases = {
   PressedNotifications: { pairingId: Schema.String },
   PressedSeed: Seeded,
   PressedFile: FileNamed.fields,
+  PressedSessionFiles: Sessioned,
+  PressedRetrySessionFiles: {},
   PressedNotebookFolder: { pairingId: Schema.String, folder: Schema.String },
   ListedNotebookFolder: { listing: NotebookListing },
   FoundNotes: { listing: NotebookListing },
@@ -710,7 +732,7 @@ const screenCases = {
   FailedToggleSeedTodo: { ...Seeded, blockId: Schema.String, message: Schema.String },
   PressedKey: { key: Schema.Literals(terminalKeys) },
   PressedHideKeyboard: {},
-  TappedTerminal: {},
+  TappedTerminal: { near: TappedRows },
   ChangedKeyboard: { height: Schema.Finite },
   ChangedTerminalStatus: { text: Schema.String },
   LoadedArtifact: { version: Schema.Finite, html: Schema.String, nonce: Schema.String },

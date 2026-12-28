@@ -4,6 +4,7 @@ import * as Mount from '@effect/ui/Mount'
 import * as Native from '@effect/ui-native/Native'
 import { homePushBellApi, homeTerminalApi } from 'attn-phone-core/link'
 import { activePushBell, type Home } from 'attn-phone-core/queue'
+import { fileUnderTap } from 'attn-phone-core/sessionFiles'
 import { terminalKeys, type TerminalKey } from 'attn-phone-core/terminal/keys'
 import { Effect, Schema } from 'effect'
 import { BellLocal, BellPanel, bellAfter, bellButtonText, bellSaid, closedBell } from './Bell'
@@ -13,7 +14,8 @@ import { composerKey } from './chatDrafts'
 import { Owner, emptyComposer, hideKeyboard, notConnected } from './Owner'
 import { paletteOf } from './Page'
 import { launchFailed, launchText, stateLabel } from './QueueScreen'
-import { navigationOf } from './routes'
+import { mounted, navigationOf } from './routes'
+import { FilesRead, ListSessionFiles, filesReadAfter, sessionFilesOf } from './sessionFiles'
 import { TerminalIsland, TerminalWebView, pressKey, type IslandEvent } from './terminal/Island'
 import { BarButton, Line, Main, QuietButton, Title, where, type H, type Palette } from './ui'
 
@@ -28,6 +30,7 @@ export class SendKey extends Command.Service<SendKey>()('attn/SendKey', {
 const SessionLocal = Schema.Struct({
   terminalStatus: Schema.String,
   keyboardHeight: Schema.Finite,
+  filesRead: FilesRead,
   ...BellLocal.fields,
 })
 type SessionLocal = typeof SessionLocal.Type
@@ -60,7 +63,7 @@ export const islandMessage =
       case 'Status':
         return AppMessage.ChangedTerminalStatus({ text: event.text })
       case 'Tapped':
-        return AppMessage.TappedTerminal()
+        return AppMessage.TappedTerminal({ near: event.near })
       case 'PressedLink':
         return AppMessage.PressedLink({ url: event.url })
       case 'NotSent':
@@ -101,7 +104,7 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
   const connecting = home?.status === 'connecting' && session?.offline === false
   const header = (
     title: ReturnType<typeof Main> | null,
-    trailing: ReturnType<typeof QuietButton> | null = null,
+    ...trailing: ReadonlyArray<ReturnType<typeof QuietButton> | null>
   ) =>
     h.view
       .style({
@@ -113,7 +116,7 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
         borderBottomWidth: 1,
         borderBottomColor: palette.line,
       })
-      .children(back, title, trailing)
+      .children(back, title, ...trailing)
   if (!home || !session) {
     return h.view
       .style({ flex: 1 })
@@ -171,6 +174,7 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
               `${live ? (launchFailed(session) ? 'failed' : stateLabel[session.state]) : connecting ? 'connecting…' : 'offline'} · ${where(home.pairing, session.host)}`,
             ),
           ),
+          QuietButton(h, palette, 'Files', AppMessage.PressedSessionFiles(open)),
           bellButton,
         ),
         supportsBell && local.bellOpen ? BellPanel(h, palette, open, home, bell, local, owner) : null,
@@ -240,21 +244,31 @@ export const Session = Native.component({
   props: TappedSession,
   model: SessionLocal,
   message: AppMessage,
-  reads: { owner: Owner },
+  reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
 }).make({
-  init: () => ({
-    terminalStatus: '',
-    keyboardHeight: 0,
-    ...closedBell,
-  }),
+  init: ($) => $.set({ terminalStatus: '', keyboardHeight: 0, filesRead: 'no', ...closedBell }).run(mounted),
   update: ($, message) => {
+    const { pairingId, sessionId } = $.props
     switch (message._tag) {
+      case 'Mounted':
+      case 'ChangedOwner': {
+        const { read, asks } = filesReadAfter($.reads.owner, $.props, $.model.filesRead)
+        if (read === $.model.filesRead) return $.model
+        const next = $.evolve({ filesRead: read })
+        return asks ? next.run(ListSessionFiles.make({ pairingId, sessionId })) : next
+      }
       case 'PressedKey':
         return $.run(SendKey.make({ key: message.key }))
       case 'PressedHideKeyboard':
         return $.run(hideKeyboard)
-      case 'TappedTerminal':
+      case 'TappedTerminal': {
+        const listed = sessionFilesOf($.reads.owner, $.props)
+        const target = listed ? fileUnderTap(listed, message.near) : null
+        const go =
+          target === null ? null : navigationOf(AppMessage.PressedFile({ pairingId, sessionId, target }))
+        if (go) return $.run(go)
         return $.model.keyboardHeight > 0 ? $.run(hideKeyboard) : $.model
+      }
       case 'ChangedKeyboard':
         return $.evolve({ keyboardHeight: message.height })
       case 'ChangedTerminalStatus':

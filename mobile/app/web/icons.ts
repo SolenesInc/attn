@@ -31,6 +31,10 @@ const phoneIcons: Record<string, { readonly width: string; readonly body: string
     width: '1.8',
     body: '<circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>',
   },
+  files: {
+    width: '1.8',
+    body: '<path d="M3.5 18V6.5A1.5 1.5 0 015 5h4l2 2.5h8A1.5 1.5 0 0120.5 9v9a1.5 1.5 0 01-1.5 1.5H5A1.5 1.5 0 013.5 18z"/>',
+  },
   chevron: { width: '2.2', body: '<path d="M9 5l7 7-7 7"/>' },
   down: { width: '2', body: '<path d="M12 5v14M6 13l6 6 6-6"/>' },
   copy: {

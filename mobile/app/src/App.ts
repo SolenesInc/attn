@@ -58,6 +58,8 @@ import { paletteOf } from './Page'
 import { Pairings } from './PairingsScreen'
 import { Phone } from './Phone'
 import { Queue } from './QueueScreen'
+import { ListSessionFiles } from './sessionFiles'
+import { SessionFiles } from './SessionFilesScreen'
 import { AppRoute, ShowRoot, navigationOf, type TabRoot } from './routes'
 import { Notifications } from './NotificationsScreen'
 import { RunTiming, Timing } from './TimingScreen'
@@ -171,6 +173,7 @@ const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry
     Garden: () => Garden(s, {}),
     Notebook: () => Notebook(s, {}),
     NotebookFolder: ({ params, search }) => NotebookFolder(s, { props: { ...params, ...search } }),
+    SessionFiles: ({ params }) => SessionFiles(s, { props: params }),
     Timing: () => Timing(s, {}),
     Ask: ({ params }) => Ask(s, { props: params }),
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
@@ -271,6 +274,7 @@ export const appLayers = Layer.mergeAll(
   LoadArtifact.layer,
   ListNotebookFolder.layer,
   FindNotes.layer,
+  ListSessionFiles.layer,
   SendComment.layer,
   KeepComment.layer,
   ReadComments.layer,

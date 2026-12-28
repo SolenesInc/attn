@@ -1,4 +1,4 @@
-import { Pressable, VirtualList } from '@effect/ui-native/kit'
+import { Pressable } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import { homeNotebookApi } from 'attn-phone-core/link'
@@ -8,23 +8,10 @@ import { AppMessage, NotebookListing, isOwnerMessage, type NotebookEntry, type O
 import { Owner, replyFailure } from './Owner'
 import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
 import { Phone, type HomeCommand } from './Phone'
+import { UnsentComments } from './CommentBar'
+import { Grouped, ItemList, Words, absenceOf, type WordsItem } from './itemList'
 import { mounted, navigationOf } from './routes'
-import {
-  Alert,
-  Chevron,
-  Line,
-  Main,
-  QuietButton,
-  Row,
-  Side,
-  Title,
-  waitedFor,
-  where,
-  type Content,
-  type H,
-  type Scroll,
-  type Palette,
-} from './ui'
+import { Chevron, Line, Main, Row, Side, Title, waitedFor, where, type H, type Palette } from './ui'
 
 const AskedArgs = { pairingId: Schema.String, asked: Schema.String }
 
@@ -93,7 +80,7 @@ export class FindNotes extends Command.Service<FindNotes>()('attn/FindNotes', {
 }
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-export const noteName = (path: string) => nameOf(path).replace(/\.(md|attndoc)$/i, '')
+const noteName = (path: string) => nameOf(path).replace(/\.(md|attndoc)$/i, '')
 
 const shownHome = (owner: OwnerModel): Home | undefined =>
   owner.homes.find(({ pairing }) => pairing.id === owner.notebookOf) ?? owner.homes[0]
@@ -103,24 +90,16 @@ const homeOf = (owner: OwnerModel, pairingId: string) =>
 
 const isServed = (home: Home | undefined) => home?.status === 'online' && home.api >= homeNotebookApi
 
-const absence = (home: Home, shows: boolean): string | null => {
-  const name = where(home.pairing)
-  if (home.api > 0 && home.api < homeNotebookApi)
-    return `attn on ${name} is too old to show its Notebook on a phone. Update it to the latest attn.`
-  if (home.status === 'online') return null
-  const status = {
-    connecting: `Connecting to ${name}…`,
-    home_offline: `${name} is offline.`,
-    unreachable: `Can’t reach ${name}.`,
-    closed: [`${name} closed the connection.`, home.reason].filter(Boolean).join(' '),
-  }[home.status]
-  return shows ? `${status} This list is from before.` : `${status} The Notebook opens when it is back.`
-}
+const absence = (home: Home, shows: boolean) =>
+  absenceOf(
+    home,
+    homeNotebookApi,
+    'show its Notebook on a phone',
+    shows ? 'This list is from before.' : 'The Notebook opens when it is back.',
+  )
 
 type Item =
-  | { readonly kind: 'heading'; readonly key: string; readonly text: string }
-  | { readonly kind: 'said'; readonly key: string; readonly text: string }
-  | { readonly kind: 'failed'; readonly key: string; readonly text: string }
+  | WordsItem
   | {
       readonly kind: 'entry'
       readonly key: string
@@ -181,98 +160,31 @@ const folderItems = (shown: NotebookListing | null, waits: string | null, headin
 
 const ItemView = (h: H, palette: Palette, pairingId: string, item: Item, now: number) => {
   switch (item.kind) {
-    case 'heading':
-      return h.view
-        .key(item.key)
-        .style({ paddingTop: 18, paddingBottom: 6 })
-        .children(
-          h.text
-            .prop('accessibilityRole', 'header')
-            .style({
-              marginHorizontal: 4,
-              fontSize: 13,
-              fontWeight: '600',
-              letterSpacing: 0.5,
-              color: palette.muted,
-            })
-            .children(item.text.toUpperCase()),
-        )
-    case 'said':
-      return h.view
-        .key(item.key)
-        .style({ marginHorizontal: 4, paddingVertical: 12 })
-        .children(h.text.style({ fontSize: 14, lineHeight: 20, color: palette.muted }).children(item.text))
-    case 'failed':
-      return h.view
-        .key(item.key)
-        .style({ marginHorizontal: 4, paddingVertical: 12, gap: 12 })
-        .children(
-          Alert(h, palette, item.text),
-          QuietButton(h, palette, 'Try again', AppMessage.PressedRetryNotebook()),
-        )
     case 'entry': {
       const { entry, line, first, last } = item
       const press = entry.isFolder
         ? AppMessage.PressedNotebookFolder({ pairingId, folder: entry.path })
         : AppMessage.PressedFile({ pairingId, target: entry.path, notebook: '' })
-      return h.view
-        .key(item.key)
-        .style({
-          backgroundColor: palette.surface,
-          overflow: 'hidden',
-          borderTopLeftRadius: first ? 12 : 0,
-          borderTopRightRadius: first ? 12 : 0,
-          borderBottomLeftRadius: last ? 12 : 0,
-          borderBottomRightRadius: last ? 12 : 0,
-        })
-        .children(
-          Row(h, palette, item.key, press, entry.isFolder ? 'notebook-folder' : 'notebook-file').children(
-            Main(h).children(
-              Title(h, palette, palette.text, titleOf(entry), false),
-              line === '' ? null : Line(h, palette.muted, line).prop('numberOfLines', 1),
-            ),
-            Side(h).children(
-              entry.isFolder
-                ? Chevron(h, palette)
-                : entry.changedAt === null
-                  ? null
-                  : Line(h, palette.muted, waitedFor(entry.changedAt, now)),
-            ),
+      return Grouped(h, palette, item.key, first, last).children(
+        Row(h, palette, item.key, press, entry.isFolder ? 'notebook-folder' : 'notebook-file').children(
+          Main(h).children(
+            Title(h, palette, palette.text, titleOf(entry), false),
+            line === '' ? null : Line(h, palette.muted, line).prop('numberOfLines', 1),
           ),
-        )
+          Side(h).children(
+            entry.isFolder
+              ? Chevron(h, palette)
+              : entry.changedAt === null
+                ? null
+                : Line(h, palette.muted, waitedFor(entry.changedAt, now)),
+          ),
+        ),
+      )
     }
+    default:
+      return Words(h, palette, item, AppMessage.PressedRetryNotebook())
   }
 }
-
-// A row of two lines, the most common one.
-const rowSize = 62
-
-const Items = (
-  h: H,
-  owner: OwnerModel,
-  pairingId: string,
-  items: ReadonlyArray<Item>,
-  scroll: Scroll,
-  header: Content,
-) =>
-  VirtualList(h, {
-    key: 'items',
-    props: {
-      keys: items.map(({ key }) => key),
-      itemSize: rowSize,
-      initialCount: 24,
-    },
-    view: (list) =>
-      list.list(scroll).children(
-        header,
-        ...list.items.map((index) =>
-          list.item({
-            element: ItemView(h, paletteOf(owner), pairingId, items[index]!, owner.now),
-            index,
-          }),
-        ),
-      ),
-  })
 
 const ofPairing = (shown: NotebookListing | null, pairingId: string) =>
   shown?.pairingId === pairingId ? shown : null
@@ -334,40 +246,6 @@ const Search = (h: H, palette: Palette, words: string) =>
       color: palette.text,
     })
     .on('input', ({ value }) => AppMessage.ChangedNoteSearch({ value }))
-
-const Unsent = (h: H, owner: OwnerModel, palette: Palette, home: Home) => {
-  const { id, homeName } = home.pairing
-  const unsent = owner.comments.filter(
-    ({ file, refusal }) =>
-      file.pairingId === id && file.notebook !== undefined && (refusal !== '' || home.status !== 'online'),
-  )
-  return unsent.length === 0
-    ? null
-    : h.view
-        .key('unsent')
-        .style({ gap: 10 })
-        .children(
-          ...unsent.map(({ id: comment, file, refusal }) =>
-            Pressable(h, { onPress: AppMessage.PressedFile(file), props: { pressedStyle: { opacity: 0.5 } } })
-              .key(comment)
-              .prop('testID', 'notebook-unsent')
-              .prop('accessibilityRole', 'button')
-              .children(
-                h.text
-                  .style({
-                    fontSize: 14,
-                    lineHeight: 20,
-                    color: refusal === '' ? palette.muted : palette.error,
-                  })
-                  .children(
-                    refusal === ''
-                      ? `A comment on ${noteName(file.target)} is sent when ${homeName} is back.`
-                      : `A comment on ${noteName(file.target)} was not sent. Open the note to send it again.`,
-                  ),
-              ),
-          ),
-        )
-}
 
 export const Notebook = Native.component({
   name: 'Notebook',
@@ -482,9 +360,15 @@ export const Notebook = Native.component({
             Choices(h, owner, palette, id),
             Search(h, palette, model.words),
             away === null ? null : Line(h, palette.muted, away).key('away').prop('testID', 'notebook-away'),
-            Unsent(h, owner, palette, home),
+            UnsentComments(h, owner, palette, [home], ({ notebook }) => notebook !== undefined),
           ),
-        Items(h, owner, id, items, pageScroll(h).prop('testID', 'notebook'), notes),
+        ItemList(
+          h,
+          items,
+          (item) => ItemView(h, palette, id, item, owner.now),
+          pageScroll(h).prop('testID', 'notebook'),
+          notes,
+        ),
       ),
     )
   },
@@ -553,11 +437,10 @@ export const NotebookFolder = Native.component({
             folder.includes('/') ? Line(h, palette.muted, folder) : null,
             away === null ? null : Line(h, palette.muted, away).prop('testID', 'notebook-away'),
           ),
-        Items(
+        ItemList(
           h,
-          owner,
-          pairingId,
           folderItems(listed, away === null ? 'Loading…' : null, null),
+          (item) => ItemView(h, palette, pairingId, item, owner.now),
           pageScroll(h).prop('testID', 'notebook'),
           null,
         ),
