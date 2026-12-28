@@ -10791,9 +10791,6 @@ type HookModelSwitchedMessage struct {
 	// ID corresponds to the JSON schema field "id".
 	ID TerminalID `json:"id"`
 
-	// RequestedModel corresponds to the JSON schema field "requested_model".
-	RequestedModel *string `json:"requested_model,omitempty,omitzero"`
-
 	// ToModel corresponds to the JSON schema field "to_model".
 	ToModel string `json:"to_model"`
 }

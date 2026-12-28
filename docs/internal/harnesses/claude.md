@@ -188,9 +188,11 @@ the vision check and the model call spare. Rules for adding claims:
 - **Model switch in a terminal:** attn registers `PostModelSwitch` and records
   the model that the session goes on with. `to_model` is the exact version,
   also for a name such as `opus`, and never carries a variant such as `[1m]`.
-  `requested_model` carries it for a typed name and for a pick in the picker
-  `[2.1.358]`. In a conversation with a turn, Claude Code can ask "Switch
-  model?" first, and runs the hook after the user confirms `[2.1.358]`.
+  `requested_model` carries it, as in `fable[1m]`, so attn joins the two. In a
+  conversation with a turn, Claude Code can ask "Switch model?" first, and runs
+  the hook after the user confirms. A switch that keeps the version, such as
+  from `opus` to `opus[1m]`, runs no hook, so attn goes on with the old name
+  `[2.1.358]`.
 - **Unknown hook name:** Claude Code opens a blocking "Settings Warning" dialog
   at start, and the other hooks work once the user continues
   `[2.1.354, 2.1.358]`. `PostModelSwitch` came in 2.1.251 (Claude's changelog),

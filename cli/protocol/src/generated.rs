@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "889885c99501";
+pub const PROTOCOL_VERSION: &str = "b7ee54196504";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -14540,8 +14540,6 @@ impl Command for HookCompactionMessage {
 pub struct HookModelSwitchedMessage {
     pub cmd: String,
     pub id: TerminalID,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub requested_model: Option<String>,
     pub to_model: String,
 }
 
@@ -14550,13 +14548,12 @@ impl Default for HookModelSwitchedMessage {
         Self {
             cmd: "hook_model_switched".to_string(),
             id: Default::default(),
-            requested_model: Default::default(),
             to_model: Default::default(),
         }
     }
 }
 
-read_object!(HookModelSwitchedMessage requires [0, 1, 3] reads [0 "cmd" cmd required, 1 "id" id required, 2 "requested_model" requested_model plain, 3 "to_model" to_model required]);
+read_object!(HookModelSwitchedMessage requires [0, 1, 2] reads [0 "cmd" cmd required, 1 "id" id required, 2 "to_model" to_model required]);
 
 impl HookModelSwitchedMessage {
     #[must_use]

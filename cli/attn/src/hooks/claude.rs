@@ -1,6 +1,6 @@
 use super::detect::Tools;
 use super::input::{HookInput, Raw, array_items, parse_object, text};
-use super::{HookHarness, ModelSwitch, Notification, StopFailure};
+use super::{HookHarness, Notification, StopFailure};
 use attn_protocol::{BackgroundTask, HookTurn};
 use serde::Deserialize;
 
@@ -143,11 +143,11 @@ impl HookHarness for Claude {
         non_blank(&text(input.field("trigger")))
     }
 
-    fn model_switch(&self, input: &HookInput<'_>) -> Option<ModelSwitch> {
-        Some(ModelSwitch {
-            model: non_blank(&text(input.field("to_model")))?,
-            requested: non_blank(&text(input.field("requested_model"))),
-        })
+    fn model_after_switch(&self, input: &HookInput<'_>) -> Option<String> {
+        let version = non_blank(&text(input.field("to_model")))?;
+        let requested = text(input.field("requested_model"));
+        let variant = requested.trim().find('[').map(|at| &requested.trim()[at..]);
+        Some(version + variant.unwrap_or_default())
     }
 
     fn used_by_subagent(&self, input: &HookInput<'_>) -> bool {

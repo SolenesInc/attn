@@ -22,6 +22,12 @@ fn a_claude_terminal_shows_the_model_that_it_goes_over_to_and_reloads_with_it() 
     app.reload(&session);
     assert_eq!(w.launched(&session).flag("--model"), Some(LONG_CONTEXT));
 
-    app.type_line(&session, "/model opus");
-    app.await_session(&session, |shown| shown.model.as_deref() == Some(OPUS));
+    app.type_line(&session, "/model opus[1m]");
+    let opus = format!("{OPUS}[1m]");
+    app.await_session(&session, |shown| shown.model.as_deref() == Some(&*opus));
+
+    app.type_line(&session, "/model sonnet");
+    app.await_session(&session, |shown| {
+        shown.model.as_deref() == Some("claude-sonnet-fake")
+    });
 }

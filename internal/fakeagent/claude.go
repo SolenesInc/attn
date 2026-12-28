@@ -225,7 +225,7 @@ func (c *claude) clear() error {
 // to_model leaves out the variant that requested_model can name.
 func (c *claude) switchModel(requested string) error {
 	from, to := reportedByClaude(c.model), reportedByClaude(requested)
-	if listed := slices.IndexFunc(ClaudeModels, func(m ClaudeModel) bool { return m.Value == requested }); listed >= 0 {
+	if listed := slices.IndexFunc(ClaudeModels, func(m ClaudeModel) bool { return m.Value == to }); listed >= 0 {
 		to = reportedByClaude(ClaudeModels[listed].ResolvedModel)
 	}
 	c.model = requested

@@ -45,11 +45,6 @@ pub struct StopFailure {
     pub message: Option<String>,
 }
 
-pub struct ModelSwitch {
-    pub model: String,
-    pub requested: Option<String>,
-}
-
 pub trait HookHarness: Sync {
     fn tools(&self) -> &'static Tools;
 
@@ -77,7 +72,8 @@ pub trait HookHarness: Sync {
         None
     }
 
-    fn model_switch(&self, _input: &HookInput<'_>) -> Option<ModelSwitch> {
+    /// The exact model that the agent runs after a switch made inside it.
+    fn model_after_switch(&self, _input: &HookInput<'_>) -> Option<String> {
         None
     }
 
@@ -380,13 +376,12 @@ impl Hook<'_> {
         }
         let stdin = read_stdin();
         let input = HookInput::parse(&stdin);
-        let Some(switch) = first(|h| h.model_switch(&input)) else {
+        let Some(model) = first(|h| h.model_after_switch(&input)) else {
             return Ok(());
         };
         let mut message = HookModelSwitchedMessage::new();
         message.id.clone_from(&id);
-        message.to_model = switch.model;
-        message.requested_model = switch.requested;
+        message.to_model = model;
         self.client(&id)
             .send(&message)
             .map_err(|error| failed("recording model switch", error))
