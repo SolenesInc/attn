@@ -193,6 +193,15 @@ impl Shelf {
         effects.map(|(id, _)| *id).collect()
     }
 
+    fn live_drains(&self) -> Vec<TaskId> {
+        let live = self.live.borrow();
+        let drains = live
+            .iter()
+            .flatten()
+            .filter(|(_, asked)| matches!(asked, Asked::Drain { .. }));
+        drains.map(|(id, _)| *id).collect()
+    }
+
     fn has_ended(&self, id: TaskId) {
         if let Some(live) = &mut *self.live.borrow_mut() {
             live.retain(|(other, _)| *other != id);
@@ -450,8 +459,14 @@ impl Drives {
         ended
     }
 
-    /// Returns once the task has ended, with the error that it failed with.
-    async fn end_of(&self, id: TaskId) -> Result<()> {
+    /// Returns once no drain is live, also when nobody asked for the one that the last daemon left.
+    pub(super) async fn drains_end(&self) {
+        for id in self.shelf.live_drains() {
+            let _ = self.outcome_of(id).await;
+        }
+    }
+
+    async fn outcome_of(&self, id: TaskId) -> Result<TaskOutcome> {
         let Drives {
             session,
             shelf,
@@ -463,12 +478,21 @@ impl Drives {
             shelf.over.replace(Some(err.to_string()));
         }
         shelf.has_ended(id);
-        let failed = shelf.failed.borrow_mut().remove(&id);
+        let ended = ended?;
+        if let TaskOutcome::Faulted { .. } | TaskOutcome::Failed { .. } = &ended {
+            let position = shelf.kept.lock().await.head().position;
+            tell(position);
+        }
+        Ok(ended)
+    }
+
+    /// Returns once the task has ended, with the error that it failed with.
+    async fn end_of(&self, id: TaskId) -> Result<()> {
+        let ended = self.outcome_of(id).await;
+        let failed = self.shelf.failed.borrow_mut().remove(&id);
         match ended? {
             TaskOutcome::Completed { .. } => Ok(()),
             TaskOutcome::Faulted { error } | TaskOutcome::Failed { error, .. } => {
-                let position = shelf.kept.lock().await.head().position;
-                tell(position);
                 Err(failed.unwrap_or_else(|| error.message.into()))
             }
             TaskOutcome::Aborted { .. } | TaskOutcome::Orphaned { .. } => Err(Interrupted.into()),

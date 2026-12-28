@@ -317,6 +317,14 @@ fn next_turn(last: u64, position: i64) -> u64 {
     (position as u64).max(last + 1)
 }
 
+/// What a chat found when it went on with what was left of its agent.
+#[derive(Default)]
+struct WentOn {
+    follows: bool,
+    /// Why a task that was left could not end as it should.
+    failed: Option<Error>,
+}
+
 fn rests(state: &str) -> bool {
     state == "idle" || state == "waiting_input"
 }
@@ -403,8 +411,9 @@ impl Chat {
         if state.closing {
             return Err("the chat is closing".into());
         }
-        if self.go_on(&mut state).await? {
+        if self.go_on(&mut state).await?.follows {
             state.wake();
+            let mut ends = self.log.head().await?.ending.is_some();
             if changes_inputs(&extra) {
                 if !extra.inputs.is_empty() {
                     self.sync_desired().await?;
@@ -412,7 +421,6 @@ impl Chat {
                 self.log.commit(extra).await?;
             }
             self.asked.notify_waiters();
-            let mut ends = self.log.head().await?.ending.is_some();
             if let Some(launch) = launch {
                 let dir = launch.dir.clone();
                 ends |= files::outside(move |fs| found(fs, &dir)).await?;
@@ -464,34 +472,43 @@ impl Chat {
         Ok(())
     }
 
-    /// Goes on with the tasks that a daemon or a failed storage left, and with the agent that runs. False when none does.
-    async fn go_on(self: &Arc<Self>, state: &mut State) -> Result<bool, Error> {
+    /// Goes on with the tasks that a daemon or a failed storage left, and with the agent that runs.
+    async fn go_on(self: &Arc<Self>, state: &mut State) -> Result<WentOn, Error> {
         if state.follows.is_some() {
-            return Ok(true);
+            return Ok(WentOn {
+                follows: true,
+                failed: None,
+            });
         }
         if self.log.head().await?.harness != *self.h.id() {
-            return Ok(false);
+            return Ok(WentOn::default());
         }
         let life = self.host().life().ctx();
-        if let Err(err) = life.wait(self.log.finish(self.clone())).await? {
-            if is_storage_failure(&err) {
-                return Err(err);
-            }
+        let mut failed = life.wait(self.log.finish(self.clone())).await?.err();
+        if let Some(err) = &failed {
             self.logf(&format!("finish what was left of its agent: {err}"));
         }
-        self.follow(state).await
+        if let Some(err) = failed.take_if(|err| is_storage_failure(err)) {
+            return Err(err);
+        }
+        let follows = self.follow(state).await?;
+        Ok(WentOn { follows, failed })
     }
 
     /// Returns once the agent of a run that attn gave up has ended, so that no other starts beside it.
     async fn outlast(self: &Arc<Self>, ctx: &CancelCtx, head: &Head) -> Result<(), Error> {
-        let journal = &head.journal.host;
-        let Some(agent) = self.agent_of(journal).await? else {
+        let Some(agent) = self.agent_of(&head.journal.host).await? else {
             return Ok(());
         };
+        self.end_on_host(ctx, &agent).await
+    }
+
+    async fn end_on_host(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) -> Result<(), Error> {
         if !exists(&agent.dir()).await? || agent.has_ended().await? {
             return Ok(());
         }
-        ctx.wait(self.log.stop(journal, self.clone())).await??;
+        let stop = agent.journal();
+        ctx.wait(self.log.stop(&stop, self.clone())).await??;
         agent.ended(ctx).await
     }
 
@@ -608,7 +625,9 @@ impl Chat {
                 }
                 self.logf(&format!("agent {}: {err}", agent.id));
                 self.beside.drop_question(&err.to_string());
-                continue;
+                let head = self.log.head().await?;
+                self.after_given_up(ctx, agent, &head).await;
+                return Ok(());
             }
             watch = self.wait(ctx, agent, watching, wake, head.position).await;
         }
@@ -619,13 +638,15 @@ impl Chat {
         self.compaction(false).await;
         self.report(head, false, true, false).await;
         self.drain_rings().await;
-        let stopped = async {
-            let stop = agent.journal();
-            ctx.wait(self.log.stop(&stop, self.clone())).await??;
-            agent.ended(ctx).await?;
+        self.end_given_up(ctx, agent).await;
+    }
+
+    async fn end_given_up(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) {
+        let ended = async {
+            self.end_on_host(ctx, agent).await?;
             remove_folder(&agent.dir()).await
         };
-        if let Err(err) = stopped.await {
+        if let Err(err) = ended.await {
             self.logf(&format!("stop agent {}: {err}", agent.id));
         }
     }
@@ -846,7 +867,11 @@ impl Chat {
             };
             let agent = journal_of(&journal).map_or("", |(_, agent)| agent);
             chat.logf(&format!("stop agent {agent}: {err}"));
-            chat.report_paused(&err).await;
+            if chat.log.due().await.is_ok_and(|due| !due.is_empty()) {
+                chat.fail_to_start(&err).await;
+            } else {
+                chat.report_paused(&err).await;
+            }
         });
     }
 
@@ -882,12 +907,34 @@ impl Chat {
 
     /// Goes on with what the last daemon left: its tasks, and the agent that ran. False when there is none.
     async fn take_up(self: &Arc<Self>) -> Result<bool, Error> {
-        let follows = self.go_on(&mut *self.state.lock().await).await?;
-        if !follows {
-            let journal = self.log.head().await?.journal.host;
-            self.remove_journal(&journal).await;
+        let went_on = self.go_on(&mut *self.state.lock().await).await?;
+        if went_on.follows {
+            return Ok(true);
         }
-        Ok(follows)
+        let head = self.log.head().await?;
+        let journal = &head.journal.host;
+        let given_up = match head.journal_ended == *journal {
+            true => self.agent_of(journal).await.unwrap_or_else(|err| {
+                self.logf(&format!("find the agent of {journal}: {err}"));
+                None
+            }),
+            false => None,
+        };
+        match given_up {
+            Some(agent) => {
+                let (chat, life) = (self.clone(), self.host().life().clone());
+                self.host().life().go("chatStop", async move {
+                    chat.end_given_up(life.ctx(), &agent).await;
+                });
+            }
+            None => self.remove_journal(journal).await,
+        }
+        if let Some(err) = went_on.failed
+            && !self.log.due().await?.is_empty()
+        {
+            self.fail_to_start(&err).await;
+        }
+        Ok(false)
     }
 
     /// Starts the agent that was to follow the last one. When none can start, such as on an outpost whose home is not
@@ -908,13 +955,13 @@ impl Chat {
         if self.has_agent().await {
             return Ok(());
         }
-        let session = self.host().sessions().get(&self.id).await;
-        if session.is_none_or(|session| session.state != "launching") {
+        let turned = self.was_working().await;
+        if !turned && self.shown_state().await != "launching" {
             return Ok(());
         }
         let head = self.log.head().await?;
         if !head.journal.host.is_empty() {
-            self.report(&head, false, false, false).await;
+            self.report(&head, false, turned, false).await;
         }
         Ok(())
     }
@@ -998,7 +1045,13 @@ impl Chat {
 
     async fn was_working(&self) -> bool {
         let reported = self.reported.lock().await;
-        reported.working || reported.waiting
+        match reported.position {
+            0 => matches!(
+                &self.shown_state().await[..],
+                "working" | "pending_approval"
+            ),
+            _ => reported.working || reported.waiting,
+        }
     }
 
     async fn report(&self, head: &Head, working: bool, turned: bool, waiting: bool) {
@@ -1544,19 +1597,26 @@ impl Chat {
             if ctx.err().is_some() {
                 return started;
             }
-            let failure = Failure::from_error(reason, FailureKind::NotStarted);
-            let shown = self.show_not_started(failure).await;
-            if let Err(err) = shown {
-                self.logf(&format!("show that its agent could not start: {err}"));
-            }
+            self.fail_to_start(reason).await;
         }
         started
     }
 
+    async fn fail_to_start(self: &Arc<Self>, reason: &Error) {
+        let failure = Failure::from_error(reason, FailureKind::NotStarted);
+        if let Err(err) = self.show_not_started(failure).await {
+            self.logf(&format!("show that its agent could not start: {err}"));
+        }
+    }
+
     async fn show_not_started(self: &Arc<Self>, failure: Failure) -> Result<(), Error> {
         let stored = self.log.stored().await?;
-        let open = run_open(&self.log).await?;
-        let compaction = open_compaction(&self.log).await?;
+        let has_agent = self.log.head().await?.open_journal().is_some();
+        let open = !has_agent && run_open(&self.log).await?;
+        let compaction = match has_agent {
+            true => None,
+            false => open_compaction(&self.log).await?,
+        };
         if !open && compaction.is_none() && stored.is_empty() {
             return Ok(());
         }

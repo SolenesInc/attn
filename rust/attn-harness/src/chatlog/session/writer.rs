@@ -33,8 +33,11 @@ impl Kept {
             self.running(entry).await?;
         }
         let head = &mut self.small.head;
-        if batch.entries.iter().any(fails_a_run) && head.leaving_for.is_none() {
+        if batch.fails_a_run() && head.leaving_for.is_none() {
             head.waits_after_failure = true;
+        }
+        if head.open_journal().is_none() && batch.entries.iter().any(shows_no_start) {
+            head.ending = None;
         }
         if goes_on_after_failure(&batch) {
             head.waits_after_failure = false;
@@ -611,8 +614,8 @@ impl Kept {
     }
 }
 
-fn fails_a_run(change: &Change) -> bool {
-    matches!(change, Change::Add(Add { data: Data::End(end), .. }) if end.failure.is_some())
+fn shows_no_start(change: &Change) -> bool {
+    matches!(change, Change::Add(Add { data: Data::End(end), .. }) if end.not_started)
 }
 
 fn goes_on_after_failure(batch: &Batch) -> bool {

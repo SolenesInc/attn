@@ -464,6 +464,7 @@ impl Sessions {
                 let drive = on_this_thread(drives.drive());
                 let wait = on_this_thread(async move {
                     let _ = answer.send(waits.ends_of(tasks).await);
+                    waits.drains_end().await;
                     rested.notify_one();
                     drop(held);
                 });

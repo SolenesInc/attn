@@ -11,6 +11,7 @@ use attn_harness::chatlog::{
     Add, AgentWork, Assistant, Batch, Change, Chat, Data, End, FailureKind, Input, InputChange,
     Log, Mark, Outcome, TaskStep, User, is_storage_failure,
 };
+use attn_rt::CancelCtx;
 use attn_rt::files::here;
 use futures_util::future::BoxFuture;
 use rusqlite::Connection;
@@ -350,4 +351,38 @@ async fn sessions_stay_open_for_their_steps_and_the_surplus_closes_as_the_steps_
     }
     log.chat("nobody").head().await.unwrap();
     assert_eq!(sessions_open(folder.path()), OPEN_SESSIONS);
+}
+
+#[tokio::test]
+async fn a_session_whose_last_daemon_died_in_a_step_closes_once_that_step_is_done() {
+    let (folder, log) = new_log();
+    let chat = answering(&log, "c").await;
+    let began = Arc::new(Notify::new());
+    let dies = steps({
+        let began = began.clone();
+        move |_| {
+            began.notify_one();
+            std::future::pending()
+        }
+    });
+    tokio::spawn(async move { chat.drain(at(0), dies).await });
+    began.notified().await;
+
+    let left = killed(folder.path());
+    let log = opened(left.path());
+    let chat = log.chat("c");
+    let before = chat.head().await.unwrap().position;
+    let one = steps(async |step: TaskStep| {
+        step.commit(says("done", 10), None).await?;
+        Ok(())
+    });
+    chat.finish(one).await.unwrap();
+    chat.wait(&CancelCtx::background(), before).await.unwrap();
+    assert_eq!(said(&chat).await, "done");
+    for at_chat in 0..OPEN_SESSIONS {
+        answering(&log, &format!("d{at_chat}")).await;
+    }
+    log.chat("nobody").head().await.unwrap();
+    let is_open = left.path().join("chat-sessions/c.db-wal").exists();
+    assert!(!is_open, "the session of the chat stays open");
 }

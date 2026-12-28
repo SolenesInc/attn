@@ -301,6 +301,13 @@ pub struct Mark {
     pub offset: i64,
 }
 
+impl Batch {
+    pub fn fails_a_run(&self) -> bool {
+        let fails = |change: &Change| matches!(change, Change::Add(Add { data: Data::End(end), .. }) if end.failure.is_some());
+        self.entries.iter().any(fails)
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Batch {
     pub entries: Vec<Change>,

@@ -630,6 +630,12 @@ chats_that_give_up! {
     a_run_goes_on_after_more_daemons_than_the_restart_limit: on_daemons_that_stop_while_its_agent_works;
     an_agent_that_was_to_follow_another_starts_after_the_daemon_died: on_a_daemon_that_dies_before_it_ends_its_agent;
     a_chat_whose_agent_cannot_be_stopped_takes_the_next_message: on_a_host_that_refuses_to_stop_its_agent;
+    a_chat_whose_agent_still_cannot_be_stopped_fails_the_next_message: on_a_host_that_goes_on_refusing_to_stop_its_agent;
+    a_chat_whose_step_took_each_daemon_with_it_shows_its_run_as_failed: on_daemons_that_die_in_a_step;
+    a_chat_whose_daemon_died_before_it_told_of_the_end_shows_that_it_rests: on_a_daemon_that_dies_before_it_tells_of_the_end;
+    a_chat_whose_step_fails_after_its_agent_ended_shows_its_run_as_failed: on_a_journal_whose_agent_has_ended;
+    a_chat_whose_start_took_each_daemon_with_it_fails_the_message: on_daemons_that_die_as_they_start_its_agent;
+    a_chat_whose_model_fails_keeps_the_message_that_waited: on_a_model_that_fails;
 }
 
 macro_rules! failed_starts {

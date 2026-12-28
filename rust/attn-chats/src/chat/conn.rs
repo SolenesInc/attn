@@ -334,6 +334,11 @@ impl Step {
         self.chat.leaves_for(&self.head).is_some()
     }
 
+    /// Whether this step has failed a run, so that what is stored waits for the next message.
+    pub fn holds_back(&self) -> bool {
+        self.batch.fails_a_run() && !self.switching()
+    }
+
     pub fn next_seq(&self) -> i64 {
         self.head.out_seq + self.batch.out.len() as i64 + 1
     }

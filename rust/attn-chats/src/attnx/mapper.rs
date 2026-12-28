@@ -638,6 +638,7 @@ impl Fx<'_> {
     async fn pump(&mut self, ctx: &CancelCtx) -> Result<(), Error> {
         if !self.m.turn.open
             && !self.st.switching()
+            && !self.st.holds_back()
             && self.s.steering.is_empty()
             && let Some(input) = chat::next_input(&self.stored)
         {

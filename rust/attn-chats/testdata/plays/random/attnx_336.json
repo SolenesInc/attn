@@ -219,16 +219,12 @@
     ],
     "said": [
       "[\"models\",\"attnx\",\"chat\",\"\"]",
-      "[\"run\",\"models --all\"]",
       "[\"turn\",\"chat\",true,7,21,false,false,false,\"\",null,0,null,false]",
-      "[\"compaction\",\"chat\",\"input-4\",1,\"attn could not start the agent: OpenAI refused the key. Replace it in Settings → Chat.\",false]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
       "chat chat: position=22 | journal_offset=2576 | agent_config.after=4 | journal_state.ended=4 | journal_ended=<host>/<agent2>",
-      "new table=entry | chat=chat | seq=6 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=21",
-      "new table=entry | chat=chat | seq=7 | id=n/unsent/c/input-4 | kind=notice | data.at=<time> | data.compaction.message=attn could not start the agent: OpenAI refused the key. Replace it in Settings → Chat. | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=21",
-      "input chat input-4: state=unsent"
+      "new table=entry | chat=chat | seq=6 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=21"
     ],
     "at": [
       22,
@@ -240,7 +236,7 @@
     "gives": "\"card/card-2\"",
     "rows": [
       "chat chat: position=23",
-      "new table=entry | chat=chat | seq=8 | id=card/card-2 | kind=card | data.at=<time> | data.module=notes | data.screen=row | data.subject.n=0 | data.text=Card 0 | changed=23"
+      "new table=entry | chat=chat | seq=7 | id=card/card-2 | kind=card | data.at=<time> | data.module=notes | data.screen=row | data.subject.n=0 | data.text=Card 0 | changed=23"
     ],
     "at": [
       23,
@@ -249,23 +245,34 @@
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-4\"}",
+    "said": [
+      "[\"compaction\",\"chat\",\"input-4\",1,\"stopped\",false]"
+    ],
+    "rows": [
+      "chat chat: position=24 | stopped_at=<time>",
+      "new table=entry | chat=chat | seq=8 | id=stop/stop-4 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-4 | data.text= | changed=24",
+      "input chat input-4: state=withdrawn"
+    ],
     "at": [
-      23,
+      24,
       2576
     ]
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-5\",\"text\":\"go on\",\"turn\":\"\"}",
     "gives": "[3,false,\"OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
+    "said": [
+      "[\"run\",\"models --all\"]"
+    ],
     "at": [
-      23,
+      24,
       2576
     ]
   },
   {
     "did": "{\"do\":\"setting\",\"key\":\"chat_go_back_enabled\"}",
     "at": [
-      23,
+      24,
       2576
     ]
   },
@@ -273,14 +280,14 @@
     "did": "{\"ask\":\"ask-1\",\"do\":\"deliver\",\"input\":\"storm-1\",\"text\":\"look at @file.rs and\\nsay why\",\"turn\":\"interrupt\",\"voice\":\"attn\"}",
     "gives": "[3,false,\"Not started. OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
-      23,
+      24,
       2576
     ]
   },
   {
     "did": "{\"do\":\"sync\"}",
     "at": [
-      23,
+      24,
       2576
     ]
   },
@@ -288,15 +295,15 @@
     "did": "{\"do\":\"deliver\",\"input\":\"input-6\",\"text\":\"go on\",\"turn\":\"steer\"}",
     "gives": "[3,false,\"OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
-      23,
+      24,
       2576
     ]
   },
   {
     "did": "{\"do\":\"page\",\"forward\":true,\"limit\":4,\"text\":\"the\"}",
-    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:7:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: OpenAI refused the key. Replace it in Settings → Chat.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:8:1\"}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:8:0\"}",
     "at": [
-      23,
+      24,
       2576
     ]
   },
@@ -304,7 +311,7 @@
     "did": "{\"do\":\"deliver\",\"input\":\"input-7\",\"text\":\"go on\",\"turn\":\"\"}",
     "gives": "[3,false,\"OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
-      23,
+      24,
       2576
     ]
   },
@@ -312,14 +319,14 @@
     "did": "{\"do\":\"compact\",\"input\":\"input-8\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
     "gives": "[3,false,\"OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
-      23,
+      24,
       2576
     ]
   },
   {
     "did": "exit 0 it broke\n",
     "at": [
-      23,
+      24,
       2576
     ]
   },
@@ -327,7 +334,7 @@
     "did": "{\"do\":\"interrupt\",\"request\":\"storm-stop-0\",\"target\":{\"conversation\":\"chat\",\"entry\":8}}",
     "err": "what this Stop was for already ended; nothing was stopped",
     "at": [
-      23,
+      24,
       2576
     ]
   },
@@ -335,7 +342,7 @@
     "did": "{\"do\":\"deliver\",\"input\":\"input-9\",\"text\":\"go on\",\"turn\":\"\"}",
     "gives": "[3,false,\"OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
-      23,
+      24,
       2576
     ]
   },
@@ -343,7 +350,7 @@
     "did": "{\"do\":\"compact\",\"input\":\"input-10\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
     "gives": "[3,false,\"OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
-      23,
+      24,
       2576
     ]
   },

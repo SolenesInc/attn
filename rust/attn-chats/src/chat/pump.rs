@@ -89,6 +89,9 @@ pub async fn pump(
     stored: &mut Vec<Input>,
     opts: PumpOptions,
 ) -> Result<(), Error> {
+    if of.turn().1.holds_back() {
+        stored.clear();
+    }
     let unanswered = stored.iter().any(|input| opts.waits_for(input));
     if opts.active_turn {
         if cancel(of, stored).await? || of.turn().0.stopped {
