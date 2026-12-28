@@ -103,6 +103,9 @@ gojson::from_json! {
     pub struct Report {
         pub live: BTreeMap<String, Live>,
         pub probes: BTreeMap<String, Probe>,
+        /// The module programs that this machine holds for the home, by the home's name for each start.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub programs: Vec<String>,
     }
 
     #[derive(Serialize)]

@@ -17,7 +17,8 @@ A module program is a process declared under `[program.<name>]` that writes modu
 
 - Calls from a tile whose file is on an outpost go to a process there, so the program opens the subject's `path` itself. Other calls go to the home.
 - That process starts on the first call there when the program is started at the home. Its command (such as `python3`) must exist on the outpost.
-- On an outpost, `"always"` stays up until stopped, its files change, the connection drops, or attn restarts on either machine. `"on-call"` ends when idle. On exit, open runs end `unknown` and the next call starts the process again (no auto-restart).
+- A dropped connection keeps an outpost process up with its memory and open runs. While away, stdin stays open and stdout is unread (a full pipe blocks writes). New calls end `refused` at once. On reconnect, lines arrive once both ways and open runs get the program's answer.
+- A process ends when stopped, its files change, the outpost leaves or is removed, or attn restarts on either machine. `"on-call"` ends when idle. On exit, or a stop while away (unread lines are dropped), open runs end `unknown`. Only the next call starts a process again.
 - One process per machine, with separate memory. Module data lives at the home, shared across machines.
 
 ## Stdout / stdin JSON protocol

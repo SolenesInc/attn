@@ -47,6 +47,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::module_data::refuse_surface_write;
 use crate::prelude::*;
+use crate::program_home::not_connected;
 use attnd_base::daemon::facts::NOTIFICATION_CREATED;
 use attnd_base::modules::module_source::refused_module;
 use attnd_base::pausepoints;
@@ -282,6 +283,17 @@ impl Process {
         }
     }
 
+    /// Whether it is on an outpost whose link closed and has not been found there again.
+    fn is_away(&self) -> bool {
+        matches!(self, Process::OnOutpost(process) if process.is_away())
+    }
+
+    async fn until_attached(&self) {
+        if let Process::OnOutpost(process) = self {
+            process.until(|now| !now.is_away).await;
+        }
+    }
+
     async fn remove_record(&self) -> Result<(), String> {
         match self {
             Process::Here(process) => process.remove_record().await,
@@ -465,14 +477,14 @@ impl Daemon {
         stopped: &CancellationToken,
     ) -> Result<Arc<ProgramProcess>, String> {
         let started = self.start_on_outpost(key, source, program, stopped);
-        let (process, hears, tell_end) = self.hold_outpost_process(started.await?);
+        let (process, line, tell_end) = started.await?;
         let (d, of) = (self.clone(), key.clone());
         let log = files::run(move |fs| d.open_program_log(fs, &of)).await;
         let p = self.keep_process(key, source, Process::OnOutpost(process), log);
         let (d, reads) = (self.clone(), p.clone());
         self.transports.go("readProgramOnOutpost", async move {
             if let Process::OnOutpost(process) = &reads.process {
-                let exit = d.read_outpost_program(&reads, process, hears).await;
+                let exit = d.read_outpost_program(&reads, process, line).await;
                 let _ = tell_end.send(exit);
             }
             reads.read.cancel();
@@ -984,10 +996,16 @@ impl Daemon {
     ) -> Result<(), String> {
         enum Next {
             Wait(CancellationToken),
+            Attach(Arc<ProgramProcess>),
             Start(Arc<Mutex<OnCallProgram>>, Arc<Source>, Program),
         }
         let stopped = || super::module_commands::CALL_PROGRAM_STOPPED.to_owned();
+        let mut links = self.machines.outposts.changes();
         loop {
+            links.mark_unchanged();
+            if !key.is_at_home() && !self.has_link_to(&key.machine) {
+                return Err(not_connected(&self.outpost_name(&key.machine).await));
+            }
             let next = {
                 let state = self.modules.programs.state.lock();
                 let current = state.processes.get(key);
@@ -997,10 +1015,11 @@ impl Daemon {
                     o.process = None;
                 }
                 match (&o.process, &o.starting, current) {
-                    (Some(p), ..) if !p.is_stopped() => {
+                    (Some(p), ..) if !p.is_stopped() && !p.process.is_away() => {
                         run.given_to(p);
                         return Ok(());
                     }
+                    (Some(p), ..) if !p.is_stopped() => Next::Attach(p.clone()),
                     (Some(p), ..) => Next::Wait(p.exited.clone()),
                     (None, Some(starting), _) => Next::Wait(starting.clone()),
                     (None, None, Some(p)) => Next::Wait(p.exited.clone()),
@@ -1012,6 +1031,17 @@ impl Daemon {
             };
             let (shared, source, program) = match next {
                 Next::Start(shared, source, program) => (shared, source, program),
+                Next::Attach(p) => {
+                    let settled = async {
+                        tokio::select! {
+                            () = p.process.until_attached() => {}
+                            () = p.exited.cancelled() => {}
+                            _ = links.changed() => {}
+                        }
+                    };
+                    ctx.wait(settled).await.map_err(|err| err.to_string())?;
+                    continue;
+                }
                 Next::Wait(before) => {
                     pausepoint::at(pausepoints::MODULE_CALL_AWAITS_END).await;
                     let ended = ctx.wait(before.cancelled()).await;

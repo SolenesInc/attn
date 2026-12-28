@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/procwait"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -22,9 +23,11 @@ import (
 )
 
 // deskWorker is a program that says in which process it runs. Its control folder has one folder for the home and one for
-// the outpost. There it notes its pid, and an overlap when it starts while another process of it runs beside it. It
-// answers hold only once its stdin has closed, after which it saves its pid and waits for the fifo named gate, if any. A
-// file named stubborn makes it outlive its stdin.
+// the outpost. There it notes its pid, each command that it receives, and an overlap when it starts while another process of it runs beside it. It
+// answers hold only once its stdin has closed, after which it saves its pid and waits for the fifo named gate, if any.
+// Until the fifo named release is opened it answers neither ask, for which it then saves its pid and first reads its
+// module's data through attn, nor leave, after which it saves its pid and exits. A file named stubborn makes it outlive
+// its stdin.
 const deskWorker = `#!/bin/sh
 case "$PWD" in *.outpost*) at=outpost ;; *) at=home ;; esac
 ctl=%q/$at
@@ -33,17 +36,22 @@ echo $$ >> "$ctl/pids"
 [ -e "$ctl/running" ] && echo $$ >> "$ctl/overlap"
 touch "$ctl/running"
 held=
+save() { printf '{"put":["last","%%s"],"value":%%s}\n' "$at" "$$"; }
 answer() { printf '{"run":"%%s","outcome":"ok","result":%%s}\n' "$1" "$$"; }
 while IFS= read -r line; do
   id=$(printf '%%s\n' "$line" | sed 's/.*"run":"\([^"]*\)".*/\1/')
+  printf '%%s\n' "$line" | sed -n 's/.*"command":"\([^"]*\)".*/\1/p' >> "$ctl/commands"
   case "$line" in
     *'"command":"hold"'*) held=$id; echo held > "$ctl/holds" ;;
+    *'"command":"ask"'*) asked=$id; echo held > "$ctl/holds"; cat "$ctl/release"; echo '{"get":["last"]}'; save ;;
+    *'"got":'*) answer "$asked" ;;
+    *'"command":"leave"'*) echo held > "$ctl/holds"; cat "$ctl/release"; answer "$id"; save; exit 0 ;;
     *'"command":"flood"'*) head -c %d /dev/zero | tr '\0' a; echo ;;
     *) answer "$id" ;;
   esac
 done
 [ -n "$held" ] && answer "$held"
-printf '{"put":["last","%%s"],"value":%%s}\n' "$at" "$$"
+save
 [ -p "$ctl/gate" ] && cat "$ctl/gate" > /dev/null
 [ -e "$ctl/stubborn" ] && sleep 86400
 rm -f "$ctl/running"
@@ -65,6 +73,18 @@ program = "worker"
 result  = "integer"
 
 [command.hold]
+effect  = "act"
+allow   = ["person"]
+program = "worker"
+result  = "integer"
+
+[command.ask]
+effect  = "act"
+allow   = ["person"]
+program = "worker"
+result  = "integer"
+
+[command.leave]
 effect  = "act"
 allow   = ["person"]
 program = "worker"
@@ -131,8 +151,10 @@ func newOutpostDesk(t *testing.T, prepare func(home *testworld.Stack), more map[
 			t.Fatal(err)
 		}
 	}
-	if err := syscall.Mkfifo(d.there("holds"), 0o600); err != nil {
-		t.Fatal(err)
+	for _, fifo := range []string{"holds", "release"} {
+		if err := syscall.Mkfifo(d.there(fifo), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	files := map[string]string{"module.toml": workerManifest, "worker": fmt.Sprintf(deskWorker, d.ctl, daemon.ModuleProgramLineMax+1)}
 	for name, content := range more {
@@ -186,10 +208,15 @@ func (d *outpostDesk) who() int {
 	return d.answeredBy(d.run("who", nil)())
 }
 
-// hold leaves a run open that the program has received.
 func (d *outpostDesk) hold() func() protocol.RunModuleCommandResultEvent {
 	d.t.Helper()
-	ended := d.run("hold", nil)
+	return d.open("hold")
+}
+
+// open leaves a run open that the program has received.
+func (d *outpostDesk) open(command string) func() protocol.RunModuleCommandResultEvent {
+	d.t.Helper()
+	ended := d.run(command, nil)
 	if got := d.read("holds"); got != "held\n" {
 		d.t.Fatalf("the program noted %q for the run it holds", got)
 	}
@@ -238,6 +265,33 @@ func (d *outpostDesk) requireOutcome(ran protocol.RunModuleCommandResultEvent, o
 		if got := protocol.Deref(ran.Result.Reason); !strings.Contains(got, part) {
 			d.t.Fatalf("the run ended %s with the reason %q, want it to name %q", outcome, got, part)
 		}
+	}
+}
+
+// release lets the program go on with the run that it holds.
+func (d *outpostDesk) release() {
+	d.t.Helper()
+	if err := os.WriteFile(d.there("release"), nil, 0o600); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+func (d *outpostDesk) disconnect() {
+	d.t.Helper()
+	mark := d.app.EventCount()
+	d.pair.Disconnect()
+	awaitOutpostState(d.app, mark, d.pair.Host, protocol.OutpostStateLost)
+}
+
+func (d *outpostDesk) savedThere() string {
+	d.t.Helper()
+	return strings.TrimSpace(d.attn("module", "data", "get", d.module, `["last","outpost"]`).Stdout)
+}
+
+func (d *outpostDesk) requireRunning(pid int, while string) {
+	d.t.Helper()
+	if !procreap.ProcessAlive(pid) {
+		d.t.Fatalf("%s the program's process %d on the outpost has ended", while, pid)
 	}
 }
 
@@ -350,20 +404,166 @@ func TestAChangedProgramOnAnOutpostStartsOnceItsOldProcessIsGoneAndLosesNothing(
 	}
 }
 
-func TestALostLinkEndsAProgramOnAnOutpostAndItsRunsAndTheNextRunStartsItAgain(t *testing.T) {
+func TestAProgramOnAnOutpostLivesThroughALostLinkAndAnswersItsOpenRunOnce(t *testing.T) {
 	t.Parallel()
 	d := newOutpostDesk(t, nil, nil)
 	first := d.who()
-	held := d.hold()
-	d.pair.Disconnect()
-	d.requireOutcome(held(), protocol.ModuleCommandOutcomeUnknown)
-	d.awaitExit(first, "a lost link")
+	asked := d.open("ask")
+	d.disconnect()
 	d.requireOutcome(d.run("who", nil)(), protocol.ModuleCommandOutcomeRefused, "outpost is not connected.")
+	d.release()
 
 	d.reconnect()
-	if again := d.who(); again == first {
-		t.Errorf("process %d still answers after its link was lost", first)
+	if by := d.answeredBy(asked()); by != first {
+		t.Errorf("process %d answered the run that was open while the link was away, want %d", by, first)
 	}
+	if by := d.who(); by != first {
+		t.Errorf("after the link came back process %d answers, want %d as before", by, first)
+	}
+	if started := strings.Fields(d.read("pids")); len(started) != 1 {
+		t.Errorf("the outpost started the processes %v, want one", started)
+	}
+	if got := d.read("commands"); got != "who\nask\nwho\n" {
+		t.Errorf("the program received the commands %q, want each once and none that was refused", got)
+	}
+}
+
+func TestAnAnswerOfTheHomeThatWasLostWithTheLinkReachesTheProgramOnItsOutpost(t *testing.T) {
+	t.Parallel()
+	d := newOutpostDesk(t, nil, nil)
+	asked := d.open("ask")
+	d.pair.SSH.PauseInput(d.pair.Destination)
+	mark := d.app.EventCount()
+	d.release()
+	testworld.AwaitSince(d.app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == d.module
+	})
+	d.disconnect()
+	d.pair.SSH.LoseHeldInput(d.pair.Destination)
+	d.reconnect()
+	d.answeredBy(asked())
+}
+
+func TestAStopOrAChangeWhileTheLinkIsAwayEndsTheRunsAtOnceAndTheProgramWhenItIsBack(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		do   func(d *outpostDesk)
+	}{
+		{name: "a stop", do: func(d *outpostDesk) { d.attn("module", "stop", "desk", "worker") }},
+		{name: "a change", do: func(d *outpostDesk) {
+			worker, err := os.ReadFile(filepath.Join(d.folder, "worker"))
+			if err != nil {
+				d.t.Fatal(err)
+			}
+			writeModuleFiles(d.t, d.folder, map[string]string{"worker": string(worker) + "# changed\n"})
+			d.attn("module", "push", d.folder)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := newOutpostDesk(t, nil, nil)
+			first := d.who()
+			held := d.hold()
+			d.disconnect()
+			c.do(d)
+			d.requireOutcome(held(), protocol.ModuleCommandOutcomeUnknown)
+			d.requireRunning(first, "before the outpost can hear of "+c.name)
+
+			d.reconnect()
+			d.awaitExit(first, c.name+" while the link was away")
+			if saved := d.savedThere(); strings.Contains(saved, strconv.Itoa(first)) {
+				t.Errorf("the module's data has %q from the process that was no longer wanted", saved)
+			}
+			d.attn("module", "start", "desk", "worker")
+			if again := d.who(); again == first {
+				t.Errorf("process %d still answers after %s", first, c.name)
+			}
+		})
+	}
+}
+
+func TestAProgramThatEndedWhileTheLinkWasAwayGivesTheHomeWhatItWrote(t *testing.T) {
+	t.Parallel()
+	d := newOutpostDesk(t, nil, nil)
+	left := d.open("leave")
+	first := *d.onOutpost().Pid
+	d.disconnect()
+	d.release()
+	d.awaitExit(first, "its own end")
+
+	d.reconnect()
+	if by := d.answeredBy(left()); by != first {
+		t.Errorf("process %d answered, want %d, which ended while the link was away", by, first)
+	}
+	if again := d.who(); again == first {
+		t.Errorf("process %d still answers after it ended", first)
+	}
+	if saved := d.savedThere(); saved != strconv.Itoa(first) {
+		t.Errorf("the module's data has %q from the program that ended, want its pid %d", saved, first)
+	}
+}
+
+func TestARunWhoseProgramIsGoneWhenTheLinkIsBackEndsUnknown(t *testing.T) {
+	t.Parallel()
+	d := newOutpostDesk(t, nil, nil)
+	held := d.hold()
+	first := *d.onOutpost().Pid
+	d.disconnect()
+	d.outpost.Kill()
+	d.outpost.Start()
+	d.awaitExit(first, "a restart of the outpost's daemon")
+
+	d.reconnect()
+	d.requireOutcome(held(), protocol.ModuleCommandOutcomeUnknown, "the program ended before it answered")
+	if again := d.who(); again == first {
+		t.Errorf("process %d still answers after its daemon restarted", first)
+	}
+	if got := d.read("commands"); got != "hold\nwho\n" {
+		t.Errorf("the program received the commands %q, want the run that ended unknown only once", got)
+	}
+}
+
+func TestAHeldProgramEndsWithTheHomeThatWantsIt(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		do   func(d *outpostDesk)
+	}{
+		{name: "the home's daemon restarts", do: func(d *outpostDesk) {
+			d.home.Kill()
+			d.home.Start()
+		}},
+		{name: "the outpost leaves its home", do: func(d *outpostDesk) {
+			if left := d.outpost.Attn("enrollment", "leave"); left.Code != 0 {
+				d.t.Fatalf("enrollment leave exited %d: %s", left.Code, left.Stderr)
+			}
+		}},
+		{name: "the outpost leaves its home while the link is away", do: func(d *outpostDesk) {
+			d.disconnect()
+			if left := d.outpost.Attn("enrollment", "leave"); left.Code != 0 {
+				d.t.Fatalf("enrollment leave exited %d: %s", left.Code, left.Stderr)
+			}
+		}},
+		{name: "the home removes the outpost", do: func(d *outpostDesk) {
+			d.app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: d.pair.Host})
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := newOutpostDesk(t, nil, nil)
+			pid := d.who()
+			c.do(d)
+			d.awaitExit(pid, c.name)
+		})
+	}
+}
+
+func TestRemovingAnOutpostWhoseLinkIsAwayEndsItsOpenRuns(t *testing.T) {
+	t.Parallel()
+	d := newOutpostDesk(t, nil, nil)
+	held := d.hold()
+	d.disconnect()
+	d.app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: d.pair.Host})
+	d.requireOutcome(held(), protocol.ModuleCommandOutcomeUnknown)
 }
 
 func TestAStopEndsTheRunsOfAnOutpostThatIsSilentAtOnceAndItsProgramWhenItIsBack(t *testing.T) {

@@ -63,6 +63,7 @@ type fromOutpost struct {
 	PID    int      `json:"pid"`
 	Reason string   `json:"reason"`
 	N      int      `json:"n"`
+	Got    int      `json:"got"`
 	Line   string   `json:"line"`
 	From   int      `json:"from"`
 	To     int      `json:"to"`
@@ -75,10 +76,11 @@ type fromOutpost struct {
 
 // programHome is a home that the test plays for the world's daemon, which its bridge makes an outpost.
 type programHome struct {
-	w     *world
-	ctl   string
-	files map[string]string
-	conn  *bridge.Conn
+	w      *world
+	ctl    string
+	files  map[string]string
+	conn   *bridge.Conn
+	starts int
 }
 
 func newProgramHome(t *testing.T, w *world) *programHome {
@@ -158,6 +160,7 @@ type programChannel struct {
 	stream   *bridge.BulkStream
 	messages chan fromOutpost
 	stderr   string
+	token    string
 }
 
 func contentHash(content string) string {
@@ -165,8 +168,7 @@ func contentHash(content string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// start opens a channel and asks for the program, whose command is run.
-func (h *programHome) start(run ...string) *programChannel {
+func (h *programHome) open() *programChannel {
 	h.w.T.Helper()
 	channel, requests, err := h.conn.Open(context.Background(), "module-program", nil)
 	if err != nil {
@@ -189,6 +191,15 @@ func (h *programHome) start(run ...string) *programChannel {
 			p.messages <- message
 		}
 	}()
+	return p
+}
+
+// start opens a channel and asks for the program, whose command is run.
+func (h *programHome) start(run ...string) *programChannel {
+	h.w.T.Helper()
+	p := h.open()
+	h.starts++
+	p.token = fmt.Sprintf("t-%d", h.starts)
 	files := []programFile{}
 	for path, content := range h.files {
 		mode := uint32(0o644)
@@ -197,7 +208,16 @@ func (h *programHome) start(run ...string) *programChannel {
 		}
 		files = append(files, programFile{Path: path, Hash: contentHash(content), Mode: mode})
 	}
-	p.send(map[string]any{"type": "start", "token": "t-1", "profile": "p1", "module": "echo", "program": "main", "version": 1, "run": run, "files": files})
+	p.send(map[string]any{"type": "start", "token": p.token, "profile": "p1", "module": "echo", "program": "main", "version": 1, "run": run, "files": files})
+	return p
+}
+
+// attach goes on with the program of a channel that closed, after the last line that the home has.
+func (h *programHome) attach(before *programChannel, got int) *programChannel {
+	h.w.T.Helper()
+	p := h.open()
+	p.token, p.stderr = before.token, before.stderr
+	p.send(map[string]any{"type": "attach", "token": p.token, "got": got, "err": len(p.stderr)})
 	return p
 }
 
@@ -396,6 +416,42 @@ func TestAnOutpostStartsAProgramAgainOnlyOnceItsEarlierProcessAndStartAreGone(t 
 	h.leavesNothing("the last stop")
 }
 
+func TestAnOutpostHoldsAProgramWhoseChannelClosedAndGoesOnAfterWhatEachEndHas(t *testing.T) {
+	w := newWorld(t)
+	h := newProgramHome(t, w)
+	first := h.start("./bin/echo")
+	first.needs("bin/echo", "words.txt")
+	first.started()
+	first.in(1, "one")
+	first.says(2, "heard one")
+	_ = first.stream.Close()
+
+	second := h.attach(first, 1)
+	if attached := second.next("attached"); attached.Got != 1 {
+		t.Errorf("the outpost names line %d as the home's last one, want 1", attached.Got)
+	}
+	second.in(1, "one")
+	second.in(2, "two")
+	second.says(2, "heard one")
+	second.says(3, "heard two")
+	second.in(3, "exit")
+	if ended := second.next("ended"); ended.N != 4 {
+		t.Errorf("the program's end has number %d, want 4", ended.N)
+	}
+	h.leavesNothing("the program's own exit")
+	_ = second.stream.Close()
+
+	third := h.attach(second, 3)
+	third.next("attached")
+	if ended := third.next("ended"); ended.N != 4 || ended.Exit.Code == nil || *ended.Exit.Code != 3 {
+		t.Errorf("a home that has not acknowledged the end is told %+v, want number 4 and exit code 3", ended)
+	}
+	third.send(map[string]any{"type": "got", "n": 4})
+	for range third.messages {
+	}
+	h.attach(third, 4).next("refused")
+}
+
 func TestAnOutpostKillsAProgramThatOutlivesItsStdinAlsoAfterItsChannelOrBridgeClosed(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -403,10 +459,13 @@ func TestAnOutpostKillsAProgramThatOutlivesItsStdinAlsoAfterItsChannelOrBridgeCl
 		told bool
 	}{
 		{name: "a stop", end: func(_ *programHome, p *programChannel) { p.stop() }, told: true},
-		{name: "a closed channel", end: func(_ *programHome, p *programChannel) { _ = p.stream.Close() }},
-		{name: "a closed channel whose bridge closes during the grace", end: func(h *programHome, p *programChannel) {
-			armings := h.w.clock.Armings()
+		{name: "a stop for a program whose channel closed", end: func(h *programHome, p *programChannel) {
 			_ = p.stream.Close()
+			h.open().send(map[string]any{"type": "stop", "token": p.token})
+		}},
+		{name: "a stop whose bridge closes during the grace", end: func(h *programHome, p *programChannel) {
+			armings := h.w.clock.Armings()
+			p.stop()
 			h.w.awaitArmedSince("module-program-stop", armings)
 			_ = h.conn.Close()
 			h.dial()

@@ -115,6 +115,15 @@ func (l *sshLink) hold() (resume func()) {
 	return func() { gate.finish(nil) }
 }
 
+func (l *sshLink) loseHeld() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	held := l.gate
+	l.gate = newSSHGate()
+	l.gate.finish(nil)
+	held.finish(errors.New("ssh: the link broke before these bytes left"))
+}
+
 func (l *sshLink) holdAfter(size int) (held <-chan struct{}) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -189,6 +198,12 @@ func (s *SSH) Pause(destination string) func() {
 func (s *SSH) PauseInput(destination string) (resume func()) {
 	s.t.Helper()
 	return s.machine(destination).homeWrites.hold()
+}
+
+// LoseHeldInput loses what PauseInput holds, as a link that breaks does, and lets later writes through.
+func (s *SSH) LoseHeldInput(destination string) {
+	s.t.Helper()
+	s.machine(destination).homeWrites.loseHeld()
 }
 
 // HoldInputAfter lets this much more of what the home writes reach the machine, and then holds the rest as PauseInput
