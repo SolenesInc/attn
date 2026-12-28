@@ -24,7 +24,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=05f00e51f669e4682e63144cf48308ca | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=codex | desired.instructions_version=1 | desired.tools_hash=05f00e51f669e4682e63144cf48308ca | desired_gen=1",
@@ -51,7 +51,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=7 | journal_offset=1380 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.sessionCapabilities.systemPrompt={} | journal_state.steering=true | journal_state.sessionCapabilities=",
@@ -76,7 +76,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=8 | journal_offset=1535"
@@ -99,7 +99,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=9 | journal_offset=1681"

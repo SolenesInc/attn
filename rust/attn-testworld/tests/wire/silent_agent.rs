@@ -5,6 +5,7 @@ use attn_testworld::{App, CLAUDE, CODEX, Gate, World, queried_session};
 
 use crate::go_back::says;
 
+const OPEN_TRIPWIRE: Duration = Duration::from_mins(10);
 const ANSWER_TRIPWIRE: Duration = Duration::from_mins(2);
 const END_TRIPWIRE: Duration = Duration::from_mins(2);
 const IDLE_AFTER: Duration = Duration::from_mins(15);
@@ -31,7 +32,7 @@ fn waits_for_a_session(w: &mut World) -> (App, Gate, String) {
 
 fn was_given_up_and_goes_on(w: &World, app: &App, gate: Gate, chat: &str) {
     w.settle();
-    let why = "agent_silent Codex did not answer session/new within 2 minutes.";
+    let why = "agent_silent Codex did not answer session/new within 10 minutes.";
     assert_eq!(failures(app, chat), [format!("end: {why}")]);
     gate.remove();
     says(w, app, chat, "again");
@@ -45,7 +46,7 @@ fn was_given_up_and_goes_on(w: &World, app: &App, gate: Gate, chat: &str) {
 fn an_agent_that_never_opens_its_session_is_given_up_and_the_chat_goes_on_with_another() {
     let mut w = World::new(&[CODEX]);
     let (app, gate, chat) = waits_for_a_session(&mut w);
-    w.advance(ANSWER_TRIPWIRE - Duration::from_secs(5));
+    w.advance(OPEN_TRIPWIRE - Duration::from_secs(5));
     assert_eq!(failures(&app, &chat), [""; 0]);
     w.advance(Duration::from_secs(5));
     was_given_up_and_goes_on(&w, &app, gate, &chat);
@@ -55,10 +56,10 @@ fn an_agent_that_never_opens_its_session_is_given_up_and_the_chat_goes_on_with_a
 fn a_restart_does_not_give_a_silent_agent_its_time_again() {
     let mut w = World::new(&[CODEX]);
     let (_, gate, chat) = waits_for_a_session(&mut w);
-    w.advance(ANSWER_TRIPWIRE / HALF);
+    w.advance(OPEN_TRIPWIRE / HALF);
     w.restart();
     let app = w.app();
-    w.advance(ANSWER_TRIPWIRE / HALF);
+    w.advance(OPEN_TRIPWIRE / HALF);
     was_given_up_and_goes_on(&w, &app, gate, &chat);
 }
 
@@ -67,7 +68,7 @@ fn an_agent_whose_time_passes_with_no_daemon_is_given_up_once_as_the_next_one_st
     let mut w = World::new(&[CODEX]);
     let (_, gate, chat) = waits_for_a_session(&mut w);
     w.stop();
-    w.advance(ANSWER_TRIPWIRE);
+    w.advance(OPEN_TRIPWIRE);
     w.start();
     let app = w.app();
     was_given_up_and_goes_on(&w, &app, gate, &chat);

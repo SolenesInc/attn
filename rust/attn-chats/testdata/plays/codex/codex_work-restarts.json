@@ -22,7 +22,7 @@
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=e41dc9616fcbb35f80e6a1e1df92602a | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=codex | desired.instructions_version=1 | desired.tools_hash=e41dc9616fcbb35f80e6a1e1df92602a | desired_gen=1",
@@ -39,7 +39,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       5,
@@ -52,7 +52,7 @@
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}]}}"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=7 | journal_offset=1291 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
@@ -70,7 +70,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       7,
@@ -2765,7 +2765,7 @@
       "[\"turn\",\"chat\",true,1,219,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=220 | journal_host=<host>/<agent2> | journal_offset=308 | out_seq=63 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | journal_state.sessionCapabilities.resume= | journal_state.steering= | journal_ended=",
@@ -2785,7 +2785,7 @@
       "[\"turn\",\"chat\",true,1,220,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       220,
@@ -2798,7 +2798,7 @@
       "{\"id\":64,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}]}}"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=222 | journal_offset=1323 | out_seq=64 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
@@ -2818,7 +2818,7 @@
       "[\"turn\",\"chat\",true,1,222,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       222,
@@ -2831,7 +2831,7 @@
       "{\"id\":65,\"jsonrpc\":\"2.0\",\"method\":\"session/load\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}]}}"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=224 | journal_offset=1842 | out_seq=65",
@@ -2851,7 +2851,7 @@
       "[\"turn\",\"chat\",true,1,224,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       224,

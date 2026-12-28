@@ -27,7 +27,7 @@
       "[\"run\",\"account\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
@@ -103,7 +103,7 @@
       "[\"turn\",\"chat\",true,1,6,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=7 | journal_host=<host>/<agent2> | journal_offset=273 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent2> | applied.agent=<agent2> | applied.agent_mode=* | applied.desired_gen=2 | applied.effort=high | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=anthropic/claude-opus-5-6 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
@@ -439,7 +439,7 @@
       "[\"turn\",\"chat\",true,1,17,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=18 | journal_host=<host>/<agent3> | journal_offset=493 | out_seq=3 | applied.agent=<agent3> | applied.agent_mode=files | applied.desired_gen=4 | journal_state.opened= | applied.tools_hash= | journal_ended=",

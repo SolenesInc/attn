@@ -22,7 +22,7 @@
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=5970f7451b0338c99dedf8a98e41b926 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=5970f7451b0338c99dedf8a98e41b926 | desired_gen=1",
@@ -39,7 +39,7 @@
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=7 | journal_offset=1023 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",

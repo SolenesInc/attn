@@ -31,7 +31,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
@@ -103,7 +103,7 @@
       "[\"turn\",\"chat\",true,1,11,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=12 | journal_host=<host>/<agent2> | journal_offset=268 | out_seq=2 | applied.agent=<agent2> | applied.desired_gen=2 | applied.effort=high | journal_state.opened= | journal_ended=",
@@ -140,7 +140,7 @@
       "[\"run\",\"account\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=17 | journal_host=<host>/<agent3> | out_seq=3 | applied.agent=<agent3>"
@@ -518,7 +518,7 @@
       "[\"turn\",\"chat\",true,1,41,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=42 | journal_host=<host>/<agent4> | journal_offset=283 | out_seq=8 | applied.agent=<agent4> | applied.desired_gen=3 | applied.model=anthropic/claude-opus-5-6 | journal_state.opened= | stopped_at= | journal_ended=",
@@ -557,7 +557,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=47 | journal_host=<host>/<agent5> | out_seq=9 | applied.agent=<agent5>"
@@ -752,7 +752,7 @@
       "[\"turn\",\"chat\",true,1,62,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=63 | journal_host=<host>/<agent6> | journal_offset=284 | out_seq=13 | applied.agent=<agent6> | journal_state.opened= | stopped_at= | journal_ended=",
@@ -791,7 +791,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=68 | journal_host=<host>/<agent7> | out_seq=14 | applied.agent=<agent7>"
@@ -1200,7 +1200,7 @@
       "[\"turn\",\"chat\",true,1,93,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=94 | journal_host=<host>/<agent8> | journal_offset=285 | out_seq=19 | applied.agent=<agent8> | journal_state.opened= | stopped_at= | journal_ended=",
@@ -1239,7 +1239,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=99 | journal_host=<host>/<agent9> | out_seq=20 | applied.agent=<agent9>"
@@ -1564,7 +1564,7 @@
       "[\"turn\",\"chat\",true,1,117,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=118 | journal_host=<host>/<agent10> | journal_offset=285 | out_seq=23 | applied.agent=<agent10> | applied.desired_gen=5 | journal_state.opened= | journal_ended=",
@@ -1603,7 +1603,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=123 | journal_host=<host>/<agent11> | out_seq=24 | applied.agent=<agent11>"
@@ -1832,7 +1832,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=142 | journal_host=<host>/<agent12> | journal_offset=503 | out_seq=29 | agent_config.after=28 | journal_state.ended=28 | applied.agent=<agent12> | applied.desired_gen=6 | journal_state.opened= | journal_state.running= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
@@ -1871,7 +1871,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=147 | journal_host=<host>/<agent13> | out_seq=30 | applied.agent=<agent13>"
@@ -2099,7 +2099,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"claude-opus-5-6\",\"31000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=165 | journal_host=<host>/<agent14> | journal_offset=503 | out_seq=35 | agent_config.after=32 | journal_state.ended=32 | applied.agent=<agent14> | journal_state.opened= | journal_state.running= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
@@ -2137,7 +2137,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"claude-opus-5-6\",\"31000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=170 | journal_host=<host>/<agent15> | out_seq=36 | applied.agent=<agent15>"
@@ -2255,7 +2255,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"claude-opus-5-6\",\"31000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/34\",\"claude-opus-5-6\",\"33000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=182 | journal_host=<host>/<agent16> | journal_offset=503 | out_seq=40 | agent_config.after=34 | journal_state.ended=34 | applied.agent=<agent16> | journal_state.opened= | journal_state.running= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
@@ -2293,7 +2293,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"claude-opus-5-6\",\"31000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/34\",\"claude-opus-5-6\",\"33000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=187 | journal_host=<host>/<agent17> | out_seq=41 | applied.agent=<agent17>"

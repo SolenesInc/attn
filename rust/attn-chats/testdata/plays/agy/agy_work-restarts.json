@@ -22,7 +22,7 @@
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=392ae6a5b380b63c36c25ce01f5e4753 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=agy | desired.instructions_version=1 | desired.tools_hash=392ae6a5b380b63c36c25ce01f5e4753 | desired_gen=1",
@@ -39,7 +39,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       5,
@@ -52,7 +52,7 @@
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=7 | journal_offset=1023 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
@@ -70,7 +70,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       7,
@@ -83,7 +83,7 @@
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]},{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"You run inside attn.\\ntools: true\\nUse them.\"}}}}}"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=9 | agent_session=@session@ | journal_offset=2339 | out_seq=3",
@@ -101,7 +101,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       9,
@@ -115,7 +115,7 @@
       "[\"turn\",\"chat\",true,1,10,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=10",
@@ -133,7 +133,7 @@
       "[\"turn\",\"chat\",true,1,10,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       10,
@@ -1714,7 +1714,7 @@
       "{\"id\":34,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=130 | journal_host=<host>/<agent2> | journal_offset=308 | out_seq=34 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | journal_state.sessionCapabilities.resume= | journal_state.steering=",
@@ -1733,7 +1733,7 @@
       "[\"turn\",\"chat\",true,1,130,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       130,
@@ -1744,7 +1744,7 @@
     "did": "{\"do\":\"deliver\",\"input\":\"input-4\",\"text\":\"and now\"}",
     "gives": "[1,true,\"\",0,false]",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=131",
@@ -1762,7 +1762,7 @@
       "[\"turn\",\"chat\",true,1,131,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       131,
@@ -1775,7 +1775,7 @@
       "{\"id\":35,\"jsonrpc\":\"2.0\",\"method\":\"session/load\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]},{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"New instructions.\\ntools: true\\nUse them.\"}}}}}"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=133 | journal_offset=1086 | out_seq=35 | journal_state.loadSession=true",
@@ -1794,7 +1794,7 @@
       "[\"turn\",\"chat\",true,1,133,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       133,
@@ -1804,7 +1804,7 @@
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=134 | journal_offset=1270"
@@ -1821,7 +1821,7 @@
       "[\"turn\",\"chat\",true,1,134,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       134,
@@ -1832,7 +1832,7 @@
     "did": "{\"do\":\"compact\",\"input\":\"compact-1\",\"text\":\"\",\"turn\":\"\"}",
     "gives": "[1,true,\"\",0,false]",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=135",
@@ -1850,7 +1850,7 @@
       "[\"turn\",\"chat\",true,1,135,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       135,
@@ -2377,7 +2377,7 @@
       "[\"turn\",\"chat\",true,1,174,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=175 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=48 | journal_state.loadSession=false | journal_ended=",
@@ -2396,7 +2396,7 @@
       "[\"turn\",\"chat\",true,1,175,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       175,
@@ -2409,7 +2409,7 @@
       "{\"id\":49,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]},{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"New instructions.\\ntools: true\\nUse them.\"}}}}}"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=177 | journal_offset=1562 | out_seq=49 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
@@ -2428,7 +2428,7 @@
       "[\"turn\",\"chat\",true,1,177,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       177,
@@ -2441,7 +2441,7 @@
       "{\"id\":50,\"jsonrpc\":\"2.0\",\"method\":\"session/load\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]},{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"New instructions.\\ntools: true\\nUse them.\"}}}}}"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=179 | journal_offset=2320 | out_seq=50",
@@ -2460,7 +2460,7 @@
       "[\"turn\",\"chat\",true,1,179,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       179,

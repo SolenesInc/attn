@@ -7,6 +7,9 @@ use serde_json::json;
 use super::given_up::{next, rows_of};
 use super::{Stage, recorded};
 
+const OPEN_TRIPWIRE: Duration = Duration::from_mins(10);
+const ANSWER_TRIPWIRE: Duration = Duration::from_mins(2);
+
 /// Claude Code's setup has a limit of its own, which the chat wakes for.
 fn waits_for_an_answer(stage: &Stage) -> bool {
     let timers = stage.timers();
@@ -31,7 +34,7 @@ pub async fn play(stage: &mut Stage) {
     stage.tell(launch).await;
     let deliver = json!({"do": "deliver", "harness": harness, "input": "input-1", "text": "go on"});
     stage.tell(deliver).await;
-    is_given_up(stage).await;
+    is_given_up(stage, OPEN_TRIPWIRE).await;
 }
 
 /// A Claude Code that answered until it was to change its model.
@@ -43,16 +46,16 @@ pub async fn as_its_model_changes(stage: &mut Stage) {
     let deliver =
         json!({"do": "deliver", "harness": "claude", "input": "input-next", "text": "go on"});
     stage.tell(deliver).await;
-    is_given_up(stage).await;
+    is_given_up(stage, ANSWER_TRIPWIRE).await;
 }
 
-async fn is_given_up(stage: &mut Stage) {
+async fn is_given_up(stage: &mut Stage, time: Duration) {
     let harness = stage.harness.clone();
     let (ends, programs) = (rows_of(stage, "end"), stage.started().max(1));
     while !waits_for_an_answer(stage) {
         next(stage, "no answer is awaited").await;
     }
-    stage.pass(Duration::from_mins(2)).await;
+    stage.pass(time).await;
     while rows_of(stage, "end") == ends || stage.runs() {
         next(stage, "the run never ended").await;
     }

@@ -27,7 +27,7 @@
       "[\"run\",\"account\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
@@ -40,7 +40,7 @@
   {
     "did": "write {\"models\":[{\"compactAt\":272000,\"contextWindow\":1050000,\"efforts\":[\"low\",\"high\"],\"id\":\"gpt-6.1-terra\",\"name\":\"GPT-6.1 Terra\",\"provider\":\"openai\"}",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=6 | journal_offset=413"
@@ -53,7 +53,7 @@
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-0\"}",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       6,
@@ -67,7 +67,7 @@
       "[\"turn\",\"chat\",true,1,7,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=7",
@@ -82,7 +82,7 @@
     "did": "{\"do\":\"model\",\"effort\":\"low\",\"model\":\"openai/gpt-6.2-codex\"}",
     "err": "Attnx offers no model \"openai/gpt-6.2-codex\"",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       7,
@@ -93,7 +93,7 @@
     "did": "{\"do\":\"compact\",\"input\":\"input-2\",\"text\":\"go on\",\"turn\":\"\"}",
     "gives": "[1,true,\"\",0,false]",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=8",
@@ -138,7 +138,7 @@
       "[\"turn\",\"chat\",true,1,12,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=13 | journal_host=<host>/<agent2> | journal_offset=252 | out_seq=2 | journal_state.session=<agent2> | applied.agent=<agent2> | journal_state.refused= | journal_ended=",
@@ -584,7 +584,7 @@
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=8 | journal_host=<host>/<agent3> | journal_offset=306 | out_seq=1 | harness=agy | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=4 | leaving_for.harness= | leaving_for.model=",
@@ -599,7 +599,7 @@
     "did": "{\"do\":\"model\",\"effort\":\"high\",\"model\":\"openai/gpt-6.1-terra\"}",
     "gives": "\"openai/gpt-6.1-terra\"",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=9 | desired.effort=high | desired.model=openai/gpt-6.1-terra | desired_gen=5",
@@ -614,7 +614,7 @@
     "did": "{\"do\":\"mode\",\"mode\":\"no-such-mode\"}",
     "err": "agy has no : pick Accept edits or Auto or YOLO",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       9,
@@ -624,7 +624,7 @@
   {
     "did": "write {\"server\":\"attn\",\"type\":\"problem\",\"why\":\"\"}",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=10 | journal_offset=366"
@@ -638,7 +638,7 @@
     "did": "{\"do\":\"continue\"}",
     "err": "the chat's last run did not end short of an answer",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       10,
@@ -649,7 +649,7 @@
     "did": "{\"do\":\"rows\"}",
     "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from Attnx to agy · opus\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched the model\"}]}",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       10,
@@ -660,7 +660,7 @@
     "did": "{\"do\":\"timeline\"}",
     "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from Attnx to agy · opus\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched the model\"}],\"state\":{\"model\":{\"effort\":\"high\",\"harness\":\"agy\",\"model\":\"openai/gpt-6.1-terra\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       10,
@@ -671,7 +671,7 @@
     "did": "{\"do\":\"page\",\"limit\":50}",
     "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"NextCursor\":\"c1:3:0\"}",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       10,
@@ -681,7 +681,7 @@
   {
     "did": "nothing more",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "at": [
       10,

@@ -24,7 +24,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=agy | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
@@ -51,7 +51,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=7 | journal_offset=1526 | out_seq=2 | journal_state.loadSession=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.sessionCapabilities=",
@@ -72,7 +72,7 @@
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":[{\"id\":\"model\"",
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=8 | journal_offset=3086 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"gemini-4-hydrogen\",\"options\":[{\"value\":\"gemini-4-neon\",\"name\":\"Gemini 4 Neon\"},{\"value\":\"gemini-4-carbon\",\"name\":\"Gemini 4 Carbon\"},{\"value\":\"gemini-4-hydrogen\",\"name\":\"Gemini 4 Hydrogen\"},{\"value\":\"gemini-pro-orchestrator-neon\",\"name\":\"Orchestrator (Neon)\"},{\"value\":\"gemini-pro-orchestrator\",\"name\":\"Orchestrator (Carbon)\"},{\"value\":\"gemini-pro-orchestrator-argon\",\"name\":\"Orchestrator (Argon)\"},{\"value\":\"claude-opus-5-5\",\"name\":\"Claude Opus 5.5\"},{\"value\":\"claude-sonnet-5-5\",\"name\":\"Claude Sonnet 5.5\"}]},{\"id\":\"thought_level\",\"name\":\"Thinking Level\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"high\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"},{\"value\":\"xhigh\",\"name\":\"Extra\"}]},{\"id\":\"mode\",\"name\":\"Mode\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"default\",\"options\":[{\"value\":\"default\",\"name\":\"Default\",\"description\":\"Ask before edits and commands, per your permission settings.\"},{\"value\":\"accept-edits\",\"name\":\"Accept edits\",\"description\":\"Approve file edits in the workspace without asking.\"},{\"value\":\"auto\",\"name\":\"Auto\",\"description\":\"Approve edits and safe commands; ask before irreversible actions.\"},{\"value\":\"plan\",\"name\":\"Plan\",\"description\":\"Plan carefully before executing a task.\"}]}] | applied.effort=high | applied.model=gemini-4-hydrogen"
@@ -92,7 +92,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=10 | agent_session=<uuid1> | journal_offset=7033 | out_seq=3",

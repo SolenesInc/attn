@@ -27,7 +27,7 @@
       "[\"run\",\"account\"]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
@@ -312,7 +312,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=34 | journal_host=<host>/<agent2> | journal_offset=278 | out_seq=8 | journal_state.cut=1 | applied.agent=<agent2> | journal_state.background= | journal_state.opened= | background=",
@@ -785,7 +785,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/18\",\"gpt-6.1-terra\",\"17000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/20\",\"gpt-6.1-terra\",\"19000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/22\",\"gpt-6.1-terra\",\"21000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=77 | journal_host=<host>/<agent3> | journal_offset=393 | out_seq=19 | journal_state.cut=1 | applied.agent=<agent3> | journal_state.background= | journal_state.opened= | background="
@@ -1265,7 +1265,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/18\",\"gpt-6.1-terra\",\"17000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/20\",\"gpt-6.1-terra\",\"19000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/22\",\"gpt-6.1-terra\",\"21000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"gpt-6.1-terra\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"gpt-6.1-terra\",\"31000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/34\",\"gpt-6.1-terra\",\"33000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=115 | journal_host=<host>/<agent4> | journal_offset=474 | out_seq=26 | journal_state.cut=1 | applied.agent=<agent4> | journal_state.opened="
@@ -1595,7 +1595,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/11\",\"gpt-6.1-terra\",\"10000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/18\",\"gpt-6.1-terra\",\"17000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/20\",\"gpt-6.1-terra\",\"19000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/22\",\"gpt-6.1-terra\",\"21000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"gpt-6.1-terra\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"gpt-6.1-terra\",\"31000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/34\",\"gpt-6.1-terra\",\"33000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/37\",\"claude-opus-5-6\",\"36000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/41\",\"claude-opus-5-6\",\"40000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=143 | journal_host=<host>/<agent5> | journal_offset=479 | out_seq=31 | journal_state.cut=1 | applied.agent=<agent5> | journal_state.opened="

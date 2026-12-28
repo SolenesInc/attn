@@ -211,6 +211,7 @@ pub struct Exit {
 pub struct Asked {
     what: String,
     request: String,
+    opens: bool,
 }
 
 impl Asked {
@@ -218,6 +219,15 @@ impl Asked {
         Asked {
             what: what.into(),
             request: request.to_string(),
+            opens: false,
+        }
+    }
+
+    /// What an agent has to answer before its session is open, which can wait for the user's own MCP servers.
+    pub fn to_open(what: &str, request: impl ToString) -> Asked {
+        Asked {
+            opens: true,
+            ..Asked::new(what, request)
         }
     }
 }
@@ -349,6 +359,7 @@ impl Step {
         let was_asked = Asked {
             what: was.asked.clone(),
             request: was.request.clone(),
+            opens: was.opens,
         };
         let asked = self.awaits.clone().unwrap_or_else(|| was_asked.clone());
         Still {
@@ -359,6 +370,7 @@ impl Step {
             },
             asked: asked.what,
             request: asked.request,
+            opens: asked.opens,
         }
     }
 

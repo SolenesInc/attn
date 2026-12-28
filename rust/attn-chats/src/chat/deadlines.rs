@@ -11,11 +11,19 @@ use super::{Chat, millis_of};
 /// 4,915 next prompts in 627 Claude Code sessions came within 15 minutes, each later minute adding under 0.5%.
 const IDLE_AFTER: Duration = Duration::from_mins(15);
 
-/// How long an agent gets to answer what needs no model: to open a session, to set an option, or to stop a run. Receipt
-/// (2026-12-28): OpenCode 2.6.7, 24 of them started at once on oma, took up to 2.6 s for initialize, 6.1 s for a new session,
-/// 2.9 s to resume one and 0.5 s for an option. In the recordings codex-acp took 1.4 s for a new session, Agy 3 ms from a
-/// stop to the end of the run and Claude Code 2.5 ms to take an interrupt. codex-acp opened 26,000 tokens in 1.7 s. The start
-/// of one process took 25 s in a landing gate under load.
+/// How long an agent gets to answer each request before its session is open. Receipt (2026-12-28): Codex ccf9be8cc4 opens a
+/// session once the MCP servers that the user marked required have started. They start together, and each gets 30 s to
+/// connect, 30 s to initialize and 30 s for each page of its tools, or the user's own startup_timeout_sec for each of these.
+/// So a healthy open can take 90 s and more, and one with 3 minutes for each step still fits. attnx cafde11 waits up to 30 s
+/// for all its servers. OpenCode f73a31f8dc and Pi 32ce1851c8 do not wait for the user's servers, but OpenCode starts the one
+/// that attn gives it first, with 30 s to connect and 30 s to list. Without servers, OpenCode
+/// 2.6.7, 24 of them started at once on oma, took up to 6.1 s, and codex-acp opened 26,000 tokens in 1.7 s. The start of one
+/// process took 25 s in a landing gate under load.
+const OPEN_TRIPWIRE: Duration = Duration::from_mins(10);
+
+/// How long an agent with an open session gets to answer what needs no model: to set an option, or to stop a run. Receipt
+/// (2026-12-28): OpenCode 2.6.7, 24 of them at once on oma, took up to 0.5 s for an option. In the recordings Agy took 3 ms
+/// from a stop to the end of the run and Claude Code 2.5 ms to take an interrupt.
 const ANSWER_TRIPWIRE: Duration = Duration::from_mins(2);
 
 /// How long an agent gets to end once it was told to. Receipt (2026-12-28): the host kills an agent that does not end by
@@ -27,6 +35,13 @@ pub(super) const END_TRIPWIRE: Duration = Duration::from_mins(2);
 pub(super) struct Due {
     pub at: i64,
     pub timer: &'static str,
+}
+
+fn time_to_answer(still: &Still) -> Duration {
+    match still.opens {
+        true => OPEN_TRIPWIRE,
+        false => ANSWER_TRIPWIRE,
+    }
 }
 
 fn due(since: i64, limit: Duration, timer: &'static str) -> Option<Due> {
@@ -41,7 +56,7 @@ impl Chat {
         let own = match head.ending {
             Some(ending) => due(ending.at, END_TRIPWIRE, CHAT_END_TIMER),
             None => {
-                let answer = due(still.asked_at, ANSWER_TRIPWIRE, CHAT_ANSWER_TIMER);
+                let answer = due(still.asked_at, time_to_answer(still), CHAT_ANSWER_TIMER);
                 let rests = self.h.def().marks_background;
                 let rest = due(still.idle_since, IDLE_AFTER, CHAT_IDLE_TIMER);
                 earliest(answer, rest.filter(|_| rests))
@@ -65,9 +80,10 @@ impl Chat {
         let Still {
             asked, asked_at, ..
         } = &head.still;
-        let limit = minutes(ANSWER_TRIPWIRE);
+        let time = time_to_answer(&head.still);
+        let limit = minutes(time);
         let why = format!("{name} did not answer {asked} within {limit} minutes.");
-        has_passed(*asked_at, ANSWER_TRIPWIRE).then_some(why)
+        has_passed(*asked_at, time).then_some(why)
     }
 
     /// Whether an agent that has nothing to do has had nothing to do for long enough to end.

@@ -666,10 +666,12 @@ impl<'a> Fx<'a> {
             self.waiting(&[METHOD_SET_CONFIG_OPTION])
                 .filter(|_| run.is_none())
         };
-        let asked = self.waiting(&SETUP_METHODS).or_else(setting);
+        let opening = self.waiting(&SETUP_METHODS);
+        let opening = opening.map(|wait| Asked::to_open(&wait.method, wait.rpc));
+        let set = || setting().map(|wait| Asked::new(&wait.method, wait.rpc));
         let stop = run.filter(|_| self.h.turn.cancelled);
-        let asked = asked.map(|wait| Asked::new(&wait.method, wait.rpc));
-        asked.or(stop.map(|run| Asked::new(METHOD_SESSION_CANCEL, run.rpc)))
+        let stop = stop.map(|run| Asked::new(METHOD_SESSION_CANCEL, run.rpc));
+        opening.or_else(set).or(stop)
     }
 
     fn steering(&self) -> Vec<String> {

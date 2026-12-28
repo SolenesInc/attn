@@ -293,6 +293,8 @@ pub struct Still {
     pub asked: String,
     /// Which request that is, among those of the same name.
     pub request: String,
+    /// Whether the agent's session is open only once it has answered that.
+    pub opens: bool,
     pub asked_at: i64,
 }
 
