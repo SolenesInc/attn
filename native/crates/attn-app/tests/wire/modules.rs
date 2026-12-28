@@ -723,6 +723,8 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         Seed {
             pulse: Some("Writing the guide".into()),
             reason: Some("Written".into()),
+            status: "harvested".into(),
+            state_changed_at: "2026-11-02T08:00:00Z".into(),
             last_execution_id: Some("a".into()),
             edges: vec![SeedEdge {
                 kind: "part-of".into(),

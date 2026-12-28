@@ -219,8 +219,17 @@ impl Daemon {
             }
         };
 
+        let named: Option<HashSet<&str>> =
+            (msg.ids.as_ref()).map(|ids| ids.iter().map(String::as_str).collect());
+
         let mut matched = Vec::new();
         for seed in read.seeds() {
+            if named
+                .as_ref()
+                .is_some_and(|ids| !ids.contains(&seed.id[..]))
+            {
+                continue;
+            }
             if let Some((dispatches, bots)) = &senders
                 && !dispatches.started(above, seed.last_execution_id.trim(), profile, bots)
             {

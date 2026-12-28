@@ -84,6 +84,7 @@ impl FoundSeeds {
 pub(super) fn fields_of(seed: &Seed) -> BTreeMap<String, Data> {
     let text = |value: &Option<String>| value.as_deref().map(Data::from);
     let plot = crate::garden::model::parent_of(seed);
+    let is_closed = ["harvested", "withered"].contains(&&*seed.status);
     let fields = [
         ("id", Some(Data::from(seed.id.as_str()))),
         ("title", Some(Data::from(seed.title.as_str()))),
@@ -98,6 +99,10 @@ pub(super) fn fields_of(seed: &Seed) -> BTreeMap<String, Data> {
         ("agent", text(&seed.last_execution_id)),
         ("reason", text(&seed.reason)),
         ("created_at", Some(Data::from(seed.created_at.as_str()))),
+        (
+            "closed_at",
+            is_closed.then(|| Data::from(seed.state_changed_at.as_str())),
+        ),
     ];
     (fields.into_iter())
         .filter_map(|(name, value)| Some((name.to_owned(), value?)))
@@ -152,6 +157,7 @@ pub(crate) fn ask_seeds(state: &mut State, seen: &HashSet<TileKey>, tx: &mut Tx)
             terms: (!terms.is_empty()).then_some(terms),
             is: Some(vec![is.to_owned()]),
             worker_of: ask.worker_of.clone(),
+            ids: ask.ids.clone(),
             limit: Some(ask.first),
             ..GardenSearchMessage::new()
         };

@@ -9565,6 +9565,9 @@ type GardenSearchMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// Ids corresponds to the JSON schema field "ids".
+	Ids []string `json:"ids,omitempty,omitzero"`
+
 	// Is corresponds to the JSON schema field "is".
 	Is []string `json:"is,omitempty,omitzero"`
 

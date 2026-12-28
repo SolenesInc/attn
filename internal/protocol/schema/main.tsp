@@ -10359,6 +10359,8 @@ model GardenSearchMessage {
   // Id of a bot or an agent: only seeds that an agent works, or worked last, which it started
   // itself or through others.
   "worker_of"?: string;
+  // Only the seeds with these ids; absent, any id.
+  "ids"?: string[];
   // True when widened out of `plot_id` to the whole garden (daemon still counts `in_plot`).
   "wide"?: boolean;
   "offset"?: int32;
