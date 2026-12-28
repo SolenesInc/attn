@@ -28,6 +28,7 @@ type surfacesReport struct {
 	Base         string          `json:"base,omitempty"`
 	Metrics      []surfaceMetric `json:"metrics"`
 	ChangedFiles []string        `json:"changed_files,omitempty"`
+	Readers      string          `json:"readers,omitempty"`
 }
 
 func (e *editor) surfacesReport(ctx context.Context, base string) (surfacesReport, error) {
@@ -74,8 +75,32 @@ func (e *editor) surfacesReport(ctx context.Context, base string) (surfacesRepor
 			return surfacesReport{}, err
 		}
 		report.ChangedFiles = changed
+		report.Readers = changedTextReaders(ctx, e.repo, changed)
 	}
 	return report, nil
+}
+
+func changedTextReaders(ctx context.Context, repo string, changed []string) string {
+	args := []string{"run", "promptreaders.main", "--", "who"}
+	texts := 0
+	for _, file := range changed {
+		if strings.HasPrefix(file, "internal/prompts/content/") {
+			args = append(args, file)
+			texts++
+		}
+	}
+	if texts == 0 {
+		return ""
+	}
+	cmd := exec.CommandContext(ctx, filepath.Join(repo, "scripts", "blood"), args...)
+	cmd.Dir = repo
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Sprintf("  unknown, because blood/promptreaders did not run: %v %s\n", err, strings.TrimSpace(stderr.String()))
+	}
+	return string(out)
 }
 
 func isPromptSurfaceFile(path string) bool {
@@ -143,6 +168,9 @@ func printSurfacesReport(w io.Writer, r surfacesReport) {
 		fmt.Fprintf(w, "\nChanged prompt-surface files vs %s (%d):\n", r.Base, len(r.ChangedFiles))
 		for _, f := range r.ChangedFiles {
 			fmt.Fprintf(w, "  %s\n", f)
+		}
+		if r.Readers != "" {
+			fmt.Fprintf(w, "\nWho reads the changed texts:\n%s", r.Readers)
 		}
 	}
 }

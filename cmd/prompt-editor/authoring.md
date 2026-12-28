@@ -16,6 +16,26 @@ Before editing:
    the behavior, what is missing or conflicting, and where the change belongs.
    Decide what to keep, rewrite, consolidate, move or remove before adding instructions.
 
+Choose the folder of a text in `internal/prompts/content/` by who reads it:
+
+| Folder | Who reads it |
+|---|---|
+| `bots/` | A bot, in its chat and in its routines |
+| `bot-workers/` | An agent that a bot started |
+| `agents/` | Any other agent |
+| `everyone/` | All of them: only facts, such as how to run a command or how to write a link |
+| `crew/` | A crew member |
+
+- A text with a rule of behavior goes in `agents/`, also when it holds facts too.
+- Never change a text that other agents read to suit bots. Bots and their
+  workers get a text of their own, chosen in `internal/prompts/*.go`.
+- When you change a rule in one of these folders, read what the other readers
+  get on the same subject. The `surfaces` report names the readers of each
+  changed text, and what bots and their workers get in its place.
+- `internal/prompts/known-readers.txt` lists the texts of `agents/` that bots
+  and their workers still get. It only gets shorter: `make check-prompts`
+  refuses a new line, and any other text that reaches a reader it is not for.
+
 Apply the four-question Cut Test to every added or changed passage:
 
 1. **Actionability and directness:** Describe attn's behavior only when it gives
@@ -53,8 +73,8 @@ Apply the four-question Cut Test to every added or changed passage:
 After editing, reread the complete affected prompts together. Check order,
 priorities, terminology (`docs/internal/glossary.md`, no legacy names),
 examples, and cross-references. Verify that every instruction holds across every
-recipient that receives it (terminal and chat, MCP tools and CLI, Mac, Linux,
-and phone). Remove stale or redundant instructions. Check the wording against
+recipient that receives it (bots, their routines and their workers, other agents,
+terminal and chat, MCP tools and CLI, Mac, Linux, and phone). Remove stale or redundant instructions. Check the wording against
 `internal/prompts/content/skills/attn-workflow/references/technical-writing.md`.
 Judge whether each recipient can understand and act on the result with the
 context available in that situation.

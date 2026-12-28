@@ -32,6 +32,13 @@ the four-question Cut Test. Read it first. This skill does not repeat it.
      embedded guide (`internal/modules/`, `internal/surface/`).
    - For a bundled skill (`internal/prompts/content/skills/**`): read the skill,
      its parent/sibling skills, and `session/launch` to catch duplicated rules.
+5. When a text in `internal/prompts/content/`, a guide or a command's help
+   changed, read what the other kinds of reader get on the same subject. The
+   report from step 1 names the readers of each changed text. Bots read
+   `bots/`, their workers read `bot-workers/`, and both also read the texts of
+   `agents/` that `internal/prompts/known-readers.txt` lists for them. Read
+   `bots/` and `bot-workers/` whole, because they are short. For a change in
+   one of those two, search `agents/` and its `references/` for the subject.
 
 ## Judge each change
 
@@ -42,6 +49,18 @@ and `docs/internal/glossary.md`:
 
 - Does each added or changed passage pass all four Cut Test questions in
   `cmd/prompt-editor/authoring.md`?
+- For each changed rule, do the readers still agree? Hold every changed sentence
+  against each text from step 5, one by one, and judge it by the reader rules in
+  `authoring.md`. Report:
+  - a rule that contradicts what bots or their workers read, or the other way
+    round, also when only a guide says it. When one reader gets both texts, say
+    so.
+  - a rule of behavior in `everyone/`.
+  - a text for other agents that was reworded to suit bots.
+  - a changed rule that bots or their workers have a text of their own for, when
+    that text did not change. Quote both and leave the decision to the user.
+  A change that alters no rule, such as a clearer wording of the same one, has
+  nothing to report here.
 - For any behavior-steering addition, does the review direction carry a
   before/after eval receipt or an explicit user waiver? Block additions that
   lack both.
@@ -54,7 +73,8 @@ and `docs/internal/glossary.md`:
 ## Report
 
 Report only concrete defects that waste context, mislead an agent, duplicate a
-loaded rule, or add un-evaled steering. Skip wording preferences when the
+loaded rule, add un-evaled steering, or leave two kinds of reader with rules that
+disagree. Skip wording preferences when the
 meaning is clear, and accept one eval receipt covering a steering change and
 its pointers.
 
