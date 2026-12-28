@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
 # usage: scripts/build-main-attnd [<process id of land>]
-# Builds the debug attnd of the newest main once and ends. The gate of the next landing without a Rust change finds it in
-# this machine's build store, and a new worktree finds its crates and the app's in mbx's. A gate that passed starts it with its land,
-# whose end it waits for, because that is after the push. .githooks/post-checkout starts it without one, and then it builds
-# only when main has moved. It builds at idle priority in a clone of its own, so no gate waits for it. Linux only.
+# Builds the newest main once and ends. It compiles the debug attnd and the clippy of make check-rust in the clones that the
+# gates of this machine use, so the next gate compiles only what its landing changes, and without a Rust change it finds attnd
+# in the build store. Then it compiles main in a clone of its own, from which a new worktree takes the crates and the app's.
+# A gate that passed starts it with its land, whose end it waits for, because that is after the push. .githooks/post-checkout
+# starts it without one, and then it builds only when main has moved. It runs at idle priority. It leaves out a clone that a
+# gate uses, and a gate that wants a clone in which it builds stops all of it, see scripts/lib/gate-clone.sh. The next start
+# goes on from there. Linux only.
 set -euo pipefail
 
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$scripts/lib/libghostty-vt.sh"
-source "$scripts/lib/lock-fd.sh"
-source "$scripts/lib/machine-cargo.sh"
-source "$scripts/lib/machine-clone.sh"
+source "$scripts/lib/gate-clone.sh"
+
+# A gate that stops this stops its process group, and that must not be the one of whoever started it.
+[ "$(ps -o pgid= -p $$ | tr -d ' ')" = $$ ] || exec setsid "$0" "$@"
 
 clone="$(dirname "$(vt_cache_root)")/main-clone"
-# A debug build of one version takes 7.4 GB of disk, its shared crates 3.3 more (2026-12-27), and a build 9.5 GB of memory
-# (2026-12-26). There must be room for a gate's too.
-target_limit_gb=20
+# After two days of versions the crates for new worktrees take 4.9 GB of disk (2026-12-28).
+target_limit_gb=12
+# A build takes 9.5 GB of memory (2026-12-26). There must be room for a gate's too.
 memory_for_two_builds_gb=20
 main_at="$(git remote get-url origin)"
 
@@ -42,8 +45,8 @@ mkdir -p "$(dirname "$clone")"
 exec >>"$clone.log" 2>&1 </dev/null
 [ $# = 0 ] || tail --pid="$1" -f /dev/null
 
-exec 9>"$clone.lock"
-lock_fd 9
+exec 4>"$clone.lock"
+lock_fd 4
 [ $# = 1 ] || main_moved || exit 0
 exec >"$clone.log" 2>&1
 echo "$(date -u +%H:%M:%S) build-main-attnd $$"
@@ -57,10 +60,10 @@ ionice -c 3 -p $$
 echo 1000 >/proc/$$/oom_score_adj
 unset TMPDIR
 
+build_main_in_a_free_gate_clone tests "$main_at" env ATTN_RUST_ATTND_PROFILE=debug bash scripts/lib/rust-build-store.sh provide rust-attnd
+build_main_in_a_free_gate_clone clippy "$main_at" make check-rust
 switch_clone "$clone" "$main_at" refs/heads/main
 keep_targets_up_to "$target_limit_gb" "$clone"
 cd "$clone"
-ATTN_RUST_ATTND_IN_PLACE=1 ATTN_RUST_ATTND_PROFILE=debug \
-  bash scripts/lib/rust-build-store.sh provide rust-attnd 9>&-
-share_the_crates 9>&-
+share_the_crates 4>&-
 echo "$(date -u +%H:%M:%S) $(git rev-parse HEAD) is ready"
