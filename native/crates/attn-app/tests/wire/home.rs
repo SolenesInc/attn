@@ -3,6 +3,8 @@ use std::time::Duration;
 use attn_protocol::{InitialStateMessage, Session};
 use attn_testkit::{Daemon, Target, WALL_START_MS, World};
 
+use super::asks::{ask, cache_store};
+use super::bots::{bot, bot_session, with_bots};
 use super::queue::{ago, changes, one_desktop, sent_ids, snoozed, turn};
 use super::sidebar::session;
 
@@ -85,6 +87,26 @@ fn with_the_queue_off_home_groups_sessions_only_by_what_they_are_doing() {
     assert!(!has(&world, "home.group.turns"));
     assert!(!has(&world, "home.settled"));
     assert!(!has(&world, "home.all-settled"));
+}
+
+#[test]
+fn home_lists_an_idle_bot_as_waiting_while_a_question_that_it_brought_is_open() {
+    let mut initial = with_bots(
+        one_desktop(vec![
+            bot_session("s-ledger", "ledger", "Ledger", "idle"),
+            bot_session("s-scout", "scout", "Scout", "idle"),
+        ]),
+        true,
+    );
+    initial.bots = Some(vec![
+        bot("ledger", "Ledger", "s-ledger"),
+        bot("scout", "Scout", "s-scout"),
+    ]);
+    let which = cache_store().parts;
+    initial.asks = Some(vec![ask("a-1", "s-ledger", "Which one?", 1, which)]);
+    let world = World::start(Daemon::scripted().state(initial));
+    assert_eq!(rows_in(&world, "waiting"), ["s-ledger"]);
+    assert_eq!(rows_in(&world, "idle"), ["s-scout"]);
 }
 
 #[test]

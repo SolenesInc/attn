@@ -84,6 +84,7 @@ export type Bot = {
 	last_line: string?, -- the first line of the bot's last reply as plain text
 	last_line_mentions: { BotLineMention }?, -- the seeds, agents and bots that line names
 	index: number, -- sorts bots in the order attn's sidebar uses
+	open_asks: number, -- how many asks of the bot, its routines and its workers wait for the user's answer
 }
 
 export type BotVersion = {
@@ -730,6 +731,7 @@ declare ui: {
 		subtitle: string?, -- the line under its name: its last_line, or its description
 		mentions: { BotLineMention }?, -- pass the bot's last_line_mentions when subtitle is its last_line, unchanged: attn draws each one's state before its name
 		state: string?, -- its session's state; idle when absent
+		asks: number?, -- its open_asks: above 0, the row shows their number and an idle bot in the colour of one that waits
 		unread: boolean?, -- its session's turn_owed
 		inView: boolean?, -- its chat is the one the person acts on
 		atCursor: boolean?, -- as in ui.listRow

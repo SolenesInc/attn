@@ -3,15 +3,16 @@ use std::sync::{Arc, Mutex};
 
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
-    Bot, BotsUpdatedMessage, Desktop, DesktopPane, HarnessCatalogMessage, InitialStateMessage,
-    ModuleScreen, ModuleSourceEvent, Profile, ProfileArrangementChangedMessage, Session,
-    SessionRegisteredMessage, SettingsUpdatedMessage,
+    AsksUpdatedMessage, Bot, BotsUpdatedMessage, Desktop, DesktopPane, HarnessCatalogMessage,
+    InitialStateMessage, ModuleScreen, ModuleSourceEvent, Profile,
+    ProfileArrangementChangedMessage, Session, SessionRegisteredMessage, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Answer, Daemon, Target, World, key_event, message};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 
+use super::asks::{ask, cache_store};
 use super::queue::{one_desktop, turn};
 use super::settings::harness_catalogs::{model as catalog_model, options, picker_open};
 use super::sidebar::{chord, session};
@@ -1582,4 +1583,51 @@ fn a_routine_chat_and_a_bots_worker_are_in_no_list_and_the_bots_row_opens_the_bo
         Some(json!("a1")),
         "the next waiting agent passes over the routine chat that waited longer: {shown:?}"
     );
+}
+
+#[test]
+fn the_header_of_a_bots_chat_waits_while_a_question_that_the_bot_passed_on_is_open() {
+    let worker = Session {
+        worker_of: Some("ledger".into()),
+        hidden: Some(true),
+        ..session("s-worker", "waiting_input")
+    };
+    let initial = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![bot_desktop("s-ledger", "Ledger", &[], 1)]),
+            sessions: Some(vec![
+                bot_session("s-ledger", "ledger", "Ledger", "idle"),
+                worker,
+            ]),
+            bots: Some(vec![bot("ledger", "Ledger", "s-ledger")]),
+            ..InitialStateMessage::new()
+        },
+        true,
+    );
+    let mut world = World::start(Daemon::scripted().state(initial));
+    world.open_desktop();
+    let header = |world: &mut World, asks| {
+        world.daemon.emit(AsksUpdatedMessage {
+            profile_id: "work".into(),
+            asks,
+            ..AsksUpdatedMessage::new()
+        });
+        world.settle();
+        let dot = world.screen().find(Target::key("tile.p-bot.state"));
+        dot.and_then(|dot| dot.value)
+    };
+    assert_eq!(header(&mut world, vec![]).as_deref(), Some("idle"));
+    let passed = ask("a-1", "s-worker", "Which one?", 1, cache_store().parts);
+    assert_eq!(
+        header(&mut world, vec![passed]).as_deref(),
+        Some("waiting_input")
+    );
+    assert_eq!(header(&mut world, vec![]).as_deref(), Some("idle"));
 }

@@ -251,7 +251,7 @@ local bots = from_attn.list("bots", {
 		return ui.botRow({
 			key = "sidebar.bot." .. b.id, name = b.name, subtitle = b.last_line or b.description,
 			mentions = if b.last_line then b.last_line_mentions else nil,
-			state = if s then s.state else "idle", unread = s ~= nil and s.turn_owed == true,
+			state = if s then s.state else "idle", asks = b.open_asks, unread = s ~= nil and s.turn_owed == true,
 			inView = s ~= nil and rules.active(s, read), atCursor = at.selected,
 		})
 	end,

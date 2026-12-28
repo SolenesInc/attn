@@ -26,6 +26,7 @@ commands.
 - `turn-hide`: `turn_hide`, in a bot chat's turn that a note started and the user did not write in. A bot chat shows the words of such a turn when the turn is done, and the working state until then. After `turn_hide` it shows none of them on the app or a phone, while cards and calls that wait still show.
 - `routine-hidden`: a routine chat is in no sidebar, queue, Sessions screen or phone list, and its turn never opens.
 - `worker-hidden`: a worker starts without a tile, is in no sidebar, queue, Sessions screen or phone list, and its turn never opens by itself.
+- `bot-row-waiting`: while a question that the bot passed on, or one of its own, is open, its row in the sidebar and the header of its chat take the waiting colour, and the row shows the number of open questions. In a run the bot keeps the working colour. The count goes with the answer, not when the user reads the chat.
 - `bot-inbox-note`: what the inbox rings in a bot chat reaches the bot inside `<attn-note kind="inbox">` ([inbox.md](inbox.md)).
 
 ## How to get to it

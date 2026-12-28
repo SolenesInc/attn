@@ -4,6 +4,7 @@ use attn_client::Facts;
 use attn_protocol::Session;
 
 use crate::setting;
+use crate::sidebar::bots::shown_state;
 use crate::sidebar::model::{AgentRow, AgentState};
 use crate::sidebar::queue::{self, Places};
 
@@ -105,7 +106,7 @@ pub fn home(facts: &Facts, now_ms: i64) -> Home {
         .copied()
         .filter(|s| !aside.contains(s.id.as_str()))
         .collect();
-    let state_of = |s: &Session| AgentState::parse(&s.state);
+    let state_of = |s: &Session| shown_state(facts, s);
     let groups: Vec<Group> = STATE_GROUPS
         .iter()
         .map(|&(state, key, label)| Group {

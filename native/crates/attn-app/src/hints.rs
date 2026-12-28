@@ -640,7 +640,9 @@ fn bot_label(state: &State, id: &str) -> Option<Said> {
     let bot = bot(state, id)?;
     let mut sessions = state.facts.sessions.iter();
     let session = sessions.find(|session| session.id == bot.session_id);
-    let standing = session.map_or(AgentState::Idle, |s| AgentState::parse(&s.state));
+    let standing = session.map_or(AgentState::Idle, |s| {
+        crate::sidebar::bots::shown_state(&state.facts, s)
+    });
     Some((
         String::new(),
         bot.name.clone(),

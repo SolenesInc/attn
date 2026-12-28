@@ -1,5 +1,5 @@
 use attn_client::Facts;
-use attn_protocol::{Bot, BotNewMessage, BotRemoveMessage, Session};
+use attn_protocol::{Ask, Bot, BotNewMessage, BotRemoveMessage, Session};
 use attn_ui::blocks::{Actions, BotRow, NameCard};
 use attn_ui::system::{Button, GroupHead, IconSize, Look, Size, TextInput, icon_button};
 use attn_ui::{Dialog, Tokens};
@@ -36,6 +36,27 @@ pub(crate) fn runs_as_a_bot(facts: &Facts, session: &Session) -> bool {
 /// A session that no list of agents shows: the chat of a routine, or a bot's worker.
 pub(crate) fn unlisted(facts: &Facts, session: &Session) -> bool {
     enabled(facts) && session.routine.is_some() || is_worker(facts, session)
+}
+
+/// How many open asks of the bot, its routines and its workers the user can see.
+pub(crate) fn asks_brought(facts: &Facts, bot: &Bot) -> usize {
+    let brought = |ask: &&Ask| {
+        let asker = facts.sessions.iter().find(|s| s.id == ask.session_id);
+        asker.is_some_and(|s| {
+            s.worker_of.as_ref() == Some(&bot.id)
+                || bot_running_in(facts, s).is_some_and(|b| b.id == bot.id)
+        })
+    };
+    (facts.asks.iter())
+        .filter(|ask| ask.reply.is_none())
+        .filter(brought)
+        .count()
+}
+
+/// The state that attn shows for the session. The chat of a bot that brought the user an ask waits.
+pub(crate) fn shown_state(facts: &Facts, session: &Session) -> AgentState {
+    let asks = bot_for_session(facts, session).map_or(0, |bot| asks_brought(facts, bot));
+    AgentState::parse(&session.state).asking(asks)
 }
 
 pub(super) fn chat_of_a_bot(session: &Session) -> bool {
@@ -542,6 +563,7 @@ fn bot_row(
         state: session
             .map(|s| AgentState::parse(&s.state))
             .unwrap_or(AgentState::Idle),
+        asks: asks_brought(&state.facts, bot),
         unread: session.is_some_and(|s| s.turn_owed == Some(true)),
         in_view: selected,
         at_cursor: false,

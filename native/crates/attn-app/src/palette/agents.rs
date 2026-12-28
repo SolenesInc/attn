@@ -4,6 +4,7 @@ use attn_protocol::go_values::SESSION_SHORT_ID_PREFIX;
 use attn_protocol::{Session, session_id};
 
 use super::{Look, Pick, Row, Status};
+use crate::sidebar::AgentState;
 use crate::sidebar::model::{self, AgentRow, Line, TileRow};
 use crate::sidebar::queue::{self, Bands};
 use crate::sidebar::tab_folds::TabFolds;
@@ -256,6 +257,7 @@ impl List<'_> {
                 crew: !crew.is_empty() && session.chief_of_staff != Some(true),
                 status: status(
                     session,
+                    crate::sidebar::bots::shown_state(&state.facts, session),
                     snoozed,
                     crate::outpost::offline(session, &state.facts),
                 ),
@@ -325,7 +327,7 @@ impl List<'_> {
     }
 }
 
-fn status(session: &Session, snoozed: bool, offline: bool) -> Status {
+fn status(session: &Session, shown: AgentState, snoozed: bool, offline: bool) -> Status {
     if offline {
         Status::Unreachable
     } else if session.chief_of_staff == Some(true) {
@@ -340,6 +342,8 @@ fn status(session: &Session, snoozed: bool, offline: bool) -> Status {
         }
     } else if matches!(session.state.as_str(), "working" | "launching") {
         Status::Working
+    } else if session.state == "idle" && shown == AgentState::WaitingInput {
+        Status::Waiting
     } else {
         Status::Idle
     }

@@ -144,6 +144,8 @@ impl Sources {
         self.same_seeds(other)
             && Arc::ptr_eq(&ours.sessions, &theirs.sessions)
             && Arc::ptr_eq(&ours.bots, &theirs.bots)
+            && Arc::ptr_eq(&ours.asks, &theirs.asks)
+            && Arc::ptr_eq(&ours.automations, &theirs.automations)
             && Arc::ptr_eq(&ours.outposts, &theirs.outposts)
             && ours.machine == theirs.machine
     }
@@ -175,7 +177,7 @@ impl Sources {
     fn live(&self, id: &str) -> Option<MentionMark> {
         let mut sessions = self.facts.sessions.iter();
         let session = sessions.find(|s| s.id == id && s.profile_id == self.profile())?;
-        let state = AgentState::parse(&session.state);
+        let state = crate::sidebar::bots::shown_state(&self.facts, session);
         Some(match crate::outpost::offline(session, &self.facts) {
             true => MentionMark::Offline(state),
             false => MentionMark::Live(state),

@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 const workersCard = "Asked you: What first?"
@@ -357,4 +358,28 @@ func TestClosingAWorkerEndsTheQuestionThatItsBotHolds(t *testing.T) {
 			b.phone.expect("ask", "Still here?")
 		})
 	}
+}
+
+func (b *botsWorker) cardPhoneOnItsBot() cardPhone {
+	b.t.Helper()
+	profile := testworld.AwaitSessionFromConnect(b.App(), string(b.bot.SessionID), func(protocol.Session) bool { return true }).ProfileID
+	phone := cardPhone{testPhone: connectPhone(b.t, b.world, "phone", profile), held: map[string]map[string]any{}}
+	phone.welcomed()
+	phone.watches("bots", map[string]any{"bot": b.bot.ID})
+	phone.told("attn")
+	return phone
+}
+
+func TestAPassedQuestionCountsForItsBotUntilItIsAnswered(t *testing.T) {
+	b := sendWorker(t)
+	ask := b.question()
+	phone := b.cardPhoneOnItsBot()
+	phone.holds(0.0, "attn", "bots", b.bot.ID, "open_asks")
+	b.takesQuestion(ask.ID).Answer(noWords)
+	b.awaitRow(b.bot.SessionID, func(row chatRow) bool { return row.Tag == "card" })
+	b.settle()
+	phone.holds(1.0, "attn", "bots", b.bot.ID, "open_asks")
+	requireAnswered(t, b.app, ask.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})
+	phone.holds(0.0, "attn", "bots", b.bot.ID, "open_asks")
+	b.HeadlessTask().Answer(noWords)
 }

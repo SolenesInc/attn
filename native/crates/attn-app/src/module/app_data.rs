@@ -374,6 +374,10 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
                 ("folder".to_owned(), Data::from(b.folder.as_str())),
                 ("session_id".to_owned(), Data::from(b.session_id.as_str())),
                 ("index".to_owned(), Data::Integer(index as i64)),
+                (
+                    "open_asks".to_owned(),
+                    Data::Integer(crate::sidebar::bots::asks_brought(facts, b) as i64),
+                ),
             ]);
             if let Some(description) = b.description.as_deref().filter(|d| !d.is_empty()) {
                 fields.insert("description".to_owned(), Data::from(description));

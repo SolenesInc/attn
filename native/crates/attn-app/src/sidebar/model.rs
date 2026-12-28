@@ -62,7 +62,7 @@ impl AgentRow {
             agent: session.agent.clone(),
             name: display_name(session, harnesses),
             harness: harness_label(harnesses, &session.agent),
-            state: AgentState::parse(&session.state),
+            state: super::bots::shown_state(facts, session),
             priority: session.priority == Some(true),
             owed: session.turn_owed == Some(true),
             selected,

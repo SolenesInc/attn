@@ -107,6 +107,7 @@ fn sessions_reads<'a>(state: &'a State, home: &'a model::Home) -> impl Hash + 'a
         std::sync::Arc::as_ptr(&facts.settings) as usize,
         std::sync::Arc::as_ptr(&facts.asks) as usize,
         (
+            std::sync::Arc::as_ptr(&facts.automations) as usize,
             std::sync::Arc::as_ptr(&facts.garden) as usize,
             std::sync::Arc::as_ptr(&facts.outposts) as usize,
             std::sync::Arc::as_ptr(&facts.harnesses) as usize,

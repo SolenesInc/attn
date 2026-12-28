@@ -72,6 +72,15 @@ impl AgentState {
         })
     }
 
+    /// The state to show while `asks` of the agent's asks wait for the person: an idle agent waits
+    /// for them too.
+    pub fn asking(self, asks: usize) -> AgentState {
+        match self {
+            AgentState::Idle if asks > 0 => AgentState::WaitingInput,
+            state => state,
+        }
+    }
+
     /// The ink of the state's dot.
     pub fn ink(self, t: &Tokens) -> Color {
         self.ring().map_or(t.text_tertiary, |state| state.ink(t))

@@ -196,7 +196,7 @@ fn monogram(doors: SharedDoors) -> HostNode {
     .props(|n| matches!(n, "name" | "size"))
 }
 
-/// A script's `ui.botRow({ key, name, subtitle, mentions, state, unread, inView, atCursor })`: a bot as
+/// A script's `ui.botRow({ key, name, subtitle, mentions, state, asks, unread, inView, atCursor })`: a bot as
 /// attn's sidebar shows it, a row of a `ui.list` whose `onOpen` opens the bot.
 fn bot_row(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     attn_part("botRow", &[], move |args| {
@@ -208,6 +208,7 @@ fn bot_row(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             state: args
                 .string("state")
                 .map_or(AgentState::Idle, AgentState::parse),
+            asks: crate::agents::count(args, "asks")?,
             unread: args.flag("unread"),
             in_view: args.flag("inView"),
             at_cursor: args.flag("atCursor"),
@@ -221,7 +222,15 @@ fn bot_row(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     .props(|n| {
         matches!(
             n,
-            "key" | "name" | "subtitle" | "mentions" | "state" | "unread" | "inView" | "atCursor"
+            "key"
+                | "name"
+                | "subtitle"
+                | "mentions"
+                | "state"
+                | "asks"
+                | "unread"
+                | "inView"
+                | "atCursor"
         )
     })
 }

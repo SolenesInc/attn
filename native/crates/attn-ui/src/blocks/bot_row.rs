@@ -1,6 +1,6 @@
 use rune::El;
 
-use super::{AgentState, MarkIn, MentionMark, MonogramSize, agent_title, monogram};
+use super::{AgentState, MarkIn, MentionMark, MonogramSize, agent_title, asks_marker, monogram};
 use crate::Tokens;
 use crate::system::{DotShape, DotSize, ListRow, Type, dot, words};
 
@@ -14,6 +14,8 @@ pub struct BotRow<'a> {
     /// place that is none in the line draws no mark.
     pub mentions: Vec<(i64, MentionMark)>,
     pub state: AgentState,
+    /// How many asks that it brought wait for the person.
+    pub asks: usize,
     /// It said something the person has not seen.
     pub unread: bool,
     /// Its chat is the one on screen.
@@ -27,7 +29,9 @@ pub struct BotRow<'a> {
 impl BotRow<'_> {
     /// The row, whose press is the caller's.
     pub fn build(self, t: &Tokens) -> El {
-        let BotRow { state, unread, .. } = self;
+        let BotRow { asks, unread, .. } = self;
+        let state = self.state.asking(asks);
+        let asks = (asks > 0).then(|| asks_marker(format!("{}.ask", self.key), asks, t));
         let (kind, ink) = agent_title(state, unread, self.in_view, false, t.text_secondary, t);
         let subtitle_ink = match kind {
             Type::Name => t.text_secondary,
@@ -39,7 +43,9 @@ impl BotRow<'_> {
             .label(state.spoken())
             .a11y_value(state.wire())
             .child(dot(state.ink(t), DotShape::Filled, DotSize::Small));
-        let mut line = ListRow::new(self.key, format!("Open {}", self.name))
+        let line = ListRow::new(self.key, format!("Open {}", self.name));
+        let line = asks.into_iter().fold(line, ListRow::aside);
+        let mut line = line
             .role("listitem")
             .lead(monogram(self.name, MonogramSize::Small, t))
             .title_el(

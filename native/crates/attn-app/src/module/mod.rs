@@ -1089,7 +1089,8 @@ impl Feed {
             let machines = machines(facts, &mine);
             self.slice("machines", machines, &mut changes);
         }
-        if sessions_moved || at(&facts.asks) != self.asks_at {
+        let asks_moved = sessions_moved || at(&facts.asks) != self.asks_at;
+        if asks_moved {
             self.asks_at = at(&facts.asks);
             let open_asks = crate::asks::OpenAsks::of(facts);
             let asks = (mine.iter())
@@ -1157,9 +1158,16 @@ impl Feed {
             self.slice("crew", crew, &mut changes);
             self.chief = seen.chief;
         }
+        let automations_at = (at(&facts.automations), at(&facts.automation_versions));
+        let automations_moved = automations_at != self.automations_at;
+        self.automations_at = automations_at;
         let bots_on = crate::sidebar::bots::enabled(facts);
         let bots_at = (at(&facts.bots), at(&facts.bot_versions));
-        if bots_at != self.bots_at || bots_on != self.bots_enabled {
+        if asks_moved
+            || automations_moved
+            || bots_at != self.bots_at
+            || bots_on != self.bots_enabled
+        {
             self.bots_at = bots_at;
             self.bots_enabled = bots_on;
             self.slice("bots", app_data::bots(facts), &mut changes);
@@ -1169,9 +1177,7 @@ impl Feed {
             let maker = app_data::bot_maker(seen.bots.make.as_ref());
             self.slice("bot_maker", maker, &mut changes);
         }
-        let automations_at = (at(&facts.automations), at(&facts.automation_versions));
-        if automations_at != self.automations_at {
-            self.automations_at = automations_at;
+        if automations_moved {
             self.slice("automations", app_data::automations(facts), &mut changes);
         }
         if let Some(chats) = seen.chats {

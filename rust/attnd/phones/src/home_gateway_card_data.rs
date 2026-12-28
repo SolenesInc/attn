@@ -9,7 +9,7 @@ use attn_garden::garden::live_window;
 use attn_garden::layouttree::tile_leaves;
 use attn_garden::profiles::Desktop;
 use attn_modules::modules::{RESERVED_NAME, format_path};
-use attn_protocol::{AutomationProvenance, PR, Seed, Session, SessionID};
+use attn_protocol::{Ask, AutomationProvenance, PR, Seed, Session, SessionID};
 use attn_rt::golang::text::to_lower;
 use serde::Serialize;
 use serde_json::value::{RawValue, to_raw_value};
@@ -458,8 +458,8 @@ impl Daemon {
             )),
         }
         self.put_machines(&facts, data).await;
-        self.put_bots(profile, subjects, data).await;
-        self.put_automations(profile, subjects, data).await;
+        let routines = self.put_automations(profile, subjects, data).await;
+        self.put_bots(&facts, &routines, subjects, data).await;
         self.put_pull_requests(data).await;
         self.put_programs(profile, data).await;
         for bed in self.beds_shown(profile).await {
@@ -538,11 +538,28 @@ impl Daemon {
         }
     }
 
-    async fn put_bots(&self, profile: &str, subjects: &[Value], data: &mut CardData<'_>) {
+    async fn put_bots(
+        &self,
+        facts: &ModuleFacts,
+        routines: &HashMap<i64, String>,
+        subjects: &[Value],
+        data: &mut CardData<'_>,
+    ) {
+        let profile = &facts.profile[..];
+        let asked_by = |session: &SessionID| {
+            let asker = facts.sessions.iter().find(|s| s.id == *session)?;
+            let of_routine = asker.routine.and_then(|routine| routines.get(&routine));
+            (asker.bot.as_ref())
+                .or(asker.worker_of.as_ref())
+                .or(of_routine)
+        };
         let named = subject_names(subjects, &["bot"]);
         for (index, bot) in self.bots_for(profile).await.iter().enumerate() {
             let mut fields = as_fields(bot);
             fields.insert("index".into(), json!(index));
+            let brought = |ask: &&Ask| asked_by(&ask.session_id) == Some(&bot.id);
+            let asks = facts.asks.iter().filter(brought).count();
+            fields.insert("open_asks".into(), json!(asks));
             if named.contains(&bot.id) {
                 let versions = self.store.for_profile(profile).bot_versions(&bot.id).await;
                 let versions = versions.unwrap_or_else(|err| {
@@ -555,20 +572,31 @@ impl Daemon {
         }
     }
 
-    async fn put_automations(&self, profile: &str, subjects: &[Value], data: &mut CardData<'_>) {
+    /// Returns the bot of each routine.
+    async fn put_automations(
+        &self,
+        profile: &str,
+        subjects: &[Value],
+        data: &mut CardData<'_>,
+    ) -> HashMap<i64, String> {
+        let mut routines = HashMap::new();
         let definitions = match self.automations_asked(profile, &[]).await {
             Ok(definitions) => definitions,
             Err(err) => {
-                return self.logf(&format!(
+                self.logf(&format!(
                     "automations: read those of profile {profile}: {err}"
                 ));
+                return routines;
             }
         };
         let named = subject_names(subjects, &["automation", "routine"]);
         for definition in definitions {
             let id = definition.id;
             let mut fields = match self.automation_state(&definition).await {
-                Ok(state) => as_fields(&state),
+                Ok(state) => {
+                    routines.extend(state.bot.clone().map(|bot| (id, bot)));
+                    as_fields(&state)
+                }
                 Err(err) => {
                     self.logf(&format!("automations: read the state of {id}: {err}"));
                     continue;
@@ -585,6 +613,7 @@ impl Daemon {
             }
             data.put("automations", &id.to_string(), fields);
         }
+        routines
     }
 
     async fn put_programs(&self, profile: &str, data: &mut CardData<'_>) {
