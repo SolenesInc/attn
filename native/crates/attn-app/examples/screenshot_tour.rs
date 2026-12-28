@@ -10460,6 +10460,77 @@ fn desktop_islands(dark: bool) {
     }
 }
 
+const REMOTE_SHELL: &str = "\x1b[32mvictor@ai-sandbox\x1b[0m:\x1b[34m/data\x1b[0m$ wc -l cities.csv\r\n150001 cities.csv\r\n\x1b[32mvictor@ai-sandbox\x1b[0m:\x1b[34m/data\x1b[0m$ attn open cities.csv\r\nopened /data/cities.csv\r\n\x1b[32mvictor@ai-sandbox\x1b[0m:\x1b[34m/data\x1b[0m$ ";
+
+const CITIES: &str = r#"
+local ui = require("@rune/ui")
+local names = { "Misurrika", "Surloraloda", "Raka", "Lonono", "Hamvobelnobel", "Vostadbeltenno", "Hamda" }
+return { render = function()
+	local rows = {}
+	for i, city in names do
+		table.insert(rows, ui.row({ key = city, gap = 24, px = 12, py = 5 }, {
+			ui.text(tostring(i), { size = 12, color = "text-2" }),
+			ui.text(city, { size = 12 }),
+		}))
+	end
+	return ui.col({ grow = 1, py = 8 }, rows)
+end }
+"#;
+
+/// A shell and a module's screen for a file of one machine, once the link to it is lost or silent.
+fn tiles_of_a_lost_machine(dark: bool) {
+    let link = |state: &str, reach: &str| {
+        vec![OutpostInfo {
+            id: "sandbox".into(),
+            name: "ai-sandbox".into(),
+            state: state.into(),
+            reach: reach.into(),
+            ..OutpostInfo::default()
+        }]
+    };
+    for (active, name, state_now, reach_now) in [
+        ("a", "lost-machine", "lost", "unreachable"),
+        ("m", "lost-machine-module", "lost", "unreachable"),
+        ("a", "silent-machine", "stalled", "reachable"),
+    ] {
+        let subject = json!({"machine": "sandbox", "path": "/data/cities.csv"});
+        let tile = json!({"type": "tile", "tile_id": "m", "tile_kind": "module", "tile_params":
+            json!({"module": "cities", "screen": "cities", "subject": subject}).to_string()});
+        let mut state = initial(dark, tile, vec![]);
+        let shell = &mut state.sessions.as_mut().expect("sessions")[0];
+        shell.host = Some("sandbox".into());
+        shell.agent = "shell".into();
+        shell.label = "data".into();
+        state.outposts = Some(link("connected", "reachable"));
+        (state.settings.get_or_insert_default()).insert("modules_enabled".into(), "true".into());
+        state.desktops.as_mut().expect("desktops")[0].active_pane_id = active.into();
+        let mut world = start(scripted().state(state));
+        world.open_desktop();
+        world.daemon.emit(ModuleSourceEvent {
+            built_in: None,
+            files: BTreeMap::from([("cities.luau".to_owned(), CITIES.to_owned())]),
+            ..built_in_screen("cities", "cities", BTreeMap::new())
+        });
+        world.daemon.emit(attn_protocol::ModuleProgramsEvent {
+            module: "cities".into(),
+            profile_id: PROFILE.into(),
+            programs: vec![attn_protocol::ModuleScreenProgram {
+                program: "cities".into(),
+                state: "started".into(),
+            }],
+            ..attn_protocol::ModuleProgramsEvent::new()
+        });
+        write_to(&mut world, "r-a", REMOTE_SHELL);
+        world.daemon.emit(attn_protocol::OutpostsUpdatedMessage {
+            outposts: link(state_now, reach_now),
+            ..attn_protocol::OutpostsUpdatedMessage::new()
+        });
+        world.settle();
+        world.gesture(|app| app.move_to((1.0, 1.0)));
+        snap(&mut world, name, dark);
+    }
+}
+
 fn home_whats_new(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.crew = Some(crew());
@@ -14341,6 +14412,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("home_whats_new", || home_whats_new(dark));
         scene("home_desktop", || home_desktop(dark));
         scene("desktop_islands", || desktop_islands(dark));
+        scene("tiles_of_a_lost_machine", || tiles_of_a_lost_machine(dark));
         scene("palette_chief", || palette_chief(dark));
         scene("manage_crew", || {
             manage_crew(dark, "chief", "launch", "crew-launch")

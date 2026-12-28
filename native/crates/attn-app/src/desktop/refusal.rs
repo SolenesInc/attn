@@ -4,6 +4,7 @@ use attn_ui::Tokens;
 use rune::{Beat, Easing, El, Sequence, Tx, el};
 
 use crate::State;
+use crate::outpost::LinkNotice;
 
 const FLASH_SECONDS: f64 = 0.55;
 const FLASH_ALPHA: f32 = 0.22;
@@ -85,10 +86,12 @@ impl Refusals {
     pub(crate) fn strip(
         &self,
         terminal: &str,
-        notice: Option<String>,
+        notice: Option<LinkNotice>,
         screen_on: Option<String>,
         t: &Tokens,
     ) -> Option<El> {
+        let is_away = notice.as_ref().is_some_and(|notice| notice.is_cut);
+        let notice = notice.map(|notice| notice.said);
         let keys = self.0.get(terminal).map_or(0, |r| r.keys_not_sent);
         let count = match keys {
             0 => None,
@@ -115,6 +118,7 @@ impl Refusals {
             format!("tile.{terminal}.status"),
             said.join(" "),
             parts,
+            is_away,
             t,
         ))
     }
