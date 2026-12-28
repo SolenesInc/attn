@@ -189,7 +189,7 @@ impl Daemon {
         let (start, started) = oneshot::channel();
         let stat = files::outside(move |fs| {
             let _ = start.send(());
-            fs.metadata(looked).is_err()
+            !fs.metadata(looked).is_ok_and(|info| info.is_file())
         });
         let hangs = async {
             tokio::select! {

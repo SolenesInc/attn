@@ -140,15 +140,22 @@ func TestAPhoneOpensAFileOfAnOutpostsChatAndOnlyItsKeptCopyWhileTheOutpostIsAway
 	if err := os.Symlink(theirs, filepath.Join(shop, "data")); err != nil {
 		t.Fatal(err)
 	}
+	subDir := filepath.Join(shop, "sub", "dir")
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	outpostNote := filepath.Join(outpostCopyPlacement(pair.Outpost, "notebook", pair.Home.Notebook), "plan.md")
 	mark = len(pair.App.Log())
-	sendToChat(t, pair.App, chat, "data", "See data/report.txt and "+outpostNote+".")
+	sendToChat(t, pair.App, chat, "data", "See data/report.txt, sub/dir and "+outpostNote+".")
 	answering := testworld.AwaitSessionSince(pair.App, mark, chat, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	testworld.AwaitStateAfter(pair.App, answering, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	through := filepath.Join(shop, "data", "report.txt")
 	listed := phone.filesOf(chat)
 	if !slices.Contains(listed, through) || !slices.Contains(listed, outpostNote) {
 		t.Fatalf("the files of the outpost's chat are %q, want also %q and %q", listed, through, outpostNote)
+	}
+	if slices.Contains(listed, subDir) {
+		t.Errorf("the files of the outpost's chat include folder %q: %q", subDir, listed)
 	}
 	if _, content, refusal := phone.openFile(asSession, through); !strings.Contains(refusal, "is a link to a file") {
 		t.Errorf("a linked folder out of the outpost's folder reads %q (%s), want a refusal", content, refusal)
