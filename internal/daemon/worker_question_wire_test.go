@@ -161,7 +161,7 @@ func TestAQuestionThatItsBotLeavesGoesToTheUser(t *testing.T) {
 			t.Fatal(err)
 		}
 		asked := b.question()
-		b.awaitRow(b.bot.SessionID, func(row chatRow) bool { return row.Tag == "card" })
+		b.awaitRow(b.bot.SessionID, isQuestionCard)
 		pushing.Release()
 		b.phone.expectClear(b.app.SelectedProfile(), "a:"+earlier.ID)
 		b.requireRingsForFailedStartAndQuestion()
@@ -431,7 +431,7 @@ func TestAPassedQuestionCountsForItsBotUntilItIsAnswered(t *testing.T) {
 	phone := b.cardPhoneOnItsBot()
 	phone.holds(0.0, "attn", "bots", b.bot.ID, "open_asks")
 	b.takesQuestion(ask.ID).Answer(noWords)
-	b.awaitRow(b.bot.SessionID, func(row chatRow) bool { return row.Tag == "card" })
+	b.awaitRow(b.bot.SessionID, isQuestionCard)
 	b.settle()
 	phone.holds(1.0, "attn", "bots", b.bot.ID, "open_asks")
 	requireAnswered(t, b.app, ask.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})

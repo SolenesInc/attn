@@ -56,11 +56,11 @@ func readAsk(app *testworld.Peer, id string) *protocol.Ask {
 		protocol.EventAskRead, func(r protocol.AskReadMessage) bool { return r.AskID == id }).Ask
 }
 
-func questionCards(t *testing.T, app *testworld.Peer, session protocol.SessionID) []string {
+func cardsOf(t *testing.T, app *testworld.Peer, session protocol.SessionID) []string {
 	t.Helper()
 	var cards []string
 	for _, r := range readChatRows(t, app, protocol.ChatRowsMessage{SessionID: session}).Rows {
-		if r.Tag != "card" || r.Screen != "question" {
+		if r.Tag != "card" {
 			continue
 		}
 		var subject struct {
@@ -72,6 +72,11 @@ func questionCards(t *testing.T, app *testworld.Peer, session protocol.SessionID
 		cards = append(cards, r.Module+"/"+r.Screen+" "+subject.Ask+" "+r.Text)
 	}
 	return cards
+}
+
+func questionCards(t *testing.T, app *testworld.Peer, session protocol.SessionID) []string {
+	t.Helper()
+	return slices.DeleteFunc(cardsOf(t, app, session), func(card string) bool { return !strings.HasPrefix(card, "bots/question ") })
 }
 
 func messagesNaming(rows []chatRow, ask string) []string {
@@ -91,7 +96,7 @@ func TestTheAnswerToABotsAskIsTheUsersMessageNamingTheAskWithOneLineForEachQuest
 			app, cli, ledger := idleBot(t, w, h)
 			setSetting(t, app, "asks_enabled", "true")
 			asked := askFrom(t, cli, ledger.SessionID, "", firstJobAsk+"\n:::question\nWhich currency?\n- [ ] Kronor\n- [ ] Euro\n:::\n\n:::question\nWhich day?\n- [ ] Monday\n- [ ] Friday\n:::\n", "What first?", w.Path("shop"))
-			if got, want := questionCards(t, app, ledger.SessionID), []string{"bots/question " + asked.ID + " Asked you: What first?"}; !slices.Equal(got, want) {
+			if got, want := cardsOf(t, app, ledger.SessionID), []string{"bots/question " + asked.ID + " Asked you: What first?"}; !slices.Equal(got, want) {
 				t.Fatalf("after the bot asked, its chat's cards are %q, want %q", got, want)
 			}
 
@@ -227,7 +232,7 @@ func TestAnAskABotWithdrewReadsAsNone(t *testing.T) {
 	if withdrawn := readAsk(app, asked.ID); withdrawn != nil {
 		t.Errorf("the withdrawn ask reads %+v, want none, so its card shows its text line", withdrawn)
 	}
-	if cards := questionCards(t, app, ledger.SessionID); len(cards) != 1 {
+	if cards := cardsOf(t, app, ledger.SessionID); len(cards) != 1 {
 		t.Errorf("after the withdrawal the chat's cards are %q, want the question's kept", cards)
 	}
 }
@@ -548,7 +553,7 @@ func TestAQuestionInAChatThatHomeHidesKeepsTheBotsTurnOpenUntilTheChatIsSeen(t *
 	r.awaitOwed("after the question", askedFirst)
 	r.requireRunCards("after the question", line)
 	want := []string{"bots/change  Made the routine Rent check", "bots/run  " + line, "bots/question " + asked.ID + " Asked you: What first?"}
-	if cards := questionCards(t, app, r.bot.SessionID); !slices.Equal(cards, want) {
+	if cards := cardsOf(t, app, r.bot.SessionID); !slices.Equal(cards, want) {
 		t.Fatalf("the chat's cards are %q, want %q", cards, want)
 	}
 

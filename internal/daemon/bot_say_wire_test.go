@@ -367,13 +367,13 @@ func TestATurnThatSentNothingShowsItsNewestTextUnlessTheBotPutACardThere(t *test
 	var asked protocol.Ask
 	b.inATurn("words-2", func() { asked = askFrom(t, b.cli, b.bot.SessionID, "", firstJobAsk, "First job", b.Dir) })
 	b.requireTexts("after a turn with a question", []string{"after the gate"})
-	if cards := questionCards(t, b.app, b.bot.SessionID); len(cards) != 1 || !strings.Contains(cards[0], asked.ID) {
+	if cards := cardsOf(t, b.app, b.bot.SessionID); len(cards) != 1 || !strings.Contains(cards[0], asked.ID) {
 		t.Fatalf("the chat's cards are %q, want the question's alone", cards)
 	}
 
 	b.inATurn("words-3", func() { b.makesRoutine(b.bot.SessionID, "Mail", mailLine) })
 	b.requireTexts("after a turn that made a routine", []string{"after the gate", "after the gate"})
-	if cards := questionCards(t, b.app, b.bot.SessionID); len(cards) != 2 || !strings.Contains(cards[1], "Made the routine Mail") {
+	if cards := cardsOf(t, b.app, b.bot.SessionID); len(cards) != 2 || !strings.Contains(cards[1], "Made the routine Mail") {
 		t.Fatalf("the chat's cards are %q, want the question's and the routine's", cards)
 	}
 }
