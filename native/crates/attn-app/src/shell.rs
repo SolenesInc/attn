@@ -78,7 +78,8 @@ pub struct Window {
     pub now_ms: i64,
     pub(crate) queue_turns: Vec<String>,
     pub(crate) automation_turns: Vec<String>,
-    /// The agents whose turn a press the person did not see is ending: the window stays on them.
+    /// The agents whose turn is ending by a press the person did not see, or by the retry of a failed
+    /// launch: the window stays on them.
     pub(crate) turns_ended_unseen: Vec<String>,
     pub follow_next_turn: bool,
     pub(crate) away: Option<Away>,

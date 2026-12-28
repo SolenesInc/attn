@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use attn_app::{Action, Keymap};
 use attn_protocol::{
-    AutomationProvenance, Desktop, DesktopPane, InitialStateMessage, Profile,
-    ProfileActionResultMessage, ProfileArrangementChangedMessage, Session,
+    AutomationProvenance, Desktop, DesktopPane, InitialStateMessage, LaunchStep, Profile,
+    ProfileActionResultMessage, ProfileArrangementChangedMessage, Session, SessionLaunch,
     SessionRegisteredMessage, SessionStateChangedMessage, SessionUnregisteredMessage,
 };
 use attn_testkit::{Daemon, Target, WALL_START_MS, World};
@@ -879,6 +879,45 @@ fn a_tile_that_still_slides_away_when_the_last_turn_closes_leaves_nothing_over_h
 
     assert!(world.runtime().presented("home.area").is_some());
     assert_eq!(left(&world), None, "the tile of a is gone");
+}
+
+#[test]
+fn retrying_a_failed_launch_stays_on_its_tile_while_another_turn_waits() {
+    let launching = |step: &str| Session {
+        launch: Some(SessionLaunch {
+            steps: vec![LaunchStep {
+                kind: "terminal".into(),
+                label: "Start Claude Code".into(),
+                state: step.into(),
+                ..LaunchStep::default()
+            }],
+            ..SessionLaunch::default()
+        }),
+        ..session("a", "launching")
+    };
+    let failed = |opened_minutes_ago| Session {
+        turn_owed: Some(true),
+        turn_opened_at: Some(ago(opened_minutes_ago)),
+        ..launching("failed")
+    };
+    let (a, b) = (failed(30), turn("b", 20));
+    let mut world =
+        World::start(Daemon::scripted().state(queue(one_desktop(vec![a.clone(), b.clone()]))));
+    world.gesture(|app| app.click(Target::key("queue-turn.a")));
+    daemon_shows(&mut world, &[&a, &b], "a");
+
+    world.gesture(|app| app.click(Target::key("launch.a.retry")));
+    assert_eq!(sent_ids(&world, "retry_launch"), ["a"]);
+    changes(&mut world, launching("failed"));
+    changes(&mut world, launching("running"));
+    assert_eq!(shown(&world), ["a"], "the retried launch stays on screen");
+
+    changes(&mut world, failed(0));
+    assert_eq!(shown(&world), ["a"], "also when it fails again");
+
+    world.gesture(|app| app.key(chord(Action::SessionSettle)));
+    changes(&mut world, launching("failed"));
+    assert_eq!(shown(&world), ["a", "b"], "settling it moves on");
 }
 
 #[test]

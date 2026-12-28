@@ -353,6 +353,7 @@ pub(crate) fn retry_with(
     choices: Option<LaunchChoices>,
     tx: &mut Tx,
 ) {
+    crate::sidebar::actions::turn_ends(state, session, false);
     let (asked, id) = (session.to_owned(), session.to_owned());
     state.ask(
         |request_id| RetryLaunchMessage {
