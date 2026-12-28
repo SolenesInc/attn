@@ -220,7 +220,7 @@ impl Attnx {
         !self.host.setting(provider.key).await.is_empty()
     }
 
-    pub(super) async fn connections(&self, account: &Account) -> Vec<ChatConnection> {
+    pub(super) async fn connections(&self, account: Option<&Account>) -> Vec<ChatConnection> {
         let facts = self.standing.lock().clone();
         let now = millis_of(self.host.clock().wall()) / 1000;
         let mut connections = Vec::new();
@@ -241,9 +241,15 @@ impl Attnx {
                 state: "none".into(),
                 ..ChatConnection::default()
             };
+            if p.sign_in_name.is_some() {
+                connection.sign_in = vec!["terminal".into()];
+            }
+            let Some(account) = account else {
+                connections.push(connection);
+                continue;
+            };
             let signed = p.id == OPEN_AI && account.chatgpt.is_some();
             if p.id == OPEN_AI {
-                connection.sign_in = vec!["terminal".into()];
                 connection.can_sign_out = signed.then_some(true);
                 connection.account = account
                     .chatgpt

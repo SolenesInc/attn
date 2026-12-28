@@ -128,6 +128,7 @@ impl Harness {
         };
         let health = self.chats.health().await;
         if health.installation == Installation::Missing {
+            provider.connections = Some(self.attnx.connections(None).await);
             provider.status = status::NOT_INSTALLED.into();
             provider.message = Some(health.reason);
             provider.can_install = Some(true);
@@ -149,12 +150,14 @@ impl Harness {
         let account = match self.attnx.account(ctx, read).await {
             Ok(account) => account,
             Err(err) => {
+                let known = self.attnx.known.lock().await.clone();
+                provider.connections = Some(self.attnx.connections(known.as_ref()).await);
                 provider.status = status::UNAVAILABLE.into();
                 provider.message = Some(err.to_string());
                 return Ok(provider);
             }
         };
-        provider.connections = Some(self.attnx.connections(&account).await);
+        provider.connections = Some(self.attnx.connections(Some(&account)).await);
         let now = self.attnx.standing(&account).await;
         provider.sign_in = vec!["terminal".into()];
         provider.status = now.status;

@@ -153,7 +153,13 @@ impl Accounts {
         }
     }
 
-    fn keep(&mut self, harness: Harness, account: ChatProvider) {
+    fn keep(&mut self, harness: Harness, mut account: ChatProvider) {
+        if account.status == "unavailable"
+            && let Some(previous) = self.listed.get_mut(&harness)
+            && previous.connections.is_some()
+        {
+            account.connections = previous.connections.take();
+        }
         self.listed.insert(harness, account);
     }
 
@@ -272,7 +278,7 @@ fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
                 return;
             };
             let accounts = accounts(state);
-            accounts.listed.insert(harness.clone(), account);
+            accounts.keep(harness.clone(), account);
             accounts.changed();
             if refresh {
                 rediscover_models(state, &harness, tx);
@@ -337,7 +343,7 @@ fn ask_account(
             match answer.parse::<ChatProvidersResultMessage>() {
                 Some(listed) if listed.success => {
                     if let Some(account) = listed.provider {
-                        accounts.listed.insert(harness.clone(), account);
+                        accounts.keep(harness.clone(), account);
                     }
                     if let Some(sign_out) = listed.sign_out {
                         accounts.end_sign_in(&harness);

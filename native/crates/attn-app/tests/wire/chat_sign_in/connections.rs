@@ -562,3 +562,48 @@ fn a_connection_that_adds_and_loses_a_hit_above_the_mark_does_not_move_it() {
     press(&mut world, Key::Enter);
     assert_eq!(models_picked(&world), [json!("opencode-go/shared")]);
 }
+
+#[test]
+fn an_unavailable_account_leaves_the_last_connections_and_models_beside_the_error() {
+    let mut world = picker(&["a", "b"]);
+    world.daemon.on("chat_providers", |_| {
+        let mut reply = account(["none"; 3]);
+        reply["provider"]["status"] = json!("unavailable");
+        reply["provider"]["message"] = json!("Could not read the account");
+        reply
+    });
+    world.daemon.on("harness_models", |_| {
+        message(HarnessModelsResultMessage {
+            error: Some("offline".into()),
+            ..HarnessModelsResultMessage::new()
+        })
+    });
+    changed(&mut world);
+    assert!(
+        world
+            .screen()
+            .to_string()
+            .contains("Could not read the account")
+    );
+    assert_eq!(
+        named(&world, "settings.route-picker.group.openai").as_deref(),
+        Some("ChatGPT plan")
+    );
+    assert_eq!(options(&world, "models").len(), 2);
+    world.daemon.on("chat_providers", |_| {
+        account(["OpenAI key", "none", "none"])
+    });
+    offers(&world.daemon, &["a"]);
+    changed(&mut world);
+    assert_eq!(
+        named(&world, "settings.route-picker.group.openai").as_deref(),
+        Some("Your OpenAI key")
+    );
+    assert_eq!(options(&world, "models").len(), 1);
+    assert!(
+        !world
+            .screen()
+            .to_string()
+            .contains("Could not read the account")
+    );
+}

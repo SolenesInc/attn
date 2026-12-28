@@ -162,7 +162,7 @@ impl Attnx {
         let offers: Vec<Offer> = gojson::parse(&said)
             .map_err(|err| doing(format!("read the models of {executable}"), err))?;
         let account = self.account(ctx, ReadAccount::Cached).await?;
-        let connections = self.connections(&account).await;
+        let connections = self.connections(Some(&account)).await;
         let facts = self.standing.lock();
         let mut compact_at = HashMap::new();
         let mut by_name = HashMap::new();

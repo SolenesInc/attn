@@ -687,7 +687,16 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
             name: h.name.clone(),
             mark: Some(crate::harness::logo::of(state, &h.id)),
             group: Some(if h.chat { "Chat" } else { "Terminal" }.to_owned()),
-            setup: if h.chat && !providers::connections(state, &harness_at(rules, &h.id)).is_empty()
+            setup: if h.chat
+                && !matches!(
+                    card,
+                    Some(
+                        Card::NotInstalled { .. }
+                            | Card::InstallFailed(_)
+                            | Card::Installing { .. }
+                    )
+                )
+                && !providers::connections(state, &harness_at(rules, &h.id)).is_empty()
             {
                 None
             } else {
@@ -2433,6 +2442,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
             })
             .child(search_row(state, &o, t))
             .children(kind_row(&o, t))
+            .children(account_problem(state, &o, t))
             .child(
                 system::ring_scroll_beside_bar(columns(state, &o, scale, narrow, t))
                     .scroll(rune::ScrollSpec {
@@ -2461,6 +2471,17 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
         ),
         None => system::over_window(surface),
     });
+}
+
+fn account_problem(state: &State, o: &Open, t: &Tokens) -> Option<El> {
+    let listed = state
+        .window
+        .accounts
+        .listed(&harness_at(o.rules, o.source.harness()))?;
+    if listed.status != "unavailable" || o.connections.is_empty() {
+        return None;
+    }
+    Some(Refusal::new(format!("{PICKER}.account-error"), listed.message.clone()?).build(t))
 }
 
 fn search_row(state: &State, o: &Open, t: &Tokens) -> El {
