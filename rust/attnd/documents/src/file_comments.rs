@@ -11,6 +11,7 @@ use attn_protocol::go_values::STATE_PENDING_APPROVAL;
 use crate::commands_doc::{new_thread_id, unique_passage};
 use crate::live_doc::decode_live_doc_row;
 use crate::prelude::*;
+use attnd_base::agents::agent_msg::reads_inbox_doorbells;
 use attnd_base::desktops_files::file_copies::LinkedFile;
 use attnd_base::documents::file_comments::{CommentReceiver, Commented, FileComment};
 use attnd_base::documents::live_doc::DAEMON_CLIENT;
@@ -132,13 +133,21 @@ impl Daemon {
     }
 
     /// A session gets the comments on its files itself, as the crew member that it runs when it runs one.
-    pub async fn session_comment_receiver(&self, session: &str) -> CommentReceiver {
+    pub async fn session_comment_receiver(&self, session: &str) -> Result<CommentReceiver, String> {
+        let Some(shown) = self.store.session(session).await else {
+            return Err("this session is closed".to_owned());
+        };
+        if !reads_inbox_doorbells(&shown) {
+            return Err(
+                "this session is a shell, so no agent here would get your comment".to_owned(),
+            );
+        }
         let party = self.party_of_session(session).await;
         let name = self.addressee_name(&party.clone().address()).await;
-        CommentReceiver {
+        Ok(CommentReceiver {
             party,
             name: name.unwrap_or_else(|| "the session".to_owned()),
-        }
+        })
     }
 
     /// Whom a comment on a file of the profile reaches: the receiver first, then each session that its Collab

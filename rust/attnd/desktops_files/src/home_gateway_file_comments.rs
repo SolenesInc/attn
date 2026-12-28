@@ -112,7 +112,7 @@ impl Daemon {
         {
             return Ok(Commentable {
                 file: self.session_file(profile, session, target).await?,
-                receiver: Ok(self.session_comment_receiver(session).await),
+                receiver: self.session_comment_receiver(session).await,
             });
         }
         let only_a_note = HomeGatewayFileShownBy {

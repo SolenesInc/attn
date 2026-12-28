@@ -53,6 +53,15 @@ func requireFilesOf(t *testing.T, phone *testPhone, session string, want map[str
 	}
 }
 
+func (p *testPhone) readsSessionComments(session, path string) homegateway.HomeGatewayFileCommentsResult {
+	p.t.Helper()
+	request := uuid.NewString()
+	p.send(homegateway.HomeGatewayFileComments{Cmd: "file_comments", RequestID: request, ShownBy: shownBySession(session), Target: path})
+	var result homegateway.HomeGatewayFileCommentsResult
+	p.answered(request, []string{"file_comments_result"}, &result)
+	return result
+}
+
 func (p *testPhone) commentsOnSessionFile(session, id, path, text, passage string) homegateway.HomeGatewayFileCommentResult {
 	p.t.Helper()
 	request := uuid.NewString()
@@ -239,6 +248,16 @@ func TestAPhonesCommentOnASessionsFileReachesThatSession(t *testing.T) {
 	}
 	if refused := phone.commentsOnSessionFile(session, "c-4", plan, "Too late?", ""); refused.Error == nil || !strings.Contains(*refused.Error, "closed") {
 		t.Fatalf("a comment for a closed session = %+v (error %q), want it refused", refused, protocol.Deref(refused.Error))
+	}
+	shell := w.Spawn(app, shellHarness, shop)
+	if err := cli.OpenSentFiles(protocol.SessionID(shell), []string{plan}); err != nil {
+		t.Fatal(err)
+	}
+	if read := phone.readsSessionComments(shell, plan); read.Error != nil || read.NoReceiver == nil || !strings.Contains(*read.NoReceiver, "shell") || len(read.GoesTo) != 0 {
+		t.Fatalf("comments on a shell session's file = %+v (no_receiver %q), want no_receiver naming shell", read, protocol.Deref(read.NoReceiver))
+	}
+	if refused := phone.commentsOnSessionFile(shell, "c-5", plan, "No agent here.", ""); refused.Error == nil || !strings.Contains(*refused.Error, "shell") || len(refused.SentTo) != 0 || refused.IsOnFile {
+		t.Fatalf("a comment for a shell session = %+v (error %q), want it refused", refused, protocol.Deref(refused.Error))
 	}
 }
 

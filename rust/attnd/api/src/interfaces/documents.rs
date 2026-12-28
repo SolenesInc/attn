@@ -53,7 +53,7 @@ pub trait DocumentsInterface {
     async fn notify_open_local_live_docs(&self, root: &str, rels: &[String]);
     async fn session_author(&self, id: &str) -> Author;
     async fn note_comment_receiver(&self, profile_id: &str) -> Result<CommentReceiver, String>;
-    async fn session_comment_receiver(&self, session: &str) -> CommentReceiver;
+    async fn session_comment_receiver(&self, session: &str) -> Result<CommentReceiver, String>;
     async fn comment_receivers(
         self: &Arc<Self>,
         profile_id: &str,
