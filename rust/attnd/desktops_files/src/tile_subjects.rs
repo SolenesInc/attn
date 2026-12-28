@@ -82,7 +82,10 @@ impl Daemon {
             TILE_KIND_SURFACE => parse_surface_tile_params(&tile.params)
                 .ok()
                 .map(|shown| shown.title),
-            TILE_KIND_MODULE => module_tile_of(&tile.params).map(|shown| shown.title()),
+            TILE_KIND_MODULE => {
+                let bots = store.bots().await.unwrap_or_default();
+                module_tile_of(&tile.params).map(|shown| shown.title(&bots))
+            }
             TILE_KIND_MARKDOWN | TILE_KIND_VIDEO => {
                 let document = self.file_tile_document(&tile.params).ok();
                 document.map(|document| filepath::base(&document.path).into())
