@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "prompt editor partial-save test fails after text move",
+  "at": "2026-12-28T15:52:21.915Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52327067506",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "c808130242b25603cf2f22578ec40c7fe80ea0ae"
+}
