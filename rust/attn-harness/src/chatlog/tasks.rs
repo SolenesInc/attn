@@ -17,6 +17,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{Mutex, OwnedMutexGuard, mpsc, oneshot};
 use tokio::task::JoinHandle;
 
+use super::kernel::Checkpoints;
 use super::session::{Commits, Kept};
 use super::{Batch, Head, Mark, Result};
 use crate::Error;
@@ -261,6 +262,7 @@ pub(super) type Tell = Rc<dyn Fn(i64)>;
 pub(super) struct Drives {
     pub session: Session,
     pub shelf: Rc<Shelf>,
+    pub checkpoints: Rc<Checkpoints>,
     pub tell: Tell,
     pub runtime: Handle,
     pub work: Arc<dyn AgentWork>,
@@ -291,6 +293,7 @@ impl AgentTask {
             (self.0.tell)(position);
         }
         let _ = answer.send(stored.map(|(head, _)| head));
+        self.0.checkpoints.run_when_due().await;
         position.is_some()
     }
 

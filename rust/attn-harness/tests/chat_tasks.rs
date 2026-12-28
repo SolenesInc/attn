@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
@@ -306,6 +306,46 @@ async fn a_storage_that_fails_in_a_step_is_not_tried_again_until_something_is_as
     chat.drain(at(0), once).await.unwrap();
     assert_eq!(said(&chat).await, "done");
     assert!(end_of(&chat).await.is_none());
+}
+
+/// What a chat's log on the disk may grow to, a little past the 4,000 pages at which a commit waits for the disk.
+const LOG_AT_MOST: u64 = 5000 * 4096;
+
+#[tokio::test]
+async fn a_long_turn_does_not_grow_the_log_of_its_chat_without_end() {
+    let (folder, log) = new_log();
+    let chat = answering(&log, "c").await;
+    let wal = folder.path().join("chat-sessions/c.db-wal");
+    let largest = Arc::new(AtomicU64::new(0));
+    let rounds = 30;
+    let reads = steps({
+        let largest = largest.clone();
+        move |step: TaskStep| {
+            let size = fs::metadata(&wal).unwrap().len();
+            largest.fetch_max(size, Ordering::Relaxed);
+            async move {
+                let round = step.from.offset;
+                let said = Assistant {
+                    text: "x".repeat(1 << 20),
+                    ..Assistant::default()
+                };
+                let batch = Batch {
+                    entries: vec![Change::Add(Add {
+                        id: format!("round {round}"),
+                        data: Data::Assistant(said),
+                    })],
+                    journal: Some(at(round + 1)),
+                    ..Batch::default()
+                };
+                step.commit(batch, (round < rounds).then_some(round + 1))
+                    .await?;
+                Ok(())
+            }
+        }
+    });
+    chat.drain(at(0), reads).await.unwrap();
+    let largest = largest.load(Ordering::Relaxed);
+    assert!(largest <= LOG_AT_MOST, "the log grew to {largest} bytes");
 }
 
 /// Sessions that nothing asks of close past this many.

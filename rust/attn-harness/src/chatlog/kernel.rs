@@ -20,7 +20,7 @@ use rusqlite::hooks::Wal;
 use rusqlite::types::{Null, ValueRef};
 use rusqlite::{Connection, ToSql, params_from_iter};
 use tokio::runtime::Handle;
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{Mutex, Notify, mpsc, oneshot};
 use tokio::task::{JoinHandle, spawn_local};
 
 use super::convert::{Unconverted, convert, unconverted_path};
@@ -132,6 +132,64 @@ pub(super) async fn new_session(fs: &Fs, path: &Path) -> Result<(Session, Rc<Con
     session_over(open_file(fs, path, Arc::default())?).await
 }
 
+/// Moves the pages of a session's log into its file, for all who commit to the session.
+pub(super) struct Checkpoints {
+    path: PathBuf,
+    logf: Logf,
+    wal_pages: Arc<AtomicI32>,
+    running: Mutex<Option<BoxFuture<'static, ()>>>,
+}
+
+impl Checkpoints {
+    fn new(path: &Path, logf: &Logf) -> Checkpoints {
+        Checkpoints {
+            path: path.to_path_buf(),
+            logf: logf.clone(),
+            wal_pages: Arc::default(),
+            running: Mutex::default(),
+        }
+    }
+
+    /// Syncs the disk on a file thread, never on the one that has the sessions. One that fails leaves the pages in the log,
+    /// where the next one finds them, and says nothing of the commits, which are stored.
+    pub(super) async fn run_when_due(&self) {
+        let pages = || self.wal_pages.load(Ordering::Relaxed);
+        if pages() < WAL_PAGES {
+            return;
+        }
+        let mut running = self.running.lock().await;
+        let waits = pages() >= WAL_PAGES_AT_MOST;
+        if let Some(runs) = running.as_mut() {
+            if waits {
+                runs.await;
+            } else if runs.now_or_never().is_none() {
+                return;
+            }
+            *running = None;
+        }
+        if pages() < WAL_PAGES {
+            return;
+        }
+        let (path, logf, wal_pages) =
+            (self.path.clone(), self.logf.clone(), self.wal_pages.clone());
+        let checkpoints = move |fs: &Fs| match checkpoint(fs, &path) {
+            Ok(left) => wal_pages.store(left, Ordering::Relaxed),
+            Err(err) => logf(format!("checkpoint {}: {err}", path.display())),
+        };
+        let started = running.insert(files::start(checkpoints).boxed());
+        if waits {
+            started.await;
+            *running = None;
+        }
+    }
+
+    async fn end(&self) {
+        if let Some(runs) = self.running.lock().await.take() {
+            runs.await;
+        }
+    }
+}
+
 /// One chat's session, while it is open.
 struct Open {
     session: Session,
@@ -139,65 +197,32 @@ struct Open {
     /// The work of its tasks that goes on beside other work.
     driving: Vec<JoinHandle<()>>,
     db: Rc<Connection>,
-    wal_pages: Arc<AtomicI32>,
-    checkpoint: Option<BoxFuture<'static, ()>>,
+    checkpoints: Rc<Checkpoints>,
     used: SystemTime,
 }
 
 impl Open {
-    async fn at(chat: &str, path: &Path) -> Result<Open> {
-        let wal_pages = Arc::<AtomicI32>::default();
-        let (file, pages) = (path.to_path_buf(), wal_pages.clone());
+    async fn at(chat: &str, path: &Path, logf: &Logf) -> Result<Open> {
+        let checkpoints = Checkpoints::new(path, logf);
+        let (file, pages) = (path.to_path_buf(), checkpoints.wal_pages.clone());
         let db = files::run(move |fs| open_file(fs, &file, pages)).await?;
-        Open::over(chat, db, wal_pages).await
+        Open::over(chat, db, checkpoints).await
     }
 
-    async fn over(chat: &str, db: Connection, wal_pages: Arc<AtomicI32>) -> Result<Open> {
+    async fn over(chat: &str, db: Connection, checkpoints: Checkpoints) -> Result<Open> {
         let (session, db) = session_over(db).await?;
         Ok(Open {
             shelf: Rc::new(Shelf::new(Kept::load(chat, session.clone()).await?)),
             session,
             driving: Vec::new(),
             db,
-            wal_pages,
-            checkpoint: None,
+            checkpoints: Rc::new(checkpoints),
             used: clock::process().now(),
         })
     }
 
     fn has_live_tasks(&self) -> bool {
         self.shelf.has_live_tasks()
-    }
-
-    /// Syncs the disk on a file thread, never on the one that has the sessions. One that fails leaves the pages in the log,
-    /// where the next one finds them, and says nothing of the commits, which are stored.
-    async fn checkpoint_when_due(&mut self, path: &Path, logf: &Logf) {
-        let pages = self.wal_pages.load(Ordering::Relaxed);
-        if pages < WAL_PAGES {
-            return;
-        }
-        let waits = pages >= WAL_PAGES_AT_MOST;
-        if let Some(mut running) = self.checkpoint.take() {
-            if waits {
-                running.await;
-                if self.wal_pages.load(Ordering::Relaxed) < WAL_PAGES {
-                    return;
-                }
-            } else if (&mut running).now_or_never().is_none() {
-                self.checkpoint = Some(running);
-                return;
-            }
-        }
-        let (path, logf, wal_pages) = (path.to_path_buf(), logf.clone(), self.wal_pages.clone());
-        let checkpoints = move |fs: &Fs| match checkpoint(fs, &path) {
-            Ok(left) => wal_pages.store(left, Ordering::Relaxed),
-            Err(err) => logf(format!("checkpoint {}: {err}", path.display())),
-        };
-        let running = files::start(checkpoints);
-        match waits {
-            true => running.await,
-            false => self.checkpoint = Some(running.boxed()),
-        }
     }
 
     /// Returns once no connection to the file is left. SQLite deletes the file's log by its name when it closes the last one,
@@ -209,9 +234,7 @@ impl Open {
             let _ = driving.await;
         }
         drop((self.session, self.shelf));
-        if let Some(running) = self.checkpoint {
-            running.await;
-        }
+        self.checkpoints.end().await;
         if let Some(db) = Rc::into_inner(self.db) {
             files::run(move |_| drop(db)).await;
         }
@@ -344,7 +367,7 @@ impl Sessions {
         if !makes && !files::run(move |fs| fs.metadata(&file).is_ok()).await {
             return Ok(None);
         }
-        let opened = Open::at(chat, &path).await;
+        let opened = Open::at(chat, &path, &self.logf).await;
         if let Err(err) = &opened
             && super::is_storage_failure(err)
         {
@@ -404,7 +427,7 @@ impl Sessions {
     /// Does the work on the chat's session. An error of its storage ends the session, and all that follows gets that error until
     /// something is asked of the chat. What only reads makes no file for a chat that has none.
     async fn work(&mut self, chat: &str, changes: bool, work: Work) {
-        let mut open = match self.take(chat, changes).await {
+        let open = match self.take(chat, changes).await {
             Ok(Some(open)) => open,
             Ok(None) => return self.work_on_nothing(chat, work).await,
             Err(err) => {
@@ -421,8 +444,7 @@ impl Sessions {
             return;
         }
         if changes {
-            let path = session_path(&self.dir, chat);
-            open.checkpoint_when_due(&path, &self.logf).await;
+            open.checkpoints.run_when_due().await;
         }
         self.keep(chat, open).await;
     }
@@ -450,6 +472,7 @@ impl Sessions {
         let drives = Drives {
             session: open.session.clone(),
             shelf: open.shelf.clone(),
+            checkpoints: open.checkpoints.clone(),
             tell: Rc::new(tell),
             runtime,
             work,
@@ -521,7 +544,8 @@ impl Sessions {
     async fn work_on_nothing(&self, chat: &str, work: Work) {
         let empty = async {
             let db = in_memory()?;
-            Open::over(chat, db, Arc::default()).await
+            let checkpoints = Checkpoints::new(Path::new(""), &self.logf);
+            Open::over(chat, db, checkpoints).await
         };
         let _ = match empty.await {
             Ok(open) => work(Ok(&mut *open.shelf.kept.lock().await)).await,
