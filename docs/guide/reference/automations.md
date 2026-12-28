@@ -1,10 +1,11 @@
 # Automations
 
-An automation is a prompt Attn starts on its own. Each time its trigger
-fires, Attn starts an agent with your prompt, the same kind of agent you
+An automation is work Attn starts on its own, usually a prompt. Each time its
+trigger fires, Attn starts an agent with your prompt, the same kind of agent you
 launch yourself: you can open it, read along and steer it. Use one for work
 that recurs: a morning triage, a check after every new commit, a first review
 of every pull request you are asked to look at. An automation can also
+[run a shell command](#run-a-shell-command) or
 [message a crew member](#message-a-crew-member) instead of starting an agent.
 
 ## Triggers
@@ -29,6 +30,8 @@ Open the automations drawer with the Automations button in the title bar, **all*
 Ctrl+Alt+K on Linux). Click **New automation** and fill in:
 
 - **Name**, and the **Trigger** with its settings (below).
+- **Runs**. **Agent**, or [**Shell command**](#run-a-shell-command), which hides
+  the settings that only an agent has.
 - **Runs as**. The harness, model, effort, and launch desktop where its agents start. Automations offer every harness that supports auto-approve (see [Harnesses](harnesses.md)). By default, runs start on an unnumbered desktop named after the automation, created when a run starts and removed 30 seconds after its last run ends and you leave it.
 - **Advisor**, for Claude Code. A second model the agent consults on hard calls, such as Opus advising a Sonnet run. **Off** by default. Claude Code ignores an advisor less capable than the agent's own model.
 - **Prompt**. The instruction the agent receives. Details of the occurrence,
@@ -36,7 +39,7 @@ Ctrl+Alt+K on Linux). Click **New automation** and fill in:
 
 **Save** creates the automation, enabled.
 
-For a **Manual** or **Scheduled** trigger, **Folder** is where the agent works.
+For a **Manual** or **Scheduled** trigger, **Folder** is where the agent works or the command runs.
 **Browse** picks one. A scheduled trigger also takes:
 
 - **When**. Build the schedule with the **Every**, **On days** or **Monthly**
@@ -46,7 +49,8 @@ For a **Manual** or **Scheduled** trigger, **Folder** is where the agent works.
   **Cron** tab and is saved exactly as written. Choosing **Every**, **On days**
   or **Monthly** then replaces it and offers **Undo**. **Once** takes a single
   date and time instead of a cron. A one-time automation is removed once its
-  time has passed, whether it ran, was skipped or was off.
+  time has passed, whether it ran, was skipped or was off. One whose shell
+  command failed stays, so you can see why and run it again.
 - **Next runs** and **Time zone**. The next five times, or the one time of
   **Once**, from the scheduler itself, in the time zone you pick. A new
   automation starts in your local time zone. An invalid schedule shows the error
@@ -92,6 +96,65 @@ the ones you changed:
 - **Executable override**. A specific binary of the harness, for harnesses other than Codex. Every Codex session uses the profile's shared app-server, so set `codex_terminal_executable` instead.
 - **Show definition**, on a saved automation. The read-only YAML, with **Copy**.
 
+## Run a shell command
+
+An automation can run shell lines itself, with no agent, model, seed or
+desktop. Use it for upkeep that needs no judgment, such as a weekly
+`brew upgrade`. In the form, set **Runs** to **Shell command** and fill in the
+**Command**, its **Folder** and its **Time limit**. In YAML, `command` takes
+the place of `prompt`:
+
+```yaml
+api_version: attn.dev/automations/v1alpha1
+name: Weekly brew upgrade
+trigger:
+  type: scheduled
+  schedule:
+    cron: "0 9 * * 1"
+    time_zone: Europe/Lisbon
+  catch_up: latest
+command:
+  run: |
+    brew update
+    brew upgrade
+  time_limit: 30m
+location:
+  type: directory
+  path: /Users/you
+```
+
+The trigger is **Manual** or **Scheduled**. **Only run if** decides
+whether a scheduled run starts, as for an agent, but the command does not get
+its output. `prompt`, `launch`, `join_queue`, `continuity`, `member` and a launch
+desktop belong to agents, so Attn refuses them here.
+
+- **How it runs.** `/bin/sh` runs the lines in the folder, with the environment
+  of your login shell, so it finds what your terminal finds. The first line that
+  fails ends the run. Aliases and functions of your shell are not there.
+- **Questions.** The command has no terminal and no input. One that asks
+  something, such as `sudo` for a password, fails instead of waiting.
+- **Time limit.** 30 minutes unless you set `time_limit`, up to `24h`. Attn asks
+  a command that takes longer to end, kills it 5 seconds later, and fails the
+  run. Time that your computer sleeps does not count.
+- **One at a time.** While the command runs, **Run now** is refused, and a
+  scheduled time waits for its end. **Missed runs** then decides whether that
+  time still runs.
+- **Success is quiet.** A failure shows **Failed** on the automation's row, with
+  the last lines the command printed and **Run again**.
+- **Stop.** While it runs, the row has **Stop** in place of **Run now**. It ends
+  the command and what the command started. So does deleting the automation.
+  Turning the automation off lets the command finish.
+- **When Attn quits, updates or restarts**, or the home moves, the command ends
+  too, and its run fails and says so. Attn does not start it again by itself.
+
+Click a run in the drawer to read what it printed, also while it runs, or use
+`attn automation output <id>`. Attn keeps about the last 256 KB of each run, in
+a file only you can read, and removes it with the run. The output can hold
+secrets, so Attn does not write it to its log or send it anywhere by itself.
+An agent that may use `attn` can read it.
+
+The automation's row shows the exact command and who changed it last.
+
 ## Message a crew member
 
 An automation can message a [crew member](crew.md) instead of starting an
@@ -134,7 +197,7 @@ automations with `attn automation apply`.
 
 ## Runs
 
-A run's agent starts on the automation's launch desktop. The agent works on a seed
+An agent's run starts on the automation's launch desktop. The agent works on a seed
 in the garden that Attn plants for the run, so the run's progress and outcome
 appear there. For a review run, Attn tells the agent that the review is local
 only. The agent reports on the seed and the session and does not post, approve,
@@ -181,7 +244,8 @@ Settle an agent of the automations queue with ✓ on its row or Cmd+Shift+E
 
 In the drawer, click an automation to see its runs: state (pending,
 delivered, failed or cancelled), when it started, and a click through to its
-agent. When that agent has closed, the click first reopens it on its
+agent. A [shell command's](#run-a-shell-command) run is running, succeeded,
+failed or stopped, and a click shows its output. When that agent has closed, the click first reopens it on its
 conversation, as **Reopen** in the ledger (Cmd+Shift+L, Ctrl+Alt+L on Linux)
 does. If a run fails or a guard fails, the drawer shows **Failed** on the
 automation's row, with the error underneath.
@@ -230,6 +294,8 @@ current profile.
 | `attn automation validate --file <yaml>` | Checks a definition without saving it. |
 | `attn automation run <id>` | Runs an automation now. An automation that works on a pull request takes `--pr-url <url>`. |
 | `attn automation runs <id>` | Lists its runs as JSON. |
+| `attn automation output <id>` | Prints what its [shell command](#run-a-shell-command) printed, also while it runs. `--run <run>` picks an older run. |
+| `attn automation stop <id>` | Ends the shell command that it runs now. |
 | `attn automation enable <id>`, `disable <id>` | Turns it on or off. |
 | `attn automation set <id> --launch-desktop <own\|digit\|name\|id>` | Sets where its runs start. |
 | `attn automation set <id> --path <field>=<path>` | Points a path of the definition at another folder, such as `location.path`, `repository_sources.default.path` or `launch.executable`. Repeat it for several. |
@@ -258,7 +324,7 @@ location:
   path: /Users/you/projects/api
 ```
 
-A schedule takes `cron` or `at`. `at` is one local date and time, such as 2026-12-23T09:00, in `time_zone`; the automation is removed once that time has passed.
+A schedule takes `cron` or `at`. `at` is one local date and time, such as 2026-12-23T09:00, in `time_zone`; the automation is removed once that time has passed, unless it runs a command that failed.
 
 `join_queue` is `true` when the field is missing, as [Two queues](#two-queues)
 says. An automation with `member` starts no agent, so it refuses `join_queue`.

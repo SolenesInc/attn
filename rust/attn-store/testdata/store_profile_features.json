@@ -5261,6 +5261,7 @@
      ],
      "answer": [
       {
+       "changed_by": "",
        "created_at": "2025-02-01T10:00:00Z",
        "deleted_at": "",
        "enabled": 1,
@@ -5272,6 +5273,7 @@
        "updated_at": "2025-02-11T10:00:00Z"
       },
       {
+       "changed_by": "",
        "created_at": "2025-02-02T10:00:00Z",
        "deleted_at": "",
        "enabled": 0,
@@ -5283,6 +5285,7 @@
        "updated_at": "2025-02-08T10:00:00Z"
       },
       {
+       "changed_by": "",
        "created_at": "2025-02-03T10:00:00Z",
        "deleted_at": "",
        "enabled": 1,
@@ -5455,6 +5458,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -5466,6 +5470,7 @@
       "updated_at": "2025-02-11T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-02T10:00:00Z",
       "deleted_at": "",
       "enabled": 0,
@@ -5477,6 +5482,7 @@
       "updated_at": "2025-02-08T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-03T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -5573,6 +5579,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-1",
@@ -5598,6 +5605,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-2",
@@ -5623,6 +5631,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-3",
@@ -6295,6 +6304,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "2025-02-01T10:00:00Z",
       "enabled": 1,

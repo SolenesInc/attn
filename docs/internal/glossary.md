@@ -467,9 +467,10 @@ bot                     a permanent agent the user can message at any time;
 ```
 
 ```text
-automation              a saved prompt that attn runs on its own: in a
-                        session, as a message to a crew member, or as a bot's
-                        routine
+automation              a saved prompt or shell command that attn runs on its
+                        own: a prompt in a session, as a message to a crew
+                        member, or as a bot's routine; a command with no
+                        session
 ├─ trigger (1)          a schedule or an event, like a PR review request
 │  └─ guard (at most 1) a shell command that decides whether a due tick starts
 │                       an automation run
@@ -478,6 +479,8 @@ automation              a saved prompt that attn runs on its own: in a
 │                       run's message
 ├─ bot (at most 1)      the bot whose routine this automation is; each
 │                       automation run goes to the routine chat
+├─ command (at most 1)  the shell lines that each automation run carries out,
+│                       with the folder they run in and their time limit
 ├─ continuity (1)       which session takes the next occurrence:
 │                       a new one each time, one per subject, or one only
 └─ occurrence (0..n)    one time the trigger fires

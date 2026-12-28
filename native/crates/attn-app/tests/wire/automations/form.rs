@@ -416,6 +416,43 @@ fn a_new_manual_automation_applies_the_spec_it_built_and_the_list_shows_again() 
 }
 
 #[test]
+fn a_shell_command_asks_for_nothing_an_agent_needs_and_opens_again_as_it_was_saved() {
+    let mut world = open_new_with(|_| {});
+    press(&mut world, "runs-command");
+    for agents in [
+        "prompt",
+        "runs-as",
+        "new.desktop",
+        "trigger-github",
+        "advanced",
+    ] {
+        assert!(!has(&world, &key(agents)), "{agents} shows for a command");
+    }
+    fill(&mut world, "name", "Tidy");
+    fill(&mut world, "directory", "/tmp/work");
+    press(&mut world, "save");
+    assert!(has(&world, &key("command.error")));
+    assert!(applied(&world).is_empty());
+    fill(&mut world, "command", "make tidy");
+    fill(&mut world, "time-limit", "45m");
+    press(&mut world, "save");
+    let command = json!({"run": "make tidy", "time_limit": "45m"});
+    let spec = json!({
+        "api_version": API_VERSION,
+        "name": "Tidy",
+        "trigger": {"type": "manual"},
+        "command": command,
+        "location": {"type": "directory", "path": "/tmp/work"},
+    });
+    assert_eq!(applied(&world), [(spec.clone(), 0, 0)]);
+
+    let mut world = open_edit(definition(1, "Tidy"), with(spec, "id", json!(1)));
+    assert_eq!(value(&world, "command"), "make tidy");
+    press(&mut world, "save");
+    assert_eq!(applied(&world)[0].0["command"], command);
+}
+
+#[test]
 fn a_rule_speaks_once_its_field_is_left_and_stops_once_it_is_met_and_save_checks_every_rule() {
     let mut world = open_new();
     let prompt_error = format!("{}.error", key("prompt"));

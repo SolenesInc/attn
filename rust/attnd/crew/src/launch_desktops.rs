@@ -209,8 +209,10 @@ impl Daemon {
             true => Some(self.crew.automations.lock().await),
             false => None,
         };
-        if _automations.is_some() && self.automation_targets_member(scope, id).await? {
-            return Err("an automation that messages a member opens no desktop".into());
+        if _automations.is_some() && self.automation_opens_no_desktop(scope, id).await? {
+            return Err(
+                "an automation that messages a member or runs a command opens no desktop".into(),
+            );
         }
         if id.is_empty() && !writes {
             return self.every_launch_desktop(scope).await;
@@ -273,7 +275,7 @@ impl Daemon {
         Ok(found)
     }
 
-    async fn automation_targets_member(&self, scope: &str, id: &str) -> Result<bool, StoreError> {
+    async fn automation_opens_no_desktop(&self, scope: &str, id: &str) -> Result<bool, StoreError> {
         let Ok(id) = id.trim().parse() else {
             return Ok(false);
         };

@@ -17606,6 +17606,7 @@
    "rows": {
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "",
       "enabled": 1,
@@ -17617,6 +17618,7 @@
       "updated_at": ""
      },
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "",
       "enabled": 1,
@@ -17628,6 +17630,7 @@
       "updated_at": ""
      },
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "",
       "enabled": 1,
@@ -17639,6 +17642,7 @@
       "updated_at": ""
      },
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "",
       "enabled": 1,
@@ -17650,6 +17654,7 @@
       "updated_at": ""
      },
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "2025-01-01T00:00:00Z",
       "enabled": 1,
@@ -18951,6 +18956,7 @@
    "rows": {
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "",
       "enabled": 1,
@@ -18962,6 +18968,7 @@
       "updated_at": ""
      },
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "",
       "enabled": 1,
@@ -18973,6 +18980,7 @@
       "updated_at": ""
      },
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "",
       "enabled": 1,
@@ -18984,6 +18992,7 @@
       "updated_at": ""
      },
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "",
       "enabled": 1,
@@ -18995,6 +19004,7 @@
       "updated_at": ""
      },
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "2025-01-01T00:00:00Z",
       "enabled": 1,
@@ -28155,6 +28165,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "2025-01-01T00:00:00Z",
       "enabled": 1,
@@ -28219,6 +28230,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-kept",

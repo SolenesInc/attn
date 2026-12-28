@@ -60,8 +60,17 @@ pub fn number_box(input: TextInput, state: FieldState, t: &Tokens) -> Control {
 
 /// A text field of several lines, filling its column.
 pub fn area_box(area: TextArea, state: FieldState, t: &Tokens) -> Control {
+    several_lines(area, Type::Body, state, t)
+}
+
+/// The same box as [`area_box`] for code, such as shell lines, its value set in `Mono`.
+pub fn code_area_box(area: TextArea, state: FieldState, t: &Tokens) -> Control {
+    several_lines(area, Type::Mono, state, t)
+}
+
+fn several_lines(area: TextArea, value: Type, state: FieldState, t: &Tokens) -> Control {
     let size = Size::Regular;
-    let area = door::area(area, Type::Body, size.inset(), Space::S8)
+    let area = door::area(area, value, size.inset(), Space::S8)
         .placeholder_ink(t.text_dimmed)
         .dimmed_by_its_box()
         .width(None)

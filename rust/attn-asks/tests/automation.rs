@@ -40,6 +40,49 @@ fn a_definition_keeps_the_folder_that_a_link_leads_to() {
     );
 }
 
+#[test]
+fn a_command_runs_in_a_folder_for_half_an_hour_and_takes_nothing_of_an_agent() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().canonicalize().unwrap();
+    let head = "api_version: attn.dev/automations/v1alpha1\nname: Tidy\n";
+    let manual = "trigger: {type: manual}\n";
+    let location = format!(
+        "location: {{type: directory, path: {}}}\n",
+        folder.display()
+    );
+    let command = "command: {run: \"make tidy\"}\n";
+    let read = |raw: &str| files::here(|fs| parse_definition_yaml(fs, raw));
+    let whole = format!("{head}{manual}{command}{location}");
+    let (spec, canonical) = read(&whole).unwrap();
+    let kept = spec.command.unwrap();
+    assert_eq!((&*kept.run, &*kept.time_limit), ("make tidy", "30m"));
+    assert!(read(&canonical).is_ok(), "{canonical}");
+
+    let refused = [
+        (format!("{whole}prompt: Tidy up.\n"), "prompt"),
+        (format!("{whole}launch: {{driver: codex}}\n"), "launch"),
+        (format!("{whole}join_queue: false\n"), "join_queue"),
+        (format!("{whole}member: vesta\n"), "member"),
+        (whole.replace("manual", "github_review_requested"), "github_review_requested"),
+        (
+            whole.replace(manual, "trigger: {type: scheduled, schedule: {cron: \"@daily\", time_zone: UTC}, catch_up: latest, continuity: fresh}\n"),
+            "trigger.continuity",
+        ),
+        (
+            whole.replace(manual, "trigger: {type: scheduled, schedule: {cron: \"@daily\", time_zone: UTC}}\n"),
+            "catch_up",
+        ),
+        (whole.replace("make tidy", " "), "command.run"),
+        (whole.replace(&location, ""), "location"),
+        (whole.replace("tidy\"}", "tidy\", time_limit: 25h}"), "24h"),
+        (whole.replace("tidy\"}", "tidy\", time_limit: soon}"), "time_limit"),
+    ];
+    for (definition, named) in refused {
+        let refusal = read(&definition).unwrap_err().to_string();
+        assert!(refusal.contains(named), "{named}: {refusal}");
+    }
+}
+
 #[tokio::test]
 async fn a_cancelled_guard_says_why_and_ends_what_it_started() {
     let dir = tempfile::tempdir().unwrap();

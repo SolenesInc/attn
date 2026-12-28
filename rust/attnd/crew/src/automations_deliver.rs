@@ -158,7 +158,7 @@ impl Daemon {
         if let Some(result) = launched {
             return self.finish_automation_run(run, &result).await;
         }
-        if run.launched_at.is_some() {
+        if self.cancel_command_run(&run.id, reason).await || run.launched_at.is_some() {
             return Ok(());
         }
         let now = self.clock.wall();
@@ -220,6 +220,9 @@ impl Daemon {
                 return Ok(());
             }
             let request = self.automation_request(run).await?;
+            if let Some(command) = &request.command {
+                return self.start_command_run(run, &request, command).await;
+            }
             if !request.member.is_empty() {
                 return self.deliver_automation_message(run, &request).await;
             }
@@ -282,6 +285,7 @@ impl Daemon {
             prompt: snapshot.prompt,
             member: snapshot.member,
             bot: snapshot.bot,
+            command: snapshot.command,
             context: Some(RawValue::from_string(occurrence.payload_json)?),
             launch: snapshot.launch,
             location: snapshot.location,

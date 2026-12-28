@@ -19,7 +19,7 @@ use super::schedule::{self, Friendly, Tab};
 use crate::State;
 use crate::calendar;
 use crate::requests::Answer;
-use model::{CatchUp, Continuity, Field, Location, Override, Trigger, Values};
+use model::{CatchUp, Continuity, Field, Location, Override, Runs, Trigger, Values};
 
 pub(crate) use view::{long_date, overlay, view};
 
@@ -60,6 +60,9 @@ pub(crate) struct Form {
     pub(crate) launch_desktop: Option<LaunchDesktopSetting>,
     pub(crate) yaml: String,
 
+    pub(crate) runs: Runs,
+    pub(crate) command: LongText,
+    pub(crate) time_limit: TextEdit,
     pub(crate) trigger: Trigger,
     pub(crate) continuity: Continuity,
     pub(crate) catch_up: CatchUp,
@@ -116,6 +119,8 @@ pub(crate) fn field_key(field: Field) -> String {
     match field {
         Field::Name => format!("{KEY}.name"),
         Field::Prompt => format!("{KEY}.prompt"),
+        Field::Command => format!("{KEY}.command"),
+        Field::TimeLimit => format!("{KEY}.time-limit"),
         Field::DirectoryPath => format!("{KEY}.directory"),
         Field::CatchUp => format!("{KEY}.catchup-latest"),
         Field::Agent => format!("{KEY}.runs-as"),
@@ -135,6 +140,8 @@ fn field_of_key(key: &str) -> Option<fn(&Field) -> bool> {
     let check: fn(&Field) -> bool = match (name, index) {
         ("name", None) => |f| *f == Field::Name,
         ("prompt", None) => |f| *f == Field::Prompt,
+        ("command", None) => |f| *f == Field::Command,
+        ("time-limit", None) => |f| *f == Field::TimeLimit,
         ("directory", None) => |f| *f == Field::DirectoryPath,
         ("repositories-include", None) => |f| matches!(f, Field::Include(_)),
         ("repositories-exclude", None) => |f| matches!(f, Field::Exclude(_) | Field::Include(_)),
@@ -232,6 +239,9 @@ impl Form {
             profile,
             launch_desktop: None,
             yaml: String::new(),
+            runs: Runs::Agent,
+            command: LongText::default(),
+            time_limit: TextEdit::default(),
             trigger: Trigger::Manual,
             continuity: Continuity::Fresh,
             catch_up: CatchUp::Latest,
@@ -279,6 +289,9 @@ impl Form {
 
     fn reset(&mut self, values: Values) {
         self.join_queue = values.join_queue;
+        self.runs = values.runs;
+        self.command = LongText::new(values.command);
+        self.time_limit = TextEdit::new(values.time_limit);
         self.trigger = values.trigger;
         self.continuity = values.continuity;
         self.catch_up = values.catch_up;
@@ -328,6 +341,9 @@ impl Form {
             name: self.name.text.clone(),
             id: self.id.unwrap_or(0),
             join_queue: self.join_queue,
+            runs: self.runs,
+            command: self.command.text.clone(),
+            time_limit: self.time_limit.text.clone(),
             trigger: self.trigger,
             cron: self.cron.text.clone(),
             at: self.at(),
@@ -576,7 +592,10 @@ pub(crate) fn save(state: &mut State, tx: &mut Tx) {
     f.stale = false;
     let values = f.values();
     let (expected_id, expected_revision) = (f.id.unwrap_or(0), f.revision);
-    let launch_desktop = f.launch_desktop.clone();
+    let launch_desktop = f
+        .launch_desktop
+        .clone()
+        .filter(|_| values.runs == Runs::Agent);
     let profile = Some(f.profile.clone()).filter(|p| !p.is_empty());
     let opening = f.opening;
     let spec = model::spec(&values, &takes(&state.facts.harnesses, &values.agent)).to_string();
@@ -705,6 +724,16 @@ pub(crate) fn choose_trigger(state: &mut State, trigger: Trigger) {
     f.stale = false;
     let failed: Vec<Field> = f.errors.keys().copied().collect();
     f.check(|field| failed.contains(field));
+}
+
+pub(crate) fn choose_runs(state: &mut State, runs: Runs) {
+    let Some(f) = form_mut(state) else { return };
+    f.runs = runs;
+    let trigger = match f.trigger {
+        Trigger::GitHub if runs == Runs::Command => Trigger::Manual,
+        trigger => trigger,
+    };
+    choose_trigger(state, trigger);
 }
 
 pub(crate) fn choose_tab(state: &mut State, tab: Tab) {

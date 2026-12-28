@@ -777,6 +777,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -788,6 +789,7 @@
       "updated_at": "2025-02-01T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-02T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -799,6 +801,7 @@
       "updated_at": "2025-02-13T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-03T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -940,11 +943,11 @@
     },
     {
      "file": "home",
-     "sql": "INSERT INTO automation_definitions VALUES (1, 'Old', 1, 4, '{\"name\":\"Old\"}', '2025-01-01T00:00:00Z', 'broken', '', 'profile-work')"
+     "sql": "INSERT INTO automation_definitions VALUES (1, 'Old', 1, 4, '{\"name\":\"Old\"}', '2025-01-01T00:00:00Z', 'broken', '', 'profile-work', '')"
     },
     {
      "file": "home",
-     "sql": "INSERT INTO automation_definitions VALUES (2, 'Gone', 0, 2, 'not json', '', '2025-01-01T00:00:00.5Z', '2025-01-01T00:00:01Z', 'profile-work')"
+     "sql": "INSERT INTO automation_definitions VALUES (2, 'Gone', 0, 2, 'not json', '', '2025-01-01T00:00:00.5Z', '2025-01-01T00:00:01Z', 'profile-work', '')"
     }
    ],
    "calls": [
@@ -1441,6 +1444,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "",
       "deleted_at": "",
       "enabled": 0,
@@ -1452,6 +1456,7 @@
       "updated_at": "2025-02-12T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-01-01T00:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -1911,6 +1916,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -2876,6 +2882,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 0,
@@ -2887,6 +2894,7 @@
       "updated_at": "2025-02-04T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -2971,6 +2979,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-1",
@@ -2996,6 +3005,7 @@
       "definition_revision": 1,
       "delivered_at": "2025-02-07T10:00:00Z",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-3",
@@ -3021,6 +3031,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-4",
@@ -3437,6 +3448,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -3503,6 +3515,7 @@
       "definition_revision": 1,
       "delivered_at": "2025-02-02T10:00:00Z",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-1",
@@ -3528,6 +3541,7 @@
       "definition_revision": 1,
       "delivered_at": "2025-02-06T10:00:00Z",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-2",
@@ -3553,6 +3567,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-3",
@@ -4522,6 +4537,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -4620,6 +4636,7 @@
       "definition_revision": 1,
       "delivered_at": "2025-02-07T10:00:00Z",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-1",
@@ -4645,6 +4662,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-2",
@@ -5101,6 +5119,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "2025-02-09T10:00:00Z",
       "enabled": 0,
@@ -5169,6 +5188,7 @@
       "definition_revision": 1,
       "delivered_at": "2025-02-05T10:00:00Z",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-1",
@@ -5194,6 +5214,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-2",
@@ -6046,6 +6067,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -6057,6 +6079,7 @@
       "updated_at": "2025-02-01T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -6135,6 +6158,7 @@
       "definition_revision": 1,
       "delivered_at": "2025-02-08T10:00:00Z",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-1",
@@ -6160,6 +6184,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "claude",
       "fix_directory": "/d",
       "id": "run-3",
@@ -6185,6 +6210,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-4",
@@ -6867,6 +6893,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -6923,6 +6950,7 @@
       "definition_revision": 1,
       "delivered_at": "2025-02-05T10:00:00Z",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-4",
@@ -6948,6 +6976,7 @@
       "definition_revision": 1,
       "delivered_at": "2025-02-05T10:00:00Z",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-5",
@@ -7269,6 +7298,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -7337,6 +7367,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-1",
@@ -7362,6 +7393,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-2",
@@ -8642,6 +8674,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -8653,6 +8686,7 @@
       "updated_at": "2025-02-01T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -8664,6 +8698,7 @@
       "updated_at": "2025-02-01T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "2025-02-09T10:00:00Z",
       "enabled": 1,
@@ -8764,6 +8799,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "2025-02-07T01:02:03.000000004Z",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-1",
@@ -8789,6 +8825,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-3",
@@ -8814,6 +8851,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-4",
@@ -8839,6 +8877,7 @@
       "definition_revision": 1,
       "delivered_at": "",
       "ended_at": "",
+      "exit_code": null,
       "fix_agent": "",
       "fix_directory": "",
       "id": "run-2",
@@ -9439,6 +9478,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 0,
@@ -9450,6 +9490,7 @@
       "updated_at": "2025-02-06T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -9461,6 +9502,7 @@
       "updated_at": "2025-02-08T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -9472,6 +9514,7 @@
       "updated_at": "2025-02-01T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -9824,6 +9867,7 @@
     ],
     "home.automation_definitions": [
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -9835,6 +9879,7 @@
       "updated_at": "2025-02-03T10:00:00Z"
      },
      {
+      "changed_by": "",
       "created_at": "2025-02-01T10:00:00Z",
       "deleted_at": "",
       "enabled": 1,
@@ -9951,7 +9996,7 @@
     },
     {
      "file": "home",
-     "sql": "INSERT INTO automation_definitions VALUES (1, 'Broken', 0, 4, 'not json', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '', 'profile-work')"
+     "sql": "INSERT INTO automation_definitions VALUES (1, 'Broken', 0, 4, 'not json', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '', 'profile-work', '')"
     },
     {
      "file": "home",
@@ -10100,7 +10145,7 @@
     },
     {
      "file": "home",
-     "sql": "INSERT INTO automation_definitions VALUES (1, 'Guarded', 1, 1, '{\"name\":\"Guarded\",\"bot\":\"bot-1\"}', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '', 'profile-work')"
+     "sql": "INSERT INTO automation_definitions VALUES (1, 'Guarded', 1, 1, '{\"name\":\"Guarded\",\"bot\":\"bot-1\"}', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '', 'profile-work', '')"
     },
     {
      "file": "home",

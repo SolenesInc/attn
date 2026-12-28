@@ -7450,6 +7450,7 @@
      ],
      "answer": [
       {
+       "changed_by": "",
        "created_at": "",
        "deleted_at": "",
        "enabled": 1,
@@ -7461,6 +7462,7 @@
        "updated_at": ""
       },
       {
+       "changed_by": "",
        "created_at": "",
        "deleted_at": "",
        "enabled": 1,
@@ -7472,6 +7474,7 @@
        "updated_at": ""
       },
       {
+       "changed_by": "",
        "created_at": "",
        "deleted_at": "2025-01-01T00:00:00Z",
        "enabled": 1,
@@ -7928,6 +7931,7 @@
      ],
      "answer": [
       {
+       "changed_by": "",
        "created_at": "",
        "deleted_at": "",
        "enabled": 1,
@@ -7939,6 +7943,7 @@
        "updated_at": ""
       },
       {
+       "changed_by": "",
        "created_at": "",
        "deleted_at": "",
        "enabled": 1,
@@ -7950,6 +7955,7 @@
        "updated_at": ""
       },
       {
+       "changed_by": "",
        "created_at": "",
        "deleted_at": "2025-01-01T00:00:00Z",
        "enabled": 1,
@@ -8430,6 +8436,7 @@
      ],
      "answer": [
       {
+       "changed_by": "",
        "created_at": "",
        "deleted_at": "",
        "enabled": 1,
@@ -8441,6 +8448,7 @@
        "updated_at": ""
       },
       {
+       "changed_by": "",
        "created_at": "",
        "deleted_at": "",
        "enabled": 1,
@@ -8452,6 +8460,7 @@
        "updated_at": ""
       },
       {
+       "changed_by": "",
        "created_at": "",
        "deleted_at": "2025-01-01T00:00:00Z",
        "enabled": 1,

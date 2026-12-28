@@ -7,7 +7,7 @@ use attn_ui::system::{
 use attn_ui::{Tokens, glyph};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 
-use super::{Automations, DRAWER, form};
+use super::{Automations, DRAWER, commands, form};
 use crate::State;
 
 pub(crate) fn pull_request_field(definition: i64) -> String {
@@ -125,6 +125,14 @@ fn definition_row(
     {
         line = format!("{line} · {desktop}");
     }
+    if definition.command.is_some() {
+        line = format!("{line} · Shell command");
+        if let Some(by) = &definition.changed_by {
+            let who = if by.r#ref == "user" { "you" } else { &by.name };
+            line = format!("{line} · last changed by {who}");
+        }
+    }
+    let command_runs = commands::runs_now(definition);
     let enabled = definition.enabled;
     let word = if enabled { "Enabled" } else { "Disabled" };
     let toggling = automations.toggling.contains(&id);
@@ -139,13 +147,25 @@ fn definition_row(
             move |state: &mut State, tx: &mut Tx| super::set_enabled(state, id, !enabled, tx),
         )
         .into(),
-        Button::new("Run now")
+        match command_runs {
+            true => Button::new("Stop")
+                .size(Size::Compact)
+                .disabled(automations.stopping.contains(&id))
+                .on_press(move |state: &mut State, tx: &mut Tx| commands::stop(state, id, tx))
+                .build(t)
+                .key(format!("automations.stop.{id}"))
+                .into(),
+            false => Button::new(match definition.command.is_some() && failed {
+                true => "Run again",
+                false => "Run now",
+            })
             .size(Size::Compact)
             .disabled(automations.running.contains_key(&id))
             .on_press(move |state: &mut State, tx: &mut Tx| super::run_now(state, id, tx))
             .build(t)
             .key(format!("automations.run-now.{id}"))
             .into(),
+        },
         Button::new("Edit")
             .size(Size::Compact)
             .look(Look::Quiet)
@@ -169,6 +189,15 @@ fn definition_row(
     if failed {
         let failure = tag(format!("automations.failure.{id}"), "Failed", Tone::Bad, t);
         row = row.tag(El::from(failure).role("status").label("Failed"));
+    }
+    if command_runs {
+        let running = tag(
+            format!("automations.running.{id}"),
+            "Running",
+            Tone::Neutral,
+            t,
+        );
+        row = row.tag(El::from(running).role("status").label("Running"));
     }
     let mut under = Vec::new();
     if let Some(prompt) = automations
@@ -240,6 +269,7 @@ fn definition_row(
             );
         }
     }
+    under.extend(commands::of_definition(automations, definition, t));
     (row, under)
 }
 
@@ -338,7 +368,7 @@ fn runs(automations: &Automations, definition: &AutomationDefinitionSummary, t: 
                 .fold(
                     List::new("automations.run-list", title).card(),
                     |list, run| {
-                        let (row, under) = run_row(run, t);
+                        let (row, under) = run_row(automations, run, t);
                         list.row_with(row, under)
                     },
                 )
@@ -348,13 +378,25 @@ fn runs(automations: &Automations, definition: &AutomationDefinitionSummary, t: 
         .build(t)
 }
 
-fn run_row(run: &AutomationRunSummary, t: &Tokens) -> (ListRow, Vec<Block>) {
+fn run_row(
+    automations: &Automations,
+    run: &AutomationRunSummary,
+    t: &Tokens,
+) -> (ListRow, Vec<Block>) {
     let when = crate::calendar::ms_of_rfc3339(&run.created_at)
         .map_or_else(|| run.created_at.clone(), crate::calendar::date_time);
-    let mut words = vec![run.state.clone(), when.clone()];
+    let (state_word, tone) = match (&run.command, &*run.state) {
+        (Some(command), _) => commands::state_word(run, command),
+        (None, "failed") => ("failed", Tone::Bad),
+        (None, "delivered") => ("delivered", Tone::Good),
+        (None, state) => (state, Tone::Neutral),
+    };
+    let mut words = vec![state_word.to_owned(), when.clone()];
+    words.extend(run.command.iter().flat_map(commands::ending));
     if let Some(delivered) = run
         .delivered_at
         .as_ref()
+        .filter(|_| run.command.is_none())
         .and_then(|d| crate::calendar::ms_of_rfc3339(d))
     {
         words.push(format!(
@@ -369,16 +411,11 @@ fn run_row(run: &AutomationRunSummary, t: &Tokens) -> (ListRow, Vec<Block>) {
         (None, Some(occurrence)) if !occurrence.is_empty() => words.push(occurrence.clone()),
         _ => {}
     }
-    let tone = match run.state.as_str() {
-        "failed" => Tone::Bad,
-        "delivered" => Tone::Good,
-        _ => Tone::Neutral,
-    };
-    let mut row = ListRow::new(format!("automations.run.{}", run.id), run.state.clone())
+    let mut row = ListRow::new(format!("automations.run.{}", run.id), state_word.to_owned())
         .title(when)
         .tag(tag(
             format!("automations.run-state.{}", run.id),
-            &run.state,
+            state_word.to_owned(),
             tone,
             t,
         ));
@@ -392,6 +429,15 @@ fn run_row(run: &AutomationRunSummary, t: &Tokens) -> (ListRow, Vec<Block>) {
             words.join(" · "),
             move |state: &mut State, tx: &mut Tx| super::open_run(state, &session, tx),
         ),
+        None if run.command.is_some() => {
+            let id = run.id.clone();
+            row.checked(automations.read_run.as_deref() == Some(&*run.id))
+                .select(
+                    format!("automations.run-open.{}", run.id),
+                    words.join(" · "),
+                    move |state: &mut State, tx: &mut Tx| commands::toggle_run(state, &id, tx),
+                )
+        }
         None => row.role("listitem").unfocusable(),
     };
     let under = run
@@ -400,6 +446,7 @@ fn run_row(run: &AutomationRunSummary, t: &Tokens) -> (ListRow, Vec<Block>) {
         .filter(|e| !e.is_empty())
         .map(|error| refusal(format!("automations.run-error-text.{}", run.id), error, t))
         .into_iter()
+        .chain(commands::of_run(automations, run, t))
         .collect();
     (row, under)
 }

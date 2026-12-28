@@ -89,12 +89,31 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "stop",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "id", cli: Cli::Pos, value: Value::Int, source: Source::Given, required: true, list: false },
+        ],
+    },
+    Command {
         name: "runs",
         result: true,
         runs_without_daemon: false,
         usage: &[],
         args: &[
             Arg { name: "id", cli: Cli::Pos, value: Value::Int, source: Source::Given, required: true, list: false },
+        ],
+    },
+    Command {
+        name: "output",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "id", cli: Cli::Pos, value: Value::Int, source: Source::Given, required: true, list: false },
+            Arg { name: "run", cli: Cli::Flag("run"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
     Command {

@@ -4,6 +4,7 @@ mod automation_states;
 mod automations;
 mod automations_actions;
 mod automations_broadcast;
+mod automations_command;
 mod automations_definitions;
 mod automations_deliver;
 mod automations_github;

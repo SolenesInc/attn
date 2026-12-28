@@ -70,6 +70,7 @@ pub const CODE_NO_CHECKER: &str = "no_checker";
 pub const CODE_NO_DOCUMENT: &str = "no_document";
 pub const CODE_NO_EVENT: &str = "no_event";
 pub const CODE_NO_METHOD: &str = "no_method";
+pub const CODE_NO_OUTPUT: &str = "no_output";
 pub const CODE_NO_QUESTION: &str = "no_question";
 pub const CODE_NO_ROLE: &str = "no_role";
 pub const CODE_NO_ROUTING: &str = "no_routing";
@@ -178,11 +179,13 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "automation disable", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "automation enable", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "automation list", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[] },
+    Spec { name: "automation output", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_output", "List the automation's runs with {attn automation runs <id>}.")] },
     Spec { name: "automation revert", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("nothing_to_revert", "Change the automation with {attn automation apply --file <file>}. If it was removed, leave the id out to create it again."), ("validation", "Save the definition you want with {attn automation apply --file <file>}. If the automation was removed, leave the id out to create it again."), ("revision_conflict", "Read the automation again with {attn automation show <id>}, then revert it if you still want to.")] },
     Spec { name: "automation run", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "automation runs", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[] },
     Spec { name: "automation set", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "automation show", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[] },
+    Spec { name: "automation stop", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_running", "Read how its runs ended with {attn automation runs <id>}.")] },
     Spec { name: "automation validate", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "bot ls", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "bot new", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("bad_name", "Give the bot a name of one line that does not look like a bot id."), ("exists", "Pick another {name}, or change that bot with bot_set.")] },
@@ -632,6 +635,14 @@ pub struct AutomationListArgs {
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+pub struct AutomationOutputArgs {
+    pub id: Option<i64>,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub run: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct AutomationRevertArgs {
     pub id: Option<i64>,
 }
@@ -671,6 +682,12 @@ pub struct AutomationSetArgs {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AutomationShowArgs {
+    pub id: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AutomationStopArgs {
     pub id: Option<i64>,
 }
 

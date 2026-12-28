@@ -3,17 +3,17 @@
 groups:
   - name: automation
     usage: "<command>"
-    summary: "run an agent on a schedule or an event"
+    summary: "run an agent or a command on a schedule or an event"
     map:
       rows:
-        - {need: "Run an agent on a schedule or event", tools: [automation_list, automation_apply], guides: [automations]}
+        - {need: "Run an agent or a shell command on a schedule or event", tools: [automation_list, automation_apply], guides: [automations]}
     doc: |
-      An automation starts a steerable agent on a schedule or an event, from a definition written in YAML. Every definition belongs to a profile. Inside attn, your session's profile applies; outside, pass --profile <name|id> when several profiles exist. `attn guide automations` explains automations to the user.
+      An automation starts a steerable agent on a schedule or an event, or runs shell lines with no agent, from a definition written in YAML. Every definition belongs to a profile. Inside attn, your session's profile applies; outside, pass --profile <name|id> when several profiles exist. `attn guide automations` explains automations to the user.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the profile whose automations these are; required outside attn when several profiles exist"}
     sections:
       - title: Commands
-        commands: [automation apply, automation validate, automation list, automation show, automation set, automation enable, automation disable, automation run, automation runs, automation cleanup, automation delete, automation revert]
+        commands: [automation apply, automation validate, automation list, automation show, automation set, automation enable, automation disable, automation run, automation stop, automation runs, automation output, automation cleanup, automation delete, automation revert]
 
 commands:
   - name: automation apply
@@ -22,7 +22,26 @@ commands:
     grant: full
     effect: act
     doc: |
-      Saves `definition`, creating the automation, or updating the one whose id the definition names. `launch_desktop` chooses where its sessions open; `desktop_name` names the new desktop of own or an empty slot, and defaults to the automation's name. Prints the saved automation.
+      Saves `definition`, creating the automation, or updating the one whose id the definition names. A definition with `command` runs its shell lines in place of an agent:
+
+      ```yaml
+      api_version: attn.dev/automations/v1alpha1
+      name: Weekly brew upgrade
+      trigger:
+        type: scheduled
+        schedule: {cron: "0 9 * * 1", time_zone: Europe/Lisbon}
+        catch_up: latest
+      command:
+        run: |
+          brew update
+          brew upgrade
+        time_limit: 30m
+      location: {type: directory, path: /Users/me}
+      ```
+
+      The lines run as `sh -e`, with your login shell's environment, no terminal and no input. The first line that fails ends the run, and so does the time limit, 30m by default. Such a definition takes no prompt, launch, join_queue, member or bot.
+
+      `launch_desktop` chooses where its sessions open; `desktop_name` names the new desktop of own or an empty slot, and defaults to the automation's name. Prints the saved automation.
     args:
       - {name: definition, type: automation_yaml, required: true, cli: "--file", file: true}
       - {name: launch_desktop, type: desktop, cli: "--launch-desktop"}
@@ -103,7 +122,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Turns the automation off, so its trigger starts no runs; a run already started goes on. Prints the automation.
+      Turns the automation off, so its trigger starts no runs; a run already started goes on, a command too. Prints the automation.
     args:
       - {name: id, type: automation_id, required: true, cli: pos}
     result: AutomationDefinitionSummary
@@ -115,7 +134,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Starts a run of the automation now and prints it. The CLI prints the run once its session is launched. A tool call answers once the run is recorded, pending, while preparing its location, which for a repository_worktree automation can mean a first clone, and launching its session go on; `automation runs` shows how it went. A run whose preparation fails in a way that can be retried, such as a failed clone or a GitHub host that is not signed in, stays pending: the same `request_id` delivers it again, and the CLI prints the reason. Until the run is delivered, `automation runs` shows the latest such reason as its `last_error` and how many attempts failed as its `failed_attempts`. `input` is the occurrence's structured input; `pr_url` resolves one GitHub pull request into it instead, for a repository_worktree automation. A retry with the same `request_id` returns the run the first request started.
+      Starts a run of the automation now and prints it. The CLI prints the run once its session is launched. A tool call answers once the run is recorded, pending, while preparing its location, which for a repository_worktree automation can mean a first clone, and launching its session go on; `automation runs` shows how it went. A run whose preparation fails in a way that can be retried, such as a failed clone or a GitHub host that is not signed in, stays pending: the same `request_id` delivers it again, and the CLI prints the reason. Until the run is delivered, `automation runs` shows the latest such reason as its `last_error` and how many attempts failed as its `failed_attempts`. `input` is the occurrence's structured input; `pr_url` resolves one GitHub pull request into it instead, for a repository_worktree automation. A retry with the same `request_id` returns the run the first request started. The CLI prints a run of a command once the command started; `automation output` shows what it prints and how it ended. While it runs, a second run is refused.
     args:
       - {name: id, type: automation_id, required: true, cli: pos}
       - {name: input, type: occurrence_input, cli: "--input-file", file: true, one_of: input, placeholder: "<file>", doc: "the occurrence's structured input, a JSON object; empty by default"}
@@ -124,6 +143,20 @@ commands:
       - {name: wait, type: bool, cli: internal, doc: "answer once the run's session is launched; the CLI always waits"}
     result: AutomationRunSummary
     receipt: [id, definition_id, state, seed_id, session_id, last_error, cancel_reason]
+
+  - name: automation stop
+    summary: end the command an automation runs now
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Ends the command that the automation runs now, with everything it started, and prints the run. The command is asked to end and is killed 5 seconds later. An agent's run is closed as a session: `agent_close`.
+    args:
+      - {name: id, type: automation_id, required: true, cli: pos}
+    errors:
+      - {code: not_running, fix: "Read how its runs ended with {attn automation runs <id>}."}
+    result: AutomationRunSummary
+    receipt: [id, definition_id, state, last_error, cancel_reason]
 
   - name: automation runs
     summary: list an automation's runs
@@ -136,6 +169,20 @@ commands:
     args:
       - {name: id, type: automation_id, required: true, cli: pos}
     result: AutomationRunsResult
+
+  - name: automation output
+    summary: print what an automation's command printed
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Prints the end of what the command of a run printed, about its last 256 KB, also while it runs. `run` names one of the runs that `automation runs` lists; the newest by default.
+    args:
+      - {name: id, type: automation_id, required: true, cli: pos}
+      - {name: run, type: text, cli: "--run", placeholder: "<run>", doc: "the id of the run; the newest by default"}
+    errors:
+      - {code: no_output, fix: "List the automation's runs with {attn automation runs <id>}."}
+    result: AutomationOutputResult
 
   - name: automation cleanup
     summary: remove the worktrees of an automation's finished runs
@@ -154,7 +201,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Deletes the automation. Its runs' sessions stay.
+      Deletes the automation. Its runs' sessions stay, and a command that it runs is ended.
     args:
       - {name: id, type: automation_id, required: true, cli: pos}
     result: AutomationDeleteResult

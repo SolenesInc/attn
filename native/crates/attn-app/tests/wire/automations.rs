@@ -14,6 +14,7 @@ use serde_json::Value;
 use super::queue::{ago, one_desktop};
 use super::sidebar::session;
 
+mod commands;
 mod form;
 mod runs;
 

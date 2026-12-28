@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use attn_asks::automation;
 use attn_asks::automation::{DefinitionSpec, ScheduleSpec};
 use attn_foundation::command::HandlerError;
+use attn_foundation::who::Actor;
 use attn_garden::profiles::Code;
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::{LaunchDesktopSetting, SessionID};
@@ -351,7 +352,14 @@ impl Daemon {
             let id = checked.spec.id;
             let existing = store.automation_definition_including_deleted(id).await?;
             guard(existing.as_ref())?;
-            let saved = self.write_automation(checked, profile, existing.as_ref(), launch, restore);
+            let saved = self.write_automation(
+                checked,
+                profile,
+                existing.as_ref(),
+                launch,
+                restore,
+                &change.by,
+            );
             let saved = saved.await?;
             (existing, saved)
         };
@@ -368,6 +376,7 @@ impl Daemon {
         existing: Option<&AutomationDefinition>,
         launch: Option<LaunchDesktopWrite>,
         restore: bool,
+        by: &SessionID,
     ) -> Result<AutomationDefinition, HandlerError> {
         let now = self.clock.now();
         let schedule = checked.spec.trigger.schedule.as_ref();
@@ -378,6 +387,11 @@ impl Daemon {
         let names_desktop = launch
             .as_ref()
             .is_some_and(LaunchDesktopWrite::names_desktop);
+        if checked.spec.command.is_some() && names_desktop {
+            return Err(invalid(
+                "an automation that runs a command opens no desktop; leave out the launch desktop",
+            ));
+        }
         if !checked.spec.member.is_empty() {
             if names_desktop {
                 return Err(invalid(
@@ -397,6 +411,11 @@ impl Daemon {
             setting = Some(chosen.await?);
         }
         let shows = setting.is_some() || existing.is_none() || restore;
+        let changed_by = match by.is_empty() {
+            true => Actor::USER,
+            false => self.party_of_session(by).await.actor(),
+        }
+        .to_string();
         let store = self.store.for_profile(owner);
         let saved = store.upsert_automation_definition_with_launch(
             spec.id,
@@ -405,6 +424,7 @@ impl Daemon {
             now,
             setting,
             restore,
+            &changed_by,
             AUTOMATION_CHANGED,
         );
         let saved = saved

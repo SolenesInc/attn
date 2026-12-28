@@ -14,7 +14,7 @@ var catalogHints = Hints{
 		{Family: "agent", Setting: "", Shell: "- Close or reload an agent, wrap up, close yourself: `attn agent <close|reload>` (wrap-up)", Tool: "- Close or reload an agent, wrap up, close yourself: agent_close, agent_reload (wrap-up)"},
 		{Family: "artifact", Setting: "artifacts_enabled", Shell: "- Publish an artifact: `attn artifact <publish|withdraw|list>` (artifacts)", Tool: "- Publish an artifact: artifact_publish, artifact_withdraw (artifacts)"},
 		{Family: "ask", Setting: "", Shell: "- Ask the user: `attn ask`, `attn ask <amend|close>` (ask)", Tool: "- Ask the user: ask, ask_amend, ask_close (ask)"},
-		{Family: "automation", Setting: "", Shell: "- Run an agent on a schedule or event: `attn automation <list|apply>` (guide automations)", Tool: "- Run an agent on a schedule or event: automation_list, automation_apply (guide automations)"},
+		{Family: "automation", Setting: "", Shell: "- Run an agent or a shell command on a schedule or event: `attn automation <list|apply>` (guide automations)", Tool: "- Run an agent or a shell command on a schedule or event: automation_list, automation_apply (guide automations)"},
 		{Family: "bot", Setting: "bots_enabled", Shell: "- Make, change or remove a bot: `attn bot <new|set|remove>`", Tool: "- Make, change or remove a bot: bot_new"},
 		{Family: "browser", Setting: "", Shell: "- Use the in-app browser: `attn browser <open|snapshot>` (browser)", Tool: "- Use the in-app browser: browser_open, browser_snapshot (browser)"},
 		{Family: "callout", Setting: "", Shell: "- Point at something in the app: `attn callout <anchors|show>` (callouts)", Tool: "- Point at something in the app: callout_anchors, callout_show (callouts)"},

@@ -3503,6 +3503,24 @@ model AutomationRunsGetMessage {
   profile_id?: string;
   source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
 }
+// Ends the command that the automation runs now.
+@extension("x-on", #{ home: true })
+model AutomationRunStopMessage {
+  cmd: "automation_run_stop";
+  definition_id: safeint;
+  request_id?: string;
+  profile_id?: string;
+  source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
+}
+@extension("x-on", #{ home: true })
+model AutomationOutputGetMessage {
+  cmd: "automation_output_get";
+  definition_id: safeint;
+  run_id: string;
+  request_id?: string;
+  profile_id?: string;
+  source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
+}
 @extension("x-on", #{ home: true })
 model AutomationSetEnabledMessage {
   cmd: "automation_set_enabled";
@@ -8091,6 +8109,17 @@ model AutomationDefinitionSummary {
   member?: PartyView;
   // How the automation's agent runs tool calls when no reviewer can answer them, such as an agent that runs them all with no approval prompts.
   approval_notice?: string;
+  // What the automation runs in place of an agent.
+  command?: AutomationCommand;
+  // Who saved the definition last; absent when attn did not keep it yet.
+  changed_by?: ActorView;
+}
+
+// Shell lines, the folder that they run in and how long they may take, such as 30m.
+model AutomationCommand {
+  run: string;
+  directory: string;
+  time_limit: string;
 }
 
 model AutomationGuardCheck {
@@ -8127,6 +8156,15 @@ model AutomationRunSummary {
   outcome?: string;
   // The first line of a routine's run's report, or of what it last wrote when it reported nothing, or why it failed.
   line?: string;
+  // The run of a command, which has no seed or session.
+  command?: AutomationCommandRun;
+}
+
+model AutomationCommandRun {
+  running: boolean;
+  started_at?: string;
+  ended_at?: string;
+  exit_code?: int32;            // Absent when it was ended or never started
 }
 
 // Per-action result messages for the automations surface (socket + WS share
@@ -8210,6 +8248,24 @@ model AutomationRunResultMessage {
   run?: AutomationRunSummary;
 }
 
+model AutomationRunStopResultMessage {
+  event: "automation_run_stop_result";
+  request_id?: string;
+  success: boolean;
+  error?: string;
+  run?: AutomationRunSummary;
+}
+
+// The end of what the command of a run printed, so far while it runs. It can hold secrets.
+model AutomationOutputResultMessage {
+  event: "automation_output_result";
+  request_id?: string;
+  success: boolean;
+  error?: string;
+  run?: AutomationRunSummary;
+  output?: string;
+}
+
 model AutomationSetEnabledResultMessage {
   event: "automation_set_enabled_result";
   request_id?: string;
@@ -8259,6 +8315,11 @@ model AutomationRunsResult {
   definition_id: safeint;
   runs: AutomationRunSummary[];
   truncated?: boolean;
+}
+
+model AutomationOutputResult {
+  run: AutomationRunSummary;
+  output: string;
 }
 
 model AutomationValidateResult {
@@ -10670,7 +10731,8 @@ model AutomationState {
   at?: string;                  // One local date and time in time_zone, or on the home's clock without one
   time_zone?: string;           // Absent on a routine that follows the home's clock
   next_run_at?: string;
-  prompt: string;
+  prompt: string;               // Empty on an automation that runs a command
+  command?: AutomationCommand;  // What it runs in place of an agent
   revision: int32;
   session?: SessionID;          // The routine chat, while it is open
   runs: AutomationStateRun[];   // The newest 10 that started or failed, newest first
@@ -12923,6 +12985,8 @@ alias DaemonEvent =
   | AutomationDefinitionResultMessage
   | AutomationRunsResultMessage
   | AutomationRunResultMessage
+  | AutomationRunStopResultMessage
+  | AutomationOutputResultMessage
   | AutomationSetEnabledResultMessage
   | AutomationDeleteResultMessage
   | AutomationCleanupResultMessage

@@ -10,6 +10,7 @@ use attn_rt::golang::rfc3339;
 use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
 use attn_store::{AutomationDefinition, StoreError};
 
+use crate::automations_actions::command_view;
 use crate::prelude::*;
 use crate::routines::{run_zone, spec_of};
 use attnd_base::crew::filled;
@@ -118,6 +119,10 @@ impl Daemon {
             bot: filled(&spec.bot),
             when: trigger_words(&spec),
             prompt: spec.prompt.clone(),
+            command: spec
+                .command
+                .as_ref()
+                .map(|command| command_view(command, &spec.location)),
             revision: definition.revision,
             ..AutomationState::default()
         };

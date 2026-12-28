@@ -127,7 +127,7 @@ impl Store {
 const LAUNCH_ITEMS: [(&str, &str); 2] = [
     (
         "automation",
-        "SELECT CAST(id AS TEXT) FROM automation_definitions WHERE deleted_at = '' AND COALESCE(json_extract(spec_json, '$.member'), '') = '' AND profile_id IN (SELECT id FROM profiles WHERE deleted_at = '') ORDER BY id",
+        "SELECT CAST(id AS TEXT) FROM automation_definitions WHERE deleted_at = '' AND COALESCE(json_extract(spec_json, '$.member'), '') = '' AND json_extract(spec_json, '$.command') IS NULL AND profile_id IN (SELECT id FROM profiles WHERE deleted_at = '') ORDER BY id",
     ),
     (
         "crew",
@@ -231,14 +231,15 @@ fn launch_items(tx: &Connection) -> Result<Vec<LaunchDesktopItem>> {
     Ok(items)
 }
 
-fn messages_a_member(tx: &Connection, automation_id: &str) -> Result<bool> {
-    let member: Option<String> = tx
-        .value(
-            "SELECT COALESCE(json_extract(spec_json, '$.member'), '') FROM automation_definitions WHERE id = ? AND deleted_at = ''",
-            [automation_id],
-        )
-        .optional()?;
-    Ok(member.is_some_and(|member| !member.is_empty()))
+/// What the automation does in place of starting an agent on a desktop.
+fn opens_no_desktop(tx: &Connection, automation_id: &str) -> Result<Option<&'static str>> {
+    let query = "SELECT COALESCE(json_extract(spec_json, '$.member'), '') <> '', json_extract(spec_json, '$.command') IS NOT NULL FROM automation_definitions WHERE id = ? AND deleted_at = ''";
+    let targets = |row: &Row| Ok((row.get(0)?, row.get(1)?));
+    Ok(match tx.one(query, [automation_id], targets).optional()? {
+        Some((true, _)) => Some("messages a member"),
+        Some((_, true)) => Some("runs a command"),
+        _ => None,
+    })
 }
 
 pub(crate) fn save_launch_setting(
@@ -249,8 +250,10 @@ pub(crate) fn save_launch_setting(
     setting: &LaunchDesktopSetting,
     bump_automation_revision: bool,
 ) -> Result<()> {
-    if kind == "automation" && messages_a_member(tx, id)? {
-        let reason = "an automation that messages a member opens no desktop";
+    if kind == "automation"
+        && let Some(does) = opens_no_desktop(tx, id)?
+    {
+        let reason = format!("an automation that {does} opens no desktop");
         return Err(refused(Code::Invalid, reason));
     }
     let item = load_launch_item(tx, kind, id)?;

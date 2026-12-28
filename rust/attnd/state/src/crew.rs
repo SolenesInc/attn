@@ -1,18 +1,37 @@
 pub mod routine_runs;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use attn_asks::automation::DeliveryResult;
 use attn_protocol::SessionID;
 use attn_rt::clock::FuncTimer;
 use attn_rt::keyed::KeyedLocks;
 use parking_lot::Mutex;
+use tokio_util::sync::CancellationToken;
 
 /// When a bot that could not take a worker's question yet is offered it again.
 #[derive(Default)]
 pub struct WorkerQuestions {
     pub retries: HashMap<String, FuncTimer>,
+}
+
+/// Why attn ends a command that runs for an automation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoppedFor {
+    Request,
+    Removal,
+    HomeMove,
+}
+
+/// The command of an automation's run, until its end is saved.
+#[derive(Default)]
+pub struct RunningCommand {
+    pub profile: String,
+    pub stop: CancellationToken,
+    pub stopped_for: OnceLock<StoppedFor>,
+    /// Cancelled when no process of it is left.
+    pub ended: CancellationToken,
 }
 
 /// What the crew keeps in memory.
@@ -24,6 +43,8 @@ pub struct Crew {
     pub automations: tokio::sync::Mutex<()>,
     /// What each run started, from its agent's first turn until the run is saved as delivered.
     pub launched: Mutex<HashMap<String, DeliveryResult>>,
+    /// The commands that runs carry out now, by run.
+    pub commands: Mutex<HashMap<String, Arc<RunningCommand>>>,
     /// The runs whose agents have still to take their first turn.
     pub confirming: Mutex<HashSet<String>>,
     /// Held while attn's own clone of a repository is made or fetched into, by the repository's identity.

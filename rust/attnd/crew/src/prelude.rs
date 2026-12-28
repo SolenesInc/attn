@@ -15,6 +15,7 @@ pub(crate) use crate::automation_retention::DaemonMethods as _;
 pub(crate) use crate::automation_states::DaemonMethods as _;
 pub(crate) use crate::automations::DaemonMethods as _;
 pub(crate) use crate::automations_actions::DaemonMethods as _;
+pub(crate) use crate::automations_command::DaemonMethods as _;
 pub(crate) use crate::automations_definitions::DaemonMethods as _;
 pub(crate) use crate::automations_deliver::DaemonMethods as _;
 pub(crate) use crate::automations_github::DaemonMethods as _;

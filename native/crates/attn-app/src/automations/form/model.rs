@@ -8,6 +8,7 @@ const REPOSITORY: &str = "Use host/owner/repository, e.g. github.com/SolenesInc/
 const BOTH_LISTS: &str = "This repository is both included and excluded.";
 const LISTED_TWICE: &str = "This repository is already listed.";
 const ABSOLUTE: &str = "Must be an absolute path.";
+const TIME_LIMIT: &str = "30m";
 const WEEKDAY_MORNINGS: &str = "0 9 * * 1-5";
 pub(crate) const UNEDITABLE_LOCATION: &str =
     "This automation uses a location the form cannot edit. Use the CLI for this definition.";
@@ -18,6 +19,14 @@ pub(crate) enum Trigger {
     Manual,
     Scheduled,
     GitHub,
+}
+
+/// What a run does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Runs {
+    #[default]
+    Agent,
+    Command,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -52,6 +61,8 @@ pub(crate) struct Override {
 pub(crate) enum Field {
     Name,
     Prompt,
+    Command,
+    TimeLimit,
     DirectoryPath,
     CatchUp,
     Agent,
@@ -66,6 +77,8 @@ impl Field {
         match self {
             Field::Name => "name".into(),
             Field::Prompt => "prompt".into(),
+            Field::Command => "command".into(),
+            Field::TimeLimit => "timeLimit".into(),
             Field::DirectoryPath => "directoryPath".into(),
             Field::CatchUp => "catchUp".into(),
             Field::Agent => "agent".into(),
@@ -82,6 +95,9 @@ pub(crate) struct Values {
     pub(crate) name: String,
     pub(crate) id: i64,
     pub(crate) join_queue: Option<bool>,
+    pub(crate) runs: Runs,
+    pub(crate) command: String,
+    pub(crate) time_limit: String,
     pub(crate) trigger: Trigger,
     pub(crate) cron: String,
     pub(crate) at: Option<String>,
@@ -108,11 +124,16 @@ impl Values {
             cron: WEEKDAY_MORNINGS.into(),
             time_zone: time_zone.into(),
             catch_up: CatchUp::Latest,
+            time_limit: TIME_LIMIT.into(),
             ..Values::default()
         }
     }
 
     pub(crate) fn uses_worktree(&self) -> bool {
+        self.runs == Runs::Agent && self.triggers_worktree()
+    }
+
+    fn triggers_worktree(&self) -> bool {
         self.trigger == Trigger::GitHub
             || (self.trigger == Trigger::Manual && self.location == Location::Worktree)
     }
@@ -176,14 +197,26 @@ pub(crate) fn validate(values: &Values) -> BTreeMap<Field, String> {
     if values.name.trim().is_empty() {
         errors.insert(Field::Name, "A name is required.".into());
     }
-    if values.prompt.trim().is_empty() {
-        errors.insert(Field::Prompt, "A prompt is required.".into());
-    }
-    if values.agent.trim().is_empty() {
-        errors.insert(Field::Agent, "Choose the harness it runs on.".into());
+    match values.runs {
+        Runs::Agent => {
+            if values.prompt.trim().is_empty() {
+                errors.insert(Field::Prompt, "A prompt is required.".into());
+            }
+            if values.agent.trim().is_empty() {
+                errors.insert(Field::Agent, "Choose the harness it runs on.".into());
+            }
+        }
+        Runs::Command => {
+            if values.command.trim().is_empty() {
+                errors.insert(Field::Command, "A command is required.".into());
+            }
+            if values.time_limit.trim().is_empty() {
+                errors.insert(Field::TimeLimit, "A time limit is required.".into());
+            }
+        }
     }
     match values.trigger {
-        Trigger::Manual if values.location == Location::Worktree => {
+        Trigger::Manual if values.uses_worktree() => {
             check_overrides(&values.overrides, &mut errors);
         }
         Trigger::Manual => {
@@ -265,13 +298,15 @@ fn trigger(values: &Values) -> Value {
             if !guard.is_empty() {
                 trigger.insert("guard".into(), json!(guard));
             }
-            trigger.insert(
-                "continuity".into(),
-                json!(match values.continuity {
-                    Continuity::Fresh => "fresh",
-                    Continuity::Singleton => "singleton",
-                }),
-            );
+            if values.runs == Runs::Agent {
+                trigger.insert(
+                    "continuity".into(),
+                    json!(match values.continuity {
+                        Continuity::Fresh => "fresh",
+                        Continuity::Singleton => "singleton",
+                    }),
+                );
+            }
             trigger.insert(
                 "catch_up".into(),
                 json!(match values.catch_up {
@@ -330,12 +365,21 @@ pub(crate) fn spec(values: &Values, takes: &HarnessOptions) -> Value {
         spec.insert("id".into(), json!(values.id));
     }
     spec.insert("name".into(), json!(values.name));
-    if let Some(join_queue) = values.join_queue {
-        spec.insert("join_queue".into(), json!(join_queue));
-    }
     spec.insert("trigger".into(), trigger(values));
-    spec.insert("prompt".into(), json!(values.prompt));
-    spec.insert("launch".into(), launch(values, takes));
+    match values.runs {
+        Runs::Agent => {
+            if let Some(join_queue) = values.join_queue {
+                spec.insert("join_queue".into(), json!(join_queue));
+            }
+            spec.insert("prompt".into(), json!(values.prompt));
+            spec.insert("launch".into(), launch(values, takes));
+        }
+        Runs::Command => {
+            let time_limit = values.time_limit.trim();
+            let command = json!({"run": values.command, "time_limit": time_limit});
+            spec.insert("command".into(), command);
+        }
+    }
     spec.insert("location".into(), location(values));
     Value::Object(spec)
 }
@@ -392,8 +436,14 @@ pub(crate) fn values_of(spec_json: &str, local_zone: &str) -> Result<Values, Str
         effort: string(&launch["effort"]),
         advisor: string(&launch["advisor"]),
         executable: string(&launch["executable"]),
+        time_limit: TIME_LIMIT.into(),
         ..Values::default()
     };
+    if let Some(command) = root["command"].as_object() {
+        values.runs = Runs::Command;
+        values.command = command.get("run").map(string).unwrap_or_default();
+        values.time_limit = command.get("time_limit").map(string).unwrap_or_default();
+    }
     match trigger["type"].as_str() {
         Some("manual") => match location["type"].as_str() {
             Some("repository_worktree") => {
@@ -577,6 +627,33 @@ mod tests {
                 "{trigger:?} fixture is valid"
             );
         }
+    }
+
+    #[test]
+    fn a_command_is_written_without_what_only_an_agent_takes() {
+        let mut values = valid(Trigger::Scheduled);
+        values.runs = Runs::Command;
+        values.command = "make tidy\nmake report\n".into();
+        values.time_limit = " 45m ".into();
+        values.join_queue = Some(false);
+        values.location = Location::Worktree;
+        let written = round_trip(&values);
+        assert_eq!(
+            written["command"],
+            json!({"run": "make tidy\nmake report\n", "time_limit": "45m"})
+        );
+        for agents in ["prompt", "launch", "join_queue"] {
+            assert!(written.get(agents).is_none(), "{agents}");
+        }
+        assert!(written["trigger"].get("continuity").is_none());
+        values.trigger = Trigger::Manual;
+        let written = round_trip(&values);
+        assert_eq!(written["location"]["type"], "directory");
+        values.command = " \n".into();
+        assert_eq!(
+            validate(&values).into_keys().collect::<Vec<_>>(),
+            [Field::Command]
+        );
     }
 
     #[test]

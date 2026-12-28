@@ -106,7 +106,8 @@ export type Automation = {
 	at: string?, -- on a one-time schedule: the local time in time_zone, or on the home's clock without one, such as 2026-12-20T09:00
 	time_zone: string?, -- absent on a routine that follows the home's clock
 	next_run_at: string?,
-	prompt: string,
+	prompt: string, -- empty on an automation that runs a command
+	command: { run: string, directory: string, time_limit: string }?, -- the shell lines it runs in place of an agent
 	revision: number, -- counts each change
 	session: string?, -- the routine's chat
 	runs: { AutomationRun }, -- the newest 10 that were not cancelled, newest first

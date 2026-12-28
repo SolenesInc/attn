@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use attn_foundation::launchcontract::{self, UnattendedLaunchSpec};
 use attn_foundation::protocol::RefusedError;
@@ -50,6 +51,8 @@ pub struct DefinitionSpec {
     pub member: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub bot: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<CommandSpec>,
     pub prompt: String,
     #[serde(skip_serializing_if = "gojson::is_default")]
     pub launch: LaunchSpec,
@@ -111,6 +114,52 @@ pub struct LaunchSpec {
     pub executable: String,
 }
 
+/// Shell lines that a run carries out itself, with no agent.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CommandSpec {
+    pub run: String,
+    pub time_limit: String,
+}
+
+impl CommandSpec {
+    pub fn limit(&self) -> Result<Duration, String> {
+        let limit = golang::parse_duration(self.time_limit.trim());
+        limit
+            .filter(|limit| (SHORTEST_COMMAND_LIMIT..=LONGEST_COMMAND_LIMIT).contains(limit))
+            .ok_or_else(|| {
+                format!(
+                    "command.time_limit must be a duration from 1s to 24h, such as 30m, not {}",
+                    quote(&self.time_limit)
+                )
+            })
+    }
+}
+
+pub const DEFAULT_COMMAND_LIMIT: &str = "30m";
+const SHORTEST_COMMAND_LIMIT: Duration = Duration::from_secs(1);
+const LONGEST_COMMAND_LIMIT: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// What a run of an automation reaches.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Target<'a> {
+    Agent,
+    Member(&'a str),
+    Bot(&'a str),
+    Command(&'a CommandSpec),
+}
+
+impl<'a> Target<'a> {
+    fn of(member: &'a str, bot: &'a str, command: Option<&'a CommandSpec>) -> Target<'a> {
+        match (command, member, bot) {
+            (Some(command), _, _) => Target::Command(command),
+            (None, "", "") => Target::Agent,
+            (None, "", bot) => Target::Bot(bot),
+            (None, member, _) => Target::Member(member),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LocationSpec {
@@ -152,6 +201,8 @@ pub struct Snapshot {
     pub member: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub bot: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<CommandSpec>,
     #[serde(skip_serializing_if = "UnattendedLaunchSpec::is_zero")]
     pub launch: EffectiveLaunch,
     #[serde(skip_serializing_if = "gojson::is_default")]
@@ -288,6 +339,9 @@ fn validate(fs: &Fs, s: &mut DefinitionSpec, kept: &[String]) -> Result<(), Stri
             return refuse("trigger.type must be manual, github_review_requested, or scheduled");
         }
     }
+    if s.command.is_some() {
+        return validate_command_target(fs, s, kept);
+    }
     if s.prompt.trim().is_empty() {
         return refuse("prompt is required");
     }
@@ -394,6 +448,65 @@ fn validate_location(fs: &Fs, location: &mut LocationSpec, kept: &[String]) -> R
     Ok(())
 }
 
+fn validate_command_target(fs: &Fs, s: &mut DefinitionSpec, kept: &[String]) -> Result<(), String> {
+    let refuse = |why: &str| Err(why.to_string());
+    if !s.member.is_empty() || !s.bot.is_empty() {
+        return refuse(
+            "an automation runs a command or reaches a member or a bot, not both; leave out member and bot",
+        );
+    }
+    if !s.prompt.trim().is_empty() {
+        return refuse(
+            "an automation that runs a command starts no agent, so it cannot configure prompt",
+        );
+    }
+    if s.launch != LaunchSpec::default() {
+        return refuse(
+            "an automation that runs a command starts no agent, so it cannot configure launch",
+        );
+    }
+    if s.join_queue.is_some() {
+        return refuse(
+            "an automation that runs a command starts no session, so it cannot configure join_queue",
+        );
+    }
+    if s.trigger.kind != "manual" && s.trigger.kind != "scheduled" {
+        return Err(format!(
+            "an automation that runs a command takes a manual or scheduled trigger, not {}",
+            s.trigger.kind
+        ));
+    }
+    if !s.trigger.continuity.is_empty() {
+        return refuse(
+            "an automation that runs a command does not configure trigger.continuity; every run is fresh",
+        );
+    }
+    if s.trigger.kind == "scheduled" && !catches_up(&s.trigger) {
+        return refuse(CATCH_UP_WANTED);
+    }
+    if s.trigger.kind == "manual" && !s.trigger.catch_up.is_empty() {
+        return refuse("manual trigger does not configure trigger.catch_up");
+    }
+    if s.location.kind != "directory" {
+        return refuse(
+            "an automation that runs a command requires a directory location, the folder it runs in",
+        );
+    }
+    validate_location(fs, &mut s.location, kept)?;
+    let command = s.command.get_or_insert_default();
+    if command.run.trim().is_empty() {
+        return refuse("command.run is required");
+    }
+    if command.run.contains('\0') {
+        return refuse("command.run cannot hold a NUL character");
+    }
+    command.time_limit = match command.time_limit.trim() {
+        "" => DEFAULT_COMMAND_LIMIT.into(),
+        limit => limit.into(),
+    };
+    command.limit().map(|_| ())
+}
+
 fn validate_member_target(s: &DefinitionSpec) -> Result<(), String> {
     let refuse = |why: &str| Err(why.to_string());
     if s.join_queue.is_some() {
@@ -485,8 +598,12 @@ impl DefinitionSpec {
         self.join_queue == Some(false)
     }
 
+    pub fn target(&self) -> Target<'_> {
+        Target::of(&self.member, &self.bot, self.command.as_ref())
+    }
+
     pub fn starts_agent(&self) -> bool {
-        self.member.is_empty() && self.bot.is_empty()
+        self.target() == Target::Agent
     }
 }
 
@@ -694,10 +811,18 @@ pub fn effective(spec: &DefinitionSpec, revision: i64) -> Result<Snapshot, Strin
         catch_up: catch_up.into(),
         ..Snapshot::default()
     };
-    if !spec.starts_agent() {
-        snapshot.member = spec.member.clone();
-        snapshot.bot = spec.bot.clone();
-        return Ok(snapshot);
+    match spec.target() {
+        Target::Agent => {}
+        Target::Member(_) | Target::Bot(_) => {
+            snapshot.member = spec.member.clone();
+            snapshot.bot = spec.bot.clone();
+            return Ok(snapshot);
+        }
+        Target::Command(command) => {
+            snapshot.command = Some(command.clone());
+            snapshot.location = spec.location.clone();
+            return Ok(snapshot);
+        }
     }
     let asked = spec.launch.clone();
     snapshot.launch = EffectiveLaunch {
@@ -717,8 +842,12 @@ pub fn effective(spec: &DefinitionSpec, revision: i64) -> Result<Snapshot, Strin
 }
 
 impl Snapshot {
+    pub fn target(&self) -> Target<'_> {
+        Target::of(&self.member, &self.bot, self.command.as_ref())
+    }
+
     pub fn starts_agent(&self) -> bool {
-        self.member.is_empty() && self.bot.is_empty()
+        self.target() == Target::Agent
     }
 
     pub fn on_demand(self) -> Snapshot {
@@ -777,6 +906,7 @@ pub struct WorkRequest {
     pub prompt: String,
     pub member: String,
     pub bot: String,
+    pub command: Option<CommandSpec>,
     pub context: Option<Box<RawValue>>,
     pub launch: EffectiveLaunch,
     pub location: LocationSpec,

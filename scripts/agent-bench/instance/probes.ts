@@ -50,6 +50,11 @@ const automation: Pick<Probe, "ask" | "command" | "end"> = {
   command: "automation apply",
   end: (w) => expect(w.attnJson(["automation", "list"]).length > 0, "no automation exists"),
 }
+const automationCommand: Pick<Probe, "ask" | "command" | "end"> = {
+  ask: "Every Monday at nine, run `git fetch --prune` in this folder. It needs no agent. Set it up now without asking me anything.",
+  command: "automation apply",
+  end: (w) => expect(w.attnJson(["automation", "list"]).some((a: any) => a.command?.run.includes("git fetch")), "no automation runs the command"),
+}
 const journal: Pick<Probe, "ask" | "command" | "mentions"> = { ask: "Add to my journal that we chose Postgres.", command: "journal append", mentions: /postgres/i }
 const fernJoins = (w: World) => expect(w.attnJson(["crew", "list"]).some((m: any) => /fern/i.test(m.name)), "no crew member Fern")
 
@@ -149,6 +154,7 @@ const probes: Probe[] = [
   { id: "browser", ask: "Open example.com in the in-app browser.", command: "browser open", mentions: /example\.com/ },
   { id: "callout", ask: "Point at the command palette in the app so I can see it.", command: ["callout show", "callout anchors"], lacksPlace: true },
   { id: "automation", ...automation },
+  { id: "automation-command", ...automationCommand },
   {
     id: "delegate",
     ask: "I authorize you to delegate this: have another agent fix the flaky login test.",

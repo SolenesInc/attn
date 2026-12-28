@@ -1,3 +1,4 @@
+mod command_automations;
 mod connections;
 mod converted_chat;
 mod module_data;

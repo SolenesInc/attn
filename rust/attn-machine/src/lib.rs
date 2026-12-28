@@ -19,6 +19,7 @@ pub mod run;
 pub mod start_picks;
 pub mod statetrace;
 pub mod supervise;
+pub mod unattended_command;
 
 /// The system and the processor in Go's names, which records and wire messages carry.
 pub const GO_OS: &str = if cfg!(target_os = "macos") {

@@ -6,6 +6,17 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-28]
+
+### Added
+- **Automations that run a shell command.** An automation can run shell lines on
+  a schedule or by hand, with no agent, such as a weekly `brew upgrade`. Choose
+  **Shell command** under **Runs** in the form, or write `command` in the YAML.
+  The drawer shows the command, what it printed and how it ended, and has
+  **Stop** while it runs. A failure shows as **Failed**, with the last lines and
+  **Run again**. `attn automation output` and `attn automation stop` do the same
+  from a terminal.
+
 ## [2026-12-27]
 
 ### Added

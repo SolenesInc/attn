@@ -6,7 +6,7 @@ use super::{Run, Stop, print_json, print_stdout};
 use crate::client::Reply;
 use crate::command::{self, Arg, Command, Family, Parsed};
 use attn_protocol::session_id::short;
-use attn_protocol::{AutomationDefinitionSummary, AutomationShowResult};
+use attn_protocol::{AutomationDefinitionSummary, AutomationOutputResult, AutomationShowResult};
 use serde_json::Value as Json;
 use std::fmt::Write as _;
 
@@ -65,6 +65,13 @@ impl Family for Automation {
         parsed: &Parsed,
         reply: &Reply,
     ) -> Result<(), Stop> {
+        if cmd.name == "output" {
+            let printed: AutomationOutputResult = command::result(reply)
+                .whole()
+                .map_err(|error| run.fail_send("automation output", &error))?;
+            print_stdout(&printed.output);
+            return Ok(());
+        }
         if cmd.name != "show" {
             return self.present_json(run, cmd, parsed, reply);
         }
@@ -106,7 +113,12 @@ fn comment_lines(text: &str) -> String {
 }
 
 fn show_header(definition: &AutomationDefinitionSummary) -> String {
+    let changed_by = definition.changed_by.as_ref();
     let target = match (&definition.member, &definition.bot) {
+        _ if definition.command.is_some() => format!(
+            "# Runs a command, last changed by {}",
+            changed_by.map_or("nobody that attn knows of", |by| &by.name)
+        ),
         (Some(member), _) => format!("# Messages: {} ({})", member.name, member.r#ref),
         (None, Some(bot)) => format!("# Runs as the bot: {bot}"),
         (None, None) => format!(

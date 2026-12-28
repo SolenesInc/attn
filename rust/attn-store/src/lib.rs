@@ -130,12 +130,12 @@ pub use automations::{
     AUTOMATION_BINDING_STATUS_ACTIVE, AUTOMATION_BINDING_STATUS_RELEASED,
     AUTOMATION_CANCEL_REASON_DEFINITION_DELETED, AUTOMATION_CANCEL_REASON_DEFINITION_DISABLED,
     AUTOMATION_CANCEL_REASON_HOME_MOVED, AUTOMATION_CANCEL_REASON_REVIEW_WITHDRAWN,
-    AUTOMATION_CANCEL_REASON_ROUTINE_CHAT_BUSY, AUTOMATION_RUN_STATE_CANCELLED,
-    AUTOMATION_RUN_STATE_DELIVERED, AUTOMATION_RUN_STATE_FAILED, AUTOMATION_RUN_STATE_PENDING,
-    AutomationContinuityBinding, AutomationDefinition, AutomationOccurrence,
-    AutomationProvenanceRecord, AutomationReviewRequestCandidate,
-    AutomationReviewRequestObservation, AutomationRun, AutomationRunFix, AutomationRunReservation,
-    AutomationRunWithOccurrenceKey,
+    AUTOMATION_CANCEL_REASON_ROUTINE_CHAT_BUSY, AUTOMATION_CANCEL_REASON_STOPPED,
+    AUTOMATION_RUN_STATE_CANCELLED, AUTOMATION_RUN_STATE_DELIVERED, AUTOMATION_RUN_STATE_FAILED,
+    AUTOMATION_RUN_STATE_PENDING, AutomationCommandEnd, AutomationContinuityBinding,
+    AutomationDefinition, AutomationOccurrence, AutomationProvenanceRecord,
+    AutomationReviewRequestCandidate, AutomationReviewRequestObservation, AutomationRun,
+    AutomationRunFix, AutomationRunReservation, AutomationRunWithOccurrenceKey,
 };
 pub use bots::{BotChange, BotSaved};
 pub use bus::trim_garden_receipts;

@@ -21,13 +21,22 @@ pub struct Client {
 
 impl Client {
     fn send(&self, message: &impl Serialize) -> Response {
+        let answer = self.answer(message);
+        assert!(
+            answer.ok,
+            "{} was refused: {:?}",
+            serde_json::to_string(message).unwrap(),
+            answer.error
+        );
+        answer
+    }
+
+    fn answer(&self, message: &impl Serialize) -> Response {
         let conn = UnixStream::connect(&self.socket).unwrap();
         let request = serde_json::to_string(message).unwrap();
         send_line(&conn, &request).unwrap();
         let mut answers = Deserializer::from_reader(BufReader::new(conn)).into_iter::<Response>();
-        let answer = answers.next().expect("an answer").unwrap();
-        assert!(answer.ok, "{request} was refused: {:?}", answer.error);
-        answer
+        answers.next().expect("an answer").unwrap()
     }
 
     pub fn update_state(&self, terminal: &str, state: &str) {
@@ -59,6 +68,19 @@ impl Client {
             ..RunCommandMessage::new()
         });
         serde_json::from_value(answer.command_result.unwrap()).unwrap()
+    }
+
+    /// Why the daemon refuses a command of the CLI. An accepted one fails the test.
+    pub fn refusal<A: Serialize>(&self, command: &str, args: A) -> String {
+        let args = serde_json::to_value(args).unwrap();
+        let answer = self.answer(&RunCommandMessage {
+            command: command.into(),
+            args: Some(serde_json::from_value(args).unwrap()),
+            ..RunCommandMessage::new()
+        });
+        assert!(!answer.ok, "{command} was accepted");
+        let refused = answer.command_refusal.map(|refusal| refusal.message);
+        refused.or(answer.error).unwrap_or_default()
     }
 
     /// Registers a session that has no agent, with the command `inject_test_session`.

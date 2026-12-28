@@ -104,6 +104,9 @@ impl Daemon {
             Ok(ids) => ids,
             Err(err) => return logf(format!("list definitions: {err}")),
         };
+        if let Err(err) = self.remove_outputs_without_run().await {
+            logf(format!("remove outputs without a run: {err}"));
+        }
         let (keep, cutoff) = (runs_kept(), now - min_age());
         let expired = match self.store.expired_automation_definition_ids(cutoff).await {
             Ok(expired) => expired,
@@ -165,10 +168,12 @@ impl Daemon {
         self.remove_automation_worktree(run)
             .await
             .map_err(|err| format!("remove worktree for run {id}: {err}"))?;
-        let artifact = self.automation_occurrence_path(id);
-        files::run(move |fs| disk::remove_file_if_any(fs, &artifact))
-            .await
-            .map_err(|err| format!("remove occurrence artifact for run {id}: {err}"))?;
+        let output = self.command_output_path(id).to_string_lossy().into_owned();
+        for artifact in [self.automation_occurrence_path(id), output] {
+            files::run(move |fs| disk::remove_file_if_any(fs, &artifact))
+                .await
+                .map_err(|err| format!("remove artifact for run {id}: {err}"))?;
+        }
         self.store
             .delete_automation_run(id)
             .await

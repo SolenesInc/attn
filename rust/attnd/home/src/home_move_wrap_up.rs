@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use attn_asks::automation::{Snapshot, Target};
 use attn_asks::homemove::{Record, Side, Step, StoppedRun};
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::timestamp;
@@ -322,6 +323,7 @@ impl Daemon {
                     run_id: agent.run,
                     session_id: agent.shown.session_id,
                     profile_id: agent.profile,
+                    ran_command: false,
                 });
             }
         }
@@ -374,6 +376,7 @@ impl Daemon {
                 automation: named.map_or_else(|| format!("automation {of}"), |found| found.name),
                 definition_id: of,
                 run_id: run.id,
+                ran_command: run.launched_at.is_some() && runs_command(&run.snapshot_json),
                 session_id: String::new(),
                 profile_id: run.profile_id,
             });
@@ -409,6 +412,9 @@ impl Daemon {
                     run.automation, run.definition_id, run.run_id
                 );
                 match run.session_id.is_empty() {
+                    true if run.ran_command => {
+                        format!("{named} ran a command, which attn ended for the move")
+                    }
                     true => format!("{named} was never delivered"),
                     false => format!("{named}, session {}", run.session_id),
                 }
@@ -472,4 +478,9 @@ impl Daemon {
             ));
         }
     }
+}
+
+fn runs_command(snapshot_json: &str) -> bool {
+    gojson::parse::<Snapshot>(snapshot_json.as_bytes())
+        .is_ok_and(|snapshot| matches!(snapshot.target(), Target::Command(_)))
 }

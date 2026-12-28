@@ -2,19 +2,22 @@ use std::time::SystemTime;
 
 use attn_adapters::builtinfacts;
 use attn_asks::automation::{
-    DefinitionSpec, ScheduleSpec, Snapshot, compile_schedule, marshal_definition_yaml,
-    starter_definition, starter_template_yaml,
+    CommandSpec, DefinitionSpec, LocationSpec, ScheduleSpec, Snapshot, Target, compile_schedule,
+    marshal_definition_yaml, starter_definition, starter_template_yaml,
 };
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::timestamp;
+use attn_foundation::who::{Actor, or_nobody};
 use attn_harness::harness::Kind;
 use attn_protocol::go_values::LAUNCH_DESKTOP_KIND_AUTOMATION;
 use attn_protocol::{
-    AutomationDefinitionSummary, AutomationGuardCheck, AutomationRunFix, AutomationRunSummary,
+    ActorView, AutomationCommand, AutomationCommandRun, AutomationDefinitionSummary,
+    AutomationGuardCheck, AutomationRunFix, AutomationRunSummary,
 };
 use attn_rt::{files, golang};
 use attn_store::{
-    AutomationDefinition, AutomationProvenanceRecord, AutomationRun, AutomationRunWithOccurrenceKey,
+    AUTOMATION_RUN_STATE_PENDING, AutomationDefinition, AutomationProvenanceRecord, AutomationRun,
+    AutomationRunWithOccurrenceKey,
 };
 
 use crate::automations_definitions::refuse_passed_one_time;
@@ -44,6 +47,14 @@ pub(super) fn definition_yaml(definition: &AutomationDefinition) -> Result<Strin
         attnd_base::crew::failed(&what, err.into())
     })?;
     Ok(marshal_definition_yaml(&spec))
+}
+
+pub(super) fn command_view(command: &CommandSpec, location: &LocationSpec) -> AutomationCommand {
+    AutomationCommand {
+        run: command.run.clone(),
+        directory: location.path.clone(),
+        time_limit: command.time_limit.clone(),
+    }
 }
 
 fn approval_notice(driver: &str) -> Option<String> {
@@ -129,12 +140,15 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let spec = self.validate_automation_spec(yaml, scope).await?.spec;
         let schedule = spec.trigger.schedule.clone();
-        if !spec.starts_agent() {
-            let profile = self.requested_or_recent_profile(scope).await?.id;
-            if spec.member.is_empty() {
-                self.address_automation_bot(spec, &profile).await?;
-            } else {
+        match spec.target() {
+            Target::Agent | Target::Command(_) => {}
+            Target::Member(_) => {
+                let profile = self.requested_or_recent_profile(scope).await?.id;
                 self.address_automation_member(spec, &profile).await?;
+            }
+            Target::Bot(_) => {
+                let profile = self.requested_or_recent_profile(scope).await?.id;
+                self.address_automation_bot(spec, &profile).await?;
             }
         }
         refuse_passed_one_time(schedule.as_ref(), self.clock.now()).await
@@ -204,7 +218,12 @@ impl Daemon {
         }
         summary.trigger_type = spec.trigger.kind.clone();
         let member = self.automation_member_view(&spec.member).await;
-        if member.is_some() {
+        if let Some(command) = &spec.command {
+            summary.launch_desktop = None;
+            summary.location_type = Some(spec.location.kind.clone());
+            summary.command = Some(command_view(command, &spec.location));
+            summary.changed_by = self.definition_author(definition).await;
+        } else if member.is_some() {
             (summary.member, summary.launch_desktop) = (member, None);
         } else if !spec.bot.is_empty() {
             (summary.bot, summary.launch_desktop) = (Some(spec.bot.clone()), None);
@@ -223,6 +242,12 @@ impl Daemon {
             summary.next_run_at = next.await.map(|next| next.text);
         }
         summary
+    }
+
+    async fn definition_author(&self, definition: &AutomationDefinition) -> Option<ActorView> {
+        let author = or_nobody(Some(&definition.changed_by), Actor::parse);
+        let author = author.ok().flatten()?;
+        Some(self.parties_now().await.actor(Some(&author)))
     }
 
     /// None for an automation that is off or that has no run to come.
@@ -332,6 +357,15 @@ impl Daemon {
         if member.is_some() {
             summary.member = member;
             (summary.seed_id, summary.session_id) = (None, None);
+        }
+        if snapshot.command.is_some() {
+            (summary.seed_id, summary.session_id) = (None, None);
+            summary.command = Some(AutomationCommandRun {
+                running: summary.state == AUTOMATION_RUN_STATE_PENDING,
+                started_at: run.launched_at.map(timestamp),
+                ended_at: run.ended_at.map(timestamp),
+                exit_code: run.exit_code,
+            });
         }
         if !snapshot.bot.is_empty() {
             summary.seed_id = None;

@@ -106,6 +106,9 @@ pub struct StoppedRun {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session_id: String,
     pub profile_id: String,
+    /// It ran a command, which attn ended.
+    #[serde(skip_serializing_if = "is_default")]
+    pub ran_command: bool,
 }
 
 #[derive(Clone, Serialize)]

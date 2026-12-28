@@ -67,7 +67,7 @@ async fn of_automations(
             let launch = launch.map(automations::launch_setting);
             let fact = changed_fact(given);
             let written = of.upsert_automation_definition_with_launch(
-                id, &name, &spec, now, launch, restore, &fact,
+                id, &name, &spec, now, launch, restore, "", &fact,
             );
             written.await.map(definition)
         }

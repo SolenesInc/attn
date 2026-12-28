@@ -1,3 +1,4 @@
+mod commands;
 mod drawer;
 pub(crate) mod form;
 pub(crate) mod runs;
@@ -45,6 +46,10 @@ pub struct Automations {
     pub(crate) run_keys: HashMap<i64, String>,
     pub(crate) pull_request: Option<PullRequestPrompt>,
     pub(crate) form: Option<form::Form>,
+    pub(crate) outputs: HashMap<String, commands::Output>,
+    pub(crate) read_run: Option<String>,
+    pub(crate) stopping: HashSet<i64>,
+    output_due: Option<f64>,
 }
 
 impl Automations {
@@ -161,7 +166,7 @@ fn list(state: &mut State, tx: &mut Tx) {
         state,
         id,
         &message,
-        |state, answer, _| {
+        |state, answer, tx| {
             let now_ms = state.wall_ms();
             let automations = &mut state.window.automations;
             automations.loaded = true;
@@ -183,6 +188,7 @@ fn list(state: &mut State, tx: &mut Tx) {
                     for (id, runs) in latest {
                         reconcile_run_key(&mut state.window.automations, id, &runs);
                     }
+                    commands::read_failures(state, tx);
                 }
                 Err(reason) => automations.error = Some(reason),
             }
@@ -201,7 +207,7 @@ fn read_runs(state: &mut State, definition: i64, tx: &mut Tx) {
             definition_id: definition,
             ..AutomationRunsGetMessage::new()
         },
-        move |state, answer, _| {
+        move |state, answer, tx| {
             let automations = &mut state.window.automations;
             match answer.outcome() {
                 Ok(reply) => {
@@ -210,6 +216,7 @@ fn read_runs(state: &mut State, definition: i64, tx: &mut Tx) {
                     reconcile_run_key(automations, definition, &runs);
                     automations.runs.insert(definition, runs);
                     automations.runs_error = None;
+                    commands::read_shown(state, tx);
                 }
                 Err(reason) => automations.runs_error = Some(reason),
             }
@@ -226,8 +233,7 @@ fn reconcile_run_key(
     if let Some(key) = automations.run_keys.get(&definition) {
         let occurrence = format!("{MANUAL}{key}");
         let finished = runs.iter().any(|run| {
-            run.occurrence_key.as_deref() == Some(occurrence.as_str())
-                && matches!(run.state.as_str(), "delivered" | "failed")
+            run.occurrence_key.as_deref() == Some(occurrence.as_str()) && run.state != "pending"
         });
         if finished {
             automations.run_keys.remove(&definition);
@@ -434,6 +440,7 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             .run_errors
             .insert(*id, STILL_IN_FLIGHT.to_owned());
     }
+    commands::poll(state, now, tx);
     let followed = form::follow_focus(state, tx);
     !late.is_empty() || followed
 }
@@ -474,6 +481,7 @@ pub(crate) fn automation_state(state: &State) -> serde_json::Value {
             "name": d.name,
             "enabled": d.enabled,
             "trigger": trigger_label(d),
+            "command": d.command,
             "canRunNow": !automations.running.contains_key(&d.id),
             "lastRun": d.last_run,
             "guardCheck": d.guard_check,
@@ -481,6 +489,7 @@ pub(crate) fn automation_state(state: &State) -> serde_json::Value {
         })).collect::<Vec<_>>(),
         "selected": automations.selected,
         "runs": automations.selected.and_then(|id| automations.runs.get(&id)),
+        "readRun": automations.read_run,
         "runErrors": automations.run_errors,
         "toggleErrors": automations.toggle_errors,
         "form": automations.form.as_ref().map(|f| f.automation_state(&state.facts.harnesses)),

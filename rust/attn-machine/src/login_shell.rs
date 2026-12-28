@@ -142,11 +142,7 @@ pub async fn read_login_shell_env(
         .stderr(Stdio::null())
         .kill_on_drop(true);
     // An interactive zsh takes the terminal of the session it is in, so it gets one without a terminal.
-    let own_session = || match unsafe { libc::setsid() } {
-        -1 => Err(Error::last_os_error()),
-        _ => Ok(()),
-    };
-    unsafe { command.pre_exec(own_session) };
+    command.own_session();
     let ended = |why: CtxError| match why {
         CtxError::DeadlineExceeded => {
             format!("timeout after {}", duration_string(SHELL_ENV_TIMEOUT))

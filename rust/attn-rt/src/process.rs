@@ -87,6 +87,16 @@ impl Command {
         Ok(number)
     }
 
+    /// Gives the program a session of its own, which it leads and which has no terminal, so nothing that it starts can ask
+    /// anybody through one.
+    pub fn own_session(&mut self) {
+        let lead = || match unsafe { libc::setsid() } {
+            -1 => Err(Error::last_os_error()),
+            _ => Ok(()),
+        };
+        unsafe { self.inner.pre_exec(lead) };
+    }
+
     /// The program to run, which the inner command names only when no launcher stands in front of it.
     pub fn program(&self) -> &OsStr {
         &self.program
@@ -486,6 +496,28 @@ pub fn kill_group(leader: &Child) {
     }
 }
 
+/// Asks every process of the group to end, and waits until none is left or `patience` ends. What is left then is killed.
+/// The leader must not have been waited for before.
+#[expect(clippy::disallowed_methods, reason = "it polls processes")]
+pub async fn end_group_gently(leader: &mut Child, patience: impl Future<Output = ()>) {
+    let Some(group) = group_of(leader) else {
+        return;
+    };
+    signal_members(group, libc::SIGTERM);
+    let emptied = async {
+        let _ = leader.wait().await;
+        while signal_members(group, 0) {
+            tokio::time::sleep(GROUP_POLL).await;
+        }
+    };
+    tokio::select! {
+        () = emptied => return,
+        () = patience => {}
+    }
+    end_group(group);
+    let _ = leader.wait().await;
+}
+
 /// Waits for a process that leads a group, and kills what is left of the group until it has no member.
 pub async fn reap_group(leader: &mut Child) -> std::io::Result<ExitStatus> {
     let group = group_of(leader);
@@ -520,15 +552,20 @@ pub fn end_group(group: i32) {
 // repeated each millisecond until the group was empty, which took 6.1 ms at most.
 const GROUP_RETRY: Duration = Duration::from_millis(1);
 const GROUP_LIMIT: Duration = Duration::from_secs(1);
+const GROUP_POLL: Duration = Duration::from_millis(20);
 
 fn group_of(leader: &Child) -> Option<i32> {
     leader.id().and_then(|leader| i32::try_from(leader).ok())
 }
 
 /// Whether the group had a member. macOS answers EPERM for a group that holds only zombies.
+fn signal_members(group: i32, signal: i32) -> bool {
+    let reached = unsafe { libc::kill(-group, signal) } == 0;
+    reached || Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+}
+
 fn kill_members(group: i32) -> bool {
-    let killed = unsafe { libc::kill(-group, libc::SIGKILL) } == 0;
-    killed || Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+    signal_members(group, libc::SIGKILL)
 }
 
 /// Waits for a process to end, and until `limit` after that for what reads its pipes: a process that it started can hold them

@@ -9,7 +9,7 @@ use attn_rt::docstore::DocError;
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_store::{
     AUTOMATION_RUN_STATE_FAILED, AUTOMATION_RUN_STATE_PENDING, AutomationRun,
-    AutomationRunReservation,
+    AutomationRunReservation, Kind,
 };
 use serde::de::IgnoredAny;
 use uuid::Uuid;
@@ -97,7 +97,15 @@ impl Daemon {
             self.clock.now(),
             reservation,
         );
-        let (run, created) = claimed.await?;
+        let (run, created) = claimed.await.map_err(|err| -> HandlerError {
+            if !err.is(Kind::AutomationCommandRuns) {
+                return err.into();
+            }
+            let why = format!(
+                "{err}, and only one runs at a time; wait for its end, or end it with {{attn automation stop {id}}}"
+            );
+            RefusedError::new(REFUSAL_WRONG_STATE, why).into()
+        })?;
         let run = run.ok_or("automation run missing")?;
         pausepoint::at(AUTOMATION_RUN_RESERVED).await;
         if asked.wait {

@@ -1822,6 +1822,31 @@ type AutomationCleanupResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type AutomationCommand struct {
+	// Directory corresponds to the JSON schema field "directory".
+	Directory string `json:"directory"`
+
+	// Run corresponds to the JSON schema field "run".
+	Run string `json:"run"`
+
+	// TimeLimit corresponds to the JSON schema field "time_limit".
+	TimeLimit string `json:"time_limit"`
+}
+
+type AutomationCommandRun struct {
+	// EndedAt corresponds to the JSON schema field "ended_at".
+	EndedAt *string `json:"ended_at,omitempty,omitzero"`
+
+	// ExitCode corresponds to the JSON schema field "exit_code".
+	ExitCode *int `json:"exit_code,omitempty,omitzero"`
+
+	// Running corresponds to the JSON schema field "running".
+	Running bool `json:"running"`
+
+	// StartedAt corresponds to the JSON schema field "started_at".
+	StartedAt *string `json:"started_at,omitempty,omitzero"`
+}
+
 type AutomationDefinitionGetMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -1868,6 +1893,12 @@ type AutomationDefinitionSummary struct {
 
 	// Bot corresponds to the JSON schema field "bot".
 	Bot *string `json:"bot,omitempty,omitzero"`
+
+	// ChangedBy corresponds to the JSON schema field "changed_by".
+	ChangedBy *ActorView `json:"changed_by,omitempty,omitzero"`
+
+	// Command corresponds to the JSON schema field "command".
+	Command *AutomationCommand `json:"command,omitempty,omitzero"`
 
 	// Enabled corresponds to the JSON schema field "enabled".
 	Enabled bool `json:"enabled"`
@@ -2007,6 +2038,54 @@ type AutomationListResult struct {
 	Definitions []AutomationDefinitionSummary `json:"definitions"`
 }
 
+type AutomationOutputGetMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// DefinitionID corresponds to the JSON schema field "definition_id".
+	DefinitionID int `json:"definition_id"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// RunID corresponds to the JSON schema field "run_id".
+	RunID string `json:"run_id"`
+
+	// SourceSessionID corresponds to the JSON schema field "source_session_id".
+	SourceSessionID *SessionID `json:"source_session_id,omitempty,omitzero"`
+}
+
+type AutomationOutputResult struct {
+	// Output corresponds to the JSON schema field "output".
+	Output string `json:"output"`
+
+	// Run corresponds to the JSON schema field "run".
+	Run AutomationRunSummary `json:"run"`
+}
+
+type AutomationOutputResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Output corresponds to the JSON schema field "output".
+	Output *string `json:"output,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Run corresponds to the JSON schema field "run".
+	Run *AutomationRunSummary `json:"run,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type AutomationProvenance struct {
 	// DefinitionID corresponds to the JSON schema field "definition_id".
 	DefinitionID int `json:"definition_id"`
@@ -2086,12 +2165,49 @@ type AutomationRunResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type AutomationRunStopMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// DefinitionID corresponds to the JSON schema field "definition_id".
+	DefinitionID int `json:"definition_id"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// SourceSessionID corresponds to the JSON schema field "source_session_id".
+	SourceSessionID *SessionID `json:"source_session_id,omitempty,omitzero"`
+}
+
+type AutomationRunStopResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Run corresponds to the JSON schema field "run".
+	Run *AutomationRunSummary `json:"run,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type AutomationRunSummary struct {
 	// Automation corresponds to the JSON schema field "automation".
 	Automation *AutomationProvenance `json:"automation,omitempty,omitzero"`
 
 	// CancelReason corresponds to the JSON schema field "cancel_reason".
 	CancelReason *string `json:"cancel_reason,omitempty,omitzero"`
+
+	// Command corresponds to the JSON schema field "command".
+	Command *AutomationCommandRun `json:"command,omitempty,omitzero"`
 
 	// CreatedAt corresponds to the JSON schema field "created_at".
 	CreatedAt string `json:"created_at"`
@@ -2275,6 +2391,9 @@ type AutomationState struct {
 
 	// Bot corresponds to the JSON schema field "bot".
 	Bot *string `json:"bot,omitempty,omitzero"`
+
+	// Command corresponds to the JSON schema field "command".
+	Command *AutomationCommand `json:"command,omitempty,omitzero"`
 
 	// Cron corresponds to the JSON schema field "cron".
 	Cron *string `json:"cron,omitempty,omitzero"`

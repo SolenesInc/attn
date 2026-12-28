@@ -5,13 +5,13 @@ use attn_ui::blocks::{
 };
 use attn_ui::system::{
     Beside, Button, FieldState, IconSize, Look, Segment, Segmented, Size, TextInput, Trigger,
-    TriggerLook, Type, area_box, code_box, icon_button, line_box, switch, words,
+    TriggerLook, Type, area_box, code_area_box, code_box, icon_button, line_box, switch, words,
 };
 use attn_ui::{Tokens, glyph};
 use rune::{Align, El, Key, KeyEvent, Side, TextEdit, Tx};
 use rune_kit::{Placement, PopupItem, PopupList, Select};
 
-use super::model::{CatchUp, Continuity, Field, Location, Trigger as Starts};
+use super::model::{CatchUp, Continuity, Field, Location, Runs, Trigger as Starts};
 use super::{Form, KEY, Load, ZoneSuggestions, field_key, form, form_mut};
 use crate::State;
 use crate::automations::schedule::{ALL_DAYS, Friendly, Tab, Unit, WEEKDAYS};
@@ -188,14 +188,15 @@ fn fields(state: &State, f: &Form, t: &Tokens) -> Vec<Block> {
             .error(field_error(f, Field::Name))
             .build(t),
     );
+    out.push(runs(f, t));
     let mut starts = FieldBlock::new(key("triggers"), "Trigger").control(trigger(f, t));
-    if f.trigger == Starts::Manual {
+    if f.trigger == Starts::Manual && f.runs == Runs::Agent {
         starts = starts.hint("Fresh worker each run");
     }
     out.push(starts.build(t));
     match f.trigger {
         Starts::Manual => {
-            if f.location == Location::Directory {
+            if !f.values().uses_worktree() {
                 out.push(directory(f, t));
             }
         }
@@ -213,17 +214,82 @@ fn fields(state: &State, f: &Form, t: &Tokens) -> Vec<Block> {
                         code_box,
                         t,
                     ))
-                    .hint("Runs in the folder before each scheduled run. The agent starts only when the command prints something new.")
+                    .hint(match f.runs {
+                        Runs::Agent => "Runs in the folder before each scheduled run. The agent starts only when the command prints something new.",
+                        Runs::Command => "Runs in the folder before each scheduled run. The command starts only when this one prints something new.",
+                    })
                     .build(t),
             );
             out.push(directory(f, t));
         }
         Starts::GitHub => out.extend(github(f, t)),
     }
-    out.extend(launch(state, f, t));
-    out.push(prompt(f, t));
-    out.push(advanced(state, f, t));
+    match f.runs {
+        Runs::Agent => {
+            out.extend(launch(state, f, t));
+            out.push(prompt(f, t));
+        }
+        Runs::Command => {
+            out.push(command(f, t));
+            out.push(time_limit(f, t));
+        }
+    }
+    if f.runs == Runs::Agent || f.trigger == Starts::Scheduled || !f.yaml.is_empty() {
+        out.push(advanced(state, f, t));
+    }
     out
+}
+
+fn runs(f: &Form, t: &Tokens) -> Block {
+    let choices = [
+        (Runs::Agent, "agent", "Agent"),
+        (Runs::Command, "command", "Shell command"),
+    ];
+    let choice = Segmented::new(key("runs"), "Runs")
+        .disabled(f.saving)
+        .options(choices.into_iter().map(|(runs, id, label)| {
+            Segment::new(key(&format!("runs-{id}")), label)
+                .chosen(f.runs == runs)
+                .on_press(move |state: &mut State, _: &mut Tx| super::choose_runs(state, runs))
+        }))
+        .build(t);
+    FieldBlock::new(key("runs"), "Runs")
+        .control(El::from(choice).self_start())
+        .build(t)
+}
+
+fn command(f: &Form, t: &Tokens) -> Block {
+    let checked = super::field_of_key(&field_key(Field::Command));
+    let area = attn_ui::system::resizable_text_area(&f.command, |s: &mut State| {
+        field_of(s, |f| &mut f.command)
+    })
+    .key(field_key(Field::Command))
+    .label("Command")
+    .spellcheck(false)
+    .min_height(PROMPT_HEIGHT)
+    .on_change(move |state: &mut State, _: &mut Tx| edited(state, checked));
+    let refused = f.errors.contains_key(&Field::Command);
+    FieldBlock::new(field_key(Field::Command), "Command")
+        .control(code_area_box(area, state_of(f, refused), t))
+        .hint("Runs these lines in the folder with your login shell's environment, and no agent. The first line that fails ends the run. Nobody can answer a question it asks, such as for a password, so that fails it too.")
+        .error(field_error(f, Field::Command))
+        .build(t)
+}
+
+fn time_limit(f: &Form, t: &Tokens) -> Block {
+    FieldBlock::new(field_key(Field::TimeLimit), "Time limit")
+        .control(input(
+            f,
+            &f.time_limit,
+            field_key(Field::TimeLimit),
+            "Time limit",
+            "30m",
+            |s| field_of(s, |f| &mut f.time_limit),
+            t,
+        ))
+        .hint("Such as 45m or 2h. A command that takes longer is ended, and its run fails.")
+        .error(field_error(f, Field::TimeLimit))
+        .build(t)
 }
 
 fn trigger(f: &Form, t: &Tokens) -> El {
@@ -232,10 +298,14 @@ fn trigger(f: &Form, t: &Tokens) -> El {
         (Starts::Scheduled, "scheduled", "Scheduled"),
         (Starts::GitHub, "github", "PR review requested"),
     ];
+    let offered = match f.runs {
+        Runs::Agent => &starts[..],
+        Runs::Command => &starts[..2],
+    };
     El::from(
         Segmented::new(key("triggers"), "Trigger")
             .disabled(f.saving)
-            .options(starts.into_iter().map(|(trigger, id, label)| {
+            .options(offered.iter().map(|&(trigger, id, label)| {
                 Segment::new(key(&format!("trigger-{id}")), label)
                     .chosen(f.trigger == trigger)
                     .on_press(move |state: &mut State, _: &mut Tx| {
@@ -578,6 +648,12 @@ fn segments<T: Copy + PartialEq + 'static>(
 
 fn advanced_chips(state: &State, f: &Form) -> Vec<String> {
     let mut chips = Vec::new();
+    if f.runs == Runs::Command {
+        if f.trigger == Starts::Scheduled && f.catch_up == CatchUp::Skip {
+            chips.push("Skip missed runs".into());
+        }
+        return chips;
+    }
     if !joins_queue(f) {
         chips.push("Stays out of the queue".into());
     }
@@ -622,11 +698,13 @@ fn advanced(state: &State, f: &Form, t: &Tokens) -> Block {
         },
     )
     .tags(advanced_chips(state, f))
-    .failed(failed)
-    .push(join_queue(f, t));
-    if f.trigger == Starts::Scheduled {
-        part = part
-            .push(
+    .failed(failed);
+    let agent = f.runs == Runs::Agent;
+    if agent {
+        part = part.push(join_queue(f, t));
+    }
+    if agent && f.trigger == Starts::Scheduled {
+        part = part.push(
                 FieldBlock::new(key("continuity-field"), "Agent")
                     .control(segments(
                         "continuity",
@@ -646,8 +724,10 @@ fn advanced(state: &State, f: &Form, t: &Tokens) -> Block {
                         }
                     })
                     .build(t),
-            )
-            .push(
+            );
+    }
+    if f.trigger == Starts::Scheduled {
+        part = part.push(
                 FieldBlock::new(field_key(Field::CatchUp), "Missed runs")
                     .control(segments(
                         "catchup",
@@ -670,7 +750,7 @@ fn advanced(state: &State, f: &Form, t: &Tokens) -> Block {
                     .build(t),
             );
     }
-    if f.trigger == Starts::Manual {
+    if agent && f.trigger == Starts::Manual {
         part = part.push(
             FieldBlock::new(key("location-field"), "Works in")
                 .control(segments(
@@ -696,8 +776,9 @@ fn advanced(state: &State, f: &Form, t: &Tokens) -> Block {
     if f.values().uses_worktree() {
         part = part.push(overrides(f, t));
     }
-    if crate::harness::catalog::options(&state.facts.harnesses, &f.agent)
-        .is_some_and(|o| o.automation_executable)
+    if agent
+        && crate::harness::catalog::options(&state.facts.harnesses, &f.agent)
+            .is_some_and(|o| o.automation_executable)
     {
         part = part.push(
             FieldBlock::new(key("executable"), "Executable")

@@ -135,6 +135,7 @@ impl Daemon {
                 .delete_profile(&m.profile_id, revision, members, facts);
             deleted.await?
         };
+        self.end_commands_of_profile(&deleted.id).await;
         self.close_profile_surfaces(&deleted.id).await;
         self.remove_modules_of_profile(&deleted.id).await;
         self.remove_files_of_profile(&deleted.id).await;

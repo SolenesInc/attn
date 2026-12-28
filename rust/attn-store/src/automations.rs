@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use attn_asks::automation::{DefinitionSpec, ScheduleSpec};
+use attn_asks::automation::{DefinitionSpec, ScheduleSpec, Snapshot, Target};
 use attn_documents::bot;
 use attn_protocol::SessionID;
 use attn_rt::bus::Event;
@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::automation_guards::{AutomationGuardCheck, record_automation_guard_launch};
 use crate::automation_versions::{keep_unversioned_automation_spec, record_automation_version};
 use crate::bus;
-use crate::error::{Result, StoreError};
+use crate::error::{Kind, Result, StoreError};
 use crate::launch_desktops::{
     LaunchDesktopSetting, rename_ephemeral_launch_desktop, save_launch_setting,
     start_on_own_desktop,
@@ -33,6 +33,8 @@ pub const AUTOMATION_CANCEL_REASON_DEFINITION_DISABLED: &str = "definition_disab
 pub const AUTOMATION_CANCEL_REASON_DEFINITION_DELETED: &str = "definition_deleted";
 pub const AUTOMATION_CANCEL_REASON_HOME_MOVED: &str = "home_moved";
 pub const AUTOMATION_CANCEL_REASON_ROUTINE_CHAT_BUSY: &str = "routine_chat_busy";
+
+pub const AUTOMATION_CANCEL_REASON_STOPPED: &str = "stopped";
 
 pub const AUTOMATION_BINDING_STATUS_ACTIVE: &str = "active";
 pub const AUTOMATION_BINDING_STATUS_RELEASED: &str = "released";
@@ -55,6 +57,8 @@ pub struct AutomationDefinition {
     pub created_at: SystemTime,
     pub updated_at: SystemTime,
     pub deleted_at: Option<SystemTime>,
+    /// The Actor that saved it last, or empty for a definition from before attn kept that.
+    pub changed_by: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -80,6 +84,16 @@ pub struct AutomationRun {
     pub outcome: String,
     pub line: String,
     pub ended_at: Option<SystemTime>,
+    pub exit_code: Option<i64>,
+}
+
+/// How the command of a run ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutomationCommandEnd {
+    pub state: &'static str,
+    pub cancel_reason: &'static str,
+    pub error: String,
+    pub exit_code: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -166,16 +180,16 @@ const AUTOMATION_SINGLETON_SESSION_COLUMN: &str = "COALESCE((
 ), '')";
 
 const AUTOMATION_DEFINITION_COLUMNS: &str =
-    "id,name,enabled,revision,spec_json,profile_id,created_at,updated_at,deleted_at";
+    "id,name,enabled,revision,spec_json,profile_id,created_at,updated_at,deleted_at,changed_by";
 
 const AUTOMATION_CONTINUITY_BINDING_COLUMNS: &str = "id,definition_id,continuity_key,seed_id,origin_run_id,session_id,profile_id,status,released_reason,released_at,created_at,updated_at";
 
-pub(crate) const AUTOMATION_RUN_COLUMNS: &str = "id,definition_id,occurrence_id,definition_revision,snapshot_json,state,cancel_reason,attempts,last_error,seed_id,session_id,profile_id,resolved_location_json,created_at,updated_at,delivered_at,launched_at,fix_agent,fix_directory,outcome,line,ended_at";
+pub(crate) const AUTOMATION_RUN_COLUMNS: &str = "id,definition_id,occurrence_id,definition_revision,snapshot_json,state,cancel_reason,attempts,last_error,seed_id,session_id,profile_id,resolved_location_json,created_at,updated_at,delivered_at,launched_at,fix_agent,fix_directory,outcome,line,ended_at,exit_code";
 
-const AUTOMATION_RUN_COLUMNS_QUALIFIED: &str = "r.id,r.definition_id,r.occurrence_id,r.definition_revision,r.snapshot_json,r.state,r.cancel_reason,r.attempts,r.last_error,r.seed_id,r.session_id,r.profile_id,r.resolved_location_json,r.created_at,r.updated_at,r.delivered_at,r.launched_at,r.fix_agent,r.fix_directory,r.outcome,r.line,r.ended_at";
+const AUTOMATION_RUN_COLUMNS_QUALIFIED: &str = "r.id,r.definition_id,r.occurrence_id,r.definition_revision,r.snapshot_json,r.state,r.cancel_reason,r.attempts,r.last_error,r.seed_id,r.session_id,r.profile_id,r.resolved_location_json,r.created_at,r.updated_at,r.delivered_at,r.launched_at,r.fix_agent,r.fix_directory,r.outcome,r.line,r.ended_at,r.exit_code";
 
 /// The first column after those of a run.
-const AFTER_RUN_COLUMNS: usize = 22;
+const AFTER_RUN_COLUMNS: usize = 23;
 
 pub(crate) fn stored_time(row: &Row, column: usize) -> rusqlite::Result<SystemTime> {
     let text: String = row.get(column)?;
@@ -216,6 +230,7 @@ fn definition(row: &Row) -> rusqlite::Result<AutomationDefinition> {
         created_at: stored_time(row, 6)?,
         updated_at: stored_time(row, 7)?,
         deleted_at: optional_time(row, 8)?,
+        changed_by: row.get(9)?,
     })
 }
 
@@ -271,6 +286,7 @@ pub(crate) fn run(row: &Row) -> rusqlite::Result<AutomationRun> {
         outcome: row.get(19)?,
         line: row.get(20)?,
         ended_at: optional_time(row, 21)?,
+        exit_code: row.get(22)?,
     })
 }
 
@@ -457,6 +473,29 @@ fn pending_run_in_thread(
             subject_key,
             AUTOMATION_RUN_STATE_PENDING
         ],
+    )?)
+}
+
+fn refuse_second_command_run(
+    tx: &Connection,
+    definition_id: i64,
+    snapshot_json: &str,
+) -> Result<()> {
+    let runs_command = gojson::parse::<Snapshot>(snapshot_json.as_bytes())
+        .is_ok_and(|snapshot| matches!(snapshot.target(), Target::Command(_)));
+    if runs_command && has_pending_run(tx, definition_id)? {
+        return Err(StoreError::of(
+            Kind::AutomationCommandRuns,
+            format!("the command of automation {definition_id} still runs"),
+        ));
+    }
+    Ok(())
+}
+
+fn has_pending_run(conn: &Connection, definition_id: i64) -> Result<bool> {
+    Ok(conn.value(
+        "SELECT EXISTS (SELECT 1 FROM automation_runs WHERE definition_id=? AND state=?)",
+        params![definition_id, AUTOMATION_RUN_STATE_PENDING],
     )?)
 }
 
@@ -675,10 +714,11 @@ impl Store {
         now: SystemTime,
         launch: Option<LaunchDesktopSetting>,
         restore: bool,
+        changed_by: &str,
         changed_fact: &str,
     ) -> Result<AutomationDefinition> {
-        let [name, spec_json, profile_id, changed_fact] =
-            [name, spec_json, profile_id, changed_fact].map(str::to_string);
+        let [name, spec_json, profile_id, changed_by, changed_fact] =
+            [name, spec_json, profile_id, changed_by, changed_fact].map(str::to_string);
         self.0
             .locked(move |files| {
                 let tx = files.begin()?;
@@ -726,6 +766,10 @@ impl Store {
                     params![name, enabled, revision, canonical, stored_now, id],
                 )?;
                 if changed {
+                    tx.exec(
+                        "UPDATE automation_definitions SET changed_by=? WHERE id=?",
+                        params![changed_by, id],
+                    )?;
                     record_automation_version(&tx, id, now)?;
                 }
                 let previous: DefinitionSpec = match activation {
@@ -1085,6 +1129,7 @@ impl Store {
                     expected_revision,
                     "automation definition changed while starting run",
                 )?;
+                refuse_second_command_run(&tx, definition_id, &snapshot_json)?;
                 NewRun {
                     definition_id,
                     provider: "manual",
@@ -1130,6 +1175,7 @@ impl Store {
                 }
                 let claimed =
                     claimable_at(&tx, definition_id, expected_revision, DEFINITION_CHANGED)?;
+                refuse_second_command_run(&tx, definition_id, &snapshot_json)?;
                 let mut ids = reservation;
                 if !continuity_key.is_empty() {
                     if pending_run_in_thread(&tx, definition_id, "schedule", "")? {
@@ -1587,12 +1633,7 @@ impl Store {
 
     pub async fn automation_has_pending_run(&self, definition_id: i64) -> Result<bool> {
         self.0
-            .read(move |files| {
-                Ok(files.home().value(
-                    "SELECT EXISTS (SELECT 1 FROM automation_runs WHERE definition_id=? AND state=?)",
-                    params![definition_id, AUTOMATION_RUN_STATE_PENDING],
-                )?)
-            })
+            .read(move |files| has_pending_run(files.home(), definition_id))
             .await
     }
 
@@ -1605,6 +1646,36 @@ impl Store {
                     params![golang::rfc3339(now), id],
                 )?;
                 Ok(())
+            })
+            .await
+    }
+
+    /// Whether this call ended the run. One that has ended stays as it is.
+    pub async fn end_automation_command_run(
+        &self,
+        id: &str,
+        end: AutomationCommandEnd,
+        now: SystemTime,
+        facts: Vec<Event>,
+    ) -> Result<bool> {
+        let id = id.to_string();
+        self.0
+            .locked(move |files| {
+                let tx = files.begin()?;
+                let stamp = golang::rfc3339(now);
+                let delivered = match end.state == AUTOMATION_RUN_STATE_DELIVERED {
+                    true => &stamp[..],
+                    false => "",
+                };
+                let changed = tx.exec(
+                    "UPDATE automation_runs SET state=?,cancel_reason=?,last_error=?,exit_code=?,ended_at=?,delivered_at=?,updated_at=? WHERE id=? AND state=?",
+                    params![end.state, end.cancel_reason, end.error, end.exit_code, golang::sortable(now), delivered, stamp, id, AUTOMATION_RUN_STATE_PENDING],
+                )?;
+                if changed > 0 {
+                    files.append_home_facts(&facts)?;
+                }
+                tx.commit()?;
+                Ok(changed > 0)
             })
             .await
     }

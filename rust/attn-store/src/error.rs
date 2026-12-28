@@ -49,6 +49,8 @@ pub enum Kind {
     AskNotOpen,
     UnknownLedgerCursor,
     LedgerLimitTooLarge,
+    /// An automation whose command still runs starts no second one.
+    AutomationCommandRuns,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

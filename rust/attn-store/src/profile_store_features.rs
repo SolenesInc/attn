@@ -182,6 +182,7 @@ impl ProfileStore {
         now: SystemTime,
         launch: Option<LaunchDesktopSetting>,
         restore: bool,
+        changed_by: &str,
         changed_fact: &str,
     ) -> Result<AutomationDefinition> {
         let profile = self.required()?;
@@ -211,6 +212,7 @@ impl ProfileStore {
                 now,
                 launch,
                 restore,
+                changed_by,
                 changed_fact,
             )
             .await

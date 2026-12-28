@@ -6,7 +6,7 @@ use attn_rt::golang::text::{is_digit, is_letter};
 use attn_rt::yaml::{self, Decoder, Document, NodeId, Plain, is_break};
 
 use super::{
-    DefinitionSpec, LaunchSpec, LocationSpec, RepositoryFilterSpec, RepositorySource,
+    CommandSpec, DefinitionSpec, LaunchSpec, LocationSpec, RepositoryFilterSpec, RepositorySource,
     RepositorySources, ScheduleSpec, TriggerSpec,
 };
 
@@ -43,6 +43,12 @@ fn definition(from: &mut Decoder, id: NodeId, to: &mut DefinitionSpec) -> Read {
             "trigger" => trigger(from, value, &mut to.trigger)?,
             "member" => from.text(value, &mut to.member)?,
             "bot" => from.text(value, &mut to.bot)?,
+            "command" => {
+                let mut read = to.command.take().unwrap_or_default();
+                let given = command(from, value, &mut read)?;
+                to.command = given.then_some(read);
+                given
+            }
             "prompt" => from.text(value, &mut to.prompt)?,
             "launch" => launch(from, value, &mut to.launch)?,
             "location" => location(from, value, &mut to.location)?,
@@ -98,6 +104,17 @@ fn repositories(from: &mut Decoder, id: NodeId, to: &mut RepositoryFilterSpec) -
             Ok(true)
         },
     )
+}
+
+fn command(from: &mut Decoder, id: NodeId, to: &mut CommandSpec) -> Read {
+    from.structure(id, "automation.CommandSpec", |from, name, value| {
+        match name {
+            "run" => from.text(value, &mut to.run)?,
+            "time_limit" => from.text(value, &mut to.time_limit)?,
+            _ => return Ok(false),
+        };
+        Ok(true)
+    })
 }
 
 fn launch(from: &mut Decoder, id: NodeId, to: &mut LaunchSpec) -> Read {
@@ -190,7 +207,13 @@ pub fn write(spec: &DefinitionSpec) -> String {
     });
     to.given("member", &spec.member);
     to.given("bot", &spec.bot);
-    to.text("prompt", &spec.prompt);
+    match &spec.command {
+        Some(command) => to.nested("command", |to| {
+            to.text("run", &command.run);
+            to.given("time_limit", &command.time_limit);
+        }),
+        None => to.text("prompt", &spec.prompt),
+    }
     if spec.launch != LaunchSpec::default() {
         to.nested("launch", |to| {
             to.text("driver", &spec.launch.driver);

@@ -122,6 +122,7 @@ pub trait CrewInterface {
     async fn require_member_harness(&self, party: &Party) -> Result<(), CannotStart>;
     async fn ensure_chiefs_deferred(self: &Arc<Self>) -> Vec<String>;
     async fn chief_member(&self, profile: &str) -> Option<Member>;
+    async fn end_commands_of_profile(&self, profile: &str);
     async fn profile_delete_refusal(&self, profile: &str) -> Result<(), StoreError>;
     async fn chief_party(&self, profile: &str) -> Option<Party>;
     async fn profile_chiefs(&self) -> HashMap<String, SessionID>;

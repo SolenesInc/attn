@@ -7,8 +7,9 @@ use attn_protocol::{
     AutomationCleanupResultMessage, AutomationDefinitionGetMessage,
     AutomationDefinitionResultMessage, AutomationDefinitionsGetMessage,
     AutomationDefinitionsResultMessage, AutomationDeleteMessage, AutomationDeleteResultMessage,
-    AutomationRunMessage, AutomationRunResultMessage, AutomationRunsGetMessage,
-    AutomationRunsResultMessage, AutomationSchedulePreviewMessage,
+    AutomationOutputGetMessage, AutomationOutputResultMessage, AutomationRunMessage,
+    AutomationRunResultMessage, AutomationRunStopMessage, AutomationRunStopResultMessage,
+    AutomationRunsGetMessage, AutomationRunsResultMessage, AutomationSchedulePreviewMessage,
     AutomationSchedulePreviewResultMessage, AutomationSetEnabledMessage,
     AutomationSetEnabledResultMessage, AutomationValidateMessage, AutomationValidateResultMessage,
     SessionID,
@@ -115,6 +116,26 @@ pub fn register(f: &mut Features) {
             }),
             ..Rules::default()
         },
+    );
+    f.commands.app(
+        Daemon::automation_run_stop_app,
+        Beside,
+        within_profile(|d: &Daemon, selected, m: &AutomationRunStopMessage| {
+            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
+        }),
+        Recovery::Served,
+        refused_with!(AutomationRunStopResultMessage),
+    );
+    f.commands.app(
+        Daemon::automation_output_get,
+        Beside,
+        within_profile(|d: &Daemon, selected, m: &AutomationOutputGetMessage| {
+            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
+        }),
+        Recovery::Served,
+        refused_with!(AutomationOutputResultMessage),
     );
     f.commands.app(
         Daemon::automation_definitions_get,
@@ -389,6 +410,42 @@ impl Daemon {
             Ok(run) => {
                 answer.success = true;
                 answer.run = Some(self.asked_run_summary(run).await);
+            }
+            Err(err) => answer.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &answer);
+    }
+
+    async fn automation_run_stop_app(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: AutomationRunStopMessage,
+    ) {
+        let mut answer = AutomationRunStopResultMessage::new();
+        answer.request_id = m.request_id;
+        match self.automation_stop(&from.profile, m.definition_id).await {
+            Ok(run) => {
+                answer.success = true;
+                answer.run = Some(self.asked_run_summary(run).await);
+            }
+            Err(err) => answer.error = Some(err.to_string()),
+        }
+        self.send_to_client(&from.client, &answer);
+    }
+
+    async fn automation_output_get(
+        self: Arc<Self>,
+        from: From<Self>,
+        m: AutomationOutputGetMessage,
+    ) {
+        let mut answer = AutomationOutputResultMessage::new();
+        answer.request_id = m.request_id;
+        let read = self.automation_output(&from.profile, m.definition_id, &m.run_id);
+        match read.await {
+            Ok((run, output)) => {
+                answer.success = true;
+                answer.run = Some(self.asked_run_summary(run).await);
+                answer.output = Some(output);
             }
             Err(err) => answer.error = Some(err.to_string()),
         }

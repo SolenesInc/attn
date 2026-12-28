@@ -49,7 +49,9 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"automation_definition_get":      {Placement{LocatorHome, ""}},
 		"automation_definitions_get":     {Placement{LocatorHome, ""}},
 		"automation_delete":              {Placement{LocatorHome, ""}},
+		"automation_output_get":          {Placement{LocatorHome, ""}},
 		"automation_run":                 {Placement{LocatorHome, ""}},
+		"automation_run_stop":            {Placement{LocatorHome, ""}},
 		"automation_runs_get":            {Placement{LocatorHome, ""}},
 		"automation_schedule_preview":    {Placement{LocatorHome, ""}},
 		"automation_set_enabled":         {Placement{LocatorHome, ""}},
@@ -529,6 +531,18 @@ func (m AutomationDeleteMessage) Locate() string {
 	return ""
 }
 
+func (AutomationOutputGetMessage) CommandName() string {
+	return "automation_output_get"
+}
+
+func (m AutomationOutputGetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m AutomationOutputGetMessage) Locate() string {
+	return ""
+}
+
 func (AutomationRunMessage) CommandName() string {
 	return "automation_run"
 }
@@ -538,6 +552,18 @@ func (m AutomationRunMessage) Placement() Placement {
 }
 
 func (m AutomationRunMessage) Locate() string {
+	return ""
+}
+
+func (AutomationRunStopMessage) CommandName() string {
+	return "automation_run_stop"
+}
+
+func (m AutomationRunStopMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m AutomationRunStopMessage) Locate() string {
 	return ""
 }
 

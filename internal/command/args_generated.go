@@ -74,6 +74,7 @@ const (
 	CodeNoDocument                  = "no_document"
 	CodeNoEvent                     = "no_event"
 	CodeNoMethod                    = "no_method"
+	CodeNoOutput                    = "no_output"
 	CodeNoQuestion                  = "no_question"
 	CodeNoRole                      = "no_role"
 	CodeNoRouting                   = "no_routing"
@@ -187,7 +188,9 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"automation enable":       {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"automation disable":      {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"automation run":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"automation stop":         {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_running": "Read how its runs ended with {attn automation runs <id>}."}},
 		"automation runs":         {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"automation output":       {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_output": "List the automation's runs with {attn automation runs <id>}."}},
 		"automation cleanup":      {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"automation delete":       {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"automation revert":       {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nothing_to_revert": "Change the automation with {attn automation apply --file <file>}. If it was removed, leave the id out to create it again.", "validation": "Save the definition you want with {attn automation apply --file <file>}. If the automation was removed, leave the id out to create it again.", "revision_conflict": "Read the automation again with {attn automation show <id>}, then revert it if you still want to."}},
@@ -556,8 +559,17 @@ type AutomationRunArgs struct {
 	Wait      bool            `json:"wait,omitempty"`
 }
 
+type AutomationStopArgs struct {
+	ID *int64 `json:"id,omitempty"`
+}
+
 type AutomationRunsArgs struct {
 	ID *int64 `json:"id,omitempty"`
+}
+
+type AutomationOutputArgs struct {
+	ID  *int64 `json:"id,omitempty"`
+	Run string `json:"run,omitempty"`
 }
 
 type AutomationCleanupArgs struct {

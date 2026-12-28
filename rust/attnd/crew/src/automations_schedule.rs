@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_asks::automation::{
-    DefinitionSpec, GuardResult, ScheduledInput, compile_schedule, effective,
+    DefinitionSpec, GuardResult, ScheduledInput, Target, compile_schedule, effective,
     resolved_trigger_policy, run_guard, scheduled_occurrence_key,
 };
 use attn_foundation::command::HandlerError;
@@ -230,6 +230,7 @@ impl Daemon {
             return Ok(false);
         };
         let spec: DefinitionSpec = serde_json::from_str(&definition.spec_json)?;
+        let runs_command = matches!(spec.target(), Target::Command(_));
         let Some(schedule) = spec.trigger.schedule else {
             return Ok(false);
         };
@@ -247,7 +248,20 @@ impl Daemon {
                 _ => return Ok(false),
             }
         }
+        if runs_command && self.newest_run_failed(id).await? {
+            return Ok(false);
+        }
         Ok(!self.store.automation_has_pending_run(id).await?)
+    }
+
+    async fn newest_run_failed(&self, id: i64) -> Result<bool, HandlerError> {
+        let newest = self
+            .store
+            .automation_runs_with_occurrence_keys(id, 1)
+            .await?;
+        Ok(newest
+            .first()
+            .is_some_and(|newest| newest.run.state == AUTOMATION_RUN_STATE_FAILED))
     }
 
     /// Whether the guard found something that no earlier run was started for. The automation is skipped otherwise.
@@ -290,6 +304,18 @@ impl Daemon {
         }
     }
 
+    /// Whether the automation runs its command already. Its next time then waits for the end of that.
+    async fn command_still_runs(&self, id: i64, spec: &DefinitionSpec) -> bool {
+        if !matches!(spec.target(), Target::Command(_)) {
+            return false;
+        }
+        let pending = self.store.automation_has_pending_run(id).await;
+        pending.unwrap_or_else(|err| {
+            self.logf(&format!("automation schedule observation {id}: {err}"));
+            true
+        })
+    }
+
     /// The automation with the last of its times since it was looked at, or None when none came.
     async fn due_automation(
         &self,
@@ -328,6 +354,9 @@ impl Daemon {
             }
             return None;
         };
+        if self.command_still_runs(id, &spec).await {
+            return None;
+        }
         let (missed, complete) = compiled.due_instants(cursor, now, MAX_MISSED);
         if !complete {
             self.logf(&format!(

@@ -219,7 +219,7 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             let fact = changed_fact(given);
             let written = store
                 .upsert_automation_definition_with_launch(
-                    id, &name, &spec, &profile, now, launch, restore, &fact,
+                    id, &name, &spec, &profile, now, launch, restore, "", &fact,
                 )
                 .await;
             written.map(definition)

@@ -3,15 +3,15 @@ use std::sync::Arc;
 
 use attn_foundation::command::{
     AutomationApplyArgs, AutomationCleanupArgs, AutomationDeleteArgs, AutomationDisableArgs,
-    AutomationEnableArgs, AutomationListArgs, AutomationRevertArgs, AutomationRunArgs,
-    AutomationRunsArgs, AutomationSetArgs, AutomationShowArgs, AutomationValidateArgs, Caller,
-    HandlerError, Refusal, Then, refuse, usage,
+    AutomationEnableArgs, AutomationListArgs, AutomationOutputArgs, AutomationRevertArgs,
+    AutomationRunArgs, AutomationRunsArgs, AutomationSetArgs, AutomationShowArgs,
+    AutomationStopArgs, AutomationValidateArgs, Caller, HandlerError, Refusal, Then, refuse, usage,
 };
 use attn_foundation::protocol::mentioned_text;
 use attn_protocol::go_values::LAUNCH_DESKTOP_KIND_AUTOMATION;
 use attn_protocol::{
-    AutomationCleanupResult, AutomationDeleteResult, AutomationListResult, AutomationRevertResult,
-    AutomationRunsResult, AutomationShowResult, AutomationValidateResult,
+    AutomationCleanupResult, AutomationDeleteResult, AutomationListResult, AutomationOutputResult,
+    AutomationRevertResult, AutomationRunsResult, AutomationShowResult, AutomationValidateResult,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -36,6 +36,8 @@ pub fn register(f: &mut Features) {
     f.catalog("automation disable", Daemon::run_automation_disable);
     f.catalog("automation runs", Daemon::run_automation_runs);
     f.catalog("automation run", Daemon::run_automation_run);
+    f.catalog("automation stop", Daemon::run_automation_stop);
+    f.catalog("automation output", Daemon::run_automation_output);
     f.catalog("automation cleanup", Daemon::run_automation_cleanup);
     f.catalog("automation delete", Daemon::run_automation_delete);
     f.catalog("automation revert", Daemon::run_automation_revert);
@@ -280,6 +282,33 @@ impl Daemon {
             url => self.run_automation_on_pull_request(ctx, asked, url).await?,
         };
         Then::answer(&self.asked_run_summary(run).await)
+    }
+
+    async fn run_automation_stop(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationStopArgs,
+    ) -> Result<Then, HandlerError> {
+        let id = automation_id(args.id)?;
+        let scope = self.automation_scope(&caller).await?;
+        let run = self.automation_stop(&scope, id).await?;
+        Then::answer(&self.asked_run_summary(run).await)
+    }
+
+    async fn run_automation_output(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: AutomationOutputArgs,
+    ) -> Result<Then, HandlerError> {
+        let id = automation_id(args.id)?;
+        let scope = self.automation_scope(&caller).await?;
+        let (run, output) = self.automation_output(&scope, id, args.run.trim()).await?;
+        Then::answer(&AutomationOutputResult {
+            run: self.asked_run_summary(run).await,
+            output,
+        })
     }
 
     async fn run_automation_cleanup(
