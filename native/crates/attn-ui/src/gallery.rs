@@ -8,9 +8,10 @@ use crate::blocks::{Banner, BannerTone};
 use crate::colors::scheme_for;
 use crate::system::{
     Beside, Button as Action, Choice, ChoicePill, FieldState, IconSize, Look, Segment, Segmented,
-    Size, SliderLine, SliderLook, Space, TextInput, Tone, Trigger, TriggerLook, Type, area_box,
-    arrows, checks, choices, code_box, disclosure, door, expander, icon, icon_box, icon_button,
-    line_box, number_box, pills, press_area, slider, stepper, switch, tag, words,
+    SideScroll, Size, SliderLine, SliderLook, Space, TextInput, Tone, Trigger, TriggerLook, Type,
+    area_box, arrows, checks, choices, code_box, disclosure, door, expander, icon, icon_box,
+    icon_button, line_box, number_box, pills, press_area, side_scroll_bar, side_scrolled, slider,
+    stepper, switch, tag, words,
 };
 use crate::{Tokens, kit};
 
@@ -57,6 +58,7 @@ pub fn playground<S: 'static>() -> Playground<S> {
 /// What a library story shows: the state its variant sets.
 #[derive(Default)]
 pub struct Library {
+    side_scroll: SideScroll,
     pub rings: bool,
     pub on: bool,
     pub open: bool,
@@ -110,6 +112,7 @@ pub const SUBJECTS: &[(&str, &[&str])] = &[
         &["stepper.scale", "stepper.match", "stepper.number"],
     ),
     ("Library/Slider", &["slider.thumb", "slider.quiet"]),
+    ("Library/SideScroll", &["side_scroll", "side_scroll.bar"]),
     ("Library/Expander", &["expander"]),
     (
         "Library/Tag",
@@ -171,6 +174,12 @@ fn library<S: 'static>(playground: Playground<S>) -> Playground<S> {
                 .variant("Wide value", |s| s.number = TextEdit::new("1000000"))
                 .variant("Focus", |s| s.rings = true)
                 .variant("Disabled", |s| s.disabled = true),
+        )
+        .story(
+            Story::new("Library/SideScroll", Library::default, side_scroll).variant("Rest", |s| {
+                s.side_scroll.fit(SLIDER, 2.5 * SLIDER);
+                s.side_scroll.go_to(SLIDER / 2.0);
+            }),
         )
         .story(
             Story::new("Library/Slider", Library::default, sliders)
@@ -977,6 +986,24 @@ fn sliders(s: &Library, cx: &mut Cx<Library>) -> El {
             drawn("slider.thumb", SliderLook::Thumb),
             drawn("slider.quiet", SliderLook::Quiet),
         ],
+    )
+}
+
+fn side_scroll(s: &Library, cx: &mut Cx<Library>) -> El {
+    let t = library_tokens(cx);
+    let scroll = s.side_scroll.clone();
+    scroll.fit(SLIDER, 2.5 * SLIDER);
+    let line = words(
+        "%%{init: {\"theme\":\"base\",\"themeVariables\":{\"darkMode\":true}}}%% flowchart LR",
+        Type::Mono,
+        t.text_primary,
+    );
+    stack(
+        &t,
+        [col()
+            .w(SLIDER)
+            .child(side_scrolled(col().child(line), &scroll).key("side_scroll"))
+            .child(side_scroll_bar("side_scroll.bar", &scroll, &t))],
     )
 }
 

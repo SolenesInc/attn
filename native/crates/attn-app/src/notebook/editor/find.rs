@@ -205,6 +205,7 @@ fn step(state: &mut State, key: &str, access: super::view::Access, back: bool, t
     if let Some(editor) = access(state, key)
         && let Some(id) = editor.find_next(back)
     {
+        editor.scroll_caret_into_box();
         tx.scroll_into_view(format!("{key}.line.{id}"));
     }
     state.notebook.revision += 1;

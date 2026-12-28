@@ -1936,10 +1936,13 @@ pub(crate) fn edited_attndoc(state: &mut State, key: &str, tx: &mut Tx) {
 }
 
 pub(crate) fn edited_editor(state: &mut State, key: &str, tx: &mut Tx) {
-    if let Some(editor) = editor_of_mut(state, key)
-        && editor::margin::selected_range(editor).is_none()
-    {
-        editor.margin.menu = None;
+    if let Some(editor) = editor_of_mut(state, key) {
+        if editor::margin::selected_range(editor).is_none() {
+            editor.margin.menu = None;
+        }
+        if editor.focused {
+            editor.scroll_caret_into_box();
+        }
     }
     let Some(id) = surface_of_editor(key) else {
         return;

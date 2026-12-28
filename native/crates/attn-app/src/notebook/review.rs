@@ -76,6 +76,7 @@ pub(crate) fn next_in(state: &mut State, key: &str, tx: &mut Tx) -> bool {
         return false;
     };
     editor.move_to(at, false);
+    editor.scroll_caret_into_box();
     editor.focused = false;
     editor.attribution.dismissed = None;
     let card = match stop {

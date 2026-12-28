@@ -4,6 +4,7 @@ pub(crate) mod find;
 mod keys;
 pub(crate) mod margin;
 pub(crate) mod markdown;
+mod sideways;
 mod table;
 mod table_view;
 mod view;
@@ -78,6 +79,7 @@ pub(crate) struct Editor {
     pub(crate) margin: margin::Margin,
     kinds: (u64, Vec<LineKind>, Vec<u8>, Option<String>),
     code_highlights: RefCell<CodeHighlightCache>,
+    sideways: sideways::Sideways,
     annotation_cache: RefCell<AnnotationCache>,
 }
 
@@ -191,6 +193,7 @@ impl Editor {
             margin: margin::Margin::default(),
             kinds,
             code_highlights: RefCell::new(CodeHighlightCache::default()),
+            sideways: Default::default(),
             annotation_cache: RefCell::new(AnnotationCache::default()),
         }
     }
@@ -237,6 +240,7 @@ impl Editor {
                 self.doc.lines().iter().map(String::as_str),
             );
             self.kinds = (self.doc.revision, parsed, depths, title);
+            self.sideways.keep_only(&self.doc.ids());
             let edits = self.doc.take_edits();
             self.annotation_cache
                 .borrow_mut()
@@ -1217,11 +1221,10 @@ impl Editor {
 
     pub(crate) fn row_text_width(&self, i: usize, active: bool) -> f32 {
         match self.kinds()[i] {
-            LineKind::Fence { .. } | LineKind::Code { .. } => {
-                (view::wide_block_width(self) - 2.0 * CODE_BAND_INSET).max(1.0)
+            LineKind::Fence { .. } | LineKind::Code { .. } | LineKind::Mermaid { .. } => {
+                self.code_text_width(i)
             }
             LineKind::Table { .. } => view::wide_block_width(self).max(1.0),
-            LineKind::Mermaid { .. } => (self.width - 2.0 * CODE_BAND_INSET).max(1.0),
             _ => (self.width - self.row_indent(i, active)).max(1.0),
         }
     }

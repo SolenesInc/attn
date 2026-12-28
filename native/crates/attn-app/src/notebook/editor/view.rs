@@ -2,9 +2,10 @@ use std::borrow::Cow;
 
 use attn_ui::blocks::Surface;
 use attn_ui::system::{
-    ALERT_RAIL, LIST_MARKER_GAP, QUOTE_PAD, QUOTE_RAIL, Reading, TASK_BOX, Type, WRITTEN_GUTTER,
-    WRITTEN_MEASURE, alert_heading, block_focus_ring, code_band_edge, hung_marks, list_marker_box,
-    quote_rail, read_aside, row_box, task_ring, words, written_as, written_footnote_span,
+    ALERT_RAIL, LIST_MARKER_GAP, QUOTE_PAD, QUOTE_RAIL, Reading, SideScroll, TASK_BOX, Type,
+    WRITTEN_GUTTER, WRITTEN_MEASURE, alert_heading, block_focus_ring, code_band_edge, hung_marks,
+    list_marker_box, quote_rail, read_aside, row_box, side_scroll_bar, side_scrolled, task_ring,
+    words, written_as, written_footnote_span,
 };
 use attn_ui::{GlyphButton, Tokens};
 use rune::a11y::Action;
@@ -873,9 +874,21 @@ fn line_row(
                 }
                 _ => t.text_primary,
             };
+            let scroll = editor.block_scroll(i);
+            let bar = (is_close && scroll.overflows()).then(|| {
+                side_scroll_bar(
+                    format!("{key}.sideways.{}", editor.doc.id(block.start)),
+                    &scroll,
+                    t,
+                )
+                .pin(Some(CODE_BAND_INSET), None, None, Some(2.0))
+            });
             let top = if is_open { 6.0 } else { 0.0 };
-            let bottom = if is_close { 6.0 } else { 0.0 };
-            let text_w = editor.row_text_width(i, editor.active(i));
+            let bottom = match (is_close, &bar) {
+                (true, Some(_)) => 14.0,
+                (true, None) => 6.0,
+                (false, _) => 0.0,
+            };
             let band = code_band_edge(
                 el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)),
                 is_open,
@@ -883,7 +896,7 @@ fn line_row(
                 code_band(t),
                 t.border.alpha(0.3),
             );
-            let inner = col().w(text_w).child(text_row(
+            let inner = col().child(text_row(
                 editor,
                 key,
                 i,
@@ -902,10 +915,22 @@ fn line_row(
                 editor.kinds()[i],
                 LineKind::Fence { .. } | LineKind::Code { .. }
             );
-            let inner = wrap_indented(inner, top, bottom, CODE_BAND_INSET, key, i, access);
+            let inner = match editor.side_scroll(i) {
+                Some(scroll) => side_scrolled(inner, &scroll),
+                None => inner.w(editor.row_text_width(i, editor.active(i))),
+            };
+            let turned = scroll.clone();
+            let inner = wrap_indented(inner, top, bottom, CODE_BAND_INSET, key, i, access)
+                .on_wheel_any(move |wheel: rune::WheelEvent, tx: &mut Tx| {
+                    let taken = turned.wheel(&wheel);
+                    if taken {
+                        tx.live_only();
+                    }
+                    taken
+                });
             if is_wide_code {
                 let width = wide_block_width(editor);
-                let row_el = col().w_full().child(band).child(inner);
+                let row_el = col().w_full().child(band).child(inner).children(bar);
                 let mark = hidden_mark_at(editor, i..i + 1, true, WIDE_MARK_OFFSET, t);
                 LineRow::shown(wide_wrap(width, row_el, mark), "")
             } else {
@@ -914,6 +939,7 @@ fn line_row(
                         .w_full()
                         .child(band)
                         .child(inner)
+                        .children(bar)
                         .children(hidden_mark(editor, i..i + 1, true, t)),
                     "",
                 )
@@ -1456,6 +1482,9 @@ impl Press for El {
     }
 }
 
+/// How long a selection held past the edge of its block waits before it goes on.
+const DRAG_ON: std::time::Duration = std::time::Duration::from_millis(50);
+
 fn bind_row_drag(
     el: El,
     key: &str,
@@ -1480,7 +1509,9 @@ fn bind_row_drag(
         let active = editor.active(i);
         let [ox, oy] = fixed_origin
             .unwrap_or_else(|| [-editor.row_indent(i, active), -editor.row_vertical_pad(i).0]);
-        let (x, y) = (d.x + ox, d.y + oy);
+        let scroll = editor.side_scroll(i);
+        let scrolled = scroll.as_ref().map_or(0.0, SideScroll::at);
+        let (x, y) = (d.x + ox + scrolled, d.y + oy);
         let at = editor.hit(i, x, y);
         if follow_link
             && active
@@ -1519,6 +1550,9 @@ fn bind_row_drag(
         }
         tx.focus(key.clone(), false);
         crate::notebook::edited_editor(state, &key, tx);
+        if d.phase == Phase::Move && scroll.is_some_and(|scroll| scroll.at() != scrolled) {
+            tx.drag_repeat_after(DRAG_ON);
+        }
     })
 }
 

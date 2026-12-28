@@ -429,3 +429,30 @@ fn a_monitor_lists_beside_its_picture_when_wide_and_under_it_when_narrow_and_cut
         }
     }
 }
+
+#[test]
+fn a_box_that_scrolls_sideways_cuts_its_line_and_its_bar_stands_where_the_box_does() {
+    let mut rt = story(true, "Library/SideScroll", "Rest");
+    let (box_, bar) = (element(&rt, "side_scroll"), element(&rt, "side_scroll.bar"));
+    assert!(box_.clips, "{box_:?}");
+    assert_eq!(box_.rect[2], bar.rect[2]);
+    let line = |rt: &Runtime<()>| {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.text.as_deref().is_some_and(|said| said.starts_with("%%")))
+            .expect("the line is drawn")
+    };
+    let before = line(&rt);
+    assert!(before.visible[2] <= box_.rect[2] + 0.5, "{before:?}");
+    let y = bar.rect[1] + bar.rect[3] / 2.0;
+    let end = bar.rect[0] + bar.rect[2];
+    rt.pointer_down(end - 2.0, y);
+    rt.pointer_up(end - 2.0, y);
+    rt.frame(1.0);
+    let moved = before.rect[0] - line(&rt).rect[0];
+    let left = 1.5 * box_.rect[2] - box_.rect[2] / 2.0;
+    assert!(
+        (moved - left).abs() < 1.0,
+        "it goes to its end: {moved} of {left}"
+    );
+}

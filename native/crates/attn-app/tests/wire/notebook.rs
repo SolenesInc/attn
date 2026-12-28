@@ -16,6 +16,7 @@ mod agent;
 mod attndoc;
 mod links;
 mod live;
+mod long_lines;
 mod mode;
 mod new_note;
 mod profile_switch;
@@ -1018,13 +1019,16 @@ fn a_screen_reader_reads_the_note_as_an_editable_text_area_that_follows_the_care
 }
 
 #[test]
-fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped_code_line() {
-    let code = concat!(
-        "# a shell comment that runs on long enough to wrap across the full-width editor several times over, ",
-        "as a code line drawn in the mono face and never as a heading, so its lines match the row even when ",
-        "the code block fills the widest fullscreen document canvas without collapsing to prose measure",
+fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped_front_matter_line()
+{
+    let property = concat!(
+        "summary: a property that runs on long enough to wrap across the column several times over, ",
+        "drawn in the mono face, so its lines match the row",
     );
-    let disk = Disk::with(&[("knowledge/index.md", &format!("```\n{code}\n```"))]);
+    let disk = Disk::with(&[(
+        "knowledge/index.md",
+        &format!("---\n{property}\n---\n\nBody."),
+    )]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
     world.listen_as_screen_reader();
@@ -1053,11 +1057,11 @@ fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped
                 && e.rect[1] <= rect(&world, "notebook.editor.caret")[1]
                 && rect(&world, "notebook.editor.caret")[1] < e.rect[1] + e.rect[3]
         })
-        .expect("the code line's row")
+        .expect("the property's row")
         .rect;
     let drawn_lines =
         (row[3] / attn_ui::system::Reading::Code.written().line_px()).round() as usize;
-    assert!(drawn_lines > 1, "the code line wraps: {row:?}");
+    assert!(drawn_lines > 1, "the property wraps: {row:?}");
     let starts = |lines: &[String]| -> Vec<usize> {
         let lengths = lines.iter().map(|l| l.chars().count());
         lengths
@@ -1065,10 +1069,10 @@ fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped
             .collect()
     };
     let read_lines = {
-        let code_bytes = 4..4 + code.len();
+        let property_bytes = 4..4 + property.len();
         let (lines, _) = world.read_lines();
         (starts(&lines).iter())
-            .filter(|start| code_bytes.contains(start))
+            .filter(|start| property_bytes.contains(start))
             .count()
     };
     assert_eq!(
@@ -1093,7 +1097,7 @@ fn the_caret_up_and_down_and_a_screen_reader_follow_the_drawn_lines_of_a_wrapped
     let (second, column) = drawn_line(&world);
     assert!(
         second > first,
-        "Down moves to the code line's second drawn line"
+        "Down moves to the property's second drawn line"
     );
     assert_eq!(column, 10, "Down keeps the caret's column in the mono face");
     let below = rect(&world, "notebook.editor.caret");

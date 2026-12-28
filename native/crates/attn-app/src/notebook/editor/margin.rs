@@ -549,7 +549,11 @@ fn anchor_box(editor: &Editor, key: &str, range: &Range<usize>) -> (f32, f32, f3
     let active = editor.active(line);
     let caret = editor.rect_at(Pos::new(line, end_col));
     let pad_top = editor.row_vertical_pad(line).0;
-    let x = rows_x + editor.row_x_origin(line, active) + caret[0];
+    let along = match editor.side_scroll(line) {
+        Some(scroll) => (caret[0] - scroll.at()).clamp(0.0, scroll.room()),
+        None => caret[0],
+    };
+    let x = rows_x + editor.row_x_origin(line, active) + along;
     let y_top = ly + pad_top + caret[1];
     let line_h = caret[3].max(Reading::Text.written().line_px());
     (x, y_top, line_h)

@@ -173,19 +173,13 @@ pub fn whole_code_layout(
     width: f32,
 ) -> rune::text::MeasuredLayout {
     let hyphens = rune_kit::markdown::code_hyphens(said, code);
-    if hyphens.is_empty() {
-        return rune::text::layout(said, spans, style, Some(width));
-    }
     rune::text::layout_no_wrap(said, spans, &hyphens, style, Some(width))
 }
 
 /// `el`, which draws `said`, with the hyphenated names in its `code` ranges whole at a line's end,
-/// as the reader keeps them.
+/// as the reader keeps them, and a word longer than the line broken to go on below.
 pub fn whole_code(el: El, said: &str, code: impl IntoIterator<Item = Range<usize>>) -> El {
     let hyphens = rune_kit::markdown::code_hyphens(said, code);
-    if hyphens.is_empty() {
-        return el;
-    }
     el.wrap_anywhere().no_wrap_ranges(hyphens)
 }
 
