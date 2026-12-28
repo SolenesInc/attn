@@ -116,3 +116,33 @@ fn a_module_s_spinner_is_read_as_work_that_goes_on() {
         .expect("the spinner stands somewhere");
     assert_eq!((width, height), (14.0, 14.0));
 }
+
+#[test]
+fn a_module_s_busy_dots_say_their_label_and_stand_still_under_reduced_motion() {
+    let mut world = in_a_tile_beside_an_agent(module(
+        "worker",
+        r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.row({}, {
+			ui.busyDots({ key = "dots", label = "Busy" }),
+			ui.busyDots({ key = "silent", size = "large" }),
+			ui.text("Drafting the letter", { key = "title" }),
+		})
+	end,
+}
+"#,
+    ));
+    world.settle_until("the screen draws in its tile", |world| {
+        says(world, "title").is_some()
+    });
+    let dots = world.screen().get(Target::key("dots"));
+    assert_eq!(dots.role, "image");
+    assert_eq!(dots.name.as_deref(), Some("Busy"));
+    assert!(world.screen().find(Target::key("silent")).is_none());
+    assert!(!world.runtime_is_at_rest(), "the dots hop");
+    world.reduce_motion();
+    world.settle();
+    assert!(world.runtime_is_at_rest(), "the dots stand still");
+}

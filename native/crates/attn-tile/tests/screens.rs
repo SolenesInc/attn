@@ -3590,6 +3590,11 @@ fn a_part_attn_draws_refuses_a_prop_that_sets_its_look_and_names_both() {
             "fill",
         ),
         (
+            r##"ui.busyDots({ color = "accent" })"##,
+            "ui.busyDots",
+            "color",
+        ),
+        (
             r##"ui.askMark({ count = 1, color = "accent" })"##,
             "ui.askMark",
             "color",
