@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "pi go-back wire test fails on CI: node not found in the test world",
+  "at": "2026-12-28T14:11:31.075Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52307598136",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "f7fd33ab896eef58b53c1daad587cabe1acf2146"
+}
