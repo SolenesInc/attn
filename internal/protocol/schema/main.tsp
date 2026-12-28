@@ -10344,6 +10344,9 @@ model GardenSearchMessage {
   "bed_scope"?: string;
   // Current plot id when searching inside a plot.
   "plot_id"?: string;
+  // Id of a bot or an agent: only seeds that an agent works, or worked last, which it started
+  // itself or through others.
+  "worker_of"?: string;
   // True when widened out of `plot_id` to the whole garden (daemon still counts `in_plot`).
   "wide"?: boolean;
   "offset"?: int32;

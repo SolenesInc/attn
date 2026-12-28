@@ -11,6 +11,7 @@ use attn_rt::CancelCtx;
 use attn_store::{DelegationChanges, SessionClose};
 
 use attnd_base::delegation::delegation_routing::MachineGroup;
+use attnd_base::garden::dispatches::BotChats;
 use attnd_macros::interface;
 use attnd_state::daemon::Daemon;
 
@@ -22,6 +23,7 @@ pub trait DelegationInterface {
         render: bool,
     ) -> Result<Then, HandlerError>;
     async fn in_delegation_chain(&self, caller: &str, profile: &str, target: &str) -> bool;
+    async fn bot_chats(&self) -> BotChats;
     async fn bot_of_worker(&self, session: &str) -> Option<Bot>;
     async fn chat_above_worker(&self, worker: &str) -> Option<SessionID>;
     async fn is_worker_of(&self, session: &str, above: &str) -> bool;

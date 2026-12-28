@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "6645513dfb03";
+pub const PROTOCOL_VERSION: &str = "146fb2236f56";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -12786,6 +12786,8 @@ pub struct GardenSearchMessage {
     pub terms: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wide: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worker_of: Option<String>,
 }
 
 impl Default for GardenSearchMessage {
@@ -12802,11 +12804,12 @@ impl Default for GardenSearchMessage {
             tenders: Default::default(),
             terms: Default::default(),
             wide: Default::default(),
+            worker_of: Default::default(),
         }
     }
 }
 
-read_object!(GardenSearchMessage requires [2, 7] reads [0 "bed_scope" bed_scope plain, 1 "beds" beds many_or_none, 2 "cmd" cmd required, 3 "is" is many_or_none, 4 "limit" limit plain, 5 "offset" offset plain, 6 "plot_id" plot_id plain, 7 "request_id" request_id required, 8 "tenders" tenders many_or_none, 9 "terms" terms many_or_none, 10 "wide" wide plain]);
+read_object!(GardenSearchMessage requires [2, 7] reads [0 "bed_scope" bed_scope plain, 1 "beds" beds many_or_none, 2 "cmd" cmd required, 3 "is" is many_or_none, 4 "limit" limit plain, 5 "offset" offset plain, 6 "plot_id" plot_id plain, 7 "request_id" request_id required, 8 "tenders" tenders many_or_none, 9 "terms" terms many_or_none, 10 "wide" wide plain, 11 "worker_of" worker_of plain]);
 
 impl GardenSearchMessage {
     #[must_use]

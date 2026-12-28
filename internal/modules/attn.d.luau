@@ -9,7 +9,8 @@
 --   open_asks     key: session id      Asks: absent while the agent has no open ask
 --   asks          key: ask id          Ask: each open ask of the profile
 --   seeds         key: seed id         Seed: each seed an agent's seed_id names, the seed it tends; and the seed that a
---                                      shown screen's subject has as seed, with every seed below it, also closed ones
+--                                      shown screen's subject has as seed, with every seed below it, also closed ones.
+--                                      To list or search all seeds of the profile, call store.of("attn").read.seeds(ask)
 --   waits         key: seed id         Wait: each growing seed with an open wait
 --   beds          key: bed id          Bed: every bed of the profile
 --   settings      key: setting name    string: "true" or "false" for a switch, read with
@@ -267,6 +268,28 @@ export type Read = {
 	timeLabel: (at: string) -> string, -- a local time as attn's sidebar writes it: "14:05" today, "tmrw 9:00", otherwise "Mon 9:00"
 }
 
+-- What store.of("attn").read gives: Read, and the profile's seeds.
+export type AttnRead = Read & {
+	-- Lists or searches the profile's seeds, including closed ones. Returns nil only until attn
+	-- has looked once. After that, when ask changes, read.seeds returns the previous answer until
+	-- the new one arrives. Call only while render runs, not in handlers or in order, row, or head
+	-- functions. When the garden changes, attn looks again by itself, but only while the screen is shown.
+	seeds: (ask: SeedsAsk) -> SeedsFound?,
+}
+
+export type SeedsAsk = {
+	search: string?, -- words each seed must match in its title, body, pulse, log, id, or tender's name. Best match first. Blank counts as absent
+	closed: boolean?, -- true: only harvested and withered seeds; false: only the others; absent: all
+	worker_of: string?, -- bot id or session id: only seeds of agents started by that bot or session, directly or through others
+	first: number?, -- how many seeds to read, 1 to 200, 50 when absent
+}
+
+export type SeedsFound = {
+	seeds: { Seed }, -- without search, newest by created_at first. Found seeds omit answers and result
+	total: number, -- how many seeds match in all
+	error: string?, -- why attn could not look. When set, seeds holds this ask's previous answer, or is empty when there is none
+}
+
 -- A position is a list compared part by part. Its first part names the item's section.
 export type Position = { string | number | boolean | Desc }
 
@@ -282,6 +305,11 @@ export type ListSpec = {
 export type StoreOf = {
 	list: (...any) -> List, -- (...parts: string, spec: ListSpec) -> List
 	read: Read,
+}
+
+export type AttnStore = {
+	list: (...any) -> List, -- (...parts: string, spec: ListSpec) -> List
+	read: AttnRead,
 }
 
 export type At = {
@@ -357,8 +385,8 @@ declare store: {
 	-- Removes the value at (...parts) in this module's own data, on put's terms:
 	-- store.remove("todo", key).
 	remove: (...any) -> Outcome,
-	-- Read-only view of another owner's data, such as store.of("attn") for attn's own data.
-	of: (owner: string) -> StoreOf,
+	-- Read-only view of another owner's data. store.of("attn") reads attn's data and the garden.
+	of: ((owner: "attn") -> AttnStore) & ((owner: string) -> StoreOf),
 	-- Marks one part of a position as compared in reverse: { "chats", store.desc(chat.at) }
 	-- puts the newest first. Takes text, a number or a boolean.
 	desc: (value: string | number | boolean) -> Desc,

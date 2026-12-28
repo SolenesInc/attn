@@ -117,12 +117,35 @@ impl Phone {
         for called in follow.called {
             self.carry_out(called);
         }
+        self.refuse_seeds(tx);
         for report in self.scripts.reports() {
             if let Some(problem) = report.problem {
                 log(&format!("{TILE}: {problem}"));
             }
         }
         self.pictures.settle() || follow.changed
+    }
+
+    /// Answers each new `read.seeds` with an error, because the phone is given no seeds to search.
+    fn refuse_seeds(&mut self, tx: &mut Tx) {
+        let refused = Data::Map(BTreeMap::from([
+            ("seeds".to_owned(), Data::List(Vec::new())),
+            ("total".to_owned(), Data::Integer(0)),
+            (
+                "error".to_owned(),
+                Data::from("Could not search the garden"),
+            ),
+        ]));
+        let wanted = self.scripts.seeds_wanted();
+        let changes: Vec<Change> = (wanted.iter())
+            .flat_map(|(_, wanted)| wanted.asked.iter().map(move |ask| (ask, &wanted.given)))
+            .filter(|(ask, given)| !given.contains(ask))
+            .map(|(ask, _)| Change::put(ask.path(), refused.clone()))
+            .collect();
+        if !changes.is_empty() {
+            self.scripts.apply(changes);
+            tx.wake_after(std::time::Duration::ZERO);
+        }
     }
 
     /// Asks the phone app for the pictures the screen came to draw, `{"id", "picture"}`, which it

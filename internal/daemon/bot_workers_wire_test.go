@@ -346,3 +346,36 @@ func TestWhatAWorkerReportsAndAWorkerThatNeverStartsReachTheBotAndNotTheUser(t *
 		})
 	}
 }
+
+func TestASearchFindsTheSeedsOfTheAgentsThatABotOrAnAgentStartedTheLastCreatedFirst(t *testing.T) {
+	b := newWorkerWorld(t)
+	worker, first := b.sent(fakeagent.Claude, string(b.bot.SessionID), "Draft the letter to the landlord", protocol.SessionKindChat)
+	_, below := b.sent(fakeagent.Claude, worker, "Look up the landlord", protocol.SessionKindChat)
+	_, last := b.sent(fakeagent.Claude, string(b.bot.SessionID), "Plan the trip", protocol.SessionKindChat)
+	if _, err := b.cli.SeedPlant(b.bot.SessionID, "Nobody works this one", "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	b.sent(fakeagent.Claude, b.userShell(), "Work for the user", protocol.SessionKindChat)
+
+	for _, tc := range []struct {
+		name, above string
+		terms       []string
+		want        []string
+	}{
+		{"the bot's", b.bot.ID, nil, []string{last, below, first}},
+		{"the worker's own", worker, nil, []string{below}},
+		{"the bot's with a word", b.bot.ID, []string{"trip"}, []string{last}},
+		{"those of a bot that is gone", "bot-gone", nil, nil},
+	} {
+		found := testworld.Request(b.app, protocol.GardenSearchMessage{
+			Cmd: protocol.CmdGardenSearch, RequestID: tc.name, Is: []string{"any"}, WorkerOf: protocol.Ptr(tc.above), Terms: tc.terms,
+		}, protocol.EventGardenSearchResult, func(m protocol.GardenSearchResultMessage) bool { return m.RequestID == tc.name })
+		var got []string
+		for _, hit := range found.Hits {
+			got = append(got, hit.Seed.ID)
+		}
+		if !found.Success || !slices.Equal(got, tc.want) || found.Total != len(tc.want) {
+			t.Errorf("%s seeds are %q of %d (%s), want %q", tc.name, got, found.Total, protocol.Deref(found.Error), tc.want)
+		}
+	}
+}

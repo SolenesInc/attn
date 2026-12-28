@@ -468,3 +468,21 @@ fn a_screens_picture_shows_from_the_file_the_phone_saved_and_is_let_go_while_hid
     assert_eq!(held(&view), bytes, "without the home, the saved file shows");
     std::fs::remove_file(&file).unwrap();
 }
+
+#[test]
+fn a_card_that_reads_the_garden_hears_that_the_phone_cannot() {
+    let view = card(
+        "finds",
+        r#"
+local ui = require("@rune/ui")
+local read = require("@attn/store").of("attn").read
+return {
+	render = function()
+		local found = read.seeds({ closed = true })
+		return ui.text(if found then `{#found.seeds}: {found.error}` else "not yet")
+	end,
+}
+"#,
+    );
+    assert!(says(&view, "0: Could not search the garden"));
+}

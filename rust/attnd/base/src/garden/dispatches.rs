@@ -80,6 +80,13 @@ impl Dispatches {
         nearest.filter(|bot| bot.profile_id == profile)
     }
 
+    /// Whether `above`, a bot or an agent, started the session, itself or through others.
+    pub fn started(&self, above: &str, session: &str, profile: &str, bots: &BotChats) -> bool {
+        let bot = self.bot_of_worker(session, profile, bots);
+        bot.is_some_and(|bot| bot.id == above)
+            || self.chain(session).iter().any(|sender| sender == above)
+    }
+
     /// The nearest chat of a bot or of its routine above the worker.
     pub fn chat_above(&self, worker: &str, bots: &BotChats) -> Option<SessionID> {
         let mut chain = self.chain(worker).into_iter();

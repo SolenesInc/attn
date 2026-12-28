@@ -9582,6 +9582,9 @@ type GardenSearchMessage struct {
 
 	// Wide corresponds to the JSON schema field "wide".
 	Wide *bool `json:"wide,omitempty,omitzero"`
+
+	// WorkerOf corresponds to the JSON schema field "worker_of".
+	WorkerOf *string `json:"worker_of,omitempty,omitzero"`
 }
 
 type GardenSearchRange struct {
