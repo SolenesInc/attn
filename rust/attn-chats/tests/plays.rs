@@ -547,6 +547,106 @@ async fn a_claude_that_asks_the_model_again_shows_it_and_the_run_still_answers()
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn attnx_shows_only_what_the_balance_paid_on_go_and_not_on_the_next_run() {
+    let mut stage = Stage::new("attnx", None);
+    let mut agent = attnx::opencode(&mut stage, "opencode-go").await;
+    agent.paid("opencode-go", "go", 0.0);
+    agent.paid("opencode-go", "balance", 0.04);
+    let rows = agent.finish(&mut stage, "answered").await;
+    let [_, answer, note, end] = rows.as_slice() else {
+        panic!("{rows:?}")
+    };
+    assert_eq!(answer["_tag"], "assistant");
+    assert_eq!(answer["text"], "The answer.");
+    assert_eq!(note["_tag"], "notice");
+    assert_eq!(note["event"], "info");
+    assert_eq!(
+        note["text"],
+        "OpenCode paid this answer from your balance: $0.04. Go is at its limit, and Use balance is on in OpenCode Console."
+    );
+    assert_eq!(end["_tag"], "turn");
+    agent.prompt(&mut stage, "second").await;
+    agent.paid("opencode-go", "go", 0.0);
+    let rows = agent.finish(&mut stage, "answered").await;
+    let tags: Vec<_> = rows
+        .iter()
+        .map(|row| row["_tag"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        tags,
+        [
+            "user",
+            "assistant",
+            "notice",
+            "turn",
+            "user",
+            "assistant",
+            "turn"
+        ]
+    );
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn attnx_counts_each_balance_payment_once_across_a_daemon_restart() {
+    let mut stage = Stage::new("attnx", None);
+    let mut agent = attnx::opencode(&mut stage, "opencode-go").await;
+    agent.paid("opencode-go", "go", 0.0);
+    agent.paid("opencode-go", "balance", 0.016);
+    agent.says_text("Still working.");
+    let rows = agent.rows(&mut stage).await;
+    let [_, progress] = rows.as_slice() else {
+        panic!("{rows:?}")
+    };
+    assert_eq!(progress["text"], "Still working.");
+    stage.restart().await;
+    agent.paid("opencode-go", "byok", 0.05);
+    agent.paid("opencode-go", "balance", 0.026);
+    let rows = agent.finish(&mut stage, "answered").await;
+    let [_, _, _, note, end] = rows.as_slice() else {
+        panic!("{rows:?}")
+    };
+    assert_eq!(note["event"], "info");
+    assert!(note["text"].as_str().unwrap().contains("$0.04"), "{note}");
+    assert_eq!(end["_tag"], "turn");
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn attnx_shows_a_small_balance_payment_even_when_the_run_fails_or_is_stopped() {
+    let mut stage = Stage::new("attnx", None);
+    let mut agent = attnx::opencode(&mut stage, "opencode-go").await;
+    for (how, outcome) in [("modelError", "failed"), ("aborted", "interrupted")] {
+        if how == "aborted" {
+            agent.prompt(&mut stage, "second").await;
+        }
+        agent.paid("opencode-go", "balance", 0.003);
+        let rows = agent.finish(&mut stage, how).await;
+        let [.., note, end] = rows.as_slice() else {
+            panic!("{rows:?}")
+        };
+        assert_eq!(note["event"], "info", "{rows:?}");
+        assert!(note["text"].as_str().unwrap().contains("<$0.01"), "{note}");
+        assert_eq!(end["outcome"], outcome);
+    }
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn attnx_does_not_claim_go_is_at_its_limit_for_a_pay_as_you_go_model() {
+    let mut stage = Stage::new("attnx", None);
+    let mut agent = attnx::opencode(&mut stage, "opencode").await;
+    agent.paid("opencode", "balance", 0.04);
+    let rows = agent.finish(&mut stage, "answered").await;
+    let [_, answer, end] = rows.as_slice() else {
+        panic!("{rows:?}")
+    };
+    assert_eq!(answer["text"], "The answer.");
+    assert_eq!(end["_tag"], "turn");
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_agent_that_fails_before_its_session_opens_is_not_given_the_model_of_the_one_before() {
     let mut stage = Stage::new("opencode", None);
     given_up::before_the_agent_of_another_model_opened_its_session(&mut stage).await;

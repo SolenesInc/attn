@@ -47,6 +47,8 @@ pub(super) struct Saved {
     pub(super) ended: i64,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) retried: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) balance_paid: f64,
     /// How many agents in a row ended in the middle of a run and stored nothing.
     #[serde(skip_serializing_if = "is_default")]
     pub(super) cut: i64,

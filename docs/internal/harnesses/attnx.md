@@ -143,6 +143,12 @@ For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
   blocks only Go, until reset or a choice to send that message anyway.
   Only a limit in force reads as 100%: if OpenCode rounds usage up to 100%
   but still says `ok`, attn shows 99%.
+- **What the balance paid:** an `opencode-go/` call can charge the balance.
+  `modelCalled` gives the `payer` and, when known, the `cost` in US dollars
+  `[cafde11]`. If the balance paid anything, attn shows the total in one note
+  at the end of the run, even after a daemon restart. Calls outside a run
+  do not count. Attnx does not distinguish an `askBeside` call that finishes
+  during a run from the run's own calls `[cafde11]`.
 - **Refresh:** `attnx refresh` replaces each provider's list independently.
   A failure keeps that provider's last list. Another version of Attnx ignores
   the old catalog `[c7e4c39]`, so attn refreshes with the keys after an

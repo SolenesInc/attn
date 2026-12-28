@@ -406,7 +406,7 @@ impl Attnx {
         true
     }
 
-    pub(super) fn says_text(&mut self, text: &str) -> String {
+    pub fn says_text(&mut self, text: &str) -> String {
         let id = format!("{}.0", self.last + 1);
         self.commit(vec![(id.clone(), json!({"kind": "text", "text": text}))]);
         id
@@ -433,6 +433,85 @@ impl Attnx {
         if !lives && stage.runs() {
             stage.exit(1, "").await;
         }
+    }
+}
+
+const DEEPSEEK: &str = "deepseek-v4.1-flash";
+
+fn opencode_models() -> Value {
+    json!([
+        {"provider": "opencode-go", "id": DEEPSEEK, "name": "DeepSeek"},
+        {"provider": "opencode", "id": DEEPSEEK, "name": "DeepSeek"},
+    ])
+}
+
+pub async fn opencode(stage: &mut Stage, provider: &str) -> Attnx {
+    stage.change_world(&json!({
+        "secrets": {"attnx.opencode_key": "oc_sk_made_up"},
+        "binaries": {
+            "models --all": {"output": opencode_models().to_string()},
+            "account": {"output": r#"{"chatgpt":null}"#},
+        },
+    }));
+    stage.replies = Some(|line| match line["type"].as_str() {
+        Some("open") => Some(json!([
+            {"type": "opened", "protocol": 1, "conversation": 1, "models": opencode_models()},
+            {"type": "status", "working": false},
+        ])),
+        _ => None,
+    });
+    stage.again(None).await;
+    let model = format!("{provider}/{DEEPSEEK}");
+    let launch = json!({"do": "launch", "harness": "attnx", "reason": "start", "model": model});
+    stage.tell(launch).await;
+    let mut attnx = Attnx::default();
+    attnx.prompt(stage, "first").await;
+    attnx
+}
+
+impl Attnx {
+    pub async fn prompt(&mut self, stage: &mut Stage, input: &str) {
+        stage
+            .tell(json!({"do": "deliver", "harness": "attnx", "input": input, "text": "go on"}))
+            .await;
+        loop {
+            if let Some(submit) = stage
+                .new_reads()
+                .iter()
+                .find(|line| line["type"] == "submit")
+            {
+                self.take(submit);
+                return;
+            }
+            let event = tokio::time::timeout(super::STUCK, stage.events.recv()).await;
+            stage
+                .take(event.expect("attnx got no prompt").unwrap())
+                .await;
+        }
+    }
+
+    pub fn paid(&mut self, provider: &str, payer: &str, cost: f64) {
+        self.say(
+            "event",
+            json!({"event": {
+                "event": "modelCalled", "conversation": 1, "provider": provider, "model": DEEPSEEK,
+                "attempt": 1, "end": "answered", "payer": payer, "cost": cost, "listCost": 0.05,
+            }}),
+        );
+    }
+
+    pub async fn finish(&mut self, stage: &mut Stage, how: &str) -> Vec<Value> {
+        if how == "answered" {
+            self.says_text("The answer.");
+        }
+        self.end(how);
+        self.rows(stage).await
+    }
+
+    pub async fn rows(&mut self, stage: &mut Stage) -> Vec<Value> {
+        self.flush(stage, true, &mut None).await;
+        let page = stage.order(json!({"do": "rows"})).await;
+        page["rows"].as_array().unwrap().clone()
     }
 }
 

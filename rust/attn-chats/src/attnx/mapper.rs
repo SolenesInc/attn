@@ -11,7 +11,7 @@ use attn_rt::{CancelCtx, gojson, golang, pausepoint};
 use futures_util::future::BoxFuture;
 
 use super::Attnx;
-use super::keys::Provider;
+use super::keys::{GO, Provider};
 use super::state::{Config, Offered, Saved, Sending, Steering};
 use super::wire::{Command, Message, Mode, ModelRef, PROTOCOL_VERSION};
 use crate::chat::{
@@ -308,8 +308,11 @@ impl Fx<'_> {
             "submission" => self.submitted(&message),
             "beside" => self.answered_beside(message),
             "event" if message.event.event == "modelCalled" => {
-                let at = self.at();
-                self.st.model_called(at, message.event.model_call());
+                let call = message.event.model_call();
+                if self.m.turn.open && call.provider == GO && call.payer == Some("balance") {
+                    self.s.balance_paid += call.cost.unwrap_or_default();
+                }
+                self.st.model_called(self.at(), call);
             }
             _ => {}
         }
@@ -609,6 +612,21 @@ impl Fx<'_> {
             end.model = runs.model;
         }
         let end = self.settle_compaction(end);
+        let paid = std::mem::take(&mut self.s.balance_paid);
+        if paid > 0.0 {
+            let amount = if paid < 0.01 {
+                "<$0.01".into()
+            } else {
+                format!("${paid:.2}")
+            };
+            let note = Notice {
+                text: format!(
+                    "OpenCode paid this answer from your balance: {amount}. Go is at its limit, and Use balance is on in OpenCode Console."
+                ),
+                ..Notice::default()
+            };
+            self.note(format!("balance/{id}"), note);
+        }
         let (harness, at) = (self.m.attnx.def.id(), self.at());
         self.m.turn.finish(self.st, id, end, at, harness, false);
         self.m.tail.forget_returned();
