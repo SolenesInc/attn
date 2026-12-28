@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::sync::Arc;
 
-use attn_foundation::setting;
+use attn_foundation::{crashpoint, setting};
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_machine::supervise::Phase;
 use attn_modules::plugins;
@@ -290,6 +290,7 @@ impl Daemon {
     ) -> Result<(), String> {
         let name = &manifest.name;
         if !swap.replaced() {
+            self.set_plugin_disabled(name, false).await?;
             self.reconcile_declarative_plugins().await;
             if let Err(err) = self.start_installed_plugin(manifest).await {
                 self.logf(&format!(
@@ -400,6 +401,7 @@ impl Daemon {
         let named = name.to_string();
         let removed = files::run(move |fs| plugins::remove(fs, &runtime::plugin_dir(), &named));
         removed.await.map_err(|err| err.to_string())?;
+        crashpoint::at("plugin-files-removed").await;
         let why = format!("plugin {} was uninstalled", quote(name));
         self.stop_and_disconnect_plugin(name, &why).await;
         let _ = self.set_plugin_disabled(name, false).await;

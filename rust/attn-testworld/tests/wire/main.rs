@@ -11,4 +11,5 @@ mod plugin_modules;
 mod removed_worktrees;
 mod setting_values;
 mod snooze;
+mod uninstalled_plugins;
 mod unused_chat;
