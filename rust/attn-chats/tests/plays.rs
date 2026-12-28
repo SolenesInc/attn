@@ -263,6 +263,7 @@ plays! {
     super::Stage::with_places =>
     branch "claude" claude("branch");
     branch_after_a_stop "claude" claude("branch-after-a-stop");
+    stop_as_another_run_starts "claude" claude("stop-as-another-run-starts");
     branch_twice "claude" claude("branch-twice");
     branch_returns "claude" claude("branch-returns");
     branch_past_a_switch "codex" acp("branch-past-a-switch");

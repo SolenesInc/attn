@@ -200,13 +200,18 @@ impl Turn {
         };
     }
 
-    /// Whether the open turn is to stop, by the person or because its agent has to.
-    pub(super) fn stops(&mut self, st: &mut Step, stored: &[Input]) -> bool {
+    /// Whether the open turn is to stop, by the person or because its agent has to. Words that wait can stop more than one: the
+    /// agent may start another by itself before it gets them.
+    pub(super) async fn stops(&mut self, st: &mut Step, stored: &[Input]) -> Result<bool, Error> {
         if let Some(interrupt) = first_interrupt(stored)
             && !self.stopped
         {
+            let mut id = format!("stop/{}", interrupt.id);
+            if st.chat.log().entry(&id).await?.is_some() {
+                id = format!("{id}/{}", st.head.position);
+            }
             st.change(Change::Add(Add {
-                id: format!("stop/{}", interrupt.id),
+                id,
                 data: Data::Notice(Notice {
                     event: NoticeEvent::INTERRUPTED,
                     author: Some(interrupt.author.clone()),
@@ -217,14 +222,14 @@ impl Turn {
             self.stopped = true;
         }
         self.stopped |= st.stopping() || st.going_back;
-        self.stopped
+        Ok(self.stopped)
     }
 }
 
 /// Stops the open turn when it is to stop, and says whether it is.
 pub(super) async fn cancel(of: &mut impl super::Pumping, stored: &[Input]) -> Result<bool, Error> {
     let (turn, st) = of.turn();
-    if !turn.open || !turn.stops(st, stored) {
+    if !turn.open || !turn.stops(st, stored).await? {
         return Ok(false);
     }
     of.cancel_holds().await;
