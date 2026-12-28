@@ -32,8 +32,9 @@ impl ChatViewer for PhoneConn {
         d.queue_for_phone(self, &ended);
     }
 
-    fn chat_opened(self: &Arc<Self>, _: &Arc<Daemon>) -> BoxFuture<()> {
-        Box::pin(async {})
+    fn chat_opened(self: &Arc<Self>, d: &Arc<Daemon>) -> BoxFuture<()> {
+        let d = d.clone();
+        Box::pin(async move { d.settle_seen_bot_chats().await })
     }
 }
 
