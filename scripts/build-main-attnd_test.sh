@@ -5,7 +5,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ "$(uname -s)" = Linux ] || { echo 'build-main-attnd: gates start it on Linux only'; exit 0; }
 work="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-build-main-attnd-test.XXXXXX")" && pwd -P)"
 background=""
-trap '[ -z "$background" ] || kill -KILL -- "-$background" 2>/dev/null; rm -rf "$work"' EXIT
+trap '[ -z "$background" ] || kill -KILL -- "-$background" 2>/dev/null || true; rm -rf "$work"' EXIT
 export HOME="$work/home" XDG_CACHE_HOME="$work/cache" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 BUILT="$work/built" SHARED="$work/shared"
 fail() { echo "$1" >&2; cat "$XDG_CACHE_HOME/attn/main-clone.log" >&2 || true; exit 1; }
 : >"$BUILT"
@@ -27,6 +27,7 @@ cp "$root/scripts/"{build-main-attnd,in-gate-clone} scripts/
 cp "$root/.githooks/post-checkout" .githooks/
 sed -i 's/^memory_for_two_builds_gb=.*/memory_for_two_builds_gb=${FREE_MEMORY_WANTED:-0}/' scripts/build-main-attnd
 cp "$root/scripts/lib/"{gate-clone,gate-steps,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256}.sh scripts/lib/
+sed -i 's/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=0/' scripts/lib/rust-build-turn.sh
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 echo "$* $(cat rust/version) in ${PWD##*/} in place:${ATTN_RUST_ATTND_IN_PLACE##*/} $ATTN_RUST_ATTND_PROFILE nice:$(nice) for memory:$(cat /proc/self/oom_score_adj)" >>"$BUILT"
 [ -z "${NEVER_ENDS:-}" ] || { echo $$ >"$BUILDING"; cat "$NEVER_ENDS"; }
@@ -65,14 +66,15 @@ FREE_MEMORY_WANTED=1000000 scripts/build-main-attnd "$landing" || fail 'too litt
 land three
 rm "$BUILT"
 mkfifo "$BUILT"
+exec 3<>"$BUILT"
 git config core.hooksPath "$PWD/.githooks"
 git worktree add -q --detach "$work/worktree"
-exec 3<>"$BUILT"
+exec 4<"$BUILT" 3>&-
 for program in 'provide rust-attnd' check-rust; do
-  read -r built <&3
+  read -r built <&4 || built='none, it ended'
   [[ "$built" == "$program three "* ]] || fail "a new worktree started this build: $built"
 done
-exec 3>&-
+exec 4<&-
 rm "$BUILT"
 : >"$BUILT"
 scripts/build-main-attnd || fail 'a main that is built already is not a success'
@@ -81,13 +83,27 @@ scripts/build-main-attnd || fail 'a main that is built already is not a success'
 land four
 export BUILDING="$work/building" NEVER_ENDS="$work/never-ends"
 mkfifo "$BUILDING" "$NEVER_ENDS"
+exec 3<>"$BUILDING"
 scripts/build-main-attnd "$landing" &
 background=$!
-read -r building <"$BUILDING"
+exec 4<"$BUILDING" 3>&-
+read -r building <&4 || fail 'the background build ended before it compiled'
+exec 4<&-
 mkfifo "$work/gate-runs" "$work/gate-ends"
 exec 6<>"$work/gate-runs" 7<>"$work/gate-ends"
-start_a_gate() { scripts/in-gate-clone tests sh -c "echo \"\${PWD##*/} \$(cat rust/version)\" >$work/gate-runs; read -r _ <$work/gate-ends" >/dev/null & }
-clones_of_two_gates() { for _ in 1 2; do read -r clone_and_version <&6; echo "$clone_and_version"; done | LC_ALL=C sort | tr '\n' ';'; }
+start_a_gate() {
+  {
+    scripts/in-gate-clone tests sh -c "echo \"\${PWD##*/} \$(cat rust/version)\" >$work/gate-runs; read -r _ <$work/gate-ends" >"$work/gate-runs" 2>&1 ||
+      { echo 'a gate failed' >"$work/gate-runs"; exit 1; }
+  } 6>&- 7>&- &
+}
+clones_of_two_gates() {
+  for _ in 1 2; do
+    read -r said <&6
+    [[ "$said" != 'land: stopped the background build of main'* ]] || read -r said <&6
+    echo "$said"
+  done | LC_ALL=C sort | tr '\n' ';'
+}
 start_a_gate
 first=$!
 start_a_gate
