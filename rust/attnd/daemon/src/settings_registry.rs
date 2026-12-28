@@ -36,7 +36,7 @@ const DEFAULT_NARROWEST_TILE_COLS: i64 = 66;
 const DEFAULT_SIDEBAR_WIDTH_PX: i64 = 240;
 
 const SIDEBAR_WIDTHS_PX: (i64, i64) = (200, 600);
-const DOCUMENT_WIDTHS_PT: (i64, i64) = (320, 2000);
+const DOCUMENT_BLOCK_WIDTHS_PT: (i64, i64) = (320, 4000);
 
 const WORKTREE_CLEANUP_IDLE_DAYS: (i64, i64) = (1, 365);
 
@@ -96,7 +96,11 @@ pub fn register(f: &mut Features) {
         &setting::HEADLESS_CONTEXT_WINDOW_CAP,
         check_context_window_cap,
     );
-    check_text(f, &setting::DOCUMENT_WIDTH, check_document_width);
+    check_text(
+        f,
+        &setting::DOCUMENT_BLOCK_WIDTH,
+        check_document_block_width,
+    );
     check_text(f, &setting::ID_LABELS, |value| match value {
         "lantern" | "name" => Ok(()),
         _ => Err(format!(
@@ -205,16 +209,16 @@ pub fn narrowest_tile_cols(value: &str) -> i64 {
     bounded_int(value, DEFAULT_NARROWEST_TILE_COLS, (1, i64::MAX))
 }
 
-fn check_document_width(value: &str) -> Result<(), String> {
-    let named = matches!(value.trim(), "" | "narrow" | "default" | "wide" | "full");
-    if named || whole(value).is_some_and(|points| within(points, DOCUMENT_WIDTHS_PT)) {
+fn check_document_block_width(value: &str) -> Result<(), String> {
+    let named = matches!(value.trim(), "" | "narrow" | "medium" | "wide" | "full");
+    if named || whole(value).is_some_and(|points| within(points, DOCUMENT_BLOCK_WIDTHS_PT)) {
         return Ok(());
     }
     Err(format!(
-        "{} must be narrow, default, wide, full or a whole number from {} to {}, got {}",
-        setting::DOCUMENT_WIDTH,
-        DOCUMENT_WIDTHS_PT.0,
-        DOCUMENT_WIDTHS_PT.1,
+        "{} must be narrow, medium, wide, full or a whole number from {} to {}, got {}",
+        setting::DOCUMENT_BLOCK_WIDTH,
+        DOCUMENT_BLOCK_WIDTHS_PT.0,
+        DOCUMENT_BLOCK_WIDTHS_PT.1,
         quote(value)
     ))
 }

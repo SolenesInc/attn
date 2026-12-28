@@ -358,7 +358,7 @@ pub(super) fn derive_ui_from_seed(seed: &SeedPalette, dark: bool, base: &Tokens)
     };
 
     Tokens {
-        document: base.document,
+        document_blocks: base.document_blocks,
         dark,
         bg_app: rgb(bg_app),
         bg_panel: rgb(bg_panel),

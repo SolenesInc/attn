@@ -470,6 +470,12 @@ fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> E
 type File<'a> = (&'a Document, &'a Rc<HashMap<String, Option<Image>>>);
 
 fn drawn(source: &str, (document, pictures): File, t: &Tokens) -> El {
+    let laid = attn_ui::system::laid_out_as_set(
+        crate::markdown::look(t),
+        attn_ui::blocks::DOCUMENT,
+        None,
+        t,
+    );
     let read = linked(
         Markdown::new(source.to_owned())
             .dialect(attn_ui::markdown::DIALECT)
@@ -478,15 +484,10 @@ fn drawn(source: &str, (document, pictures): File, t: &Tokens) -> El {
         pictures.clone(),
         t,
     )
-    .style(attn_ui::system::laid_out_as_set(
-        crate::markdown::look(t),
-        0.0,
-        None,
-        t,
-    ));
+    .style(laid.style);
     let read =
         attn_ui::system::dress_with_mentions(read, t, ids::is_mention).build(attn_ui::kit(t));
-    ids::pointed(read, ids::Cards::All)
+    ids::pointed(attn_ui::system::held(read, laid.widest), ids::Cards::All)
 }
 
 fn was(source: &str, key: String, file: File, t: &Tokens) -> El {

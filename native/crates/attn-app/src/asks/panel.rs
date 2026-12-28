@@ -1760,7 +1760,12 @@ fn markdown(
         from: From::Ask(ask.to_owned()),
     };
     let (padding, text_width) = crate::markdown::bare_fit(kept.width);
-    let style = attn_ui::system::laid_out_as_set(crate::markdown::look(t), 0.0, text_width, t);
+    let style = attn_ui::system::laid_out_as_set(
+        crate::markdown::look(t),
+        attn_ui::blocks::DOCUMENT,
+        text_width,
+        t,
+    );
     let pictures = state.pictures.of(host);
     let version = (revision, kept.clone(), state.pictures.revision, *t);
     let key = "asks.panel.reading".to_owned();

@@ -36,8 +36,8 @@ pub fn act_as(platform: KeyPlatform) {
     let _ = ACTS_AS.set(platform);
 }
 
-/// The interface's colors in one appearance, named by meaning, and how wide the person set the
-/// text of their documents.
+/// The interface's colors in one appearance, named by meaning, and how wide the person lets the
+/// wide blocks of their documents run.
 #[derive(Clone, Copy, Debug, Hash, PartialEq)]
 pub struct Tokens {
     pub dark: bool,
@@ -95,14 +95,16 @@ pub struct Tokens {
     pub settle: Color,
     pub settle_ink: Color,
     pub settle_ink_quiet: Color,
-    /// The longest line of a document's text in points, once the person chose one.
-    pub document: Option<u16>,
+    /// The widest a document's tables, pictures, diagrams and code run in points, once the person
+    /// chose to hold them.
+    pub document_blocks: Option<u16>,
 }
 
 impl Tokens {
-    /// The longest a line of a document's text runs.
-    pub fn document_line(&self) -> f32 {
-        self.document.map_or(blocks::DOCUMENT, f32::from)
+    /// The widest a document's tables, pictures, diagrams and code run, never narrower than its
+    /// text.
+    pub fn document_block(&self) -> f32 {
+        f32::from(self.document_blocks.unwrap_or(u16::MAX)).max(blocks::DOCUMENT)
     }
 }
 

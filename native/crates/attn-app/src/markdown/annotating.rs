@@ -548,7 +548,7 @@ pub(crate) fn in_document(
     readings: &Readings,
     tile: &str,
     (frame, seen): (&str, &str),
-    inset: f32,
+    (inset, column): (f32, Option<f32>),
     t: &Tokens,
 ) -> Vec<El> {
     let Some(reading) = readings.tiles.get(tile) else {
@@ -562,13 +562,19 @@ pub(crate) fn in_document(
     ) else {
         return Vec::new();
     };
+    let beside = column.map_or(0.0, |column| ((column - reader[2]) / 2.0).max(0.0));
     let around = [
-        passage[0] - reader[0] + inset,
+        passage[0] - reader[0] + inset + beside,
         passage[1] - reader[1] + inset,
         passage[2],
         passage[3],
     ];
-    let frame = [0.0, 0.0, reader[2] + 2.0 * inset, reader[3] + 2.0 * inset];
+    let frame = [
+        0.0,
+        0.0,
+        reader[2] + 2.0 * (inset + beside),
+        reader[3] + 2.0 * inset,
+    ];
     let scrolled =
         rune::memo::window_layout(&key(tile, "pending")).map_or(0.0, |shown| shown[1] - passage[1]);
     let seen = rune::memo::layout(seen).map_or([0.0, frame[3]], |view| {

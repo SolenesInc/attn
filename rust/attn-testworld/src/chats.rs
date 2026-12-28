@@ -167,7 +167,13 @@ impl World {
 
 impl App {
     pub fn set(&self, key: &str, value: &str) {
-        let request = format!("set-{key}");
+        let told = self.try_set(key, value);
+        assert_eq!(told.success, Some(true), "set {key}: {:?}", told.error);
+    }
+
+    /// The daemon's answer to a setting that it may refuse.
+    pub fn try_set(&self, key: &str, value: &str) -> SettingsUpdatedMessage {
+        let request = format!("set-{key}-{value}");
         let setting = SetSettingMessage {
             request_id: Some(request.clone()),
             key: key.into(),
@@ -175,8 +181,7 @@ impl App {
             ..SetSettingMessage::new()
         };
         let set = |told: &SettingsUpdatedMessage| told.request_id.as_ref() == Some(&request);
-        let told = self.request(&setting, "settings_updated", set);
-        assert_eq!(told.success, Some(true), "set {key}: {:?}", told.error);
+        self.request(&setting, "settings_updated", set)
     }
 
     /// The place in the chat of the person's message with the words.

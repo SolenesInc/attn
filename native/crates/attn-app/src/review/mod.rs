@@ -599,7 +599,7 @@ pub(crate) fn body(
                     let el = col()
                         .key(key.clone())
                         .w_full()
-                        .max_w(prose_width(*kind, t))
+                        .max_w(prose_width(*kind))
                         .self_center()
                         .child(block);
                     attn_ui::blocks::here(
@@ -762,7 +762,8 @@ pub(crate) fn body(
             .min_h(0.0)
             .scroll(ScrollSpec {
                 stick_bottom: false,
-            }),
+            })
+            .scroll_anchor(),
     )
     .items_center()
     .on_layout_tx({
@@ -956,10 +957,10 @@ pub(crate) fn body(
         }))
 }
 
-fn prose_width(block: document::Prose, t: &Tokens) -> f32 {
+fn prose_width(block: document::Prose) -> f32 {
     match block {
         document::Prose::Other => f32::INFINITY,
-        _ => t.document_line(),
+        _ => attn_ui::blocks::DOCUMENT,
     }
 }
 

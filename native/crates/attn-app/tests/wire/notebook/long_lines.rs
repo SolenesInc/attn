@@ -12,7 +12,7 @@ fn colors() -> String {
     )
 }
 
-pub(in crate::wire) fn open(source: &str) -> World {
+fn open(source: &str) -> World {
     let disk = Disk::with(&[("knowledge/long.md", source)]);
     start_with(
         &disk,

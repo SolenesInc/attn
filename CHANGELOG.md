@@ -44,6 +44,11 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   row hides its tabs and brings them back. While they are hidden, the row shows
   how many there are, and a dot when a page's title starts with a count, such as
   `(3) Inbox`. Attn remembers it for each browser tile.
+- **Choose how wide tables, diagrams, pictures and code run.** On a wide tile
+  they took all of it. In Settings → Appearance, pick **Table, diagram, picture
+  and code width**: Narrow, Medium, Wide, Full or a number of points. It applies
+  to markdown files, notes, seeds, asks and reviews. Full, as before, is the
+  default.
 
 ### Changed
 - **The attention supervisor is on by default.** Every home starts with it on,

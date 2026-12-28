@@ -60,6 +60,7 @@ pub(crate) fn room_for_whole_lines(lines: f32) -> f32 {
 pub(crate) struct Fit {
     width: f32,
     page_width: f32,
+    widest_block: f32,
     gutter: f32,
 }
 
@@ -73,6 +74,7 @@ pub(crate) struct Editor {
     pub(crate) table_edit: Option<table::TableEdit>,
     pub(crate) width: f32,
     pub(crate) page_width: f32,
+    pub(crate) widest_block: f32,
     pub(crate) laid_out: bool,
     pub(crate) gutter: f32,
     pub(crate) visible_rows: std::ops::Range<usize>,
@@ -188,6 +190,7 @@ impl Editor {
             table_edit: None,
             width: 600.0,
             page_width: 600.0,
+            widest_block: f32::INFINITY,
             laid_out: false,
             gutter: 0.0,
             visible_rows: 0..0,
@@ -225,6 +228,7 @@ impl Editor {
         self.laid_out.then_some(Fit {
             width: self.width,
             page_width: self.page_width,
+            widest_block: self.widest_block,
             gutter: self.gutter,
         })
     }
@@ -232,6 +236,7 @@ impl Editor {
     pub(crate) fn fit_as(&mut self, fit: Fit) {
         self.width = fit.width;
         self.page_width = fit.page_width;
+        self.widest_block = fit.widest_block;
         self.gutter = fit.gutter;
     }
 
@@ -241,6 +246,7 @@ impl Editor {
         } else {
             attn_ui::system::WRITTEN_MEASURE
         }
+        .min(self.widest_block)
         .floor()
     }
 

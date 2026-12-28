@@ -12,6 +12,7 @@ mod attndoc;
 pub mod audio;
 pub mod automation;
 mod automations;
+mod block_width;
 pub mod browser;
 mod build;
 mod calendar;
@@ -30,7 +31,6 @@ mod deep_link;
 pub mod desktop;
 mod diagnostic_report;
 mod dispatch;
-mod document_width;
 mod draft_keeping;
 mod draft_local;
 mod draft_sync;
@@ -164,7 +164,7 @@ pub(crate) fn colors(
 ) -> attn_ui::colors::Colors {
     let appearance = attn_ui::Appearance::from_setting(settings.get("theme").map(String::as_str));
     let mut colors = *color_scheme(settings).colors(appearance.is_dark(system_dark));
-    colors.ui.document = document_width::chosen(settings);
+    colors.ui.document_blocks = block_width::chosen(settings);
     colors
 }
 

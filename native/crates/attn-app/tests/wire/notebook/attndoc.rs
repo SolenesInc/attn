@@ -2161,26 +2161,6 @@ fn attndoc_page_is_horizontally_centered_in_normal_and_wide_modes() {
 }
 
 #[test]
-fn a_column_divider_follows_the_pointer_in_an_attndoc_as_wide_as_its_tile() {
-    let raw = r#"{"v":1,"blocks":[{"id":"cols","t":"columns","attrs":{"widths":[50,50]},"kids":[{"id":"k1","t":"col","kids":[{"id":"p1","t":"p","c":["Left"]}]},{"id":"k2","t":"col","kids":[{"id":"p2","t":"p","c":["Right"]}]}]}]}"#;
-    let disk = Disk::with(&[("columns.attndoc", raw)]);
-    let mut world = start_with(&disk, Some(editor_tile("n", "columns.attndoc")));
-    crate::wire::document_width::choose(&mut world, "full");
-    let divider = "notebook.tile.n.editor.columns.cols.split.0";
-    let (x, y) = element_center(&world, divider);
-    world.gesture(|d| {
-        d.drag_from((x, y), (x + 200.0, y));
-        d.runtime.pointer_up(x + 200.0, y);
-    });
-    world.settle();
-    let moved = element_center(&world, divider).0 - x;
-    assert!(
-        (moved - 200.0).abs() < 20.0,
-        "the divider moved {moved} of 200"
-    );
-}
-
-#[test]
 fn a_remote_replace_on_the_same_block_preserves_concurrent_local_typing() {
     let initial = r#"{"v":1,"blocks":[
   {"id":"b_01","t":"p","c":["Hello world"]}

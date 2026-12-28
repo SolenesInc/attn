@@ -1,28 +1,26 @@
-//! How wide the text of a document runs: the daemon setting `document_width`.
+//! How wide the tables, pictures, diagrams and code of a document run: the daemon setting
+//! `document_block_width`.
 
 use std::collections::BTreeMap;
 
-pub(crate) const SETTING: &str = "document_width";
+pub(crate) const SETTING: &str = "document_block_width";
 pub(crate) const NARROWEST: u16 = 320;
-pub(crate) const WIDEST: u16 = 2000;
-pub(crate) const DEFAULT: &str = "default";
+pub(crate) const WIDEST: u16 = 4000;
 const FULL: &str = "full";
-const DEFAULT_POINTS: u16 = attn_ui::blocks::DOCUMENT as u16;
 
 /// Every step by its name in the setting and on screen.
 pub(crate) const STEPS: &[(&str, &str)] = &[
     ("narrow", "Narrow"),
-    (DEFAULT, "Default"),
+    ("medium", "Medium"),
     ("wide", "Wide"),
     (FULL, "Full"),
 ];
 
-fn points(step: &str) -> Option<u16> {
-    match step {
-        "narrow" => Some(440),
-        DEFAULT | "" => Some(DEFAULT_POINTS),
-        "wide" => Some(760),
-        FULL => Some(u16::MAX),
+fn points(value: &str) -> Option<u16> {
+    match value {
+        "narrow" => Some(800),
+        "medium" => Some(1200),
+        "wide" => Some(1600),
         typed => typed
             .parse()
             .ok()
@@ -30,30 +28,23 @@ fn points(step: &str) -> Option<u16> {
     }
 }
 
-fn stored(settings: &BTreeMap<String, String>) -> &str {
-    settings.get(SETTING).map_or("", |value| value.trim())
-}
-
-/// The longest line the person chose, unless it is the default.
+/// The points the person chose, or nothing while these blocks take the whole tile.
 pub(crate) fn chosen(settings: &BTreeMap<String, String>) -> Option<u16> {
-    points(stored(settings)).filter(|&points| points != DEFAULT_POINTS)
+    points(settings.get(SETTING)?.trim())
 }
 
 /// The step the setting stands on, or nothing while it holds a width of its own.
 pub(crate) fn step(settings: &BTreeMap<String, String>) -> &'static str {
-    let now = chosen(settings).unwrap_or(DEFAULT_POINTS);
+    let now = chosen(settings);
     STEPS
         .iter()
-        .find(|(step, _)| points(step) == Some(now))
+        .find(|(step, _)| points(step) == now)
         .map_or("", |(step, _)| step)
 }
 
-/// The setting in points, or nothing while the text takes the whole tile.
+/// The setting in points, or nothing while these blocks take the whole tile.
 pub(crate) fn typed(settings: &BTreeMap<String, String>) -> String {
-    match chosen(settings).unwrap_or(DEFAULT_POINTS) {
-        u16::MAX => String::new(),
-        points => points.to_string(),
-    }
+    chosen(settings).map_or_else(String::new, |points| points.to_string())
 }
 
 /// The width one `step` from the `typed` one, within the widths the setting takes. The whole

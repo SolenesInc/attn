@@ -19,10 +19,12 @@ pub(crate) mod sending;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use attn_ui::blocks::{DOCUMENT_EDGE, DOCUMENT_GUTTER, Inline, Stack, Surface, document_inset};
+use attn_ui::blocks::{
+    DOCUMENT, DOCUMENT_EDGE, DOCUMENT_GUTTER, Inline, Stack, Surface, document_inset,
+};
 use attn_ui::system::{
-    Button as AttnButton, Reading, Size, Type, dot_on_line, laid_out_as_set, read_as as set_in,
-    read_aside, words as attn_words,
+    Button as AttnButton, Laid, Reading, Size, Type, dot_on_line, held, laid_out_as_set,
+    read_as as set_in, read_aside, words as attn_words,
 };
 use attn_ui::{GlyphButton, Tokens, glyph};
 use rune::{Color, El, Image, LinkPaint, ScrollSpec, Span, Tx, col, memo, text};
@@ -173,7 +175,7 @@ pub(crate) fn body(
             pictures,
             kept.clone(),
             Some(marking),
-            laid_out_as_set(look(t), 0.0, text_width, t),
+            laid_out_as_set(look(t), DOCUMENT, text_width, t),
             t,
         )
     };
@@ -192,7 +194,7 @@ pub(crate) fn body(
         };
         let card = crate::review::card_key(tile);
         let seen = format!("tile.{tile}.document");
-        let marking = annotating::in_document(readings, tile, (&card, &seen), padding, t);
+        let marking = annotating::in_document(readings, tile, (&card, &seen), (padding, None), t);
         return crate::review::body(
             (tile, &view, title, padding, held),
             (&content.content, bundle, *revision),
@@ -222,7 +224,7 @@ pub(crate) fn body(
         )
     });
     let seen = format!("tile.{tile}.document");
-    let marking = annotating::in_document(readings, tile, (&root, &seen), padding, t);
+    let marking = annotating::in_document(readings, tile, (&root, &seen), (padding, text_width), t);
     let bar = finding.map(|finding| find::bar(&view, finding, matches, keys::source(tile), t));
     scroll(card(reading).children(marking)).children(bar)
 }
@@ -271,7 +273,7 @@ pub(crate) fn still(
             pictures.of(host),
             annotating::Kept::default(),
             None,
-            laid_out_as_set(look(t), 0.0, text_width, t),
+            laid_out_as_set(look(t), DOCUMENT, text_width, t),
             t,
         )
     });
@@ -326,7 +328,7 @@ pub(crate) fn memo_reading(
 pub(crate) fn seed_reader(
     (drafts, readings): (&Drafts, &Readings),
     tile: &str,
-    (document, seed, found): (&Document, &str, Highlights),
+    (document, seed, found, column): (&Document, &str, Highlights, Option<f32>),
     version: impl std::hash::Hash,
     read: impl FnOnce(&Document, Option<Marking>) -> El,
     t: &Tokens,
@@ -351,7 +353,7 @@ pub(crate) fn seed_reader(
         annotating::root_key(tile),
         format!("seed-tile.{tile}.viewport"),
     );
-    let marking = annotating::in_document(readings, tile, (&root, &seen), 0.0, t);
+    let marking = annotating::in_document(readings, tile, (&root, &seen), (0.0, column), t);
     (reading, marking)
 }
 
@@ -361,7 +363,7 @@ pub(crate) fn reader(
     pictures: Rc<HashMap<String, Option<Image>>>,
     kept: annotating::Kept,
     marking: Option<Marking>,
-    style: MarkdownStyle,
+    Laid { style, widest }: Laid,
     t: &Tokens,
 ) -> El {
     let mut document = document;
@@ -398,28 +400,28 @@ pub(crate) fn reader(
     let markdown = diagrams(markdown, bars, &style, t);
     let markdown = linked(markdown, document, pictures, t);
     let markdown = attn_ui::system::dress_with_mentions(markdown.style(style), t, ids::is_mention);
+    let build = |markdown: Markdown| held(markdown.build(attn_ui::kit(t)), widest);
     let Some(Marking { by, highlights }) = marking else {
-        return ids::pointed(markdown.build(attn_ui::kit(t)), ids::Cards::All);
+        return ids::pointed(build(markdown), ids::Cards::All);
     };
     let markdown = markdown.highlights(highlights);
     let (Some((tile, uri)), Some(root)) = (by, root) else {
-        return ids::pointed(markdown.build(attn_ui::kit(t)), ids::Cards::All);
+        return ids::pointed(build(markdown), ids::Cards::All);
     };
     let pressed = tile.clone();
     let in_part = part.is_some();
     let part = part.map(|start| (start, source.to_owned()));
-    let reading = markdown
-        .on_highlight(move |state: &mut State, key: &str, _: &mut Tx| {
-            annotating::mark_pressed(state, &pressed, key)
-        })
-        .build(attn_ui::kit(t))
-        .key(root)
-        .on_selection_change(move |state: &mut State, change, tx: &mut Tx| {
+    let markdown = markdown.on_highlight(move |state: &mut State, key: &str, _: &mut Tx| {
+        annotating::mark_pressed(state, &pressed, key)
+    });
+    let reading = build(markdown).key(root).on_selection_change(
+        move |state: &mut State, change, tx: &mut Tx| {
             let part = part
                 .as_ref()
                 .map(|(start, source)| (*start, source.as_str()));
             annotating::selection_changed(state, &tile, &uri, part, change, tx)
-        });
+        },
+    );
     ids::pointed(
         if in_part {
             col().w_full().child(reading)

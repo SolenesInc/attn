@@ -190,7 +190,7 @@ macro_rules! tokens {
             let mut explicit = BTreeSet::new();
             let parsed = Tokens {
                 dark,
-                document: None,
+                document_blocks: None,
                 $($name: match ui_color(ui, stringify!($name)) {
                     Some(color) => {
                         if under.is_some() {

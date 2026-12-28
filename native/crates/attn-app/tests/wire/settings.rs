@@ -557,29 +557,21 @@ fn a_field_saves_when_focus_leaves_it_and_shows_saved_only_once_the_daemon_ackno
 }
 
 #[test]
-fn the_width_of_documents_is_picked_by_name_or_typed_in_points() {
-    let (daemon, stored) = accepting(&[]);
+fn the_width_of_tables_diagrams_pictures_and_code_is_picked_by_name_or_typed_in_points() {
+    let (daemon, stored) = accepting(&[("document_width", "1024")]);
     let mut world = World::start(daemon);
     open(&mut world);
     click(&mut world, "settings.nav.general");
-    let points = field("document_width");
+    let points = field("document_block_width");
     let step = |world: &World| {
         world
             .screen()
-            .descendants(Target::key("settings.choice.document_width"))
+            .descendants(Target::key("settings.choice.document_block_width"))
             .into_iter()
             .find(|n| n.role == "radio-button" && n.is("checked"))
             .and_then(|n| n.name)
     };
-    let kept = || stored.lock().unwrap().get("document_width").cloned();
-    assert_eq!(value(&world, &points), "560");
-    assert_eq!(step(&world).as_deref(), Some("Default"));
-
-    for (name, saved, shown) in [
-        ("Narrow", "narrow", "440"),
-        ("Wide", "wide", "760"),
-        ("Full", "full", ""),
-    ] {
+    let pick = |world: &mut World, name: &str| {
         world
             .automate(
                 "press",
@@ -587,13 +579,25 @@ fn the_width_of_documents_is_picked_by_name_or_typed_in_points() {
             )
             .unwrap();
         world.settle();
+    };
+    let kept = || stored.lock().unwrap().get("document_block_width").cloned();
+    assert_eq!(value(&world, &points), "");
+    assert_eq!(step(&world).as_deref(), Some("Full"));
+
+    for (name, saved, shown) in [
+        ("Narrow", "narrow", "800"),
+        ("Medium", "medium", "1200"),
+        ("Wide", "wide", "1600"),
+        ("Full", "full", ""),
+    ] {
+        pick(&mut world, name);
         assert_eq!(kept().as_deref(), Some(saved));
         assert_eq!(value(&world, &points), shown, "{name}");
         assert_eq!(step(&world).as_deref(), Some(name));
     }
 
     click(&mut world, &format!("{points}.down"));
-    assert_eq!(kept().as_deref(), Some("1980"), "a step down from Full");
+    assert_eq!(kept().as_deref(), Some("3980"), "a step down from Full");
 
     retype(&mut world, &points, "900");
     click(&mut world, "settings.heading");
@@ -601,13 +605,8 @@ fn the_width_of_documents_is_picked_by_name_or_typed_in_points() {
     assert_eq!(value(&world, &points), "900");
     assert_eq!(step(&world), None);
 
-    world
-        .automate(
-            "press",
-            json!({"target": {"role": "radio-button", "name": "Wide"}}),
-        )
-        .unwrap();
-    assert_eq!(value(&world, &points), "760");
+    pick(&mut world, "Wide");
+    assert_eq!(value(&world, &points), "1600");
 }
 
 /// Whether the frame draws a red edge round the field box holding `input`, and the warm focus

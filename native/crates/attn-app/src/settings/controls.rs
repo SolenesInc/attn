@@ -121,8 +121,8 @@ pub(super) fn setting_arrows(key: &str, step: f64, t: &Tokens) -> El {
         t,
         move |state: &mut State, up, tx| {
             let typed = state.window.settings.autosave.draft(&setting);
-            let next = if setting == crate::document_width::SETTING {
-                crate::document_width::stepped(typed, step as i32, up)
+            let next = if setting == crate::block_width::SETTING {
+                crate::block_width::stepped(typed, step as i32, up)
             } else {
                 stepped_value(typed, step, up)
             };

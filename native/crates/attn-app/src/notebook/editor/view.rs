@@ -3,9 +3,9 @@ use std::borrow::Cow;
 use attn_ui::blocks::Surface;
 use attn_ui::system::{
     ALERT_RAIL, LIST_MARKER_GAP, QUOTE_PAD, QUOTE_RAIL, Reading, SideScroll, TASK_BOX, Type,
-    WRITTEN_GUTTER, alert_heading, block_focus_ring, code_band_edge, hung_marks, list_marker_box,
-    quote_rail, read_aside, row_box, side_scroll_bar, side_scrolled, task_ring, words, written_as,
-    written_footnote_span,
+    WRITTEN_GUTTER, WRITTEN_MEASURE, alert_heading, block_focus_ring, code_band_edge, hung_marks,
+    list_marker_box, quote_rail, read_aside, row_box, side_scroll_bar, side_scrolled, task_ring,
+    words, written_as, written_footnote_span,
 };
 use attn_ui::{GlyphButton, Tokens};
 use rune::a11y::Action;
@@ -159,17 +159,8 @@ pub(crate) fn view(
     let rows = col()
         .key(format!("{key}.rows"))
         .w_full()
-        .max_w(t.document_line())
+        .max_w(WRITTEN_MEASURE)
         .self_center()
-        .on_layout({
-            let fit = fit_width(key, t.document_line(), read, access);
-            let key = key.to_owned();
-            move |state: &mut State, _: [f32; 4]| {
-                if let Some(page_width) = read(state, &key).map(|editor| editor.page_width) {
-                    fit(state, page_width);
-                }
-            }
-        })
         .growth(GrowthSpec::default())
         .virtual_rows(
             editor.doc.len(),
@@ -375,6 +366,21 @@ pub(crate) fn view(
             }
             handled
         })
+        .child(
+            el().key(format!("{key}.blocks"))
+                .w_full()
+                .max_w(t.document_block())
+                .h(0.0)
+                .on_layout({
+                    let fit = fit_width(key, read, access, t);
+                    let key = key.to_owned();
+                    move |state: &mut State, _: [f32; 4]| {
+                        if let Some(page_width) = read(state, &key).map(|e| e.page_width) {
+                            fit(state, page_width);
+                        }
+                    }
+                }),
+        )
         .child(rows)
         .children(reader)
         .children(if rail_shown {
@@ -395,7 +401,7 @@ pub(crate) fn view(
         .w_full()
         .justify_center()
         .on_layout({
-            let fit = fit_width(key, t.document_line(), read, access);
+            let fit = fit_width(key, read, access, t);
             let key = key.to_owned();
             move |state: &mut State, r: [f32; 4]| {
                 fit(state, r[2]);
@@ -412,10 +418,16 @@ pub(crate) fn view(
         ))
 }
 
-fn fit_width(key: &str, line: f32, read: Read, access: Access) -> impl Fn(&mut State, f32) + use<> {
+fn fit_width(
+    key: &str,
+    read: Read,
+    access: Access,
+    t: &Tokens,
+) -> impl Fn(&mut State, f32) + use<> {
     let key = key.to_owned();
+    let widest_block = t.document_block();
     move |state, page_width| {
-        let width = page_width.min(line);
+        let width = page_width.min(WRITTEN_MEASURE);
         let margin = (page_width - width) / 2.0;
         let gutter = if margin >= WRITTEN_GUTTER {
             margin
@@ -424,12 +436,13 @@ fn fit_width(key: &str, line: f32, read: Read, access: Access) -> impl Fn(&mut S
         };
         let moved = read(state, &key).is_some_and(|e| {
             (e.page_width - page_width).abs() > 0.5
-                || (e.width - width).abs() > 0.5
                 || (e.gutter - gutter).abs() > 0.5
+                || e.widest_block != widest_block
         });
         if moved && let Some(editor) = access(state, &key) {
             editor.width = width;
             editor.page_width = page_width;
+            editor.widest_block = widest_block;
             editor.gutter = gutter;
             let wide = editor.wide_width();
             if let Some(te) = editor.table_edit.as_mut() {
@@ -794,6 +807,11 @@ fn line_row(
                 t,
             )
             .children(selection_ring(selected, t));
+            let pic = if editor.widest_block < editor.page_width {
+                pic.justify_center()
+            } else {
+                pic
+            };
             let mark = hidden_mark_at(editor, i..i + 1, false, WIDE_MARK_OFFSET, t);
             LineRow::shown(wide_wrap(width, pic, mark), "")
         }

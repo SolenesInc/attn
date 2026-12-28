@@ -295,17 +295,42 @@ pub fn laid_out(style: MarkdownStyle, measure: Option<f32>, column: Option<f32>)
     }
 }
 
-/// [`laid_out`] for a document whose lines run as wide as the person set them, in a measure no
-/// narrower than `least`.
-#[allow(clippy::disallowed_methods)]
+/// A document's style, and the widest its reading is drawn, which [`held`] holds it to.
+pub struct Laid {
+    pub style: MarkdownStyle,
+    pub widest: f32,
+}
+
+/// `style` for a reading that runs across whatever holds it.
+pub fn laid_across(style: MarkdownStyle) -> Laid {
+    Laid {
+        style,
+        widest: f32::from(u16::MAX),
+    }
+}
+
+/// `reading` no wider than `widest`, in the middle of its column.
+pub fn held(reading: rune::El, widest: f32) -> rune::El {
+    reading.w_full().max_w(widest).self_center()
+}
+
+/// [`laid_out`] for a document whose wide blocks run no wider than the person set them, and never
+/// narrower than `measure`.
 pub fn laid_out_as_set(
     style: MarkdownStyle,
-    least: f32,
+    measure: f32,
     column: Option<f32>,
     t: &Tokens,
-) -> MarkdownStyle {
-    let line = t.document_line();
-    laid_out(style.prose_text_width(line), Some(least.max(line)), column)
+) -> Laid {
+    let widest = t.document_block().max(measure);
+    Laid {
+        style: laid_out(
+            style,
+            Some(measure),
+            column.map(|column| column.min(widest)),
+        ),
+        widest,
+    }
 }
 
 /// A table head's words.

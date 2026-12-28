@@ -69,6 +69,7 @@ mod wire {
     mod audio;
     mod automation;
     mod automations;
+    mod block_width;
     mod bot_change_cards;
     mod bot_routines;
     mod bot_workers_line;
@@ -104,7 +105,6 @@ mod wire {
     mod desktops;
     mod diagnostic_report;
     mod document_places;
-    mod document_width;
     mod drafts;
     mod dropped_files;
     mod field_keys;

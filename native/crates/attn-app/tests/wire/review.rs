@@ -4788,3 +4788,39 @@ fn lists_edits_apart_from_notes_in_the_send() {
         "{marks:?}"
     );
 }
+
+#[test]
+fn a_reviews_wide_blocks_run_as_wide_as_their_setting_says_within_its_card() {
+    use super::block_width::{Pictures, choose, every_kind, wide_blocks};
+    let tree = row(vec![document_tile("m", DOC, None)]);
+    let mut world = start_with_tree(tree, (2600.0, 2400.0));
+    let document = format!("{DOCUMENT}\n{}", every_kind());
+    deliver(&mut world, &document, Some(bundle()));
+    let mut widths = |held: &str| {
+        choose(&mut world, held);
+        wide_blocks(&world, Pictures::None)
+    };
+    let full = widths("full");
+    for (held, widest) in [("narrow", 800.0), ("900", 900.0), ("320", 560.0)] {
+        for ((kind, rect), (_, whole)) in widths(held).into_iter().zip(&full) {
+            assert!(whole[2] > 1000.0, "the {kind} has the room: {whole:?}");
+            assert!(
+                (rect[2] - widest).abs() < 3.0,
+                "at {held} the {kind} runs {} of {widest}",
+                rect[2]
+            );
+            let off = (rect[0] + rect[2] / 2.0) - (whole[0] + whole[2] / 2.0);
+            assert!(off.abs() < 1.5, "at {held} the {kind} stays in the middle");
+        }
+    }
+}
+
+#[test]
+fn changing_the_width_of_the_wide_blocks_keeps_the_place_in_a_review() {
+    use super::block_width::{assert_the_place_is_kept, long_document};
+    let tree = row(vec![document_tile("m", DOC, None)]);
+    let mut world = start_with_tree(tree, (2600.0, 900.0));
+    let document = format!("{DOCUMENT}\n{}", long_document());
+    deliver(&mut world, &document, Some(bundle()));
+    assert_the_place_is_kept(&mut world, "tile.m.document");
+}

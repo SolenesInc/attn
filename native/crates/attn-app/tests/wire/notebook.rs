@@ -17,7 +17,6 @@ mod attndoc;
 mod links;
 mod live;
 mod long_lines;
-pub(super) use long_lines::open as long_note;
 mod mode;
 mod new_note;
 mod profile_switch;
@@ -411,7 +410,7 @@ const SMALLEST: Window = Window {
     text: 1.5,
 };
 
-fn start_with(disk: &Disk, tree: Option<Value>) -> World {
+pub(super) fn start_with(disk: &Disk, tree: Option<Value>) -> World {
     start_in(disk, tree, WIDE)
 }
 
@@ -499,7 +498,7 @@ fn profile() -> Profile {
     }
 }
 
-fn arrange(world: &mut World, tree: Value, revision: i64) {
+pub(super) fn arrange(world: &mut World, tree: Value, revision: i64) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: profile(),
         desktops: vec![desktop(tree, revision)],
@@ -508,7 +507,7 @@ fn arrange(world: &mut World, tree: Value, revision: i64) {
     world.settle();
 }
 
-fn editor_tile(id: &str, params: &str) -> Value {
+pub(super) fn editor_tile(id: &str, params: &str) -> Value {
     json!({ "type": "tile", "tile_id": id, "tile_kind": "notebook", "tile_params": params })
 }
 

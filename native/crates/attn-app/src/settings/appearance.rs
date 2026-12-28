@@ -11,8 +11,8 @@ use super::autosave::Codec;
 use super::controls::{number_field, segmented, setting_switch};
 use crate::State;
 use crate::action::Action;
+use crate::block_width;
 use crate::desktop::{HOLD_OPENS_OVERVIEW, TileLook};
-use crate::document_width;
 use crate::hints;
 use crate::sidebar::width;
 
@@ -401,51 +401,47 @@ fn layout(state: &State, t: &Tokens) -> Section {
         )
 }
 
-pub(super) const DOCUMENT_WIDTH: Codec = Codec {
-    actual: |settings, _| document_width::typed(settings),
+pub(super) const BLOCK_WIDTH: Codec = Codec {
+    actual: |settings, _| block_width::typed(settings),
     serialize: |_, draft| Ok(draft.trim().to_owned()),
 };
 
-fn choose_document_width(state: &mut State, step: &'static str, _: &mut Tx) {
-    store(state, document_width::SETTING, step.to_owned());
-}
-
 fn documents(state: &State, t: &Tokens) -> Section {
+    const TITLE: &str = "Table, diagram, picture and code width";
+    const POINTS: &str = "Table, diagram, picture and code width (points)";
+    let steps = segmented(
+        block_width::SETTING,
+        TITLE,
+        block_width::STEPS,
+        block_width::step(&state.facts.settings),
+        t,
+        |state, step, _| store(state, block_width::SETTING, step.to_owned()),
+    );
+    let points = number_field(state, block_width::SETTING, POINTS, "Full", 20.0, t);
+    let range = format!(
+        "A width of your own, from {} to {}.",
+        block_width::NARROWEST,
+        block_width::WIDEST
+    );
     Section::new("settings.block.documents", "Documents")
-        .description("Markdown files, notes, seeds, asks and reviews, while you read and while you edit.")
+        .description(
+            "Markdown files, notes, seeds, asks and reviews, while you read and while you edit.",
+        )
         .push(
             SettingRow::new(
-                "settings.row.document-width",
-                "Text width",
-                "How wide the text runs at most. Full takes the whole tile. In markdown, tables, pictures, diagrams and code blocks can take the whole tile at every width.",
-                segmented(
-                    document_width::SETTING,
-                    "Text width",
-                    document_width::STEPS,
-                    document_width::step(&state.facts.settings),
-                    t,
-                    choose_document_width,
-                ),
+                "settings.row.document-block-width",
+                TITLE,
+                "How wide these run at most. Full takes the whole tile. They are never narrower than the text.",
+                steps,
             )
             .build(t),
         )
         .push(
             SettingRow::new(
-                "settings.row.document-width-points",
-                "Text width (points)",
-                format!(
-                    "A width of your own, from {} to {}.",
-                    document_width::NARROWEST,
-                    document_width::WIDEST
-                ),
-                number_field(
-                    state,
-                    document_width::SETTING,
-                    "Text width (points)",
-                    "Full",
-                    20.0,
-                    t,
-                ),
+                "settings.row.document-block-width-points",
+                POINTS,
+                range,
+                points,
             )
             .build(t),
         )

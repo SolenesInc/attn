@@ -164,7 +164,7 @@ pub(crate) fn catalogs_revision(state: &State) -> u64 {
 /// The text fields the dialog shows, each the daemon setting it edits, and whether its value
 /// goes to the daemon trimmed.
 const TEXT_FIELDS: &[(&str, bool)] = &[
-    (crate::document_width::SETTING, true),
+    (crate::block_width::SETTING, true),
     (appearance::NARROWEST_TILE_COLS, true),
     (crate::sidebar::width::SETTING, true),
     (desktop::EDITOR, false),
@@ -244,7 +244,7 @@ fn ensure_text_fields(state: &mut State) -> bool {
             continue;
         }
         let codec = match *trim {
-            _ if *key == crate::document_width::SETTING => appearance::DOCUMENT_WIDTH,
+            _ if *key == crate::block_width::SETTING => appearance::BLOCK_WIDTH,
             true => autosave::TRIMMED,
             false => autosave::PLAIN,
         };
