@@ -5,6 +5,7 @@
 # - local relative markdown links resolve inside the repo
 # - .agents/skills/drive-attn/features/README.md indexes every features/*.md file
 #   and each feature's ## Sub-features bullets stay concise (one user-facing line)
+# - a feature card (a features/*.md with a .drive file beside it) stays short
 # - docs/internal/glossary.md starts with text trees and has no markdown tables
 # - no calendar dates and no "the user decided this" history in prose
 set -euo pipefail
@@ -188,6 +189,21 @@ if os.path.isfile(features_readme):
 
     for f in sorted(disk_features):
         check_subfeature_bullets(f, os.path.join(features_dir, f))
+
+    MAX_CARD_BYTES = 14000
+
+    drive_files = {f for f in os.listdir(features_dir) if f.endswith('.drive')}
+    for f in sorted(drive_files):
+        card = f[:-len('.drive')] + '.md'
+        if card not in disk_features:
+            problems.append(f".agents/skills/drive-attn/features/{f} has no card {card} beside it")
+            continue
+        size = os.path.getsize(os.path.join(features_dir, card))
+        if size > MAX_CARD_BYTES:
+            problems.append(
+                f".agents/skills/drive-attn/features/{card} is {size} bytes (limit {MAX_CARD_BYTES} for a card); "
+                f"move what a check can prove into {f}, and cut what --help, the screen or a search shows (see features/README.md)"
+            )
 
 harnesses_dir = os.path.join(root, 'docs', 'internal', 'harnesses')
 harnesses_index = os.path.join(root, 'docs', 'internal', 'harnesses.md')

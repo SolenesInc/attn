@@ -59,7 +59,9 @@ own home unless wrapped as in [features/agent-tools.md](features/agent-tools.md)
 and signed in via [Sign in to real accounts](#sign-in-to-real-accounts).
 Recipes append session-scoped variables to `$DRIVE_ENV`
 ([features/README.md](features/README.md)); re-running `write-env.sh` starts
-the file over.
+the file over. Run it before `make install` or `daemon ensure`: a daemon that
+starts without this environment runs real agents on your own sign-in. The script
+stops one that is already running.
 
 On a Linux host, run `pnpm --dir app install` once first, because `bridge` imports `ws` from `app/node_modules` and fails with `ERR_MODULE_NOT_FOUND` without it. The app needs an X display. Start your own X server with a PID you capture, `{ Xvfb :97 -noreset -screen 0 2560x1440x24 & echo $! > /tmp/xvfb-<name>.pid; }`, and append `export DISPLAY=:97` to the env file, so the app survives between commands. Give each app its own X server: when two apps share one, the app behind stops drawing and every wait ends in `to stop moving`. On a host with a live Wayland session, append `unset WAYLAND_DISPLAY XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE` as well. Without it, `bridge --launch` opens the app on the person's own screen and prints `Window placement failed: Linux input driver found no mapped app window`. Check `bridge native_windows` lists `main` before you drive. Stop the X server at the end with the captured PID. A command that reaches the app can also run inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'` instead, as the feature files say.
 

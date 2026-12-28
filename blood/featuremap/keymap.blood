@@ -79,12 +79,3 @@ fn Keymap.parse(actions: str, keymap: str) -> Keymap fails { Refusal } {
 fn Keymap.read() -> Keymap needs { std.sys.Fs } fails { Refusal, std.Malformed, std.sys.IoError } {
     Keymap.parse(std.sys.Fs.read_text(ACTIONS_SOURCE)?, std.sys.Fs.read_text(KEYMAP_SOURCE)?)?
 }
-
-fn chord_of(bindings: Vec<Binding>, action: str) -> Option<str> {
-    for binding in bindings {
-        if binding.action == action {
-            return .Some(binding.chord.clone())
-        }
-    }
-    .None
-}

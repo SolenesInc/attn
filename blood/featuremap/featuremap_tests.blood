@@ -34,7 +34,7 @@ drive "A misspelled word"
   shwos palette
 
 drive "A key"
-  key ui.actionMenu
+  false || key ui.actionMenu
 "#
 
 priv fn why_not(text: str) -> str {
@@ -101,10 +101,13 @@ test "a drive file that checks nothing is refused by its line" {
 
 test "each platform's table gives an action its key" {
     let keymap = Keymap.parse(ACTIONS, TABLES)?
-    assert chord_of(keymap.mac, "ui.actionMenu") == .Some("mod+k")
-    assert chord_of(keymap.linux, "ui.actionMenu") == .Some("mod+shift+k")
-    assert chord_of(keymap.mac, "session.refreshPRs") == .Some("mod+\\")
-    assert chord_of(keymap.linux, "session.refreshPRs").is_none()
+    assert keymap.mac.len() == 2
+    assert keymap.mac[0].action == "ui.actionMenu"
+    assert keymap.mac[0].chord == "mod+k"
+    assert keymap.mac[1].action == "session.refreshPRs"
+    assert keymap.mac[1].chord == "mod+\\"
+    assert keymap.linux.len() == 1
+    assert keymap.linux[0].chord == "mod+shift+k"
 }
 
 test "main refuses a request it cannot run" {

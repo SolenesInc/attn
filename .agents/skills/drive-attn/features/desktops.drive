@@ -1,0 +1,1154 @@
+app
+widen() { _bridge set_window_bounds "{\"logicalBounds\": {\"x\": 0, \"y\": 0, \"width\": ${1:-1600}, \"height\": 1000}}" || _fail "the window keeps its size" "$OUT"; }
+opened() { widen; }
+widen
+W=$(folder)
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "turns": [
+  {"includes": "move-self", "actions": [{"type": "capture", "name": "to", "pattern": "move-self (\\\\S+)"}, {"type": "attn", "args": ["terminal", "move", "{{to}}"]}]},
+  {"includes": "move-other", "actions": [{"type": "capture", "name": "it", "pattern": "move-other (\\\\S+)"}, {"type": "capture", "name": "to", "pattern": "move-other \\\\S+ (\\\\S+)"}, {"type": "attn", "args": ["terminal", "move", "{{it}}", "{{to}}"]}]},
+  {"includes": "hand-off-to", "actions": [{"type": "capture", "name": "name", "pattern": "hand-off-to (\\\\S+)"}, {"type": "attn", "args": ["delegate", "--agent", "codex", "--model", "mock-agent-1", "--brief", "Desktops drive", "--cwd", "$W", "--name", "{{name}}"]}]},
+  {"includes": "open-below", "actions": [{"type": "attn", "args": ["terminal", "open", "--down"]}]},
+  {"includes": "open-shell", "actions": [{"type": "attn", "args": ["terminal", "open"]}]},
+  {"includes": "open-ask", "actions": [{"type": "attn", "args": ["ask", "--file", "$W/ask.md"]}]},
+  {"includes": "file-letter", "actions": [{"type": "attn", "args": ["handoff", "-m", "Nothing pending."]}]},
+  {"includes": "hello", "actions": [{"type": "reply", "text": "hello back"}]}
+]}
+J
+PROFILE=$(wsctl list 2> /dev/null | jq -r '.desktops[0].profile_id')
+desktops() { wsctl list 2> /dev/null | jq -r --arg id "${2-$D}" ".desktops[] | $1"; }
+asks() { run wsctl request --event profile_action_result --json "$(jq -nc --arg cmd "$1" --argjson more "$2" '{cmd: $cmd, request_id: "drive"} + $more')"; }
+does() {
+  asks "$@"
+  prints '"success": true'
+}
+answer() { jq -r "$1 // empty" <<< "${OUT#*]}"; }
+remove() {
+  local closing
+  closing=$(desktops 'select(.id == $id) | {desktop_id: .id, expected_revision: .revision}' "$1")
+  [ -z "$closing" ] || does desktop_close "$closing"
+}
+remove_slot() { remove "$(desktops "select(.shortcut_slot == $1) | .id" "")"; }
+slot() { desktops "select(.shortcut_slot == $1) | .id" "" | grep . || _fail "there is no desktop $1"; }
+desk() {
+  local earlier
+  widen
+  earlier=$(cat "$RUN/desk" 2> /dev/null || true)
+  does desktop_create "{\"profile_id\": \"$PROFILE\"}"
+  D=$(answer .profile.current_desktop_id)
+  echo "$D" > "$RUN/desk"
+  go "$D"
+  shows launcher
+  [ "$earlier" = "$D" ] || remove "$earlier"
+}
+row() {
+  local name id
+  desk
+  for name in "$@"; do
+    id=$(shell "$name")
+    printf -v "${name}_id" %s "$id"
+    printf -v "$name" %s "$(tile_of "$id")"
+    shows "tile.${!name}"
+  done
+}
+new_nine() {
+  remove_slot 9
+  does desktop_create "{\"profile_id\": \"$PROFILE\", \"shortcut_slot\": 9}"
+  NINE=$(answer .profile.current_desktop_id)
+  go "$D"
+}
+go() {
+  press "sidebar.desktop.$1"
+  current "$1"
+}
+closes_row() { desktops 'select(.id == $id) | .panes[].session_id' >> "$RUN/sessions"; }
+tile_of() { desktops '.panes[] | select(.session_id == $id) | .pane_id' "$1"; }
+terminal_of() { desktops '.panes[] | select(.session_id == $id) | .runtime_id' "$1"; }
+current() { state window ".view == \"Desktop\" and .current_desktop == \"$1\""; }
+leaves() { state window ".current_desktop != \"$1\""; }
+active() { state desktops "any(.[]; .id == \"${2:-$D}\" and .active_pane_id == \"$1\")"; }
+holds() { state desktops "any(.[]; .id == \"$1\" and any(.panes[]; .pane_id == \"$2\"))"; }
+tree() { state desktops ".[] | select(.id == \"$D\") | .tree_json | fromjson | $1"; }
+columns() {
+  tree "def stack: if .type == \"split\" and .direction == \"horizontal\" then [.children[] | stack] | join(\"/\") else .pane_id // .tile_id end;
+    def columns: if .type == \"split\" and .direction == \"vertical\" then [.children[] | columns] | join(\" \") else stack end;
+    columns == \"$*\""
+}
+under() { does desktop_move_leaf "$(jq -nc --arg desktop "$D" --arg leaf "$1" --arg anchor "$2" '{source_desktop_id: $desktop, target_desktop_id: $desktop, leaf_id: $leaf, anchor_id: $anchor, edge: "bottom"}')"; }
+_reads() { _bridge tree && jq -e --arg key "$1" --arg value "$2" 'any(.. | objects; .key == $key and (.value // "" | test($value)))' <<< "$OUT" > /dev/null; }
+reads() { WITHIN=${WITHIN:-5} _until _reads "$1" "$2" || _fail "$1 does not read: $2" "$(jq -c --arg key "$1" '.. | objects | select(.key == $key) | .value' <<< "$OUT")"; }
+_has_focus() { _bridge tree && jq -e --arg key "$1" 'any(.. | objects; .key == $key and ((.states // []) | index("focused")))' <<< "$OUT" > /dev/null; }
+focused() { WITHIN=${WITHIN:-5} _until _has_focus "$1" || _fail "$1 does not have the keyboard" "$(jq -c '[.. | objects | select((.states // []) | index("focused")) | .key]' <<< "$OUT")"; }
+cat > "$W/spread.mjs" <<'J'
+import { readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
+const [path, width, box] = process.argv.slice(2);
+const png = readFileSync(path);
+const data = [];
+for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+  if (png.toString('latin1', at + 4, at + 8) === 'IDAT') data.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+}
+const [across, down, bytes] = [png.readUInt32BE(16), png.readUInt32BE(20), png[25] === 6 ? 4 : 3];
+const raw = inflateSync(Buffer.concat(data));
+const line = across * bytes;
+const pixels = Buffer.alloc(line * down);
+const paeth = (a, b, c) => {
+  const [pa, pb, pc] = [Math.abs(b - c), Math.abs(a - c), Math.abs(a + b - 2 * c)];
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+};
+for (let y = 0; y < down; y++) {
+  const filter = raw[y * (line + 1)];
+  for (let x = 0; x < line; x++) {
+    const a = x < bytes ? 0 : pixels[y * line + x - bytes];
+    const b = y ? pixels[(y - 1) * line + x] : 0;
+    const c = y && x >= bytes ? pixels[(y - 1) * line + x - bytes] : 0;
+    pixels[y * line + x] = raw[y * (line + 1) + 1 + x] + [0, a, b, (a + b) >> 1, paeth(a, b, c)][filter];
+  }
+}
+const [left, top, wide, tall] = JSON.parse(box).map((side) => Math.round((side * across) / width));
+let [low, high] = [255, 0];
+for (let y = top; y < top + tall; y++) {
+  for (let x = left; x < left + wide; x++) {
+    const green = pixels[y * line + x * bytes + 1];
+    [low, high] = [Math.min(low, green), Math.max(high, green)];
+  }
+}
+console.log(high - low);
+J
+spread() {
+  local width
+  width=$(bridge get_window_bounds | jq '.logicalBounds.width // .width')
+  bridge shot "{\"path\": \"$W/window.png\"}" > /dev/null
+  node "$W/spread.mjs" "$W/window.png" "$width" "$(bridge find "$(_target "$1")" | jq -c .rect)"
+}
+_dimmer() {
+  local dim lit
+  dim=$(spread "terminal.$1") && lit=$(spread "terminal.$2") || return 1
+  OUT="$dim $lit"
+  [ "$lit" -gt 100 ] && [ $((dim * 10)) -lt $((lit * 8)) ]
+}
+dimmer() { WITHIN=5 _until _dimmer "$1" "$2" || _fail "the text of $1 is not dimmer than that of $2" "$OUT"; }
+_sized() {
+  local a b
+  a=$(bridge wait "$(_target "$1")" | jq -c .rect) && b=$(bridge wait "$(_target "$2")" | jq -c .rect) || return 1
+  OUT="$a $b"
+  jq -ne --argjson a "$a" --argjson b "$b" "$3" > /dev/null
+}
+wide() { WITHIN=5 _until _sized "$1" "$2" "\$a[2] $3 \$b[2]" || _fail "$1 is not as wide as asked" "$OUT"; }
+tall() { WITHIN=5 _until _sized "$1" "$2" "\$a[3] $3 \$b[3]" || _fail "$1 is not as tall as asked" "$OUT"; }
+ordered() { state desktops "sort_by(.order_key) | map(.id) as \$ids | [$1] | map(. as \$id | \$ids | index(\$id)) | . == sort and all(. != null)"; }
+drop() { _bridge drag "$(_target "$1" "{\"to\": {\"key\": \"$2\"}}")" || _fail "drop $1 on $2" "$OUT"; }
+hold() { _bridge hold "{\"mods\": \"$1\"}" || _fail "hold $1" "$OUT"; }
+pick() {
+  key ui.commandPalette
+  text "$1"
+  key enter
+}
+SHOWN=$(bridge state '{"of": "window"}' | jq -r .current_desktop)
+for id in $(desktops 'select(.kind == "desktop" and .name == "" and .panes == [] and .id != $id) | .id' "$SHOWN"); do remove "$id"; done
+
+drive "A digit makes a missing desktop, and the current desktop's digit goes back to the one before"
+  row left
+  remove_slot 9
+  key desktop.select9
+  shows launcher.path.field
+  NINE=$(slot 9)
+  current "$NINE"
+  key desktop.select9
+  current "$D"
+  key desktop.select9
+  current "$NINE"
+
+drive "In desktop flow the previous and next keys step desktops, but not from an empty one"
+  row left
+  new_nine
+  to_end "$D"
+  to_end "$NINE"
+  go "$NINE"
+  focused launcher.path.field
+  key session.prev
+  key session.prev
+  key session.next
+  focused launcher.path.field
+  current "$NINE"
+  C=$(shell nine)
+  focused "terminal.$(terminal_of "$C")"
+  key session.prev
+  current "$D"
+  focused "terminal.$(terminal_of "$left_id")"
+  key session.next
+  current "$NINE"
+
+drive "The walk keys go along the row, past its end, and off an empty desktop"
+  row left right
+  new_nine
+  key terminal.focusLeft
+  active "$left"
+  key terminal.focusRight
+  active "$right"
+  key terminal.focusRight
+  leaves "$D"
+  go "$NINE"
+  shows launcher.path.field
+  key terminal.focusLeft
+  leaves "$NINE"
+
+drive "A digit sends the active tile to a desktop, and the window stays or follows"
+  row left right
+  remove_slot 9
+  key desktop.sendStay9
+  state desktops 'any(.[]; .shortcut_slot == 9)'
+  NINE=$(slot 9)
+  holds "$NINE" "$right"
+  current "$D"
+  active "$left"
+  key desktop.send9
+  holds "$NINE" "$left"
+  current "$NINE"
+
+drive "The palette makes a desktop, goes to one, and moves the active tile to one"
+  row left right
+  pick "New desktop"
+  leaves "$D"
+  shows launcher.path.field
+  MADE=$(bridge state '{"of": "window"}' | jq -r .current_desktop)
+  pick "Go to Desktop ${D##*_}"
+  current "$D"
+  pick "Move to desktop"
+  named palette.dialog "Move right to desktop"
+  press "palette.row.move-desktop:$MADE"
+  holds "$MADE" "$right"
+  current "$MADE"
+  remove "$MADE"
+
+drive "A sidebar row's menu, and a drag of the row or the tile's header, move it to a desktop"
+  row a b c d
+  new_nine
+  hover "sidebar.session.$a_id"
+  press "sidebar.session.$a_id.actions"
+  press session.menu.move
+  named palette.dialog "Move a to desktop"
+  press "palette.row.move-desktop:$NINE"
+  holds "$NINE" "$a"
+  current "$NINE"
+  go "$D"
+  drop "sidebar.session.$b_id" "sidebar.desktop.$NINE"
+  holds "$NINE" "$b"
+  current "$NINE"
+  go "$D"
+  drop "tile.$c.header" "sidebar.desktop.$NINE"
+  holds "$NINE" "$c"
+  current "$NINE"
+  go "$D"
+  drop "tile.$d.header" "sidebar.desktop.$NINE"
+  drop "sidebar.session.$d_id" "sidebar.desktop.$NINE"
+  holds "$NINE" "$d"
+
+drive "The split keys open a shell beside or below the active one, and close goes back to the tile used last"
+  row left right
+  press "tile.$left.header"
+  active "$left"
+  key terminal.splitVertical
+  tree '[.. | .pane_id? // empty] | length == 3'
+  BESIDE=$(desktops 'select(.id == $id) | .active_pane_id')
+  columns "$left" "$BESIDE" "$right"
+  key terminal.splitHorizontal
+  tree '[.. | .pane_id? // empty] | length == 4'
+  BELOW=$(desktops 'select(.id == $id) | .active_pane_id')
+  columns "$left" "$BESIDE/$BELOW" "$right"
+  closes_row
+  press "shelf.entry.$right"
+  active "$right"
+  press "shelf.entry.$left"
+  active "$left"
+  key terminal.close
+  active "$right"
+  columns "$BESIDE/$BELOW" "$right"
+
+drive "The active tile is marked by spotlight, rail or dim, each dims the other tile, and the choice outlives the app"
+  row left right
+  for id in "$left_id" "$right_id"; do
+    wsctl input --id "$id" --text "printf '\\033[107m%60s\\033[0m\\n' drive" --enter > /dev/null
+    sees "$id" "drive"
+  done
+  L=$(terminal_of "$left_id")
+  R=$(terminal_of "$right_id")
+  shows "tile.$right.spotlight.top"
+  dimmer "$L" "$R"
+  press "tile.$left.header"
+  shows "tile.$left.spotlight.top"
+  hides "tile.$right.spotlight.top"
+  dimmer "$R" "$L"
+  press "tile.$right.header"
+  pick "Tile focus: rail"
+  shows "tile.$right.rail"
+  hides "tile.$right.spotlight.top"
+  dimmer "$L" "$R"
+  relaunch
+  go "$D"
+  shows "tile.$right.rail"
+  pick "Tile focus: dim"
+  hides "tile.$right.rail"
+  hides "tile.$right.spotlight.top"
+  dimmer "$L" "$R"
+  pick "Tile focus: spotlight"
+  shows "tile.$right.spotlight.top"
+
+drive "Dragging a divider gives its columns widths, and the palette clears them"
+  row left right
+  drag "divider.row:$left" 90 0
+  tree '.children[0].wanted_cols > .children[1].wanted_cols'
+  wide "tile.$left" "tile.$right" ">"
+  pick "Clear dragged widths"
+  tree 'all(.children[]; has("wanted_cols") | not)'
+  wide "tile.$left" "tile.$right" "=="
+
+drive "Arrange mode keeps keys from the terminal, follows the walk keys, and ends four ways"
+  row left right
+  key arrange.toggle
+  named arrange.hints "Arrange mode: *"
+  shows "tile.$right.arranging"
+  text "stray"
+  key terminal.focusLeft
+  shows "tile.$left.arranging"
+  shows arrange.hints
+  key escape
+  hides arrange.hints
+  attn agent peek "$right_id"
+  prints "screen ("
+  lacks "stray"
+  key arrange.toggle
+  shows arrange.hints
+  key arrange.toggle
+  hides arrange.hints
+  pick "Arrange tiles"
+  shows arrange.hints
+  key enter
+  hides arrange.hints
+  key arrange.toggle
+  shows arrange.hints
+  press "terminal.$(terminal_of "$right_id")"
+  hides arrange.hints
+
+drive "In Arrange mode the arrows reorder a stack, and shift with them resizes the tile"
+  row a b c
+  under "$b" "$a"
+  under "$c" "$b"
+  columns "$a/$b/$c"
+  key arrange.toggle
+  key up
+  columns "$a/$c/$b"
+  key up
+  columns "$c/$a/$b"
+  key up
+  key down
+  columns "$a/$c/$b"
+  key shift+down
+  tree '.children[1] | .ratio_locked and .ratio > 0.5'
+  tall "tile.$c" "tile.$b" ">"
+  key 0
+  tall "tile.$c" "tile.$b" "=="
+  key escape
+  hides arrange.hints
+
+drive "In Arrange mode left and right stack a lone tile and take a stacked one out"
+  row a b c
+  press "shelf.entry.$a"
+  active "$a"
+  key arrange.toggle
+  key right
+  columns "$b/$a" "$c"
+  key right
+  columns "$b" "$a" "$c"
+  key left
+  columns "$b/$a" "$c"
+  key left
+  columns "$a" "$b" "$c"
+  key shift+right
+  tree '.children[0].wanted_cols > 66'
+  key escape
+  hides arrange.hints
+
+drive "An accordion folds every tile of a stack but the one in use, until it is evened"
+  row a b c d
+  under "$b" "$a"
+  under "$c" "$b"
+  active "$c"
+  key arrange.toggle
+  key a
+  tree 'any(.. | objects; .accordion == true)'
+  tall "tile.$c" "tile.$a" "> 5 *"
+  key terminal.focusUp
+  tall "tile.$b" "tile.$c" "> 5 *"
+  key escape
+  hides arrange.hints
+  key shelf.equalizeStack
+  tree 'all(.. | objects; .accordion != true)'
+  tall "tile.$b" "tile.$c" "=="
+  pick "Fold accordion stack"
+  tall "tile.$b" "tile.$c" "> 5 *"
+  pick "Unfold accordion stack"
+  tall "tile.$b" "tile.$c" "=="
+
+drive "The palette arranges the active tile without the mode"
+  row a b
+  pick "Stack into the left column"
+  columns "$a/$b"
+  pick "Move tile up in stack"
+  columns "$b/$a"
+  pick "Move tile down in stack"
+  columns "$a/$b"
+  pick "Make tile taller"
+  tall "tile.$b" "tile.$a" ">"
+  pick "Equalize stacked tiles"
+  tall "tile.$b" "tile.$a" "=="
+  pick "Make tile shorter"
+  tall "tile.$b" "tile.$a" "<"
+  pick "Unstack tile"
+  columns "$a" "$b"
+  pick "Make tile wider"
+  wide "tile.$b" "tile.$a" ">"
+  pick "Clear dragged widths"
+  wide "tile.$b" "tile.$a" "=="
+  key terminal.focusLeft
+  active "$a"
+  pick "Stack into the right column"
+  columns "$b/$a"
+
+drive "Zoom widens the active tile, and focus shows it alone, each until pressed again"
+  row left right
+  key terminal.toggleZoom
+  wide "tile.$right" "tile.$left" "> 2 *"
+  key terminal.toggleZoom
+  wide "tile.$right" "tile.$left" "=="
+  key terminal.toggleMaximize
+  hides "tile.$left"
+  hides shelf
+  key terminal.toggleMaximize
+  shows "tile.$left"
+  key terminal.toggleMaximize
+  hides "tile.$left"
+  key escape
+  shows "tile.$left"
+
+drive "A tile's header focuses it and brings the row back"
+  row left right
+  hover "tile.$left.header"
+  named "tile.$left.focus" "Focus agent left*"
+  hides "tile.$left.close"
+  press "tile.$left.focus"
+  hides "tile.$right"
+  hover "tile.$left.header"
+  press "tile.$left.return"
+  shows "tile.$right"
+  active "$left"
+
+drive "History goes back and forward through the tiles this window showed"
+  row left right
+  press "tile.$left.header"
+  active "$left"
+  key session.historyBack
+  active "$right"
+  key session.historyForward
+  active "$left"
+
+drive "The shelf names every column, and an entry slides the row to its tile"
+  row a b c d
+  shows "shelf.entry.$a"
+  shows "shelf.entry.$b"
+  reads "shelf.entry.$c" "^on screen$"
+  reads "shelf.entry.$d" "^current$"
+  hides "tile.$a"
+  press "shelf.entry.$a"
+  active "$a"
+  shows "tile.$a"
+  hides "tile.$d"
+  columns "$a" "$b" "$c" "$d"
+  run bridge at_rest
+  exits 0
+
+drive "Carry moves the active column along the row, and send puts it off screen"
+  row a b c d
+  press "shelf.entry.$a"
+  active "$a"
+  key shelf.carryRight
+  columns "$b" "$a" "$c" "$d"
+  active "$a"
+  key shelf.carryLeft
+  columns "$a" "$b" "$c" "$d"
+  key shelf.sendToShelf
+  hides "tile.$a"
+  reads "shelf.entry.$a" "^$"
+  active "$b"
+  columns "$b" "$c" "$d" "$a"
+
+drive "Send to the shelf takes a tile out of its stack, holds one that would fit, and refuses the only one"
+  row a b c
+  under "$b" "$a"
+  press "tile.$b.header"
+  active "$b"
+  key shelf.sendToShelf
+  columns "$a" "$c" "$b"
+  active "$a"
+  desk
+  a_id=$(shell a)
+  b_id=$(shell b)
+  a=$(tile_of "$a_id")
+  b=$(tile_of "$b_id")
+  shows "tile.$b"
+  active "$b"
+  key shelf.sendToShelf
+  hides "tile.$b"
+  shows "tile.$a"
+  shows "shelf.entry.$b"
+  columns "$a" "$b"
+  key shelf.sendToShelf
+  named notice.text "This is the only tile on screen."
+
+drive "Fewer and more tiles give one desktop a width of its own, until it follows the default again"
+  row left right
+  new_nine
+  key shelf.fewerTiles
+  named shelf.width.label "1 tile"
+  hides "tile.$left"
+  state desktops "any(.[]; .id == \"$D\" and .narrowest_cols > 66) and all(.[] | select(.id != \"$D\"); .narrowest_cols == null)"
+  key shelf.moreTiles
+  shows "tile.$left"
+  hover shelf.frame
+  press shelf.width.fewer
+  hides "tile.$left"
+  pick "Use the default tile width"
+  shows "tile.$left"
+  state desktops 'all(.[]; .narrowest_cols == null)'
+  key ui.commandPalette
+  text "Use the default tile width"
+  hides palette.row.command:shelf-use-default-tile-width
+  key escape
+  hides palette
+
+drive "Hovering an off-screen entry shows its terminal and sends a reply, and the row stays"
+  row a b c d
+  hover "shelf.entry.$a"
+  named shelf.peek "a"
+  shows "tile.$c"
+  bridge type "$(_target "shelf.peek.$a.field" '{"text": "echo peeked"}')"
+  key enter
+  sees "$a_id" "echo peeked"
+  hides shelf.peek
+  active "$d"
+  hover "tile.$d.header"
+  hover "shelf.entry.$b"
+  press shelf.peek.open
+  active "$b"
+  shows "tile.$b"
+
+drive "A half-typed reply holds the peek open and goes with the user to the tile, and Escape drops it"
+  row a b c d
+  T=$(terminal_of "$a_id")
+  half() {
+    hover "shelf.entry.$a"
+    named shelf.peek "a"
+    _bridge type "$(_target "shelf.peek.$a.field" '{"text": "half"}')"
+    reads "shelf.peek.$a.field" "^half$"
+  }
+  _peeks() { _bridge tree && jq -e --arg text "$1" 'any(.. | objects | select(.key == "shelf.peek.screen") | .. | .name? // empty; contains($text))' <<< "$OUT" > /dev/null; }
+  peeks() {
+    wsctl input --id "$a_id" --text "echo $1" --enter > /dev/null
+    _until _peeks "$1" || _fail "the peek does not follow its terminal to: $1"
+  }
+  half
+  key escape
+  hides shelf.peek
+  hover "tile.$d.header"
+  hover "shelf.entry.$a"
+  named shelf.peek "a"
+  reads "shelf.peek.$a.field" "^$"
+  hover "tile.$d.header"
+  hides shelf.peek
+  half
+  hover "tile.$d.header"
+  peeks "first read"
+  peeks "next read"
+  reads "shelf.peek.$a.field" "^half$"
+  press shelf.peek.open
+  active "$a"
+  shows "tile.unsent.$T.copy"
+  press "tile.unsent.$T.discard"
+  hides "tile.unsent.$T"
+
+drive "An off-screen entry dropped on a tile swaps the two, and a header dropped on a tile's edge stacks it there"
+  row a b c d
+  drop "shelf.entry.$a" "tile.$d"
+  columns "$d" "$b" "$c" "$a"
+  drag "tile.$a.header" -500 850
+  columns "$d" "$b" "$c/$a"
+
+drive "A tile pops out into a window, keeps its place, and comes back"
+  row left right
+  hover "tile.$right.header"
+  press "tile.$right.popout"
+  hides "tile.$right"
+  tree '.children[1].window.width > 0'
+  run bridge native_windows
+  prints '"tile-window-1"'
+  pick "Bring back tile"
+  shows "tile.$right"
+  tree '.children[1] | has("window") | not'
+  key tile.popOut
+  hides "tile.$right"
+  key tile.popOut
+  shows "tile.$right"
+  pick "Pop out tile"
+  hides "tile.$right"
+  pick "Bring back tile"
+  shows "tile.$right"
+  press "terminal.$(terminal_of "$right_id")"
+  text "echo typed"
+  key enter
+  sees "$right_id" "echo typed"
+
+drive "Popping a tile out by command keeps its frame, refuses an empty one, and never changes the desktop shown"
+  row left right
+  LEAF="{\"desktop_id\": \"$D\", \"leaf_id\": \"$right\"}"
+  frame() { jq -c --argjson x "$1" --argjson width "$2" '. + {frame: {x: $x, y: 80, width: $width, height: 480}}' <<< "$LEAF"; }
+  does desktop_pop_out_leaf "$(frame 120 640)"
+  tree '.children[1].window == {x: 120, y: 80, width: 640, height: 480}'
+  does desktop_pop_out_leaf "$(frame 200 640)"
+  tree '.children[1].window.x == 200'
+  asks desktop_pop_out_leaf "$(frame 120 0)"
+  prints '"error_code": "invalid"'
+  prints "0x480"
+  press "tile.$left.header"
+  active "$left"
+  new_nine
+  go "$NINE"
+  does desktop_show_leaf "$LEAF"
+  active "$right"
+  current "$NINE"
+  go "$D"
+  press "tile.$left.header"
+  active "$left"
+  go "$NINE"
+  does desktop_show_session "{\"session_id\": \"$right_id\"}"
+  active "$right"
+  current "$NINE"
+  does desktop_bring_back_leaf "$LEAF"
+  tree '.children[1] | has("window") | not'
+  current "$NINE"
+  does desktop_bring_back_leaf "$LEAF"
+
+drive "Closing a tile goes back to the one used last, but not to a popped-out one"
+  row a b c
+  press "tile.$b.header"
+  active "$b"
+  key tile.popOut
+  hides "tile.$b"
+  press "tile.$c.header"
+  active "$c"
+  key terminal.close
+  hides "tile.$c"
+  active "$a"
+  holds "$D" "$b"
+
+drive "In the overview the highlight moves alone, Escape changes nothing, and Enter lands"
+  row a b c
+  key desktop.overview
+  named overview "Desktop overview"
+  reads "overview.miniature.$c" "highlighted"
+  run bridge tree
+  prints "\"activeDescendant\": \"overview.miniature.$c\""
+  key left
+  reads "overview.miniature.$b" "highlighted"
+  reads "shelf.entry.$b" "current"
+  active "$c"
+  key escape
+  hides overview
+  active "$c"
+  key desktop.overview
+  key left
+  key terminal.focusLeft
+  reads "overview.miniature.$a" "highlighted"
+  key enter
+  hides overview
+  active "$a"
+  key desktop.overview
+  press "overview.miniature.$c"
+  hides overview
+  active "$c"
+
+drive "The overview opens from every way in"
+  row a b c d e f
+  key desktop.overview
+  shows overview
+  key desktop.overview
+  hides overview
+  press sidebar.overview
+  shows overview
+  key escape
+  hides overview
+  press "shelf.entry.$f"
+  shows overview
+  press "shelf.entry.$f"
+  hides overview
+  pick "Desktop overview"
+  shows overview
+  key escape
+  hides overview
+  widen 800
+  press shelf.count.before
+  shows overview
+  key escape
+  hides overview
+  widen
+  setting queue_mode_enabled true
+  press queue.strip.overview
+  shows overview
+  key escape
+  hides overview
+
+drive "In the overview a strip previews a desktop, digits go to one, and a new one can be made"
+  row left right
+  new_nine
+  to_end "$D"
+  to_end "$NINE"
+  ordered "\"$D\", \"$NINE\""
+  key desktop.overview
+  press "overview.strip.$NINE"
+  shows overview.empty
+  current "$D"
+  key up
+  shows "overview.miniature.$right"
+  hides overview.empty
+  key down
+  shows overview.empty
+  current "$D"
+  key enter
+  hides overview
+  current "$NINE"
+  key desktop.overview
+  key "${D##*_}"
+  hides overview
+  current "$D"
+  key desktop.overview
+  key 9
+  hides overview
+  current "$NINE"
+  go "$D"
+  key desktop.overview
+  press overview.new
+  hides overview
+  leaves "$D"
+  MADE=$(bridge state '{"of": "window"}' | jq -r .current_desktop)
+  [ "$MADE" != "$NINE" ]
+  remove "$MADE"
+
+drive "The overview shows an agent's open ask, and a press on it lands on the agent's tile"
+  printf 'Which one?\n\n:::question\nWhich branch should Drive use?\n- [ ] main\n- [ ] other\n:::\n' > "$W/ask.md"
+  desk
+  K=$(agent asker "$W" codex)
+  k=$(tile_of "$K")
+  right_id=$(shell right)
+  right=$(tile_of "$right_id")
+  active "$right"
+  key desktop.overview
+  shows overview
+  hides "overview.line.$k"
+  key escape
+  say "$K" "open-ask"
+  settle "$K"
+  key desktop.overview
+  shows "overview.line.$k"
+  press "overview.line.$k"
+  hides overview
+  active "$k"
+
+drive "Shift+Enter in the overview sends the tile the user came from to the desktop previewed"
+  row left right
+  new_nine
+  key desktop.overview
+  key shift+enter
+  shows overview
+  holds "$D" "$right"
+  press "overview.strip.$NINE"
+  shows overview.empty
+  key shift+enter
+  holds "$NINE" "$right"
+
+drive "Holding the walk keys past the screen opens the overview only when that is on"
+  case $(uname -s) in Darwin) WALK=mod+alt ;; *) WALK=mod+shift ;; esac
+  row a b c d
+  press "shelf.entry.$a"
+  active "$a"
+  setting hold_opens_overview_enabled true
+  hold "$WALK"
+  key terminal.focusRight
+  active "$b"
+  hides overview
+  key terminal.focusRight
+  shows overview
+  hides overview.new
+  reads "overview.miniature.$c" "highlighted"
+  active "$b"
+  key terminal.focusLeft
+  key terminal.focusLeft
+  reads "overview.miniature.$a" "highlighted"
+  active "$b"
+  hold ""
+  hides overview
+  active "$a"
+  key terminal.focusRight
+  active "$b"
+  hold "$WALK"
+  key terminal.focusRight
+  shows overview
+  bridge press "$(_target overview '{"at": [0.01, 0.01]}')"
+  hides overview
+  hold ""
+  active "$b"
+  setting hold_opens_overview_enabled false
+  hold "$WALK"
+  key terminal.focusRight
+  active "$c"
+  key terminal.focusRight
+  active "$d"
+  hides overview
+  hold ""
+
+drive "A desktop is renamed from the sidebar, and closing it asks first"
+  row left right
+  hover "sidebar.desktop.$D"
+  press "sidebar.desktop.$D.rename"
+  shows desktop.rename.field
+  text "Drive"
+  key enter
+  state desktops "any(.[]; .id == \"$D\" and .name == \"Drive\")"
+  hover "sidebar.desktop.$D"
+  press "sidebar.desktop.$D.close"
+  named close_desktop-dialog "Close Drive[?]"
+  state window '.layer == "CloseDesktop"'
+  key session.close
+  key escape
+  hides close_desktop-dialog
+  holds "$D" "$left"
+  holds "$D" "$right"
+  pick "Close desktop"
+  press close_desktop.cancel
+  hides close_desktop-dialog
+  pick "Close desktop"
+  press close_desktop.confirm
+  state desktops "all(.[]; .name != \"Drive\")"
+  run wsctl list
+  lacks "$left_id"
+  lacks "$right_id"
+
+drive "A chat splits like a terminal, another tile does not, and only the chat's agent closes it"
+  setting chat_agents_enabled true
+  setting tile_calls_enabled true
+  row left
+  OUT=$(wsctl add-session --label chatty --cwd "$W" --agent claude --chat 2>&1) || _fail "the chat did not start" "$OUT"
+  C=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  closes "$C"
+  c=$(tile_of "$C")
+  active "$c"
+  key terminal.splitVertical
+  tree '[.. | .pane_id? // empty] | length == 3'
+  FIRST=$(desktops 'select(.id == $id) | .active_pane_id')
+  closes_row
+  attn tile close "$c"
+  exits 1
+  prints "attn agent close"
+  holds "$D" "$c"
+  attn seed plant "Desktops drive"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  attn open "$SEED" --session "$left_id"
+  press "shelf.entry.tile-seed-$SEED"
+  active "tile-seed-$SEED"
+  key terminal.splitVertical
+  press "sidebar.session.$C"
+  onscreen "$C"
+  key terminal.splitVertical
+  tree '[.. | .pane_id? // empty] | length == 4'
+  SECOND=$(desktops 'select(.id == $id) | .active_pane_id')
+  columns "$left" "tile-seed-$SEED" "$c" "$SECOND" "$FIRST"
+  closes_row
+
+drive "The close key closes an empty desktop without asking"
+  row left
+  new_nine
+  go "$NINE"
+  key session.close
+  state desktops 'all(.[]; .shortcut_slot != 9)'
+  hides close_desktop-dialog
+
+drive "A desktop that holds a crew member's session does not close"
+  attn crew create Deskhand --agent claude
+  attn crew restore Deskhand
+  attn crew set Deskhand --cwd "$W" --launch-desktop 8
+  prints "launch desktop: 8 · "
+  desk
+  attn crew start Deskhand
+  prints "Deskhand is in session"
+  EIGHT=$(slot 8)
+  MEMBER=$(desktops 'select(.id == $id) | .panes[0].session_id' "$EIGHT")
+  closes "$MEMBER"
+  settle "$MEMBER"
+  hover "sidebar.desktop.$EIGHT"
+  press "sidebar.desktop.$EIGHT.close"
+  named notice.text "Cannot close desktop: * Deskhand."
+  hides close_desktop-dialog
+  state desktops 'any(.[]; .shortcut_slot == 8)'
+  press "sidebar.session.$MEMBER"
+  onscreen "$MEMBER"
+  key terminal.close
+  named notice.text "*Deskhand is protected*"
+  holds "$EIGHT" "$(tile_of "$MEMBER")"
+  say "$MEMBER" "file-letter"
+  becomes "between sessions" ./attn crew list
+  state desktops 'all(.[] | select(.shortcut_slot == 8); .panes == [])'
+  attn crew retire Deskhand
+  remove "$EIGHT"
+
+drive "Sorting puts numbered desktops first, then names, and Undo puts the order back"
+  desk
+  keep_order
+  named_desktop() {
+    does desktop_create "{\"profile_id\": \"$PROFILE\", \"name\": \"$1\", \"shortcut_slot\": 0}"
+    answer .profile.current_desktop_id
+  }
+  B=$(named_desktop "Drive B")
+  A=$(named_desktop "Drive A")
+  does desktop_reorder "{\"desktop_id\": \"$D\", \"previous_desktop_id\": \"$A\"}"
+  ordered "\"$B\", \"$A\", \"$D\""
+  pick "Sort desktops"
+  named notice.offer "Desktops sorted Undo"
+  ordered "\"$D\", \"$A\", \"$B\""
+  press notice.offer
+  named notice.offer "Desktops sorted*Done"
+  ordered "\"$B\", \"$A\", \"$D\""
+  remove "$A"
+  remove "$B"
+
+drive "Dragging a desktop in the sidebar changes its place"
+  row left
+  keep_order
+  new_nine
+  to_end "$D"
+  to_end "$NINE"
+  go "$NINE"
+  C=$(shell nine)
+  shows "sidebar.session.$C"
+  ordered "\"$D\", \"$NINE\""
+  drag "sidebar.desktop.$D" 0 90
+  ordered "\"$NINE\", \"$D\""
+
+drive "An agent moves a shell and itself by digit and by name, and the user's desktop stays"
+  row a
+  remove_slot 9
+  M=$(agent mover "$W")
+  m=$(tile_of "$M")
+  say "$M" "move-other $(terminal_of "$a_id") 9"
+  sees "$M" "moved to desktop"
+  NINE=$(slot 9)
+  does desktop_rename "{\"desktop_id\": \"$NINE\", \"name\": \"Drive\"}"
+  holds "$NINE" "$a"
+  say "$M" "move-self Drive"
+  holds "$NINE" "$m"
+  current "$D"
+  say "$M" "move-self ${D##*_}"
+  holds "$D" "$m"
+  remove "$NINE"
+
+drive "An agent moves its delegate, but not an agent outside its chain"
+  desk
+  BOSS=$(agent boss "$W" codex)
+  OTHER=$(agent other "$W" codex)
+  say "$BOSS" "hand-off-to desk-one"
+  sees "$BOSS" '"session_id"'
+  ONE=$(id_in '"session_id": "[^"]+' | cut -d '"' -f 4)
+  closes "$ONE"
+  new_nine
+  say "$BOSS" "move-other $(terminal_of "$ONE") 9"
+  holds "$NINE" "$(tile_of "$ONE")"
+  say "$BOSS" "move-other $(terminal_of "$OTHER") 9"
+  sees "$BOSS" "mock agent error:"
+  holds "$D" "$(tile_of "$OTHER")"
+
+drive "An agent moves with its delegates from the palette, and with Option held on a sidebar drag"
+  desk
+  BOSS=$(agent boss "$W" codex)
+  key ui.commandPalette
+  text "Move with delegates to"
+  hides palette.row.command:move-with-delegates-$D
+  named palette.count "0 of *"
+  key escape
+  say "$BOSS" "hand-off-to desk-one"
+  sees "$BOSS" '"session_id"'
+  ONE=$(id_in '"session_id": "[^"]+' | cut -d '"' -f 4)
+  closes "$ONE"
+  say "$ONE" "hand-off-to desk-two"
+  sees "$ONE" '"session_id"'
+  TWO=$(id_in '"session_id": "[^"]+' | cut -d '"' -f 4)
+  closes "$TWO"
+  new_nine
+  press "sidebar.session.$BOSS"
+  onscreen "$BOSS"
+  pick "Move with delegates to Desktop 9"
+  for id in "$BOSS" "$ONE" "$TWO"; do state desktops "any(.[]; .id == \"$NINE\" and any(.panes[]; .session_id == \"$id\"))"; done
+  go "$D"
+  hold alt
+  drop "sidebar.session.$BOSS" "sidebar.desktop.$D"
+  hold ""
+  for id in "$BOSS" "$ONE" "$TWO"; do state desktops "any(.[]; .id == \"$D\" and any(.panes[]; .session_id == \"$id\"))"; done
+
+drive "A shell an agent opens goes to the row's end, or below the agent, and takes no focus"
+  desk
+  M=$(agent opener "$W")
+  m=$(tile_of "$M")
+  right_id=$(shell right)
+  right=$(tile_of "$right_id")
+  active "$right"
+  say "$M" "open-shell"
+  tree '[.. | .pane_id? // empty] | length == 3'
+  tree "[.. | .pane_id? // empty] | .[0] == \"$m\" and .[1] == \"$right\""
+  active "$right"
+  say "$M" "open-below"
+  tree "any(.. | objects; .direction == \"horizontal\" and .children[0].pane_id == \"$m\")"
+  active "$right"
+  closes_row
+
+drive "A document an agent opens off screen marks its entry, and closing it brings the screen back"
+  row a b c d
+  attn seed plant "Desktops drive"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  attn open "$SEED" --session "$a_id"
+  columns "$a" "tile-seed-$SEED" "$b" "$c" "$d"
+  reads "shelf.entry.tile-seed-$SEED" "needs you"
+  hides "tile.tile-seed-$SEED"
+  active "$d"
+  key session.jumpToWaiting
+  shows "tile.tile-seed-$SEED"
+  hides "tile.$d"
+  hover "tile.tile-seed-$SEED.header"
+  press "tile.tile-seed-$SEED.close"
+  shows "tile.$d"
+  columns "$a" "$b" "$c" "$d"
+
+drive "A person's shell cannot move a terminal, and agents are told how"
+  attn terminal move x 4
+  exits 1
+  prints "attn terminal requires a live calling agent"
+  attn skill --reference terminal
+  prints "attn terminal move 8"
+
+drive "Launch desktops come with the first run, and attn removes an empty desktop nobody named"
+  desk
+  K=$(agent worked "$W" codex)
+  say "$K" "hello"
+  sees "$K" "hello back"
+  automation() { printf '%s\n' "api_version: attn.dev/automations/v1alpha1" "name: $1" "trigger: {type: manual}" "prompt: Check locally." "launch: {driver: codex}" "location: {type: directory, path: $W}" > "$W/$1.yaml"; }
+  automation "Drive own"
+  automation "Drive slot"
+  remove_slot 8
+  attn automation apply --file "$W/Drive own.yaml" --launch-desktop own
+  prints '"label": "Drive own (no ⌘ number)"'
+  OWN=$(answer .id)
+  [ -z "$(desktops 'select(.name == "Drive own") | .id' "")" ]
+  attn automation apply --file "$W/Drive slot.yaml"
+  SLOT=$(answer .id)
+  attn automation set "$SLOT" --launch-desktop 8
+  prints '"label": "8 · Drive slot"'
+  becomes "8" desktops 'select(.name == "Drive slot") | .shortcut_slot' ""
+  attn automation run "$OWN"
+  SESSION=$(answer .session_id)
+  closes "$SESSION"
+  becomes "$SESSION" desktops 'select(.name == "Drive own") | .panes[].session_id' ""
+  settle "$SESSION"
+  new_nine
+  go "$NINE"
+  go "$D"
+  wsctl rm-session --id "$SESSION"
+  _swept() { [ -z "$(desktops 'select(.name == "Drive own" or .shortcut_slot == 9) | .id' "")" ]; }
+  WITHIN=60 _until _swept || _fail "the empty desktops stay"
+  desktops 'select(.name == "Drive slot") | .id' "" | grep .
+  attn automation show "$OWN" --json
+  prints '"label": "Drive own (no ⌘ number)"'
+  attn automation run "$OWN"
+  SESSION=$(answer .session_id)
+  closes "$SESSION"
+  becomes "$SESSION" desktops 'select(.name == "Drive own") | .panes[].session_id' ""
+  attn automation delete "$OWN"
+  attn automation delete "$SLOT"
+  remove_slot 8
+  remove "$(desktops 'select(.name == "Drive own") | .id' "")"
+
+drive "The narrowest tile width applies to every desktop without its own"
+  attn settings set narrowest_tile_cols wide
+  exits 1
+  prints "narrowest_tile_cols must be a positive whole number"
+  setting narrowest_tile_cols 66
+  row left right
+  new_nine
+  asks desktop_set_narrowest_cols "{\"desktop_id\": \"$NINE\", \"cols\": 57}"
+  key ui.openSettings
+  press settings.nav.general
+  reads settings.setting.narrowest_tile_cols "^66$"
+  press settings.setting.narrowest_tile_cols
+  key mod+a
+  text "100"
+  key enter
+  becomes 100 ./attn settings get narrowest_tile_cols
+  key escape
+  hides "tile.$left"
+  shows "tile.$right"
+  state desktops "any(.[]; .id == \"$NINE\" and .narrowest_cols == 57)"
+
+drive "A saved width gives way when there is less room, and an old one without its room does not"
+  row left right
+  saved() { does desktop_set_wanted_cols "{\"desktop_id\": \"$D\", \"leaf_id\": \"$left\", \"cols\": $1, \"area_cols\": $2}"; }
+  saved 120 400
+  tree '.children[0] | .wanted_cols == 120 and .wanted_area_cols == 400'
+  shows "tile.$left"
+  saved 120 0
+  hides "tile.$left"
+  saved 400 0
+  shows "tile.$left"
+
+drive "With tile calls on, any tile is listed, called, pictured and closed"
+  row left right
+  setting tile_calls_enabled false
+  attn tile ls
+  exits 1
+  prints "tile_calls_enabled"
+  setting tile_calls_enabled true
+  attn seed plant "Desktops drive"
+  SEED=tile-seed-$(id_in 's-[a-z0-9]{6}')
+  attn open "${SEED#tile-seed-}" --session "$left_id"
+  shows "tile.$SEED"
+  hides "tile.$left"
+  attn tile ls
+  prints "$SEED  seed  Desktops drive"
+  prints "$left  terminal  left"
+  attn tile show "$SEED" show
+  prints "runs: attn seed show"
+  attn tile call "$SEED" show
+  prints '"title": "Desktops drive"'
+  attn tile shot "$right" --to "$W/tile.png"
+  exits 0
+  there "$W/tile.png"
+  attn tile shot "$left" --to "$W/hidden.png"
+  exits 1
+  prints "attn terminal read"
+  press "shelf.entry.$left"
+  hides "tile.$right"
+  press "tile.$left.header"
+  attn tile shot "$SEED" --to "$W/seed.png"
+  exits 0
+  attn tile press "$left" Enter
+  exits 1
+  prints "attn terminal send"
+  attn tile press "$SEED" --at 10,10
+  exits 1
+  prints "attn tile call"
+  attn tile close "$SEED"
+  exits 0
+  hides "shelf.entry.$SEED"

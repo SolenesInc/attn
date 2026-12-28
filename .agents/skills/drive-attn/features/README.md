@@ -244,6 +244,10 @@ as keys. The key for each platform is in
 `native/crates/attn-app/src/keymap.rs`, and the page and the checks read it from
 there. Name no source file and no list of tests, because `git grep` finds both.
 
+Keep a card under the limit of `scripts/check-agent-docs`. When it is over, move
+what a check can prove into the `.drive` file, and cut what `--help`, the screen
+or a search shows.
+
 ## The form of a check
 
 A `.drive` file is a bash script in parts. The lines before the first `drive`
@@ -274,6 +278,7 @@ drive "Typing narrows the list, and Enter goes to the agent"
 | `prints <text>`, `lacks <text>`, `exits <code>` | Judge that output or exit code. Use them right after the command, because the other words replace the output |
 | `id_in <regular expression>` | Prints the first match in the last output, such as the screen that `sees` read |
 | `becomes <text> <command>` | Runs the command again until it prints the text |
+| `keep_order`, `to_end <desktop id>` | Puts the order of the desktops back after the check, or moves a desktop to the end of the order |
 | `session <id> <jq path>` | Prints a field of a session in `wsctl list`. A field that is not set prints `null`, and so does a misspelled one |
 | `setting <name> <value>` | Sets a setting, and puts it back after the check, or at the end of the run when the setup set it |
 | `closes <id>` | Adds a session that attn started, such as a delegate, to those that the end of the run closes |
@@ -294,13 +299,15 @@ drive "Typing narrows the list, and Enter goes to the agent"
   before a word changes that, except for `shows`, `hides` and `onscreen`. A
   word that does not hold ends its check and prints what it saw. In the setup,
   it ends the run.
-- Write an action id on a line that starts with `key`. The runner reads those
-  lines to find the keys.
 - Other things on the instance must not break a check. Match a count as
-  `"1 of *"`, not `"1 of 4"`.
+  `"1 of *"`, not `"1 of 4"`. The palette learns the order of its commands, so
+  press the row of a command when its words also find another.
 - `bridge`, `wsctl` and plain bash work in a check too. Add a word to
   [`../scripts/words.sh`](../scripts/words.sh) when a second feature needs one,
   and list it above.
+- After a failed check the app starts again, so that the next check does not begin
+  inside its dialog. When the setup changes the window, do it in a function named
+  `opened`, which runs after each new start of the app.
 - A failed check means that the map is wrong or that attn is. Find out which.
   Change the check only when attn does what it is meant to do.
 

@@ -67,7 +67,7 @@ checks.
 - **Elsewhere and Settings**:
   - "Open seed" on a blocked-resume notification (`native/crates/attn-app/src/notifications/mod.rs`), "Reveal in Garden" on a seed tile or in the Asks panel (`native/crates/attn-app/src/garden/tile.rs`), and the waiting list of the Sessions module's `home` screen ([home.md](home.md) `waiting-section`).
   - Agent snooze menu: "Wait until…" `snooze.menu.wait` (`native/crates/attn-app/src/sidebar/snooze.rs`; [queue-flow.md](queue-flow.md)).
-  - **Settings → Agents and models → Waiting seeds**: toggles `garden.tender_resume` (`on` or `off`; [harnesses.md](harnesses.md)).
+  - **Settings → Agents and models → Waiting seeds**: toggles `garden.tender_resume` (`on` or `off`).
 - **Where people see what agents do**: tender and state on each row and card, dormant waiting tenders under their dispatcher in `attn session list --tree` ([delegation.md](delegation.md)), waiting markers ("waiting", "waiting · resume blocked", "waiting · wake at risk") with **Wake now** (`garden.wait.wake.<id>`, `garden.board.wait.wake.<id>`, `<prefix>.head.wait.wake.<id>`, omitted when resume is blocked) and confirmed **Cancel wait** (`*.cancel.<id>`, dialog `garden.wait.cancel`), log notes, the agent tile chip, and seed tiles opened by `attn open`.
 - **Phone app**: Garden tab to read seeds, tick to-do items, add notes, and park, harvest, wither, or replant with a reason ([phones.md](phones.md)).
 - **Their own shell**: the `attn seed` verbs below (outside attn, `--profile <name|id>` selects the profile).

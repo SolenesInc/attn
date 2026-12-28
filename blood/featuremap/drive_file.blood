@@ -8,7 +8,6 @@ struct Check {
 struct DriveFile {
     setup: str
     checks: Vec<Check>
-    actions: Vec<str>
 }
 
 priv fn check_name(line: str) -> Option<str> {
@@ -18,31 +17,9 @@ priv fn check_name(line: str) -> Option<str> {
     .None
 }
 
-fn is_action_id(word: str) -> bool {
-    let parts = word.split(".")
-    if parts.len() != 2 {
-        return false
-    }
-    for part in parts {
-        if part.is_empty() || part.byte(0) < 'a' || part.byte(0) > 'z' {
-            return false
-        }
-    }
-    true
-}
-
-priv fn pressed_action(line: str) -> Option<str> {
-    let words = line.trim().split(" ")
-    if words.len() > 1 && words[0] == "key" && is_action_id(words[1]) {
-        return .Some(words[1].clone())
-    }
-    .None
-}
-
 fn DriveFile.parse(path: str, text: str) -> DriveFile fails { Refusal } {
     let setup = ""
     let checks: Vec<Check> = []
-    let actions: Vec<str> = []
     let number: u64 = 0
     for line in text.lines() {
         number += 1
@@ -52,9 +29,6 @@ fn DriveFile.parse(path: str, text: str) -> DriveFile fails { Refusal } {
             }
             checks.push(Check { name, body: "" })
             continue
-        }
-        if pressed_action(line) is .Some(action) && !actions.contains(action) {
-            actions.push(action)
         }
         if checks.is_empty() {
             setup.push("$line\n")
@@ -71,5 +45,5 @@ fn DriveFile.parse(path: str, text: str) -> DriveFile fails { Refusal } {
             fail Refusal { why: "$path: nothing follows `drive \"${check.name}\"`" }
         }
     }
-    DriveFile { setup, checks, actions }
+    DriveFile { setup, checks }
 }

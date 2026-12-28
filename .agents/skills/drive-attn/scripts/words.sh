@@ -50,10 +50,7 @@ _check() {
   BAD=1
   printf '  ✗ %s  (%d ms)\n' "$1" $(($(_now) - started))
   sed 's/^/      /' "$RUN/out"
-  if [ -n "$APP" ]; then
-    _bridge key '{"chord": "escape"}'
-    _bridge key '{"chord": "escape"}'
-  fi
+  [ -z "$APP" ] || (relaunch)
 }
 
 _restore() {
@@ -128,7 +125,19 @@ app() {
   fi
 }
 _is_above() { _bridge tree && jq -e --arg first "$1" --arg second "$2" '[.. | objects | .key? // empty] | index($first) as $a | index($second) as $b | $a != null and $b != null and $a < $b' <<< "$OUT" > /dev/null; }
-relaunch() { _bridge --fresh-launch --wait-ready ping || _fail "the app did not come back" "$OUT"; }
+to_end() { run wsctl request --event profile_action_result --json "$(wsctl list 2> /dev/null | jq -c --arg id "$1" '{cmd: "desktop_reorder", request_id: "drive", desktop_id: $id, previous_desktop_id: ([.desktops | sort_by(.order_key)[].id | select(. != $id)] | last)}')"; }
+_put_order_back() {
+  local id
+  for id in $ORDER; do to_end "$id"; done
+}
+keep_order() {
+  ORDER=$(wsctl list 2> /dev/null | jq -r '.desktops | sort_by(.order_key)[].id')
+  trap _put_order_back EXIT
+}
+relaunch() {
+  _bridge --fresh-launch --wait-ready ping || _fail "the app did not come back" "$OUT"
+  if declare -F opened > /dev/null; then opened; fi
+}
 
 key() {
   local chord=$1

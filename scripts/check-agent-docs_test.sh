@@ -87,4 +87,15 @@ grep -qF '## Sub-features bullet is' "$work/out" || fail "missing wrapped oversi
 printf '# Foo\n\n## Sub-features\n\n- `short`: one concise user-facing sentence.\n' >"$work/.agents/skills/drive-attn/features/foo.md"
 run || fail "concise ## Sub-features bullet failed"
 
+python3 -c 'print("# Foo\n\n" + "A fact.\n" * 2000)' >"$work/.agents/skills/drive-attn/features/foo.md"
+run || fail "a long feature file without checks failed"
+printf 'drive "It works"\n' >"$work/.agents/skills/drive-attn/features/foo.drive"
+if run; then fail "oversized card was accepted"; fi
+grep -qF 'features/foo.md is 16008 bytes (limit 14000 for a card)' "$work/out" || fail "missing oversized card message"
+printf '# Foo\n\nA fact.\n' >"$work/.agents/skills/drive-attn/features/foo.md"
+run || fail "a short card failed"
+printf 'drive "It works"\n' >"$work/.agents/skills/drive-attn/features/bar.drive"
+if run; then fail "checks without a card were accepted"; fi
+grep -qF 'features/bar.drive has no card bar.md beside it' "$work/out" || fail "missing card message"
+
 echo "check-agent-docs_test: ok"

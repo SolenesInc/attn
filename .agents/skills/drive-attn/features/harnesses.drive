@@ -1,0 +1,1064 @@
+app
+W=$(folder)
+MOCKS=$PWD/app/scripts/real-app-harness
+CHATS=
+setting chat_agents_enabled true
+setting new_session_agent claude
+setting your_name Ada
+setting chat_go_back_enabled true
+cat > "$W/agy.mjs" <<E
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import readline from 'node:readline';
+import { setTimeout } from 'node:timers/promises';
+const serve = "import { serve } from '$MOCKS/mockAcpAgent.mjs'; serve({ models: [{ value: 'lark', name: 'Lark' }] })";
+const agent = spawn('node', ['--input-type=module', '-e', serve], { stdio: ['pipe', 'pipe', 'inherit'] });
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
+const waiting = new Map();
+readline.createInterface({ input: agent.stdout }).on('line', (line) => process.stdout.write(line + '\n'));
+readline.createInterface({ input: process.stdin }).on('line', async (line) => {
+  const { id, method, params, result } = JSON.parse(line);
+  if (waiting.has(id)) return waiting.get(id)(result.outcome.optionId ?? result.outcome.outcome);
+  const [verb, rest] = (method === 'session/prompt' ? params.prompt.at(-1).text : '').split(/ (.*)/s);
+  const update = (update) => send({ method: 'session/update', params: { sessionId: params.sessionId, update } });
+  const call = (command, status) => {
+    const toolCall = { toolCallId: 'call-' + process.pid + '-' + Date.now() + '-' + command, title: command, kind: 'execute', rawInput: { command } };
+    const content = [{ type: 'content', content: { type: 'text', text: 'printed by ' + command } }];
+    update({ sessionUpdate: 'tool_call', status, content, ...toolCall });
+    return toolCall;
+  };
+  const ask = async (command) => {
+    const toolCall = call(command, 'pending');
+    const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }];
+    send({ id: toolCall.toolCallId, method: 'session/request_permission', params: { sessionId: params.sessionId, toolCall, options } });
+    const answer = await new Promise((answered) => waiting.set(toolCall.toolCallId, answered));
+    update({ sessionUpdate: 'tool_call_update', toolCallId: toolCall.toolCallId, status: answer === 'yes' ? 'completed' : 'failed' });
+    return command + ' ' + answer;
+  };
+  const end = (text) => {
+    update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+    send({ id, result: { stopReason: 'end_turn' } });
+  };
+  if (verb === 'ask') return end('answers: ' + (await Promise.all(rest.split('; ').map(ask))).join(', '));
+  if (verb === 'recall') return end('was told: ' + params.prompt.slice(0, -1).flatMap(({ text }) => text.split('\\n')).filter((told) => told.includes(rest)).join(' / '));
+  if (verb !== 'until') return agent.stdin.write(line + '\n');
+  call('ls', 'completed');
+  while (!existsSync(rest)) await setTimeout(50);
+  end('done');
+}).on('close', () => agent.stdin.end());
+E
+chmod +x "$W/agy.mjs"
+setting agy_chat_executable "$W/agy.mjs"
+
+_within() { _bridge tree && jq -e --arg key "$1" --arg text "$2" 'any(.. | objects | select(.key? == $key) | .. | objects; ((.name // "") + "\n" + (.value // "")) | contains($text))' <<< "$OUT" > /dev/null; }
+_without() { ! _within "$1" "$2"; }
+_is() { _bridge tree && jq -e --arg key "$1" --arg state "$2" 'any(.. | objects; .key? == $key and ((.states // []) | index($state)))' <<< "$OUT" > /dev/null; }
+holds() { WITHIN=${WITHIN:-5} _until _within "$1" "$2" || _fail "$1 does not hold: $2" "$(jq -c --arg key "$1" '.. | objects | select(.key? == $key) | [.. | objects | .name, .value | strings]' <<< "$OUT")"; }
+omits() { WITHIN=${WITHIN:-5} _until _without "$1" "$2" || _fail "$1 still holds: $2"; }
+is() { WITHIN=${WITHIN:-5} _until _is "$1" "$2" || _fail "$1 is not $2" "$(jq -c --arg key "$1" '.. | objects | select(.key? == $key) | [.key, .states]' <<< "$OUT")"; }
+_runs_in() { CHAT=$(wsctl list 2> /dev/null | jq -er --arg cwd "$1" '.sessions[] | select(.directory == $cwd) | .id'); }
+page() {
+  key ui.openSettings
+  press "settings.nav.$1"
+}
+choose() { _bridge press "$(jq -nc --arg name "$1" '{target: {role: "radio-button", name: $name}}')" || _fail "choose $1" "$OUT"; }
+unfold() {
+  shows "$1"
+  _is "$1" expanded || press "$1"
+  is "$1" expanded
+}
+chats_desktop() {
+  if ! _state_is window '.current_desktop | endswith("desktop_1")'; then
+    key desktop.select1
+    state window '.current_desktop | endswith("desktop_1")'
+  fi
+}
+keeper_desktop() {
+  if ! _state_is window '.current_desktop | endswith("desktop_2")'; then
+    key desktop.select2
+    state window '.current_desktop | endswith("desktop_2")'
+  fi
+}
+launcher() {
+  press "sidebar.session.$KEEPER"
+  onscreen "$KEEPER"
+  key session.new
+  shows new-session
+}
+fill() {
+  press "$1"
+  key mod+a
+  key backspace
+  text "$2"
+  key enter
+}
+tile_of() { bridge state '{"of": "desktops"}' | jq -r --arg id "$1" '.[].panes[] | select(.session_id == $id) | "tile." + .pane_id + ".chat"'; }
+plugin() {
+  S=$(folder)
+  cp -r examples/plugins/sample-harness/. "$S"
+  jq --arg sdk "file:$PWD/sdk/plugin" '.dependencies["@victorarias/attn-plugin"] = $sdk' examples/plugins/sample-harness/package.json > "$S/package.json"
+  printf '\nimport("node:fs").then((fs) => fs.appendFileSync("%s", "started\\n"));\n' "$S/starts" >> "$S/src/index.ts"
+  trap 'attn plugin remove sample-harness' EXIT
+}
+plugin_is() { ./attn plugin list 2> /dev/null | jq -c ".plugins[] | select(.name == \"sample-harness\") | $1"; }
+starts() { echo "starts: $(wc -l < "$S/starts")"; }
+picked() { bridge tree | jq -r '"picked: \([.. | objects | select((.key? // "") | startswith("new-session.agent.")) | select((.states // []) | index("checked")) | .key] | join(", "))."'; }
+rings() { ./attn agent peek "$1" 2> /dev/null | grep -c '^ *\[attn\] 📬' | sed 's/^/rings: /'; }
+restart_daemon() {
+  run "$(./attn instance resolve --field appDaemon)" daemon stop
+  exits 0
+  state connection '. != "Connected"'
+  run ./attn daemon ensure
+  prints started
+  WITHIN=15 state connection '. == "Connected"'
+}
+go_to() {
+  CHAT=$1
+  press "sidebar.session.$CHAT"
+  onscreen "$CHAT"
+  T=$(tile_of "$CHAT")
+}
+chat() {
+  chats_desktop
+  OUT=$(wsctl add-session --label "$1" --cwd "$2" --agent "${3:-claude}" --chat 2>&1) || _fail "$1 did not start" "$OUT"
+  CHATS="$CHATS $(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')"
+  trap 'for id in $CHATS; do wsctl rm-session --id "$id"; done' EXIT
+  go_to "${CHATS##* }"
+}
+started_in() {
+  _until _runs_in "$1" || _fail "no agent started in $1"
+  closes "$CHAT"
+  go_to "$CHAT"
+}
+asks_chat() {
+  chat "$1" "$2" agy
+  press "$T.permission"
+  press "$T.permission.accept_edits"
+  says "Ada switched from YOLO to Accept edits"
+}
+asked() {
+  tell "ask $*"
+  shows "$T.card.now"
+  press "sidebar.session.$CHAT"
+  is "$T" focused
+}
+mark_of() { bridge find "$(_target "sidebar.session.$1.state")" | jq -r '"\(.rect[2]) wide"'; }
+tell() {
+  press "$T.composer"
+  text "$1"
+  key enter
+}
+says() { holds "$T" "$1"; }
+rows() { wsctl chat-rows --session "$CHAT" --out "$W/rows.json" > /dev/null && jq -r "$1" "$W/rows.json"; }
+answers() { rows '.rows[] | select(._tag == "assistant") | .text'; }
+row() { rows "[.rows[] | select(._tag == \"$1\" and .text == \"$2\")] | last | .$3"; }
+copies() { echo "copies: $(git -C "$1" for-each-ref refs/attn/chats | wc -l)"; }
+request() { run wsctl request --event chat_result --json "$(jq -nc --arg id "$CHAT" --argjson more "$1" '{request_id: "drive", session_id: $id} + $more')"; }
+
+keeper_desktop
+KEEPER=$(agent keeper "$W")
+onscreen "$KEEPER"
+
+drive "A pick in the launcher is saved as the default, and a terminal is not"
+  launcher
+  is new-session.agent.claude checked
+  key alt+2
+  is new-session.agent.codex checked
+  becomes codex ./attn settings get new_session_agent
+  key alt+1
+  is new-session.agent.claude checked
+  becomes claude ./attn settings get new_session_agent
+  key alt+t
+  named new-session.title "New terminal"
+  is new-session.agent.claude unchecked
+  key escape
+  hides new-session
+  launcher
+  is new-session.agent.claude checked
+  attn settings get new_session_agent
+  prints claude
+  key escape
+  hides new-session
+
+drive "With no pick yet, the launcher asks for a harness and starts nothing"
+  setting new_session_agent ""
+  E=$(folder)
+  launcher
+  is new-session.agent.claude unchecked
+  is new-session.agent.codex unchecked
+  text "$E"
+  key enter
+  named new-session.agents.needed "Choose a harness (*"
+  run wsctl list
+  lacks "$E"
+  key alt+1
+  hides new-session.agents.needed
+  key escape
+  key escape
+  hides new-session
+
+drive "A harness that the machine lacks cannot be picked"
+  setting new_session_agent claude
+  launcher
+  is new-session.agent.opencode disabled
+  _bridge press "$(_target new-session.agent.opencode)" || true
+  key alt+3
+  becomes "picked: new-session.agent.claude." picked
+  attn settings get new_session_agent
+  prints claude
+  key escape
+  hides new-session
+  setting opencode_terminal_enabled false
+  launcher
+  hides new-session.agent.opencode
+  key escape
+  hides new-session
+
+drive "A default from the shell is the one that the launcher opens on"
+  setting new_session_agent codex
+  launcher
+  is new-session.agent.codex checked
+  key escape
+  hides new-session
+
+drive "Settings picks the default agent and switches auto-approve"
+  setting new_session_agent claude
+  setting auto_approve_enabled true
+  page agents
+  press settings.default-agent.codex
+  becomes codex ./attn settings get new_session_agent
+  press settings.toggle.auto_approve_enabled
+  becomes false ./attn settings get auto_approve_enabled
+  key escape
+  hides settings-dialog
+
+drive "Settings names the program a harness runs, and it wins over the environment"
+  setting codex_terminal_executable ""
+  page agents
+  unfold settings.agent.codex.toggle
+  unfold settings.agent.codex.advanced
+  fill settings.setting.codex_terminal_executable "$W/none"
+  shows settings.refusal.codex_terminal_executable
+  attn settings get codex_terminal_executable
+  lacks "$W"
+  printf '#!/bin/sh\n[ -t 0 ] && touch "%s"\nexec "%s" "$@"\n' "$W/ran" "$MOCKS/mockAgent.mjs" > "$W/named-codex"
+  chmod +x "$W/named-codex"
+  fill settings.setting.codex_terminal_executable "$W/named-codex"
+  shows settings.saved.codex_terminal_executable
+  becomes "$W/named-codex" ./attn settings get codex_terminal_executable
+  key escape
+  hides settings-dialog
+  gone "$W/ran"
+  agent named-codex "$W" codex
+  there "$W/ran"
+
+drive "A refused context cap keeps the field and its page"
+  setting default_terminal_context_window_cap_codex ""
+  page agents
+  unfold settings.agent.codex.toggle
+  unfold settings.agent.codex.advanced
+  fill settings.setting.default_terminal_context_window_cap_codex 1
+  named settings.refusal.default_terminal_context_window_cap_codex "*context window cap must be between*"
+  press settings.nav.general
+  named settings.heading "Agents and models"
+  fill settings.setting.default_terminal_context_window_cap_codex 192000
+  hides settings.refusal.default_terminal_context_window_cap_codex
+  becomes 192000 ./attn settings get default_terminal_context_window_cap_codex
+  key escape
+  hides settings-dialog
+
+drive "A tier given to a model is kept, and its harness's default follows"
+  setting model_tier_overrides ""
+  page models
+  is settings.models.codex.chat.model.gpt-6.2-astra.tier.deep checked
+  press settings.models.codex.chat.model.gpt-6.2-astra.tier.light
+  named settings.models.codex.chat.light-default "*GPT-6.2 Astra*"
+  becomes gpt-6.2-astra ./attn settings get model_tier_overrides
+  key escape
+  hides settings-dialog
+
+drive "The launcher starts a chat on its chat side, and a pick there is not saved"
+  setting launcher_lists clis_first
+  setting new_chat_harness ""
+  E=$(folder)
+  launcher
+  is new-session.runs.terminal checked
+  key alt+c
+  is new-session.runs.chat checked
+  is new-session.agent.claude checked
+  press new-session.agent.codex
+  is new-session.agent.codex checked
+  attn settings get new_session_agent
+  prints claude
+  attn settings get new_chat_harness
+  lacks codex
+  key escape
+  hides new-session
+  launcher
+  key alt+c
+  is new-session.runs.chat checked
+  is new-session.agent.claude checked
+  text "$E"
+  key enter
+  hides new-session
+  started_in "$E"
+  becomes chat session "$CHAT" .kind
+  becomes claude session "$CHAT" .agent
+  is "$T.composer" focused
+  holds "$T.permission" "Accept edits"
+  attn settings get new_session_agent
+  prints claude
+
+drive "Settings says which side the launcher opens on, or leaves one side alone"
+  setting launcher_lists clis_first
+  page chat
+  choose "Chats first"
+  becomes chats_first ./attn settings get launcher_lists
+  key escape
+  hides settings-dialog
+  launcher
+  is new-session.runs.chat checked
+  key escape
+  hides new-session
+  setting launcher_lists clis
+  launcher
+  shows new-session.agent.claude
+  hides new-session.runs
+  key escape
+  hides new-session
+
+drive "A chat's model and effort are picked by keyboard, and the next turn runs on them"
+  chat picks "$W"
+  key mod+shift+m
+  is settings.route-picker.filter focused
+  marked settings.route-picker.source.claude
+  text haiku
+  key enter
+  says "Ada switched the model"
+  holds "settings.route.chat.$CHAT" "Haiku 5.5"
+  tell model
+  says "on haiku at default"
+  key mod+alt+f
+  shows settings.route-picker.effort.2
+  key down
+  key down
+  key enter
+  holds "settings.route.chat.$CHAT" "Haiku 5.5 · high"
+  tell model
+  says "on haiku at high"
+
+drive "A chat moves to another harness when its reply ends, and back, and the new one is told what was said"
+  chat moves "$W" agy
+  tell "until $W/reply-ends"
+  holds "$T.status" "Working"
+  key mod+shift+m
+  shows settings.route-picker.filter
+  press settings.route-picker.source.claude
+  text haiku
+  key enter
+  says "Ada switched from agy"
+  says "to Claude Code · haiku"
+  run session "$CHAT" .agent
+  prints agy
+  touch "$W/reply-ends"
+  becomes claude session "$CHAT" .agent
+  tell model
+  says "on haiku at default"
+  tell "the word is heron"
+  says "you said: the word is heron"
+  key mod+shift+m
+  shows settings.route-picker.source.agy
+  hides settings.route-picker.source.agy.setup
+  press settings.route-picker.source.agy
+  text lark
+  key enter
+  becomes agy session "$CHAT" .agent
+  tell "recall heron"
+  becomes "was told: " answers
+  prints "the word is heron"
+
+drive "Words sent to a working chat steer it, and stopping it brings them back"
+  chat steered "$W"
+  tell "hold first"
+  says "holding first"
+  holds "$T.status" "Working"
+  named "$T.send" Steer
+  text "only the last one"
+  key enter
+  holds "$T.queue_tray" "Steering"
+  holds "$T.queue_tray" "only the last one"
+  key escape
+  says "Ada interrupted"
+  holds "$T.composer" "only the last one"
+  hides "$T.queue_tray"
+  key mod+a
+  key backspace
+  shows "$T.continue"
+  key mod+enter
+  hides "$T.continue"
+
+drive "Words queued behind a run go when it ends"
+  chat queued "$W" agy
+  tell "until $W/enough"
+  holds "$T.status" "Working"
+  text "after that"
+  key mod+enter
+  holds "$T.queue_tray" "Queued"
+  run rows '.rows[].text'
+  prints "until $W/enough"
+  lacks "after that"
+  touch "$W/enough"
+  becomes "done, turn, after that, you said: after that" rows '[.rows[] | select(._tag != "call") | .text // ._tag] | join(", ")'
+
+drive "A stop names the words it took back"
+  chat stopped "$W"
+  request '{"cmd": "chat_send", "text": "hold on"}'
+  prints '"success": true'
+  says "holding on"
+  request '{"cmd": "chat_send", "request_id": "more", "text": "more words"}'
+  holds "$T.queue_tray" "more words"
+  request '{"cmd": "chat_stop", "request_id": "the-stop"}'
+  says "Ada interrupted"
+  [ "$(rows '.rows[] | select(.event == "interrupted") | .requestId + " " + .withdrawn[0].text')" = "the-stop more words" ] || _fail "the stop does not name the words" "$(cat "$W/rows.json")"
+
+drive "The keys on a waiting call's card allow it once, and Escape refuses it"
+  asks_chat cards "$W"
+  asked git push origin main
+  holds "$T.status" "Needs your OK"
+  says "This session or Always allows git push *"
+  key enter
+  says "you allowed it once"
+  says "answers: git push origin main yes"
+  asked git push origin main
+  key escape
+  says "you refused it"
+  says "answers: git push origin main no"
+
+drive "A card's arrows move the pattern, and an answer for the session covers the next call"
+  asks_chat session-rule "$W"
+  asked git push origin main
+  key left
+  says "allows git push origin *"
+  key alt+enter
+  says "you allowed it for this session"
+  says "Allows git push origin * in this session · In force"
+  tell "ask git push origin other"
+  says "answers: git push origin other yes"
+  says "allowed by your rule"
+  press "$T.revoke.$(rows '[.rows[] | select(.approval) | .id][0]')"
+  says "No longer in force"
+  asked git push origin main
+
+drive "Always makes a rule that Settings lists, and revoking it there makes the call ask again"
+  asks_chat always-rule "$W"
+  GOAL=goal-${W##*.}
+  asked make $GOAL
+  press "$T.card.always"
+  says "you allowed it always"
+  says "Allows make $GOAL * in every chat · In force"
+  page approvals
+  holds settings.section.approvals "make $GOAL *"
+  R=$(bridge tree | jq -r '[.. | objects | .key? // empty | select(test("^settings.approvals.rule.*revoke$"))][0]')
+  press "$R"
+  hides "$R"
+  key escape
+  hides settings-dialog
+  says "No longer in force"
+  asked make $GOAL
+
+drive "A refusal can carry words, from the card or from the composer"
+  asks_chat reasons "$W"
+  asked make deploy
+  key r
+  is "$T.reason" focused
+  text "not on a Friday"
+  key enter
+  says "You wrote: “not on a Friday”"
+  becomes "you said: Ada refused this call and wrote: not on a Friday" answers
+  asked make deploy
+  press "$T.composer"
+  text "wait for me"
+  key enter
+  says "You wrote: “wait for me”"
+  becomes "you said: Ada refused this call and wrote: wait for me" answers
+
+drive "Tab goes to the next card, and YOLO from now on runs every waiting call"
+  asks_chat two-calls "$W"
+  asked "make one; make two; make three"
+  key tab
+  bridge at_rest
+  key enter
+  becomes "waits: make one, make three." rows '"waits: \([.rows[] | select(.approval.state == "waiting") | .subject] | join(", "))."'
+  press "$T.card.yolo"
+  says "answers: make one yes, make two yes, make three yes"
+  says "Ada switched from Accept edits to YOLO"
+  tell "ask make four"
+  says "answers: make four yes"
+
+drive "A command that attn cannot read offers no lasting answer"
+  asks_chat unread "$W"
+  asked 'eval "$X"'
+  hides "$T.card.always"
+  hides "$T.card.session"
+
+drive "The live line hides the calls of a working chat until it is pressed"
+  chat live "$W" agy
+  tell "until $W/no-more"
+  holds "$T.live_calls" "ls"
+  C="chat.$CHAT.$(rows '.rows[] | select(._tag == "call") | .id')"
+  hides "$C"
+  press "$T.live_calls"
+  shows "$C"
+  key mod+alt+c
+  hides "$C"
+  touch "$W/no-more"
+  says "done"
+
+drive "Escape leaves the composer for the timeline, where the keys walk the rows and unfold one"
+  chat reads "$W" agy
+  touch "$W/at-once"
+  tell "until $W/at-once"
+  says "done"
+  omits "$T" "printed by ls"
+  key escape
+  is "$T" focused
+  key up
+  key up
+  key enter
+  says "printed by ls"
+  key space
+  omits "$T" "printed by ls"
+  key escape
+  text "typing goes to the composer again"
+  is "$T.composer" focused
+  holds "$T.composer" "typing goes to the composer again"
+
+drive "Shift+Enter starts a line in the composer, and marked words go to the agent as markdown"
+  chat marks "$W"
+  press "$T.composer"
+  text "one"
+  key shift+enter
+  text "two "
+  key mod+e
+  text "code"
+  key mod+e
+  text " "
+  key mod+shift+x
+  text "gone"
+  key enter
+  becomes $'you said: one\ntwo `code` ~~gone~~' rows '.rows[] | select(._tag == "assistant") | .text'
+
+drive "The composer keeps words that were not sent through a restart of the app"
+  chat drafts "$W"
+  tell "first"
+  says "you said: first"
+  text "not sent yet"
+  relaunch
+  go_to "$CHAT"
+  holds "$T.composer" "not sent yet"
+
+drive "The stash holds a message for any chat, and the prompt history finds a sent one"
+  chat stash-a "$W"
+  tell "a sent message"
+  says "you said: a sent message"
+  text "words for later"
+  key mod+s
+  shows "$T.stash_badge"
+  omits "$T.composer" "words for later"
+  key ctrl+r
+  is "$T.history.filter" focused
+  text "a sent"
+  marked "$T.history.item.0"
+  key enter
+  holds "$T.composer" "a sent message"
+  chat stash-b "$W"
+  press "$T.stash_badge"
+  shows "$T.stash_menu"
+  key enter
+  holds "$T.composer" "words for later"
+
+drive "The palette asks a chat to compact itself"
+  chat compacts "$W"
+  tell "first"
+  says "you said: first"
+  key ui.commandPalette
+  text "compact this chat"
+  marked palette.row.command:chat-compact
+  key enter
+  says "you said: /compact"
+
+drive "An agent that does not start leaves a card, and Retry goes on once it can"
+  chat fails "$W"
+  cp "$MOCKS/mockClaudeChat.mjs" "$W/gone.mjs"
+  setting claude_chat_executable "$W/gone.mjs"
+  mv "$W/gone.mjs" "$W/moved.mjs"
+  tell hello
+  says "Claude Code did not start"
+  F="$T.failed.$(rows '[.rows[] | select(._tag == "end") | .id] | last')"
+  shows "$F.card"
+  shows "$F.step"
+  shows "$F.error"
+  attn settings set claude_chat_executable ""
+  press "$T.retry"
+  says "you said: hello"
+  hides "$F.card"
+  hides "$T.retry"
+  press "$F.fold"
+  shows "$F.error"
+
+drive "Going back sets the later turns aside, and bringing them back swaps them in"
+  chat back "$W"
+  for words in one two three; do
+    tell "$words"
+    says "you said: $words"
+  done
+  text "kept words"
+  TWO=$(row user two id)
+  hover "chat.$CHAT.$TWO"
+  press "$T.back.$TWO"
+  holds "$T.composer" "two"
+  holds "$T.deck" "2 messages will leave"
+  key escape
+  hides "$T.deck"
+  holds "$T.composer" "kept words"
+  hover "chat.$CHAT.$TWO"
+  press "$T.back.$TWO"
+  holds "$T.composer" "two"
+  text " again"
+  key enter
+  says "you said: two again"
+  says "2 messages set aside"
+  omits "$T" "you said: three"
+  holds "$T.composer" "kept words"
+  A=$(rows '.rows[] | select(._tag == "went_back") | .id')
+  press "$T.aside.$A"
+  says "you said: three"
+  press "$T.aside.$A"
+  omits "$T" "you said: three"
+  press "$T.bring_back.$A"
+  says "you said: three"
+  says "1 message set aside"
+
+drive "Escape twice picks the last message to go back to, and the bracket keys pick another"
+  chat back-keys "$W"
+  for words in one two; do
+    tell "$words"
+    says "you said: $words"
+  done
+  key escape &
+  key escape
+  wait
+  holds "$T.deck" "1 message will leave"
+  key "["
+  holds "$T.deck" "2 messages will leave"
+  holds "$T.composer" "one"
+  key escape
+  hides "$T.deck"
+
+drive "Going back while a run works stops it and sets it aside"
+  chat back-working "$W"
+  tell one
+  says "you said: one"
+  tell "hold two"
+  says "holding two"
+  press "$T.back"
+  holds "$T.deck" "1 message will leave"
+  key mod+a
+  text "after all"
+  key enter
+  says "you said: after all"
+  says "1 message set aside"
+
+drive "Files go back with a chat when asked, except in a folder that another agent works in"
+  G=$(folder)
+  git -C "$G" init -q
+  echo ignored > "$G/.gitignore"
+  echo before > "$G/tracked"
+  git -C "$G" add .
+  git -C "$G" -c user.name=ada -c user.email=ada@example.com commit -qm start
+  chat files "$G"
+  tell one
+  says "you said: one"
+  tell two
+  says "you said: two"
+  echo after > "$G/tracked"
+  echo new > "$G/made"
+  echo kept > "$G/ignored"
+  hover "chat.$CHAT.$(row user two id)"
+  press "$T.back.$(row user two id)"
+  named "$T.deck.files" "2 files stay"
+  press "$T.deck.files"
+  named "$T.deck.files" "2 files go back"
+  text " again"
+  key enter
+  says "1 message and 2 files set aside"
+  run cat "$G/tracked"
+  prints before
+  gone "$G/made"
+  there "$G/ignored"
+  run copies "$G"
+  lacks "copies: 0"
+  press "$T.bring_back.$(rows '.rows[] | select(._tag == "went_back") | .id')"
+  becomes after cat "$G/tracked"
+  there "$G/made"
+  agent other "$G"
+  request "{\"cmd\": \"chat_point_files\", \"back_to\": $(row user one entry)}"
+  prints "another agent works in this folder"
+  wsctl rm-session --id "$CHAT"
+  becomes "copies: 0" copies "$G"
+
+drive "Pictures go to the agent where the words name them, and the stash carries them"
+  chat pictures "$W"
+  bridge shot "{\"path\": \"$W/shot.png\"}"
+  press "$T.composer"
+  bridge paste "{\"image\": \"$W/shot.png\"}"
+  holds "$T.attached" "Picture 1"
+  key mod+s
+  shows "$T.stash_badge"
+  chat pictures-too "$W"
+  press "$T.composer"
+  key mod+s
+  holds "$T.attached" "Picture 1"
+  text "before "
+  bridge paste "{\"image\": \"$W/shot.png\"}"
+  holds "$T.attached" "Picture 2"
+  FIRST=$(bridge tree | jq -r '[.. | objects | .key? // empty | select(test("chat.picture.*remove$"))][0]')
+  press "$FIRST"
+  hides "$FIRST"
+  text "after"
+  key enter
+  becomes "you said: before [Picture 1] after" answers
+  says "[1 images: image/png $(stat -c %s "$W/shot.png") bytes]"
+
+drive "A dropped file goes to the agent as its path"
+  chat files-dropped "$W"
+  echo "some notes" > "$W/notes.txt"
+  bridge drop "{\"target\": {\"key\": \"$T.composer\"}, \"files\": [\"$W/notes.txt\"]}"
+  holds "$T.attached" "notes.txt"
+  key enter
+  says "$W/notes.txt"
+
+drive "A summary that the agent does not write says so and leaves the go-back open"
+  chat summary "$W"
+  tell one
+  says "you said: one"
+  press "$T.back"
+  press "$T.summary.ask"
+  holds "$T.deck" "Claude Code wrote no summary"
+  shows "$T.summary.ask"
+  key escape
+  hides "$T.deck"
+
+drive "A chat goes on after the daemon restarts, in its permission mode and on its rules"
+  asks_chat restarted "$W"
+  asked git fetch one
+  key alt+enter
+  says "you allowed it for this session"
+  restart_daemon
+  WITHIN=15 becomes idle session "$CHAT" .state
+  holds "$T.permission" "Accept edits"
+  tell "ask git fetch two"
+  says "answers: git fetch two yes"
+  says "allowed by your rule"
+  asked git push now
+
+drive "A courier numbers its messages from 1, resumes with the gap, and starts fresh after a restart"
+  chat courier "$W"
+  C=drive-$CHAT
+  run wsctl chat --session "$CHAT" --courier "$C" --count 1
+  prints "n=1 fresh=true"
+  request '{"cmd": "chat_send", "text": "one"}'
+  says "you said: one"
+  run wsctl chat --session "$CHAT" --courier "$C" --resume 1 --count 1 --timeout 2s
+  prints "n=2"
+  lacks "fresh=true"
+  restart_daemon
+  run wsctl chat --session "$CHAT" --courier "$C" --resume 2 --count 1
+  prints "n=1 fresh=true"
+  run wsctl chat --session none --count 1
+  prints "ended: session none has no chat"
+
+drive "A screen that stops answering gets 16 messages, and then one change to now"
+  chat quiet "$W"
+  cat > "$W/quiet.mjs" <<E
+import { existsSync } from 'node:fs';
+import { setTimeout } from 'node:timers/promises';
+import { constants, inflateRawSync } from 'node:zlib';
+const { DaemonObserver } = await import('$MOCKS/daemonObserver.mjs');
+const observer = new DaemonObserver();
+await observer.connect();
+const { ws } = observer;
+let deflated = Buffer.alloc(0);
+let known = 0;
+let newest = 0;
+ws.on('message', (frame, binary) => {
+  if (!binary || frame[0] !== 3) return;
+  const body = frame.subarray(2 + frame[1]);
+  newest = body.readUInt32BE(0);
+  deflated = Buffer.concat([deflated, body.subarray(5)]);
+  const load = inflateRawSync(deflated, { finishFlush: constants.Z_SYNC_FLUSH });
+  console.log('n=' + newest + (load.subarray(known).includes('you said: m10') ? ' has the last answer.' : ' is older.'));
+  known = load.length;
+});
+ws.send(JSON.stringify({ cmd: 'chat_watch', courier: 'quiet-$CHAT', session_id: '$CHAT' }));
+while (!existsSync('$W/answers')) await setTimeout(50);
+ws.send(JSON.stringify({ cmd: 'courier_ack', courier: 'quiet-$CHAT', applied: newest }));
+while (!existsSync('$W/ends')) await setTimeout(50);
+process.exit(0);
+E
+  node "$W/quiet.mjs" > "$W/quiet" 2>&1 &
+  becomes "n=1 is older." cat "$W/quiet"
+  for n in 1 2 3 4 5 6 7 8 9 10; do
+    request "{\"cmd\": \"chat_send\", \"request_id\": \"r$n\", \"text\": \"m$n\"}"
+    becomes "you said: m$n" answers
+    WITHIN=5 becomes idle session "$CHAT" .state
+  done
+  run cat "$W/quiet"
+  prints "n=16 is older."
+  lacks "n=17"
+  touch "$W/answers"
+  becomes "n=17 has the last answer." cat "$W/quiet"
+  touch "$W/ends"
+  wait
+
+drive "A plugin from a folder adds its harness, and removing it takes the pick away"
+  plugin
+  attn plugin install "$S"
+  prints '"source_kind": "path"'
+  becomes '"connected"' plugin_is .runtime_state
+  setting new_session_agent sample
+  launcher
+  is new-session.agent.sample checked
+  key escape
+  hides new-session
+  attn plugin uninstall sample-harness
+  exits 0
+  launcher
+  hides new-session.agent.sample
+  shows new-session.agent.claude
+  becomes "picked: ." picked
+  key escape
+  hides new-session
+
+drive "A plugin's agent takes typing and rings, also after its plugin and the daemon restart"
+  plugin
+  attn plugin link "$S"
+  prints '"link_target"'
+  M=$(agent from-shell "$W")
+  P=$(agent plugged "$W" sample)
+  answers_to() {
+    attn agent inbox --session "$P"
+    types "$P" "typed $1"
+    wsctl input --id "$P" --enter
+    sees "$P" "[you] typed $1"
+    attn agent msg plugged "$1" --source-session "$M"
+    becomes "rings: $1" rings "$P"
+  }
+  answers_to 1
+  attn plugin uninstall sample-harness
+  exits 1
+  prints "owns 1 active"
+  becomes "starts: 1" starts
+  attn plugin reload sample-harness --no-install
+  exits 0
+  becomes "starts: 2" starts
+  answers_to 2
+  restart_daemon
+  becomes "starts: 3" starts
+  becomes '"connected"' plugin_is .runtime_state
+  answers_to 3
+  wsctl rm-session --id "$P"
+
+drive "What a person types reaches a plugin's agent while its plugin cannot start"
+  plugin
+  attn plugin link "$S"
+  P=$(agent unplugged "$W" sample)
+  echo 'broken(' > "$S/src/index.ts"
+  attn plugin reload sample-harness --no-install
+  exits 1
+  types "$P" "typed alone"
+  wsctl input --id "$P" --enter
+  sees "$P" "[you] typed alone"
+  run plugin_is .connected
+  prints false
+  wsctl rm-session --id "$P"
+
+drive "An update that does not start puts the previous copy back"
+  plugin
+  attn plugin install "$S"
+  exits 0
+  becomes '"connected"' plugin_is .runtime_state
+  echo 'broken(' > "$S/src/index.ts"
+  attn plugin update sample-harness
+  exits 1
+  prints "restored the previous copy"
+  becomes '"connected"' plugin_is .runtime_state
+  attn plugin disable sample-harness
+  exits 0
+  becomes false plugin_is .running
+  attn plugin enable sample-harness
+  becomes '"connected"' plugin_is .runtime_state
+
+drive "Settings installs a plugin, sets its priority, and updates, reloads and removes it"
+  plugin
+  page plugins
+  press settings.plugins.source
+  text "$S"
+  press settings.plugins.install
+  shows settings.plugin.sample-harness
+  holds settings.plugin.sample-harness "$S"
+  fill settings.plugin.sample-harness.priority 3
+  becomes "priority 3." plugin_is '"priority \(.priority)."'
+  fill settings.plugin.sample-harness.priority 5
+  becomes "priority 5." plugin_is '"priority \(.priority)."'
+  becomes '"connected"' plugin_is .runtime_state
+  sed -i 's/"0.1.0"/"0.2.0"/' "$S/attn-plugin.toml" "$S/package.json"
+  press settings.plugin.sample-harness.update
+  becomes '"0.2.0"' plugin_is .version
+  becomes "starts: 2" starts
+  echo 'broken(' > "$S/src/index.ts"
+  press settings.plugin.sample-harness.update
+  WITHIN=15 named settings.plugin.sample-harness.error "*restored the previous copy*"
+  plugin
+  attn plugin uninstall sample-harness
+  attn plugin link "$S"
+  shows settings.plugin.sample-harness.reload
+  hides settings.plugin.sample-harness.update
+  becomes "starts: 1" starts
+  press settings.plugin.sample-harness.reload
+  becomes "starts: 2" starts
+  becomes '"connected"' plugin_is .runtime_state
+  press settings.plugin.sample-harness.remove
+  hides settings.plugin.sample-harness
+  attn plugin list
+  lacks sample-harness
+  key escape
+  hides settings-dialog
+
+drive "The sidebar marks each agent with its harness, and the palette hides the marks"
+  setting sidebar_harness_logos_enabled true
+  L=$(agent logo "$W" codex)
+  named "sidebar.session.$L.state" "Codex · *"
+  becomes "16 wide" mark_of "$L"
+  key ui.commandPalette
+  text "hide harness logos"
+  marked palette.row.command:toggle-harness-logos
+  key enter
+  becomes false ./attn settings get sidebar_harness_logos_enabled
+  WITHIN=5 becomes "8 wide" mark_of "$L"
+  key ui.commandPalette
+  text "show harness logos"
+  marked palette.row.command:toggle-harness-logos
+  key enter
+  becomes true ./attn settings get sidebar_harness_logos_enabled
+  WITHIN=5 becomes "16 wide" mark_of "$L"
+
+drive "Two Claude terminals on one conversation both warn until one closes"
+  E=$(folder)
+  OLD=$(agent shared-a "$E")
+  SECOND=$(agent shared-b "$E")
+  say "$OLD" /clear
+  others() { wsctl list 2> /dev/null | jq -r --arg cwd "$E" --arg old "$OLD" --arg second "$SECOND" '.sessions[] | select(.directory == $cwd and .id != $old and .id != $second) | .id'; }
+  becomes - others
+  FIRST=$OUT
+  closes "$FIRST"
+  sees "$FIRST" "started a new conversation"
+  OUT=$(tr -d ' \n' <<< "$OUT")
+  CONVERSATION=$(id_in 'mock-[0-9a-f]{8}-[0-9a-f-]{27}')
+  say "$FIRST" hello
+  settle "$FIRST"
+  say "$SECOND" "/resume $CONVERSATION"
+  press "sidebar.session.$FIRST"
+  named "session.$FIRST.shared-conversation" "This conversation is also open in “shared-b”*"
+  press "sidebar.session.$SECOND"
+  named "session.$SECOND.shared-conversation" "This conversation is also open in*"
+  press "sidebar.session.$FIRST"
+  wsctl rm-session --id "$SECOND"
+  hides "session.$FIRST.shared-conversation"
+
+drive "A price that Settings gives a model is kept until it is removed"
+  setting session_cost.price.drive-model ""
+  page agents
+  unfold settings.pricing
+  press settings.price-new.model
+  text drive-model
+  n=0
+  for rate in input output cache_read cache_write_5m cache_write_1h; do
+    n=$((n + 1))
+    press "settings.price-new.${rate}_usd_per_mtok"
+    text "$n"
+  done
+  key enter
+  shows settings.price.drive-model
+  becomes '"cache_write_1h_usd_per_mtok":5' ./attn settings get session_cost.price.drive-model
+  press settings.price.drive-model.remove
+  hides settings.price.drive-model
+  attn settings get session_cost.price.drive-model
+  lacks usd_per_mtok
+  key escape
+  hides settings-dialog
+
+drive "Chats start on the harness and model that Settings names, and call the person by the name there"
+  setting new_chat_harness ""
+  setting new_chat_model ""
+  setting new_chat_effort ""
+  page chat
+  fill settings.setting.your_name Grace
+  becomes Grace ./attn settings get your_name
+  press settings.route.new-chat
+  shows settings.route-picker.filter
+  press settings.route-picker.source.codex
+  text astra
+  key enter
+  holds settings.route.new-chat "Codex"
+  becomes gpt-6.2-astra ./attn settings get new_chat_model
+  attn settings get new_chat_harness
+  prints codex
+  shows settings.chat.home.pi.install
+  key escape
+  hides settings-dialog
+  setting launcher_lists chats
+  E=$(folder)
+  launcher
+  is new-session.agent.codex checked
+  text "$E"
+  key enter
+  hides new-session
+  started_in "$E"
+  tell model
+  says "on gpt-6.2-astra"
+  tell "hold on"
+  holds "$T.status" "Working"
+  key escape
+  says "Grace interrupted"
+
+drive "A message from another agent is one line in a chat, which unfolds and opens its sender"
+  M=$(agent sender "$W")
+  chat told "$W"
+  tell "noted 0 heard it"
+  says "noted"
+  attn agent msg told "look at this" --source-session "$M"
+  exits 0
+  says "heard it"
+  says "From sender"
+  omits "$T" "unread items in your attn inbox"
+  R=$(rows '.rows[] | select(._tag == "attn") | .id')
+  press "chat.$CHAT.$R"
+  says "unread items in your attn inbox"
+  press "$T.source.$R"
+  onscreen "$M"
+
+drive "A shell reads a chat and lists the harnesses that chats run on"
+  chat read-back "$W"
+  tell "first words"
+  says "you said: first words"
+  attn agent peek read-back
+  prints "you said: first words"
+  attn session transcript "$CHAT"
+  prints "first words"
+  attn connections
+  prints "Claude Code"
+  prints not_installed
+  run wsctl chat-rows --session none
+  prints "none"

@@ -1,0 +1,236 @@
+app
+_state_is window '.current_desktop | endswith("desktop_1")' || key desktop.select1
+state window '.current_desktop | endswith("desktop_1")'
+W=$(folder)
+A=$(agent side-a "$W")
+B=$(agent side-b "$W")
+shows "sidebar.session.$B"
+press "sidebar.session.$B"
+onscreen "$B"
+key desktop.send2
+desktop_of() { bridge state '{"of": "desktops"}' | jq -r --arg id "$1" '.[] | select(any(.panes[]; .session_id == $id)) | .id'; }
+D1=$(desktop_of "$A")
+D2=$(desktop_of "$B")
+center_y() { bridge find "{\"target\": {\"key\": \"$1\"}}" | jq '.rect[1] + .rect[3] / 2 | floor'; }
+width_is() {
+  attn settings get sidebar_width
+  [ "$OUT" = "$1" ] || becomes "$1" ./attn settings get sidebar_width
+}
+wide() { bridge find '{"target": {"key": "sidebar"}}' | jq '.rect[2] | round'; }
+menu() {
+  hover "$ROW"
+  press "$ROW.actions"
+  press "session.menu.$1"
+}
+label_is() { becomes "[$1]" session "$C" '"[\(.label)]"'; }
+
+drive "A row opens its agent, a desktop's row opens the desktop, and Home goes home"
+  press "sidebar.session.$A"
+  onscreen "$A"
+  press "sidebar.desktop.$D2"
+  state window ".current_desktop == \"$D2\" and .view == \"Desktop\""
+  press sidebar.home
+  state window '.view == "Home"'
+
+drive "The key and the title bar button collapse the sidebar to the rail and back"
+  key session.toggleSidebar
+  shows rail
+  shows rail.home
+  shows rail.desktop.1
+  shows rail.desktop.2
+  state window .sidebar_hidden
+  press titlebar.sidebar
+  shows "sidebar.session.$A"
+  press titlebar.sidebar
+  shows rail
+  key session.toggleSidebar
+  shows "sidebar.session.$A"
+  hides rail
+
+drive "The palette hides the sidebar and shows it again"
+  key ui.commandPalette
+  text "hide the sidebar"
+  press palette.row.command:toggle-sidebar
+  shows rail
+  key ui.commandPalette
+  text "show the sidebar"
+  press palette.row.command:toggle-sidebar
+  hides rail
+
+drive "The bell opens and closes the notifications"
+  press titlebar.notifications
+  shows notifications.panel
+  press notifications.close
+  hides notifications.panel
+
+drive "The agent list opens, filters, folds a role, and Escape clears and then closes"
+  setting queue_mode_enabled true
+  shows "queue-turn.$A"
+  hover "queue-turn.$B"
+  press "queue-turn.$B.settle"
+  hides "queue-turn.$B"
+  key sidebar.agentList
+  shows "queue-settled.$B"
+  text "side-b"
+  shows "queue-settled.$B"
+  text "zzz"
+  hides "queue-settled.$B"
+  key escape
+  shows "queue-settled.$B"
+  key escape
+  hides "queue-settled.$B"
+  key sidebar.agentList
+  named queue.role.sessions "Sessions *"
+  press queue.role.sessions
+  hides "queue-settled.$B"
+  relaunch
+  shows "queue-turn.$A"
+  key sidebar.agentList
+  shows queue.role.sessions
+  hides "queue-settled.$B"
+  press queue.role.sessions
+  shows "queue-settled.$B"
+  key escape
+  key escape
+
+drive "The attention queue bar peeks at the waiting agents and opens the agents"
+  setting queue_mode_enabled true
+  shows "queue-turn.$A"
+  key session.toggleSidebar
+  named queue-bar.pill "* waiting · *side-a*"
+  hover queue-bar.pill
+  shows "queue-bar.peek.agent:$A"
+  press queue-bar.pill
+  named palette.dialog "Agents"
+  key escape
+  hides palette
+  key sidebar.agentList
+  named palette.dialog "Agents"
+  key escape
+  key session.toggleSidebar
+  shows sidebar.queue
+
+drive "A row's menu sets priority and renames, in both flows"
+  C=$(agent side-c "$W")
+  for flow in true false; do
+    setting queue_mode_enabled "$flow"
+    ROW=sidebar.session.$C
+    if [ "$flow" = true ]; then ROW=queue-turn.$C; fi
+    hover "$ROW"
+    press "$ROW.actions"
+    named session.menu.priority "Mark priority"
+    shows session.menu.reload
+    shows session.menu.close
+    press session.menu.priority
+    becomes true session "$C" .priority
+    hover "$ROW"
+    press "$ROW.actions"
+    named session.menu.priority "Unmark priority"
+    press session.menu.priority
+    becomes null session "$C" .priority
+    menu rename
+    text "entered-$flow"
+    key enter
+    label_is "entered-$flow"
+    menu rename
+    text "saved-$flow"
+    press session.rename.save
+    label_is "saved-$flow"
+    menu rename
+    text "never"
+    press session.rename.cancel
+    hides session.rename.field
+    menu priority
+    becomes true session "$C" .priority
+    label_is "saved-$flow"
+    menu priority
+    becomes null session "$C" .priority
+  done
+
+drive "Dragging the edge sets the width, and stops at 200"
+  setting sidebar_width ""
+  becomes 240 wide
+  drag sidebar.resize 60 0
+  width_is 300
+  becomes 300 wide
+  drag sidebar.resize -400 0
+  width_is 200
+
+drive "The width keys step by 40 and say where they stop"
+  setting sidebar_width ""
+  becomes 240 wide
+  key sidebar.wider
+  named sidebar.width-label "280px"
+  width_is 280
+  key sidebar.narrower
+  key sidebar.narrower
+  named sidebar.width-label "200px is the narrowest"
+  width_is 200
+  key sidebar.narrower
+  state window '.notice | tostring | contains("can'"'"'t go below 200px")'
+  width_is 200
+  attn settings set sidebar_width 580
+  becomes 580 wide
+  key sidebar.wider
+  named sidebar.width-label "600px is the widest"
+  width_is 600
+  key sidebar.wider
+  state window '.notice | tostring | contains("can'"'"'t pass 600px")'
+
+drive "The width keys say that the sidebar is hidden"
+  setting sidebar_width 240
+  key session.toggleSidebar
+  shows rail
+  key sidebar.wider
+  state window '.notice | tostring | contains("hidden")'
+  width_is 240
+  key session.toggleSidebar
+  hides rail
+
+drive "The palette steps the width and resets it"
+  setting sidebar_width 240
+  key ui.commandPalette
+  text "widen the sidebar"
+  key enter
+  width_is 280
+  key ui.commandPalette
+  text "narrow the sidebar"
+  key enter
+  width_is 240
+  key ui.commandPalette
+  text "reset sidebar width"
+  key enter
+  becomes "[]" eval 'echo "[$(./attn settings get sidebar_width 2> /dev/null)]"'
+
+drive "Settings set the width, refuse one out of range, and give back the default"
+  setting sidebar_width ""
+  key ui.openSettings
+  press settings.nav.general
+  press settings.setting.sidebar_width
+  key mod+a
+  text "360"
+  key enter
+  width_is 360
+  becomes 360 wide
+  key mod+a
+  text "900"
+  key enter
+  becomes "must be a whole number from 200 to 600" bridge tree
+  width_is 360
+  attn settings set sidebar_width 900
+  exits 1
+  prints "must be a whole number from 200 to 600"
+  width_is 360
+  press settings.sidebar-width.default
+  becomes "[]" eval 'echo "[$(./attn settings get sidebar_width 2> /dev/null)]"'
+  key escape
+  becomes 240 wide
+
+drive "Dragging a desktop's row changes the order"
+  order() { bridge state '{"of": "desktops"}' | jq -r 'map(.id) | join(" ")'; }
+  keep_order
+  BEFORE=$(order)
+  drag "sidebar.desktop.$D1" 0 $(($(center_y "sidebar.session.$B") + 15 - $(center_y "sidebar.desktop.$D1")))
+  becomes "$D2 $D1" order
+  drag "sidebar.desktop.$D1" 0 $(($(center_y "sidebar.desktop.$D2") - 15 - $(center_y "sidebar.desktop.$D1")))
+  becomes "$BEFORE" order

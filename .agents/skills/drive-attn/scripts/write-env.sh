@@ -35,4 +35,8 @@ drive() { '$tool_home/featuremap' drive "\$@"; }
 bridge() { node app/scripts/real-app-harness/ui-automation-cli.mjs "\$@"; }
 [ "\$ATTN_INSTANCE" = $name ] || { echo "drive-attn: $env_file does not select instance $name" >&2; return 1; }
 EOF
+if [ -S "$HOME/.attn-$name/attn.sock" ] && [ "$ATTN_INSTANCE" = "$name" ]; then
+  echo "write-env: stopping the daemon of $name, which runs without this environment and so can start real agents" >&2
+  ./attn daemon stop >&2
+fi
 echo "$env_file"
