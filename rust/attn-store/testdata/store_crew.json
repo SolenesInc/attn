@@ -5094,10 +5094,12 @@
       "id": "b-1",
       "instructions_version": 0,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-      "session_id": "s-1"
+      "session_id": "s-1",
+      "unread": 0
      },
      {
       "created_at": "nowT.Z",
@@ -5106,10 +5108,12 @@
       "id": "b-2",
       "instructions_version": 0,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-work",
-      "session_id": "s-2"
+      "session_id": "s-2",
+      "unread": 0
      },
      {
       "created_at": "nowT.Z",
@@ -5118,10 +5122,12 @@
       "id": "b-3",
       "instructions_version": 0,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "alpha",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-      "session_id": "s-3"
+      "session_id": "s-3",
+      "unread": 0
      }
     ],
     "home.bus_events": [
@@ -6147,10 +6153,12 @@
       "id": "b-2",
       "instructions_version": 0,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Other",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-      "session_id": "s-2"
+      "session_id": "s-2",
+      "unread": 0
      },
      {
       "created_at": "nowT.Z",
@@ -6159,10 +6167,12 @@
       "id": "b-1",
       "instructions_version": 4,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Ranger",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-      "session_id": "s-1"
+      "session_id": "s-1",
+      "unread": 0
      }
     ],
     "home.bus_events": [
@@ -7247,10 +7257,12 @@
       "id": "b-1",
       "instructions_version": 14,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-      "session_id": "s-1"
+      "session_id": "s-1",
+      "unread": 0
      }
     ],
     "home.bus_events": [
@@ -7450,10 +7462,12 @@
       "id": "b-1",
       "instructions_version": 5,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-work",
-      "session_id": "s-1"
+      "session_id": "s-1",
+      "unread": 0
      }
     ]
    }
@@ -7667,10 +7681,12 @@
       "id": "b-1",
       "instructions_version": 0,
       "last_line": "a <line>",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-      "session_id": "s-1"
+      "session_id": "s-1",
+      "unread": 0
      }
     ],
     "home.bus_events": [
@@ -7948,10 +7964,12 @@
       "id": "b-1",
       "instructions_version": 0,
       "last_line": "x",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Ranger",
       "profile_id": "profile-work",
-      "session_id": "s-1"
+      "session_id": "s-1",
+      "unread": 0
      }
     ],
     "home.bus_events": [

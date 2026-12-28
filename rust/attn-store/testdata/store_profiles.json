@@ -28269,10 +28269,12 @@
       "id": "bot-kept",
       "instructions_version": 0,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "B",
       "profile_id": "profile-kept",
-      "session_id": "b-kept"
+      "session_id": "b-kept",
+      "unread": 0
      }
     ],
     "home.bus_events": [

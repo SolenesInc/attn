@@ -474,7 +474,7 @@ async fn bot_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
                     .map(|BotLineMention { at, kind, id }| Mention { at, kind, id })
                     .collect(),
             };
-            let set = store.set_bot_last_line(&session, &line, given.facts());
+            let set = store.set_bot_row(&session, &line, "", 0, given.facts());
             set.await.and_then(told)
         }
         "BotVersions" => store

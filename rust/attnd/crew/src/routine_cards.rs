@@ -204,7 +204,7 @@ impl Daemon {
         self.place_bot_card(bot, card)
             .await
             .map_err(|err| failed(&format!("place the card of the failed run {id}"), err))?;
-        self.show_bot_last_line(bot).await;
+        self.keep_bot_row(bot).await;
         if not_started
             && self
                 .show_routine_start(session, STATE_WAITING_INPUT, id)

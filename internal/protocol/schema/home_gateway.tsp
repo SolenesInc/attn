@@ -53,10 +53,12 @@ using TypeSpec.JsonSchema;
 // Since api 49, session_files lists the files that a session showed or named,
 // and file_open, file_comment and file_comments name one of them by its session
 // and its path.
+// Since api 50, a session that is a bot's chat has the bot's unread messages and
+// the time of its last one.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 49;
+const HOME_GATEWAY_API_VERSION = 50;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -201,6 +203,12 @@ model HomeGatewaySession {
   agent_name?: string;
   // Since api 37: the bot whose chat this session is.
   bot?: string;
+  // Since api 50: how many of the bot's messages, open questions and failed
+  // routine runs came since you last saw its chat or settled its turn; absent
+  // when there are none.
+  unread?: int32;
+  // Since api 50: when the bot sent its last message; absent while it has none.
+  last_line_at?: utcDateTime;
 }
 
 // Since api 37: which of these ids name a closed session of the paired

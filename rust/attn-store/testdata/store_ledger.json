@@ -8497,10 +8497,12 @@
       "id": "other-bot",
       "instructions_version": 0,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Other",
       "profile_id": "profile-work",
-      "session_id": "here"
+      "session_id": "here",
+      "unread": 0
      }
     ],
     "home.bus_events": [
@@ -10746,10 +10748,12 @@
       "id": "other-bot",
       "instructions_version": 0,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Other",
       "profile_id": "profile-work",
-      "session_id": "here"
+      "session_id": "here",
+      "unread": 0
      }
     ],
     "home.desktop_panes": [
@@ -13085,10 +13089,12 @@
       "id": "other-bot",
       "instructions_version": 0,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Other",
       "profile_id": "profile-work",
-      "session_id": "here"
+      "session_id": "here",
+      "unread": 0
      }
     ],
     "home.bus_events": [

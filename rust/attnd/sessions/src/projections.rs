@@ -275,7 +275,7 @@ impl Daemon {
             let member = members.get(id);
             session.crew_member = member.map(|member| member.id.clone());
             session.crew_member_name = member.map(|member| member.name.clone());
-            session.bot = bots.remove(id);
+            session.bot = bots.remove(id).map(|bot| bot.id);
             let chat = routines.iter().rfind(|chat| chat.session == *id);
             session.routine = chat.map(|chat| chat.routine);
         }

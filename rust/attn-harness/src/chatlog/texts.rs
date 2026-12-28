@@ -24,7 +24,7 @@ fn keep_newer(held: &mut Option<Entry>, entry: &Entry) {
     }
 }
 
-fn ended_at(entry: &Entry) -> i64 {
+pub(super) fn ended_at(entry: &Entry) -> i64 {
     match &*entry.data {
         Data::End(end) => end.at,
         _ => 0,

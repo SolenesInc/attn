@@ -29,6 +29,9 @@ pub struct Bot {
     pub folder: String,
     pub session_id: String,
     pub last_line: Line,
+    /// Empty without a last line.
+    pub last_line_at: String,
+    pub unread: i64,
 }
 
 /// One plain line with the seeds, agents and bots it names, in the line's order.

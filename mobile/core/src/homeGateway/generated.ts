@@ -2439,6 +2439,7 @@ export interface HomeGatewaySession {
     host?:                 string;
     id:                    string;
     kind?:                 HomeGatewaySessionKind;
+    last_line_at?:         Date;
     launch?:               Launch;
     offline:               boolean;
     push_bell?:            PushBell;
@@ -2447,6 +2448,7 @@ export interface HomeGatewaySession {
     terminal_id?:          string;
     title:                 string;
     turn_owed?:            boolean;
+    unread?:               number;
     waiting_since?:        Date;
     [property: string]: any;
 }
@@ -2567,6 +2569,7 @@ export interface SessionElement {
     host?:                 string;
     id:                    string;
     kind?:                 HomeGatewaySessionKind;
+    last_line_at?:         Date;
     launch?:               Launch;
     offline:               boolean;
     push_bell?:            PushBell;
@@ -2575,6 +2578,7 @@ export interface SessionElement {
     terminal_id?:          string;
     title:                 string;
     turn_owed?:            boolean;
+    unread?:               number;
     waiting_since?:        Date;
     [property: string]: any;
 }
@@ -5914,6 +5918,7 @@ const typeMap: any = {
         { json: "host", js: "host", typ: u(undefined, "") },
         { json: "id", js: "id", typ: "" },
         { json: "kind", js: "kind", typ: u(undefined, r("HomeGatewaySessionKind")) },
+        { json: "last_line_at", js: "last_line_at", typ: u(undefined, Date) },
         { json: "launch", js: "launch", typ: u(undefined, r("Launch")) },
         { json: "offline", js: "offline", typ: true },
         { json: "push_bell", js: "push_bell", typ: u(undefined, r("PushBell")) },
@@ -5922,6 +5927,7 @@ const typeMap: any = {
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },
         { json: "title", js: "title", typ: "" },
         { json: "turn_owed", js: "turn_owed", typ: u(undefined, true) },
+        { json: "unread", js: "unread", typ: u(undefined, 0) },
         { json: "waiting_since", js: "waiting_since", typ: u(undefined, Date) },
     ], "any"),
     "DelegationRole": o([
@@ -5986,6 +5992,7 @@ const typeMap: any = {
         { json: "host", js: "host", typ: u(undefined, "") },
         { json: "id", js: "id", typ: "" },
         { json: "kind", js: "kind", typ: u(undefined, r("HomeGatewaySessionKind")) },
+        { json: "last_line_at", js: "last_line_at", typ: u(undefined, Date) },
         { json: "launch", js: "launch", typ: u(undefined, r("Launch")) },
         { json: "offline", js: "offline", typ: true },
         { json: "push_bell", js: "push_bell", typ: u(undefined, r("PushBell")) },
@@ -5994,6 +6001,7 @@ const typeMap: any = {
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },
         { json: "title", js: "title", typ: "" },
         { json: "turn_owed", js: "turn_owed", typ: u(undefined, true) },
+        { json: "unread", js: "unread", typ: u(undefined, 0) },
         { json: "waiting_since", js: "waiting_since", typ: u(undefined, Date) },
     ], "any"),
     "HomeGatewaySessionsClosed": o([

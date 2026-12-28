@@ -102,6 +102,8 @@ pub(super) fn bot(id: &str, name: &str, session_id: &str) -> Bot {
         last_line: None,
         start_error: None,
         last_line_mentions: None,
+        last_line_at: None,
+        unread: None,
     }
 }
 

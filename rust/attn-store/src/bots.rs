@@ -33,7 +33,7 @@ pub struct BotSaved {
     pub versions: Vec<Version>,
 }
 
-const BOT_COLUMNS: &str = "id, profile_id, name, folder, session_id, last_line, last_line_mentions, description_version, instructions_version,
+const BOT_COLUMNS: &str = "id, profile_id, name, folder, session_id, last_line, last_line_mentions, description_version, instructions_version, last_line_at, unread,
 	COALESCE((SELECT text FROM bot_versions WHERE bot_id = bots.id AND what = 'description' AND version = description_version), ''),
 	COALESCE((SELECT text FROM bot_versions WHERE bot_id = bots.id AND what = 'instructions' AND version = instructions_version), '')";
 
@@ -50,8 +50,10 @@ fn bot_row(row: &Row) -> rusqlite::Result<(Bot, String)> {
         },
         description_version: row.get(7)?,
         instructions_version: row.get(8)?,
-        description: row.get(9)?,
-        instructions: row.get(10)?,
+        last_line_at: row.get(9)?,
+        unread: row.get(10)?,
+        description: row.get(11)?,
+        instructions: row.get(12)?,
     };
     Ok((bot, row.get(6)?))
 }
@@ -234,21 +236,24 @@ impl Store {
             .await
     }
 
-    /// False when no bot has the session or its line says this already.
-    pub async fn set_bot_last_line(
+    /// False when no bot has the session or its row shows this already.
+    pub async fn set_bot_row(
         &self,
         session: &SessionID,
         line: &Line,
+        at: &str,
+        unread: i64,
         facts: Vec<Event>,
     ) -> Result<bool> {
         let (session, text) = (session.to_string(), line.text.clone());
-        let mentions = golang::json(&line.mentions)?;
+        let (mentions, at) = (golang::json(&line.mentions)?, at.to_string());
         self.0
             .locked(move |files| {
                 let tx = files.begin()?;
                 let changed = tx.exec(
-                    "UPDATE bots SET last_line = ?, last_line_mentions = ? WHERE session_id = ? AND (last_line != ? OR last_line_mentions != ?)",
-                    params![text, mentions, session, text, mentions],
+                    "UPDATE bots SET last_line = ?1, last_line_mentions = ?2, last_line_at = ?3, unread = ?4
+		WHERE session_id = ?5 AND (last_line != ?1 OR last_line_mentions != ?2 OR last_line_at != ?3 OR unread != ?4)",
+                    params![text, mentions, at, unread, session],
                 )?;
                 if changed == 0 {
                     return Ok(false);

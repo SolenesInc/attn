@@ -7,6 +7,7 @@ use attn_documents::bot::Line;
 pub struct BotSaid {
     pub line: Line,
     pub row: Line,
+    pub row_at: Option<SystemTime>,
     /// It is a card that asks something.
     pub asks: bool,
     /// The entry that rings once by itself, whatever run ended: a card, or a message that no run was open for.

@@ -83,7 +83,7 @@ pub trait CrewInterface {
         by: &str,
     ) -> Option<Result<(), HandlerError>>;
     async fn routine_chat_of_session(&self, session: &str) -> Option<RoutineChat>;
-    async fn bots_by_session(&self) -> HashMap<String, String>;
+    async fn bots_by_session(&self) -> HashMap<String, Bot>;
     async fn keeps_routine_chat(&self, session: &str) -> bool;
     async fn require_crew_request_in_profile(
         &self,

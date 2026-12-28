@@ -385,6 +385,12 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
             if let Some(last_line) = b.last_line.as_deref().filter(|l| !l.is_empty()) {
                 fields.insert("last_line".to_owned(), Data::from(last_line));
             }
+            if let Some(at) = b.last_line_at.as_deref() {
+                fields.insert("last_line_at".to_owned(), Data::from(at));
+            }
+            if let Some(unread) = b.unread {
+                fields.insert("unread".to_owned(), Data::Integer(unread));
+            }
             if let Some(mentions) = b.last_line_mentions.as_ref().filter(|m| !m.is_empty()) {
                 let mentions = serde_json::json!(mentions);
                 fields.insert(

@@ -9383,10 +9383,12 @@
        "id": "b-mine",
        "instructions_version": 3,
        "last_line": "",
+       "last_line_at": "",
        "last_line_mentions": "[]",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-       "session_id": "here"
+       "session_id": "here",
+       "unread": 0
       },
       {
        "created_at": "2025-01-01T00:00:00Z",
@@ -9395,10 +9397,12 @@
        "id": "b-work",
        "instructions_version": 3,
        "last_line": "",
+       "last_line_at": "",
        "last_line_mentions": "[]",
        "name": "Scout",
        "profile_id": "profile-work",
-       "session_id": "there"
+       "session_id": "there",
+       "unread": 0
       }
      ]
     },
@@ -9500,10 +9504,12 @@
       "id": "b-mine",
       "instructions_version": 3,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-      "session_id": "here"
+      "session_id": "here",
+      "unread": 0
      },
      {
       "created_at": "2025-01-01T00:00:00Z",
@@ -9512,10 +9518,12 @@
       "id": "b-work",
       "instructions_version": 3,
       "last_line": "",
+      "last_line_at": "",
       "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-work",
-      "session_id": "there"
+      "session_id": "there",
+      "unread": 0
      }
     ],
     "home.bus_events": [

@@ -1,3 +1,4 @@
+use attn_documents::bot::Bot;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -72,12 +73,12 @@ impl Daemon {
     }
 
     /// The bots by the sessions of their chats.
-    pub async fn bots_by_session(&self) -> HashMap<String, String> {
+    pub async fn bots_by_session(&self) -> HashMap<String, Bot> {
         let bots = self.store.all_bots().await.unwrap_or_else(|err| {
             self.logf(&format!("bots: read every bot: {err}"));
             Vec::new()
         });
-        let chats = bots.into_iter().map(|bot| (bot.session_id, bot.id));
+        let chats = bots.into_iter().map(|bot| (bot.session_id.clone(), bot));
         chats.collect()
     }
 

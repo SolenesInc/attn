@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use attn_documents::bot;
 use attn_documents::bot::{Bot, Line};
@@ -8,6 +9,7 @@ use attn_harness::chatlog::{CARD_ENTRY, Chat, Data, Entry, Kind, Outcome};
 use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
 use attn_protocol::{Ask, SessionID};
 use attn_rt::bus::Event;
+use attn_rt::golang;
 use attn_session_monitor::{Policy, View};
 use serde_json::json;
 
@@ -18,10 +20,19 @@ use crate::routine_runs::said_time;
 use attnd_base::crew::bot_turns::BotSaid;
 use attnd_base::daemon::facts::{ASK_CLOSED, BOT_CHANGED, SESSION_STATE_CHANGED};
 use attnd_macros::methods;
+use attnd_state::crew::CountedChat;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
+use attnd_state::daemon::steps::Step;
 
 pub fn register(f: &mut Features) {
+    f.step(Step::KeepBotRows, |d, _| async move {
+        let keeping = d.clone();
+        d.life.go("keepBotRows", async move {
+            keeping.keep_every_bot_row().await;
+        });
+        Ok(())
+    });
     f.reactions.on([ASK_CLOSED], |d, event| async move {
         let closing = d.clone();
         d.life.go("botQuestionClosed", async move {
@@ -37,6 +48,11 @@ pub fn register(f: &mut Features) {
                 });
             }
         });
+}
+
+fn millis_of(at: SystemTime) -> i64 {
+    let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
+    since.as_millis() as i64
 }
 
 fn said_by(last: Option<&Entry>) -> BotSaid {
@@ -121,19 +137,19 @@ impl Daemon {
             return;
         };
         let state = &*view.state.state;
-        if state != STATE_IDLE && state != STATE_WAITING_INPUT {
-            return;
-        }
         let Some(bot) = self.bot_of_session(session).await else {
             return;
         };
+        if state != STATE_IDLE && state != STATE_WAITING_INPUT {
+            self.keep_bot_row(&bot).await;
+            return;
+        }
         self.place_workers_lines(&bot).await;
         if !turn_owed(&view) {
             self.show_open_question(&bot).await;
             return;
         }
-        let said = self.bot_last_said(session).await;
-        self.keep_bot_last_line(&bot, &said.row).await;
+        let said = self.keep_bot_row(&bot).await;
         if !said.line.text.is_empty() || state != STATE_IDLE {
             self.settle_seen_bot_chats().await;
             return;
@@ -178,14 +194,13 @@ impl Daemon {
     /// Opens the resting bot's turn for a question that the user has not seen, where no reply opened it.
     async fn show_open_question(self: &Arc<Self>, bot: &Bot) {
         let session = &bot.session_id;
-        let said = self.bot_last_said(session).await;
+        let said = self.keep_bot_row(bot).await;
         let Some(view) = self.session_runtime_view(session).await else {
             return;
         };
         if !said.asks || view.state.state != STATE_IDLE {
             return;
         }
-        self.keep_bot_last_line(bot, &said.row).await;
         if turn_owed(&view)
             || said.at <= view.turn.settled_at
             || self.seen_chats().contains(session)
@@ -205,7 +220,7 @@ impl Daemon {
         let Some(bot) = self.bot_of_session(session).await else {
             return;
         };
-        self.show_bot_last_line(&bot).await;
+        self.keep_bot_row(&bot).await;
         if self.seen_chats().contains(session) {
             return;
         }
@@ -222,8 +237,7 @@ impl Daemon {
             return;
         };
         let session = &bot.session_id;
-        let said = self.bot_last_said(session).await;
-        self.keep_bot_last_line(&bot, &said.row).await;
+        let said = self.keep_bot_row(&bot).await;
         let Some(view) = self.session_runtime_view(session).await else {
             return;
         };
@@ -261,28 +275,94 @@ impl Daemon {
         None
     }
 
-    /// Shows in the bot's row what its chat said last.
-    pub(super) async fn show_bot_last_line(&self, bot: &Bot) {
-        let said = self.bot_last_said(&bot.session_id).await;
-        self.keep_bot_last_line(bot, &said.row).await;
-    }
-
-    async fn keep_bot_last_line(&self, bot: &Bot, line: &Line) {
-        if *line == bot.last_line {
-            return;
-        }
+    /// Shows in the bot's row what its chat said last, when, and how much of it the user has not seen.
+    pub(super) async fn keep_bot_row(&self, bot: &Bot) -> BotSaid {
+        let mut rows = self.crew.bot_rows.lock().await;
+        let session = &bot.session_id;
+        let said = self.bot_last_said(session).await;
+        let counted = rows.entry(session.clone()).or_default();
+        let Some(unread) = self.unread_of(session, counted).await else {
+            return said;
+        };
+        let at = said.row_at.map(golang::rfc3339).unwrap_or_default();
         let facts = vec![Event::new(BOT_CHANGED, &bot.id)];
         let written = self
             .store
-            .set_bot_last_line(&bot.session_id, line, facts)
+            .set_bot_row(session, &said.row, &at, unread, facts)
             .await;
         match written {
             Ok(true) => self.announce_committed().await,
             Ok(false) => {}
             Err(err) => {
                 let name = &bot.name;
-                self.logf(&format!("bots: keep the last line of {name}: {err}"));
+                self.logf(&format!("bots: keep the row of {name}: {err}"));
             }
+        }
+        said
+    }
+
+    /// How many messages, open questions and failed runs came since the chat's turn was last settled, while it is open.
+    /// None when that cannot be read.
+    async fn unread_of(&self, session: &str, counted: &mut CountedChat) -> Option<i64> {
+        let view = self.session_runtime_view(session).await?;
+        let settles = view.state.state == STATE_IDLE && self.bot_chat_seen(session);
+        if !turn_owed(&view) || settles {
+            return Some(0);
+        }
+        let since = view.turn.settled_at.map_or(i64::MIN, millis_of);
+        if counted.since != since {
+            *counted = CountedChat {
+                since,
+                ..CountedChat::default()
+            };
+        }
+        let log = self.open_chat_log().await.ok()?;
+        let speaks = |key: &str| {
+            [BOT_ASK_CARDS, ROUTINE_RUN_CARDS, UNSTARTED_RUN_CARDS]
+                .iter()
+                .any(|cards| key.starts_with(cards))
+        };
+        let came = log
+            .chat(session)
+            .said_since(since, counted.read_to, speaks)
+            .await;
+        let came = came
+            .inspect_err(|err| {
+                self.logf(&format!("bots: count what came in {session}: {err}"));
+            })
+            .ok()?;
+        if !came.joined {
+            (counted.read_to, counted.messages) = (None, 0);
+            counted.asks.clear();
+        }
+        let (mut messages, mut asks) = (counted.messages, counted.asks.clone());
+        for entry in came.entries.iter().rev() {
+            let key = entry.id.strip_prefix(CARD_ENTRY);
+            let ask = key.and_then(|key| key.strip_prefix(BOT_ASK_CARDS));
+            let ended = came.newest_end.is_some_and(|end| entry.seq < end);
+            match ask {
+                Some(ask) => asks.push(ask.into()),
+                None => messages += 1,
+            }
+            if ended {
+                (counted.messages, counted.asks) = (messages, asks.clone());
+            }
+        }
+        counted.read_to = came.newest_end.or(counted.read_to);
+        let mut unread = messages;
+        for ask in &asks {
+            unread += i64::from(self.asks_still(ask).await);
+        }
+        Some(unread)
+    }
+
+    async fn keep_every_bot_row(&self) {
+        let bots = self.store.all_bots().await.unwrap_or_else(|err| {
+            self.logf(&format!("bots: read every bot: {err}"));
+            Vec::new()
+        });
+        for bot in bots {
+            self.keep_bot_row(&bot).await;
         }
     }
 
@@ -352,6 +432,7 @@ impl Daemon {
         let mut said = said_by(last.as_ref());
         if !last.is_some_and(|last| is_card(&last, UNSTARTED_RUN_CARDS)) {
             said.row = said.line.clone();
+            said.row_at = said.at;
             return said;
         }
         let in_row = self.last_spoken(&record, &mut asks, false).await;
@@ -361,7 +442,8 @@ impl Daemon {
             ));
             None
         });
-        said.row = said_by(in_row.as_ref()).line;
+        let in_row = said_by(in_row.as_ref());
+        (said.row, said.row_at) = (in_row.line, in_row.at);
         said
     }
 
