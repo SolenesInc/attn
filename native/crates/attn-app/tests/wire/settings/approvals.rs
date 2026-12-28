@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use attn_testkit::{Target, World};
 use serde_json::{Value, json};
 
-use super::{accepting, click, named, open, press_close};
+use super::{accepting, click, named, open, press_close, rest};
 
 fn rule(id: &str, pattern: &str, scope: &str) -> Value {
     json!({"id": id, "tool": "Bash", "pattern": pattern, "scope": scope,
@@ -80,4 +80,5 @@ fn lists_every_rule_with_its_scope_and_chat_and_revoke_ends_it() {
         Some("make *"),
         "opening Settings again reads a rule kept elsewhere"
     );
+    rest(&mut world);
 }

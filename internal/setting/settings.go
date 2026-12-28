@@ -76,8 +76,8 @@ var (
 	})
 	OpenCodeTerminalEnabled = feature("opencode_terminal_enabled", "Offer OpenCode for new terminal sessions, each profile on a private OpenCode server: true or false. On by default; turning it off keeps the OpenCode terminals already running.", Info{
 		Name:    "OpenCode terminals",
-		Summary: "Offer OpenCode for new terminal sessions. Each profile gets its own private OpenCode server with its own conversations, and each terminal attaches OpenCode's own interface to it.",
-		Note:    "Turning it off starts no new OpenCode conversation and keeps the ones already running.",
+		Summary: "Offer OpenCode for new terminal sessions.",
+		Note:    "Turning it off keeps running sessions.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   OnByDefault,
@@ -134,7 +134,7 @@ var (
 	})
 	ArtifactsEnabled = feature("artifacts_enabled", "Let agents publish artifacts, self-contained web pages the user opens from an ask on any machine and on the phone, with attn artifact publish: true or false. On by default.", Info{
 		Name:    "Artifacts",
-		Summary: "Let agents publish web pages that asks link to, kept at the home with every version, and opened on any machine and on the phone.",
+		Summary: "Let agents publish web pages that asks link to.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   OnByDefault,

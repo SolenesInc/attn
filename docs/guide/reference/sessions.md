@@ -404,6 +404,13 @@ started: how many runs, how many agents, their tokens, and their cost. Because
 an agent may have needed those runs anyway, they stay separate from the
 supervisor's own model calls.
 
+### Model pricing overrides
+
+Configure custom token rates in **Settings → Agents and models → Model pricing overrides**:
+
+- **Model overrides** (`session_cost.price.<model>`): add an exact model ID missing from Attn's built-in price table, or correct stale rates. Enter all five rates in USD per million tokens: **Input**, **Output**, **Cache read**, **Cache write · 5m**, and **Cache write · 1h** (use `0` for any unused rate). The override saves once the model ID and all five rates are filled in.
+- **Codex auto-review billed as** (`session_cost.billed_as.codex-auto-review`): Codex reports its auto-review reviewer as `codex-auto-review` and picks the real model on its servers. Attn prices auto-review usage at the rates of the model you choose here (`gpt-6-luna` by default).
+
 ## Session activity and background compaction
 
 Configure both in **Settings → Background agents**.

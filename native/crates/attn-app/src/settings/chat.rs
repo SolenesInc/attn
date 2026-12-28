@@ -2,12 +2,12 @@ use std::collections::{BTreeMap, HashMap};
 
 use attn_protocol::{GetSettingsMessage, SettingsReadResultMessage};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Section, SettingRow, Stack};
-use attn_ui::system::{Button, Look, Size, Type, words};
+use attn_ui::blocks::{Block, Notice, SettingGroup, SettingItem, Status};
+use attn_ui::system::{Button, Look, Size};
 use rune::{El, Tx};
 
 use super::autosave::{self, Codec, PLAIN, TRIMMED};
-use super::controls::{SettingField, segmented, setting_switch};
+use super::controls::{TextRow, segmented, setting_switch};
 use super::route::{self, Route, RouteHarness, Rules, Target};
 use crate::State;
 use crate::accounts::{self, Card, Harness};
@@ -455,52 +455,34 @@ fn sign_in(look: Look) -> (String, Look, &'static str, Run) {
     )
 }
 
-fn row(state: &State, harness: &Harness, scale: f32, t: &Tokens) -> Block {
+fn row(state: &State, harness: &Harness, scale: f32, t: &Tokens) -> SettingItem {
     let key = row_key(harness);
     let (said, actions) = status(state, harness);
-    let control = actions.into_iter().fold(
-        attn_ui::blocks::Inline::loose(),
-        |buttons, (label, look, name, run)| {
-            let pressed = harness.clone();
-            buttons.child(
-                El::from(
-                    Button::new(label)
-                        .look(look)
-                        .size(Size::Compact)
-                        .on_press(move |state: &mut State, tx: &mut Tx| {
-                            run(state, pressed.clone(), tx)
-                        })
-                        .build(t),
-                )
-                .key(format!("{key}.{name}")),
-            )
-        },
-    );
+    let buttons = actions.into_iter().map(|(label, look, name, run)| {
+        let pressed = harness.clone();
+        El::from(
+            Button::new(label)
+                .look(look)
+                .size(Size::Compact)
+                .on_press(move |state: &mut State, tx: &mut Tx| run(state, pressed.clone(), tx))
+                .build(t),
+        )
+        .key(format!("{key}.{name}"))
+    });
     let setup_key = format!("{key}.setup");
     let place = crate::setup::Place {
         key: &setup_key,
         draws_shell: route::setup_shown(state).is_none_or(|(_, shown)| shown != *harness),
         scale,
     };
-    let under = Stack::tight()
-        .w_full()
-        .child(
-            words(said.clone(), Type::Small, t.text_secondary)
-                .key(format!("{key}.status"))
-                .label(said)
-                .wrap(),
-        )
-        .children(
-            draws_setup(state, harness)
-                .then(|| {
-                    crate::setup::view(state, &place, harness, t).map(|setup| setup.h(SETUP_TALL))
-                })
-                .flatten(),
-        );
+    let setup = draws_setup(state, harness)
+        .then(|| crate::setup::view(state, &place, harness, t).map(|setup| setup.h(SETUP_TALL)))
+        .flatten();
     let name = catalog::name(&state.facts.harnesses, &harness.agent);
-    SettingRow::new(key, name, "", control)
-        .note(Some(under))
-        .build(t)
+    SettingItem::item(key.clone(), name)
+        .subtitle_keyed(format!("{key}.status"), said, t)
+        .actions(buttons)
+        .under(setup)
 }
 
 const LISTS_SAID: &[(&str, &str)] = &[
@@ -511,55 +493,46 @@ const LISTS_SAID: &[(&str, &str)] = &[
 ];
 
 fn new_chats(state: &State, t: &Tokens) -> Block {
-    Section::new("settings.chat.new", "New chats")
-        .push(
-            SettingRow::new(
-                "settings.chat.launcher-lists",
+    SettingGroup::new("settings.chat.new", "New chats")
+        .row(SettingItem::new(
+            "settings.chat.launcher-lists",
+            "Launcher starts",
+            segmented(
+                LAUNCHER_LISTS,
                 "Launcher starts",
-                "",
-                segmented(
-                    LAUNCHER_LISTS,
-                    "Launcher starts",
-                    LISTS_SAID,
-                    Lists::saved(&state.facts.settings).value(),
-                    t,
-                    |state, value, tx| autosave::apply(state, LAUNCHER_LISTS, value, tx),
-                ),
-            )
-            .build(t),
-        )
-        .push(
-            SettingRow::new(
-                "settings.chat.start-on",
-                "Start on",
-                "",
-                route::field_chip(state, t, target(), "New chats start on"),
-            )
-            .build(t),
-        )
+                LISTS_SAID,
+                Lists::saved(&state.facts.settings).value(),
+                t,
+                |state, value, tx| autosave::apply(state, LAUNCHER_LISTS, value, tx),
+            ),
+        ))
+        .row(SettingItem::new(
+            "settings.chat.start-on",
+            "Start on",
+            route::row_chip(state, t, target(), "New chats start on"),
+        ))
         .build(t)
 }
 
 fn compaction(state: &State, t: &Tokens) -> Block {
     let name = "Autocompact idle Claude chats";
-    Section::new("settings.chat.compaction", "Compaction")
-        .push(
-            SettingRow::new(
+    SettingGroup::new("settings.chat.compaction", "Compaction")
+        .row(
+            SettingItem::new(
                 "settings.chat.idle-compaction",
                 name,
-                "Summarizes long chats while they sit quiet, so your next message costs less.",
                 setting_switch(state, IDLE_COMPACTION, name, t),
             )
-            .build(t),
+            .copy("Summarizes long chats while they sit quiet, so your next message costs less."),
         )
         .build(t)
 }
 
 fn you(state: &State, t: &Tokens) -> Block {
-    Section::new("settings.chat.you", "You")
-        .push(
-            SettingField::new(YOUR_NAME, "Your name")
-                .hint("Names you in a chat's lines, and to an agent whose call you refuse or stop. Empty uses your login name.")
+    SettingGroup::new("settings.chat.you", "You")
+        .row(
+            TextRow::new(YOUR_NAME, "Your name")
+                .placeholder("Login name")
                 .build(state, t),
         )
         .build(t)
@@ -587,8 +560,8 @@ fn machines(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
             );
             (rows.iter())
                 .fold(
-                    Section::new(format!("settings.chat.{host_key}"), title),
-                    |section, harness| section.push(row(state, harness, scale, t)),
+                    SettingGroup::new(format!("settings.chat.{host_key}"), title),
+                    |group, harness| group.row(row(state, harness, scale, t)),
                 )
                 .build(t)
         })
@@ -597,42 +570,53 @@ fn machines(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
 
 fn advanced(state: &State, t: &Tokens) -> Vec<Block> {
     let machines = crate::machine::Machines::of(&state.facts);
-    let programs = |section: Section, field: &dyn Fn(&str) -> String| {
+    let programs = |group: SettingGroup, field: &dyn Fn(&str) -> String| {
         chat_harnesses(state)
-            .fold(section, |section, h| {
-                section.push(
-                    SettingField::new(field(&executable_key(&h.id)), h.name.clone())
-                        .hint("Empty finds it on PATH, else runs the one attn downloaded.")
+            .fold(group, |group, h| {
+                group.row(
+                    TextRow::new(field(&executable_key(&h.id)), h.name.clone())
+                        .placeholder("PATH or attn download")
                         .build(state, t),
                 )
             })
             .build(t)
     };
     let home = programs(
-        Section::new("settings.chat.advanced.home", "Advanced").description(format!(
-            "The program each harness runs in a chat on {}.",
-            machines.place(None)
-        )),
+        SettingGroup::new("settings.chat.advanced.home", "Advanced")
+            .description(format!("Chat executables on {}.", machines.place(None))),
         &str::to_owned,
     );
     let outposts = outposts(state).map(|outpost| {
         let place = machines.place(Some(outpost));
-        let section = Section::new(
+        let group = SettingGroup::new(
             format!("settings.chat.advanced.{outpost}"),
             format!("Advanced on {place}"),
         );
         match state.window.settings.chat.reads.get(outpost) {
             Some(Read::Answered) => programs(
-                section.description(format!(
-                    "The program each harness runs in a chat on {place}."
-                )),
+                group.description(format!("Chat executables on {place}.")),
                 &|key| autosave::on_machine(outpost, key),
             ),
-            Some(Read::Refused { why, .. }) => section
-                .description(format!("Could not read the programs on {place}: {why}"))
+            Some(Read::Refused { why, .. }) => group
+                .row(SettingItem::block(
+                    format!("settings.chat.advanced.{outpost}.refused"),
+                    Notice::warn(
+                        format!("settings.chat.advanced.{outpost}.error"),
+                        format!("Could not read executables on {place}: {why}"),
+                    )
+                    .build(t),
+                ))
                 .build(t),
-            Some(Read::Reading) | None => section
-                .description(format!("Reading the programs on {place}…"))
+            Some(Read::Reading) | None => group
+                .row(SettingItem::block(
+                    format!("settings.chat.advanced.{outpost}.reading"),
+                    Status::new(
+                        format!("settings.chat.advanced.{outpost}.loading"),
+                        format!("Reading executables on {place}…"),
+                        true,
+                    )
+                    .build(t),
+                ))
                 .build(t),
         }
     });

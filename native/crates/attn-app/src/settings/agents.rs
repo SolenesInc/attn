@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    Block, Disclosure, Facts, Inline, Notice, Prose, Section, SettingRow, Stack, Status,
+    Block, Disclosure, Facts, Inline, Notice, Prose, SettingGroup, SettingItem, Stack, Status,
 };
 use attn_ui::system::{
     Beside, Control, DotShape, DotSize, Segment, Segmented, Tone, Type, dot, switch, tag, words,
@@ -12,7 +12,7 @@ use attn_ui::system::{
 use rune::{El, Tx, text};
 
 use super::autosave::{self, Codec, PLAIN, TRIMMED};
-use super::controls::{SettingField, feature, feature_note, feature_switch, segmented};
+use super::controls::{SettingField, feature_row, segmented};
 use super::route::{self, Route, RouteHarness, Rules, Target, TierInfo};
 use crate::asks::motion;
 use crate::harness::catalog::{self, Availability};
@@ -275,84 +275,50 @@ fn auto_approve_description(harnesses: &[attn_protocol::Harness]) -> String {
         .filter(|name| !name.is_empty())
         .collect();
     if unreviewed.is_empty() {
-        "Review approval requests automatically. On by default for new sessions; YOLO sessions already bypass approval.".into()
+        "Reviews requests automatically. YOLO already skips approval.".into()
     } else {
         let names = unreviewed.join(" and ");
         format!(
-            "Review approval requests automatically. On by default for new sessions; YOLO sessions already bypass approval. {names} has no reviewer, so its sessions still ask and what its automations would ask about is approved without review."
+            "Reviews requests automatically. {names} still asks in terminals; its automations are approved without review."
         )
     }
 }
 
 fn session_defaults(state: &State, t: &Tokens) -> Block {
     let any = ordered(state).iter().any(catalog::selectable);
-    let mut section = Section::new("settings.block.session-defaults", "Session defaults");
+    let mut group = SettingGroup::new("settings.block.session-defaults", "Session defaults");
     if state.facts.harnesses_loaded && !any {
-        section = section.push(
+        group = group.row(SettingItem::block(
+            "settings.agents.none.row",
             Notice::warn(
                 "settings.agents.none",
                 "No supported agent CLI found in PATH.",
             )
             .build(t),
-        );
+        ));
     }
-    let asks = feature(ASKS);
-    let artifacts = feature(ARTIFACTS);
-    let opencode = feature(OPENCODE_TERMINALS);
-    section
-        .push(
-            SettingRow::new(
-                "settings.row.default-agent",
-                "Default agent",
-                "Used for new sessions and opening PRs.",
-                default_agent(state, t),
-            )
-            .build(t),
-        )
-        .push(
-            SettingRow::new(
+    group
+        .row(SettingItem::new(
+            "settings.row.default-agent",
+            "Default agent",
+            default_agent(state, t),
+        ))
+        .row(
+            SettingItem::new(
                 "settings.row.auto-approve",
                 "Auto-approve",
-                auto_approve_description(&state.facts.harnesses),
                 setting_toggle(AUTO_APPROVE, "Auto-approve", t, state),
             )
-            .build(t),
+            .copy(auto_approve_description(&state.facts.harnesses)),
         )
-        .push(
-            SettingRow::new(
-                "settings.row.asks",
-                asks.name,
-                asks.summary,
-                feature_switch(state, ASKS, Beside::Nothing, t),
-            )
-            .note(feature_note(state, ASKS, t))
-            .build(t),
-        )
-        .push_all(asks_motion(state, t))
-        .push(
-            SettingRow::new(
-                "settings.row.artifacts",
-                artifacts.name,
-                artifacts.summary,
-                feature_switch(state, ARTIFACTS, Beside::Nothing, t),
-            )
-            .note(feature_note(state, ARTIFACTS, t))
-            .build(t),
-        )
-        .push(
-            SettingRow::new(
-                "settings.row.opencode-terminals",
-                opencode.name,
-                opencode.summary,
-                feature_switch(state, OPENCODE_TERMINALS, Beside::Nothing, t),
-            )
-            .note(feature_note(state, OPENCODE_TERMINALS, t))
-            .build(t),
-        )
+        .row(feature_row(state, ASKS, t))
+        .rows(asks_motion(state, t))
+        .row(feature_row(state, ARTIFACTS, t))
+        .row(feature_row(state, OPENCODE_TERMINALS, t))
         .build(t)
 }
 
-fn asks_motion(state: &State, t: &Tokens) -> Vec<Block> {
+fn asks_motion(state: &State, t: &Tokens) -> Vec<SettingItem> {
     let settings = &state.facts.settings;
     if !setting::on(settings, ASKS) {
         return Vec::new();
@@ -363,40 +329,32 @@ fn asks_motion(state: &State, t: &Tokens) -> Vec<Block> {
         motion::Mode::Arrival => motion::ARRIVAL,
         motion::Mode::Remind => motion::REMIND,
     };
-    let mut rows = vec![
-        SettingRow::new(
-            "settings.row.asks-motion",
+    let mut rows = vec![SettingItem::new(
+        "settings.row.asks-motion",
+        "Asks button motion",
+        segmented(
+            motion::MOTION,
             "Asks button motion",
-            "How the asks button in the title bar catches your eye while asks are open.",
-            segmented(
-                motion::MOTION,
-                "Asks button motion",
-                ASKS_MOTION_CHOICES,
-                chosen,
-                t,
-                |state, value, tx| autosave::apply(state, motion::MOTION, value, tx),
-            ),
-        )
-        .build(t),
-    ];
+            ASKS_MOTION_CHOICES,
+            chosen,
+            t,
+            |state, value, tx| autosave::apply(state, motion::MOTION, value, tx),
+        ),
+    )];
     if mode == motion::Mode::Remind {
         let every = motion::remind_every(settings).to_string();
-        rows.push(
-            SettingRow::new(
-                "settings.row.asks-remind",
+        rows.push(SettingItem::new(
+            "settings.row.asks-remind",
+            "Remind every",
+            segmented(
+                motion::REMIND_EVERY,
                 "Remind every",
-                "How often the asks button reminds you while asks wait.",
-                segmented(
-                    motion::REMIND_EVERY,
-                    "Remind every",
-                    REMIND_CHOICES,
-                    &every,
-                    t,
-                    |state, value, tx| autosave::apply(state, motion::REMIND_EVERY, value, tx),
-                ),
-            )
-            .build(t),
-        );
+                REMIND_CHOICES,
+                &every,
+                t,
+                |state, value, tx| autosave::apply(state, motion::REMIND_EVERY, value, tx),
+            ),
+        ));
     }
     rows
 }
@@ -413,11 +371,11 @@ const VERDICT_W: f32 = 72.0;
 
 fn waiting_seeds(state: &State, t: &Tokens) -> Block {
     if !state.facts.profile_settings_ready {
-        return Section::new("settings.block.waiting-seeds", "Waiting seeds")
-            .description(
-                "Resume a closed agent when its seed's wait ends. Off never resumes a closed session: the wake waits in the seed's mailbox.",
-            )
-            .push(Status::new("settings.wait.loading", "Loading profile settings…", true).build(t))
+        return SettingGroup::new("settings.block.waiting-seeds", "Waiting seeds")
+            .row(SettingItem::block(
+                "settings.wait.loading.row",
+                Status::new("settings.wait.loading", "Loading profile settings…", true).build(t),
+            ))
             .build(t);
     }
     let settings = &state.facts.settings;
@@ -445,8 +403,7 @@ fn waiting_seeds(state: &State, t: &Tokens) -> Block {
             )
             .child(words(*case, Type::Body, t.text_primary).a11y_hidden())
     });
-    let own_comments =
-        "Enable if you want to give feedback to agents by writing comments on the PR";
+    let own_comments = "Deliver your own PR comments to the agent.";
     let ring_switch = El::from(switch(
         "settings.toggle.pull_requests.own_comments",
         "Ring on my own PR comments",
@@ -464,36 +421,37 @@ fn waiting_seeds(state: &State, t: &Tokens) -> Block {
         },
     ))
     .description(own_comments);
-    Section::new("settings.block.waiting-seeds", "Waiting seeds")
-        .description(
-            "Resume a closed agent when its seed's wait ends. Off never resumes a closed session: the wake waits in the seed's mailbox.",
-        )
-        .push(Block::control(
-            "settings.wait.resume",
-            segmented(
-            TENDER_RESUME,
-            "Resume closed agents",
-            RESUME_CHOICES,
-            choice,
-            t,
-            |state, value, tx| autosave::apply(state, TENDER_RESUME, value, tx),
-        )))
-        .push(Block::custom(
-            "settings.wait.cases.block",
-            Stack::tight()
-                .key("settings.wait.cases")
-                .role("list")
-                .label("What ends a closed agent's wait")
-                .children(cases),
-        ))
-        .push(
-            Prose::hint(
-                "settings.wait.hint",
-                "attn always starts a session for a crew member who tends the seed, whatever you pick.",
+    SettingGroup::new("settings.block.waiting-seeds", "Waiting seeds")
+        .row(
+            SettingItem::new(
+                "settings.wait.resume",
+                "Resume closed agents",
+                segmented(
+                    TENDER_RESUME,
+                    "Resume closed agents",
+                    RESUME_CHOICES,
+                    choice,
+                    t,
+                    |state, value, tx| autosave::apply(state, TENDER_RESUME, value, tx),
+                ),
             )
-            .build(t),
+            .copy("Off, the agent stays closed and news waits on its seed. Crew members start either way.")
+            .under(Some(
+                Stack::tight()
+                    .key("settings.wait.cases")
+                    .role("list")
+                    .label("What ends a closed agent's wait")
+                    .children(cases),
+            )),
         )
-        .push(SettingRow::new("settings.row.own-pr-comments","Ring on my own PR comments", own_comments, ring_switch).build(t))
+        .row(
+            SettingItem::new(
+                "settings.row.own-pr-comments",
+                "Ring on my own PR comments",
+                ring_switch,
+            )
+            .copy(own_comments),
+        )
         .build(t)
 }
 
@@ -621,7 +579,6 @@ fn advanced(
         part = part.push(
             SettingField::new(executable_key(harness), "Executable")
                 .placeholder(agent)
-                .hint("Empty uses the executable on PATH.")
                 .build(state, t),
         );
     }
@@ -630,7 +587,6 @@ fn advanced(
             SettingField::new(cap_key(agent), "Context cap (tokens)")
                 .placeholder("Agent default")
                 .step(1000.0)
-                .hint("Empty uses the agent's own compaction behavior.")
                 .build(state, t),
         );
     }
@@ -706,14 +662,18 @@ fn agent_group(state: &State, harness: &attn_protocol::Harness, t: &Tokens) -> B
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let agents = ordered(state);
     let groups = agents.iter().fold(
-        Section::new("settings.block.agents", "Agents"),
-        |section, harness| section.push(agent_group(state, harness, t)),
+        SettingGroup::new("settings.block.agents", "Agents"),
+        |group, harness| {
+            group.row(SettingItem::block(
+                format!("settings.agent.{}.row", harness.id),
+                agent_group(state, harness, t),
+            ))
+        },
     );
-    let mut blocks = vec![
+    vec![
         session_defaults(state, t),
         waiting_seeds(state, t),
         groups.build(t),
-    ];
-    blocks.push(pricing::page(state, t));
-    blocks
+        pricing::page(state, t),
+    ]
 }

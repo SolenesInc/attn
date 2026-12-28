@@ -18,7 +18,6 @@ pub(super) struct SettingField {
     label: String,
     placeholder: String,
     step: Option<f64>,
-    hint: Option<String>,
 }
 
 impl SettingField {
@@ -28,7 +27,6 @@ impl SettingField {
             label: label.into(),
             placeholder: String::new(),
             step: None,
-            hint: None,
         }
     }
 
@@ -42,11 +40,6 @@ impl SettingField {
         self
     }
 
-    pub(super) fn hint(mut self, hint: impl Into<String>) -> Self {
-        self.hint = Some(hint.into());
-        self
-    }
-
     pub(super) fn build(self, state: &State, t: &Tokens) -> Block {
         let key = self.key.as_str();
         let input = setting_input(state, key, &self.label, &self.placeholder);
@@ -55,14 +48,11 @@ impl SettingField {
             Some(step) => number_box(input.trailing(setting_arrows(key, step, t)), refused, t),
             None => line_box(input, refused, t),
         };
-        let mut field = Field::new(super::field_key(key), self.label)
+        Field::new(super::field_key(key), self.label)
             .mark(saved_mark(state, key, t))
             .control(control)
-            .refusal(refusal(state, key, t));
-        if let Some(hint) = self.hint {
-            field = field.hint(hint);
-        }
-        field.build(t)
+            .refusal(refusal(state, key, t))
+            .build(t)
     }
 }
 

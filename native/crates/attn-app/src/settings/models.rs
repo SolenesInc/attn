@@ -1,13 +1,12 @@
 use attn_protocol::{Harness, HarnessModel};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Block, Facts, Inline, List, Notice, Prose, Section, Status};
-use attn_ui::system::{ListRow, Reveal, Segment, Segmented, Size, Type, words};
+use attn_ui::blocks::{Block, Inline, Notice, SettingGroup, SettingItem, Status};
+use attn_ui::system::{Button, Segment, Segmented, Size, Type, words};
 use rune::{El, Key, KeyEvent, Tx};
 
 use super::autosave::{self, Codec};
 use super::catalogs::{self, TIER_OVERRIDES};
 use super::harnesses;
-use attn_ui::system::Button;
 
 use super::route::{TierInfo, TierOverride, tier_label, tier_overrides};
 use crate::State;
@@ -125,7 +124,12 @@ fn joined(provider: &str, model: &str) -> String {
     }
 }
 
-fn model_row(adapter: &Adapter, model: &HarnessModel, entries: &[TierOverride], t: &Tokens) -> El {
+fn model_row(
+    adapter: &Adapter,
+    model: &HarnessModel,
+    entries: &[TierOverride],
+    t: &Tokens,
+) -> SettingItem {
     let kind = adapter.kind;
     let own = entries.iter().find(|e| same(e, kind, model));
     let selected = own
@@ -198,25 +202,21 @@ fn model_row(adapter: &Adapter, model: &HarnessModel, entries: &[TierOverride], 
         );
     item(&key, &name, t)
         .subtitle_el(line)
-        .controls(std::iter::once(tiers).chain(reset), Reveal::Always)
-        .build(t)
+        .actions(std::iter::once(tiers).chain(reset))
 }
 
-fn item(key: &str, name: &str, t: &Tokens) -> ListRow {
-    ListRow::new(key.to_owned(), name.to_owned())
-        .still()
-        .wrap()
-        .title_el(
-            words(name.to_owned(), Type::Body, t.text_primary)
-                .key(format!("{key}.name"))
-                .label(name.to_owned())
-                .wrap_anywhere()
-                .w_full()
-                .min_w(0.0),
-        )
+fn item(key: &str, name: &str, t: &Tokens) -> SettingItem {
+    SettingItem::item(key.to_owned(), name.to_owned()).title_el(
+        words(name.to_owned(), Type::Name, t.text_primary)
+            .key(format!("{key}.name"))
+            .label(name.to_owned())
+            .wrap_anywhere()
+            .w_full()
+            .min_w(0.0),
+    )
 }
 
-fn orphan_row(adapter: &Adapter, entry: &TierOverride, t: &Tokens) -> El {
+fn orphan_row(adapter: &Adapter, entry: &TierOverride, t: &Tokens) -> SettingItem {
     let name = &entry.model;
     let key = format!("{}.orphan.{name}", adapter.key());
     let removed = entry.clone();
@@ -230,17 +230,13 @@ fn orphan_row(adapter: &Adapter, entry: &TierOverride, t: &Tokens) -> El {
                     .wrap(),
             ),
         )
-        .controls(
-            [quiet(
-                format!("{key}.remove"),
-                "Remove",
-                "Remove",
-                t,
-                move |state, tx| remove(state, &removed, tx),
-            )],
-            Reveal::Always,
-        )
-        .build(t)
+        .actions([quiet(
+            format!("{key}.remove"),
+            "Remove",
+            "Remove",
+            t,
+            move |state, tx| remove(state, &removed, tx),
+        )])
 }
 
 fn default_name(
@@ -283,61 +279,49 @@ fn adapter_block(state: &State, adapter: &Adapter, entries: &[TierOverride], t: 
     let models: &[HarnessModel] = found.catalog.map_or(&[], |c| c.models.as_slice());
     let key = adapter.key();
     let title = adapter.title();
-    let mut section = Section::new(key.clone(), title.clone())
+    let mut group = SettingGroup::new(key.clone(), title.clone())
         .region(format!("{title} models"))
-        .push(
-            Facts::new(format!("{key}.defaults"))
-                .fact(
-                    format!("{key}.light-default"),
-                    "Light default",
-                    default_name(adapter, &found, models, "light"),
-                )
-                .fact(
-                    format!("{key}.deep-default"),
-                    "Deep default",
-                    default_name(adapter, &found, models, "deep"),
-                )
-                .build(t),
-        );
+        .row(SettingItem::fact(
+            format!("{key}.light-default"),
+            "Light default",
+            default_name(adapter, &found, models, "light"),
+        ))
+        .row(SettingItem::fact(
+            format!("{key}.deep-default"),
+            "Deep default",
+            default_name(adapter, &found, models, "deep"),
+        ));
     if discovery {
         let (id, kind) = (adapter.harness.id.clone(), adapter.kind);
-        section = section.push(
-            Actions::new(format!("{key}.actions"))
-                .push(quiet(
-                    format!("{key}.refresh"),
-                    "Refresh",
-                    "Refresh",
-                    t,
-                    move |state, tx| {
-                        catalogs::discover_at(state, "", true, &id, kind, true, tx);
-                    },
-                ))
-                .build(),
-        );
+        group = group.control(quiet(
+            format!("{key}.refresh"),
+            "Refresh",
+            "Refresh",
+            t,
+            move |state, tx| {
+                catalogs::discover_at(state, "", true, &id, kind, true, tx);
+            },
+        ));
     }
     if let Some(error) = found.error {
-        section = section.push(Notice::warn(format!("{key}.error"), error.to_owned()).build(t));
+        group = group.row(SettingItem::block(
+            format!("{key}.error.row"),
+            Notice::warn(format!("{key}.error"), error.to_owned()).build(t),
+        ));
     }
     if !discovery {
-        section = section.push(
-            Prose::hint(
-                format!("{key}.no-catalog"),
-                "This harness does not report a model catalog.",
-            )
-            .build(t),
-        );
+        group = group.row(SettingItem::empty(
+            format!("{key}.no-catalog"),
+            "Does not report a model catalog.",
+        ));
     }
     if found.loading && found.catalog.is_none() {
-        section = section
-            .push(Status::new(format!("{key}.discovering"), "Discovering models…", true).build(t));
+        group = group.row(SettingItem::block(
+            format!("{key}.discovering.row"),
+            Status::new(format!("{key}.discovering"), "Discovering models…", true).build(t),
+        ));
     }
-    if !models.is_empty() {
-        section = section.push(
-            List::new(format!("{key}.models"), format!("{title} models"))
-                .rows(models.iter().map(|m| model_row(adapter, m, entries, t)))
-                .build(t),
-        );
-    }
+    group = group.rows(models.iter().map(|m| model_row(adapter, m, entries, t)));
     let shows_orphans =
         !discovery || found.catalog.is_some() || found.error.is_some() || !adapter.available();
     let orphans: Vec<&TierOverride> = entries
@@ -345,22 +329,21 @@ fn adapter_block(state: &State, adapter: &Adapter, entries: &[TierOverride], t: 
         .filter(|e| adapter.owns(e) && shows_orphans && !models.iter().any(|m| m.id == e.model))
         .collect();
     if !orphans.is_empty() {
-        let title = if found.error.is_some() || !adapter.available() {
+        let orphan_title = if found.error.is_some() || !adapter.available() {
             "Saved overrides"
         } else {
             "No longer reported"
         };
-        section = section.push(
-            Section::new(format!("{key}.orphans"), title)
-                .push(
-                    List::new(format!("{key}.orphans.list"), title)
-                        .rows(orphans.into_iter().map(|e| orphan_row(adapter, e, t)))
-                        .build(t),
-                )
+        group = group.row(SettingItem::stacked(
+            format!("{key}.orphans"),
+            orphan_title,
+            SettingGroup::untitled(format!("{key}.orphans.card"), orphan_title)
+                .list_keyed(format!("{key}.orphans.list"), orphan_title)
+                .rows(orphans.into_iter().map(|e| orphan_row(adapter, e, t)))
                 .build(t),
-        );
+        ));
     }
-    section.build(t)
+    group.build(t)
 }
 
 fn missing_harnesses(listed: &[Harness], entries: &[TierOverride], t: &Tokens) -> Option<Block> {
@@ -371,46 +354,35 @@ fn missing_harnesses(listed: &[Harness], entries: &[TierOverride], t: &Tokens) -
     if missing.is_empty() {
         return None;
     }
-    let rows: Vec<El> = missing
-        .into_iter()
-        .map(|entry| {
-            let harness = match entry.kind.as_str() {
-                CHAT_KIND => format!("{} in a chat", entry.harness),
-                _ => entry.harness.clone(),
-            };
-            let said = format!("{harness} / {} · {}", entry.model, entry.tier);
-            let key = match entry.kind.as_str() {
-                CHAT_KIND => format!(
-                    "settings.models.missing.{}.chat/{}",
-                    entry.harness, entry.model
-                ),
-                _ => format!("settings.models.missing.{}/{}", entry.harness, entry.model),
-            };
-            let removed = entry.clone();
-            item(&key, &said, t)
-                .controls(
-                    [quiet(
-                        format!("{key}.remove"),
-                        "Remove",
-                        "Remove",
-                        t,
-                        move |state, tx| remove(state, &removed, tx),
-                    )],
-                    Reveal::Always,
-                )
-                .build(t)
-        })
-        .collect();
+    let rows = missing.into_iter().map(|entry| {
+        let harness = match entry.kind.as_str() {
+            CHAT_KIND => format!("{} in a chat", entry.harness),
+            _ => entry.harness.clone(),
+        };
+        let said = format!("{harness} / {} · {}", entry.model, entry.tier);
+        let key = match entry.kind.as_str() {
+            CHAT_KIND => format!(
+                "settings.models.missing.{}.chat/{}",
+                entry.harness, entry.model
+            ),
+            _ => format!("settings.models.missing.{}/{}", entry.harness, entry.model),
+        };
+        let removed = entry.clone();
+        item(&key, &said, t).actions([quiet(
+            format!("{key}.remove"),
+            "Remove",
+            "Remove",
+            t,
+            move |state, tx| remove(state, &removed, tx),
+        )])
+    });
     Some(
-        Section::new(
+        SettingGroup::new(
             "settings.block.models-missing",
             "Harnesses no longer reported",
         )
-        .push(
-            List::new("settings.models.missing", "Harnesses no longer reported")
-                .rows(rows)
-                .build(t),
-        )
+        .list_keyed("settings.models.missing", "Harnesses no longer reported")
+        .rows(rows)
         .build(t),
     )
 }
