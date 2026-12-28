@@ -10,13 +10,13 @@ use attn_ui::system::{
     words,
 };
 use attn_ui::{Frame, Tokens};
-use rune::{El, TextEdit, Tx, col};
+use rune::{El, TextEdit, Tx, col, row};
 
 use super::layout::{LeafKind, Node};
 use super::shelf::Shelf;
 use crate::State;
 use crate::requests::Answer;
-use crate::sidebar::AgentState;
+use crate::sidebar::bots::shown_state;
 use crate::tile_kinds::TileKind;
 
 const OPEN_DELAY: f64 = 0.18;
@@ -744,7 +744,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     let pane = super::view::pane_of(desktop, &open.leaf);
     let agent = pane
         .and_then(|p| session_of(state, &p.session_id))
-        .map(|s| AgentState::parse(&s.state));
+        .map(|s| shown_state(&state.facts, s));
     let kind = match tree.find_leaf(&open.leaf) {
         Some(Node::Leaf(l)) => match &l.kind {
             LeafKind::Tile { kind, .. } => Some(
@@ -768,7 +768,14 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     .max(EDGE_PX);
     let header = Bar::new("shelf.peek.head");
     let header = match agent {
-        Some(a) => header.start(dot(a.ink(t), DotShape::Filled, DotSize::Regular)),
+        Some(a) => header.start(
+            row()
+                .key("shelf.peek.state")
+                .role("img")
+                .label(a.spoken())
+                .a11y_value(a.wire())
+                .child(dot(a.ink(t), DotShape::Filled, DotSize::Regular)),
+        ),
         None => header,
     };
     let header = header

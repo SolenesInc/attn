@@ -3,13 +3,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use attn_protocol::{
-    Desktop, DesktopPane, InitialStateMessage, Profile, ProfileArrangementChangedMessage,
-    PtyInputProbeResultMessage, Session, SessionStateChangedMessage, TerminalExit,
-    TerminalReadTextResultMessage,
+    AsksUpdatedMessage, Desktop, DesktopPane, InitialStateMessage, Profile,
+    ProfileArrangementChangedMessage, PtyInputProbeResultMessage, Session,
+    SessionStateChangedMessage, TerminalExit, TerminalReadTextResultMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Request, Target, World};
 use serde_json::Value;
+
+use super::asks::{ask, cache_store};
+use super::bots::{bot, bot_session, with_bots};
 
 /// Wide enough for two tiles at the narrowest width, and too narrow for three.
 const TWO_FIT: (f32, f32) = (1600.0, 900.0);
@@ -596,4 +599,41 @@ fn enter_sends_nothing_more_while_a_reply_is_unanswered_and_a_dropped_daemon_lea
     key(&mut world, rune::Key::Escape);
     world.advance(Duration::from_secs(7));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn the_shelf_and_its_peek_show_an_idle_bot_as_waiting_while_a_question_that_it_brought_is_open() {
+    let desktop = four_in_a_row();
+    let sessions = (["a", "b", "d"].map(session).into_iter())
+        .chain([bot_session("s-c", "ledger", "Ledger", "idle")])
+        .collect();
+    let mut world = start(Daemon::scripted().state(with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![profile()]),
+            desktops: Some(vec![desktop]),
+            sessions: Some(sessions),
+            bots: Some(vec![bot("ledger", "Ledger", "s-c")]),
+            ..InitialStateMessage::new()
+        },
+        true,
+    )));
+    let shown = |world: &mut World, asks| {
+        world.daemon.emit(AsksUpdatedMessage {
+            profile_id: "work".into(),
+            asks,
+            ..AsksUpdatedMessage::new()
+        });
+        world.settle();
+        let value = |key: &str| world.screen().get(Target::key(key.to_owned())).value;
+        [value("shelf.entry.c"), value("shelf.peek.state")].map(Option::unwrap_or_default)
+    };
+    peek_at(&mut world, "c");
+    assert_eq!(shown(&mut world, vec![]), ["", "idle"]);
+    let asked = ask("a-1", "s-c", "Which one?", 1, cache_store().parts);
+    assert_eq!(
+        shown(&mut world, vec![asked]),
+        ["needs you", "waiting_input"]
+    );
+    assert_eq!(shown(&mut world, vec![]), ["", "idle"]);
 }

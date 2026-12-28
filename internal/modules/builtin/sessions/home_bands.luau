@@ -50,7 +50,8 @@ local function section(s, read): string?
 	elseif queued and s.turn_owed then
 		return TURN
 	end
-	return if GROUPED[s.state] then s.state else "unknown"
+	local state = rules.shown_state(s, read)
+	return if GROUPED[state] then state else "unknown"
 end
 
 local function agent(s, read): { any }?

@@ -232,8 +232,9 @@ return {
 				if unsnoozes and not rules.offline(s, read) then
 					controls = { { name = "unsnooze", label = "Unsnooze", letter = "Z", command = "session.unsnooze", id = s.id, face = UNDO, settles = true } }
 				end
+				local state = rules.shown_state(s, read)
 				place(into, { key = "agent." .. s.id, open = opener("agent.open", s.id), controls = controls }, {
-					lead = dot(INK[s.state] or "unknown", s.state), title = rules.name_of(s, read),
+					lead = dot(INK[state] or "unknown", state), title = rules.name_of(s, read),
 					under = if unsnoozes then nil else s.activity, aside = aside and ago(s[aside]) or nil,
 				})
 			end

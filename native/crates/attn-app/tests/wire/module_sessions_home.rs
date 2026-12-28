@@ -2,14 +2,15 @@ use std::collections::BTreeMap;
 
 use attn_app::Action;
 use attn_protocol::{
-    ActorView, GardenSeedsUpdatedMessage, ModuleScreen, ModuleSourceEvent, OpenSeedResultMessage,
-    PartyView, ProfileArrangementChangedMessage, Seed, SeedContinuation, SeedWaitCondition,
-    SeedWaitView, Session, WakeCheck,
+    ActorView, GardenSeedsUpdatedMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
+    OpenSeedResultMessage, PartyView, ProfileArrangementChangedMessage, Seed, SeedContinuation,
+    SeedWaitCondition, SeedWaitView, Session, WakeCheck,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
+use super::bots::{bot, bot_session, with_bots};
 use super::queue::{ago, changes, one_desktop, queue, snoozed, turn};
 use super::sidebar::{chord, session};
 
@@ -91,7 +92,10 @@ fn garden(seeds: Vec<Seed>) -> GardenSeedsUpdatedMessage {
 }
 
 fn opened(sessions: Vec<Session>, seeds: Vec<Seed>) -> World {
-    let mut state = queue(one_desktop(sessions));
+    opened_with(queue(one_desktop(sessions)), seeds)
+}
+
+fn opened_with(mut state: InitialStateMessage, seeds: Vec<Seed>) -> World {
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
     for key in ["modules_enabled", "surfaces_enabled", "asks_enabled"] {
         settings.insert(key.into(), "true".into());
@@ -607,4 +611,41 @@ fn a_seed_opened_as_a_tile_from_homes_sessions_screen_takes_the_keys() {
         "the screen took a key meant for the seed's tile:\n{}",
         world.screen()
     );
+}
+
+#[test]
+fn homes_sessions_screen_lists_an_idle_bot_as_waiting_while_a_question_that_it_brought_is_open() {
+    let mut state = with_bots(
+        queue(one_desktop(vec![
+            bot_session("s-ledger", "ledger", "Ledger", "idle"),
+            bot_session("s-scout", "scout", "Scout", "idle"),
+            session("web", "idle"),
+        ])),
+        true,
+    );
+    state.bots = Some(vec![
+        bot("ledger", "Ledger", "s-ledger"),
+        bot("scout", "Scout", "s-scout"),
+    ]);
+    let mut world = opened_with(state, vec![]);
+    says_in_order(&world, &["IDLE", "Ledger", "Scout", "web"]);
+
+    let which = super::asks::cache_store().parts;
+    let asked = super::asks::ask("a-1", "s-ledger", "Which one?", 1, which);
+    super::asks::update_asks(&mut world, vec![asked]);
+    says_in_order(
+        &world,
+        &["WAITING FOR INPUT", "Ledger", "IDLE", "Scout", "web"],
+    );
+    let dot = |world: &World, row: &str| {
+        let row = Target::key(row.to_owned());
+        let parts = world.screen().descendants(row);
+        let dot = parts.into_iter().find(|part| part.role == "image");
+        dot.and_then(|dot| dot.name).unwrap_or_default()
+    };
+    assert_eq!(dot(&world, "agent.s-ledger"), "waiting_input");
+    assert_eq!(dot(&world, "agent.s-scout"), "idle");
+
+    super::asks::update_asks(&mut world, vec![]);
+    says_in_order(&world, &["IDLE", "Ledger", "Scout", "web"]);
 }

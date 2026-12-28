@@ -54,6 +54,12 @@ local function needs_you(s, read): boolean
 	return s.state == "waiting_input" or s.state == "pending_approval" or asks(s, read) > 0
 end
 
+-- An idle bot that brought the user a question waits.
+local function shown_state(s, read): string
+	local bot = if s.bot and s.state == "idle" and bots_on(read) then read.value("bots", s.bot) else nil
+	return if bot and (bot.open_asks or 0) > 0 then "waiting_input" else s.state
+end
+
 local function replaced(s): boolean
 	return s.automation ~= nil and s.automation.superseded == true
 end
@@ -196,7 +202,7 @@ local function owed(turns: { any }, read): (number, number)
 end
 
 return {
-	ROLES = ROLES, setting = setting, bots_on = bots_on, unlisted = unlisted, runs_as_a_bot = runs_as_a_bot, offline = offline, snoozed = snoozed, active = active, asks = asks,
+	ROLES = ROLES, setting = setting, bots_on = bots_on, unlisted = unlisted, runs_as_a_bot = runs_as_a_bot, offline = offline, snoozed = snoozed, active = active, asks = asks, shown_state = shown_state,
 	needs_you = needs_you, replaced = replaced, placed = placed, band = band, sort = sort, finished = finished, run_needs_you = run_needs_you, role = role,
 	harness = harness, name_of = name_of, age = age, controls = controls, settling = settling, chief = chief,
 	member_of = member_of, bell = bell, owed = owed,

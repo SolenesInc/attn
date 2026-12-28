@@ -21,6 +21,7 @@ use super::{Desk, actions, role_icon};
 use crate::State;
 use crate::action::Action;
 use crate::sidebar::AgentState;
+use crate::sidebar::bots::shown_state;
 
 /// How long the width label shows after fewer or more tiles.
 const WIDTH_LABEL_SECONDS: f64 = 1.5;
@@ -73,11 +74,11 @@ struct Entry {
 
 type Laid = blocks::Laid<Entry>;
 
-fn state_of(session: &attn_protocol::Session) -> Option<MemberState> {
+fn state_of(facts: &attn_client::Facts, session: &attn_protocol::Session) -> Option<MemberState> {
     if session.agent == crate::harness::catalog::TERMINAL {
         return None;
     }
-    match AgentState::parse(&session.state) {
+    match shown_state(facts, session) {
         AgentState::Launching => None,
         AgentState::Working => Some(MemberState::Working),
         AgentState::WaitingInput => Some(MemberState::Waiting),
@@ -119,7 +120,7 @@ pub(super) fn member(
         return ShelfMember {
             name,
             icon: icon_of(session),
-            state: state_of(session),
+            state: state_of(facts, session),
         };
     }
     let icon = match tree.find_leaf(leaf) {
