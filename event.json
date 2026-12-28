@@ -1,0 +1,12 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Gate refuses attnd when the cleanup of mbx deletes out-dirs copies during a build",
+  "at": "2026-12-28T00:53:11.439Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "scripts/lib/rust-build-store.sh"
+  },
+  "culprit": "68f3516e4c37b979b9f35602c38ed0178281a908"
+}
