@@ -124,6 +124,9 @@ func TestAChangeInTheMachinesDatabaseCutOffByACrashReachesTheLogOnceWithItsFact(
 	}
 }
 
+// The first wait of a bus consumer that failed: RETRY_BASE in rust/attn-rt/src/bus.rs.
+const busRetryBase = time.Second
+
 func TestAMachineSettingIsSavedWhileTheLogRefusesItsFactWhichFollowsInOrder(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t)
@@ -139,6 +142,7 @@ func TestAMachineSettingIsSavedWhileTheLogRefusesItsFactWhichFollowsInOrder(t *t
 	setSetting(t, app, "capture.shortcut", "cmd+shift+k")
 	setSetting(t, app, "editor_in_terminal_enabled", "true")
 	lift()
+	s.Advance(busRetryBase)
 	setSetting(t, app, "worktree_sweep_dirty_enabled", "true")
 
 	want := []string{"capture.shortcut", "editor_in_terminal_enabled", "worktree_sweep_dirty_enabled"}
