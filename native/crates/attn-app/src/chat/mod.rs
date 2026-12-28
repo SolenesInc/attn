@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use attn_client::{Chat, Live, Row, RowKind};
 use attn_ui::Tokens;
-use attn_ui::blocks::{CardPart, RowGap, UserRun, chat_scroll_to_end};
+use attn_ui::blocks::{RowGap, UserRun, chat_scroll_to_end, chat_unread};
 use attn_ui::system::{Type, words};
 use rune::{El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, row};
 use rune_kit::ScrollBar;
@@ -22,16 +22,18 @@ mod composer_md;
 mod drafts;
 pub(crate) mod failed_run;
 mod files;
-mod go_back;
 mod minimap;
 mod permission;
 mod pictures;
-mod point_files;
+mod place;
+mod restore;
 mod rows;
 pub(crate) mod rules;
+mod sheet;
 mod state_line;
 mod summary;
 mod talk;
+mod tree;
 
 pub(crate) use cards::{
     asks_named, draw_cards, in_view as cards_in_view, screen_at as card_screen_at,
@@ -40,6 +42,7 @@ pub(crate) use cards::{
 pub(crate) use drafts::poll as keep_drafts;
 pub(crate) use state_line::{model_id, next_change};
 pub(crate) use talk::{Talk, composer_key, follow_refusal, model_target, session_of_target};
+pub(crate) use tree::button as tree_button;
 
 const REMEMBERED_CAP: usize = 64;
 const TYPICAL_LINE: f32 = 15.0;
@@ -62,6 +65,7 @@ pub(crate) struct Tiles {
     stash_menu: Option<talk::StashMenu>,
     history_popover: Option<talk::HistoryPopover>,
     permission_menu: Option<permission::PermissionMenu>,
+    sheet: Option<sheet::Open>,
     dragged_over: Option<String>,
     cards_drawn: RefCell<BTreeMap<attn_client::TileKey, Option<El>>>,
     rules: rules::Rules,
@@ -80,6 +84,7 @@ impl Tiles {
         if self.stash_menu.take().is_some()
             || self.history_popover.take().is_some()
             || self.permission_menu.take().is_some()
+            || self.sheet.take().is_some()
         {
             self.revision += 1;
         }
@@ -161,15 +166,11 @@ struct Tile {
     holds_answers_that_made_rules: bool,
     read_rules: bool,
     seen: std::ops::Range<usize>,
-    fold: Option<go_back::Fold>,
-    /// The messages that the chat can go back to, oldest first, and whether each brings back the
-    /// turns that leave.
-    points: Vec<(String, bool)>,
-    said: Vec<String>,
-    flights: HashMap<String, String>,
-    decks: HashMap<String, Vec<String>>,
-    /// Messages went into a deck or came out of one since the chat was last drawn.
-    turns_moved: bool,
+    /// How wide the chat is with its tree beside it.
+    width: Option<f32>,
+    tree: tree::Reading,
+    /// The place whose messages the screen shows, unless they are those of the chat's latest.
+    landed: Option<i64>,
 }
 
 /// The calls a working chat made since its last message. They stay out of the list while the live
@@ -191,7 +192,7 @@ impl LiveCalls {
             from: live_from(chat),
             ..LiveCalls::default()
         };
-        for row in chat.rows().skip(live.from) {
+        for row in chat.shown().skip(live.from) {
             if row.kind() != Some(RowKind::Call) {
                 continue;
             }
@@ -209,10 +210,10 @@ impl LiveCalls {
 
 /// Where the rows since a working chat's last message start.
 fn live_from(chat: &Chat) -> usize {
-    if !talk::working(chat) {
-        return chat.rows().count();
+    if !talk::working(chat) || chat.looked().is_some() {
+        return chat.shown().count();
     }
-    chat.rows()
+    chat.shown()
         .enumerate()
         .filter(|(_, row)| {
             !matches!(
@@ -252,15 +253,6 @@ struct Item {
     user_run: UserRun,
     /// The row says that the agent did not start, and a later start worked.
     left_behind: bool,
-    turn: go_back::Turn,
-    /// The row lies in an open deck, among the turns a go-back set aside.
-    aside: bool,
-    /// The next row starts a turn, or lies outside the deck.
-    ends_turn: bool,
-    /// The row's part of the card that neighbouring go-backs and the turns they opened share.
-    card: Option<CardPart>,
-    /// The same for a go-back among the turns set aside, whose card lies in that one.
-    inner_card: Option<CardPart>,
 }
 
 impl Item {
@@ -275,32 +267,12 @@ impl Item {
             gap: RowGap::None,
             user_run: UserRun::default(),
             left_behind: false,
-            turn: go_back::Turn::None,
-            aside: false,
-            ends_turn: false,
-            card: None,
-            inner_card: None,
         }
     }
 
-    /// What the row is drawn as: a fold takes the place of the message it starts at.
-    fn drawn_kind(&self) -> Option<RowKind> {
-        match self.turn {
-            go_back::Turn::Deck(_) => None,
-            _ => self.row.kind(),
-        }
-    }
-
-    /// The gap the row draws itself. A card draws the gap of the rows it holds.
-    fn own_gap(&self) -> RowGap {
-        match self.card {
-            Some(_) => RowGap::None,
-            None => self.gap,
-        }
-    }
-
-    fn is_go_back(&self) -> bool {
-        self.drawn_kind() == Some(RowKind::WentBack)
+    /// Whether the row is a message that the person sent.
+    fn starts_turn(&self) -> bool {
+        self.row.kind() == Some(RowKind::User)
     }
 
     fn opens(&self) -> bool {
@@ -411,16 +383,13 @@ impl Tile {
         session: &str,
         chat: Option<&Arc<Chat>>,
         answers_shown: HashSet<String>,
-        fold: Option<go_back::Fold>,
     ) -> bool {
         let same = match (&self.chat, chat) {
             (Some(held), Some(chat)) => Arc::ptr_eq(held, chat),
             (None, None) => true,
             _ => false,
-        } && self.answers_shown == answers_shown
-            && self.fold == fold;
+        } && self.answers_shown == answers_shown;
         if !same {
-            self.fold = fold;
             self.answers_shown = answers_shown;
             self.chat = chat.cloned();
             self.read(session);
@@ -453,7 +422,6 @@ impl Tile {
             return;
         };
         let chat = &*chat;
-        self.follow_turns(session, chat);
         let live = LiveCalls::of(chat, self.open.contains(&live_key(session)));
         let held: HashMap<&str, &Item> = self
             .items
@@ -463,16 +431,7 @@ impl Tile {
         let mut revisions = self.revisions;
         let before_newest_start = failed_run::rows_before_newest_start(chat);
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
-        for (i, row) in chat.rows().enumerate() {
-            if let Some(fold) = self.fold.as_ref().filter(|fold| fold.starts_at(row)) {
-                let leaving = chat.rows().skip(i).map(|row| &**row);
-                let deck = self.deck_of(session, leaving, fold);
-                raw.push(Item {
-                    turn: go_back::Turn::Deck(Rc::new(deck)),
-                    ..Item::of(go_back::fold_key(session), row)
-                });
-                break;
-            }
+        for (i, row) in chat.shown().enumerate() {
             if row.kind().is_none() || i >= live.from && !live.open && folds_into_live_line(row) {
                 continue;
             }
@@ -480,50 +439,24 @@ impl Tile {
                 continue;
             }
             let id = row.id();
-            let turn = match row.kind() {
-                Some(RowKind::User) => go_back::Turn::Message(self.flight(session, id)),
-                _ => go_back::Turn::None,
-            };
             let item = Item {
                 left_behind: i < before_newest_start && failed_run::did_not_start(row),
-                turn,
                 ..Item::of(format!("chat.{session}.{id}"), row)
             };
             self.lay_out(chat, item, &mut raw);
         }
         let len = raw.len();
         for i in 0..len {
-            let kind = raw[i].drawn_kind();
+            let kind = raw[i].row.kind();
             if kind == Some(RowKind::User) {
-                let joins = |other: &Item| {
-                    other.drawn_kind() == Some(RowKind::User) && other.aside == raw[i].aside
-                };
-                let above = i > 0 && joins(&raw[i - 1]);
-                let below = i + 1 < len && joins(&raw[i + 1]);
+                let above = i > 0 && raw[i - 1].starts_turn();
+                let below = raw.get(i + 1).is_some_and(Item::starts_turn);
                 raw[i].user_run = UserRun { above, below };
             }
-            let part = |shares: &dyn Fn(&Item) -> bool| {
-                shares(&raw[i]).then(|| CardPart {
-                    starts: i == 0 || !shares(&raw[i - 1]),
-                    ends: raw.get(i + 1).is_none_or(|next| !shares(next)),
-                })
-            };
-            let card = part(&|item| item.aside || item.is_go_back());
-            let inner_card = part(&|item| item.aside && item.is_go_back());
-            let go_on = match raw[i].aside {
-                true => inner_card.is_some_and(|part| !part.ends),
-                false => card.is_some_and(|part| !part.ends),
-            };
-            (raw[i].card, raw[i].inner_card) = (card, inner_card);
             raw[i].gap = match raw.get(i + 1) {
-                _ if go_on => RowGap::None,
-                None if raw[i].aside => RowGap::Large,
-                Some(next) if next.aside != raw[i].aside || raw[i].is_go_back() => RowGap::Large,
-                Some(next) => gap_between(kind, next.drawn_kind()),
+                Some(next) => gap_between(kind, next.row.kind()),
                 None => RowGap::None,
             };
-            raw[i].ends_turn = (raw.get(i + 1))
-                .is_none_or(|next| !next.aside || next.drawn_kind() == Some(RowKind::User));
         }
         for item in &mut raw {
             item.revision = match held.get(item.key.as_str()) {
@@ -535,10 +468,6 @@ impl Tile {
                         && old.gap == item.gap
                         && old.user_run == item.user_run
                         && old.left_behind == item.left_behind
-                        && old.turn == item.turn
-                        && old.ends_turn == item.ends_turn
-                        && old.card == item.card
-                        && old.inner_card == item.inner_card
                         && old.within == item.within =>
                 {
                     old.revision
@@ -566,39 +495,19 @@ impl Tile {
             .collect();
         self.holds_answers_that_made_rules =
             (raw.iter()).any(|item| approval::made_rules(item.row.value()));
-        self.points = (chat.rows())
-            .filter_map(|row| Some((row.id().to_owned(), go_back::brings_back(row)?)))
-            .collect();
         self.items = raw;
         self.live = live;
     }
 
     /// Adds `item` to the rows and, while it is open, what it holds.
-    fn lay_out(&self, chat: &Chat, mut item: Item, rows: &mut Vec<Item>) {
+    fn lay_out(&self, chat: &Chat, item: Item, rows: &mut Vec<Item>) {
         let (key, row) = (item.key.clone(), item.row.clone());
-        let deck = row.kind() == Some(RowKind::WentBack);
-        if deck {
-            let flights = self.decks.get(row.id()).filter(|_| !item.aside);
-            item.turn = go_back::Turn::Aside(flights.cloned().unwrap_or_else(|| vec![key.clone()]));
-        }
-        let aside = item.aside;
         rows.push(item);
         let unfolded = (row.holds_rows() && self.is_open(&key, &row))
             .then(|| chat.unfolded(row.id()))
             .flatten();
         for inner in unfolded.into_iter().flat_map(|unfolded| unfolded.rows()) {
             let laid = Item::of(format!("{key}/{}", inner.id()), inner);
-            if deck {
-                self.lay_out(
-                    chat,
-                    Item {
-                        aside: true,
-                        ..laid
-                    },
-                    rows,
-                );
-                continue;
-            }
             if let Some(prev) = rows.last_mut()
                 && prev.within.as_deref() == Some(key.as_str())
                 && same_repeatable_call(&prev.row, inner)
@@ -611,7 +520,6 @@ impl Tile {
             }
             rows.push(Item {
                 within: Some(key.clone()),
-                aside,
                 ..laid
             });
         }
@@ -633,8 +541,6 @@ fn estimate(items: &[Item]) -> f32 {
 fn typical(item: &Item) -> f32 {
     match item.row.kind() {
         _ if item.left_behind => 24.0,
-        _ if matches!(item.turn, go_back::Turn::Deck(_)) => 52.0,
-        Some(RowKind::WentBack) => 52.0,
         Some(RowKind::User) => 36.0,
         Some(RowKind::Assistant) => 45.0,
         Some(RowKind::End) if failed_run::ends_on_card(&item.row) => failed_run::TYPICAL_CARD,
@@ -721,6 +627,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         });
     }
     let mut to_unfold: Vec<(String, String)> = Vec::new();
+    let mut arrived: Vec<String> = Vec::new();
     for session in shown {
         let closed = state
             .facts
@@ -741,9 +648,12 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         }
         let talk = chats.talks.entry(session.clone()).or_default();
         if let Some(chat) = state.facts.chats.get(&session) {
-            talk.follow_point(chat);
+            talk.follow_place(chat);
+            let showing = talk.showing();
+            if chat.looked().map(attn_client::Looked::place) != showing {
+                state.daemon.look_at(&session, showing);
+            }
         }
-        let fold = talk.fold();
         if !existed {
             let tile = chats
                 .take_remembered(&session)
@@ -762,11 +672,16 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                 &mut tile.cards_draw,
             )
         });
-        if tile.follow(&session, chat, answers_shown, fold) {
+        if tile.follow(&session, chat, answers_shown) {
             chats.revision += 1;
         }
-        if std::mem::take(&mut tile.turns_moved) {
-            tx.animated();
+        let landed = chat.and_then(|chat| match chat.looked() {
+            Some(looked) if looked.arrived() => Some(looked.place()),
+            Some(_) => tile.landed,
+            None => None,
+        });
+        if std::mem::replace(&mut tile.landed, landed) != landed {
+            arrived.push(session.clone());
         }
         for work_id in tile.work_rows_needing_unfold() {
             to_unfold.push((session.clone(), work_id));
@@ -788,8 +703,21 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             .window
             .leave_overlay(crate::focus::Overlay::ChatPermission);
     }
+    for session in arrived {
+        if let Some(pane) = talk::pane_of(state, &session) {
+            tx.scroll_to_bottom_instant(view_key(&pane));
+            set_at_bottom(state, &session, true);
+        }
+    }
+    if sheet::is_stale(state) {
+        sheet::close(state, tx);
+    }
     talk::follow(state, tx);
     let shown: Vec<String> = state.window.desk.chats.tiles.keys().cloned().collect();
+    for session in &shown {
+        tree::follow(state, session, tx);
+        restore::ask(state, session, tx);
+    }
     talk::discover(state, &shown, tx);
     crate::accounts::follow(state, &shown, tx);
     approval::follow(state, tx);
@@ -926,7 +854,6 @@ pub(crate) fn body(
     let owned_pane = pane.to_owned();
     let keyed = owned_session.clone();
     let doc_ctx = Rc::new(rows::DocContext::for_session(facts, session));
-    let turns_can_move = tile.turns_can_move();
     let list = attn_ui::blocks::chat_rows(list_key(pane))
         .growth(GrowthSpec::default())
         .virtual_rows(
@@ -944,13 +871,7 @@ pub(crate) fn body(
             },
             {
                 let t = *t;
-                move |s: &State, i| {
-                    let row = rows::build(s, &owned_pane, &owned_session, i, &doc_ctx, &t);
-                    match turns_can_move {
-                        true => row.fold_glide(attn_ui::blocks::TURN_ROOM),
-                        false => row,
-                    }
-                }
+                move |s: &State, i| rows::build(s, &owned_pane, &owned_session, i, &doc_ctx, &t)
             },
         )
         .virtual_rows_version(tile.generation)
@@ -958,7 +879,9 @@ pub(crate) fn body(
             let session = session.to_owned();
             move |s: &mut State, range| cards::seen(s, &session, range)
         });
-    let live_card = state_line::live_card((pane, session), chat, tile, (now_ms, still), t);
+    let live_card = (chat.looked().is_none())
+        .then(|| state_line::live_card((pane, session), chat, tile, (now_ms, still), t))
+        .flatten();
     let bot = facts
         .sessions
         .iter()
@@ -966,7 +889,7 @@ pub(crate) fn body(
         .and_then(|s| crate::sidebar::bots::bot_for_session(facts, s));
     let nothing_said =
         (tile.items.iter()).all(|item| item.left_behind || failed_run::continued(&item.row));
-    let empty_bot = (nothing_said && live_card.is_none())
+    let empty_bot = (nothing_said && live_card.is_none() && chat.looked().is_none())
         .then_some(bot)
         .flatten()
         .map(|bot| {
@@ -1010,6 +933,21 @@ pub(crate) fn body(
                 }))
         });
     let failed_start = failed_run::alone(facts, chat, (pane, session), t);
+    let unread = (chat.looked().filter(|looked| looked.failed())).map(|looked| {
+        let (session, place) = (session.to_owned(), looked.place());
+        let again = place::act(
+            format!("tile.{pane}.chat.unread.again"),
+            "Try again",
+            attn_ui::system::Look::Plain,
+            t,
+            move |state, tx| {
+                state.daemon.look_at(&session, Some(place));
+                state.tick(tx);
+            },
+        );
+        chat_unread("This branch could not be read.".to_owned(), again, t)
+    });
+    let failed_start = unread.or(failed_start);
     let (in_place_of_rows, below_rows) = match tile.items.is_empty() {
         true => (failed_start.or(empty_bot), None),
         false => (failed_start, empty_bot),
@@ -1066,11 +1004,13 @@ pub(crate) fn body(
         .children(scroll_pill);
     let offline = state_line::offline_banner(pane, chat, facts, t);
     let meter = state_line::context_meter(pane, chat, t);
-    let body = col()
+    let bot_name = bot.map(|b| b.name.as_str());
+    let chat_column = col()
         .key(format!("tile.{pane}.chat.body"))
-        .w_full()
+        .h_full()
         .grow(1.0)
-        .min_h(0.0)
+        .w(0.0)
+        .min_w(0.0)
         .fill(t.bg_tile)
         .child(stage)
         .child(talk::dock(
@@ -1079,9 +1019,26 @@ pub(crate) fn body(
             talk,
             (tiles, tiles.stash_of(&facts.profiles.selected), pictures),
             (chip, offline, live_card, meter),
-            bot.map(|b| b.name.as_str()),
+            (
+                place::panel(facts, tiles, (pane, session), chat, talk, t),
+                bot_name,
+            ),
             t,
         ));
+    let measured = session.to_owned();
+    let body = row()
+        .key(format!("tile.{pane}.chat.beside"))
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .on_layout_tx(move |state: &mut State, [_, _, w, _], tx: &mut Tx| {
+            record_width(state, &measured, w, tx)
+        });
+    let tree = tree::view(tiles, chat, (pane, session), t);
+    let body = match tile.covered_by_its_tree() {
+        true => body.child(chat_column).children(tree),
+        false => body.children(tree).child(chat_column),
+    };
     files::drop_zone(
         body,
         (holder.clone(), session),
@@ -1135,6 +1092,18 @@ fn record_viewport(state: &mut State, session: &str, y: f32, w: f32, h: f32, tx:
     }
     tile.viewport = Some(next);
     chats.revision += 1;
+}
+
+fn record_width(state: &mut State, session: &str, width: f32, tx: &mut Tx) {
+    let chats = &mut state.window.desk.chats;
+    let tile = chats.tiles.get_mut(session);
+    match tile.filter(|tile| tile.width != Some(width)) {
+        Some(tile) => {
+            tile.width = Some(width);
+            chats.revision += 1;
+        }
+        None => tx.live_only(),
+    }
 }
 
 /// Notes whether what `key` names is too `tall` to show whole at first.
@@ -1202,6 +1171,9 @@ pub(crate) fn overlays(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     }
     if let Some(menu) = &chats.permission_menu {
         permission::overlay(state, menu, t, layers);
+    }
+    if let Some(open) = &chats.sheet {
+        sheet::overlay(state, open, t, layers);
     }
 }
 
@@ -1421,11 +1393,11 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(step) = read_of(state, &view, writing, ev, tx) else {
         return false;
     };
-    let again = go_back::escaped_before(state, &session);
+    let again = place::escaped_before(state, &session);
     if !matches!(step, Read::Write(_)) {
         read(state, &pane);
     }
-    if matches!(step, Read::Leave) && go_back::cancel(state, (&pane, &session), tx) {
+    if matches!(step, Read::Leave) && place::back_to_latest(state, (&pane, &session), tx) {
         return true;
     }
     let chats = &mut state.window.desk.chats;
@@ -1439,7 +1411,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Read::Pending => return true,
         Read::Leave => {
             if tile.on.take().is_some() {
-                go_back::escaped(state, (&pane, &session), false, tx);
+                place::escaped(state, (&pane, &session), false, tx);
                 return true;
             }
             let working = state
@@ -1451,7 +1423,8 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 talk::stop(state, &session, tx);
                 return true;
             }
-            return go_back::escaped(state, (&pane, &session), again, tx);
+            return tree::close(state, (&pane, &session), tx)
+                || place::escaped(state, (&pane, &session), again, tx);
         }
         Read::Write(typed) => {
             let talk = chats.talks.entry(session.clone()).or_default();
@@ -1470,7 +1443,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             let Some(key) = tile.row().map(str::to_owned) else {
                 return false;
             };
-            go_back::read_in_place(state, (&pane, &session), &key, tx);
             toggle(state, &session, &key);
             return true;
         }

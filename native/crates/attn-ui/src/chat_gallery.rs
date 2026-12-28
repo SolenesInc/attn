@@ -6,16 +6,15 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, CardPart, Chipped, DiffSign, Kept,
-    LiveCalls, LiveMark, RowGap, Setup, SummaryTitle, UserRun, Waiting, WaitingAs,
-    approval_answers, approval_card, call_diff_card, chat_background_line, chat_card_part,
-    chat_compaction, chat_composer_card, chat_deck, chat_deck_head, chat_dock, chat_failed_start,
-    chat_field, chat_from_line, chat_icon_action, chat_leaving_card, chat_live_card,
-    chat_live_line, chat_measure, chat_meter, chat_notice, chat_queue_tray, chat_row, chat_rows,
-    chat_set_aside, chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_summary_field,
-    chat_summary_more, chat_summary_words, chat_turn_summary, folded_body, minimap_preview,
-    minimap_tick, person_said, spaced_row, thought_row, thought_said, within_work, work_line,
-    work_rail,
+    ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, ChatTreeLines, Chipped, DiffSign,
+    Kept, LiveCalls, LiveMark, RowGap, Setup, TreePlace, UserRun, Waiting, WaitingAs,
+    approval_answers, approval_card, call_diff_card, chat_background_line, chat_compaction,
+    chat_composer_card, chat_dock, chat_failed_start, chat_field, chat_from_line, chat_icon_action,
+    chat_live_card, chat_live_line, chat_measure, chat_meter, chat_notice, chat_place_line,
+    chat_place_panel, chat_place_words, chat_queue_tray, chat_row, chat_rows, chat_stash_drawer,
+    chat_stash_row, chat_stash_shoulder, chat_summary_words, chat_tree, chat_tree_row,
+    chat_under_said, chat_version, chat_went_on, folded_body, minimap_preview, minimap_tick,
+    person_said, spaced_row, thought_row, thought_said, within_work, work_line, work_rail,
 };
 use crate::colors::scheme_for;
 use crate::glyph;
@@ -583,7 +582,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                         &t,
                     ),
                 ],
-                false,
+                None,
                 &t,
             )
             .key("chat.composer.card"),
@@ -594,119 +593,131 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         true => LONG_SUBJECT,
         false => "Add a test for the last token",
     };
-    let turns = if s.long { 128 } else { 3 };
-    let quiet = |key: &str, label: &'static str| {
-        let button = Button::new(label).look(Look::Quiet).size(Size::Compact);
+    let act = |key: &str, label: &'static str, look: Look| {
+        let button = Button::new(label).look(look).size(Size::Compact);
         El::from(button.on_press(|_: &mut Chats| {}).build(&t)).key(key.to_owned())
     };
-    let control = |key: &str, label: &'static str, icon: crate::Glyph| {
-        El::from(
-            icon_button(key.to_owned(), label, icon, IconSize::Regular)
-                .help(label)
-                .on_press(|_: &mut Chats| {})
-                .build(&t),
-        )
+    let control = |key: &str, label: &'static str, glyph: &'static rune::Icon| {
+        let button = icon_button(key.to_owned(), label, glyph, IconSize::Small);
+        El::from(button.on_press(|_: &mut Chats| {}).build(&t))
     };
-    let head = |key: &str, cards: usize, count: String, controls: Vec<El>| {
-        let flights = (0..cards).map(|i| format!("{key}.{i}")).collect();
-        chat_deck_head(
-            chat_deck(key, flights, &t),
-            count,
-            Some(first.to_owned()),
-            controls,
-            &t,
-        )
-    };
-    let leaves = |key: &str, summary: El| {
-        let close = control(
-            &format!("{key}.cancel"),
-            "Cancel",
-            crate::glyph::TIMES.into(),
-        );
-        let head = head(
-            &format!("{key}.cards"),
-            3,
-            format!("{turns} messages will leave"),
-            vec![close],
-        );
-        spaced_row(
-            chat_leaving_card(key, vec![head, summary], &t),
-            RowGap::Large,
-        )
-    };
-    let summary = rune::TextEdit::new(match s.long {
-        true => format!("{LONG_SUBJECT}. {LONG_SUBJECT}. {LONG_SUBJECT}."),
-        false => "The parser reads the last token now, but the benchmark went from 30 ms to 42 ms."
-            .to_owned(),
-    });
-    let said = words(summary.text.clone(), Type::Body, t.text_secondary).wrap();
-    let to_edit = chat_turn_summary(
-        "chat.summary",
-        SummaryTitle::Rests("Summary for Claude Code, you can edit it".to_owned()),
-        Some(quiet("chat.summary.remove", "Remove")),
-        vec![chat_summary_field(&summary, &t).key("chat.summary.words")],
-        &t,
-    );
-    let coming = chat_turn_summary(
-        "chat.summary.coming",
-        SummaryTitle::Runs("Claude Code writes a summary…".to_owned()),
-        Some(quiet("chat.summary.coming.remove", "Remove")),
-        Vec::new(),
-        &t,
-    );
-    let sent = chat_turn_summary(
-        "chat.summary.sent",
-        SummaryTitle::Rests("Claude Code got this summary".to_owned()),
-        None,
+    let count = if s.long { 12_345 } else { 6 };
+    let panel = chat_place_panel(
+        "chat.place",
+        format!("New version of “{first}”"),
+        act("chat.place.latest", "Back to latest", Look::Quiet),
         vec![
-            chat_summary_words(said, true, s.long),
-            chat_summary_more(quiet("chat.summary.all", "Show all")),
-        ],
-        &t,
-    );
-    let part = |starts, ends| CardPart { starts, ends };
-    let went_back = head(
-        "chat.aside",
-        3,
-        format!("{turns} messages set aside"),
-        vec![
-            control("chat.read", "Read", (&crate::icon::EYE).into()),
-            control("chat.bring_back", "Bring back", (&crate::icon::SWAP).into()),
-        ],
-    );
-    let final_one = head(
-        "chat.aside.final",
-        1,
-        "1 message set aside".to_owned(),
-        vec![quiet("chat.read.final", "Hide")],
-    );
-    let going_back = col()
-        .key("chat.going_back")
-        .child(leaves("chat.deck", to_edit))
-        .child(leaves("chat.deck.coming", coming))
-        .child(chat_card_part(
-            col().w_full().child(went_back).child(sent),
-            part(true, false),
-            (true, false),
-            &t,
-        ))
-        .child(chat_card_part(
-            final_one,
-            part(false, false),
-            (true, false),
-            &t,
-        ))
-        .child(chat_card_part(
-            chat_set_aside(
-                words("The test is there.", Type::Body, t.text_primary),
-                RowGap::Large,
-                true,
+            chat_place_line(
+                "chat.place.files",
+                &crate::icon::FILE,
+                chat_place_words(
+                    Some(format!("{count} files")),
+                    "stay as they are now".to_owned(),
+                    &t,
+                ),
+                vec![
+                    act("chat.place.files.view", "View changes", Look::Quiet),
+                    act("chat.place.files.restore", "Restore", Look::Plain),
+                ],
                 &t,
             ),
-            part(false, true),
-            (false, false),
+            chat_place_line(
+                "chat.place.summary",
+                &crate::icon::MESSAGE,
+                chat_place_words(None, format!("The agent forgets {count} messages"), &t),
+                vec![act("chat.place.summary.ask", "Add a summary", Look::Plain)],
+                &t,
+            ),
+        ],
+        &t,
+    );
+    let away = chat_composer_card(
+        None,
+        chat_summary_words(&rune::TextEdit::new(first), &t).key("chat.away.composer"),
+        Vec::new(),
+        None,
+        vec![chat_icon_action(
+            "chat.away.send",
+            &crate::icon::ARROW_UP,
+            "Send",
+            ActionTone::Primary,
             &t,
-        ));
+        )],
+        Some(panel),
+        &t,
+    );
+    let went = chat_went_on(
+        "chat.went",
+        &crate::icon::CHAT_TREE,
+        "New branch".to_owned(),
+        vec![
+            act("chat.went.files", "49 files went back", Look::Quiet),
+            act("chat.went.summary", "The agent got a summary", Look::Quiet),
+        ],
+        &t,
+    );
+    let under = chat_under_said(vec![
+        act("chat.edit", "Edit", Look::Quiet),
+        chat_version(
+            control("chat.version.before", "Version before", &crate::icon::BACK),
+            "2 / 3".to_owned(),
+            control("chat.version.next", "Next version", &crate::icon::FORWARD),
+            &t,
+        ),
+    ]);
+    let edited = person_said(
+        None,
+        Some(said(first)),
+        UserRun::default(),
+        None,
+        (Some(went), Some(under)),
+        &t,
+    );
+    let place = |i: usize, said: &str, depth, lines, shown: bool| {
+        let place = TreePlace {
+            said: subject(said),
+            added: count,
+            removed: 2,
+            depth,
+            on_the_way: shown || i == 0,
+            lines,
+            shown,
+            latest: i == 2,
+        };
+        chat_tree_row(format!("chat.tree.{i}"), &place, 1, &t)
+    };
+    let lines = |from, on| ChatTreeLines {
+        from,
+        on,
+        ..ChatTreeLines::default()
+    };
+    let places = col()
+        .child(place(
+            0,
+            "Read the config",
+            0,
+            lines(None, Some(true)),
+            false,
+        ))
+        .child(place(
+            1,
+            "Add tabs",
+            1,
+            ChatTreeLines {
+                past: vec![(0, false)],
+                from: Some(true),
+                branches_off: true,
+                on: None,
+            },
+            true,
+        ))
+        .child(place(2, "Add spaces", 0, lines(Some(false), None), false));
+    let tree = chat_tree("chat.tree", places, false, &t);
+    let branches = col()
+        .key("chat.branches")
+        .child(edited)
+        .child(away)
+        .child(tree);
     let minimap_sample = col()
         .key("chat.minimap.sample")
         .child(minimap_tick(24.0, true, true, &t))
@@ -721,7 +732,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         .key("chat.stage")
         .fill(t.bg_tile)
         .child(chat_measure(rows).w(width))
-        .child(chat_measure(going_back).w(width))
+        .child(chat_measure(branches).w(width))
         .child(status)
         .child(writing.w(width))
         .child(minimap_sample)

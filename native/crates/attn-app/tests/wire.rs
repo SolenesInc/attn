@@ -81,12 +81,12 @@ mod wire {
     mod chat_attn;
     mod chat_cards;
     mod chat_drafts;
-    mod chat_go_back;
     mod chat_keyboard;
     mod chat_permission;
     mod chat_pictures;
     mod chat_sign_in;
     mod chat_tile;
+    mod chat_tree;
     mod chief;
     mod chrome_import;
     mod chromium_key;

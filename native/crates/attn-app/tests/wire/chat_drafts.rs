@@ -419,7 +419,7 @@ fn a_phones_edit_of_a_formatted_prompt_keeps_its_format_picture_and_file() {
     assert!(held.get("chat", SESSION).unwrap().chat.is_none());
 }
 
-fn pop_out(world: &mut World) -> String {
+pub(super) fn pop_out(world: &mut World) -> String {
     let mut chat = pane("c");
     chat["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
     arrange(world, split(vec![pane("a"), chat]), 2);

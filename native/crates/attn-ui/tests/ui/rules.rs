@@ -258,6 +258,21 @@ fn the_context_meter_gives_up_its_numbers_before_the_composer_squeezes_the_rest_
 }
 
 #[test]
+fn what_can_be_done_about_a_place_stays_in_its_panel_in_the_narrowest_chat() {
+    for dark in [true, false] {
+        let rt = story(dark, "Blocks/Chat", "Smallest long");
+        let panel = element(&rt, "chat.place").rect;
+        for act in ["latest", "files.view", "files.restore", "summary.ask"] {
+            let button = element(&rt, &format!("chat.place.{act}")).rect;
+            assert!(
+                button[0] >= panel[0] && button[0] + button[2] <= panel[0] + panel[2],
+                "dark={dark}: {act} at {button:?} leaves the panel at {panel:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_compaction_line_wraps_a_long_failure_between_its_rules_in_the_narrowest_chat() {
     for dark in [true, false] {
         let rt = story(dark, "Blocks/Chat", "Smallest long");

@@ -27,6 +27,7 @@ pub const INSTANCE: &str = "wire";
 pub type Request = Value;
 
 type Handler = Box<dyn Fn(&Request) -> Vec<Value> + Send>;
+type Pages = Box<dyn Fn(&Request) -> Value + Send>;
 
 /// What a scripted daemon answers to one request of an `answer_in_turn` command.
 pub enum Answer {
@@ -115,6 +116,7 @@ struct Script {
     stopped: bool,
     start_fails: Option<String>,
     handlers: HashMap<String, Handler>,
+    pages: HashMap<String, Pages>,
     in_turn: HashMap<String, VecDeque<Answer>>,
     /// The daemon `/ws/machine` reaches: the app's machine's own, beside this one that relays the
     /// app to a home elsewhere.
@@ -221,6 +223,7 @@ impl Daemon {
                 stopped: false,
                 start_fails: None,
                 handlers: HashMap::new(),
+                pages: HashMap::new(),
                 in_turn: HashMap::new(),
                 machine_daemon: None,
                 artifacts: HashMap::new(),
@@ -462,6 +465,14 @@ impl Daemon {
 
     /// The folder of the copies that `on_copy_open` opens.
     pub const COPIES: &'static str = "/home/.attn/file-cache/files/p-1/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    /// Answers every `cmd` request with the page that `page` makes for it, sent as the daemon sends
+    /// one, unless the command has answers in turn.
+    pub fn on_page(&self, cmd: &str, page: impl Fn(&Request) -> Value + Send + 'static) -> &Daemon {
+        let mut script = self.shared.script.lock().unwrap();
+        script.pages.insert(cmd.into(), Box::new(page));
+        self
+    }
 
     /// Answers successive `cmd` requests in order. `Answer::Hold` leaves one unanswered, for
     /// `reply_to`; a request past the last answer breaks the script.
@@ -1028,6 +1039,8 @@ fn receive(shared: &Shared, id: usize, text: &str) {
             }
         } else if let Some(handler) = script.handlers.get(&cmd) {
             replies = handler(&request);
+        } else if let Some(page) = script.pages.get(&cmd) {
+            frames.push(rows_frame(&request, &page(&request)));
         }
     }
     let out = (id, log.connections[at].out.clone());

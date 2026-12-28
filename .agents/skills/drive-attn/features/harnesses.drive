@@ -155,6 +155,14 @@ answers() { rows '.rows[] | select(._tag == "assistant") | .text'; }
 row() { rows "[.rows[] | select(._tag == \"$1\" and .text == \"$2\")] | last | .$3"; }
 copies() { echo "copies: $(git -C "$1" for-each-ref refs/attn/chats | wc -l)"; }
 request() { run wsctl request --event chat_result --json "$(jq -nc --arg id "$CHAT" --argjson more "$1" '{request_id: "drive", session_id: $id} + $more')"; }
+branching() {
+  [ "${ATTN_CHATS_IN_SESSIONS:-}" = 1 ] || _fail "export ATTN_CHATS_IN_SESSIONS=1 in the env file, and start the daemon again"
+  chat "$@"
+}
+edit() {
+  hover "chat.$CHAT.$(row user "$1" id)"
+  press "$T.edit.$(row user "$1" entry)"
+}
 
 keeper_desktop
 KEEPER=$(agent keeper "$W")
@@ -607,41 +615,46 @@ drive "An agent that does not start leaves a card, and Retry goes on once it can
   press "$F.fold"
   shows "$F.error"
 
-drive "Going back sets the later turns aside, and bringing them back swaps them in"
-  chat back "$W"
+drive "An edited message begins a branch, and the one that was left stays and goes on"
+  branching branches "$W"
   for words in one two three; do
     tell "$words"
     says "you said: $words"
   done
   text "kept words"
-  TWO=$(row user two id)
-  hover "chat.$CHAT.$TWO"
-  press "$T.back.$TWO"
+  THREE=$(row user three entry)
+  edit two
   holds "$T.composer" "two"
-  holds "$T.deck" "2 messages will leave"
+  holds "$T.place" "New version of"
   key escape
-  hides "$T.deck"
+  hides "$T.place"
   holds "$T.composer" "kept words"
-  hover "chat.$CHAT.$TWO"
-  press "$T.back.$TWO"
-  holds "$T.composer" "two"
+  edit two
   text " again"
   key enter
   says "you said: two again"
-  says "2 messages set aside"
   omits "$T" "you said: three"
   holds "$T.composer" "kept words"
-  A=$(rows '.rows[] | select(._tag == "went_back") | .id')
-  press "$T.aside.$A"
+  named "$T.tree.open" "2 branches"
+  press "$T.tree.open"
+  press "$T.tree.$THREE"
   says "you said: three"
-  press "$T.aside.$A"
+  holds "$T.place" "Go on in this branch"
+  press "$T.place.latest"
+  hides "$T.place"
   omits "$T" "you said: three"
-  press "$T.bring_back.$A"
+  press "$T.tree.$THREE"
   says "you said: three"
-  says "1 message set aside"
+  press "$T.composer"
+  key mod+a
+  text "four"
+  key enter
+  says "you said: four"
+  says "you said: three"
+  omits "$T" "you said: two again"
 
-drive "Escape twice picks the last message to go back to, and the bracket keys pick another"
-  chat back-keys "$W"
+drive "Escape twice edits the last message of a chat with one branch, and opens the tree of one with more"
+  branching branch-keys "$W"
   for words in one two; do
     tell "$words"
     says "you said: $words"
@@ -649,62 +662,92 @@ drive "Escape twice picks the last message to go back to, and the bracket keys p
   key escape &
   key escape
   wait
-  holds "$T.deck" "1 message will leave"
-  key "["
-  holds "$T.deck" "2 messages will leave"
-  holds "$T.composer" "one"
+  holds "$T.place" "New version of"
+  holds "$T.composer" "two"
+  text " again"
+  key enter
+  says "you said: two again"
+  key escape &
   key escape
-  hides "$T.deck"
+  wait
+  shows "$T.tree"
+  key up
+  holds "$T.place" "Go on in this branch"
+  key escape
+  hides "$T.place"
+  shows "$T.tree"
+  key escape
+  hides "$T.tree"
 
-drive "Going back while a run works stops it and sets it aside"
-  chat back-working "$W"
+drive "While a run works every branch can be read, and the composer only stops it"
+  branching branch-working "$W"
   tell one
   says "you said: one"
+  ONE=$(row user one entry)
+  edit one
+  text " again"
+  key enter
+  says "you said: one again"
   tell "hold two"
   says "holding two"
-  press "$T.back"
-  holds "$T.deck" "1 message will leave"
-  key mod+a
-  text "after all"
-  key enter
-  says "you said: after all"
-  says "1 message set aside"
+  press "$T.tree.open"
+  press "$T.tree.$ONE"
+  holds "$T.place" "Go on in this branch"
+  hides "$T.send"
+  press "$T.stop"
+  shows "$T.send"
+  press "$T.place.latest"
+  says "Ada interrupted"
 
-drive "Files go back with a chat when asked, except in a folder that another agent works in"
+drive "Files go back with a branch when asked, except in a folder that another agent works in"
   G=$(folder)
   git -C "$G" init -q
   echo ignored > "$G/.gitignore"
   echo before > "$G/tracked"
   git -C "$G" add .
   git -C "$G" -c user.name=ada -c user.email=ada@example.com commit -qm start
-  chat files "$G"
+  branching files "$G"
   tell one
   says "you said: one"
   tell two
   says "you said: two"
+  TWO=$(row user two entry)
   echo after > "$G/tracked"
   echo new > "$G/made"
   echo kept > "$G/ignored"
-  hover "chat.$CHAT.$(row user two id)"
-  press "$T.back.$(row user two id)"
-  named "$T.deck.files" "2 files stay"
-  press "$T.deck.files"
-  named "$T.deck.files" "2 files go back"
+  edit two
+  holds "$T.place.files" "2 files"
+  holds "$T.place.files" "stay as they are now"
+  press "$T.place.files.view"
+  shows chat.sheet.file.made
+  press chat.sheet.file.tracked
+  holds chat.sheet "+before"
+  press chat.sheet.restore
+  hides chat.sheet
+  holds "$T.place.files" "go back to this point"
   text " again"
   key enter
-  says "1 message and 2 files set aside"
+  says "you said: two again"
+  says "2 files went back"
   run cat "$G/tracked"
   prints before
   gone "$G/made"
   there "$G/ignored"
   run copies "$G"
   lacks "copies: 0"
-  press "$T.bring_back.$(rows '.rows[] | select(._tag == "went_back") | .id')"
+  press "$T.tree.open"
+  press "$T.tree.$TWO"
+  press "$T.place.files.restore"
+  press "$T.composer"
+  text three
+  key enter
+  says "you said: three"
   becomes after cat "$G/tracked"
   there "$G/made"
   agent other "$G"
-  request "{\"cmd\": \"chat_point_files\", \"back_to\": $(row user one entry)}"
-  prints "another agent works in this folder"
+  go_to "$CHAT"
+  edit three
+  holds "$T.place.files" "another agent works in this folder"
   wsctl rm-session --id "$CHAT"
   becomes "copies: 0" copies "$G"
 
@@ -739,16 +782,16 @@ drive "A dropped file goes to the agent as its path"
   key enter
   says "$W/notes.txt"
 
-drive "A summary that the agent does not write says so and leaves the go-back open"
-  chat summary "$W"
+drive "A summary that the agent does not write says so and leaves the place open"
+  branching summary "$W"
   tell one
   says "you said: one"
-  press "$T.back"
-  press "$T.summary.ask"
-  holds "$T.deck" "Claude Code wrote no summary"
-  shows "$T.summary.ask"
+  edit one
+  press "$T.place.summary.ask"
+  holds "$T.place" "Claude Code wrote no summary"
+  holds "$T.place" "New version of"
   key escape
-  hides "$T.deck"
+  hides "$T.place"
 
 drive "A chat goes on after the daemon restarts, in its permission mode and on its rules"
   asks_chat restarted "$W"

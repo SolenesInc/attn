@@ -32,8 +32,6 @@ const MINIMAP_PREVIEW_REPLY_MAX_H: f32 = 54.0;
 const MINIMAP_TICK_H: f32 = 8.0;
 const MINIMAP_TICK_HIT_W: f32 = 32.0;
 const CIRCLE_ACTION: f32 = 28.0;
-const STOP_MARK: f32 = 13.0;
-const STOP_MARK_EDGE: f32 = 3.0;
 const GLOW: f32 = 3.0;
 /// The context meter's length beside its numbers, as pictures 6–8 on s-0yca5z draw it.
 const CONTEXT_METER: f32 = 44.0;
@@ -101,14 +99,13 @@ pub fn chat_pictures(tiles: Vec<El>) -> El {
         .children(tiles)
 }
 
-/// A person's message, with `back`, the control that goes back to it, before it. It folds into the
-/// deck card of the same `flight`.
+/// A person's message, with what goes `above` and `under` it.
 pub fn person_said(
     pictures: Option<El>,
     body: Option<El>,
     run: UserRun,
     fold: Option<El>,
-    (back, flight): (Option<El>, Option<String>),
+    (above, under): (Option<El>, Option<El>),
     t: &Tokens,
 ) -> El {
     let outer = Radius::Panel.pt();
@@ -131,16 +128,13 @@ pub fn person_said(
     .children(body)
     .children(fold);
     let bubble = door::round_corners(bubble, corners);
-    let bubble = match flight {
-        Some(flight) => super::turn_deck::folds(bubble, flight),
-        None => bubble,
-    };
-    door::gap(
-        row().w_full().justify_end().items_center().hover_group(),
-        Space::S8,
-    )
-    .children(back)
-    .child(bubble)
+    col()
+        .w_full()
+        .items_end()
+        .hover_group()
+        .children(above)
+        .child(bubble)
+        .children(under)
 }
 
 pub fn folded_body(body: El, folded: bool) -> El {
@@ -711,6 +705,17 @@ pub enum DiffSign {
     Kept,
 }
 
+impl DiffSign {
+    pub(super) fn inks(self, t: &Tokens) -> (rune::Color, rune::Color) {
+        match self {
+            DiffSign::Added => (t.success.alpha(0.11), t.success),
+            DiffSign::Removed => (t.error.alpha(0.11), t.error),
+            DiffSign::Hunk => (t.bg_elevated.alpha(0.45), t.text_tertiary),
+            DiffSign::Kept => (rune::Color::TRANSPARENT, t.text_secondary),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kept {
     Whole,
@@ -888,12 +893,7 @@ pub fn call_diff_card(
     let diff_rows = col()
         .w_full()
         .children(lines.into_iter().map(|(sign, line)| {
-            let (bg, ink) = match sign {
-                DiffSign::Added => (t.success.alpha(0.11), t.success),
-                DiffSign::Removed => (t.error.alpha(0.11), t.error),
-                DiffSign::Hunk => (t.bg_elevated.alpha(0.45), t.text_tertiary),
-                DiffSign::Kept => (rune::Color::TRANSPARENT, t.text_secondary),
-            };
+            let (bg, ink) = sign.inks(t);
             door::inset(
                 row()
                     .w_full()
@@ -1504,7 +1504,6 @@ pub enum ActionTone {
     Primary,
     Muted,
     Danger,
-    Back,
 }
 
 /// Circular icon-only action button placed at the bottom-right inside the unified composer card.
@@ -1519,7 +1518,6 @@ pub fn chat_icon_action(
         ActionTone::Primary => (t.primary, t.on_primary),
         ActionTone::Muted => (t.bg_elevated, t.text_dimmed),
         ActionTone::Danger => (t.error.alpha(0.18), t.error),
-        ActionTone::Back => (t.focus, crate::ink_on(t.focus, t)),
     };
     let circle = row()
         .size(CIRCLE_ACTION, CIRCLE_ACTION)
@@ -1533,26 +1531,17 @@ pub fn chat_icon_action(
         .focusable(true)
 }
 
-/// The mark on an action that also stops the work that runs now.
-pub fn chat_stops_work(action: El, t: &Tokens) -> El {
-    let mark = rune::el()
-        .size(STOP_MARK, STOP_MARK)
-        .fill(t.warning)
-        .border(STOP_MARK_EDGE, t.bg_input)
-        .pin(None, Some(-STOP_MARK_EDGE), Some(-STOP_MARK_EDGE), None);
-    action.child(door::corner(mark, Radius::Tag))
-}
-
 /// Unified T3-Code-style composer card: rich multiline input on top, model trigger + context
 /// meter + circular icon action buttons on the bottom toolbar inside the same rounded frame.
-/// The pictures that go with the message sit above the input. While `goes_back`, its edge glows.
+/// The pictures that go with the message sit above the input. While a message would not go on from
+/// the chat's latest place, `panel` says what a send does, and the card's edge glows.
 pub fn chat_composer_card(
     pictures: Option<El>,
     field: El,
     chips: Vec<El>,
     meter: Option<El>,
     acts: Vec<El>,
-    goes_back: bool,
+    panel: Option<El>,
     t: &Tokens,
 ) -> El {
     let toolbar = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
@@ -1560,19 +1549,26 @@ pub fn chat_composer_card(
         .child(el_fill())
         .children(meter)
         .children(acts);
-    let edge = if goes_back { t.focus } else { t.border };
-    let card = door::gap(
-        door::inset(
-            col().w_full().fill(t.bg_input).border(1.0, edge),
-            Space::S12,
-            Space::S12,
-        ),
+    let away = panel.is_some();
+    let edge = if away { t.focus } else { t.border };
+    let written = door::gap(
+        door::inset(col().w_full(), Space::S12, Space::S12),
         Space::S8,
     )
     .children(pictures)
     .child(field)
     .child(toolbar);
-    let card = match goes_back {
+    let written = match away {
+        true => written.border_sides([1.0, 0.0, 0.0, 0.0], t.border),
+        false => written,
+    };
+    let card = col()
+        .w_full()
+        .fill(t.bg_input)
+        .border(1.0, edge)
+        .children(panel)
+        .child(written);
+    let card = match away {
         true => card.box_shadow(rune::Shadow {
             spread: GLOW,
             color: t.focus.alpha(0.13),

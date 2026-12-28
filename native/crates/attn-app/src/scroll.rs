@@ -2,7 +2,7 @@ use crate::reads::Reads as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use rune::{ElementInfo, ScrollGlide, ScrollPos, Spring, Tx};
+use rune::{ElementInfo, ScrollPos, Tx};
 
 /// A heading within this many points of the viewport's top counts as reached.
 const REACHED: f32 = 2.0;
@@ -98,36 +98,6 @@ pub(crate) fn row_into_view(scope: impl Into<String>, key: impl Into<String>, tx
                 });
             }
         }
-    });
-}
-
-/// Goes to the end of the viewport `view` as its rows from `from` on fold into the row `into`. What
-/// shows of them gives its height up on the fold's `spring`, which brings the end into view by
-/// itself. Only an end that settles below the viewport needs a glide.
-pub(crate) fn to_end_as_rows_fold(
-    view: String,
-    (from, into): (String, String),
-    spring: Spring,
-    tx: &mut Tx,
-) {
-    tx.elements_alone(move |before, tx| {
-        let from = within(before, &view, &from).filter(|row| row.visible[3] > 0.0);
-        let Some(top) = from.map(|row| row.rect[1]) else {
-            tx.scroll_to_bottom(view);
-            return;
-        };
-        tx.elements_alone(move |after, tx| {
-            let Some(folding) = within(after, &view, &into).map(|row| row.rect[1] - top) else {
-                return;
-            };
-            tx.scrolled_to(view.clone(), move |at, tx| {
-                let end = at.map(|at| (at.max[1] - folding, at.offset[1]));
-                if let Some((end, _)) = end.filter(|(end, offset)| end > offset) {
-                    tx.animated();
-                    tx.scroll_to_glide(view, 0.0, end, ScrollGlide::new().spring(spring));
-                }
-            });
-        });
     });
 }
 

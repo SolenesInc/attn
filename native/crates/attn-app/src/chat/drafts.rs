@@ -307,7 +307,7 @@ impl Kept for Talk {
     }
 
     fn follows(&self) -> bool {
-        !self.in_transit() && self.staged.is_none()
+        !self.in_transit() && !self.is_edit()
     }
 
     fn pasted(&self) -> Vec<(&str, &[u8])> {
@@ -404,14 +404,14 @@ fn pass_on(state: &mut State) {
         let Some(talk) = state.window.desk.chats.talks.remove(&session) else {
             continue;
         };
-        if !talk.holds_unsaved() {
+        if !talk.holds_unsaved() && talk.away.is_none() {
             continue;
         }
         let held = Arc::new(Mutex::new(Some(talk)));
         let (to, given) = (session.clone(), held.clone());
-        let take: crate::Update = Box::new(move |state, _| {
+        let take: crate::Update = Box::new(move |state, tx| {
             if let Some(talk) = given.lock().unwrap().take() {
-                receive(state, &to, talk);
+                receive(state, &to, talk, tx);
             }
         });
         let sent = match (&state.window.tile, target) {
@@ -424,10 +424,13 @@ fn pass_on(state: &mut State) {
     }
 }
 
-fn receive(state: &mut State, session: &str, mut talk: Talk) {
+fn receive(state: &mut State, session: &str, mut talk: Talk, tx: &mut Tx) {
+    if let Some(away) = &mut talk.away {
+        away.handed_over();
+    }
     let mine = super::talk::talk_of(state, session);
     talk.keeping.handed_over(&mut mine.keeping);
     mine.take_over(talk);
     draw_pasted(state, session);
-    super::talk::changed(state);
+    super::place::show(state, session, tx);
 }

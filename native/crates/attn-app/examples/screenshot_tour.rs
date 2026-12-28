@@ -10434,8 +10434,7 @@ fn chat_turns(turns: std::ops::Range<usize>) -> Vec<Value> {
             let (said, did, answer) = CHAT_TURNS[i];
             let entry = (i * 3 + 1) as i64;
             [
-                json!({"_tag": "user", "id": format!("u{i}"), "entry": entry, "text": said,
-                       "back": {"brings_back": true, "note": true}}),
+                json!({"_tag": "user", "id": format!("u{i}"), "entry": entry, "text": said}),
                 json!({"_tag": "work", "id": format!("w{i}"), "from": entry + 1, "to": entry + 1,
                        "summary": did, "calls": {"edit": i, "execute": i + 1}, "files": i, "ms": 16000}),
                 json!({"_tag": "assistant", "id": format!("a{i}"), "entry": entry + 2, "text": answer}),
@@ -10448,95 +10447,174 @@ const CHAT_SUMMARY: &str = "- You asked why the importer drops rows. `split_rows
 - I taught `split_rows` about quotes. The import benchmark got 40% slower, and a faster version needs an `unsafe` block.
 - Two of the old fixtures fail: both have a Windows line ending inside quotes.";
 
-/// A chat that went back once for each of `went_back`: how many messages left, whether they can
-/// come back, the first words of them, and what the agent got of them.
-fn chat_went_back(
-    dark: bool,
-    went_back: &[(usize, bool, &str, Option<&str>)],
-    rows: &[Value],
-) -> World {
-    let mut shown = chat_turns(0..1);
-    for (i, (turns, brings_back, said, note)) in went_back.iter().enumerate() {
-        let mut row = json!({"_tag": "went_back", "id": format!("g{}", i + 1), "entry": 20 + i,
-                             "turns": turns, "brings_back": brings_back, "said": said});
-        if let Some(note) = note {
-            row["note"] = json!(note);
-        }
-        shown.push(row);
-    }
-    shown.extend_from_slice(rows);
-    let aside = json!(chat_turns(1..3));
-    chat_beside(dark, chat_timeline(json!(shown), chat_state("idle")), aside)
+/// The place that each of [`CHAT_TURNS`] follows.
+const CHAT_AFTER: [i64; 5] = [0, 1, 4, 4, 1];
+
+fn chat_tree_places() -> Value {
+    let lines = [(0, 0), (212, 31), (48, 19), (0, 0), (87, 262)];
+    let places: Vec<Value> = (0..CHAT_TURNS.len())
+        .map(|i| {
+            let mut place = json!({"entry": i * 3 + 1, "after": CHAT_AFTER[i], "said": CHAT_TURNS[i].0,
+                                   "added": lines[i].0, "removed": lines[i].1, "goes_on": i != 3});
+            if i == 3 {
+                place["why_not"] =
+                    json!("Codex no longer holds this branch, so you can only read it.");
+            }
+            place
+        })
+        .collect();
+    json!({"places": places})
 }
 
-fn chat_go_back(dark: bool) {
-    let changed = json!({"event": "chat_result", "success": true,
-        "files": {"changes": 3, "added": 6, "removed": 40, "left_out": 0}});
-    let asked = |status: &str, files: Value| {
-        let rows = json!(chat_turns(0..4));
-        let load = chat_timeline(rows, chat_state(status));
-        chat_beside_answering(dark, load, json!([]), |daemon| {
-            daemon.answer_in_turn(
-                "chat_note",
-                [attn_testkit::Answer::Reply(
-                    json!({"event": "chat_result", "success": true, "note": CHAT_SUMMARY}),
-                )],
-            );
-            daemon.answer_in_turn("chat_point_files", [attn_testkit::Answer::Reply(files)]);
+fn chat_rows_at(place: i64) -> Vec<Value> {
+    let mut turns = Vec::new();
+    let mut at = place;
+    while at > 0 {
+        let turn = ((at - 1) / 3) as usize;
+        turns.push(turn);
+        at = CHAT_AFTER[turn];
+    }
+    let mut rows: Vec<Value> = (turns.into_iter().rev())
+        .flat_map(|turn| chat_turns(turn..turn + 1))
+        .collect();
+    for row in rows.iter_mut().filter(|row| row["_tag"] == "user") {
+        match row["entry"].as_i64() {
+            Some(4 | 13) => row["versions"] = json!([4, 13]),
+            Some(7 | 10) => row["versions"] = json!([7, 10]),
+            _ => {}
+        }
+        if row["entry"] == 13 {
+            row["restored"] = json!({"changes": 49, "after": 4});
+            row["note"] = json!(CHAT_SUMMARY);
+        }
+    }
+    rows
+}
+
+fn chat_tree_files() -> Value {
+    let folders = ["src/import", "src/import/csv", "tests/fixtures", "docs", ""];
+    let files: Vec<Value> = (0..49)
+        .map(|n| {
+            let folder = folders[n % folders.len()];
+            let slash = if folder.is_empty() { "" } else { "/" };
+            let mut file = json!({"path": format!("{folder}{slash}part_{n:02}.rs"),
+                                  "added": n * 7 % 90, "removed": n * 13 % 140});
+            if n % 11 == 0 {
+                file["how"] = json!(if n % 2 == 0 {
+                    "goes_away"
+                } else {
+                    "comes_back"
+                });
+            }
+            file
         })
+        .collect();
+    json!({"changes": 49, "added": 1323, "removed": 3464, "left_out": 0, "files": files, "commits": 2})
+}
+
+/// A chat with three branches, alone in a window that leaves it `width` points.
+fn chat_with_tree(dark: bool, width: f32, status: &str) -> World {
+    let mut state = initial(dark, pane("c"), vec![]);
+    let chat = Session {
+        agent: "codex".into(),
+        label: "Chat about the importer".into(),
+        branch: Some("importer".into()),
+        ..session("chat", "idle")
     };
-    let whole = |status: &str| asked(status, changed.clone());
-    let mut world = whole("idle");
-    let [x, y, w, h] = world.rect("tile.c.chat.back.u1");
-    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
+    state.sessions.get_or_insert_default().push(chat);
+    if let Some(desktop) = state.desktops.as_mut().and_then(|d| d.first_mut()) {
+        desktop.tree_json = pane("c").to_string();
+        desktop.panes = vec![DesktopPane {
+            desktop_id: DESKTOP.into(),
+            pane_id: "c".into(),
+            session_id: "chat".into(),
+            title: "Chat about the importer".into(),
+            kind: "chat".into(),
+            ..DesktopPane::default()
+        }];
+        desktop.active_pane_id = "c".into();
+    }
+    let daemon = scripted().state(state);
+    daemon.on_page("chat_tree", |_| chat_tree_places());
+    daemon.on_page(
+        "chat_rows",
+        |asked| json!({"rows": chat_rows_at(asked["place"].as_i64().unwrap_or(13))}),
+    );
+    daemon.on_page("chat_point_files", |_| chat_tree_files());
+    daemon.on_page(
+        "chat_file_diff",
+        |_| json!({"patch": "@@ -12,3 +12,4 @@ fn split_rows(text: &str) {\n-    text.lines()\n+    let mut quoted = false;\n+    text.split(move |c| ends_row(c, &mut quoted))\n }"}),
+    );
+    daemon.on(
+        "chat_note",
+        |_| json!({"event": "chat_result", "success": true, "note": CHAT_SUMMARY}),
+    );
+    let mut world = World::start_sized(daemon, (width + CHAT_BESIDE_ITSELF, 820.0));
+    world.open_desktop();
+    let watched = world.daemon.sent_of("chat_watch");
+    let courier = watched[0]["courier"]
+        .as_str()
+        .expect("a courier")
+        .to_owned();
+    let mut chat = chat_state(status);
+    chat["model"]["harness"] = json!("codex");
+    chat["place"] = json!(13);
+    chat["branches"] = json!(3);
+    let load = chat_timeline(json!(chat_rows_at(13)), chat);
+    world.daemon.deliver(&courier, 1, true, &load);
     world.settle();
-    snap(&mut world, "chat-go-back-point", dark);
-    let mut world = whole("idle");
-    click(&mut world, Target::key("tile.c.chat.back.u1"));
-    snap(&mut world, "chat-go-back-choosing", dark);
-    click(&mut world, Target::key("tile.c.chat.summary.ask"));
-    snap(&mut world, "chat-go-back-choosing-summary", dark);
-    click(&mut world, Target::key("tile.c.chat.deck.files"));
-    snap(&mut world, "chat-go-back-choosing-files", dark);
+    world
+}
 
-    let shared = json!({"event": "chat_result", "success": false,
-                        "failure": {"kind": "unknown", "text": "Something went wrong.", "details": "another agent works in this folder", "steps": ["retry", "details"]}});
-    let mut world = asked("idle", shared);
-    click(&mut world, Target::key("tile.c.chat.back.u1"));
-    snap(&mut world, "chat-go-back-choosing-files-stay", dark);
+/// What a window holds beside its only tile: the sidebar and the edges around the tile.
+const CHAT_BESIDE_ITSELF: f32 = 240.0;
 
-    let mut world = whole("working");
-    click(&mut world, Target::key("tile.c.chat.back.u1"));
-    snap(&mut world, "chat-go-back-choosing-working", dark);
+fn chat_tree(dark: bool) {
+    for width in [1100, 500] {
+        let at = |status: &str| chat_with_tree(dark, width as f32, status);
+        let looks = |world: &mut World, place: i64| {
+            if world
+                .screen()
+                .find(Target::key("tile.c.chat.tree"))
+                .is_none()
+            {
+                click(world, Target::key("tile.c.chat.tree.open"));
+            }
+            click(world, Target::key(format!("tile.c.chat.tree.{place}")));
+        };
+        let mut world = at("idle");
+        snap(&mut world, &format!("chat-tree-latest-{width}"), dark);
+        click(&mut world, Target::key("tile.c.chat.tree.open"));
+        snap(&mut world, &format!("chat-tree-open-{width}"), dark);
+        looks(&mut world, 7);
+        snap(&mut world, &format!("chat-tree-looking-{width}"), dark);
+        click(&mut world, Target::key("tile.c.chat.place.files.view"));
+        snap(&mut world, &format!("chat-tree-files-{width}"), dark);
+        click(&mut world, Target::key("chat.sheet.folder.src/import"));
+        click(
+            &mut world,
+            Target::key("chat.sheet.file.src/import/part_05.rs"),
+        );
+        snap(&mut world, &format!("chat-tree-file-{width}"), dark);
+        click(&mut world, Target::key("chat.sheet.restore"));
+        click(&mut world, Target::key("tile.c.chat.place.summary.ask"));
+        snap(&mut world, &format!("chat-tree-carries-{width}"), dark);
+        click(&mut world, Target::key("tile.c.chat.place.summary.edit"));
+        snap(&mut world, &format!("chat-tree-summary-{width}"), dark);
 
-    let new = chat_turns(4..5);
-    let first = CHAT_TURNS[1].0;
-    let second = CHAT_TURNS[2].0;
-    let once = [(2, true, first, None)];
-    let mut world = chat_went_back(dark, &once, &new);
-    snap(&mut world, "chat-go-back-sent", dark);
-    click(&mut world, Target::key("tile.c.chat.aside.g1"));
-    snap(&mut world, "chat-go-back-open", dark);
+        let mut world = at("idle");
+        looks(&mut world, 10);
+        snap(&mut world, &format!("chat-tree-only-read-{width}"), dark);
 
-    let twice = [(1, true, first, None), (2, true, second, None)];
-    let mut world = chat_went_back(dark, &twice, &new);
-    snap(&mut world, "chat-go-back-twice", dark);
-    click(&mut world, Target::key("tile.c.chat.aside.g1"));
-    snap(&mut world, "chat-go-back-twice-open", dark);
+        let mut world = at("idle");
+        click(&mut world, Target::key("tile.c.chat.version.before.13"));
+        click(&mut world, Target::key("tile.c.chat.edit.4"));
+        snap(&mut world, &format!("chat-tree-edit-{width}"), dark);
 
-    let short = "You asked for quotes in split_rows. It works, but the benchmark is 40% slower.";
-    let told = [
-        (1, true, first, Some(short)),
-        (2, true, second, Some(CHAT_SUMMARY)),
-    ];
-    let mut world = chat_went_back(dark, &told, &new);
-    snap(&mut world, "chat-go-back-summaries", dark);
-    click(&mut world, Target::key("tile.c.chat.summary.g2.all"));
-    snap(&mut world, "chat-go-back-summary-whole", dark);
-
-    let last = [(3, false, first, None)];
-    let mut world = chat_went_back(dark, &last, &new);
-    snap(&mut world, "chat-go-back-final", dark);
+        let mut world = at("working");
+        looks(&mut world, 7);
+        snap(&mut world, &format!("chat-tree-working-{width}"), dark);
+    }
 }
 
 fn chat_tile_signed_out(dark: bool) {
@@ -13190,7 +13268,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_approval_in_force", || chat_approval_in_force(dark));
         scene("settings_approvals", || settings_approvals(dark));
         scene("chat_tile_signed_out", || chat_tile_signed_out(dark));
-        scene("chat_go_back", || chat_go_back(dark));
+        scene("chat_tree", || chat_tree(dark));
         scene("chat_setup", || chat_setup(dark));
         scene("chat_tile_opening", || chat_tile_opening(dark));
         scene("chat_model_picker", || chat_model_picker(dark));

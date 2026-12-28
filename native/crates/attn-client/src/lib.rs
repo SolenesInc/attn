@@ -14,7 +14,7 @@ pub mod setting;
 mod store;
 mod wall;
 
-pub use chat::{Chat, Live, Row, RowKind, Unfolded};
+pub use chat::{Chat, Live, Looked, Row, RowKind, Unfolded};
 pub use clock::{Clock, ManualClock};
 pub use frame::{Frame, KittyFormat};
 pub use link::{

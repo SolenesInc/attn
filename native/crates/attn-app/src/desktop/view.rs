@@ -1741,6 +1741,9 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
             t,
         ))
     }));
+    let header = header.push_all(
+        pane.and_then(|pane| crate::chat::tree_button(cx.state, (&leaf.id, &pane.session_id), t)),
+    );
     let is_tile = matches!(leaf.kind, LeafKind::Tile { .. });
     let is_document =
         matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == "markdown" || kind == "seed");
@@ -1949,6 +1952,11 @@ fn bot_header(
             t,
         ))
         .title_control(title)
+        .push_all(crate::chat::tree_button(
+            cx.state,
+            (&leaf.id, &session.id),
+            t,
+        ))
         .push(page_btn);
     look.header(header.build(), t)
 }

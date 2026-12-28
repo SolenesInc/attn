@@ -342,6 +342,19 @@ impl Commands {
         shared.send_chats(commands);
     }
 
+    /// Shows the branch of the chat of `session` that ends with `place`, or for `None` the chat's
+    /// own again. The chat itself stays where it is.
+    pub fn look_at(&self, session: &str, place: Option<i64>) {
+        let Some(shared) = &self.0 else { return };
+        let commands = shared.store.change_chats(|chats| {
+            let Some(chat) = chats.get_mut(session) else {
+                return (false, Vec::new());
+            };
+            (true, Arc::make_mut(chat).look(place))
+        });
+        shared.send_chats(commands);
+    }
+
     /// Stops carrying the chat of `session`; the app keeps what it holds of it.
     pub fn close_chat(&self, session: &str) {
         let Some(shared) = &self.0 else { return };
@@ -880,7 +893,17 @@ impl Task {
             ChatFrame::Rows { request, deflated } => {
                 if request.starts_with(chat::READ_PREFIX) {
                     self.read_chat(&request, Some(&deflated));
+                    return;
                 }
+                let body = match chat::inflated(&deflated) {
+                    Some(page) => serde_json::json!({"success": true, "page": page}),
+                    None => serde_json::json!({"error": "the daemon's answer could not be read"}),
+                };
+                (self.config.replies)(Reply {
+                    request_id: request,
+                    event: "chat_page".into(),
+                    body,
+                });
             }
         }
     }

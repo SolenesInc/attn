@@ -80,14 +80,14 @@ var (
 		Since:   "2026-12-21",
 		Search:  "chat idle compaction cache expire claude",
 	})
-	ChatGoBackEnabled = feature("chat_go_back_enabled", "Go back to an earlier message of a chat and go on from there: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
-		Name:    "Go back in a chat",
-		Summary: "Go back to a message you sent earlier in a chat, change it, and go on from there. The agent forgets what came after it. Needs Chat agents.",
+	ChatGoBackEnabled = feature("chat_go_back_enabled", "Go on from any message of a chat, on a branch of its own: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
+		Name:    "Branches in a chat",
+		Summary: "Go on from any earlier message of a chat, or edit one you sent. Every branch stays in the chat's tree, and the agent knows only the one you go on in. Needs Chat agents.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,
 		Since:   "2026-12-26",
-		Search:  "chat go back rewind undo edit message earlier bring back",
+		Search:  "chat branch tree version go back rewind undo edit message earlier",
 	})
 	OpenCodeTerminalEnabled = feature("opencode_terminal_enabled", "Offer OpenCode for new terminal sessions, each profile on a private OpenCode server: true or false. On by default; turning it off keeps the OpenCode terminals already running.", Info{
 		Name:    "OpenCode terminals",

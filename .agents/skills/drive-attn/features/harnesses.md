@@ -19,7 +19,7 @@ Bring your own harness: attn runs Claude Code, Codex and other coding agents as 
 - **Who pays:** for Attnx the model chip also shows who pays, and a different payer on a reachable outpost that offers the same model. "Providers" in the picker opens the connections of one machine.
 - **Start mode:** a chat from the launcher starts on Accept edits, or on YOLO while the launcher's YOLO is on. That switch is locked where the harness gives no choice.
 - **New chats:** the model and effort of "Start on" apply only when the launch names no harness.
-- **Going back:** with `chat_go_back_enabled` on, "Go back to here" on a sent message sets the later turns aside, and can put back the files that they changed. Codex and agy go back for good, so they have no "Bring back", and the message's button says "This is final". Claude Code, OpenCode, Pi and Attnx bring turns back. "Keep a summary" shows only where the harness can write one.
+- **Branches:** Claude Code, OpenCode, Pi and Attnx go on in any branch of a chat. Codex and agy cut their own conversation, so a branch that was left can only be read, and the panel over the composer says why.
 - **Switching harness:** a switch waits for the reply to end. The new harness is told the first message that it missed and as many of the newest as fit.
 - **Codex conversation:** it is open in a chat or in a terminal, not both. attn refuses the second and names the session that holds it.
 - **Idle chat:** a Claude Code or Attnx chat stops its program after 15 idle minutes, and the next message resumes it.
@@ -31,9 +31,9 @@ Bring your own harness: attn runs Claude Code, Codex and other coding agents as 
 - **Rules:** a rule for the session counts in its chat alone. An "Always" rule belongs to the profile. The stash belongs to the profile too, so a chat can take a message that another chat stashed, also one that is closed. The prompt history keeps words alone.
 - **Drafts:** a chat popped out to a window takes its composer along. A draft changed on two devices shows both versions ([phones.md](phones.md)). A message that waited for an upload at a quit comes back to the composer and is not sent. A draft goes when its chat closes.
 - **Files:** a file goes to the agent's machine and the agent gets its path there. A folder goes only to an agent on the app's own machine. When a file or picture cannot be brought, the message comes back without it. Removing a file does not stop its transfer.
-- **Files that go back:** ignored files stay. While the agent works, the choice to put files back gives no count. With no changed file there is no such choice. Closing the chat drops attn's copies.
+- **Files of a branch:** ignored files always stay. attn keeps no copy of a new folder that is too large, and the list of changes counts it. Closing the chat drops attn's copies.
 - **Keyboard:** a chat's keys work in its composer and have no action id. With `vim_mode_enabled` on, `j`, `k`, `gg` and `G` walk the timeline, and `i` enters the composer.
-- **Narrow tile:** under 560 points the go-back controls show only icons.
+- **Narrow tile:** under 720 points the tree covers the chat, and choosing a message closes it.
 - **Outposts:** with an outpost as the target, the launcher does not say that a harness is missing or being looked for. A plugin's agent starts only under the plugin that the home planned, and is refused when another plugin claims that harness there.
 - **Profiles:** harness settings and plugins apply to all profiles.
 - **Restart:** plugins start again and reclaim their agents. An agent keeps its input route while its plugin is away, and automated messages wait for the plugin. What a person types still reaches the terminal.
@@ -49,6 +49,7 @@ Bring your own harness: attn runs Claude Code, Codex and other coding agents as 
 - A chat from `wsctl add-session --chat` starts on YOLO, which draws no cards. Pick Accept edits first.
 - A card takes keys only while the composer lacks the keyboard. When the card is not wholly in sight, `Return` first scrolls to it, and the next press answers.
 - A message sent while a call waits refuses that call. When a file of the message is still on its way, the message is not sent, and a notice says so.
+- A chat has branches only when its daemon started with `ATTN_CHATS_IN_SESSIONS=1`. Export it in the env file first, or the checks about branches fail and say so.
 - Finished calls fold into one row, so read them with `wsctl chat-rows`. The mock agents offer no slash commands.
 - The mock Claude never says what became of a steer. One that arrives just after its turn ended leaves the chat working for good, so wait for each answer before you send more.
 - A plugin that never connects shows "starting" for 60 seconds, then attn restarts it. An update or reload of one is refused after the same wait. A plugin that exits is refused at once.
@@ -72,7 +73,7 @@ A real harness runs from a wrapper in `$ATTN_TOOL_HOME/bin`, so that it never re
   - A wrapper that moves `HOME` cuts `attn` in the agent's shell off from the instance. For Pi, leave `HOME` and set `PI_CODING_AGENT_DIR` in the tool home. Going back needs that too.
   - Signed out, OpenCode still opens, and Pi's first run fails with `Authentication required`.
 - **OpenCode in a terminal:** wrap the real `opencode` with `OPENCODE_SIMULATE=1`, because its server for the profile takes the login environment. The fake `opencode` runs only inside Go tests.
-- **Going back on a real harness:** give it three facts, go back to the second and ask what it knows. It names the first alone. With "Keep a summary", it also names the others from the summary.
+- **Branches on a real harness:** give it three facts, edit the second and ask what it knows. It names the first alone. With "Add a summary", it also names the others from the summary. An older `codex-acp` than attn downloads gives no place to go back to, so its messages have no "Edit".
 - **A chat whose agent does not start:** the check breaks and mends `claude_chat_executable`. In a bot's chat do the same, and the card names the bot ([bots.md](bots.md)).
 - `chat-sign-in`: the model picker and **Settings → Chat** sign in and out, and download, update and remove a harness, on the home and each outpost. It needs a test account or a download. A sign-in terminal opens inside the picker, and `attn connections` follows.
 - **Who pays for Attnx:** before the daemon starts, export `ATTN_ATTNX_CHAT_EXECUTABLE` at a stub that prints `attnx 0.1.7` for `--version`, `{}` for `account`, `[]` for `models --all` and `{"changed":false,"failed":{}}` for `refresh`, and `ATTN_ATTNX_TEST_SERVER` at a server that answers `GET /inference/v1/models` with `{"data":[]}` and `GET /inference/go/v1/usage` with 403 and `{"error":{"type":"EntitlementError"}}`. Turn on both chat settings and pipe a key to `attn settings set attnx.opencode_key -`. The notice says that the key has no Go plan, and `attn connections` says "OpenCode balance" until the key is emptied.

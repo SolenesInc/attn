@@ -28,7 +28,6 @@ pub enum RowKind {
     Notice,
     End,
     Card,
-    WentBack,
 }
 
 impl RowKind {
@@ -43,7 +42,6 @@ impl RowKind {
             "notice" => RowKind::Notice,
             "end" => RowKind::End,
             "card" => RowKind::Card,
-            "went_back" => RowKind::WentBack,
             _ => return None,
         })
     }
@@ -99,18 +97,11 @@ impl Row {
         self.value.get("waiting").and_then(Value::as_i64) > Some(0)
     }
 
-    /// The go-back that a deck of turns stands for, by its entry.
-    pub fn went_back(&self) -> Option<i64> {
-        (self.kind == Some(RowKind::WentBack))
-            .then(|| self.first_entry())
-            .flatten()
-    }
-
-    /// Whether the row stands for rows that unfolding it reads: a work row, the call that
-    /// started a subagent, which holds the subagent's calls, or the turns a go-back set aside.
+    /// Whether the row stands for rows that unfolding it reads: a work row, or the call that
+    /// started a subagent, which holds the subagent's calls.
     pub fn holds_rows(&self) -> bool {
         match self.kind {
-            Some(RowKind::Work | RowKind::WentBack) => true,
+            Some(RowKind::Work) => true,
             Some(RowKind::Call) => self.value.get("calls").is_some(),
             _ => false,
         }
@@ -129,8 +120,7 @@ impl Row {
     /// The newest entry the row stands for: a work row's or a subagent's call's `to`, any other
     /// row's `entry`.
     fn last_entry(&self) -> Option<i64> {
-        let spans = self.holds_rows() && self.kind != Some(RowKind::WentBack);
-        let field = if spans { "to" } else { "entry" };
+        let field = if self.holds_rows() { "to" } else { "entry" };
         self.value.get(field).and_then(Value::as_i64)
     }
 }
@@ -161,10 +151,60 @@ pub struct Chat {
     asked: Option<Asked>,
     reads: u64,
     unfolded: BTreeMap<String, Unfolded>,
+    looked: Option<Looked>,
+}
+
+/// The branch the person looks at, up to the end of one of its places, while the chat stays where
+/// it is.
+#[derive(Clone, Debug)]
+pub struct Looked {
+    place: i64,
+    /// Oldest first. Until the first page arrives, the rows the screen showed before.
+    rows: Vec<Arc<Row>>,
+    unread: Option<Unread>,
+    asked: Option<String>,
+    arrived: bool,
+    failed: bool,
+}
+
+/// The older rows of a looked-at branch that are still to read: those through `to`, or from the
+/// branch's end.
+#[derive(Clone, Copy, Debug)]
+struct Unread {
+    to: Option<i64>,
+    limit: i64,
+}
+
+impl Looked {
+    pub fn place(&self) -> i64 {
+        self.place
+    }
+
+    /// Whether the rows shown are the place's own, and not those shown before it.
+    pub fn arrived(&self) -> bool {
+        self.arrived
+    }
+
+    /// Whether the last read failed; looking again, or the next connection, asks again.
+    pub fn failed(&self) -> bool {
+        self.failed
+    }
+
+    fn take(&mut self, page: Page) {
+        let limit = self.unread.map_or(FIRST_READ, |unread| unread.limit);
+        match std::mem::replace(&mut self.arrived, true) {
+            true => drop(self.rows.splice(0..0, page.rows)),
+            false => self.rows = page.rows,
+        }
+        self.unread = page.before.map(|to| Unread {
+            to: Some(to),
+            limit: limit * 2,
+        });
+    }
 }
 
 /// The rows a row stands for, as the screen read them to unfold it: a work row's calls and
-/// thoughts, or the turns a go-back set aside.
+/// thoughts, or a subagent's calls.
 #[derive(Clone, Debug)]
 pub struct Unfolded {
     /// The read still in flight, by its request id.
@@ -174,8 +214,6 @@ pub struct Unfolded {
     rows: Vec<Arc<Row>>,
     /// The row as it was when the last read was asked: a subagent's call grows as it runs.
     of: Arc<Row>,
-    /// The go-back that set the rows aside, by its entry.
-    aside: Option<i64>,
 }
 
 impl Unfolded {
@@ -276,6 +314,7 @@ impl Chat {
             asked: None,
             reads: 0,
             unfolded: BTreeMap::new(),
+            looked: None,
         }
     }
 
@@ -315,6 +354,75 @@ impl Chat {
             .filter(|row| row.kind.is_some())
     }
 
+    /// The branch the person looks at instead of the chat's own.
+    pub fn looked(&self) -> Option<&Looked> {
+        self.looked.as_ref()
+    }
+
+    /// The rows on the screen, oldest first: those of the looked-at branch, or else the chat's own.
+    pub fn shown(&self) -> impl DoubleEndedIterator<Item = &Arc<Row>> + Clone {
+        let (older, newer): (&[Arc<Row>], &[Arc<Row>]) = match &self.looked {
+            Some(looked) => (&looked.rows, &[]),
+            None => (
+                &self.behind.older,
+                self.window.as_ref().map_or(&[], |w| &w.rows),
+            ),
+        };
+        older.iter().chain(newer).filter(|row| row.kind.is_some())
+    }
+
+    /// Whether the screen holds every row of what it shows, the oldest included.
+    pub fn shown_whole(&self) -> bool {
+        match &self.looked {
+            Some(looked) => looked.arrived && looked.unread.is_none(),
+            None => self.whole(),
+        }
+    }
+
+    /// Looks at the branch that ends with `place`, or, for `None`, at the chat's own again.
+    pub(crate) fn look(&mut self, place: Option<i64>) -> Vec<Command> {
+        let Some(place) = place else {
+            self.looked = None;
+            return Vec::new();
+        };
+        match &mut self.looked {
+            Some(looked) if looked.place == place => looked.failed = false,
+            _ => {
+                self.looked = Some(Looked {
+                    place,
+                    rows: self.shown().cloned().collect(),
+                    unread: Some(Unread {
+                        to: None,
+                        limit: FIRST_READ,
+                    }),
+                    asked: None,
+                    arrived: false,
+                    failed: false,
+                });
+            }
+        }
+        self.read_looked().into_iter().collect()
+    }
+
+    fn read_looked(&mut self) -> Option<Command> {
+        let request = format!("{READ_PREFIX}{}:{}", self.session, self.reads + 1);
+        let looked = self.looked.as_mut()?;
+        if self.live != Live::Watching || looked.asked.is_some() || looked.failed {
+            return None;
+        }
+        let Unread { to, limit } = looked.unread?;
+        self.reads += 1;
+        looked.asked = Some(request.clone());
+        Some(Command::Read(ChatRowsMessage {
+            session_id: self.session.clone(),
+            request_id: Some(request),
+            place: Some(looked.place),
+            to,
+            limit: Some(limit),
+            ..ChatRowsMessage::new()
+        }))
+    }
+
     /// What the screen holds of the calls work row `work` stands for: none until it unfolds it.
     pub fn unfolded(&self, work: &str) -> Option<&Unfolded> {
         self.unfolded.get(work)
@@ -327,38 +435,28 @@ impl Chat {
         })
     }
 
-    /// The row `id` that holds rows, in the chat or in an unfolded deck, and the go-back that set
-    /// the rows it holds aside.
+    /// The row `id` that holds rows, and the looked-at place whose branch it is on when the
+    /// screen shows it there.
     fn folded(&self, id: &str) -> Option<(Arc<Row>, Option<i64>)> {
         let holds = |row: &&Arc<Row>| row.holds_rows() && row.id() == id;
-        if let Some(row) = self.rows().find(holds) {
-            return Some((row.clone(), row.went_back()));
+        if let Some(looked) = self.looked.as_ref().filter(|looked| looked.arrived)
+            && let Some(row) = looked.rows.iter().find(holds)
+        {
+            return Some((row.clone(), Some(looked.place)));
         }
-        (self.unfolded.values())
-            .filter(|unfolded| unfolded.aside.is_some())
-            .find_map(|unfolded| {
-                let row = unfolded.rows().find(holds)?;
-                Some((row.clone(), row.went_back().or(unfolded.aside)))
-            })
+        Some((self.rows().find(holds)?.clone(), None))
     }
 
     /// Reads the rows that row `work` holds: none when they are being read, or were read while the
     /// row was as it is now, or the chat holds no such row. Until the answer, the screen keeps
     /// what it read before.
     pub(crate) fn unfold(&mut self, work: &str) -> Option<Command> {
-        let (row, aside) = self.folded(work)?;
+        let (row, place) = self.folded(work)?;
         let held = self.unfolded.get(work);
         if held.is_some_and(|unfolded| !unfolded.failed) && !self.outdated(&row) {
             return None;
         }
-        let (from, to, within) = match row.went_back() {
-            Some(_) => (1, None, None),
-            None => (
-                row.first_entry()?,
-                Some(row.last_entry()?),
-                Some(work.to_owned()),
-            ),
-        };
+        let (from, to) = (row.first_entry()?, row.last_entry()?);
         self.reads += 1;
         let request = format!("{READ_PREFIX}{}:{}", self.session, self.reads);
         let unfolded = Unfolded {
@@ -368,16 +466,15 @@ impl Chat {
                 .map(|unfolded| unfolded.rows)
                 .unwrap_or_default(),
             of: row,
-            aside,
         };
         self.unfolded.insert(work.to_owned(), unfolded);
         Some(Command::Read(ChatRowsMessage {
             session_id: self.session.clone(),
             request_id: Some(request),
             from: Some(from),
-            to,
-            work: within,
-            aside,
+            to: Some(to),
+            work: Some(work.to_owned()),
+            place,
             ..ChatRowsMessage::new()
         }))
     }
@@ -397,8 +494,9 @@ impl Chat {
         }
         self.live = Live::Watching;
         self.courier.start_over();
-        self.forget_read();
+        self.forget_reads();
         let mut out = vec![self.watch()];
+        out.extend(self.read_looked());
         out.extend(self.unfold_again());
         out
     }
@@ -439,9 +537,10 @@ impl Chat {
     pub(crate) fn watch_again(&mut self) -> Vec<Command> {
         self.live = Live::Watching;
         self.courier.reconnected();
-        self.forget_read();
+        self.forget_reads();
         let mut out = vec![self.watch()];
         out.extend(self.read_next());
+        out.extend(self.read_looked());
         out.extend(self.unfold_again());
         out
     }
@@ -495,6 +594,7 @@ impl Chat {
         self.asked
             .as_ref()
             .is_some_and(|asked| asked.request == request)
+            || self.reads_looked(request)
             || self.unfolded.values().any(unfolding)
     }
 
@@ -511,6 +611,16 @@ impl Chat {
                 None => unfolded.failed = true,
             }
             return Vec::new();
+        }
+        if self.reads_looked(request) {
+            if let Some(looked) = &mut self.looked {
+                looked.asked = None;
+                match Page::inflate(deflated) {
+                    Some(page) => looked.take(page),
+                    None => looked.failed = true,
+                }
+            }
+            return self.read_looked().into_iter().collect();
         }
         let Some(asked) = self.asked.take_if(|asked| asked.request == request) else {
             return Vec::new();
@@ -551,6 +661,18 @@ impl Chat {
     /// one come, is no longer awaited.
     fn forget_read(&mut self) {
         self.asked = None;
+    }
+
+    fn forget_reads(&mut self) {
+        self.forget_read();
+        if let Some(looked) = &mut self.looked {
+            looked.asked = None;
+            looked.failed = false;
+        }
+    }
+
+    fn reads_looked(&self, request: &str) -> bool {
+        (self.looked.as_ref()).is_some_and(|looked| looked.asked.as_deref() == Some(request))
     }
 
     fn watch(&self) -> Command {
@@ -741,6 +863,12 @@ fn leaving(rows: &[Arc<Row>], before: i64) -> (Vec<Arc<Row>>, Option<i64>) {
     (rows[..left].to_vec(), cut)
 }
 
+/// The JSON of an answer that came deflated whole.
+pub(crate) fn inflated(deflated: &[u8]) -> Option<Value> {
+    let page = miniz_oxide::inflate::decompress_to_vec(deflated).ok()?;
+    serde_json::from_slice(&page).ok()
+}
+
 struct Page {
     rows: Vec<Arc<Row>>,
     before: Option<i64>,
@@ -748,10 +876,7 @@ struct Page {
 
 impl Page {
     fn inflate(deflated: Option<&[u8]>) -> Option<Page> {
-        deflated
-            .and_then(|page| miniz_oxide::inflate::decompress_to_vec(page).ok())
-            .and_then(|page| serde_json::from_slice(&page).ok())
-            .and_then(Page::parse)
+        deflated.and_then(inflated).and_then(Page::parse)
     }
 
     fn parse(mut page: Value) -> Option<Page> {

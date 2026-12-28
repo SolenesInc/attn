@@ -12,6 +12,7 @@ mod byline;
 mod card;
 mod cells;
 mod chat;
+mod chat_tree;
 mod checklist;
 mod choices;
 mod columns;
@@ -77,7 +78,6 @@ mod tip;
 mod toolbar;
 mod trail;
 mod tray;
-mod turn_deck;
 mod window;
 
 pub use actions::Actions;
@@ -105,9 +105,15 @@ pub use chat::{
     chat_composer_card, chat_dock, chat_failed_start, chat_field, chat_from_line, chat_given,
     chat_icon_action, chat_live_card, chat_live_line, chat_measure, chat_meter, chat_notice,
     chat_offline_banner, chat_pictures, chat_queue_tray, chat_row, chat_rows, chat_scroll_to_end,
-    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_stops_work, folded_body,
-    minimap_preview, minimap_tick, person_said, said_chip, spaced_row, thought_row, thought_said,
-    within_work, work_line, work_rail,
+    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body, minimap_preview,
+    minimap_tick, person_said, said_chip, spaced_row, thought_row, thought_said, within_work,
+    work_line, work_rail,
+};
+pub use chat_tree::{
+    CHAT_TREE_BESIDE, CHAT_TREE_ROW, ChatTreeLines, TreePlace, chat_changed_line, chat_line_counts,
+    chat_place_line, chat_place_panel, chat_place_words, chat_sheet_list, chat_sheet_top,
+    chat_side_sheet, chat_summary_words, chat_tree, chat_tree_row, chat_under_said, chat_unread,
+    chat_version, chat_went_on,
 };
 pub use checklist::{Checklist, StepMark, error_box};
 pub use choices::{Choices, swatches};
@@ -182,12 +188,6 @@ pub use tip::tip;
 pub use toolbar::Toolbar;
 pub use trail::Trail;
 pub use tray::Tray;
-pub use turn_deck::{
-    ASIDE_INSET, CardPart, DECK_CARDS, SummaryTitle, TURN_ROOM, chat_card_notice, chat_card_part,
-    chat_deck, chat_deck_controls, chat_deck_head, chat_files_mark, chat_leaving_card,
-    chat_set_aside, chat_summary_field, chat_summary_goes_on, chat_summary_more,
-    chat_summary_words, chat_turn_summary,
-};
 pub use window::{Foot, WindowBar, at_foot, pointing_ring};
 
 pub use measure::{DOCUMENT, DOCUMENT_EDGE, DOCUMENT_GUTTER, document_inset, document_inside};

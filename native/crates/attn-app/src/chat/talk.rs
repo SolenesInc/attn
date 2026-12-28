@@ -4,14 +4,13 @@ use std::sync::Arc;
 
 use attn_client::{Chat, Row, RowKind};
 use attn_protocol::{
-    ChatBringBackMessage, ChatContinueMessage, ChatModelMessage, ChatPicture, ChatSendMessage,
-    ChatStopMessage,
+    ChatContinueMessage, ChatModelMessage, ChatPicture, ChatSendMessage, ChatStopMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     ActionTone, Block, Chipped, Popover, Waiting, WaitingAs, chat_command_drawer, chat_command_row,
     chat_composer_card, chat_dock, chat_field, chat_icon_action, chat_queue_tray,
-    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_stops_work,
+    chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
 };
 use attn_ui::glyph;
 use attn_ui::icon;
@@ -24,10 +23,8 @@ use rune_kit::{Placement, ScrollBar};
 use serde_json::Value;
 
 use super::composer_md::Chip;
-use super::go_back::{self, Point, Sent, Staged};
-use super::point_files;
-use super::summary::Summary;
-use super::{Tile, Tiles, composer_md, files};
+use super::place::{self, Away, Sent, Start};
+use super::{Tile, Tiles, composer_md, files, restore};
 use crate::State;
 use crate::accounts::Harness;
 use crate::draft_keeping::Kept;
@@ -99,12 +96,8 @@ pub(super) struct Message {
     pub(super) pictures: Vec<Held>,
     files: Vec<files::Attached>,
     after_turn: bool,
-    /// The message this one replaces.
-    back_to: Option<Point>,
-    /// What the agent gets of the messages that leave with it.
-    pub(super) summary: Option<String>,
-    /// The files go back with the messages that leave.
-    pub(super) returns_files: bool,
+    /// Where it goes on from, unless that is the chat's latest place.
+    from: Option<Start>,
 }
 
 pub(crate) struct Talk {
@@ -116,8 +109,8 @@ pub(crate) struct Talk {
     awaiting_uploads: VecDeque<Message>,
     pending_sends: PendingMutations<Message>,
     stops: Vec<String>,
-    /// The requests that went back or brought turns back, until the chat shows what each withdrew.
-    went_back: Vec<String>,
+    /// The sends from another place, until the chat went on there or gave the words back.
+    moves: Vec<String>,
     pub(super) writing: bool,
     set_up_on_open: bool,
     stop_pending: bool,
@@ -126,9 +119,9 @@ pub(crate) struct Talk {
     pub(super) history_nav: Option<HistoryNav>,
     slash_index: usize,
     caret_after_typing: Option<usize>,
-    pub(super) staged: Option<Staged>,
-    /// The point of a message on its way, until the chat no longer has what it takes out.
-    pub(super) sent_back: Option<Sent>,
+    pub(super) away: Option<Away>,
+    pub(super) sent: Option<Sent>,
+    pub(super) tree_open: bool,
     pub(super) escaped_at: Option<i64>,
     pub(super) keeping: crate::draft_keeping::Keeping,
 }
@@ -143,7 +136,7 @@ impl Default for Talk {
             awaiting_uploads: VecDeque::new(),
             pending_sends: PendingMutations::new(0, 1),
             stops: Vec::new(),
-            went_back: Vec::new(),
+            moves: Vec::new(),
             writing: false,
             set_up_on_open: false,
             stop_pending: false,
@@ -152,8 +145,9 @@ impl Default for Talk {
             history_nav: None,
             slash_index: 0,
             caret_after_typing: None,
-            staged: None,
-            sent_back: None,
+            away: None,
+            sent: None,
+            tree_open: false,
             escaped_at: None,
             keeping: crate::draft_keeping::Keeping::default(),
         }
@@ -215,7 +209,7 @@ impl Talk {
     /// Takes over the composer another window held for the chat, before anything typed here that
     /// the daemon does not have.
     pub(super) fn take_over(&mut self, held: Talk) {
-        self.lose_point();
+        self.leave_place();
         let typed = match self.holds_unsaved() {
             true => self.composed(),
             false => Message::default(),
@@ -224,9 +218,10 @@ impl Talk {
         self.uploading.extend(mine.uploading);
         self.awaiting_uploads.extend(mine.awaiting_uploads);
         self.stops.extend(mine.stops);
-        self.went_back.extend(mine.went_back);
+        self.moves.extend(mine.moves);
         self.draft.focused = mine.draft.focused;
         self.writing = mine.writing;
+        self.tree_open = mine.tree_open;
         self.set_up_on_open = mine.set_up_on_open;
         if !typed.says_nothing() {
             let held = self.composed();
@@ -607,7 +602,6 @@ pub(super) fn talk_of<'a>(state: &'a mut State, session: &str) -> &'a mut Talk {
 
 pub(super) fn changed(state: &mut State) {
     state.window.desk.chats.revision += 1;
-    go_back::refold(&mut state.window.desk.chats);
 }
 
 fn record_history(talk: &mut Talk, text: &str) {
@@ -663,29 +657,26 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
     if set_up(state, session, tx) {
         return;
     }
-    let talk = talk_of(state, session);
-    let summary = talk
-        .staged
-        .as_ref()
-        .and_then(|staged| staged.summary.as_ref());
-    if summary.is_some_and(Summary::is_coming) {
-        return;
-    }
-    let summary = summary.and_then(Summary::said);
-    let back_to = talk.staged_point().cloned();
-    let returns_files = (talk.staged.as_ref()).is_some_and(Staged::returns_files);
+    let from = talk_of(state, session).start();
     let mut message = Message {
-        after_turn: after_turn && back_to.is_none(),
-        back_to: back_to.clone(),
-        summary: summary.clone(),
-        returns_files,
-        ..talk.composed()
+        after_turn: after_turn && from.is_none(),
+        from: from.clone(),
+        ..talk_of(state, session).composed()
     };
     if message.says_nothing() {
         return;
     }
+    let chats = &state.window.desk.chats;
+    let chat = state.facts.chats.get(session);
+    let refused = (chat.zip(chats.talks.get(session)))
+        .and_then(|(chat, talk)| place::cannot_send(chat, talk, chats.tiles.get(session)));
+    if let Some(why) = refused {
+        state.window.notify(why, tx);
+        return;
+    }
+    let conversation = chat.and_then(|chat| chat.conversation()).map(str::to_owned);
     let arrived = message.name_paths();
-    let refuses = back_to.is_none() && super::approval::refuses_with_words(state, session);
+    let refuses = from.is_none() && super::approval::refuses_with_words(state, session);
     if !arrived && refuses {
         let said = "A file is still on its way to the agent. Send your words when it has arrived.";
         state.window.notify(said.to_owned(), tx);
@@ -696,15 +687,15 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
     if arrived && !words.is_empty() {
         record_history(talk, &words);
     }
-    talk.sent_back = talk.take_point().map(|point| Sent {
-        point,
-        summary,
-        returns_files,
-    });
-    if back_to.is_none() {
+    talk.take_place();
+    if from.as_ref().is_none_or(|from| !from.is_edit()) {
         talk.forget_typing();
         talk.draft.clear();
     }
+    talk.sent = from.clone().map(|start| Sent {
+        start,
+        conversation,
+    });
     talk.files = talk.attached_files();
     let own: HashSet<String> = (talk.attached().into_iter())
         .map(|at| at.held.picture.id)
@@ -716,11 +707,7 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
     let left: Vec<String> = (left.into_iter())
         .map(|at| at.held.picture.id)
         .filter(|id| message.pictures.iter().all(|held| held.picture.id != *id))
-        .filter(|id| {
-            back_to
-                .as_ref()
-                .is_none_or(|point| !point.holds_picture(id))
-        })
+        .filter(|id| from.as_ref().is_none_or(|from| !from.holds_picture(id)))
         .collect();
     changed(state);
     for id in left {
@@ -840,7 +827,7 @@ fn file_failed(state: &mut State, session: &str, id: &str, why: &str, tx: &mut T
     };
     let file = talk.files.remove(at);
     changed(state);
-    point_files::ask(state, session, tx);
+    restore::ask(state, session, tx);
     if !wanted {
         return;
     }
@@ -859,7 +846,7 @@ fn take_back_button(row: &str, session: &str, file: &str, t: &Tokens) -> El {
         let talk = talk_of(state, &session);
         give_back_holding(talk, |message| message.files.iter().any(|f| f.id == file));
         changed(state);
-        point_files::ask(state, &session, tx);
+        restore::ask(state, &session, tx);
         focus_composer(state, &session, tx);
         send_uploaded(state, &session, tx);
         state.tick(tx);
@@ -924,7 +911,7 @@ pub(super) fn uploaded(
         talk.pictures.retain(|at| at.held.picture.id != id);
         images::forget_chat(state, session, id);
         (state.window).notify(format!("Could not attach the picture: {why}"), tx);
-        point_files::ask(state, session, tx);
+        restore::ask(state, session, tx);
     }
     send_uploaded(state, session, tx);
 }
@@ -980,13 +967,15 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
         text: message.text,
         pictures: (!pictures.is_empty()).then_some(pictures),
         after_turn: message.after_turn.then_some(true),
-        back_to: message.back_to.as_ref().map(Point::entry),
-        note: message.summary,
-        restore_files: message.returns_files.then_some(true),
+        place: message.from.as_ref().map(Start::place),
+        restore_files: (message.from.as_ref())
+            .is_some_and(|from| from.restores)
+            .then_some(true),
+        note: message.from.and_then(|from| from.summary),
         ..ChatSendMessage::new()
     };
-    if message.back_to.is_some() {
-        talk_of(state, session).went_back.push(request.clone());
+    if message.place.is_some() {
+        talk_of(state, session).moves.push(request.clone());
     }
     if !state.ask_as(request.clone(), &message, then, tx) {
         talk_of(state, session)
@@ -1040,7 +1029,7 @@ fn answered(
     let Some(message) = talk.pending_sends.take_in_flight(request) else {
         return;
     };
-    talk.went_back.retain(|sent| sent != request);
+    talk.moves.retain(|sent| sent != request);
     let queued = talk.pending_sends.take_queued();
     let uploading = std::mem::take(&mut talk.awaiting_uploads);
     give_back(
@@ -1048,7 +1037,7 @@ fn answered(
         std::iter::once(message).chain(queued).chain(uploading),
     );
     changed(state);
-    point_files::ask(state, session, tx);
+    restore::ask(state, session, tx);
     if !needs_model {
         state
             .window
@@ -1093,24 +1082,6 @@ pub(crate) fn follow_refusal(state: &mut State, tx: &mut Tx) {
     }
 }
 
-pub(super) fn bring_back(state: &mut State, session: &str, go_back: i64, tx: &mut Tx) {
-    let request = state.next_request_id();
-    (talk_of(state, session).went_back).push(request.clone());
-    let message = ChatBringBackMessage {
-        request_id: request.clone(),
-        session_id: session.to_owned(),
-        go_back,
-        ..ChatBringBackMessage::new()
-    };
-    state.act_as(
-        request,
-        &message,
-        Refused::Prefixed("Could not bring the turns back"),
-        |_, _, _| {},
-        tx,
-    );
-}
-
 pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     let request = state.next_request_id();
     let talk = talk_of(state, session);
@@ -1121,7 +1092,7 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
         give_back(talk, unsent);
     }
     changed(state);
-    point_files::ask(state, session, tx);
+    restore::ask(state, session, tx);
     let message = ChatStopMessage {
         request_id: request.clone(),
         session_id: session.to_owned(),
@@ -1136,32 +1107,27 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
-/// What the chat says of a request of this app that stopped it, went back or brought turns back.
+/// What the chat says of a request of this app that stopped it or went on from another place.
 struct TakenBack {
     request: String,
     messages: Vec<Message>,
-    /// Why the chat stayed as it was, when it was to go back.
+    /// Why the chat stayed where it was, when it was to go on from another place.
     stayed: Option<String>,
 }
 
 fn taken_back(chat: &Chat, talk: &Talk) -> Vec<TakenBack> {
     let author = |value: &Value| value.get("author")?.get("id")?.as_str().map(str::to_owned);
     chat.rows()
-        .filter(|row| match row.kind() {
-            Some(RowKind::Notice) => {
-                row.value().get("event").and_then(Value::as_str) == Some("interrupted")
-            }
-            kind => kind == Some(RowKind::WentBack),
-        })
+        .filter(|row| row.kind() == Some(RowKind::Notice))
+        .filter(|row| row.value().get("event").and_then(Value::as_str) == Some("interrupted"))
         .filter_map(|row| {
-            let notice = row.kind() == Some(RowKind::Notice);
             let row = row.value();
             let request = row.get("requestId")?.as_str()?;
-            if !(talk.stops.iter().chain(&talk.went_back)).any(|asked| asked == request) {
+            if !(talk.stops.iter().chain(&talk.moves)).any(|asked| asked == request) {
                 return None;
             }
             let stopper = author(row);
-            let mine = |input: &&Value| !notice || author(input) == stopper;
+            let mine = |input: &&Value| author(input) == stopper;
             let messages = row
                 .get("withdrawn")
                 .and_then(Value::as_array)
@@ -1171,7 +1137,7 @@ fn taken_back(chat: &Chat, talk: &Talk) -> Vec<TakenBack> {
                 .filter(|input| input.get("text").is_some_and(Value::is_string))
                 .map(Message::said_in)
                 .collect();
-            let stayed = (notice && talk.went_back.iter().any(|sent| sent == request))
+            let stayed = (talk.moves.iter().any(|sent| sent == request))
                 .then(|| row.get("text")?.as_str().map(str::to_owned))
                 .flatten();
             Some(TakenBack {
@@ -1198,15 +1164,10 @@ fn give_back_stopped(state: &mut State, session: &str, tx: &mut Tx) {
     let mut stayed = None;
     for mut taken in taken {
         talk.stops.retain(|stop| *stop != taken.request);
-        talk.went_back.retain(|sent| *sent != taken.request);
+        talk.moves.retain(|sent| *sent != taken.request);
         if taken.stayed.is_some() {
             if let Some(message) = taken.messages.first_mut() {
-                let sent = talk.sent_back.take();
-                if let Some(sent) = sent {
-                    message.back_to = Some(sent.point);
-                    message.summary = sent.summary;
-                    message.returns_files = sent.returns_files;
-                }
+                message.from = talk.sent.take().map(|sent| sent.start);
             }
             stayed = taken.stayed;
         }
@@ -1215,7 +1176,7 @@ fn give_back_stopped(state: &mut State, session: &str, tx: &mut Tx) {
         }
     }
     changed(state);
-    point_files::ask(state, session, tx);
+    restore::ask(state, session, tx);
     if let Some(why) = stayed {
         state.window.notify(why, tx);
     }
@@ -1234,20 +1195,20 @@ pub(super) fn give_back(talk: &mut Talk, messages: impl IntoIterator<Item = Mess
     let mut given: Vec<Message> = (messages.into_iter())
         .filter(|message| !message.says_nothing())
         .collect();
-    let back =
-        (given.iter().position(|message| message.back_to.is_some())).map(|at| given.remove(at));
+    let moves =
+        (given.iter().position(|message| message.from.is_some())).map(|at| given.remove(at));
     if !given.is_empty() {
         let composed = talk.composed();
         talk.compose(given.into_iter().chain([composed]));
     }
-    if let Some(mut message) = back
-        && let Some(point) = message.back_to.take()
+    if let Some(mut message) = moves
+        && let Some(start) = message.from.take()
     {
-        talk.stage(point, message);
+        talk.start_from(start, message);
     }
 }
 
-fn pane_of(state: &State, session: &str) -> Option<String> {
+pub(super) fn pane_of(state: &State, session: &str) -> Option<String> {
     (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
         .find(|pane| pane.is_chat() && pane.session_id == session)
         .map(|pane| pane.pane_id.clone())
@@ -1459,7 +1420,7 @@ pub(super) fn dock(
     talk: &Talk,
     (tiles, stash, pictures): (&Tiles, &[StashEntry], &crate::markdown::images::Pictures),
     (chip, offline, live, meter): (Option<&ChipWords>, Option<El>, Option<El>, Option<El>),
-    bot_name: Option<&str>,
+    (panel, bot_name): (Option<El>, Option<&str>),
     t: &Tokens,
 ) -> El {
     let stash_count = stash.len();
@@ -1552,7 +1513,7 @@ pub(super) fn dock(
         model.into_iter().chain(permission).collect(),
         meter,
         acts,
-        talk.staged.is_some(),
+        panel,
         t,
     )
     .key(format!("tile.{pane}.chat.composer.card"));
@@ -1912,7 +1873,7 @@ fn stash_draft(state: &mut State, (profile, session): (&str, &str), tx: &mut Tx)
         ..Message::default()
     }]);
     talk.history_nav = None;
-    let kept = talk.pictures_of_the_go_back();
+    let kept = talk.pictures_of_the_edit();
     let (stay, left): (Vec<Attached>, Vec<Attached>) = std::mem::take(&mut talk.pictures)
         .into_iter()
         .partition(|at| kept.contains(&at.held.picture.id));
@@ -2097,6 +2058,11 @@ pub(super) fn chord_label(spec: &str) -> String {
     chord(spec).label_on(attn_ui::platform())
 }
 
+fn is_away(state: &State, session: &str) -> bool {
+    let talk = state.window.desk.chats.talks.get(session);
+    talk.and_then(Talk::showing).is_some()
+}
+
 pub(super) fn run_scoped(
     state: &mut State,
     pane: &str,
@@ -2146,7 +2112,9 @@ pub(super) fn run_scoped(
             super::toggle_background(state, session);
             true
         }
-        crate::keymap::ScopedCommand::ChatContinue if ended_unanswered(chat).is_some() => {
+        crate::keymap::ScopedCommand::ChatContinue
+            if ended_unanswered(chat).is_some() && !is_away(state, session) =>
+        {
             continue_run(state, session, tx);
             true
         }
@@ -2481,7 +2449,7 @@ fn composer_keys(
     tx: &mut Tx,
 ) -> bool {
     talk_of(state, session).writing = false;
-    let again = go_back::escaped_before(state, session);
+    let again = place::escaped_before(state, session);
     if let Some(command) = state
         .keymap
         .scoped_command(crate::keymap::CommandScope::Chat, ev, tx)
@@ -2580,12 +2548,6 @@ fn composer_keys(
         return false;
     }
     match &ev.key {
-        Key::Text(typed) if typed == "[" => {
-            return go_back::step(state, (pane, session), -1, tx);
-        }
-        Key::Text(typed) if typed == "]" => {
-            return go_back::step(state, (pane, session), 1, tx);
-        }
         Key::Up => return step_history(state, session, true),
         Key::Down => return step_history(state, session, false),
         Key::Enter => {
@@ -2605,7 +2567,7 @@ fn composer_keys(
             send(state, session, tx);
         }
         Key::Escape => {
-            if go_back::cancel(state, (pane, session), tx) {
+            if place::back_to_latest(state, (pane, session), tx) {
                 return true;
             }
             let is_working = state
@@ -2615,7 +2577,9 @@ fn composer_keys(
                 .is_some_and(|chat| working(chat));
             if is_working {
                 stop(state, session, tx);
-            } else if !go_back::escaped(state, (pane, session), again, tx) {
+            } else if !super::tree::close(state, (pane, session), tx)
+                && !place::escaped(state, (pane, session), again, tx)
+            {
                 super::read(state, pane);
                 tx.blur();
             }
@@ -2646,59 +2610,36 @@ fn composer_actions(
             .description(hint)
             .on_press(move |state: &mut State, tx: &mut Tx| run(state, &session, tx))
     };
-    if let Some(staged) = &talk.staged {
-        if staged.summary.as_ref().is_some_and(Summary::is_coming) {
-            let send = act(
-                &icon::GO_BACK,
-                "Go back and send",
-                "send",
-                "Return".to_owned(),
-                ActionTone::Muted,
-                |_, _, _| {},
-            );
-            return vec![
-                send.disabled(true)
-                    .help("Send once the summary is written, or remove it"),
-            ];
+    if talk.away.is_some() {
+        if working(chat) {
+            return vec![act(
+                &icon::STOP_SOLID,
+                "Stop",
+                "stop",
+                "Escape at the latest place".to_owned(),
+                ActionTone::Danger,
+                stop,
+            )];
         }
-        let (hint, stops) = match working(chat) {
-            true => ("Go back and send. Stops the work that runs now", true),
-            false => ("Go back and send", false),
+        let refused = place::cannot_send(chat, talk, tile);
+        let tone = match has_message && refused.is_none() {
+            true => ActionTone::Primary,
+            false => ActionTone::Muted,
         };
         let send = act(
-            &icon::GO_BACK,
-            "Go back and send",
+            &icon::ARROW_UP,
+            "Send",
             "send",
             "Return".to_owned(),
-            ActionTone::Back,
-            send,
-        )
-        .help(hint);
-        return vec![match stops {
-            true => chat_stops_work(send, t),
-            false => send,
+            tone,
+            send_click,
+        );
+        return vec![match refused {
+            Some(why) => send.disabled(true).help(why),
+            None => send,
         }];
     }
     let mut acts = Vec::new();
-    if let Some((_, brings_back)) = tile.and_then(Tile::last_point) {
-        let help = match brings_back {
-            true => "Go back (Esc Esc)",
-            false => "Go back (Esc Esc). This is final",
-        };
-        let (pane, session) = (pane.to_owned(), session.to_owned());
-        let last = icon_button(
-            format!("tile.{pane}.chat.back"),
-            "Go back",
-            &icon::GO_BACK,
-            IconSize::Regular,
-        )
-        .help(help)
-        .on_press(move |state: &mut State, tx: &mut Tx| {
-            go_back::choose_last(state, (&pane, &session), tx);
-        })
-        .build(t);
-        acts.push(last.into());
-    }
     if working(chat) {
         let (glyph, label, hint, tone) = if waits {
             (

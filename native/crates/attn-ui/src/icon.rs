@@ -28,12 +28,17 @@ outline!(
     r#"<path d="M6.2 3.4 10.8 8l-4.6 4.6"/>"#
 );
 outline!(
-    GO_BACK,
+    MESSAGE,
     24.0,
-    "1.7",
-    r#"<path d="M4 8h9a5 5 0 0 1 0 10H8"/><path d="M8 4 4 8l4 4"/>"#
+    "1.8",
+    r#"<path d="M4 5h16v11H10l-4 4v-4H4z"/>"#
 );
-outline!(SWAP, 24.0, "1.7", r#"<path d="M4 9h15l-4-4M20 15H5l4 4"/>"#);
+outline!(
+    CHAT_TREE,
+    24.0,
+    "1.8",
+    r#"<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 7c0 5 5 5 10 5"/>"#
+);
 outline!(
     CHEVRON_UP_DOWN,
     16.0,
