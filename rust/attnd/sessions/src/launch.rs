@@ -780,11 +780,12 @@ impl Daemon {
         self.failed_launch(id).await?;
         let (_, request) = self.stored_launch_request(id).await?;
         self.settle_failed_launch_turn(id).await;
-        let (mut msg, policy) = request.resumed();
+        let (mut msg, mut policy) = request.resumed();
         if let Some(choices) = choices {
             if choices.agent != msg.agent {
                 msg.agent = choices.agent;
                 (msg.model, msg.effort, msg.executable) = (None, None, None);
+                policy.recorded_model = LaunchModel::Unknown;
                 self.forget_launched_model(id).await?;
             }
             msg.yolo_mode = choices.yolo_mode;

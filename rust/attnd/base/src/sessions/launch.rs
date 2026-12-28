@@ -35,6 +35,7 @@ impl LaunchRequest {
             preserve_approval_route,
             user_started,
             starts_launching,
+            recorded_model,
         } = self.policy;
         let policy = SpawnPolicy {
             command,
@@ -46,6 +47,7 @@ impl LaunchRequest {
             preserve_approval_route,
             user_started,
             starts_launching,
+            recorded_model,
             resumes_launch: true,
             ..SpawnPolicy::default()
         };

@@ -168,6 +168,7 @@ impl SpawnRequest {
                 preserve_approval_route: policy.preserve_approval_route,
                 user_started: policy.user_started,
                 starts_launching: policy.starts_launching,
+                recorded_model: policy.recorded_model.clone(),
             },
             worktree: self.worktree.clone(),
             resolved_cwd: self.resolved_cwd.clone(),

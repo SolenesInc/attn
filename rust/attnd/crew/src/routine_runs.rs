@@ -12,7 +12,7 @@ use attn_harness::chatlog::{
 };
 use attn_harness::harness::{Choice, Kind};
 use attn_protocol::go_values::STATE_WORKING;
-use attn_protocol::{ChatFrom, ChatModelMessage, SessionID, SpawnSessionMessage};
+use attn_protocol::{ChatFrom, SessionID, SpawnSessionMessage};
 use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, CancelCtx, gojson, pausepoint};
 use attn_session_monitor::{Delivery, InputError, Placement, ROUTINE_RESULT, ROUTINE_RUN, Stage};
@@ -479,7 +479,6 @@ impl Daemon {
             profile_id: bot.profile_id.clone(),
             kind: Some(Kind::Chat.as_str().into()),
             agent,
-            model: filled(desired.model.id()),
             effort: filled(&desired.effort),
             cols: 80,
             rows: 24,
@@ -488,6 +487,7 @@ impl Daemon {
         };
         let policy = SpawnPolicy {
             off_desktop: true,
+            recorded_model: desired.model,
             ..SpawnPolicy::default()
         };
         Box::pin(self.run_spawn_pipeline(message, policy, None)).await?;
@@ -517,14 +517,7 @@ impl Daemon {
         if wanted.harness.is_empty() || wanted == current {
             return Ok(());
         }
-        let chosen = ChatModelMessage {
-            session_id: session.clone(),
-            harness: Some(wanted.harness.to_string()),
-            model: wanted.model.clone(),
-            effort: Some(wanted.effort.clone()),
-            ..ChatModelMessage::new()
-        };
-        self.clone().choose_chat_model(ctx.clone(), chosen).await?;
+        self.match_chat_model(ctx, session, wanted.clone()).await?;
         self.switch_chat(ctx, session, &wanted).await
     }
 

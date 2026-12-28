@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::crashpoint;
 use attn_harness::Error;
-use attn_harness::harness::{Choice, Kind};
+use attn_harness::harness::{Choice, Kind, ModelGiven};
 use attn_protocol::{SessionAgentSaveMessage, SessionAgentSaveResult};
 use attn_rt::bus::Event;
 use attn_rt::receive::PartError;
@@ -76,7 +76,9 @@ impl Daemon {
             return Ok(());
         }
         let chat = self.chat_of(session).await?;
-        chat.model(ctx, session, &to.model, &to.effort).await?;
+        let given = ModelGiven::Recorded;
+        chat.model(ctx, session, &to.model, &to.effort, given)
+            .await?;
         Ok(())
     }
 

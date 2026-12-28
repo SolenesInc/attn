@@ -6,7 +6,7 @@ use attn_foundation::command::refuse;
 use attn_foundation::launchmodel::LaunchModel;
 use attn_foundation::protocol::SESSION_KIND_CHAT;
 use attn_foundation::{modeltiers, setting};
-use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind};
+use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind, ModelGiven};
 use attn_harness::{Error, Named};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
@@ -316,38 +316,64 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatModelMessage,
     ) -> Result<Nothing, PartError> {
-        let session = &m.session_id;
+        let to = Choice {
+            harness: m.harness.unwrap_or_default(),
+            model: m.model,
+            effort: m.effort.unwrap_or_default(),
+        };
+        self.change_chat_model(&ctx, &m.session_id, to, ModelGiven::Picked)
+            .await?;
+        Ok(Nothing {})
+    }
+
+    /// Puts a chat on what another chat runs on, also when its harness no longer lists that model.
+    pub async fn match_chat_model(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        to: Choice,
+    ) -> Result<(), PartError> {
+        self.change_chat_model(ctx, session, to, ModelGiven::Recorded)
+            .await
+    }
+
+    async fn change_chat_model(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        mut to: Choice,
+        given: ModelGiven,
+    ) -> Result<(), PartError> {
         let _switching = ctx
             .wait(self.chats.switching.lock(session.to_string()))
             .await?;
         let chat = self.chat_of(session).await?;
-        let to = m.harness.unwrap_or_default();
-        let effort = m.effort.unwrap_or_default();
-        if !to.is_empty() && to != self.agent_of(session).await {
-            if let Err(err) = self.harnesses().adapter(&to, Kind::Chat) {
-                let words = format!("a chat cannot switch to {to}: {err}");
+        let agent = self.agent_of(session).await;
+        let is_recorded = given == ModelGiven::Recorded && !to.model.is_empty();
+        if !to.harness.is_empty() && to.harness != agent {
+            if let Err(err) = self.harnesses().adapter(&to.harness, Kind::Chat) {
+                let words = format!("a chat cannot switch to {}: {err}", to.harness);
                 return Err(refuse(REFUSAL_INVALID_INPUT, words).into());
             }
-            let model = self.chat_launch_model(&ctx, session, &to, &m.model);
-            let to = Choice {
-                model: model.await?.into(),
-                harness: to,
-                effort,
-            };
-            chat.leave(&ctx, session, to).await?;
-            return Ok(Nothing {});
-        }
-        let recorded = self.open_chat_log().await?.chat(session).head().await?;
-        let model = match m.model.is_empty() || m.model == recorded.desired.model.id() {
-            true => m.model,
-            false => {
-                let agent = self.agent_of(session).await;
-                let chosen = self.chat_launch_model(&ctx, session, &agent, &m.model);
-                chosen.await?.into()
+            if !is_recorded {
+                let model = self.chat_launch_model(ctx, session, &to.harness, &to.model);
+                to.model = model.await?.into();
             }
+            chat.leave(ctx, session, to).await?;
+            return Ok(());
+        }
+        let head = self.open_chat_log().await?.chat(session).head().await?;
+        let given = match is_recorded || to.model == head.desired.model.id() {
+            true => ModelGiven::Recorded,
+            false => ModelGiven::Picked,
         };
-        chat.model(&ctx, session, &model, &effort).await?;
-        Ok(Nothing {})
+        if given == ModelGiven::Picked && !to.model.is_empty() {
+            let chosen = self.chat_launch_model(ctx, session, &agent, &to.model);
+            to.model = chosen.await?.into();
+        }
+        chat.model(ctx, session, &to.model, &to.effort, given)
+            .await?;
+        Ok(())
     }
 
     /// The exact model for a chat that runs on this machine.

@@ -70,7 +70,10 @@ impl Daemon {
             return Ok(());
         }
         let choice = ModelChoice::from(&req.msg.model);
-        let recorded = self.recorded_launch_model(req).await;
+        let recorded = match &req.policy.recorded_model {
+            LaunchModel::Unknown => self.recorded_launch_model(req).await,
+            known => known.clone(),
+        };
         let repeats = choice.named().is_none_or(|named| named == recorded.id());
         let goes_on = req.chat() && req.existing.is_some();
         let model = match goes_on || repeats && !recorded.is_unknown() {

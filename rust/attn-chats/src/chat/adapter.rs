@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use attn_harness::harness::{
     Accounts, Adapter, AdapterFacts, Approval, Card, ChatPart, Choice, Command, Conversation,
-    ConversationStore, Ending, FilesOf, Health, LaunchRequest, Models, Planned, RecoverPoint,
-    RowsQuery, SessionFacts, TerminalEvent,
+    ConversationStore, Ending, FilesOf, Health, LaunchRequest, ModelGiven, Models, Planned,
+    RecoverPoint, RowsQuery, SessionFacts, TerminalEvent,
 };
 use attn_harness::{Error, RawJson};
 use attn_machine::courier;
@@ -232,6 +232,7 @@ impl ChatPart for Chats {
         session: &'a str,
         model: &'a str,
         effort: &'a str,
+        given: ModelGiven,
     ) -> BoxFuture<'a, Result<String, Error>> {
         let (ctx, session, model, effort) = (
             ctx.clone(),
@@ -239,9 +240,9 @@ impl ChatPart for Chats {
             model.to_string(),
             effort.to_string(),
         );
-        self.0
-            .chats()
-            .to_the_end(|chats| async move { chats.model(&ctx, &session, &model, &effort).await })
+        self.0.chats().to_the_end(|chats| async move {
+            chats.model(&ctx, &session, &model, &effort, given).await
+        })
     }
 
     fn permission_mode<'a>(

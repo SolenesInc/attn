@@ -48,6 +48,8 @@ pub struct SpawnPolicy {
     pub opener: Option<ClientId>,
     pub bot: Option<Bot>,
     pub off_desktop: bool,
+    /// The model of another session that this one is to run on, listed or not.
+    pub recorded_model: LaunchModel,
 }
 
 pub struct SpawnRequest {

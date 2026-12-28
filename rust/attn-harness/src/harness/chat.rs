@@ -24,6 +24,15 @@ pub trait ChatAdapter: Adapter + ChatPart {}
 
 impl<T: Adapter + ChatPart> ChatAdapter for T {}
 
+/// How a chat came to the model that it is given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelGiven {
+    /// A new choice, which the agent must offer.
+    Picked,
+    /// A choice that a chat already runs on. The agent judges it, offered or not.
+    Recorded,
+}
+
 pub trait ChatPart: Send + Sync {
     fn timeline<'a>(
         &'a self,
@@ -98,6 +107,7 @@ pub trait ChatPart: Send + Sync {
         session: &'a str,
         model: &'a str,
         effort: &'a str,
+        given: ModelGiven,
     ) -> BoxFuture<'a, Result<String, Error>>;
 
     fn permission_mode<'a>(

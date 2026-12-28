@@ -3,7 +3,7 @@ use attn_harness::Error;
 use attn_harness::chatlog::{
     self, Add, Batch, Change, Data, Desired, Head, Model, NEWEST, Notice, NoticeEvent, SlashCommand,
 };
-use attn_harness::harness::{Choice, LaunchRequest};
+use attn_harness::harness::{Choice, LaunchRequest, ModelGiven};
 use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, random};
 
@@ -133,6 +133,7 @@ impl Harness {
         session: &str,
         model: &str,
         effort: &str,
+        given: ModelGiven,
     ) -> Result<String, Error> {
         let chat = self.held_chat(session).await?;
         let id = self.id();
@@ -151,6 +152,7 @@ impl Harness {
         }
         let offers = chat.mapper().offered(&head.agent_config);
         if let Some(offered) = &offers.models
+            && given == ModelGiven::Picked
             && !model.is_empty()
             && !offered.iter().any(|known| known == model)
         {

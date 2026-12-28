@@ -498,7 +498,10 @@ impl Daemon {
             }
             "continue" => done(h.continue_run(ctx, &id).await),
             "userActed" => done(h.user_acted(ctx, &id).await),
-            "model" => Ok(h.model(ctx, &id, &order.model, &order.effort).await?.into()),
+            "model" => Ok(h
+                .model(ctx, &id, &order.model, &order.effort, ModelGiven::Picked)
+                .await?
+                .into()),
             "mode" => done(h.permission_mode(ctx, &id, &order.mode).await),
             "leave" => done(h.leave(ctx, &id, order.to.clone()).await),
             "approve" => {

@@ -103,6 +103,12 @@ pub trait AgentsInterface {
         ctx: CancelCtx,
         m: ChatModelMessage,
     ) -> Result<Nothing, PartError>;
+    async fn match_chat_model(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+        to: Choice,
+    ) -> Result<(), PartError>;
     async fn user_acted_in_chat(&self, session: &str);
     async fn new_chat_harness(&self) -> String;
     async fn take_new_chat_default(&self, m: &mut SpawnSessionMessage);

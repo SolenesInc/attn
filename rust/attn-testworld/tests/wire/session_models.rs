@@ -269,6 +269,52 @@ fn a_session_goes_on_with_its_model_after_the_harness_stops_listing_it() {
 }
 
 #[test]
+fn a_routine_runs_on_the_model_of_its_bot_after_the_harness_stops_listing_it() {
+    let mut w = World::new(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+        app.set(setting, "true");
+    }
+    let start = Start {
+        w: &w,
+        app: &app,
+        cli: &cli,
+    };
+    let bot = start.bot();
+    let put_bot_on_a_model_that_goes = |model: &str| {
+        w.claude_lists(&[DEFAULT, OTHER, "claude-haiku-fake"]);
+        app.pick_for_chat(&bot, CLAUDE, model);
+        w.claude_lists(&[DEFAULT]);
+        let told = w.try_spawn(&app, CLAUDE, &w.path("shop"), |m| {
+            m.kind = Some("chat".into());
+            m.model = Some("opus".into());
+        });
+        assert!(!told.success, "a chat started on opus");
+    };
+    let runs_on = |routine: &str| {
+        let shown = app.chat_state(routine).model;
+        shown.and_then(|model| model.model)
+    };
+
+    put_bot_on_a_model_that_goes(OTHER);
+    let routine = start.routine();
+    assert_eq!(runs_on(&routine).as_deref(), Some(OTHER), "the first run");
+
+    app.await_session(&routine, |s| s.state == STATE_IDLE);
+    put_bot_on_a_model_that_goes("claude-haiku-fake");
+    let args = json!({"bot": "Ledger", "routine": "1", "prompt": "Count the coins."});
+    let _: Value = cli.run("routine set", args);
+    let args = json!({"bot": "Ledger", "routine": "1"});
+    let _: Value = cli.run("routine run", args);
+    w.await_chat_turn("Count the coins.");
+    assert_eq!(
+        runs_on(&routine).as_deref(),
+        Some("claude-haiku-fake"),
+        "a later run"
+    );
+}
+
+#[test]
 fn a_failed_start_that_is_tried_again_on_another_harness_runs_a_model_of_that_harness() {
     let mut w = World::new(&[CLAUDE, CODEX]);
     let (app, cli) = (w.app(), w.client());

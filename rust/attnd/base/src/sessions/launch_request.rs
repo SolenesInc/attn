@@ -1,4 +1,5 @@
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
+use attn_foundation::launchmodel::LaunchModel;
 use attn_protocol::{Session, SpawnSessionMessage};
 use attn_rt::golang::filepath;
 use attn_store::{SessionLaunch, TerminalCommand};
@@ -47,6 +48,8 @@ pub struct LaunchPolicy {
     pub user_started: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub starts_launching: bool,
+    #[serde(skip_serializing_if = "LaunchModel::is_unknown")]
+    pub recorded_model: LaunchModel,
 }
 
 /// Names a session whose folder its launch has yet to find after the repository, not by its id. The
