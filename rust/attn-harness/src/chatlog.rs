@@ -26,10 +26,7 @@ pub use go_back::{
     BranchStart, CannotGoBack, CannotGoOn, GoBack, Leaving, Place, Ready, SessionRef, TreeAt,
     TreePlace, Turned, Way,
 };
-pub use kernel::{
-    SESSION_CHECKPOINTED, SESSIONS_NAME, UNUSED_SESSION_CLOSED, UNUSED_SESSION_TIMER,
-    rows_in_session,
-};
+pub use kernel::{SESSIONS_NAME, UNUSED_SESSION_CLOSED, UNUSED_SESSION_TIMER, rows_in_session};
 pub use pictures::*;
 pub use session::{KeptRow, KeptRows};
 pub use silence::*;
@@ -569,8 +566,8 @@ impl Chat {
         self.run(Asked::Stop { journal }, work).await
     }
 
-    /// Goes on with the starts and stops that the last daemon left, and returns once they have ended, with the error of one that
-    /// failed. A drain that it left goes on when the chat drains next.
+    /// Goes on with the tasks that the last daemon left. Returns once its starts and stops have ended, with the error of one that
+    /// failed.
     pub async fn finish(&self, work: Arc<dyn AgentWork>) -> Result<()> {
         self.run(None, work).await
     }
