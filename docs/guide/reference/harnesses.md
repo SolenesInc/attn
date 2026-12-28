@@ -37,6 +37,42 @@ Attn requires an explicit harness choice and does not fall back to a built-in de
 
 For how delegations choose a harness (including delegating from a shell), see [Delegation](delegation.md).
 
+## Models and connections in a chat
+
+The model button under the composer shows the model and effort. For Attnx,
+it also says who pays. In a new Attnx chat without a model, Enter opens
+the picker. Your words stay in the composer. Connecting a provider or
+choosing a model never sends them. Enter in the composer does.
+
+**⌘⇧M** (**Ctrl+Shift+M** on Linux) opens the picker. Arrow keys move
+between agents, providers, models, and efforts. Enter picks the model
+with the effort shown. Search lists matching models by payer. A provider that
+isn't connected appears once with the number of matches. **More models**
+expands a group to show older models and variants.
+
+Each Attnx provider has its own connection:
+
+- **OpenAI** uses your ChatGPT plan on the machine where you sign in.
+  **Sign in with ChatGPT** opens a terminal with the command ready to run.
+  Without a sign-in, your OpenAI key pays. If a sign-in ends, the key
+  stays unused until you sign out.
+- **Anthropic** uses your Anthropic key.
+- **OpenCode** uses one key for **Go plan** and **Pay as you go**. The
+  **Pay as you go** models use your balance even before Go reaches a limit.
+  Prices are per million input and output tokens.
+
+On a provider that isn't connected, → opens its connection. **⌘E**
+(**Ctrl+E** on Linux) opens or closes the marked provider's connection.
+Tab moves between controls. Esc goes back one step. When Attn recognizes a
+key you paste in search, it goes to the provider’s key field. Attn checks
+the key before saving it at the home. Replacing or removing the key
+affects every machine.
+
+**Settings → Chat → Providers** manages connections without changing a
+chat's model. **Start on** sets the model for new chats and shows where
+another payer applies. A choice in a chat changes only that chat unless you
+press **Start new chats on it too**.
+
 ## Harness-specific pages
 
 - [Using the Claude mod](using-claude-mod.md): direct delivery and compaction for Claude Code sessions.
