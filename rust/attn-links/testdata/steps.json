@@ -246,7 +246,7 @@
    "make build-linux-amd64 OUTPUT={world}/cache/14064d11303094c04d39f98f9390f1e9739c0e5db0d383413217820ab9b5cab9/amd64/.build-N/attn VERSION=1.2.3 CHANNEL=source SOURCE_FINGERPRINT=git:abc REPOSITORY_PATH={world}/repo GIT_COMMIT=abc"
   ],
   "left": [
-   "-rw------- /cache/14064d11303094c04d39f98f9390f1e9739c0e5db0d383413217820ab9b5cab9/amd64/build-N.log \"make: Entering directory 'x'\\nbuilt  \\nmake: Leaving directory 'x'\\n\"",
+   "-rw------- /cache/14064d11303094c04d39f98f9390f1e9739c0e5db0d383413217820ab9b5cab9/amd64/build-N.log \"make: Entering directory 'x'\\nbuilt yes \\nmake: Leaving directory 'x'\\n\"",
    "drwx------ /cache/14064d11303094c04d39f98f9390f1e9739c0e5db0d383413217820ab9b5cab9",
    "drwx------ /cache/14064d11303094c04d39f98f9390f1e9739c0e5db0d383413217820ab9b5cab9/amd64",
    "drwxr-xr-x /cache",
@@ -807,7 +807,7 @@
    "make build-linux-amd64 OUTPUT={world}/cache/fbb4b359829c97105e2afbb751e6f9060e63465e3b69ccd6e556f84985fea548/amd64/.build-N/attn VERSION=1.2.3 CHANNEL=source SOURCE_FINGERPRINT=tree:abc REPOSITORY_PATH={world}/repo"
   ],
   "left": [
-   "-rw------- /cache/fbb4b359829c97105e2afbb751e6f9060e63465e3b69ccd6e556f84985fea548/amd64/build-N.log \"make: Entering directory 'x'\\nbuilt  \\nmake: Leaving directory 'x'\\n\"",
+   "-rw------- /cache/fbb4b359829c97105e2afbb751e6f9060e63465e3b69ccd6e556f84985fea548/amd64/build-N.log \"make: Entering directory 'x'\\nbuilt yes \\nmake: Leaving directory 'x'\\n\"",
    "-rw-r--r-- /repo/dist/pty-host/linux_amd64/attn-pty-host \"host\\n\"",
    "-rw-r--r-- /repo/dist/pty-host/linux_arm64/attn-pty-host \"host\\n\"",
    "drwx------ /cache",

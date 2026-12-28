@@ -6,6 +6,7 @@ work="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-rust-build-store-test.XXXXXX")" &&
 trap 'rm -rf "$work"' EXIT
 export XDG_CACHE_HOME="$work/cache with spaces"
 store="$XDG_CACHE_HOME/attn/rust-builds"
+unset ATTN_BUILD_STORE ATTN_BUILD_STORE_LIMIT_GB
 
 mkdir -p "$work/bin" "$work/repo/scripts/lib" "$work/repo/cli/attn/src"
 cp "$root/scripts/rust-cli.sh" "$root/scripts/rust-zig-linker.sh" "$root/scripts/rust-zig-ar.sh" "$work/repo/scripts/"
@@ -275,4 +276,79 @@ for checkout in "$work/second" "$work/linked"; do
   fi
   sed -n '/^error: /,$p' "$work/attn.log" | cmp - "$work/refusal" || { cat "$work/attn.log"; exit 1; }
 done
+
+cat > "$work/bin/ssh" <<EOF
+#!/usr/bin/env bash
+echo ask >> "$work/ssh-asks"
+machine="\${*: -2:1}" command="\${*: -1}"
+case "\$machine" in
+  far) exec bash -c "\$command" ;;
+  away) exit 255 ;;
+  drops) bash -c "\$command" | head -c 1000; exit 255 ;;
+  stalls) bash -c "\$command" | head -c 1000; exec sleep 60 ;;
+esac
+EOF
+chmod +x "$work/bin/ssh"
+ssh_asks() { [[ -f "$work/ssh-asks" ]] && wc -l < "$work/ssh-asks" | tr -d ' ' || echo 0; }
+far="$work/far store"
+mkdir -p "$far/attn" "$work/empty"
+say() { printf 'pub fn greeting() -> &'"'"'static str { "%s" }\n' "$1" > "$work/second/cli/attn/src/lib.rs"; }
+only_finished_programs() {
+  local strays
+  strays="$(find "$store" -type f ! -name '*.lock' ! -name attn ! -name attnd ! -name attn-pty-host)"
+  [[ -z "$strays" ]] || { echo "the store holds an unfinished file $1: $strays" >&2; exit 1; }
+}
+built_ahead() {
+  local program
+  say "$1"
+  program="$(provide_attn_at "$work/second" 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
+  mv "$(dirname "$program")" "$far/attn/"
+}
+compiles_after() {
+  local case="$1" word="$2" said="$3" asks="$4" program runs asked
+  shift 4
+  runs="$(cargo_runs)" asked="$(ssh_asks)"
+  program="$(env "$@" bash "$work/second/scripts/lib/rust-build-store.sh" provide attn 2> "$work/attn.log")" || { echo "make failed $case" >&2; cat "$work/attn.log" >&2; exit 1; }
+  [[ "$("$program")" == "$word" && "$(cargo_runs)" == $((runs + 1)) ]] || { echo "the store did not compile attn $case" >&2; cat "$work/attn.log" >&2; exit 1; }
+  [[ "$(ssh_asks)" == $((asked + asks)) ]] || { echo "the store asked the far store $(($(ssh_asks) - asked)) times $case, not $asks" >&2; exit 1; }
+  if [[ -n "$said" ]]; then
+    grep -qF "rust-build-store: $said" "$work/attn.log" || { echo "the store did not say '$said' $case" >&2; cat "$work/attn.log" >&2; exit 1; }
+  elif grep -q '^rust-build-store: ' "$work/attn.log"; then
+    echo "the store spoke of a far store $case" >&2; cat "$work/attn.log" >&2; exit 1
+  fi
+  only_finished_programs "$case"
+}
+triple="$(rustc -vV | sed -n 's/^host: //p')"
+none="has no attn for $triple from this source, so it is compiled here"
+
+built_ahead 'built ahead'
+runs="$(cargo_runs)"
+program="$(ATTN_BUILD_STORE="far:$far" provide_attn_at "$work/second" 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
+[[ "$program" == "$store/attn/"* && "$("$program")" == 'built ahead' && "$(cargo_runs)" == "$runs" ]] || { echo 'the store compiled an attn that the far store held' >&2; cat "$work/attn.log" >&2; exit 1; }
+grep -q "^rust-build-store: attn for $triple was built ahead, fetched from far in [0-9]* s$" "$work/attn.log" || { cat "$work/attn.log"; exit 1; }
+only_finished_programs 'after a fetch'
+
+say edited
+compiles_after 'for an edited source' edited "far $none" 1 ATTN_BUILD_STORE="far:$far"
+say 'no match'
+compiles_after 'when the far store is empty' 'no match' "far $none" 1 ATTN_BUILD_STORE="far:$work/empty"
+say 'no answer'
+compiles_after 'when the far machine is away' 'no answer' 'away did not answer, so attn is compiled here' 1 ATTN_BUILD_STORE="away:$far"
+built_ahead 'ends early'
+compiles_after 'when the transfer ends early' 'ends early' 'drops did not answer, so attn is compiled here' 1 ATTN_BUILD_STORE="drops:$far"
+built_ahead 'too slow'
+sed -i.bak 's/^readonly fetch_limit_seconds=.*/readonly fetch_limit_seconds=2/' "$work/second/scripts/lib/rust-build-store.sh"
+compiles_after 'when the transfer takes too long' 'too slow' 'stalls did not send attn within 2 s, so it is compiled here' 1 ATTN_BUILD_STORE="stalls:$far"
+mv "$work/second/scripts/lib/rust-build-store.sh.bak" "$work/second/scripts/lib/rust-build-store.sh"
+say 'no folder'
+compiles_after 'when the variable names no folder' 'no folder' "ATTN_BUILD_STORE is 'far' and not <ssh destination>:<folder>, so attn is compiled here" 0 ATTN_BUILD_STORE=far
+say debug
+compiles_after 'for a debug build' debug '' 0 ATTN_BUILD_STORE="far:$far" ATTN_RUST_CLI_PROFILE=debug
+say 'no variable'
+compiles_after 'without the variable' 'no variable' '' 0
+
+built_ahead 'the newest'
+[[ "$(find "$store" -mindepth 2 -maxdepth 2 -type d | wc -l)" -gt 1 ]]
+newest="$(ATTN_BUILD_STORE="far:$far" ATTN_BUILD_STORE_LIMIT_GB=0 provide_attn_at "$work/second" 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
+[[ "$("$newest")" == 'the newest' && "$(find "$store" -mindepth 2 -maxdepth 2 -type d)" == "$(dirname "$newest")" ]] || { echo 'a store over the limit that its caller set kept more than the newest entry' >&2; exit 1; }
 echo 'rust build store: OK'

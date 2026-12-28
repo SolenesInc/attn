@@ -383,6 +383,7 @@ async fn acquires(world: &World, ctx: &CancelCtx) {
         release_source: world.with("release_source"),
         cache: world.at("cache"),
         platform: world.with("platform"),
+        env: given(),
     };
     let got = acquire(ctx, &req, &mut |phase| world.say(format!("phase {phase}"))).await;
     match got {
@@ -397,6 +398,11 @@ async fn acquires(world: &World, ctx: &CancelCtx) {
             world.say(format!("ended: {}", ended(err.ended())));
         }
     }
+}
+
+fn given() -> Vec<String> {
+    let path = std::env::var("PATH").unwrap();
+    vec![format!("PATH={path}"), "GIVEN=yes".into()]
 }
 
 async fn updates(world: &World, ctx: &CancelCtx) {
@@ -430,10 +436,7 @@ async fn update(world: &World, ctx: &CancelCtx) -> Result<(), String> {
         file = fs::File::open(&path).unwrap();
     }
     let log = Log::new(file, &path);
-    let env = [
-        format!("PATH={}", std::env::var("PATH").unwrap()),
-        "GIVEN=yes".into(),
-    ];
+    let env = given();
     let staged = world.with("staged");
     let plan = if staged.is_empty() {
         Plan::new(&install, &world.at("data"), &world.with("origin")).await

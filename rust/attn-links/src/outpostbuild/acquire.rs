@@ -26,6 +26,8 @@ pub struct Request {
     pub release_source: String,
     pub cache: String,
     pub platform: String,
+    /// What the build runs with, each entry NAME=value.
+    pub env: Vec<String>,
 }
 
 /// The paths of the three programs of a build.
@@ -234,11 +236,19 @@ impl Request {
             format!("REPOSITORY_PATH={repository}"),
         ];
         args.extend(commit.map(|commit| format!("GIT_COMMIT={commit}")));
-        let made = command(ctx, &source, Some(log), "make", args).await;
+        let made = command(ctx, &source, Some(log), Some(&self.env), "make", args).await;
         made.map_err(|err| err.within(&format!("build outpost {platform}")))?;
         let host_dir = format!("linux_{arch}");
         let built = filepath::join(&[&source, "dist", "pty-host", &host_dir, HOST_BINARY]);
-        command(ctx, &source, None, "cp", vec![built, staged.host.clone()]).await?;
+        command(
+            ctx,
+            &source,
+            None,
+            None,
+            "cp",
+            vec![built, staged.host.clone()],
+        )
+        .await?;
         if self.is_worktree() {
             self.check_worktree(ctx).await?;
         }
@@ -255,7 +265,7 @@ impl Request {
             format!("--output={archive}"),
             commit.into(),
         ];
-        let exported = command(ctx, repository, None, "git", args).await;
+        let exported = command(ctx, repository, None, None, "git", args).await;
         let fingerprint = &self.build.source_fingerprint;
         exported.map_err(|err| {
             err.within(&format!(
@@ -270,7 +280,7 @@ impl Request {
         })
         .await?;
         let args = vec!["-xf".into(), archive, "-C".into(), source.clone()];
-        command(ctx, into, None, "tar", args).await?;
+        command(ctx, into, None, None, "tar", args).await?;
         Ok(source)
     }
 
@@ -282,7 +292,7 @@ impl Request {
         }
         let args = ["scripts/source-fingerprint.sh", "--field", "fingerprint"];
         let args = args.map(String::from).to_vec();
-        let printed = command(ctx, repository, None, "bash", args).await?;
+        let printed = command(ctx, repository, None, None, "bash", args).await?;
         let printed = tolerant_text(&printed);
         let actual = printed.trim();
         if actual == wanted {
@@ -335,11 +345,13 @@ async fn command(
     ctx: &CancelCtx,
     dir: &str,
     log: Option<&str>,
+    env: Option<&[String]>,
     program: &str,
     args: Vec<String>,
 ) -> Result<Vec<u8>, Error> {
     let tool = Tool {
         dir: Some(dir),
+        env,
         group: true,
         ..Tool::new(program, args)
     };

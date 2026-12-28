@@ -26,6 +26,9 @@ readonly shared_release_limit_gb=24
 # hours made 37 GB of them, the busiest 24 hours 69 (ai-sandbox, 2026-12-27).
 # A Mac has less disk to give. Its busiest 6.8 hours made 15 GB, and the store held 39 GB there that day.
 readonly stored_attnds_limit_gb=$([ "$(uname -s)" = Darwin ] && echo 20 || echo 60)
+# The largest program, 210 MB of attnd, came in 11.5 s over a home network, and compiling it took about ten minutes
+# (2026-12-28).
+readonly fetch_limit_seconds=120
 # The crates of a release build without its incremental state.
 readonly shared_public_limit_gb=$shared_release_limit_gb
 # A debug build of attnd from nothing takes about 9.5 GB of memory (2026-12-26).
@@ -355,15 +358,26 @@ evict_idle_entries() {
   find "$store" -mindepth 2 -maxdepth 2 -type d -mmin "+$idle_minutes" -exec rm -rf {} +
 }
 
-evict_longest_unused_attnds() {
-  local entry newer_kb=0
+evict_longest_unused() {
+  local limit_gb="$1" entry newer_kb=0
+  shift
   while IFS= read -r entry; do
-    if ((newer_kb > stored_attnds_limit_gb * 1048576)); then
+    if ((newer_kb > limit_gb * 1048576)); then
       rm -rf "$entry"
     else
       newer_kb=$((newer_kb + $(du -sk "$entry" | cut -f1)))
     fi
-  done < <(ls -1td "$store"/rust-attnd/*/)
+  done < <(ls -1td "$@")
+}
+
+# ATTN_BUILD_STORE_LIMIT_GB bounds the entries of all recipes together, however long ago they were used.
+clean_the_store() {
+  if [[ -n "${ATTN_BUILD_STORE_LIMIT_GB:-}" ]]; then
+    evict_longest_unused "$ATTN_BUILD_STORE_LIMIT_GB" "$store"/*/*/
+    return
+  fi
+  evict_idle_entries
+  [[ "$recipe" != rust-attnd ]] || evict_longest_unused "$stored_attnds_limit_gb" "$store"/rust-attnd/*/
 }
 
 ci_caches_this_target_folder() { [[ -n "${GITHUB_ACTIONS:-}" && "$profile" == debug ]]; }
@@ -432,6 +446,39 @@ move_to_the_shared_folder() {
   target_dir="$repo/$workspace/target"
 }
 
+# ATTN_BUILD_STORE=<ssh destination>:<folder> names a store like this one on a machine that builds ahead. An entry has the
+# same name in both, because its key covers all that goes into the build.
+fetch_from_the_far_store() {
+  local entry="$1" machine folder status=0 started=$SECONDS
+  [[ "$profile" == release && -n "${ATTN_BUILD_STORE:-}" ]] || return 1
+  machine="${ATTN_BUILD_STORE%:*}" folder="${ATTN_BUILD_STORE##*:}"
+  if [[ "$ATTN_BUILD_STORE" != *:* || -z "$machine" || -z "$folder" ]]; then
+    echo "rust-build-store: ATTN_BUILD_STORE is '$ATTN_BUILD_STORE' and not <ssh destination>:<folder>, so $recipe is compiled here" >&2
+    return 1
+  fi
+  fetched="$(mktemp "$store/.fetched.XXXXXX")"
+  trap 'rm -f "$fetched"' EXIT
+  # macOS has no timeout program. ControlMaster=no, because a connection that ssh keeps open for later holds this
+  # script's stderr, and whoever reads that waits for its end.
+  perl -e 'alarm shift; exec @ARGV or exit 127' "$fetch_limit_seconds" \
+    ssh -n -o BatchMode=yes -o ConnectTimeout=3 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o ControlMaster=no \
+    "$machine" "cat '$folder/$recipe/$(basename "$entry")/$binary' 2>/dev/null" >"$fetched" || status=$?
+  if [[ "$status" == 0 && -s "$fetched" ]]; then
+    chmod 755 "$fetched"
+    mkdir -p "$entry"
+    mv -f "$fetched" "$entry/$binary"
+    echo "rust-build-store: $recipe for $triple was built ahead, fetched from $machine in $((SECONDS - started)) s" >&2
+    return 0
+  fi
+  rm -f "$fetched"
+  case "$status" in
+    0 | 1) echo "rust-build-store: $machine has no $recipe for $triple from this source, so it is compiled here" >&2 ;;
+    142) echo "rust-build-store: $machine did not send $recipe within $fetch_limit_seconds s, so it is compiled here" >&2 ;;
+    *) echo "rust-build-store: $machine did not answer, so $recipe is compiled here" >&2 ;;
+  esac
+  return 1
+}
+
 provide() {
   local key entry built_dir
   key="$(recipe_key)"
@@ -442,6 +489,10 @@ provide() {
     return
   fi
   mkdir -p "$store"
+  if fetch_from_the_far_store "$entry"; then
+    clean_the_store
+    return
+  fi
   [[ "$recipe" != rust-attnd ]] || use_the_machines_cargo
   if builds_in_the_shared_folder; then
     wait_for_the_turn
@@ -466,8 +517,7 @@ provide() {
     return
   fi
   place_by_rename "$built_dir/$binary" "$entry/$binary"
-  evict_idle_entries
-  [[ "$recipe" != rust-attnd ]] || evict_longest_unused_attnds
+  clean_the_store
 }
 
 provide_in_worktree() {

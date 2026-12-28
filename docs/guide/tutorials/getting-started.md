@@ -95,6 +95,36 @@ make
 `make install` skips the launch. To update, pull and run `make` again. Source
 builds don't check for releases.
 
+#### Use what another machine built
+
+Compiling is the slow part of `make`. When another of your machines has built
+the same source, `make` can copy the finished daemon (`attnd`), command line
+(`attn`) and terminal host (`attn-pty-host`) from it over ssh. It always
+compiles the app itself.
+
+```bash
+ATTN_BUILD_STORE=studio:.cache/attn/rust-builds make
+```
+
+The value is an ssh destination, a colon and the folder where that machine keeps
+its builds. That is `~/.cache/attn/rust-builds` on Linux and
+`~/Library/Caches/attn/rust-builds` on a Mac. Write the folder without `~/`: a
+relative folder starts at the home folder there. ssh must connect without asking
+for a password.
+
+`make` asks only for release builds made from exactly your source, and a Mac
+needs programs that were built for a Mac. When the machine doesn't have a
+program or doesn't answer, `make` compiles it. For each program it asks for, it
+prints a line that says which of the two happened.
+
+To have **Update attn** and outpost updates use it too, export
+`ATTN_BUILD_STORE` in your login shell's startup file and restart the daemon.
+
+Attn removes a stored program after seven days without use, and older daemons
+sooner when they take much space. On the machine that builds,
+`ATTN_BUILD_STORE_LIMIT_GB=20` replaces both rules: it keeps all stored programs
+together at about 20 GB and removes the ones unused for longest first.
+
 ## The home screen
 
 Welcome to Attn! On first start, and once after each update that brings

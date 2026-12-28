@@ -3,7 +3,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use attn_foundation::launchenv::merge_environment;
 use attn_foundation::{buildinfo, config};
+use attn_harness::harness::environ;
 use attn_links::bridge::{Build, Error, Identity, Refusal, State};
 use attn_links::outpostbuild;
 use attn_links::outpostbuild::Binaries;
@@ -391,6 +393,7 @@ impl Daemon {
             release_source: own.release_source.clone(),
             cache,
             platform: platform.into(),
+            env: merge_environment(&environ(), &self.latest_login_env().await),
         };
         let acquired = outpostbuild::acquire(ctx, &request, phase).await;
         acquired.map_err(|err| Arc::new(err) as InstallError)
