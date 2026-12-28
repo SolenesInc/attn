@@ -257,9 +257,21 @@ normalize_paths() {
   '
 }
 
-within() {
-  local path="$1" prefix="$2"
-  [[ "$path" == "$prefix" || "$path" == "$prefix"/* ]]
+paths_outside() {
+  local allowed="$1" paths="$2"
+  awk '
+    NR == FNR { allowed[$0]; next }
+    {
+      n = split($0, parts, "/")
+      ancestor = parts[1]
+      inside = ancestor in allowed
+      for (i = 2; i <= n && !inside; i++) {
+        ancestor = ancestor "/" parts[i]
+        inside = ancestor in allowed
+      }
+      if (!inside) print
+    }
+  ' <(printf '%s\n' "$allowed") <(printf '%s\n' "$paths")
 }
 
 build_script_stdout() {
@@ -274,12 +286,11 @@ build_script_stdout() {
 }
 
 check_inputs() {
-  local messages="$1" built_dir="$2" profile_rel build_dirs=() build_dir build_outputs=() path paths root allowed outside=() name undeclared=() declared_names=" "
+  local messages="$1" built_dir="$2" profile_rel build_dirs=() build_dir paths root allowed outside name undeclared=() declared_names=" "
   profile_rel="${built_dir##*"$target_dir"/}"
   while IFS= read -r build_dir; do
     [[ -n "$build_dir" ]] || continue
     build_dirs+=("${build_dir%/}")
-    build_outputs+=("$(printf '%s\n' "${build_dir%/}" | normalize_paths)")
   done < <(grep -o '"filenames":\[[^]]*\]' "$messages" | grep -oE "\"[^\"]*/${profile_rel}/" | tr -d '"' | LC_ALL=C sort -u)
   [[ ${#build_dirs[@]} -gt 0 ]] || die "cargo reported no artifact under $profile_rel, so $recipe's rustc dep-info cannot be read"
   depinfo="$built_dir/${depinfo:-$binary.d}"
@@ -288,31 +299,15 @@ check_inputs() {
   repo_real="$(cd "$repo" && pwd -P)"
   paths="$(dep_info_paths "$depinfo" | normalize_paths | LC_ALL=C sort -u)"
   [[ -n "$paths" ]] || die "no inputs read from $depinfo, so $recipe's inputs cannot be checked"
-  while IFS= read -r path; do
-    allowed=""
-    for build_dir in "${build_outputs[@]}"; do
-      if within "$path" "$build_dir"; then
-        allowed=1
-        break
-      fi
-    done
-    if [[ -z "$allowed" ]] && within "$path" "$(printf '%s\n' "$target_dir" | normalize_paths)"; then
-      allowed=1
-    fi
-    if [[ -z "$allowed" ]]; then
-      for root in "${roots[@]}"; do
-        if within "$path" "$repo/$root" || within "$path" "$repo_real/$root"; then
-          allowed=1
-          break
-        fi
-      done
-    fi
-    [[ -n "$allowed" ]] || outside+=("$path")
-  done <<< "$paths"
-  if [[ ${#outside[@]} -gt 0 ]]; then
+  allowed="$(
+    printf '%s\n' "${build_dirs[@]}" "$target_dir" | normalize_paths
+    for root in "${roots[@]}"; do printf '%s\n' "$repo/$root" "$repo_real/$root"; done
+  )"
+  outside="$(paths_outside "$allowed" "$paths")"
+  if [[ -n "$outside" ]]; then
     {
       echo "error: $recipe read files outside its input roots, so the store refuses to keep this build:"
-      printf '  %s\n' "${outside[@]}"
+      printf '%s\n' "$outside" | sed 's/^/  /'
       echo "Add each file's root to the $recipe recipe in scripts/lib/rust-build-store.sh, or stop reading it."
     } >&2
     exit 1

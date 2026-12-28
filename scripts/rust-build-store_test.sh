@@ -256,4 +256,23 @@ if attn_as public provide > "$work/profile.out" 2> "$work/profile.log"; then
   exit 1
 fi
 grep -q "is 'public'; it takes release or debug" "$work/profile.log" || { cat "$work/profile.log"; exit 1; }
+
+provide_attn_at() { bash "$1/scripts/lib/rust-build-store.sh" provide attn; }
+ln -s "$work/second" "$work/linked"
+mkdir "$work/second/cli-beside"
+printf 'beside' > "$work/second/cli-beside/word.txt"
+printf 'within' > "$work/second/cli/word.txt"
+printf 'pub fn greeting() -> &'"'"'static str { include_str!("../../target/../word.txt") }\n' > "$work/second/cli/attn/src/lib.rs"
+within="$(provide_attn_at "$work/linked" 2> "$work/attn.log")" || { echo 'the store refused a file within a root, read through a link to the checkout' >&2; cat "$work/attn.log" >&2; exit 1; }
+[[ "$("$within")" == within ]]
+printf 'pub fn greeting() -> &'"'"'static str { concat!(include_str!("../../target/../word.txt"), include_str!("../../target/../../outside.txt"), include_str!("../../../cli-beside/word.txt")) }\n' > "$work/second/cli/attn/src/lib.rs"
+printf '%s\n' 'error: attn read files outside its input roots, so the store refuses to keep this build:' "  $work/second/cli-beside/word.txt" "  $work/second/outside.txt" \
+  "Add each file's root to the attn recipe in scripts/lib/rust-build-store.sh, or stop reading it." > "$work/refusal"
+for checkout in "$work/second" "$work/linked"; do
+  if provide_attn_at "$checkout" > "$work/attn.out" 2> "$work/attn.log"; then
+    echo "the store kept a build that read files beside its roots: $(cat "$work/attn.out")" >&2
+    exit 1
+  fi
+  sed -n '/^error: /,$p' "$work/attn.log" | cmp - "$work/refusal" || { cat "$work/attn.log"; exit 1; }
+done
 echo 'rust build store: OK'
