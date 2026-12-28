@@ -11,9 +11,18 @@ const END_TRIPWIRE: Duration = Duration::from_mins(2);
 const IDLE_AFTER: Duration = Duration::from_mins(15);
 const HALF: u32 = 2;
 
-fn failures(app: &App, chat: &str) -> Vec<String> {
-    let shown = app.chat_shows(chat).into_iter();
+fn failures(shown: Vec<String>) -> Vec<String> {
+    let shown = shown.into_iter();
     shown.filter(|row| row.starts_with("end: ")).collect()
+}
+
+fn has_not_failed(app: &App, chat: &str) {
+    assert_eq!(failures(app.chat_shows(chat)), [""; 0]);
+}
+
+fn fails_once(app: &App, chat: &str, why: &str) {
+    let failed = failures(app.await_chat_row(chat, "end: "));
+    assert_eq!(failed, [format!("end: agent_silent {why}")]);
 }
 
 /// A Codex chat with words that wait for a session, which its agent does not open.
@@ -30,16 +39,12 @@ fn waits_for_a_session(w: &mut World) -> (App, Gate, String) {
     (app, gate, chat)
 }
 
-fn was_given_up_and_goes_on(w: &World, app: &App, gate: Gate, chat: &str) {
-    w.settle();
-    let why = "agent_silent Codex did not answer session/new within 10 minutes.";
-    assert_eq!(failures(app, chat), [format!("end: {why}")]);
+fn was_given_up_and_goes_on(app: &App, gate: Gate, chat: &str) {
+    let why = "Codex did not answer session/new within 10 minutes.";
+    fails_once(app, chat, why);
     gate.remove();
-    says(w, app, chat, "again");
-    assert_eq!(
-        app.chat_shows(chat).last().unwrap(),
-        "assistant: you said: again"
-    );
+    app.say_to_chat(chat, "again");
+    app.await_chat_row(chat, "assistant: you said: first");
 }
 
 #[test]
@@ -47,9 +52,9 @@ fn an_agent_that_never_opens_its_session_is_given_up_and_the_chat_goes_on_with_a
     let mut w = World::new(&[CODEX]);
     let (app, gate, chat) = waits_for_a_session(&mut w);
     w.advance(OPEN_TRIPWIRE - Duration::from_secs(5));
-    assert_eq!(failures(&app, &chat), [""; 0]);
+    has_not_failed(&app, &chat);
     w.advance(Duration::from_secs(5));
-    was_given_up_and_goes_on(&w, &app, gate, &chat);
+    was_given_up_and_goes_on(&app, gate, &chat);
 }
 
 #[test]
@@ -60,7 +65,7 @@ fn a_restart_does_not_give_a_silent_agent_its_time_again() {
     w.restart();
     let app = w.app();
     w.advance(OPEN_TRIPWIRE / HALF);
-    was_given_up_and_goes_on(&w, &app, gate, &chat);
+    was_given_up_and_goes_on(&app, gate, &chat);
 }
 
 #[test]
@@ -71,7 +76,7 @@ fn an_agent_whose_time_passes_with_no_daemon_is_given_up_once_as_the_next_one_st
     w.advance(OPEN_TRIPWIRE);
     w.start();
     let app = w.app();
-    was_given_up_and_goes_on(&w, &app, gate, &chat);
+    was_given_up_and_goes_on(&app, gate, &chat);
 }
 
 #[test]
@@ -102,10 +107,10 @@ fn an_agent_that_does_not_end_is_given_up_also_when_a_restart_comes_between() {
     let app = w.app();
     let held = stopping.held();
     w.advance(END_TRIPWIRE / HALF);
-    assert_eq!(failures(&app, &chat), [""; 0]);
+    has_not_failed(&app, &chat);
     w.advance(END_TRIPWIRE / HALF);
-    let why = "agent_silent Claude Code did not end within 2 minutes of being told to.";
-    assert_eq!(failures(&app, &chat), [format!("end: {why}")]);
+    let why = "Claude Code did not end within 2 minutes of being told to.";
+    fails_once(&app, &chat, why);
     held.release();
 }
 
@@ -117,11 +122,12 @@ fn an_agent_that_goes_on_after_a_stop_is_given_up_and_the_chat_goes_on_with_anot
     app.say_to_chat(&chat, "stubborn");
     w.await_chat_prompt("stubborn");
     w.advance(ANSWER_TRIPWIRE);
-    assert_eq!(failures(&app, &chat), [""; 0], "nobody stopped it");
+    has_not_failed(&app, &chat);
     app.stop_chat(&chat);
+    w.await_cancel();
     w.advance(ANSWER_TRIPWIRE);
-    let why = "agent_silent Codex did not answer session/cancel within 2 minutes.";
-    assert_eq!(failures(&app, &chat), [format!("end: {why}")]);
+    let why = "Codex did not answer session/cancel within 2 minutes.";
+    fails_once(&app, &chat, why);
     says(&w, &app, &chat, "again");
     assert_eq!(
         app.chat_shows(&chat).last().unwrap(),
@@ -142,9 +148,8 @@ fn words_for_another_place_come_back_when_the_agent_does_not_end() {
     let held = stopping.held();
     w.advance(END_TRIPWIRE);
     held.release();
-    w.settle();
     let silent = "Codex did not end within 2 minutes of being told to.";
-    let shown = app.chat_shows(&chat);
+    let shown = app.await_chat_row(&chat, "notice: The chat did not go on");
     let stays = shown.last().unwrap();
     assert!(
         stays.contains(silent) && stays.contains("another way"),

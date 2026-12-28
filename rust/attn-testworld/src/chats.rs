@@ -457,9 +457,19 @@ impl App {
             ..ChatRowsMessage::new()
         };
         let page: Rows = self.page(&asked, &request);
-        let rows = page.rows.iter().filter(|row| row.kind != "turn");
-        rows.map(Row::shown).collect()
+        shown(page.rows)
     }
+
+    /// What the chat shows once it has a row that begins like that.
+    pub fn await_chat_row(&self, chat: &str, start: &str) -> Vec<String> {
+        let has_it = |rows: &[String]| rows.iter().any(|row| row.starts_with(start));
+        self.watch_chat(chat).await_shown(has_it)
+    }
+}
+
+pub(crate) fn shown(rows: Vec<Row>) -> Vec<String> {
+    let rows = rows.iter().filter(|row| row.kind != "turn");
+    rows.map(Row::shown).collect()
 }
 
 fn pick_of(chat: &str, harness: &str) -> ChatModelMessage {
@@ -478,7 +488,7 @@ struct Rows {
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-struct Row {
+pub(crate) struct Row {
     #[serde(rename = "_tag")]
     kind: String,
     text: String,

@@ -33,11 +33,9 @@ fn a_go_back_that_a_restart_cuts_off_goes_on_without_another_copy_of_the_session
     app.go_back_in_chat(&chat, "first", "another way");
     w.await_crash();
     w.start();
-    w.await_chat_prompt("another way");
     let app = w.app();
-    w.settle();
     assert_eq!(
-        app.chat_shows(&chat),
+        app.await_chat_row(&chat, "assistant: you said: another way"),
         [
             "user: first",
             "assistant: you said: first",
@@ -67,11 +65,10 @@ fn give_up_going_back(w: &mut World, chat: &str) -> App {
     }
     w.start();
     let app = w.app();
-    w.settle();
-    let shown = app.chat_shows(chat);
+    let why = "notice: The chat did not go on from there: ";
+    let shown = app.await_chat_row(chat, why);
     let (stayed, before) = shown.split_last().unwrap();
     assert_eq!(before, TALKED);
-    let why = "notice: The chat did not go on from there: ";
     assert!(
         stayed.starts_with(why) && stayed.ends_with("[another way]"),
         "{stayed}"
@@ -120,10 +117,9 @@ fn a_pi_whose_session_was_cut_has_all_its_turns_again_after_the_chat_was_with_an
     w.await_crash();
     w.start();
     let app = w.app();
-    w.settle();
-    assert_eq!(queried_session(&w.client(), &chat).agent, OPENCODE);
+    app.await_shown(&chat, |session| session.agent == OPENCODE);
     app.pick_harness(&chat, PI);
-    w.settle();
+    w.app().await_shown(&chat, |session| session.agent == PI);
     says(&w, &app, &chat, "go on");
     assert_eq!(w.last_chat_prompt().remembers, TALKED);
 }

@@ -531,6 +531,11 @@ impl World {
         self.agents.await_new_session();
     }
 
+    /// Returns once the agent of a chat has read that it shall end its turn.
+    pub fn await_cancel(&self) {
+        self.agents.await_cancel();
+    }
+
     /// What the agent of a chat read last.
     pub fn last_chat_prompt(&self) -> ChatRead {
         self.agents.last_chat_prompt()

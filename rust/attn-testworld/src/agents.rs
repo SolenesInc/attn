@@ -275,6 +275,11 @@ impl Agents {
         self.await_chat_read("a new session", |read| read.method == "session/new");
     }
 
+    /// Waits until the agent of a chat has read that it shall end its turn.
+    pub fn await_cancel(&self) {
+        self.await_chat_read("a cancel", |read| read.method == "session/cancel");
+    }
+
     pub fn last_chat_prompt(&self) -> ChatRead {
         let is_prompt = |read: &&ChatRead| PROMPTS.contains(&read.method.as_str());
         let last = |state: &mut State| state.chat_reads.iter().rev().find(is_prompt).cloned();

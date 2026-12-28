@@ -1,25 +1,39 @@
 use std::time::Duration;
 
-use attn_testworld::{App, CODEX, OPENCODE, PI, World, queried_session};
+use attn_protocol::ChatState;
+use attn_testworld::{App, CODEX, OPENCODE, PI, World};
 
 use crate::go_back::says;
 
 const RESTARTS_THAT_GIVE_A_TASK_UP: usize = 5;
 const SWITCH_TRIPWIRE: Duration = Duration::from_mins(2);
 
-fn picked(app: &App, chat: &str) -> (String, String) {
-    let model = app.chat_state(chat).model.expect("a model");
-    (model.harness, model.model.unwrap_or_default())
+fn picked(state: &ChatState) -> (String, String) {
+    let model = state.model.as_ref().expect("a model");
+    (
+        model.harness.clone(),
+        model.model.clone().unwrap_or_default(),
+    )
+}
+
+/// Returns once the harness has the chat, and is the one that the chat shows as picked.
+fn await_harness(w: &mut World, chat: &str, harness: &str) {
+    let app = w.app();
+    app.await_shown(chat, |session| session.agent == harness);
+    app.watch_chat(chat)
+        .await_state(|state| picked(state).0 == harness);
+}
+
+fn failures(shown: &[String]) -> Vec<&String> {
+    let shown = shown.iter();
+    shown.filter(|row| row.starts_with("end: ")).collect()
 }
 
 /// The chat still answers on Codex, and shows why the switch failed.
-fn codex_goes_on(w: &World, app: &App, chat: &str, why: &str) {
-    w.settle();
-    assert_eq!(queried_session(&w.client(), chat).agent, CODEX);
-    assert_eq!(picked(app, chat).0, CODEX);
-    let shown = app.chat_shows(chat);
-    let failed = shown.iter().filter(|row| row.starts_with("end: "));
-    let failed: Vec<_> = failed.collect();
+fn codex_goes_on(w: &mut World, app: &App, chat: &str, why: &str) {
+    let shown = app.await_chat_row(chat, "end: ");
+    await_harness(w, chat, CODEX);
+    let failed = failures(&shown);
     assert!(failed.len() == 1 && failed[0].contains(why), "{shown:?}");
     says(w, app, chat, "go on");
     let read = w.last_chat_prompt();
@@ -42,7 +56,7 @@ fn a_switch_whose_new_harness_takes_too_long_ends_as_failed_and_the_chat_goes_on
     w.advance(SWITCH_TRIPWIRE);
     held.release();
     let why = "Codex still has this chat. The switch to OpenCode failed";
-    codex_goes_on(&w, &app, &chat, why);
+    codex_goes_on(&mut w, &app, &chat, why);
 }
 
 #[test]
@@ -54,16 +68,16 @@ fn a_chat_that_never_ran_has_the_model_that_was_picked_for_it_after_a_switch_tha
         m.kind = Some("chat".into());
         m.model = Some("gpt-5.4-mini".into());
     });
-    w.settle();
-    let before = picked(&app, &chat);
+    let before = picked(&app.chat_state(&chat));
     let left = w.pause_at("chat-switch-left");
     app.pick_harness(&chat, OPENCODE);
     let held = left.held();
     w.advance(SWITCH_TRIPWIRE);
     held.release();
-    w.settle();
-    assert_eq!(picked(&app, &chat), before);
     assert_eq!(before.0, CODEX);
+    app.await_chat_row(&chat, "end: ");
+    let has_it_again = |state: &ChatState| picked(state) == before;
+    app.watch_chat(&chat).await_state(has_it_again);
 }
 
 #[test]
@@ -72,15 +86,16 @@ fn a_chat_shows_the_harness_that_it_has_after_two_switches_that_failed() {
     let app = w.app();
     let chat = w.codex_chat(&app);
     says(&w, &app, &chat, "first");
-    for (stops_at, to) in [("chat-switch-saved", OPENCODE), ("chat-switch-left", PI)] {
+    let switches = [("chat-switch-saved", OPENCODE), ("chat-switch-left", PI)];
+    for (failed, (stops_at, to)) in (1..).zip(switches) {
         let stops = w.pause_at(stops_at);
         app.pick_harness(&chat, to);
         let held = stops.held();
         w.advance(SWITCH_TRIPWIRE);
         held.release();
-        w.settle();
-        assert_eq!(queried_session(&w.client(), &chat).agent, OPENCODE);
-        assert_eq!(picked(&app, &chat).0, OPENCODE, "after the pick of {to}");
+        let has_failed = |shown: &[String]| failures(shown).len() == failed;
+        app.watch_chat(&chat).await_shown(has_failed);
+        await_harness(&mut w, &chat, OPENCODE);
     }
     says(&w, &app, &chat, "second");
     assert_eq!(
@@ -100,8 +115,7 @@ fn a_harness_that_has_the_chat_keeps_it_however_long_it_takes_from_there() {
     let held = takes.held();
     w.advance(SWITCH_TRIPWIRE);
     held.release();
-    w.settle();
-    assert_eq!(queried_session(&w.client(), &chat).agent, OPENCODE);
+    await_harness(&mut w, &chat, OPENCODE);
     says(&w, &app, &chat, "second");
     let shown = app.chat_shows(&chat);
     assert!(
@@ -126,7 +140,7 @@ fn a_switch_that_takes_each_daemon_with_it_ends_as_failed_and_the_chat_goes_on_w
     w.start();
     let app = w.app();
     let why = "The chat stays with the harness that it had.";
-    codex_goes_on(&w, &app, &chat, why);
+    codex_goes_on(&mut w, &app, &chat, why);
 }
 
 #[test]
@@ -141,8 +155,7 @@ fn a_harness_picked_again_while_the_chat_goes_to_it_takes_the_chat_once_and_keep
     let held = left.held();
     app.pick_harness(&chat, OPENCODE);
     held.release();
-    w.settle();
-    assert_eq!(queried_session(&w.client(), &chat).agent, OPENCODE);
+    await_harness(&mut w, &chat, OPENCODE);
     says(&w, &app, &chat, "second");
     assert!(w.last_chat_prompt().text.contains("you said: first"));
 
