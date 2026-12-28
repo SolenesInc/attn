@@ -408,8 +408,6 @@ pub async fn on_a_host_that_refuses_to_stop_its_agent(stage: &mut Stage) {
 pub async fn on_an_agent_it_cannot_see_the_end_of(stage: &mut Stage) {
     let mut play = Play::begun(stage).await;
     let journal = play.journal().await;
-    let mut written = OpenOptions::new().append(true).open(&journal).unwrap();
-    written.write_all(b"no line of a journal\n").unwrap();
     let kept = format!("{journal}.kept");
     std::fs::rename(&journal, &kept).unwrap();
     std::fs::create_dir(&journal).unwrap();
@@ -424,6 +422,8 @@ pub async fn on_an_agent_it_cannot_see_the_end_of(stage: &mut Stage) {
         log.any(|line| line.contains("stop agent"))
     })
     .await;
+    let mut written = OpenOptions::new().append(true).open(&kept).unwrap();
+    written.write_all(b"no line of a journal\n").unwrap();
     std::fs::remove_dir_all(&journal).unwrap();
     std::fs::rename(&kept, &journal).unwrap();
     play.deliver(false).await;
