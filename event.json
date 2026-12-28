@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An outpost chat opened while its machine is unreachable keeps no tree or Edit after it reconnects",
+  "at": "2026-12-28T07:20:21.180Z",
+  "detail": "An outpost chat's tile that is opened or returned to while the outpost is unreachable stays broken after the outpost reconnects: the branches button toggles but no tree appears (also Esc Esc), and Edit, the version switchers and the branch line are missing. The restore panel likewise stays at \"Files stay: Studio is unreachable; this needs it now\".\n\nCause: tree::follow (native/crates/attn-app/src/chat/tree.rs, about lines 241-302) and restore::ask (chat/restore.rs, about lines 116-148) ask while the chat is not Live::Watching and keep the failed answer: tile.tree.of stays set with no tree held, and away.files stays Files::Stay, so neither asks again when the chat is watching once more.\n\nRecovers only by switching desktop and back, reopening the tile, or sending a message (restore: Back to latest, then pick the place again). Waiting or using the tile does not.\n\nMeasured at 1f0939e415 with a scratch native wire test (not committed): after Live::Watching, chat_tree was still sent only twice and chat_point_files once.\n\nA fix needs: do not ask (or do not keep the failure) while the chat is not Live::Watching, and ask again when it is, keeping a tree already held; a named wire test for Away then Watching.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/chat/tree.rs",
+    "line": 241
+  },
+  "culprit": "805a74886be0ab0e0a49b250481410a8c96ff839"
+}
