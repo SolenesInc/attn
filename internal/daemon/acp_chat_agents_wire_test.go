@@ -97,7 +97,7 @@ func TestAnOpenCodeChatGetsAttnsToolsOverHTTPAndAttnsInstructionsInFrontOfItsFir
 	w := newWorld(t, fakeagent.OpenCode)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.OpenCode, "")
-	opened := w.AwaitACPRead(acpNew)
+	opened := awaitChatOpened(w)
 	attnServerOf(t, opened)
 	if opened.Instructions != "" {
 		t.Fatalf("session/new gave OpenCode the instructions %q, which it states no way to take", opened.Instructions)

@@ -618,9 +618,9 @@ func TestAChatDelegatedWithOrWithoutAModelRunsItsBriefOnThatModelOrTheAgentsDefa
 	if err := os.MkdirAll(cwd, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, row := range []struct{ name, model, shown string }{
-		{name: "on-sonnet", model: "claude-sonnet-fake", shown: "claude-sonnet-fake"},
-		{name: "on-the-default"},
+	for _, row := range []struct{ name, model, runs string }{
+		{name: "on-sonnet", model: "claude-sonnet-fake", runs: "claude-sonnet-fake"},
+		{name: "on-the-default", runs: "claude-opus-fake"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			request := brief(cwd, "write it up")
@@ -635,12 +635,12 @@ func TestAChatDelegatedWithOrWithoutAModelRunsItsBriefOnThatModelOrTheAgentsDefa
 				t.Fatal(err)
 			}
 			task := w.HeadlessTask()
-			if !strings.Contains(task.Prompt, row.name) || task.Model != row.model || task.Effort != "medium" {
-				t.Fatalf("Claude's first turn ran %q on %q at %q, want the delegation's brief on %q at medium", task.Prompt, task.Model, task.Effort, row.model)
+			if !strings.Contains(task.Prompt, row.name) || task.Model != row.runs || task.Effort != "medium" {
+				t.Fatalf("Claude's first turn ran %q on %q at %q, want the delegation's brief on %q at medium", task.Prompt, task.Model, task.Effort, row.runs)
 			}
 			task.Answer("on it")
-			if got := chatModelShown(t, app, string(result.SessionID), "screen-"+row.name); row.shown != "" && protocol.Deref(got.Model) != row.shown || protocol.Deref(got.Effort) != "medium" {
-				t.Fatalf("the delegated chat shows %+v, want %q at medium", got, row.shown)
+			if got := chatModelShown(t, app, string(result.SessionID), "screen-"+row.name); protocol.Deref(got.Model) != row.runs || protocol.Deref(got.Effort) != "medium" {
+				t.Fatalf("the delegated chat shows %+v, want %q at medium", got, row.runs)
 			}
 		})
 	}

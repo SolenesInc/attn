@@ -48,7 +48,7 @@ func TestAttnxRefusesBeforeTakingWordsFromTheAppThePhoneOrADelegation(t *testing
 	if sent := phone.submitToChat(session, "no-key-phone", "stay here"); sent.Delivered || !strings.Contains(protocol.Deref(sent.Message), setting.AttnxAnthropicKey.Key) {
 		t.Fatalf("no key on phone: %+v, %q", sent, protocol.Deref(sent.Message))
 	}
-	for model, why := range map[string]string{"": "Choose a model for this chat", claudeInAttnx: "Not started. Claude Opus 5.6 needs Anthropic, and Attnx has no Anthropic key."} {
+	for model, why := range map[string]string{"": "Choose a model for this chat", claudeInAttnx: "Claude Opus 5.6 needs Anthropic, and Attnx has no Anthropic key."} {
 		request := brief(w.Path("shop"), "should not run")
 		request.Agent = protocol.Ptr(string(fakeagent.Attnx))
 		request.Kind = protocol.Ptr(protocol.SessionKindChat)

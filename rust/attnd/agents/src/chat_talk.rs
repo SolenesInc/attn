@@ -349,27 +349,31 @@ impl Daemon {
             .await?;
         let chat = self.chat_of(session).await?;
         let agent = self.agent_of(session).await;
-        let is_recorded = given == ModelGiven::Recorded && !to.model.is_empty();
-        if !to.harness.is_empty() && to.harness != agent {
-            if let Err(err) = self.harnesses().adapter(&to.harness, Kind::Chat) {
-                let words = format!("a chat cannot switch to {}: {err}", to.harness);
-                return Err(refuse(REFUSAL_INVALID_INPUT, words).into());
-            }
-            if !is_recorded {
-                let model = self.chat_launch_model(ctx, session, &to.harness, &to.model);
-                to.model = model.await?.into();
-            }
-            chat.leave(ctx, session, to).await?;
-            return Ok(());
+        if to.harness.is_empty() {
+            to.harness = agent.clone();
+        }
+        let leaves = to.harness != agent;
+        if leaves && let Err(err) = self.harnesses().adapter(&to.harness, Kind::Chat) {
+            let words = format!("a chat cannot switch to {}: {err}", to.harness);
+            return Err(refuse(REFUSAL_INVALID_INPUT, words).into());
         }
         let head = self.open_chat_log().await?.chat(session).head().await?;
-        let given = match is_recorded || to.model == head.desired.model.id() {
-            true => ModelGiven::Recorded,
-            false => ModelGiven::Picked,
+        let desired = Some(&head.desired).filter(|desired| desired.harness == to.harness);
+        let desired = desired.map_or("", |desired| desired.model.id());
+        if to.model.is_empty() {
+            to.model = desired.into();
+        }
+        let given = match given == ModelGiven::Recorded || to.model == desired {
+            true if !to.model.is_empty() => ModelGiven::Recorded,
+            _ => ModelGiven::Picked,
         };
-        if given == ModelGiven::Picked && !to.model.is_empty() {
-            let chosen = self.chat_launch_model(ctx, session, &agent, &to.model);
-            to.model = chosen.await?.into();
+        if given == ModelGiven::Picked && (leaves || !to.model.is_empty()) {
+            let model = self.chat_launch_model(ctx, session, &to.harness, &to.model);
+            to.model = model.await?.into();
+        }
+        if leaves {
+            chat.leave(ctx, session, to).await?;
+            return Ok(());
         }
         chat.model(ctx, session, &to.model, &to.effort, given)
             .await?;
@@ -390,7 +394,7 @@ impl Daemon {
             harness: harness.into(),
             kind: Kind::Chat,
         };
-        self.launch_model(ctx, &target, model.into()).await
+        self.chosen_model(ctx, &target, model.into()).await
     }
 
     async fn choose_chat_permission_mode(

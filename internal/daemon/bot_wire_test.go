@@ -649,10 +649,10 @@ func TestABotsInstructionsReconcileOnContinueDuringARunAndAcrossRestartAfterComp
 		runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Atlas"})
 		testworld.AwaitSession(app, string(ledger.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
-		if code, _ := refusedBot(t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Name: "Atlas", Model: "claude-opus-fake"}); code != "exists" {
+		if code, _ := refusedBot(t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Name: "Atlas", Model: "claude-sonnet-fake"}); code != "exists" {
 			t.Fatalf("bot set colliding name = %s, want exists", code)
 		}
-		if got := answerTo(t, app, string(ledger.SessionID), "words-1", "model"); got != "on default at default" {
+		if got := answerTo(t, app, string(ledger.SessionID), "words-1", "model"); got != "on claude-opus-fake at default" {
 			t.Fatalf("after refused bot set, Ledger ran %q, want original default model unchanged", got)
 		}
 	})

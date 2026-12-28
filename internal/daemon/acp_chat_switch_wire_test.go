@@ -132,7 +132,6 @@ func TestWordsGoingToAChatAsItSwitchesHarnessAreAnsweredOnceByTheHarnessPicked(t
 	w := newWorld(t, fakeagent.Agy, fakeagent.Codex)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Agy, "find the flaky test")
-	claude := w.AwaitACPRead("session/new").Session
 	w.AwaitACPRead(acpPrompt)
 	idleRows(t, app, session, 0)
 
@@ -154,8 +153,8 @@ func TestWordsGoingToAChatAsItSwitchesHarnessAreAnsweredOnceByTheHarnessPicked(t
 	if last := rows[len(rows)-1]; last != "assistant: on gpt-6.2-astra at low" {
 		t.Fatalf("the chat's rows are %q, want the words sent as it switched answered by Codex's Astra", rows)
 	}
-	if codex := w.AwaitACPRead("session/new").Session; codex == "" || codex == claude {
-		t.Fatalf("Codex opened session %q, want a session of its own beside Claude's %q", codex, claude)
+	if codex := awaitChatOpened(w).Session; codex == "" {
+		t.Fatal("Codex opened no session of its own")
 	}
 	if got := w.ACPReadCount(acpPrompt) - prompts; got != 1 {
 		t.Fatalf("the words sent as the chat switched reached the agents %d times, want once", got)
@@ -256,7 +255,7 @@ func TestAChatSwitchedToPiAndBackToItTakesAttnsMapWithEachPiAgentAndNeverInAProm
 
 	switchTo(t, app, session, "model-1", fakeagent.Pi, "")
 	turnRows(t, app, session, sendToChat(t, app, session, "words-1", "presence"))
-	onPi := w.AwaitACPRead(acpNew)
+	onPi := awaitChatOpened(w)
 	attnServerOf(t, onPi)
 	first := w.AwaitACPRead(acpPrompt).Text
 

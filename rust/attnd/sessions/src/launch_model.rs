@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use attn_foundation::launchmodel::{LaunchModel, ModelChoice, resolve};
+use attn_foundation::launchmodel::{LaunchModel, ModelChoice, NotOffered, resolve};
 use attn_harness::Error;
 use attn_harness::harness::Kind;
 use attn_protocol::{AgentCatalogMessage, AgentCatalogResult, HarnessModel, Session};
@@ -15,6 +15,13 @@ use attnd_base::sessions::spawn_pipeline::SpawnRequest;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Needs {
+    /// A model that can answer now.
+    Access,
+    Listed,
+}
+
 #[methods]
 impl Daemon {
     /// The exact model for the choice, from the catalog of the machine that the session runs on. It waits for a discovery
@@ -25,6 +32,27 @@ impl Daemon {
         target: &LaunchTarget,
         choice: ModelChoice,
     ) -> Result<LaunchModel, Error> {
+        self.offered_model(ctx, target, choice, Needs::Access).await
+    }
+
+    /// The exact model for a choice that is kept for later. A listed model that cannot answer yet is kept too, and the
+    /// session that needs it says why it cannot.
+    pub async fn chosen_model(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        target: &LaunchTarget,
+        choice: ModelChoice,
+    ) -> Result<LaunchModel, Error> {
+        self.offered_model(ctx, target, choice, Needs::Listed).await
+    }
+
+    async fn offered_model(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        target: &LaunchTarget,
+        choice: ModelChoice,
+        needs: Needs,
+    ) -> Result<LaunchModel, Error> {
         let harness = self.harnesses().find(&target.harness)?;
         let facts = self.adapter(&harness.id, target.kind)?.facts();
         let choice = match (choice, target.kind) {
@@ -33,8 +61,14 @@ impl Daemon {
             }
             (choice, _) => choice,
         };
+        let decide = |listed: &[HarnessModel]| match resolve(&choice, listed) {
+            Err(NotOffered::NoAccess(_)) if needs == Needs::Listed => {
+                Ok(LaunchModel::recorded(choice.named().unwrap_or_default()))
+            }
+            decided => decided,
+        };
         if !facts.options.model_pin {
-            return Ok(resolve(&choice, &[]).unwrap_or_default());
+            return Ok(decide(&[]).unwrap_or_default());
         }
         let listed = match self.launch_catalog(ctx, target, false).await? {
             Some(listed) => listed,
@@ -43,14 +77,14 @@ impl Daemon {
                 retried.unwrap_or_default()
             }
         };
-        let refused = match resolve(&choice, &listed) {
+        let refused = match decide(&listed) {
             Ok(model) => return Ok(model),
             Err(refused) => refused,
         };
         let renewed = self.launch_catalog(ctx, target, true).await?;
         let refused = match renewed.filter(|listed| !listed.is_empty()) {
             None => refused,
-            Some(listed) => match resolve(&choice, &listed) {
+            Some(listed) => match decide(&listed) {
                 Ok(model) => return Ok(model),
                 Err(refused) => refused,
             },

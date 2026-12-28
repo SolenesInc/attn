@@ -445,6 +445,12 @@ pub trait SessionsInterface {
         target: &LaunchTarget,
         choice: ModelChoice,
     ) -> Result<LaunchModel, Error>;
+    async fn chosen_model(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        target: &LaunchTarget,
+        choice: ModelChoice,
+    ) -> Result<LaunchModel, Error>;
     async fn stop_hook_reported(self: &Arc<Self>, stop: StopMessage);
     async fn hand_back_turn(self: &Arc<Self>, session: &str);
     async fn set_session_priority(&self, session: &str, priority: bool)
