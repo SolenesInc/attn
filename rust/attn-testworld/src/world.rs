@@ -30,6 +30,8 @@ use crate::terminals::Terminals;
 /// Nothing listens there.
 const NOWHERE: &str = "http://127.0.0.1:1";
 
+const IN_SESSIONS: &str = "ATTN_CHATS_IN_SESSIONS";
+
 const LOGIN_SHELL: &str = "#!/bin/sh\n[ \"$1\" = -l ] && shift\nexec /bin/sh \"$@\"\n";
 
 /// The built programs, by the variables with which `scripts/testworld.sh` and the Go tests name them.
@@ -92,16 +94,25 @@ pub struct World {
 impl World {
     /// A world whose terminals run stand-ins of the harnesses. The start of any other agent fails the test.
     pub fn new(harnesses: &[&str]) -> World {
-        World::start_with(harnesses, false)
+        World::start_with(harnesses, false, &[])
+    }
+
+    /// The same, with each chat kept in a session file of its own and not in the chat log.
+    pub fn with_chats_in_sessions(harnesses: &[&str]) -> World {
+        World::start_with(harnesses, false, &[(IN_SESSIONS, "1")])
+    }
+
+    pub(crate) fn keeps_chats_in_sessions(&self) -> bool {
+        self.vars.iter().any(|(name, _)| name == IN_SESSIONS)
     }
 
     /// A world whose terminals run nothing. The fake PTY host lists `probe_child` among its capabilities and echoes what
     /// the daemon types at a probe, because the daemon tries each host out this way before it uses it.
     pub fn with_fake_terminals() -> World {
-        World::start_with(&[], true)
+        World::start_with(&[], true, &[])
     }
 
-    fn start_with(harnesses: &[&str], fake_terminals: bool) -> World {
+    fn start_with(harnesses: &[&str], fake_terminals: bool, more: &[(&str, &str)]) -> World {
         let (root, home) = (folder(), folder());
         let data = root.path().join("data");
         let (bin, tool_home) = (data.join("bin"), data.join("toolhome"));
@@ -124,6 +135,10 @@ impl World {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let mut vars = vars_of(root.path(), home.path(), &listener);
+        vars.extend(
+            more.iter()
+                .map(|&(name, value)| (name.into(), value.into())),
+        );
         let mut set = |name: &str, value: &Path| {
             vars.push((name.into(), value.to_str().unwrap().into()));
         };
@@ -153,7 +168,7 @@ impl World {
         world
     }
 
-    fn data(&self) -> PathBuf {
+    pub(crate) fn data(&self) -> PathBuf {
         self.root.path().join("data")
     }
 
@@ -161,7 +176,7 @@ impl World {
         self.daemon.as_ref().expect("a running daemon").pid
     }
 
-    /// Starts the daemon again after a crash.
+    /// Starts the daemon again after a crash or a stop.
     pub fn start(&mut self) {
         self.start_with_vars(&[]);
     }
@@ -174,7 +189,8 @@ impl World {
         self.daemon = Some(daemon);
     }
 
-    fn stop(&mut self) {
+    /// Stops the daemon. The terminals and the agents of chats live on, and [`World::start`] starts the next daemon.
+    pub fn stop(&mut self) {
         self.pauses.release_all();
         self.settle();
         self.close_apps();
@@ -314,6 +330,11 @@ impl World {
         self.agents.launched(&self.terminal(session))
     }
 
+    /// Returns once the agent of a chat has read a prompt with the words.
+    pub fn await_chat_prompt(&self, words: &str) {
+        self.agents.await_chat_prompt(words);
+    }
+
     pub fn claude_transcript(&self, cwd: &Path, conversation: &str) -> Transcript {
         Transcript::of(&self.data().join("toolhome"), cwd, conversation)
     }
@@ -328,6 +349,17 @@ impl World {
         self.settle();
         self.clock.advance(by);
         self.settle();
+    }
+
+    /// Moves the daemon's clock that many times, each time once the daemon has armed the timer again. For a timer that
+    /// waits on an agent, which a settle does not wait for.
+    pub fn advance_each_time_armed(&self, timer: &str, by: Duration, times: usize) {
+        let mut armings = 0;
+        for _ in 0..times {
+            self.clock.await_armed_since(timer, armings);
+            armings = self.clock.armings();
+            self.advance(by);
+        }
     }
 
     /// Returns once the daemon has done all that it can without the test, and each app holds what it was sent.

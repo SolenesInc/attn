@@ -350,6 +350,9 @@ pub trait HostSessions: Send + Sync {
     ) -> BoxFuture<'a, ()>;
 
     fn restore_run<'a>(&'a self, id: &'a str, run: &'a str) -> BoxFuture<'a, ()>;
+
+    /// The number of the newest turn that the session took of the run.
+    fn last_turn<'a>(&'a self, id: &'a str, run: &'a str) -> BoxFuture<'a, u64>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

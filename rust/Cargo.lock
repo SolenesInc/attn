@@ -710,6 +710,7 @@ dependencies = [
  "jiff",
  "libc",
  "parking_lot",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",

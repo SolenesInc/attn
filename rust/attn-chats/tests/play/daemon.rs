@@ -1023,6 +1023,10 @@ impl HostSessions for Daemon {
         soon(())
     }
 
+    fn last_turn<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, u64> {
+        soon(0)
+    }
+
     fn holder<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, SessionID> {
         unimplemented!()
     }

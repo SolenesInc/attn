@@ -11,6 +11,7 @@ use attn_features as _;
 
 mod agents;
 mod app;
+mod chats;
 mod client;
 mod clock;
 mod daemon;
@@ -24,6 +25,7 @@ mod world;
 
 pub use agents::{CLAUDE, Run, Transcript};
 pub use app::App;
+pub use chats::{CODEX, FailingChatLog, Gate};
 pub use client::Client;
 pub use faults::Fault;
 pub use pauses::{Held, Pause};

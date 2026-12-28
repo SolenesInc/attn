@@ -158,6 +158,8 @@ impl State {
 #[derive(Default)]
 struct Reported {
     position: i64,
+    /// The newest turn that the session was told of. A failure that the log could not take puts it ahead of the log.
+    turn: u64,
     /// The end of the newest run when the chat last came to rest, or when this daemon loaded the chat.
     rested: i64,
     working: bool,
@@ -320,7 +322,13 @@ fn moved(input: &Input, to: InputState) -> InputChange {
     })
 }
 
-fn rests_after_restart(state: &str) -> bool {
+/// The number of a turn at that position of the log. A session takes a turn only when its number is above the last one, so a
+/// turn that the log did not move for gets the number after that.
+fn next_turn(last: u64, position: i64) -> u64 {
+    (position as u64).max(last + 1)
+}
+
+fn rests(state: &str) -> bool {
     state == "idle" || state == "waiting_input"
 }
 
@@ -838,12 +846,13 @@ impl Chat {
         let background = !working && !waiting && !head.background.is_empty();
         let host = self.host();
         let first = reported.position == 0;
-        if first && !working && !turned && !waiting {
-            let session = host.sessions().get(&self.id).await;
-            if session.is_some_and(|session| rests_after_restart(&session.state)) {
-                (reported.position, reported.background) = (position, background);
-                return;
-            }
+        let shown = match first {
+            true => self.shown_state().await,
+            false => String::new(),
+        };
+        if first && !working && !turned && !waiting && rests(&shown) {
+            (reported.position, reported.background) = (position, background);
+            return;
         }
         let same = working == reported.working
             && waiting == reported.waiting
@@ -852,17 +861,29 @@ impl Chat {
             return;
         }
         let background_ended = reported.background && !background && !turned;
+        let restates = first
+            && match (waiting, working) {
+                (true, _) => shown == "pending_approval",
+                (_, true) => shown == "working",
+                _ => false,
+            };
+        let last = self.last_turn(&reported).await;
+        let turn = match restates {
+            true => position as u64,
+            false => next_turn(last, position),
+        };
         *reported = Reported {
             position,
             working,
             waiting,
             background,
+            turn: last.max(turn),
             ..*reported
         };
         let mut event = TurnEvent {
             turn: api::Turn::Ended,
             epoch: self.epoch().into(),
-            seq: position as u64,
+            seq: turn,
             ..TurnEvent::default()
         };
         if waiting {
@@ -928,11 +949,12 @@ impl Chat {
         if reported.working || head.position <= reported.position {
             return;
         }
+        reported.turn = next_turn(self.last_turn(&reported).await, head.position);
         reported.position = head.position;
         let event = TurnEvent {
             turn: api::Turn::Ended,
             epoch: self.epoch().into(),
-            seq: head.position as u64,
+            seq: reported.turn,
             silent: true,
             ..TurnEvent::default()
         };
@@ -944,20 +966,35 @@ impl Chat {
     /// Reports a run as failed that the log cannot say so of.
     async fn report_paused(&self, why: &Error) {
         let mut reported = self.reported.lock().await;
-        if !reported.working && !reported.waiting {
+        let told_of_work = reported.working || reported.waiting || reported.background;
+        let first = reported.position == 0;
+        if !told_of_work && (!first || rests(&self.shown_state().await)) {
             return;
         }
-        (reported.working, reported.waiting) = (false, false);
-        let event = TurnEvent {
-            turn: api::Turn::Failed,
-            epoch: self.epoch().into(),
-            seq: reported.position as u64,
-            detail: why.to_string(),
-            ..TurnEvent::default()
+        let turn = next_turn(self.last_turn(&reported).await, reported.position);
+        *reported = Reported {
+            turn,
+            working: false,
+            waiting: false,
+            background: false,
+            ..*reported
         };
-        let host = self.host();
-        let from = Reporter::Session(self.id.clone());
-        host.events().turn(&from, host.clock().wall(), event).await;
+        self.h.report_failed(&self.id, turn, why).await;
+    }
+
+    async fn shown_state(&self) -> String {
+        let session = self.host().sessions().get(&self.id).await;
+        session.map(|session| session.state).unwrap_or_default()
+    }
+
+    async fn last_turn(&self, reported: &Reported) -> u64 {
+        match reported.turn {
+            0 => {
+                let sessions = self.host().sessions();
+                sessions.last_turn(&self.id, self.epoch()).await
+            }
+            last => last,
+        }
     }
 
     async fn compaction(&self, open: bool) {

@@ -9,8 +9,8 @@ use attn_harness::chatlog::{
 use attn_harness::harness::{
     AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, BackTo, Card, Conversation,
     ConversationRef, ConversationStore, Custody, Ending, Health, Host, ID, Input, Kind,
-    LaunchConversation, LaunchRequest, Lifetime, NoChat, Outcome, Planned, RecoverPoint, RowsQuery,
-    SessionID, TurnUse, Voice,
+    LaunchConversation, LaunchRequest, Lifetime, NoChat, Outcome, Planned, RecoverPoint, Reporter,
+    RowsQuery, SessionID, Turn, TurnEvent, TurnUse, Voice,
 };
 use attn_harness::timeline::{self, Harnesses, Query};
 use attn_harness::{Error, RawJson, cause};
@@ -28,7 +28,7 @@ use tokio::sync::{Mutex, Notify, oneshot};
 
 use super::beside::{Beside, GOT_MESSAGE};
 use super::connections::Gate;
-use super::{Chat, Connections, Mapper, Reported, attn_author, from_attn};
+use super::{Chat, Connections, Mapper, Reported, attn_author, from_attn, rests};
 
 /// The entry that shows that a chat's first agent did not start.
 const FIRST_START: &str = "end/start";
@@ -361,9 +361,33 @@ impl Harness {
         }
     }
 
+    /// Reports a run as failed that the log cannot say so of.
+    pub(super) async fn report_failed(&self, session: &str, turn: u64, why: &Error) {
+        let event = TurnEvent {
+            turn: Turn::Failed,
+            epoch: session.into(),
+            seq: turn,
+            detail: why.to_string(),
+            ..TurnEvent::default()
+        };
+        let host = self.host();
+        let from = Reporter::Session(session.into());
+        host.events().turn(&from, host.clock().wall(), event).await;
+    }
+
     async fn recover_chat(&self, ctx: &CancelCtx, session: &str) -> Result<(), Error> {
-        let chat = self.chat(session).await?;
         let sessions = self.host().sessions();
+        let chat = match self.chat(session).await {
+            Err(err) if chatlog::is_storage_failure(&err) => {
+                let shown = sessions.get(session).await;
+                if shown.is_some_and(|shown| !rests(&shown.state)) {
+                    let last = sessions.last_turn(session, session).await;
+                    self.report_failed(session, last + 1, &err).await;
+                }
+                return Err(err);
+            }
+            chat => chat?,
+        };
         sessions.restore_run(session, chat.epoch()).await;
         chat.mark_bots_own().await?;
         chat.recover(ctx).await?;

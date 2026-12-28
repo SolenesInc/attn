@@ -168,10 +168,27 @@ impl App {
         previous: &Session,
         matches: impl Fn(&Session) -> bool,
     ) -> Session {
-        let since = |session: &Session| session.state_since.parse::<Timestamp>().unwrap();
-        let after = since(previous);
         self.await_session(&previous.id, |session| {
-            since(session) > after && matches(session)
+            is_after(session, previous) && matches(session)
+        })
+    }
+
+    /// The session as this app was shown it when it connected, or else in an update since.
+    pub fn await_shown(&self, id: &str, matches: impl Fn(&Session) -> bool) -> Session {
+        let mut sessions = self.initial.sessions.iter().flatten();
+        match sessions.find(|session| session.id == id && matches(session)) {
+            Some(shown) => shown.clone(),
+            None => self.await_session(id, matches),
+        }
+    }
+
+    pub fn await_shown_after(
+        &self,
+        previous: &Session,
+        matches: impl Fn(&Session) -> bool,
+    ) -> Session {
+        self.await_shown(&previous.id, |session| {
+            is_after(session, previous) && matches(session)
         })
     }
 
@@ -252,6 +269,11 @@ impl App {
             found
         })
     }
+}
+
+fn is_after(session: &Session, previous: &Session) -> bool {
+    let since = |session: &Session| session.state_since.parse::<Timestamp>().unwrap();
+    since(session) > since(previous)
 }
 
 impl Frame {

@@ -522,6 +522,10 @@ impl HostSessions for World {
     fn restore_run<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, ()> {
         unimplemented!()
     }
+
+    fn last_turn<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, u64> {
+        unimplemented!()
+    }
 }
 
 impl HostTerminals for World {

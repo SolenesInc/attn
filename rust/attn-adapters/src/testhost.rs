@@ -720,6 +720,10 @@ impl HostSessions for TestSessions {
     fn restore_run<'a>(&'a self, id: &'a str, run: &'a str) -> BoxFuture<'a, ()> {
         unimplemented!()
     }
+
+    fn last_turn<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, u64> {
+        unimplemented!()
+    }
 }
 
 impl HostTerminals for TestTerminals {

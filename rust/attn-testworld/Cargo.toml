@@ -15,6 +15,7 @@ base64 = "0.23.1"
 jiff = "=1.1.1"
 libc = "=0.2.191"
 parking_lot = "=0.12.5"
+rusqlite = "0.44.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "=1.0.154"
 tempfile = "3"

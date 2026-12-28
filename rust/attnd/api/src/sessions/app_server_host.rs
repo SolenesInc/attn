@@ -622,6 +622,12 @@ impl HostSessions for AdapterHost {
             }
         })
     }
+
+    fn last_turn<'a>(&'a self, id: &'a str, run: &'a str) -> BoxFuture<'a, u64> {
+        let record = self.d().session_monitor(id).map(|m| m.run_record());
+        let of_the_run = record.filter(|record| record.id == run);
+        Box::pin(ready(of_the_run.map_or(0, |record| record.sequence)))
+    }
 }
 
 impl HostTerminals for AdapterHost {

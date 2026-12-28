@@ -44,6 +44,7 @@ struct State {
     launches: HashMap<String, VecDeque<Run>>,
     launching: HashSet<u64>,
     running: BTreeMap<u64, Launch>,
+    chat_prompts: Vec<String>,
     finished: bool,
     failures: Vec<String>,
 }
@@ -122,6 +123,22 @@ impl Agents {
             (self.clock).await_armed_since(CLAUDE_MOD_POLL_HOLD, run.armings);
         }
         run
+    }
+
+    /// Waits until the agent of a chat has read a prompt with the words.
+    pub fn await_chat_prompt(&self, words: &str) {
+        self.state.wait(
+            |state| {
+                format!(
+                    "a prompt with {words:?}; read so far: {:?}",
+                    state.chat_prompts
+                )
+            },
+            |state| {
+                let read = state.chat_prompts.iter().any(|text| text.contains(words));
+                read.then_some(())
+            },
+        );
     }
 
     /// Waits until each agent that boots has reported its launch. No other boots after the call.
@@ -268,6 +285,10 @@ fn answer(
         }),
         "transcript_written" => clock.fire(TRANSCRIPT_POLL),
         "world_time" => return Ok(clock.wall().to_string().into()),
+        "acp_read" if params["method"] == "session/prompt" => {
+            let text = params["text"].as_str().unwrap_or_default().to_string();
+            state.change(|state| state.chat_prompts.push(text));
+        }
         "exiting" | "compacted" | "acp_read" | "model_discovery" => {}
         _ => {
             let failure = format!("{method} {params}");
