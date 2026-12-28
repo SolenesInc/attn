@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -78,6 +79,15 @@ func (g *goingBack) says(message protocol.ChatSendMessage, answer string) *fakea
 	task.Answer(answer)
 	turnEnded(g.app, string(g.session), mark)
 	return task
+}
+
+// restsOn waits until the chat shows answer and rests. After a restart the session can still show the idle from before the
+// run that the daemon takes up again.
+func (g *goingBack) restsOn(answer string) {
+	g.t.Helper()
+	screen := watchChat(g.t, g.app, string(g.session), uuid.NewString(), nil)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == answer })
+	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 }
 
 func (g *goingBack) backTo(entry int64, words, answer string) *fakeagent.HeadlessTask {

@@ -222,7 +222,7 @@ func TestAnACPChatWhoseDaemonDiesOnceItsSessionIsCutHasGoneBackOnce(t *testing.T
 			g.app = s.App()
 
 			requireACPRead(t, "after the restart", s.AwaitACPRead(acpPrompt), "another way", "user: first", "assistant: you said: first")
-			testworld.AwaitSessionFromConnect(g.app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+			g.restsOn("you said: another way")
 			rows := g.rows()
 			requireRows(t, "after the restart", rows, "user: first | assistant: you said: first | went_back: 2 | user: another way | assistant: you said: another way")
 			if h == fakeagent.Codex {

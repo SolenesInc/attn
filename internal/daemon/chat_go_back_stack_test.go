@@ -6,7 +6,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestAChatWhoseDaemonDiesAsItGoesBackHasGoneBackOnceAndSentItsWordsOnce(t *testing.T) {
@@ -36,7 +35,7 @@ func TestAChatWhoseDaemonDiesAsItGoesBackHasGoneBackOnceAndSentItsWordsOnce(t *t
 			requireRemembers(t, "after the restart", task, "user: first", "assistant: one")
 			requireTalked(t, "the same send again", g.send(back))
 			task.Answer("four")
-			testworld.AwaitSessionFromConnect(g.app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+			g.restsOn("four")
 			rows := g.rows()
 			requireRows(t, "after the restart", rows, "user: first | assistant: one | went_back: 1 | user: another way | assistant: four")
 			requireRows(t, "among the turns that left", g.aside(wentBack(t, rows).Entry), "user: second | assistant: two")

@@ -6,7 +6,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestFilesThatWereGoingBackAsTheDaemonDiedGoBackOnTheNextStartAndLaterWorkStays(t *testing.T) {
@@ -34,7 +33,7 @@ func TestFilesThatWereGoingBackAsTheDaemonDiedGoBackOnTheNextStartAndLaterWorkSt
 	s.Start()
 	g.app = s.App()
 	s.HeadlessTask().Answer("two")
-	testworld.AwaitSessionFromConnect(g.app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	g.restsOn("two")
 
 	files := folder.files()
 	for name, want := range map[string]string{"a": "a\n", "lib/b": "b\n", "run.sh": "by the user, after the crash\n"} {

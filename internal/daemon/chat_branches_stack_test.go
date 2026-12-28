@@ -26,11 +26,6 @@ func (g *goingBack) diesAt(s *testworld.Stack, point string, send protocol.ChatS
 	g.app = s.App()
 }
 
-func (g *goingBack) rests() {
-	g.t.Helper()
-	testworld.AwaitSessionFromConnect(g.app, string(g.session), func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-}
-
 func TestAChatWhoseDaemonDiesAsABranchBeginsHasThatBranchOnceWithItsFiles(t *testing.T) {
 	for _, point := range []string{pausepoint.ChatGoingBack, pausepoint.ChatWentBack} {
 		t.Run(point, func(t *testing.T) {
@@ -54,7 +49,7 @@ func TestAChatWhoseDaemonDiesAsABranchBeginsHasThatBranchOnceWithItsFiles(t *tes
 			requireTalked(t, "the same send again", g.send(branch))
 			folder.requireFiles("after the restart", atFirst)
 			task.Answer("three")
-			g.rests()
+			g.restsOn("three")
 			requireRows(t, "after the restart", g.rows(), "user: first | assistant: one | user: another way | assistant: three")
 			g.requireTree("after the restart", "first after the start | second after first | another way after first")
 			if row := g.find("another way"); row.Restored == nil || row.Restored.Changes != 2 {
@@ -68,7 +63,7 @@ func TestAChatWhoseDaemonDiesAsABranchBeginsHasThatBranchOnceWithItsFiles(t *tes
 			requireRemembers(t, "on the branch that was left", task, "user: first", "assistant: one", "user: second", "assistant: two")
 			folder.requireFiles("on the branch that was left", atSecond)
 			task.Answer("four")
-			g.rests()
+			g.restsOn("four")
 			g.requireTree("at last", "first after the start | second after first | another way after first | and now? after second")
 		})
 	}
@@ -94,7 +89,7 @@ func TestAnACPChatWhoseDaemonDiesOnceItsSessionMovedToAnotherBranchHasThatBranch
 
 			g.diesAt(s, pausepoint.ChatGoingBack, g.from("first", "another way"))
 			requireACPRead(t, "after the restart", s.AwaitACPRead(acpPrompt), "another way", "user: first", "assistant: you said: first")
-			g.rests()
+			g.restsOn("you said: another way")
 			requireRows(t, "after the restart", g.rows(), "user: first | assistant: you said: first | user: another way | assistant: you said: another way")
 			requireRows(t, "on the branch that was left", g.branch("third"), "user: first | assistant: you said: first | user: second | assistant: you said: second | user: third | assistant: you said: third")
 			if h == fakeagent.Codex {
@@ -103,7 +98,7 @@ func TestAnACPChatWhoseDaemonDiesOnceItsSessionMovedToAnotherBranchHasThatBranch
 
 			g.diesAt(s, pausepoint.ChatGoingBack, g.from("second", "third again"))
 			requireACPRead(t, "in the middle of the branch that was left", s.AwaitACPRead(acpPrompt), "third again", "user: first", "assistant: you said: first", "user: second", "assistant: you said: second")
-			g.rests()
+			g.restsOn("you said: third again")
 			read := g.acpReads(s, g.from("third", "still here"))
 			requireACPRead(t, "at the end of that branch", read, "still here", "user: first", "assistant: you said: first", "user: second", "assistant: you said: second", "user: third", "assistant: you said: third")
 			read = g.acpReads(s, g.from("another way", "on we go"))
