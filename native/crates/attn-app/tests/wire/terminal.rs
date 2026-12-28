@@ -379,8 +379,11 @@ fn an_option_dead_key_composes_its_accent_instead_of_sending_escape() {
 
     world.gesture(|app| {
         app.runtime.dead_key(
+            KeyEvent {
+                key: Key::Dead('´'),
+                mods: option,
+            },
             rune::PhysicalKeyCode::KeyE,
-            option,
             Some('e'),
             Ime::Preedit("´".into(), None, Vec::new()),
         );

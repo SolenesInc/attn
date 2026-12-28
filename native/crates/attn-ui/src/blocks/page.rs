@@ -89,7 +89,7 @@ impl Page {
             body = body.key(key).role("group").label(label);
         }
         if self.dimmed {
-            body = body.opacity(DIMMED).inert();
+            body = body.opacity(DIMMED).disabled(true);
         }
         let measured = col()
             .w_full()

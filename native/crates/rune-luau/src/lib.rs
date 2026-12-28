@@ -38,6 +38,7 @@ pub mod clock;
 mod data;
 mod error;
 mod functions;
+pub mod input_tag;
 mod keys;
 mod limits;
 mod options;

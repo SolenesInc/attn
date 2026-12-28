@@ -2816,7 +2816,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
             )
             .child(footer(state, &o, t))
             .modal_tx(true, close)
-            .modal_press_through(true)
+            .modal_primary_repost(true)
             .focus_return(
                 p.opener
                     .clone()

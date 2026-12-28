@@ -471,7 +471,9 @@ type File<'a> = (&'a Document, &'a Rc<HashMap<String, Option<Image>>>);
 
 fn drawn(source: &str, (document, pictures): File, t: &Tokens) -> El {
     let read = linked(
-        Markdown::new(source.to_owned()).input_transform(attn_ui::markdown::typeset(source)),
+        Markdown::new(source.to_owned())
+            .dialect(attn_ui::markdown::DIALECT)
+            .input_transform(attn_ui::markdown::typeset(source)),
         document.clone(),
         pictures.clone(),
         t,

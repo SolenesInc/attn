@@ -244,7 +244,7 @@ fn a_disabled_piece_says_why_under_the_pointer_and_takes_no_press_focus_or_tab_s
         let pieces: Vec<ElementInfo> = shown
             .elements()
             .into_iter()
-            .filter(|e| e.inert && e.help.is_some() && e.rect[2] > 0.0 && e.rect[3] > 0.0)
+            .filter(|e| e.disabled && e.help.is_some() && e.rect[2] > 0.0 && e.rect[3] > 0.0)
             .collect();
         for piece in pieces {
             let mut rt = story(true, name, variant);

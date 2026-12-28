@@ -16,7 +16,7 @@ pub(crate) const MESSAGE: &str = "capture.message";
 pub(crate) const BACK: &str = "capture.history.back";
 
 pub(super) fn view(panel: &Panel, cx: &mut Cx<Panel>) -> El {
-    cx.controls_keep_focus();
+    cx.controls_preserve_focus_on_press();
     cx.labelled_buttons_keep_text();
     let t = crate::colors(&panel.facts.settings, cx.system_dark()).ui;
     cx.zoom(crate::settings::text_scale(&panel.facts.settings));

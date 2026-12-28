@@ -269,6 +269,5 @@ pub(crate) fn hint_bar(state: &State, t: &Tokens) -> Option<El> {
                 .label(format!("Arrange mode: {said}")),
             Foot::Centre,
         )
-        .inert()
     })
 }

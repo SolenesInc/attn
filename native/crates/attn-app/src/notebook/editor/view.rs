@@ -1675,6 +1675,7 @@ fn markdown_block(
             let style = attn_ui::system::laid_out(crate::markdown::look(t), None, Some(width));
             let written = attn_ui::markdown::as_written(&source);
             let mut md = rune_kit::Markdown::new(source)
+                .dialect(attn_ui::markdown::DIALECT)
                 .input_transform(written)
                 .scroll_wide(true)
                 .highlights(highlights);
@@ -1859,13 +1860,14 @@ fn details_block(
             let tokens = *t;
             let written = attn_ui::markdown::as_written(&source);
             let md = rune_kit::Markdown::new(source)
+                .dialect(attn_ui::markdown::DIALECT)
                 .input_transform(written)
                 .scroll_wide(true)
                 .highlights(highlights)
                 .details(
-                    move |at, tag| fold_read.get(&at).copied().unwrap_or(tag),
-                    move |state: &mut State, at, open, _: &mut Tx| {
-                        state.readings.fold(&fold_write, at, open);
+                    move |nth, tag| fold_read.get(&nth).copied().unwrap_or(tag),
+                    move |state: &mut State, nth, open, _: &mut Tx| {
+                        state.readings.fold(&fold_write, nth, open);
                     },
                 )
                 .code_frame(move |card, frame| {
@@ -1944,6 +1946,7 @@ fn mermaid_block(
         );
         let written = attn_ui::markdown::as_written(&source);
         let read = rune_kit::Markdown::new(source)
+            .dialect(attn_ui::markdown::DIALECT)
             .input_transform(written)
             .code_frame({
                 let t = *t;

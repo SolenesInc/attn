@@ -1790,7 +1790,7 @@ fn an_agents_key_in_a_surface_leaves_the_keyboard_in_the_field_the_person_types_
 
     for key in ["e", "x", "x"] {
         window.update_tx(|world, tx| {
-            let _tag = rune::input_tag::scope(Some("agent's".into()));
+            let _tag = rune_luau::input_tag::scope(Some("agent's".into()));
             let ev = KeyEvent {
                 key: Key::Text(key.into()),
                 mods: Mods::default(),

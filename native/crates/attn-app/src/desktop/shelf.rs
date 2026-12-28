@@ -731,7 +731,6 @@ pub(crate) fn width_label(state: &State, t: &Tokens) -> Option<El> {
     Some(
         rune::el()
             .key("shelf.width.layer")
-            .inert()
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()

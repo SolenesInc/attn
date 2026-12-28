@@ -474,7 +474,7 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
             .modal_tx(true, |state: &mut State, tx: &mut Tx| {
                 header_pop::close_returning_focus(state, tx);
             })
-            .modal_press_through(true)
+            .modal_primary_repost(true)
             .modal_wheel_outside(true)
     } else {
         surface

@@ -685,6 +685,7 @@ impl<'a> Prose<'a> {
             let bars = format!("{place}.");
             let (t, at) = (*self.t, self.at.clone());
             let read = Markdown::new(source)
+                .dialect(attn_ui::markdown::DIALECT)
                 .input_transform(attn_ui::markdown::as_written(source))
                 .selectable(true)
                 .scroll_wide(true)

@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Pick, Runtime};
 use serde::{Deserialize, Serialize};
 
 /// An element named the way a person or an assistive tool would: by its key, or by its role
@@ -124,9 +124,9 @@ impl Target {
     }
 
     /// Which element the pointer at `(x, y)` lands on, by key or path, and whether that is
-    /// the found element or inside it, as a press on a button's label presses the button. An
-    /// inert layer drawn over its siblings, such as a ring over a tile or a status over the
-    /// window, passes the pointer through to the found element among them.
+    /// the found element or inside it, as a press on a button's label presses the button. A
+    /// layer that takes no pointer, such as a ring over a tile or a status over the window,
+    /// passes it through to the found element under it.
     pub(crate) fn landed<S>(
         rt: &Runtime<S>,
         found: &Found,
@@ -135,17 +135,14 @@ impl Target {
         let Some(picked) = rt.element_at(x, y) else {
             return (None, false);
         };
-        if inert_over(rt, picked.path(), &found.drawn_by) && found.drawn_at(rt, (x, y)) {
+        if passes_through(rt, picked.path(), &found.drawn_by, (x, y)) && found.drawn_at(rt, (x, y))
+        {
             return (
                 Some(found.key.clone().unwrap_or_else(|| found.path.clone())),
                 true,
             );
         }
-        let inside = picked.path() == found.drawn_by
-            || picked
-                .path()
-                .strip_prefix(found.drawn_by.as_str())
-                .is_some_and(|rest| rest.starts_with('/'));
+        let inside = holds(&found.drawn_by, picked.path());
         (
             Some(picked.key().unwrap_or(picked.path()).to_owned()),
             inside,
@@ -164,23 +161,24 @@ pub(crate) fn moving_at<S>(rt: &Runtime<S>, (x, y): (f32, f32)) -> bool {
         .any(|e| e.path == picked.path() && e.moving)
 }
 
-/// Whether the element at `path` is part of an inert layer whose parent also holds `under`.
-fn inert_over<S>(rt: &Runtime<S>, path: &str, under: &str) -> bool {
-    let elements = rt.elements();
-    let Some(mut layer) = elements.iter().position(|e| e.path == path) else {
-        return false;
-    };
-    if !elements[layer].inert {
+/// Whether the pointer at `at` passes through the element at `path`, drawn over the one at
+/// `under`, to what holds `under` or is part of it.
+fn passes_through<S>(rt: &Runtime<S>, path: &str, under: &str, (x, y): (f32, f32)) -> bool {
+    if holds(under, path) || holds(path, under) {
         return false;
     }
-    while let Some(parent) = elements[layer].parent.filter(|&p| elements[p].inert) {
-        layer = parent;
+    match rt.element_at_with(x, y, Pick::new().interactive(true)) {
+        Some(takes) => {
+            !holds(takes.path(), path) && (holds(takes.path(), under) || holds(under, takes.path()))
+        }
+        None => true,
     }
-    elements[layer].parent.is_some_and(|parent| {
-        under
-            .strip_prefix(elements[parent].path.as_str())
-            .is_some_and(|rest| rest.starts_with('/'))
-    })
+}
+
+fn holds(outer: &str, inner: &str) -> bool {
+    inner
+        .strip_prefix(outer)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 fn with_role<S>(rt: &Runtime<S>, role: &str, name: &str) -> HashSet<String> {

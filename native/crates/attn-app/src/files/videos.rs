@@ -335,7 +335,7 @@ impl Video {
     fn stuck(&self) -> bool {
         match &self.look {
             Look::Held(player) if self.ready().is_some() => {
-                player.is_waiting() || (player.is_seeking() && !self.dragging)
+                player.is_buffering() || (player.is_seeking() && !self.dragging)
             }
             Look::Held(_) | Look::Refused(_) => true,
             Look::Unasked | Look::Asked { .. } => false,
@@ -365,7 +365,7 @@ impl Video {
             player.play();
         }
         let landing = self.follow_jump(&player, now);
-        let moving = player.state() == PlayerState::Playing && !player.is_waiting();
+        let moving = player.state() == PlayerState::Playing && !player.is_buffering();
         let moves = moving.then(|| self.until_next_look(&player, points));
         [landing, moves].into_iter().flatten().reduce(f64::min)
     }
@@ -406,7 +406,7 @@ impl Video {
             at: self.position(player),
             length: player.duration().unwrap_or(0.0),
             playing: player.is_playing(),
-            waiting: self.jump.as_ref().is_some_and(|jump| jump.slow) || player.is_waiting(),
+            waiting: self.jump.as_ref().is_some_and(|jump| jump.slow) || player.is_buffering(),
             stepped: self.stepped,
             speed: self.speed,
             moves: self.moves,

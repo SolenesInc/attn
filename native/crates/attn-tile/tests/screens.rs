@@ -4813,7 +4813,7 @@ return {
 /// Sends what `send` does with the pointer as input tagged `name`, as the app sends an agent's.
 fn as_agent(window: &mut Window, name: &str, send: impl FnOnce(&mut rune::Tx)) {
     window.update_tx(|_, tx| {
-        let _tag = rune::input_tag::scope(Some(name.into()));
+        tx.set_input_tag(Some(name.into()));
         send(tx);
     });
     window.frames(1);

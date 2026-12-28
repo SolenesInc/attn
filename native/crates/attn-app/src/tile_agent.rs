@@ -3,8 +3,9 @@ use std::rc::Rc;
 use crate::reads::Reads as _;
 use attn_client::{Desktop, Reply, TileKey};
 use attn_protocol::{TilePoint, TileRequestMessage, TileResultMessage};
+use attn_tile::input_tag;
 use base64::Engine as _;
-use rune::{Key, KeyEvent, Mods, Tx, input_tag};
+use rune::{Key, KeyEvent, Mods, Tx};
 
 use crate::State;
 use crate::markdown::Shows;
@@ -518,7 +519,7 @@ fn press(
             return answer(state, &id, refused("not_shown"));
         };
         let at = |p: &TilePoint| [x + p.x as f32, y + p.y as f32];
-        let _tag = input_tag::scope(Some(agent));
+        tx.set_input_tag(Some(agent));
         match &pointer {
             Pointer::Hover(p) => tx.point_in(within, at(p)),
             Pointer::Press(p) => tx.press_in(within, at(p)),

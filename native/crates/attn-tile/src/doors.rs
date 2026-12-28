@@ -2,9 +2,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
-use rune::{El, input_tag};
+use rune::El;
 use rune_luau::mlua;
-use rune_luau::{Completer, Data, Host, Row};
+use rune_luau::{Completer, Data, Host, Row, input_tag};
 
 use crate::canvas::{Canvas, List, Shared};
 use crate::controls::{Controls, Entry, Overlay};

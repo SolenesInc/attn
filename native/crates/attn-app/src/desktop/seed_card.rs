@@ -110,7 +110,7 @@ pub(super) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
             .modal_tx(true, |state: &mut State, _: &mut Tx| {
                 header_pop::close(state)
             })
-            .modal_press_through(true)
+            .modal_primary_repost(true)
             .modal_wheel_outside(true)
     } else {
         card

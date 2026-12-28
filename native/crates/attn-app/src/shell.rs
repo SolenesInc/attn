@@ -613,7 +613,7 @@ pub(crate) fn expire(state: &mut State, _: f64, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
-    cx.controls_keep_focus();
+    cx.controls_preserve_focus_on_press();
     cx.labelled_buttons_keep_text();
     cx.no_focus_rescue();
     crate::told_whether_read_aloud(state, cx);
@@ -1170,7 +1170,6 @@ fn told(notice: &Notice, t: &Tokens) -> El {
         Foot::End,
     )
     .modal_exempt(true)
-    .inert()
 }
 
 fn offering(notice: &Notice, offer: &Offer, t: &Tokens) -> El {
@@ -1251,7 +1250,5 @@ fn floating_status(key: &str, message: String, t: &Tokens) -> El {
         .key(format!("{key}.text"))
         .role("status")
         .label(message);
-    at_foot(key, Frame::panel(t).draw_holding(status), Foot::Centre)
-        .modal_exempt(true)
-        .inert()
+    at_foot(key, Frame::panel(t).draw_holding(status), Foot::Centre).modal_exempt(true)
 }

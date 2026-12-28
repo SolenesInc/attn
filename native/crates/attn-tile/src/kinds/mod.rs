@@ -228,6 +228,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
             let source = props.text("text").unwrap_or_default();
             let doors = doors.clone();
             let read = Markdown::new(source)
+                .dialect(attn_ui::markdown::DIALECT)
                 .streaming(true)
                 .input_transform(attn_ui::markdown::as_written(source))
                 .style(attn_ui::system::note_style(t.text_primary, &t))
@@ -877,7 +878,7 @@ fn stepping<S: 'static>(
                     (doors.borrow_mut()).ask_keyboard(
                         field,
                         false,
-                        rune::input_tag::current().is_some(),
+                        rune_luau::input_tag::current().is_some(),
                     );
                     crate::host::flush_doors_focus(&doors, &screen, tx);
                 }

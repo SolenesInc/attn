@@ -15,7 +15,7 @@ use attn_ui::blocks::Stack;
 use attn_ui::system::{Type, words};
 
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col};
-use rune_luau::{Data, HostNode};
+use rune_luau::{Data, HostNode, input_tag};
 
 use crate::choice;
 use crate::doors::{Call, Done, SharedDoors};
@@ -834,10 +834,11 @@ impl<S: 'static> Walk<'_, S> {
         let keyed = (event == "key").then(|| self.place.key(id));
         let (id, action, event) = (id.to_owned(), action.to_owned(), event.to_owned());
         Rc::new(
-            move |_: &mut S, _: &mut Tx, fields: Vec<(&'static str, Data)>| {
+            move |_: &mut S, tx: &mut Tx, fields: Vec<(&'static str, Data)>| {
                 let Some(screen) = screen.upgrade() else {
                     return;
                 };
+                let _tag = input_tag::of(tx);
                 dispatch_action(
                     &screen,
                     &doors,
@@ -915,10 +916,11 @@ impl<S: 'static> Walk<'_, S> {
             event.to_owned(),
         );
         Rc::new(
-            move |_: &mut S, _: &mut Tx, mut fields: Vec<(&'static str, Data)>| {
+            move |_: &mut S, tx: &mut Tx, mut fields: Vec<(&'static str, Data)>| {
                 let Some(screen) = screen.upgrade() else {
                     return;
                 };
+                let _tag = input_tag::of(tx);
                 let values = {
                     let store = screen.store();
                     let surfaces = screen.surfaces();
@@ -1036,8 +1038,9 @@ impl<S: 'static> Walk<'_, S> {
         let on_pick: Pick<S> = {
             let apply_pick = apply_pick.clone();
             let screen = Rc::downgrade(&self.place.screen);
-            Rc::new(move |_: &mut S, _: &mut Tx, opt: String| {
+            Rc::new(move |_: &mut S, tx: &mut Tx, opt: String| {
                 if let Some(screen) = screen.upgrade() {
+                    let _tag = input_tag::of(tx);
                     apply_pick(&screen, opt);
                 }
             })
@@ -1163,8 +1166,9 @@ impl<S: 'static> Walk<'_, S> {
         let on_submit: On<S> = {
             let submit = make_submit.clone();
             let screen = Rc::downgrade(&self.place.screen);
-            Rc::new(move |_: &mut S, _: &mut Tx, _| {
+            Rc::new(move |_: &mut S, tx: &mut Tx, _| {
                 if let Some(screen) = screen.upgrade() {
+                    let _tag = input_tag::of(tx);
                     submit(&screen);
                 }
             })
@@ -1255,7 +1259,7 @@ fn handle_steps_key(
                 return false;
             };
             let field = format!("{tile}/{from}/{field}");
-            (doors.borrow_mut()).ask_keyboard(field, false, rune::input_tag::current().is_some());
+            (doors.borrow_mut()).ask_keyboard(field, false, input_tag::current().is_some());
             screen.surface_moved();
         }
         Act::Pick => {
@@ -1401,7 +1405,7 @@ fn dispatch_action(
         surface.clone(),
         id.to_owned(),
     );
-    let agent = rune::input_tag::current();
+    let agent = input_tag::current();
     let agents = agent.is_some();
     let done = Done::Surface(Box::new(move |outcome: &str, reason: Option<String>| {
         let Some(screen) = screen.upgrade() else {

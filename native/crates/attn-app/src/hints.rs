@@ -195,29 +195,20 @@ pub(crate) fn start(state: &mut State, tx: &mut Tx) -> bool {
     let found = Rc::new(RefCell::new(Vec::new()));
     let keys = elements(state);
     let links = links_read(&keys);
-    if !keys.is_empty() {
-        let into = found.clone();
-        tx.shown_elements(move |_: &mut State, all: &[ElementInfo], _| {
-            *into.borrow_mut() = keys
-                .iter()
-                .map(|key| {
-                    all.iter()
-                        .find(|e| !e.exiting && e.key.as_ref() == Some(key))
-                        .cloned()
-                })
-                .collect();
-        });
-    }
+    let into = found.clone();
+    tx.shown_elements(move |_: &mut State, all: &[ElementInfo], _| {
+        *into.borrow_mut() = all.to_vec();
+    });
     tx.shown_links(links, move |state: &mut State, links, tx| {
         if !covers(tx.mods(), mods) {
             state.window.ephemeral.hints = Hints::Ended;
             return;
         }
-        let elements = found.take();
+        let drawn = Drawn::of(&keys, links, &found.take());
         let mut held = Held {
             mods,
             front: Front::of(state),
-            readings: readings(state, &links, &elements),
+            readings: readings(state, &drawn),
             targets: Vec::new(),
             keys: 0,
             typed: String::new(),
@@ -241,23 +232,46 @@ pub(crate) fn follow(state: &mut State) -> bool {
     }
 }
 
-pub(crate) fn shown(rt: &Runtime<State>) -> Option<(Vec<ShownLink>, Vec<Option<ElementInfo>>)> {
+pub(crate) struct Drawn {
+    links: Vec<(ShownLink, [f32; 4])>,
+    elements: Vec<Option<ElementInfo>>,
+}
+
+impl Drawn {
+    fn of(keys: &[String], links: Vec<ShownLink>, all: &[ElementInfo]) -> Drawn {
+        let element = |key: &String| {
+            let named = |e: &&ElementInfo| !e.exiting && e.key.as_ref() == Some(key);
+            all.iter().find(named).cloned()
+        };
+        let clipped = |link: ShownLink| {
+            let clip = clip_around(*link.lines.first()?, all)?;
+            Some((link, clip))
+        };
+        Drawn {
+            links: links.into_iter().filter_map(clipped).collect(),
+            elements: keys.iter().map(element).collect(),
+        }
+    }
+}
+
+fn clip_around([x, y, w, h]: [f32; 4], all: &[ElementInfo]) -> Option<[f32; 4]> {
+    let middle = [x + w / 2.0, y + h / 2.0, 0.0, 0.0];
+    let draws = |e: &ElementInfo| !e.exiting && e.text.is_some() && holds(e.visible, middle);
+    let text = all.iter().rfind(|e| draws(e))?;
+    let above = |e: &&ElementInfo| e.parent.and_then(|parent| all.get(parent));
+    let clip = std::iter::successors(Some(text), above).find(|e| e.clips);
+    clip.or(all.first()).map(|e| e.visible)
+}
+
+pub(crate) fn shown(rt: &Runtime<State>) -> Option<Drawn> {
     if !rt.state.window.ephemeral.hints.on() {
         return None;
     }
     let keys = elements(&rt.state);
-    let all = if keys.is_empty() {
-        Vec::new()
-    } else {
-        rt.elements()
-    };
-    let element = |key: &String| {
-        let named = |e: &&ElementInfo| !e.exiting && e.key.as_ref() == Some(key);
-        all.iter().find(named).cloned()
-    };
-    Some((
+    Some(Drawn::of(
+        &keys,
         rt.links(links_read(&keys)),
-        keys.iter().map(element).collect(),
+        &rt.elements(),
     ))
 }
 
@@ -268,15 +282,11 @@ fn links_read(elements: &[String]) -> &'static str {
     }
 }
 
-pub(crate) fn words_drawn(
-    state: &mut State,
-    links: &[ShownLink],
-    elements: &[Option<ElementInfo>],
-) -> bool {
+pub(crate) fn words_drawn(state: &mut State, drawn: &Drawn) -> bool {
     let Hints::On(held) = &state.window.ephemeral.hints else {
         return false;
     };
-    let readings = readings(state, links, elements);
+    let readings = readings(state, drawn);
     held.readings != readings && label_again(state, readings)
 }
 
@@ -299,16 +309,16 @@ fn elements(state: &State) -> Vec<String> {
         .collect()
 }
 
-fn readings(state: &State, links: &[ShownLink], elements: &[Option<ElementInfo>]) -> Vec<Reading> {
-    let known = links.iter().filter_map(|link| {
+fn readings(state: &State, drawn: &Drawn) -> Vec<Reading> {
+    let known = drawn.links.iter().filter_map(|(link, clip)| {
         let target = match ids::mention(&link.id)? {
             Mention::Subject(subject) if state.terminals.knows(&subject) => Target::Id(subject),
             Mention::Bot(id) if bot(state, &id).is_some() => Target::Bot(id),
             _ => return None,
         };
-        Some((Spot::new(target, *link.lines.first()?), link.clip))
+        Some((Spot::new(target, *link.lines.first()?), *clip))
     });
-    let found: Vec<(Spot, [f32; 4])> = known.chain(in_question(state, links, elements)).collect();
+    let found: Vec<(Spot, [f32; 4])> = known.chain(in_question(state, drawn)).collect();
     let mut boxes: Vec<[f32; 4]> = Vec::new();
     for (_, clip) in &found {
         if !boxes.iter().any(|outer| holds(*outer, *clip)) {
@@ -326,33 +336,32 @@ fn readings(state: &State, links: &[ShownLink], elements: &[Option<ElementInfo>]
     boxes.iter().map(reading).collect()
 }
 
-fn in_question(
-    state: &State,
-    links: &[ShownLink],
-    elements: &[Option<ElementInfo>],
-) -> Vec<(Spot, [f32; 4])> {
-    let (Some(ask), Some(Some(question))) = (asked(state), elements.first()) else {
+fn in_question(state: &State, drawn: &Drawn) -> Vec<(Spot, [f32; 4])> {
+    let (Some(ask), Some(Some(question))) = (asked(state), drawn.elements.first()) else {
         return Vec::new();
     };
     let question = question.visible;
     let document = crate::asks::document(state, ask, From::Ask(ask.id.clone()));
-    let followed = links.iter().filter_map(|link| {
+    let followed = drawn.links.iter().filter_map(|(link, clip)| {
         let line = *link.lines.first()?;
         let follows = ids::mention(&link.id).is_none() && document.verdict(&link.id).follows;
         let target = Target::Link {
             ask: ask.id.clone(),
             href: link.id.clone(),
         };
-        (follows && holds(question, line)).then(|| (Spot::new(target, line), link.clip))
+        (follows && holds(question, line)).then(|| (Spot::new(target, line), *clip))
     });
-    let buttons = elements[1..].iter().enumerate().filter_map(|(n, button)| {
-        let at = button.as_ref()?.visible;
-        let target = Target::Command {
-            ask: ask.id.clone(),
-            n,
-        };
-        (at[2] > 0.0 && at[3] > 0.0).then(|| (Spot::new(target, at), question))
-    });
+    let buttons = drawn.elements[1..]
+        .iter()
+        .enumerate()
+        .filter_map(|(n, button)| {
+            let at = button.as_ref()?.visible;
+            let target = Target::Command {
+                ask: ask.id.clone(),
+                n,
+            };
+            (at[2] > 0.0 && at[3] > 0.0).then(|| (Spot::new(target, at), question))
+        });
     followed.chain(buttons).collect()
 }
 
@@ -768,7 +777,6 @@ impl Shown {
             id_list(format!("{key}.labels"), &labels, size, t)
         });
         el().key(format!("{key}.hints"))
-            .inert()
             .transition(Transition::none())
             .instant_changes()
             .child(id_scrim(ground, self.named))

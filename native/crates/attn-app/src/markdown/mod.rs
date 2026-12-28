@@ -361,7 +361,6 @@ pub(crate) fn reader(
     let mut document = document;
     let folded = document.view.clone();
     let copied_in = document.view.clone();
-    let nth = details_order(source);
     let part = document.part;
     let root = marking
         .as_ref()
@@ -377,13 +376,10 @@ pub(crate) fn reader(
     let markdown = read_as(source)
         .details(
             {
-                let nth = nth.clone();
                 let folds = kept.folds;
-                move |at, tag| folds.get(&nth(at)).copied().unwrap_or(tag)
+                move |nth, tag| folds.get(&nth).copied().unwrap_or(tag)
             },
-            move |state: &mut State, at, open, _: &mut Tx| {
-                state.readings.fold(&folded, nth(at), open)
-            },
+            move |state: &mut State, nth, open, _: &mut Tx| state.readings.fold(&folded, nth, open),
         )
         .code_frame({
             let (t, view, copied) = (*t, copied_in, kept.copied);
@@ -519,15 +515,6 @@ pub(crate) fn diagrams(
     })
 }
 
-fn details_order(source: &str) -> Rc<dyn Fn(usize) -> usize> {
-    let starts: Vec<usize> = source
-        .to_ascii_lowercase()
-        .match_indices("<details")
-        .map(|(at, _)| at)
-        .collect();
-    Rc::new(move |at| starts.partition_point(|&start| start < at))
-}
-
 pub(crate) fn look(t: &Tokens) -> MarkdownStyle {
     attn_ui::system::document_style(t)
 }
@@ -605,6 +592,7 @@ pub(crate) fn comment(
 
 fn read_as(source: &str) -> Markdown {
     Markdown::new(source.to_owned())
+        .dialect(attn_ui::markdown::DIALECT)
         .selectable(true)
         .input_transform(attn_ui::markdown::typeset(source))
         .block_keys(anchors::heading_keys(source))

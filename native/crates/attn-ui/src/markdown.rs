@@ -6,11 +6,19 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
+use rune_kit::markdown::Dialect;
 use rune_kit::{InputEdit, InputTransform};
 
 mod prose;
 
 pub use prose::EMOJI;
+
+/// The Markdown that attn reads, wherever it reads some.
+pub const DIALECT: Dialect = Dialect::new()
+    .alerts(true)
+    .details(true)
+    .html_breaks(true)
+    .footnotes(true);
 
 /// The language of the fence a document's front matter reads as.
 pub const FRONT_MATTER: &str = "attn-front-matter";
@@ -89,11 +97,13 @@ fn fenced(front: &str) -> Vec<InputEdit> {
     ]
 }
 
-/// Where each `<details>` tag whose body holds byte `at` of `source` starts, the outermost first.
+/// The places, among the `<details>` tags of `source`, of those whose body holds byte `at`, the
+/// outermost first.
 pub fn enclosing_details(source: &str, at: usize) -> Vec<usize> {
     let mut open: Vec<usize> = Vec::new();
     let mut depths: Vec<usize> = Vec::new();
     let mut summary: Option<usize> = None;
+    let mut tags = 0..;
     for (event, range) in Parser::new_ext(source, options()).into_offset_iter() {
         match event {
             Event::Html(html) | Event::InlineHtml(html) => {
@@ -103,7 +113,7 @@ pub fn enclosing_details(source: &str, at: usize) -> Vec<usize> {
                         return enclosing(open, summary);
                     }
                     match tag_name(&html[offset..]) {
-                        Some((false, "details")) => open.push(tag_at),
+                        Some((false, "details")) => open.extend(tags.next()),
                         Some((true, "details")) if open.len() > depths.last().map_or(0, |d| *d) => {
                             open.pop();
                         }
@@ -500,12 +510,12 @@ fn around(source: &str, at: &Range<usize>) -> (Option<char>, Option<char>) {
 
 #[cfg(test)]
 mod tests {
-    use rune_kit::markdown::{Block, Dialect, Style, parse_with_transform};
+    use rune_kit::markdown::{Block, Style, parse_with_transform};
 
     use super::*;
 
     fn read(source: &str) -> Vec<Block> {
-        parse_with_transform(source, Dialect::new(), &typeset(source))
+        parse_with_transform(source, DIALECT, &typeset(source))
     }
 
     fn words(source: &str) -> (String, Vec<(String, Style)>) {
@@ -572,7 +582,7 @@ mod tests {
             (r"from $HOME to $USER", "from $HOME to $USER"),
         ] {
             assert_eq!(words(source), (shown.to_owned(), vec![]), "{source}");
-            let searched = parse_with_transform(source, Dialect::new(), &searched(source));
+            let searched = parse_with_transform(source, DIALECT, &searched(source));
             let [Block::Para(words)] = searched.as_slice() else {
                 panic!("one paragraph: {searched:?}");
             };
@@ -621,7 +631,7 @@ mod tests {
         assert!(
             matches!(&read(source)[..], [Block::Code(yaml), Block::Heading(..)] if yaml.trim() == "title: \"x\"")
         );
-        let searched = parse_with_transform(source, Dialect::new(), &searched(source));
+        let searched = parse_with_transform(source, DIALECT, &searched(source));
         assert!(matches!(&searched[..], [Block::Heading(..)]));
         assert_eq!(front_matter("---\n\ntext\n\n---\n"), None);
     }
@@ -629,12 +639,11 @@ mod tests {
     #[test]
     fn only_the_blocks_whose_body_holds_the_byte_enclose_it() {
         let source = "<details>\n<summary>one</summary>\n\nbody\n\n<details>\n<summary>two</summary>\n\ndeep\n\n</details>\n\n</details>\n\n```\n<details>\n```\n\nafter\n";
-        let inner = source.rfind("<details>\n<summary>").unwrap();
         for (word, holds) in [
             ("one", vec![]),
             ("body", vec![0]),
             ("two", vec![0]),
-            ("deep", vec![0, inner]),
+            ("deep", vec![0, 1]),
             ("after", vec![]),
         ] {
             let at = source.find(word).unwrap();

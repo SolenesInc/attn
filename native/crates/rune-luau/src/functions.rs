@@ -8,6 +8,7 @@ use mlua::{FromLuaMulti, Function, IntoLuaMulti, Table, Value};
 use rune::{El, Tx};
 
 use crate::card::error_card;
+use crate::input_tag;
 use crate::script::{Inner, LogLevel, Reload, take_root};
 use crate::sources::{Compiled, Sources};
 use crate::task;
@@ -151,6 +152,7 @@ impl Inner {
         kind: &str,
         f: impl FnOnce(Option<&mut Tx>),
     ) {
+        let _tag = tx.as_deref().map(input_tag::of);
         let Some(hook) = self.options.around.clone() else {
             return f(tx);
         };

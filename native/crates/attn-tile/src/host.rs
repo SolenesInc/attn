@@ -1995,7 +1995,7 @@ fn surface<S: 'static, K>(
 
 /// The person did something in the screen; an agent's input counts for nothing.
 fn stir(doors: &SharedDoors, tx: &mut Tx) {
-    if rune::input_tag::current().is_none() && doors.borrow_mut().idle.stir(tx.clock()) {
+    if tx.input_tag().is_none() && doors.borrow_mut().idle.stir(tx.clock()) {
         tx.request_poll();
     }
 }

@@ -585,6 +585,7 @@ fn said_markdown(ctx: &RowCtx<'_>, source: &str, t: &Tokens) -> El {
     let chips = super::pictures::link_chips(ctx.session, &ctx.sent, ctx.pictures, t);
     let (session, pressed, menu) = (ctx.session.to_owned(), document(ctx), document(ctx));
     let note = Markdown::new(source.to_owned())
+        .dialect(attn_ui::markdown::DIALECT)
         .selectable(true)
         .input_transform(attn_ui::markdown::typeset(source))
         .style(attn_ui::system::note_style(t.text_primary, t));
@@ -615,6 +616,7 @@ fn note_markdown(
 ) -> El {
     let style = attn_ui::system::note_style(ink, t);
     let note = Markdown::new(source.to_owned())
+        .dialect(attn_ui::markdown::DIALECT)
         .streaming(streaming)
         .selectable(true)
         .input_transform(attn_ui::markdown::typeset(source))
@@ -687,6 +689,7 @@ fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Token
     let copied = ctx.copied;
     let tok = *t;
     let md = Markdown::new(source.to_owned())
+        .dialect(attn_ui::markdown::DIALECT)
         .streaming(streaming)
         .selectable(true)
         .input_transform(attn_ui::markdown::typeset(source))

@@ -669,6 +669,7 @@ fn render_block_body(
                         Some(width),
                     );
                     let read = rune_kit::Markdown::new(&fenced)
+                        .dialect(attn_ui::markdown::DIALECT)
                         .input_transform(attn_ui::markdown::as_written(&fenced))
                         .code_frame({
                             let t = *t;

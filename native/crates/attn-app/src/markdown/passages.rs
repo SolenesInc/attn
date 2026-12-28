@@ -1,12 +1,10 @@
 use std::ops::Range;
 
 use attn_protocol::MarkdownAnnotationAnchor;
-use attn_ui::markdown::{front_matter, typeset};
+use attn_ui::markdown::{DIALECT, front_matter, typeset};
 use rune::{SelectedText, TextSelection};
 use rune_kit::Markdown;
-use rune_kit::markdown::{
-    Block as Parsed, Dialect, QuoteKind, Rendered, TextStep, parse_with_transform,
-};
+use rune_kit::markdown::{Block as Parsed, Rendered, TextStep, parse_with_transform};
 
 use super::anchoring::{Block, Blocks, Found, content_hash};
 
@@ -33,11 +31,12 @@ impl Passages {
         let mut blocks = Vec::new();
         let mut owners: Vec<(Vec<TextStep>, usize)> = Vec::new();
         let mut number = 0;
-        let parsed = parse_with_transform(source, Dialect::new(), &typeset(source));
+        let parsed = parse_with_transform(source, DIALECT, &typeset(source));
         let after_front_matter = usize::from(front_matter(source).is_some());
         for (i, parsed) in parsed.iter().enumerate().skip(after_front_matter) {
-            let kind = kind(parsed);
-            let range = rendered.block_sources().get(i).cloned().unwrap_or(0..0);
+            let Range { start, end } = rendered.block_sources().get(i).cloned().unwrap_or(0..0);
+            let range = start..start + source[start..end].trim_end().len();
+            let kind = kind(parsed, &source[range.clone()]);
             let at = vec![TextStep::Block(i)];
             owners.push((at.clone(), blocks.len()));
             blocks.push(Block {
@@ -311,12 +310,12 @@ fn chain(blocks: &[Block], block: usize) -> Vec<usize> {
     chain
 }
 
-fn kind(parsed: &Parsed) -> &'static str {
+fn kind(parsed: &Parsed, source: &str) -> &'static str {
     match parsed {
         Parsed::Heading(..) => "heading",
         Parsed::Code(_) | Parsed::Diff(_) | Parsed::Mermaid(_) => "code",
         Parsed::List { .. } => "list",
-        Parsed::Quote(quote) if matches!(quote.kind, QuoteKind::Details { .. }) => "details",
+        Parsed::Quote(_) if source.trim_start().starts_with("<details") => "details",
         Parsed::Quote(_) => "blockquote",
         Parsed::Rule => "thematic-break",
         Parsed::Table(_) => "table",
@@ -349,7 +348,9 @@ mod tests {
     fn read(source: &str) -> Passages {
         Passages::read(
             source,
-            &Markdown::new(source.to_owned()).input_transform(typeset(source)),
+            &Markdown::new(source.to_owned())
+                .dialect(attn_ui::markdown::DIALECT)
+                .input_transform(typeset(source)),
         )
     }
 

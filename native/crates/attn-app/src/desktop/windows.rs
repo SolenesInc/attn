@@ -525,7 +525,7 @@ pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Act
 }
 
 pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
-    cx.controls_keep_focus();
+    cx.controls_preserve_focus_on_press();
     cx.labelled_buttons_keep_text();
     cx.no_focus_rescue();
     crate::told_whether_read_aloud(state, cx);

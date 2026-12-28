@@ -86,8 +86,7 @@ pub fn ids_drawn(rt: &mut Runtime<State>) -> bool {
     let labelled = crate::hints::shown(rt);
     let links = rt.links(ids::HREF);
     rt.update_if(|state, _| {
-        let relabelled = labelled
-            .is_some_and(|(shown, elements)| crate::hints::words_drawn(state, &shown, &elements));
+        let relabelled = labelled.is_some_and(|drawn| crate::hints::words_drawn(state, &drawn));
         ids::drawn(state, links) | relabelled
     })
 }

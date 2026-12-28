@@ -20,7 +20,7 @@ pub(crate) fn readable(e: El) -> El {
 /// An unavailable control that draws its own strength, such as the surface's Primary action,
 /// whose fill stands at [`STRENGTH`] and whose words keep reading on it.
 pub(crate) fn unavailable(e: El) -> El {
-    e.disabled(true).inert()
+    e.disabled(true)
 }
 
 /// An unavailable control that draws its own strength and keeps its place on Tab, so the

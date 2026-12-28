@@ -275,6 +275,8 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         .on_drag(|state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
             super::drag::gesture(state, d, tx, super::drag::Owner::Tiles)
         })
+        .claims_drag_axis(true)
+        .claims_drag_axis_ratio(f32::INFINITY)
         .role("main")
         .label("Tiles")
         .w_full()

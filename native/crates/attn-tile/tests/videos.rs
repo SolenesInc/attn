@@ -236,7 +236,7 @@ fn agent_presses(window: &mut Window, key: &str) {
     let part = part_key("player", key);
     let (x, y) = window.rt.find(&part).unwrap();
     window.update_tx(|_, tx| {
-        let _tag = rune::input_tag::scope(Some("r1".into()));
+        tx.set_input_tag(Some("r1".into()));
         tx.press_in(part, [x, y]);
     });
     window.frames(1);

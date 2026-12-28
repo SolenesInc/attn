@@ -224,8 +224,7 @@ impl Raster {
         let baseline = self.baseline;
         for run in layout.glyph_runs() {
             let font = run.font();
-            let Some(font_ref) =
-                swash::FontRef::from_index(font.blob.as_ref(), font.index as usize)
+            let Some(font_ref) = swash::FontRef::from_index(font.data(), run.font_index() as usize)
             else {
                 continue;
             };
@@ -257,8 +256,8 @@ impl Raster {
                     }
                     None => {
                         let Some((data, p)) = smoothed_glyph(
-                            font.blob.as_ref(),
-                            font.index,
+                            font.data(),
+                            run.font_index(),
                             coords,
                             g.id as u16,
                             size,

@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use rune::text::{RichLayoutOptions, layout_styled_no_wrap};
 use rune::{Color, El, Span, TextStyle, col, el, rich, row};
 
 use super::{Radius, Space, Type, door};
@@ -172,15 +173,32 @@ pub fn whole_code_layout(
     style: TextStyle,
     width: f32,
 ) -> rune::text::MeasuredLayout {
-    let hyphens = rune_kit::markdown::code_hyphens(said, code);
-    rune::text::layout_no_wrap(said, spans, &hyphens, style, Some(width))
+    let hyphens = code_hyphens(said, code);
+    let anywhere = RichLayoutOptions::default().wrap_anywhere();
+    layout_styled_no_wrap(said, spans, &[], &hyphens, style, Some(width), anywhere)
 }
 
 /// `el`, which draws `said`, with the hyphenated names in its `code` ranges whole at a line's end,
 /// as the reader keeps them, and a word longer than the line broken to go on below.
 pub fn whole_code(el: El, said: &str, code: impl IntoIterator<Item = Range<usize>>) -> El {
-    let hyphens = rune_kit::markdown::code_hyphens(said, code);
+    let hyphens = code_hyphens(said, code);
     el.wrap_anywhere().no_wrap_ranges(hyphens)
+}
+
+fn code_hyphens(text: &str, code: impl IntoIterator<Item = Range<usize>>) -> Vec<Range<usize>> {
+    let code = code
+        .into_iter()
+        .filter_map(|r| Some((r.start, text.get(r)?)));
+    code.flat_map(|(start, code)| {
+        code.match_indices(['-', '\u{2010}'])
+            .filter_map(move |(at, hyphen)| {
+                let after = at + hyphen.len();
+                let next = code[after..].chars().next()?;
+                let named = next.is_alphanumeric() || next == '_';
+                named.then(|| start + at..start + after + next.len_utf8())
+            })
+    })
+    .collect()
 }
 
 /// `span` as bold inside a sentence, in full ink when it is drawn in `t`'s colours, as

@@ -806,7 +806,7 @@ fn composer_box(
         .modal_tx(true, move |state: &mut State, tx: &mut Tx| {
             close_if_empty(state, &outside, tx)
         })
-        .modal_press_through(true)
+        .modal_primary_repost(true)
         .absolute(left, top)
 }
 

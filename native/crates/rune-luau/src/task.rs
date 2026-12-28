@@ -15,11 +15,11 @@ use std::sync::Arc;
 
 use mlua::thread::ThreadStatus;
 use mlua::{Function, LightUserData, Lua, MultiValue, Table, Thread, Value};
-use rune::input_tag;
 use rune::time::Instant;
 use rustc_hash::FxHashMap;
 
 use crate::ScriptError;
+use crate::input_tag;
 use crate::workers::Shared;
 
 static WAIT: u8 = 0;

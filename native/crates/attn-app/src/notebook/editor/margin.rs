@@ -1320,6 +1320,7 @@ fn drawn(source: &str, card: &str, t: &Tokens) -> El {
         None,
     );
     let read = rune_kit::Markdown::new(source.to_owned())
+        .dialect(attn_ui::markdown::DIALECT)
         .input_transform(attn_ui::markdown::as_written(source))
         .code_frame({
             let t = *t;

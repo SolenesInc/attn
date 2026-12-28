@@ -283,7 +283,10 @@ pub fn read_alone_style(ink: Color, t: &Tokens) -> MarkdownStyle {
 #[allow(clippy::disallowed_methods)]
 pub fn laid_out(style: MarkdownStyle, measure: Option<f32>, column: Option<f32>) -> MarkdownStyle {
     let style = match measure {
-        Some(points) => style.prose_measure(points),
+        Some(points) => style
+            .prose_width(points)
+            .prose_center(true)
+            .prose_center_wide_blocks(true),
         None => style,
     };
     match column {
@@ -302,7 +305,7 @@ pub fn laid_out_as_set(
     t: &Tokens,
 ) -> MarkdownStyle {
     let line = t.document_line();
-    laid_out(style.prose_lines(line), Some(least.max(line)), column)
+    laid_out(style.prose_text_width(line), Some(least.max(line)), column)
 }
 
 /// A table head's words.

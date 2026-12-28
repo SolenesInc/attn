@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::TerminalBar;
+use attn_ui::markdown::{DIALECT, enclosing_details};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
-use rune_kit::markdown::Dialect;
 use rune_kit::{Case, Highlight, Markdown};
 
 use crate::State;
@@ -26,7 +26,7 @@ impl Finding {
     pub(crate) fn matches(&self, source: &str) -> Vec<Vec<Range<usize>>> {
         let written = attn_ui::markdown::searched(source);
         let (query, case) = (&self.query.text, Case::Insensitive);
-        Markdown::find_with_transform(source, query, case, Dialect::new(), &written)
+        Markdown::find_with_transform(source, query, case, DIALECT, &written)
     }
 
     fn current(&self, count: usize) -> Option<usize> {
@@ -109,24 +109,13 @@ fn select(
     let folds = matches
         .get(current)
         .and_then(|ranges| ranges.first())
-        .map_or_else(Vec::new, |range| enclosing_folds(text, range.start));
+        .map_or_else(Vec::new, |range| enclosing_details(text, range.start));
     state.readings.finds.get_mut(view).unwrap().current = current;
     state.readings.revision += 1;
     for fold in folds {
         state.readings.fold(view, fold, true);
     }
     tx.scroll_center(match_key(view, current));
-}
-
-fn enclosing_folds(source: &str, at: usize) -> Vec<usize> {
-    let mut offsets = attn_ui::markdown::enclosing_details(source, at);
-    if !offsets.is_empty() {
-        let order = super::details_order(source);
-        for offset in &mut offsets {
-            *offset = order(*offset);
-        }
-    }
-    offsets
 }
 
 pub(crate) fn highlights(

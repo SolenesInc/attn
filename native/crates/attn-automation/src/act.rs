@@ -592,6 +592,33 @@ mod tests {
         assert_eq!(receipt["matched"], true, "{receipt}");
     }
 
+    fn told(_: &bool, _: &mut Cx<bool>) -> El {
+        let layer = || el().absolute(0.0, 0.0).w_full().h_full();
+        el().w(200.0)
+            .h(40.0)
+            .child(
+                el().key("button")
+                    .w(40.0)
+                    .h(20.0)
+                    .on_press(|pressed: &mut bool| *pressed = true),
+            )
+            .child(layer().child(text("Saved").role("status")))
+    }
+
+    #[test]
+    fn a_press_under_a_status_drawn_over_the_window_lands_on_its_target() {
+        let mut rt = Runtime::new(false, told, (200.0, 40.0), Env::default());
+        rt.frame(0.0);
+        let press = json!({"target": {"key": "button"}});
+
+        let Attempt::Done(receipt) = act(&mut rt, &Hooksless, "press", &press) else {
+            panic!("the press did not reach the button");
+        };
+        rt.frame(0.016);
+        assert_eq!(receipt["matched"], true, "{receipt}");
+        assert!(rt.state, "the button was pressed");
+    }
+
     fn letter(_: &bool, _: &mut Cx<bool>) -> El {
         const LETTER: &str = "Continue from the receipt.";
         el().w(300.0).h(40.0).child(
