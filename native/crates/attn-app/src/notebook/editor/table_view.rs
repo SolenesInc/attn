@@ -36,9 +36,8 @@ pub(super) fn collapsed_raw_toggle(
     t: &Tokens,
 ) -> El {
     let key = editor_key.to_owned();
-    let btn = Button::new("</> md")
-        .size(Size::Compact)
-        .look(Look::Quiet)
+    let btn = attn_ui::GlyphButton::new(&attn_ui::icon::CODE, "Edit table as markdown")
+        .help("Edit table as markdown")
         .on_press(move |state: &mut State, tx: &mut Tx| {
             if let Some(editor) = access(state, &key)
                 && let Some(line) = editor.doc.ids().iter().position(|&id| id == block_id)
@@ -48,10 +47,9 @@ pub(super) fn collapsed_raw_toggle(
             }
             crate::notebook::edited_editor(state, &key, tx);
         })
-        .build(t)
-        .key(raw_button_key(editor_key, block_id))
-        .label("Edit table as markdown");
-    table_raw_overlay(El::from(btn))
+        .build(attn_ui::kit(t))
+        .key(raw_button_key(editor_key, block_id));
+    table_raw_overlay(btn).group_opacity(0.0, 1.0)
 }
 
 pub(super) fn raw_mode_bar(editor_key: &str, block_id: u64, access: Access, t: &Tokens) -> El {

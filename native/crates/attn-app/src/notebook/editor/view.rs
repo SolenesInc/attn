@@ -1726,8 +1726,9 @@ fn markdown_block(
         table.then(|| super::table_view::collapsed_raw_toggle(key, block_id, access, t));
     let key = key.to_owned();
     let selected = table && editor.block_selected(&lines);
-    let block = col()
-        .w_full()
+    let frame = col().w_full();
+    let frame = if table { frame.hover_group() } else { frame };
+    let block = frame
         .label(label)
         .child(rendered)
         .children(raw_toggle)

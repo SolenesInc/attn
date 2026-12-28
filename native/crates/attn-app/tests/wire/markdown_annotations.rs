@@ -1728,11 +1728,7 @@ fn a_passage_of_any_block_a_document_or_a_seed_shows_is_marked_in_its_own_block(
             "{text:?}: {anchor}"
         );
     }
-    let table_box = doc_world
-        .screen()
-        .bounds(Target::role("button").name("Edit table"))
-        .unwrap();
-    doc_world.gesture(|app| app.click_at((table_box[0] + 4.0, table_box[1] + 4.0)));
+    doc_world.gesture(|app| app.click(Target::role("button").name("Edit table as markdown")));
     doc_world.settle();
     drag_across(&mut doc_world, "| Head cell text", "| Head cell text");
     assert!(editor_toolbar(&doc_world), "expanded table opens toolbar");
