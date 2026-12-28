@@ -1385,7 +1385,7 @@ impl<'a> Fx<'a> {
             applied.instructions_loaded = with.instructions_version;
         }
         self.st.set_applied(applied);
-        if self.st.desired.model.is_empty() && !now.id.is_empty() {
+        if self.st.desired.model.is_unknown() && !now.id.is_empty() {
             let effort = or(&self.st.desired.effort, &now.effort).to_string();
             self.settle_model(&now.id, &effort, None);
         }
@@ -1456,10 +1456,11 @@ impl<'a> Fx<'a> {
         let name = self.h.chat.harness().def().harness.display_name.clone();
         let at = self.h.chat.now();
         if drift.model {
-            if self.config.offers(CATEGORY_MODEL, &desired.model) {
-                return self.set_option(CATEGORY_MODEL, desired.model).map(Some);
+            if self.config.offers(CATEGORY_MODEL, desired.model.id()) {
+                let set = self.set_option(CATEGORY_MODEL, desired.model.into());
+                return set.map(Some);
             }
-            let text = format!("{name} offers no model {}", desired.model);
+            let text = format!("{name} offers no model {}", desired.model.id());
             let notice = self.model_notice(at, now.clone(), text);
             self.settle_model(&now.id, &now.effort, notice);
         } else if drift.effort {
@@ -1470,10 +1471,10 @@ impl<'a> Fx<'a> {
             let text = format!("{name} offers no effort {} on {}", desired.effort, now.id);
             let notice = self.model_notice(at, now.clone(), text);
             self.settle_model(&now.id, &now.effort, notice);
-        } else if (desired.model.is_empty() && !now.id.is_empty())
+        } else if (desired.model.is_unknown() && !now.id.is_empty())
             || (desired.effort.is_empty() && !now.effort.is_empty())
         {
-            let model = or(&desired.model, &now.id);
+            let model = or(desired.model.id(), &now.id);
             let effort = or(&desired.effort, &now.effort);
             self.settle_model(model, effort, None);
         }

@@ -83,7 +83,7 @@ impl Fx<'_> {
         let desired = &self.st.desired;
         if !first {
             self.settle_model(&now.id, &now.effort, "").await;
-        } else if desired.model.is_empty() {
+        } else if desired.model.is_unknown() {
             let effort = match desired.effort.is_empty() {
                 true => now.effort,
                 false => desired.effort.clone(),

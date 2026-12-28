@@ -648,7 +648,7 @@ impl WorkerBackend {
             executable: entry.executable,
             claude_executable: entry.claude_executable,
             codex_executable: entry.codex_executable,
-            model: entry.model,
+            model: entry.model.into(),
             effort: entry.effort,
             unattended_launch: entry.unattended_launch,
         })

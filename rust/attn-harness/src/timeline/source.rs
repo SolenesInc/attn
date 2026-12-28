@@ -486,7 +486,7 @@ fn current_model(desired: &Desired, applied: &Applied) -> Option<ChatModelSelect
     let applies = applied.harness == desired.harness || desired.harness.is_empty();
     let (harness, mut model, mut effort) = match desired.harness.is_empty() {
         true => (&applied.harness, "", ""),
-        false => (&desired.harness, &desired.model[..], &desired.effort[..]),
+        false => (&desired.harness, desired.model.id(), &desired.effort[..]),
     };
     if applies {
         model = if model.is_empty() {

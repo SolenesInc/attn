@@ -274,7 +274,7 @@ impl BatchAsked {
             settle_model: self.settle.map(|settle| SettleModel {
                 expected_gen: settle.r#gen,
                 harness: settle.model.harness,
-                model: settle.model.model,
+                model: settle.model.model.into(),
                 effort: settle.model.effort,
                 notice: settle.notice.map(DataAsked::add),
             }),

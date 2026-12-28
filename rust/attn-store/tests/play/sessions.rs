@@ -261,7 +261,7 @@ async fn sessions(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
             let (id, to) = (given.text(), fields(given));
             let to = ChatHarness {
                 agent: to.text("Agent"),
-                model: to.text("Model"),
+                model: to.text("Model").into(),
                 effort: to.text("Effort"),
                 agent_tools: to.flag("AgentTools"),
             };

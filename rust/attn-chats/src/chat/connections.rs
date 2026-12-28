@@ -238,7 +238,7 @@ impl Harness {
         let Some(connections) = protocol.chats().connections() else {
             return Ok(());
         };
-        let model = &desired.model;
+        let model = desired.model.id();
         if model.is_empty() {
             return Err(no_model().into());
         }

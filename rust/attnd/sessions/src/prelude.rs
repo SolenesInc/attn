@@ -28,6 +28,7 @@ pub(crate) use crate::harnesses::{DaemonMethods as _, HarnessesMethods as _};
 pub(crate) use crate::kept_chat_logs::DaemonMethods as _;
 pub(crate) use crate::launch::DaemonMethods as _;
 pub(crate) use crate::launch_context::DaemonMethods as _;
+pub(crate) use crate::launch_model::DaemonMethods as _;
 pub(crate) use crate::launch_request::DaemonMethods as _;
 pub(crate) use crate::launch_watch::DaemonMethods as _;
 pub(crate) use crate::projections::DaemonMethods as _;

@@ -62,7 +62,7 @@ pub(super) async fn reconcile(
     }
     let (desired, applied) = (&st.desired, &st.applied);
     let drift = Drift {
-        model: !desired.model.is_empty() && desired.model != applied.model,
+        model: !desired.model.is_unknown() && desired.model.id() != applied.model,
         effort: !desired.effort.is_empty() && desired.effort != applied.effort,
         instructions: !applied.instructed
             || desired.instructions_version != applied.instructions_version,

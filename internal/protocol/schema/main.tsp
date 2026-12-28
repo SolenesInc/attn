@@ -234,6 +234,7 @@ model Session {
   id: SessionID;
   label: string;
   agent: string;                // Built-in ID or registered plugin driver ID
+  `model`?: string;             // The exact model a terminal session launched with, by its HarnessModel id. Absent while the harness has not named one, and for a chat, which names its model in its own rows.
   kind: SessionKind;            // What draws the session, set by the launch that creates it and never changed
   directory: string;
   profile_id: string;           // The profile this agent belongs to; set at creation for life

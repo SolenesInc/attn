@@ -5,6 +5,7 @@ use std::ops::ControlFlow;
 use std::time::SystemTime;
 
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
+use attn_foundation::launchmodel::LaunchModel;
 use attn_machine::jobs::NewJob;
 use attn_protocol::{Session, SessionID, TerminalID};
 use attn_rt::bus::Event;
@@ -67,8 +68,9 @@ from_json! {
         pub approval_route: String,
         #[serde(skip_serializing_if = "String::is_empty")]
         pub executable: String,
-        #[serde(skip_serializing_if = "String::is_empty")]
-        pub model: String,
+        /// The recorded model of a terminal session. A chat keeps its own in its log's head.
+        #[serde(skip_serializing_if = "LaunchModel::is_unknown")]
+        pub model: LaunchModel,
         #[serde(skip_serializing_if = "String::is_empty")]
         pub effort: String,
         #[serde(skip_serializing_if = "is_default")]
@@ -90,7 +92,7 @@ to_json!(TerminalCommand, LaunchIntent);
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChatHarness {
     pub agent: String,
-    pub model: String,
+    pub model: LaunchModel,
     pub effort: String,
     pub agent_tools: bool,
 }
@@ -102,7 +104,7 @@ impl LaunchIntent {
             true => self.unattended_launch,
             false => UnattendedLaunchSpec {
                 agent: to.agent.clone(),
-                model: to.model.clone(),
+                model: to.model.id().into(),
                 effort: to.effort.clone(),
                 advisor: String::new(),
                 executable: String::new(),
@@ -156,7 +158,8 @@ pub(crate) fn all_or_none<T>(
     found.unwrap_or_default()
 }
 
-const SESSIONS: &str = "SELECT id, user_label, harness_title, agent, kind, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != '')
+const SESSIONS: &str = "SELECT id, user_label, harness_title, agent, kind, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != ''),
+		CASE WHEN kind != 'chat' AND json_valid(launch_intent) THEN COALESCE(launch_intent ->> '$.model', launch_intent ->> '$.unattended_launch.model') END
 		FROM sessions_with_runtime WHERE";
 
 const DRIVER_RUNS: &str =
@@ -243,6 +246,7 @@ impl Files<'_> {
             host: Some(self.wire_host(text(27)?)).filter(|host| !host.is_empty()),
             command_terminal: set(28)?.then_some(true),
             conversation_started: set(29)?.then_some(true),
+            model: row.filled(30)?,
             ..Session::default()
         };
         let (line, stamp) = (filled(18)?, filled(19)?);

@@ -53,7 +53,7 @@ pub fn build_args(executable: &str, req: &LaunchRequest, remote: &str) -> Vec<St
         "-C",
         &req.dir,
     ]));
-    let model = req.options.model.trim();
+    let model = req.options.model.id();
     if !model.is_empty() {
         args.extend(words(["--model", model]));
     }

@@ -214,16 +214,16 @@ impl Mapper {
             free_tools,
             ..Setup::default()
         };
-        if desired.harness == *def.id() && !desired.model.is_empty() {
-            let Some(model) = ModelRef::of(&desired.model) else {
-                let named = &desired.model;
+        if desired.harness == *def.id() && !desired.model.is_unknown() {
+            let Some(model) = ModelRef::of(desired.model.id()) else {
+                let named = desired.model.id();
                 return Err(
                     format!("a model of attnx is named provider/model, not {named}").into(),
                 );
             };
             setup.model = Some(model);
             setup.effort.clone_from(&desired.effort);
-            applied.model.clone_from(&desired.model);
+            applied.model = desired.model.id().into();
             applied.effort.clone_from(&desired.effort);
         }
         Ok((setup, applied))

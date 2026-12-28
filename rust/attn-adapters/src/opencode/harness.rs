@@ -262,7 +262,7 @@ impl Runtime {
                 Err(err) => Err(err),
             };
         }
-        let model = pinned_model(&req.options.model, &req.options.effort)?;
+        let model = pinned_model(req.options.model.id(), &req.options.effort)?;
         let (id, dir) = (root_id(&req.session), filepath::clean(&req.dir));
         let asked = CreateSession {
             id: id.clone(),

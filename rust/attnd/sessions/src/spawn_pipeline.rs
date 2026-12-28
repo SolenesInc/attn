@@ -6,6 +6,7 @@ use std::time::Duration;
 use attn_adapters::chatdef::permission_mode::{ACCEPT_EDITS, YOLO};
 use attn_foundation::command::refuse;
 use attn_foundation::launchcontract::ApprovalRoute;
+use attn_foundation::launchmodel::LaunchModel;
 use attn_foundation::setting;
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_harness::Error;
@@ -603,7 +604,7 @@ impl Daemon {
             theme: self.terminals.theme(),
             executable: given(&msg.executable),
             auto_approve: facts.options.auto_approve && self.on(&setting::AUTO_APPROVE_ENABLED),
-            model: given(&msg.model),
+            model: LaunchModel::recorded(deref(&msg.model)),
             effort: given(&msg.effort),
             ..SpawnOptions::default()
         };
@@ -614,8 +615,8 @@ impl Daemon {
             options.shell = open.shell.clone();
         }
         if !req.chat() {
-            if options.model.is_empty() {
-                options.model = self.default_terminal_model(&req.agent);
+            if options.model.is_unknown() {
+                options.model = LaunchModel::recorded(&self.default_terminal_model(&req.agent));
             }
             if options.effort.is_empty() {
                 options.effort = self.default_terminal_effort(&req.agent);
@@ -626,7 +627,7 @@ impl Daemon {
         }
         if !req.is_shell {
             let asked = Request {
-                model: !options.model.is_empty(),
+                model: !options.model.is_unknown(),
                 effort: !options.effort.is_empty(),
                 yolo: msg.yolo_mode.unwrap_or_default(),
                 ..Request::default()
@@ -653,7 +654,7 @@ impl Daemon {
             }
             options = SpawnOptions {
                 auto_approve: false,
-                model: String::new(),
+                model: LaunchModel::Unknown,
                 effort: String::new(),
                 executable: String::new(),
                 unattended_launch: launch.clone(),

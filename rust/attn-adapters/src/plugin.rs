@@ -181,7 +181,7 @@ impl PluginHarness {
             cwd: req.dir,
             label: req.label,
             yolo: req.options.yolo,
-            model: req.options.model,
+            model: req.options.model.into(),
             effort: req.options.effort,
             initial_prompt: req.initial_prompt,
             metadata: req.note,

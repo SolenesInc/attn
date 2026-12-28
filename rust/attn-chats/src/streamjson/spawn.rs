@@ -220,11 +220,11 @@ fn plugin_server(server: &McpServer) -> Raw {
 }
 
 fn set_model(options: &mut Options, desired: &Desired) -> Model {
-    let set = |text: &String| Some(text.clone()).filter(|text| !text.is_empty());
-    options.model = set(&desired.model);
+    let set = |text: &str| Some(text.to_string()).filter(|text| !text.is_empty());
+    options.model = set(desired.model.id());
     options.effort = set(&desired.effort);
     Model {
-        id: desired.model.clone(),
+        id: desired.model.id().into(),
         effort: desired.effort.clone(),
     }
 }

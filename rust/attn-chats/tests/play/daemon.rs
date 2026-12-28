@@ -422,7 +422,7 @@ impl Daemon {
                 request.options = LaunchOptions {
                     yolo: order.yolo,
                     auto_approve: order.auto_approve,
-                    model: order.model.clone(),
+                    model: order.model.clone().into(),
                     effort: order.effort.clone(),
                     context_cap: 0,
                     ..LaunchOptions::default()

@@ -365,7 +365,7 @@ async fn launches() {
             conversation: want.conversation,
             initial_prompt: want.prompt,
             options: LaunchOptions {
-                model: want.model,
+                model: want.model.into(),
                 effort: want.effort,
                 ..LaunchOptions::default()
             },

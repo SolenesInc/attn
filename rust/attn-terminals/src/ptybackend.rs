@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_foundation::launchcontract::{ApprovalRoute, UnattendedLaunchSpec};
+use attn_foundation::launchmodel::LaunchModel;
 use attn_ptyhost::ptyworker::{AttachBlock, KittyPlacement};
 use attn_rt::BoxFuture;
 use attn_rt::files::Fs;
@@ -73,7 +74,7 @@ pub struct SpawnOptions {
     pub login_shell_env: Vec<String>,
     pub auto_approve: bool,
     pub approval_route: String,
-    pub model: String,
+    pub model: LaunchModel,
     pub effort: String,
     pub context_window_cap: i64,
     pub unattended_launch: UnattendedLaunchSpec,
@@ -130,7 +131,7 @@ impl SpawnOptions {
                     "unattended launch agent {launched} does not match spawn agent {spawned}"
                 ));
             }
-            let given = [&self.model, &self.effort, &self.executable];
+            let given = [self.model.id(), &self.effort, &self.executable];
             if self.auto_approve || given.iter().any(|value| !value.trim().is_empty()) {
                 return Err(
                     "unattended launch policy must not be duplicated in spawn options".into(),
@@ -265,7 +266,7 @@ pub struct SessionLaunchParams {
     pub executable: String,
     pub claude_executable: String,
     pub codex_executable: String,
-    pub model: String,
+    pub model: LaunchModel,
     pub effort: String,
     pub unattended_launch: UnattendedLaunchSpec,
 }

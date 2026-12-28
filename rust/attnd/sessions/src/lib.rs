@@ -17,6 +17,7 @@ mod inject_test_session;
 mod kept_chat_logs;
 pub mod launch;
 mod launch_context;
+mod launch_model;
 mod launch_request;
 mod launch_watch;
 mod prelude;

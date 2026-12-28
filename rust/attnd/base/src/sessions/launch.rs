@@ -81,7 +81,7 @@ pub fn stored_intent_spawn(
         rows,
         yolo_mode: (session.kind != SESSION_KIND_CHAT).then_some(intent.yolo_mode),
         executable: given(intent.executable),
-        model: given(intent.model),
+        model: given(intent.model.into()),
         effort: given(intent.effort),
         ..SpawnSessionMessage::default()
     };

@@ -14,6 +14,7 @@ pub mod http;
 pub mod keychain;
 pub mod launchcontract;
 pub mod launchenv;
+pub mod launchmodel;
 pub mod logging;
 pub mod machinename;
 pub mod modeltiers;

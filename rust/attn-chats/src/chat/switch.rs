@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use attn_adapters::chatdef;
 use attn_foundation::crashpoint;
+use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{Add, Batch, Change, Data, Desired, Head, Model, Notice, NoticeEvent};
 use attn_harness::harness::Choice;
@@ -91,7 +92,7 @@ impl Chat {
         };
         let next = Desired {
             harness: to.harness.clone(),
-            model: to.model.clone(),
+            model: LaunchModel::recorded(&to.model),
             effort: to.effort.clone(),
             instructions_version: self.instructions_version().await,
             permission_mode: mode.clone(),

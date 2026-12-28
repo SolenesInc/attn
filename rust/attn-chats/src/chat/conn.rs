@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use attn_adapters::chatdef::Protocol;
 use attn_foundation::crashpoint;
+use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     self, Add, Applied, Author, BackgroundTask, Batch, Change, Data, Desired, Ending, Head, Hold,
@@ -319,12 +320,12 @@ impl Step {
 
     pub fn settle_model(&mut self, harness: &str, model: &str, effort: &str, notice: Option<Add>) {
         self.desired.harness = harness.into();
-        self.desired.model = model.into();
+        self.desired.model = LaunchModel::recorded(model);
         self.desired.effort = effort.into();
         self.batch.settle_model = Some(SettleModel {
             expected_gen: self.head.desired_gen,
             harness: harness.into(),
-            model: model.into(),
+            model: self.desired.model.clone(),
             effort: effort.into(),
             notice,
         });

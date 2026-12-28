@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use attn_foundation::launchcontract::ApprovalRoute;
+use attn_foundation::launchmodel::LaunchModel;
 use attn_git::worktree_maintenance::CleanupProtection;
 use attn_harness::Error;
 use attn_harness::harness::{Kind, LaunchRequest, Lifetime, Reason};
@@ -518,9 +519,8 @@ impl Daemon {
             && equal_fold(session.agent.trim(), &member.harness())
         {
             let (agent, kind) = (&session.agent, &session.kind);
-            options.model = self
-                .crew_start_model(&member, agent, kind)
-                .unwrap_or_default();
+            let model = self.crew_start_model(&member, agent, kind);
+            options.model = model.unwrap_or_default().into();
             options.effort = self
                 .crew_start_effort(&member, agent, kind)
                 .unwrap_or_default();
@@ -541,7 +541,7 @@ impl Daemon {
             options = SpawnOptions {
                 yolo_mode: false,
                 executable: String::new(),
-                model: String::new(),
+                model: LaunchModel::Unknown,
                 effort: String::new(),
                 unattended_launch: unattended.clone(),
                 ..options

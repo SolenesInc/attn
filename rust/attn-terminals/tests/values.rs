@@ -128,7 +128,7 @@ fn checked(question: &str) -> Result<String, String> {
         yolo_mode: asked.yolo_mode,
         auto_approve: asked.auto_approve,
         approval_route: asked.approval_route,
-        model: asked.model,
+        model: asked.model.into(),
         effort: asked.effort,
         executable: asked.executable,
         unattended_launch: asked.unattended_launch,

@@ -60,6 +60,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
+use attn_foundation::launchmodel::LaunchModel;
 use attn_foundation::protocol::{RefusedError, SESSION_KIND_CHAT, SESSION_KIND_TERMINAL};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
@@ -311,7 +312,7 @@ impl LaunchRequest {
     pub fn normalize(mut self, facts: &AdapterFacts) -> LaunchRequest {
         if !self.unattended.is_zero() {
             self.options.auto_approve = true;
-            self.options.model = self.unattended.model.clone();
+            self.options.model = LaunchModel::recorded(&self.unattended.model);
             self.options.effort = self.unattended.effort.clone();
         }
         if !facts.options.resume {
@@ -336,7 +337,7 @@ names! {
 pub struct LaunchOptions {
     pub yolo: bool,
     pub auto_approve: bool,
-    pub model: String,
+    pub model: LaunchModel,
     pub effort: String,
     pub context_cap: i64,
     /// The mode a chat starts in, empty for the harness's own.

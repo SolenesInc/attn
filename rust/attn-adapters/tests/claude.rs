@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_adapters::claude::{ClaudeHarness, Cli, identity};
+use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::harness::*;
 use attn_harness::{Named, RawJson, cause};
 use attn_protocol::{GetScreenSnapshotResultMessage, HarnessModel};
@@ -102,7 +103,8 @@ fn launch_request(world: &World, bits: u32) -> LaunchRequest {
         req.awareness_dirs = [" /a ", "", "/b c"].map(String::from).into();
     }
     if on(6) {
-        (req.options.model, req.options.effort) = (" opus ".into(), "high".into());
+        (req.options.model, req.options.effort) =
+            (LaunchModel::recorded(" claude-opus-5-6 "), "high".into());
     }
     (req.options.yolo, req.options.auto_approve) = (on(7), on(8));
     if on(9) {

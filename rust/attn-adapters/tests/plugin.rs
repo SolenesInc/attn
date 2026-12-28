@@ -150,7 +150,7 @@ fn request(case: &Case) -> LaunchRequest {
         profile: text(15, "p-1"),
         options: LaunchOptions {
             yolo: on(5),
-            model: text(6, "a-model"),
+            model: text(6, "a-model").into(),
             effort: text(7, "high"),
             ..LaunchOptions::default()
         },

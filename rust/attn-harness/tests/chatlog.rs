@@ -5,6 +5,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
+use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::chatlog::{
     self, Add, Applied, Approval, ApprovalState, Assistant, Attn, Author, Batch, Call, CallInput,
     Change, Chat, Data, Desired, End, FILE_NAME, Failure, FailureKind, Log, Notice, NoticeEvent,
@@ -117,7 +118,7 @@ async fn chats_from_before_know_what_they_want_and_what_their_session_has() {
     let settled = log.chat("settled").head().await.unwrap();
     let desired = |harness: &str, model: &str, instructions_version| Desired {
         harness: harness.into(),
-        model: model.into(),
+        model: LaunchModel::recorded(model),
         effort: "high".into(),
         instructions_version,
         ..Desired::default()

@@ -19583,6 +19583,9 @@ type Session struct {
 	// MainRepo corresponds to the JSON schema field "main_repo".
 	MainRepo *string `json:"main_repo,omitempty,omitzero"`
 
+	// Model corresponds to the JSON schema field "model".
+	Model *string `json:"model,omitempty,omitzero"`
+
 	// ParentSessionID corresponds to the JSON schema field "parent_session_id".
 	ParentSessionID *SessionID `json:"parent_session_id,omitempty,omitzero"`
 

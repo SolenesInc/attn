@@ -4,16 +4,17 @@ use std::time::SystemTime;
 use attn_asks::automation::LaunchSpec;
 use attn_foundation::command::HandlerError;
 use attn_foundation::launchcontract::ApprovalRoute;
+use attn_foundation::launchmodel::{LaunchModel, ModelChoice};
 use attn_foundation::who::Actor;
 use attn_garden::profiles::{Desktop, Placement, Profile};
 use attn_git::checkout::Ready;
 use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_harness::Error;
 use attn_harness::harness::{
-    Adapter, AdapterFacts, Adoption as HarnessAdoption, Conversation as HarnessConversation,
-    ConversationRef, ConversationStore, Executable, Health, Kind, Lifetime, ModelChoice, Move,
-    Prompt, Reach, Receipt, RecoverPoint, Reporter, ResolvedCaller, RunEnd, SessionFacts,
-    ShellTile, Signals, TerminalEvent, ToolUse, TurnEvent,
+    self, Adapter, AdapterFacts, Adoption as HarnessAdoption, Conversation as HarnessConversation,
+    ConversationRef, ConversationStore, Executable, Health, Kind, Lifetime, Move, Prompt, Reach,
+    Receipt, RecoverPoint, Reporter, ResolvedCaller, RunEnd, SessionFacts, ShellTile, Signals,
+    TerminalEvent, ToolUse, TurnEvent,
 };
 use attn_protocol::{
     AttachSessionMessage, ConversationReadinessResult, LaunchStep, QueryMessage, Session,
@@ -38,6 +39,7 @@ use attnd_base::sessions::adopt_terminal::Adoption;
 use attnd_base::sessions::agent_conversation::ConversationTransition;
 use attnd_base::sessions::harness_executable::NoExecutable;
 use attnd_base::sessions::launch_context::LaunchContext;
+use attnd_base::sessions::launch_model::LaunchTarget;
 use attnd_base::sessions::launch_request::LaunchRequest;
 use attnd_base::sessions::recovered_evidence::LiveTerminal;
 use attnd_base::sessions::session_close::SessionTeardown;
@@ -383,7 +385,7 @@ pub trait SessionsInterface {
     fn adapter(&self, agent: &str, kind: Kind) -> Result<Arc<dyn Adapter>, Error>;
     fn adapter_of(&self, agent: &str, kind: Kind) -> Arc<dyn Adapter>;
     async fn agent_of(&self, session: &str) -> String;
-    fn tier_of(&self, agent: &str, tier: &str) -> ModelChoice;
+    fn tier_of(&self, agent: &str, tier: &str) -> harness::ModelChoice;
     async fn session_shows_tool_images(&self, session: &str) -> bool;
     fn snoozing(&self, until: Option<SystemTime>) -> bool;
     async fn view_of_caller(&self, caller: &str) -> Option<String>;
@@ -437,6 +439,12 @@ pub trait SessionsInterface {
         policy: SpawnPolicy,
         run: Option<LaunchRun>,
     ) -> Result<Placed, Error>;
+    async fn launch_model(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        target: &LaunchTarget,
+        choice: ModelChoice,
+    ) -> Result<LaunchModel, Error>;
     async fn stop_hook_reported(self: &Arc<Self>, stop: StopMessage);
     async fn hand_back_turn(self: &Arc<Self>, session: &str);
     async fn set_session_priority(&self, session: &str, priority: bool)

@@ -542,10 +542,10 @@ impl Pumping for Fx<'_> {
         let desired = &self.st.desired;
         if drift.model {
             let next = Model {
-                id: desired.model.clone(),
+                id: desired.model.id().into(),
                 effort: String::new(),
             };
-            let model = Some(desired.model.clone());
+            let model = Some(desired.model.id().into());
             self.ask_for(next, SetModelRequest { model }.into()).await;
             return Ok(Convergence::Converging.into());
         }
@@ -560,7 +560,7 @@ impl Pumping for Fx<'_> {
                 .await;
             return Ok(Convergence::Converging.into());
         }
-        if !self.settled && desired.model.is_empty() && !now.id.is_empty() {
+        if !self.settled && desired.model.is_unknown() && !now.id.is_empty() {
             let effort = match desired.effort.is_empty() {
                 true => now.effort,
                 false => desired.effort.clone(),

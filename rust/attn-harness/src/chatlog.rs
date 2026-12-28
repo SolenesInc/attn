@@ -40,6 +40,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
+use attn_foundation::launchmodel::LaunchModel;
 use attn_protocol::{ApprovalRule, ChatFrom, ChatPermissionMode, ChatPicture, InboxRingRecord};
 use attn_rt::CancelCtx;
 use attn_rt::bus::Logf;
@@ -155,8 +156,9 @@ pub struct Chat {
 pub struct Desired {
     #[serde(skip_serializing_if = "is_default")]
     pub harness: harness::ID,
+    /// The chat's recorded model: what it launched with, was switched to, or was reported to run.
     #[serde(skip_serializing_if = "is_default")]
-    pub model: String,
+    pub model: LaunchModel,
     #[serde(skip_serializing_if = "is_default")]
     pub effort: String,
     #[serde(skip_serializing_if = "is_default")]
@@ -234,7 +236,7 @@ pub struct BackgroundTask {
 pub struct SettleModel {
     pub expected_gen: i64,
     pub harness: harness::ID,
-    pub model: String,
+    pub model: LaunchModel,
     pub effort: String,
     pub notice: Option<Add>,
 }

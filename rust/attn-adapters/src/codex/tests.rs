@@ -10,6 +10,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use attn_foundation::command::{Caller, Refusal, SessionInstructionsArgs};
+use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::harness::{
     CompactionResult, FixableError, Input, Kind, LaunchOptions, LaunchRequest, McpServer,
     ModelDiscoverer, OneShot, OneShotFailure, OneShotRequest, OneShotResult, Outcome, Reason,
@@ -81,7 +82,7 @@ fn a_launch_passes_what_go_passes() {
             picker: asked["picker"] == true,
             initial_prompt: text(asked, "prompt").into(),
             options: LaunchOptions {
-                model: text(asked, "model").into(),
+                model: LaunchModel::recorded(text(asked, "model")),
                 effort: text(asked, "effort").into(),
                 context_cap: asked["cap"].as_i64().unwrap_or_default(),
                 ..LaunchOptions::default()

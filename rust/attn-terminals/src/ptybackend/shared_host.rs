@@ -442,7 +442,7 @@ impl WorkerBackend {
             executable: opts.executable,
             claude_executable: opts.claude_executable,
             codex_executable: opts.codex_executable,
-            model: opts.model,
+            model: opts.model.into(),
             effort: opts.effort,
             unattended_launch: opts.unattended_launch,
         };

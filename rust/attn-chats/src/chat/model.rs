@@ -1,3 +1,4 @@
+use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     self, Add, Batch, Change, Data, Desired, Head, Model, NEWEST, Notice, NoticeEvent, SlashCommand,
@@ -20,13 +21,13 @@ pub(super) fn from_model(head: &Head) -> Option<Model> {
         });
     }
     let same = applied.harness == desired.harness;
-    let or_applied = |desired: &String, applied: &String| match desired.is_empty() && same {
-        true => applied.clone(),
-        false => desired.clone(),
+    let or_applied = |desired: &str, applied: &str| match desired.is_empty() && same {
+        true => applied.to_string(),
+        false => desired.to_string(),
     };
     Some(Model {
         harness: desired.harness.clone(),
-        id: or_applied(&desired.model, &applied.model),
+        id: or_applied(desired.model.id(), &applied.model),
         effort: or_applied(&desired.effort, &applied.effort),
     })
 }
@@ -114,7 +115,7 @@ impl Chat {
         let batch = Batch {
             leaving: changes_harness.then(|| Choice {
                 harness: id.clone(),
-                model: desired.model.clone(),
+                model: desired.model.id().into(),
                 effort: desired.effort.clone(),
             }),
             desired: Some(desired),
@@ -160,19 +161,20 @@ impl Harness {
         let model = if !model.is_empty() {
             model.to_string()
         } else if desired.harness == *id {
-            desired.model.clone()
+            desired.model.id().into()
         } else if applied.harness == *id && !applied.model.is_empty() {
             applied.model.clone()
         } else {
             offers.current
         };
-        let same = desired.harness == *id && desired.model == model && desired.effort == effort;
+        let same =
+            desired.harness == *id && desired.model.id() == model && desired.effort == effort;
         if !stays && same {
             return Ok(model);
         }
         let next = Desired {
             harness: id.clone(),
-            model: model.clone(),
+            model: LaunchModel::recorded(&model),
             effort: effort.into(),
             instructions_version: chat.instructions_version().await,
             tools_hash: chat.tools_hash().await,

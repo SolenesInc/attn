@@ -479,7 +479,7 @@ impl Daemon {
             profile_id: bot.profile_id.clone(),
             kind: Some(Kind::Chat.as_str().into()),
             agent,
-            model: filled(&desired.model),
+            model: filled(desired.model.id()),
             effort: filled(&desired.effort),
             cols: 80,
             rows: 24,
@@ -509,7 +509,7 @@ impl Daemon {
             let desired = log.chat(chat).head().await?.desired;
             chosen.push(Choice {
                 harness: desired.harness,
-                model: desired.model,
+                model: desired.model.into(),
                 effort: desired.effort,
             });
         }

@@ -86,15 +86,16 @@ pub(super) fn build_args(
         add(&["--append-system-prompt", &instructions]);
         add(&["--system-prompt-snapshot", "off"]);
     }
-    let named = |values: &[String], flag: &'static str| -> Vec<(&'static str, String)> {
+    let named = |values: &[&str], flag: &'static str| -> Vec<(&'static str, String)> {
         let values = values.iter().map(|value| value.trim());
         let values = values.filter(|value| !value.is_empty());
         values.map(|value| (flag, value.to_string())).collect()
     };
     let options = &req.options;
-    let mut flags = named(&req.awareness_dirs, "--add-dir");
-    flags.extend(named(std::slice::from_ref(&options.model), "--model"));
-    flags.extend(named(std::slice::from_ref(&options.effort), "--effort"));
+    let awareness_dirs: Vec<&str> = req.awareness_dirs.iter().map(String::as_str).collect();
+    let mut flags = named(&awareness_dirs, "--add-dir");
+    flags.extend(named(&[options.model.id()], "--model"));
+    flags.extend(named(&[&options.effort], "--effort"));
     for (flag, value) in &flags {
         add(&[flag, value]);
     }

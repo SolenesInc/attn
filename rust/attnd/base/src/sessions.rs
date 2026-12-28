@@ -10,6 +10,7 @@ pub mod harnesses;
 pub mod hooks;
 pub mod launch;
 pub mod launch_context;
+pub mod launch_model;
 pub mod launch_request;
 pub mod launch_watch;
 pub mod no_harness;

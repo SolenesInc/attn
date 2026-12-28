@@ -1,6 +1,7 @@
 use std::future::ready;
 use std::sync::Arc;
 
+use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     Add, CallStatus, Change, Data, End, Entry, Failure, FailureKind, Input, InputChange, Notice,
@@ -379,16 +380,16 @@ impl Fx<'_> {
     async fn configure(&mut self) -> Result<(), Error> {
         let (mut want, has) = (self.st.desired.clone(), self.st.applied.clone());
         let def = &self.m.attnx.def;
-        if self.st.switching() || want.harness != *def.id() || want.model.is_empty() {
+        if self.st.switching() || want.harness != *def.id() || want.model.is_unknown() {
             return Ok(());
         }
         let model_waits = self.starts_again_for_a_key();
         if model_waits {
-            want.model.clone_from(&has.model);
+            want.model = LaunchModel::recorded(&has.model);
             want.effort.clone_from(&has.effort);
         }
         let mode = def.modes.get(self.st.permission_mode()).copied();
-        if want.model == has.model
+        if want.model.id() == has.model
             && want.effort == has.effort
             && want.instructions_version == has.instructions_version
             && mode.unwrap_or_default() == has.agent_mode
@@ -408,7 +409,7 @@ impl Fx<'_> {
 
     fn starts_again_for_a_key(&self) -> bool {
         self.s.background.is_empty()
-            && Provider::of(&self.st.desired.model).is_some_and(|of| {
+            && Provider::of(self.st.desired.model.id()).is_some_and(|of| {
                 !self.s.keys.iter().any(|key| key == of.id)
                     || !self
                         .m
@@ -655,7 +656,7 @@ impl Fx<'_> {
             {
                 Err(why) => Some(Failure::from_error(&why, FailureKind::NotStarted)),
                 Ok(snapshot) => snapshot.refusal(
-                    &self.st.desired.model,
+                    self.st.desired.model.id(),
                     chat::millis_of(attnx.host.clock().wall()) / 1000,
                     self.m.chat.sends_anyway(&input.id),
                     voice,

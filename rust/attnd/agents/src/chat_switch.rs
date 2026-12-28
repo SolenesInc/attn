@@ -99,7 +99,7 @@ impl Daemon {
         let to = ChatHarness {
             agent_tools: self.carries_agent_tools(agent, Kind::Chat).await,
             agent: to.harness,
-            model: to.model,
+            model: to.model.into(),
             effort: to.effort,
         };
         let facts = vec![Event::new(SESSION_REREGISTERED, session)];

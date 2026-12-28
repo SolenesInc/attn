@@ -162,7 +162,7 @@ impl Daemon {
         };
         chief.agent = session.agent.to_string();
         if let Some(intent) = self.store.launch_intent(&previous).await {
-            chief.model = intent.model.trim().into();
+            chief.model = intent.model.into();
             chief.effort = intent.effort;
         }
         let kind = Kind::read(chief.session_kind());
