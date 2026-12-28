@@ -6,44 +6,65 @@ back.
 
 ## Opening an agent
 
-Cmd+N (Ctrl+Shift+N on Linux), or New at the top of the sidebar, opens the
-launcher: pick a harness or a plain shell, type a project or a path, and press
-Enter. Cmd+T (Ctrl+Shift+T on Linux) opens it with a shell picked. An empty
-desktop shows the launcher in place of its tiles.
+Cmd+N (Ctrl+Shift+N on Linux), or **New** at the top of the sidebar, opens the
+launcher: pick a harness or a plain shell, type a repository or a path, and
+press **Enter**. Cmd+T (Ctrl+Shift+T on Linux) opens it with a shell picked. An
+empty desktop shows the launcher in place of its tiles.
 
 Attn runs Claude Code, Codex and OpenCode, and other harnesses through plugins.
 See [Harnesses](harnesses.md) for what each harness supports, and
-[Writing a harness plugin](writing-harness-plugins.md) to add one. You get each harness as its makers built it,
-and you can still use its bare CLI whenever you want.
+[Writing a harness plugin](writing-harness-plugins.md) to add one. You get each
+harness as its makers built it, and you can still use its bare CLI whenever you
+want.
 
-- While `chat_agents_enabled` is on, a switch over the harnesses says whether the
-  launcher starts a **CLI** or a **Chat**, and lists the harnesses that run that
-  way. Option+C (Alt+C on Linux) flips it. **Launcher starts** in Settings → Chat
-  says which one the launcher opens on, or leaves only one of them.
-- **YOLO** says whether the agent runs commands without asking. A chat starts on
-  YOLO when it is on and on Accept edits when it is off, and you can change its
-  permission mode in the chat. The switch is locked where the harness gives you
-  no choice.
-- Type a project or a path, and use ↑ and ↓ to move through the list. Enter
-  starts on the selected row. The launcher searches your recent projects, and
-  lists folders once the text starts with `~` or `/`.
-- For an agent, Tab on a repository opens its worktree choices. Type to name a
-  new worktree, or pick the main checkout or a worktree that already exists.
-- Tab on any other row, and on every row in a terminal launcher, puts the row's
-  machine path in the input.
-- Cmd+Enter (Ctrl+Enter on Linux) opens a terminal at the selected place instead
-  of starting an agent.
-- Esc goes back a step, or closes the launcher.
+- While `chat_agents_enabled` is on, a switch over the harnesses chooses between
+  **CLI** and **Chat**, and lists the harnesses that run that way. Option+C
+  (Alt+C on Linux) flips it. **Launcher starts** in **Settings → Chat** picks
+  which one the launcher opens on, or leaves only one.
+- **YOLO** controls whether the agent runs commands without asking. A chat
+  starts on YOLO when it is on and on Accept edits when it is off, and you can
+  change its permission mode in the chat. The switch is locked where the harness
+  gives you no choice.
+- Each repository appears once across all your machines, with its `owner/name`
+  and no machine name. Folders outside a repository name no machine either. When
+  two machines have the same folder path, the list shows one row and **Enter**
+  starts on the machine where it was used last.
+- Type to search your repositories and recent folders, type `owner/name` (or
+  `host/owner/name`) to clone a repository no machine has, or start with `~` or
+  `/` to browse folders. Use **↑** and **↓** to move through the list.
+- **Enter** starts on the selected row. On a repository, a one-machine home
+  starts there, cloning the repository first if it is not on disk. With an
+  outpost added, **Enter** starts on the repository's pinned machine, or else on
+  the least busy reachable machine that offers the harness, and clones the
+  repository there if that machine has none. **Enter** can therefore start on
+  another machine in a fresh clone, without commits you never pushed or
+  uncommitted changes from elsewhere. Pin the repository to a machine if you
+  want **Enter** to always start there.
+- **→** or **Tab** on a repository opens its places: **Auto**, each clone under
+  its machine, and **clone here** on a machine without one. Press **→** on a
+  clone to open its worktree choices, where you type to name a new worktree or
+  pick the main checkout or an existing worktree.
+- In a repository's places, **Cmd+D** (**Ctrl+Shift+D** on Linux) sets or clears
+  the selected clone as that machine's default clone. With an outpost added,
+  **Cmd+P** (**Ctrl+Shift+P** on Linux) pins or unpins the repository to the
+  selected machine.
+- When you browse folders for an agent, **Tab** on a repository folder or a
+  typed repository path opens its worktree choices directly. **Tab** on any
+  other folder or machine row puts its machine path in the field.
+- **Cmd+Enter** (**Ctrl+Enter** on Linux) opens a terminal at the selected place
+  instead of starting an agent.
+- **Esc** goes back a step, or closes the launcher.
 
 The first time the launcher opens, a card over the field lists its moves,
-including the keys that switch the harness. Got it or × puts it away for good,
-and the footer then shows **? tips**. ? in an empty field, or **Launcher tips**
-in the command palette, brings it back, and ? in an empty field hides it again.
+including the keys that switch the harness. **Got it** or **×** puts it away for
+good, and the footer then shows **? tips**. `?` in an empty field, or **Launcher
+tips** in the command palette, brings it back, and `?` in an empty field hides
+it again.
 
-Enter closes the launcher, and the new agent's tile takes its place at once. The
-tile shows each step of the start, such as making the worktree and running its
-hooks, then becomes the agent's terminal. If a start fails, the tile stays and
-says which step failed and why:
+**Enter** closes the launcher, and the new agent's tile takes its place at once.
+The tile shows each step of the start, such as cloning the repository, making
+the worktree, and running its hooks, then becomes the agent's terminal. If a
+start fails, the tile stays and says which step failed and why:
 
 - **Retry** (Enter) runs the start again from the failed step.
 - **Change…** (C) opens the launcher on the same start. Keep the place and pick
@@ -52,12 +73,14 @@ says which step failed and why:
 - **Open terminal** (T) opens a shell beside the tile, in the start's worktree or
   folder, so you can look into the failure and then retry.
 - **Close** (Esc) drops the start. When the start made a worktree on this
-  machine, Close removes it with everything its hooks wrote there, unless a
+  machine, **Close** removes it with everything its hooks wrote there, unless a
   terminal runs in it. The tile says which before you close it.
 
-Opening a pull request in a worktree from Home starts the same way. When the
-pull request's branch already has a worktree, the agent starts in that
-worktree.
+Opening a pull request in a worktree from Home follows the same rule, so it can
+also start on another machine. Attn finds a clone by its remotes, whatever its
+folder is called, or clones the repository when that machine has none. When the
+pull request's branch is already checked out on that machine, the agent starts
+in that checkout.
 
 With an outpost added, the same launcher starts agents on any machine. [Start on
 an outpost from the launcher](using-outposts.md#start-on-an-outpost-from-the-launcher)

@@ -336,6 +336,16 @@ fn chord(world: &mut World, spec: &str) {
     world.gesture(|app| app.key(ev));
 }
 
+fn hints(world: &World) -> String {
+    world
+        .screen()
+        .descendants(Target::key("new-session.hints"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
 fn pin_chord() -> &'static str {
     if super::mac() { "mod+p" } else { "mod+shift+p" }
 }
@@ -624,7 +634,13 @@ fn right_on_a_clone_opens_its_worktrees_on_its_machine_and_escape_comes_back() {
 fn the_pin_and_the_default_clone_are_sent_and_marked_and_undone_by_the_same_chord() {
     let mut world = world();
     press(&mut world, Key::Right);
+    assert!(
+        !hints(&world).contains("pin machine"),
+        "Auto is no machine to pin: {}",
+        hints(&world)
+    );
     type_text(&mut world, "sandbox");
+    assert!(hints(&world).contains("pin machine"), "{}", hints(&world));
 
     chord(&mut world, pin_chord());
     let pins = world.daemon.sent_of("repository_pin");

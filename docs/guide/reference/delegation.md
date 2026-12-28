@@ -47,9 +47,7 @@ The flags you'll reach for most:
   `host/owner/name` or `owner/name`, such as `github.com/acme/shop`. Attn finds a
   clone on the target machine, or clones the repository into that machine's
   projects folder. The result names the clone it chose and the other clones it
-  found. Attn refuses a bare name and a clone URL. Experimental: turn on
-  **Repositories on every machine** in **Settings → Experimental**
-  (`repository_resolver_enabled`).
+  found. Attn refuses a bare name and a clone URL.
 - `--host MACHINE` runs the delegate on another machine. With **Delegation
   routing** on in **Settings → Experimental** (`delegation_routing_enabled`),
   it also takes `here`, `auto` or a group of machines, and a delegation

@@ -56,6 +56,34 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   Earlier messages stay visible, and you can turn off **Autocompact idle Claude
   chats** in Settings → Chat. Every Codex chat now compacts in the background at
   85% of its context window.
+- **Every launcher lists each repository once.** The experimental **Repositories
+  on every machine** setting is gone, so every home now gets this launcher,
+  `attn delegate --repo`, and each machine's projects folder in **Settings →
+  Machines → Details** (including homes that had turned the setting off). With
+  an outpost added, **Enter** on a repository starts on its pinned machine, or
+  else on the least busy reachable machine that offers the harness. If that
+  machine has no clone, Attn clones the repository there first, so **Enter** can
+  start in a fresh clone without unpushed work from elsewhere. Press **→** or
+  **Tab** on a repository to pick a machine, clone, or worktree. In that list,
+  **Cmd+P** (**Ctrl+Shift+P** on Linux) pins a machine and **Cmd+D**
+  (**Ctrl+Shift+D** on Linux) sets a machine's default clone. Type `owner/name`
+  to clone a repository no machine has, or `<machine>:<name>` to start on a
+  specific machine. A home with one machine always starts there.
+- **Opening a pull request from Home finds the clone by its remotes.** Attn no
+  longer guesses a folder by name or requires a Projects folder to be set. It
+  finds any clone whose remote matches the pull request's repository, leaves
+  other repositories with the same folder name alone, and follows the launcher's
+  routing and cloning rules. With an outpost added, it can therefore start on
+  another machine.
+- **Non-repository paths fail directly.** Passing a folder that is not a Git
+  repository now returns `repo path not found` instead of searching neighboring
+  folders for a repository of the same name.
+
+### Fixed
+- **Launcher places and named-machine search.** On a home with one machine, a
+  repository's places footer no longer shows **pin machine**. Searching with
+  `<machine>:<name>` no longer probes folders on that machine. Repository folders
+  now show the same icon in every launcher list.
 
 ## [2026-12-27]
 

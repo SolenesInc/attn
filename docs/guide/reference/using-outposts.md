@@ -206,11 +206,10 @@ Quick Capture shortcut on this machine's own daemon. Computed machine values,
 such as harness availability and connection status, also describe the computer
 where you read them.
 
-With the experimental **Repositories on every machine** on, each machine's
-**Details** in **Settings → Machines** show its projects folder. **P** or
-**Change** edits it on that machine while it is connected. A machine that isn't
-connected shows the folder it last told the home, and the home learns a change
-made on the machine itself when the machine next connects.
+In **Settings → Machines**, each machine's **Details** show its projects folder.
+Press **P** or click **Change** to edit it while that machine is connected. A
+disconnected machine shows the folder it last reported, and the home picks up
+changes made on that machine when it next connects.
 
 After `attn enrollment leave`, the machine uses the settings it had before
 pairing. You can read home settings while offline, but you can change them only
@@ -387,21 +386,19 @@ that outpost is offline, the accepted operation waits until the outpost returns.
 `attn delegate status <request-id>` names the host the operation is waiting for.
 Removing that outpost fails the waiting operation.
 
-With **Repositories on every machine** on in **Settings → Experimental**
-(`repository_resolver_enabled`), `--repo acme/shop` replaces `--cwd`: the
-outpost finds its clone of the repository, or clones it into its projects
-folder.
+Use `--repo acme/shop` in place of `--cwd`: the outpost finds its clone of the
+repository, or clones it into its projects folder.
 
-With **Delegation routing** also on (`delegation_routing_enabled`), a
-delegation without `--host` follows a routing. The routing is the one set
-on the nearest agent up its delegation chain, or else the setting
-`delegation.routing`. A routing is `here`, the delegating agent's machine,
-which is the default; `auto`, the machine with the fewest agents per core
-that is reachable, not strained and offers the agent's harness; a machine;
-or a group, which picks among its machines as `auto` picks among all.
-`--host` takes the same values, and applies to the delegate's own
-delegations too. `attn session routing <session> <routing>` sets a routing
-on one agent and on every agent it delegates to, and `--clear` removes it.
+With **Delegation routing** on in **Settings → Experimental**
+(`delegation_routing_enabled`), a delegation without `--host` follows a routing.
+The routing is the one set on the nearest agent up its delegation chain, or else
+the setting `delegation.routing`. A routing is `here`, the delegating agent's
+machine, which is the default; `auto`, the machine with the fewest agents per
+core that is reachable, not strained and offers the agent's harness; a machine;
+or a group, which picks among its machines as `auto` picks among all. `--host`
+takes the same values, and applies to the delegate's own delegations too.
+`attn session routing <session> <routing>` sets a routing on one agent and on
+every agent it delegates to, and `--clear` removes it.
 
 The app shows routing once the home has an outpost:
 
@@ -465,46 +462,52 @@ reads go to the outpost, so they need its connection.
 With an outpost added, [the launcher](sessions.md#opening-an-agent) starts
 agents and shells on any machine.
 
-Recent projects from every machine share one list. Each row shows its machine,
-This Mac included. **Enter** and **Tab** on a row act on the row's machine.
+Each repository appears once, without a machine name. Folders outside a
+repository name no machine either. When two machines have the same path, the
+list shows one row and **Enter** starts on the machine where it was used last.
+Press **Enter** on a repository to let Attn pick a machine, or press **→** or
+**Tab** to pick one yourself. In that list, **Cmd+P** (**Ctrl+Shift+P** on
+Linux) pins or unpins the repository to the selected machine. See
+[Opening an agent](sessions.md#opening-an-agent) for how Attn picks a machine
+and why pinning matters.
 
 A machine path names a machine and a place on it, as ssh writes it:
-`<machine>:<rest>`. Text without a machine means the home's machine, and `home:`
-names it too: This Mac, unless the home runs on another machine. Attn reads a
-machine's name by one rule wherever it takes one: in the launcher, in `--host`
-on `attn terminal open` and `attn delegate`, and in a bed's repository machine
-paths. Machine names match whole and ignore case, so names that contain `@` or
-`:`, such as `user@host`, work as typed. An outpost's id works too. The
-home's machine is named after its short host name, and each of these takes that
-name as well as `home`, and `home` names the home even beside an outpost that
-an earlier Attn let take that name. Two machines that share a name from an
-earlier Attn are refused by name with both ids. The launcher lists both under
-that name and puts into the input the id of the outpost you pick, or `home:`
-for the home.
+`<machine>:<rest>`. A path starting with `~` or `/` without a machine means the
+home's machine. A search without a machine covers every machine, while `home:`
+targets the home's machine (This Mac, unless the home runs on another machine).
 
-- With `ai-sandbox:~/projects/`, the launcher lists folders on ai-sandbox. It
-  browses for anything that starts with `~` or `/`.
-- With `ai-sandbox:attn`, the launcher searches recent projects and starts the
-  result on ai-sandbox. ai-sandbox's own recents come first. Recents from other machines
-  follow once ai-sandbox confirms it has the same folder, relative to its home.
-- If you type the start of a machine's name, such as `ai`, the launcher offers
-  that machine. **Tab** completes `ai-sandbox:~/`.
+Attn reads machine names by one rule everywhere: in the launcher, in `--host` on
+`attn terminal open` and `attn delegate`, and in a bed's repository machine
+paths. Names match whole and ignore case, so names with `@` or `:` (such as
+`user@host`) work as typed, and an outpost's id works too. The home's machine
+answers to its short host name and to `home`, even beside an older outpost named
+`home`. If two machines share a name from an earlier Attn, commands refuse that
+name with both ids. The launcher lists both and inserts the chosen outpost's id,
+or `home:` for the home.
 
-While you browse an outpost, a line under the input shows what the outpost is
-doing: `asking ai-sandbox for ~/projects/ · 120 ms`, `~/scratch is not on
-ai-sandbox`, `ai-sandbox unreachable · folders as of 3m ago`, or
-`ai-sandbox unreachable · no folders cached for ~/projects`. When a folder you
-browse is missing on that machine, the launcher asks your other reachable
-machines and adds a row such as `~/scratch/ is on This Mac`. **Enter** on it
-changes the machine path to that machine.
+- `ai-sandbox:~/projects/` lists folders on `ai-sandbox`. Any path starting with
+  `~` or `/` after the colon browses folders on that machine.
+- `ai-sandbox:attn` searches your repositories and `ai-sandbox`'s recent
+  folders, and starts on `ai-sandbox`. If `ai-sandbox` has no clone of the
+  repository, the row marks it **clone** and **Enter** clones it there first.
+  Typing `ai-sandbox:` alone lists `ai-sandbox`'s recent projects.
+- Typing the start of a machine's name, such as `ai`, offers that machine.
+  **Tab** or **Enter** completes `ai-sandbox:~/`.
 
-When the launcher opens, it asks each reachable outpost for the outpost's home folder and
-the parent folders of the outpost's recent projects, so the launcher usually lists
-those folders at once when you browse them. The launcher keeps these listings until it closes.
+While you browse an outpost, a line under the field shows its state: `asking
+ai-sandbox for ~/projects/ · 120 ms`, `~/scratch is not on ai-sandbox`,
+`ai-sandbox unreachable · folders as of 3m ago`, or `ai-sandbox unreachable · no
+folders cached for ~/projects`. When a folder is missing on that machine, the
+launcher checks your other reachable machines and adds a row such as
+`~/scratch/ is on This Mac`. **Enter** switches the field to that machine.
 
-The launcher refuses a start on an unreachable machine, or with a harness that machine lacks, and shows
-the reason. A start on a stalled outpost waits.
-**Esc** closes the launcher and leaves the start to finish in the background.
+When the launcher opens, it asks each reachable outpost for its home folder and
+the parent folders of its recent projects, keeping those listings until the
+launcher closes.
+
+The launcher refuses a start on an unreachable machine, or with a harness that
+machine lacks, and shows the reason. A start on a stalled outpost waits. Press
+**Esc** to close the launcher and let the start finish in the background.
 
 ## Notebook sync
 
