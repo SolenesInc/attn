@@ -902,6 +902,14 @@ struct Shown<'a> {
     rows: Vec<ModelRow>,
 }
 
+fn reading_connections(state: &State, rules: &Rules, harness: &str) -> bool {
+    picker(state).is_some_and(|p| p.purpose == Purpose::Send)
+        && state
+            .window
+            .accounts
+            .first_read(&harness_at(rules, harness))
+}
+
 fn shown<'a>(
     state: &'a State,
     rules: &'a Rules,
@@ -918,6 +926,10 @@ fn shown<'a>(
         }
     };
     let view = view(state, &route, rules);
+    let mut rows = Vec::new();
+    if reading_connections(state, rules, harness) {
+        return Shown { view, rows };
+    }
     let effort_pin = view.harness.is_none_or(|h| h.effort_pin);
     let efforts_of = |m: Option<&HarnessModel>| -> (Vec<String>, String) {
         match m {
@@ -931,7 +943,6 @@ fn shown<'a>(
             _ => (Vec::new(), String::new()),
         }
     };
-    let mut rows = Vec::new();
     let provider = match source {
         Source::Provider { id, .. } if view.harness.is_none_or(|h| h.chat) => Some(id.as_str()),
         _ => None,
@@ -1188,6 +1199,9 @@ impl Open<'_> {
     }
 
     fn message(&self, state: &State) -> Option<String> {
+        if reading_connections(state, self.rules, self.source.harness()) {
+            return Some("Reading your connections…".into());
+        }
         if self.searching() || self.connections.is_empty() {
             return None;
         }
@@ -1269,6 +1283,7 @@ impl Open<'_> {
             Column::Sources if self.shows_sources() => Column::Sources,
             Column::Pane if self.connection.is_some() => Column::Pane,
             Column::Providers if self.connection.is_some() => Column::Providers,
+            Column::Models if self.unmarked() => Column::Providers,
             Column::Efforts if models && !self.efforts.is_empty() => Column::Efforts,
             _ if models => Column::Models,
             _ if self.connection.is_some() => Column::Providers,

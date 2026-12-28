@@ -1927,6 +1927,61 @@ fn refuse_send(world: &mut World, kind: &str) {
 }
 
 #[test]
+fn a_no_model_refusal_opens_the_picker_while_the_first_connection_read_is_pending() {
+    for (session, first) in [(chat_session(None), "none"), (on_outpost(), "OpenAI key")] {
+        let daemon = attnx();
+        let states = [first, "none", "none"];
+        connected(&daemon, FIRST_MODELS, states);
+        daemon.on("chat_providers", |_| ());
+        daemon.on("chat_send", |_| {
+            json!({"event": "chat_result", "success": false, "failure": {
+                "kind": "model_not_offered", "text": "This model is not available.",
+                "details": "Choose a model for this chat", "steps": ["choose_model"]
+            }})
+        });
+        let host = session.host.clone().unwrap_or_default();
+        let mut world = start_as(
+            daemon,
+            Session {
+                agent: "attnx".into(),
+                ..session
+            },
+        );
+        let mut state = idle();
+        state["model"] = json!({"harness":"attnx", "model":""});
+        emit(&mut world, 1, true, timeline(json!([]), state));
+        let read = sent(&world, "chat_providers")[0].clone();
+        send_words(&mut world, "first question");
+        assert_eq!(focused(&world).as_deref(), Some(FILTER));
+        assert_eq!(
+            named(&world, "settings.route-picker.why").as_deref(),
+            Some("Reading your connections…")
+        );
+        assert!(!shows(&world, "notice.text"));
+        draft_saves(&mut world);
+        assert!(world.runtime_is_at_rest());
+        press(&mut world, Key::Enter);
+        assert!(models_picked(&world).is_empty());
+        world
+            .daemon
+            .reply_to(&read, listed_at(&host, provider(states)));
+        world.settle();
+        assert_eq!(
+            named(&world, "settings.route-picker.why").as_deref(),
+            Some("Choose a model to send your message.")
+        );
+        assert!(marked(&world).is_none());
+        press(&mut world, Key::Down);
+        assert_eq!(marked(&world).as_deref(), Some("OpenAI"));
+        press(&mut world, Key::Escape);
+        assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+        assert_eq!(composed(&world), "first question");
+        assert!(!shows(&world, "notice.text"));
+        assert_eq!(sent(&world, "chat_send").len(), 1);
+    }
+}
+
+#[test]
 fn m9_a_refused_message_brings_back_the_one_that_waits_behind_it() {
     let daemon = attnx();
     offers(&daemon, &["a", "anthropic/claude"]);

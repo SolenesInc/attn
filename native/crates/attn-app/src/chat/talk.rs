@@ -1003,10 +1003,18 @@ fn answered(
     answer: Answer,
     tx: &mut Tx,
 ) {
-    let recheck = matches!(&answer, Answer::Reply(reply) if matches!(
-        super::failed_run::failure(&reply.body, "kind"),
+    let failure = |field| match &answer {
+        Answer::Reply(reply) => super::failed_run::failure(&reply.body, field),
+        _ => "",
+    };
+    let kind = failure("kind");
+    let needs_model = kind == "model_not_offered"
+        && failure("model").is_empty()
+        && pick.as_ref().is_some_and(|(_, model)| model.is_empty());
+    let recheck = matches!(
+        kind,
         "signed_out" | "key_refused" | "no_credit" | "rate_limited" | "model_not_offered"
-    ));
+    );
     let why = match answer.settled() {
         Err(Failure::Lost(_)) => {
             if let Some(talk) = state.window.desk.chats.talks.get_mut(session) {
@@ -1041,38 +1049,46 @@ fn answered(
     );
     changed(state);
     point_files::ask(state, session, tx);
-    (state.window).notify(format!("Could not send to the chat: {why}"), tx);
-    if recheck
-        && let Some((h, model)) = pick
-        && !providers::connections(state, &h).is_empty()
-    {
+    if !needs_model {
+        state
+            .window
+            .notify(format!("Could not send to the chat: {why}"), tx);
+        let Some((h, _)) = &pick else { return };
+        if !recheck || providers::connections(state, h).is_empty() {
+            return;
+        }
         catalogs::reread(
             state,
             |host, agent, kind| host == h.host && agent == h.agent && kind == CHAT_KIND,
             tx,
         );
-        if super::active_chat_session(state).as_deref() == Some(session) {
-            state.window.desk.chats.refused = Some((session.to_owned(), h, model));
-            follow_refusal(state, tx);
-        }
+    }
+    if let Some((h, model)) = pick
+        && super::active_chat_session(state).as_deref() == Some(session)
+    {
+        state.window.desk.chats.refused = Some((session.to_owned(), h, model));
+        follow_refusal(state, tx);
     }
 }
 
 pub(crate) fn follow_refusal(state: &mut State, tx: &mut Tx) {
-    let Some((session, h, model)) = &state.window.desk.chats.refused else {
+    let Some((session, h, model)) = state.window.desk.chats.refused.take() else {
         return;
     };
     if state.facts.connection != attn_client::Connection::Connected
         || !super::composer_focused(state, tx)
-        || super::active_chat_session(state).as_ref() != Some(session)
-        || !picked(state, session).is_some_and(|(current, id)| &current == h && &id == model)
+        || super::active_chat_session(state).as_ref() != Some(&session)
+        || !picked(state, &session).is_some_and(|(current, id)| current == h && id == model)
     {
-        state.window.desk.chats.refused = None;
-    } else if !state.window.accounts.reading(h)
-        && !catalogs::at(state, &h.host, false, &h.agent, CHAT_KIND, true).loading
+        return;
+    }
+    if model.is_empty() {
+        open_picker(state, &session, &h, tx);
+    } else if state.window.accounts.reading(&h)
+        || catalogs::at(state, &h.host, false, &h.agent, CHAT_KIND, true).loading
     {
-        let session = session.clone();
-        state.window.desk.chats.refused = None;
+        state.window.desk.chats.refused = Some((session, h, model));
+    } else {
         set_up(state, &session, tx);
     }
 }
@@ -1260,12 +1276,16 @@ fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
         None if !crate::accounts::waits(state, session) => return false,
         _ => {}
     }
-    let composer = pane_of(state, session).map(|pane| composer_key(&pane));
+    open_picker(state, session, &harness, tx);
+    true
+}
+
+fn open_picker(state: &mut State, session: &str, harness: &Harness, tx: &mut Tx) {
     if state.window.settings.route_picker.is_none() {
+        let composer = pane_of(state, session).map(|pane| composer_key(&pane));
         let target = model_target(session);
         crate::settings::open_route_picker_on(state, target, &harness.agent, composer, tx);
     }
-    true
 }
 
 pub(super) fn set_up_new_chat(state: &mut State, session: &str, tx: &mut Tx) {
