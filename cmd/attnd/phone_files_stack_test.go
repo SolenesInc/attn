@@ -105,13 +105,11 @@ func TestAPhoneOpensAFileOfAnOutpostsChatAndOnlyItsKeptCopyWhileTheOutpostIsAway
 	})
 	shop := t.TempDir()
 	chat := pair.Home.Spawn(pair.App, fakeagent.Codex, shop, inChat, onOutpost(pair))
-	testworld.AwaitSession(pair.App, chat, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	settled := testworld.AwaitSession(pair.App, chat, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	report := filepath.Join(shop, "report.txt")
 	writeAskFile(t, report, "first")
-	mark := len(pair.App.Log())
-	sendToChat(t, pair.App, chat, "report", "[the report](report.txt)")
+	settled = chatTurnOn(t, pair, settled, "report", "[the report](report.txt)")
 	<-kept
-	testworld.AwaitSessionSince(pair.App, mark, chat, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	phone := pairChatPhone(t, pair.App, cloud)
 	said := phone.lastSaid(chat)
 
@@ -145,10 +143,7 @@ func TestAPhoneOpensAFileOfAnOutpostsChatAndOnlyItsKeptCopyWhileTheOutpostIsAway
 		t.Fatal(err)
 	}
 	outpostNote := filepath.Join(outpostCopyPlacement(pair.Outpost, "notebook", pair.Home.Notebook), "plan.md")
-	mark = len(pair.App.Log())
-	sendToChat(t, pair.App, chat, "data", "See data/report.txt, sub/dir and "+outpostNote+".")
-	answering := testworld.AwaitSessionSince(pair.App, mark, chat, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	testworld.AwaitStateAfter(pair.App, answering, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	chatTurnOn(t, pair, settled, "data", "See data/report.txt, sub/dir and "+outpostNote+".")
 	through := filepath.Join(shop, "data", "report.txt")
 	listed := phone.filesOf(chat)
 	if !slices.Contains(listed, through) || !slices.Contains(listed, outpostNote) {
