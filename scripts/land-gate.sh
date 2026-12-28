@@ -12,6 +12,7 @@ esac
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-steps.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/check-rust-paths.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/lock-fd.sh"
 cd "$(git rev-parse --show-toplevel)"
 
 CGO_CFLAGS="$(cat go-cgo-cflags)"
@@ -158,7 +159,7 @@ choose_landing_tests() {
 
 landing_tests_beside_the_checks() {
   local options=()
-  if [ "${#go_checks[@]}" -gt 0 ]; then options+=(--no-go-vet); fi
+  if [ "${#go_checks[@]}" -gt 0 ]; then options+=(--no-go-vet --go-after "$compile_go_lock"); fi
   if touches "$rust_paths" && ! dependency_replaced rust; then options+=(--rust-crates "$(rust_crates_to_test)"); fi
   if touches "$app_paths" && ! dependency_replaced native; then options+=(--app-crates "$(app_crates_to_test)"); fi
   if touches '^native/crates/attn-app/tests/wire/'; then options+=(--wire-as-linux-since "$(git merge-base "$base" HEAD)"); fi
@@ -187,16 +188,26 @@ run_landing_tests() {
   landing_tests_beside_the_checks "${units[@]}"
 }
 
+# A stop that came between the start of a job and the line that notes its id would leave the job running.
+starts_a_job=""
+stop_asked=""
+stop_the_gate() {
+  stop_asked=1
+  [ -n "$starts_a_job" ] || exit 130
+}
+noted_the_job() {
+  starts_a_job=""
+  [ -z "$stop_asked" ] || exit 130
+}
+
 jobs_beside=()
-logs_beside=()
 beside_the_landing_tests() {
-  local log
-  log="$(mktemp "${TMPDIR:-/tmp}/attn-land-beside.XXXXXX")"
+  starts_a_job=1
   set -m
-  timed_step "$@" </dev/null >"$log" 2>&1 &
+  timed_step "$@" </dev/null >"$logs_beside/${#jobs_beside[@]}" 2>&1 &
   set +m
   jobs_beside+=("$!")
-  logs_beside+=("$log")
+  noted_the_job
 }
 stop_the_jobs_beside() {
   local job
@@ -204,8 +215,25 @@ stop_the_jobs_beside() {
     [ -n "${jobs_beside[job]}" ] || continue
     kill -TERM -- "-${jobs_beside[job]}" 2>/dev/null || true
     wait "${jobs_beside[job]}" 2>/dev/null || true
-    rm -f "${logs_beside[job]}"
   done
+}
+
+# Go shares no compile that still runs, so the Go tests wait until this gate closes file descriptor 6, which holds the lock of
+# compile-go. The landing tests build attnd meanwhile. 2026-12-28, ai-sandbox: compile-go took 16 s of a gate of 293.
+landing_tests_job=""
+start_the_landing_tests() {
+  starts_a_job=1
+  set -m
+  timed_step landing-tests run_landing_tests "$units_file" "${landing_groups[@]}" </dev/null 6>&- &
+  set +m
+  landing_tests_job="$!"
+  noted_the_job
+}
+stop_the_landing_tests() {
+  [ -n "$landing_tests_job" ] || return 0
+  kill -TERM -- "-$landing_tests_job" 2>/dev/null || true
+  wait "$landing_tests_job" 2>/dev/null || true
+  landing_tests_job=""
 }
 
 # In 41 gates of 24 to 27 December neither check of Rust failed, so the landing tests need not wait for them. In 107
@@ -214,18 +242,22 @@ run_landing_tests_beside_the_long_checks() {
   local job status=0
   if touches "$native_paths"; then beside_the_landing_tests check-native scripts/in-gate-clone app-clippy make check-native; fi
   if check_rust_reads_one <<<"$changed"; then beside_the_landing_tests check-rust scripts/in-gate-clone clippy make check-rust; fi
+  if [ "${#go_checks[@]}" -gt 0 ]; then exec 6>"$compile_go_lock" && lock_fd 6; fi
+  if [ "${#landing_groups[@]}" -gt 0 ]; then start_the_landing_tests; fi
   if [ "${#go_checks[@]}" -gt 0 ]; then
-    timed_step compile-go make -s compile-go "GO_PACKAGES=$packages $(landing_test_packages)" || status=$?
+    timed_step compile-go make -s compile-go "GO_PACKAGES=$packages $(landing_test_packages)" 6>&- || status=$?
+    [ "$status" -eq 0 ] || stop_the_landing_tests
+    exec 6>&-
     [ "$status" -ne 0 ] || beside_the_landing_tests "${go_checks[0]}" make "${go_checks[@]}"
   fi
-  if [ "$status" -eq 0 ] && [ "${#landing_groups[@]}" -gt 0 ]; then
-    timed_step landing-tests run_landing_tests "$units_file" "${landing_groups[@]}" || status=$?
+  if [ -n "$landing_tests_job" ]; then
+    wait "$landing_tests_job" || status=$?
+    landing_tests_job=""
   fi
   for ((job = 0; job < ${#jobs_beside[@]}; job++)); do
     wait "${jobs_beside[job]}" || status=$?
     jobs_beside[job]=""
-    cat "${logs_beside[job]}"
-    rm -f "${logs_beside[job]}"
+    cat "$logs_beside/$job"
   done
   return "$status"
 }
@@ -310,10 +342,11 @@ finish_gate() {
   local status=$?
   stop_scenario_step
   stop_linux_clippy
+  stop_the_landing_tests
   stop_the_jobs_beside
   write_steps "$status" || echo "land: the seconds of the gate steps were not written" >&2
   name_steps_of_a_slow_gate || echo "land: could not tell whether the gate went over its limit" >&2
-  rm -f "$units_file" "$linux_clippy_log" "$ATTN_LAND_STEPS"
+  rm -rf "$units_file" "$compile_go_lock" "$logs_beside" "$linux_clippy_log" "$ATTN_LAND_STEPS"
 }
 
 scenario_step=""
@@ -346,11 +379,13 @@ take_linux_clippy_verdict() {
 
 gate_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 units_file="$(mktemp "${TMPDIR:-/tmp}/attn-land-units.XXXXXX")"
+logs_beside="$(mktemp -d "${TMPDIR:-/tmp}/attn-land-beside.XXXXXX")"
+compile_go_lock="$(mktemp "${TMPDIR:-/tmp}/attn-land-compile-go.XXXXXX")"
 linux_clippy_log="$(mktemp "${TMPDIR:-/tmp}/attn-land-linux-clippy.XXXXXX")"
 ATTN_LAND_STEPS="$(mktemp "${TMPDIR:-/tmp}/attn-land-steps.XXXXXX")"
 export ATTN_LAND_STEPS
 trap finish_gate EXIT
-trap 'exit 130' INT TERM HUP
+trap stop_the_gate INT TERM HUP
 
 scripts/check-cloud-relay-privacy
 scripts/check-no-new-go "$base"

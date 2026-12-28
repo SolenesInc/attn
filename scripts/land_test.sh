@@ -20,7 +20,13 @@ mkdir -p "$work/bin" "$work/repo"
 cat >"$work/bin/make" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-[ "${2:-}" != compile-go ] || exit "${LAND_COMPILE_EXIT:-0}"
+if [ "${2:-}" = compile-go ]; then
+  if [ -n "${LAND_COMPILE:-}" ]; then
+    read -r -t 60 _ <>"$LAND_COMPILE/tests-started" || { echo 'the landing tests did not start beside compile-go'; exit 1; }
+    : >"$LAND_COMPILE/ended"
+  fi
+  exit "${LAND_COMPILE_EXIT:-0}"
+fi
 printf '%s\n' "$*" >>"$LAND_CHECK_LOG"
 echo "make ran: $*"
 if [ "$1" = check-native ] && [ -p "${LAND_CLIPPY_EXITS:-}" ]; then cat "$LAND_CLIPPY_EXITS" >/dev/null; fi
@@ -237,10 +243,29 @@ mkfifo "$work/clippy-exits"
 cp "$root/go-cgo-cflags" go-cgo-cflags
 cat >scripts/landing-tests.sh <<'EOF'
 #!/usr/bin/env bash
-printf '%s\n' "landing-tests $*" >>"$LAND_CHECK_LOG"
+source scripts/lib/lock-fd.sh
+compile_go_lock=""
+options="$*"
+if [[ "$options" == *' --go-after '* ]]; then
+  compile_go_lock="${options#* --go-after }"
+  compile_go_lock="${compile_go_lock%% *}"
+fi
+printf '%s\n' "landing-tests ${options/ --go-after $compile_go_lock/}" >>"$LAND_CHECK_LOG"
+if [ -n "${LAND_COMPILE:-}" ]; then
+  exec 7>"$LAND_COMPILE/alive" 8>"$compile_go_lock"
+  ! lock_fd 8 -n || { echo 'the Go tests may start while compile-go runs' >&2; exit 1; }
+  echo started >"$LAND_COMPILE/tests-started"
+  if [ "${LAND_COMPILE_EXIT:-0}" != 0 ]; then
+    read -r -t 60 _ <>"$LAND_COMPILE/release" || true
+    echo survived >&7
+    exit 1
+  fi
+  lock_fd 8
+  [ -e "$LAND_COMPILE/ended" ] || { echo 'the Go tests may start before compile-go has ended' >&2; exit 1; }
+fi
 if [ -n "${LAND_HELD_CHECK:-}" ]; then
   read -r _ <"$LAND_HELD_CHECK_FIFOS/started"
-  kill -TERM "$PPID"
+  kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d ' ')"
 fi
 exit "${LAND_TESTS_EXIT:-0}"
 EOF
@@ -796,6 +821,19 @@ for held in check-native:native/crates/demo/src/lib.rs check-rust:rust/attnd/src
 done
 refuses 'a failed Go compile' LAND_COMPILE_EXIT=1 internal/example/example.go
 
+mkdir "$work/compile"
+mkfifo "$work/compile/alive" "$work/compile/tests-started" "$work/compile/release"
+exec 5<>"$work/compile/alive" 6<"$work/compile/alive" 5>&-
+printf '\n' >>internal/example/example.go
+gate 'Go change whose landing tests start beside compile-go' LAND_COMPILE="$work/compile"
+rm "$work/compile/ended"
+refuses 'a failed Go compile beside the landing tests' LAND_COMPILE_EXIT=1 internal/example/example.go LAND_COMPILE="$work/compile"
+exec 4<>"$work/compile/release"
+echo release >&4
+after_the_failure="$(cat <&6)"
+exec 4>&- 6<&-
+[ -z "$after_the_failure" ] || { echo 'a failed Go compile left the landing tests running' >&2; exit 1; }
+
 records="$(git rev-parse --git-common-dir)/attn-land-scenarios"
 record_for_landing() {
   printf '%s/%s' "$records" "$(git diff origin/main...HEAD | git patch-id --verbatim | cut -d' ' -f1)"
@@ -982,6 +1020,7 @@ case "$*" in 'entry attn-module-check' | 'entry attn-app') echo "$LAND_NATIVE_EN
 [ "$*" != 'build-env rust-attnd' ] || { echo 'ATTN_STORE_VARIABLE=set'; exit 0; }
 printf 'store %s of %s in %s with tests of %s\n' "$*" "${ATTN_RUST_ATTND_PROFILE:-$ATTN_RUST_CLI_PROFILE}" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
 case "$*" in 'provide attn-module-check' | 'provide attn-app') : >"$LAND_NATIVE_ENTRY/$2" ;; esac
+[ -z "${LAND_COMPILE:-}" ] || echo "$2" >"$LAND_COMPILE/reached"
 [ -n "${LAND_HELD_APP:-}" ] || exit 0
 exec 3<>"$LAND_HELD_APP/started"
 # The word comes at once. The second is only how often this looks whether the app's job, which leads a process group, still lives.
@@ -989,6 +1028,13 @@ until read -r -t 1 _ <&3; do
   ps -A -o ppid=,pid=,pgid= | awk -v gate="$(cat "$LAND_HELD_APP/gate")" '$1 == gate && $2 == $3 { lives = 1 } END { exit !lives }' || { : >"$LAND_HELD_APP/died"; break; }
 done
 exit 1
+EOF
+cat >>scripts/lib/lock-fd.sh <<'EOF'
+eval "locks_$(declare -f lock_fd)"
+lock_fd() {
+  [ -z "${LAND_COMPILE:-}" ] || [ "$*" != 7 ] || echo waits >"$LAND_COMPILE/reached"
+  locks_lock_fd "$@"
+}
 EOF
 cat >scripts/build-libghostty-vt.sh <<'EOF'
 #!/usr/bin/env bash
@@ -1000,6 +1046,7 @@ export LAND_ATTND_ENTRY="$work/attnd-entry" LAND_ATTN_ENTRY="$work/attn-entry" L
 mkdir "$LAND_NATIVE_ENTRY"
 cat >scripts/test-go.sh <<'EOF'
 #!/usr/bin/env bash
+[ -z "${LAND_COMPILE:-}" ] || [ -e "$LAND_COMPILE/ended" ] || echo 'Go ran before compile-go had ended' >>"$LAND_CHECK_LOG"
 if [ "$1" = --provide-test-binaries ]; then
   echo "programs of the Go tests with $(ls "$LAND_NATIVE_ENTRY" | paste -sd' ' -)" >>"$LAND_CHECK_LOG"
   printf 'fake-attn\nfake-agent\nfake-host\n\n\n\n\n\nfake-pty-host\n' >"$2"
@@ -1110,6 +1157,20 @@ done
 if LAND_CLONE_WITHOUT_LIBRARY=gate-clone-app-tests both_jobs; then echo "the gate passed without a clone for the app's tests" >&2; exit 1; fi
 expect_output 'no library in gate-clone-app-tests'
 expect_output 'landing tests failed'
+rm -f "$work/compile/ended"
+mkfifo "$work/compile/reached"
+exec 7>"$work/compile-go.lock"
+flock 7 2>/dev/null || perl -MFcntl=:flock -e 'open(my $lock, ">&=", 7) or die; flock($lock, LOCK_EX) or die'
+(
+  exec 5<>"$work/compile/reached"
+  for _ in rust-attnd attn 'the testworld waits' 'the Go tests wait'; do read -r -t 60 _ <&5 || exit 1; done
+  : >"$work/compile/ended"
+) &
+compile_go=$!
+exec 7>&-
+LAND_COMPILE="$work/compile" in_the_gate --go-after "$work/compile-go.lock" "${testworld_units[@]}" --unit 'go ./cmd/attnd TestOne' >/dev/null
+wait "$compile_go" || { echo 'the gate did not build attnd and then wait with every use of Go while compile-go ran' >&2; exit 1; }
+if grep -qF 'Go ran before' "$LAND_CHECK_LOG"; then echo 'the landing tests ran Go before compile-go had ended' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
 mkdir "$LAND_ATTND_ENTRY" "$LAND_ATTN_ENTRY"
 : >"$LAND_ATTND_ENTRY/attnd"
 : >"$LAND_ATTN_ENTRY/attn"
