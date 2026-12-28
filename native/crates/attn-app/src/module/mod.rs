@@ -671,7 +671,9 @@ fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Token
     let leaf = leaf.as_str();
     match tile_screen(&state.facts, params) {
         Ok(screen) => {
-            let subject = tile_subject(params).map_or(Data::Nil, |s| crate::scripts::data_of(&s));
+            let subject = tile_subject(params);
+            let away = programs::away(state, &screen.module, subject.as_ref(), leaf, t);
+            let subject = subject.map_or(Data::Nil, |s| crate::scripts::data_of(&s));
             let drawn = screen.draw(state, &key, leaf, subject, t);
             let drawn = typing::composing(state, drawn, &key);
             let tile = Holder {
@@ -695,7 +697,8 @@ fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Token
                 .min_h(0.0)
                 .fill(t.bg_tile)
                 .children(above(notices, t))
-                .child(escape::order(drawn, key.clone(), last));
+                .child(escape::order(drawn, key.clone(), last))
+                .children(away);
             let body = programs::keys(body, key.clone());
             file_drop::taken(state, body, key, &screen, t)
         }

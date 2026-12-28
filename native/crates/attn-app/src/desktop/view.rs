@@ -173,7 +173,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             ),
         ),
         (
-            outpost_names(&facts.outposts),
+            outposts_shown(&facts.outposts),
             state.pictures.revision,
             (
                 std::sync::Arc::as_ptr(&facts.garden) as usize,
@@ -1605,10 +1605,11 @@ fn reaches(
         .collect()
 }
 
-fn outpost_names(outposts: &[attn_protocol::OutpostInfo]) -> Vec<(String, String)> {
+/// What the tiles show of each outpost: its name and the state of its link.
+fn outposts_shown(outposts: &[attn_protocol::OutpostInfo]) -> Vec<[String; 4]> {
     outposts
         .iter()
-        .map(|o| (o.id.clone(), o.name.clone()))
+        .map(|o| [&o.id, &o.name, &o.state, &o.reach].map(String::clone))
         .collect()
 }
 

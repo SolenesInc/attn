@@ -111,7 +111,7 @@ impl Refusals {
         .into_iter()
         .flatten()
         .collect();
-        Some(attn_ui::blocks::terminal_status(
+        Some(attn_ui::blocks::machine_status(
             format!("tile.{terminal}.status"),
             said.join(" "),
             parts,

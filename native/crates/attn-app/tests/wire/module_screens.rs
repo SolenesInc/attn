@@ -487,6 +487,23 @@ pub(super) fn in_a_window_beside_an_agent(
     settings: &[(&str, &str)],
     size: (f32, f32),
 ) -> World {
+    let named = serde_json::json!({"module": module.module, "screen": module.screens[0].name});
+    in_a_window_with_tile_params(module, &named, settings, size)
+}
+
+/// [`in_a_tile_beside_an_agent`], opened for `subject`.
+pub(super) fn in_a_tile_for(module: ModuleSourceEvent, subject: &serde_json::Value) -> World {
+    let named = serde_json::json!({"module": module.module, "screen": module.screens[0].name,
+        "subject": subject});
+    in_a_window_with_tile_params(module, &named, &[], (1600.0, 1000.0))
+}
+
+fn in_a_window_with_tile_params(
+    module: ModuleSourceEvent,
+    named: &serde_json::Value,
+    settings: &[(&str, &str)],
+    size: (f32, f32),
+) -> World {
     let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
     let all = message.settings.as_mut().expect("settings");
     all.remove("sidebar.screen");
@@ -496,7 +513,6 @@ pub(super) fn in_a_window_beside_an_agent(
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned())),
     );
     let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
-    let named = serde_json::json!({"module": module.module, "screen": module.screens[0].name});
     let tile = serde_json::json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
         "tile_params": named.to_string()});
     desktop.tree_json = row([pane("p0"), tile]).to_string();
