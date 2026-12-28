@@ -233,6 +233,11 @@ impl World {
     /// `crashpoint::at`. Follow the step that leads there with [`World::await_crash`].
     pub fn restart_crashing_at(&mut self, point: &str) {
         self.stop();
+        self.start_crashing_at(point);
+    }
+
+    /// [`World::restart_crashing_at`] for a daemon that is down.
+    pub fn start_crashing_at(&mut self, point: &str) {
         self.start_with_vars(&[("ATTN_CRASH_AT".into(), point.into())]);
     }
 

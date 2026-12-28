@@ -18,6 +18,7 @@ use attnd_state::daemon::steps::Step;
 pub fn register(f: &mut Features) {
     commands_delegate::register(f);
     commands_delegate_roles::register(f);
+    delegation_operation::register(f);
     delegation_preferences::register(f);
     delegation_routing::register(f);
     f.step(Step::ResumePendingDelegations, |d, _| async move {

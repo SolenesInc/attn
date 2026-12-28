@@ -24,7 +24,9 @@ impl Daemon {
         loop {
             let changed = self.delegation_changes().changed();
             let operation = read().await?;
-            if until(&operation) {
+            let telling = &self.delegation.operations.telling;
+            let telling = telling.lock().contains(&operation.operation_id);
+            if !telling && until(&operation) {
                 return Ok(operation);
             }
             tokio::select! {

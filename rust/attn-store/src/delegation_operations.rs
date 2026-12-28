@@ -3,6 +3,7 @@ use std::time::SystemTime;
 
 use attn_foundation::delegationprefs::Resolved;
 use attn_foundation::who::Party;
+use attn_machine::jobs::NewJob;
 use attn_protocol::{
     DelegateResult, DelegationFailure, DelegationOperation, SessionDelegationRole, SessionID,
 };
@@ -15,6 +16,7 @@ use tokio::sync::watch;
 use crate::delegation_preferences::read_delegation_preferences;
 use crate::error::{Doing, Kind, Result, StoreError};
 use crate::garden_nudges::scanned_who;
+use crate::job_store::enqueue_in;
 use crate::profiles::load_live_profile;
 use crate::sql::{Row, Sql};
 use crate::store::Store;
@@ -59,7 +61,7 @@ impl DelegationChanges {
         }
     }
 
-    fn notify(&self) {
+    pub fn notify(&self) {
         self.0.send_replace(());
     }
 }
@@ -489,6 +491,39 @@ impl Store {
                         state
                     ],
                 )?;
+                changes.notify();
+                Ok(())
+            })
+            .await
+    }
+
+    /// Fails the operation, together with the job that tells of it. Whoever calls it wakes the queue.
+    pub async fn fail_delegation_operation(
+        &self,
+        id: &str,
+        error: &str,
+        tell: NewJob,
+        now: SystemTime,
+        changes: &DelegationChanges,
+    ) -> Result<()> {
+        let (id, error, changes) = (id.to_string(), error.to_string(), changes.clone());
+        let due = self.0.clock.now();
+        self.0
+            .locked(move |files| {
+                let tx = files.begin()?;
+                tx.exec(
+                    "UPDATE delegation_operations SET state = ?, progress = 'delegation failed', result_json = '', error = ?, failure_code = ?, updated_at = ?
+		WHERE operation_id = ?",
+                    params![
+                        FAILED,
+                        error,
+                        delegation_failure_code(&error),
+                        golang::sortable(now),
+                        id
+                    ],
+                )?;
+                enqueue_in(&tx, tell, due)?;
+                tx.commit()?;
                 changes.notify();
                 Ok(())
             })

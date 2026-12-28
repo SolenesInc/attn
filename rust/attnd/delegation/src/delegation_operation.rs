@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::command::HandlerError;
+use attn_foundation::crashpoint;
 use attn_foundation::delegationprefs::Resolved;
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::{Actor, Address};
@@ -12,6 +13,7 @@ use attn_garden::inbox::{Item, NOTICE};
 use attn_git::git::parse_identity;
 use attn_git::repository_places::FoundRepository;
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
+use attn_machine::jobs::{EnqueueOptions, Failure, Followed, HandlerConfig, NewJob};
 use attn_protocol::go_values::REFUSAL_NOT_FOUND;
 use attn_protocol::{
     DelegateCheckout, DelegateMessage, DelegateResult, DelegateStatusMessage, DelegationOperation,
@@ -27,7 +29,7 @@ use attn_store::{
 use attn_transcript::prompts::render_text;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::delegate::LaunchFailure;
 use crate::delegate_request::{
@@ -35,6 +37,7 @@ use crate::delegate_request::{
     unavailable_base, validate_shape,
 };
 use crate::prelude::*;
+use attnd_base::delegation::delegation_failed::{FailedDelegation, KIND};
 use attnd_base::delegation::delegation_operation::{
     PREPARING, WORKER_CLOSED_SOURCE, WaitEnded, settled,
 };
@@ -43,6 +46,7 @@ use attnd_base::pausepoints;
 use attnd_base::repositories::checkout_machine::checkout_commit;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
+use attnd_state::daemon::features::{Features, Runs};
 use attnd_state::delegation::delegation_operation::Operations;
 
 const COMPLETED: &str = "completed";
@@ -62,6 +66,18 @@ pub struct Creator {
     address: Address,
     source: &'static str,
     words: &'static str,
+}
+
+pub fn register(f: &mut Features) {
+    let config = HandlerConfig {
+        max_concurrent: usize::MAX,
+        ..HandlerConfig::default()
+    };
+    f.job(KIND, Runs::Everywhere, config, |d, ctx, job| async move {
+        let failed: FailedDelegation = job.decode_payload()?;
+        d.tell_failed_delegation(&ctx, failed).await?;
+        Ok(String::new())
+    });
 }
 
 /// One run of an operation. No other starts until it is dropped.
@@ -128,7 +144,7 @@ struct Accepted<'a> {
     target: &'a Target,
 }
 
-/// What an operation comes to. Empty fields leave what is stored.
+/// How far an operation is. Empty fields leave what is stored.
 #[derive(Default)]
 struct Ending<'a> {
     state: &'a str,
@@ -136,7 +152,6 @@ struct Ending<'a> {
     profile_id: &'a str,
     worktree_path: &'a str,
     result: Option<DelegateResult>,
-    error: Option<&'a str>,
 }
 
 fn starts_at_home(cwd: &str) -> bool {
@@ -386,16 +401,20 @@ impl Daemon {
         }
         if let Err(err) = ready {
             return self
-                .fail_delegation(home, id, &LaunchFailure::Failed(err))
+                .fail_delegation(home, &record, &LaunchFailure::Failed(err))
                 .await;
         }
         let maintenance = &self.repositories.maintenance;
         let protection = maintenance.protect_from_automatic_cleanup(home).await;
         let ctx = protection.ctx().clone();
         match self.carry_out_delegation(&protection, &record).await {
-            Ok(done) => self.settle_delegation(&ctx, id, done.ending()).await,
+            Ok(done) => {
+                let ending = done.ending();
+                let store = || self.write_delegation(id, &ending);
+                self.store_delegation_end(&ctx, id, store).await;
+            }
             Err(LaunchFailure::Interrupted) => {}
-            Err(failure) => self.fail_delegation(&ctx, id, &failure).await,
+            Err(failure) => self.fail_delegation(&ctx, &record, &failure).await,
         }
         let closed_by_user = &self.delegation.operations.closed_by_user;
         closed_by_user.lock().remove(&record.operation.session_id);
@@ -550,7 +569,7 @@ impl Daemon {
                 "",
                 to.worktree_path,
                 to.result.clone(),
-                to.error,
+                None,
                 self.clock.wall(),
                 self.delegation_changes(),
             )
@@ -619,7 +638,7 @@ impl Daemon {
         self.plant_delegated_brief(protection, &launch)
             .await
             .map_err(|err| format!("plant the delegation's seed: {err}"))?;
-        attn_foundation::crashpoint::at("delegation-seed-planted").await;
+        crashpoint::at("delegation-seed-planted").await;
         self.watch_delegated_seed(&launch)
             .await
             .map_err(|err| format!("watch the delegation's seed: {err}"))?;
@@ -731,7 +750,13 @@ impl Daemon {
     }
 
     /// Leaves the operation pending when the daemon is stopping, so that the next start goes on with it.
-    async fn fail_delegation(&self, ctx: &CancelCtx, id: &str, failure: &LaunchFailure) {
+    async fn fail_delegation(
+        &self,
+        ctx: &CancelCtx,
+        record: &DelegationOperationRecord,
+        failure: &LaunchFailure,
+    ) {
+        let id = &record.operation.operation_id;
         let why = failure.to_string();
         if self.life.ended() {
             return self.logf(&format!(
@@ -739,30 +764,59 @@ impl Daemon {
             ));
         }
         pausepoint::at(pausepoints::DELEGATION_FAILING).await;
-        self.report_delegation_failure(id, failure, &why).await;
-        let failed = Ending {
-            state: FAILED,
-            progress: "delegation failed",
-            error: Some(&why),
-            ..Ending::default()
+        let request = gojson::parse::<DelegateMessage>(record.request_json.as_bytes());
+        let failed = FailedDelegation {
+            operation_id: id.clone(),
+            profile_id: request
+                .ok()
+                .and_then(|request| request.profile_id)
+                .unwrap_or_default(),
+            exited: matches!(failure, LaunchFailure::Exited(_)),
+            closed_by_user: self.user_ended_start_of(&record.operation.session_id).await,
         };
-        self.settle_delegation(ctx, id, failed).await;
+        let tell = NewJob::new(
+            KIND,
+            EnqueueOptions {
+                payload: json!(failed).to_string(),
+                ..EnqueueOptions::default()
+            },
+        );
+        let runner = self.jobs.runner();
+        let told = match &runner {
+            Some(runner) => runner.follow(&tell.id),
+            None => Followed::nothing(),
+        };
+        let telling = &self.delegation.operations.telling;
+        telling.lock().insert(id.clone());
+        let fail = || {
+            let (now, changes) = (self.clock.wall(), self.delegation_changes());
+            self.store
+                .fail_delegation_operation(id, &why, tell.clone(), now, changes)
+        };
+        if self.store_delegation_end(ctx, id, fail).await {
+            crashpoint::at(pausepoints::DELEGATION_FAILED).await;
+            if let Some(runner) = &runner {
+                runner.wake();
+            }
+            let _ = told.ended().await;
+        }
+        telling.lock().remove(id);
+        self.delegation_changes().notify();
     }
 
-    async fn report_delegation_failure(&self, id: &str, failure: &LaunchFailure, why: &str) {
-        let untold = |err: &dyn std::fmt::Display| {
-            self.logf(&format!(
-                "delegate operation {id} failed; nobody is told: {err}"
-            ))
-        };
-        let record = match self.store.delegation_operation(id).await {
-            Ok(record) => record,
-            Err(err) => return untold(&err),
-        };
-        let request = match gojson::parse::<DelegateMessage>(record.request_json.as_bytes()) {
-            Ok(request) => request,
-            Err(err) => return untold(&err),
-        };
+    /// Safe to run twice: then the seed can get the note twice.
+    async fn tell_failed_delegation(
+        &self,
+        ctx: &CancelCtx,
+        failed: FailedDelegation,
+    ) -> Result<(), Failure> {
+        let recovered = ctx.wait(self.recovery_settled()).await;
+        recovered.map_err(|err| Failure::not_now(err.to_string()))?;
+        let id = &failed.operation_id;
+        let record = self.store.delegation_operation(id).await;
+        let record = record.map_err(|err| err.to_string())?;
+        let request = gojson::parse::<DelegateMessage>(record.request_json.as_bytes());
+        let request = request.map_err(|err| err.to_string())?;
         let operation = record.operation;
         let replaced_words = match &*request.assignment.kind {
             SEED => said(&request.authorization),
@@ -773,21 +827,22 @@ impl Daemon {
         if let Err(err) = restored.await {
             self.logf(&format!("delegate operation {id} failed; {err}"));
         }
-        if self.user_ended_start_of(&operation.session_id).await {
-            return;
+        crashpoint::at(pausepoints::DELEGATION_CLAIM_RESTORED).await;
+        if failed.closed_by_user {
+            return Ok(());
         }
         let request_id = ("request_id", &*operation.request_id);
-        let failed = ("failure", why);
+        let why = ("failure", said(&operation.error));
         let seed = said(&operation.seed_id);
         if !seed.is_empty() {
-            if matches!(failure, LaunchFailure::Exited(_)) {
-                return;
+            if failed.exited {
+                return Ok(());
             }
             let mut redelegate = format!("attn delegate --seed {seed}");
             if request.assignment.handover.is_some() {
                 redelegate += " --handover";
             }
-            let values = [request_id, failed, ("redelegate", &redelegate)];
+            let values = [request_id, why, ("redelegate", &redelegate)];
             let text = render_text("delegation", "failed-note", &values);
             let note = NewNote {
                 body: &text,
@@ -795,7 +850,7 @@ impl Daemon {
                 ..NewNote::default()
             };
             match self.append_seed_note(seed, Some(Actor::ATTN), note).await {
-                Ok(_) => return,
+                Ok(_) => return Ok(()),
                 Err(err) => self.logf(&format!(
                     "delegate operation {id} failed; noting it on {seed}: {err}"
                 )),
@@ -804,14 +859,14 @@ impl Daemon {
         let source = request.source_session_id.unwrap_or_default();
         let source = source.trim();
         if source.is_empty() {
-            return;
+            return Ok(());
         }
         let told = self.send_to_inbox(Item {
             id: format!("delegation-failed/{}", operation.operation_id),
             to: Address::session(source),
             kind: NOTICE.into(),
             source: "delegation".into(),
-            text: render_text("delegation", "failed", &[request_id, failed]),
+            text: render_text("delegation", "failed", &[request_id, why]),
             hint: String::new(),
             key: String::new(),
             notice: None,
@@ -821,12 +876,21 @@ impl Daemon {
                 "delegate operation {id} failed; telling {source}: {err}"
             ));
         }
+        Ok(())
     }
 
-    /// Stores what the operation came to, trying again until it is stored or the daemon stops.
-    async fn settle_delegation(&self, ctx: &CancelCtx, id: &str, ending: Ending<'_>) {
+    /// Tries again until the end is stored. False when the daemon stopped first.
+    async fn store_delegation_end<F>(
+        &self,
+        ctx: &CancelCtx,
+        id: &str,
+        store: impl Fn() -> F,
+    ) -> bool
+    where
+        F: Future<Output = Result<(), StoreError>>,
+    {
         let mut delay = FIRST_RECORD_RETRY;
-        while let Err(err) = self.write_delegation(id, &ending).await {
+        while let Err(err) = store().await {
             self.logf(&format!(
                 "persist terminal delegation operation {id}: {err}"
             ));
@@ -836,12 +900,13 @@ impl Daemon {
                 let _ = self.life.ctx().wait(retry.fired()).await;
             }
             if self.life.ended() {
-                return;
+                return false;
             }
             if delay < LONGEST_RECORD_RETRY {
                 delay *= 2;
             }
         }
+        true
     }
 
     /// The operation, with what is known now of its agent and its seed.
@@ -1028,7 +1093,6 @@ impl Done {
             profile_id: &self.profile_id,
             worktree_path: &self.worktree_path,
             result: Some(self.result.clone()),
-            error: None,
         }
     }
 }

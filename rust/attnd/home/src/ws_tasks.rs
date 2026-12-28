@@ -14,6 +14,7 @@ use crate::prelude::*;
 use attnd_base::conversations::conversation_keep::CONVERSATION_KEEP_KIND;
 use attnd_base::crew::crew_jobs::{self, is_crew_job};
 use attnd_base::daemon::facts::TASK_CHANGED;
+use attnd_base::delegation::delegation_failed::{self, KIND as DELEGATION_FAILED_KIND};
 use attnd_base::documents::doc_conversion::{self, KIND as DOCUMENT_CONVERSION_KIND};
 use attnd_base::home::ws_tasks::{JobOwners, job_subject};
 use attnd_base::monitor::activity::KIND as SESSION_ACTIVITY_KIND;
@@ -65,6 +66,7 @@ fn is_profile_owned(job: &Job) -> bool {
         | LAUNCH_DROPPED_KIND => true,
         CONVERSATION_KEEP_KIND => !matches!(job.unique_key.as_str(), "" | "all"),
         WORKTREE_REMOVED_KIND => !worktree_removed::profiles_of(job).is_empty(),
+        DELEGATION_FAILED_KIND => true,
         kind => is_crew_job(kind),
     }
 }
@@ -115,6 +117,7 @@ impl Daemon {
             DOCUMENT_CONVERSION_KIND => vec![doc_conversion::profile_of(job)],
             LAUNCH_DROPPED_KIND => launch_worktree::profiles_of_dropped(job),
             kind if is_crew_job(kind) => crew_jobs::profiles_of(job),
+            DELEGATION_FAILED_KIND => vec![delegation_failed::profile_of(job)],
             _ => Vec::new(),
         }
     }
