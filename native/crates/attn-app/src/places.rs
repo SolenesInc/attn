@@ -147,12 +147,19 @@ struct Drawn {
     edition: u64,
     ready: bool,
     laid: bool,
+    fitted: bool,
+    asked: bool,
     offset: Option<f32>,
     moved: bool,
     reading: bool,
 }
 
 impl Drawn {
+    /// Whether its rows are as high as they stay: before, a place lands on heights still to change.
+    fn at_its_size(&self) -> bool {
+        self.laid && self.fitted
+    }
+
     fn shows_what(&self, other: &Drawn) -> bool {
         self.spot == other.spot && self.document == other.document && self.view == other.view
     }
@@ -210,6 +217,7 @@ pub(crate) fn before_poll(state: &mut State, tx: &mut Tx) {
     }
     let mut drawn = std::mem::take(&mut state.places.drawn);
     for d in &mut drawn {
+        d.moved &= d.at_its_size();
         if d.moved
             && let Body::Lines { editor } = &d.body
         {
@@ -369,16 +377,17 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) {
     let sent = std::mem::take(&mut state.places.sent);
     for d in &mut next {
         let before = was.iter().find(|w| w.shows_what(d));
+        let landed = before.is_some_and(Drawn::at_its_size);
+        d.asked = sent.contains(&d.view) || (!landed && before.is_some_and(|b| b.asked));
         if let Some(before) = before {
             d.offset = before.offset;
             d.moved = before.moved && !(rested && page(before));
-            let settled = before.edition == d.edition || before.moved || before.reading;
-            if before.laid && settled {
+            if landed && (before.edition == d.edition || before.moved || before.reading) {
                 continue;
             }
         }
-        if d.laid && !sent.contains(&d.view) {
-            land(state, d, before.is_some_and(|before| before.laid), tx);
+        if d.laid && !d.asked {
+            land(state, d, landed, tx);
         }
     }
     state.places.drawn = next;
@@ -539,6 +548,8 @@ fn page(
         edition,
         ready: true,
         laid: true,
+        fitted: true,
+        asked: false,
         offset: None,
         moved: false,
         reading: false,
@@ -557,7 +568,10 @@ fn seed_page(state: &State, spot: Spot, id: &str, view: String, plan: String) ->
 
 fn note(state: &State, spot: Spot, id: &crate::notebook::SurfaceId) -> Option<Drawn> {
     let read = crate::notebook::read_here(state, id)?;
-    let page = page(spot, read.document, read.view, None, read.edition);
+    let page = Drawn {
+        fitted: read.laid_out,
+        ..page(spot, read.document, read.view, None, read.edition)
+    };
     Some(match read.editor {
         Some(editor) => Drawn {
             body: Body::Lines { editor },

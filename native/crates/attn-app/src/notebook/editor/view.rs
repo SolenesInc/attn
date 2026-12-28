@@ -396,7 +396,15 @@ pub(crate) fn view(
         .justify_center()
         .on_layout({
             let fit = fit_width(key, t.document_line(), read, access);
-            move |state: &mut State, r: [f32; 4]| fit(state, r[2])
+            let key = key.to_owned();
+            move |state: &mut State, r: [f32; 4]| {
+                fit(state, r[2]);
+                if read(state, &key).is_some_and(|editor| !editor.laid_out)
+                    && let Some(editor) = access(state, &key)
+                {
+                    editor.laid_out = true;
+                }
+            }
         })
         .child(crate::markdown::ids::pointed(
             textbox,

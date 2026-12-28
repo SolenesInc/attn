@@ -710,6 +710,7 @@ pub(crate) struct ReadHere {
     pub(crate) view: String,
     pub(crate) editor: Option<String>,
     pub(crate) edition: u64,
+    pub(crate) laid_out: bool,
 }
 
 pub(crate) fn read_here(state: &State, id: &SurfaceId) -> Option<ReadHere> {
@@ -722,6 +723,10 @@ pub(crate) fn read_here(state: &State, id: &SurfaceId) -> Option<ReadHere> {
         view: view::key(id, "scroll"),
         editor: matches!(open.draft, model::Draft::Note(_)).then(|| view::key(id, "editor")),
         edition: surface.edition,
+        laid_out: match &open.draft {
+            model::Draft::Note(editor) => editor.laid_out,
+            _ => true,
+        },
     })
 }
 

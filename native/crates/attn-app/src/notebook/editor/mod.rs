@@ -56,6 +56,13 @@ pub(crate) fn room_for_whole_lines(lines: f32) -> f32 {
     (lines + 1.0) * Reading::Text.written().line_px()
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Fit {
+    width: f32,
+    page_width: f32,
+    gutter: f32,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Editor {
     pub(crate) doc: Doc,
@@ -66,6 +73,7 @@ pub(crate) struct Editor {
     pub(crate) table_edit: Option<table::TableEdit>,
     pub(crate) width: f32,
     pub(crate) page_width: f32,
+    pub(crate) laid_out: bool,
     pub(crate) gutter: f32,
     pub(crate) visible_rows: std::ops::Range<usize>,
     pub(crate) preedit: Option<String>,
@@ -180,6 +188,7 @@ impl Editor {
             table_edit: None,
             width: 600.0,
             page_width: 600.0,
+            laid_out: false,
             gutter: 0.0,
             visible_rows: 0..0,
             preedit: None,
@@ -209,6 +218,21 @@ impl Editor {
 
     pub(crate) fn dir(&self) -> &str {
         &self.dir
+    }
+
+    /// The width its page was laid out at, once it was.
+    pub(crate) fn fit(&self) -> Option<Fit> {
+        self.laid_out.then_some(Fit {
+            width: self.width,
+            page_width: self.page_width,
+            gutter: self.gutter,
+        })
+    }
+
+    pub(crate) fn fit_as(&mut self, fit: Fit) {
+        self.width = fit.width;
+        self.page_width = fit.page_width;
+        self.gutter = fit.gutter;
     }
 
     pub(super) fn wide_width(&self) -> f32 {

@@ -3,7 +3,7 @@ use rune::Tx;
 
 use super::agent::Agent;
 use super::collab::CollabUi;
-use super::editor::{Pos, find::Find};
+use super::editor::{Fit, Pos, find::Find};
 use super::model::{Draft, Folds, History, Surface, SurfaceId};
 use crate::State;
 use crate::places::mark::{Mark, hash};
@@ -15,6 +15,7 @@ pub(crate) struct Aside {
     history: History,
     folds: Folds,
     pub(super) gutter_w: Option<f32>,
+    fit: Option<Fit>,
     find: Option<Find>,
     caret: Option<(Mark, usize)>,
     agent: Option<Agent>,
@@ -28,16 +29,16 @@ pub(super) fn put(
     document: String,
     surface: &mut Surface,
 ) {
-    let (find, caret) = match surface.open_mut().map(|open| &mut open.draft) {
+    let (fit, find, caret) = match surface.open_mut().map(|open| &mut open.draft) {
         Some(Draft::Note(editor)) => {
             let caret = editor.doc.caret;
             let caret = (caret != Pos::default()).then(|| {
                 let lines: Vec<_> = editor.doc.lines().iter().map(|line| hash(line)).collect();
                 Some((Mark::of(&lines, caret.line)?, caret.col))
             });
-            (editor.find.clone(), caret.flatten())
+            (editor.fit(), editor.find.clone(), caret.flatten())
         }
-        _ => (None, None),
+        _ => (None, None, None),
     };
     let (agent, collab) = if profile == state.facts.profiles.selected {
         (None, None)
@@ -55,6 +56,7 @@ pub(super) fn put(
         history: std::mem::take(&mut surface.history),
         folds: surface.folds,
         gutter_w: surface.gutter_w,
+        fit,
         find,
         caret,
         agent,
@@ -84,6 +86,9 @@ pub(super) fn give_back(state: &mut State, tx: &mut Tx) -> bool {
         surface.history = aside.history;
         surface.folds = aside.folds;
         if let Some(Draft::Note(editor)) = surface.open_mut().map(|open| &mut open.draft) {
+            if let Some(fit) = aside.fit.filter(|_| !editor.laid_out) {
+                editor.fit_as(fit);
+            }
             if editor.find.is_none() {
                 editor.find = aside.find;
                 if let Some(find) = &mut editor.find {

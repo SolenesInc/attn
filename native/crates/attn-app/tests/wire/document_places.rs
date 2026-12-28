@@ -555,15 +555,6 @@ fn a_long_scroll_writes_the_place_once_after_it_rests() {
 
 #[test]
 fn a_document_that_fills_its_desktop_does_not_drift_as_its_reader_comes_and_goes() {
-    let alone = || {
-        let mut all = desktops("work");
-        all[0] = Desktop {
-            active_pane_id: "m".into(),
-            panes: Vec::new(),
-            ..desktop(HERE, row(vec![document_tile("m")]))
-        };
-        all
-    };
     let mut world = start();
     go_among(&mut world, HERE, alone());
     scroll_to(&mut world, SCROLL, 1000.0);
@@ -595,4 +586,75 @@ fn a_document_that_fills_its_desktop_does_not_drift_as_its_reader_comes_and_goes
     world.advance(Duration::from_secs(2));
     drop(world);
     assert_eq!(top_line(&filled(), "m"), was, "after a restart");
+}
+
+fn alone() -> Vec<Desktop> {
+    let mut all = desktops("work");
+    all[0] = Desktop {
+        active_pane_id: "m".into(),
+        panes: Vec::new(),
+        ..desktop(HERE, row(vec![document_tile("m")]))
+    };
+    all
+}
+
+#[test]
+fn a_place_deep_in_a_table_or_a_diagram_is_kept_through_a_profile_and_a_restart() {
+    let cell = "The harbour team moves the crates and checks each one. ".repeat(8);
+    let table = format!("| a | b |\n|---|---|\n| {cell} | {cell} |\n");
+    let chains: String = (0..8)
+        .map(|chain| {
+            let steps: Vec<String> = (0..7)
+                .map(|at| format!("c{chain}s{at}[Step {at} of {chain}]"))
+                .collect();
+            format!("  {}\n", steps.join(" --> "))
+        })
+        .collect();
+    let diagram = format!("```mermaid\nflowchart LR\n{chains}```\n");
+    for (case, block, further) in [("table", table, 0.0), ("diagram", diagram, 325.0)] {
+        let text: String = (0..30)
+            .map(|n| format!("Paragraph {n}.\n\n{block}\n"))
+            .collect();
+        let folder = tempfile::tempdir().unwrap();
+        let started = |on: &str| {
+            let mut prefs = Prefs::at(folder.path().join("prefs.json"));
+            let seen = attn_app::whats_new::RELEASE.to_owned();
+            prefs.set(attn_app::whats_new::SEEN_PREF, &seen).unwrap();
+            let mut world = World::start_sized_with_prefs(daemon(), (1300.0, 850.0), prefs);
+            world.daemon.emit(arrangement(on, alone()));
+            world.settle();
+            world.open_desktop();
+            world.daemon.emit(content("m", &text));
+            world.settle();
+            world
+        };
+        let mut world = started(HERE);
+        scroll_to(&mut world, SCROLL, 1500.0);
+        let near = scrolled(&world).unwrap();
+        scroll_to(&mut world, SCROLL, near + further);
+        world.advance(Duration::from_secs(2));
+        let was = top_line(&world, "m");
+        let kept = |world: &World, when: &str| {
+            let now = top_line(world, "m");
+            let same = now.0 == was.0 && (now.1 - was.1).abs() < 0.1;
+            assert!(same, "{case}, {when}: {was:?} became {now:?}");
+        };
+
+        go(&mut world, SIDE);
+        world.daemon.emit(arrangement(HERE, alone()));
+        world.daemon.emit(settings(HERE));
+        world.deliver_one_frame(content("m", &text));
+        kept(&world, "the first frame");
+        world.settle();
+        world.advance(Duration::from_secs(2));
+        kept(&world, "back from a profile");
+        drop(world);
+
+        for first in [HERE, AWAY] {
+            let mut world = started(first);
+            go_among(&mut world, HERE, alone());
+            world.advance(Duration::from_secs(2));
+            kept(&world, &format!("after a restart on {first}"));
+        }
+    }
 }

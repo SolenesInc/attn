@@ -278,10 +278,10 @@ impl Surface {
     pub(crate) fn show(&mut self, mut open: Open) {
         if let (Some(Draft::Note(was)), Draft::Note(now)) =
             (self.open().map(|o| &o.draft), &mut open.draft)
+            && let Some(fit) = was.fit()
         {
-            now.width = was.width;
-            now.page_width = was.page_width;
-            now.gutter = was.gutter;
+            now.fit_as(fit);
+            now.laid_out = true;
         }
         self.doc = Doc::Open(Box::new(open));
         self.edition += 1;

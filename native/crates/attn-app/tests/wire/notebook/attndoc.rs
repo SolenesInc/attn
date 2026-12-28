@@ -597,14 +597,14 @@ fn attndoc_entity_chips_isolate_profiles_and_degrade_to_fallback_labels() {
     *active_profile.lock().unwrap() = "prof-b".into();
     let mut settings_b = BTreeMap::new();
     settings_b.insert("notebook.root.effective".into(), beta_root);
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(settings_b),
-        ..SettingsUpdatedMessage::new()
-    });
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: prof_b,
         desktops: vec![make_desktop("prof-b", "prof-b/desk_1")],
         ..ProfileArrangementChangedMessage::new()
+    });
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(settings_b),
+        ..SettingsUpdatedMessage::new()
     });
     world.daemon.emit(GardenSeedsUpdatedMessage {
         profile_id: "prof-b".into(),
