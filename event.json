@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A routine worker's close notice went to the bot's own chat",
+  "at": "2026-12-28T18:34:25.243Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52353550536",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "81a83705b58d3721a685adb4219b325e6ca5af84"
+}
