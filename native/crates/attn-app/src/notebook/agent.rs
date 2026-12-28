@@ -368,7 +368,7 @@ fn open_menu(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     agent.menu = true;
     agent.notes = false;
     state.notebook.revision += 1;
-    tx.focus_when_shown(format!("{}-menu", view::key(id, "agent.menu")), false);
+    tx.focus_when_shown_and_reveal(format!("{}-menu", view::key(id, "agent.menu")), false);
 }
 
 fn toggle_notes_menu(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
@@ -376,7 +376,7 @@ fn toggle_notes_menu(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     agent.notes = !agent.notes;
     if agent.notes {
         agent.menu = false;
-        tx.focus_when_shown(format!("{}-menu", view::key(id, "notes.menu")), false);
+        tx.focus_when_shown_and_reveal(format!("{}-menu", view::key(id, "notes.menu")), false);
     } else {
         back_to_the_note(state, &view::key(id, "editor"), tx);
     }
@@ -540,7 +540,7 @@ pub(crate) fn start(state: &mut State, id: &SurfaceId, tx: &mut Tx) -> bool {
             }
         }),
     }
-    tx.focus_when_shown(view::key(id, "comment.field"), false);
+    tx.focus_when_shown_and_reveal(view::key(id, "comment.field"), false);
     true
 }
 

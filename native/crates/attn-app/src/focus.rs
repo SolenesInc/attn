@@ -817,7 +817,7 @@ pub(crate) fn sync_tile_keyboard(state: &mut State, tx: &mut Tx) {
     if let Some((place, force)) = state.window.ephemeral.focus.take_scripted_pending() {
         let key = crate::scripts::key(&place.tile);
         if !state.scripts.apply_pending_focus(&place, tx) && (force || !tx.focus_within(&key)) {
-            tx.focus_when_shown(key, false);
+            tx.focus_when_shown_and_reveal(key, false);
         }
     }
     crate::browser::sync_focus(state, tx);
@@ -838,7 +838,7 @@ pub(crate) fn return_tile_keyboard(state: &mut State, tx: &mut Tx) -> bool {
         }
         ScriptedMode::Active if !focused => ScriptedMode::LostAt(commit),
         ScriptedMode::LostAt(lost) if lost != commit => {
-            tx.focus_when_shown(crate::scripts::key(&place.tile), false);
+            tx.focus_when_shown_and_reveal(crate::scripts::key(&place.tile), false);
             ScriptedMode::AwaitingFocus
         }
         _ => return false,

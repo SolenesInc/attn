@@ -90,7 +90,7 @@ pub(crate) fn next_in(state: &mut State, key: &str, tx: &mut Tx) -> bool {
         }
     };
     tx.scroll_into_view(format!("{key}.line.{}", editor.doc.id(at.line)));
-    tx.focus_when_shown(card, true);
+    tx.focus_when_shown_and_reveal(card, true);
     state.notebook.revision += 1;
     true
 }

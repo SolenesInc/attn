@@ -3147,7 +3147,7 @@ fn focus_address_field(state: &mut State, page: &TileKey, tx: &mut Tx) {
         *edit = TextEdit::new(&stored);
     }
     edit.set_selection(0, edit.text.len());
-    tx.focus_when_shown(view::address_key(page), false);
+    tx.focus_when_shown_and_reveal(view::address_key(page), false);
 }
 
 fn has_tile(state: &State, page: &TileKey) -> bool {

@@ -211,7 +211,7 @@ pub(crate) fn start_annotate(state: &mut State, editor_key: &str, tx: &mut Tx) {
     {
         surface.annotating = Some(draft);
         state.window.garden.revision += 1;
-        tx.focus_when_shown(format!("{editor_key}.annotate.input"), false);
+        tx.focus_when_shown_and_reveal(format!("{editor_key}.annotate.input"), false);
     }
 }
 

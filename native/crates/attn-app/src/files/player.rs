@@ -456,7 +456,7 @@ fn stir_strip(state: &mut State, now: f64) -> bool {
 
 fn take_panel_keys(tx: &mut Tx) {
     if !tx.focus_within(PANEL) {
-        tx.focus_when_shown(PANEL, false);
+        tx.focus_when_shown_and_reveal(PANEL, false);
     }
 }
 

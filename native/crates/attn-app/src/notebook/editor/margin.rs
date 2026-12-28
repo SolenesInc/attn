@@ -840,7 +840,7 @@ fn toggle_label_picker(state: &mut State, key: &str, tx: &mut Tx) {
     } else {
         editor.margin.menu = Some(SelectionMenu::Labels);
         state.notebook.revision += 1;
-        tx.focus_when_shown(format!("{key}.label.menu-menu"), false);
+        tx.focus_when_shown_and_reveal(format!("{key}.label.menu-menu"), false);
     }
 }
 
@@ -865,7 +865,7 @@ pub(crate) fn open_menu(state: &mut State, key: &str, tx: &mut Tx) -> bool {
     editor.margin.menu = Some(SelectionMenu::Refine);
     editor.margin.asking = None;
     state.notebook.revision += 1;
-    tx.focus_when_shown(format!("{key}.refine.menu-menu"), false);
+    tx.focus_when_shown_and_reveal(format!("{key}.refine.menu-menu"), false);
     true
 }
 
@@ -1221,7 +1221,7 @@ fn start_ask(state: &mut State, key: &str, of: Option<String>, tx: &mut Tx) {
         editor.doc.set_track_edits(true);
     }
     state.notebook.revision += 1;
-    tx.focus_when_shown(ask_key(key), false);
+    tx.focus_when_shown_and_reveal(ask_key(key), false);
 }
 
 pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {

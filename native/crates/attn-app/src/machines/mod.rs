@@ -340,7 +340,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     {
         crate::shell::show_desktop(state, tx);
         crate::desktop::show_leaf(state, &desktop_id, &leaf, tx);
-        tx.focus_when_shown(FILTER, true);
+        tx.focus_when_shown_and_reveal(FILTER, true);
         return;
     }
     state.window.machines.scope = None;
@@ -361,7 +361,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
             let (desktop, tile) = docked;
             crate::shell::show_desktop(state, tx);
             crate::desktop::show_leaf(state, &desktop, &tile, tx);
-            tx.focus_when_shown(FILTER, true);
+            tx.focus_when_shown_and_reveal(FILTER, true);
         },
         tx,
     );

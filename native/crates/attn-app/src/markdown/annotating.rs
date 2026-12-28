@@ -807,6 +807,7 @@ fn composer_box(
             close_if_empty(state, &outside, tx)
         })
         .modal_primary_repost(true)
+        .modal_wheel_through(true)
         .absolute(left, top)
 }
 

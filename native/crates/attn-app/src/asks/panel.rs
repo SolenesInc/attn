@@ -519,7 +519,7 @@ pub(crate) fn give_script_keys(state: &mut State, tx: &mut Tx) -> bool {
     if tx.focused() == Some(SCRIPT_KEYS) {
         go_inside_once_it_can(state, tx);
     } else if !runs || !tx.focus_within(&script) {
-        tx.focus_when_shown(SCRIPT_KEYS, false);
+        tx.focus_when_shown_and_reveal(SCRIPT_KEYS, false);
     }
     true
 }
@@ -529,7 +529,7 @@ fn go_inside_once_it_can(state: &State, tx: &mut Tx) {
         && let Some(place) = keys_script(state)
         && crate::scripts::inside(state) == Some(place.tile.as_str())
     {
-        tx.focus_when_shown(crate::scripts::key(&place.tile), false);
+        tx.focus_when_shown_and_reveal(crate::scripts::key(&place.tile), false);
     }
 }
 
@@ -640,7 +640,7 @@ pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
     }
     if let Some(tile) = shown_text(state) {
         if !crate::notebook::focus_text(state, &tile, tx) {
-            tx.focus_when_shown(TEXT, false);
+            tx.focus_when_shown_and_reveal(TEXT, false);
         }
         return true;
     }
@@ -692,7 +692,7 @@ pub(crate) fn open_text(
     open_in(state, ask, Reference::Text(file), tx);
     crate::notebook::enter_when_read(state, tile, line);
     if shown_ask(state).as_deref() == Some(ask) {
-        tx.focus_when_shown(TEXT, false);
+        tx.focus_when_shown_and_reveal(TEXT, false);
     }
 }
 

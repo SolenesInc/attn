@@ -66,7 +66,7 @@ pub(super) fn raw_mode_bar(editor_key: &str, block_id: u64, access: Access, t: &
                 focus = editor.active_table_cell_key(&key);
             }
             if let Some(cell) = focus {
-                tx.focus_when_shown(cell, false);
+                tx.focus_when_shown_and_reveal(cell, false);
             }
             crate::notebook::edited_editor(state, &key, tx);
         })
@@ -376,7 +376,7 @@ fn inactive_cell(
             }
         }
         if let Some(cell) = focus {
-            tx.focus_when_shown(cell, false);
+            tx.focus_when_shown_and_reveal(cell, false);
         }
         state.notebook.revision += 1;
     })
@@ -398,7 +398,7 @@ fn ghost_row(editor_key: &str, block_id: u64, access: Access, t: &Tokens) -> El 
                 focus = editor.active_table_cell_key(&add_row_editor);
             }
             if let Some(cell) = focus {
-                tx.focus_when_shown(cell, false);
+                tx.focus_when_shown_and_reveal(cell, false);
             }
             crate::notebook::edited_editor(state, &add_row_editor, tx);
         })
@@ -428,7 +428,7 @@ fn action_btn(
                     focus = editor.active_table_cell_key(&editor_key);
                 }
                 if let Some(cell) = focus {
-                    tx.focus_when_shown(cell, false);
+                    tx.focus_when_shown_and_reveal(cell, false);
                 }
                 crate::notebook::edited_editor(state, &editor_key, tx);
             })
@@ -706,7 +706,7 @@ fn cell_key(
 
 fn focus_after_table_change(editor: &mut Editor, editor_key: &str, tx: &mut Tx) {
     if let Some(cell) = editor.active_table_cell_key(editor_key) {
-        tx.focus_when_shown(cell, false);
+        tx.focus_when_shown_and_reveal(cell, false);
     } else {
         editor.focused = true;
         tx.focus_and_reveal(editor_key.to_owned(), false);

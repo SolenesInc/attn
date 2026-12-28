@@ -2085,7 +2085,10 @@ fn note_closed(at: &At, t: &Tokens) -> El {
             El::from(
                 add.on_press(move |state: &mut State, tx: &mut Tx| {
                     super::press_note(state, &ask);
-                    tx.focus_when_shown(field.clone(), tx.by_keys() || tx.focus_visible());
+                    tx.focus_when_shown_and_reveal(
+                        field.clone(),
+                        tx.by_keys() || tx.focus_visible(),
+                    );
                 })
                 .build(t),
             )

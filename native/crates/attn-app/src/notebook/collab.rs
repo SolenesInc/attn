@@ -372,7 +372,7 @@ fn toggle_menu(state: &mut State, id: &SurfaceId, was_open: bool, tx: &mut Tx) {
                 ui.selected.insert(sid);
             }
         }
-        tx.focus_when_shown(view::key(id, "collab.menu"), false);
+        tx.focus_when_shown_and_reveal(view::key(id, "collab.menu"), false);
     }
     state.notebook.revision += 1;
 }
@@ -1135,7 +1135,7 @@ pub(crate) fn rail(
                                 ui.overall_open = !ui.overall_open;
                                 ui.overall.focused = ui.overall_open;
                                 if ui.overall_open {
-                                    tx.focus_when_shown(
+                                    tx.focus_when_shown_and_reveal(
                                         view::key(&overall_toggle_id, "collab.overall-input"),
                                         false,
                                     );

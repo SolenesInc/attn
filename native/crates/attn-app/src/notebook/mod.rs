@@ -449,7 +449,7 @@ pub(crate) fn enter_when_read(state: &mut State, tile: String, line: Option<u32>
 pub(crate) fn focus_text(state: &State, tile: &str, tx: &mut Tx) -> bool {
     let read = (state.notebook.tiles.get(tile)).is_some_and(|surface| surface.open().is_some());
     if read {
-        tx.focus_when_shown(
+        tx.focus_when_shown_and_reveal(
             view::key(&SurfaceId::Tile(tile.to_owned()), "editor"),
             false,
         );
@@ -881,7 +881,7 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
             .is_some_and(|a| a.comment.is_some() && a.owner.as_ref() == drawn_owner.as_ref())
             && crate::desktop::drawn_desktop(state).is_some_and(|d| d.active_pane_id == tile)
         {
-            tx.focus_when_shown(view::key(&id, "comment.field"), false);
+            tx.focus_when_shown_and_reveal(view::key(&id, "comment.field"), false);
         }
     }
     changed
@@ -1687,7 +1687,7 @@ pub(crate) fn toggle_files(state: &mut State, tx: &mut Tx) -> bool {
     match into {
         Some(into) if !shown || in_note => {
             surface.folds.tree = Some(true);
-            tx.focus_when_shown(into, true);
+            tx.focus_when_shown_and_reveal(into, true);
         }
         None if !shown => surface.folds.tree = Some(true),
         _ => {
@@ -1702,7 +1702,7 @@ fn back_to_the_note(state: &mut State, key: &str, tx: &mut Tx) {
     if let Some(editor) = editor_of_mut(state, key) {
         if let Some(cell) = editor.active_table_cell_key(key) {
             editor.focused = false;
-            tx.focus_when_shown(cell, false);
+            tx.focus_when_shown_and_reveal(cell, false);
         } else {
             editor.focused = true;
             tx.focus_and_reveal(key.to_owned(), false);
@@ -1728,7 +1728,7 @@ pub(crate) fn restore_table_focus(
         return;
     };
     match editor.active_table_cell_key(&key) {
-        Some(next) if next != prev_cell => tx.focus_when_shown(next, false),
+        Some(next) if next != prev_cell => tx.focus_when_shown_and_reveal(next, false),
         Some(_) => {}
         None => {
             editor.focused = true;

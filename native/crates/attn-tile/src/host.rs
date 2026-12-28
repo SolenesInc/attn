@@ -2082,7 +2082,7 @@ pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: &Screen, tx: &mut T
         if ask.agents {
             doors.borrow_mut().agents_part = Some(target);
         } else {
-            tx.focus_when_shown(target, ask.ring || on_a_row);
+            tx.focus_when_shown_and_reveal(target, ask.ring || on_a_row);
         }
         !ask.agents
     } else {

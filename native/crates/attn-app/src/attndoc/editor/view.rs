@@ -88,7 +88,7 @@ fn top_toolbar(
             }
             let focus = write(state, &ek_u).and_then(AttnDocEditor::undo);
             if let Some(id) = focus {
-                tx.focus_when_shown(input_key(&ek_u, &id), false);
+                tx.focus_when_shown_and_reveal(input_key(&ek_u, &id), false);
             }
             on_edited(state, &ek_u, tx);
         })
@@ -108,7 +108,7 @@ fn top_toolbar(
             }
             let focus = write(state, &ek_r).and_then(AttnDocEditor::redo);
             if let Some(id) = focus {
-                tx.focus_when_shown(input_key(&ek_r, &id), false);
+                tx.focus_when_shown_and_reveal(input_key(&ek_r, &id), false);
             }
             on_edited(state, &ek_r, tx);
         })
@@ -269,7 +269,7 @@ fn render_gutter(
     )
     .on_press(move |state: &mut State, tx: &mut Tx| {
         if let Some(id) = write(state, &ek).and_then(|ed| ed.add_block_below(&bid)) {
-            tx.focus_when_shown(input_key(&ek, &id), false);
+            tx.focus_when_shown_and_reveal(input_key(&ek, &id), false);
             on_edited(state, &ek, tx);
         }
     })
@@ -313,7 +313,7 @@ fn render_gutter_handle(
             }
         }
         if let Some(id) = focus {
-            tx.focus_when_shown(input_key(&ek_drag, &id), false);
+            tx.focus_when_shown_and_reveal(input_key(&ek_drag, &id), false);
         }
         if mutated {
             on_edited(state, &ek_drag, tx);
@@ -793,7 +793,7 @@ fn render_table(
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 let focus = write(state, &ek).and_then(|ed| act(ed, &tid));
                 if let Some(id) = focus {
-                    tx.focus_when_shown(input_key(&ek, &id), false);
+                    tx.focus_when_shown_and_reveal(input_key(&ek, &id), false);
                 }
                 on_edited(state, &ek, tx);
             })
@@ -1147,7 +1147,7 @@ fn render_columns(
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 let focus = write(state, &ek).and_then(|ed| ed.columns_add_col(&cid));
                 if let Some(id) = focus {
-                    tx.focus_when_shown(input_key(&ek, &id), false);
+                    tx.focus_when_shown_and_reveal(input_key(&ek, &id), false);
                     on_edited(state, &ek, tx);
                 }
             })
@@ -1286,7 +1286,7 @@ fn slash_menu(
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 let focus = write(state, &ek).and_then(|ed| ed.execute_slash(&bid, kind));
                 if let Some(id) = focus {
-                    tx.focus_when_shown(input_key(&ek, &id), false);
+                    tx.focus_when_shown_and_reveal(input_key(&ek, &id), false);
                 }
                 on_edited(state, &ek, tx);
             })
@@ -1343,7 +1343,7 @@ fn block_menu(
             .on_select_tx(move |state: &mut State, tx: &mut Tx| {
                 let focus = write(state, &ek).and_then(|ed| act(ed, &id));
                 if let Some(next_id) = focus {
-                    tx.focus_when_shown(input_key(&ek, &next_id), false);
+                    tx.focus_when_shown_and_reveal(input_key(&ek, &next_id), false);
                 }
                 state.notebook.revision += 1;
                 on_edited(state, &ek, tx);
@@ -1502,7 +1502,7 @@ fn block_text_field(
             let refocus =
                 write(state, &ek_change).and_then(|ed| ed.sync_block_from_input(&bid_change));
             if let Some(next_id) = refocus {
-                tx.focus_when_shown(input_key(&ek_change, &next_id), false);
+                tx.focus_when_shown_and_reveal(input_key(&ek_change, &next_id), false);
             }
             on_edited(state, &ek_change, tx);
         })
@@ -1571,7 +1571,7 @@ fn handle_block_key(
         if read(state, editor_key).is_some_and(AttnDocEditor::can_redo) {
             let focus = write(state, editor_key).and_then(AttnDocEditor::redo);
             if let Some(id) = focus {
-                tx.focus_when_shown(input_key(editor_key, &id), false);
+                tx.focus_when_shown_and_reveal(input_key(editor_key, &id), false);
             }
             on_edited(state, editor_key, tx);
         }
@@ -1581,7 +1581,7 @@ fn handle_block_key(
         if read(state, editor_key).is_some_and(AttnDocEditor::can_undo) {
             let focus = write(state, editor_key).and_then(AttnDocEditor::undo);
             if let Some(id) = focus {
-                tx.focus_when_shown(input_key(editor_key, &id), false);
+                tx.focus_when_shown_and_reveal(input_key(editor_key, &id), false);
             }
             on_edited(state, editor_key, tx);
         }
@@ -1630,7 +1630,7 @@ fn handle_block_key(
                     ed.execute_slash(block_id, item.id)
                 });
                 if let Some(id) = focus {
-                    tx.focus_when_shown(input_key(editor_key, &id), false);
+                    tx.focus_when_shown_and_reveal(input_key(editor_key, &id), false);
                 }
                 on_edited(state, editor_key, tx);
                 return true;
@@ -1656,7 +1656,7 @@ fn handle_block_key(
                     if let Some(ed) = write(state, editor_key) {
                         ed.focus_block(&next_id, true);
                     }
-                    tx.focus_when_shown(input_key(editor_key, &next_id), false);
+                    tx.focus_when_shown_and_reveal(input_key(editor_key, &next_id), false);
                     state.notebook.revision += 1;
                     return true;
                 }
@@ -1689,7 +1689,7 @@ fn handle_block_key(
         Key::Enter if plain && !matches!(block_type, "code" | "mermaid" | "raw_md" | "td") => {
             let focus = write(state, editor_key).and_then(|ed| ed.split_block(block_id));
             if let Some(id) = focus {
-                tx.focus_when_shown(input_key(editor_key, &id), false);
+                tx.focus_when_shown_and_reveal(input_key(editor_key, &id), false);
                 on_edited(state, editor_key, tx);
                 return true;
             }
@@ -1701,7 +1701,7 @@ fn handle_block_key(
             if at_start {
                 let focus = write(state, editor_key).and_then(|ed| ed.backspace_at_start(block_id));
                 if let Some(id) = focus {
-                    tx.focus_when_shown(input_key(editor_key, &id), false);
+                    tx.focus_when_shown_and_reveal(input_key(editor_key, &id), false);
                     on_edited(state, editor_key, tx);
                     return true;
                 }

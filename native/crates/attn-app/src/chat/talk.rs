@@ -2342,6 +2342,7 @@ pub(super) fn history_popover_overlay(state: &State, pop: &HistoryPopover, t: &T
         .build(t)
         .modal_tx(true, close_history_popover)
         .modal_primary_repost(true)
+        .modal_wheel_through(true)
         .focus_return(anchor.clone());
     rune_kit::popover::anchored(attn_ui::kit(t), surface, &anchor, Placement::TopStart, 4.0)
 }

@@ -332,7 +332,7 @@ pub(crate) fn view(
                 && editor.enter_selected_block(has_comment)
             {
                 if let Some(cell) = editor.active_table_cell_key(&key_for_keys) {
-                    tx.focus_when_shown(cell, false);
+                    tx.focus_when_shown_and_reveal(cell, false);
                 }
                 crate::notebook::edited_editor(state, &key_for_keys, tx);
                 return true;
@@ -365,7 +365,7 @@ pub(crate) fn view(
             let handled = super::on_key(editor, ev, now, has_comment, tx);
             if handled {
                 if let Some(cell) = editor.active_table_cell_key(&key_for_keys) {
-                    tx.focus_when_shown(cell, false);
+                    tx.focus_when_shown_and_reveal(cell, false);
                 }
                 if editor.doc.caret.line != prev_caret.line {
                     let line_id = editor.doc.id(editor.doc.caret.line);
@@ -1712,7 +1712,7 @@ fn markdown_block(
                     if let Some(editor) = access(state, &edit_key) {
                         editor.open_block_by_id(block_id);
                         if let Some(cell) = editor.active_table_cell_key(&edit_key) {
-                            tx.focus_when_shown(cell, false);
+                            tx.focus_when_shown_and_reveal(cell, false);
                         } else {
                             tx.focus_and_reveal(edit_key.clone(), false);
                         }
@@ -1739,7 +1739,7 @@ fn markdown_block(
                 if table {
                     editor.open_block_at(enter_line, Pos::new(enter_line, 0));
                     if let Some(cell) = editor.active_table_cell_key(&key) {
-                        tx.focus_when_shown(cell, false);
+                        tx.focus_when_shown_and_reveal(cell, false);
                     } else {
                         tx.focus_and_reveal(key.clone(), false);
                     }

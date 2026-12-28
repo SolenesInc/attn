@@ -111,7 +111,7 @@ fn enter(state: &mut State, place: &TileKey, tx: &mut Tx) {
     }
     let script = crate::scripts::key(&place.tile);
     if !tx.focus_within(&script) {
-        tx.focus_when_shown(script, false);
+        tx.focus_when_shown_and_reveal(script, false);
     }
 }
 

@@ -821,6 +821,7 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
                 header_pop::close(state)
             })
             .modal_primary_repost(true)
+            .modal_wheel_through(true)
     } else {
         surface
     };

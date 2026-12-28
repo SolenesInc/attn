@@ -1,6 +1,6 @@
 use rune::{Color, TextStyle};
-use rune_kit::MarkdownStyle;
 use rune_kit::syntax::Syntax;
+use rune_kit::{AlertKind, MarkdownStyle};
 
 use crate::Tokens;
 use crate::colors::{READS, mix_srgb, moved_until_it_reads};
@@ -399,7 +399,7 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
         .code_block_text(code.color(Syntax::Variable))
         .syntax_theme(code)
         .quote(t.accent.alpha(0.5), RAIL, QUOTE_PAD, t.text_secondary)
-        .alert_colors(alert_inks(t))
+        .alert_colors(alert_inks(t.dark))
         .quote_margin(pt(Space::S16), pt(Space::S16))
         .rule(t.border.alpha(0.3))
         .rule_margin(pt(Space::S32), pt(Space::S32))
@@ -434,8 +434,8 @@ pub(crate) fn family(t: &Tokens) -> MarkdownStyle {
 }
 
 /// GitHub's own colours for a note, a tip, an important point, a warning and a caution.
-fn alert_inks(t: &Tokens) -> [Color; 5] {
-    let inks = if t.dark {
+fn alert_inks(dark: bool) -> [Color; 5] {
+    let inks = if dark {
         [
             [0x44, 0x93, 0xf8],
             [0x3f, 0xb9, 0x50],
@@ -453,6 +453,27 @@ fn alert_inks(t: &Tokens) -> [Color; 5] {
         ]
     };
     inks.map(crate::colors::rgb)
+}
+
+/// `title` with the icon of its kind of alert before it.
+pub(crate) fn alert_title(title: rune::El, kind: AlertKind, dark: bool) -> rune::El {
+    let [note, tip, important, warning, caution] = alert_inks(dark);
+    let (glyph, ink) = match kind {
+        AlertKind::Note => (&crate::icon::ALERT_NOTE, note),
+        AlertKind::Tip => (&crate::icon::ALERT_TIP, tip),
+        AlertKind::Important => (&crate::icon::ALERT_IMPORTANT, important),
+        AlertKind::Warning => (&crate::icon::ALERT_WARNING, warning),
+        AlertKind::Caution => (&crate::icon::ALERT_CAUTION, caution),
+    };
+    rune::row()
+        .gap(Space::S8.pt())
+        .items_center()
+        .child(
+            rune::icon(glyph, super::IconSize::Regular.pt())
+                .color(ink)
+                .a11y_hidden(),
+        )
+        .child(title)
 }
 
 /// A diagram node's card as it shows on the panel a diagram sits on. A colour the diagram's
