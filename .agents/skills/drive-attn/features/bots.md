@@ -16,6 +16,7 @@ commands.
 - `bot-question`: an ask the bot opens from its own chat shows there as a card, which the user answers in place or in the Asks panel.
 - `worker-question`: an ask of an agent that the bot started goes to the bot as a note, and no list of the app or a phone has it. The bot answers with `ask_answer`. After `ask_pass`, a turn that ends without either, or a bot that cannot start, it is a card in the bot chat and rings the phone. The bot gets a note of the user's answer.
 - `routine-question`: the question of an agent that a routine started goes to that routine's chat first, with the same two commands. What that chat passes or leaves goes to the bot chat, in a note that names the routine, and only from there to the user.
+- `routine-asks`: a question that the routine's own chat asks the user is a card in the bot chat, and the bot's last line is "Asked you: …" until it is answered. The answer goes to the routine's chat. A card that comes while the bot writes a reply leaves the reply in place.
 - `bot-remove`: remove a bot and its chat; its folder stays.
 - `bot-page`: the bot's page beside its chat.
 - `routine-edit`: make, list, read, change, remove or revert a bot's routine, on a cron or once at a set time. It runs on the home's clock unless it names a time zone.

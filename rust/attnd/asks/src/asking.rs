@@ -204,7 +204,7 @@ impl Daemon {
         self.announce_committed().await;
         if let Some(bot) = works_for {
             self.settle_worker_questions(&bot.id);
-        } else if awaits_answer && let Some(bot) = self.bot_of_session(&session.id).await {
+        } else if awaits_answer && let Some(bot) = self.bot_running(&session.id).await {
             self.place_bot_question(&bot, &opened.wire).await;
         }
         Ok(opened.wire)

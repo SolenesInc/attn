@@ -568,3 +568,57 @@ func TestAQuestionInAChatThatHomeHidesKeepsTheBotsTurnOpenUntilTheChatIsSeen(t *
 		t.Fatalf("after the answer the bot was given %q, want the answer", task.Prompt)
 	}
 }
+
+// routineAsks has a run of the routine open a question and end with no words.
+func (r *routineWorld) routineAsks(routine protocol.Routine) (chat protocol.SessionID, asked protocol.Ask) {
+	r.t.Helper()
+	r.run(routine.Name)
+	task := r.HeadlessTask()
+	chat = r.chatOf(routine.ID)
+	asked = askFrom(r.t, r.cli, chat, "", firstJobAsk, "What first?", r.Path("shop"))
+	task.Answer(noWords)
+	r.awaitOutcome(routine.ID, "no_reply")
+	return chat, asked
+}
+
+func TestARoutinesQuestionIsACardInTheBotsChatAndItsAnswerGoesToTheRoutine(t *testing.T) {
+	r, phone := askingBot(t)
+	r.talk("hello", "Two renew this month.")
+	phone.expect("waiting", "Two renew this month.")
+	r.settles()
+	phone.expectClear(r.app.SelectedProfile(), "s:"+string(r.bot.SessionID))
+	r.advance(time.Minute)
+	rent := r.hourly("Rent check", "Check the rent.")
+	chat, asked := r.routineAsks(rent)
+	r.awaitOwed("after the routine asked", askedFirst)
+	phone.expect("ask", "What first?")
+	want := []string{"bots/change  Made the routine Rent check", "bots/question " + asked.ID + " Asked you: What first?"}
+	if cards := cardsOf(t, r.app, r.bot.SessionID); !slices.Equal(cards, want) {
+		t.Errorf("the bot's chat has the cards %q, want %q", cards, want)
+	}
+
+	requireAnswered(t, r.app, asked.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})
+	told := r.HeadlessTask()
+	told.Answer(noWords)
+	r.awaitRow(chat, func(row chatRow) bool { return row.Text == told.Prompt && strings.Contains(row.Text, "Find renewals") })
+	r.awaitSettled("after the user answered the routine", "Two renew this month.")
+	for _, row := range r.rows(r.bot.SessionID) {
+		if strings.Contains(row.Text, "Find renewals") {
+			t.Errorf("the bot's chat holds %q, want the answer only in the routine's chat", row.Text)
+		}
+	}
+}
+
+func TestARoutinesQuestionLeavesTheReplyThatTheBotIsWritingToTheUser(t *testing.T) {
+	r, _ := askingBot(t)
+	rent := r.hourly("Rent check", "Check the rent.")
+	r.say(r.bot.SessionID, "hello")
+	reply := r.HeadlessTask()
+	_, asked := r.routineAsks(rent)
+	r.awaitRow(r.bot.SessionID, isQuestionCard)
+	reply.Answer("Two renew this month.")
+	r.awaitOwed("after the bot replied", "Two renew this month.")
+	r.awaitRow(r.bot.SessionID, func(row chatRow) bool { return row.Tag == "assistant" && row.Text == "Two renew this month." })
+	requireAnswered(t, r.app, asked.ID, protocol.AskAnswer{Key: "q1", Picked: []string{"Find renewals"}})
+	r.HeadlessTask().Answer(noWords)
+}
