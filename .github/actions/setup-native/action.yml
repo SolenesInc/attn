@@ -39,4 +39,4 @@ runs:
           native
           rust/attnd-linked
         key: ${{ inputs.cache }}
-        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save == 'true' }}
+        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save != 'false' }}
