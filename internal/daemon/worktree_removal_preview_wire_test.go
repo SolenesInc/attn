@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestAPreviewOfWorktreeRemovalAppliesOneRuleToTrackedWorktreesAndChangesNothing(t *testing.T) {
@@ -295,6 +297,57 @@ func previewSnapshot(t *testing.T, cli *client.Client, root, repo string) string
 		t.Fatal(err)
 	}
 	return fmt.Sprintf("%d files %x; %s", len(files), sha256.Sum256([]byte(strings.Join(files, "\n"))), state)
+}
+
+func TestAWorktreeReachedThroughASymlinkStaysWhileProcessesUseIt(t *testing.T) {
+	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	realRepo := newRepo(t, "shop")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(filepath.Dir(realRepo), link); err != nil {
+		t.Fatal(err)
+	}
+	real := createWorktree(t, app, realRepo, "feat-linked")
+	linked := filepath.Join(link, filepath.Base(real))
+
+	inside := exec.Command("sleep", "600")
+	inside.Dir = linked
+	open, err := os.Create(filepath.Join(linked, "open.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reading := exec.Command("sleep", "600")
+	reading.Dir, reading.Stdin = t.TempDir(), open
+	deleteWorktree := func() protocol.DeleteWorktreeResultMessage {
+		return testworld.Request(app, protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: linked},
+			protocol.EventDeleteWorktreeResult, func(protocol.DeleteWorktreeResultMessage) bool { return true })
+	}
+	keptWhileRunning := func(process *exec.Cmd, afterStart func() error) {
+		t.Helper()
+		if err := process.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = process.Process.Kill(); _ = process.Wait() }()
+		if err := afterStart(); err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf("sleep (pid %d) works inside it", process.Process.Pid)
+		refreshWorktrees(t, cli)
+		w.awaitJobsSettled()
+		if kept := protocol.Deref(sweepListed(t, cli, realRepo, real).SweepReason); !strings.Contains(kept, want) {
+			t.Errorf("the sweep kept the worktree saying %q; want %q", kept, want)
+		}
+		if refused := deleteWorktree(); refused.Success || !strings.Contains(protocol.Deref(refused.Error), want) {
+			t.Errorf("deleting the worktree = %+v (%s); want it kept, naming %q", refused, protocol.Deref(refused.Error), want)
+		}
+	}
+
+	keptWhileRunning(reading, func() error { return errors.Join(open.Close(), os.Remove(open.Name())) })
+	keptWhileRunning(inside, func() error { return nil })
+	if deleted := deleteWorktree(); !deleted.Success {
+		t.Errorf("deleting the worktree nothing uses any more failed: %s", protocol.Deref(deleted.Error))
+	}
 }
 
 func TestTheSweepKeepsAWorktreeAProcessWorksInButNotOneOnlyGitsFileWatcherWatches(t *testing.T) {

@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use attn_git::checkout_coordinator::{CheckoutKey, CheckoutLease, path_at_or_below};
 use attn_git::disk::Walk;
-use attn_git::git::{ChangedWork, Unsaved, WorktreeState, canonicalize_path};
+use attn_git::git::{ChangedWork, Unsaved, WorktreeState};
 use attn_git::git_executor::GitLane;
 use attn_git::{Error, Result, disk};
 use attn_machine::machinehealth::DISK_FREE;
@@ -117,31 +117,24 @@ pub struct LocalProcess {
     pub pid: i32,
     pub name: String,
     pub git_file_watcher: bool,
-    paths: Vec<String>,
+    resolved_paths: Vec<String>,
 }
 
 impl LocalProcess {
-    pub fn works_inside(&self, root: &str) -> bool {
-        self.paths.iter().any(|path| path_at_or_below(path, root))
+    pub fn works_inside(&self, resolved_root: &str) -> bool {
+        let mut paths = self.resolved_paths.iter();
+        paths.any(|path| path_at_or_below(path, resolved_root))
     }
 }
 
 pub async fn local_processes() -> Result<Vec<LocalProcess>> {
     let read = read_process_paths().await.map_err(Error::new)?;
-    let mut processes = files::outside(move |fs| {
-        let read = read.into_iter().map(|process| {
-            let paths = process.paths.iter().map(|path| path.trim());
-            let paths = paths.filter(|path| !path.is_empty());
-            LocalProcess {
-                paths: paths.map(|path| canonicalize_path(fs, path)).collect(),
-                pid: process.pid,
-                name: process.name,
-                git_file_watcher: false,
-            }
-        });
-        read.collect::<Vec<_>>()
-    })
-    .await;
+    let mut processes = Vec::from_iter(read.into_iter().map(|process| LocalProcess {
+        pid: process.pid,
+        name: process.name,
+        git_file_watcher: false,
+        resolved_paths: process.paths,
+    }));
     for process in processes.iter_mut().filter(|process| process.name == "git") {
         let command = read_process_command(process.pid).await.unwrap_or_default();
         process.git_file_watcher = matches!(&command[..], [program, first, ..]
