@@ -13,6 +13,7 @@ groups:
     flags:
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
     reference:
+      folder: agents
       name: artifacts
       title: "Artifacts"
       intro: |

@@ -46,7 +46,7 @@ quits close automatically, and unexpected stops keep the last screen on the tile
 - `attn agent reload <session-or-member>... | --all` and `attn agent close <session-or-seed> -m "<reason>"` (both with `--source-session`, `--json`, and `/mcp` tools `agent_reload` / `agent_close`; `cli/attn/src/commands/agent/`, `internal/catalog/content/agent.yaml`). `attn agent close --self -m "<reason>"` closes the caller (combining `--self` with a target is a usage error). A session may reload or close itself and its delegates; the chief may act on any agent in its profile.
 - Compacting close: `attn agent close --self -m "<reason>" --compact` and `attn seed wait <seed> -m "<note>" --in <duration>` compact a Claude Code or shared Codex session before closing (`rust/attnd/conversations/src/agent_close_compact.rs`).
 - Starting delegates is in [delegation.md](delegation.md); opening a shell is `attn terminal open` ([terminals.md](terminals.md)).
-- Prompts: `attn skill --reference converse-and-observe` (`internal/prompts/content/skills/attn/references/converse-and-observe.md`), `attn --help`, and `attn session --help`.
+- Prompts: `attn skill --reference converse-and-observe` (`internal/prompts/content/agents/references/converse-and-observe.md`), `attn --help`, and `attn session --help`.
 
 ### Triggers
 

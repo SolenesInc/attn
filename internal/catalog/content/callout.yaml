@@ -11,6 +11,7 @@ groups:
     flags:
       - {name: session, placeholder: "<id>", doc: "point from this session (defaults to the current session)"}
     reference:
+      folder: everyone
       name: callouts
       title: "Callouts"
       intro: |

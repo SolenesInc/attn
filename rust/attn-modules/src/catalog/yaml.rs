@@ -93,7 +93,7 @@ record!(Flag, "catalog.Flag", {
     "name" => name, "placeholder" => placeholder, "doc" => doc, "target" => target
 });
 record!(Section, "catalog.Section", { "title" => title, "text" => text, "commands" => commands });
-record!(Reference, "catalog.Reference", { "name" => name, "title" => title, "intro" => intro });
+record!(Reference, "catalog.Reference", { "folder" => folder, "name" => name, "title" => title, "intro" => intro });
 record!(Command, "catalog.Command", {
     "name" => name, "summary" => summary, "tool" => tool, "upfront" => upfront, "runs" => runs,
     "grant" => grant, "may_need" => may_need, "doc" => doc, "args" => args, "effect" => effect,

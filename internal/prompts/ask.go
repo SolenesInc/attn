@@ -1,14 +1,14 @@
 package prompts
 
 var (
-	askVisuals    = Use("ask.visuals", "content/ask/visuals.md", Bind("artifact", When(Enabled(artifactsEnabled), Use("ask.visuals-artifact", "content/ask/visuals-artifact.md"))), Bind("module", When(Enabled(modulesEnabled), Use("ask.visuals-module", "content/ask/visuals-module.md"))), Bind("surface", When(Enabled(surfacesEnabled), Use("ask.visuals-surface", "content/ask/visuals-surface.md"))))
-	askQuestion   = Use("ask.example-question", "content/ask/example-question.md")
-	askExample    = Use("ask.example", "content/ask/example.md", Bind("question", askQuestion))
-	askRules      = Use("ask.rules", "content/ask/rules.md", Bind("visuals", askVisuals))
+	askVisuals    = Use("ask.visuals", "content/agents/ask/visuals.md", Bind("artifact", When(Enabled(artifactsEnabled), Use("ask.visuals-artifact", "content/agents/ask/visuals-artifact.md"))), Bind("module", When(Enabled(modulesEnabled), Use("ask.visuals-module", "content/agents/ask/visuals-module.md"))), Bind("surface", When(Enabled(surfacesEnabled), Use("ask.visuals-surface", "content/agents/ask/visuals-surface.md"))))
+	askQuestion   = Use("ask.example-question", "content/agents/ask/example-question.md")
+	askExample    = Use("ask.example", "content/agents/ask/example.md", Bind("question", askQuestion))
+	askRules      = Use("ask.rules", "content/agents/ask/rules.md", Bind("visuals", askVisuals))
 	askPermission = Use("ask.permission", "content/ask/permission.md")
 	askHelp       = Use("ask.help-rules", "content/ask/help-rules.md", Bind("permission", askPermission), Bind("visuals", askVisuals))
 	askTool       = Use("ask.tool-rules", "content/ask/tool-rules.md", Bind("permission", askPermission))
-	askCLI        = Use("ask.cli", "content/ask/cli.md", Bind("example", askExample))
+	askCLI        = Use("ask.cli", "content/agents/ask/cli.md", Bind("example", askExample))
 	askHelpMore   = Use("ask.help-details", "content/ask/help-details.md", Bind("example", askExample))
 	askToolMore   = Use("ask.tool-details", "content/ask/tool-details.md", Bind("question", askQuestion))
 )

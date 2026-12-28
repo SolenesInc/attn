@@ -53,7 +53,7 @@ The notebook is the user's folder of plain markdown files—a dated daily journa
 - `attn doc comment <file> [--quote <text>] --text <text> [--kind comment|question] [--session <id>] [--json]` (`doc_comment`), `attn doc reply <file> --thread <id> --text <text> [--resolve] [--session <id>] [--json]` (`doc_reply`), and `attn doc threads <file> [--all] [--session <id>] [--json]` (`doc_threads`): manage anchored two-way discussion threads during an active Collab session.
 - `attn open <note.md>` and daemon tools `open`, `open_markdown`, `open_sent_files` (`rust/attnd/desktops_files/src/tilecontent.rs`, `file-open` in [markdown.md](markdown.md)): opens a pinned markdown tile in Solo mode, or joins an active Collab session on that file.
 - `attn settings set notebook.agent_edits <suggest_all|suggest_on_yours|apply_all>`, `attn settings get notebook.root.effective [--profile <name|id>]`, and `attn settings set notebook.root <path> [--profile <name|id>]`.
-- Prompts: the Chief's guidance (`internal/prompts/content/crew/v2/chief.md`) and `attn skill --reference notebook` (`internal/prompts/content/skills/attn/references/notebook.md`).
+- Prompts: the Chief's guidance (`internal/prompts/content/crew/v2/chief.md`) and `attn skill --reference notebook` (`internal/prompts/content/agents/references/notebook.md`).
 
 ### Triggers
 

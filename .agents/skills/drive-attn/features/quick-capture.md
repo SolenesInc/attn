@@ -44,7 +44,7 @@ without the panel.
 ### Agents
 
 - `attn agent attachment <attachment-id> --out <path>` (`rust/attnd/agents/src/commands_agent.rs`, MCP tool `agent_attachment`; legacy `<capture-id> <attachment-id>` form also works): saves an attached file to disk. Agents receive quick captures rather than sending them.
-- Prompts: quick capture instructions for the chief and crew members (`internal/prompts/content/session/quick-capture.md`), plus message formatting templates (`session/quick-capture-item.md`, `quick-capture-file.md`, `quick-capture-file-saved.md`).
+- Prompts: quick capture instructions for the chief and crew members (`internal/prompts/content/crew/quick-capture.md`), plus message formatting templates (`session/quick-capture-item.md`, `quick-capture-file.md`, `quick-capture-file-saved.md`).
 
 ### Triggers
 

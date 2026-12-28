@@ -68,9 +68,9 @@ current while the user reads it. For review notes on a markdown tile, see
 - `attn open <file.md|seed-id> [--session <id>] [--profile <name|id>] [--json]` and MCP tool `open` (`path` or `seed`), docking beside the caller or `--session` and returning a review document's `problems` (`internal/catalog/content/open.yaml`, `cli/attn/src/commands/open/mod.rs`, `rust/attnd/desktops_files/src/tilecontent.rs`).
 - `attn review start <document> [--base <commit>] [--repository <dir>]`, `attn review check <document>`, `attn review answer --doc <document> <question-id> -m <answer>`, and MCP tools `review_start`, `review_check`, `review_answer` (`internal/catalog/content/review.yaml`, `cli/attn/src/commands/review/mod.rs`, `rust/attnd/desktops_files/src/review.rs`).
 - `attn nav status|check <path>:<line>|link <program> [--as <name>]|unlink <name>|set <language> <json>|rm <language>` and MCP tools `nav_*` (`internal/catalog/content/nav.yaml`, `cli/attn/src/commands/nav/mod.rs`, `rust/attnd/desktops_files/src/code_nav.rs`).
-- Prompts: `attn skill --reference markdown` (`internal/prompts/content/skills/attn/references/markdown.md`), attn map row (`internal/catalog/content/open.yaml`), seed guide (`internal/prompts/content/resources/seed-guide.md`).
-- Prompts: `attn skill --reference review` (`internal/prompts/content/skills/attn/references/review.md`), attn map rows (`internal/catalog/content/review.yaml`, `internal/catalog/content/nav.yaml`), annotation/review templates (`internal/prompts/content/annotations/`).
-- Prompts: `attn skill --reference code-navigation` (`internal/prompts/content/skills/attn/references/code-navigation.md`), setup brief (`internal/prompts/content/code-navigation/setup.md`).
+- Prompts: `attn skill --reference markdown` (`internal/prompts/content/everyone/references/markdown.md`), attn map row (`internal/catalog/content/open.yaml`), seed guide (`internal/prompts/content/resources/seed-guide.md`).
+- Prompts: `attn skill --reference review` (`internal/prompts/content/agents/references/review.md`), attn map rows (`internal/catalog/content/review.yaml`, `internal/catalog/content/nav.yaml`), annotation/review templates (`internal/prompts/content/annotations/`).
+- Prompts: `attn skill --reference code-navigation` (`internal/prompts/content/everyone/references/code-navigation.md`), setup brief (`internal/prompts/content/code-navigation/setup.md`).
 
 ### Triggers
 

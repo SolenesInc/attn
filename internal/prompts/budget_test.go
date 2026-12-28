@@ -16,13 +16,13 @@ const (
 )
 
 func TestLaunchPromptFitsContextBudgetAndScopesTerminalGuidance(t *testing.T) {
-	filePathsRaw, err := fs.ReadFile(Files(), "content/session/file-paths.md")
+	filePathsRaw, err := fs.ReadFile(Files(), "content/everyone/session/file-paths.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	filePathsText := strings.TrimSpace(string(filePathsRaw))
 	if filePathsText == "" {
-		t.Fatal("content/session/file-paths.md is empty")
+		t.Fatal("content/everyone/session/file-paths.md is empty")
 	}
 
 	base := Launch{
@@ -37,7 +37,7 @@ func TestLaunchPromptFitsContextBudgetAndScopesTerminalGuidance(t *testing.T) {
 		t.Errorf("tools-mode session/launch without its shell hints is %d chars, over tripwire %d; cut launch text or update the measured receipt", n, maxLaunchToolsChars)
 	}
 	if !strings.Contains(toolsText, filePathsText) {
-		t.Error("terminal tools-mode launch omits session/file-paths.md")
+		t.Error("terminal tools-mode launch omits everyone/session/file-paths.md")
 	}
 
 	hints := base.ShellHints()
@@ -50,6 +50,6 @@ func TestLaunchPromptFitsContextBudgetAndScopesTerminalGuidance(t *testing.T) {
 	chat.Chat = true
 	chatText := chat.Instructions()
 	if strings.Contains(chatText, filePathsText) {
-		t.Error("chat-session launch includes terminal-only session/file-paths.md")
+		t.Error("chat-session launch includes terminal-only everyone/session/file-paths.md")
 	}
 }

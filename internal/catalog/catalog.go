@@ -137,9 +137,10 @@ type Section struct {
 }
 
 type Reference struct {
-	Name  string `yaml:"name"`
-	Title string `yaml:"title"`
-	Intro string `yaml:"intro"`
+	Folder string `yaml:"folder"`
+	Name   string `yaml:"name"`
+	Title  string `yaml:"title"`
+	Intro  string `yaml:"intro"`
 }
 
 type Command struct {

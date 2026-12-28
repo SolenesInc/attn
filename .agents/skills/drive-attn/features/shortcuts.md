@@ -35,7 +35,7 @@ they follow the user to every window and survive restarts.
 
 ### Agents
 
-None as a verb. An agent can only read or reset `keybindings_config` as a setting, see [settings.md](settings.md). The Chief's onboarding prompt (`internal/prompts/content/skills/attn/references/onboarding.md`) names ⌘K, ⇧⌘K, ⌘, and ⌘/, points the user to "Customize keyboard shortcuts" and has the Chief read `attn settings get keybindings_config`.
+None as a verb. An agent can only read or reset `keybindings_config` as a setting, see [settings.md](settings.md). The Chief's onboarding prompt (`internal/prompts/content/agents/references/onboarding.md`) names ⌘K, ⇧⌘K, ⌘, and ⌘/, points the user to "Customize keyboard shortcuts" and has the Chief read `attn settings get keybindings_config`.
 
 ## Driving it
 

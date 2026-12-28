@@ -14,7 +14,7 @@ var (
 )
 
 func TestEveryReferenceCitationNamesAHeadingOfThatReference(t *testing.T) {
-	references, err := fs.Glob(Files(), "content/skills/attn/references/*.md")
+	references, err := fs.Glob(Files(), "content/*/references/*.md")
 	if err != nil {
 		t.Fatal(err)
 	}

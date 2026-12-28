@@ -79,7 +79,7 @@ checks.
 - `attn settings get|set` for `garden.tender_resume` ([settings.md](settings.md)).
 - `send-to-chief` is covered in [crew.md](crew.md); handover uses `attn delegate --seed <id> --handover --cwd <path>` ([delegation.md](delegation.md)); `attn seed handover` was removed.
 - `attn open <seed-id>` opens the seed as a tile beside the caller; `attn ticket` prints the matching `attn seed` command (`cli/attn/src/commands/ticket.rs`).
-- Prompts: garden contract and `attn seed prime` (`internal/prompts/content/garden.md`, `internal/prompts/content/garden/`, `internal/prompts/content/garden-cli.md`), craft guide (`internal/prompts/content/resources/seed-guide.md`), session start ready seeds (`internal/prompts/content/session/garden-ready.md`, `garden-row.md`, `garden-handoff.md`), seed inbox updates (`internal/prompts/content/session/garden-update.md`, `garden-update-tools.md`; [agent-tools.md](agent-tools.md)), wait request (`internal/prompts/content/session/wait-request.md`), and tender resume (`internal/prompts/content/session/tender-resume.md`).
+- Prompts: garden contract and `attn seed prime` (`internal/prompts/content/agents/garden.md`, `internal/prompts/content/everyone/garden/`, `internal/prompts/content/agents/garden/`, `internal/prompts/content/agents/garden-cli.md`), craft guide (`internal/prompts/content/resources/seed-guide.md`), session start ready seeds (`internal/prompts/content/session/garden-ready.md`, `garden-row.md`, `garden-handoff.md`), seed inbox updates (`internal/prompts/content/session/garden-update.md`, `garden-update-tools.md`; [agent-tools.md](agent-tools.md)), wait request (`internal/prompts/content/session/wait-request.md`), and tender resume (`internal/prompts/content/session/tender-resume.md`).
 
 ### Triggers
 

@@ -30,7 +30,7 @@
                       {
                         "kind": "text",
                         "id": "session.bot-tools",
-                        "source": "content/session/bot-tools.md",
+                        "source": "content/bots/bot-tools.md",
                         "bindings": [
                           {
                             "name": "name",
@@ -84,7 +84,7 @@
                                 {
                                   "kind": "text",
                                   "id": "session.bot-ask-card",
-                                  "source": "content/session/bot-ask-card.md"
+                                  "source": "content/bots/bot-ask-card.md"
                                 }
                               ]
                             }
@@ -105,12 +105,12 @@
                                 {
                                   "kind": "text",
                                   "id": "session.bot-shows-sent",
-                                  "source": "content/session/bot-shows-sent.md"
+                                  "source": "content/bots/bot-shows-sent.md"
                                 },
                                 {
                                   "kind": "text",
                                   "id": "session.bot-shows-all",
-                                  "source": "content/session/bot-shows-all.md"
+                                  "source": "content/bots/bot-shows-all.md"
                                 }
                               ]
                             }
@@ -131,7 +131,7 @@
                           {
                             "kind": "text",
                             "id": "session.bot-instructions-cleared",
-                            "source": "content/session/bot-instructions-cleared.md"
+                            "source": "content/bots/bot-instructions-cleared.md"
                           }
                         ]
                       },
@@ -150,7 +150,7 @@
                           {
                             "kind": "text",
                             "id": "session.bot-instructions",
-                            "source": "content/session/bot-instructions.md",
+                            "source": "content/bots/bot-instructions.md",
                             "bindings": [
                               {
                                 "name": "instructions",
@@ -180,7 +180,7 @@
                               {
                                 "kind": "text",
                                 "id": "session.bot-interview-tools",
-                                "source": "content/session/bot-interview-tools.md",
+                                "source": "content/bots/bot-interview-tools.md",
                                 "bindings": [
                                   {
                                     "name": "id",
@@ -268,7 +268,7 @@
                       {
                         "kind": "text",
                         "id": "session.quick-capture-guidance",
-                        "source": "content/session/quick-capture.md"
+                        "source": "content/crew/quick-capture.md"
                       }
                     ]
                   }
@@ -286,7 +286,7 @@
                           {
                             "kind": "text",
                             "id": "session.attn-map",
-                            "source": "content/session/attn-map.md",
+                            "source": "content/agents/session/attn-map.md",
                             "keep_final_newline": true
                           },
                           {
@@ -303,13 +303,13 @@
                               {
                                 "kind": "text",
                                 "id": "session.attn-map.tools",
-                                "source": "content/session/attn-map/tools.md",
+                                "source": "content/everyone/session/attn-map/tools.md",
                                 "keep_final_newline": true
                               },
                               {
                                 "kind": "text",
                                 "id": "session.attn-map.cli",
-                                "source": "content/session/attn-map/cli.md",
+                                "source": "content/everyone/session/attn-map/cli.md",
                                 "keep_final_newline": true
                               }
                             ]
@@ -331,7 +331,7 @@
                               {
                                 "kind": "text",
                                 "id": "session.attn-map.skill",
-                                "source": "content/session/attn-map/skill.md",
+                                "source": "content/everyone/session/attn-map/skill.md",
                                 "keep_final_newline": true
                               }
                             ]
@@ -405,12 +405,12 @@
                       {
                         "kind": "text",
                         "id": "session.agent-tools",
-                        "source": "content/agent-tools.md"
+                        "source": "content/agents/agent-tools.md"
                       },
                       {
                         "kind": "text",
                         "id": "session.agent-cli",
-                        "source": "content/agent-cli.md"
+                        "source": "content/agents/agent-cli.md"
                       }
                     ]
                   },
@@ -438,12 +438,12 @@
                               {
                                 "kind": "text",
                                 "id": "session.agent-reach",
-                                "source": "content/agent-reach.md"
+                                "source": "content/everyone/agent-reach.md"
                               },
                               {
                                 "kind": "text",
                                 "id": "session.rename-session",
-                                "source": "content/session/rename-session.md"
+                                "source": "content/agents/session/rename-session.md"
                               }
                             ]
                           }
@@ -465,14 +465,14 @@
                       {
                         "kind": "text",
                         "id": "session.claude-code-peer-tools",
-                        "source": "content/claude-code-peer-tools.md"
+                        "source": "content/everyone/claude-code-peer-tools.md"
                       }
                     ]
                   },
                   {
                     "kind": "text",
                     "id": "session.agent-trust",
-                    "source": "content/agent-trust.md"
+                    "source": "content/agents/agent-trust.md"
                   },
                   {
                     "kind": "choose",
@@ -491,7 +491,7 @@
                       {
                         "kind": "text",
                         "id": "session.file-paths",
-                        "source": "content/session/file-paths.md"
+                        "source": "content/everyone/session/file-paths.md"
                       }
                     ]
                   },
@@ -509,7 +509,7 @@
                       {
                         "kind": "text",
                         "id": "session.bot-workers",
-                        "source": "content/session/bot-workers.md",
+                        "source": "content/bots/bot-workers.md",
                         "bindings": [
                           {
                             "name": "folder",
@@ -528,7 +528,7 @@
                       {
                         "kind": "text",
                         "id": "delegation.boundary",
-                        "source": "content/delegation-boundary.md",
+                        "source": "content/agents/delegation-boundary.md",
                         "bindings": [
                           {
                             "name": "read_reference",
@@ -546,12 +546,12 @@
                                 {
                                   "kind": "text",
                                   "id": "delegation.boundary-tools",
-                                  "source": "content/delegation-boundary/tools.md"
+                                  "source": "content/agents/delegation-boundary/tools.md"
                                 },
                                 {
                                   "kind": "text",
                                   "id": "delegation.boundary-cli",
-                                  "source": "content/delegation-boundary/cli.md"
+                                  "source": "content/agents/delegation-boundary/cli.md"
                                 }
                               ]
                             }
@@ -587,14 +587,14 @@
                       {
                         "kind": "text",
                         "id": "session.bot-seeds-agents-bots",
-                        "source": "content/session/bot-seeds-agents-bots.md",
+                        "source": "content/bots/bot-seeds-agents-bots.md",
                         "bindings": [
                           {
                             "name": "link_rule",
                             "node": {
                               "kind": "text",
                               "id": "session.link-rule",
-                              "source": "content/link-rule.md"
+                              "source": "content/everyone/link-rule.md"
                             }
                           }
                         ]
@@ -605,7 +605,7 @@
                           {
                             "kind": "text",
                             "id": "session.garden",
-                            "source": "content/garden.md",
+                            "source": "content/agents/garden.md",
                             "bindings": [
                               {
                                 "name": "ids",
@@ -623,12 +623,12 @@
                                     {
                                       "kind": "text",
                                       "id": "session.garden.ids-tools",
-                                      "source": "content/garden/ids-tools.md"
+                                      "source": "content/everyone/garden/ids-tools.md"
                                     },
                                     {
                                       "kind": "text",
                                       "id": "session.garden.ids-cli",
-                                      "source": "content/garden/ids-cli.md"
+                                      "source": "content/everyone/garden/ids-cli.md"
                                     }
                                   ]
                                 }
@@ -649,12 +649,12 @@
                                     {
                                       "kind": "text",
                                       "id": "session.garden.guide-tools",
-                                      "source": "content/garden/guide-tools.md"
+                                      "source": "content/everyone/garden/guide-tools.md"
                                     },
                                     {
                                       "kind": "text",
                                       "id": "session.garden.guide-cli",
-                                      "source": "content/garden/guide-cli.md"
+                                      "source": "content/everyone/garden/guide-cli.md"
                                     }
                                   ]
                                 }
@@ -675,12 +675,12 @@
                                     {
                                       "kind": "text",
                                       "id": "session.garden.search-tools",
-                                      "source": "content/garden/search-tools.md"
+                                      "source": "content/everyone/garden/search-tools.md"
                                     },
                                     {
                                       "kind": "text",
                                       "id": "session.garden.search-cli",
-                                      "source": "content/garden/search-cli.md"
+                                      "source": "content/everyone/garden/search-cli.md"
                                     }
                                   ]
                                 }
@@ -701,12 +701,12 @@
                                     {
                                       "kind": "text",
                                       "id": "session.garden.planting-tools",
-                                      "source": "content/garden/planting-tools.md"
+                                      "source": "content/everyone/garden/planting-tools.md"
                                     },
                                     {
                                       "kind": "text",
                                       "id": "session.garden.planting-cli",
-                                      "source": "content/garden/planting-cli.md"
+                                      "source": "content/everyone/garden/planting-cli.md"
                                     }
                                   ]
                                 }
@@ -720,7 +720,7 @@
                                     {
                                       "kind": "text",
                                       "id": "session.garden.naming-agents",
-                                      "source": "content/garden/naming-agents.md"
+                                      "source": "content/everyone/garden/naming-agents.md"
                                     },
                                     {
                                       "kind": "choose",
@@ -736,12 +736,12 @@
                                         {
                                           "kind": "text",
                                           "id": "session.link-rule",
-                                          "source": "content/link-rule.md"
+                                          "source": "content/everyone/link-rule.md"
                                         },
                                         {
                                           "kind": "text",
                                           "id": "session.garden.mention-terminal",
-                                          "source": "content/garden/mention-terminal.md"
+                                          "source": "content/agents/garden/mention-terminal.md"
                                         }
                                       ]
                                     }
@@ -767,7 +767,7 @@
                               {
                                 "kind": "text",
                                 "id": "session.garden-cli",
-                                "source": "content/garden-cli.md"
+                                "source": "content/agents/garden-cli.md"
                               }
                             ]
                           },
@@ -786,7 +786,7 @@
                               {
                                 "kind": "text",
                                 "id": "session.garden-beds",
-                                "source": "content/garden/beds.md",
+                                "source": "content/everyone/garden/beds.md",
                                 "bindings": [
                                   {
                                     "name": "beds",
@@ -827,7 +827,7 @@
                   {
                     "kind": "text",
                     "id": "session.queue",
-                    "source": "content/session/queue.md"
+                    "source": "content/agents/session/queue.md"
                   }
                 ]
               },
@@ -862,14 +862,14 @@
                           {
                             "kind": "text",
                             "id": "ask.rules",
-                            "source": "content/ask/rules.md",
+                            "source": "content/agents/ask/rules.md",
                             "bindings": [
                               {
                                 "name": "visuals",
                                 "node": {
                                   "kind": "text",
                                   "id": "ask.visuals",
-                                  "source": "content/ask/visuals.md",
+                                  "source": "content/agents/ask/visuals.md",
                                   "bindings": [
                                     {
                                       "name": "artifact",
@@ -887,7 +887,7 @@
                                           {
                                             "kind": "text",
                                             "id": "ask.visuals-artifact",
-                                            "source": "content/ask/visuals-artifact.md"
+                                            "source": "content/agents/ask/visuals-artifact.md"
                                           }
                                         ]
                                       }
@@ -908,7 +908,7 @@
                                           {
                                             "kind": "text",
                                             "id": "ask.visuals-module",
-                                            "source": "content/ask/visuals-module.md"
+                                            "source": "content/agents/ask/visuals-module.md"
                                           }
                                         ]
                                       }
@@ -929,7 +929,7 @@
                                           {
                                             "kind": "text",
                                             "id": "ask.visuals-surface",
-                                            "source": "content/ask/visuals-surface.md"
+                                            "source": "content/agents/ask/visuals-surface.md"
                                           }
                                         ]
                                       }
@@ -958,21 +958,21 @@
                           {
                             "kind": "text",
                             "id": "ask.cli",
-                            "source": "content/ask/cli.md",
+                            "source": "content/agents/ask/cli.md",
                             "bindings": [
                               {
                                 "name": "example",
                                 "node": {
                                   "kind": "text",
                                   "id": "ask.example",
-                                  "source": "content/ask/example.md",
+                                  "source": "content/agents/ask/example.md",
                                   "bindings": [
                                     {
                                       "name": "question",
                                       "node": {
                                         "kind": "text",
                                         "id": "ask.example-question",
-                                        "source": "content/ask/example-question.md"
+                                        "source": "content/agents/ask/example-question.md"
                                       }
                                     }
                                   ]
@@ -1017,7 +1017,7 @@
                           {
                             "kind": "text",
                             "id": "session.vent-guidance",
-                            "source": "content/session/vent-guidance.md"
+                            "source": "content/agents/session/vent-guidance.md"
                           },
                           {
                             "kind": "choose",
@@ -1033,19 +1033,19 @@
                               {
                                 "kind": "text",
                                 "id": "session.vent-tools",
-                                "source": "content/session/vent-tools.md"
+                                "source": "content/agents/session/vent-tools.md"
                               },
                               {
                                 "kind": "text",
                                 "id": "session.vent-attn-only",
-                                "source": "content/session/vent-attn-only.md"
+                                "source": "content/agents/session/vent-attn-only.md"
                               }
                             ]
                           },
                           {
                             "kind": "text",
                             "id": "session.vent-rules",
-                            "source": "content/session/vent-rules.md"
+                            "source": "content/agents/session/vent-rules.md"
                           }
                         ]
                       }
@@ -1081,7 +1081,7 @@
                       {
                         "kind": "text",
                         "id": "session.pull-request-guidance",
-                        "source": "content/session/pull-request-guidance.md"
+                        "source": "content/agents/session/pull-request-guidance.md"
                       }
                     ]
                   }
@@ -1106,19 +1106,19 @@
                       {
                         "kind": "text",
                         "id": "session.attn-map",
-                        "source": "content/session/attn-map.md",
+                        "source": "content/agents/session/attn-map.md",
                         "keep_final_newline": true
                       },
                       {
                         "kind": "text",
                         "id": "session.attn-map.cli",
-                        "source": "content/session/attn-map/cli.md",
+                        "source": "content/everyone/session/attn-map/cli.md",
                         "keep_final_newline": true
                       },
                       {
                         "kind": "text",
                         "id": "session.attn-map.skill",
-                        "source": "content/session/attn-map/skill.md",
+                        "source": "content/everyone/session/attn-map/skill.md",
                         "keep_final_newline": true
                       }
                     ]
@@ -1167,19 +1167,19 @@
                       {
                         "kind": "text",
                         "id": "session.attn-map",
-                        "source": "content/session/attn-map.md",
+                        "source": "content/agents/session/attn-map.md",
                         "keep_final_newline": true
                       },
                       {
                         "kind": "text",
                         "id": "session.attn-map.tools",
-                        "source": "content/session/attn-map/tools.md",
+                        "source": "content/everyone/session/attn-map/tools.md",
                         "keep_final_newline": true
                       },
                       {
                         "kind": "text",
                         "id": "session.attn-map.tools-skill",
-                        "source": "content/session/attn-map/tools-skill.md",
+                        "source": "content/everyone/session/attn-map/tools-skill.md",
                         "keep_final_newline": true
                       }
                     ]
@@ -1232,14 +1232,14 @@
               {
                 "kind": "text",
                 "id": "session.garden",
-                "source": "content/garden.md",
+                "source": "content/agents/garden.md",
                 "bindings": [
                   {
                     "name": "ids",
                     "node": {
                       "kind": "text",
                       "id": "session.garden.ids-cli",
-                      "source": "content/garden/ids-cli.md"
+                      "source": "content/everyone/garden/ids-cli.md"
                     }
                   },
                   {
@@ -1247,7 +1247,7 @@
                     "node": {
                       "kind": "text",
                       "id": "session.garden.guide-cli",
-                      "source": "content/garden/guide-cli.md"
+                      "source": "content/everyone/garden/guide-cli.md"
                     }
                   },
                   {
@@ -1255,7 +1255,7 @@
                     "node": {
                       "kind": "text",
                       "id": "session.garden.search-cli",
-                      "source": "content/garden/search-cli.md"
+                      "source": "content/everyone/garden/search-cli.md"
                     }
                   },
                   {
@@ -1263,7 +1263,7 @@
                     "node": {
                       "kind": "text",
                       "id": "session.garden.planting-cli",
-                      "source": "content/garden/planting-cli.md"
+                      "source": "content/everyone/garden/planting-cli.md"
                     }
                   },
                   {
@@ -1271,7 +1271,7 @@
                     "node": {
                       "kind": "text",
                       "id": "session.garden.naming-agents",
-                      "source": "content/garden/naming-agents.md"
+                      "source": "content/everyone/garden/naming-agents.md"
                     }
                   }
                 ]
@@ -1279,7 +1279,7 @@
               {
                 "kind": "text",
                 "id": "session.garden-cli",
-                "source": "content/garden-cli.md"
+                "source": "content/agents/garden-cli.md"
               }
             ]
           }
@@ -4255,7 +4255,7 @@
                         {
                           "kind": "text",
                           "id": "delegation.seed-tools",
-                          "source": "content/delegation/seed-tools.md",
+                          "source": "content/agents/delegation/seed-tools.md",
                           "bindings": [
                             {
                               "name": "seed_id",
@@ -4306,7 +4306,7 @@
                                       {
                                         "kind": "text",
                                         "id": "delegation.seed-checks-tools",
-                                        "source": "content/delegation/seed-checks-tools.md",
+                                        "source": "content/agents/delegation/seed-checks-tools.md",
                                         "bindings": [
                                           {
                                             "name": "check_ids",
@@ -4324,7 +4324,7 @@
                                       {
                                         "kind": "text",
                                         "id": "delegation.seed-checks",
-                                        "source": "content/delegation/seed-checks.md",
+                                        "source": "content/agents/delegation/seed-checks.md",
                                         "bindings": [
                                           {
                                             "name": "check_ids",
@@ -4344,7 +4344,7 @@
                                   {
                                     "kind": "text",
                                     "id": "delegation.seed-no-checks",
-                                    "source": "content/delegation/seed-no-checks.md"
+                                    "source": "content/agents/delegation/seed-no-checks.md"
                                   }
                                 ]
                               }
@@ -4354,7 +4354,7 @@
                         {
                           "kind": "text",
                           "id": "delegation.seed",
-                          "source": "content/delegation/seed.md",
+                          "source": "content/agents/delegation/seed.md",
                           "bindings": [
                             {
                               "name": "seed_id",
@@ -4405,7 +4405,7 @@
                                       {
                                         "kind": "text",
                                         "id": "delegation.seed-checks-tools",
-                                        "source": "content/delegation/seed-checks-tools.md",
+                                        "source": "content/agents/delegation/seed-checks-tools.md",
                                         "bindings": [
                                           {
                                             "name": "check_ids",
@@ -4423,7 +4423,7 @@
                                       {
                                         "kind": "text",
                                         "id": "delegation.seed-checks",
-                                        "source": "content/delegation/seed-checks.md",
+                                        "source": "content/agents/delegation/seed-checks.md",
                                         "bindings": [
                                           {
                                             "name": "check_ids",
@@ -4443,7 +4443,7 @@
                                   {
                                     "kind": "text",
                                     "id": "delegation.seed-no-checks",
-                                    "source": "content/delegation/seed-no-checks.md"
+                                    "source": "content/agents/delegation/seed-no-checks.md"
                                   }
                                 ]
                               }
@@ -4476,7 +4476,7 @@
               {
                 "kind": "text",
                 "id": "delegation.seed-tools",
-                "source": "content/delegation/seed-tools.md",
+                "source": "content/agents/delegation/seed-tools.md",
                 "bindings": [
                   {
                     "name": "seed_id",
@@ -4527,7 +4527,7 @@
                             {
                               "kind": "text",
                               "id": "delegation.seed-checks-tools",
-                              "source": "content/delegation/seed-checks-tools.md",
+                              "source": "content/agents/delegation/seed-checks-tools.md",
                               "bindings": [
                                 {
                                   "name": "check_ids",
@@ -4545,7 +4545,7 @@
                             {
                               "kind": "text",
                               "id": "delegation.seed-checks",
-                              "source": "content/delegation/seed-checks.md",
+                              "source": "content/agents/delegation/seed-checks.md",
                               "bindings": [
                                 {
                                   "name": "check_ids",
@@ -4565,7 +4565,7 @@
                         {
                           "kind": "text",
                           "id": "delegation.seed-no-checks",
-                          "source": "content/delegation/seed-no-checks.md"
+                          "source": "content/agents/delegation/seed-no-checks.md"
                         }
                       ]
                     }
@@ -4575,7 +4575,7 @@
               {
                 "kind": "text",
                 "id": "delegation.seed",
-                "source": "content/delegation/seed.md",
+                "source": "content/agents/delegation/seed.md",
                 "bindings": [
                   {
                     "name": "seed_id",
@@ -4626,7 +4626,7 @@
                             {
                               "kind": "text",
                               "id": "delegation.seed-checks-tools",
-                              "source": "content/delegation/seed-checks-tools.md",
+                              "source": "content/agents/delegation/seed-checks-tools.md",
                               "bindings": [
                                 {
                                   "name": "check_ids",
@@ -4644,7 +4644,7 @@
                             {
                               "kind": "text",
                               "id": "delegation.seed-checks",
-                              "source": "content/delegation/seed-checks.md",
+                              "source": "content/agents/delegation/seed-checks.md",
                               "bindings": [
                                 {
                                   "name": "check_ids",
@@ -4664,7 +4664,7 @@
                         {
                           "kind": "text",
                           "id": "delegation.seed-no-checks",
-                          "source": "content/delegation/seed-no-checks.md"
+                          "source": "content/agents/delegation/seed-no-checks.md"
                         }
                       ]
                     }
@@ -4710,7 +4710,7 @@
                         {
                           "kind": "text",
                           "id": "delegation.seed-tools",
-                          "source": "content/delegation/seed-tools.md",
+                          "source": "content/agents/delegation/seed-tools.md",
                           "bindings": [
                             {
                               "name": "seed_id",
@@ -4761,7 +4761,7 @@
                                       {
                                         "kind": "text",
                                         "id": "delegation.seed-checks-tools",
-                                        "source": "content/delegation/seed-checks-tools.md",
+                                        "source": "content/agents/delegation/seed-checks-tools.md",
                                         "bindings": [
                                           {
                                             "name": "check_ids",
@@ -4779,7 +4779,7 @@
                                       {
                                         "kind": "text",
                                         "id": "delegation.seed-checks",
-                                        "source": "content/delegation/seed-checks.md",
+                                        "source": "content/agents/delegation/seed-checks.md",
                                         "bindings": [
                                           {
                                             "name": "check_ids",
@@ -4799,7 +4799,7 @@
                                   {
                                     "kind": "text",
                                     "id": "delegation.seed-no-checks",
-                                    "source": "content/delegation/seed-no-checks.md"
+                                    "source": "content/agents/delegation/seed-no-checks.md"
                                   }
                                 ]
                               }
@@ -4809,7 +4809,7 @@
                         {
                           "kind": "text",
                           "id": "delegation.seed",
-                          "source": "content/delegation/seed.md",
+                          "source": "content/agents/delegation/seed.md",
                           "bindings": [
                             {
                               "name": "seed_id",
@@ -4860,7 +4860,7 @@
                                       {
                                         "kind": "text",
                                         "id": "delegation.seed-checks-tools",
-                                        "source": "content/delegation/seed-checks-tools.md",
+                                        "source": "content/agents/delegation/seed-checks-tools.md",
                                         "bindings": [
                                           {
                                             "name": "check_ids",
@@ -4878,7 +4878,7 @@
                                       {
                                         "kind": "text",
                                         "id": "delegation.seed-checks",
-                                        "source": "content/delegation/seed-checks.md",
+                                        "source": "content/agents/delegation/seed-checks.md",
                                         "bindings": [
                                           {
                                             "name": "check_ids",
@@ -4898,7 +4898,7 @@
                                   {
                                     "kind": "text",
                                     "id": "delegation.seed-no-checks",
-                                    "source": "content/delegation/seed-no-checks.md"
+                                    "source": "content/agents/delegation/seed-no-checks.md"
                                   }
                                 ]
                               }
@@ -4934,7 +4934,7 @@
                   {
                     "kind": "text",
                     "id": "delegation.worker",
-                    "source": "content/delegation/worker.md",
+                    "source": "content/bot-workers/worker.md",
                     "bindings": [
                       {
                         "name": "bot",
@@ -4976,7 +4976,7 @@
                   {
                     "kind": "text",
                     "id": "delegation.seed-tools",
-                    "source": "content/delegation/seed-tools.md",
+                    "source": "content/agents/delegation/seed-tools.md",
                     "bindings": [
                       {
                         "name": "seed_id",
@@ -5027,7 +5027,7 @@
                                 {
                                   "kind": "text",
                                   "id": "delegation.seed-checks-tools",
-                                  "source": "content/delegation/seed-checks-tools.md",
+                                  "source": "content/agents/delegation/seed-checks-tools.md",
                                   "bindings": [
                                     {
                                       "name": "check_ids",
@@ -5045,7 +5045,7 @@
                                 {
                                   "kind": "text",
                                   "id": "delegation.seed-checks",
-                                  "source": "content/delegation/seed-checks.md",
+                                  "source": "content/agents/delegation/seed-checks.md",
                                   "bindings": [
                                     {
                                       "name": "check_ids",
@@ -5065,7 +5065,7 @@
                             {
                               "kind": "text",
                               "id": "delegation.seed-no-checks",
-                              "source": "content/delegation/seed-no-checks.md"
+                              "source": "content/agents/delegation/seed-no-checks.md"
                             }
                           ]
                         }
@@ -5075,7 +5075,7 @@
                   {
                     "kind": "text",
                     "id": "delegation.seed",
-                    "source": "content/delegation/seed.md",
+                    "source": "content/agents/delegation/seed.md",
                     "bindings": [
                       {
                         "name": "seed_id",
@@ -5126,7 +5126,7 @@
                                 {
                                   "kind": "text",
                                   "id": "delegation.seed-checks-tools",
-                                  "source": "content/delegation/seed-checks-tools.md",
+                                  "source": "content/agents/delegation/seed-checks-tools.md",
                                   "bindings": [
                                     {
                                       "name": "check_ids",
@@ -5144,7 +5144,7 @@
                                 {
                                   "kind": "text",
                                   "id": "delegation.seed-checks",
-                                  "source": "content/delegation/seed-checks.md",
+                                  "source": "content/agents/delegation/seed-checks.md",
                                   "bindings": [
                                     {
                                       "name": "check_ids",
@@ -5164,7 +5164,7 @@
                             {
                               "kind": "text",
                               "id": "delegation.seed-no-checks",
-                              "source": "content/delegation/seed-no-checks.md"
+                              "source": "content/agents/delegation/seed-no-checks.md"
                             }
                           ]
                         }
@@ -5287,7 +5287,7 @@
                   {
                     "kind": "text",
                     "id": "delegation.authorization",
-                    "source": "content/delegation/authorization.md",
+                    "source": "content/agents/delegation/authorization.md",
                     "bindings": [
                       {
                         "name": "set_by",
@@ -5316,7 +5316,7 @@
                   {
                     "kind": "text",
                     "id": "delegation.authorization-from-user",
-                    "source": "content/delegation/authorization-from-user.md",
+                    "source": "content/everyone/delegation/authorization-from-user.md",
                     "bindings": [
                       {
                         "name": "authorization",
@@ -5336,7 +5336,7 @@
               {
                 "kind": "text",
                 "id": "delegation.authorization-rule",
-                "source": "content/delegation/authorization-rule.md"
+                "source": "content/agents/delegation/authorization-rule.md"
               }
             ]
           }
@@ -5460,7 +5460,7 @@
                 "node": {
                   "kind": "text",
                   "id": "delegation.authorization-rule",
-                  "source": "content/delegation/authorization-rule.md"
+                  "source": "content/agents/delegation/authorization-rule.md"
                 }
               },
               {
@@ -5733,7 +5733,7 @@
                                         {
                                           "kind": "text",
                                           "id": "delegation.seed-tools",
-                                          "source": "content/delegation/seed-tools.md",
+                                          "source": "content/agents/delegation/seed-tools.md",
                                           "bindings": [
                                             {
                                               "name": "seed_id",
@@ -5784,7 +5784,7 @@
                                                       {
                                                         "kind": "text",
                                                         "id": "delegation.seed-checks-tools",
-                                                        "source": "content/delegation/seed-checks-tools.md",
+                                                        "source": "content/agents/delegation/seed-checks-tools.md",
                                                         "bindings": [
                                                           {
                                                             "name": "check_ids",
@@ -5802,7 +5802,7 @@
                                                       {
                                                         "kind": "text",
                                                         "id": "delegation.seed-checks",
-                                                        "source": "content/delegation/seed-checks.md",
+                                                        "source": "content/agents/delegation/seed-checks.md",
                                                         "bindings": [
                                                           {
                                                             "name": "check_ids",
@@ -5822,7 +5822,7 @@
                                                   {
                                                     "kind": "text",
                                                     "id": "delegation.seed-no-checks",
-                                                    "source": "content/delegation/seed-no-checks.md"
+                                                    "source": "content/agents/delegation/seed-no-checks.md"
                                                   }
                                                 ]
                                               }
@@ -5832,7 +5832,7 @@
                                         {
                                           "kind": "text",
                                           "id": "delegation.seed",
-                                          "source": "content/delegation/seed.md",
+                                          "source": "content/agents/delegation/seed.md",
                                           "bindings": [
                                             {
                                               "name": "seed_id",
@@ -5883,7 +5883,7 @@
                                                       {
                                                         "kind": "text",
                                                         "id": "delegation.seed-checks-tools",
-                                                        "source": "content/delegation/seed-checks-tools.md",
+                                                        "source": "content/agents/delegation/seed-checks-tools.md",
                                                         "bindings": [
                                                           {
                                                             "name": "check_ids",
@@ -5901,7 +5901,7 @@
                                                       {
                                                         "kind": "text",
                                                         "id": "delegation.seed-checks",
-                                                        "source": "content/delegation/seed-checks.md",
+                                                        "source": "content/agents/delegation/seed-checks.md",
                                                         "bindings": [
                                                           {
                                                             "name": "check_ids",
@@ -5921,7 +5921,7 @@
                                                   {
                                                     "kind": "text",
                                                     "id": "delegation.seed-no-checks",
-                                                    "source": "content/delegation/seed-no-checks.md"
+                                                    "source": "content/agents/delegation/seed-no-checks.md"
                                                   }
                                                 ]
                                               }
@@ -7493,7 +7493,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.artifacts",
-            "source": "content/skills/attn/references/artifacts.md",
+            "source": "content/agents/references/artifacts.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7505,7 +7505,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.ask",
-            "source": "content/skills/attn/references/ask.md",
+            "source": "content/agents/references/ask.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7517,7 +7517,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.browser",
-            "source": "content/skills/attn/references/browser.md",
+            "source": "content/agents/references/browser.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7529,7 +7529,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.callouts",
-            "source": "content/skills/attn/references/callouts.md",
+            "source": "content/everyone/references/callouts.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7541,7 +7541,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.charter",
-            "source": "content/skills/attn/references/charter.md",
+            "source": "content/agents/references/charter.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7553,7 +7553,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.code-navigation",
-            "source": "content/skills/attn/references/code-navigation.md",
+            "source": "content/everyone/references/code-navigation.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7565,7 +7565,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.converse-and-observe",
-            "source": "content/skills/attn/references/converse-and-observe.md",
+            "source": "content/agents/references/converse-and-observe.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7577,7 +7577,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.delegated-agent",
-            "source": "content/skills/attn/references/delegated-agent.md",
+            "source": "content/agents/references/delegated-agent.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7589,7 +7589,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.delegation-roles",
-            "source": "content/skills/attn/references/delegation-roles.md",
+            "source": "content/agents/references/delegation-roles.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7601,7 +7601,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.delegation",
-            "source": "content/skills/attn/references/delegation.md",
+            "source": "content/agents/references/delegation.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7613,7 +7613,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.delivery",
-            "source": "content/skills/attn/references/delivery.md",
+            "source": "content/agents/references/delivery.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7625,7 +7625,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.garden",
-            "source": "content/skills/attn/references/garden.md",
+            "source": "content/agents/references/garden.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7637,7 +7637,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.markdown",
-            "source": "content/skills/attn/references/markdown.md",
+            "source": "content/everyone/references/markdown.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7649,7 +7649,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.notebook",
-            "source": "content/skills/attn/references/notebook.md",
+            "source": "content/agents/references/notebook.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7661,7 +7661,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.onboarding",
-            "source": "content/skills/attn/references/onboarding.md",
+            "source": "content/agents/references/onboarding.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7673,7 +7673,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.review",
-            "source": "content/skills/attn/references/review.md",
+            "source": "content/agents/references/review.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7685,7 +7685,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.showing",
-            "source": "content/skills/attn/references/showing.md",
+            "source": "content/agents/references/showing.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7697,7 +7697,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.terminal",
-            "source": "content/skills/attn/references/terminal.md",
+            "source": "content/everyone/references/terminal.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -7709,7 +7709,7 @@
           "body": {
             "kind": "text",
             "id": "attn-skill.wrap-up",
-            "source": "content/skills/attn/references/wrap-up.md",
+            "source": "content/agents/references/wrap-up.md",
             "verbatim": true,
             "keep_final_newline": true
           }
@@ -8553,7 +8553,7 @@
           "body": {
             "kind": "text",
             "id": "delegation-preferences.execution",
-            "source": "content/delegation-preferences/execution.md",
+            "source": "content/agents/delegation-preferences/execution.md",
             "bindings": [
               {
                 "name": "name",
@@ -8587,7 +8587,7 @@
           "body": {
             "kind": "text",
             "id": "delegation-preferences.fallback-execution",
-            "source": "content/delegation-preferences/fallback-execution.md",
+            "source": "content/agents/delegation-preferences/fallback-execution.md",
             "bindings": [
               {
                 "name": "instructions",
@@ -8610,7 +8610,7 @@
           "body": {
             "kind": "text",
             "id": "delegation-preferences.opening",
-            "source": "content/delegation-preferences/opening.md",
+            "source": "content/everyone/delegation-preferences/opening.md",
             "bindings": [
               {
                 "name": "task",
@@ -8654,7 +8654,7 @@
           "body": {
             "kind": "text",
             "id": "delegation-preferences.pathfinder-instructions",
-            "source": "content/delegation-preferences/pathfinder-instructions.md"
+            "source": "content/agents/delegation-preferences/pathfinder-instructions.md"
           }
         },
         {
@@ -8674,7 +8674,7 @@
           "body": {
             "kind": "text",
             "id": "delegation-preferences.builder-instructions",
-            "source": "content/delegation-preferences/builder-instructions.md"
+            "source": "content/agents/delegation-preferences/builder-instructions.md"
           }
         },
         {
@@ -8694,7 +8694,7 @@
           "body": {
             "kind": "text",
             "id": "delegation-preferences.reviewer-instructions",
-            "source": "content/delegation-preferences/reviewer-instructions.md"
+            "source": "content/agents/delegation-preferences/reviewer-instructions.md"
           }
         },
         {
@@ -8714,7 +8714,7 @@
           "body": {
             "kind": "text",
             "id": "delegation-preferences.orchestrator-instructions",
-            "source": "content/delegation-preferences/orchestrator-instructions.md"
+            "source": "content/agents/delegation-preferences/orchestrator-instructions.md"
           }
         },
         {
@@ -8734,7 +8734,7 @@
           "body": {
             "kind": "text",
             "id": "delegation-preferences.prototyper-instructions",
-            "source": "content/delegation-preferences/prototyper-instructions.md"
+            "source": "content/agents/delegation-preferences/prototyper-instructions.md"
           }
         }
       ]
@@ -9696,14 +9696,14 @@
           "body": {
             "kind": "text",
             "id": "ask.rules",
-            "source": "content/ask/rules.md",
+            "source": "content/agents/ask/rules.md",
             "bindings": [
               {
                 "name": "visuals",
                 "node": {
                   "kind": "text",
                   "id": "ask.visuals",
-                  "source": "content/ask/visuals.md",
+                  "source": "content/agents/ask/visuals.md",
                   "bindings": [
                     {
                       "name": "artifact",
@@ -9721,7 +9721,7 @@
                           {
                             "kind": "text",
                             "id": "ask.visuals-artifact",
-                            "source": "content/ask/visuals-artifact.md"
+                            "source": "content/agents/ask/visuals-artifact.md"
                           }
                         ]
                       }
@@ -9742,7 +9742,7 @@
                           {
                             "kind": "text",
                             "id": "ask.visuals-module",
-                            "source": "content/ask/visuals-module.md"
+                            "source": "content/agents/ask/visuals-module.md"
                           }
                         ]
                       }
@@ -9763,7 +9763,7 @@
                           {
                             "kind": "text",
                             "id": "ask.visuals-surface",
-                            "source": "content/ask/visuals-surface.md"
+                            "source": "content/agents/ask/visuals-surface.md"
                           }
                         ]
                       }
@@ -9781,21 +9781,21 @@
           "body": {
             "kind": "text",
             "id": "ask.cli",
-            "source": "content/ask/cli.md",
+            "source": "content/agents/ask/cli.md",
             "bindings": [
               {
                 "name": "example",
                 "node": {
                   "kind": "text",
                   "id": "ask.example",
-                  "source": "content/ask/example.md",
+                  "source": "content/agents/ask/example.md",
                   "bindings": [
                     {
                       "name": "question",
                       "node": {
                         "kind": "text",
                         "id": "ask.example-question",
-                        "source": "content/ask/example-question.md"
+                        "source": "content/agents/ask/example-question.md"
                       }
                     }
                   ]
@@ -9826,7 +9826,7 @@
                 "node": {
                   "kind": "text",
                   "id": "ask.visuals",
-                  "source": "content/ask/visuals.md",
+                  "source": "content/agents/ask/visuals.md",
                   "bindings": [
                     {
                       "name": "artifact",
@@ -9844,7 +9844,7 @@
                           {
                             "kind": "text",
                             "id": "ask.visuals-artifact",
-                            "source": "content/ask/visuals-artifact.md"
+                            "source": "content/agents/ask/visuals-artifact.md"
                           }
                         ]
                       }
@@ -9865,7 +9865,7 @@
                           {
                             "kind": "text",
                             "id": "ask.visuals-module",
-                            "source": "content/ask/visuals-module.md"
+                            "source": "content/agents/ask/visuals-module.md"
                           }
                         ]
                       }
@@ -9886,7 +9886,7 @@
                           {
                             "kind": "text",
                             "id": "ask.visuals-surface",
-                            "source": "content/ask/visuals-surface.md"
+                            "source": "content/agents/ask/visuals-surface.md"
                           }
                         ]
                       }
@@ -9931,14 +9931,14 @@
                 "node": {
                   "kind": "text",
                   "id": "ask.example",
-                  "source": "content/ask/example.md",
+                  "source": "content/agents/ask/example.md",
                   "bindings": [
                     {
                       "name": "question",
                       "node": {
                         "kind": "text",
                         "id": "ask.example-question",
-                        "source": "content/ask/example-question.md"
+                        "source": "content/agents/ask/example-question.md"
                       }
                     }
                   ]
@@ -9961,7 +9961,7 @@
                 "node": {
                   "kind": "text",
                   "id": "ask.example-question",
-                  "source": "content/ask/example-question.md"
+                  "source": "content/agents/ask/example-question.md"
                 }
               }
             ]
@@ -13752,5 +13752,5 @@
       ]
     }
   ],
-  "definitions_hash": "7a687be47e36c949086e602893e703aff5e1e8edc9ef89506b9728a674537293"
+  "definitions_hash": "044795f658847381b952730746c903a3cf9f0e2b519f73968191e137a8dc8fc3"
 }

@@ -11,6 +11,7 @@ groups:
     flags:
       - {name: session, placeholder: "<id>", doc: "act on this session's browser tile (defaults to the current session)"}
     reference:
+      folder: agents
       name: browser
       title: "Browser"
       intro: |

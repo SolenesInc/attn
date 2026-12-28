@@ -56,7 +56,7 @@ Terminals keep running when the app or daemon restarts.
   - `close <terminal> [--desktop <ref>]` (typing into or closing a terminal on another desktop requires `--desktop`; `move` is in [desktops.md](desktops.md))
 - `/mcp` tools: `terminal_ls`, `terminal_open` (`command` as list), `terminal_run` (returns last block id, does not wait), `terminal_send` (`keys` as list), `terminal_read` (`mode: last`), `terminal_move`, and `terminal_close` (`terminal_wait` is not offered).
 - `attn agent peek <session>` reads another agent's screen ([agent-state.md](agent-state.md)).
-- Prompts: `attn skill --reference terminal` (`internal/prompts/content/skills/attn/references/terminal.md`) and capability index (`internal/prompts/content/skills/attn/SKILL.md`).
+- Prompts: `attn skill --reference terminal` (`internal/prompts/content/everyone/references/terminal.md`) and capability index (`internal/prompts/content/skills/attn/SKILL.md`).
 
 ### Triggers
 

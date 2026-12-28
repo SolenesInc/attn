@@ -231,7 +231,7 @@ try {
 
   // C9: a file another process changes merges into the open page.
   await expect(page.locator("body")).toHaveAttribute("data-watching", "true");
-  const capture = "session/quick-capture.md";
+  const capture = "crew/quick-capture.md";
   const changeLine = async (index, edit) => {
     const lines = (await read(capture)).split("\n");
     lines[index] = edit(lines[index]);

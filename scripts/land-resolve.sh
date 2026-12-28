@@ -25,7 +25,7 @@ protocol_outputs=(
   internal/protocol/commands_generated.go
   internal/command/args_generated.go
   internal/daemon/agent_tools_generated.json
-  internal/prompts/content/skills/attn/references/garden.md
+  internal/prompts/content/agents/references/garden.md
   internal/prompts/tool_families_generated.go
   internal/prompts/hints_generated.go
   rust/attn-transcript/src/prompts/hints/generated.rs

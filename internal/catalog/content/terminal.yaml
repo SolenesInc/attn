@@ -11,6 +11,7 @@ groups:
     flags:
       - {name: session, placeholder: "<id>", doc: "act as this session (defaults to the current session)"}
     reference:
+      folder: everyone
       name: terminal
       title: "Terminals"
       intro: |

@@ -31,6 +31,7 @@ groups:
       notes: |
         A seed update asks you to read what changed. Act only when it needs you or the user.
     reference:
+      folder: agents
       name: garden
       title: "The garden: seeds, plots, and reporting"
       intro: |

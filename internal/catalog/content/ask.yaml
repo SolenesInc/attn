@@ -19,6 +19,7 @@ groups:
 
       You can also read and withdraw the asks of the agents you oversee: the agents below you in your delegation chain, or every agent in your profile when you are the Chief. They are not your asks, and only the user answers them.
     reference:
+      folder: agents
       name: ask
       title: "Asks"
       intro: "{ask_reference_rules}"

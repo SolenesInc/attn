@@ -2,6 +2,8 @@ package prompts
 
 import (
 	"io/fs"
+	"path"
+	"slices"
 	"strings"
 )
 
@@ -68,12 +70,13 @@ func skillSource(name string) string {
 func skillRecipient() Recipient {
 	r := Recipient{ID: "attn-skill", Description: "References printed by attn skill --reference. Availability does not establish that the agent read them."}
 	r.Events = append(r.Events, On("retired-pointer", "available_skill", "Written over the retired attn skill that an earlier attn installed, so agents that started before the upgrade find the attn map.", Document("attn-skill", "content/skills/attn/SKILL.md")))
-	entries, err := fs.Glob(content, "content/skills/attn/references/*.md")
+	sources, err := fs.Glob(content, "content/*/references/*.md")
 	if err != nil {
 		panic(err)
 	}
-	for _, source := range entries {
-		name := strings.TrimSuffix(strings.TrimPrefix(source, "content/skills/attn/references/"), ".md")
+	slices.SortFunc(sources, func(a, b string) int { return strings.Compare(path.Base(a), path.Base(b)) })
+	for _, source := range sources {
+		name := strings.TrimSuffix(path.Base(source), ".md")
 		r.Events = append(r.Events, On(name, "reference", "Printed on demand by attn skill --reference.", Document("attn-skill."+name, source)))
 	}
 	return r

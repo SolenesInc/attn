@@ -58,11 +58,11 @@ func cliTeaching(node Node, families ...string) Node {
 }
 
 func attnMapPart(name string) Node {
-	return Exact(Use("session.attn-map."+name, "content/session/attn-map/"+name+".md"))
+	return Exact(Use("session.attn-map."+name, "content/everyone/session/attn-map/"+name+".md"))
 }
 
 func attnMapNode(hints Field, bullets ...Node) Node {
-	head := Exact(Use("session.attn-map", "content/session/attn-map.md"))
+	head := Exact(Use("session.attn-map", "content/agents/session/attn-map.md"))
 	return Compose(Trim(Join("", append([]Node{head}, bullets...)...)), When(Present(hints), Input(hints)))
 }
 
@@ -72,46 +72,46 @@ func forSurface(id, path string) Node {
 
 func gardenRulesWith(words func(id, path string) Node, naming Node) Node {
 	bind := func(name string) Binding {
-		return Bind(name, words("session.garden."+name, "content/garden/"+name))
+		return Bind(name, words("session.garden."+name, "content/everyone/garden/"+name))
 	}
-	return Use("session.garden", "content/garden.md", bind("ids"), bind("guide"), bind("search"), bind("planting"), Bind("naming", naming))
+	return Use("session.garden", "content/agents/garden.md", bind("ids"), bind("guide"), bind("search"), bind("planting"), Bind("naming", naming))
 }
 
 func cliWords(id, path string) Node { return Use(id+"-cli", path+"-cli.md") }
 
 var (
-	namingAgents       = Use("session.garden.naming-agents", "content/garden/naming-agents.md")
-	linkRule           = Use("session.link-rule", "content/link-rule.md")
-	terminalMention    = Use("session.garden.mention-terminal", "content/garden/mention-terminal.md")
-	delegationBoundary = Use("delegation.boundary", "content/delegation-boundary.md", Bind("read_reference", Choose(Enabled(agentToolsCarried),
-		Use("delegation.boundary-tools", "content/delegation-boundary/tools.md"),
-		Use("delegation.boundary-cli", "content/delegation-boundary/cli.md"))))
+	namingAgents       = Use("session.garden.naming-agents", "content/everyone/garden/naming-agents.md")
+	linkRule           = Use("session.link-rule", "content/everyone/link-rule.md")
+	terminalMention    = Use("session.garden.mention-terminal", "content/agents/garden/mention-terminal.md")
+	delegationBoundary = Use("delegation.boundary", "content/agents/delegation-boundary.md", Bind("read_reference", Choose(Enabled(agentToolsCarried),
+		Use("delegation.boundary-tools", "content/agents/delegation-boundary/tools.md"),
+		Use("delegation.boundary-cli", "content/agents/delegation-boundary/cli.md"))))
 	agentGuidance = Compose(
-		forSurface("session.agent", "content/agent"),
+		forSurface("session.agent", "content/agents/agent"),
 		cliTeaching(Trim(Join(" ",
-			Use("session.agent-reach", "content/agent-reach.md"),
-			Use("session.rename-session", "content/session/rename-session.md"))), "agent", "session"),
-		When(Enabled(claudeCodePeerTools), Use("session.claude-code-peer-tools", "content/claude-code-peer-tools.md")),
-		Use("session.agent-trust", "content/agent-trust.md"),
-		Choose(Enabled(chatSession), Compose(), Use("session.file-paths", "content/session/file-paths.md")),
-		Choose(Enabled(botChat), Use("session.bot-workers", "content/session/bot-workers.md", Bind("folder", Input(botFolder))), delegationBoundary))
-	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/session/quick-capture.md")
+			Use("session.agent-reach", "content/everyone/agent-reach.md"),
+			Use("session.rename-session", "content/agents/session/rename-session.md"))), "agent", "session"),
+		When(Enabled(claudeCodePeerTools), Use("session.claude-code-peer-tools", "content/everyone/claude-code-peer-tools.md")),
+		Use("session.agent-trust", "content/agents/agent-trust.md"),
+		Choose(Enabled(chatSession), Compose(), Use("session.file-paths", "content/everyone/session/file-paths.md")),
+		Choose(Enabled(botChat), Use("session.bot-workers", "content/bots/bot-workers.md", Bind("folder", Input(botFolder))), delegationBoundary))
+	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/crew/quick-capture.md")
 	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))
 	gardenRules          = gardenRulesWith(forSurface, Join(" ", namingAgents, Choose(Enabled(chatSession), linkRule, terminalMention)))
-	gardenCLI            = Use("session.garden-cli", "content/garden-cli.md")
-	profileBeds          = Use("session.garden-beds", "content/garden/beds.md", Bind("beds", Input(gardenBeds)))
+	gardenCLI            = Use("session.garden-cli", "content/agents/garden-cli.md")
+	profileBeds          = Use("session.garden-beds", "content/everyone/garden/beds.md", Bind("beds", Input(gardenBeds)))
 	gardenGuidance       = Compose(gardenRulesWith(cliWords, namingAgents), gardenCLI)
-	queueGuidance        = Use("session.queue", "content/session/queue.md")
+	queueGuidance        = Use("session.queue", "content/agents/session/queue.md")
 	attnMap              = attnMapNode(shellHints, attnMapPart("cli"), attnMapPart("skill"))
 	toolsAttnMap         = attnMapNode(toolHints, attnMapPart("tools"), attnMapPart("tools-skill"))
 	launchAttnMap        = attnMapNode(shellHints, toolsOr(attnMapPart("tools"), attnMapPart("cli")), cliTeaching(attnMapPart("skill"), "skill"))
-	pullRequestGuidance  = Use("session.pull-request-guidance", "content/session/pull-request-guidance.md")
+	pullRequestGuidance  = Use("session.pull-request-guidance", "content/agents/session/pull-request-guidance.md")
 	ventGuidance         = Compose(
-		Use("session.vent-guidance", "content/session/vent-guidance.md"),
+		Use("session.vent-guidance", "content/agents/session/vent-guidance.md"),
 		Choose(Enabled(toolVentsEnabled),
-			Use("session.vent-tools", "content/session/vent-tools.md"),
-			Use("session.vent-attn-only", "content/session/vent-attn-only.md")),
-		Use("session.vent-rules", "content/session/vent-rules.md"))
+			Use("session.vent-tools", "content/agents/session/vent-tools.md"),
+			Use("session.vent-attn-only", "content/agents/session/vent-attn-only.md")),
+		Use("session.vent-rules", "content/agents/session/vent-rules.md"))
 )
 
 var session = Recipient{
@@ -122,20 +122,20 @@ var session = Recipient{
 			"hooks.Launch.Instructions: Claude appends system instructions; Codex sets developer instructions; capable plugins receive launch instructions. Triggering and delivery remain with the existing adapters.",
 			Compose(
 				When(Present(botName), Compose(
-					Use("session.bot-tools", "content/session/bot-tools.md",
-						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)), Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/session/bot-ask-card.md"))),
-						Bind("what_shows", Choose(Enabled(botChat), Use("session.bot-shows-sent", "content/session/bot-shows-sent.md"), Use("session.bot-shows-all", "content/session/bot-shows-all.md")))),
-					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/session/bot-instructions-cleared.md")),
+					Use("session.bot-tools", "content/bots/bot-tools.md",
+						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)), Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/bots/bot-ask-card.md"))),
+						Bind("what_shows", Choose(Enabled(botChat), Use("session.bot-shows-sent", "content/bots/bot-shows-sent.md"), Use("session.bot-shows-all", "content/bots/bot-shows-all.md")))),
+					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/bots/bot-instructions-cleared.md")),
 					Choose(Present(botInstructions),
-						Use("session.bot-instructions", "content/session/bot-instructions.md", Bind("instructions", Input(botInstructions))),
-						When(Enabled(botChat), Use("session.bot-interview-tools", "content/session/bot-interview-tools.md", Bind("id", Input(botID)), Bind("folder", Input(botFolder))))),
+						Use("session.bot-instructions", "content/bots/bot-instructions.md", Bind("instructions", Input(botInstructions))),
+						When(Enabled(botChat), Use("session.bot-interview-tools", "content/bots/bot-interview-tools.md", Bind("id", Input(botID)), Bind("folder", Input(botFolder))))),
 				)),
 				When(Present(crewPriming), Compose(crewCleared, Input(crewPriming), quickCaptureGuidance)),
 				launchAttnMap,
 				When(Present(intentMap), Input(intentMap)),
 				agentGuidance,
 				When(Enabled(gardenAvailable), Choose(Enabled(botChat),
-					Use("session.bot-seeds-agents-bots", "content/session/bot-seeds-agents-bots.md", Bind("link_rule", linkRule)),
+					Use("session.bot-seeds-agents-bots", "content/bots/bot-seeds-agents-bots.md", Bind("link_rule", linkRule)),
 					Compose(
 						gardenRules,
 						cliTeaching(gardenCLI, "seed"),

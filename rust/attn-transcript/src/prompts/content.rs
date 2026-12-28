@@ -24,11 +24,13 @@ impl Files {
     }
 
     pub(super) fn below(folder: &str) -> Files {
-        let inside = |(path, text): &(&'static str, &'static [u8])| {
-            let path = path.strip_prefix(folder)?.strip_prefix('/')?;
-            Some((path, *text))
-        };
-        Files::new(CONTENT.iter().filter_map(inside).collect())
+        Files::named(|path| path.strip_prefix(folder)?.strip_prefix('/'))
+    }
+
+    /// The files that have a name here, by that name.
+    pub(super) fn named(name: impl Fn(&'static str) -> Option<&'static str>) -> Files {
+        let named = |(path, text): &(&'static str, &'static [u8])| Some((name(path)?, *text));
+        Files::new(CONTENT.iter().filter_map(named).collect())
     }
 }
 

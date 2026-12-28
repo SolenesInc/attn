@@ -24,19 +24,19 @@ var (
 	redelegate       = TextField("redelegate", "The command that delegates the seed again, such as `attn delegate --seed s-7k3f9m --handover`.")
 	leafIdentity     = Use("delegation.identity", "content/delegation/identity.md")
 	seedCompletion   = Choose(Present(checkIDs),
-		toolsOr(Use("delegation.seed-checks-tools", "content/delegation/seed-checks-tools.md", Bind("check_ids", Input(checkIDs))),
-			Use("delegation.seed-checks", "content/delegation/seed-checks.md", Bind("check_ids", Input(checkIDs)))),
-		Use("delegation.seed-no-checks", "content/delegation/seed-no-checks.md"))
+		toolsOr(Use("delegation.seed-checks-tools", "content/agents/delegation/seed-checks-tools.md", Bind("check_ids", Input(checkIDs))),
+			Use("delegation.seed-checks", "content/agents/delegation/seed-checks.md", Bind("check_ids", Input(checkIDs)))),
+		Use("delegation.seed-no-checks", "content/agents/delegation/seed-no-checks.md"))
 	workerBot           = TextField("bot", "The bot whose worker the delegate is, by its name; blank for any other delegate.")
 	workerBotFolder     = TextField("folder", "That bot's bot folder.")
-	workerIdentity      = When(Present(workerBot), Use("delegation.worker", "content/delegation/worker.md", Bind("bot", Input(workerBot)), Bind("folder", Input(workerBotFolder))))
-	seedContract        = toolsOr(seedContractText("delegation.seed-tools", "content/delegation/seed-tools.md"), seedContractText("delegation.seed", "content/delegation/seed.md"))
+	workerIdentity      = When(Present(workerBot), Use("delegation.worker", "content/bot-workers/worker.md", Bind("bot", Input(workerBot)), Bind("folder", Input(workerBotFolder))))
+	seedContract        = toolsOr(seedContractText("delegation.seed-tools", "content/agents/delegation/seed-tools.md"), seedContractText("delegation.seed", "content/agents/delegation/seed.md"))
 	authorization       = TextField("authorization", "The task's authorization as stored on the seed: how far the user lets the task go.")
 	authorizationSetter = TextField("set_by", "Name of the session, crew member or MCP client that set the authorization; blank when the user set it in the app.")
-	authorizationRule   = Use("delegation.authorization-rule", "content/delegation/authorization-rule.md")
+	authorizationRule   = Use("delegation.authorization-rule", "content/agents/delegation/authorization-rule.md")
 	authorizationLine   = Join("\n", Choose(Present(authorizationSetter),
-		Use("delegation.authorization", "content/delegation/authorization.md", Bind("set_by", Input(authorizationSetter)), Bind("authorization", Input(authorization))),
-		Use("delegation.authorization-from-user", "content/delegation/authorization-from-user.md", Bind("authorization", Input(authorization)))),
+		Use("delegation.authorization", "content/agents/delegation/authorization.md", Bind("set_by", Input(authorizationSetter)), Bind("authorization", Input(authorization))),
+		Use("delegation.authorization-from-user", "content/everyone/delegation/authorization-from-user.md", Bind("authorization", Input(authorization)))),
 		authorizationRule)
 	previousAuthorization  = TextField("previous", "The words the change replaces or removes.")
 	authorizationChangedBy = When(Present(authorizationSetter),

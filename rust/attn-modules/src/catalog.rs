@@ -215,6 +215,7 @@ pub struct Section {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Reference {
+    pub folder: String,
     pub name: String,
     pub title: String,
     pub intro: String,

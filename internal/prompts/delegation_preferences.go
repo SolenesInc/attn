@@ -29,23 +29,23 @@ func delegationPreferencesRecipient() Recipient {
 	}
 	events := []Event{}
 	for _, spec := range []struct {
-		id    string
-		names []string
+		folder, id string
+		names      []string
 	}{
-		{"guidance", nil}, {"empty", nil},
-		{"role", []string{"name", "id", "description", "instructions", "choices"}},
-		{"choice", []string{"kind", "name", "id", "selection", "condition"}},
-		{"fallback", []string{"selection", "instructions"}},
-		{"execution", []string{"name", "instructions"}},
-		{"fallback-execution", []string{"instructions"}},
-		{"opening", []string{"task", "guidance"}},
+		{"", "guidance", nil}, {"", "empty", nil},
+		{"", "role", []string{"name", "id", "description", "instructions", "choices"}},
+		{"", "choice", []string{"kind", "name", "id", "selection", "condition"}},
+		{"", "fallback", []string{"selection", "instructions"}},
+		{"agents/", "execution", []string{"name", "instructions"}},
+		{"agents/", "fallback-execution", []string{"instructions"}},
+		{"everyone/", "opening", []string{"task", "guidance"}},
 	} {
-		events = append(events, On(spec.id, "message_fragment", "Delegation preference guidance supplied on demand.", template("delegation-preferences."+spec.id, "content/delegation-preferences/"+spec.id+".md", fields(spec.names...)...)))
+		events = append(events, On(spec.id, "message_fragment", "Delegation preference guidance supplied on demand.", template("delegation-preferences."+spec.id, "content/"+spec.folder+"delegation-preferences/"+spec.id+".md", fields(spec.names...)...)))
 	}
 	for _, role := range delegationRoleSpecs {
-		for _, field := range []string{"description", "instructions"} {
-			id := string(role.id) + "-" + field
-			events = append(events, On(id, "message_fragment", "Editable starting guidance for a delegation role.", Use("delegation-preferences."+id, "content/delegation-preferences/"+id+".md")))
+		for _, text := range []struct{ folder, field string }{{"", "description"}, {"agents/", "instructions"}} {
+			id := string(role.id) + "-" + text.field
+			events = append(events, On(id, "message_fragment", "Editable starting guidance for a delegation role.", Use("delegation-preferences."+id, "content/"+text.folder+"delegation-preferences/"+id+".md")))
 		}
 	}
 	return Recipient{ID: "delegation-preferences", Description: "On-demand configured roles and selected execution guidance.", Events: events}

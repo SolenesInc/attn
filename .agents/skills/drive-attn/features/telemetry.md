@@ -32,7 +32,7 @@ the machine. Vents live in the same section. See
 
 ### Agents
 
-The Chief's onboarding prompt (`internal/prompts/content/skills/attn/references/onboarding.md`, "Help attn's maintainers") has it run `attn guide telemetry` and set the four analytics settings with `attn settings set`. attn records every agent's `attn` commands (Triggers). See [vents.md](vents.md) for their vents.
+The Chief's onboarding prompt (`internal/prompts/content/agents/references/onboarding.md`, "Help attn's maintainers") has it run `attn guide telemetry` and set the four analytics settings with `attn settings set`. attn records every agent's `attn` commands (Triggers). See [vents.md](vents.md) for their vents.
 
 ### Triggers
 

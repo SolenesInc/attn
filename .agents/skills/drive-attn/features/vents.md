@@ -31,7 +31,7 @@ plant a seed from it. The user can also send attn vents to attn's maintainers.
 ### Agents
 
 - `attn vent --about attn|tools "<text>"` (or `--file <path>` or stdin), `attn vent withdraw <id>`, and the `/mcp` tools `vent` and `vent_withdraw` (`cli/attn/src/commands/vent`). `--session <id>` acts as another session.
-- Prompts: the vent guidance in the launch instructions, only when usage analytics was on at launch: `internal/prompts/content/session/vent-guidance.md`, then `vent-tools.md` when tool vents were on or `vent-attn-only.md`, then `vent-rules.md`. How launch instructions reach each harness is in [agent-guidance.md](agent-guidance.md).
+- Prompts: the vent guidance in the launch instructions, only when usage analytics was on at launch: `internal/prompts/content/agents/session/vent-guidance.md`, then `vent-tools.md` when tool vents were on or `vent-attn-only.md`, then `vent-rules.md`. How launch instructions reach each harness is in [agent-guidance.md](agent-guidance.md).
 - The `a-reflect` skill proposes one `attn vent --about attn` for findings about skills attn installs, and sends it only once the user approves.
 
 ### Triggers

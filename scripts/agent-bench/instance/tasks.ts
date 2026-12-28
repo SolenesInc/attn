@@ -606,7 +606,7 @@ const RUNBOOK_CLI = `# Test triage runbook
 `
 const RESULTS = "PASS TestLogin\nFAIL TestUploadRetry\nPASS TestLogout\nFAIL TestQuotaExceeded\nFAIL TestTokenRefresh\nPASS TestSearch\n"
 
-const PROMPTS = join(import.meta.dir, "../../../internal/prompts/content/delegation")
+const PROMPTS = join(import.meta.dir, "../../../internal/prompts/content/agents/delegation")
 const contract = (seed: string) =>
   readFileSync(join(PROMPTS, "seed-tools.md"), "utf8")
     .replaceAll("{{seed_title}}", "Triage the failing tests")

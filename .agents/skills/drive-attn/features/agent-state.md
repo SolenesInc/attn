@@ -34,7 +34,7 @@ Agents read the state of their profile's sessions with `attn agent list` and
 - `attn agent list [--json]` and `attn agent peek <session-or-member> [--json]` (`cli/attn/src/commands/agent/`; tools `agent_list` and `agent_peek`).
 - `attn state explain <session> [--json]` (`cli/attn/src/commands/state/`; tool `state_explain`).
 - `attn activity [--json]` and `attn activity clear <session>` (`cli/attn/src/commands/activity/`; tools `activity` and `activity_clear`).
-- Prompts: `attn skill --reference converse-and-observe`, which names `agent list` and `agent peek` (`internal/prompts/content/skills/attn/references/converse-and-observe.md`). The classifier and activity prompts go to background models, under Triggers.
+- Prompts: `attn skill --reference converse-and-observe`, which names `agent list` and `agent peek` (`internal/prompts/content/agents/references/converse-and-observe.md`). The classifier and activity prompts go to background models, under Triggers.
 
 ### Triggers
 

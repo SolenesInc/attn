@@ -1,8 +1,14 @@
 use super::content::Files;
 
-/// The files of the attn skill, whose references `attn skill --reference` prints.
+/// The files of the attn skill, whose references `attn skill --reference` prints. A reference lies below the folder that
+/// names who it is for, which is no part of its name here.
 pub fn attn_skill_files() -> Files {
-    Files::below("content/skills/attn")
+    Files::named(|path| {
+        let path = path.strip_prefix("content/")?;
+        let reference = path.split_once('/').map(|(_, below)| below);
+        let reference = reference.filter(|below| below.starts_with("references/"));
+        reference.or_else(|| path.strip_prefix("skills/attn/"))
+    })
 }
 
 pub struct BundledSkill {

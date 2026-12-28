@@ -71,7 +71,7 @@ var (
 	backtickedPattern   = regexp.MustCompile("`([^`\n]+)`")
 )
 
-func writeCatalog(cliRoot, referencesDir, goRoot string) error {
+func writeCatalog(cliRoot, promptsRoot, goRoot string) error {
 	c, err := catalog.Builtin()
 	if err != nil {
 		return fmt.Errorf("catalog:\n%w", err)
@@ -109,7 +109,7 @@ func writeCatalog(cliRoot, referencesDir, goRoot string) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(referencesDir, group.Reference.Name+".md"), []byte(reference), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(promptsRoot, group.Reference.Folder, "references", group.Reference.Name+".md"), []byte(reference), 0o644); err != nil {
 			return err
 		}
 	}

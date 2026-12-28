@@ -68,7 +68,7 @@ tile's cookies and storage outlive restarts.
   - With `tile_calls_enabled` on, every verb takes `--tile <tile>` to act on another browser tile of the profile than the one on the session's desktop ([desktops.md](desktops.md) `tile-commands`).
   - `reload`, `back`, `forward`, `cookies`, `command <action> [--params <json>]`, `screenshot [path]`, `pdf [path] [--params <json>]`
 - MCP tools: every verb except `wait` as `browser_<verb>` over `/mcp` (`browser_wait` is omitted; use `browser_snapshot` or `browser_find`). Captures default to `attn-browser.png` or `attn-browser.pdf` in the session's start folder (mode 0600) and print the absolute path.
-- Prompts: `attn skill --reference browser` (`internal/prompts/content/skills/attn/references/browser.md`) and `internal/prompts/content/skills/attn/SKILL.md`.
+- Prompts: `attn skill --reference browser` (`internal/prompts/content/agents/references/browser.md`) and `internal/prompts/content/skills/attn/SKILL.md`.
 - Chrome extensions have no agent way in: an extension reads every page, so only a person adds one.
 - Import from Chrome has no agent way in: no verb or MCP tool starts it. Once a person imports a site, agents that drive this browser act as that person there, and the panel says so.
 

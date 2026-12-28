@@ -9,6 +9,7 @@ groups:
     doc: |
       Present a change for review as a review document: markdown with `attn: review` in its frontmatter that `attn open` shows in a tile. Keep the document out of the repository's tracked tree: in your seed's folder when you tend a seed, else in your harness's scratch folder if it gives you one, or in a new folder outside the repository, such as one `mktemp -d` makes. `attn skill --reference review` has the document's grammar, the frames and the diagrams.
     reference:
+      folder: agents
       name: review
       title: "Review"
       intro: |
