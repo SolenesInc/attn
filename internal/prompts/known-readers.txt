@@ -40,9 +40,6 @@ bot-routine agents/ask/visuals-artifact.md
 bot-routine agents/ask/visuals-module.md
 bot-routine agents/ask/visuals-surface.md
 bot-routine agents/ask/visuals.md
-bot-routine agents/delegation-boundary.md
-bot-routine agents/delegation-boundary/cli.md
-bot-routine agents/delegation-boundary/tools.md
 bot-routine agents/garden-cli.md
 bot-routine agents/garden.md
 bot-routine agents/references/artifacts.md

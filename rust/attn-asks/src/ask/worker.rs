@@ -4,8 +4,8 @@ use attn_transcript::prompts::render_text;
 
 use super::answer::{ArtifactNames, Sent, reply_to_bot};
 
-/// Words a worker's question for its bot.
-pub fn question_to_bot(ask: &Ask, worker: &str) -> String {
+/// Words a worker's question for its bot. The routine is the one that handed it over, or empty.
+pub fn question_to_bot(ask: &Ask, worker: &str, routine: &str) -> String {
     let parts: Vec<String> = ask.parts.iter().map(part_in_words).collect();
     render_text(
         "ask",
@@ -13,6 +13,7 @@ pub fn question_to_bot(ask: &Ask, worker: &str) -> String {
         &[
             ("ask_id", &ask.id),
             ("worker", worker),
+            ("routine", routine),
             ("question", &parts.join("\n\n")),
         ],
     )

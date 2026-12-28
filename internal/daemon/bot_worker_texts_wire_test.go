@@ -9,9 +9,15 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func workersSection(t *testing.T, b protocol.Bot) string {
+// workersTexts are what each kind of agent reads about starting others.
+func workersTexts(t *testing.T, b protocol.Bot) map[string]string {
 	t.Helper()
-	return strings.ReplaceAll(approvedText(t, "bot-chats/bot-workers"), "{{folder}}", b.Folder)
+	rules, _, _ := strings.Cut(approvedText(t, "agents/delegation-boundary"), "{{")
+	return map[string]string{
+		"a bot in its own chat": strings.ReplaceAll(approvedText(t, "bot-chats/bot-workers"), "{{folder}}", b.Folder),
+		"a routine's run":       strings.ReplaceAll(approvedText(t, "bot-routines/workers"), "{{folder}}", b.Folder),
+		"any other agent":       rules,
+	}
 }
 
 func workerIdentity(t *testing.T, b protocol.Bot) string {
@@ -19,29 +25,25 @@ func workerIdentity(t *testing.T, b protocol.Bot) string {
 	return strings.NewReplacer("{{bot}}", b.Name, "{{folder}}", b.Folder).Replace(approvedText(t, "bot-workers/worker"))
 }
 
-func TestOnlyABotsOwnChatReadsToStartWorkersUnaskedInPlaceOfTheDelegationRulesOfEveryAgent(t *testing.T) {
+func TestABotItsRoutinesAndOtherAgentsEachReadTheirOwnRulesForStartingWorkersAndNoOthers(t *testing.T) {
 	r := newRoutineWorld(t)
-	reads := func(who, read string, own bool) {
+	reads := func(kind, read string) {
 		t.Helper()
-		if strings.Contains(read, workersSection(t, r.bot)) != own {
-			t.Errorf("%s reads %q, want the section on workers: %v", who, read, own)
-		}
-		for _, rule := range strings.Split(approvedText(t, "agents/delegation-boundary"), "\n\n") {
-			rule, _, _ = strings.Cut(rule, "{{")
-			if strings.Contains(read, rule) == own {
-				t.Errorf("%s reads %q, want the rule %q: %v", who, read, rule, !own)
+		for of, text := range workersTexts(t, r.bot) {
+			if strings.Contains(read, text) != (of == kind) {
+				t.Errorf("%s reads %q, want it to hold the text of %s: %v", kind, read, of, of == kind)
 			}
 		}
 	}
-	reads("a bot in its own chat", botReads(t, r.world, r.app, fakeagent.Claude, string(r.bot.SessionID), "words-1", ""), true)
+	reads("a bot in its own chat", botReads(t, r.world, r.app, fakeagent.Claude, string(r.bot.SessionID), "words-1", ""))
 	r.hourly("Rent check", "Check the rent.")
 	r.run("Rent check")
 	run := r.HeadlessTask()
 	run.Answer("")
-	reads("a routine run", run.Instructions, false)
-	reads("a chat that is no bot's", botReads(t, r.world, r.app, fakeagent.Claude, chatAtRest(t, r.world, r.app, fakeagent.Claude), "words-2", ""), false)
+	reads("a routine's run", run.Instructions)
+	reads("any other agent", botReads(t, r.world, r.app, fakeagent.Claude, chatAtRest(t, r.world, r.app, fakeagent.Claude), "words-2", ""))
 	terminal, _ := flagValue(r.Launched(r.Spawn(r.app, fakeagent.Claude, r.Path("shell"))).Argv, "--append-system-prompt")
-	reads("an agent in a terminal", terminal, false)
+	reads("any other agent", terminal)
 }
 
 func TestAWorkersOpeningStartsWithTheBotItWorksForAndNoOtherDelegatesDoes(t *testing.T) {

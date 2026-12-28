@@ -130,6 +130,14 @@ func TestSayIsOfferedOnlyInABotsOwnChat(t *testing.T) {
 		t.Error("skill() does not list say for a bot")
 	}
 
+	for tool, want := range map[string]bool{"ask_answer": true, "ask_pass": true} {
+		if _, offered := agentOf(t, b.world, protocol.Deref(routine.Session)).offered(t)[tool]; offered != want {
+			t.Errorf("a routine's run is offered %s: %v, want %v", tool, offered, want)
+		}
+		if _, offered := agentOf(t, b.world, plain).offered(t)[tool]; offered {
+			t.Errorf("a normal agent is offered %s", tool)
+		}
+	}
 	for name, agent := range map[string]agentToolsCaller{
 		"a routine's run": agentOf(t, b.world, protocol.Deref(routine.Session)),
 		"a normal agent":  agentOf(t, b.world, plain),

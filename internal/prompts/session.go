@@ -94,7 +94,8 @@ var (
 		When(Enabled(claudeCodePeerTools), Use("session.claude-code-peer-tools", "content/everyone/claude-code-peer-tools.md")),
 		Use("session.agent-trust", "content/agents/agent-trust.md"),
 		Choose(Enabled(chatSession), Compose(), Use("session.file-paths", "content/everyone/session/file-paths.md")),
-		Choose(Enabled(botChat), Use("session.bot-workers", "content/bot-chats/bot-workers.md", Bind("folder", Input(botFolder))), delegationBoundary))
+		Choose(Enabled(botChat), Use("session.bot-workers", "content/bot-chats/bot-workers.md", Bind("folder", Input(botFolder))),
+			Choose(Present(botName), Use("session.bot-routine-workers", "content/bot-routines/workers.md", Bind("folder", Input(botFolder))), delegationBoundary)))
 	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/crew/quick-capture.md")
 	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))
 	gardenRules          = gardenRulesWith(forSurface, Join(" ", namingAgents, Choose(Enabled(chatSession), linkRule, terminalMention)))

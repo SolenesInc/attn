@@ -173,8 +173,8 @@ type Command struct {
 	Map               *FamilyMap       `yaml:"map"`
 	File              string           `yaml:"-"`
 
-	// BotsOnly offers the command only to the agent of a bot's own chat, as a tool of its own. No script, map or CLI has
-	// such a command.
+	// BotsOnly offers the command only to the agents of a bot's chats, as a tool of its own: to its own chat, and all but
+	// say to its routines' chats. No script, map or CLI has such a command.
 	BotsOnly bool `yaml:"bots_only"`
 }
 

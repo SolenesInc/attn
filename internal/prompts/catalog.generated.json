@@ -526,35 +526,68 @@
                         ]
                       },
                       {
-                        "kind": "text",
-                        "id": "delegation.boundary",
-                        "source": "content/agents/delegation-boundary.md",
-                        "bindings": [
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "bot_name",
+                            "kind": "text",
+                            "description": "The bot whose bot chat this session is, by its name.",
+                            "trim_space": true
+                          },
+                          "test": "present"
+                        },
+                        "children": [
                           {
-                            "name": "read_reference",
-                            "node": {
-                              "kind": "choose",
-                              "condition": {
-                                "field": {
-                                  "name": "agent_tools",
-                                  "kind": "flag",
-                                  "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                },
-                                "test": "enabled"
-                              },
-                              "children": [
-                                {
-                                  "kind": "text",
-                                  "id": "delegation.boundary-tools",
-                                  "source": "content/agents/delegation-boundary/tools.md"
-                                },
-                                {
-                                  "kind": "text",
-                                  "id": "delegation.boundary-cli",
-                                  "source": "content/agents/delegation-boundary/cli.md"
+                            "kind": "text",
+                            "id": "session.bot-routine-workers",
+                            "source": "content/bot-routines/workers.md",
+                            "bindings": [
+                              {
+                                "name": "folder",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "bot_folder",
+                                    "kind": "text",
+                                    "description": "That bot's bot folder.",
+                                    "trim_space": true
+                                  }
                                 }
-                              ]
-                            }
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "text",
+                            "id": "delegation.boundary",
+                            "source": "content/agents/delegation-boundary.md",
+                            "bindings": [
+                              {
+                                "name": "read_reference",
+                                "node": {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "agent_tools",
+                                      "kind": "flag",
+                                      "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "delegation.boundary-tools",
+                                      "source": "content/agents/delegation-boundary/tools.md"
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "delegation.boundary-cli",
+                                      "source": "content/agents/delegation-boundary/cli.md"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
                           }
                         ]
                       }
@@ -10636,7 +10669,7 @@
         {
           "id": "worker-question",
           "delivery": "user_message",
-          "description": "A worker's question, handed to its bot in the bot's chat as attn's note before the user sees it.",
+          "description": "A worker's question, handed to its bot as attn's note before the user sees it: in the chat that started the worker, a routine's or the bot's own, and in the bot's own when a routine handed it over.",
           "body": {
             "kind": "text",
             "id": "ask.worker-question",
@@ -10645,13 +10678,51 @@
               {
                 "name": "worker",
                 "node": {
-                  "kind": "input",
-                  "field": {
-                    "name": "worker",
-                    "kind": "text",
-                    "description": "The name of the worker that asked."
-                  },
-                  "quote": true
+                  "kind": "join",
+                  "separator": " ",
+                  "children": [
+                    {
+                      "kind": "input",
+                      "field": {
+                        "name": "worker",
+                        "kind": "text",
+                        "description": "The name of the worker that asked."
+                      },
+                      "quote": true
+                    },
+                    {
+                      "kind": "when",
+                      "condition": {
+                        "field": {
+                          "name": "routine",
+                          "kind": "text",
+                          "description": "The routine that handed the question over, by its name. Empty when the question comes to the first chat that gets it."
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "ask.worker-question-routine",
+                          "source": "content/ask/worker-question-routine.md",
+                          "bindings": [
+                            {
+                              "name": "routine",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "routine",
+                                  "kind": "text",
+                                  "description": "The routine that handed the question over, by its name. Empty when the question comes to the first chat that gets it."
+                                },
+                                "quote": true
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
                 }
               },
               {
@@ -13752,5 +13823,5 @@
       ]
     }
   ],
-  "definitions_hash": "1c0f59a15a1ca7b2e5e443320e6eae45ebd2dffcb9867871dfb445b2d86e5ea9"
+  "definitions_hash": "7f56cdc8f804c8c38a0bd3a0227515a133dcebab6e524f15a8ba850b6fa36e50"
 }

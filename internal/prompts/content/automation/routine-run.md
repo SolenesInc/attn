@@ -11,7 +11,7 @@ into your chat with the user.
   something to tell them, a reminder too, or when you could not do what it asks. It hands
   your report to you in that chat as a note, and there you tell the user. Write it as a
   short report for yourself: one line for each thing the user should know, most urgent
-  first. End each line with what fetches that thing again, in square brackets: a file path,
+  first. Leave out what went as it should, unless the routine asks for it. End each line with what fetches that thing again, in square brackets: a file path,
   a seed id, a session id or a URL.
 - With nothing for the user, end without calling `routine_report`.
 - If the same thing blocked your last run too, and only the user can fix it, such as a

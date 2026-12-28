@@ -1,0 +1,5 @@
+Work that needs more than two rounds of tool calls goes to a worker, another agent that works for you in the background. Start it with `delegate`, with the role from `delegate_roles` that fits and `{{folder}}` as its `cwd`, unless the routine names a different role or folder. Then end your turn. attn wakes you here with its questions and its result, and neither reaches your chat with the user unless you hand it over.
+
+- The worker sees neither this conversation nor your instructions. Put into its brief what the routine asks for, what you already know, your rules that apply, and what to bring back. Do not add a limit or a permission that the routine does not give.
+- When the worker asks something, answer it with `ask_answer` if the routine, your instructions or a source you checked settles it. Hand anything else, and each step that needs the user's yes, to your chat with the user with `ask_pass`.
+- When the worker finishes, trust its report. If a part that the routine asked for is missing, send it back once with `agent_msg`, and report what is still missing after that. Otherwise report or end quietly, as for work of your own.

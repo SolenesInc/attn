@@ -68,11 +68,12 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let (bot, asked) = self.workers_question(&caller, ASK_PASS, &args.ask).await?;
         let id = asked.id.clone();
-        self.pass_to_user(&bot, asked).await?;
+        self.pass_on(&caller.session, &bot, asked).await?;
         Then::answer(&AskPassResult { id })
     }
 
-    /// The open question that a worker of the calling bot asked.
+    /// The open question of a worker that the caller hears of: a routine's chat of the workers it started, and a bot's own
+    /// chat of all.
     async fn workers_question(
         &self,
         caller: &Caller,
@@ -80,7 +81,7 @@ impl Daemon {
         id: &str,
     ) -> Result<(Bot, Ask), HandlerError> {
         let bot = match caller.launch_tool(command) {
-            Some(_) => self.bot_of_session(&caller.session).await,
+            Some(_) => self.bot_running(&caller.session).await,
             None => None,
         };
         let bot = bot.ok_or_else(|| no_command(command))?;
@@ -89,7 +90,14 @@ impl Daemon {
             return Err(usage("{ask} is required").into());
         }
         let stored = self.store.for_profile(&caller.profile).get_ask(id).await;
-        let Some(asked) = stored.ok().filter(|asked| asked.bot == bot.id) else {
+        let mut asked = stored.ok().filter(|asked| asked.bot == bot.id);
+        if caller.session != bot.session_id
+            && let Some(of_bot) = &asked
+            && self.chat_above_worker(&of_bot.session_id).await.as_ref() != Some(&caller.session)
+        {
+            asked = None;
+        }
+        let Some(asked) = asked else {
             let refusal = format!("{id} is not an open question of one of your workers");
             return Err(RefusedError::new(REFUSAL_WRONG_STATE, refusal).into());
         };

@@ -30,7 +30,7 @@ pub struct ToolDefinition {
     pub setting: String,
     pub receipt: Vec<String>,
     pub picture: String,
-    /// Whether only the agent of a bot's own chat is offered it.
+    /// Whether only the agents of a bot's chats are offered it: its own chat, and for some its routines' chats.
     pub bots_only: bool,
 }
 

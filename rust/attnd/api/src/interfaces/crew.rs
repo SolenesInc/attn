@@ -97,11 +97,12 @@ pub trait CrewInterface {
     fn policy_of(&self, session: &str) -> Policy;
     async fn place_bot_question(self: &Arc<Self>, bot: &Bot, asked: &Ask);
     fn settle_worker_questions(self: &Arc<Self>, bot: &str);
-    async fn pass_to_user(
+    async fn pass_on(
         self: &Arc<Self>,
+        from: &SessionID,
         bot: &Bot,
         asked: StoredAsk,
-    ) -> Result<bool, HandlerError>;
+    ) -> Result<(), HandlerError>;
     async fn show_message_sent_alone(self: &Arc<Self>, session: &str);
     async fn standalone_is_newest(&self, session: &str, said: &BotSaid) -> bool;
     async fn said_earlier(&self, session: &str, said: &BotSaid) -> bool;

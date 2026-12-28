@@ -187,7 +187,7 @@ commands:
     effect: act
     tool: true
     doc: |
-      Brings a worker's question to the user as a card in the bot's chat. The worker gets the user's answer, and the bot sees it too.
+      Brings a worker's question to the user as a card in the bot's chat. From a routine's run, the question goes to you in your chat with the user first. The worker gets the user's answer, and the bot sees it too.
     args:
       - {name: ask, type: text, required: true, cli: pos}
     result: AskPassResult

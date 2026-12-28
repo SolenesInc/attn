@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "ask-worker-question-from-routine",
+  "description": "A worker's question as a bot's own chat gets it from one of its routines.",
+  "recipient": "ask",
+  "event": "worker-question",
+  "values": {
+    "ask_id": "a-7k3f9m",
+    "worker": "Read the invoices",
+    "routine": "Monday invoices",
+    "question": "Should I pay the invoice from Berg AB?\n- Pay it\n- Leave it"
+  }
+}

@@ -25,6 +25,7 @@ use tokio::sync::oneshot;
 
 use crate::agent_credential::{CalledFrom, ToolCaller};
 use crate::prelude::*;
+use crate::say::SAY;
 use attnd_base::agents::agent_script::{ScriptTool, cut_end, script_answer};
 use attnd_base::agents::agent_tools::{
     AgentCall, check_arguments, schema, text, tool_catalog, tool_json,
@@ -390,12 +391,15 @@ impl Daemon {
         keys.iter().filter(on).cloned().collect()
     }
 
-    /// The tools that this agent is offered and not every agent is.
+    /// The tools that this agent is offered and not every agent is. A routine's chat has nobody to write to with say.
     async fn launch_tools(&self, session: &str) -> Vec<AgentTool> {
-        match self.bot_of_session(session).await {
-            Some(_) => BOT_TOOLS.clone(),
-            None => Vec::new(),
-        }
+        let Some(bot) = self.bot_running(session).await else {
+            return Vec::new();
+        };
+        let own_chat = bot.session_id == *session;
+        let tools = BOT_TOOLS.iter();
+        let tools = tools.filter(|tool| own_chat || tool.def.command != SAY);
+        tools.cloned().collect()
     }
 
     fn agent_tool_server(self: &Arc<Self>, launch: &[AgentTool]) -> Arc<Server> {

@@ -12,7 +12,7 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
-const SAY: &str = "say";
+pub const SAY: &str = "say";
 
 const SENT: &str = "sent";
 
