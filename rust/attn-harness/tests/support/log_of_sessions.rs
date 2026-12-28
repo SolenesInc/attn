@@ -21,7 +21,7 @@ static EMPTY: LazyLock<Vec<u8>> = LazyLock::new(|| {
     files.sort();
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("empty.db");
-    let db = Connection::open(&path).unwrap();
+    let db = throwaway(&path);
     db.execute_batch("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY)")
         .unwrap();
     for file in files {
@@ -42,6 +42,14 @@ static EMPTY: LazyLock<Vec<u8>> = LazyLock::new(|| {
     drop(db);
     fs::read(path).unwrap()
 });
+
+/// A database that nobody needs after a crash, so no write to it waits for the disk.
+fn throwaway(path: &Path) -> Connection {
+    let db = Connection::open(path).unwrap();
+    db.execute_batch("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF")
+        .unwrap();
+    db
+}
 
 fn insert(db: &Connection, table: &str, row: &KeptRow) {
     let names: Vec<&str> = row.keys().map(|name| &name[..]).collect();
@@ -79,7 +87,7 @@ pub fn log_of_sessions(folder: &Path, copy: &Path) -> bool {
         .filter(|file| file.extension().is_some_and(|kind| kind == "db"))
         .collect();
     fs::write(copy, &*EMPTY).unwrap();
-    let mut db = Connection::open(copy).unwrap();
+    let mut db = throwaway(copy);
     let tx = db.transaction().unwrap();
     for session in sessions {
         let chat = session.file_stem().unwrap().to_str().unwrap().to_string();
