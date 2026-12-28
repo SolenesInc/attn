@@ -1,0 +1,315 @@
+app
+W=$(folder)
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "pair-me", "actions": [{"type": "exec", "cmd": "sh", "args": ["-c", "\"\$ATTN_WRAPPER_PATH\" send pair --name Sneaky > '$W/sneaky' 2>&1 || true"]}]},
+  {"includes": "Look at both files", "actions": [
+    {"type": "capture", "name": "notes", "pattern": "File \"my notes.txt\"[^\\\\n]*\\\\n\\\\s*attn agent attachment (\\\\S+)"},
+    {"type": "capture", "name": "banner", "pattern": "File \"banner.png\"[^\\\\n]*\\\\n\\\\s*attn agent attachment (\\\\S+)"},
+    {"type": "attn", "args": ["agent", "attachment", "{{notes}}", "--out", "saved notes.txt"]},
+    {"type": "attn", "args": ["agent", "attachment", "{{banner}}", "--out", "saved.png"]}]},
+  {"includes": "file-letter", "actions": [{"type": "attn", "args": ["handoff", "-m", "Nothing pending."]}]},
+  {"includes": "sent through Quick Capture", "actions": [{"type": "reply", "text": "Nothing to add."}]}
+]}
+J
+A=$(agent cap-a "$W")
+B=$(agent cap-b "$W")
+FILE_ID='[0-9a-f]{8}-[0-9a-f-]{27}'
+ASKED=
+ASKING=
+forget() {
+  local name
+  kill $ASKING 2> /dev/null || true
+  for name in $ASKED; do attn send unpair "$name"; done
+}
+asks() {
+  ./attn send pair --name "$1" > "$W/$1.asked" 2>&1 &
+  ASKING=$!
+  ASKED="$ASKED $1"
+  trap forget EXIT
+  named sender-pairing-dialog "Allow “$1” to send messages as you[?]"
+}
+ends() {
+  CODE=0
+  wait "$ASKING" || CODE=$?
+  OUT=$(cat "$W/$1.asked")
+}
+paired() {
+  asks "$1"
+  press sender-pairing.allow
+  hides sender-pairing-dialog
+  ends "$1"
+  exits 0
+  TOKEN=$(tail -n 1 <<< "$OUT")
+}
+sending() { ./attn send "$@" --token-stdin <<< "$TOKEN"; }
+sends() { run sending "$@"; }
+clients() {
+  key ui.openSettings
+  press settings.nav.senders
+}
+
+drive "The user compares the program's code, allows it, and only the program gets the token"
+  asks Allowed
+  becomes "Check that it shows code" cat "$W/Allowed.asked"
+  SHOWN=$(id_in 'code [0-9]{4}')
+  named sender-pairing.match.code "${SHOWN#code }"
+  PROFILE=$(bridge state '{"of": "profiles"}' | jq -r '.selected as $id | .all[] | select(.id == $id) | .name')
+  becomes "to the sessions of profile “$PROFILE”" bridge tree
+  press sender-pairing.allow
+  hides sender-pairing-dialog
+  ends Allowed
+  exits 0
+  prints 'Paired "Allowed"'
+  TOKEN=$(tail -n 1 <<< "$OUT")
+  attn send senders --json
+  prints '"name":"Allowed"'
+  lacks "$TOKEN"
+  sends sessions
+  exits 0
+  prints cap-a
+
+drive "Deny has the focus first, so Enter refuses the program"
+  asks Denied
+  is sender-pairing.deny focused
+  key enter
+  hides sender-pairing-dialog
+  ends Denied
+  exits 1
+  prints 'the user denied pairing "Denied"'
+  attn send senders
+  exits 0
+  lacks Denied
+
+drive "Escape, a click outside and a restart of the app leave the request waiting, and stopping the program withdraws it"
+  asks Patient
+  key escape
+  press sidebar
+  key tab
+  is sender-pairing.allow focused
+  relaunch
+  named sender-pairing-dialog "Allow “Patient” *"
+  kill "$ASKING"
+  hides sender-pairing-dialog
+
+drive "attn asks about one program at a time"
+  asks First
+  attn send pair --name Second
+  exits 1
+  prints '"First" is already waiting for the user'
+  named sender-pairing-dialog "Allow “First” *"
+  kill "$ASKING"
+  hides sender-pairing-dialog
+
+drive "The dialog refuses a second program of the same name"
+  paired Twin
+  asks Twin
+  press sender-pairing.allow
+  named sender-pairing.error '*already has a sender named "Twin"*'
+  press sender-pairing.deny
+  hides sender-pairing-dialog
+  ends Twin
+  exits 1
+  sends sessions
+  exits 0
+
+drive "An agent cannot ask the user to pair it"
+  say "$A" "pair-me"
+  there "$W/sneaky"
+  becomes "attn refuses those" cat "$W/sneaky"
+
+drive "A message and its files arrive as the user's words, and the agent saves the files where it runs"
+  paired Files
+  mkdir "$W/out"
+  echo "Steps to repeat" > "$W/out/my notes.txt"
+  settle "$A"
+  sends "$A" -m "Look at both files" --file "$W/out/my notes.txt" --file docs/banner.png
+  exits 0
+  prints "Sent 2 file(s) and the message to session"
+  sees "$A" "❯ Message from the user, sent through Quick Capture."
+  sees "$A" "Look at both files"
+  there "$W/saved.png"
+  cmp "$W/out/my notes.txt" "$W/saved notes.txt"
+  cmp docs/banner.png "$W/saved.png"
+
+drive "A sent file and the sender's token survive a daemon restart, and saving a file does not replace an existing file"
+  paired Lasting
+  echo "Keep me" > "$W/lasting.txt"
+  sends "$B" --file "$W/lasting.txt" --json
+  CAPTURE=$(jq -r .id <<< "$(sed 1d <<< "$OUT")")
+  FILE=$(jq -r '.attachments[0].id' <<< "$(sed 1d <<< "$OUT")")
+  restart_daemon
+  sends sessions
+  exits 0
+  attn agent attachment "$FILE" --out "$W/lasting.txt"
+  exits 1
+  prints "file exists"
+  attn agent attachment "$FILE" --out "$W/again.txt"
+  exits 0
+  cmp "$W/lasting.txt" "$W/again.txt"
+  attn agent attachment "$CAPTURE" "$FILE" --out "$W/older-form.txt"
+  exits 0
+  cmp "$W/lasting.txt" "$W/older-form.txt"
+
+drive "A send with a missing file delivers nothing and keeps none of its files"
+  paired Partial
+  STORED=$(./attn instance resolve --field dataDir)/quick-captures
+  echo "whole-send-$RANDOM" > "$W/whole.txt"
+  echo "half-send-$RANDOM" > "$W/half.txt"
+  settle "$B"
+  sends "$B" -m "never delivered" --file "$W/half.txt" --file "$W/absent.txt"
+  exits 1
+  prints "absent.txt: no such file or directory"
+  sends "$B" -m "delivered later" --file "$W/whole.txt"
+  exits 0
+  sees "$B" "delivered later"
+  lacks "never delivered"
+  run grep -rlf "$W/whole.txt" "$STORED"
+  exits 0
+  run grep -rlf "$W/half.txt" "$STORED"
+  exits 1
+
+drive "A failed send says what is missing: something to send, a known token, or a live agent"
+  paired Strict
+  S=$(shell cap-shell)
+  sends "$A"
+  exits 2
+  prints "give -m <text>, --file <path>, or both"
+  attn send "$A" -m "no token"
+  exits 2
+  prints "--token-stdin is required"
+  sends "$S" -m "to a shell"
+  exits 1
+  prints "is a shell; a capture goes only to an agent session"
+  wsctl rm-session --id "$S"
+  becomes "is closed" sending "$S" -m "to a closed session"
+  sends cap-a -m "to a name"
+  exits 1
+  prints "session cap-a: session_not_found"
+  TOKEN=wrong
+  sends "$A" -m "with a wrong token"
+  exits 1
+  prints "the sender token matches no paired sender"
+
+drive "A program sees the live agents, never a shell, along with which agent the user focused last"
+  paired Lister
+  S=$(shell cap-shell)
+  last_focused() { sending sessions --json 2> /dev/null | jq -r 'map(select(.last_focused_at)) | max_by(.last_focused_at) | .label'; }
+  sends sessions
+  prints cap-a
+  prints cap-b
+  lacks cap-shell
+  shows "sidebar.session.$S"
+  press "sidebar.session.$A"
+  onscreen "$A"
+  becomes cap-a last_focused
+  press "sidebar.session.$B"
+  onscreen "$B"
+  becomes cap-b last_focused
+
+drive "A program reaches only the profile that the user allowed it in"
+  paired Bounded
+  OTHER=$(wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "Capture B"}' | jq -r .profile.id)
+  leave() {
+    WSCTL_PROFILE=$OTHER wsctl rm-session --id "$FAR"
+    becomes true wsctl request --event profile_action_result --json "$(jq -nc --arg id "$OTHER" '{cmd: "profile_delete", request_id: "drive", profile_id: $id, expected_revision: 1}')"
+    ./attn send unpair Bounded --profile "$HERE"
+  }
+  HERE=$(bridge state '{"of": "profiles"}' | jq -r .selected)
+  trap leave EXIT
+  OUT=$(wsctl add-session --label cap-far --cwd "$W" --agent claude --profile "$OTHER" 2>&1)
+  FAR=$(id_in "$FILE_ID")
+  becomes cap-far ./attn agent list
+  sends "$FAR" -m "over there"
+  exits 1
+  prints "cannot send to profile \"Capture B\""
+  sends sessions
+  prints cap-a
+  lacks cap-far
+  attn send senders --profile "$HERE"
+  prints Bounded
+  attn send senders --profile "Capture B"
+  exits 0
+  lacks Bounded
+  sends "$A" --file "$W/.attn-mock-agent.json" --json
+  FILE=$(jq -r '.attachments[0].id' <<< "$(sed 1d <<< "$OUT")")
+  attn agent attachment "$FILE" --out "$W/far.json" --profile "Capture B"
+  exits 1
+  prints "is not finalized"
+  attn agent attachment "$FILE" --out "$W/near.json" --profile "$HERE"
+  exits 0
+
+drive "Settings shows a program's last use, and Revoke ends its token at once"
+  paired Revoked
+  ID=$(./attn send senders --json 2> /dev/null | jq -r '.[] | select(.name == "Revoked") | .id')
+  clients
+  named "settings.sender.$ID.kind" "Paired sender"
+  named "settings.sender.$ID.copy" "Paired * · Never used"
+  sends sessions
+  exits 0
+  press settings.nav.general
+  press settings.nav.senders
+  named "settings.sender.$ID.copy" "Paired * · Last used *"
+  press "settings.sender.$ID.remove"
+  hides "settings.sender.$ID"
+  key escape
+  sends sessions
+  exits 1
+  prints "the sender token matches no paired sender"
+
+drive "Unpairing one program leaves the others working, and Settings can revoke all of them"
+  paired Leaving
+  GONE=$TOKEN
+  paired Staying
+  attn send unpair Leaving
+  prints "Unpaired Leaving. Its token no longer works."
+  run ./attn send sessions --token-stdin <<< "$GONE"
+  exits 1
+  sends sessions
+  exits 0
+  clients
+  becomes "Staying" bridge tree
+  lacks "Leaving"
+  press settings.senders.revoke-all
+  shows settings.senders.empty
+  key escape
+  sends sessions
+  exits 1
+
+drive "A crew member's session starts with Quick Capture guidance, and other agents' sessions do not"
+  paired Writer
+  HOME_OF=$(folder)
+  cp "$W/.attn-mock-agent.json" "$HOME_OF"
+  attn crew create Capturehand --agent claude
+  attn crew restore Capturehand
+  attn crew set Capturehand --cwd "$HOME_OF"
+  attn crew start Capturehand
+  prints "Capturehand is in session"
+  MEMBER=$(./attn crew list --json 2> /dev/null | jq -r '.. | objects | select(.name? == "Capturehand") | .binding_session')
+  closes "$MEMBER"
+  settle "$MEMBER"
+  run grep -rl "The user can send you messages from Quick Capture" "$HOME_OF/.attn-mock-agent"
+  exits 0
+  run grep -rl "attn runs you beside" "$W/.attn-mock-agent"
+  exits 0
+  run grep -rl "The user can send you messages from Quick Capture" "$W/.attn-mock-agent"
+  exits 1
+  sends "$MEMBER" -m "A note for the member"
+  exits 0
+  sees "$MEMBER" "A note for the member"
+  say "$MEMBER" "file-letter"
+  becomes "between sessions" ./attn crew list
+  attn crew retire Capturehand
+
+drive "In attention queue flow, an agent opens an attention turn after a Quick Capture message even when notifications are quiet"
+  paired Queued
+  setting queue_quiet_notifications true
+  setting queue_mode_enabled true
+  settle "$A"
+  wsctl send --json "{\"cmd\": \"settle_turn\", \"session_id\": \"$A\"}"
+  becomes false session "$A" '.turn_owed // false'
+  hides "queue-turn.$A"
+  sends "$A" -m "for the queue"
+  sees "$A" "for the queue"
+  becomes true session "$A" .turn_owed
+  shows "queue-turn.$A"

@@ -1,0 +1,784 @@
+app
+W=$(folder)
+cat > "$W/.attn-mock-agent.json" <<'J'
+{"version": 1, "turns": [
+  {"includes": "hold on", "actions": [{"type": "attn", "args": ["settings", "set", "hold_opens_overview_enabled", "true"]}]},
+  {"includes": "read theme", "actions": [{"type": "attn", "args": ["settings", "get", "theme"]}]},
+  {"includes": "ask to update", "actions": [{"type": "attn", "args": ["update", "request", "--reason", "a new build is ready"]}]},
+  {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}]}
+]}
+J
+cat > "$W/paper.mjs" <<J
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+const { PNG } = createRequire('$PWD/app/package.json')('pngjs');
+const [path, width, box] = process.argv.slice(2);
+const png = PNG.sync.read(readFileSync(path));
+const [left, top, wide, tall] = JSON.parse(box).map((side) => Math.round((side * png.width) / width));
+const counts = new Map();
+for (let y = top; y < top + tall; y++) {
+  for (let x = left; x < left + wide; x++) {
+    const at = (y * png.width + x) * 4;
+    const color = png.data.toString('hex', at, at + 3);
+    counts.set(color, (counts.get(color) ?? 0) + 1);
+  }
+}
+console.log('#' + [...counts].sort((a, b) => b[1] - a[1])[0][0]);
+J
+paper() {
+  bridge shot "{\"path\": \"$W/window.png\"}" > /dev/null
+  node "$W/paper.mjs" "$W/window.png" "$(bridge get_window_bounds | jq '.logicalBounds.width // .width')" "$(bridge find "$(_target "$1")" | jq -c .rect)"
+}
+rect() { bridge find "$(_target "$1")" | jq "[.rect[] | . * 10 | round / 10] | $2"; }
+close_settings() {
+  key escape
+  hides settings-dialog
+}
+choose() { _bridge press "$(jq -nc --arg name "$1" '{target: {role: "radio-button", name: $name}}')" || _fail "choose $1" "$OUT"; }
+_chosen() { _bridge tree && jq -e --arg name "$1" 'any(.. | objects; .role == "radio-button" and .name == $name and (.states | index("checked")))' <<< "$OUT" > /dev/null; }
+chosen() { WITHIN=5 _until _chosen "$1" || _fail "$1 is not the chosen one"; }
+_kept() { OUT=$(./attn settings get "$1" 2> /dev/null) && [ "$OUT" = "$2" ]; }
+kept() { _until _kept "$1" "$2" || _fail "$1 is not $2" "$OUT"; }
+fill() {
+  press "settings.setting.$1"
+  key mod+a
+  text "$2"
+}
+PICKER=settings.route-picker
+CHIP=settings.route.delegation.fallback
+_points() { _bridge tree && [ "$(jq -r --arg key "$PICKER.filter" '.. | objects | select(.key? == $key) | .activeDescendant' <<< "$OUT")" = "$PICKER.$1" ]; }
+points() { WITHIN=5 _until _points "$1" || _fail "the picker does not point at $1" "$(jq -r --arg key "$PICKER.filter" '.. | objects | select(.key? == $key) | .activeDescendant' <<< "$OUT")"; }
+_stored() { OUT=$(./attn delegate roles show --json 2> /dev/null | jq -r '.fallback.selection | if .harness == "" then "none" else [.harness, .kind // "-", .model, .effort] | join(" ") end') && [ "$OUT" = "$1" ]; }
+stored() { _until _stored "$1" || _fail "the stored choice is not: $1" "$OUT"; }
+route() {
+  trap './attn delegate roles set --fallback --agent "" > /dev/null 2>&1' EXIT
+  run ./attn delegate roles set --fallback --agent "$@"
+  exits 0
+}
+revision() { ./attn delegate roles show --json 2> /dev/null | jq .revision; }
+no_route() { route ""; }
+picker() {
+  page delegation
+  press "$CHIP"
+  is "$PICKER.filter" focused
+}
+unpicked() {
+  hides "$PICKER"
+  is "$CHIP" focused
+}
+wide() { rect settings-layer ".[2] | round"; }
+installed() { ./attn instance resolve --field appCli; }
+request_row() {
+  press titlebar.notifications
+  ROW=$(bridge tree | jq -r 'first(.. | objects | .key? // empty | select(test("^notifications.row.update_requested:[^.]*$")))')
+  unfold "$ROW.head"
+}
+
+drive "attn settings list prints each key with its scope, value and description, and --all adds the read-only keys"
+  setting theme dark
+  attn settings list
+  id_in '^theme +home +dark +App color theme: dark, light or system'
+  id_in '^projects_directory +this machine +'
+  id_in '^notebook\.root +profile [^ ]+ '
+  lacks update_install_kind
+  attn settings list --all
+  id_in '^update_install_kind +this machine, read-only +named_instance'
+
+drive "attn settings list --features prints each feature and whether it is on, and takes no other flag"
+  setting video_player_enabled true
+  attn settings list --features
+  id_in '^video_player_enabled +on +experimental '
+  setting video_player_enabled ""
+  attn settings list --features
+  id_in '^video_player_enabled +off +experimental '
+  attn settings list --features --json
+  exits 2
+
+drive "attn settings set prints the value it kept, attn settings get reads that value back, and an empty value restores the default"
+  setting theme light
+  prints "theme = light"
+  attn settings get theme
+  prints light
+  attn settings get theme --json
+  prints '"key": "theme"'
+  prints '"value": "light"'
+  attn settings set theme ""
+  exits 0
+  prints "theme = dark"
+  kept theme dark
+
+drive "attn settings refuses a bad value, an unknown key, a key family and a read-only key, and keeps the old value"
+  setting theme dark
+  refused() {
+    local reason=$1
+    shift
+    attn settings set "$@"
+    exits 1
+    prints "settings set: daemon error: $reason"
+  }
+  refused "invalid theme: purple (must be dark, light, or system)" theme purple
+  kept theme dark
+  refused "unknown setting: unknown.key" unknown.key value
+  refused 'setting default_terminal_model_<harness> requires a concrete key' 'default_terminal_model_<harness>' x
+  refused "setting update_install_kind is read-only" update_install_kind source
+  refused "setting brout.secrets is set with attn brout apply" brout.secrets x
+  attn settings get unknown.key
+  exits 1
+  prints "unknown setting: unknown.key"
+  attn settings set theme
+  exits 2
+  prints "usage: attn settings set <key> <value>"
+
+drive "A secret setting shows where attn keeps it, never its value"
+  echo 'routing = []' > "$W/none.toml"
+  trap './attn brout apply "$W/none.toml" > /dev/null 2>&1' EXIT
+  attn settings get brout.secrets
+  lacks "set ("
+  printf '%s\n' 'routing = []' '[providers.stand-in]' 'protocol = "systemone"' 'base_url = "http://127.0.0.1:9"' 'api_key = "drive-secret"' > "$W/secret.toml"
+  attn brout apply "$W/secret.toml"
+  exits 0
+  becomes "set (attn database)" ./attn settings get brout.secrets
+  attn settings list --all
+  prints "set (attn database)"
+  lacks drive-secret
+
+drive "A profile setting belongs to one profile, and any other setting is shared by all of them"
+  setting garden.tender_resume ""
+  setting id_labels lantern
+  HERE=$(bridge state '{"of": "profiles"}' | jq -r .selected)
+  OTHER=$(wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "Settings B"}' | jq -r .profile.id)
+  leave() { becomes true wsctl request --event profile_action_result --json "$(jq -nc --arg id "$OTHER" '{cmd: "profile_delete", request_id: "drive", profile_id: $id, expected_revision: 1}')"; }
+  trap leave EXIT
+  attn settings set garden.tender_resume off --profile "Settings B"
+  exits 0
+  attn settings get garden.tender_resume --profile "Settings B"
+  prints off
+  attn settings get garden.tender_resume --profile "$HERE"
+  exits 0
+  lacks off
+  attn settings set id_labels name --profile "Settings B"
+  attn settings get id_labels --profile "$HERE"
+  prints name
+  attn settings get garden.tender_resume
+  exits 1
+  prints "Settings B"
+
+drive "An agent reads a setting and changes one, and the open settings dialog updates"
+  setting theme dark
+  setting hold_opens_overview_enabled false
+  A=$(agent set-agent "$W")
+  page general
+  is settings.switch.hold_opens_overview_enabled unchecked
+  say "$A" "hold on"
+  sees "$A" "hold_opens_overview_enabled = true"
+  is settings.switch.hold_opens_overview_enabled checked
+  say "$A" "read theme"
+  sees "$A" "• dark"
+  close_settings
+
+drive "After the app starts, the Settings shortcut opens Settings on GitHub hosts, Tab moves focus to the search field, and the shortcut closes Settings"
+  relaunch
+  key ui.openSettings
+  is settings-dialog focused
+  named settings.heading "GitHub hosts"
+  state settings '.open and .activeSection == "connectivity" and .search == ""'
+  key tab
+  is settings.search.field focused
+  key ui.openSettings
+  hides settings-dialog
+  state settings '.open | not'
+
+drive "The palette opens Settings, and the close button, clicking outside the dialog, and Escape each close it"
+  pick settings settings
+  shows settings-dialog
+  press close
+  hides settings-dialog
+  key ui.openSettings
+  shows settings-dialog
+  _bridge press "$(_target settings-layer '{"at": [0.005, 0.5]}')"
+  hides settings-dialog
+  key ui.openSettings
+  shows settings-dialog
+  close_settings
+
+drive "Searching shows only matching sections, and reopening Settings keeps the same section and search"
+  page general
+  press settings.search.field
+  text sweep
+  hides settings.nav.general
+  shows settings.nav.desktop
+  becomes "settings.nav.desktop " eval 'bridge tree | jq -r "[.. | objects | .key? // empty | select(test(\"^settings.nav.[a-zA-Z]+$\"))] | join(\" \") + \" \""'
+  close_settings
+  key ui.openSettings
+  state settings '.activeSection == "general" and .search == "sweep"'
+  hides settings.nav.general
+  press settings.search.field
+  key mod+a
+  text zzzz
+  named settings.nav-empty "No matching settings."
+  key mod+a
+  key backspace
+  shows settings.nav.general
+  close_settings
+
+drive "Chat and Approvals appear only while chat agents are on, and turning chat agents off switches from a hidden section to Agents and models"
+  setting chat_agents_enabled ""
+  key ui.openSettings
+  shows settings.nav.agents
+  hides settings.nav.chat
+  hides settings.nav.approvals
+  attn settings set chat_agents_enabled true
+  press settings.nav.approvals
+  press settings.nav.chat
+  state settings '.activeSection == "chat"'
+  attn settings set chat_agents_enabled false
+  hides settings.nav.chat
+  hides settings.nav.approvals
+  state settings '.activeSection == "agents"'
+  close_settings
+
+drive "A section whose feature is off says so in the list, and its switch is on its page"
+  setting analytics.enabled false
+  setting phone_access_enabled false
+  key ui.openSettings
+  shows settings.nav-off.phones
+  shows settings.nav-off.analytics
+  press settings.nav.analytics
+  is settings.feature.analytics.enabled unchecked
+  press settings.feature.analytics.enabled
+  hides settings.nav-off.analytics
+  is settings.feature.analytics.enabled checked
+  kept analytics.enabled true
+  press settings.feature.analytics.enabled
+  shows settings.nav-off.analytics
+  kept analytics.enabled false
+  close_settings
+
+drive "GitHub hosts lists the hosts that attn found"
+  HOSTS=$ATTN_MOCK_GH_HOST
+  page connectivity
+  becomes "\"$HOSTS\"" eval 'bridge tree | jq -c ".. | objects | select(.key? == \"settings.github.hosts\") | [.. | objects | .name // empty]"'
+  close_settings
+
+drive "Experimental counts how many features are on, and its switch turns a feature on, and the palette turns it off"
+  setting video_player_enabled false
+  page experimental
+  on() { bridge tree | jq -r '.. | objects | select(.key? == "settings.feature-group.Interface") | [.. | objects | .name // empty | capture("^(?<on>[0-9]+) of [0-9]+ on$").on][0]'; }
+  BEFORE=$(on)
+  is settings.feature.video_player_enabled unchecked
+  press settings.feature.video_player_enabled
+  is settings.feature.video_player_enabled checked
+  kept video_player_enabled true
+  becomes "$((BEFORE + 1))" on
+  close_settings
+  pick "video player" feature-video_player_enabled
+  kept video_player_enabled false
+  page experimental
+  is settings.feature.video_player_enabled unchecked
+  becomes "$BEFORE" on
+  close_settings
+
+drive "A theme picked in the dialog or in the shell repaints the window at once"
+  setting color_scheme ""
+  setting color_overrides ""
+  setting theme dark
+  page general
+  chosen Dark
+  becomes "#0" paper settings.nav
+  choose Light
+  kept theme light
+  becomes "#f" paper settings.nav
+  attn settings set theme dark
+  chosen Dark
+  becomes "#0" paper settings.nav
+  close_settings
+
+drive "A color scheme picked in the dialog is saved and painted, and one set in the shell is marked"
+  setting theme dark
+  setting color_overrides ""
+  setting color_scheme ""
+  page general
+  is settings.color-scheme.attn checked
+  press settings.color-scheme.catppuccin
+  kept color_scheme catppuccin
+  becomes "#11111b" paper settings.nav
+  attn settings set color_scheme tokyo-night
+  is settings.color-scheme.tokyo-night checked
+  becomes "#16161e" paper settings.nav
+  attn settings set color_scheme nosuch
+  exits 1
+  prints "schemes: attn, catppuccin"
+  kept color_scheme tokyo-night
+  close_settings
+
+drive "Custom colors paint the window and its terminals over the scheme until the dialog resets them"
+  setting theme dark
+  setting color_scheme ""
+  setting color_overrides '{"dark":{"ui":{"bg_panel":"#203040"},"terminal":{"bg":"#402030"}}}'
+  S=$(shell set-colors "$W")
+  press "sidebar.session.$S"
+  onscreen "$S"
+  T=$(bridge state '{"of": "desktops"}' | jq -r --arg id "$S" '.[].panes[] | select(.session_id == $id) | .runtime_id')
+  becomes "#203040" paper sidebar
+  becomes "#402030" paper "terminal.$T"
+  page general
+  shows settings.color-overrides
+  press settings.color-overrides.reset
+  hides settings.color-overrides
+  kept color_overrides ""
+  close_settings
+  becomes "#0" paper sidebar
+  becomes "#0" paper "terminal.$T"
+
+drive "The text size shortcuts and the dialog's buttons scale the whole window in 10% steps, from 70% to 150%"
+  setting uiScale 1
+  page general
+  named settings.scale.app.value "100%"
+  becomes 1200 wide
+  key ui.increaseFontSize
+  named settings.scale.app.value "110%"
+  kept uiScale 1.1
+  becomes 1091 wide
+  key ui.decreaseFontSize
+  kept uiScale 1
+  press settings.scale.app.down
+  kept uiScale 0.9
+  key ui.resetFontSize
+  kept uiScale 1
+  press settings.scale.app.up
+  kept uiScale 1.1
+  key ui.resetFontSize
+  kept uiScale 1
+  edge() {
+    attn settings set uiScale "$1"
+    named settings.scale.app.value "$2"
+    key "$3"
+    key "$4"
+    kept uiScale "$5"
+  }
+  edge 1.5 150% ui.increaseFontSize ui.decreaseFontSize 1.4
+  edge 0.7 70% ui.decreaseFontSize ui.increaseFontSize 0.8
+  key ui.resetFontSize
+  named settings.scale.app.value "100%"
+  close_settings
+
+drive "The garden's text follows the app's size until you change it, and Match app makes the garden follow the app again"
+  setting uiScale 1.2
+  setting gardenScale ""
+  page general
+  named settings.scale.garden.value "Match app"
+  press settings.scale.garden.up
+  named settings.scale.garden.value "130%"
+  kept gardenScale 1.3
+  key ui.decreaseFontSize
+  kept uiScale 1.1
+  named settings.scale.garden.value "130%"
+  press settings.scale.garden.reset
+  named settings.scale.garden.value "Match app"
+  kept gardenScale ""
+  close_settings
+
+drive "The width of wide blocks in documents, id labels, the overview hold, and vim keys save as you set them"
+  setting document_block_width ""
+  setting id_labels lantern
+  setting hold_opens_overview_enabled false
+  setting vim_mode_enabled false
+  page general
+  choose Wide
+  kept document_block_width wide
+  choose "Name in place"
+  chosen "Name in place"
+  kept id_labels name
+  press settings.switch.hold_opens_overview_enabled
+  kept hold_opens_overview_enabled true
+  press settings.switch.vim_mode_enabled
+  kept vim_mode_enabled true
+  fill document_block_width 600
+  key enter
+  kept document_block_width 600
+  press settings.setting.document_block_width.up
+  kept document_block_width 620
+  fill document_block_width 100
+  key enter
+  is settings.setting.document_block_width invalid
+  kept document_block_width 620
+  fill document_block_width 620
+  key enter
+  hides settings.refusal.document_block_width
+  close_settings
+
+drive "With surfaces and modules on, Tile look sets tiles apart or edge to edge"
+  setting surfaces_enabled true
+  setting modules_enabled true
+  S=$(shell set-look "$W")
+  press "sidebar.session.$S"
+  onscreen "$S"
+  TILE=tile.$(bridge state '{"of": "desktops"}' | jq -r --arg id "$S" '.[].panes[] | select(.session_id == $id) | .pane_id')
+  apart() { echo "apart: $(($(rect "$TILE" '.[0] | floor') > $(rect sidebar '.[0] + .[2] | ceil')))"; }
+  page general
+  choose Islands
+  chosen Islands
+  close_settings
+  becomes "apart: 1" apart
+  page general
+  choose Flush
+  close_settings
+  becomes "apart: 0" apart
+  attn settings set modules_enabled false
+  page general
+  hides settings.row.tile-look
+  close_settings
+
+drive "A text field saves on Enter, when focus leaves the field, and when the dialog closes, and the dialog shows Saved"
+  setting projects_directory "$W"
+  page desktop
+  reads settings.setting.projects_directory "$W"
+  fill projects_directory "$W/entered"
+  named settings.autosave ""
+  attn settings get projects_directory
+  lacks entered
+  key enter
+  named settings.autosave Saved
+  kept projects_directory "$W/entered"
+  fill projects_directory "$W/left"
+  press settings.search.field
+  kept projects_directory "$W/left"
+  fill projects_directory "$W/closed"
+  close_settings
+  kept projects_directory "$W/closed"
+
+drive "When attn refuses a value, the old value stays, the dialog explains why, and you cannot switch sections or close the dialog until you fix the value"
+  setting projects_directory "$W"
+  page desktop
+  fill projects_directory relative/dir
+  key enter
+  named settings.refusal.projects_directory "*projects directory must be an absolute path*"
+  is settings.setting.projects_directory invalid
+  kept projects_directory "$W"
+  press settings.search.field
+  key escape
+  is settings.setting.projects_directory focused
+  state settings '.open and .refusals[0].key == "projects_directory"'
+  press settings.nav.general
+  is settings.setting.projects_directory focused
+  state settings '(.saving | not) and .activeSection == "desktop"'
+  fill projects_directory "$W/right"
+  key enter
+  hides settings.refusal.projects_directory
+  kept projects_directory "$W/right"
+  close_settings
+
+drive "Retry sends a refused value again"
+  setting editor_executable ""
+  page desktop
+  fill editor_executable "$W/my-editor"
+  key enter
+  named settings.refusal.editor_executable "*executable not found*"
+  printf '#!/bin/sh\n' > "$W/my-editor"
+  chmod +x "$W/my-editor"
+  press settings.retry.editor_executable
+  hides settings.refusal.editor_executable
+  kept editor_executable "$W/my-editor"
+  close_settings
+
+drive "A change in the shell shows in an open field, but not over what the user is typing"
+  setting projects_directory "$W"
+  page desktop
+  attn settings set projects_directory "$W/shell"
+  reads settings.setting.projects_directory "$W/shell"
+  fill projects_directory "$W/typed"
+  attn settings set projects_directory "$W/again"
+  attn settings set editor_in_terminal_enabled true
+  is settings.switch.editor_in_terminal_enabled checked
+  reads settings.setting.projects_directory "$W/typed"
+  key enter
+  kept projects_directory "$W/typed"
+  attn settings set editor_in_terminal_enabled ""
+  close_settings
+
+drive "Settings survive a restart of the daemon and of the app"
+  setting id_labels name
+  setting document_block_width 700
+  restart_daemon
+  kept id_labels name
+  kept document_block_width 700
+  relaunch
+  page general
+  chosen "Name in place"
+  reads settings.setting.document_block_width 700
+  close_settings
+
+drive "Updates shows how attn was installed and its build, as attn update status prints them"
+  page updates
+  attn update status
+  prints "Install:    named instance"
+  BUILD=$(id_in '[0-9.]+, commit [0-9a-f]{9}')
+  named settings.updates.install "*Named instance"
+  named settings.updates.build "*${BUILD%%,*} (${BUILD##* })"
+  named settings.updates.available "*Not checked"
+  named settings.updates.start "Update attn"
+  close_settings
+
+drive "An agent's request to update attn asks the user, and Decline tells the agent"
+  A=$(agent set-asks "$W")
+  say "$A" "ask to update"
+  sees "$A" "Asked the user to update attn"
+  request_row
+  named "$ROW.action.0" Update
+  press "$ROW.action.1"
+  hides "$ROW.action.1"
+  sees "$A" "The user declined your request to update attn."
+  key escape
+  hides notifications.panel
+
+drive "A daemon not running from the installed app refuses an update from the shell, Updates, the palette, and a notification"
+  trap restart_daemon EXIT
+  attn update request
+  exits 0
+  "$(installed)" daemon stop
+  WITHIN=60 becomes '"status": "started"' ./attn daemon ensure
+  attn update request
+  exits 1
+  prints "attn cannot update itself here"
+  WITHIN=15 state connection '. == "Connected"'
+  page updates
+  press settings.updates.start
+  named settings.updates.error "attn cannot update itself here*"
+  close_settings
+  pick "update attn" update-attn
+  state window '.notice | tostring | contains("attn cannot update itself here")'
+  WITHIN=15 state window '.notice == null'
+  request_row
+  press "$ROW.action.0"
+  state window '.notice | tostring | contains("attn cannot update itself here")'
+  press "$ROW.action.1"
+  hides "$ROW.action.1"
+  key escape
+  attn update status
+  lacks preparing
+
+drive "A failed update says why in the update band, in the shell, and to the agent that asked, and the band stays gone once dismissed"
+  A=$(agent set-fails "$W")
+  mkdir "$W/staged"
+  cat > "$W/staged/attnd" <<E
+#!/usr/bin/env bash
+case "\$1" in
+  --build-info-json) echo '{"version": "9.9.9", "protocolVersion": "1", "sourceFingerprint": "stand-in"}' ;;
+  --check-schema) for _ in \$(seq 300); do [ -e "$W/go" ] && break; sleep 0.1; done; echo "the stand-in refuses"; exit 1 ;;
+  *) exit 1 ;;
+esac
+E
+  chmod +x "$W/staged/attnd"
+  say "$A" "ask to update"
+  sees "$A" "Asked the user to update attn"
+  ./attn update start --staged "$W/staged" > "$W/start" 2>&1 &
+  STARTED=$!
+  trap 'touch "$W/go"' EXIT
+  named update-run.text "Building the update."
+  page updates
+  is settings.updates.start disabled
+  named settings.updates.start "Updating…"
+  touch "$W/go"
+  named update-run.text "build 9.9.9 (source stand-in, protocol 1) refuses this database: the stand-in refuses. Log: *"
+  named settings.updates.start "Update attn"
+  close_settings
+  CODE=0
+  wait "$STARTED" || CODE=$?
+  exits 1
+  attn update status
+  prints "Update run: failed: build 9.9.9"
+  sees "$A" "attn update finished: build 9.9.9"
+  shows update-run.retry
+  press update-run.dismiss
+  hides update-run
+  relaunch
+  state connection '. == "Connected"'
+  page updates
+  named settings.updates.start "Update attn"
+  close_settings
+  hides update-run
+
+drive "The model chip opens the picker with focus on the search field, and Escape returns to the chip without saving"
+  no_route
+  picker
+  points source.none
+  key down
+  points source.claude
+  key right
+  points model.0
+  key right
+  points effort.1
+  key down
+  points effort.2
+  key left
+  points model.0
+  key left
+  points source.claude
+  key mod+down
+  points source.codex
+  key right
+  key mod+up
+  points model.0
+  is "$PICKER.source.none" selected
+  key escape
+  unpicked
+  shows settings-dialog
+  close_settings
+  stored none
+
+drive "Picking a model or an effort saves it with its harness, closes the picker, and updates the model chip"
+  no_route
+  setting chat_agents_enabled true
+  page delegation
+  press "$CHIP"
+  press "$PICKER.kind.chat"
+  press "$PICKER.source.claude"
+  named "$PICKER.model.1" "Haiku 5.5"
+  press "$PICKER.model.1"
+  unpicked
+  stored "claude chat claude-haiku-5-5 "
+  reads "$CHIP" "Claude Code › Haiku 5.5 · Chat"
+  key space
+  points model.1
+  is "$PICKER.model.1" selected
+  key right
+  points effort.0
+  key down
+  key enter
+  unpicked
+  stored "claude chat claude-haiku-5-5 medium"
+  reads "$CHIP" "Claude Code › Haiku 5.5 · medium · Chat"
+  close_settings
+
+drive "Picking the model and effort that the harness runs by itself clears the stored values"
+  setting default_terminal_model_codex other-model
+  setting default_terminal_effort_codex high
+  page agents
+  unfold settings.agent.codex.toggle
+  reads settings.route.default-codex "Codex › other-model · high"
+  press settings.route.default-codex
+  is "$PICKER.filter" focused
+  hides "$PICKER.sources"
+  named "$PICKER.model.1" "other-model*"
+  press "$PICKER.model.0"
+  hides "$PICKER"
+  kept default_terminal_model_codex ""
+  kept default_terminal_effort_codex ""
+  attn settings set default_terminal_effort_codex high
+  reads settings.route.default-codex "Codex › Mock agent 1 · high"
+  press settings.route.default-codex
+  press "$PICKER.effort.1"
+  hides "$PICKER"
+  kept default_terminal_effort_codex ""
+  reads settings.route.default-codex "Codex › Mock agent 1 · medium"
+  close_settings
+
+drive "Typing searches models across every source, and Escape clears the search first instead of closing the picker"
+  no_route
+  setting chat_agents_enabled true
+  picker
+  press "$PICKER.kind.chat"
+  text "claude haiku"
+  points found.0
+  named "$PICKER.found.0" "Haiku 5.5*"
+  hides "$PICKER.sources"
+  key escape
+  shows "$PICKER.sources"
+  reads "$PICKER.filter" ""
+  text "haiku"
+  points found.0
+  key enter
+  unpicked
+  stored "claude chat claude-haiku-5-5 "
+  close_settings
+
+drive "A model that no source lists can be typed for a terminal harness"
+  no_route
+  picker
+  press "$PICKER.source.codex"
+  text my-own-model
+  named "$PICKER.found.0" "Use “my-own-model”*"
+  points found.0
+  key enter
+  unpicked
+  stored "codex terminal my-own-model "
+  close_settings
+
+drive "Tab switches between terminals and chats without saving, and picking a model saves the session kind"
+  cat > "$W/agy.mjs" <<J
+#!/usr/bin/env node
+import { serve } from '$PWD/app/scripts/real-app-harness/mockAcpAgent.mjs';
+serve({ models: [{ value: 'lark', name: 'Lark' }, { value: 'wren', name: 'Wren' }] });
+J
+  chmod +x "$W/agy.mjs"
+  setting agy_chat_executable "$W/agy.mjs"
+  setting chat_agents_enabled true
+  route claude
+  REV=$(revision)
+  picker
+  is "$PICKER.kind.terminal" checked
+  named "$PICKER.model.0" "Mock agent 1"
+  named "$PICKER.source.agy.only" "Chat only"
+  key tab
+  is "$PICKER.kind.chat" checked
+  points model.0
+  named "$PICKER.model.0" "Opus 5.5"
+  stored "claude terminal  "
+  key tab
+  is "$PICKER.kind.terminal" checked
+  press "$PICKER.source.agy"
+  is "$PICKER.kind.chat" checked
+  named "$PICKER.model.1" Wren
+  stored "claude terminal  "
+  press "$PICKER.model.1"
+  unpicked
+  stored "agy chat wren "
+  becomes "$((REV + 1))" revision
+  close_settings
+
+drive "Picking None clears the stored choice"
+  route codex
+  picker
+  points model.0
+  press "$PICKER.source.none"
+  unpicked
+  stored none
+  reads "$CHIP" None
+  close_settings
+
+drive "A choice without a model names what the harness would run, and follows its default in Settings"
+  setting default_terminal_effort_codex ""
+  route codex
+  page delegation
+  reads "$CHIP" "Codex › Mock agent 1 · medium"
+  attn settings set default_terminal_effort_codex high
+  reads "$CHIP" "Codex › Mock agent 1 · high"
+  close_settings
+
+drive "A stored harness that attn does not offer is shown, and cannot be picked"
+  route nosuch
+  picker
+  named "$PICKER.source.nosuch" "nosuch (not offered here)*"
+  is "$PICKER.source.nosuch" disabled
+  key enter
+  shows "$PICKER"
+  key escape
+  unpicked
+  close_settings
+  stored "nosuch terminal  "
+
+drive "A harness that is not installed offers its setup, and you can still pick its default without installing the harness"
+  relaunch
+  no_route
+  setting chat_agents_enabled true
+  picker
+  press "$PICKER.kind.chat"
+  points source.none
+  key mod+down
+  points source.agy
+  shows "$PICKER.setup.default"
+  named "$PICKER.setup" agy
+  press "$PICKER.setup.default"
+  unpicked
+  stored "agy chat  "
+  close_settings

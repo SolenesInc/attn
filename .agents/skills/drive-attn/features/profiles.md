@@ -1,83 +1,50 @@
 # Profiles
 
-Separate worlds for the user's work. Nothing in one profile exists in another.
-A profile holds its own desktops, ledger, garden, crew and automations, and
-every session belongs to the profile it started in, for life. The user
-switches profiles from the window, creates, renames and deletes them, and
-attn always keeps at least one. An install upgraded from before profiles
-opens on its first profile with each pre-profile desktop kept.
+A profile keeps one part of your work separate from the rest. Everything belongs to one profile for life, and what is in one profile does not exist in another. The window shows one profile at a time, and attn always keeps at least one profile.
 
-## Sub-features
+| Belongs to one profile | Shared by every profile |
+| --- | --- |
+| Desktops and their tiles, agents and shells, and the ledger | The flow, the keyboard shortcuts except those of module commands, and every setting that `attn settings list` does not mark as a profile setting |
+| The garden, the crew (each profile has its own Chief), automations, asks, notifications, and bots | Outposts |
+| Drafts, quick captures, Recent folders, and the order of the palette's commands | The list of GitHub pull requests, with its muted repositories and authors |
+| Paired phones, senders, and MCP clients, modules, surfaces, artifacts, and the log of model calls | The default Notebook folder, until a profile gets a folder of its own |
 
-- `profile-switch`: show another profile in the window, returning to the last shown profile after a restart.
-- `profile-create`: create a profile with one empty desktop, and switch to it.
-- `profile-rename`: rename a profile, keeping names unique (case-insensitive) among live profiles and freeing deleted names.
-- `profile-delete`: delete an empty profile while refusing non-empty profiles and always keeping at least one.
-- `profile-scope`: what belongs to a profile, and how another profile's things are refused as if they did not exist.
-- `profile-from-shell`: `--profile <name|id>` for verbs run outside attn when several profiles exist.
-- `profile-migration`: the one-time move of an install from before profiles onto desktops of its first profile.
+- **People:**
+  - `profile.switch`, the profile pill in the title bar, and the palette command "Switch profile" open the profile switcher, which lists the most recently used profile first.
+    - Click a row, or move the highlight with ↑ and ↓ and press Enter, to switch profiles.
+    - Press `n` to name a new profile, `r` to rename the highlighted profile, or Backspace to delete the highlighted profile. Each row also has rename and delete buttons. Before deleting a profile, attn asks you to confirm.
+    - While you hold the modifier keys of `profile.switch`, each further press moves the highlight to the next profile. Releasing the modifiers switches to the highlighted profile, and pressing Escape cancels.
+  - In the palette, "Switch to <name>" goes straight to one of the other profiles.
+  - In their own shell, people pass `--profile <name|id>` to name the profile for a command that works in one profile. A command needs `--profile` only while attn has more than one profile. `attn settings list` marks which settings are profile settings.
+- **Agents:** an agent's commands act in the profile of its session regardless of which profile the window shows, so an agent needs no `--profile` and cannot name another profile.
+  - When an agent names another profile's agents, asks, or automations, attn responds as if they did not exist.
+  - When an agent names another profile's seed or desktop, attn refuses the command and reports the name of the profile that owns that seed or desktop.
+- **Triggers:** when the daemon first starts on a home created before profiles existed, it moves everything into that home's first profile before the app connects. Each earlier desktop remains a desktop: the first nine get numbers 1 to 9, and the rest have no number. Each crew member and each automation gets a launch desktop of its own.
 
-## How to get to it
+## Differs
 
-### People
+- **Restart:** a window keeps its profile when the daemon restarts. Launching the app opens the profile that any client used most recently, not necessarily the profile this window showed.
+- **Outposts:** an outpost serves every profile, and each terminal on an outpost belongs to the profile that started that terminal. Removing an outpost closes its terminals in all profiles.
+- **Worktrees:** a profile sees a worktree when one of its own sessions worked there, or when no session from any profile has worked there.
+- **Harnesses:** when the user runs `/resume` inside an agent and picks a conversation from another profile, attn opens that conversation as a new session in the agent's own profile.
+- **Settings:** when `vim_mode_enabled` is on, `j` and `k` also move the highlight in the profile switcher.
+- **Keyboard:** `profile.switch` does nothing while the palette, the overview, the ledger, asks, the crew, a fullscreen Notebook, the shortcut editor, or What's new is open. In a popped-out tile's window, holding the keys of `profile.switch` steps through the profile switcher in the main window while the popped-out tile keeps keyboard focus. Releasing the keys switches profiles and brings the main window forward.
+- **Accessibility:** the profile switcher keeps keyboard focus and names the highlighted profile as its active descendant, so VoiceOver reads each profile that the arrow keys reach.
 
-- ⌘⇧U (`profile.switch`, `native/crates/attn-app/src/keymap.rs`) opens the profile switcher `profile-switcher` (`native/crates/attn-app/src/profile_switcher.rs`) on the next profile while its modifiers stay held, like ⌘Tab: each further U moves to the next profile, wrapping after the last, letting go switches to the highlighted one, and Escape cancels. Opened without held modifiers, as automation's `key` does, it highlights the current profile and stays open: ↑ and ↓ move, Enter switches, N names a new profile, R renames, ⌫ asks to delete, and Escape backs out or closes. Each row is `profile-switcher.choose.<id>`, and the list has "New profile".
-- Palette (`native/crates/attn-app/src/palette/commands.rs`): `switch-profile` ("Switch profile") opens the switcher, and `profile-<id>` ("Switch to <name>") switches to each other profile directly.
-- The title bar's profile pill, `titlebar.profile`, showing the profile's name (`native/crates/attn-app/src/profile_switcher.rs`).
-- Their own shell: outside an attn session, `--profile <name|id>` picks the profile on the verbs that act in one, such as `attn seed`, `attn automation`, `attn delegate`, `attn open <seed-id>`, `attn codex` and `attn agent attachment`. `attn open <file>` takes no profile and opens the file on the window's current desktop. `attn session list` takes `--profile <id>` to list one profile's sessions, deleted profiles included. With one profile, they need no flag.
+## Traps
 
-### Agents
+- To create a second profile for another feature's check, press `profile.switch`, press `n`, type a name, and press Enter. `./attn list` prints each profile's id, and a profile's row in the profile switcher is `profile-switcher.choose.<id>`.
+- Delete each profile you create. While a second profile exists, commands from the shell refuse to run without `--profile`, so the next check fails for an unrelated reason.
+- A new profile opens with the launcher. An extra Enter there can start an agent, and attn then refuses to delete the profile.
+- You can delete a profile only when it has no live agents, crew members, automations, tiles, open seeds, or pending delegations. Planted, growing, and parked seeds all count as open, so harvest or wither each one first. Empty desktops and a Chief that was never set up do not block deletion.
+- `bridge key` presses a shortcut without holding its modifiers, so the profile switcher stays open on the profile in the window. Use `bridge hold '{"mods":"..."}'` to hold the modifier keys.
+- The order of profiles in the profile switcher changes each time you switch profiles. Press a row by its key instead of counting arrow presses.
+- `wsctl` acts in the most recently used profile unless `WSCTL_PROFILE` or `--profile` gives the id of another profile.
+- `./attn session list` without `--tree` reads only the most recently used profile and does not say so. Its `--profile` flag takes a profile id. If you pass a profile name instead, it reports that no sessions match.
+- Known fault: words typed in the garden's search field stay there after a profile switch and filter the other profile's garden too. Clear the search field before you look for a seed.
 
-None. An agent's attn commands act in its session's profile and cannot name another. From a plain shell, `--profile <name|id>` is also taken by `attn crew`, `attn onboarding`, `attn settings`, `attn send senders|unpair`, `attn model log|costs`, `attn bot`, `attn module`, `attn surface`, `attn worktree`, `attn update request` and `attn home paths`, and `attn list` shows every profile's sessions.
+## By hand
 
-### Triggers
-
-- The first daemon start after an upgrade from before profiles finishes migration before any app connects (`rust/attn-store/src/profile_migration.rs`): each pre-profile desktop stays its own desktop (the first nine on ⌘1–⌘9 by rank, the rest unnumbered), and each crew member and automation gets its own launch desktop. A home left waiting in an earlier version's migration picker finishes the same way while keeping any arrangement already made there.
-
-## Driving it
-
-Preconditions:
-
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`. The chords below are Linux's. On macOS, the switcher is `mod+shift+u` and the palette `mod+shift+k`.
-- Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-profiles.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
-- `bridge state '{"of":"profiles"}'` prints `selected` and `all`, each profile with its `id`, `name` and `revision`. `<default>` and `<drive>` below are profile ids from it. `<seed>` is the id `seed plant` prints.
-
-- **One profile at first.** `bridge state '{"of":"profiles"}'` lists only `Default` in `all`, and `selected` is its id. `./attn seed ls` answers without `--profile`.
-- **Create.** Press `mod+alt+u`: `bridge wait '{"target":{"key":"profile-switcher"}}'` answers. Press `n`, wait for `profile-switcher.name`, type `Drive B` and press `Enter`. The switcher goes, `state` of `profiles` lists `Drive B` as `selected`, and `bridge find '{"target":{"key":"titlebar.profile"}}'` names it. Call its id `<drive>`. The new profile's desktop holds no tiles and shows the launcher. Send the launcher no Enter.
-- **An agent keeps its profile.** Run `wsctl add-session --cwd $P --agent shell --label drive-b-shell --id drive-b-shell --profile <drive> --place`: `sidebar.session.drive-b-shell` answers, and `bridge state '{"of":"sessions"}'` gives it `profile_id` `<drive>`.
-- **The shell sees two profiles.** Run `./attn seed ls`. It exits 1 and names both profiles after `choose --profile <name|id>; available profiles:`. Run `./attn seed plant "Profile drive" --profile "Drive B"`: it prints the new seed's id, slug and title, and `<seed>` is that id. Run `bridge run '{"name":"board.open"}'`: `garden.row.<seed>` answers. Press Escape. `./attn session list --profile <drive>` exits 0 and lists `drive-b-shell`.
-- **Every profile-scoped verb from the shell.** With `Drive B` still there, run each without `--profile`, then with `--profile "Drive B"`: `./attn automation list`, `./attn delegate status nonexist`, `./attn codex status` and `./attn agent attachment att-y --out $P/att.bin`. Each first run exits 1 with `choose --profile <name|id>; available profiles:`. With the flag, `automation list` prints `null`, `codex status` prints `profile  Drive B`, and `delegate status` and `agent attachment` get past the profile to their own refusal (`sql: no rows in result set`, `must be canonical UUIDs`). `./attn open <seed>` exits 1 the same way. `./attn open <seed> --profile Default` is refused with `seed <seed> belongs to profile "Drive B"`, and `--profile "Drive B"` prints `opened <seed>`. Close the seed tile that command opens with its `tile.<tile>.close` before deleting the profile.
-- **Switch from the pill and the palette.** Press `titlebar.profile`, then `profile-switcher.choose.<default>`: `selected` is `<default>` and the shell's sidebar row goes. Press `mod+alt+k`, type `Switch to Drive B`, wait for `palette.row.command:profile-<drive>` and press `Enter`: `selected` is `<drive>` again. Run `bridge run '{"name":"board.open"}'` while `<default>` is selected: `garden.row.<seed>` does not answer.
-- **Cycle by holding the chord.** With `<drive>` selected, run `bridge hold '{"mods":"mod+alt"}'`, press `mod+alt+u` three times, then `bridge hold '{"mods":""}'`: the switcher goes and, after wrapping past the last row, `selected` is `<default>`. Hold again, press `mod+alt+u` once and let go: `selected` is `<drive>`. Hold, press `mod+alt+u`, press `Escape` and let go: `selected` is still `<drive>`.
-- **Rename.** Press `mod+alt+u`, then `r`: `profile-switcher.name` is named `Rename Drive B` and holds the name. Press `End` and `Backspace` once, type `C` and press `Enter`: `state` of `profiles` names `<drive>` `Drive C`, and `profile-switcher.choose.<drive>` reads it. Press `Escape`.
-- **Delete is refused while the profile holds work.** Press `mod+alt+u`, then `Backspace`: `profile-switcher.delete.ask` reads `Delete Drive C? Clean up its agents, crew, automations and tiles first.`. Press `Enter`: `profile-switcher.refusal` starts with `profile "Drive C" is not empty:`. Press `Escape` twice.
-- **Delete the empty profile.** Run `./attn seed wither <seed> -m "profile drive done" --profile "Drive C"`: the output starts with `<seed> (profile-drive) is withered`. Run `wsctl rm-session --id drive-b-shell`. Open the switcher, press `Backspace`, then `Enter`: `state` of `profiles` no longer lists `<drive>` and selects the profile used before it, and `./attn seed ls` answers without `--profile` again.
-- **The last profile stays.** With one profile left and the switcher still open, press `Backspace`: `profile-switcher.refusal` reads `Default is the last profile, and attn always keeps one.`.
-- **An unfinished migration finishes at start.** Quit the app with `./attn instance stop-app` and stop the daemon with `./attn daemon stop`. Run `sqlite3 <data-dir>/home.db "update profile_migration set phase='launch_required', launch_review_complete=0"`, then `./attn daemon ensure`. `sqlite3 <data-dir>/home.db "select phase, launch_review_complete from profile_migration"` prints `complete|1`, and `sqlite3 <data-dir>/home.db "select kind, item_id, desktop_id from launch_desktops"` gives `crew|chief` a desktop. Launch: `home` answers.
-- **Proof.** In `$P`, keep `bridge state '{"of":"profiles"}'` after each create, switch, rename and delete, each `./attn` command's output with its exit code, `bridge find` of each refusal, and `bridge shot '{"path":"<P>/profile-switcher.png"}'` with the switcher open on two profiles, `<P>` written out. For the unfinished migration, keep each `sqlite3` output and `bridge find '{"target":{"key":"home"}}'`. Name each file for its way in, such as `profiles-palette-state.json`.
-
-## Contexts
-
-- **Durability across restarts**: profiles, their desktops and the selected profile are daemon records and come back after any restart, and the app comes back on the profile it showed last. Deleting the profile a window shows moves that window to the most recently used remaining profile.
-- **Linux**: `profile.switch` is Ctrl+Alt+U where the app runs on Linux, and `--profile` works the same on a Linux CLI.
-- **Outposts**: outposts serve every profile. A terminal on an outpost belongs to the profile that started it, and removing an outpost closes its terminals across all profiles.
-- **Profiles**: desktops, the ledger, crew, automations, bots, modules, surfaces and the garden belong to one profile, and so does every session for life. Settings, shortcuts, outposts, worktrees and the GitHub pull request list belong to the daemon and are the same in every profile. A session or desktop of another profile is refused as if it did not exist, a seed of another profile is refused by name (`seed <id> belongs to profile "<name>"`), and resuming another profile's conversation opens a new session here.
-- **Keyboard and native input**: ⌘⇧U opens the switcher with focus on its list, and N, R, ⌫, arrows, Enter and Escape reach every action without the pointer. No macOS menu item claims ⌘⇧U. Pressed in a popped-out tile window, ⌘⇧U (Ctrl+Alt+U on Linux) cycles the switcher in the main window while the tile keeps the keyboard until the modifiers are released (switching and focusing the main window) or Escape cancels without switching; pressed without held modifiers, it opens and focuses the main window at once.
-- **Compatibility across versions**: an install from before profiles migrates once, at its first daemon start, with no step for the user. `attn profile` and `attn profile-env` are not about profiles: they are the retired names of `attn instance` and `attn instance-env`, print the new command and exit 2.
-- **Flow**: flow is one daemon-wide setting for all profiles, so switching profiles keeps the flow.
-- **Accessibility**: the profile switcher's menu keeps focus while ↑ and ↓ move its highlight, and names the highlighted profile as its active descendant, so VoiceOver reads each profile as the arrows reach it.
-
-## Tests
-
-- Wire: `native/crates/attn-app/tests/wire/profile.rs`, `internal/daemon/profile_delete_crew_wire_test.go`, `internal/daemon/garden_profile*_wire_test.go`, `internal/daemon/launch_desktop_wire_test.go`.
-
-## Gotchas
-
-- A new profile's empty desktop shows the launcher with its path field focused, and Escape does not close it. An Enter sent there, such as one left over from a failed step, launches the highlighted Recent folder as an agent in that profile, and the profile then refuses to delete.
-- The profile pill is always in the title bar, and the profile list opens under it at the right end.
-- A second profile changes every shell recipe: outside a session, `attn seed` and the other profile-scoped verbs refuse without `--profile` once two profiles exist. Delete the profiles a run creates, or later recipes fail for a reason that is not theirs.
-- The switcher orders profiles by most recent use and starts on the current one, so the arrow presses to reach a profile depend on what was used last.
-- Delete refuses while the profile holds live agents, crew members, automations, tiles, open seeds or pending delegations. Harvest or wither the profile's seeds first. A new profile's empty desktop does not count.
-- `wsctl add-session` without `--profile` lands in the daemon's selected profile, not necessarily the one the window shows.
-- Placing pre-profile desktops needs a pre-profiles database, which a hand-made home lacks; the live step above covers only the launch half.
-- Working but wrong: switching profile never changes the flow. A ledger request that names no profile may list every profile's sessions (glossary, Changes to make).
+- **A popped-out tile:** pop a tile out on macOS or on a machine with a window manager, and focus that tile's window. Hold the keys of `profile.switch` using real keyboard input rather than `bridge`. The profile switcher steps through profiles in the main window. Pressing Escape closes the switcher without switching profiles, while releasing the keys switches profiles and focuses the main window. If you press `profile.switch` without holding its modifiers, the profile switcher opens in the main window and takes focus.
+- **Resuming a conversation from another profile:** this check needs a signed-in Claude Code. Start a conversation in an agent in one profile, then close that agent. In a second profile, start an agent in the same folder, run `/resume`, and pick that conversation. `./attn session show` shows that the resumed session has a new id and belongs to the second profile, while the first session keeps its own id and profile.
+- **An upgrade from before profiles:** this check needs a copy of a home created by a version of attn from before profiles existed, with more than nine desktops, a crew member, and an automation. Start the daemon on that copy. `./attn list` shows one profile, and the app shows every earlier desktop with its tiles.

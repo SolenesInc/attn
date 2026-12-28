@@ -279,7 +279,7 @@ drive "Typing narrows the list, and Enter goes to the agent"
 | `prints <text>`, `lacks <text>`, `exits <code>` | Judge that output or exit code. Use them right after the command, because the other words replace the output |
 | `id_in <regular expression>` | Prints the first match in the last output, such as the screen that `sees` read |
 | `becomes <text> <command>` | Runs the command again until it prints the text |
-| `restart_daemon [NAME=value]` | Stops the instance's daemon and starts it again, with those variables in its environment, and waits for the app to connect |
+| `restart_daemon [NAME=value]` | Stops the instance's daemon and starts the installed app's one, with those variables in its environment, and waits for the app to connect |
 | `keep_order`, `to_end <desktop id>` | Puts the order of the desktops back after the check, or moves a desktop to the end of the order |
 | `session <id> <jq path>` | Prints a field of a session in `wsctl list`. A field that is not set prints `null`, and so does a misspelled one |
 | `desktop_of <id>` | Prints the id of the desktop that a session is on |
@@ -291,6 +291,8 @@ drive "Typing narrows the list, and Enter goes to the agent"
 | `pick <text> <command id>` | Types the text in the command palette and presses the row of that command |
 | `shows <key>`, `hides <key>`, `named <key> <glob>`, `marked <key>`, `above <key> <key>` | An element is there, is gone, has a name that the whole glob matches, is the highlighted row, or comes before another. `hides` also holds for a key that never existed, so show the element first |
 | `is <key> <state>`, `reads <key> <glob>` | The element has the state, such as `focused`, `checked` or `disabled`, or has a value that the whole glob matches |
+| `holds <key> <text>`, `omits <key> <text>` | A name or a value inside the element contains the text, or none does |
+| `page <section>`, `unfold <key>` | Opens a section of Settings, or unfolds a folded part |
 | `state <slice> <jq filter>` | The filter holds for `bridge state` of that slice, such as `state window '.view == "Home"'` |
 | `onscreen <id>`, `relaunch` | The session is on screen. Quit the app and start it again |
 

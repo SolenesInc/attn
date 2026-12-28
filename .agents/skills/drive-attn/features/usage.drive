@@ -1,0 +1,427 @@
+app
+W=$(folder)
+MOCK=$PWD/app/scripts/real-app-harness/mockAgent.mjs
+KEEPER=$(shell use-shell "$W")
+FLAT='{"input_usd_per_mtok":1000,"output_usd_per_mtok":1000,"cache_read_usd_per_mtok":1000,"cache_write_5m_usd_per_mtok":1000,"cache_write_1h_usd_per_mtok":1000}'
+fill() {
+  press "$1"
+  key mod+a
+  key backspace
+  text "$2"
+}
+choose() { _bridge press "$(jq -nc --arg role "$1" --arg name "$2" '{target: {role: $role, name: $name}}')" || _fail "choose $2" "$OUT"; }
+go_to() {
+  press "sidebar.session.$1"
+  onscreen "$1"
+}
+pane_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" ".desktops[].panes[] | select(.session_id == \$id) | $2"; }
+starts() {
+  F=${3:-$(folder)}
+  A=$(agent "$1" "$F" "${2:-claude}")
+  trap 'wsctl rm-session --id "$A"' EXIT
+  TILE=tile.$(pane_of "$A" .pane_id)
+  BADGE=$TILE.usage
+  T=$(echo "$F"/.attn-mock-agent/*.jsonl)
+  go_to "$A"
+}
+used() {
+  mkdir -p "$(dirname "$1")"
+  jq -nc --arg id "$2" --arg model "$3" --arg speed "${9:-standard}" --argjson tokens "[$4, $5, ${6:-0}, ${7:-0}, ${8:-0}]" '{type: "assistant", uuid: $id, timestamp: (now | todate), message: {role: "assistant", id: $id, model: $model, content: [{type: "text", text: $id}], usage: {input_tokens: $tokens[0], output_tokens: $tokens[1], cache_read_input_tokens: $tokens[2], cache_creation_input_tokens: ($tokens[3] + $tokens[4]), cache_creation: {ephemeral_5m_input_tokens: $tokens[3], ephemeral_1h_input_tokens: $tokens[4]}, speed: $speed}}}' >> "$1"
+}
+codex_used() { jq -nc --arg model "$2" --argjson tokens "{\"input_tokens\": $3, \"cached_input_tokens\": $4, \"output_tokens\": $5}" '{type: "turn_context", payload: {model: $model}}, {type: "event_msg", payload: {type: "token_count", info: {last_token_usage: $tokens}}}' >> "$1"; }
+moves_on() { echo '{"type": "progress"}' >> "$1"; }
+resumable() {
+  local folder
+  folder=$(folder)
+  echo '{"version": 1, "resumable": true, "turns": []}' > "$folder/.attn-mock-agent.json"
+  echo "$folder"
+}
+caps_of() {
+  cat > "$W/$1" <<E
+#!/bin/sh
+cap=\$(echo "\$*" | sed -n 's/.*model_auto_compact_token_limit=\([0-9]*\).*/\1/p')
+[ -t 0 ] && echo "cap \${cap:-\${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-none}}" >> "\$PWD/caps"
+exec "$MOCK" "\$@"
+E
+  chmod +x "$W/$1"
+  setting "$1_terminal_executable" "$W/$1"
+}
+last_cap() { becomes "cap $1" tail -n 1 "$F/caps"; }
+usage_of() { ./attn session show "$1" 2> /dev/null | sed -n 's/^usage  *\(.*\)$/[\1]/p'; }
+counts() { becomes "[$1]" usage_of "$A"; }
+badge() { named "$BADGE" "Session usage $1"; }
+
+drive "A turn's tokens show on the badge, in the shell and in the ledger"
+  starts use-turn
+  shows "$TILE.id"
+  hides "$BADGE"
+  attn session show "$A"
+  prints "agent      claude"
+  lacks "usage      "
+  say "$A" hello
+  counts "1042 tokens, some usage has no price"
+  badge "1k tokens, some usage has no price"
+  becomes "[1042]" eval './attn session list --json 2> /dev/null | jq -c --arg id "$A" "[.entries[] | select(.id == \$id) | .usage.total_tokens]"'
+  key sessions.open
+  press "ledger.row.$A"
+  holds ledger.inspector.usage "1k tokens"
+  key escape
+  hides ledger.inspector.usage
+
+drive "The palette offers the usage breakdown only for an agent that has used tokens"
+  starts use-none
+  key ui.commandPalette
+  text tokens
+  shows palette.row.command:set-session-context-cap
+  hides palette.row.command:show-session-usage
+  key escape
+  used "$T" m1 mock-model 900 142
+  badge "1k tokens*"
+  key ui.commandPalette
+  text tokens
+  shows palette.row.command:show-session-usage
+  key escape
+  hides palette
+
+drive "The breakdown opens as a preview on hover, and a press or the palette pins it until Escape or a second press"
+  starts use-breakdown
+  used "$T" m1 mock-model 900 142
+  badge "1k tokens*"
+  hover "$BADGE"
+  shows "$BADGE.popover"
+  holds "$BADGE.popover" "1,042 tokens"
+  holds "$BADGE.popover" "mock-model"
+  omits "$BADGE.popover" close
+  hover "terminal.$(pane_of "$A" .runtime_id)"
+  hides "$BADGE.popover"
+  press "$BADGE"
+  holds "$BADGE.popover" close
+  hover "terminal.$(pane_of "$A" .runtime_id)"
+  types "$A" "pointer away"
+  sees "$A" "pointer away"
+  holds "$BADGE.popover" close
+  key escape
+  hides "$BADGE.popover"
+  press "$BADGE"
+  holds "$BADGE.popover" close
+  press "$BADGE"
+  omits "$BADGE.popover" close
+  hover "terminal.$(pane_of "$A" .runtime_id)"
+  hides "$BADGE.popover"
+  pick "show use-breakdown's usage" show-session-usage
+  holds "$BADGE.popover" close
+  key escape
+  hides "$BADGE.popover"
+
+drive "The breakdown prices each kind of token at its model's own rate, and fast mode at a higher one"
+  starts use-kinds
+  used "$T" m1 claude-opus-5-6 100000 10000 50000 10000 20000
+  counts '190000 tokens, $0.82'
+  badge '$0.82'
+  press "$BADGE"
+  for shown in 'claude-opus-5-6' '190,000 tokens · $0.82' 100,000 50,000 20,000; do holds "$BADGE.popover" "$shown"; done
+  key escape
+  hides "$BADGE.popover"
+  used "$T" m2 claude-opus-5-6 100000 10000 50000 10000 20000 fast
+  counts '380000 tokens, $2.46'
+
+drive "Usage without a price marks the cost with a star, until a price for that model covers it"
+  starts use-price
+  used "$T" m1 claude-opus-5-6 100000 0
+  used "$T" m2 mock-model 1000 0
+  counts '101000 tokens, $0.40, some usage has no price'
+  setting session_cost.price.mock-model ""
+  WITHIN=40 badge '$0.40\*, some usage has no price'
+  press "$BADGE"
+  holds "$BADGE.popover" "* No price is configured for this model."
+  key escape
+  setting session_cost.price.mock-model "$FLAT"
+  badge '$1.40'
+  counts '101000 tokens, $1.40'
+  setting session_cost.price.claude-opus-5-6 "$FLAT"
+  badge '$101.00'
+  setting session_cost.price.claude-opus-5-6 ""
+  setting session_cost.price.mock-model ""
+  badge '$0.40\*, some usage has no price'
+
+drive "A price needs all five rates, none below zero"
+  setting session_cost.price.mock-model "$FLAT"
+  attn settings set session_cost.price.mock-model '{"input_usd_per_mtok":1}'
+  exits 1
+  prints "override requires input, output, cache-read, 5-minute cache-write, and 1-hour cache-write rates"
+  attn settings set session_cost.price.mock-model "${FLAT/1000/-1}"
+  exits 1
+  prints "rates must be finite and non-negative"
+  attn settings get session_cost.price.mock-model
+  prints "$FLAT"
+
+drive "In Settings, you can add a price for a model, change one of its rates, and remove the price"
+  setting session_cost.price.form-model ""
+  starts use-form
+  used "$T" m1 form-model 1000000 0
+  badge "1m tokens*"
+  page agents
+  unfold settings.pricing
+  fill settings.price-new.model form-model
+  for rate in input output cache_read cache_write_5m; do fill "settings.price-new.${rate}_usd_per_mtok" 2; done
+  shows settings.price-new.incomplete
+  fill settings.price-new.cache_write_1h_usd_per_mtok 2
+  key enter
+  shows settings.price.form-model
+  reads settings.price-new.model ""
+  counts '1000000 tokens, $2.00'
+  fill "settings.setting.session_cost.price.form-model#input_usd_per_mtok" 3
+  key enter
+  counts '1000000 tokens, $3.00'
+  fill settings.price-new.model form-model
+  shows settings.price-new.exists
+  key mod+a
+  key backspace
+  press settings.price.form-model.remove
+  hides settings.price.form-model
+  counts "1000000 tokens, some usage has no price"
+  key escape
+  hides settings-dialog
+
+drive "The usage of native subagents counts, and a message written twice counts once"
+  starts use-subagents
+  used "$T" m1 claude-opus-5-6 1000 10
+  counts '1010 tokens, <$0.01'
+  used "${T%.jsonl}/subagents/agent-one.jsonl" s1 claude-opus-5-6 100000 0
+  moves_on "$T"
+  counts '101010 tokens, $0.40'
+  used "$T" m1 claude-opus-5-6 1000 200000
+  counts '301000 tokens, $4.40'
+
+drive "The usage badge catches up within 30 seconds when an agent uses more tokens, while the shell shows the new total at once"
+  starts use-lag
+  used "$T" m1 claude-opus-5-6 100000 0
+  badge '$0.40'
+  used "$T" m2 claude-opus-5-6 100000 0
+  WITHIN=5 counts '200000 tokens, $0.80'
+  badge '$0.40'
+  WITHIN=40 badge '$0.80'
+
+drive "When attn loses a transcript, attn marks the session's usage as incomplete and hides the usage badge and the usage palette command"
+  starts use-lost
+  used "$T" m1 claude-opus-5-6 100000 0
+  used "${T%.jsonl}/subagents/agent-one.jsonl" s1 claude-opus-5-6 100000 0
+  moves_on "$T"
+  counts '200000 tokens, $0.80'
+  badge '$0.*'
+  rm "${T%.jsonl}/subagents/agent-one.jsonl"
+  moves_on "$T"
+  counts '200000 tokens, $0.80, measurement incomplete'
+  setting session_cost.price.mock-model "$FLAT"
+  hides "$BADGE"
+  key ui.commandPalette
+  text tokens
+  shows palette.row.command:set-session-context-cap
+  hides palette.row.command:show-session-usage
+  key escape
+  hides palette
+  key sessions.open
+  press "ledger.row.$A"
+  holds ledger.inspector.usage "200,000 tokens"
+  holds ledger.inspector.usage "Measurement incomplete; some usage may be missing."
+  key escape
+  hides ledger.inspector.usage
+
+drive "A Codex agent's cost follows the length of the request, the service tier, and the model that reviews its approvals"
+  F=$(folder)
+  starts use-codex codex "$F"
+  say "$A" hello
+  counts "942 tokens, some usage has no price"
+  R=$(grep -rl "\"cwd\":\"$F\"" "$ATTN_TOOL_HOME/.codex/sessions")
+  codex_used "$R" gpt-6.1-sol 200000 100000 10000
+  counts '210942 tokens, $0.31, some usage has no price'
+  codex_used "$R" gpt-6.1-sol 300000 0 10000
+  counts '520942 tokens, $1.66, some usage has no price'
+  jq -nc '{type: "event_msg", payload: {type: "thread_settings_applied", thread_settings: {service_tier: "priority"}}}' >> "$R"
+  codex_used "$R" gpt-6.1-sol 200000 100000 10000
+  counts '730942 tokens, $2.28, some usage has no price'
+  setting session_cost.billed_as.codex-auto-review ""
+  G=${R%/*}/rollout-$(date -u +%FT%H-%M-%S)-guardian-$RANDOM.jsonl
+  jq -nc --arg id "guardian-$RANDOM" --arg parent "$(jq -r 'select(.type == "session_meta") | .payload.id' "$R")" '{type: "session_meta", payload: {id: $id, parent_thread_id: $parent, source: {subagent: {other: "guardian"}}}}' > "$G"
+  codex_used "$G" codex-auto-review 200000 0 0
+  moves_on "$R"
+  counts '930942 tokens, $2.30, some usage has no price'
+  attn settings set session_cost.billed_as.codex-auto-review mock-model
+  exits 1
+  prints "mock-model has no built-in price"
+  page agents
+  unfold settings.pricing
+  press settings.price.billed-as-trigger
+  choose list-box-option gpt-6-astra
+  counts '930942 tokens, $4.28, some usage has no price'
+  becomes gpt-6-astra ./attn settings get session_cost.billed_as.codex-auto-review
+  key escape
+  hides settings-dialog
+  press "$BADGE"
+  holds "$BADGE.popover" "Guardian · codex-auto-review"
+  holds "$BADGE.popover" '200,000 tokens · $2.00'
+  key escape
+  hides "$BADGE.popover"
+
+drive "Saving a context-window cap reloads the agent with that cap and resumes its conversation, and leaving the field blank clears the cap"
+  caps_of claude
+  starts use-cap claude "$(resumable)"
+  last_cap none
+  say "$A" "first words"
+  settle "$A"
+  sees "$A" "Claude Code mock agent"
+  echo '{"version": 1, "resumable": true, "banner": "Started again", "turns": []}' > "$F/.attn-mock-agent.json"
+  pick "cap use-cap" set-session-context-cap
+  is context-cap.field focused
+  text many
+  key enter
+  named context-cap.field.error "Enter a whole number of tokens, or leave blank for no cap"
+  for tokens in 9999 2000001; do
+    key mod+a
+    text "$tokens"
+    key enter
+    named context-cap.field.error "context window cap must be 0 (no cap) or between 10000 and 2000000 tokens; got $tokens"
+  done
+  key mod+a
+  text 500000
+  key escape
+  hides context-cap-dialog
+  becomes null session "$A" .context_window_cap
+  pick "cap use-cap" set-session-context-cap
+  reads context-cap.field ""
+  text 500000
+  key enter
+  hides context-cap-dialog
+  last_cap 500000
+  [ "$(wc -l < "$F/caps")" = 2 ] || _fail "the agent started more than twice" "$(cat "$F/caps")"
+  sees "$A" "Started again"
+  sees "$A" "first words"
+  key ui.commandPalette
+  text "context window"
+  named palette.row.command:set-session-context-cap "Change use-cap's context window cap"
+  holds palette "Compacts at 500,000 tokens"
+  key enter
+  reads context-cap.field 500000
+  key backspace
+  press context-cap.save
+  hides context-cap-dialog
+  last_cap none
+  becomes null session "$A" .context_window_cap
+
+drive "A Codex agent takes a context-window cap too, and a shell is not offered one"
+  caps_of codex
+  starts use-cap-codex codex
+  last_cap none
+  key ui.commandPalette
+  text "agent session"
+  shows palette.row.command:rename-active-session
+  shows palette.row.command:set-session-context-cap
+  key escape
+  hides palette
+  pick "cap use-cap-codex" set-session-context-cap
+  text 500000
+  key enter
+  hides context-cap-dialog
+  last_cap 500000
+  go_to "$KEEPER"
+  key ui.commandPalette
+  text "agent session"
+  shows palette.row.command:rename-active-session
+  hides palette.row.command:set-session-context-cap
+  key escape
+
+drive "A new agent starts with its harness's default cap, and a session's own cap wins until that cap is cleared"
+  setting default_terminal_context_window_cap_claude ""
+  caps_of claude
+  page agents
+  unfold settings.agent.claude.toggle
+  unfold settings.agent.claude.advanced
+  fill settings.setting.default_terminal_context_window_cap_claude 300000
+  key enter
+  becomes 300000 ./attn settings get default_terminal_context_window_cap_claude
+  key escape
+  hides settings-dialog
+  starts use-default claude
+  last_cap 300000
+  pick "cap use-default" set-session-context-cap
+  reads context-cap.field ""
+  text 500000
+  key enter
+  last_cap 500000
+  pick "change use-default" set-session-context-cap
+  key backspace
+  key enter
+  last_cap 300000
+
+drive "Usage survives a daemon restart and a session close, and a resumed agent adds to that usage"
+  starts use-kept claude "$(resumable)"
+  say "$A" hello
+  counts "1042 tokens, some usage has no price"
+  restart_daemon
+  counts "1042 tokens, some usage has no price"
+  wsctl rm-session --id "$A"
+  becomes "state      closed" ./attn session show "$A"
+  counts "1042 tokens, some usage has no price"
+  attn session reopen "$A"
+  exits 0
+  say "$A" hello
+  counts "2106 tokens, some usage has no price"
+
+drive "A session that resumes an earlier conversation counts only its own usage, and /clear starts a new session with no usage"
+  starts use-earlier claude "$(resumable)"
+  say "$A" hello
+  counts "1042 tokens, some usage has no price"
+  CONVERSATION=$(basename "$ATTN_TOOL_HOME/.claude/projects/$(tr '/.' '--' <<< "$F")"/*.jsonl .jsonl)
+  wsctl rm-session --id "$A"
+  A=$(uuidgen)
+  closes "$A"
+  wsctl send --json "$(wsctl list 2> /dev/null | jq -c --arg id "$A" --arg cwd "$F" --arg conversation "$CONVERSATION" '{cmd: "spawn_session", id: $id, cwd: $cwd, agent: "claude", label: "use-later", resume_session_id: $conversation, cols: 80, rows: 24, profile_id: .desktops[0].profile_id}')"
+  say "$A" hello
+  counts "1064 tokens, some usage has no price"
+  settle "$A"
+  say "$A" /clear
+  becomes "state      closed" ./attn session show "$A"
+  counts "1064 tokens, some usage has no price"
+  A=$(wsctl list 2> /dev/null | jq -er --arg cwd "$F" '.sessions[] | select(.directory == $cwd) | .id')
+  closes "$A"
+  attn session show "$A"
+  prints "agent      claude"
+  lacks "usage      "
+  say "$A" hello
+  counts "1086 tokens, some usage has no price"
+
+drive "A chat's usage shows the same way"
+  setting chat_agents_enabled true
+  F=$(folder)
+  OUT=$(wsctl add-session --label use-chat --cwd "$F" --agent claude --chat 2>&1) || _fail "the chat did not start" "$OUT"
+  A=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  trap 'wsctl rm-session --id "$A"' EXIT
+  go_to "$A"
+  TILE=tile.$(pane_of "$A" .pane_id)
+  press "$TILE.chat.composer"
+  text hello
+  key enter
+  counts "15 tokens, some usage has no price"
+  named "$TILE.usage" "Session usage 15 tokens*"
+
+drive "Background tasks compact at 128,000 tokens until Settings gives them another cap"
+  setting headless_context_window_cap ""
+  printf '#!/bin/sh\n[ -t 0 ] || echo "cap ${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-none}" >> "%s"\nexec "%s" "$@"\n' "$W/background" "$MOCK" > "$W/background-claude"
+  chmod +x "$W/background-claude"
+  setting claude_terminal_executable "$W/background-claude"
+  trap 'restart_daemon ATTN_HEADLESS_TASKS=off' EXIT
+  restart_daemon ATTN_HEADLESS_TASKS=on
+  A=$(agent use-background "$(folder)")
+  say "$A" hello
+  becomes "cap 128000" cat "$W/background"
+  page backgroundAgents
+  fill settings.setting.headless_context_window_cap 1
+  key enter
+  named settings.refusal.headless_context_window_cap "*context window cap must be between 10000 and 2000000 tokens*"
+  fill settings.setting.headless_context_window_cap 500000
+  key enter
+  becomes 500000 ./attn settings get headless_context_window_cap
+  key escape
+  hides settings-dialog
+  say "$A" hello
+  becomes "cap 500000" cat "$W/background"

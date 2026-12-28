@@ -174,4 +174,18 @@ is() { WITHIN=${WITHIN:-5} _until _has_state "$1" "$2" || _fail "$1 is not $2" "
 reads() { WITHIN=${WITHIN:-5} _until _reads "$1" "$2" || _fail "$1 does not read: $2" "$(_value "$1")"; }
 above() { WITHIN=${WITHIN:-5} _until _is_above "$1" "$2" || _fail "$1 is not above $2" "$(jq -c "[.. | objects | .key? // empty | select(. == \"$1\" or . == \"$2\")]" <<< "$OUT")"; }
 state() { WITHIN=${WITHIN:-5} _until _state_is "$1" "$2" || _fail "the $1 state is not: $2" "$OUT"; }
+_within() { _bridge tree && jq -e --arg key "$1" --arg text "$2" 'any(.. | objects | select(.key? == $key) | .. | objects; ((.name // "") + "\n" + (.value // "")) | contains($text))' <<< "$OUT" > /dev/null; }
+_without() { ! _within "$1" "$2"; }
+holds() { WITHIN=${WITHIN:-5} _until _within "$1" "$2" || _fail "$1 does not hold: $2" "$(jq -c --arg key "$1" '.. | objects | select(.key? == $key) | [.. | objects | .name, .value | strings]' <<< "$OUT")"; }
+omits() { WITHIN=${WITHIN:-5} _until _without "$1" "$2" || _fail "$1 still holds: $2"; }
+page() {
+  key ui.openSettings
+  press "settings.nav.$1"
+  state settings ".open and .activeSection == \"$1\""
+}
+unfold() {
+  shows "$1"
+  _has_state "$1" expanded || press "$1"
+  is "$1" expanded
+}
 onscreen() { _bridge state "$(jq -nc --arg id "$1" '{of: "window", expect: {on_screen: $id}, timeout_ms: 5000}')" || _fail "$1 is not on screen" "$OUT"; }

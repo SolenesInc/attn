@@ -1,0 +1,642 @@
+app
+W=$(folder)
+cat > "$W/as-agent" <<'S'
+eval "\"\$ATTN_WRAPPER_PATH\" $(cat "$1.args")" > "$1.said" 2>&1
+echo $? > "$1.now"
+mv "$1.now" "$1.code"
+S
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "turns": [
+  {"includes": "run ", "actions": [{"type": "capture", "name": "file", "pattern": "run (\\\\S+)"}, {"type": "exec", "cmd": "bash", "args": ["$W/as-agent", "{{file}}"]}]}
+]}
+J
+CHORD=$(_chord profile.switch)
+MODS=${CHORD%+*}
+profiles() { ./attn list 2> /dev/null | jq -r --arg id "${2:-}" ".profiles[] | $1"; }
+shown() { bridge state '{"of": "profiles"}' | jq -r .selected; }
+HERE=$(shown)
+HERE_NAME=$(profiles 'select(.id == $id) | .name' "$HERE")
+[ "$(profiles .id)" = "$HERE" ] || _fail "these checks need an instance with one profile; delete the others first" "$(profiles '"\(.id) \(.name)"')"
+asks() { run wsctl request --event profile_action_result --json "$(jq -nc --arg cmd "$1" --argjson more "$2" '{cmd: $cmd, request_id: "drive"} + $more')"; }
+does() {
+  asks "$@"
+  prints '"success": true'
+}
+answer() { jq -r "$1 // empty" <<< "${OUT#*]}"; }
+id_of() { profiles 'select(.name == $id) | .id' "$1" | grep . || _fail "there is no profile $1" "$(profiles .name)"; }
+revision() { profiles 'select(.id == $id) | .revision' "$1"; }
+seeds() { ./attn seed ls --profile "$1" --json 2> /dev/null | jq -r '.seeds[]? | select((.title | test("^map "; "i")) and .status != "withered") | .id'; }
+automations() { ./attn automation list --profile "$1" --json 2> /dev/null | jq -r '.[]? | select(.name | startswith("map-")) | .id'; }
+clear_work() {
+  local id
+  for id in $(seeds "$1"); do ./attn seed wither "$id" -m "The check is done" --profile "$1"; done
+  for id in $(automations "$1"); do ./attn automation delete "$id" --profile "$1"; done
+}
+delete() { asks profile_delete "{\"profile_id\": \"$1\", \"expected_revision\": $(revision "$1")}"; echo "$OUT"; }
+close_tiles() {
+  local id tile
+  in_profile "$1" wsctl list 2> /dev/null | jq -r --arg of "${2:-}" '.desktops[] | .id as $on | .tree_json | select(. != "" and . != null) | fromjson | .. | objects | select(.tile_id and ((.tile_params // "") | contains($of))) | "\($on) \(.tile_id)"' > "$RUN/tiles"
+  while read -r id tile; do in_profile "$1" does desktop_remove_leaf "{\"desktop_id\": \"$id\", \"leaf_id\": \"$tile\"}" < /dev/null; done < "$RUN/tiles"
+}
+close_agents() {
+  local id
+  for id in $(in_profile "$1" wsctl list 2> /dev/null | jq -r '.sessions[]?.id'); do in_profile "$1" wsctl rm-session --id "$id"; done
+}
+leave() {
+  local id
+  for id in $(profiles .id); do
+    [ "$id" != "$HERE" ] || continue
+    close_agents "$id"
+    close_tiles "$id"
+    clear_work "$id"
+    becomes '"success": true' delete "$id"
+  done
+  close_tiles "$HERE" "$W"
+  clear_work "$HERE"
+  state profiles ".selected == \"$HERE\" and (.all | length) == 1"
+}
+another() {
+  trap leave EXIT
+  does profile_create "{\"name\": \"$1\"}"
+  THERE=$(answer .profile.id)
+}
+three_used() {
+  another "Map one"
+  ONE=$THERE
+  another "Map two"
+  TWO=$THERE
+  switch_to "$ONE"
+  switch_to "$TWO"
+  switch_to "$HERE"
+}
+open_switcher() {
+  key profile.switch
+  shows profile-switcher
+}
+switch_to() {
+  open_switcher
+  press "profile-switcher.choose.$1"
+  shows_profile "$1"
+}
+shows_profile() {
+  state profiles ".selected == \"$1\""
+  state window ".layer == null and (.current_desktop | startswith(\"$1/\"))"
+}
+_lit() { _bridge tree && jq -e --arg row "profile-switcher.choose.$1" 'any(.. | objects; .key == "profile-switcher" and .activeDescendant == $row)' <<< "$OUT" > /dev/null; }
+lit() { WITHIN=${WITHIN:-5} _until _lit "$1" || _fail "the switcher does not highlight $1" "$(jq -c '.. | objects | select(.key == "profile-switcher") | .activeDescendant' <<< "$OUT")"; }
+hold() { _bridge hold "{\"mods\": \"$1\"}" || _fail "hold $1" "$OUT"; }
+in_profile() {
+  local -x WSCTL_PROFILE=$1
+  shift
+  "$@"
+}
+as_agent() {
+  local id=$1 file
+  shift
+  file=$(mktemp "$RUN/verb.XXXX")
+  printf '%q ' "$@" > "$file.args"
+  in_profile "$HERE" say "$id" "run $file"
+  there "$file.code"
+  OUT=$(cat "$file.said")
+  CODE=$(cat "$file.code")
+}
+notes_in() { in_profile "$1" wsctl list 2> /dev/null | jq --arg note "$W/note.md" '[.desktops[].tree_json | select(. != "" and . != null) | fromjson | .. | objects | select(.tile_params == $note)] | length'; }
+plant() {
+  attn seed plant "$2" --profile "$1"
+  exits 0
+  id_in 's-[a-z0-9]{6}'
+}
+schedule() {
+  cat > "$W/$2.yaml" <<J
+api_version: attn.dev/automations/v1alpha1
+name: $2
+trigger:
+  type: scheduled
+  schedule: {cron: "0 9 1 1 *", time_zone: UTC}
+  catch_up: latest
+command: {run: echo hello}
+location: {type: directory, path: $W}
+J
+  ./attn automation apply --file "$W/$2.yaml" --profile "$1" --json 2> /dev/null | jq -er .id
+}
+raise() {
+  printf ':::question\nWhich colour does %s want?\n- [ ] Red\n- [ ] Blue\n:::\n' "$1" > "$W/ask.md"
+  attn ask --file "$W/ask.md" --session "$2"
+  exits 0
+  id_in 'a-[a-z0-9]{6}'
+}
+
+drive "The profile switcher opens on the profile in the window from its shortcut, the title bar, and the palette"
+  another "Map side"
+  does profile_select "{\"profile_id\": \"$THERE\"}"
+  named titlebar.profile "$HERE_NAME"
+  for way in "key profile.switch" "press titlebar.profile" "from_palette"; do
+    from_palette() { pick "switch profile" switch-profile; }
+    $way
+    shows "profile-switcher.choose.$THERE"
+    lit "$HERE"
+    reads "profile-switcher.choose.$HERE" current
+    key escape
+    hides profile-switcher
+  done
+
+drive "The profile switcher shortcut does nothing while the ledger covers the window"
+  another "Map side"
+  open_switcher
+  key escape
+  hides profile-switcher
+  key sessions.open
+  shows ledger.panel
+  key profile.switch
+  key escape
+  hides ledger.panel
+  hides profile-switcher
+  open_switcher
+  key escape
+  hides profile-switcher
+
+drive "The profile switcher lists the most recently used profile first, arrow keys wrap around, and pressing Enter or clicking a row switches profiles"
+  three_used
+  open_switcher
+  above "profile-switcher.row.$HERE" "profile-switcher.row.$TWO"
+  above "profile-switcher.row.$TWO" "profile-switcher.row.$ONE"
+  lit "$HERE"
+  key down
+  lit "$TWO"
+  key down
+  lit "$ONE"
+  key down
+  lit "$HERE"
+  key up
+  lit "$ONE"
+  key enter
+  hides profile-switcher
+  shows_profile "$ONE"
+  named titlebar.profile "Map one"
+  open_switcher
+  above "profile-switcher.row.$ONE" "profile-switcher.row.$HERE"
+  press "profile-switcher.choose.$TWO"
+  shows_profile "$TWO"
+
+drive "Pressing the profile switcher shortcut while holding its modifiers steps through profiles, releasing switches, and Escape cancels"
+  three_used
+  hold "$MODS"
+  for next in "$TWO" "$ONE" "$HERE" "$TWO"; do
+    key profile.switch
+    lit "$next"
+  done
+  state profiles ".selected == \"$HERE\""
+  hold ""
+  hides profile-switcher
+  shows_profile "$TWO"
+  hold "$MODS"
+  key profile.switch
+  lit "$HERE"
+  key escape
+  hides profile-switcher
+  hold ""
+  state profiles ".selected == \"$TWO\""
+  hold "$MODS"
+  key profile.switch
+  lit "$HERE"
+  hold ""
+  shows_profile "$HERE"
+
+drive "The palette switches straight to any other profile"
+  another "Map side"
+  pick "switch to Map side" "profile-$THERE"
+  shows_profile "$THERE"
+  key ui.commandPalette
+  text "switch to"
+  shows "palette.row.command:profile-$HERE"
+  hides "palette.row.command:profile-$THERE"
+  press "palette.row.command:profile-$HERE"
+  shows_profile "$HERE"
+
+drive "A new profile opens at once, with one empty desktop and a Chief to set up"
+  trap leave EXIT
+  open_switcher
+  key n
+  named profile-switcher.name "New profile name"
+  text "  "
+  reads profile-switcher.name "  "
+  is profile-switcher.submit disabled
+  text "Map side"
+  key enter
+  hides profile-switcher
+  named titlebar.profile "Map side"
+  THERE=$(id_of "Map side")
+  shows_profile "$THERE"
+  state desktops 'length == 1 and all(.[]; .panes == [] and .tree_json == "")'
+  shows launcher
+  named chief-slot "Set up Chief"
+  press titlebar.profile
+  press profile-switcher.new
+  text "Map other"
+  press profile-switcher.submit
+  hides profile-switcher
+  named titlebar.profile "Map other"
+  shows_profile "$(id_of "Map other")"
+
+drive "Two profiles cannot share a name regardless of capitalization, and a refused name stays in the field so you can correct it"
+  another "Map side"
+  open_switcher
+  key n
+  text "mAP SIDE"
+  key enter
+  named profile-switcher.refusal "*already used by profile \"Map side\"*names ignore case"
+  reads profile-switcher.name "mAP SIDE"
+  key mod+a
+  text "Map new"
+  key enter
+  hides profile-switcher
+  named titlebar.profile "Map new"
+  [ "$(profiles .name | grep -ic "map side")" = 1 ] || _fail "two profiles have the name" "$(profiles .name)"
+
+drive "Pressing R or clicking the pencil button renames a profile, and Escape keeps its current name"
+  another "Map side"
+  switch_to "$THERE"
+  open_switcher
+  key r
+  named profile-switcher.name "Rename Map side"
+  reads profile-switcher.name "Map side"
+  key mod+a
+  text "$HERE_NAME"
+  key enter
+  named profile-switcher.refusal "*already used by profile \"$HERE_NAME\"*"
+  key mod+a
+  text "MAP side"
+  key enter
+  named "profile-switcher.choose.$THERE" "MAP side"
+  press "profile-switcher.rename.$THERE"
+  reads profile-switcher.name "MAP side"
+  key mod+a
+  text "Map never"
+  key escape
+  named "profile-switcher.choose.$THERE" "MAP side"
+  press "profile-switcher.rename.$THERE"
+  key mod+a
+  text "Map end"
+  press profile-switcher.submit
+  named "profile-switcher.choose.$THERE" "Map end"
+  key escape
+  hides profile-switcher
+  named titlebar.profile "Map end"
+  [ "$(profiles 'select(.id == $id) | "\(.name) \(.revision)"' "$THERE")" = "Map end 3" ] || _fail "attn did not rename the profile exactly twice" "$(./attn list 2> /dev/null)"
+
+drive "A profile that still holds work is not deleted, and attn counts what is left"
+  another "Map side"
+  in_profile "$THERE" agent map-far "$W"
+  SEED=$(plant "$THERE" "Map seed")
+  attn open "$SEED" --profile "$THERE"
+  exits 0
+  schedule "$THERE" map-far
+  open_switcher
+  key down
+  lit "$THERE"
+  key backspace
+  named profile-switcher.delete.ask "Delete Map side[?] Clean up its agents, crew, automations and tiles first."
+  key enter
+  named profile-switcher.refusal "profile \"Map side\" is not empty: 1 live agents, 0 crew members, 1 automations, 1 tiles, 1 open seeds and 0 pending delegations;*"
+  key escape
+  shows "profile-switcher.choose.$THERE"
+  key escape
+  hides profile-switcher
+  profiles .id | grep -qx "$THERE" || _fail "the profile is gone"
+
+drive "Deleting the profile in the window switches to the profile used before it and frees its name"
+  three_used
+  switch_to "$ONE"
+  switch_to "$TWO"
+  open_switcher
+  press "profile-switcher.delete.$TWO"
+  press profile-switcher.confirm
+  shows "profile-switcher.row.$ONE"
+  hides "profile-switcher.row.$TWO"
+  key escape
+  shows_profile "$ONE"
+  does profile_create '{"name": "Map two"}'
+  AGAIN=$(answer .profile.id)
+  open_switcher
+  lit "$ONE"
+  press "profile-switcher.delete.$AGAIN"
+  key enter
+  shows "profile-switcher.row.$ONE"
+  hides "profile-switcher.row.$AGAIN"
+  key escape
+  shows_profile "$ONE"
+
+drive "attn keeps the last profile"
+  open_switcher
+  key backspace
+  named profile-switcher.refusal "$HERE_NAME is the last profile, and attn always keeps one."
+  key escape
+  hides profile-switcher
+  run delete "$HERE"
+  prints last_profile
+  [ "$(profiles .id)" = "$HERE" ] || _fail "the last profile is gone"
+
+drive "The sidebar, palette, garden, automations, asks and ledger show only the profile in the window"
+  another "Map side"
+  NEAR=$(in_profile "$HERE" agent map-near "$W")
+  FAR=$(in_profile "$THERE" agent map-far "$W")
+  NEAR_SEED=$(plant "$HERE" "Map seed near")
+  FAR_SEED=$(plant "$THERE" "Map seed far")
+  NEAR_JOB=$(schedule "$HERE" map-near)
+  FAR_JOB=$(schedule "$THERE" map-far)
+  NEAR_ASK=$(raise near "$NEAR")
+  FAR_ASK=$(raise far "$FAR")
+  only() {
+    switch_to "$1"
+    shows "sidebar.session.$2"
+    hides "sidebar.session.$3"
+    key ui.actionMenu
+    text "map-"
+    shows "palette.row.agent:$2"
+    hides "palette.row.agent:$3"
+    key escape
+    hides palette
+    key board.open
+    press garden.search.field
+    key mod+a
+    text "map seed"
+    shows "garden.row.$4"
+    hides "garden.row.$5"
+    press garden.close
+    hides garden.body
+    press titlebar.automations
+    shows "automations.row.$6"
+    hides "automations.row.$7"
+    press automations.close
+    hides automations.sheet
+    key dock.asks
+    shows "asks.row.$8"
+    hides "asks.row.$9"
+    press asks.close
+    hides asks.sheet
+    key sessions.open
+    shows "ledger.row.$2"
+    hides "ledger.row.$3"
+    press ledger.close
+    hides ledger.panel
+  }
+  only "$THERE" "$FAR" "$NEAR" "$FAR_SEED" "$NEAR_SEED" "$FAR_JOB" "$NEAR_JOB" "$FAR_ASK" "$NEAR_ASK"
+  only "$HERE" "$NEAR" "$FAR" "$NEAR_SEED" "$FAR_SEED" "$NEAR_JOB" "$FAR_JOB" "$NEAR_ASK" "$FAR_ASK"
+
+drive "For an agent, the agents of another profile do not exist"
+  another "Map side"
+  NEAR=$(in_profile "$HERE" agent map-near "$W")
+  PEER=$(in_profile "$HERE" agent map-peer "$W")
+  FAR=$(in_profile "$THERE" agent map-far "$W")
+  NOBODY=$(cat /proc/sys/kernel/random/uuid)
+  as_agent "$NEAR" agent list
+  prints map-peer
+  lacks map-far
+  for verb in "agent peek" "session show" "session priority on --session"; do
+    as_agent "$NEAR" $verb "$PEER"
+    exits 0
+    as_agent "$NEAR" $verb "$FAR"
+    exits 1
+    lacks map-far
+    TOLD=${OUT//$FAR/ID}
+    as_agent "$NEAR" $verb "$NOBODY"
+    [ "$TOLD" = "${OUT//$NOBODY/ID}" ] || _fail "$verb tells an agent of another profile from an unknown one" "$TOLD"
+  done
+  as_agent "$NEAR" agent msg map-peer "hello"
+  exits 0
+  as_agent "$NEAR" agent msg map-far "hello"
+  exits 1
+  prints "no session or crew member matches"
+  as_agent "$NEAR" agent close "$FAR" -m "Not yours"
+  exits 1
+  prints "unknown live session"
+  [ "$(in_profile "$THERE" session "$FAR" '"\(.label) \(.priority)"')" = "map-far null" ] || _fail "the agent changed map-far" "$(in_profile "$THERE" session "$FAR" .)"
+  attn agent peek "$FAR"
+  exits 0
+
+drive "An agent cannot read or change a seed of another profile, nor name another profile"
+  another "Map side"
+  NEAR=$(in_profile "$HERE" agent map-near "$W")
+  TITLE="Map seed $RANDOM"
+  NEAR_SEED=$(plant "$HERE" "$TITLE near")
+  FAR_SEED=$(plant "$THERE" "$TITLE far")
+  slug() { tr "A-Z " "a-z-" <<< "$1"; }
+  as_agent "$NEAR" seed ls
+  prints "$NEAR_SEED"
+  lacks "$FAR_SEED"
+  as_agent "$NEAR" seed show "$(slug "$TITLE near")"
+  exits 0
+  as_agent "$NEAR" seed show "$(slug "$TITLE far")"
+  exits 1
+  prints "nor the slug of a seed in this profile"
+  for verb in "seed show" "seed tend" "open"; do
+    as_agent "$NEAR" $verb "$FAR_SEED"
+    exits 1
+    prints "seed $FAR_SEED belongs to profile \"Map side\""
+  done
+  as_agent "$NEAR" seed ls --profile "Map side"
+  exits 1
+  prints 'request targets profile "Map side"'
+  lacks "$FAR_SEED"
+  attn seed show "$FAR_SEED" --profile "$THERE" --json
+  prints '"status": "planted"'
+
+drive "An agent works in its own profile while the window shows another"
+  another "Map side"
+  NEAR=$(in_profile "$HERE" agent map-near "$W")
+  echo "# Note" > "$W/note.md"
+  switch_to "$THERE"
+  as_agent "$NEAR" seed plant "Map planted"
+  exits 0
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  as_agent "$NEAR" open "$W/note.md"
+  exits 0
+  seeds "$HERE" | grep -qx "$SEED" || _fail "the seed is not in the agent's profile" "$(seeds "$HERE")"
+  [ -z "$(seeds "$THERE")" ] || _fail "the seed is in the profile that the window shows"
+  [ "$(notes_in "$HERE")" = 1 ] || _fail "the note is not on a desktop of the agent's profile"
+  [ "$(notes_in "$THERE")" = 0 ] || _fail "the note opened in the profile that the window shows"
+  state profiles ".selected == \"$THERE\""
+
+drive "When several profiles exist, a command that works in one profile must name it by its id or by its name regardless of capitalization"
+  attn seed ls
+  exits 0
+  another "Map side"
+  for verb in "seed ls" "automation list" "crew list" "delegate status nobody" "codex status" "agent attachment att-y --out $W/att" "model log" "send senders" "settings get notebook.root" "onboarding"; do
+    attn $verb
+    exits 1
+    prints "choose --profile <name|id>; available profiles:"
+    prints "\"$HERE_NAME\" ($HERE)"
+    prints "\"Map side\" ($THERE)"
+    attn $verb --profile "mAP SIDE"
+    lacks "choose --profile"
+    lacks "not defined"
+  done
+  SEED=$(plant "mAP SIDE" "Map seed")
+  attn seed ls --profile "$THERE"
+  prints "$SEED"
+  attn seed ls --profile "$HERE_NAME"
+  exits 0
+  lacks "$SEED"
+  attn seed ls --profile "Map nowhere"
+  exits 1
+  prints "choose --profile"
+
+drive "attn open puts a file in the most recently used profile or the named profile, and puts a seed only in the profile that owns it"
+  another "Map side"
+  echo "# Note" > "$W/note.md"
+  SEED=$(plant "$THERE" "Map seed")
+  switch_to "$THERE"
+  does profile_select "{\"profile_id\": \"$HERE\"}"
+  attn open "$W/note.md"
+  exits 0
+  [ "$(notes_in "$THERE") $(notes_in "$HERE")" = "0 1" ] || _fail "the note is not in the profile used last"
+  attn open "$W/note.md" --profile "Map side"
+  exits 0
+  [ "$(notes_in "$THERE") $(notes_in "$HERE")" = "1 1" ] || _fail "the note is not in the named profile"
+  attn open "$SEED"
+  exits 1
+  prints "choose --profile <name|id>"
+  attn open "$SEED" --profile "$HERE_NAME"
+  exits 1
+  prints "seed $SEED belongs to profile \"Map side\""
+  attn open "$SEED" --profile "map side"
+  exits 0
+  state desktops "any(.[]; .tree_json | contains(\"tile-seed-$SEED\"))"
+
+drive "The user's shell sees every profile's agents, but attn session list reads only the profile used last"
+  another "Map side"
+  in_profile "$HERE" agent map-near "$W"
+  in_profile "$THERE" agent map-far "$W"
+  switch_to "$THERE"
+  for verb in "agent list" "list" "session list --tree"; do
+    attn $verb
+    prints map-near
+    prints map-far
+  done
+  attn session list
+  prints map-far
+  lacks map-near
+  attn session list --profile "$HERE"
+  prints map-near
+  lacks map-far
+
+drive "A profile setting changes one profile, and any other setting changes them all"
+  another "Map side"
+  WAS=$(./attn settings get phone_push.roles --profile "$HERE" 2> /dev/null)
+  attn settings set phone_push.roles none --profile "$THERE"
+  exits 0
+  becomes none ./attn settings get phone_push.roles --profile "$THERE"
+  [ "$(./attn settings get phone_push.roles --profile "$HERE" 2> /dev/null)" = "$WAS" ] || _fail "the setting changed in the other profile"
+  attn settings set phone_push.roles none
+  exits 1
+  prints "choose --profile"
+  setting queue_mode_enabled false
+  named titlebar.flow "Switch to queue flow"
+  switch_to "$THERE"
+  named titlebar.flow "Switch to queue flow"
+  setting queue_mode_enabled true
+  named titlebar.flow "Switch to desktop flow"
+  switch_to "$HERE"
+  named titlebar.flow "Switch to desktop flow"
+
+drive "Profiles share the default Notebook folder until one gets a folder of its own"
+  another "Map side"
+  notebook() { ./attn settings get notebook.root.effective --profile "$1" 2> /dev/null; }
+  WAS=$(notebook "$HERE")
+  [ "$(notebook "$THERE")" = "$WAS" ] || _fail "a new profile has a Notebook folder of its own"
+  FAR=$(in_profile "$THERE" agent map-far "$W")
+  attn settings set notebook.root "$W/notebook" --profile "$THERE"
+  exits 0
+  becomes "$W/notebook" notebook "$THERE"
+  [ "$(notebook "$HERE")" = "$WAS" ] || _fail "the folder changed in the other profile"
+  attn journal append --entry "Map entry $FAR" --session "$FAR"
+  exits 0
+  grep -rq "Map entry $FAR" "$W/notebook/journal" || _fail "the entry is not in the profile's own folder"
+  ! grep -rq "Map entry $FAR" "$WAS/journal" 2> /dev/null || _fail "the entry is in the other profile's folder"
+
+drive "The launcher offers only the folders used in the profile in the window"
+  another "Map side"
+  NEAR_FOLDER=$(folder)
+  FAR_FOLDER=$(folder)
+  in_profile "$HERE" agent map-near "$NEAR_FOLDER"
+  FAR=$(in_profile "$THERE" agent map-far "$FAR_FOLDER")
+  in_profile "$THERE" wsctl rm-session --id "$FAR"
+  key session.new
+  shows new-session
+  becomes "$NEAR_FOLDER" bridge tree
+  lacks "$FAR_FOLDER"
+  key escape
+  hides new-session
+  switch_to "$THERE"
+  shows launcher
+  becomes "$FAR_FOLDER" bridge tree
+  lacks "$NEAR_FOLDER"
+
+drive "The palette learns its command order separately for each profile"
+  another "Map side"
+  order() {
+    key ui.commandPalette
+    shows palette.row.command:new-agent
+    bridge tree | jq -c '[.. | objects | .key? // empty | select(startswith("palette.row.command:") and (contains(":profile-") | not))]'
+    key escape
+    hides palette
+  }
+  WAS=$(order)
+  switch_to "$THERE"
+  key ui.commandPalette
+  above palette.row.command:new-agent palette.row.command:whats-new
+  key escape
+  hides palette
+  for _ in 1 2; do
+    pick "what's new" whats-new
+    shows whats-new-dialog
+    key escape
+    hides whats-new-dialog
+  done
+  key ui.commandPalette
+  above palette.row.command:whats-new palette.row.command:new-agent
+  key escape
+  hides palette
+  switch_to "$HERE"
+  NOW=$(order)
+  [ "$NOW" = "$WAS" ] || _fail "the picks in one profile changed the order in the other" "$(printf 'before %s\nafter  %s' "$WAS" "$NOW")"
+
+drive "The window keeps its profile when the daemon restarts, and launching the app opens the most recently used profile"
+  another "Map side"
+  switch_to "$THERE"
+  does profile_select "{\"profile_id\": \"$HERE\"}"
+  restart_daemon
+  LATE=$(in_profile "$THERE" shell map-late "$W")
+  shows "sidebar.session.$LATE"
+  named titlebar.profile "Map side"
+  does profile_select "{\"profile_id\": \"$HERE\"}"
+  relaunch
+  named titlebar.profile "$HERE_NAME"
+  app
+  switch_to "$THERE"
+  relaunch
+  named titlebar.profile "Map side"
+
+drive "Deleting a profile removes its garden, and its closed agents stay on record but cannot be resumed"
+  another "Map side"
+  FAR=$(in_profile "$THERE" agent map-far "$W")
+  SEED=$(plant "$THERE" "Map seed")
+  in_profile "$THERE" wsctl rm-session --id "$FAR"
+  attn session show "$FAR"
+  lacks "cannot reopen in another profile"
+  clear_work "$THERE"
+  attn seed show "$SEED" --profile "$THERE"
+  exits 0
+  becomes '"success": true' delete "$THERE"
+  attn seed show "$SEED"
+  exits 1
+  prints "no seed $SEED is planted here"
+  attn session show "$FAR"
+  prints "Map side ($THERE), deleted"
+  prints "this session cannot reopen in another profile"
+  attn session reopen "$FAR"
+  exits 1
+  attn session list --closed --profile "$THERE"
+  prints map-far
+  attn session list --closed
+  lacks map-far

@@ -67,7 +67,7 @@ terminal_of() { desktops '.panes[] | select(.session_id == $id) | .runtime_id' "
 current() { state window ".view == \"Desktop\" and .current_desktop == \"$1\""; }
 leaves() { state window ".current_desktop != \"$1\""; }
 active() { state desktops "any(.[]; .id == \"${2:-$D}\" and .active_pane_id == \"$1\")"; }
-holds() { state desktops "any(.[]; .id == \"$1\" and any(.panes[]; .pane_id == \"$2\"))"; }
+desktop_has() { state desktops "any(.[]; .id == \"$1\" and any(.panes[]; .pane_id == \"$2\"))"; }
 tree() { state desktops ".[] | select(.id == \"$D\") | .tree_json | fromjson | $1"; }
 columns() {
   tree "def stack: if .type == \"split\" and .direction == \"horizontal\" then [.children[] | stack] | join(\"/\") else .pane_id // .tile_id end;
@@ -190,11 +190,11 @@ drive "A digit sends the active tile to a desktop, and the window stays or follo
   key desktop.sendStay9
   state desktops 'any(.[]; .shortcut_slot == 9)'
   NINE=$(slot 9)
-  holds "$NINE" "$right"
+  desktop_has "$NINE" "$right"
   current "$D"
   active "$left"
   key desktop.send9
-  holds "$NINE" "$left"
+  desktop_has "$NINE" "$left"
   current "$NINE"
 
 drive "The palette makes a desktop, goes to one, and moves the active tile to one"
@@ -208,7 +208,7 @@ drive "The palette makes a desktop, goes to one, and moves the active tile to on
   pick "Move to desktop" move-to-desktop
   named palette.dialog "Move right to desktop"
   press "palette.row.move-desktop:$MADE"
-  holds "$MADE" "$right"
+  desktop_has "$MADE" "$right"
   current "$MADE"
   remove "$MADE"
 
@@ -220,20 +220,20 @@ drive "A sidebar row's menu, and a drag of the row or the tile's header, move it
   press session.menu.move
   named palette.dialog "Move a to desktop"
   press "palette.row.move-desktop:$NINE"
-  holds "$NINE" "$a"
+  desktop_has "$NINE" "$a"
   current "$NINE"
   go "$D"
   drop "sidebar.session.$b_id" "sidebar.desktop.$NINE"
-  holds "$NINE" "$b"
+  desktop_has "$NINE" "$b"
   current "$NINE"
   go "$D"
   drop "tile.$c.header" "sidebar.desktop.$NINE"
-  holds "$NINE" "$c"
+  desktop_has "$NINE" "$c"
   current "$NINE"
   go "$D"
   drop "tile.$d.header" "sidebar.desktop.$NINE"
   drop "sidebar.session.$d_id" "sidebar.desktop.$NINE"
-  holds "$NINE" "$d"
+  desktop_has "$NINE" "$d"
 
 drive "The split keys open a shell beside or below the active one, and close goes back to the tile used last"
   row left right
@@ -639,7 +639,7 @@ drive "Closing a tile goes back to the one used last, but not to a popped-out on
   key terminal.close
   hides "tile.$c"
   active "$a"
-  holds "$D" "$b"
+  desktop_has "$D" "$b"
 
 drive "In the overview the highlight moves alone, Escape changes nothing, and Enter lands"
   row a b c
@@ -759,11 +759,11 @@ drive "Shift+Enter in the overview sends the tile the user came from to the desk
   key desktop.overview
   key shift+enter
   shows overview
-  holds "$D" "$right"
+  desktop_has "$D" "$right"
   press "overview.strip.$NINE"
   shows overview.empty
   key shift+enter
-  holds "$NINE" "$right"
+  desktop_has "$NINE" "$right"
 
 drive "Holding the walk keys past the screen opens the overview only when that is on"
   case $(uname -s) in Darwin) WALK=mod+alt ;; *) WALK=mod+shift ;; esac
@@ -820,8 +820,8 @@ drive "A desktop is renamed from the sidebar, and closing it asks first"
   key session.close
   key escape
   hides close_desktop-dialog
-  holds "$D" "$left"
-  holds "$D" "$right"
+  desktop_has "$D" "$left"
+  desktop_has "$D" "$right"
   pick "Close desktop" close-desktop
   press close_desktop.cancel
   hides close_desktop-dialog
@@ -848,7 +848,7 @@ drive "A chat splits like a terminal, another tile does not, and only the chat's
   attn tile close "$c"
   exits 1
   prints "attn agent close"
-  holds "$D" "$c"
+  desktop_has "$D" "$c"
   attn seed plant "Desktops drive"
   SEED=$(id_in 's-[a-z0-9]{6}')
   attn open "$SEED" --session "$left_id"
@@ -892,7 +892,7 @@ drive "A desktop that holds a crew member's session does not close"
   onscreen "$MEMBER"
   key terminal.close
   named notice.text "*Deskhand is protected*"
-  holds "$EIGHT" "$(tile_of "$MEMBER")"
+  desktop_has "$EIGHT" "$(tile_of "$MEMBER")"
   say "$MEMBER" "file-letter"
   becomes "between sessions" ./attn crew list
   state desktops 'all(.[] | select(.shortcut_slot == 8); .panes == [])'
@@ -941,12 +941,12 @@ drive "An agent moves a shell and itself by digit and by name, and the user's de
   sees "$M" "moved to desktop"
   NINE=$(slot 9)
   does desktop_rename "{\"desktop_id\": \"$NINE\", \"name\": \"Drive\"}"
-  holds "$NINE" "$a"
+  desktop_has "$NINE" "$a"
   say "$M" "move-self Drive"
-  holds "$NINE" "$m"
+  desktop_has "$NINE" "$m"
   current "$D"
   say "$M" "move-self ${D##*_}"
-  holds "$D" "$m"
+  desktop_has "$D" "$m"
   remove "$NINE"
 
 drive "An agent moves its delegate, but not an agent outside its chain"
@@ -959,10 +959,10 @@ drive "An agent moves its delegate, but not an agent outside its chain"
   closes "$ONE"
   new_nine
   say "$BOSS" "move-other $(terminal_of "$ONE") 9"
-  holds "$NINE" "$(tile_of "$ONE")"
+  desktop_has "$NINE" "$(tile_of "$ONE")"
   say "$BOSS" "move-other $(terminal_of "$OTHER") 9"
   sees "$BOSS" "mock agent error:"
-  holds "$D" "$(tile_of "$OTHER")"
+  desktop_has "$D" "$(tile_of "$OTHER")"
 
 drive "An agent moves with its delegates from the palette, and with Option held on a sidebar drag"
   desk

@@ -1,85 +1,48 @@
 # Usage and cost
 
-Tokens, cost and context window for each session. attn reads what each
-session spends from the transcript of its harness, native subagents included.
-It prices that usage per model and shows it on the agent's tile, in a receipt
-per model and in the ledger. Usage of a model with no known price still counts
-its tokens and marks the dollar amount as partial. People can set their own
-prices. They can also cap a Claude Code or Codex session's context window, so
-the session compacts at a token budget they choose.
+attn counts the tokens each session uses, prices them by model, and shows the total on the session's tile so that you can see what an agent costs while it works. You can set your own price for a model. You can also cap a Claude Code or Codex agent's context window so that the agent compacts its conversation at a number of tokens you choose.
 
-## Sub-features
+- **People:**
+  - The usage badge in a tile's header shows the session's cost, or its tokens when none of the usage has a price. Hovering over the badge previews the breakdown by model. Pressing the badge, or running the palette command "Show <agent>'s usage", pins the breakdown.
+  - The palette command "Cap <agent>'s context window" opens the context-window cap dialog for the agent on screen. Once the agent has a cap, the command reads "Change <agent>'s context window cap".
+  - `sessions.open` opens the ledger, where the inspector shows the usage of the selected session, whether live or closed.
+  - **Settings → Agents and models** holds "Model pricing overrides". On the same page, the Advanced section under Claude Code or Codex holds the default context-window cap for new agents of that harness.
+  - **Settings → Background agents** holds "Headless runs", the context-window cap for background tasks.
+  - In their own shell, people run `attn session show`, `attn session list --json`, and `attn settings set` with the keys `session_cost.price.<model>`, `session_cost.billed_as.codex-auto-review`, `default_terminal_context_window_cap_<harness>`, and `headless_context_window_cap`.
+- **Agents:** agents run the same `attn session` and `attn settings` commands. No command sets the context-window cap of one session.
+- **Triggers:**
+  - attn reads new usage whenever the agent's own transcript grows, and once more when the agent turn ends. A subagent's usage therefore appears with the next line that the agent itself writes, or when the turn ends.
+  - Saving or clearing a session's context-window cap reloads its agent.
 
-- `usage-badge`: the tile header's badge: dollars when priced, `*` when part of it has no price, tokens when nothing is priced.
-- `usage-receipt`: totals per model with each one's tokens and cost, from the badge or the palette.
-- `ledger-usage`: the same usage on each ledger row and in `attn session show`.
-- `context-cap`: cap a Claude Code or Codex session's context window, relaunching the agent to compact at the cap.
-- `prices`: price overrides per model, and which model a usage is billed as.
-- `background-caps`: the context window cap for background model tasks (`headless_context_window_cap`), and a per-harness default for new terminal sessions (`default_terminal_context_window_cap_<harness>`).
+## Differs
 
-## How to get to it
+- **What counts:** a session's usage covers the agent and its native subagents. For Codex, that usage also includes the reviewer that judges approvals, and the breakdown shows that reviewer as "Guardian". Delegates are separate sessions with their own usage. attn's own model calls count toward no session, and **Settings → Costs** shows them ([model-calls.md](model-calls.md)).
+- **Sessions and conversations:** usage belongs to the session, not to the conversation. When another session resumes a conversation, attn counts only what that session uses itself. A new conversation that starts inside the agent, such as with `/clear`, opens a new session with no usage.
+- **Harnesses:**
+  - Claude Code, Codex, OpenCode, and every chat report usage. An agent on a plugin harness reports no usage, so its tile has no usage badge.
+  - attn has built-in prices for Anthropic and OpenAI models. When a chat or OpenCode reports its own cost in dollars, attn uses that cost for a model that has no price, and for cache writes of unknown duration even when the model has a price.
+  - Most OpenAI models cost more for a request with a prompt of more than 272,000 tokens, and fast mode also costs more. If you set your own price for a model with either higher rate, attn raises your price in the same way.
+- **Context-window caps:**
+  - Only Claude Code and Codex agents in a terminal take a context-window cap.
+  - A session's own cap wins over its harness's default cap. An agent that is already running uses a changed default cap the next time the agent reloads.
+  - The cap for background tasks applies to tasks that run on Claude Code and Codex, not to tasks that run on OpenCode. A change to that cap applies to the next task.
+- **Profiles:** prices and default caps apply in every profile, while a session's usage stays in its own profile's ledger.
+- **Restart:** attn stores usage with the session, so usage survives a daemon restart, a reload, and a session close. A resumed session adds to that stored usage.
+- **Outposts:** an agent on an outpost shows its usage on its tile at the home and in `attn session show` like a local agent, at the home's prices.
+- **Narrow tile:** when a tile's header runs out of room, attn hides the usage badge before anything else on that line.
 
-### People
+## Traps
 
-- The tile header's badge, keyed `tile.<pane>.usage` and named "Session usage <badge>" (`native/crates/attn-app/src/desktop/usage.rs`). While the pointer rests on the badge, a preview of the breakdown opens, `tile.<pane>.usage.popover`. A press on the badge pins the breakdown, and Escape or a second press closes it.
-- Palette (`native/crates/attn-app/src/palette/commands.rs`): `show-session-usage` ("Show <agent>'s usage"), offered once the agent on screen has measured usage, opens the breakdown pinned. `set-session-context-cap` ("Cap <agent>'s context window", or "Change <agent>'s context window cap" once set), offered for Claude Code and Codex agents, opens the `context-cap-dialog` with the field `context-cap.field` (`native/crates/attn-app/src/context_cap.rs`).
-- The ledger's inspector shows a Usage field for the selected session (`native/crates/attn-app/src/ledger/view.rs`).
-- **Settings → Agents and models**, "Model pricing overrides" (`native/crates/attn-app/src/settings/agents/pricing.rs`). **Settings → Background agents**, the headless context window cap (`native/crates/attn-app/src/settings/background.rs`).
-- Their own shell: the verbs below.
+- The app receives new usage at most once every 30 seconds for each session, so the usage badge, the breakdown, and the ledger's inspector can lag behind a working agent. `attn session show` always shows the current usage. Two cases skip that wait: the first usage after a quiet period reaches the app at once, and attn sends all usage to the app at once whenever any price changes.
+- A model's name must match exactly for a price to apply.
+- A `*` after a cost means that part of the usage has no price, so the real cost is higher. The breakdown names the reason under the model.
+- When attn loses a transcript that it was reading, attn permanently marks that session's usage as incomplete. The usage badge and the usage palette command disappear, although `attn session show` still prints the tokens and the cost, followed by "measurement incomplete".
+- The context-window cap dialog says that a blank field means no cap, but a session without its own cap still runs under its harness's default cap. Neither the dialog nor the palette shows that default.
+- The mock agent's model has no price, so a mock turn shows tokens and no cost. To see a cost, set a price for `mock-agent-1`, or append a message from a priced model to the mock agent's transcript, as the checks do.
+- A mock turn that replies writes its usage in two parts, so the session's usage badge can show only the first part for 30 seconds. A mock turn without a reply writes one part.
+- Known fault: the palette also offers the context-window cap command for a Claude Code or Codex chat. Saving the cap then fails with `agent "claude" takes no context-window cap`, or the same for `"codex"`.
 
-### Agents
+## By hand
 
-- `attn session show <id>` prints a `usage` line, and `attn session list --json` carries the same (`cli/attn/src/commands/session/`). See [ledger.md](ledger.md) for the verbs.
-- `attn settings set session_cost.price.<model> '<json>'` sets a price, and `""` clears it (`cli/attn/src/commands/settings/`). The JSON needs `input_usd_per_mtok`, `output_usd_per_mtok`, `cache_read_usd_per_mtok`, `cache_write_5m_usd_per_mtok` and `cache_write_1h_usd_per_mtok`. `headless_context_window_cap` sets the background caps. No verb sets a session's context cap.
-
-### Triggers
-
-- As a harness writes its transcript, attn adds each new turn's usage to the session, native subagents included; the first change after a quiet spell reaches the badge at once and ongoing updates catch up at most every 30 s, while price changes reprice and update the badge immediately (`rust/attnd/sessions/src/session_cost.rs`).
-- When a session's cap is set or cleared, the daemon relaunches the session's agent with the new compaction window (`rust/attnd/sessions/src/session_context_cap.rs`).
-
-## Driving it
-
-Preconditions:
-
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`, and press `mod+alt+k` for the palette where macOS has `mod+shift+k`.
-- Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-usage.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
-- Make an agent folder with `U=$(mktemp -d /tmp/drive-attn-usage-agent.XXXX) && echo "export U=$U" >> $DRIVE_ENV`, and save `{"version": 1, "resumable": true, "turns": [{"includes": "Measure", "actions": [{"type": "reply", "text": "Measured."}]}]}` as `$U/.attn-mock-agent.json`.
-- Start the agent and put it on screen: run `wsctl add-session --cwd $U --agent claude --label usage-agent --id usage-agent --place`, then `bridge press '{"target":{"key":"sidebar.session.usage-agent"}}'`.
-- `<pane>` is the `pane_id` of the tile whose `session_id` is `usage-agent` in `bridge state '{"of":"desktops"}'`, and `<terminal>` its `runtime_id`. `<P>` is the proof folder's path written out.
-
-- **Measure one turn.** Press `terminal.<terminal>`, `bridge type '{"text":"Measure this session"}'` and press `Enter`. Wait for `waiting_input` in `./attn agent list`. Re-read `./attn session show usage-agent` until it prints `usage      2095 tokens, some usage has no price`: the mock reports its model as `mock-agent-1`, which has no price.
-- **The badge.** `bridge wait '{"target":{"role":"button","name":"Session usage 2.1k tokens, some usage has no price"}}'` answers with the key `tile.<pane>.usage`.
-- **The breakdown on hover.** `bridge hover '{"target":{"key":"tile.<pane>.usage"}}'`: `tile.<pane>.usage.popover` answers, and its rows in `bridge tree` hold `2,095 tokens` and `mock-agent-1`, with no `esc close`. Hover `terminal.<terminal>`: the popover goes.
-- **The breakdown pinned by a press.** `bridge press '{"target":{"key":"tile.<pane>.usage"}}'`: the popover opens, and its rows hold `esc close`. Press `Escape`: it goes.
-- **The breakdown from the palette.** Press `mod+shift+k`, type `usage-agent usage`, wait for `palette.row.command:show-session-usage` and press `Enter`: the popover opens pinned, and its rows hold `esc close`, `mock-agent-1` and a `*` line that says why part of it has no price. Press `Escape`: it goes.
-- **Price the model from the shell.** Run `./attn settings set session_cost.price.mock-agent-1 '{"input_usd_per_mtok":1000,"output_usd_per_mtok":1000,"cache_read_usd_per_mtok":1000,"cache_write_5m_usd_per_mtok":1000,"cache_write_1h_usd_per_mtok":1000}'`. It prints `session_cost.price.mock-agent-1 = ` and the JSON. The badge's name turns into a dollar amount with no `*`, and `./attn session show usage-agent` adds the dollars to its `usage` line. Open Settings with `mod+,`, press `settings.nav.agents`, then `settings.pricing` ("Model pricing overrides"): `settings.price.mock-agent-1` answers. Run `./attn settings set session_cost.price.mock-agent-1 ""` and the badge shows tokens again.
-- **Cap the context window.** Set a new launch banner with `jq '.banner = "Claude Code mock agent (cap set)"' "$U/.attn-mock-agent.json" > "$U/next.json" && mv "$U/next.json" "$U/.attn-mock-agent.json"`. Press `mod+shift+k`, type `Cap usage-agent` and press `Enter`: `bridge find '{"target":{"key":"context-cap-dialog"}}'` answers and `context-cap.field` is focused and empty. Type `1` and press `Enter`: `context-cap.field.error` names the daemon's range and the dialog stays. Press `mod+a`, type `500000` and press `Enter`: the dialog goes and `./attn agent peek usage-agent` shows the mock's splash and `• Measured.` replayed under the banner `Claude Code mock agent (cap set)`. Only the restarted process reads the new banner. The palette now offers `palette.row.command:set-session-context-cap` named "Change usage-agent's context window cap", described `Compacts at 500,000 tokens — change or clear the cap`. Before clearing the cap, change the banner to `cap cleared` with the same `jq` command. Run the command again, which opens the field holding `500000` selected, then press `backspace` and `Enter`: the agent replays `Measured.` under the `cap cleared` banner, and the palette offers "Cap usage-agent's context window". A shell on screen offers no such command.
-- **In the ledger.** Press `mod+shift+l`, then `bridge press '{"target":{"key":"ledger.row.usage-agent"}}'`. `bridge tree` shows the inspector's Usage field with `2.1k tokens`. ↓ selects the first row, which is another session once the ledger holds more than one.
-- **Background caps.** Open Settings, press `settings.nav.backgroundAgents`, then `settings.setting.headless_context_window_cap`. Press `mod+a`, type `500000` and press `Enter`: `./attn settings get headless_context_window_cap` prints `500000`. Run `./attn settings set headless_context_window_cap ""` to put it back.
-- **Proof.** In `$P`, keep `./attn session show usage-agent` after the turn, after pricing and after clearing the price. Also keep the badge's `bridge find` after each change, the popover's rows from `bridge tree`, the `./attn settings set` output, `./attn agent peek usage-agent` after the session cap, `./attn settings get headless_context_window_cap` after the background cap, and `bridge shot '{"path":"<P>/usage-pinned.png"}'` with the breakdown pinned. Name each file for its way in, such as `usage-palette-receipt.txt`.
-
-## Contexts
-
-- **Durability across restarts**: usage is kept per session and survives every restart, and an upgrade carries over what an earlier version measured. A resumed conversation counts only the usage after the resume, so nothing is counted twice.
-- **Linux**: `ui.commandPalette` is Ctrl+Alt+K, `ui.openSettings` is Ctrl+Shift+,, and opening the ledger is Ctrl+Alt+L, where macOS has ⌘⇧K, ⌘, and ⌘⇧L.
-- **Profiles**: prices are settings and apply across all profiles. Each session's usage stays with it in its profile's ledger.
-- **Harnesses**: attn reads Claude Code's usage from each assistant message. It reads Codex's usage from the Codex token counts together with the tier and the context length. Only Claude Code and Codex agents take a context cap. attn refuses a cap on a shell session, and it refuses a cap value outside the allowed range.
-- **Keyboard and native input**: the palette reaches the breakdown and the cap without a pointer, and Escape closes a pinned breakdown.
-- **Compatibility across versions**: an older version's single cost cursor upgrades without losing unread usage.
-
-## Tests
-
-- Wire: `native/crates/attn-app/tests/wire/tile_header.rs`, `native/crates/attn-app/tests/wire/palette.rs`, `native/crates/attn-app/tests/wire/settings/background.rs`, `internal/daemon/session_cost_wire_test.go`, `internal/daemon/session_cost_forks_wire_test.go`, `internal/daemon/session_usage_wire_test.go`, `internal/daemon/codex_usage_wire_test.go`.
-
-## Gotchas
-
-- Usage can arrive after the agent first reaches waiting, and the badge can trail it by up to 30 s while the agent works. Wait for the measured `usage` line in `./attn session show`, which reads the current usage, then `bridge wait` on the badge's name.
-- The palette offers the usage breakdown only once the session has usage, and the badge shows nothing before the first turn ends. Measure a turn first.
-- The mock's model has no price, so on the baseline the badge shows tokens, not dollars. A dollar amount needs a price override, or usage records of a priced model added to the mock's transcript.
-- `2095` is what one mock turn with one reply spends. A second turn, or a fixture with more actions, adds to it.
-- A price override needs all five rates. attn refuses an override with a rate missing and names the five.
-- Use `"resumable": true` in the fixture so the relaunch can find the prior conversation in scratch harness storage. Without it the cap reload starts fresh and has no `Measured.` reply to replay.
-- A reload keeps the terminal id and can keep `state_since` when the state stays waiting. Change the fixture banner before a cap action, then read the new banner and replay to prove the process restarted.
-- The daemon relaunches the agent as soon as you set or clear a cap.
-- The preview waits for the pointer to rest on the badge before it opens. After `bridge hover`, `bridge wait` on the popover's key waits for it.
-- Working but wrong: the badge says `2.1k tokens` and the breakdown `2,095 tokens` for the same number. A partially priced session shows a dollar amount with a `*` that only the breakdown explains.
+- **Real usage:** this check needs a Claude Code agent and a Codex agent signed in to test accounts. After a few turns, the tokens and the cost in the usage breakdown match what each harness itself reports for that conversation.
+- **Real compaction:** this check needs the same signed-in Claude Code and Codex agents. Set a context-window cap far below the model's own context window, such as 50,000 tokens, and keep working. The harness compacts its conversation once the conversation holds about that many tokens, and the agent continues. The checks prove only that the harness starts with the cap.

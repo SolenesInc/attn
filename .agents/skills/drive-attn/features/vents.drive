@@ -1,0 +1,584 @@
+app
+setting analytics.sharing_enabled false
+setting analytics.share_vents false
+setting analytics.enabled true
+setting analytics.tool_vents true
+W=$(folder)
+cat > "$W/tool.sh" <<'E'
+curl -s -H "Authorization: Bearer $ATTN_AGENT_CREDENTIAL" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "http://127.0.0.1:$ATTN_WS_PORT/mcp" -d "$(jq -nc --arg name "$2" --argjson args "$3" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: $name, arguments: $args}}')" | jq -r '.result.content[].text' > "$1.part"
+mv "$1.part" "$1"
+E
+cat > "$W/turn.sh" <<'E'
+attn() { "$ATTN_WRAPPER_PATH" "$@" 2>&1; }
+{
+  attn vent --about attn "first $2"
+  attn vent --about attn "second $2"
+  echo "exit $?"
+  attn vent withdraw "$(grep -oE -m 1 'v-[0-9a-z]{6}' "$1.part")"
+  attn vent --about attn "both $2"
+} > "$1.part"
+mv "$1.part" "$1"
+E
+cat > "$W/ingest.mjs" <<'E'
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { gunzipSync } from 'node:zlib';
+const [log, port] = process.argv.slice(2);
+const answers = {
+  'POST /v1/installs': [200, { install_id: 'stand-in', token: 'stand-in' }],
+  'POST /v1/events': [200, { accepted: 1, duplicates: 0 }],
+  'DELETE /v1/installs/me': [204],
+};
+createServer((request, response) => {
+  const parts = [];
+  request.on('data', (part) => parts.push(part));
+  request.on('end', () => {
+    const [status, body] = answers[`${request.method} ${request.url}`] ?? [404];
+    if (request.url === '/v1/events') appendFileSync(log, gunzipSync(Buffer.concat(parts)));
+    response.writeHead(status).end(body && JSON.stringify(body));
+  });
+}).listen(0, '127.0.0.1', function () { writeFileSync(port, String(this.address().port)); });
+E
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "vent about ", "actions": [
+    {"type": "capture", "name": "kind", "pattern": "vent about (attn|tools): "},
+    {"type": "capture", "name": "text", "pattern": "vent about \\\\S+: (.+)"},
+    {"type": "attn", "args": ["vent", "--about", "{{kind}}", "{{text}}"]}]},
+  {"includes": "call ", "actions": [
+    {"type": "capture", "name": "tool", "pattern": "call (\\\\S+)"},
+    {"type": "capture", "name": "arguments", "pattern": "call \\\\S+ (.+)"},
+    {"type": "exec", "cmd": "sh", "args": ["$W/tool.sh", "$W/answer", "{{tool}}", "{{arguments}}"]}]},
+  {"includes": "twice ", "actions": [
+    {"type": "capture", "name": "text", "pattern": "twice (.+)"},
+    {"type": "exec", "cmd": "sh", "args": ["$W/turn.sh", "$W/turn", "{{text}}"]}]},
+  {"includes": "from a file", "actions": [{"type": "attn", "args": ["vent", "--about", "tools", "--file", "$W/vent.txt"]}]},
+  {"includes": "from stdin: ", "actions": [
+    {"type": "capture", "name": "text", "pattern": "from stdin: (.+)"},
+    {"type": "attn", "args": ["vent", "--about", "attn"], "input": "{{text}}"}]},
+  {"includes": "hand-off-to ", "actions": [{"type": "capture", "name": "name", "pattern": "hand-off-to (\\\\S+)"}, {"type": "attn", "args": ["delegate", "--agent", "claude", "--model", "default", "--brief", "Vents drive", "--cwd", "$W", "--name", "{{name}}"]}]}
+]}
+J
+A=$(agent vent-a "$W")
+S=settings.analytics
+_unwrapped() { _peek "$1" && OUT=$(tr -d '[:space:]' <<< "$OUT"); }
+_after() { [[ "$OUT" == *"$1"* ]] && OUT=${OUT##*"$1"}; }
+_filed() { _unwrapped "$1" && _after "${2// /}" && _has "recorded.Keepworking"; }
+_refused() { _unwrapped "$1" && _after "ventabout$2:${3// /}" && _has "ventrefused:${4// /}"; }
+vents() {
+  say "$1" "vent about $2: $3"
+  _until _filed "$1" "$3" || _fail "$1 files no vent: $3" "$OUT"
+  VENT=$(id_in 'v-[0-9a-z]{6}')
+}
+refused() {
+  say "$1" "vent about $2: $3"
+  _until _refused "$@" || _fail "$1 is not refused: $4" "$OUT"
+}
+calls() {
+  rm -f "$W/answer"
+  say "$A" "call $1 $2"
+  there "$W/answer"
+}
+list() {
+  _state_is settings .open || key ui.openSettings
+  press settings.nav.analytics
+  press "$S.views.vents"
+  is "$S.views.vents" selected
+}
+_row_of() { _bridge tree && ROW=$(jq -er --arg text "$1" 'first(.. | objects | select((.key? // "" | test("^item[0-9]+$")) and (.name | contains($text)))) | .key' <<< "$OUT"); }
+choose() {
+  _until _row_of "$1" || _fail "no row says: $1" "$OUT"
+  press "$ROW"
+  named "$S.vent.text" "$1"
+}
+_place() {
+  _bridge tree && OUT=$(jq -r --arg text "$1" '
+    [.. | objects | select(.key? // "" | test("^(item[0-9]+|settings.analytics.list.heading.(new|done))$")) | .name] as $rows
+    | ($rows | map(contains($text)) | index(true)) as $at
+    | if $at == null then "none" else ($rows[:$at] | map(select(. == "New" or . == "Done")) | last) + ": " + $rows[$at] end' <<< "$OUT")
+}
+_is_placed() { _place "$1" && [[ "$OUT" == $2 ]]; }
+listed() { WITHIN=${WITHIN:-5} _until _is_placed "$1" "$2" || _fail "$1 is not listed as: $2" "$OUT"; }
+_has_said() { _bridge tree && OUT=$(jq -r 'first(.. | objects | select(.key? == "settings.analytics.toast")) | .description // .name' <<< "$OUT") && [[ "$OUT" == $1 ]]; }
+said() { WITHIN=${WITHIN:-5} _until _has_said "$1" || _fail "the notice does not say: $1" "$OUT"; }
+status() { wsctl request --event get_analytics_status_result --json '{"cmd": "get_analytics_status", "request_id": "drive"}' 2> /dev/null | jq -r "$1"; }
+shares_only_with() {
+  WITHIN=15 becomes "to $1." eval "echo to \$(status .ingest_url)."
+  setting analytics.sharing_enabled true
+}
+
+drive "An agent reads how to vent in attn's tools, files a vent through them, and takes it back"
+  T="tool-$RANDOM slow"
+  grep -q "Report what got in your way: vent" "$W"/.attn-mock-agent/*.jsonl || _fail "the launch does not name vent"
+  calls skill '{"command": "vent"}'
+  run cat "$W/answer"
+  prints "One vent per turn"
+  calls attn_record "{\"script\": \"vent({about: 'attn', text: '$T'})\"}"
+  run cat "$W/answer"
+  VENT=$(id_in 'v-[0-9a-z]{6}')
+  list
+  listed "$T" "New: vent-a · $T · *"
+  calls attn_do "{\"script\": \"vent_withdraw({vent: '$VENT'})\"}"
+  listed "$T" "Done: vent-a · $T · withdrawn · *"
+  key escape
+  state settings '.open == false'
+
+drive "The launch prompt for an agent without attn's tools explains attn vent only while usage analytics is on, and tool vents only while they are on"
+  attn prompts render session launch
+  lacks "attn vent --about"
+  attn prompts render session launch --set vent_enabled=true
+  prints "attn vent --about attn"
+  prints "You can send one vent per turn"
+  lacks "attn vent --about tools"
+  attn prompts render session launch --set vent_enabled=true --set tool_vents_enabled=true
+  prints "attn vent --about tools"
+  attn prompts render session launch --set vent_enabled=true --set agent_tools=true
+  lacks "attn vent --about"
+
+drive "An agent can file only one vent a turn, unless it withdraws the first"
+  T="turn-$RANDOM"
+  rm -f "$W/turn"
+  say "$A" "twice $T"
+  there "$W/turn"
+  run cat "$W/turn"
+  VENT=$(id_in 'v-[0-9a-z]{6}')
+  prints "vent $VENT recorded. Keep working; nobody replies to vents."
+  prints "vent refused: the limit is 1 vent per turn, and this turn already has $VENT. Withdraw it (attn vent withdraw $VENT) and send one vent that covers both"
+  prints "exit 1"
+  prints "Withdrew $VENT."
+  vents "$A" attn "next $T"
+  list
+  listed "first $T" "Done: *"
+  listed "both $T" "New: *"
+  listed "next $T" "New: *"
+  listed "second $T" "none"
+  choose "next $T"
+  shows "$S.vent.action.d"
+  shows "$S.vent.action.p"
+  choose "first $T"
+  named "$S.vent.outcome" "Withdrawn by agent"
+  hides "$S.vent.action.d"
+  hides "$S.vent.action.p"
+  key escape
+  state settings '.open == false'
+
+drive "An agent files a vent from a file or from stdin, and a long vent unfolds"
+  T="long-$RANDOM"
+  LONG="$T $(printf 'word %.0s' {1..100})end"
+  echo "$LONG" > "$W/vent.txt"
+  say "$A" "from a file"
+  list
+  WITHIN=15 listed "$T" "New: vent-a · tools · $LONG · *"
+  _row_of "$T"
+  press "$ROW"
+  named "$S.vent.text" "$T word *…"
+  named "$S.vent.more" "Show all ${#LONG} characters"
+  press "$S.vent.more"
+  named "$S.vent.text" "$LONG"
+  hides "$S.vent.more"
+  say "$A" "from stdin: piped $T"
+  WITHIN=15 listed "piped $T" "New: vent-a · piped $T · *"
+  key escape
+  state settings '.open == false'
+
+drive "attn vent refuses a shell without a session, a vent without a kind, text that is too long, and withdrawing another agent's vent"
+  attn vent --about attn "from no session"
+  exits 2
+  prints "vent: no session"
+  attn vent "about nothing"
+  exits 2
+  prints "vent: say what the vent is about: --about attn"
+  attn vent --about attn --file "$W/turn.sh" "and a text"
+  exits 2
+  prints "not both"
+  attn vent --about attn --session "$A" "$(printf 'x%.0s' {1..16385})"
+  exits 1
+  prints "vent refused: the limit is 16384 bytes of text, and this vent has 16385"
+  vents "$A" attn "own-$RANDOM"
+  attn vent --about attn --session "$A" "as the agent"
+  exits 1
+  prints "this turn already has $VENT"
+  B=$(agent vent-b "$W")
+  attn vent withdraw "$VENT" --session "$B"
+  exits 1
+  prints "$VENT is not a vent this session can withdraw"
+  attn vent withdraw "$VENT" --session "$A"
+  exits 0
+  prints "Withdrew $VENT."
+
+drive "The user reads who vented, on which build and for which seed, and opens that seed"
+  T="facts-$RANDOM"
+  setting surfaces_enabled true
+  NAME="worker-$RANDOM"
+  say "$A" "hand-off-to $NAME"
+  WORKER=
+  _worker() { WORKER=$(wsctl list 2> /dev/null | jq -r --arg name "$NAME" '.sessions[] | select(.label == $name) | .id'); [ -n "$WORKER" ]; }
+  WITHIN=30 _until _worker || _fail "the delegate does not start"
+  closes "$WORKER"
+  vents "$WORKER" tools "$T"
+  C=$(agent vent-codex "$W" codex)
+  vents "$C" attn "codex $T"
+  list
+  choose "codex $T"
+  named "$S.vent.agent" "Codex*"
+  named "$S.vent.seed" none
+  hides "$S.vent.tools"
+  listed "tools · $T" "New: $NAME · tools · $T · *"
+  press "$(_row_of "tools · $T" && echo "$ROW")"
+  named "$S.vent.text" "$T"
+  shows "$S.vent.tools"
+  named "$S.vent.when" "*, * · *"
+  named "$S.vent.agent" "Claude Code*"
+  named "$S.vent.build" "Source $(./attn version --json 2> /dev/null | jq -r '.gitCommit[:7]')*"
+  named "$S.vent.experimental" "*Surfaces*"
+  named "$S.vent.seed" "$NAME"
+  named "$S.vent.destination" "Kept on this machine"
+  key g
+  state settings '.open == false'
+  named garden.head.title "$NAME"
+  press garden.close
+  hides garden.head.title
+
+drive "New vents appear above done vents, newest first, and the tab counts the new vents"
+  T="count-$RANDOM"
+  vents "$A" attn "old $T"
+  list
+  named "$S.views.vents" "Vents *"
+  COUNT=$(jq -r '.name | split(" ")[1]' <<< "$OUT")
+  vents "$A" attn "new $T"
+  named "$S.views.vents" "Vents $((COUNT + 1))"
+  named item0 "* new $T *"
+  named item1 "* old $T *"
+  choose "new $T"
+  key d
+  listed "new $T" "Done: *"
+  named "$S.views.vents" "Vents $COUNT"
+  named item0 "* old $T *"
+  named "$S.vent.text" "old $T"
+  key escape
+  state settings '.open == false'
+
+drive "The arrows, j and k move through the vents, and a key typed in the settings search does nothing to them"
+  T="move-$RANDOM"
+  vents "$A" attn "old $T"
+  vents "$A" attn "new $T"
+  list
+  choose "new $T"
+  key k
+  key j
+  named "$S.vent.text" "old $T"
+  key k
+  named "$S.vent.text" "new $T"
+  key down
+  named "$S.vent.text" "old $T"
+  key up
+  named "$S.vent.text" "new $T"
+  press settings.search.field
+  text d
+  state settings '.search == "d"'
+  key backspace
+  state settings '.search == ""'
+  list
+  vents "$A" attn "later $T"
+  listed "later $T" "New: *"
+  listed "new $T" "New: *"
+  key escape
+  state settings '.open == false'
+
+drive "The user dismisses a vent and restores it, by key, by button and with Undo"
+  T="dismiss-$RANDOM"
+  vents "$A" attn "$T"
+  list
+  choose "$T"
+  key d
+  said "Dismissed “vent-a”."
+  listed "$T" "Done: vent-a · $T · dismissed · *"
+  key u
+  said "Undone."
+  listed "$T" "New: *"
+  choose "$T"
+  named "$S.vent.action.d" Dismiss
+  press "$S.vent.action.d"
+  listed "$T" "Done: *"
+  bridge press '{"target": {"role": "button", "name": "Undo"}, "timeout_ms": 5000}' > /dev/null
+  listed "$T" "New: *"
+  choose "$T"
+  key d
+  listed "$T" "Done: *"
+  choose "$T"
+  named "$S.vent.action.d" Restore
+  press "$S.vent.action.d"
+  said "Restored “vent-a”."
+  listed "$T" "New: *"
+  key escape
+  state settings '.open == false'
+
+drive "The user plants a seed from a vent, and undo withers it"
+  T="plant-$RANDOM"
+  vents "$A" attn "$T"
+  list
+  choose "$T"
+  key p
+  said "Planted $T from “vent-a”."
+  listed "$T" "Done: vent-a · $T · $T · *"
+  choose "$T"
+  named "$S.vent.outcome" "Planted · $T"
+  hides "$S.vent.action.p"
+  attn seed ls
+  SEED=$(grep -F "$T" <<< "$OUT" | grep -oE 's-[0-9a-z]{6}')
+  attn seed show "$SEED"
+  prints "Vent: $VENT"
+  prints "Session: vent-a"
+  key u
+  said "Undone."
+  listed "$T" "New: *"
+  becomes withered ./attn seed show "$SEED"
+  prints "Planted from a vent by mistake"
+  key escape
+  state settings '.open == false'
+
+drive "The user files a vent under tools and back under attn"
+  T="refile-$RANDOM"
+  vents "$A" attn "$T"
+  list
+  choose "$T"
+  named "$S.vent.action.s" "File under tools"
+  key s
+  said "Filed “vent-a” under tools; it stays on this machine."
+  listed "$T" "New: vent-a · tools · $T · *"
+  press "$S.vent.action.s"
+  said "Filed “vent-a” under attn."
+  listed "$T" "New: vent-a · $T · *"
+  key u
+  said "Undone."
+  listed "$T" "New: vent-a · tools · $T · *"
+  key escape
+  state settings '.open == false'
+
+drive "The user opens a vent's session and transcript, and the transcript still opens after the session closes"
+  T="open-$RANDOM"
+  C=$(agent vent-c "$W")
+  vents "$C" attn "$T"
+  press "sidebar.session.$A"
+  onscreen "$A"
+  list
+  choose "$T"
+  shows "$S.vent.action.o"
+  key o
+  state settings '.open == false'
+  onscreen "$C"
+  TERMINAL=$(wsctl list 2> /dev/null | jq -r --arg id "$C" '.terminal_bindings[] | select(.session_id == $id) | .terminal_id')
+  wsctl rm-session --id "$C"
+  hides "sidebar.session.$C"
+  list
+  choose "$T"
+  shows "$S.vent.action.t"
+  hides "$S.vent.action.o"
+  key o
+  state settings .open
+  key t
+  state settings '.open == false'
+  state desktops "any(.[]; .tree_json | contains(\"$TERMINAL.jsonl\"))"
+  key terminal.close
+  state desktops "all(.[]; .tree_json | contains(\"$TERMINAL.jsonl\") | not)"
+
+drive "An agent that launched before usage analytics or tool vents were on cannot file those vents"
+  setting analytics.enabled false
+  B=$(agent vent-off "$W")
+  refused "$B" attn "off" "usage analytics is off, so attn records no vents"
+  setting analytics.enabled true
+  refused "$B" attn "on" "this session launched while usage analytics was off"
+  setting analytics.tool_vents false
+  C=$(agent vent-no-tools "$W")
+  setting analytics.tool_vents true
+  refused "$C" tools "on" "tool vents are off for this session"
+  vents "$C" attn "still-$RANDOM"
+  setting analytics.tool_vents false
+  refused "$A" tools "off" "tool vents are off for this session"
+
+drive "Turning usage analytics off dims the vents and keeps them"
+  T="dim-$RANDOM"
+  vents "$A" attn "$T"
+  list
+  listed "$T" "New: *"
+  setting analytics.enabled false
+  shows settings.nav-off.analytics
+  is settings.section.analytics disabled
+  listed "$T" "New: *"
+  setting analytics.enabled true
+  hides settings.nav-off.analytics
+  choose "$T"
+  key escape
+  state settings '.open == false'
+
+drive "Machine settings turns tool vents on and off, and offers Send vents only while sharing or that setting is on"
+  list
+  key m
+  shows "$S.machine"
+  press "$S.switch.analytics.tool_vents"
+  becomes false ./attn settings get analytics.tool_vents
+  press "$S.switch.analytics.tool_vents"
+  becomes true ./attn settings get analytics.tool_vents
+  setting analytics.share_vents true
+  shows "$S.machine.send-vents"
+  press "$S.switch.analytics.share_vents"
+  becomes false ./attn settings get analytics.share_vents
+  hides "$S.machine.send-vents"
+  shares_only_with http://127.0.0.1:1
+  shows "$S.machine.send-vents"
+  setting analytics.sharing_enabled false
+  hides "$S.machine.send-vents"
+  key m
+  hides "$S.machine"
+  key escape
+  state settings '.open == false'
+
+drive "Clearing the local record deletes dismissed vents and no others"
+  T="clear-$RANDOM"
+  vents "$A" attn "gone $T"
+  list
+  choose "gone $T"
+  key d
+  listed "gone $T" "Done: *"
+  vents "$A" attn "back $T"
+  attn vent withdraw "$VENT" --session "$A"
+  vents "$A" attn "kept $T"
+  key m
+  press "$S.clear"
+  press "$S.confirm.yes"
+  said "Cleared * dismissed vent*"
+  listed "gone $T" none
+  listed "back $T" "Done: *"
+  listed "kept $T" "New: *"
+  key m
+  hides "$S.machine"
+  key escape
+  state settings '.open == false'
+
+drive "A vent shows only in its agent's profile"
+  T="far-$RANDOM"
+  HERE=$(bridge state '{"of": "profiles"}' | jq -r .selected)
+  OTHER=$(wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "Vents B"}' 2> /dev/null | jq -r .profile.id)
+  leave() {
+    WSCTL_PROFILE=$OTHER wsctl rm-session --id "$FAR"
+    becomes true wsctl request --event profile_action_result --json "$(jq -nc --arg id "$OTHER" '{cmd: "profile_delete", request_id: "drive", profile_id: $id, expected_revision: 1}')"
+  }
+  trap leave EXIT
+  switch_to() {
+    key profile.switch
+    press "profile-switcher.choose.$1"
+    state profiles ".selected == \"$1\""
+    state window '.layer == null'
+  }
+  OUT=$(wsctl add-session --label vent-far --cwd "$W" --agent claude --profile "$OTHER" 2>&1)
+  FAR=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  becomes recorded ./attn vent --about attn --session "$FAR" "far $T"
+  vents "$A" attn "near $T"
+  list
+  listed "near $T" "New: *"
+  listed "far $T" none
+  key escape
+  state settings '.open == false'
+  switch_to "$OTHER"
+  list
+  listed "far $T" "New: vent-far · *"
+  listed "near $T" none
+  key escape
+  state settings '.open == false'
+  switch_to "$HERE"
+
+drive "Vents outlive a daemon restart, and a running agent can still file vents"
+  T="restart-$RANDOM"
+  vents "$A" attn "before $T"
+  list
+  choose "before $T"
+  key d
+  listed "before $T" "Done: *"
+  restart_daemon
+  vents "$A" tools "after $T"
+  list
+  listed "after $T" "New: vent-a · tools · *"
+  listed "before $T" "Done: * · dismissed · *"
+  key escape
+  state settings '.open == false'
+
+drive "While Send vents is on, a new attn vent waits for the next upload, and the user can keep it on this machine"
+  T="queue-$RANDOM"
+  shares_only_with http://127.0.0.1:1
+  vents "$A" attn "held $T"
+  setting analytics.share_vents true
+  vents "$A" attn "queued $T"
+  vents "$A" tools "tools $T"
+  list
+  choose "held $T"
+  named "$S.vent.destination" "Kept on this machine"
+  named "$S.vent.action.x" Send
+  choose "tools $T"
+  named "$S.vent.destination-note" "· tool vents never leave it"
+  hides "$S.vent.action.x"
+  choose "queued $T"
+  named "$S.vent.destination" "Sending with the next batch"
+  key x
+  said "Keeping “vent-a” here."
+  named "$S.vent.destination" "Kept on this machine"
+  key u
+  said "Undone."
+  named "$S.vent.destination" "Sending with the next batch"
+  key s
+  listed "queued $T" "New: vent-a · tools · *"
+  named "$S.vent.destination" "Kept on this machine"
+  key u
+  listed "queued $T" "New: vent-a · queued *"
+  named "$S.vent.destination" "Sending with the next batch"
+  setting analytics.sharing_enabled false
+  named "$S.vent.destination" "Sending once sharing is on"
+  press "$S.vent.action.x"
+  named "$S.vent.destination" "Kept on this machine"
+  named "$S.vent.destination-note" "· sharing is off"
+  key escape
+  state settings '.open == false'
+
+drive "A sent vent carries its text without its session and stays sent, while a tool vent never leaves the machine"
+  T="send-$RANDOM"
+  node "$W/ingest.mjs" "$W/received" "$W/port" > /dev/null 2>&1 &
+  INGEST=$!
+  stop_sharing() {
+    ./attn settings set analytics.sharing_enabled false
+    wsctl request --event forget_analytics_install_result --json '{"cmd": "forget_analytics_install", "request_id": "drive"}'
+    restart_daemon
+    kill "$INGEST"
+  }
+  trap stop_sharing EXIT
+  there "$W/port"
+  becomes . sed 's/$/./' "$W/port"
+  URL=http://127.0.0.1:$(cat "$W/port")
+  restart_daemon ATTN_ANALYTICS_INGEST_URL="$URL"
+  shares_only_with "$URL"
+  there "$W/received"
+  setting analytics.share_vents true
+  vents "$A" tools "tools $T"
+  vents "$A" attn "queued $T"
+  setting analytics.share_vents false
+  vents "$A" attn "kept $T"
+  vents "$A" attn "sent $T"
+  list
+  choose "sent $T"
+  key x
+  said "Sending “vent-a” with the next batch."
+  named "$S.vent.destination" "Sending with the next batch"
+  setting analytics.sharing_enabled false
+  setting analytics.sharing_enabled true
+  WITHIN=15 named "$S.vent.destination" "Sent to attn's maintainers"
+  hides "$S.vent.action.x"
+  hides "$S.vent.action.s"
+  shows "$S.vent.action.d"
+  run jq -c 'select(.stream == "vent") | .props' "$W/received"
+  prints "sent $T"
+  prints "queued $T"
+  lacks "tools $T"
+  lacks "kept $T"
+  lacks "vent-a"
+  lacks "$A"
+  lacks "$W"
+  key escape
+  state settings '.open == false'

@@ -148,6 +148,7 @@ Preconditions:
 
 ## Gotchas
 
+- `attn delegate roles set --fallback --agent ""` clears the harness, but keeps the stored session kind.
 - A single `bridge hover` on `tile.<leaf>.role` or `sidebar.session.<id>.chain` right after a press or key does not open the card; send a second `bridge hover` at the same point before waiting for the card.
 - `attn delegate status` with an unknown id (such as one refused before acceptance) answers `sql: no rows in result set`.
 - Without `--role` or `--fallback`, `attn delegate` exits 2 with `--model is required`. Every delegation needs exactly one of `--cwd` or `--repo`; a relative path starts at the caller's directory.

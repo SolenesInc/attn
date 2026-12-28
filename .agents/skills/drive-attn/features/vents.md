@@ -1,109 +1,49 @@
 # Vents
 
-Agents report what got in their way, for the user to review later, like a bug
-report. An agent that meets a broken attn command, instructions that
-contradict each other or a capability it had to work around sends a vent and
-keeps working. Nobody replies. The user reads vents in **Settings → Analytics**.
-There the user can open the session or transcript behind a vent, dismiss it, or
-plant a seed from it. The user can also send attn vents to attn's maintainers.
+Vents let an agent file a short report about what got in its way, such as an `attn` command that failed, instructions that contradict each other, or a capability the agent had to work around. Nobody replies, and the agent keeps working. Later, the user reads the vents like bug reports, and can plant a seed from one, dismiss it, or send it to attn's maintainers.
 
-## Sub-features
+- **People:**
+  - `ui.openSettings` opens Settings, and `settings.nav.analytics` opens **Settings → Analytics**, where the Vents list shows new vents above done vents.
+  - The panel beside the list shows the selected vent: its text, when it was filed, the agent and its model, the stake seed, attn's build, the experimental settings, and whether the vent stays on this machine.
+  - With the vent actions, you can open the agent, its transcript, or its stake seed. You can also plant a seed, dismiss the vent, file it under attn or tools, send it, and undo. Each action has a key listed at the bottom of the page, where `x` appears only while sharing is on, and most actions have a button in the panel.
+  - In Machine settings on the same page, you can turn "Tool vents" and "Send vents" on and off. "Send vents" shows only while sharing or that setting is on. In a shell, `attn settings set` does the same with `analytics.tool_vents` and `analytics.share_vents`. The other settings on that page are in [telemetry.md](telemetry.md).
+- **Agents:**
+  - `attn vent` files a vent, and `attn vent withdraw` takes back a vent that the same session filed. In attn's tools, those commands are the functions `vent` and `vent_withdraw`. `attn_record` runs `vent`, while `vent_withdraw` needs `attn_do`.
+  - An agent that is offered attn's tools reads one line about `vent` at launch and reads the rules with `skill({command: "vent"})`. An agent without attn's tools reads the rules in its launch instructions if usage analytics was on when the agent launched.
+  - Outside the attn repository, the `a-reflect` skill proposes one vent for its findings about the skills that attn installs, and files the vent after the user approves. Inside the repository, the skill proposes a change to their source instead.
+- **Triggers:**
+  - An hourly job deletes a vent 30 days after the user dismissed it or its agent withdrew it. The job never deletes a vent that was neither dismissed nor withdrawn.
+  - While sharing and `analytics.share_vents` are both on, attn queues each new attn vent for upload.
+  - While sharing is on, attn uploads queued vents with its other records every 5 minutes. attn also uploads them at once when sharing turns on.
 
-- `vent-send`: an agent files up to one 16 KB vent per turn about attn, or about its other tools when tool vents are on.
-- `vent-withdraw`: an agent withdraws its own vent, to replace it with one vent that covers both the withdrawn vent and another.
-- `vent-guidance`: what attn tells a session about vents at launch.
-- `vent-review`: the user reads new vents above done ones, with the agent, model, build, stake seed and transcript behind each.
-- `vent-triage`: open the session, transcript or stake seed, dismiss or restore, and undo, from single keys.
-- `vent-plant`: plant a seed from a vent, or undo to wither the seed.
-- `vent-kind`: refile a vent under attn or tools.
-- `vent-share`: send an attn vent to attn's maintainers or keep it local, while tool vents never leave the machine ([telemetry.md](telemetry.md)).
+## Differs
 
-## How to get to it
+- **Settings:** a vent needs `analytics.enabled` to be on at two moments: when the agent launched and when it files the vent. A tool vent also needs `analytics.tool_vents` to be on at both moments. If the user turns either setting off while an agent runs, attn refuses vents that the agent's launch instructions still allow.
+- **Harnesses:** in attn's tools, the launch line about `vent` does not depend on usage analytics. While usage analytics is off, an agent with attn's tools still reads that it can vent, and attn refuses its vent.
+- **Limit of one vent a turn:** attn's messages say "turn", but the limit counts agent runs. A queued message that starts another turn in the same run does not allow a second vent. A daemon restart starts a new count.
+- **Order:** new vents appear newest first. Done vents sort by when they were dismissed, withdrawn, or planted, with the latest first.
+- **Planting:** when the user plants a seed from a vent, the seed's title is the first line of the vent, cut at about 100 characters. The seed's body holds the whole vent and where the vent came from. The user can plant only one seed at a time from a vent, and cannot plant a seed from a withdrawn vent.
+- **Undo:** undo reverses only the last action, and only until the user leaves the page.
+- **Sending:** pressing send only queues a vent for the next upload. While sharing is off, a queued vent leaves the queue once it is 7 days old. The user can take a vent out of the queue, but only undo can put a vent back. After the upload, the vent stays marked as sent and stays filed under attn. A withdrawal does not take back the copy that was sent.
+- **What leaves the machine:** a sent vent carries its text, the harness and its version, the models, the turn, the time, the build, and the experimental settings. It leaves out the agent's name, stake seed, and transcript. A tool vent is never sent unless the user first files it under attn.
+- **Profiles:** a vent belongs to its agent's profile. "Clear the local record" deletes the dismissed vents of the current profile only, although it deletes the analytics records of all profiles.
+- **Outposts:** the home records the vents of an agent on an outpost, so those vents appear in the home's app. The agent cannot vent while the outpost cannot reach the home.
 
-### People
+## Traps
 
-- **Settings → Analytics**, the Vents list, `settings.analytics.views.vents` (`native/crates/attn-app/src/settings/analytics/view.rs`). [telemetry.md](telemetry.md) says how to reach the section. The section exists only while usage analytics is on.
-- Keys on the list (`native/crates/attn-app/src/settings/analytics/mod.rs`): `j`, `k` or the arrows move, `o` opens the vent's live session, `t` opens its transcript, `g` opens its stake seed, `p` plants a seed, `d` dismisses or restores, `s` files it under attn or tools, `u` undoes the last action, `x` sends or keeps it while sharing is on. A row press selects a vent, and the inspector's buttons, `settings.analytics.vent.action.<key>`, (Open session, Transcript, Stake seed, Plant seed, Dismiss or Restore, File under attn or tools, Send or Keep here) do what the keys do.
-- Machine settings (`m`, `settings.analytics.machine` in `native/crates/attn-app/src/settings/analytics/view.rs`): "Send vents" sets `analytics.share_vents` and "Tool vents" sets `analytics.tool_vents` in `attn settings`. The panel lists "Send vents" while sharing (`analytics.sharing_enabled`) or `analytics.share_vents` is on.
-- Where people see what agents do: the count of new vents on the Vents tab, each row's session label, `tools` mark and age, and the inspector's context.
-- Their own shell: `attn settings set analytics.enabled|analytics.tool_vents|analytics.share_vents true|false` (`cli/attn/src/commands/settings/`).
+- Known fault: until you select a row, the page acts on the top vent. When a new vent arrives, it becomes the top vent, so the next key acts on the new vent instead of the vent you were reading. Press a row before you press a key.
+- Known fault: "Clear the local record" also takes every queued vent out of the queue, so those vents are not sent. If no dismissed vent is deleted at the same time, the page keeps saying "Sending with the next batch" until the list next changes or the app restarts.
+- After you dismiss a vent or plant a seed from it, the selection moves to the next new vent below, if there is one, so a second press of the same key acts on another vent. Use undo to take either action back. You can also restore a dismissed vent later from its row, but a planted vent offers no restore.
+- A row's key, such as `item0`, is its position in the list, so a vent's key changes when a vent arrives or is dismissed. Find a row by the text in its name.
+- A withdrawn vent has no action buttons, but some keys still work on it: the keys that open its agent, transcript, or stake seed, and, unless the vent was sent, the key that files it under another kind.
+- Turn on usage analytics before you launch the agent that will vent. If you turn usage analytics on later, an agent that is already running still cannot vent.
+- `--session` lets a shell vent as any live agent. Use `--session` only for setup, because a vent filed this way uses up that agent's vent for the agent run and does not prove that the agent can vent.
+- If you turn usage analytics off, the Analytics section and its vents stay. The page is dimmed until usage analytics is on again.
+- A named instance uploads to `http://127.0.0.1:1`, where nothing listens. While sharing is on, a queued vent in a named instance stays "Sending with the next batch", and the page shows why. To see a vent sent, start the daemon with `ATTN_ANALYTICS_INGEST_URL` set to a local stand-in, as the last check does. Never set `ATTN_ANALYTICS_INGEST_URL` to the address of the real service.
 
-### Agents
+## By hand
 
-- `attn vent --about attn|tools "<text>"` (or `--file <path>` or stdin), `attn vent withdraw <id>`, and the `/mcp` tools `vent` and `vent_withdraw` (`cli/attn/src/commands/vent`). `--session <id>` acts as another session.
-- Prompts: the vent guidance in the launch instructions, only when usage analytics was on at launch: `internal/prompts/content/agents/session/vent-guidance.md`, then `vent-tools.md` when tool vents were on or `vent-attn-only.md`, then `vent-rules.md`. How launch instructions reach each harness is in [agent-guidance.md](agent-guidance.md).
-- The `a-reflect` skill proposes one `attn vent --about attn` for findings about skills attn installs, and sends it only once the user approves.
-
-### Triggers
-
-- An hourly job deletes dismissed and withdrawn vents after 30 days (`rust/attnd/home/src/vents.rs`).
-- With sharing and `analytics.share_vents` on, attn queues each new attn vent for the next upload.
-
-## Driving it
-
-Preconditions:
-
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`, and press `mod+shift+,` where the steps press `mod+,`. A named instance uploads nowhere, so a stray press on a sharing control cannot reach the real service ([telemetry.md](telemetry.md)).
-- Turn usage analytics and tool vents on before the agent launches: `./attn settings set analytics.enabled true` prints `analytics.enabled = true`, and `./attn settings set analytics.tool_vents true` prints `analytics.tool_vents = true`.
-- Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-vents.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
-- Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-vents-agent.XXXX) && echo "export A=$A" >> $DRIVE_ENV`, and save this fixture as `$A/.attn-mock-agent.json`:
-
-```json
-{"version": 1, "turns": [
-  {"includes": "twice", "actions": [
-    {"type": "attn", "args": ["vent", "--about", "attn", "attn seed show printed nothing for a plot; I read attn seed notes instead."]},
-    {"type": "attn", "args": ["vent", "--about", "attn", "and attn seed ls was slow"]}]},
-  {"includes": "withdraw", "actions": [
-    {"type": "capture", "name": "vent", "pattern": "(v-[0-9a-z]{6})"},
-    {"type": "attn", "args": ["vent", "withdraw", "{{vent}}"]}]},
-  {"includes": "tools", "actions": [
-    {"type": "attn", "args": ["vent", "--about", "tools", "The lint skill points at a script that does not exist."]}]},
-  {"includes": "settle", "actions": [
-    {"type": "attn", "args": ["vent", "--about", "attn", "attn turn settle printed nothing and left my turn open."]}]}
-]}
-```
-
-`<terminal>` below is the `runtime_id` of the agent's tile in `wsctl list`. `<vent>` is the first vent's id from the agent's reply. Send the prompts in this order: the list shows new vents newest first.
-
-- **Guidance at launch.** Run `wsctl add-session --cwd $A --agent claude --label vent-agent --id vent-agent --cols 200` and re-run `ls $A/.attn-mock-agent/` until it lists a `.jsonl` file, with a deadline that fails the run. A Claude launch gets attn's tools, which carry the vent guidance, so the launch record names the attn server (`grep -c -- "--mcp-config" $A/.attn-mock-agent/*.jsonl` prints 1) and carries no CLI vent lines (`grep -c "attn vent --about" $A/.attn-mock-agent/*.jsonl` prints 0). The same guidance, as a launch without the tools reads it, comes from `./attn prompts render session launch --set vent_enabled=true`, which holds `attn vent --about attn`; adding `--set agent_tools=true` leaves that line out.
-- **Send, and the one-per-turn limit.** Run `wsctl input --id <terminal> --text "vent twice" --enter`. `./attn agent peek vent-agent` shows `vent <vent> recorded. Keep working; nobody replies to vents.`, then a `mock agent error:` block that ends with `vent refused: the limit is 1 vent per turn, and this turn already has <vent>. Withdraw it (attn vent wit`. Match the refusal's first words (see Gotchas).
-- **Withdraw.** Run `wsctl input --id <terminal> --text "withdraw <vent>" --enter`. Peek shows `Withdrew <vent>.`
-- **A tool vent, then a new attn vent.** Run `wsctl input --id <terminal> --text "tools" --enter`, then `wsctl input --id <terminal> --text "settle" --enter`. Peek shows a `recorded` line with a new id after each prompt.
-- **As a session from the shell.** `./attn vent --about attn --session vent-agent "x"` acts as `vent-agent`: it is refused with `vent refused: the limit is 1 vent per turn, and this turn already has` that session's last vent.
-- **Refusals from a plain shell.** `./attn vent --about attn "x"` exits 2 with `vent: no session — pass --session <id>, or run inside an attn session`. `./attn vent "x"` exits 2 with `vent: say what the vent is about:` and the two kinds.
-- **Review in the app.** Press `mod+,`, `settings.nav.analytics` and `settings.analytics.views.vents`. `settings.analytics.list` holds the group "New", with the `attn turn settle` vent above the tool vent, whose row reads `vent-agent · tools · …`, then the group "Done" with the withdrawn vent, its row ending `· withdrawn · now`. The rows are `list-box-option`s keyed `item<n>` in list order. `settings.analytics.inspector` shows the first vent: `settings.analytics.vent.text`, `.when`, `.agent`, `.seed`, `.build`, the buttons `settings.analytics.vent.action.<key>` and `settings.analytics.vent.destination`, "Kept on this machine".
-- **Dismiss and undo with keys.** Press `d`: `settings.analytics.toast` reads "Dismissed", described `Dismissed “vent-agent”.`, and the vent moves under "Done", its row marked `dismissed`. Press `u`: the toast reads "Undone." and the vent is back under "New".
-- **Move through the list.** Press `item0`, then `j`, `j`, `k`, `Down` and `Up`: after each, `settings.analytics.vent.text` names the next or previous vent.
-- **The inspector's buttons.** Press `item1`, the tool vent, then `settings.analytics.vent.action.d`: the toast reads `Dismissed “vent-agent”.` and the button is named "Restore". Press it again: `Restored “vent-agent”.`
-- **Plant a seed.** Press `item0` and `p`: the toast reads "Planted", described `Planted <slug> from “vent-agent”.`, and `./attn seed search "turn settle"` finds the seed. Press `u`: `./attn seed show <seed>` shows `status withered`.
-- **Refile.** Press `item1` and `s`: `Filed “vent-agent” under attn.` Press `s` again: `Filed “vent-agent” under tools; it stays on this machine.`
-- **Tool vents from Machine settings.** Drive "Send vents" and "Tool vents" as [telemetry.md](telemetry.md)'s "Machine settings and clearing" step does. With sharing and `analytics.share_vents` both off, the panel lists "Tool vents" alone. `./attn settings set analytics.share_vents true` adds "Send vents" above it.
-- **Open the session.** Press `item0` and `o`: `bridge state '{"of":"settings"}'` shows `open: false` and `bridge state '{"of":"window"}'` shows `on_screen: "vent-agent"`.
-- **Open the transcript.** Open **Settings → Analytics** again as "Review in the app" does, then press `item0` and `t`: `bridge state '{"of":"settings"}'` shows `open: false`, and the mock's `.jsonl` record opens in an editor tile.
-- **From a file and from stdin.** After the steps that read the first agent's vents at the top of the list, start a second agent in its own folder, `A2`, launched the same way as `vent-agent2`, with a fixture of two turns: `{"includes": "from a file", "actions": [{"type": "attn", "args": ["vent", "--about", "tools", "--file", "<A2>/vent.txt"]}]}` and `{"includes": "from stdin", "actions": [{"type": "attn", "args": ["vent", "--about", "attn"], "input": "attn seed ready listed a parked seed."}]}`, with one line of text in `<A2>/vent.txt`. Send `vent from a file`, wait for the turn to end, then `vent from stdin`: peek shows a `recorded` line with a new id after each, and open **Settings → Analytics** again as "Review in the app" does: the list shows both texts under `vent-agent2`, the file's marked `tools`.
-- **Guidance without tool vents, and without analytics.** Run `./attn settings set analytics.tool_vents false` and launch a third agent with an empty fixture: its launch file holds `attn vent --about attn` once and `attn vent --about tools` not at all. Run `./attn settings set analytics.enabled false` and launch a fourth: its launch file never mentions `attn vent`.
-- **Proof.** In `$P`, keep the output of each `./attn` command with its exit code, `./attn agent peek vent-agent` after each prompt, `bridge tree` of `settings.analytics.list` and of the inspector after each key, `./attn seed show <seed> --json` after the plant and the undo, and `bridge shot '{"path":"<P>/vents.png"}'` with the list open, where `<P>` is the folder's path written out. Name each file for its way in, such as `vents-agent-send-peek.txt`.
-
-## Contexts
-
-- **Durability across restarts**: vents are the daemon's records and come back after any restart, and a session can still vent after a daemon restart. Dismissed and withdrawn vents are deleted after 30 days.
-- **Linux**: `attn vent` works the same where the CLI runs on Linux. **Settings → Analytics** is in the app, and `ui.openSettings` is Ctrl+Shift+, there.
-- **Outposts**: an agent's `attn vent` and `attn vent withdraw` on an outpost are recorded by the home, and the agent's vents show in the home's app.
-- **Profiles**: a vent belongs to its session's profile. **Settings → Analytics** lists, triages and clears only the current profile's vents.
-- **Harnesses**: every harness vents with the same `attn vent`. Each vent records the harness, its version, the model the harness reports and the model the session was launched with. A tool vent may be about the harness's own permissions or approval review.
-- **Keyboard and native input**: every triage action is one key, listed at the foot of the page. The page takes keys once the page has focus. The page takes focus when the section opens and after a row press. A key typed into a text field does nothing to the list.
-
-## Tests
-
-- Wire: `native/crates/attn-app/tests/wire/settings/analytics.rs`, `internal/daemon/analytics_ship_wire_test.go`.
-
-## Gotchas
-
-- Vents depend on usage analytics at two moments: `analytics.enabled` must be on when the session launches and when it vents. A session launched before analytics was on is refused with `this session launched while usage analytics was off, so it cannot vent. Keep working`. Turn analytics on, then launch the agent.
-- Tool vents follow the same rule with `analytics.tool_vents`: without it at launch, `--about tools` is refused with `tool vents are off for this session (analytics.tool_vents)`.
-- One vent per turn. A second vent in the same turn is refused, so a recipe that sends two vents needs two prompts, or a withdraw between them.
-- A refused `attn` action in the mock agent shows as a `mock agent error:` block: `failed:`, the `[attn instance=...]` banner from the command's stderr, then the refusal. The refusal line is the proof. The refusal line wraps at the session's width. `--cols 200` sets the size at launch, but the tile that `wsctl add-session` places the session in resizes the session, so match the refusal's first words.
-- The baseline cannot reach two keys. `g` needs a vent from a delegated session with a stake ([delegation.md](delegation.md)). `x` needs sharing on, which needs a local attn-ingest ([telemetry.md](telemetry.md)).
-- `--session <id>` lets any shell vent as any live session. Scenarios use the flag to set up. The flag is not the agents' way in.
-- When `analytics.enabled` is off, **Settings → Analytics** disappears, and the vents disappear with it, but the daemon keeps them.
-- Working but wrong: the launch instructions are fixed at launch, but the refusals are not. If you turn `analytics.tool_vents` or `analytics.enabled` off after a session launched, the agent still reads that it can vent, and the daemon refuses the vent when the agent tries.
+- **An agent on an outpost:** this check needs a second machine enrolled as an outpost ([outposts.md](outposts.md)). Launch an agent on the outpost while usage analytics is on, and have the agent run `attn vent`. The vent appears in **Settings → Analytics** on the home, under the agent's name.
+- **An agent that decides to vent:** this check needs a real harness that is signed in, because the mock agent runs only what its file says. Give the agent a task with an `attn` command that fails, and check that the agent files one vent and goes on with the task.
+- **A vent from `a-reflect`:** this check also needs a real agent in a conversation where a skill that attn installs misled the agent. Run the skill and approve its proposal. The vent appears in the list only after you approve.
+- **Deleting old vents:** this check needs an instance that has held a dismissed vent for 30 days. Within an hour after those 30 days pass, the vent is gone from the Done group.

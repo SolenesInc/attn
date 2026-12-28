@@ -50,31 +50,20 @@ E
 chmod +x "$W/agy.mjs"
 setting agy_chat_executable "$W/agy.mjs"
 
-_within() { _bridge tree && jq -e --arg key "$1" --arg text "$2" 'any(.. | objects | select(.key? == $key) | .. | objects; ((.name // "") + "\n" + (.value // "")) | contains($text))' <<< "$OUT" > /dev/null; }
-_without() { ! _within "$1" "$2"; }
-holds() { WITHIN=${WITHIN:-5} _until _within "$1" "$2" || _fail "$1 does not hold: $2" "$(jq -c --arg key "$1" '.. | objects | select(.key? == $key) | [.. | objects | .name, .value | strings]' <<< "$OUT")"; }
-omits() { WITHIN=${WITHIN:-5} _until _without "$1" "$2" || _fail "$1 still holds: $2"; }
 _runs_in() { CHAT=$(wsctl list 2> /dev/null | jq -er --arg cwd "$1" '.sessions[] | select(.directory == $cwd) | .id'); }
-page() {
-  key ui.openSettings
-  press "settings.nav.$1"
-}
 choose() { _bridge press "$(jq -nc --arg name "$1" '{target: {role: "radio-button", name: $name}}')" || _fail "choose $1" "$OUT"; }
-unfold() {
-  shows "$1"
-  _has_state "$1" expanded || press "$1"
-  is "$1" expanded
-}
 chats_desktop() {
-  if ! _state_is window '.current_desktop | endswith("desktop_1")'; then
+  local shown='.view == "Desktop" and (.current_desktop | endswith("desktop_1"))'
+  if ! _state_is window "$shown"; then
     key desktop.select1
-    state window '.current_desktop | endswith("desktop_1")'
+    state window "$shown"
   fi
 }
 keeper_desktop() {
-  if ! _state_is window '.current_desktop | endswith("desktop_2")'; then
+  local shown='.view == "Desktop" and (.current_desktop | endswith("desktop_2"))'
+  if ! _state_is window "$shown"; then
     key desktop.select2
-    state window '.current_desktop | endswith("desktop_2")'
+    state window "$shown"
   fi
 }
 launcher() {
@@ -328,11 +317,12 @@ drive "A chat's model and effort are picked by keyboard, and the next turn runs 
   is settings.route-picker.filter focused
   marked settings.route-picker.source.claude
   text haiku
+  named settings.route-picker.found.0 "Haiku 5.5*"
   key enter
   says "Ada switched the model"
   holds "settings.route.chat.$CHAT" "Haiku 5.5"
   tell model
-  says "on haiku at default"
+  says "on claude-haiku-5-5 at default"
   key mod+alt+f
   shows settings.route-picker.effort.2
   key down
@@ -340,7 +330,7 @@ drive "A chat's model and effort are picked by keyboard, and the next turn runs 
   key enter
   holds "settings.route.chat.$CHAT" "Haiku 5.5 · high"
   tell model
-  says "on haiku at high"
+  says "on claude-haiku-5-5 at high"
 
 drive "A chat moves to another harness when its reply ends, and back, and the new one is told what was said"
   chat moves "$W" agy
@@ -350,15 +340,16 @@ drive "A chat moves to another harness when its reply ends, and back, and the ne
   shows settings.route-picker.filter
   press settings.route-picker.source.claude
   text haiku
+  named settings.route-picker.found.0 "Haiku 5.5*"
   key enter
   says "Ada switched from agy"
-  says "to Claude Code · haiku"
+  says "to Claude Code · claude-haiku-5-5"
   run session "$CHAT" .agent
   prints agy
   touch "$W/reply-ends"
   becomes claude session "$CHAT" .agent
   tell model
-  says "on haiku at default"
+  says "on claude-haiku-5-5 at default"
   tell "the word is heron"
   says "you said: the word is heron"
   key mod+shift+m
@@ -943,6 +934,7 @@ drive "Settings installs a plugin, sets its priority, and updates, reloads and r
   press settings.plugin.sample-harness.update
   becomes '"0.2.0"' plugin_is .version
   becomes "starts: 2" starts
+  hides settings.plugin.sample-harness.busy
   echo 'broken(' > "$S/src/index.ts"
   press settings.plugin.sample-harness.update
   WITHIN=15 named settings.plugin.sample-harness.error "*restored the previous copy*"
@@ -1030,6 +1022,7 @@ drive "Chats start on the harness and model that Settings names, and call the pe
   shows settings.route-picker.filter
   press settings.route-picker.source.codex
   text astra
+  named settings.route-picker.found.0 "GPT-6.2 Astra*"
   key enter
   holds settings.route.new-chat "Codex"
   becomes gpt-6.2-astra ./attn settings get new_chat_model
