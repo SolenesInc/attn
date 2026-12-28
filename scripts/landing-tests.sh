@@ -311,9 +311,7 @@ build_the_programs_of_go_tests() {
 
 store_the_debug_attnd() {
   local profile="${ATTN_RUST_ATTND_PROFILE:-debug}" tests_too=""
-  if grep -qxF 'cargo rust' <<<"$entries"; then
-    case " $rust_tests " in *' -p attnd '* | *' --workspace '*) tests_too="$rust_tests" ;; esac
-  fi
+  if grep -qxF 'cargo rust' <<<"$entries"; then tests_too="$rust_tests"; fi
   [ ! -f "$(ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh entry rust-attnd)/attnd" ] || return 0
   enter_the_clone_for_tests_of rust
   take_the_rust_build_turn

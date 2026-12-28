@@ -1130,7 +1130,7 @@ for program in rust-attnd attn; do
   grep -qF "store provide $program of debug in $tests_clone " "$LAND_CHECK_LOG" || { echo "the gate did not build $program for the tests of the testworld" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 done
 [ "$(in_the_gate --rust-crates attn-chats --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne')" = 'rust -p attn-chats' ]
-grep -qxF "store provide rust-attnd of debug in $tests_clone with tests of " "$LAND_CHECK_LOG" || { echo 'the gate did not build the debug attnd in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qxF "store provide rust-attnd of debug in $tests_clone with tests of  -p attn-chats" "$LAND_CHECK_LOG" || { echo 'the gate did not build the debug attnd in its clone with the tests of the changed crate beside it' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qxF "library in $tests_clone" "$LAND_CHECK_LOG" || { echo 'the clone has no libghostty-vt, which the PTY host needs' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 [ "$(git -C "$tests_clone" rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || { echo 'the clone is not on the commit of the landing' >&2; exit 1; }
 [ "$(in_the_gate --rust-crates 'attnd attn-chats' --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne')" = 'rust -p attnd -p attn-chats' ]

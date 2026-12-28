@@ -370,8 +370,9 @@ ci_caches_this_target_folder() { [[ -n "${GITHUB_ACTIONS:-}" && "$profile" == de
 
 builds_in_the_shared_folder() { [[ "$recipe" == rust-attnd && -z "${ATTN_RUST_ATTND_IN_PLACE:-}" ]] && ! ci_caches_this_target_folder; }
 
-# ATTN_RUST_TESTS_TOO names crates whose tests the gate builds next, as "-p attnd -p attn-git". One call of cargo compiles
-# attnd and attnd's tests beside each other. 2026-12-27, oma, all of attnd new: 222 and 223 s one after the other.
+# ATTN_RUST_TESTS_TOO names crates whose tests the gate builds next, as "-p attn-store -p attn-git". One call of cargo compiles
+# them beside the crates of attnd that wait for each other. 2026-12-28, oma, a change in attn-store and attn-harness, medians
+# of five: both built after 26 s, and after 39 one after the other.
 build_the_tests_too() {
   local crates
   [[ "$recipe $profile" == 'rust-attnd debug' && -n "${ATTN_RUST_TESTS_TOO:-}" ]] || return 0
