@@ -133,6 +133,10 @@ impl AgentWork for Turns {
         Box::pin(async { panic!("nothing stops an agent") })
     }
 
+    fn switch(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin(async { panic!("nothing switches the chat") })
+    }
+
     fn go_back(
         self: Arc<Self>,
         input: String,

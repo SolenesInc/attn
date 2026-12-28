@@ -1380,8 +1380,13 @@ impl Events for Daemon {
         soon(())
     }
 
-    fn left<'a>(&'a self, session: &'a str, to: Choice) -> BoxFuture<'a, ()> {
+    fn left<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        session: &'a str,
+        to: Choice,
+    ) -> BoxFuture<'a, Result<(), Error>> {
         self.say(json!(["left", session, as_json(&to)]));
-        soon(())
+        soon(Ok(()))
     }
 }

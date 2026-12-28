@@ -31,7 +31,7 @@ pub use kernel::{
     rows_in_session,
 };
 pub use pictures::*;
-pub use session::{KeptRow, KeptRows, starts_over, stays};
+pub use session::{KeptRow, KeptRows, starts_over, stays, unswitched};
 pub use silence::*;
 pub use tasks::{AgentWork, Next, TaskStep};
 pub use texts::*;
@@ -601,6 +601,13 @@ impl Chat {
     pub async fn go_back(&self, input: &str, work: Arc<dyn AgentWork>) -> Result<()> {
         let input = input.into();
         self.run(Asked::GoBack { input }, work).await
+    }
+
+    /// Has the work give the chat, which is set aside, from one harness to another. When it fails, the log has why, the chat waits
+    /// for no harness, and this gives the error.
+    pub async fn switch(&self, from: &str, to: &str, work: Arc<dyn AgentWork>) -> Result<()> {
+        let (from, to) = (from.into(), to.into());
+        self.run(Asked::Switch { from, to }, work).await
     }
 
     /// Goes on with the tasks that the last daemon left, but for a drain, and returns once they have ended, with the error of one

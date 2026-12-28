@@ -1,0 +1,85 @@
+use std::time::Duration;
+
+use attn_testworld::{App, CODEX, OPENCODE, World, queried_session};
+
+use crate::go_back::says;
+
+const RESTARTS_THAT_GIVE_A_TASK_UP: usize = 5;
+const SWITCH_TRIPWIRE: Duration = Duration::from_mins(2);
+
+/// The chat still answers on Codex, and shows why the switch failed.
+fn codex_goes_on(w: &World, app: &App, chat: &str, why: &str) {
+    w.settle();
+    assert_eq!(queried_session(&w.client(), chat).agent, CODEX);
+    let shown = app.chat_shows(chat);
+    let failed = shown.iter().filter(|row| row.starts_with("end: "));
+    let failed: Vec<_> = failed.collect();
+    assert!(failed.len() == 1 && failed[0].contains(why), "{shown:?}");
+    says(w, app, chat, "go on");
+    let read = w.last_chat_prompt();
+    assert_eq!(read.text, "go on");
+    assert_eq!(
+        read.remembers,
+        ["user: first", "assistant: you said: first"]
+    );
+}
+
+#[test]
+fn a_switch_whose_new_harness_takes_too_long_ends_as_failed_and_the_chat_goes_on_where_it_was() {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    says(&w, &app, &chat, "first");
+    let left = w.pause_at("chat-switch-left");
+    app.pick_harness(&chat, OPENCODE);
+    let held = left.held();
+    w.advance(SWITCH_TRIPWIRE);
+    held.release();
+    let why = "Codex still has this chat. The switch to OpenCode failed";
+    codex_goes_on(&w, &app, &chat, why);
+}
+
+#[test]
+fn a_switch_that_takes_each_daemon_with_it_ends_as_failed_and_the_chat_goes_on_where_it_was() {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    says(&w, &app, &chat, "first");
+    w.restart_crashing_at("chat-switch-left");
+    w.app().pick_harness(&chat, OPENCODE);
+    w.await_crash();
+    for _ in 1..RESTARTS_THAT_GIVE_A_TASK_UP {
+        w.start_crashing_at("chat-switch-left");
+        w.await_crash();
+    }
+    w.start();
+    let app = w.app();
+    let why = "The chat stays with the harness that it had.";
+    codex_goes_on(&w, &app, &chat, why);
+}
+
+#[test]
+fn a_harness_picked_again_while_the_chat_goes_to_it_takes_the_chat_once_and_keeps_no_later_pick_away()
+ {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    says(&w, &app, &chat, "first");
+    let left = w.pause_at("chat-switch-left");
+    app.pick_harness(&chat, OPENCODE);
+    let held = left.held();
+    app.pick_harness(&chat, OPENCODE);
+    held.release();
+    w.settle();
+    assert_eq!(queried_session(&w.client(), &chat).agent, OPENCODE);
+    says(&w, &app, &chat, "second");
+    assert!(w.last_chat_prompt().text.contains("you said: first"));
+
+    app.pick_harness(&chat, CODEX);
+    app.await_session(&chat, |session| session.agent == CODEX);
+    says(&w, &app, &chat, "third");
+    let shown = app.chat_shows(&chat);
+    let picks = shown.iter().filter(|row| row.contains(" switched "));
+    assert_eq!(picks.count(), 2, "{shown:?}");
+    assert_eq!(shown.last().unwrap(), "assistant: you said: third");
+}

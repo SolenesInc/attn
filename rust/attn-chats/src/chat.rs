@@ -2090,6 +2090,13 @@ impl AgentWork for Chat {
         })
     }
 
+    fn switch(self: Arc<Self>, to: String, step: TaskStep) -> BoxFuture<Result<(), Error>> {
+        Box::pin(async move {
+            let ctx = self.host().life().ctx();
+            self.unless_stopped(self.step_switch(ctx, &to, step)).await
+        })
+    }
+
     fn stop(self: Arc<Self>, journal: String) -> BoxFuture<Result<(), Error>> {
         Box::pin(async move {
             let ctx = self.host().life().ctx();

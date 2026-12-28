@@ -1,11 +1,15 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use attn_adapters::chatdef;
 use attn_foundation::crashpoint;
 use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
-use attn_harness::chatlog::{Add, Batch, Change, Data, Desired, Head, Model, Notice, NoticeEvent};
-use attn_harness::harness::Choice;
+use attn_harness::chatlog::{
+    Add, Batch, Change, Data, Desired, Head, Model, Next, Notice, NoticeEvent, TaskStep,
+    is_storage_failure, unswitched,
+};
+use attn_harness::harness::{CHAT_SWITCH_TIMER, Choice};
 use attn_ptyhost::harnesshost;
 use attn_rt::{CancelCtx, pausepoint};
 
@@ -13,6 +17,10 @@ use super::model::{from_model, pick_id};
 use super::permission::mode_after_switch;
 use super::{Agent, Chat, Harness, State, exists, journal_of, remove_folder};
 use crate::points;
+
+// 60 switches took 2.6 to 9.1 ms on oma, 5 of them with the home on another daemon (2026-12-28). One that also starts an agent
+// for words that wait adds that start, for which 25 s was the slowest seen, in a landing gate under load.
+const SWITCH_TRIPWIRE: Duration = Duration::from_mins(2);
 
 pub(super) fn switching(session: &str, to: &Choice) -> Error {
     let name = display_name(&to.harness);
@@ -196,7 +204,66 @@ impl Chat {
         crashpoint::at(points::CHAT_SWITCH_PARKED).await;
         self.remove_journal(&left.host).await;
         self.h.forget(self).await;
-        self.host().events().left(&self.id, to).await;
+        self.switch_soon(to);
+        Ok(())
+    }
+
+    fn switch_soon(self: &Arc<Self>, to: Choice) {
+        let chat = self.clone();
+        self.host().life().go("chatSwitch", async move {
+            let ctx = chat.host().life().ctx();
+            let switch = chat.log.switch(chat.h.id(), &to.harness, chat.clone());
+            let Ok(Err(err)) = ctx.wait(switch).await else {
+                return;
+            };
+            chat.logf(&format!("switch to {}: {err}", to.harness));
+            if let Ok(head) = chat.log.head().await
+                && head.open_journal().is_none()
+            {
+                chat.report(&head, false, true, false).await;
+            }
+        });
+    }
+
+    /// Waits until the harness that the chat was set aside for has it. It ends the switch as failed when that takes too long or
+    /// goes wrong.
+    pub(super) async fn step_switch(
+        &self,
+        ctx: &CancelCtx,
+        to: &str,
+        step: TaskStep,
+    ) -> Result<(), Error> {
+        let head = self.log.head().await?;
+        let waits = head.leaving_for.filter(|waits| waits.harness == to);
+        let Some(to) = waits.filter(|_| head.harness.is_empty()) else {
+            return Ok(());
+        };
+        let clock = self.host().clock();
+        let (within, _deadline) = clock.with_timeout(ctx, CHAT_SWITCH_TIMER, SWITCH_TRIPWIRE);
+        let left = self.host().events().left(&within, &self.id, to.clone());
+        let switched = within
+            .wait(left)
+            .await
+            .unwrap_or_else(|end| Err(end.into()));
+        let Err(err) = switched else {
+            return Ok(());
+        };
+        if ctx.err().is_some() || is_storage_failure(&err) {
+            return Err(err);
+        }
+        let head = self.log.head().await?;
+        if head.leaving_for.as_ref().is_some_and(|waits| *waits != to) {
+            return Ok(());
+        }
+        let has_it = self.host().sessions().get(&self.id).await;
+        let has_it = has_it.map_or_else(|| self.h.id().to_string(), |session| session.agent);
+        let (name, wanted) = (display_name(&has_it), display_name(&to.harness));
+        let why = match has_it == to.harness {
+            true => format!("{name} has this chat now, but could not take it over: {err}"),
+            false => format!("{name} still has this chat. The switch to {wanted} failed: {err}"),
+        };
+        let batch = unswitched(&head, &has_it, why.clone(), self.now());
+        step.commit(batch, Next::Failed(why)).await?;
         Ok(())
     }
 

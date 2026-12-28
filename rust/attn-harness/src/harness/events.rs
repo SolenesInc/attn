@@ -177,7 +177,13 @@ pub trait Events: Send + Sync {
 
     fn reloaded<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()>;
 
-    fn left<'a>(&'a self, session: &'a str, to: Choice) -> BoxFuture<'a, ()>;
+    /// A harness set the chat aside for another. Returns once that one has it.
+    fn left<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        to: Choice,
+    ) -> BoxFuture<'a, Result<(), Error>>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

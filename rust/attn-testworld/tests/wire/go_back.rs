@@ -8,7 +8,7 @@ fn rests(session: &Session) -> bool {
     session.state == STATE_IDLE
 }
 
-fn says(w: &World, app: &App, chat: &str, words: &str) {
+pub fn says(w: &World, app: &App, chat: &str, words: &str) {
     let rested = queried_session(&w.client(), chat);
     app.say_to_chat(chat, words);
     let working = app.await_state_after(&rested, |session| session.state == STATE_WORKING);

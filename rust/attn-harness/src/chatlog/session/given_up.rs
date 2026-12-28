@@ -52,7 +52,43 @@ pub fn starts_over(input: &str, why: &str, at: i64) -> Change {
     })
 }
 
+/// Ends the switch of a chat, which this harness has now.
+pub fn unswitched(head: &Head, harness: &str, why: String, at: i64) -> Batch {
+    let end = End {
+        harness: harness.into(),
+        not_started: true,
+        at,
+        ..End::failed(Failure::new(FailureKind::AttnFailed, why))
+    };
+    Batch {
+        stays: true,
+        entries: vec![Change::Add(Add {
+            id: format!("end/switch/{}", head.position),
+            data: Data::End(end),
+        })],
+        ..Batch::default()
+    }
+}
+
 impl Kept {
+    /// Ends the switch, which leaves the chat with the harness that it was set aside by: the other clears the pick as it takes
+    /// the chat.
+    pub(in super::super) async fn give_up_switch(
+        &mut self,
+        from: &str,
+        to: &str,
+        why: &str,
+        at: i64,
+    ) -> Result<(Head, bool)> {
+        let head = self.head();
+        let waits = head.leaving_for.as_ref();
+        if !head.harness.is_empty() || waits.is_none_or(|waits| waits.harness != to) {
+            return Ok((head, false));
+        }
+        let why = format!("The chat stays with the harness that it had. The switch failed: {why}");
+        self.commit(unswitched(&head, from, why, at)).await
+    }
+
     /// Ends the go-back of the input where it is. What it did outside of the log returns before the next agent starts. When
     /// that was given up too, nothing goes on in the session that it may have changed.
     pub(in super::super) async fn give_up_go_back(

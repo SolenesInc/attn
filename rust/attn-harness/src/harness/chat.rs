@@ -17,6 +17,9 @@ pub const CHAT_IDLE_TIMER: &str = "chat-idle";
 /// The wait until the time a chat's mapper asked to step again with nothing new to read.
 pub const CHAT_WAKE_TIMER: &str = "chat-wake";
 
+/// The wait after which a chat that no harness took over stays where it is.
+pub const CHAT_SWITCH_TIMER: &str = "chat-switch";
+
 /// The wait until an idle chat compacts before its prompt cache expires.
 pub const CHAT_COMPACT_TIMER: &str = "chat-compact";
 

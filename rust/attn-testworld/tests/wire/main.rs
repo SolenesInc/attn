@@ -43,6 +43,7 @@ mod setting_values;
 mod settings;
 mod snooze;
 mod stopped_documents;
+mod switch;
 mod tended_seeds;
 mod terminal_model;
 mod uninstalled_plugins;

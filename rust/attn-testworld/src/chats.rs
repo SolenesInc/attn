@@ -10,10 +10,9 @@ use std::thread;
 
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
-    ChatContinueMessage, ChatDismissFailureMessage, ChatModelMessage, ChatResultMessage,
-    ChatRowsMessage, ChatSendMessage, ChatStopMessage, ChatTree, ChatTreeMessage, ChatTreePlace,
-    SetSettingMessage,
-    SettingsUpdatedMessage,
+    ChatContinueMessage, ChatDismissFailureMessage, ChatFailure, ChatModelMessage,
+    ChatResultMessage, ChatRowsMessage, ChatSendMessage, ChatStopMessage, ChatTree,
+    ChatTreeMessage, ChatTreePlace, SetSettingMessage, SettingsUpdatedMessage,
 };
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -424,7 +423,20 @@ impl App {
         });
     }
 
-    /// What the chat shows, as the kind of each row and its text. The notices that have words to give back end with them.
+    pub fn pick_harness(&self, chat: &str, harness: &str) {
+        let pick = ChatModelMessage {
+            request_id: request_id("pick"),
+            session_id: chat.into(),
+            harness: Some(harness.into()),
+            ..ChatModelMessage::new()
+        };
+        let answers = |result: &ChatResultMessage| result.request_id == pick.request_id;
+        let picked = self.request(&pick, "chat_result", answers);
+        assert!(picked.success, "pick {harness}: {:?}", picked.failure);
+    }
+
+    /// What the chat shows, as the kind of each row and its text, or why a run failed. The notices that have words to give back
+    /// end with them.
     pub fn chat_shows(&self, chat: &str) -> Vec<String> {
         let request = request_id("rows");
         let asked = ChatRowsMessage {
@@ -450,6 +462,7 @@ struct Row {
     kind: String,
     text: String,
     withdrawn: Vec<Withdrawn>,
+    failure: Option<ChatFailure>,
 }
 
 #[derive(Deserialize)]
@@ -461,7 +474,10 @@ impl Row {
     fn shown(&self) -> String {
         let given_back = self.withdrawn.iter().map(|words| &words.text);
         let given_back: String = given_back.map(|words| format!(" [{words}]")).collect();
-        format!("{}: {}{given_back}", self.kind, self.text)
+        let failure = self.failure.as_ref();
+        let failure = failure.and_then(|failure| failure.details.as_deref());
+        let failure = failure.unwrap_or_default();
+        format!("{}: {}{failure}{given_back}", self.kind, self.text)
     }
 }
 

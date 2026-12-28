@@ -679,7 +679,12 @@ impl Events for World {
         unimplemented!()
     }
 
-    fn left<'a>(&'a self, _: &'a str, _: Choice) -> BoxFuture<'a, ()> {
+    fn left<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        _: &'a str,
+        _: Choice,
+    ) -> BoxFuture<'a, Result<(), Error>> {
         unimplemented!()
     }
 }

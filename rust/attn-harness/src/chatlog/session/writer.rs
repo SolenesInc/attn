@@ -35,7 +35,7 @@ impl Kept {
             self.running(entry).await?;
         }
         let head = &mut self.small.head;
-        if batch.fails_a_run() && head.leaving_for.is_none() {
+        if batch.fails_a_run() && (head.leaving_for.is_none() || batch.stays) {
             head.waits_after_failure = true;
         }
         if head.open_journal().is_none() && batch.entries.iter().any(shows_no_start) {
@@ -598,6 +598,13 @@ impl Kept {
             }
         };
         let head = &mut self.small.head;
+        let picked = &head.desired.harness;
+        if !picked.is_empty() && picked != harness && applied.harness == harness {
+            head.desired.harness = harness.into();
+            head.desired.model.clone_from(&applied.model);
+            head.desired.effort.clone_from(&applied.effort);
+            head.desired_gen += 1;
+        }
         head.harness = harness.into();
         head.agent_session = session;
         head.agent_config = config;

@@ -9,6 +9,7 @@ use attn_harness::harness::{
 use attn_protocol::{
     ClaudeModReachReportMessage, InboxRingRecord, InboxRingSettleMessage, PeerTurn,
 };
+use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_transcript::sessioncost::Observation;
 use futures_util::future::BoxFuture;
@@ -191,7 +192,12 @@ impl Events for HarnessEvents {
         Box::pin(async move { self.d().place_returned(session) })
     }
 
-    fn left<'a>(&'a self, session: &'a str, to: Choice) -> BoxFuture<'a, ()> {
-        Box::pin(async move { self.d().chat_left(session, to) })
+    fn left<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        to: Choice,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async move { self.d().chat_left(ctx, session, &to).await })
     }
 }

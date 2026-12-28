@@ -532,7 +532,12 @@ impl Events for TestHost {
         unimplemented!()
     }
 
-    fn left<'a>(&'a self, session: &'a str, to: Choice) -> BoxFuture<'a, ()> {
+    fn left<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        to: Choice,
+    ) -> BoxFuture<'a, Result<(), Error>> {
         unimplemented!()
     }
 }

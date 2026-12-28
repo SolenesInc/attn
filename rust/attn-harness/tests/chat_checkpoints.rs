@@ -110,6 +110,10 @@ impl AgentWork for Agent {
     fn go_back(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
         Box::pin(async { panic!("nothing goes back") })
     }
+
+    fn switch(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin(async { panic!("nothing switches") })
+    }
 }
 
 fn asks(id: &str) -> Batch {
