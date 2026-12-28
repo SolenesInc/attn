@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use crate::prelude::*;
 use crate::worktree_removal_preview::{Volumes, local_processes, unfinished_changes_overflow};
+use crate::worktree_removed::Following;
 use attnd_base::pausepoints::{
     SAVED_CHECKOUT_BEGUN, SAVED_CHECKOUT_PUTTING_BACK, SAVED_CHECKOUT_RECORDED,
     SAVED_CHECKOUT_RELEASED, SAVED_CHECKOUT_REMOVED, SAVED_CHECKOUT_RESTORED,
@@ -190,7 +191,7 @@ impl Daemon {
         wt: &mut Worktree,
         opts: &DeleteOptions,
         mut lease: CheckoutLease,
-    ) -> Removal<()> {
+    ) -> Removal<Following> {
         let ctx = protection.ctx();
         let git = &self.repositories.git;
         let path = &wt.path.clone()[..];
@@ -367,14 +368,9 @@ impl Daemon {
             return Err(err.within(&why).into());
         }
         crashpoint::at(SAVED_CHECKOUT_REMOVED).await;
-        self.mark_checkout_removed(&row).await.map_err(|err| {
-            err.within(&format!(
-                "worktree {path} was removed, but recording its saved generation failed"
-            ))
-        })?;
-        self.finalize_deleted_worktree(ctx, wt, plan.seeds, opts, lease)
-            .await?;
-        Ok(())
+        let following =
+            self.finalize_deleted_worktree(wt, Some(&row), Some(plan.seeds), opts, lease);
+        Ok(following.await?)
     }
 
     async fn forget_missing_worktree(
@@ -383,7 +379,7 @@ impl Daemon {
         wt: &Worktree,
         opts: &DeleteOptions,
         lease: CheckoutLease,
-    ) -> Removal<()> {
+    ) -> Removal<Following> {
         let (path, repo) = (&wt.path[..], &wt.main_repo[..]);
         let looked = repo.to_string();
         let looked = files::outside(move |fs| disk::stat(fs, looked)).await;
@@ -404,9 +400,8 @@ impl Daemon {
             .plan_worktree_removal(ctx, wt)
             .await
             .map_err(|err| err.within(&format!("dropping missing worktree {path}")))?;
-        self.finalize_deleted_worktree(ctx, wt, plan.seeds, opts, lease)
-            .await?;
-        Ok(())
+        let following = self.finalize_deleted_worktree(wt, None, Some(plan.seeds), opts, lease);
+        Ok(following.await?)
     }
 
     /// Whether what git holds now is what the user, or the sweep, agreed to save.
@@ -584,19 +579,6 @@ impl Daemon {
         }
     }
 
-    async fn mark_checkout_removed(&self, row: &SavedCheckout) -> Result<()> {
-        let now = self.clock.wall();
-        let marked = self.store.mark_saved_checkout_removed(&row.generation, now);
-        let superseded = marked.await.map_err(|err| Error::new(err.to_string()))?;
-        for older in superseded {
-            self.logf(&format!(
-                "worktree {}: a newer save of branch {} supersedes {older}, which stays in the repository",
-                row.path, row.branch
-            ));
-        }
-        Ok(())
-    }
-
     /// A checkout that did not come back whole is the user's to delete.
     pub async fn require_restored_checkout(&self, wt: &Worktree) -> Removal<()> {
         let path = &wt.path;
@@ -669,7 +651,7 @@ impl Daemon {
         wt: &Worktree,
         row: &SavedCheckout,
         lease: CheckoutLease,
-    ) -> Removal<()> {
+    ) -> Removal<Following> {
         let path = &wt.path;
         let failed = |err: Error| err.within(&format!("finishing the removal of {path} failed"));
         let mut saved = in_git(row);
@@ -688,20 +670,15 @@ impl Daemon {
             }
             return Err(failed(err).into());
         }
-        self.mark_checkout_removed(row).await?;
-        self.repositories
-            .checkouts
-            .leftover_settled(&row.generation);
-        let plan = self.plan_worktree_removal(ctx, wt);
-        let plan = plan.await.unwrap_or_else(|err| {
+        let plan = self.plan_worktree_removal(ctx, wt).await;
+        let seeds = plan.map(|plan| plan.seeds).inspect_err(|err| {
             self.logf(&format!(
-                "worktree {path}: finishing its removal without noting its seeds: {err}"
+                "worktree {path}: its removal is finished before its seeds are known: {err}"
             ));
-            Default::default()
         });
-        self.finalize_deleted_worktree(ctx, wt, plan.seeds, &interrupted_removal(), lease)
-            .await?;
-        Ok(())
+        let opts = interrupted_removal();
+        let following = self.finalize_deleted_worktree(wt, Some(row), seeds.ok(), &opts, lease);
+        Ok(following.await?)
     }
 
     async fn forget_unrecorded_save(
@@ -1191,7 +1168,7 @@ impl Daemon {
                 ..Worktree::default()
             });
             let finished = self.finish_interrupted_removal(ctx, &wt, row, lease).await;
-            finished.map_err(RemovalFailure::into_error)?;
+            let _ = finished.map_err(RemovalFailure::into_error)?;
             self.record_worktree_removal(&wt, &interrupted_removal(), self.clock.wall())
                 .await;
             return Ok(());

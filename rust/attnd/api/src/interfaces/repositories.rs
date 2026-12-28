@@ -25,9 +25,8 @@ use attnd_base::repositories::launch_worktree::{LaunchedWorktree, WorktreeStep};
 use attnd_base::repositories::machine_pick::{AskOffer, RoutedPick};
 use attnd_base::repositories::repository_places::NamedRepository;
 use attnd_base::repositories::repository_resolve::Progress;
-use attnd_base::repositories::worktree::DeleteOptions;
 use attnd_base::repositories::worktree_recovery::WorktreeAccess;
-use attnd_base::repositories::worktree_saved::{Removal, SavedReturn};
+use attnd_base::repositories::worktree_saved::SavedReturn;
 use attnd_base::sessions::spawn_pipeline::{SpawnPolicy, SpawnRequest};
 use attnd_macros::interface;
 use attnd_state::daemon::Daemon;
@@ -206,13 +205,6 @@ pub trait RepositoriesInterface {
         ctx: &CancelCtx,
         row: &SavedCheckout,
     ) -> GitResult<Option<String>>;
-    async fn forget_missing_worktree(
-        self: &Arc<Self>,
-        ctx: &CancelCtx,
-        wt: &Worktree,
-        opts: &DeleteOptions,
-        lease: CheckoutLease,
-    ) -> Removal<()>;
     async fn require_finished_checkout(&self, path: &str) -> GitResult<()>;
     async fn require_finished_checkout_claimed(&self, path: &str) -> GitResult<()>;
     async fn saved_return_for(

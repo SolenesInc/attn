@@ -29,6 +29,7 @@ pub(crate) use crate::worktree_machine::DaemonMethods as _;
 pub(crate) use crate::worktree_recovery::{DaemonMethods as _, WorktreeAccessMethods as _};
 pub(crate) use crate::worktree_registry::DaemonMethods as _;
 pub(crate) use crate::worktree_removal_preview::DaemonMethods as _;
+pub(crate) use crate::worktree_removed::DaemonMethods as _;
 pub(crate) use crate::worktree_saved::{
     DaemonMethods as _, KeptCheckoutMethods as _, RemovalFailureMethods as _,
 };

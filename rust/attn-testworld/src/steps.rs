@@ -1,3 +1,6 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
 use attn_protocol::go_values::STATE_LAUNCHING;
 use attn_protocol::{Session, SessionRegisteredMessage, SnoozeTurnMessage};
 use jiff::Timestamp;
@@ -36,4 +39,32 @@ pub fn await_successor(app: &App, predecessor: &str) -> Session {
         registered.session.succeeds.as_deref() == Some(predecessor)
     };
     app.await_event("session_registered", succeeds).session
+}
+
+/// A git repository of the person's own, with one commit.
+pub fn git_repository(world: &World, name: &str) -> PathBuf {
+    let repo = world.path(name);
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "--quiet", "--initial-branch=main"]);
+    git(
+        &repo,
+        &["commit", "--quiet", "--allow-empty", "-m", "first"],
+    );
+    repo
+}
+
+fn git(repo: &Path, args: &[&str]) {
+    let mut git = Command::new("git");
+    git.env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap());
+    git.envs([
+        ("GIT_CONFIG_GLOBAL", "/dev/null"),
+        ("GIT_CONFIG_NOSYSTEM", "1"),
+        ("GIT_AUTHOR_NAME", "Test"),
+        ("GIT_AUTHOR_EMAIL", "test@example.com"),
+        ("GIT_COMMITTER_NAME", "Test"),
+        ("GIT_COMMITTER_EMAIL", "test@example.com"),
+    ]);
+    let ran = git.current_dir(repo).args(args).output().unwrap();
+    assert!(ran.status.success(), "git {args:?}: {ran:?}");
 }

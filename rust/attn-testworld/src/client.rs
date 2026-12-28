@@ -70,6 +70,17 @@ impl Client {
         serde_json::from_value(answer.command_result.unwrap()).unwrap()
     }
 
+    /// Runs a command of the CLI as a session, such as `seed tend`.
+    pub fn run_as<T: DeserializeOwned>(&self, session: &str, command: &str, args: Value) -> T {
+        let answer = self.send(&RunCommandMessage {
+            command: command.into(),
+            args: Some(serde_json::from_value(args).unwrap()),
+            session_id: Some(session.into()),
+            ..RunCommandMessage::new()
+        });
+        serde_json::from_value(answer.command_result.unwrap()).unwrap()
+    }
+
     /// Why the daemon refuses a command of the CLI. An accepted one fails the test.
     pub fn refusal<A: Serialize>(&self, command: &str, args: A) -> String {
         let args = serde_json::to_value(args).unwrap();

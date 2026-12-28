@@ -24,6 +24,7 @@ mod worktree_machine;
 mod worktree_recovery;
 mod worktree_registry;
 mod worktree_removal_preview;
+mod worktree_removed;
 mod worktree_saved;
 mod worktree_surface;
 mod worktree_sweep;
@@ -48,6 +49,7 @@ pub fn register(f: &mut Features) {
     git_operation::register(f);
     checkout_machine::register(f);
     worktree::register(f);
+    worktree_removed::register(f);
     worktree_machine::register(f);
     worktree_work::register(f);
     worktree_surface::register(f);

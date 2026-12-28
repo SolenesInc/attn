@@ -116,7 +116,7 @@ fn collect_job_rows(
 }
 
 /// None for an empty key.
-fn find_job(conn: &Connection, which: &Which) -> Result<Option<JobRecord>> {
+pub(crate) fn find_job(conn: &Connection, which: &Which) -> Result<Option<JobRecord>> {
     let found = match which {
         Which::Id(id) => {
             let query = format!("SELECT {JOB_COLUMNS} FROM jobs WHERE id = ?");

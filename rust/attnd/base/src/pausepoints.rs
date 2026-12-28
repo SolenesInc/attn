@@ -58,6 +58,8 @@ pub const SAVED_CHECKOUTS_SETTLED: &str = "saved-checkouts-settled";
 
 pub const SAVED_CHECKOUT_PUTTING_BACK: &str = "saved-checkout-putting-back";
 
+pub const WORKTREE_SESSIONS_CLOSED: &str = "worktree-sessions-closed";
+
 pub const WORKTREE_RETURN_CLAIMING: &str = "worktree-return-claiming";
 
 pub const WORKTREE_RETURN_STARTING: &str = "worktree-return-starting";

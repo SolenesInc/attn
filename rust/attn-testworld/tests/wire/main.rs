@@ -8,6 +8,7 @@ mod module_data;
 mod paused_chat;
 mod pi_go_back;
 mod plugin_modules;
+mod removed_worktrees;
 mod setting_values;
 mod snooze;
 mod unused_chat;

@@ -15,6 +15,7 @@ use tokio::sync::OnceCell;
 
 use crate::error::{Kind, Result, StoreError};
 use crate::files::Files;
+use crate::following::carry_waiting;
 use crate::garden_profiles::check_seed_profile_write;
 use crate::home_store::{HomeStore, read_settings};
 use crate::launch_desktops::BindingsHook;
@@ -27,7 +28,6 @@ use crate::profiles::ProfilesMemory;
 use crate::session_monitor_cost::CostEntry;
 use crate::session_rows::SessionRows;
 use crate::sql::KEPT_STATEMENTS;
-use crate::waiting_facts::carry_waiting_facts;
 use crate::writes::Writes;
 
 /// Go's pool holds 16 connections to each file for all its reads. Here 8 read under the lock and 8 without it.
@@ -218,9 +218,9 @@ impl Store {
         let home_settings = read_settings(&home)?;
         let machine_settings = read_machine_settings(&machine)?;
         let machine_id = read_machine_id(&machine, &home)?;
-        if let Err(err) = carry_waiting_facts(&home, &machine) {
-            (options.logf)(format!("[store] carry waiting facts: {err}"));
-        }
+        carry_waiting(&home, &machine, options.clock.now(), |line| {
+            (options.logf)(format!("[store] {line}"));
+        });
         let state = match &mut mirror {
             Some(mirror) => {
                 writes.watch_mirror(mirror)?;
@@ -374,7 +374,7 @@ impl Store {
                 return files.set_home_setting(&key, &value, &facts);
             }
             files.under_machine_lock(|| files.set_machine_setting(&key, &value, facts))?;
-            files.carry_facts();
+            files.carry_following();
             Ok(())
         };
         self.0.locked(set).await
@@ -394,7 +394,7 @@ impl Store {
                 files
                     .under_machine_lock(|| files.delete_machine_setting(&key, facts))
                     .unwrap_or_else(log);
-                files.carry_facts();
+                files.carry_following();
                 return Ok(());
             }
             files.delete_home_setting(&key).unwrap_or_else(log);

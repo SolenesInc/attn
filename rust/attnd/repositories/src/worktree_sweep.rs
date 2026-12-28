@@ -392,6 +392,7 @@ impl Daemon {
         self.require_restored_checkout(wt).await?;
         self.save_and_remove_checkout(&protection, wt, removal, claimed)
             .await
+            .map(drop)
     }
 
     /// Records how a removal ended. Only a sweep that was cut short is an error.

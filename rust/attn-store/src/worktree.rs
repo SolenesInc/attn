@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 use crate::files::Files;
+use crate::following::{Following, WaitingJob};
+use crate::saved_checkouts::mark_saved_checkout_removed;
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 
@@ -195,6 +197,11 @@ fn sweep_log_entry(row: &Row) -> rusqlite::Result<WorktreeSweepLogEntry> {
     })
 }
 
+fn remove_worktree(tx: &Connection, path: &str) -> Result<()> {
+    tx.exec("DELETE FROM worktrees WHERE path = ?", [path])?;
+    Ok(())
+}
+
 fn add_worktree(tx: &Connection, worktree: &Worktree) -> Result<()> {
     tx.exec(
         "INSERT INTO worktrees (path, branch, main_repo, created_at, origin, pinned_at, setup_plugins)
@@ -262,7 +269,59 @@ impl Files<'_> {
     }
 }
 
+/// What is saved once the folder of a worktree is gone.
+pub struct WorktreeRemoval {
+    pub path: String,
+    /// Of the save that holds its files, when attn made one.
+    pub generation: Option<String>,
+    pub facts: Vec<Event>,
+    pub job: WaitingJob,
+}
+
+#[derive(Debug, Default)]
+pub struct WorktreeRemoved {
+    /// The refs of the older saves that this one replaces.
+    pub superseded: Vec<String>,
+    /// False while the job waits, because the home that is moving takes none.
+    pub queued: bool,
+}
+
 impl Store {
+    /// Saves in one transaction that the worktree is gone, that its save is all there is of it, and the job that must follow.
+    pub async fn finish_worktree_removal(
+        &self,
+        removal: WorktreeRemoval,
+        now: SystemTime,
+    ) -> Result<WorktreeRemoved> {
+        let finish = move |files: &mut Files| {
+            let WorktreeRemoval {
+                path,
+                generation,
+                facts,
+                job,
+            } = removal;
+            let superseded = files.under_machine_lock(|| {
+                files.save_with_following(|tx| {
+                    let superseded = match generation {
+                        Some(generation) => mark_saved_checkout_removed(tx, &generation, now)?,
+                        None => Vec::new(),
+                    };
+                    remove_worktree(tx, &path)?;
+                    let following = Following {
+                        facts,
+                        jobs: vec![job],
+                    };
+                    Ok((superseded, following))
+                })
+            })?;
+            Ok(WorktreeRemoved {
+                superseded,
+                queued: files.carry_following(),
+            })
+        };
+        self.0.locked(finish).await
+    }
+
     /// A change of the machine's worktrees, saved together with the facts about it. False when it was not saved.
     async fn change_worktree(
         &self,
@@ -272,9 +331,10 @@ impl Store {
     ) -> bool {
         let without_facts = facts.is_empty();
         let save = move |files: &Files| {
-            files.under_machine_lock(|| files.save_with_facts(|tx| Ok((change(tx)?, facts))))?;
+            files
+                .under_machine_lock(|| files.save_with_following(|tx| Ok((change(tx)?, facts))))?;
             if !without_facts {
-                files.carry_facts();
+                files.carry_following();
             }
             Ok(true)
         };
@@ -295,12 +355,8 @@ impl Store {
     pub async fn remove_worktree(&self, path: &str, facts: Vec<Event>) -> bool {
         let doing = format!("remove worktree {path}");
         let path = path.to_string();
-        let remove = move |tx: &Connection| {
-            let query = "DELETE FROM worktrees WHERE path = ?";
-            tx.exec(query, [path])?;
-            Ok(())
-        };
-        self.change_worktree(doing, facts, remove).await
+        self.change_worktree(doing, facts, move |tx| remove_worktree(tx, &path))
+            .await
     }
 
     async fn query_worktrees(&self, only: &'static str, of: Vec<String>) -> Vec<Worktree> {
@@ -417,7 +473,7 @@ impl Store {
         let at = at.map(rfc3339_local).unwrap_or_default();
         let set = move |files: &mut Files| {
             let found = files.under_machine_lock(|| {
-                files.save_with_facts(|tx| {
+                files.save_with_following(|tx| {
                     tx.exec(
                         "UPDATE worktrees SET sweep_status = ?, sweep_reason = ?, sweep_at = ? WHERE path = ?",
                         [&status, &reason, &at, &path],
@@ -427,7 +483,7 @@ impl Store {
                     Ok((found, facts))
                 })
             })?;
-            files.carry_facts();
+            files.carry_following();
             Ok(found)
         };
         self.0

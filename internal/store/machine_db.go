@@ -159,6 +159,13 @@ const waitingFactsSQL = `CREATE TABLE waiting_facts (
 	created_at TEXT NOT NULL
 )`
 
+const waitingJobsSQL = `CREATE TABLE waiting_jobs (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	id TEXT NOT NULL UNIQUE,
+	kind TEXT NOT NULL,
+	payload TEXT NOT NULL
+)`
+
 func connectAuxSQLite(dbPath string, onUpdate func(op int, database, table string)) (*sql.DB, error) {
 	if dbPath != ":memory:" {
 		if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
@@ -204,6 +211,11 @@ var machineMigrations = []auxMigration{
 		version: 2,
 		desc:    "facts that wait for the event log",
 		sql:     waitingFactsSQL,
+	},
+	{
+		version: 3,
+		desc:    "jobs that wait for the queue",
+		sql:     waitingJobsSQL,
 	},
 }
 

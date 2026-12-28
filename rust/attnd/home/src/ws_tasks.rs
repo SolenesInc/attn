@@ -17,6 +17,7 @@ use attnd_base::home::ws_tasks::{JobOwners, job_subject};
 use attnd_base::monitor::activity::KIND as SESSION_ACTIVITY_KIND;
 use attnd_base::monitor::title::KIND as SESSION_TITLE_KIND;
 use attnd_base::repositories::session_pull_request_refresh::SETTLE_KIND as SESSION_PULL_REQUEST_SETTLE_KIND;
+use attnd_base::repositories::worktree_removed::{self, KIND as WORKTREE_REMOVED_KIND};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -54,6 +55,7 @@ fn is_profile_owned(job: &Job) -> bool {
     match job.kind.as_str() {
         SESSION_ACTIVITY_KIND | SESSION_TITLE_KIND | SESSION_PULL_REQUEST_SETTLE_KIND => true,
         CONVERSATION_KEEP_KIND => !matches!(job.unique_key.as_str(), "" | "all"),
+        WORKTREE_REMOVED_KIND => !worktree_removed::profiles_of(job).is_empty(),
         _ => false,
     }
 }
@@ -100,6 +102,7 @@ impl Daemon {
                 self.pull_request_watch_profiles(&job.unique_key).await
             }
             CONVERSATION_KEEP_KIND if is_profile_owned(job) => vec![job.unique_key.clone()],
+            WORKTREE_REMOVED_KIND => worktree_removed::profiles_of(job),
             _ => Vec::new(),
         }
     }

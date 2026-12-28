@@ -47,6 +47,16 @@ pub(crate) use crate::beds::DaemonMethods as _;
 In `base` and `api` write `pub use`, because the features get those methods through
 their preludes.
 
+## Work that follows a saved change
+
+Work that must follow a saved change is a job saved with it, and is safe to run
+twice. A stop can come right after the save, and while the job runs.
+
+`finalize_deleted_worktree` shows the shape: `finish_worktree_removal` saves the
+change and its job in one transaction, and `follow` lets a command that answers
+for the work wait until the job ends. A job that needs a home that is away
+fails with `Failure::not_now`, which uses no attempt.
+
 ## Adding a feature
 
 Copy the shape of a small one, such as `asks`:

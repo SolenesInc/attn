@@ -72,7 +72,7 @@ impl Files<'_> {
         params: impl Params,
         facts: Vec<Event>,
     ) -> Result<()> {
-        self.save_with_facts(|tx| {
+        self.save_with_following(|tx| {
             tx.exec(query, params)?;
             Ok(((), facts))
         })

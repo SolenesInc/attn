@@ -16,7 +16,7 @@ use crate::worktree_removal_preview::{Decider, Volumes};
 use crate::worktree_sweep::{SWEEP_OFF_REASON, SweepCounts};
 use crate::worktree_sweep_start::{SweepStart, merged};
 use attnd_base::repositories::worktree::DeleteOptions;
-use attnd_base::repositories::worktree_saved::{Removal, RemovalFailure};
+use attnd_base::repositories::worktree_saved::RemovalFailure;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
@@ -133,10 +133,10 @@ impl Daemon {
             return Ok(SecondLook::Keep(verdict));
         }
         self.require_restored_checkout(wt).await?;
-        let removed: Removal<()> = self
+        let removed = self
             .save_and_remove_checkout(&protection, wt, removal, claimed)
             .await;
-        removed.map(|()| SecondLook::Removed)
+        removed.map(|_| SecondLook::Removed)
     }
 
     /// Why the worktree stays after all, now that nothing else can touch it.

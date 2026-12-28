@@ -2576,6 +2576,12 @@
       "setup_plugins": "[\"p\\u003c1\\u003e\"]",
       "updated_at": "2025-01-01T00:00:08Z"
      }
+    ],
+    "machine.sqlite_sequence": [
+     {
+      "name": "waiting_jobs",
+      "seq": 1
+     }
     ]
    }
   },

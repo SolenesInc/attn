@@ -1,12 +1,13 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_machine::jobs::{self, Change, DirLock, Job, State, Which};
+use attn_machine::jobs::{self, Change, DirLock, Job, NewJob, State, Which};
 use attn_rt::{BoxFuture, files};
 use parking_lot::Mutex;
+use rusqlite::Connection;
 
 use crate::error::Result;
-use crate::jobs::JobRecord;
+use crate::jobs::{JobRecord, change_job};
 use crate::store::Store;
 
 type Log = Arc<dyn Fn(String) + Send + Sync>;
@@ -97,9 +98,19 @@ fn records_to_jobs(recs: Vec<JobRecord>) -> Vec<Job> {
     recs.into_iter().map(record_to_job).collect()
 }
 
+/// Asks for a job in the transaction of a change of home.db that needs it. Whoever made the change wakes the queue.
+pub(crate) fn enqueue_in(tx: &Connection, asked: NewJob, now: SystemTime) -> Result<()> {
+    change_job(tx, &asked.entry(), |existing| {
+        let job = asked.over(existing.map(record_to_job), now);
+        Ok(Some(job_to_record(&job)))
+    })?;
+    Ok(())
+}
+
 impl jobs::Store for JobStore {
+    /// Brings the jobs that waited while no queue could run.
     fn init(&self) -> BoxFuture<std::result::Result<(), String>> {
-        Box::pin(async { Ok(()) })
+        self.call(|store| async move { store.carry_following().await.map(drop) })
     }
 
     fn acquire_lock(&self) -> BoxFuture<std::result::Result<String, String>> {

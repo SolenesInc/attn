@@ -32,6 +32,7 @@ use crate::outcome;
 use crate::prelude::*;
 use crate::worktree_recovery::unsaved_preview;
 use crate::worktree_registry::{WORKTREE_CREATED, WORKTREE_DELETED};
+use crate::worktree_removed::actor_of;
 use attnd_api::repositories::worktree_recovery::of_client_profile;
 use attnd_base::daemon::facts::WORKTREE_SESSIONS_REMOVED;
 use attnd_base::plugins::worktree::BeforeCreate;
@@ -90,7 +91,7 @@ impl DeleteOptions {
         }
     }
 
-    fn note(&self, wt: &Worktree) -> String {
+    pub fn note(&self, wt: &Worktree) -> String {
         let (action, reason) = self.action_and_reason();
         let (path, branch, repo) = (&wt.path, &wt.branch, &wt.main_repo);
         format!("attn {action} the worktree {path} (branch {branch} of {repo}): {reason}.")
@@ -290,7 +291,7 @@ pub fn register(f: &mut Features) {
         |d: Arc<Daemon>, ctx, m: WorktreeRemovedMessage| async move {
             let target = d.origin_host(&ctx);
             let (seeds, note) = (m.seeds.unwrap_or_default(), m.note.unwrap_or_default());
-            let by = Actor::parse(text(&m.by)).unwrap_or(Actor::ATTN);
+            let by = actor_of(text(&m.by));
             d.worktree_removed_here(&target, &m.path, &seeds, &note, by)
                 .await;
             Ok(json!({}))
@@ -792,11 +793,12 @@ impl Daemon {
                 )))
             });
         };
-        self.save_and_remove_checkout(protection, &mut wt, opts, lease)
+        let following = self
+            .save_and_remove_checkout(protection, &mut wt, opts, lease)
             .await?;
         self.record_worktree_removal(&wt, opts, self.clock.wall())
             .await;
-        Ok(())
+        following.done().await.map_err(git_error)
     }
 
     /// Throws away the worktree of a launch that never started. Its branch goes too when the launch made it.
@@ -865,7 +867,8 @@ impl Daemon {
             },
         );
         removed.await?;
-        self.finalize_deleted_worktree(ctx, wt, plan.seeds, opts, lease)
+        let _ = self
+            .finalize_deleted_worktree(wt, None, Some(plan.seeds), opts, lease)
             .await?;
         Ok(())
     }
@@ -885,25 +888,6 @@ impl Daemon {
         self.call(ctx, asked).await.map_err(error_of)
     }
 
-    async fn tell_worktree_removed(
-        self: &Arc<Self>,
-        ctx: &CancelCtx,
-        path: &str,
-        seeds: Option<Vec<String>>,
-        note: Option<String>,
-        by: &str,
-    ) -> Result<()> {
-        let removed = WorktreeRemovedMessage {
-            by: Some(by.into()),
-            path: path.into(),
-            seeds,
-            note,
-            ..WorktreeRemovedMessage::new()
-        };
-        let told: std::result::Result<Value, _> = self.call(ctx, removed).await;
-        told.map(|_| ()).map_err(error_of)
-    }
-
     /// The home's part before a worktree of the machine `target` goes: which seeds were worked on in it.
     pub async fn prepare_worktree_removal_here(
         self: &Arc<Self>,
@@ -920,25 +904,6 @@ impl Daemon {
                 .await?,
             keep_branch: self.garden_keeps_branch(target, main_repo, branch).await,
         })
-    }
-
-    /// The home's part after it went: the sessions in it close, and its seeds get a note.
-    pub async fn worktree_removed_here(
-        self: &Arc<Self>,
-        target: &str,
-        path: &str,
-        seeds: &[String],
-        note: &str,
-        by: Actor,
-    ) {
-        self.close_worktree_sessions(target, path, by).await;
-        for seed in seeds {
-            if let Err(err) = self.note_removed_worktree(seed, note).await {
-                self.logf(&format!(
-                    "worktree removal: noting {path} on seed {seed}: {err}"
-                ));
-            }
-        }
     }
 
     async fn worktree_deletion_happened(
@@ -979,31 +944,6 @@ impl Daemon {
         }
     }
 
-    pub async fn finalize_deleted_worktree(
-        self: &Arc<Self>,
-        ctx: &CancelCtx,
-        wt: &Worktree,
-        seeds: Vec<String>,
-        opts: &DeleteOptions,
-        lease: CheckoutLease,
-    ) -> Result<()> {
-        self.forget_checkouts_removed_with(wt, &lease).await;
-        let deleted = Event::new(WORKTREE_DELETED, &wt.path);
-        if self.store.remove_worktree(&wt.path, vec![deleted]).await {
-            self.announce_committed().await;
-        }
-        self.queue_native_build_cache_prune().await;
-        drop(lease);
-        let told =
-            self.tell_worktree_removed(ctx, &wt.path, Some(seeds), Some(opts.note(wt)), &opts.by);
-        told.await.map_err(|err| {
-            err.within(&format!(
-                "worktree {} was removed, but closing its sessions and noting its seeds failed",
-                wt.path
-            ))
-        })
-    }
-
     pub async fn queue_native_build_cache_prune(&self) {
         let Some(jobs) = self.jobs.runner() else {
             return;
@@ -1018,7 +958,7 @@ impl Daemon {
         }
     }
 
-    async fn close_worktree_sessions(self: &Arc<Self>, target: &str, path: &str, by: Actor) {
+    pub async fn close_worktree_sessions(self: &Arc<Self>, target: &str, path: &str, by: Actor) {
         let here = self.is_here(target);
         let place = async |path: &str| match path.trim() {
             "" => String::new(),

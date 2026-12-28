@@ -32,6 +32,7 @@ const (
 	SettingCommitted          = "setting-committed"
 	FactsWaiting              = "facts-waiting"
 	FactsCarried              = "facts-carried"
+	JobsWaiting               = "jobs-waiting"
 	GardenCommitAnnouncing    = "garden-commit-announcing"
 	BusEventHandled           = "bus-event-handled"
 	SeedRollbackRead          = "seed-rollback-read"

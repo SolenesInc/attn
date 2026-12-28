@@ -164,6 +164,13 @@ const WAITING_FACTS: &str = "CREATE TABLE waiting_facts (
 	created_at TEXT NOT NULL
 )";
 
+const WAITING_JOBS: &str = "CREATE TABLE waiting_jobs (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	id TEXT NOT NULL UNIQUE,
+	kind TEXT NOT NULL,
+	payload TEXT NOT NULL
+)";
+
 const MIGRATIONS: &[AuxMigration] = &[
     AuxMigration {
         version: 1,
@@ -174,6 +181,11 @@ const MIGRATIONS: &[AuxMigration] = &[
         version: 2,
         desc: "facts that wait for the event log",
         body: Body::Sql(WAITING_FACTS),
+    },
+    AuxMigration {
+        version: 3,
+        desc: "jobs that wait for the queue",
+        body: Body::Sql(WAITING_JOBS),
     },
 ];
 

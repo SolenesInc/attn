@@ -10,6 +10,7 @@ pub mod session_pull_request_refresh;
 pub mod session_pull_requests;
 pub mod worktree;
 pub mod worktree_recovery;
+pub mod worktree_removed;
 pub mod worktree_saved;
 pub mod worktree_surface;
 pub mod worktree_unrecoverable;

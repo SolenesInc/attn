@@ -8,8 +8,8 @@ use attn_protocol::PR;
 use attn_rt::{CancelCtx, golang};
 use attn_store::{
     FileActivity, HomeBoundPath, MovedHomeFiles, PRDetails, PathRemap, Result, SavedCheckout,
-    Store, Worktree, WorktreeObservation, build_moved_home, build_moved_outpost, expand_from_home,
-    follow_notebook,
+    Store, WaitingJob, Worktree, WorktreeObservation, WorktreeRemoval, build_moved_home,
+    build_moved_outpost, expand_from_home, follow_notebook,
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -429,7 +429,17 @@ async fn others(store: &Store, op: &str, given: &mut Given<'_>) -> Result<Option
         }
         "MarkSavedCheckoutRemoved" => {
             let (id, now) = (given.text(), given.time().unwrap());
-            told(store.mark_saved_checkout_removed(&id, now).await?)
+            let job = WaitingJob::new("worktree_removed", String::new());
+            let removed_job = job.id.clone();
+            let removal = WorktreeRemoval {
+                path: String::new(),
+                generation: Some(id),
+                facts: Vec::new(),
+                job,
+            };
+            let removed = store.finish_worktree_removal(removal, now).await?;
+            store.delete_job(&removed_job).await?;
+            told(removed.superseded)
         }
         "SavedCheckoutsFor" => {
             let [repo, path, branch] = [given.text(), given.text(), given.text()];

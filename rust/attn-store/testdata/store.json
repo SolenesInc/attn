@@ -16,7 +16,8 @@
   "CREATE TABLE adapter_terminals (\n\tterminal_id TEXT PRIMARY KEY,\n\towner TEXT NOT NULL\n)",
   "CREATE TABLE supervised_parks (\n\tchild TEXT PRIMARY KEY,\n\tparked_at TEXT NOT NULL,\n\trestart_attempt INTEGER NOT NULL DEFAULT 0,\n\texit_at TEXT NOT NULL DEFAULT '',\n\texit_code INTEGER,\n\texit_signal TEXT NOT NULL DEFAULT '',\n\texit_error TEXT NOT NULL DEFAULT ''\n)",
   "CREATE TABLE waiting_facts (\n\tseq INTEGER PRIMARY KEY AUTOINCREMENT,\n\tid TEXT NOT NULL UNIQUE,\n\tname TEXT NOT NULL,\n\tsubject TEXT NOT NULL,\n\tpayload TEXT NOT NULL,\n\tsource TEXT NOT NULL,\n\tcreated_at TEXT NOT NULL\n)",
-  "INSERT INTO schema_migrations VALUES (1, 'now '), (2, 'now ')",
+  "CREATE TABLE waiting_jobs (\n\tseq INTEGER PRIMARY KEY AUTOINCREMENT,\n\tid TEXT NOT NULL UNIQUE,\n\tkind TEXT NOT NULL,\n\tpayload TEXT NOT NULL\n)",
+  "INSERT INTO schema_migrations VALUES (1, 'now '), (2, 'now '), (3, 'now ')",
   "INSERT INTO machine_identity VALUES (1, '00000000-0000-0000-0000-000000000000', '', '1970-01-01T00:00:00.000000000Z')"
  ],
  "mirror": [

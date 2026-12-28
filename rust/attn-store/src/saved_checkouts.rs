@@ -3,12 +3,12 @@ use std::time::SystemTime;
 pub use attn_git::rebuildable::Rebuildable;
 use attn_rt::gojson;
 use attn_rt::golang::{self, quote, rfc3339_nano, zero_if_null};
-use rusqlite::params;
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::value::RawValue;
 
 use crate::error::{Result, StoreError};
-use crate::files::{Files, begin};
+use crate::files::Files;
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::worktree::{SetupPlugins, read_setup, setup_column};
@@ -123,25 +123,29 @@ fn saved_checkout((saved, texts): (SavedCheckout, Texts)) -> Result<SavedCheckou
     })
 }
 
-impl Files<'_> {
-    fn mark_saved_checkout_removed(&self, generation: &str, at: &str) -> Result<Vec<String>> {
-        let tx = begin(self.machine())?;
-        let moved = tx.exec(
+/// The folder is gone, and what git holds is all there is of the checkout. Returns the refs of the saves that it replaces.
+pub(crate) fn mark_saved_checkout_removed(
+    tx: &Connection,
+    generation: &str,
+    now: SystemTime,
+) -> Result<Vec<String>> {
+    let at = &rfc3339_nano(now)[..];
+    let moved = tx.exec(
             "UPDATE saved_checkouts SET phase = ?, failure = '', updated_at = ? WHERE generation = ? AND phase = ?",
             [SAVED_CHECKOUT_SAVED, at, generation, SAVED_CHECKOUT_SAVING],
         )?;
-        if moved != 1 {
-            return Err(StoreError::new(format!(
-                "generation {generation} was not being saved"
-            )));
-        }
-        let superseded = tx.column(
+    if moved != 1 {
+        return Err(StoreError::new(format!(
+            "generation {generation} was not being saved"
+        )));
+    }
+    let superseded = tx.column(
             "DELETE FROM saved_checkouts WHERE generation <> ?1
 		AND (main_repo, path, branch) = (SELECT main_repo, path, branch FROM saved_checkouts WHERE generation = ?1)
 		RETURNING ref",
             [generation],
         )?;
-        tx.exec(
+    tx.exec(
             "UPDATE saved_checkouts SET phase = ?1, failure = '', updated_at = ?2 WHERE phase = ?3
 		AND (main_repo, path) = (SELECT main_repo, path FROM saved_checkouts WHERE generation = ?4)",
             [
@@ -151,9 +155,7 @@ impl Files<'_> {
                 generation,
             ],
         )?;
-        tx.commit()?;
-        Ok(superseded)
-    }
+    Ok(superseded)
 }
 
 impl Store {
@@ -247,17 +249,6 @@ impl Store {
 
     /// The folder is gone and the checkout is saved. Answers with the refs of the older ones of the same branch and
     /// folder, which it replaces.
-    pub async fn mark_saved_checkout_removed(
-        &self,
-        generation: &str,
-        now: SystemTime,
-    ) -> Result<Vec<String>> {
-        let (generation, at) = (generation.to_string(), rfc3339_nano(now));
-        self.0
-            .machine_locked(move |files| files.mark_saved_checkout_removed(&generation, &at))
-            .await
-    }
-
     async fn query_saved_checkouts(
         &self,
         only: &'static str,
