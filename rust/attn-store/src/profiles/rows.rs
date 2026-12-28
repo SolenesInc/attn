@@ -186,14 +186,11 @@ fn new_order_key(desktops: &[Desktop], slot: i64) -> Result<String> {
             }
         }
     }
-    let key = |at: Option<usize>| {
-        let desktop = at.and_then(|at| desktops.get(at));
-        desktop.map_or("", |desktop| &desktop.order_key)
-    };
-    Ok(rankkey::between(
-        key(position.checked_sub(1)),
-        key(Some(position)),
-    )?)
+    let (before, after) = desktops.split_at(position);
+    let previous = before.last().map_or("", |desktop| &desktop.order_key);
+    let mut later = after.iter().map(|desktop| desktop.order_key.as_str());
+    let next = later.find(|key| *key > previous).unwrap_or_default();
+    Ok(rankkey::between(previous, next)?)
 }
 
 pub(crate) fn insert_desktop(

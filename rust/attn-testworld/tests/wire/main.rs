@@ -3,6 +3,7 @@ mod browser_names;
 mod command_automations;
 mod connections;
 mod converted_chat;
+mod desktop_order;
 mod module_data;
 mod paused_chat;
 mod pi_go_back;
