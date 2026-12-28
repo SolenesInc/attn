@@ -10,6 +10,9 @@ use parking_lot::Mutex;
 
 use super::{Chat, Harness, Protocol, millis_of};
 
+/// The state of a provider whose models the key does not pay for.
+pub(crate) const UNSUBSCRIBED: &str = "unsubscribed";
+
 #[derive(Default, Clone)]
 pub(crate) struct Connections(Arc<Mutex<Known>>);
 
@@ -85,6 +88,9 @@ fn no_model() -> Failure {
 }
 
 fn not_connected(connection: &ChatConnection) -> FailureKind {
+    if connection.state == UNSUBSCRIBED {
+        return FailureKind::ModelNotOffered;
+    }
     match connection.sign_in.is_empty() || connection.state == "refused" {
         true => FailureKind::KeyRefused,
         false => FailureKind::SignedOut,

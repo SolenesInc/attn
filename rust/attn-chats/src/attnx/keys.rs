@@ -1,5 +1,5 @@
 use super::check::Plan;
-use crate::chat::{at_millis, millis_of};
+use crate::chat::{UNSUBSCRIBED, at_millis, millis_of};
 use attn_foundation::setting::{
     ATTNX_ANTHROPIC_KEY, ATTNX_OPEN_AI_KEY, ATTNX_OPEN_CODE_KEY, Setting,
 };
@@ -18,6 +18,7 @@ use super::wire::ModelRef;
 pub(super) const OPEN_AI: &str = "openai";
 pub(super) const OPEN_CODE: &str = "opencode";
 pub(super) const GO: &str = "opencode-go";
+const NO_GO: &str = "This OpenCode key has no Go subscription. Choose another model.";
 
 #[derive(Clone, Copy)]
 pub(super) enum KeyState {
@@ -52,7 +53,7 @@ impl Standing {
     }
 }
 
-/// Who answers for a model.
+/// Who answers for a model, and the one key that pays for all it `sells`.
 pub(super) struct Provider {
     pub(super) id: &'static str,
     pub(super) name: &'static str,
@@ -65,9 +66,15 @@ pub(super) struct Provider {
     sign_in_name: Option<&'static str>,
     model_group: Option<&'static str>,
     key_starts: &'static [&'static str],
-    serves: &'static [&'static str],
+    sells: &'static [Sold],
     address: &'static str,
     pub(super) key: &'static Setting,
+}
+
+/// What people see as a provider: models under one prefix, paid in one way.
+struct Sold {
+    prefix: &'static str,
+    name: &'static str,
 }
 
 pub(super) static PROVIDERS: [Provider; 3] = [
@@ -82,7 +89,10 @@ pub(super) static PROVIDERS: [Provider; 3] = [
         sign_in_name: Some("ChatGPT"),
         model_group: Some("GPT models"),
         key_starts: &["sk-"],
-        serves: &[OPEN_AI],
+        sells: &[Sold {
+            prefix: OPEN_AI,
+            name: "OpenAI",
+        }],
         env: "OPENAI_API_KEY",
         address: "OPENAI_BASE_URL",
         key: &ATTNX_OPEN_AI_KEY,
@@ -98,7 +108,10 @@ pub(super) static PROVIDERS: [Provider; 3] = [
         sign_in_name: None,
         model_group: Some("Claude models"),
         key_starts: &["sk-ant-"],
-        serves: &["anthropic"],
+        sells: &[Sold {
+            prefix: "anthropic",
+            name: "Anthropic",
+        }],
         env: "ANTHROPIC_API_KEY",
         address: "ANTHROPIC_BASE_URL",
         key: &ATTNX_ANTHROPIC_KEY,
@@ -114,7 +127,16 @@ pub(super) static PROVIDERS: [Provider; 3] = [
         sign_in_name: None,
         model_group: None,
         key_starts: &["oc_sk_"],
-        serves: &[OPEN_CODE, GO],
+        sells: &[
+            Sold {
+                prefix: GO,
+                name: "OpenCode Go",
+            },
+            Sold {
+                prefix: OPEN_CODE,
+                name: "OpenCode",
+            },
+        ],
         env: "OPENCODE_API_KEY",
         address: "ATTNX_OPENCODE_URL",
         key: &ATTNX_OPEN_CODE_KEY,
@@ -125,7 +147,7 @@ impl Provider {
     pub(super) fn serving(prefix: &str) -> Option<&'static Provider> {
         PROVIDERS
             .iter()
-            .find(|provider| provider.serves.contains(&prefix))
+            .find(|provider| provider.sells.iter().any(|sold| sold.prefix == prefix))
     }
 
     pub(super) fn of(model: &str) -> Option<&'static Provider> {
@@ -149,60 +171,40 @@ impl Provider {
         Some(provider.logo.hash()).filter(|hash| !hash.is_empty())
     }
 
-    fn payers(&self, signed: bool, plan: &Plan) -> Vec<ChatPayer> {
-        if signed && let Some(name) = self.sign_in_name {
-            return vec![ChatPayer {
-                serves: self.id.into(),
-                name: name.into(),
-                label: name.into(),
-                short: name.into(),
-                per_token: false,
-                detail: None,
-            }];
-        }
-        if self.id == OPEN_CODE {
-            let mut payers = Vec::new();
-            if plan.has_go != Some(false) {
-                payers.push(ChatPayer {
-                    serves: GO.into(),
-                    name: "Go plan".into(),
-                    short: if plan.has_go.is_some() { "Go" } else { "key" }.into(),
-                    label: "OpenCode Go".into(),
-                    per_token: false,
-                    detail: None,
-                });
+    fn payer(&self, sold: &Sold, signed: bool, plan: &Plan) -> ChatPayer {
+        let named = |name: String, short: &str, per_token| ChatPayer {
+            serves: sold.prefix.into(),
+            label: name.clone(),
+            short: short.into(),
+            name,
+            per_token,
+            detail: None,
+        };
+        match self.sign_in_name {
+            Some(name) if signed => named(name.into(), name, false),
+            Some(name) => {
+                let paid = format!("{name} (API)");
+                named(paid.clone(), &paid, true)
             }
-            payers.push(ChatPayer {
-                serves: OPEN_CODE.into(),
-                name: "Pay as you go".into(),
-                short: "balance".into(),
-                label: "OpenCode balance".into(),
-                per_token: true,
+            None if sold.prefix == GO => {
+                let short = if plan.has_go.is_some() {
+                    "included"
+                } else {
+                    "key"
+                };
+                named(sold.name.into(), short, false)
+            }
+            None if sold.prefix == OPEN_CODE => ChatPayer {
                 detail: Some(
                     "From your balance. OpenCode does not tell attn how much is left.".into(),
                 ),
-            });
-            return payers;
+                ..named(sold.name.into(), "balance", true)
+            },
+            None => ChatPayer {
+                label: format!("{} key", self.name),
+                ..named(format!("Your {} key", self.name), "key", true)
+            },
         }
-        let (name, label, short) = match self.sign_in_name {
-            Some(name) => {
-                let paid = format!("{name} (API)");
-                (paid.clone(), paid.clone(), paid)
-            }
-            None => (
-                format!("Your {} key", self.name),
-                format!("{} key", self.name),
-                "key".into(),
-            ),
-        };
-        vec![ChatPayer {
-            serves: self.id.into(),
-            name,
-            label,
-            short,
-            per_token: true,
-            detail: None,
-        }]
     }
 
     fn needs(&self, account: &Account) -> String {
@@ -218,6 +220,86 @@ impl Provider {
                 "{name} needs a sign-in with ChatGPT, in Settings → Chat, or an API key in {key}"
             ),
         }
+    }
+
+    fn connection(
+        &self,
+        sold: &Sold,
+        set: bool,
+        account: Option<&Account>,
+        facts: &Standing,
+        now: i64,
+    ) -> ChatConnection {
+        let mut connection = ChatConnection {
+            id: sold.prefix.into(),
+            name: sold.name.into(),
+            logo: self.logo(),
+            serves: vec![sold.prefix.into()],
+            key_set: Some(set),
+            key_setting: Some(self.key.key.to_string()),
+            key_page: Some(self.page.into()),
+            key_starts: Some(self.key_starts.iter().copied().map(String::from).collect()),
+            sign_in_name: self.sign_in_name.map(String::from),
+            model_group: self.model_group.map(String::from),
+            console: Some(self.console.into()),
+            usage_page: self.usage_page.map(String::from),
+            state: "none".into(),
+            ..ChatConnection::default()
+        };
+        if self.sign_in_name.is_some() {
+            connection.sign_in = vec!["terminal".into()];
+        }
+        let Some(account) = account else {
+            return connection;
+        };
+        let signed = self.id == OPEN_AI && account.chatgpt.is_some();
+        if self.id == OPEN_AI {
+            connection.can_sign_out = signed.then_some(true);
+            connection.account = account
+                .chatgpt
+                .as_ref()
+                .map(|plan| plan.email.clone())
+                .filter(|email| !email.is_empty());
+        }
+        if set && !signed {
+            connection.since = facts.keys.get(self.id).map(KeyState::since);
+        }
+        if !self.answers_with(account, set) {
+            if signed {
+                connection.state = "ended".into();
+            }
+            connection.message = Some(self.needs(account));
+            return connection;
+        }
+        if !signed && facts.refused(self.id) {
+            connection.state = "refused".into();
+            connection.message = Some(format!(
+                "{} refused the key. Replace it in Settings → Chat.",
+                self.name
+            ));
+            return connection;
+        }
+        if sold.prefix == GO && facts.plan.has_go == Some(false) {
+            connection.state = UNSUBSCRIBED.into();
+            connection.message = Some(NO_GO.into());
+            return connection;
+        }
+        connection.state = "connected".into();
+        let payer = self.payer(sold, signed, &facts.plan);
+        connection.payer = Some(payer.label.clone());
+        connection.payers = Some(vec![payer]);
+        if sold.prefix == GO {
+            let limits: Vec<_> = facts
+                .plan
+                .limits
+                .iter()
+                .filter(|l| l.resets_at > now)
+                .cloned()
+                .collect();
+            connection.message = limit_message(&limits, now);
+            connection.limits = Some(limits).filter(|limits| !limits.is_empty());
+        }
+        connection
     }
 
     /// Whether its models answer now. A sign-in with ChatGPT goes before the key, also once it has ended.
@@ -282,74 +364,9 @@ impl Attnx {
         let mut connections = Vec::new();
         for p in &PROVIDERS {
             let set = self.has_key(p).await;
-            let mut connection = ChatConnection {
-                id: p.id.into(),
-                name: p.name.into(),
-                logo: p.logo(),
-                serves: p.serves.iter().copied().map(String::from).collect(),
-                key_set: Some(set),
-                key_setting: Some(p.key.key.to_string()),
-                key_page: Some(p.page.into()),
-                key_starts: Some(p.key_starts.iter().copied().map(String::from).collect()),
-                sign_in_name: p.sign_in_name.map(String::from),
-                model_group: p.model_group.map(String::from),
-                console: Some(p.console.into()),
-                usage_page: p.usage_page.map(String::from),
-                state: "none".into(),
-                ..ChatConnection::default()
-            };
-            if p.sign_in_name.is_some() {
-                connection.sign_in = vec!["terminal".into()];
+            for sold in p.sells {
+                connections.push(p.connection(sold, set, account, &facts, now));
             }
-            let Some(account) = account else {
-                connections.push(connection);
-                continue;
-            };
-            let signed = p.id == OPEN_AI && account.chatgpt.is_some();
-            if p.id == OPEN_AI {
-                connection.can_sign_out = signed.then_some(true);
-                connection.account = account
-                    .chatgpt
-                    .as_ref()
-                    .map(|plan| plan.email.clone())
-                    .filter(|email| !email.is_empty());
-            }
-            if set && !signed {
-                connection.since = facts.keys.get(p.id).map(KeyState::since);
-            }
-            if !p.answers_with(account, set) {
-                if signed {
-                    connection.state = "ended".into();
-                }
-                connection.message = Some(p.needs(account));
-            } else if !signed && facts.refused(p.id) {
-                connection.state = "refused".into();
-                connection.message = Some(format!(
-                    "{} refused the key. Replace it in Settings → Chat.",
-                    p.name
-                ));
-            } else {
-                connection.state = "connected".into();
-                let payers = p.payers(signed, &facts.plan);
-                connection.payer = if p.id == OPEN_CODE && facts.plan.has_go.is_none() {
-                    Some(format!("{} key", p.name))
-                } else {
-                    payers.first().map(|payer| payer.label.clone())
-                };
-                connection.payers = Some(payers);
-                if p.id == OPEN_CODE {
-                    let limits: Vec<_> = facts
-                        .plan
-                        .limits
-                        .iter()
-                        .filter(|l| l.resets_at > now)
-                        .cloned()
-                        .collect();
-                    connection.message = limit_message(&limits, now);
-                    connection.limits = Some(limits).filter(|limits| !limits.is_empty());
-                }
-            }
-            connections.push(connection);
         }
         connections
     }

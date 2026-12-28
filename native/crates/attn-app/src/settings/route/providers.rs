@@ -71,6 +71,28 @@ pub(super) fn used(l: &ChatLimit) -> String {
     format!("{}% of {period}", l.percent)
 }
 
+/// The providers that `c`'s key connects, `c` among them.
+pub(super) fn on_the_key(connections: &[ChatConnection], c: &ChatConnection) -> String {
+    let names: Vec<_> = connections
+        .iter()
+        .filter(|other| other.key_setting == c.key_setting)
+        .map(|other| other.name.as_str())
+        .collect();
+    names.join(" and ")
+}
+
+/// The connection `id`, or another on its key when the key pays only for that one.
+pub(super) fn connected_by_the_key<'a>(
+    connections: &'a [ChatConnection],
+    id: &str,
+) -> Option<&'a ChatConnection> {
+    let c = connections.iter().find(|c| c.id == id)?;
+    let other = connections
+        .iter()
+        .find(|other| other.key_setting == c.key_setting && other.state == "connected");
+    Some(other.filter(|_| c.state == "unsubscribed").unwrap_or(c))
+}
+
 pub(super) fn mark(state: &State, c: &ChatConnection) -> rune::IconSource {
     crate::harness::logo::provider(state, c.logo.as_deref())
 }
@@ -79,13 +101,12 @@ pub(crate) fn status(c: &ChatConnection, now: i64) -> (String, bool) {
     match (c.state.as_str(), c.payers.iter().flatten().next()) {
         ("ended", _) => ("Ended".into(), true),
         ("refused", _) => ("Refused".into(), true),
-        ("connected", Some(first)) => {
-            if limit(c, &first.serves, now).is_some() {
-                (format!("{} limit", first.short), true)
-            } else {
-                (first.short.clone(), false)
-            }
-        }
+        ("unsubscribed", _) => ("Subscribe".into(), false),
+        ("connected", Some(payer)) => match limits(c, &payer.serves, now).next() {
+            Some(_) if limit(c, &payer.serves, now).is_some() => ("At its limit".into(), true),
+            Some(first) => (format!("{}% used", first.percent), false),
+            None => (payer.short.clone(), false),
+        },
         _ => ("Connect".into(), false),
     }
 }
@@ -177,7 +198,6 @@ pub(crate) enum Availability<'a> {
     Choose,
     Checking,
     Gone,
-    NotOnKey(&'a HarnessModel),
     Connect(&'a ChatConnection),
     Answer(&'a ChatConnection, &'a HarnessModel, &'a ChatPayer),
 }
@@ -188,11 +208,11 @@ impl Availability<'_> {
             Self::Choose => (String::new(), false),
             Self::Checking => ("checking models…".into(), false),
             Self::Gone => ("no longer offered".into(), true),
-            Self::NotOnKey(_) => ("not on this key".into(), true),
             Self::Connect(c) => (
                 match c.state.as_str() {
                     "refused" => "key refused",
                     "ended" => "sign-in ended",
+                    "unsubscribed" => "not on this key",
                     _ => "not connected",
                 }
                 .into(),
@@ -200,7 +220,7 @@ impl Availability<'_> {
             ),
             Self::Answer(c, m, payer) => {
                 if limit(c, &m.provider, now).is_some() {
-                    return (format!("{} limit", payer.short), true);
+                    return (format!("{} limit", payer.label), true);
                 }
                 (payer.label.clone(), false)
             }
@@ -241,7 +261,7 @@ pub(crate) fn availability<'a>(
         return Some(Availability::Connect(c));
     }
     let Some(payer) = payer(c, &model.provider) else {
-        return Some(Availability::NotOnKey(model));
+        return Some(Availability::Gone);
     };
     Some(if model.access == "unsupported" {
         Availability::Gone

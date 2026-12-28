@@ -6,64 +6,68 @@ use attn_protocol::{
     HarnessModelsChangedMessage, HarnessModelsResultMessage, ModelPrice,
 };
 
+const NO_GO: &str = "This OpenCode key has no Go subscription. Choose another model.";
+
+fn key_name(provider: &str) -> &str {
+    provider.strip_suffix(" Go").unwrap_or(provider)
+}
+
 fn connection_message(id: &str, name: &str, state: &str) -> Option<String> {
     match state {
         "none" if id == "openai" => Some("OpenAI needs a sign-in with ChatGPT, in Settings → Chat, or an API key in attnx.openai_key".into()),
-        "none" => Some(format!("{name} needs an API key in attnx.{id}_key")),
+        "none" => Some(format!("{} needs an API key in attnx.{}_key", key_name(name), key_of(id))),
+        "unsubscribed" => Some(NO_GO.into()),
         "ended" => Some("The sign-in with ChatGPT has ended: sign in again in Settings → Chat, or sign out there to use the API key in attnx.openai_key".into()),
-        "refused" => Some(format!("{name} refused the key. Replace it in Settings → Chat.")),
+        "refused" => Some(format!("{} refused the key. Replace it in Settings → Chat.", key_name(name))),
         _ => None,
     }
 }
 
+/// What the key of a provider is called: OpenCode Go and OpenCode share one.
+fn key_of(id: &str) -> &str {
+    id.strip_suffix("-go").unwrap_or(id)
+}
+
+/// The accounts of OpenAI, Anthropic and OpenCode. OpenCode's key pays for "OpenCode Go" and
+/// OpenCode, or for "OpenCode" alone.
 pub(crate) fn provider(states: [&str; 3]) -> ChatProvider {
+    let [go, balance] = match states[2] {
+        "OpenCode Go" => ["OpenCode Go", "OpenCode"],
+        "OpenCode" => ["unsubscribed", "OpenCode"],
+        state => [state; 2],
+    };
     let connections: Vec<_> = [
-        ("openai", "OpenAI"),
-        ("anthropic", "Anthropic"),
-        ("opencode", "OpenCode"),
+        ("openai", "OpenAI", states[0]),
+        ("anthropic", "Anthropic", states[1]),
+        ("opencode-go", "OpenCode Go", go),
+        ("opencode", "OpenCode", balance),
     ]
     .into_iter()
-    .zip(states)
-    .map(|((id, name), state)| {
+    .map(|(id, name, state)| {
         let plan = state == "ChatGPT" || state == "ended";
-        let payer = (!matches!(state, "none" | "ended" | "refused")).then(|| state.to_owned());
+        let payer = (!matches!(state, "none" | "ended" | "refused" | "unsubscribed"))
+            .then(|| state.to_owned());
         ChatConnection {
             name: name.into(),
             id: id.into(),
             state: if payer.is_some() { "connected" } else { state }.into(),
-            payers: payer.as_ref().map(|name| {
-                let payer =
-                    |serves: &str, title: &str, label: &str, short: &str, per_token: bool| {
-                        ChatPayer {
-                            serves: serves.into(),
-                            name: title.into(),
-                            label: label.into(),
-                            short: short.into(),
-                            per_token,
-                            detail: (short == "balance").then(|| {
-                                "From your balance. OpenCode does not tell attn how much is left."
-                                    .into()
-                            }),
-                        }
-                    };
-                match name.as_str() {
-                    "OpenCode Go" => vec![
-                        payer("opencode-go", "Go plan", name, "Go", false),
-                        payer(
-                            "opencode",
-                            "Pay as you go",
-                            "OpenCode balance",
-                            "balance",
-                            true,
-                        ),
-                    ],
-                    "OpenCode balance" => {
-                        vec![payer("opencode", "Pay as you go", name, "balance", true)]
-                    }
-                    "ChatGPT" => vec![payer(id, name, name, name, false)],
-                    "ChatGPT (API)" => vec![payer(id, name, name, name, true)],
-                    _ => vec![payer(id, &format!("Your {name}"), name, "key", true)],
-                }
+            payers: payer.as_ref().map(|label| {
+                let (name, short) = match label.as_str() {
+                    "OpenCode Go" => (label.clone(), "included"),
+                    "OpenCode" => (label.clone(), "balance"),
+                    "ChatGPT" | "ChatGPT (API)" => (label.clone(), label.as_str()),
+                    _ => (format!("Your {label}"), "key"),
+                };
+                vec![ChatPayer {
+                    serves: id.into(),
+                    name,
+                    label: label.clone(),
+                    short: short.into(),
+                    per_token: !matches!(label.as_str(), "ChatGPT" | "OpenCode Go"),
+                    detail: (short == "balance").then(|| {
+                        "From your balance. OpenCode does not tell attn how much is left.".into()
+                    }),
+                }]
             }),
             payer,
             sign_in_name: (id == "openai").then(|| "ChatGPT".into()),
@@ -74,8 +78,10 @@ pub(crate) fn provider(states: [&str; 3]) -> ChatProvider {
             },
             console: Some(if id == "openai" {
                 "OpenAI Platform".into()
+            } else if id == "anthropic" {
+                "Anthropic Console".into()
             } else {
-                format!("{name} Console")
+                "OpenCode Console".into()
             }),
             usage_page: (id != "anthropic").then(|| "https://example.test/usage".into()),
             key_starts: Some(vec![
@@ -86,14 +92,10 @@ pub(crate) fn provider(states: [&str; 3]) -> ChatProvider {
                 }
                 .into(),
             ]),
-            serves: if id == "opencode" {
-                vec![id.into(), "opencode-go".into()]
-            } else {
-                vec![id.into()]
-            },
+            serves: vec![id.into()],
             message: connection_message(id, name, state),
             key_set: Some(state != "none" && state != "ChatGPT"),
-            key_setting: Some(format!("attnx.{id}_key")),
+            key_setting: Some(format!("attnx.{}_key", key_of(id))),
             key_page: Some("https://example.test/keys".into()),
             sign_in: if id == "openai" {
                 vec!["terminal".into()]
@@ -263,11 +265,10 @@ fn connected(daemon: &Daemon, names: &[&str], states: [&str; 3]) {
         model.detail = match c.state.as_str() {
             "none" if c.sign_in.is_empty() => format!(
                 "{} needs {}, and Attnx has no {} key.",
-                model.name, c.name, c.name
+                model.name,
+                c.name,
+                key_name(&c.name)
             ),
-            "connected" if model.provider == "opencode-go" && states[2] == "OpenCode balance" => {
-                "This OpenCode key has no Go plan. Choose another model.".into()
-            }
             "connected" => continue,
             _ => c.message.clone().unwrap(),
         };
@@ -622,34 +623,37 @@ fn the_mark_follows_a_model_and_effort_under_more_and_leaves_an_unsupported_mode
 }
 
 #[test]
-fn the_picker_groups_a_shared_model_by_payer_and_prices_only_the_balance() {
+fn the_picker_offers_a_shared_model_from_opencode_go_and_at_a_price_from_opencode() {
     let mut world = picker(&["a", "opencode/shared", "opencode-go/shared", "anthropic/c"]);
     press(&mut world, Key::Left);
     assert_eq!(marked(&world).as_deref(), Some("OpenAI"));
     press(&mut world, Key::Down);
     press(&mut world, Key::Down);
-    assert_eq!(marked(&world).as_deref(), Some("OpenCode"));
-    assert_eq!(
-        named(&world, "settings.route-picker.group.opencode-go").as_deref(),
-        Some("Go plan")
-    );
-    assert_eq!(
-        named(&world, "settings.route-picker.group.opencode").as_deref(),
-        Some("Pay as you go")
-    );
-    let choices = options(&world, "models");
-    assert_eq!(choices.len(), 2);
-    assert!(choices.iter().all(|(name, ..)| name == "Model shared"));
-    let price = |i| {
-        world
-            .screen()
-            .get(Target::key(format!("settings.route-picker.model.{i}")))
-            .description
-    };
-    assert_eq!(price(0), None);
-    assert_eq!(price(1).as_deref(), Some("$1.40 / $4.40"));
+    for (provider, name, paid, price) in [
+        ("opencode-go", "OpenCode Go", "included", None),
+        ("opencode", "OpenCode", "balance", Some("$1.40 / $4.40")),
+    ] {
+        assert_eq!(marked(&world).as_deref(), Some(name));
+        assert_eq!(
+            named(
+                &world,
+                &format!("settings.route-picker.provider.{provider}.status")
+            )
+            .as_deref(),
+            Some(paid)
+        );
+        assert_eq!(
+            named(&world, &format!("settings.route-picker.group.{provider}")).as_deref(),
+            Some(name)
+        );
+        let choices = options(&world, "models");
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0].0, "Model shared");
+        let shared = Target::key("settings.route-picker.model.0");
+        assert_eq!(world.screen().get(shared).description.as_deref(), price);
+        press(&mut world, Key::Down);
+    }
     press(&mut world, Key::Right);
-    press(&mut world, Key::Down);
     press(&mut world, Key::Right);
     press(&mut world, Key::Down);
     press(&mut world, Key::Down);
@@ -795,7 +799,7 @@ fn limited(model: &str, seconds: i64) -> World {
 }
 
 #[test]
-fn a_go_model_on_a_key_without_a_plan_explains_why_it_cannot_answer() {
+fn a_go_model_on_a_key_without_go_explains_why_it_cannot_answer() {
     let daemon = attnx();
     offers(&daemon, &["opencode-go/glm", "opencode/glm"]);
     let mut world = chat(daemon, chat_session(None), "opencode-go/glm");
@@ -803,9 +807,8 @@ fn a_go_model_on_a_key_without_a_plan_explains_why_it_cannot_answer() {
     connected(
         &world.daemon,
         &["opencode-go/glm", "opencode/glm"],
-        ["ChatGPT", "Anthropic key", "OpenCode balance"],
+        ["ChatGPT", "Anthropic key", "OpenCode"],
     );
-    const WHY: &str = "This OpenCode key has no Go plan. Choose another model.";
     changed(&mut world);
     assert!(
         chip(&world).contains("Model glm · not on this key"),
@@ -815,9 +818,13 @@ fn a_go_model_on_a_key_without_a_plan_explains_why_it_cannot_answer() {
     send_words(&mut world, "hold");
     assert_eq!(
         named(&world, "settings.route-picker.why").as_deref(),
-        Some(WHY)
+        Some(NO_GO)
     );
-    assert_eq!(options(&world, "models").len(), 1);
+    assert_eq!(
+        pane(&world, "said"),
+        "Your key has no OpenCode Go subscription"
+    );
+    assert_eq!(pane(&world, "usage"), "Subscribe in OpenCode Console");
     press(&mut world, Key::Enter);
     press(&mut world, Key::Enter);
     assert!(
@@ -826,15 +833,16 @@ fn a_go_model_on_a_key_without_a_plan_explains_why_it_cannot_answer() {
     );
     assert!(sent(&world, "chat_send").is_empty());
     assert!(marked(&world).is_none());
-    press(&mut world, Key::Down);
-    assert_eq!(marked(&world).as_deref(), Some("Model glm"));
     press(&mut world, Key::Escape);
     press_chord(&mut world, "mod+shift+m");
     assert_eq!(
         named(&world, "settings.route-picker.why").as_deref(),
-        Some(WHY)
+        Some(NO_GO)
     );
-    assert!(marked(&world).is_none());
+    assert_eq!(marked(&world).as_deref(), Some("OpenCode Go"));
+    press(&mut world, Key::Enter);
+    assert!(models_picked(&world).is_empty());
+    press(&mut world, Key::Escape);
     press(&mut world, Key::Escape);
     offers(&world.daemon, &["opencode/glm"]);
     changed(&mut world);
@@ -846,23 +854,27 @@ fn a_go_model_on_a_key_without_a_plan_explains_why_it_cannot_answer() {
 fn a_go_limit_resets_by_one_wake_without_a_push_and_never_charges_the_balance_model_with_it() {
     use std::time::Duration;
     let mut world = limited("opencode-go/glm", 600);
-    assert!(chip(&world).contains("Go limit"), "{}", chip(&world));
+    assert!(
+        chip(&world).contains("OpenCode Go limit"),
+        "{}",
+        chip(&world)
+    );
     press_chord(&mut world, "mod+shift+m");
     assert_eq!(
-        named(&world, "settings.route-picker.provider.opencode.status").as_deref(),
-        Some("Go limit")
+        named(&world, "settings.route-picker.provider.opencode-go.status").as_deref(),
+        Some("At its limit")
     );
     assert!(world.runtime_rests_for(Duration::from_secs(599)));
     world.advance(Duration::from_secs(600));
     assert_eq!(
-        named(&world, "settings.route-picker.provider.opencode.status").as_deref(),
-        Some("Go")
+        named(&world, "settings.route-picker.provider.opencode-go.status").as_deref(),
+        Some("included")
     );
     assert!(world.runtime_is_at_rest());
     press(&mut world, Key::Escape);
     assert!(chip(&world).contains("OpenCode Go"));
     let mut world = limited("opencode/glm", 600);
-    assert!(chip(&world).contains("OpenCode balance"));
+    assert!(chip(&world).ends_with(" · OpenCode"), "{}", chip(&world));
     send_words(&mut world, "go ahead");
     assert_eq!(sent(&world, "chat_send").len(), 1);
 }
@@ -1149,7 +1161,8 @@ fn a_wrong_key_is_selected_for_replacement_and_an_accepted_key_asks_for_a_pick()
     );
     assert_eq!(focused(&world).as_deref(), Some(FIELD));
     assert_eq!(pane(&world, "save"), "Connect");
-    let notice = "OpenCode accepted the key. It has a Go plan.";
+    let notice =
+        "OpenCode accepted the key. It pays for OpenCode Go and, from your balance, for OpenCode.";
     world.daemon.on("set_setting", move |_| check(true, notice));
     connected(&world.daemon, FIRST_MODELS, ["none", "none", "OpenCode Go"]);
     paste(&mut world, "right");
@@ -1181,8 +1194,56 @@ fn a_wrong_key_is_selected_for_replacement_and_an_accepted_key_asks_for_a_pick()
     press_chord(&mut world, "mod+shift+m");
     press(&mut world, Key::Down);
     press(&mut world, Key::Down);
-    assert_eq!(marked(&world).as_deref(), Some("OpenCode"));
+    assert_eq!(marked(&world).as_deref(), Some("OpenCode Go"));
     assert!(!shows(&world, "settings.route-picker.notice"));
+}
+
+#[test]
+fn a_pasted_key_without_go_connects_opencode_and_marks_none_of_its_paid_models() {
+    let mut world = not_connected("");
+    world.daemon.on("set_setting", |_| check(true, ""));
+    send_words(&mut world, "hold");
+    connected(&world.daemon, FIRST_MODELS, ["none", "none", "OpenCode"]);
+    paste(&mut world, "oc_sk_blue");
+    press(&mut world, Key::Enter);
+    changed(&mut world);
+    let status = |world: &World, provider: &str| {
+        let key = format!("settings.route-picker.provider.{provider}.status");
+        named(world, &key).unwrap()
+    };
+    assert_eq!(status(&world, "opencode-go"), "Subscribe");
+    assert_eq!(status(&world, "opencode"), "balance");
+    assert!(shows(&world, "settings.route-picker.group.opencode"));
+    assert!(marked(&world).is_none());
+    press(&mut world, Key::Enter);
+    assert!(models_picked(&world).is_empty());
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Enter);
+    assert_eq!(models_picked(&world), [json!("opencode/glm")]);
+}
+
+#[test]
+fn a_new_read_of_the_account_leaves_a_person_on_the_pane_of_go_without_a_subscription() {
+    let daemon = attnx();
+    const MODELS: &[&str] = &["opencode-go/glm", "opencode/glm"];
+    offers(&daemon, MODELS);
+    connected(&daemon, MODELS, ["ChatGPT", "Anthropic key", "OpenCode"]);
+    let mut world = chat(daemon, chat_session(None), "opencode-go/glm");
+    press_chord(&mut world, "mod+shift+m");
+    press(&mut world, Key::Enter);
+    let on_go = |world: &World| {
+        let said = "Your key has no OpenCode Go subscription";
+        assert_eq!(pane(world, "said"), said);
+    };
+    on_go(&world);
+    changed(&mut world);
+    on_go(&world);
+    click(&mut world, &format!("{PANE}.remove"));
+    let title = "Remove the key for OpenCode Go and OpenCode?";
+    assert_eq!(pane(&world, "name"), title);
+    changed(&mut world);
+    assert_eq!(pane(&world, "name"), title);
+    assert!(models_picked(&world).is_empty());
 }
 
 #[test]
@@ -1226,7 +1287,7 @@ fn a_slow_check_goes_on_once_after_leaving_and_only_its_provider_shows_the_answe
     press(&mut world, Key::Escape);
     press(&mut world, Key::Down);
     press(&mut world, Key::Right);
-    assert_eq!(pane(&world, "name"), "OpenCode");
+    assert_eq!(pane(&world, "name"), "OpenCode Go");
     press(&mut world, Key::Escape);
     press(&mut world, Key::Up);
     press(&mut world, Key::Right);
@@ -1620,7 +1681,10 @@ fn removing_a_key_names_its_machines_and_only_the_second_button_sends_an_empty_v
     press(&mut world, Key::Tab);
     press(&mut world, Key::Tab);
     press(&mut world, Key::Enter);
-    assert_eq!(pane(&world, "name"), "Remove the OpenCode key?");
+    assert_eq!(
+        pane(&world, "name"),
+        "Remove the key for OpenCode Go and OpenCode?"
+    );
     let here = if attn_testkit::mac() {
         "this Mac"
     } else {
@@ -1629,7 +1693,7 @@ fn removing_a_key_names_its_machines_and_only_the_second_button_sends_an_empty_v
     assert_eq!(
         pane(&world, "said"),
         format!(
-            "The key stops working in attn on {here} and studio. Chats on its models stop until you choose another model. New chats start on Model glm. The key itself stays valid at OpenCode."
+            "The key stops working in attn on {here} and studio. Chats on its models stop until you choose another model. New chats start on Model glm. The key itself stays valid at OpenCode Go and OpenCode."
         )
     );
     assert_eq!(focused(&world), Some(format!("{PANE}.cancel")));

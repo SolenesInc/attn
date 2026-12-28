@@ -57,7 +57,10 @@ struct State {
 struct ChatRead {
     method: String,
     text: String,
+    env: Vec<String>,
 }
+
+const PROMPTS: [&str; 3] = ["session/prompt", "attnx submit", "attnx submit steer"];
 
 /// One start of a stand-in agent.
 pub struct Run {
@@ -137,9 +140,24 @@ impl Agents {
 
     /// Waits until the agent of a chat has read the words, as a prompt or to steer its run.
     pub fn await_chat_prompt(&self, words: &str) {
-        let prompts = ["session/prompt", "attnx submit", "attnx submit steer"];
         self.await_chat_read(&format!("a prompt with {words:?}"), |read| {
-            prompts.contains(&read.method.as_str()) && read.text.contains(words)
+            PROMPTS.contains(&read.method.as_str()) && read.text.contains(words)
+        });
+    }
+
+    /// How many prompts the agents of chats have read.
+    pub fn chat_prompts(&self) -> usize {
+        self.state.change(|state| {
+            let reads = state.chat_reads.iter();
+            reads
+                .filter(|read| PROMPTS.contains(&read.method.as_str()))
+                .count()
+        })
+    }
+
+    pub fn await_attnx_with(&self, method: &str, variable: &str) {
+        self.await_chat_read(&format!("{method} with {variable}"), |read| {
+            read.method == method && read.env.iter().any(|set| set == variable)
         });
     }
 

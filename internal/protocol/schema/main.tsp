@@ -14328,7 +14328,7 @@ model ChatConnection {
   name: string;
   logo?: string;
   serves: string[];
-  state: string;                       // none, connected, ended or refused
+  state: string;                       // none, connected, ended, refused or unsubscribed
   since?: string;
   payer?: string;
   payers?: ChatPayer[];

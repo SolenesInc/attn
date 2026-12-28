@@ -179,16 +179,15 @@ impl Attnx {
             let detail = if facts.unavailable.contains(&id) {
                 format!("{} is no longer offered. Choose another model.", offer.name)
             } else if on.state == "none" && on.sign_in.is_empty() {
+                let key = Provider::serving(&offer.provider).map_or(&*on.name, |p| p.name);
                 format!(
-                    "{} needs {}, and Attnx has no {} key.",
-                    offer.name, on.name, on.name
+                    "{} needs {}, and Attnx has no {key} key.",
+                    offer.name, on.name
                 )
             } else if on.state != "connected" {
                 on.message
                     .clone()
                     .unwrap_or_else(|| format!("{} is not connected", on.name))
-            } else if offer.provider == GO && facts.plan.has_go == Some(false) {
-                "This OpenCode key has no Go plan. Choose another model.".into()
             } else {
                 String::new()
             };

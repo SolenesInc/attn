@@ -81,46 +81,6 @@ func TestAnAttnxChatOnAnOutpostRunsWithTheHomesKeyWhichTheOutpostKeepsNowhere(t 
 	}
 }
 
-func TestSettingsSetChecksTheAttnxKeyBeforeSavingAndConnectionsNamesOnlyThePayer(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Attnx, fakeagent.Claude, fakeagent.Codex))
-	s.Start()
-	key := setting.AttnxOpenCodeKey.Key
-	set := func(value string) testworld.Result {
-		return s.Run(testworld.Invocation{Args: []string{"settings", "set", key, "-"}, Stdin: value + "\n"})
-	}
-	for value, why := range map[string]string{"wrong": "OpenCode refused this key: Invalid credential. Nothing is saved.", "offline": " cannot reach OpenCode. Nothing is saved."} {
-		result := set(value)
-		if result.Code == 0 || !strings.Contains(result.Stderr, why) || strings.Contains(result.Stderr+result.Stdout, value) {
-			t.Fatalf("setting a bad key: %+v, want %q", result, why)
-		}
-	}
-	if read := s.Attn("settings", "get", key); read.Code != 0 || strings.Contains(read.Stdout, setting.SecretInDatabase) {
-		t.Fatalf("after two bad keys: %+v", read)
-	}
-	if accepted := set("balance"); accepted.Code != 0 || !strings.Contains(accepted.Stderr, "OpenCode accepted the key. It has no Go plan. Its models are paid from your balance, and only an answer shows if there is credit.") {
-		t.Fatalf("balance: %+v", accepted)
-	}
-	requireStdout(t, s.Attn("settings", "set", "chat_agents_enabled", "true"), "true")
-	requireStdout(t, s.Attn("settings", "set", setting.AttnxChatEnabled.Key, "true"), "true")
-	if accepted := set("oc_sk_made_up"); accepted.Code != 0 || !strings.Contains(accepted.Stderr, "OpenCode accepted the key. It has a Go plan.") {
-		t.Fatalf("Go: %+v", accepted)
-	}
-	rows := s.Attn("connections")
-	if rows.Code != 0 || !strings.HasPrefix(rows.Stdout, "AGENT") || !strings.Contains(rows.Stdout, "OpenCode Go") || strings.Contains(rows.Stdout, "oc_sk_") {
-		t.Fatalf("connections: %+v", rows)
-	}
-	var listed protocol.ConnectionsResult
-	s.Attn("connections", "--json").JSON(t, &listed)
-	if !slices.ContainsFunc(listed.Connections, func(c protocol.ConnectionRow) bool {
-		return c.Agent == "Attnx" && c.Provider == "OpenCode" && c.Machine != "" && c.State == "connected" && protocol.Deref(c.Payer) == "OpenCode Go"
-	}) || !slices.ContainsFunc(listed.Connections, func(c protocol.ConnectionRow) bool {
-		return c.Agent == "OpenCode" && c.Provider == "OpenCode" && c.Payer == nil
-	}) {
-		t.Fatalf("connections: %+v", listed)
-	}
-}
-
 func TestTheHomeAndAnOutpostCanPayForAttnxDifferentlyAndRenewOnlyOneList(t *testing.T) {
 	t.Parallel()
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Attnx, fakeagent.Claude, fakeagent.Codex))

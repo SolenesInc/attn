@@ -34,7 +34,8 @@ pub use client::Client;
 pub use faults::Fault;
 pub use modules::{FailingModuleData, can_be_run};
 pub use pauses::{Held, Pause};
+pub use providers::HeldUsage;
 pub use steps::{
     await_successor, git_repository, queried_session, register_sessions, snooze_until,
 };
-pub use world::World;
+pub use world::{Ran, World};

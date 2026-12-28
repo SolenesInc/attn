@@ -61,8 +61,10 @@ Each Attnx provider has its own connection:
   stays unused until you sign out. attn says **ChatGPT**
   when your account pays and **ChatGPT (API)** when the key pays.
 - **Anthropic** uses your Anthropic key.
-- **OpenCode** uses one key for **Go plan** and **Pay as you go**. The
-  **Pay as you go** models use your balance even before Go reaches a limit.
+- **OpenCode Go** and **OpenCode** share one OpenCode key, so saving or
+  removing it changes both. **OpenCode Go** needs a Go subscription and
+  shows how much of it you have used. **OpenCode** charges your balance,
+  also before Go reaches a limit.
   Prices are per million input and output tokens.
 
 On a provider that isn't connected, → opens its connection. **⌘E**

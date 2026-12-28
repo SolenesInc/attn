@@ -160,53 +160,6 @@ func TestAnOpenAIKeyThatMayNotListModelsStillRunsThemAfterRefresh(t *testing.T) 
 	}
 }
 
-func TestAttnxChecksEachKeyBeforeSavingAndShowsWhoPays(t *testing.T) {
-	w, app := attnxWithNoKey(t)
-	for _, tc := range []struct{ name, key string }{{"OpenAI", setting.AttnxOpenAIKey.Key}, {"Anthropic", setting.AttnxAnthropicKey.Key}, {"OpenCode", setting.AttnxOpenCodeKey.Key}} {
-		for key, reason := range map[string]string{"wrong": tc.name + " refused this key: Invalid credential. Nothing is saved.", "offline": " cannot reach " + tc.name + ". Nothing is saved.", "regional": tc.name + " answered 403. Nothing is saved."} {
-			reply := trySetSetting(app, tc.key, key)
-			if protocol.Deref(reply.Success) || !strings.Contains(protocol.Deref(reply.Error), reason) || protocol.Deref(attnxConnection(t, app, strings.ToLower(tc.name)).KeySet) {
-				t.Fatalf("setting %s to %s: %q, want %q and no key saved", tc.key, key, protocol.Deref(reply.Error), reason)
-			}
-		}
-	}
-	key := setting.AttnxOpenCodeKey.Key
-	reply := trySetSetting(app, key, "balance")
-	if !protocol.Deref(reply.Success) || protocol.Deref(reply.Notice) != "OpenCode accepted the key. It has no Go plan. Its models are paid from your balance, and only an answer shows if there is credit." {
-		t.Fatalf("balance: %q, %q", protocol.Deref(reply.Notice), protocol.Deref(reply.Error))
-	}
-	if got := attnxConnection(t, app, "opencode"); got.State != "connected" || protocol.Deref(got.Payer) != "OpenCode balance" || !protocol.Deref(got.KeySet) {
-		t.Fatalf("balance: %+v", got)
-	}
-	if refused := trySetSetting(app, key, "wrong"); protocol.Deref(refused.Success) {
-		t.Fatal("replaced a good key with a bad one")
-	}
-	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr(balanceModel) })
-	if got := answerTo(t, app, session, "balance", "model"); got != "on "+balanceModel+" at default" {
-		t.Fatal(got)
-	}
-	if !slices.Contains(w.AwaitACPRead(fakeagent.AttnxOpen).Env, "OPENCODE_API_KEY=balance") {
-		t.Fatal("the last good key did not reach Attnx")
-	}
-	requireTalked(t, "choose Go", pickModel(t, app, session, "choose", goModel, ""))
-	requireAttnxRefusal(t, app, session, "go", "no Go plan")
-	reply = trySetSetting(app, key, "subscribed")
-	if protocol.Deref(reply.Notice) != "OpenCode accepted the key. It has a Go plan." {
-		t.Fatalf("Go: %q, %q", protocol.Deref(reply.Notice), protocol.Deref(reply.Error))
-	}
-	if got := attnxConnection(t, app, "opencode"); protocol.Deref(got.Payer) != "OpenCode Go" || len(got.Limits) != 3 || got.Limits[1].Percent != 14 {
-		t.Fatalf("Go: %+v", got)
-	}
-	if got := answerTo(t, app, session, "subscribed", "model"); got != "on "+goModel+" at default" {
-		t.Fatal(got)
-	}
-	if !slices.Contains(w.AwaitACPRead(fakeagent.AttnxOpen).Env, "OPENCODE_API_KEY=subscribed") {
-		t.Fatal("Attnx did not change keys")
-	}
-	setSetting(t, app, key, "")
-	requireAttnxRefusal(t, app, session, "removed", key)
-}
-
 func TestTheAppKeepsWorkingWhileAttnChecksAKeyAndARemovalWaitsForTheSave(t *testing.T) {
 	prepared := prepareWorld(t, fakeagent.Attnx)
 	asked, release := make(chan struct{}), make(chan struct{})
@@ -242,54 +195,6 @@ func TestTheAppKeepsWorkingWhileAttnChecksAKeyAndARemovalWaitsForTheSave(t *test
 	if protocol.Deref(attnxConnection(t, app, "openai").KeySet) {
 		t.Fatal("the save overtook the removal")
 	}
-}
-
-func TestChangingAnAttnxKeyDuringRefreshShowsTheNewPlanAtOnceAndRefreshesAgain(t *testing.T) {
-	prepared := prepareWorld(t, fakeagent.Attnx)
-	asked, release := make(chan struct{}), make(chan struct{})
-	var subscribed atomic.Int32
-	prepared.ServeAttnxProviders(func(_ http.ResponseWriter, r *http.Request) bool {
-		if r.URL.Path == "/inference/go/v1/usage" && r.Header.Get("Authorization") == "Bearer subscribed" && subscribed.Add(1) == 2 {
-			close(asked)
-			select {
-			case <-release:
-			case <-r.Context().Done():
-			}
-		}
-		return false
-	})
-	w := &world{World: setWorldEnv(t, prepared)}
-	w.start()
-	app := w.App()
-	turnChatsOn(t, app, fakeagent.Attnx)
-	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat)
-	turnEnded(app, session, sendToChat(t, app, session, "one", "hello"))
-	w.awaitJobsSettled()
-	w.DropACPReads(fakeagent.AttnxRefresh)
-	key := setting.AttnxOpenCodeKey.Key
-	setSetting(t, app, key, "subscribed")
-	<-asked
-	state := watchChat(t, app, session, "while-refreshing", nil).awaitState(func(s protocol.ChatState) bool { return s.ContextWindow != nil })
-	if got := protocol.Deref(state.CompactThreshold); got != 272_000 {
-		t.Fatalf("the compaction point during a refresh is %d", got)
-	}
-	if got := attnxConnection(t, app, "opencode"); protocol.Deref(got.Payer) != "OpenCode Go" || len(got.Limits) != 3 {
-		t.Fatalf("before the refresh answered: %+v", got)
-	}
-	setSetting(t, app, key, "balance")
-	checkBalance := func() {
-		t.Helper()
-		if got := attnxConnection(t, app, "opencode"); protocol.Deref(got.Payer) != "OpenCode balance" || len(got.Limits) != 0 {
-			t.Fatalf("after replacing the key: %+v", got)
-		}
-	}
-	checkBalance()
-	close(release)
-	if refreshed := w.AwaitACPRead(fakeagent.AttnxRefresh); !slices.Contains(refreshed.Env, "OPENCODE_API_KEY=balance") {
-		t.Fatal("Attnx did not refresh with the replacement key")
-	}
-	w.awaitJobsSettled()
-	checkBalance()
 }
 
 func TestAttnxRenewsBehindTheStoredListAndEveryTwelveHours(t *testing.T) {
@@ -423,7 +328,7 @@ func TestAnAttnxLimitFollowsOnlyGoUntilTheResetUnlessTheUserSendsAnyway(t *testi
 	turnChatsOn(t, app, fakeagent.Attnx)
 	setSetting(t, app, setting.AttnxOpenCodeKey.Key, "rounded-up")
 	w.awaitJobsSettled()
-	if c := attnxConnection(t, app, "opencode"); len(c.Limits) != 3 || c.Limits[0].Percent != 99 || c.Message != nil {
+	if c := attnxConnection(t, app, "opencode-go"); len(c.Limits) != 3 || c.Limits[0].Percent != 99 || c.Message != nil {
 		t.Fatalf("status ok, even when the percentage rounded to 100: %+v", c)
 	}
 	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr(goModel) })
@@ -467,28 +372,4 @@ func TestAnAttnxLimitFollowsOnlyGoUntilTheResetUnlessTheUserSendsAnyway(t *testi
 		t.Fatal(protocol.Deref(result.Error))
 	}
 	runsOn("nine", goModel)
-}
-
-func TestAnOpenCodeGoLimitOnAnotherDayNamesTheDateAndOnlyTheSenderHearsTheMessageWasNotSent(t *testing.T) {
-	w, app := attnxWithNoKey(t)
-	setSetting(t, app, setting.AttnxOpenCodeKey.Key, "subscribed")
-	w.awaitJobsSettled()
-	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr(goModel) })
-	reset := w.now().Add(48 * time.Hour)
-	turnEnded(app, session, sendToChat(t, app, session, "one", fmt.Sprintf("limit %d", reset.UnixMilli())))
-	fact := "OpenCode Go is at its limit. It resets at " + reset.Local().Format("15:04 on 2006-01-02") + ". If Use balance is on in OpenCode Console, OpenCode takes it from your balance."
-	if got := protocol.Deref(attnxConnection(t, app, "opencode").Message); got != fact {
-		t.Fatalf("the provider shows %q, want %q", got, fact)
-	}
-	requireAttnxRefusal(t, app, session, "two", fact+" Your message is not sent.")
-	request := brief(w.Path("shop"), "should not run")
-	request.Agent = protocol.Ptr(string(fakeagent.Attnx))
-	request.Kind = protocol.Ptr(protocol.SessionKindChat)
-	request.Model = protocol.Ptr(goModel)
-	if _, err := w.Client().Delegate(request); err == nil || !strings.Contains(err.Error(), "Not started. "+fact) || strings.Contains(err.Error(), "Your message") {
-		t.Fatalf("delegation at the limit: %v", err)
-	}
-	if got := w.ACPReadCount(fakeagent.AttnxPrompt); got != 1 {
-		t.Fatalf("%d prompts after two refusals", got)
-	}
 }

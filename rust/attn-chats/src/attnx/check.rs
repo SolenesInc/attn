@@ -190,9 +190,9 @@ impl Provider {
             }
             let plan = check.plan().await?;
             let message = if plan.has_go == Some(true) {
-                "OpenCode accepted the key. It has a Go plan."
+                "OpenCode accepted the key. It pays for OpenCode Go and, from your balance, for OpenCode."
             } else {
-                "OpenCode accepted the key. It has no Go plan. Its models are paid from your balance, and only an answer shows if there is credit."
+                "OpenCode accepted the key. It has no Go subscription. OpenCode's models are paid from your balance, and only an answer shows if there is credit."
             };
             let checked = CheckedPlan {
                 key_hash: Sha256::digest(key).into(),

@@ -38,7 +38,7 @@ pub use calls::*;
 pub use catchup::*;
 pub use compaction::*;
 pub use conn::*;
-pub(crate) use connections::{Connections, Snapshot};
+pub(crate) use connections::{Connections, Snapshot, UNSUBSCRIBED};
 pub use harness::*;
 pub use journal::*;
 pub use pictures::*;

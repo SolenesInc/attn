@@ -158,7 +158,12 @@ fn details(state: &State, c: &ChatConnection, place: &str) -> String {
     lines.join("\n")
 }
 
-fn removal(state: &State, h: &Harness, c: &ChatConnection) -> String {
+fn removal(
+    state: &State,
+    h: &Harness,
+    connections: &[ChatConnection],
+    c: &ChatConnection,
+) -> String {
     let machines = crate::machine::Machines::of(&state.facts);
     let mut places = Vec::new();
     for host in std::iter::once("").chain(state.facts.outposts.iter().map(|p| p.id.as_str())) {
@@ -190,17 +195,19 @@ fn removal(state: &State, h: &Harness, c: &ChatConnection) -> String {
         && let Some(id) = settings.get("new_chat_model")
         && let Some(catalog) =
             super::catalogs::at(state, &h.host, false, &h.agent, super::CHAT_KIND, true).catalog
-        && let Some(model) = catalog
-            .models
-            .iter()
-            .find(|m| &m.id == id && c.serves.contains(&m.provider))
+        && let Some(model) = catalog.models.iter().find(|m| &m.id == id)
+        && providers::serving(connections, &model.provider)
+            .is_some_and(|on| on.key_setting == c.key_setting)
     {
         text.push(format!(
             "New chats start on {}.",
             super::display_name(model)
         ));
     }
-    text.push(format!("The key itself stays valid at {}.", c.name));
+    text.push(format!(
+        "The key itself stays valid at {}.",
+        providers::on_the_key(connections, c)
+    ));
     text.join(" ")
 }
 
@@ -211,6 +218,8 @@ fn content(state: &State, o: &Open, c: &ChatConnection) -> Content {
     let sign = c.sign_in_name.as_deref().unwrap_or(name);
     let page = o.p.pane.page;
     let set = c.key_set == Some(true);
+    let keyed = providers::on_the_key(o.connections, c);
+    let shared = keyed != *name;
     let console = c.console.as_deref().unwrap_or(name);
     if page == Page::SignOut {
         let models = c.model_group.as_deref().unwrap_or("These models");
@@ -232,8 +241,11 @@ fn content(state: &State, o: &Open, c: &ChatConnection) -> Content {
     }
     if page == Page::Remove {
         return Content {
-            title: format!("Remove the {name} key?"),
-            said: removal(state, &h, c),
+            title: match shared {
+                true => format!("Remove the key for {keyed}?"),
+                false => format!("Remove the {name} key?"),
+            },
+            said: removal(state, &h, o.connections, c),
             actions: vec![
                 (Action::Cancel, "Keep it".into()),
                 (Action::ConfirmRemove, "Remove key".into()),
@@ -245,6 +257,7 @@ fn content(state: &State, o: &Open, c: &ChatConnection) -> Content {
         "connected" => details(state, c, &place),
         "ended" => format!("The {sign} sign-in has ended on {place}"),
         "refused" => format!("{name} refused the key"),
+        "unsubscribed" => format!("Your key has no {name} subscription"),
         _ if !c.sign_in.is_empty() => format!("Not connected on {place}"),
         _ => "Not connected".into(),
     };
@@ -264,6 +277,8 @@ fn content(state: &State, o: &Open, c: &ChatConnection) -> Content {
         }
         let label = if set {
             "Paste the new key".into()
+        } else if shared {
+            format!("Paste the API key for {keyed}")
         } else {
             format!("Paste an {name} API key")
         };
@@ -276,7 +291,9 @@ fn content(state: &State, o: &Open, c: &ChatConnection) -> Content {
             "Connect".into()
         };
         actions.push((Action::Save, save));
-        if c.key_page.is_some() {
+        if c.state == "unsubscribed" && c.usage_page.is_some() {
+            actions.push((Action::Usage, format!("Subscribe in {console}")));
+        } else if c.key_page.is_some() {
             actions.push((Action::Get, format!("Get a key in {console}")));
         }
         if page == Page::Key {
@@ -477,7 +494,10 @@ pub(super) fn paste(state: &mut State, content: &ClipboardContent, tx: &mut Tx) 
                     .map(move |prefix| (r, c, prefix))
             })
             .filter(|(_, _, prefix)| text.starts_with(prefix.as_str()))
-            .max_by_key(|(_, _, prefix)| prefix.len())
+            .reduce(|best, next| match next.2.len() > best.2.len() {
+                true => next,
+                false => best,
+            })
             .map(|(r, c, _)| (r.source.clone(), c.id.clone(), r.setup))
     })
     .flatten();
@@ -725,13 +745,19 @@ pub(crate) fn account_arriving(
             return None;
         }
         let c = o.connection?;
-        let new = known.iter().find(|here| here.id == c.id)?;
+        let answers_a_key = o.p.pane.submission == Submission::AwaitingAccount;
+        let new = if answers_a_key {
+            providers::connected_by_the_key(known, &c.id)?
+        } else {
+            known.iter().find(|here| here.id == c.id)?
+        };
         let ready = new.state == "connected";
         let became_connected = c.state != "connected" && ready;
-        (became_connected || o.p.pane.submission == Submission::AwaitingAccount).then_some(ready)
+        (became_connected || answers_a_key)
+            .then(|| (ready, (new.id != c.id).then(|| new.id.clone())))
     })
     .flatten();
-    let (Some(show_models), Some(p)) = (show_models, picker_mut(state)) else {
+    let (Some((show_models, other)), Some(p)) = (show_models, picker_mut(state)) else {
         return;
     };
     if !p.pane.key.text.is_empty() {
@@ -740,6 +766,9 @@ pub(crate) fn account_arriving(
     }
     p.pane = Pane::default();
     if show_models {
+        if other.is_some() {
+            p.provider = other;
+        }
         connected(p);
     }
 }

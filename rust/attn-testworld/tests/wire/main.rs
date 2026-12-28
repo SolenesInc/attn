@@ -1,4 +1,5 @@
 mod attnx_chat;
+mod attnx_keys;
 mod bot_branches;
 mod browser_names;
 mod command_automations;

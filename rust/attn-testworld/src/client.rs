@@ -3,8 +3,8 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 use attn_protocol::{
-    InjectTestSessionMessage, QueryMessage, Response, RunCommandMessage, Session,
-    SetSessionResumeIDMessage, StateMessage,
+    DelegateMessage, DelegateStatusMessage, InjectTestSessionMessage, QueryMessage, Response,
+    RunCommandMessage, Session, SetSessionResumeIDMessage, StateMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -92,6 +92,21 @@ impl Client {
         assert!(!answer.ok, "{command} was accepted");
         let refused = answer.command_refusal.map(|refusal| refusal.message);
         refused.or(answer.error).unwrap_or_default()
+    }
+
+    /// Why a delegation that the daemon took did not start.
+    pub fn delegation_failure(&self, delegation: &DelegateMessage) -> String {
+        let mut operation = self.send(delegation).delegation_operation.unwrap();
+        while ["accepted", "preparing"].contains(&&*operation.state) {
+            let next = DelegateStatusMessage {
+                id: operation.operation_id,
+                wait_past: Some(operation.updated_at),
+                ..DelegateStatusMessage::new()
+            };
+            operation = self.send(&next).delegation_operation.unwrap();
+        }
+        let failure = operation.failure;
+        failure.expect("the delegation started").message
     }
 
     /// Registers a session that has no agent, with the command `inject_test_session`.

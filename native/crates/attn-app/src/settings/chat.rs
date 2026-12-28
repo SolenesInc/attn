@@ -334,15 +334,8 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
                     route::providers::connections(state, harness)
                         .iter()
                         .map(|c| {
-                            let (mut status, warning) =
-                                route::providers::status(c, state.window.now_ms);
-                            if !warning
-                                && c.sign_in.is_empty()
-                                && let Some(p) = c.payers.iter().flatten().find(|p| !p.per_token)
-                            {
-                                status = p.name.clone();
-                            }
-                            format!("{}: {}", c.name, status)
+                            let (status, _) = route::providers::status(c, state.window.now_ms);
+                            format!("{}: {status}", c.name)
                         })
                         .collect::<Vec<_>>()
                         .join(" · ")

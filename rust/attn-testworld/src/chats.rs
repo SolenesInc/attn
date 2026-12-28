@@ -8,7 +8,7 @@ use std::thread;
 
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
-    ChatResultMessage, ChatSendMessage, ChatTree, ChatTreeMessage, ChatTreePlace,
+    ChatModelMessage, ChatResultMessage, ChatSendMessage, ChatTree, ChatTreeMessage, ChatTreePlace,
     SetSettingMessage, SettingsUpdatedMessage,
 };
 use rusqlite::Connection;
@@ -213,6 +213,14 @@ impl App {
         assert!(sent.success, "say {words:?}: {:?}", sent.failure);
     }
 
+    /// Why the chat does not take the words. Words that it takes fail the test.
+    pub fn refused_words(&self, chat: &str, words: &str) -> String {
+        let sent = self.try_say_from(chat, None, words);
+        assert!(!sent.success, "the chat took {words:?}");
+        let failure = sent.failure.unwrap();
+        failure.details.unwrap_or(failure.text)
+    }
+
     /// The daemon's answer to words that it may refuse.
     pub fn try_say_from(&self, chat: &str, place: Option<i64>, words: &str) -> ChatResultMessage {
         let request = request_id("words");
@@ -225,6 +233,20 @@ impl App {
         };
         let answers = |result: &ChatResultMessage| result.request_id == request;
         self.request(&send, "chat_result", answers)
+    }
+
+    pub fn pick_model(&self, chat: &str, model: &str) {
+        let pick = ChatModelMessage {
+            request_id: format!("pick-{model}"),
+            session_id: chat.into(),
+            model: model.into(),
+            effort: Some(String::new()),
+            ..ChatModelMessage::default()
+        };
+        let picked = self.request(&pick, "chat_result", |result: &ChatResultMessage| {
+            result.request_id == pick.request_id
+        });
+        assert!(picked.success, "pick {model}: {:?}", picked.failure);
     }
 }
 

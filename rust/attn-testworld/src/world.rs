@@ -1,9 +1,10 @@
 use std::fs::{self, Permissions};
+use std::io::Write;
 use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -25,7 +26,7 @@ use crate::clock::Clock;
 use crate::daemon::{Daemon, end_hosts};
 use crate::faults::{Fault, Faults};
 use crate::pauses::{Pause, Pauses};
-use crate::providers::Providers;
+use crate::providers::{HeldUsage, Providers};
 use crate::terminals::Terminals;
 
 /// Nothing listens there.
@@ -91,6 +92,14 @@ pub struct World {
     providers: Option<Providers>,
 }
 
+/// One run of the `attn` command.
+#[derive(Debug)]
+pub struct Ran {
+    pub accepted: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
 impl World {
     /// A world whose terminals run stand-ins of the harnesses. The start of any other agent fails the test.
     pub fn new(harnesses: &[&str]) -> World {
@@ -104,15 +113,28 @@ impl World {
     }
 
     pub fn with_attnx_providers() -> World {
+        World::with_attnx_providers_beside(&[])
+    }
+
+    /// Attnx and its providers, with stand-ins of these harnesses too. A question to every harness, such as
+    /// `attn connections`, starts Claude and Codex.
+    pub fn with_attnx_providers_beside(harnesses: &[&str]) -> World {
+        let harnesses = [&["attnx"], harnesses].concat();
         let providers = Providers::serve();
         let url = providers.url();
-        let mut world = World::start_with(&["attnx"], false, &[("ATTN_ATTNX_TEST_SERVER", &url)]);
+        let mut world = World::start_with(&harnesses, false, &[("ATTN_ATTNX_TEST_SERVER", &url)]);
         world.providers = Some(providers);
         world
     }
 
     pub fn refuse_opencode(&self, refused: bool) {
         self.providers.as_ref().unwrap().refuse_opencode(refused);
+    }
+
+    /// Holds the next question of how much of Go the OpenCode key has used.
+    pub fn hold_next_usage_of(&self, key: &str) -> HeldUsage {
+        let providers = self.providers.as_ref().unwrap();
+        providers.hold_next_usage_of(key)
     }
 
     fn start_with(harnesses: &[&str], fake_terminals: bool, more: &[(&str, &str)]) -> World {
@@ -250,6 +272,28 @@ impl World {
         self.start();
     }
 
+    /// What the `attn` command answers the person who gives it the input.
+    pub fn attn(&self, args: &[&str], input: &str) -> Ran {
+        let mut attn = Command::new(&PROGRAMS.attn)
+            .args(args)
+            .env_clear()
+            .envs(self.vars.iter().cloned())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = attn.stdin.take().unwrap();
+        stdin.write_all(input.as_bytes()).unwrap();
+        drop(stdin);
+        let ran = attn.wait_with_output().unwrap();
+        Ran {
+            accepted: ran.status.success(),
+            stdout: String::from_utf8(ran.stdout).unwrap(),
+            stderr: String::from_utf8(ran.stderr).unwrap(),
+        }
+    }
+
     /// A folder of the person's own, beside attn's data.
     pub fn path(&self, name: &str) -> PathBuf {
         self.root.path().join("work").join(name)
@@ -342,6 +386,20 @@ impl World {
     /// Returns once the agent of a chat has read a prompt with the words.
     pub fn await_chat_prompt(&self, words: &str) {
         self.agents.await_chat_prompt(words);
+    }
+
+    /// Returns once an attnx has opened a chat with the variable, such as `OPENAI_API_KEY=sk-1`, in its environment.
+    pub fn await_attnx_opened_with(&self, variable: &str) {
+        self.agents.await_attnx_with("attnx open", variable);
+    }
+
+    /// Returns once an attnx has read its lists of models with the variable in its environment.
+    pub fn await_attnx_refreshed_with(&self, variable: &str) {
+        self.agents.await_attnx_with("attnx refresh", variable);
+    }
+
+    pub fn chat_prompts(&self) -> usize {
+        self.agents.chat_prompts()
     }
 
     pub fn await_refused_open(&self) {

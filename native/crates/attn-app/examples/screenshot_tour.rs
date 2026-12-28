@@ -11272,17 +11272,21 @@ fn attnx_answers(daemon: &Daemon, signed_in: bool) {
                     name: title.into(),
                     label: paid.into(),
                     short: short.into(),
-                    per_token: !plan,
+                    per_token: !plan && id != "opencode-go",
                     detail: None,
                 }]),
-                logo: Some(format!(
-                    "mark-{}",
-                    if id == "openai" { id } else { "claude" }
-                )),
+                logo: match id {
+                    "openai" => Some("mark-openai".into()),
+                    "anthropic" => Some("mark-claude".into()),
+                    _ => None,
+                },
                 key_set: Some(true),
-                key_setting: Some(format!("attnx.{id}_key")),
+                key_setting: Some(format!("attnx.{}_key", id.trim_end_matches("-go"))),
                 key_page: Some("https://example.test/keys".into()),
                 console: Some(format!("{name} Console")),
+                usage_page: id
+                    .starts_with("opencode")
+                    .then(|| "https://example.test/usage".into()),
                 sign_in_name: (id == "openai").then(|| "ChatGPT".into()),
                 sign_in: (id == "openai")
                     .then(|| "terminal".into())
@@ -11290,17 +11294,36 @@ fn attnx_answers(daemon: &Daemon, signed_in: bool) {
                     .collect(),
                 can_sign_out: plan.then_some(true),
                 account: plan.then(|| "ada@example.com".into()),
-                model_group: Some(
-                    if id == "openai" {
-                        "GPT models"
-                    } else {
-                        "Claude models"
-                    }
-                    .into(),
-                ),
+                model_group: match id {
+                    "openai" => Some("GPT models".into()),
+                    "anthropic" => Some("Claude models".into()),
+                    _ => None,
+                },
                 ..attn_protocol::ChatConnection::default()
             }
         };
+        let mut go = connection(
+            "opencode-go",
+            "OpenCode Go",
+            "OpenCode Go",
+            "OpenCode Go",
+            "included",
+        );
+        go.console = Some("OpenCode Console".into());
+        if signed_in {
+            go.limits = Some(vec![attn_protocol::ChatLimit {
+                name: "weekly".into(),
+                percent: 14,
+                resets_at: 4_102_444_800,
+                serves: vec!["opencode-go".into()],
+            }]);
+        } else {
+            go.state = "unsubscribed".into();
+            go.payer = None;
+            go.payers = None;
+            go.message =
+                Some("This OpenCode key has no Go subscription. Choose another model.".into());
+        }
         let openai = if signed_in {
             "ChatGPT"
         } else {
@@ -11323,6 +11346,8 @@ fn attnx_answers(daemon: &Daemon, signed_in: bool) {
                         "Your Anthropic key",
                         "key",
                     ),
+                    go,
+                    connection("opencode", "OpenCode", "OpenCode", "OpenCode", "balance"),
                 ]),
                 ..attn_protocol::ChatProvider::default()
             }),
@@ -11351,6 +11376,20 @@ fn attnx_answers(daemon: &Daemon, signed_in: bool) {
                 model("openai", "gpt-6.3-astra", "GPT-6.3-Astra", 2.0, 12.0),
                 model("openai", "gpt-6.2-sol", "GPT-6.2 Sol", 1.25, 10.0),
                 model("anthropic", "claude-opus-5-6", "Claude Opus 5.6", 5.0, 25.0),
+                model(
+                    "opencode-go",
+                    "deepseek-v4.1-flash",
+                    "DeepSeek V4.1 Flash",
+                    0.3,
+                    1.2,
+                ),
+                model(
+                    "opencode",
+                    "deepseek-v4.1-flash",
+                    "DeepSeek V4.1 Flash",
+                    0.3,
+                    1.2,
+                ),
             ],
             ..HarnessModelsResultMessage::new()
         })
@@ -11385,6 +11424,15 @@ fn chat_attnx(dark: bool) {
         snap(&mut world, name, dark);
         press(&mut world, "mod+shift+m");
         snap(&mut world, &format!("{name}-models"), dark);
+        for id in ["opencode-go", "opencode"] {
+            let row = format!("settings.route-picker.provider.{id}");
+            click(&mut world, Target::key(&row));
+            snap(&mut world, &format!("{name}-{id}"), dark);
+        }
+        click(
+            &mut world,
+            Target::key("settings.route-picker.provider.openai"),
+        );
         press(&mut world, "mod+e");
         snap(&mut world, &format!("{name}-connection"), dark);
         if signed_in {

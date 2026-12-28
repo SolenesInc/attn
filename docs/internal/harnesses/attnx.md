@@ -135,7 +135,7 @@ For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
 - **Models and efforts:** `attnx models --all` reads the local catalog
   without a key or network request. Plain `models` omits OpenCode. Attnx
   lists the ChatGPT account's models while signed in. OpenCode uses one key:
-  `opencode-go/` names the Go plan and `opencode/` the balance `[c7e4c39]`.
+  `opencode-go/` names OpenCode Go and `opencode/` the balance `[c7e4c39]`.
   One model can appear under both. The full model ID distinguishes the
   two, even when Attnx gives them the same display name `[c7e4c39]`.
   attn marks models without a connection as unsupported. It never fills in a

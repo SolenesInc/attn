@@ -8,7 +8,7 @@ use attn_protocol::{
 use attn_testworld::{App, Gate, World};
 use jiff::Timestamp;
 
-const OPEN_CODE: &str = "attnx.opencode_key";
+pub const OPEN_CODE: &str = "attnx.opencode_key";
 pub const OPEN_AI: &str = "attnx.openai_key";
 
 pub fn enable_attnx(world: &mut World) -> App {
@@ -18,7 +18,7 @@ pub fn enable_attnx(world: &mut World) -> App {
     app
 }
 
-fn connections(app: &App) -> Vec<ChatConnection> {
+pub fn connections(app: &App) -> Vec<ChatConnection> {
     let get = ChatProvidersMessage {
         agent: "attnx".into(),
         request_id: "account".into(),
@@ -34,7 +34,7 @@ fn connections(app: &App) -> Vec<ChatConnection> {
 }
 
 #[test]
-fn attnx_names_each_keys_start_and_which_models_the_plan_and_balance_pay_for() {
+fn attnx_names_each_keys_start_and_one_opencode_key_connects_go_only_with_a_subscription() {
     let mut world = World::with_attnx_providers();
     let app = enable_attnx(&mut world);
     let signed_out = connections(&app);
@@ -70,41 +70,53 @@ fn attnx_names_each_keys_start_and_which_models_the_plan_and_balance_pay_for() {
         [
             ("openai", "sk-"),
             ("anthropic", "sk-ant-"),
+            ("opencode-go", "oc_sk_"),
             ("opencode", "oc_sk_")
         ]
     );
-    let payers_for = |key| {
+    let on_key = |key| {
         app.set(OPEN_CODE, key);
         app.await_event(
             "harness_models_changed",
             |m: &HarnessModelsChangedMessage| m.harness == "attnx",
         );
-        connections(&app)
+        let on_key = connections(&app)
             .into_iter()
-            .find(|c| c.id == "opencode")
-            .unwrap()
-            .payers
-            .unwrap()
+            .filter(|c| c.key_setting.as_deref() == Some(OPEN_CODE));
+        on_key
+            .map(|c| {
+                let payer = c.payers.into_iter().flatten().next();
+                (
+                    c.id,
+                    c.state,
+                    payer.map(|p| (p.serves, p.label, p.per_token)),
+                )
+            })
+            .collect::<Vec<_>>()
     };
-    let subscribed = payers_for("subscribed");
-    let [plan, balance] = subscribed.as_slice() else {
-        panic!("{subscribed:?}")
+    let row = |id: &str, state: &str, payer: Option<(&str, bool)>| {
+        let payer = payer.map(|(label, per_token)| (id.to_owned(), label.to_owned(), per_token));
+        (id.to_owned(), state.to_owned(), payer)
     };
+    let balance = || row("opencode", "connected", Some(("OpenCode", true)));
     assert_eq!(
-        (plan.serves.as_str(), plan.name.as_str(), plan.per_token),
-        ("opencode-go", "Go plan", false)
+        on_key("subscribed"),
+        [
+            row("opencode-go", "connected", Some(("OpenCode Go", false))),
+            balance()
+        ]
     );
     assert_eq!(
-        (
-            balance.serves.as_str(),
-            balance.name.as_str(),
-            balance.per_token
-        ),
-        ("opencode", "Pay as you go", true)
+        on_key("balance"),
+        [row("opencode-go", "unsubscribed", None), balance()]
     );
-    let only = payers_for("balance");
-    assert_eq!(only.len(), 1);
-    assert_eq!(only[0].label, "OpenCode balance");
+    assert_eq!(
+        on_key(""),
+        [
+            row("opencode-go", "none", None),
+            row("opencode", "none", None)
+        ]
+    );
 }
 
 fn since(app: &App, provider: &str, state: &str) -> Option<Timestamp> {

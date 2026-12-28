@@ -1178,9 +1178,7 @@ impl Open<'_> {
             &harness_at(self.rules, &self.value.harness),
             &self.value.model,
         ) {
-            Some(Availability::NotOnKey(model)) if !model.detail.is_empty() => {
-                Some(model.detail.clone())
-            }
+            Some(Availability::Connect(c)) if c.state == "unsubscribed" => c.message.clone(),
             Some(Availability::Gone) => Some(format!(
                 "{} is no longer offered. Choose another model.",
                 view(state, &self.value, self.rules).model_label
@@ -2705,9 +2703,9 @@ fn keyed(o: &Open, key: &KeyEvent) -> Step {
 
 /// The picker's width, as the a3 prototype draws it: three columns beside each other.
 const PICKER_WIDTH: f32 = 660.0;
-/// "OpenAI" beside "ChatGPT (API)" ran 5 pt past the row's inset at 846.
-const WITH_PROVIDERS: f32 = 866.0;
-const WITH_ICONS: f32 = 735.0;
+/// "OpenCode Go" beside "At its limit" or "Subscribe" fits whole; at 866 it was cut beside "14% used".
+const WITH_PROVIDERS: f32 = 890.0;
+const WITH_ICONS: f32 = 759.0;
 const PROVIDERS_WIDTH: f32 = WITH_PROVIDERS - PICKER_WIDTH;
 const SOURCES_WIDTH: f32 = 196.0;
 /// The efforts column, as the prototype draws it: "Default · medium" whole.

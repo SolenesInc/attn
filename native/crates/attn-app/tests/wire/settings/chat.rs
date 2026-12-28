@@ -1472,7 +1472,7 @@ fn providers_opens_the_machines_panes_without_a_model_or_a_route_to_write() {
         assert_eq!(
             named(&world, &format!("{key}.status")),
             Some(format!(
-                "OpenAI: {payment} · Anthropic: key · OpenCode: Go plan · 0.1.7"
+                "OpenAI: {payment} · Anthropic: key · OpenCode Go: included · OpenCode: balance · 0.1.7"
             ))
         );
         let opener = format!("{key}.providers");
