@@ -189,8 +189,8 @@ the vision check and the model call spare. Rules for adding claims:
   the model that the session goes on with. `to_model` is the exact version,
   also for a name such as `opus`, and never carries a variant such as `[1m]`.
   `requested_model` carries it for a typed name and for a pick in the picker
-  `[2.1.358]`. A switch to the model that already runs, or one that fails, runs
-  no hook.
+  `[2.1.358]`. In a conversation with a turn, Claude Code can ask "Switch
+  model?" first, and runs the hook after the user confirms `[2.1.358]`.
 - **Unknown hook name:** Claude Code opens a blocking "Settings Warning" dialog
   at start, and the other hooks work once the user continues
   `[2.1.354, 2.1.358]`. `PostModelSwitch` came in 2.1.251 (Claude's changelog),
