@@ -1255,8 +1255,8 @@ fn an_agent_attn_downloaded_that_does_not_start_still_offers_update_and_remove()
     assert!(shows(&world, &format!("{CLAUDE}.remove")));
 }
 
-fn with_providers(model: &str) -> World {
-    use crate::wire::chat_sign_in::connections::{account, offers};
+fn with_providers(model: &str, away: Option<&'static [&'static str]>) -> World {
+    use crate::wire::chat_sign_in::connections::{account, lab, offers};
     let (daemon, stored) = home(&[
         ON,
         ("new_chat_harness", "attnx"),
@@ -1265,6 +1265,12 @@ fn with_providers(model: &str) -> World {
     ]);
     serve(&daemon, &stored, vec![chat_harness("attnx", "Attnx")]);
     offers(&daemon, &["a", "anthropic/claude", "opencode-go/glm"]);
+    match away {
+        Some(names) => lab(&daemon, names),
+        None => {
+            daemon.on("agent_catalog", |_| ());
+        }
+    }
     daemon.on("chat_providers", |r| {
         let first = if r["host"] == "outpost-1" {
             "OpenAI key"
@@ -1286,7 +1292,7 @@ fn with_providers(model: &str) -> World {
 #[test]
 fn start_on_keeps_the_stored_model_when_it_cannot_answer_and_names_a_different_payer_away() {
     use crate::wire::chat_sign_in::connections::account;
-    let mut world = with_providers("openai/a");
+    let mut world = with_providers("openai/a", Some(&["a"]));
     assert_eq!(
         route_value(&world, START_ON),
         "Attnx › Model a · high · ChatGPT plan · OpenAI key on studio"
@@ -1313,9 +1319,39 @@ fn start_on_keeps_the_stored_model_when_it_cannot_answer_and_names_a_different_p
 }
 
 #[test]
+fn start_on_names_an_outposts_payer_only_while_it_offers_the_exact_model() {
+    use crate::wire::chat_sign_in::connections::{at_lab, lab};
+    let mut world = with_providers("openai/a", None);
+    let here = "Attnx › Model a · high · ChatGPT plan";
+    let both = format!("{here} · OpenAI key on studio");
+    assert_eq!(route_value(&world, START_ON), here);
+    let read = sent(&world, "agent_catalog").pop().unwrap();
+    assert_eq!(read["models_for"], "attnx");
+    world.daemon.reply_to(&read, at_lab(&["a"]));
+    world.settle();
+    assert_eq!(route_value(&world, START_ON), both);
+    outpost(&mut world, "unreachable");
+    assert_eq!(route_value(&world, START_ON), here);
+    lab(&world.daemon, &["b"]);
+    outpost(&mut world, "reachable");
+    assert_eq!(route_value(&world, START_ON), here);
+    lab(&world.daemon, &["b", "a"]);
+    world.daemon.emit(HarnessModelsChangedMessage {
+        harness: "attnx".into(),
+        kind: "chat".into(),
+        ..HarnessModelsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(route_value(&world, START_ON), both);
+    let reads = sent(&world, "agent_catalog");
+    assert!(reads.iter().all(|r| r.get("renew_models").is_none()));
+    assert!(writes(&world).is_empty());
+}
+
+#[test]
 fn providers_opens_the_machines_panes_without_a_model_or_a_route_to_write() {
     use crate::wire::chat_tile::press;
-    let mut world = with_providers("");
+    let mut world = with_providers("", Some(&["a"]));
     assert_eq!(route_value(&world, START_ON), "Attnx › Ask in each chat");
     for (host, payment) in [("home", "plan"), ("outpost-1", "key")] {
         let key = format!("settings.chat.{host}.attnx");

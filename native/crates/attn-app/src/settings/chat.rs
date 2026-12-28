@@ -102,7 +102,7 @@ pub(crate) fn start_on(state: &mut State, session: &str, tx: &mut Tx) {
     }
 }
 
-pub(super) fn payers_away(state: &State, agent: &str, provider: &str, home: &str) -> String {
+pub(super) fn payers_away(state: &State, agent: &str, model: &str, home: &str) -> String {
     let machines = crate::machine::Machines::of(&state.facts);
     let mut places = String::new();
     for host in outposts(state) {
@@ -110,9 +110,9 @@ pub(super) fn payers_away(state: &State, agent: &str, provider: &str, home: &str
             host: host.into(),
             agent: agent.into(),
         };
-        let connections = route::providers::connections(state, &at);
-        if let Some(c) = route::providers::serving(connections, provider)
-            && let Some(payer) = route::providers::pays(c, provider)
+        if let Some(route::providers::Availability::Answer(c, m)) =
+            route::providers::availability(state, &at, model)
+            && let Some(payer) = route::providers::pays(c, &m.provider)
             && payer != home
         {
             places.push_str(&format!(" · {payer} on {}", machines.place(Some(host))));
@@ -140,6 +140,26 @@ fn harnesses(state: &State) -> Vec<Harness> {
         .collect()
 }
 
+pub(crate) fn discover_payer(state: &mut State, harness: &Harness, tx: &mut Tx) {
+    let fields = &state.window.settings.autosave;
+    if open(state)
+        && !harness.host.is_empty()
+        && fields.draft(HARNESS) == harness.agent
+        && !fields.draft(MODEL).is_empty()
+        && !route::providers::connections(state, harness).is_empty()
+    {
+        super::catalogs::discover_at(
+            state,
+            &harness.host,
+            false,
+            &harness.agent,
+            CHAT_KIND,
+            false,
+            tx,
+        );
+    }
+}
+
 pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     if !open(state) {
         return;
@@ -147,6 +167,8 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     for harness in harnesses(state) {
         if state.window.accounts.listed(&harness).is_none() {
             accounts::list(state, harness, false, tx);
+        } else {
+            discover_payer(state, &harness, tx);
         }
     }
     if state.facts.connection != attn_client::Connection::Connected {

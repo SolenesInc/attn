@@ -156,19 +156,21 @@ pub(crate) fn offers(daemon: &Daemon, names: &'static [&'static str]) {
     daemon.on("harness_models", move |_| offering(names));
 }
 
-fn lab(daemon: &Daemon, names: &'static [&'static str]) {
-    daemon.on("agent_catalog", move |_| {
-        message(AgentCatalogResultMessage {
-            success: true,
-            host: "outpost-1".into(),
-            catalog: Some(AgentCatalogResult {
-                machine: "outpost-1".into(),
-                models: Some(models(names)),
-                ..AgentCatalogResult::default()
-            }),
-            ..AgentCatalogResultMessage::new()
-        })
-    });
+pub(crate) fn lab(daemon: &Daemon, names: &'static [&'static str]) {
+    daemon.on("agent_catalog", move |_| at_lab(names));
+}
+
+pub(crate) fn at_lab(names: &[&str]) -> Value {
+    message(AgentCatalogResultMessage {
+        success: true,
+        host: "outpost-1".into(),
+        catalog: Some(AgentCatalogResult {
+            machine: "outpost-1".into(),
+            models: Some(models(names)),
+            ..AgentCatalogResult::default()
+        }),
+        ..AgentCatalogResultMessage::new()
+    })
 }
 
 fn changed(world: &mut World) {
@@ -737,6 +739,65 @@ fn sets(world: &World) -> Vec<(Value, Value)> {
 fn paste(world: &mut World, key: &str) {
     world.gesture(|app| app.runtime.paste(key.to_owned()));
     world.settle();
+}
+
+fn waiting_for_connections() -> World {
+    let daemon = attnx();
+    offers(&daemon, &["a", "anthropic/claude"]);
+    daemon.on("chat_providers", |_| ());
+    let mut world = chat(daemon, chat_session(None), "");
+    press_chord(&mut world, "mod+shift+m");
+    world
+}
+
+#[test]
+fn a_paste_while_the_first_connection_read_is_under_way_never_reaches_search() {
+    let mut world = waiting_for_connections();
+    paste(&mut world, "sk-ant-unseen");
+    world.gesture(|app| app.type_text("claude"));
+    world.settle();
+    assert_eq!(
+        world.screen().get(Target::key(FILTER)).value,
+        Some("claude".into())
+    );
+    assert!(
+        world
+            .screen()
+            .to_string()
+            .contains("Paste again in a moment.")
+    );
+    let read = sent(&world, "chat_providers");
+    world.daemon.reply_to(&read[0], account(["none"; 3]));
+    world.settle();
+    assert_eq!(focused(&world).as_deref(), Some(FILTER));
+    assert!(!world.screen().to_string().contains("sk-ant-unseen"));
+    paste(&mut world, "sk-ant-try-again");
+    assert_eq!(focused(&world).as_deref(), Some(FIELD));
+    world.daemon.on("set_setting", |_| ());
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        sets(&world),
+        [(json!("attnx.anthropic_key"), json!("sk-ant-try-again"))]
+    );
+}
+
+#[test]
+fn a_failed_first_connection_read_does_not_block_pasting_a_model() {
+    let mut world = waiting_for_connections();
+    let read = sent(&world, "chat_providers");
+    world.daemon.reply_to(&read[0], refused());
+    world.settle();
+    paste(&mut world, "model");
+    assert_eq!(
+        world.screen().get(Target::key(FILTER)).value,
+        Some("model".into())
+    );
+    changed(&mut world);
+    paste(&mut world, " a");
+    assert_eq!(
+        world.screen().get(Target::key(FILTER)).value,
+        Some("model a".into())
+    );
 }
 
 #[test]

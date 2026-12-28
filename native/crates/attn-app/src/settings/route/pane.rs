@@ -468,6 +468,23 @@ pub(super) fn leave(state: &mut State) {
 }
 
 pub(super) fn paste(state: &mut State, content: &ClipboardContent, tx: &mut Tx) -> bool {
+    let reading = with_open(state, |o| {
+        !o.rules.one_shot
+            && o.rules.harnesses.iter().any(|h| {
+                h.chat
+                    && state
+                        .window
+                        .accounts
+                        .first_read(&super::harness_at(o.rules, &h.id))
+            })
+    });
+    if reading == Some(true) {
+        state.window.notify(
+            "attn is still reading your connections. Paste again in a moment.".into(),
+            tx,
+        );
+        return true;
+    }
     let text = content.text().trim();
     let hit = with_open(state, |o| {
         o.sources

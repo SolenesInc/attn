@@ -42,8 +42,7 @@ pub(crate) struct Accounts {
 
 enum Read {
     Settled,
-    Reading,
-    Again { refresh: bool },
+    Reading { first: bool, again: Option<bool> },
 }
 
 enum Signing {
@@ -132,9 +131,13 @@ impl Accounts {
     }
 
     pub(crate) fn reading(&self, harness: &Harness) -> bool {
+        matches!(self.reads.get(harness), Some(Read::Reading { .. }))
+    }
+
+    pub(crate) fn first_read(&self, harness: &Harness) -> bool {
         matches!(
             self.reads.get(harness),
-            Some(Read::Reading | Read::Again { .. })
+            Some(Read::Reading { first: true, .. })
         )
     }
 
@@ -258,21 +261,13 @@ fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
     if state.facts.connection != attn_client::Connection::Connected {
         return;
     }
-    let read = accounts(state)
-        .reads
-        .entry(harness.clone())
-        .or_insert(Read::Settled);
-    match read {
-        Read::Settled => *read = Read::Reading,
-        Read::Reading => {
-            *read = Read::Again { refresh };
-            return;
-        }
-        Read::Again { refresh: pending } => {
-            *pending |= refresh;
-            return;
-        }
+    let reads = &mut accounts(state).reads;
+    if let Some(Read::Reading { again, .. }) = reads.get_mut(&harness) {
+        *again = Some(again.unwrap_or(false) || refresh);
+        return;
     }
+    let first = !reads.contains_key(&harness);
+    reads.insert(harness.clone(), Read::Reading { first, again: None });
     let message = ChatProvidersMessage {
         request_id: state.next_request_id(),
         host: harness.host.clone(),
@@ -285,7 +280,10 @@ fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
         &message,
         move |state: &mut State, answer: Answer, tx: &mut Tx| {
             let previous = accounts(state).reads.insert(harness.clone(), Read::Settled);
-            if let Some(Read::Again { refresh: probe }) = previous {
+            if let Some(Read::Reading {
+                again: Some(probe), ..
+            }) = previous
+            {
                 self::read(state, harness, probe || refresh, tx);
                 return;
             }
@@ -302,6 +300,8 @@ fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
             accounts.changed();
             if refresh {
                 rediscover_models(state, &harness, tx);
+            } else {
+                crate::settings::chat::discover_payer(state, &harness, tx);
             }
             if state.window.tile.is_some() {
                 state.tick_tile_window(tx);

@@ -1691,7 +1691,7 @@ fn chip_words(state: &State, value: &Route, rules: &Rules, target: &str) -> Chip
             payer.push_str(&super::chat::payers_away(
                 state,
                 &view.effective,
-                &m.provider,
+                &m.id,
                 home,
             ));
         } else if state
