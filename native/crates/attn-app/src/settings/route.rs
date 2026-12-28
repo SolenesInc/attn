@@ -1228,7 +1228,13 @@ impl Open<'_> {
         if *marked == Hit::Typed {
             return self.typed.as_ref().map(|_| self.found.len());
         }
-        self.found.iter().position(|f| &f.hit == marked)
+        let same = self.found.iter().position(|f| &f.hit == marked);
+        same.or_else(|| match marked {
+            Hit::Model(source, provider, id) if provider.is_empty() => self.found.iter().position(
+                |f| matches!(&f.hit, Hit::Model(from, _, model) if from == source && model == id),
+            ),
+            _ => None,
+        })
     }
 
     fn column(&self) -> Column {
@@ -2211,7 +2217,8 @@ pub(crate) fn follow_choices(state: &mut State, tx: &mut Tx) {
             return;
         }
     }
-    let Some((provider, mark, effort, expand, active, missing_hit)) = with_open(state, |o| {
+    mark_a_first_result(state);
+    let Some((provider, mark, effort, expand, active)) = with_open(state, |o| {
         let c = o.connection;
         let mark = o.model.map(|i| o.choices[i].mark(&o.shown.rows));
         let effort = o.effort.map(|i| o.efforts[i].clone());
@@ -2229,7 +2236,6 @@ pub(crate) fn follow_choices(state: &mut State, tx: &mut Tx) {
             effort,
             expand,
             o.active(),
-            o.searching() && o.result().is_none(),
         )
     }) else {
         return;
@@ -2245,14 +2251,22 @@ pub(crate) fn follow_choices(state: &mut State, tx: &mut Tx) {
         {
             p.unfolded.push(group);
         }
-        if missing_hit {
-            p.found = None;
-        }
     }
     if let Some(active) = active {
         tx.scroll_into_view(active);
     }
     sync_focus(state, tx);
+}
+
+fn mark_a_first_result(state: &mut State) {
+    let first = with_open(state, |o| {
+        (o.searching() && o.p.found.is_none())
+            .then(|| o.hit(0))
+            .flatten()
+    });
+    if let (Some(first), Some(p)) = (first.flatten(), picker_mut(state)) {
+        p.found = Some(first);
+    }
 }
 
 pub(crate) fn sync_focus(state: &mut State, tx: &mut Tx) {
@@ -2274,6 +2288,7 @@ pub(crate) fn follow_target(state: &mut State, tx: &mut Tx) {
         close(state, tx);
         return;
     }
+    mark_a_first_result(state);
     sync_focus(state, tx);
 }
 
@@ -2508,6 +2523,7 @@ fn switch_kind(state: &mut State, kind: &'static str, tx: &mut Tx) {
         p.effort = None;
         p.column = Column::Sources;
     }
+    mark_a_first_result(state);
     refresh_catalogs(state, tx);
     sync_focus(state, tx);
 }
@@ -2521,6 +2537,7 @@ fn browse(state: &mut State, source: Source, tx: &mut Tx) {
         p.model = None;
         p.effort = None;
     }
+    mark_a_first_result(state);
     sync_focus(state, tx);
 }
 

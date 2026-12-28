@@ -11,7 +11,7 @@ use attn_protocol::{
     TierDefaults,
 };
 use attn_testkit::{Request, Target, World, message};
-use rune::Key;
+use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 
 use super::harness_catalogs::{
@@ -1301,6 +1301,36 @@ fn a_role_moves_from_a_terminal_to_a_chat_on_the_same_harness_and_model() {
         .value
         .unwrap_or_default();
     assert!(shown.ends_with("Chat"), "{shown}");
+    rest(&mut world);
+}
+
+#[test]
+fn a_search_keeps_a_result_marked_as_the_person_moves_between_kinds_and_harnesses() {
+    let mut world = picker_with_claude_chats();
+    let marked = |world: &World| world.screen().active_option().and_then(|n| n.name);
+    let next_harness = |world: &mut World| {
+        world.gesture(|app| {
+            app.key(KeyEvent {
+                key: Key::Down,
+                mods: Mods {
+                    cmd: true,
+                    ..Mods::default()
+                },
+            })
+        });
+    };
+    world.gesture(|app| app.type_text("haiku"));
+    press(&mut world, Key::Tab);
+    assert_eq!(browses(&world), "chat");
+    assert_eq!(marked(&world).as_deref(), Some("Haiku"));
+
+    press(&mut world, Key::Tab);
+    press(&mut world, Key::Escape);
+    next_harness(&mut world);
+    world.gesture(|app| app.type_text("unlisted"));
+    assert_eq!(marked(&world), None, "House takes no model ID");
+    next_harness(&mut world);
+    assert_eq!(marked(&world).as_deref(), Some("Use “unlisted”"));
     rest(&mut world);
 }
 

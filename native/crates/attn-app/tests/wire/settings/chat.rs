@@ -5,7 +5,7 @@
 
 use attn_protocol::{
     ChatInstall, ChatInstallResultMessage, ChatProvider, ChatProvidersResultMessage, ChatSignIn,
-    ChatSignInResultMessage, Harness, HarnessModelsChangedMessage, OutpostInfo,
+    ChatSignInResultMessage, Harness, HarnessModel, HarnessModelsChangedMessage, OutpostInfo,
     OutpostsUpdatedMessage, SettingEntry, SettingsListResult, SettingsReadResultMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
@@ -14,8 +14,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use super::harness_catalogs::{
-    chat_harness, harness, open_route, options, pick_effort, pick_model, preview_harness,
-    route_value, serve,
+    catalog, chat_harness, harness, open_route, options, pick_effort, pick_model, preview_harness,
+    reported, route_value, serve,
 };
 use super::{accepting, click, field, named, nav, open, rest, retype, state, value, writes};
 use crate::wire::chat_sign_in::shell_bound_as;
@@ -274,6 +274,88 @@ fn picking_a_harness_s_model_and_effort_sets_the_three_new_chat_settings_and_the
         ]
     );
     assert_eq!(route_value(&world, START_ON), "Codex › gpt-6-luna · high");
+    rest(&mut world);
+}
+
+#[test]
+fn a_model_that_arrives_during_a_search_is_marked_and_keeps_the_mark_as_more_arrive() {
+    let (daemon, stored) = home(&[ON]);
+    answer_accounts(&daemon, &signed_in());
+    serve(&daemon, &stored, chats());
+    daemon.on("harness_models", |_| ());
+    let mut world = World::start(daemon);
+    open(&mut world);
+    click(&mut world, "settings.nav.chat");
+    open_route(&mut world, "New chats start on");
+    preview_harness(&mut world, "Codex");
+    world.gesture(|app| app.type_text("5."));
+    assert_eq!(names(&world, "found"), [""; 0]);
+
+    let arrive = |world: &mut World, harness: &str| {
+        for asked in sent(world, "harness_models") {
+            if asked["harness"] == harness {
+                let models = reported(harness, &stored, catalog(harness));
+                world.daemon.reply_to(&asked, models);
+            }
+        }
+        world.settle();
+    };
+    let marked = |world: &World| world.screen().active_option().and_then(|n| n.name);
+    arrive(&mut world, "codex");
+    assert_eq!(marked(&world).as_deref(), Some("gpt-5.6-terra"));
+    arrive(&mut world, "claude");
+    assert_eq!(names(&world, "found")[0], "Opus 5.5");
+    assert_eq!(marked(&world).as_deref(), Some("gpt-5.6-terra"));
+
+    world.gesture(|app| app.press("enter"));
+    let picked = [
+        ("new_chat_harness".to_owned(), "codex".to_owned()),
+        ("new_chat_model".to_owned(), "gpt-5.6-terra".to_owned()),
+    ];
+    let written = writes(&world);
+    assert!(
+        picked.iter().all(|write| written.contains(write)),
+        "Enter picks the marked model: {written:?}"
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn a_search_keeps_the_stored_model_marked_when_its_harness_lists_it_under_a_provider() {
+    let stored_model = [
+        ON,
+        ("new_chat_harness", "codex"),
+        ("new_chat_model", "gpt-6-astra"),
+    ];
+    let (daemon, stored) = home(&stored_model);
+    answer_accounts(&daemon, &signed_in());
+    serve(&daemon, &stored, chats());
+    daemon.on("harness_models", |_| ());
+    let mut world = World::start(daemon);
+    open(&mut world);
+    click(&mut world, "settings.nav.chat");
+    open_route(&mut world, "New chats start on");
+    world.gesture(|app| app.type_text("gpt"));
+    let marked = |world: &World| world.screen().active_option().and_then(|n| n.name);
+    assert_eq!(marked(&world).as_deref(), Some("gpt-6-astra"));
+
+    for asked in sent(&world, "harness_models") {
+        if asked["harness"] == "codex" {
+            let listed = catalog("codex")
+                .into_iter()
+                .map(|m| HarnessModel {
+                    provider: "openai".into(),
+                    ..m
+                })
+                .collect();
+            world
+                .daemon
+                .reply_to(&asked, reported("codex", &stored, listed));
+        }
+    }
+    world.settle();
+    assert_eq!(names(&world, "found")[0], "gpt-6.1-sol");
+    assert_eq!(marked(&world).as_deref(), Some("gpt-6-astra"));
     rest(&mut world);
 }
 
