@@ -168,14 +168,14 @@ fn moves(state: &State) -> Vec<(Vec<String>, String)> {
             "starts the repository, and clones it first when it is not here.",
             "chooses a clone or a worktree.",
             vec![combo(routed::default_chord())],
-            "there, makes a clone the repository's default.",
+            "after →, makes a clone the default.",
         )
     } else {
         (
-            "starts on the least busy machine, or on the machine the repository is pinned to.",
+            "starts on the least busy machine, or the pinned one, cloning it there if needed.",
             "chooses a machine, a clone or a worktree.",
             vec![combo(routed::pin_chord()), combo(routed::default_chord())],
-            "there, pin the repository to a machine, or make a clone its machine's default.",
+            "after →, pin a machine or set its default clone.",
         )
     };
     let mut moves = vec![
@@ -212,7 +212,7 @@ fn tips(state: &State, launcher: &Launcher, t: &Tokens) -> El {
             .chain([combo("alt+t")])
             .collect(),
         format!(
-            "choose the harness, or a plain terminal. {} opens a terminal there just once.",
+            "choose the harness, or a plain terminal. {} opens a terminal at the selected place.",
             accel("Enter")
         ),
     ));
@@ -327,6 +327,7 @@ fn header(
     let (edit, placeholder) = match (&launcher.place, &launcher.places) {
         _ if launcher.note.is_some() => (&launcher.query, "Title, or a note's name"),
         (Some(place), _) => (&place.branch, "name a new worktree, or pick below"),
+        (None, Some(places)) if outposts.is_empty() => (&places.filter, "clone or branch"),
         (None, Some(places)) => (&places.filter, "machine, clone or branch"),
         _ if launcher.choosing.is_some() => (&launcher.query, "Folder"),
         _ if outposts.is_empty() => (&launcher.query, "Project or path"),
@@ -1087,16 +1088,15 @@ fn hints(
         hints.push(Hint::keys("", "Tab", " open"));
         hints.push(Hint::keys("", "Esc", " close").at_end());
     } else if launcher.showing() == Showing::Places {
-        let on_clone = matches!(
-            launcher.place_highlighted(state),
-            Some(PlaceRow::Clone { .. })
-        );
+        let highlighted = launcher.place_highlighted(state);
+        let on_clone = matches!(highlighted, Some(PlaceRow::Clone { .. }));
+        let on_machine = highlighted.is_some_and(|r| r.spot().is_some());
         hints.push(Hint::keys("", "↑↓", " move"));
         hints.push(Hint::keys("", "Enter", " start"));
         if on_clone {
             hints.push(Hint::keys("", "→", " worktrees"));
         }
-        if !outposts(state).is_empty() {
+        if on_machine && !outposts(state).is_empty() {
             hints.push(Hint::keys("", &combo(routed::pin_chord()), " pin machine"));
         }
         if on_clone {
@@ -1143,12 +1143,16 @@ fn hints(
             if selected.is_some_and(|r| r.kind == Kind::Repository) {
                 hints.push(Hint::keys("", "→", " choose where"));
             } else {
-                let where_next =
+                let worktrees_next =
                     !terminal && (selected.is_some_and(|r| r.repo_root.is_some()) || typed_repo);
                 hints.push(Hint::keys(
                     "",
                     "Tab",
-                    if where_next { " where…" } else { " complete" },
+                    if worktrees_next {
+                        " worktrees"
+                    } else {
+                        " complete"
+                    },
                 ));
             }
         }

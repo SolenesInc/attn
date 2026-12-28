@@ -116,8 +116,7 @@ as in `--host ai-sandbox --cwd '~/project'`, so the target expands it.
 are refused. Attn finds a clone on the target machine, or clones the repository
 into that machine's projects folder, and then applies the checkout mode there.
 With `--reuse-checkout`, it picks the clone on that branch. The reply's
-`repository` names the clone it chose and the other clones it found. `--repo`
-needs the experimental setting `repository_resolver_enabled`.
+`repository` names the clone it chose and the other clones it found.
 
 Reuse mode (`--reuse-checkout`) works in an existing checkout, including a linked worktree. It checks that the checkout is on the branch you name and does not switch it. Both worktree modes create the worktree on the target machine and report its path. Use `--worktree-path` to choose where it goes. The worktree keeps the subdirectory of `--cwd`.
 
