@@ -78,6 +78,17 @@ pub(super) fn used(l: &ChatLimit) -> String {
     format!("{}% of {period}", l.percent)
 }
 
+pub(super) fn mark(state: &State, c: &ChatConnection) -> rune::IconSource {
+    let logo = state
+        .facts
+        .harnesses
+        .iter()
+        .filter_map(|h| h.provider.as_ref())
+        .find(|p| p.id == c.id)
+        .and_then(|p| p.logo.as_deref());
+    crate::harness::logo::provider(state, logo)
+}
+
 pub(crate) fn status(c: &ChatConnection, now: i64) -> (String, bool) {
     match c.state.as_str() {
         "ended" => ("Ended".into(), true),

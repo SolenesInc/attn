@@ -1271,7 +1271,9 @@ fn with_providers(model: &str) -> World {
         } else {
             "ChatGPT plan"
         };
-        account([first, "Anthropic key", "OpenCode Go"])
+        let mut reply = account([first, "Anthropic key", "OpenCode Go"]);
+        reply["provider"]["version"] = serde_json::json!("0.1.7");
+        reply
     });
     let mut world = World::start(daemon);
     outpost(&mut world, "reachable");
@@ -1320,7 +1322,7 @@ fn providers_opens_the_machines_panes_without_a_model_or_a_route_to_write() {
         assert_eq!(
             named(&world, &format!("{key}.status")),
             Some(format!(
-                "OpenAI: {payment} · Anthropic: key · OpenCode: Go plan"
+                "OpenAI: {payment} · Anthropic: key · OpenCode: Go plan · 0.1.7"
             ))
         );
         let opener = format!("{key}.providers");

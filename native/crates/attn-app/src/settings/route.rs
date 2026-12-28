@@ -1302,6 +1302,16 @@ impl Open<'_> {
         }
     }
 
+    fn model_pick(&self, row: &ModelRow) -> Route {
+        if self.connection.is_some()
+            && self.row().is_some_and(|marked| marked.id == row.id)
+            && let Some(i) = self.effort
+        {
+            return effort_pick(&self.source, row, &self.value, self.rules, &self.efforts[i]);
+        }
+        pick_of(&self.source, row, &self.value, self.rules)
+    }
+
     fn active(&self) -> Option<String> {
         if self.searching() {
             return self.result().map(found_key);
@@ -2132,6 +2142,7 @@ pub(super) fn open_effort(state: &mut State, target: Target, opener: String, tx:
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
+    pane::leave(state);
     state.window.settings.route_picker = None;
     state
         .window
@@ -2159,6 +2170,7 @@ pub(crate) fn follow_choices(state: &mut State, tx: &mut Tx) {
         && let Some(id) = crate::chat::session_of_target(&p.target.id)
     {
         if crate::chat::active_chat_session(state).as_deref() != Some(id) {
+            pane::leave(state);
             state.window.settings.route_picker = None;
             state
                 .window
@@ -2183,11 +2195,9 @@ pub(crate) fn follow_choices(state: &mut State, tx: &mut Tx) {
         let c = o.connection;
         let mark = o.model.map(|i| o.choices[i].mark(&o.shown.rows));
         let effort = o.effort.map(|i| o.efforts[i].clone());
-        let expand = o.row().filter(|r| r.more).and_then(|_| c).map(|c| {
-            (
-                o.source.clone(),
-                providers::choice_group(o, c, &o.choices[o.model.unwrap()]).to_owned(),
-            )
+        let expand = o.row().filter(|r| r.more).and_then(|_| {
+            let group = providers::choice_group(o, c?, &o.choices[o.model?]);
+            Some((o.source.clone(), group.to_owned()))
         });
         let known = c.is_some()
             && (o.shown.view.selected.is_some()
@@ -2324,7 +2334,7 @@ fn act_of(o: &Open) -> Act {
             Act::Expand(group.clone())
         }
         Column::Models => match o.row() {
-            Some(row) if row.enabled => Act::Write(pick_of(&o.source, row, &o.value, o.rules)),
+            Some(row) if row.enabled => Act::Write(o.model_pick(row)),
             _ => Act::Nothing,
         },
         Column::Efforts => match (o.row(), o.effort) {
@@ -2386,6 +2396,7 @@ fn expand(state: &mut State, group: String, tx: &mut Tx) {
 }
 
 fn provider(state: &mut State, source: Source, id: String, enter: bool, tx: &mut Tx) {
+    pane::leave(state);
     if let Some(p) = picker_mut(state) {
         p.query = TextEdit::default();
         p.found = None;
@@ -2482,6 +2493,7 @@ fn switch_kind(state: &mut State, kind: &'static str, tx: &mut Tx) {
 }
 
 fn browse(state: &mut State, source: Source, tx: &mut Tx) {
+    pane::leave(state);
     if let Some(p) = picker_mut(state) {
         p.source = Some(source);
         p.provider = None;
@@ -2670,11 +2682,9 @@ fn keyed(o: &Open, key: &KeyEvent) -> Step {
 
 /// The picker's width, as the a3 prototype draws it: three columns beside each other.
 const PICKER_WIDTH: f32 = 660.0;
-// Layout 1 of the connection picker, with full agent names or with icons alone.
 const WITH_PROVIDERS: f32 = 846.0;
 const WITH_ICONS: f32 = 715.0;
 const PROVIDERS_WIDTH: f32 = WITH_PROVIDERS - PICKER_WIDTH;
-/// The sources column, as the prototype draws it: "Claude Code" and its Sign in action.
 const SOURCES_WIDTH: f32 = 196.0;
 /// The efforts column, as the prototype draws it: "Default · medium" whole.
 const EFFORTS_WIDTH: f32 = 148.0;
@@ -2703,7 +2713,11 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
         col()
             .key(PICKER)
             .role("dialog")
-            .label("Choose a model")
+            .label(if p.purpose == Purpose::Manage {
+                "Providers"
+            } else {
+                "Choose a model"
+            })
             .w(width)
             .on_layout_tx(|state: &mut State, _, tx: &mut Tx| {
                 if let Some(p) = picker_mut(state)
@@ -2749,11 +2763,20 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
                     .unwrap_or_else(|| p.target.chip_key()),
             ),
     );
+    let above_draft = p
+        .opener
+        .as_ref()
+        .filter(|key| {
+            !o.connections.is_empty()
+                && key.ends_with(".chat.composer")
+                && p.anchor.as_ref() == Some(&p.target.chip_key())
+        })
+        .map(|key| format!("{key}.card"));
     layers.push(match &p.anchor {
         Some(anchor) => anchored(
             attn_ui::kit(t),
             surface,
-            anchor,
+            above_draft.as_ref().unwrap_or(anchor),
             Placement::BottomStart,
             4.0,
         ),
@@ -2773,17 +2796,18 @@ fn account_problem(state: &State, o: &Open, t: &Tokens) -> Option<El> {
 }
 
 fn search_row(state: &State, o: &Open, t: &Tokens) -> El {
+    let prompt = if o.p.purpose == Purpose::Manage {
+        "Paste a key"
+    } else {
+        "Search models"
+    };
     let field = attn_ui::finder::field(
         TextInput::new(&o.p.query)
             .key(FILTER)
             .plain()
             .width(None)
-            .label("Search models")
-            .placeholder(if o.p.purpose == Purpose::Manage {
-                "Paste a key"
-            } else {
-                "Search models"
-            })
+            .label(prompt)
+            .placeholder(prompt)
             .active_descendant(o.active())
             .on_edit(|state: &mut State| &mut picker_mut(state).unwrap().query)
             .on_input_paste(pane::paste)
@@ -2905,7 +2929,7 @@ fn columns(state: &State, o: &Open, scale: f32, narrow: bool, t: &Tokens) -> El 
             column_box(
                 format!("{PICKER}.providers"),
                 "Provider",
-                provider_rows(o, state.window.now_ms, t),
+                provider_rows(state, o, t),
             )
             .w(PROVIDERS_WIDTH)
             .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle),
@@ -3092,7 +3116,8 @@ fn source_rows(o: &Open, icons: bool, t: &Tokens) -> Vec<El> {
     rows
 }
 
-fn provider_rows(o: &Open, now: i64, t: &Tokens) -> Vec<El> {
+fn provider_rows(state: &State, o: &Open, t: &Tokens) -> Vec<El> {
+    let now = state.window.now_ms;
     o.connections
         .iter()
         .map(|c| {
@@ -3114,6 +3139,11 @@ fn provider_rows(o: &Open, now: i64, t: &Tokens) -> Vec<El> {
                 false,
                 t,
             )
+            .lead(system::icon(
+                providers::mark(state, c),
+                IconSize::Regular,
+                t.text_primary,
+            ))
             .aside(words(word.clone(), Type::Small, ink).key(format!("{}.status", provider_key(c))))
             .description(word)
             .on_press(move |state: &mut State, tx: &mut Tx| run(state, act.clone(), tx))
@@ -3133,11 +3163,12 @@ fn model_rows(o: &Open, now: i64, t: &Tokens) -> Vec<El> {
                 && let Some((name, detail)) = providers::heading(c, next, now)
             {
                 rows.push(
-                    Inline::tight()
+                    Inline::joined()
                         .w_full()
                         .items_center()
                         .child(
-                            words(name, Type::Label, t.text_secondary)
+                            words(name, Type::Small, t.text_primary)
+                                .grow(1.0)
                                 .key(format!("{PICKER}.group.{next}")),
                         )
                         .child(
@@ -3194,7 +3225,7 @@ fn model_rows(o: &Open, now: i64, t: &Tokens) -> Vec<El> {
                         .description(price);
                 }
                 if r.enabled {
-                    let next = pick_of(&o.source, r, &o.value, o.rules);
+                    let next = o.model_pick(r);
                     item = item.on_press(move |state: &mut State, tx: &mut Tx| {
                         write(state, next.clone(), tx)
                     });
@@ -3392,6 +3423,14 @@ fn picker_keeps(key: &KeyEvent) -> bool {
         || plain && matches!(key.key, Key::Escape | Key::Left)
 }
 
+fn connection_chord() -> &'static str {
+    if attn_ui::platform() == rune::KeyPlatform::Mac {
+        "⌘E"
+    } else {
+        "Ctrl+E"
+    }
+}
+
 fn footer(state: &State, o: &Open, t: &Tokens) -> El {
     let chat = o
         .sources
@@ -3411,22 +3450,14 @@ fn footer(state: &State, o: &Open, t: &Tokens) -> El {
         vec![
             Hint::keys("", "↑↓ ↵", " in the terminal"),
             Hint::keys("", "←", " cancel"),
-            Hint::keys("", "esc", " close").at_end(),
+            Hint::keys("", "esc", if in_shell { " close" } else { " back" }).at_end(),
         ]
     } else {
         vec![
             Hint::keys("", "↑↓ ←→", " move"),
             Hint::keys("", "↵", " choose"),
             if o.connection.is_some() {
-                Hint::keys(
-                    "",
-                    if attn_ui::platform() == rune::KeyPlatform::Mac {
-                        "⌘E"
-                    } else {
-                        "Ctrl+E"
-                    },
-                    " connection",
-                )
+                Hint::keys("", connection_chord(), " connection")
             } else {
                 Hint::keys("", "⌘↑↓", if chat { " provider" } else { " agent" })
             },

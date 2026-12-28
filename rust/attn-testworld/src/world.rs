@@ -114,7 +114,6 @@ impl World {
         World::start_with(&[], true, &[])
     }
 
-    /// Attnx checks keys and reads Go usage on loopback. The key `balance` has no Go plan.
     pub fn with_attnx_providers() -> World {
         let providers = Providers::serve();
         let url = providers.url();

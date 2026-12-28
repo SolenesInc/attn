@@ -408,8 +408,11 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
             accounts::sign_out as Run,
         ));
     }
-    let kept_by_attn = (listed.version.as_deref()).filter(|_| listed.can_remove == Some(true));
-    let said = match kept_by_attn {
+    let version = listed
+        .version
+        .as_deref()
+        .filter(|_| listed.can_remove == Some(true) || listed.connections.is_some());
+    let said = match version {
         Some(version) => format!("{said} · {version}"),
         None => said,
     };

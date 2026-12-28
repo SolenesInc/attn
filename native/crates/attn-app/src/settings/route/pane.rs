@@ -1,5 +1,5 @@
 use attn_protocol::{ChatConnection, SetSettingMessage};
-use attn_ui::blocks::Setup;
+use attn_ui::blocks::{Inline, Setup};
 use attn_ui::system::{Button, Look, Size, TextInput};
 use rune::{ClipboardContent, El, Key, KeyEvent, TextEdit, Tx};
 
@@ -277,6 +277,14 @@ fn content(state: &State, o: &Open, c: &ChatConnection) -> Content {
     let connected = c.state == "connected";
     let key = page == Page::Key || (!connected && (c.sign_in.is_empty() || c.state == "refused"));
     if key {
+        if connected {
+            said = if set {
+                "API key: Set"
+            } else {
+                "Add an API key"
+            }
+            .into();
+        }
         let label = if set {
             "Paste the new key".into()
         } else {
@@ -374,6 +382,12 @@ fn content(state: &State, o: &Open, c: &ChatConnection) -> Content {
 pub(super) fn draw(state: &State, o: &Open, c: &ChatConnection, t: &Tokens) -> El {
     let content = content(state, o, c);
     let mut setup = Setup::new(PANE, content.title, content.said);
+    let group = c.state == "connected" && o.p.pane.page != Page::Key
+        || matches!(o.p.pane.page, Page::SignOut | Page::Remove);
+    let mut buttons = Inline::loose().justify_center();
+    if !matches!(o.p.pane.page, Page::SignOut | Page::Remove) {
+        setup = setup.mark(providers::mark(state, c));
+    }
     let busy = c.key_setting.as_deref().is_some_and(|s| checking(state, s));
     for (i, (action, label)) in content.actions.into_iter().enumerate() {
         let key = action.key();
@@ -398,13 +412,19 @@ pub(super) fn draw(state: &State, o: &Open, c: &ChatConnection, t: &Tokens) -> E
             setup = setup.line(input);
             continue;
         }
-        let look = if i == 0 || action == Action::Save {
-            Look::Primary
-        } else {
-            Look::Plain
+        let look = match action {
+            Action::Remove | Action::SignOut | Action::ConfirmOut | Action::ConfirmRemove => {
+                Look::Danger
+            }
+            Action::Get | Action::Usage => Look::Quiet,
+            Action::Save => Look::Primary,
+            _ if i == 0 => Look::Primary,
+            _ => Look::Plain,
         };
         let button = Button::new(label).look(look);
-        let button = if look == Look::Primary {
+        let button = if action == Action::Back {
+            button.keycap(super::connection_chord())
+        } else if look == Look::Primary {
             button.keycap("↩")
         } else {
             button
@@ -419,7 +439,15 @@ pub(super) fn draw(state: &State, o: &Open, c: &ChatConnection, t: &Tokens) -> E
             )
             .on_press(move |state: &mut State, tx: &mut Tx| run(state, action, tx))
             .build(t);
-        setup = setup.line(El::from(button).key(key).on_key(on_key));
+        let button = El::from(button).key(key).on_key(on_key);
+        if group {
+            buttons = buttons.child(button);
+        } else {
+            setup = setup.line(button);
+        }
+    }
+    if group {
+        setup = setup.line(buttons);
     }
     setup.build(t).min_w(0.0).grow(1.0)
 }
@@ -428,7 +456,13 @@ fn changed(state: &mut State, _: &mut Tx) {
     if let Some(p) = picker_mut(state) {
         p.pane.submitted = None;
     }
-    if let Some(key) = with_open(state, |o| o.connection?.key_setting.clone()).flatten() {
+    leave(state);
+}
+
+pub(super) fn leave(state: &mut State) {
+    if !state.window.accounts.checks.is_empty()
+        && let Some(key) = with_open(state, |o| o.connection?.key_setting.clone()).flatten()
+    {
         state.window.accounts.checks.remove(&key);
     }
 }

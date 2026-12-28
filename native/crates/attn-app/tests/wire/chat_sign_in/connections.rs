@@ -489,8 +489,13 @@ fn the_picker_groups_a_shared_model_by_payer_and_prices_only_the_balance() {
     assert_eq!(price(1).as_deref(), Some("$1.40 / $4.40"));
     press(&mut world, Key::Right);
     press(&mut world, Key::Down);
+    press(&mut world, Key::Right);
+    press(&mut world, Key::Down);
+    assert_eq!(marked(&world).as_deref(), Some("max"));
+    press(&mut world, Key::Left);
     press(&mut world, Key::Enter);
     assert_eq!(models_picked(&world), [json!("opencode/shared")]);
+    assert_eq!(sent(&world, "chat_model")[0]["effort"], "max");
 }
 
 #[test]
@@ -622,9 +627,12 @@ fn chip(world: &World) -> String {
 fn limited(model: &str, seconds: i64) -> World {
     let daemon = attnx();
     offers(&daemon, &["opencode-go/glm", "opencode/glm"]);
-    daemon.on("chat_providers",move |_|{
-        let mut reply=account(["none","none","OpenCode Go"]);
-        reply["provider"]["connections"][2]["limits"]=json!([{"name":"5-hour","percent":100,"resets_at":attn_testkit::WALL_START_MS/1000+seconds,"serves":["opencode-go"]}]);
+    daemon.on("chat_providers", move |_| {
+        let mut reply = account(["none", "none", "OpenCode Go"]);
+        reply["provider"]["connections"][2]["limits"] = json!([{
+            "name": "5-hour", "percent": 100, "serves": ["opencode-go"],
+            "resets_at": attn_testkit::WALL_START_MS / 1000 + seconds
+        }]);
         reply
     });
     chat(daemon, chat_session(None), model)
@@ -828,6 +836,11 @@ fn a_wrong_key_is_selected_for_replacement_and_an_accepted_key_asks_for_a_pick()
     assert_eq!(models_picked(&world), [json!("opencode-go/glm")]);
     assert_eq!(composed(&world), "hold");
     assert!(sent(&world, "chat_send").is_empty());
+    press_chord(&mut world, "mod+shift+m");
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Down);
+    assert_eq!(marked(&world).as_deref(), Some("OpenCode"));
+    assert!(!shows(&world, "settings.route-picker.notice"));
 }
 
 #[test]
@@ -1090,43 +1103,51 @@ fn signed_in(world: &mut World) {
 }
 
 #[test]
-fn accepting_each_key_while_signing_in_at_home_or_away_keeps_the_terminal() {
+fn accepting_an_openai_key_keeps_the_sign_in_terminal_at_home_and_away() {
+    keeps_sign_in(["OpenAI key", "none", "none"]);
+}
+
+#[test]
+fn accepting_an_anthropic_key_keeps_the_sign_in_terminal_at_home_and_away() {
+    keeps_sign_in(["none", "Anthropic key", "none"]);
+}
+
+#[test]
+fn accepting_an_opencode_key_keeps_the_sign_in_terminal_at_home_and_away() {
+    keeps_sign_in(["none", "none", "OpenCode Go"]);
+}
+
+fn keeps_sign_in(key: [&'static str; 3]) {
     for host in [None, Some("outpost-1")] {
-        for key in [
-            ["OpenAI key", "none", "none"],
-            ["none", "Anthropic key", "none"],
-            ["none", "none", "OpenCode Go"],
-        ] {
-            let mut world = signing_in(host, "");
-            assert_eq!(sent(&world, "spawn_session")[0]["host"], json!(host));
-            let focus = focused(&world);
-            assert!(
-                focus
-                    .as_deref()
-                    .is_some_and(|k| k.starts_with("chat.sign_in.terminal")),
-                "{focus:?}"
-            );
-            world.daemon.on("chat_providers", move |_| account(key));
-            changed(&mut world);
-            assert_eq!(slots(&world, "rt-sign"), 1);
-            assert_eq!(focused(&world), focus);
-            assert!(sent(&world, "chat_sign_in_answer").is_empty());
-            assert!(sent(&world, "unregister").is_empty());
-            signed_in(&mut world);
-            assert_eq!(slots(&world, "rt-sign"), 0);
-            assert_eq!(
-                named(&world, "settings.route-picker.why").as_deref(),
-                Some("Choose a model.")
-            );
-            assert!(
-                named(&world, "settings.route-picker.notice")
-                    .is_some_and(|s| s.contains("as ada@example.com. Your ChatGPT plan pays."))
-            );
-            assert!(marked(&world).is_none());
-            press(&mut world, Key::Enter);
-            assert!(models_picked(&world).is_empty());
-            assert!(sent(&world, "chat_send").is_empty());
-        }
+        let mut world = signing_in(host, "");
+        assert_eq!(sent(&world, "spawn_session")[0]["host"], json!(host));
+        let focus = focused(&world);
+        assert!(
+            focus
+                .as_deref()
+                .is_some_and(|k| k.starts_with("chat.sign_in.terminal")),
+            "{focus:?}"
+        );
+        world.daemon.on("chat_providers", move |_| account(key));
+        changed(&mut world);
+        assert_eq!(slots(&world, "rt-sign"), 1);
+        assert_eq!(focused(&world), focus);
+        assert!(sent(&world, "chat_sign_in_answer").is_empty());
+        assert!(sent(&world, "unregister").is_empty());
+        signed_in(&mut world);
+        assert_eq!(slots(&world, "rt-sign"), 0);
+        assert_eq!(
+            named(&world, "settings.route-picker.why").as_deref(),
+            Some("Choose a model.")
+        );
+        assert!(
+            named(&world, "settings.route-picker.notice")
+                .is_some_and(|s| s.contains("as ada@example.com. Your ChatGPT plan pays."))
+        );
+        assert!(marked(&world).is_none());
+        press(&mut world, Key::Enter);
+        assert!(models_picked(&world).is_empty());
+        assert!(sent(&world, "chat_send").is_empty());
     }
 }
 
@@ -1471,7 +1492,7 @@ fn a_refusal_returns_the_pictures_and_files_still_uploading_before_the_new_draft
         composed(&world),
         "one\n\ntwo\n\nPicture 1 three\n\nfour.pdf four\n\nfive\n\nsix"
     );
-    assert_eq!(pictures::attached(&world), [shot.clone()]);
+    assert_eq!(pictures::attached(&world), std::slice::from_ref(&shot));
     lab(&world.daemon, &["a", "b"]);
     changed(&mut world);
     press(&mut world, Key::Enter);
