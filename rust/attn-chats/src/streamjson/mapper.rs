@@ -464,7 +464,7 @@ impl Fx<'_> {
             return None;
         }
         if self.s.core.run_open() {
-            return (self.s.interrupted).then(|| Asked::new(INTERRUPT_REF, ""));
+            return (self.s.interrupted).then(|| Asked::to_stop(""));
         }
         let next = self.s.switching.as_ref()?;
         let next = format!("{} {}", next.id, next.effort);

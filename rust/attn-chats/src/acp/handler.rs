@@ -670,7 +670,7 @@ impl<'a> Fx<'a> {
         let opening = opening.map(|wait| Asked::to_open(&wait.method, wait.rpc));
         let set = || setting().map(|wait| Asked::new(&wait.method, wait.rpc));
         let stop = run.filter(|_| self.h.turn.cancelled);
-        let stop = stop.map(|run| Asked::new(METHOD_SESSION_CANCEL, run.rpc));
+        let stop = stop.map(|run| Asked::to_stop(run.rpc));
         opening.or_else(set).or(stop)
     }
 

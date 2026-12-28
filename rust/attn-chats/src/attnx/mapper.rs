@@ -122,7 +122,7 @@ impl Mapper {
         let runs = fx.exit.is_none() && !fx.s.refused;
         let asked = match runs {
             true if !fx.s.opened => Some(Asked::to_open("open", "")),
-            true if fx.m.turn.open && fx.s.stopping => Some(Asked::new("stop", "")),
+            true if fx.m.turn.open && fx.s.stopping => Some(Asked::to_stop("")),
             _ => None,
         };
         fx.st.has_asked(asked);

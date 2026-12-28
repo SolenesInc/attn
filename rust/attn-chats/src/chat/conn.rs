@@ -206,7 +206,7 @@ pub struct Exit {
     pub read: i64,
 }
 
-/// What an agent has to answer soon, and which request that is among those of the same name.
+/// What an agent has to do soon, and for which request among those of the same name.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Asked {
     what: String,
@@ -217,8 +217,17 @@ pub struct Asked {
 impl Asked {
     pub fn new(what: &str, request: impl ToString) -> Asked {
         Asked {
-            what: what.into(),
+            what: format!("answer {what}"),
             request: request.to_string(),
+            opens: false,
+        }
+    }
+
+    /// An agent that was told to stop a run has to end it. That it heard so is not enough.
+    pub fn to_stop(run: impl ToString) -> Asked {
+        Asked {
+            what: "stop".into(),
+            request: run.to_string(),
             opens: false,
         }
     }
@@ -344,7 +353,7 @@ impl Step {
         self.idle = Some(idle);
     }
 
-    /// Says what the agent has to answer soon, however much a model has to do, if anything.
+    /// Says what the agent has to do soon, however much a model has to do, if anything.
     pub fn has_asked(&mut self, asked: Option<Asked>) {
         self.awaits = Some(asked.unwrap_or_default());
     }

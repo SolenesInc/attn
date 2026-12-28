@@ -292,7 +292,7 @@ pub struct Ending {
 pub struct Still {
     /// Since when the agent has nothing to do, 0 while it has.
     pub idle_since: i64,
-    /// What the agent has to answer soon, empty for nothing.
+    /// What the agent has to do soon, empty for nothing.
     pub asked: String,
     /// Which request that is, among those of the same name.
     pub request: String,

@@ -23,7 +23,7 @@ const OPEN_TRIPWIRE: Duration = Duration::from_mins(10);
 
 /// How long an agent with an open session gets to answer what needs no model: to set an option, or to stop a run. Receipt
 /// (2026-12-28): OpenCode 2.6.7, 24 of them at once on oma, took up to 0.5 s for an option. In the recordings Agy took 3 ms
-/// from a stop to the end of the run and Claude Code 2.5 ms to take an interrupt.
+/// from a stop to the end of the run, and Claude Code 13 ms with a tool at work.
 const ANSWER_TRIPWIRE: Duration = Duration::from_mins(2);
 
 /// How long an agent gets to end once it was told to. Receipt (2026-12-28): the host kills an agent that does not end by
@@ -82,7 +82,7 @@ impl Chat {
         } = &head.still;
         let time = time_to_answer(&head.still);
         let limit = minutes(time);
-        let why = format!("{name} did not answer {asked} within {limit} minutes.");
+        let why = format!("{name} did not {asked} within {limit} minutes.");
         has_passed(*asked_at, time).then_some(why)
     }
 

@@ -126,7 +126,7 @@ fn an_agent_that_goes_on_after_a_stop_is_given_up_and_the_chat_goes_on_with_anot
     app.stop_chat(&chat);
     w.await_cancel();
     w.advance(ANSWER_TRIPWIRE);
-    let why = "Codex did not answer session/cancel within 2 minutes.";
+    let why = "Codex did not stop within 2 minutes.";
     fails_once(&app, &chat, why);
     says(&w, &app, &chat, "again");
     assert_eq!(
