@@ -194,8 +194,8 @@ func TestADelegateLaunchedInARoleGetsOnlyThatRolesGuidance(t *testing.T) {
 			t.Errorf("the delegate's prompt carries %q: %s", leaked, prompt)
 		}
 	}
-	if model, pinned := delegateLaunchFlag(launched.Argv, "--model"); pinned {
-		t.Errorf("a role without a model launched codex with --model %q", model)
+	if model, _ := delegateLaunchFlag(launched.Argv, "--model"); model != "gpt-6.1-terra" {
+		t.Errorf("a role without a model launched codex with --model %q, want the model Codex lists as its default", model)
 	}
 	if _, err := os.Stat(filepath.Join(skills, "references", "planning.md")); err != nil {
 		t.Errorf("the workflow skill was not refreshed before the delegate started: %v", err)

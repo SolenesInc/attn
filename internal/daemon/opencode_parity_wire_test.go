@@ -74,7 +74,7 @@ func TestAnOpenCodeConversationIsOpenInATerminalOrAChatButNotBoth(t *testing.T) 
 	setSetting(t, app, "opencode_terminal_enabled", "true")
 	chat := acpChat(t, w, app, fakeagent.OpenCode, "hello")
 	idleRows(t, app, chat, 0)
-	conversation := awaitChatOpened(w).Session
+	conversation := w.AwaitACPRead(acpNew).Session
 
 	refused, _, _ := w.RequestSpawn(app, fakeagent.OpenCode, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 		m.Kind = protocol.Ptr(protocol.SessionKindTerminal)

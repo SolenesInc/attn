@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -12,17 +11,6 @@ const (
 	acpNew    = "session/new"
 	acpResume = "session/resume"
 )
-
-// awaitChatOpened is the next session that an agent opened for a chat, past those that only ask a harness for its models.
-func awaitChatOpened(w *world) fakeagent.ACPRead {
-	w.T.Helper()
-	for {
-		opened := w.AwaitACPRead(acpNew)
-		if slices.ContainsFunc(opened.Servers, func(s fakeagent.ACPServer) bool { return s.Name == "attn" }) {
-			return opened
-		}
-	}
-}
 
 func attnServerOf(t *testing.T, read fakeagent.ACPRead) fakeagent.ACPServer {
 	t.Helper()
@@ -140,7 +128,7 @@ func TestAnOpenCodeChatGetsTheMapFromItsServerAlone(t *testing.T) {
 	w := newWorld(t, fakeagent.OpenCode)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.OpenCode, "hello")
-	opened := awaitChatOpened(w)
+	opened := w.AwaitACPRead(acpNew)
 	launched := opened.Instructions + w.AwaitACPRead(acpPrompt).Text
 	idleRows(t, app, session, 0)
 

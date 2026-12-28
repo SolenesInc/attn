@@ -141,6 +141,16 @@ const (
 // ACPStopped is the read the fake ACP agent reports when its input closes or it is told to terminate.
 const ACPStopped = "stopped"
 
+// ACPModelsAsked is the method of the ACPRead a session/new makes that attn sends only to read which models the agent
+// offers. It opens in a scratch folder of attn's, and no chat does.
+const ACPModelsAsked = "session/new for its models"
+
+const acpProbeFolder = "attn-acp-probe-"
+
+func (p acpSessionParams) asksForModels() bool {
+	return strings.HasPrefix(filepath.Base(p.Cwd), acpProbeFolder)
+}
+
 // ACPPermission is the method of the ACPRead each answer to the agent's session/request_permission makes; its Text is
 // the answer's result.
 const ACPPermission = "session/request_permission"
@@ -330,6 +340,7 @@ func piSession() ([]ACPServer, string) {
 
 type acpSessionParams struct {
 	SessionID  string `json:"sessionId"`
+	Cwd        string `json:"cwd"`
 	MCPServers []struct {
 		Type    string `json:"type"`
 		Name    string `json:"name"`
@@ -357,6 +368,9 @@ type acpSessionParams struct {
 
 func (p acpSessionParams) read(method string) ACPRead {
 	read := ACPRead{Method: method}
+	if p.asksForModels() {
+		read.Method = ACPModelsAsked
+	}
 	for _, s := range p.MCPServers {
 		server := ACPServer{Type: s.Type, Name: s.Name, URL: s.URL, Command: s.Command}
 		for _, h := range s.Headers {
@@ -681,7 +695,11 @@ func (a *scriptedACP) handle(l acpLine) {
 		session := "fake-" + strconv.Itoa(os.Getpid())
 		keepSession(a.name, session)
 		a.session(l, session)
-		waitACPGate(acpSessionNewGate)
+		var asked acpSessionParams
+		_ = json.Unmarshal(l.Params, &asked)
+		if !asked.asksForModels() {
+			waitACPGate(acpSessionNewGate)
+		}
 		a.namesModelBeforeItOpens(session)
 		ex, recorded := a.recorded[l.Method]
 		switch {
