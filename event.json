@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: supervisor outpost reconnect test cut the link before the settle answer",
+  "at": "2026-12-28T22:00:16.424Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52385507373",
+  "repairs": "8394f8857a"
+}
