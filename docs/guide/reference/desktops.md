@@ -112,6 +112,17 @@ click **+** in its header, then type an address. Anywhere else, Cmd+T opens a
 terminal. You can give each its own key in the shortcut editor, as **New browser
 tab** and **New terminal on this desktop**.
 
+To find text in the page, press Cmd+F while the browser tile has the keyboard, or
+click the magnifying glass in its header. The page marks every match, and the field
+shows which one you are at, such as "3 of 12". Enter or Cmd+G goes to the next
+match, and Shift+Enter or Cmd+Shift+G to the previous one. Esc closes the field and
+puts you back in the page. A page that has its own Cmd+F, such as Google Docs, keeps
+it; use the magnifying glass there. Each tab has its own field, which closes when
+the tab goes to another page. attn does not keep what you search for. Unless
+browser tiles run on Chromium, each new search starts at the top of the page. The
+field then shows only a count, such as "12 matches", when you search again from
+inside a frame of another site, and "1000+ matches" when there are more than 1,000.
+
 Once the tile has more than one tab, or one pinned tab, a strip of tabs shows
 above the page. Click a tab to show it, or press Cmd+Shift+[ and Cmd+Shift+] for
 the previous and next tab. Cmd+W closes the tab you see, and closes the tile once
