@@ -181,6 +181,8 @@ pub struct Stage {
     rows: Vec<Row>,
     /// What to add to an offset in each journal.
     shifts: HashMap<String, i64>,
+    /// What to add to an offset that a failure names. The chat shows it again when other programs have run since.
+    uncommitted: HashMap<i64, i64>,
     names: Names,
     wants: Option<Vec<Step>>,
     pub steps: Vec<Step>,
@@ -394,6 +396,9 @@ static OFFSET: LazyLock<Regex> = LazyLock::new(|| {
         r"(?<before>(?<of>[a-z]+)?/?<agent(?<nth>[0-9]+)>/([a-z]+/)?)(?<offset>[0-9]+)\b(?<more>/[0-9]+)?",
     )
 });
+/// How a run that failed at a commit names the offset that it had read to.
+static UNCOMMITTED: LazyLock<Regex> =
+    LazyLock::new(|| regex(r"\b(?<before>commit journal to )(?<offset>[0-9]+)\b"));
 static TOOK: LazyLock<Regex> = LazyLock::new(|| regex(r#"("ms":|startup\.left=)[0-9]+"#));
 /// How each language words that a document is not what it should be.
 static UNREAD: LazyLock<Regex> = LazyLock::new(|| {
@@ -654,6 +659,7 @@ impl Stage {
             armed_before: HashSet::new(),
             rows: Vec::new(),
             shifts: HashMap::new(),
+            uncommitted: HashMap::new(),
             names: Names::default(),
             wants,
             steps: Vec::new(),
@@ -1382,6 +1388,15 @@ impl Stage {
                     false => 0,
                 };
                 format!("{}{}{more}", &found["before"], offset + shift)
+            })
+            .into_owned();
+        let newest = self.shift(self.agents().count());
+        let uncommitted = &mut self.uncommitted;
+        text = UNCOMMITTED
+            .replace_all(&text, |found: &regex::Captures<'_>| {
+                let offset: i64 = found["offset"].parse().unwrap();
+                let shift = *uncommitted.entry(offset).or_insert(newest);
+                format!("{}{}", &found["before"], offset + shift)
             })
             .into_owned();
         text = UNREAD.replace_all(&text, "<unread>").into_owned();
