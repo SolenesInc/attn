@@ -358,7 +358,6 @@ try {
   assert.equal(await read(cleared), "Changed by another process.\n");
   await expect(editor(cleared)).toContainText("Mine. ");
   await fs.writeFile(source(cleared), (await fs.readFile(path.join(repo, "internal/prompts/content", cleared), "utf8")));
-  await page.unroute("**/api/events");
 
   // A save that fails midway keeps the files written before the failure saved.
   await page.goto("about:blank");
@@ -367,24 +366,25 @@ try {
   await editor(cleared).click();
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.type("First. ");
-  await editor(capture).click();
+  const refused = "session/ready-many.md";
+  await editor(refused).click();
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.type("Second. ");
   await fs.chmod(path.join(root, "content/session"), 0o555);
   try {
     await page.keyboard.press("ControlOrMeta+s");
     await expect(page.locator("#notice")).toContainText("Save failed");
-    assert.ok(!(await read(capture)).startsWith("Second. "));
-    for (const [name, typed] of [[cleared, "First. "], [capture, "Second. "]]) {
-      const written = (await read(name)).startsWith(typed);
-      await expect(row(name).locator(".unsaved")).toBeVisible({ visible: !written });
-    }
+    assert.ok((await read(cleared)).startsWith("First. "));
+    assert.ok(!(await read(refused)).startsWith("Second. "));
+    await expect(row(cleared).locator(".unsaved")).toBeHidden();
+    await expect(row(refused).locator(".unsaved")).toBeVisible();
   } finally {
     await fs.chmod(path.join(root, "content/session"), 0o755);
   }
   await page.keyboard.press("ControlOrMeta+s");
   await expect(saveState).toHaveText("All saved");
-  assert.ok((await read(capture)).startsWith("Second. "));
+  assert.ok((await read(refused)).startsWith("Second. "));
+  await page.unroute("**/api/events");
 
   // An unsaved edit the catalog would refuse does not stop another page from opening.
   await editor(cleared).click();
