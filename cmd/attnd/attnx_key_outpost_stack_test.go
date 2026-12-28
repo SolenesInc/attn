@@ -38,10 +38,12 @@ func TestAnAttnxChatOnAnOutpostRunsWithTheHomesKeyWhichTheOutpostKeepsNowhere(t 
 		m.Host = protocol.Ptr(pair.Host)
 		m.Model = protocol.Ptr("openai/gpt-6.1-terra")
 	})
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	idle := func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle }
+	settled := testworld.AwaitSession(app, session, idle)
 	screen := watchCourier(t, app, session, "screen-1", nil)
 	sendToChat(t, app, session, "words-1", "hello")
 	screen.awaitRows(countTag("assistant", 1))
+	testworld.AwaitStateAfter(app, settled, idle)
 	if opened := outpost.AwaitACPRead(fakeagent.AttnxOpen); !slices.Contains(opened.Env, "OPENAI_API_KEY="+ofHome) {
 		t.Fatal("on the outpost attnx runs without the key that the home holds")
 	}
