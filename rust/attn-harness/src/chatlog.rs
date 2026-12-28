@@ -14,6 +14,7 @@ mod kernel;
 mod pictures;
 mod session;
 mod silence;
+mod tasks;
 mod texts;
 
 pub use backup::*;
@@ -29,6 +30,7 @@ pub use kernel::{SESSIONS_NAME, UNUSED_SESSION_CLOSED, UNUSED_SESSION_TIMER, row
 pub use pictures::*;
 pub use session::{KeptRow, KeptRows};
 pub use silence::*;
+pub use tasks::{Drain, Drained, Turn};
 pub use texts::*;
 
 use std::collections::HashMap;
@@ -509,6 +511,14 @@ impl Chat {
     pub async fn commit(&self, batch: Batch) -> Result<Head> {
         self.change(async move |kept| kept.commit(batch).await)
             .await
+    }
+
+    /// Has the work read the agent's journal from that place to its end, and returns how that ended. A drain that the last
+    /// daemon left goes on instead.
+    pub async fn drain(&self, from: Mark, work: Arc<dyn Drain>) -> Result<Drained> {
+        let chat = self.clone();
+        let tell = move |position| chat.committed(position);
+        self.log.kernel.drain(&self.id, from, work, tell).await
     }
 
     pub async fn head(&self) -> Result<Head> {

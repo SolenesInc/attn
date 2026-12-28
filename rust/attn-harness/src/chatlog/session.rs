@@ -3,6 +3,7 @@
 //! What is one for the chat, and each row that can still change, is a document. A row of the timeline becomes an entry when its
 //! run has ended. An entry never changes, so a later change to the row is a new entry with the row's id, and the newest counts.
 
+mod given_up;
 mod old;
 mod reads;
 mod rows;
@@ -18,8 +19,9 @@ use std::rc::Rc;
 use attn_rt::gojson::is_default;
 use attn_rt::golang::quote;
 use attnx_kernel::{
-    ConversationId, Document, DocumentQuery, EntryId, EntryQuery, History, LatestFork, NewEntry,
-    Place, Point, ROOT_CONVERSATION, ScanOrder, Scope, Session, SessionError, delta,
+    ConversationId, Document, DocumentAddress, DocumentQuery, EntryId, EntryQuery, History,
+    LatestFork, NewEntry, Place, Point, ROOT_CONVERSATION, ScanOrder, Scope, Session, SessionError,
+    Tx, delta,
 };
 use serde::{Deserialize, Serialize};
 
@@ -390,6 +392,27 @@ impl InputPlace {
     }
 }
 
+/// What stores a change: the session, in a commit of its own, or a task of it, in the commit that moves the task on.
+pub(super) trait Commits {
+    /// The change is part of a commit that has begun. The kernel's memory of documents can wait for that commit to end, so
+    /// only storage answers a read.
+    const IN_A_COMMIT: bool = false;
+
+    async fn store<T>(
+        self,
+        change: impl AsyncFnOnce(&mut Tx<'_>) -> Result<T, SessionError>,
+    ) -> Result<T, SessionError>;
+}
+
+impl Commits for Session {
+    async fn store<T>(
+        self,
+        change: impl AsyncFnOnce(&mut Tx<'_>) -> Result<T, SessionError>,
+    ) -> Result<T, SessionError> {
+        self.commit(change).await
+    }
+}
+
 pub(super) struct Kept {
     chat: String,
     session: Session,
@@ -404,6 +427,7 @@ pub(super) struct Kept {
     new_branch: Option<Fork>,
     /// The change leaves the live branch, so that no row of it stays open.
     leaves: bool,
+    in_a_commit: bool,
 }
 
 // pi-durable reads as many at a time.
@@ -505,6 +529,7 @@ impl Kept {
             new_inputs: BTreeMap::new(),
             new_branch: None,
             leaves: false,
+            in_a_commit: false,
         })
     }
 
@@ -514,10 +539,21 @@ impl Kept {
         &mut self,
         rules: impl AsyncFnOnce(&mut Kept) -> Result<(T, bool)>,
     ) -> Result<(T, Option<i64>)> {
+        let session = self.session.clone();
+        self.change_in(session, rules).await
+    }
+
+    /// The same, in a commit that does more than this change.
+    pub(super) async fn change_in<T, C: Commits>(
+        &mut self,
+        commits: C,
+        rules: impl AsyncFnOnce(&mut Kept) -> Result<(T, bool)>,
+    ) -> Result<(T, Option<i64>)> {
         let small = self.small.clone();
+        self.in_a_commit = C::IN_A_COMMIT;
         let done = match rules(self).await {
             Ok((value, true)) => {
-                let stored = self.store(&small).await;
+                let stored = self.store(&small, commits).await;
                 stored.map(|()| (value, Some(self.small.head.position)))
             }
             Ok((value, false)) => Ok((value, None)),
@@ -536,6 +572,7 @@ impl Kept {
         self.new_inputs.clear();
         self.new_branch = None;
         self.leaves = false;
+        self.in_a_commit = false;
         done
     }
 
@@ -571,14 +608,14 @@ impl Kept {
         Ok(rows)
     }
 
-    async fn store(&mut self, was: &Small) -> Result<()> {
+    async fn store(&mut self, was: &Small, commits: impl Commits) -> Result<()> {
         let rows = self.touched_rows().await?;
         let small = &self.small;
         let marks: Vec<_> = self.marks.before.keys().cloned().collect();
         let (marked, new_inputs) = (&self.marks.now, std::mem::take(&mut self.new_inputs));
         let (open, timeline) = (&self.timeline.open, &self.timeline);
         let new_branch = self.new_branch.take();
-        let commit = async |tx: &mut attnx_kernel::Tx<'_>| {
+        let commit = async |tx: &mut Tx<'_>| {
             macro_rules! keep {
                 ($part:ident in $doc:ident) => {
                     if small.$part != was.$part {
@@ -629,7 +666,7 @@ impl Kept {
             }
             Ok::<_, SessionError>((stored, tree))
         };
-        let (stored, tree) = self.session.commit(commit).await?;
+        let (stored, tree) = commits.store(commit).await?;
         self.small.tree = tree;
         for (id, stored) in stored {
             let (seq, mut placed) = self.timeline.take(&id).expect("a stored row has a place");
@@ -642,11 +679,30 @@ impl Kept {
         Ok(())
     }
 
+    async fn document<T: Document>(&self, of: T::Of) -> Result<Option<T>> {
+        if !self.in_a_commit {
+            return Ok(self.session.snapshot(of).await?);
+        }
+        let address = document_address::<T>(of);
+        let found = self
+            .session
+            .read(|records| records.find_document(&address, Point::Current));
+        let Some(found) = found.await? else {
+            return Ok(None);
+        };
+        let id = found.document.id;
+        let stored = self
+            .session
+            .read(|records| records.document(id, Point::Current));
+        let value = stored.await?.map(|stored| stored.value);
+        Ok(value.map(serde_json::from_value).transpose()?)
+    }
+
     async fn stored_row(&self, id: &str, stored: Stored) -> Result<Row> {
         let row = match stored {
             Stored::Nowhere => None,
             Stored::Document => {
-                let row = self.session.snapshot::<RowDoc>(id.into()).await?;
+                let row = self.document::<RowDoc>(id.into()).await?;
                 row.map(|RowDoc { kept: row }| row)
             }
             Stored::Entry(entry) => {
@@ -677,7 +733,7 @@ impl Kept {
         if let Some(input) = self.new_inputs.get(id) {
             return Ok(input.clone());
         }
-        let input = self.session.snapshot::<InputDoc>(id.into()).await?;
+        let input = self.document::<InputDoc>(id.into()).await?;
         let input = input.map(|InputDoc { kept: input }| input);
         input.ok_or_else(|| format!("chatlog: input {} is not stored", quote(id)).into())
     }
@@ -707,15 +763,20 @@ impl Kept {
     pub(super) fn agent_sessions(&self) -> BTreeSet<String> {
         self.small.agent_sessions()
     }
-
-    pub(super) async fn close(&self) -> Result<(), SessionError> {
-        self.session.close().await
-    }
 }
 
 /// The same as of an open chat, without reading its rows.
 pub(super) async fn agent_sessions(session: &Session) -> Result<BTreeSet<String>> {
     Ok(Small::read(session).await?.agent_sessions())
+}
+
+fn document_address<T: Document>(of: T::Of) -> DocumentAddress {
+    let place = T::place(of);
+    DocumentAddress {
+        kind: T::KIND.into(),
+        scope: place.lifetime.scope(),
+        key: place.key,
+    }
 }
 
 /// Reads every document of the kind, past the session's own memory of documents.
