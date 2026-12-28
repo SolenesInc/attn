@@ -1602,7 +1602,7 @@ pub(crate) struct ChipSaid {
     setup: Option<Setup>,
     missing: bool,
     payer: Option<String>,
-    pub(crate) offer_start: Option<String>,
+    pub(crate) offer_start: Option<super::chat::StartOffer>,
     open: bool,
 }
 
@@ -1679,19 +1679,8 @@ fn chip_words(state: &State, value: &Route, rules: &Rules, target: &str) -> Chip
                 &m.id,
                 &home.label,
             ));
-        } else if state
-            .facts
-            .settings
-            .get("new_chat_model")
-            .is_none_or(String::is_empty)
-            && let Some(session) = crate::chat::session_of_target(target)
-            && let Some(chat) = state.facts.chats.get(session)
-            && chat
-                .rows()
-                .next_back()
-                .is_some_and(|row| row.value()["event"] == "model")
-        {
-            offer_start = Some(display_name(m));
+        } else if let Some(session) = crate::chat::session_of_target(target) {
+            offer_start = super::chat::start_offer(state, session, &value.model);
         }
     }
     ChipWords {

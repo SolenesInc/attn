@@ -60,7 +60,7 @@ struct Remembered {
 pub(crate) struct Tiles {
     tiles: HashMap<String, Tile>,
     remembered: VecDeque<(String, Remembered)>,
-    talks: HashMap<String, talk::Talk>,
+    pub(crate) talks: HashMap<String, talk::Talk>,
     refused: Option<(String, crate::accounts::Harness, String)>,
     stashes: HashMap<String, Vec<talk::StashEntry>>,
     next_stash_id: u64,

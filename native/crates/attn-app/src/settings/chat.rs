@@ -96,10 +96,61 @@ fn write_route(state: &mut State, _: &str, route: Route, tx: &mut Tx) {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum StartOffer {
+    Asked,
+    Taken,
+}
+
+pub(crate) struct StartTaken {
+    switch: String,
+    before: Route,
+}
+
+pub(super) fn start_offer(state: &State, session: &str, model: &str) -> Option<StartOffer> {
+    let switch = last_switch(state, session)?;
+    let start_on = saved(state, MODEL);
+    if start_on.is_empty() {
+        return Some(StartOffer::Asked);
+    }
+    let taken = (state.window.desk.chats.talks.get(session))?
+        .start_taken
+        .as_ref()?;
+    (taken.switch == switch && start_on == model).then_some(StartOffer::Taken)
+}
+
+fn saved<'a>(state: &'a State, key: &str) -> &'a str {
+    state.facts.settings.get(key).map_or("", String::as_str)
+}
+
+fn last_switch<'a>(state: &'a State, session: &str) -> Option<&'a str> {
+    let last = state.facts.chats.get(session)?.rows().next_back()?;
+    (last.value()["event"] == "model").then(|| last.id())
+}
+
 pub(crate) fn start_on(state: &mut State, session: &str, tx: &mut Tx) {
     let target = crate::chat::model_target(session);
-    if let Some((route, _)) = (target.read)(state, &target.id) {
-        write_route(state, "", route, tx);
+    let Some((route, _)) = (target.read)(state, &target.id) else {
+        return;
+    };
+    let taken = last_switch(state, session).map(|switch| StartTaken {
+        switch: switch.to_owned(),
+        before: Route::new(
+            saved(state, HARNESS),
+            saved(state, MODEL),
+            saved(state, EFFORT),
+        ),
+    });
+    if let Some(talk) = state.window.desk.chats.talks.get_mut(session) {
+        talk.start_taken = taken;
+    }
+    write_route(state, "", route, tx);
+}
+
+pub(crate) fn undo_start_on(state: &mut State, session: &str, tx: &mut Tx) {
+    let talk = state.window.desk.chats.talks.get_mut(session);
+    if let Some(taken) = talk.and_then(|talk| talk.start_taken.take()) {
+        write_route(state, "", taken.before, tx);
     }
 }
 

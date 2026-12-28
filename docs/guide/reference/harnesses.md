@@ -76,8 +76,10 @@ affects every machine.
 
 **Settings → Chat → Providers** manages connections without changing a
 chat's model. **Start on** sets the model for new chats and shows where
-another payer applies. A choice in a chat changes only that chat unless you
-press **Start new chats on it too**.
+another payer applies. A choice in a chat changes only that chat. While
+**Start on** has no model, an Attnx chat then asks **Use this model for new
+chats?** above your message. Press **Yes** to set it, and **Undo** to take
+it back. The line disappears once you send a message.
 
 ## Chat, approvals, and model tiers
 

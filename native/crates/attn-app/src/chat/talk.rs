@@ -8,9 +8,10 @@ use attn_protocol::{
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    ActionTone, Block, Chipped, Popover, Waiting, WaitingAs, chat_command_drawer, chat_command_row,
-    chat_composer_card, chat_dock, chat_field, chat_icon_action, chat_queue_tray,
-    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_writing_area,
+    ActionTone, Block, Chipped, ComposerTop, Popover, Waiting, WaitingAs, chat_command_drawer,
+    chat_command_row, chat_composer_card, chat_composer_offer, chat_dock, chat_field,
+    chat_icon_action, chat_queue_tray, chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
+    chat_writing_area,
 };
 use attn_ui::glyph;
 use attn_ui::icon;
@@ -32,6 +33,7 @@ use crate::harness::catalog::CHAT_KIND;
 use crate::markdown::images;
 use crate::requests::{Answer, Failure, Refused};
 use crate::settings::catalogs;
+use crate::settings::chat::{StartOffer, StartTaken};
 use crate::settings::route::providers::{self, Availability};
 use crate::settings::{Route, RouteHarness, RouteTarget, Rules};
 use crate::sync_queue::PendingMutations;
@@ -123,6 +125,7 @@ pub(crate) struct Talk {
     pub(super) tree_open: bool,
     pub(super) escaped_at: Option<i64>,
     pub(super) keeping: crate::draft_keeping::Keeping,
+    pub(crate) start_taken: Option<StartTaken>,
 }
 
 impl Default for Talk {
@@ -149,6 +152,7 @@ impl Default for Talk {
             tree_open: false,
             escaped_at: None,
             keeping: crate::draft_keeping::Keeping::default(),
+            start_taken: None,
         }
     }
 }
@@ -1538,6 +1542,9 @@ pub(super) fn dock(
         .is_some_and(|m| m.pane == pane && m.session == session);
     let permission = super::permission::chip((pane, session), chat, permission_open, t);
     let acts = composer_actions((pane, session), chat, talk, (tile, stands), t);
+    let offer = chip
+        .and_then(|chip| chip.words.as_ref()?.said().offer_start)
+        .map(|offer| ComposerTop::Offer(start_offer((pane, session), offer, t)));
     let card = chat_composer_card(
         super::pictures::tray(
             (pane, session),
@@ -1550,40 +1557,12 @@ pub(super) fn dock(
         model.into_iter().chain(permission).collect(),
         meter,
         acts,
-        panel,
+        panel.map(ComposerTop::Away).or(offer),
         t,
     )
     .key(format!("tile.{pane}.chat.composer.card"));
-    let offer = chip
-        .and_then(|chip| chip.words.as_ref()?.said().offer_start.as_ref())
-        .map(|name| {
-            let session = session.to_owned();
-            attn_ui::blocks::Inline::loose()
-                .items_center()
-                .child(
-                    words(
-                        format!("This chat runs on {name}."),
-                        Type::Body,
-                        t.text_primary,
-                    )
-                    .key(format!("tile.{pane}.chat.runs-on")),
-                )
-                .child(
-                    El::from(
-                        Button::new("Start new chats on it too")
-                            .look(Look::Plain)
-                            .size(Size::Compact)
-                            .on_press(move |state: &mut State, tx: &mut Tx| {
-                                crate::settings::chat::start_on(state, &session, tx)
-                            })
-                            .build(t),
-                    )
-                    .key(format!("tile.{pane}.chat.start-on")),
-                )
-        });
     let parts = live
         .into_iter()
-        .chain(offer)
         .chain(bar)
         .chain(slash_drawer)
         .chain(shoulder)
@@ -1592,6 +1571,30 @@ pub(super) fn dock(
         .chain([card])
         .collect();
     chat_dock(format!("tile.{pane}.chat.dock"), parts, t)
+}
+
+fn start_offer((pane, session): (&str, &str), offer: StartOffer, t: &Tokens) -> El {
+    let (said, act, look, press): (_, _, _, fn(&mut State, &str, &mut Tx)) = match offer {
+        StartOffer::Asked => (
+            "Use this model for new chats?",
+            "Yes",
+            Look::Plain,
+            crate::settings::chat::start_on,
+        ),
+        StartOffer::Taken => (
+            "New chats use this model",
+            "Undo",
+            Look::Quiet,
+            crate::settings::chat::undo_start_on,
+        ),
+    };
+    let (composer, session) = (composer_key(pane), session.to_owned());
+    let key = format!("tile.{pane}.chat.start-offer");
+    let act = place::act(format!("{key}.act"), act, look, t, move |state, tx| {
+        press(state, &session, tx);
+        tx.focus_and_reveal(composer.clone(), false);
+    });
+    chat_composer_offer(key, said, offer == StartOffer::Taken, act, t)
 }
 
 fn slash_drawer_view(

@@ -2069,11 +2069,38 @@ fn a_new_chat_on_the_stored_model_asks_about_its_ended_sign_in_only_on_send() {
 }
 
 #[test]
-fn start_new_chats_offers_only_the_last_pick_and_saves_it_only_when_asked() {
+fn the_composer_offers_the_last_pick_for_new_chats_and_takes_a_yes_back() {
     let daemon = attnx();
     offers(&daemon, &["a", "b"]);
     let mut world = chat(daemon, chat_session(None), "");
-    world.daemon.on("set_setting", |_| check(true, ""));
+    let kept = std::sync::Mutex::new(serde_json::Map::new());
+    world.daemon.on("set_setting", move |asked| {
+        let mut kept = kept.lock().unwrap();
+        let key = asked["key"].as_str().unwrap().to_owned();
+        kept.insert(key, asked["value"].clone());
+        json!({
+            "event": "settings_updated",
+            "request_id": asked["request_id"],
+            "success": true,
+            "profile_id": asked["profile_id"],
+            "changed_key": asked["key"],
+            "settings": *kept,
+        })
+    });
+    let offer = |world: &World| {
+        let said = named(world, "tile.c.chat.start-offer.said")?;
+        Some((said, named(world, "tile.c.chat.start-offer.act")?))
+    };
+    let asked = Some(("Use this model for new chats?".into(), "Yes".into()));
+    let answer = |world: &mut World| {
+        press_chord(world, "shift+tab");
+        assert_eq!(
+            focused(world).as_deref(),
+            Some("tile.c.chat.start-offer.act")
+        );
+        press(world, Key::Text(" ".into()));
+        assert_eq!(focused(world).as_deref(), Some("tile.c.chat.composer"));
+    };
     send_words(&mut world, "waiting");
     for (n, id) in [(2, "a"), (3, "b")] {
         if n == 2 {
@@ -2099,13 +2126,10 @@ fn start_new_chats_offers_only_the_last_pick_and_saves_it_only_when_asked() {
                 state,
             ),
         );
-        assert_eq!(
-            named(&world, "tile.c.chat.runs-on"),
-            Some(format!("This chat runs on Model {id}."))
-        );
+        assert_eq!(offer(&world), asked);
         assert!(sets(&world).is_empty());
     }
-    click(&mut world, "tile.c.chat.start-on");
+    answer(&mut world);
     assert_eq!(
         sets(&world),
         [
@@ -2114,8 +2138,27 @@ fn start_new_chats_offers_only_the_last_pick_and_saves_it_only_when_asked() {
             (json!("new_chat_effort"), json!("high"))
         ]
     );
+    let taken = Some(("New chats use this model".into(), "Undo".into()));
+    assert_eq!(offer(&world), taken);
+    answer(&mut world);
+    assert_eq!(
+        sets(&world)[3..],
+        [
+            (json!("new_chat_harness"), json!("")),
+            (json!("new_chat_model"), json!("")),
+            (json!("new_chat_effort"), json!(""))
+        ]
+    );
+    assert_eq!(offer(&world), asked);
+    answer(&mut world);
+    assert_eq!(offer(&world), taken);
     assert_eq!(composed(&world), "waiting");
     assert!(sent(&world, "chat_send").is_empty());
+    let mut state = idle();
+    state["model"] = json!({"harness":"attnx","model":"openai/b","effort":"high"});
+    let next = json!([{"_tag":"user","id":"u4","entry":4,"text":"waiting"}]);
+    emit(&mut world, 4, true, timeline(next, state));
+    assert_eq!(offer(&world), None);
 }
 
 fn refuse_send(world: &mut World, kind: &str) {

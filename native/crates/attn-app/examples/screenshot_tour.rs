@@ -12388,7 +12388,7 @@ fn chat_model_picker(dark: bool) {
     }
 }
 
-fn attnx_answers(daemon: &Daemon, signed_in: bool) {
+fn attnx_answers(daemon: &Daemon, dark: bool, signed_in: bool) {
     let mut list = attn_testkit::built_in_harnesses();
     list.push(attn_protocol::Harness {
         id: "attnx".into(),
@@ -12408,6 +12408,17 @@ fn attnx_answers(daemon: &Daemon, signed_in: bool) {
     });
     daemon.set_harnesses(list);
     serve_marks(daemon);
+    let theme = if dark { "dark" } else { "light" };
+    let kept = std::sync::Mutex::new(serde_json::Map::from_iter([("theme".into(), theme.into())]));
+    daemon.on("set_setting", move |asked| {
+        let mut kept = kept.lock().unwrap();
+        kept.insert(
+            asked["key"].as_str().unwrap().to_owned(),
+            asked["value"].clone(),
+        );
+        json!({"event": "settings_updated", "request_id": asked["request_id"], "success": true,
+               "profile_id": asked["profile_id"], "changed_key": asked["key"], "settings": *kept})
+    });
     daemon.on("chat_providers", move |_| {
         let connection = |id: &str, name: &str, paid: &str, title: &str, short: &str| {
             let plan = id == "openai" && signed_in;
@@ -12561,7 +12572,7 @@ fn chat_attnx(dark: bool) {
             dark,
             chat_timeline(rows.clone(), state),
             json!([]),
-            |daemon| attnx_answers(daemon, signed_in),
+            |daemon| attnx_answers(daemon, dark, signed_in),
         );
         click(&mut world, Target::key("tile.c.chat.composer"));
         let press = |world: &mut World, keys: &str| {
@@ -12572,6 +12583,11 @@ fn chat_attnx(dark: bool) {
         press(&mut world, "mod+shift+m");
         press(&mut world, "escape");
         snap(&mut world, name, dark);
+        if signed_in {
+            press(&mut world, "shift+tab");
+            press(&mut world, "space");
+            snap(&mut world, "chat-attnx-taken", dark);
+        }
         press(&mut world, "mod+shift+m");
         snap(&mut world, &format!("{name}-models"), dark);
         for id in ["opencode-go", "opencode"] {
@@ -12595,6 +12611,29 @@ fn chat_attnx(dark: bool) {
     }
 }
 
+fn chat_attnx_full(dark: bool) {
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
+        {"_tag": "notice", "id": "n1", "entry": 2, "event": "model",
+         "text": "Ada switched to Attnx · openai/gpt-6.3-astra · high"},
+    ]);
+    let mut state = chat_state("working");
+    state["model"] = json!({"harness": "attnx", "model": "openai/gpt-6.3-astra", "effort": "high"});
+    state["inbox"] = json!([{"input": "i1", "text": "then run clippy", "steer": false}]);
+    let load = chat_timeline(rows, state);
+    let mut world = chat_beside_answering(dark, load, json!([]), |daemon| {
+        attnx_answers(daemon, dark, true)
+    });
+    click(&mut world, Target::key("tile.c.chat.composer"));
+    world.gesture(|app| app.type_text("Add a test for an empty file"));
+    for keys in ["mod+s", "mod+shift+m", "escape"] {
+        let chord = rune::Chord::parse(keys).expect("the chord parses");
+        world.gesture(|app| app.key(attn_testkit::key_event(&chord)));
+        world.settle();
+    }
+    snap(&mut world, "chat-attnx-full", dark);
+}
+
 fn settings_chat_attnx(dark: bool) {
     for (name, signed_in) in [("settings-attnx", true), ("settings-attnx-api", false)] {
         let mut world = settings_world(
@@ -12608,7 +12647,7 @@ fn settings_chat_attnx(dark: bool) {
                 ("new_chat_effort", "high"),
             ],
             |_| {},
-            |daemon| attnx_answers(daemon, signed_in),
+            |daemon| attnx_answers(daemon, dark, signed_in),
         );
         snap(&mut world, name, dark);
     }
@@ -15522,6 +15561,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_tile_opening", || chat_tile_opening(dark));
         scene("chat_model_picker", || chat_model_picker(dark));
         scene("chat_attnx", || chat_attnx(dark));
+        scene("chat_attnx_full", || chat_attnx_full(dark));
         scene("settings_chat_attnx", || settings_chat_attnx(dark));
         scene("snooze_menu", || snooze_menu(dark));
         scene("rename_session", || rename_session(dark));

@@ -34,6 +34,8 @@ const MINIMAP_PREVIEW_REPLY_MAX_H: f32 = 54.0;
 const MINIMAP_TICK_H: f32 = 8.0;
 const MINIMAP_TICK_HIT_W: f32 = 32.0;
 const CIRCLE_ACTION: f32 = 28.0;
+/// The offer over the message, as the chosen prototype draws it: a compact button with 6 around it.
+const OFFER_LINE: f32 = 38.0;
 const GLOW: f32 = 3.0;
 /// The context meter's length beside its numbers, as pictures 6–8 on s-0yca5z draw it.
 const CONTEXT_METER: f32 = 44.0;
@@ -1716,17 +1718,53 @@ pub fn chat_icon_action(
         .focusable(true)
 }
 
+pub enum ComposerTop {
+    Away(El),
+    Offer(El),
+}
+
+pub fn chat_composer_offer(
+    key: impl Into<String>,
+    said: &'static str,
+    taken: bool,
+    act: El,
+    t: &Tokens,
+) -> El {
+    let key = key.into();
+    let said = door::gap(row().items_center().grow(1.0).min_w(0.0), Space::S8)
+        .children(taken.then(|| icon(&crate::icon::CHECK, IconSize::Small, t.accent)))
+        .child(
+            words(said, Type::Body, t.text_secondary)
+                .key(format!("{key}.said"))
+                .single_line()
+                .truncate()
+                .min_w(0.0)
+                .shrink(),
+        );
+    let end = match taken {
+        true => Space::S4,
+        false => Space::S12,
+    };
+    let edge = Radius::Panel.pt();
+    let line = door::gap(row().w_full().h(OFFER_LINE).items_center(), Space::S12)
+        .fill(t.bg_panel)
+        .border_sides([1.0, 1.0, 0.0, 1.0], t.border)
+        .key(key)
+        .child(said)
+        .child(act);
+    door::round_corners(door::sides(line, Space::S12, end), [edge, edge, 0.0, 0.0])
+}
+
 /// Unified T3-Code-style composer card: rich multiline input on top, model trigger + context
 /// meter + circular icon action buttons on the bottom toolbar inside the same rounded frame.
-/// The pictures that go with the message sit above the input. While a message would not go on from
-/// the chat's latest place, `panel` says what a send does, and the card's edge glows.
+/// The pictures that go with the message sit above the input.
 pub fn chat_composer_card(
     pictures: Option<El>,
     field: El,
     chips: Vec<El>,
     meter: Option<El>,
     acts: Vec<El>,
-    panel: Option<El>,
+    top: Option<ComposerTop>,
     t: &Tokens,
 ) -> El {
     let toolbar = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
@@ -1734,7 +1772,7 @@ pub fn chat_composer_card(
         .child(el_fill())
         .children(meter)
         .children(acts);
-    let away = panel.is_some();
+    let away = matches!(top, Some(ComposerTop::Away(_)));
     let edge = if away { t.focus } else { t.border };
     let inset = |part| door::sides(part, Space::S12, Space::S12);
     let written = door::gap(
@@ -1744,16 +1782,16 @@ pub fn chat_composer_card(
     .children(pictures.map(inset))
     .child(inset(field).scroll_bar_styled(crate::scroll_bar(t)))
     .child(inset(toolbar));
-    let written = match away {
-        true => written.border_sides([1.0, 0.0, 0.0, 0.0], t.border),
-        false => written,
+    let written = match top {
+        Some(_) => written.border_sides([1.0, 0.0, 0.0, 0.0], t.border),
+        None => written,
     };
     let card = col()
         .w_full()
         .shrink()
         .fill(t.bg_input)
         .border(1.0, edge)
-        .children(panel)
+        .children(top.map(|(ComposerTop::Away(top) | ComposerTop::Offer(top))| top))
         .child(written);
     let card = match away {
         true => card.box_shadow(rune::Shadow {
