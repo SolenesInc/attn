@@ -1539,6 +1539,8 @@ let answer = 42;
 Inside details body.
 
 </details>
+
+---
 ";
     let disk = Disk::default();
     let plain = json!({
