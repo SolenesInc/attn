@@ -34,6 +34,12 @@ jobs:
         working-directory: .
         run: ./scripts/ci-runner-class.sh
 
+      - name: Take the build of an earlier night
+        if: runner.os == 'macOS'
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: native
+
       - name: Cargo clippy
         if: matrix.do == 'lint' || matrix.do == 'all'
         uses: ./.github/actions/native-clippy
@@ -116,3 +122,9 @@ jobs:
         uses: ./.github/actions/upload-test-receipts
         with:
           name: native-${{ inputs.os }}-${{ matrix.do }}
+
+      - name: Keep the build for the next night
+        if: runner.os == 'macOS' && !cancelled()
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: native

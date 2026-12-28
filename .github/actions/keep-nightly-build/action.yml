@@ -1,0 +1,27 @@
+name: Keep this job's build for the next night
+description: On main, attach what this job compiled to the run, where take-nightly-build of a later run finds it.
+inputs:
+  job:
+    description: The name of the build, one for each job
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Pack the build
+      id: pack
+      if: github.ref == 'refs/heads/main'
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: scripts/nightly-build pack "${{ inputs.job }}" >> "$GITHUB_OUTPUT"
+
+    - name: Attach the build to the run
+      if: github.ref == 'refs/heads/main'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ steps.pack.outputs.name }}
+        path: ${{ steps.pack.outputs.file }}
+        if-no-files-found: error
+        # A job can go some nights without a Mac.
+        retention-days: 7
+        compression-level: 0
+        overwrite: true

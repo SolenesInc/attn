@@ -32,7 +32,9 @@ runs:
     - name: Ensure ghostty-vt artifacts
       uses: ./.github/actions/cache-ghostty-vt
 
+    # A Mac job takes its build with scripts/nightly-build.
     - name: Cache Rust build
+      if: runner.os != 'macOS'
       uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
       with:
         workspaces: |

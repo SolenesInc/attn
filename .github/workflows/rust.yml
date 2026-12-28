@@ -41,6 +41,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Take the build of an earlier night
+        if: runner.os == 'macOS'
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: rust-crates
+
       - uses: ./.github/actions/setup-rust-daemon
         with:
           cache: ${{ matrix.do }}
@@ -91,6 +97,12 @@ jobs:
         uses: ./.github/actions/upload-test-receipts
         with:
           name: rust-crates-${{ matrix.do }}-${{ inputs.os }}
+
+      - name: Keep the build for the next night
+        if: runner.os == 'macOS' && !cancelled()
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: rust-crates
 
       - name: Keep this repository's crates out of the Rust cache
         # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
@@ -154,6 +166,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Take the build of an earlier night
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: rust-daemons-${{ matrix.part }}
+
       - uses: ./.github/actions/setup-rust-daemon
 
       - uses: ./.github/actions/take-built-attnd
@@ -189,7 +206,8 @@ jobs:
         with:
           name: rust-daemons-${{ inputs.os }}-${{ matrix.part }}
 
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+      - name: Keep the build for the next night
+        if: "!cancelled()"
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: rust-daemons-${{ matrix.part }}

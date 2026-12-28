@@ -122,6 +122,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust_macos != 'carried' || needs.changes.outputs.pty_upgrade_macos != 'carried' || needs.changes.outputs.app_acceptance != 'carried'
     permissions:
+      actions: read
       contents: read
     runs-on: macos-15
     # 2026-12-26: attnd took 15 min in the job Daemons (2), which built it for itself (run 51980815711).
@@ -129,7 +130,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Take the build of an earlier night
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: daemon-build
+
       - uses: ./.github/actions/share-built-attnd
+
+      - name: Keep the build for the next night
+        if: "!cancelled()"
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: daemon-build
 
   pty-compatibility:
     name: PTY upgrade
@@ -144,6 +156,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.native_macos != 'carried'
     permissions:
+      actions: read
       contents: read
     uses: ./.github/workflows/native.yml
     with:
@@ -188,6 +201,7 @@ jobs:
     needs: [changes, daemon-build]
     if: needs.changes.outputs.app_acceptance != 'carried'
     permissions:
+      actions: read
       contents: read
     runs-on: macos-15
     # 2026-12-26: 9 min while attnd was the Go one (run 51903896642); attnd's own cold build took 846s on Linux.
@@ -207,6 +221,11 @@ jobs:
 
       - name: Report runner class
         run: ./scripts/ci-runner-class.sh
+
+      - name: Take the build of an earlier night
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: app-acceptance
 
       - name: Build the App acceptance tree
         id: build-app
@@ -289,6 +308,12 @@ jobs:
             ${{ runner.temp }}/attn-real-app-harness/daemon/*.log
             ${{ runner.temp }}/attn-real-app-harness/app/*
 
+      - name: Keep the build for the next night
+        if: "!cancelled()"
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: app-acceptance
+
       - name: Clean instance
         if: always()
         run: ./attn instance clean "$ATTN_INSTANCE"
@@ -298,6 +323,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.native_release != 'carried'
     permissions:
+      actions: read
       contents: read
     runs-on: macos-15
     # 2026-12-26: 12 min while attnd was the Go one (run 51903896642); attnd's own cold build took 846s on Linux.
@@ -317,14 +343,10 @@ jobs:
         with:
           toolchain: '1.100.0'
 
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
+      - name: Take the build of an earlier night
+        uses: ./.github/actions/take-nightly-build
         with:
-          shared-key: native-release-profile
-          workspaces: |
-            native
-            pty-host
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          job: release-preflight
 
       - name: Build the native release app
         env:
@@ -335,6 +357,12 @@ jobs:
         run: |
           version="$(bash ./scripts/version.sh)"
           ./scripts/check-macos-release-app.sh native/target/staged/attn.app "$version"
+
+      - name: Keep the build for the next night
+        if: "!cancelled()"
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: release-preflight
 
   full-macos:
     name: Full macOS run

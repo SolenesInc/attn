@@ -1,0 +1,15 @@
+name: Take the build of an earlier night
+description: Put what this job compiled in the newest nightly run in its place. Check out the repository first, and compile after it. The job needs permission to read actions.
+inputs:
+  job:
+    description: The name under which keep-nightly-build keeps the build
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Take the build
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: scripts/nightly-build take "${{ inputs.job }}"
