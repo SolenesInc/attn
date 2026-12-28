@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: pi go-back wire test finds no node on CI",
+  "at": "2026-12-28T14:11:25.709Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52307598136",
+  "repairs": "f7fd33ab89"
+}
