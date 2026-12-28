@@ -1251,6 +1251,18 @@ fn an_empty_comment_box_closes_on_a_press_outside_it_and_one_with_words_stays() 
         .screen()
         .get(Target::key("tile.m.document.composer.field"));
     assert_eq!(field.value.as_deref(), Some("Ship it"));
+    world.gesture(|app| app.click(Target::key("sidebar.session.s-b")));
+    assert_eq!(
+        world
+            .daemon
+            .sent_of("desktop_show_session")
+            .last()
+            .map(|r| r["session_id"].clone()),
+        Some("s-b".into()),
+        "the press outside lands"
+    );
+    assert!(composer(&world), "and the box with words still stays");
+    click(&mut world, "composer.field");
     escape(&mut world);
     assert!(!composer(&world));
     world.advance(Duration::from_secs(7));

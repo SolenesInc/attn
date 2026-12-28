@@ -799,7 +799,7 @@ fn composer_box(
                 .push(save),
         )
         .build(t);
-    popover
+    let popover = popover
         .w(width)
         .max_h(room.max(0.0))
         .on_press(|_: &mut State| {})
@@ -808,7 +808,12 @@ fn composer_box(
         })
         .modal_primary_repost(true)
         .modal_wheel_through(true)
-        .absolute(left, top)
+        .absolute(left, top);
+    if blank {
+        popover
+    } else {
+        popover.modal_accessory("window")
+    }
 }
 
 fn composer_text<'a>(state: &'a mut State, tile: &str) -> &'a mut TextEdit {

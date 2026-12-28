@@ -1304,6 +1304,14 @@ fn a_chain_shown_by_hover_leaves_its_keys_to_the_terminal_until_the_shortcut_pin
         "the shortcut gives the hovered chain the keyboard"
     );
     assert_eq!(picked_agent(&world, surface), Some(0), "and keeps its pick");
+    world.gesture(|app| {
+        app.runtime.wheel(pane.0, pane.1, 200.0);
+    });
+    assert_eq!(
+        picked_agent(&world, surface),
+        Some(0),
+        "a pinned chain stays while what is behind it scrolls"
+    );
     key(&mut world, Key::Down);
     assert_eq!(picked_agent(&world, surface), Some(1));
     key(&mut world, Key::Up);
