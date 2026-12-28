@@ -1,5 +1,5 @@
 import * as NativeRouter from '@effect/ui-native/NativeRouter'
-import { AppRoute } from './routes'
+import { AppRoute, isSameScreen } from './routes'
 
 export type Columns = { readonly list: number }
 
@@ -13,12 +13,21 @@ type Followed = {
   readonly left: NativeRouter.Stack<AppRoute>
 }
 
+const followScreens = (
+  stack: NativeRouter.Stack<AppRoute>,
+  navigation: NativeRouter.Navigation<AppRoute>,
+) => {
+  const replaced = stack[navigation.index]
+  const stays = replaced !== undefined && isSameScreen(replaced.route, navigation.route)
+  return NativeRouter.follow(AppRoute, stays ? stack : stack.slice(0, navigation.index), navigation)
+}
+
 export const followKept = (
   { stack, left }: Followed,
   navigation: NativeRouter.Navigation<AppRoute>,
   keeps: boolean,
 ): Followed => {
-  const next = NativeRouter.follow(AppRoute, stack, navigation)
+  const next = followScreens(stack, navigation)
   if (!keeps) return { stack: next, left: [] }
   const gone = stack.filter(({ id }) => !next.some((entry) => entry.id === id))
   const known = [...gone, ...left]

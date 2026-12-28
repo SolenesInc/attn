@@ -1,16 +1,50 @@
 import { Locator, TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { homeNotebookApi } from 'attn-phone-core/link'
+import type { PhoneAsk } from 'attn-phone-core/asks/ask'
+import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
+import { homeCommentsApi } from 'attn-phone-core/link'
 import { Effect } from 'effect'
-import { minutesAgo, nth, personal, phone, role, seed, session, testId, textbox, type World } from './world'
+import {
+  minutesAgo,
+  nth,
+  now,
+  personal,
+  phone,
+  role,
+  seed,
+  session,
+  testId,
+  textbox,
+  type World,
+} from './world'
 
 const pier = { ...session('s1', 'North pier', 'working'), terminalId: 't1' }
 const tide = { ...session('s2', 'Tide tables', 'waiting', minutesAgo(5)), terminalId: 't2' }
 
+const ask = (id: string, subject: string): PhoneAsk => ({
+  id,
+  sessionId: 's1',
+  subject,
+  parts: [],
+  createdAt: now,
+  seedSlug: '',
+  seedTitle: '',
+  crewMember: null,
+  chief: false,
+  stranded: false,
+  re: null,
+  reply: null,
+  tooLarge: null,
+  files: [],
+  commands: [],
+  runsAt: null,
+  commandBlocks: null,
+})
+
 const onIPad = <E>(body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>) =>
   phone({ pairings: [personal], platform: 'ios' }, (w) =>
     Effect.gen(function* () {
-      yield* w.home(personal).welcome(homeNotebookApi)
+      yield* w.home(personal).welcome(homeCommentsApi)
       yield* w.home(personal).sessions([pier, tide])
       yield* w.home(personal).garden([seed('s-aaaaaa', 'Paint the boat'), seed('s-bbbbbb', 'Mend the net')])
       yield* w.window(1210)
@@ -21,7 +55,7 @@ const onIPad = <E>(body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>
 const entry = (title: string): Locator.Locator => ({
   description: `the row ${title}`,
   all: (root) =>
-    ['queue-entry', 'seed-entry', 'notebook-file', 'notebook-folder']
+    ['queue-entry', 'ask-entry', 'seed-entry', 'notebook-file', 'notebook-folder']
       .flatMap((id) => testId(id).all(root))
       .filter((node) => Locator.textOf(node as never).includes(title)),
 })
@@ -59,8 +93,29 @@ const openNotebook = (w: World) =>
     yield* listed(w, 'notebook_folder', '', [
       { path: 'plans', is_folder: true },
       { path: 'tides.md', is_folder: false },
+      { path: 'ropes.md', is_folder: false },
+      { path: 'sails.md', is_folder: false },
     ])
     yield* listed(w, 'notebook_notes', '', [])
+  })
+
+const arrives = (w: World, path: string, text: string) =>
+  Effect.gen(function* () {
+    yield* w.tellFile({
+      _tag: 'Saved',
+      file: {
+        name: path,
+        kind: HomeGatewayFileKind.Markdown,
+        mediaType: 'text/plain',
+        bytes: text.length,
+        copyMadeAt: null,
+        notebookPath: path,
+        path: `home/key/${path}`,
+        uri: `file:///cache/${path}`,
+        keptUntil: now + 60_000,
+      },
+    })
+    yield* w.answer(w.take('readFile'), text)
   })
 
 describe('the columns of a wide window', () => {
@@ -119,6 +174,73 @@ describe('the columns of a wide window', () => {
           String((yield* w.all(textbox('Reply to the agent')))[0]!.props?.['value']),
           'half a mess',
         )
+      }),
+    ),
+  )
+
+  it.effect('show each note tapped in the list, one after another, and keep a comment begun on one', () =>
+    onIPad((w) =>
+      Effect.gen(function* () {
+        yield* openNotebook(w)
+        yield* w.press(entry('tides'))
+        yield* w.press(entry('ropes'))
+        yield* arrives(w, 'ropes.md', 'Splice the ropes.')
+        yield* w.expect(testId('file-markdown')).toHaveText('Splice the ropes.')
+        yield* w.type(textbox('Comment'), 'Which ro')
+        yield* w.press(entry('sails'))
+        yield* arrives(w, 'sails.md', 'Patch the sails.')
+        yield* w.expect(testId('file-markdown')).toHaveText('Patch the sails.')
+        assert.isTrue(yield* isMarked(w, 'sails'))
+        assert.isFalse(yield* isMarked(w, 'ropes'))
+        assert.strictEqual(yield* w.prop(textbox('Comment'), 'value'), '')
+        yield* w.press(entry('ropes'))
+        yield* arrives(w, 'ropes.md', 'Splice the ropes.')
+        yield* w.expect(testId('file-markdown')).toHaveText('Splice the ropes.')
+        assert.strictEqual(yield* w.prop(textbox('Comment'), 'value'), 'Which ro')
+        assert.deepStrictEqual(
+          w.openedLinks().map(({ link }) => link.target),
+          ['tides.md', 'ropes.md', 'sails.md', 'ropes.md'],
+        )
+      }),
+    ),
+  )
+
+  it.effect('put a note tapped in the list in the place of one and of the note its link opened', () =>
+    onIPad((w) =>
+      Effect.gen(function* () {
+        yield* openNotebook(w)
+        yield* w.press(entry('tides'))
+        yield* arrives(w, 'tides.md', 'See [the boat](boat.md)')
+        yield* w.press(role('link', 'the boat'))
+        yield* arrives(w, 'boat.md', 'Paint the boat.')
+        yield* w.press(entry('ropes'))
+        yield* arrives(w, 'ropes.md', 'Splice the ropes.')
+        yield* w.expect(testId('file-markdown')).toHaveText('Splice the ropes.')
+        yield* w.press(role('button', '‹ Back'))
+        yield* w.expect(testId('nothing-open')).toExist()
+      }),
+    ),
+  )
+
+  it.effect('show each ask and each seed tapped in the list, one after another', () =>
+    onIPad((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).asks([ask('a1', 'Which rope?'), ask('a2', 'Which sail?')])
+        for (const subject of ['Which rope?', 'Which sail?', 'Which rope?']) {
+          yield* w.press(entry(subject))
+          yield* w.expect(testId('ask-screen')).toHaveText(new RegExp(subject.replace('?', '\\?')))
+          assert.isTrue(yield* isMarked(w, subject))
+        }
+        yield* w.press(role('tab', 'Garden'))
+        for (const [title, id] of [
+          ['Paint the boat', 's-aaaaaa'],
+          ['Mend the net', 's-bbbbbb'],
+          ['Paint the boat', 's-aaaaaa'],
+        ] as const) {
+          yield* w.press(entry(title))
+          assert.strictEqual(w.sent('seed_get').at(-1)?.command['seed_id'], id)
+          assert.isTrue(yield* isMarked(w, title))
+        }
       }),
     ),
   )

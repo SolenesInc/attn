@@ -188,7 +188,7 @@ export const listNavigationOf = (message: AppMessage, { index, beside }: ListPla
   return showFrom(index + 1, isList(route) ? [route, ...beside] : [route])
 }
 
-const isSameScreen = (a: AppRoute, b: AppRoute): boolean =>
+export const isSameScreen = (a: AppRoute, b: AppRoute): boolean =>
   a._tag === 'Session' && b._tag === 'Session'
     ? a.params.pairingId === b.params.pairingId && a.params.sessionId === b.params.sessionId
     : AppRoute.print(a) === AppRoute.print(b)
