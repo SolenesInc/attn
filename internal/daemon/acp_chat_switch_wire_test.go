@@ -82,7 +82,7 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 	requireTold(t, "Codex", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\nfind the flaky test\n</user>", "<assistant>\nfound it\n</assistant>"}, nil, "model")
 	rows := rowTexts(turnRows(t, app, session, sending))
 	if len(rows) != 5 || rows[0] != "user: find the flaky test" || rows[1] != "assistant: found it" ||
-		!strings.Contains(rows[2], " switched from Claude Code") || !strings.HasSuffix(rows[2], " to Codex · gpt-6.2-astra") || rows[4] != "assistant: on gpt-6.2-astra at low" {
+		!strings.Contains(rows[2], " switched from Claude Code") || !strings.HasSuffix(rows[2], " to Codex · 6.2 Astra") || rows[4] != "assistant: on gpt-6.2-astra at low" {
 		t.Fatalf("the chat's rows are %q, want Claude's turn, a row for the switch, then the turn on Codex's Astra", rows)
 	}
 
@@ -120,7 +120,7 @@ func TestAPickOfAnotherHarnessAsClaudeNotesItsModelShowsOneSwitchAndRunsThePick(
 	sending := sendToChat(t, app, session, "words-1", "model")
 	rows := rowTexts(turnRows(t, app, session, sending))
 	switches := slices.DeleteFunc(slices.Clone(rows), func(row string) bool { return !strings.Contains(row, " switched from ") })
-	if len(switches) != 1 || !strings.HasSuffix(switches[0], " to Codex · gpt-6.2-astra") || rows[len(rows)-1] != "assistant: on gpt-6.2-astra at low" {
+	if len(switches) != 1 || !strings.HasSuffix(switches[0], " to Codex · 6.2 Astra") || rows[len(rows)-1] != "assistant: on gpt-6.2-astra at low" {
 		t.Fatalf("the chat's rows are %q, want one row for the switch to Codex's Astra and the next turn on it", rows)
 	}
 	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != string(fakeagent.Codex) || protocol.Deref(got.Model) != "gpt-6.2-astra" {

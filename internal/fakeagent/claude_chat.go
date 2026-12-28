@@ -95,8 +95,7 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 				c.instructions, c.snapshot, c.mcpServers = message.Request.Instructions, message.Request.Snapshot, message.Request.McpServers
 				models, err := claudeModels(cfg)
 				if err != nil {
-					fmt.Fprintln(os.Stderr, "fake claude:", err)
-					return 1
+					models = ClaudeModels
 				}
 				answer = map[string]any{"models": models, "claude_code_version": ClaudeVersion, "account": claudeAccount(cfg)}
 				if len(c.mcpServers) > 0 {

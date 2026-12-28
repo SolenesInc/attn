@@ -26,7 +26,7 @@ var ClaudeModels = []ClaudeModel{
 }
 
 // claudeModelsFile, beside the stand-in's programs, holds the models that a stand-in claude lists instead of ClaudeModels.
-// While it holds no JSON, a claude asked for its models exits.
+// While it holds no JSON, a claude asked for its models exits, and one in a chat lists ClaudeModels.
 const claudeModelsFile = "claude-models.json"
 
 func listedClaudeModels() ([]ClaudeModel, error) {
