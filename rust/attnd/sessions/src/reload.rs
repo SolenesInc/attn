@@ -435,13 +435,11 @@ impl Daemon {
         self.logf(&format!(
             "reload: using stored launch intent for {id}: {unrecorded}"
         ));
-        let model = intent.launched_model();
         let params = SessionLaunchParams {
             recorded: true,
             yolo_mode: intent.yolo_mode,
             approval_route: intent.approval_route,
             executable: intent.executable,
-            model,
             effort: intent.effort,
             unattended_launch: intent.unattended_launch,
             ..SessionLaunchParams::default()
@@ -491,7 +489,13 @@ impl Daemon {
         let conversation = self.reload_conversation(session, &agent).await?;
         let intent = self.store.launch_intent(id).await;
         match &intent {
-            Some(intent) => params.executable.clone_from(&intent.executable),
+            Some(intent) => {
+                params.executable.clone_from(&intent.executable);
+                params.model = intent.launched_model();
+                if !params.unattended_launch.is_zero() {
+                    params.unattended_launch.model = params.model.id().into();
+                }
+            }
             None if params.executable.is_empty() => {
                 params.executable = recorded_legacy_executable(&agent, &params);
             }
