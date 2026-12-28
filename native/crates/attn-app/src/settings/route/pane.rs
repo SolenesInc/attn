@@ -27,7 +27,15 @@ enum Page {
 pub(super) struct Pane {
     page: Page,
     key: TextEdit,
-    submitted: Option<String>,
+    submission: Submission,
+}
+
+#[derive(Default, PartialEq, Eq)]
+enum Submission {
+    #[default]
+    Idle,
+    Checking(String),
+    AwaitingAccount,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -421,7 +429,7 @@ pub(super) fn draw(state: &State, o: &Open, c: &ChatConnection, t: &Tokens) -> E
 
 fn changed(state: &mut State, _: &mut Tx) {
     if let Some(p) = picker_mut(state) {
-        p.pane.submitted = None;
+        p.pane.submission = Submission::Idle;
     }
     leave(state);
 }
@@ -644,7 +652,7 @@ fn save(state: &mut State, h: Harness, c: ChatConnection, remove: bool, tx: &mut
     let name = c.name;
     let id = state.next_request_id();
     if let Some(p) = picker_mut(state) {
-        p.pane.submitted = Some(id.clone());
+        p.pane.submission = Submission::Checking(id.clone());
     }
     state.ask_as(
         id.clone(),
@@ -655,19 +663,19 @@ fn save(state: &mut State, h: Harness, c: ChatConnection, remove: bool, tx: &mut
             ..SetSettingMessage::new()
         },
         move |state, answer, tx| {
-            let here = picker_mut(state).is_some_and(|p| {
-                if p.pane.submitted.as_ref() != Some(&id) {
-                    return false;
-                }
-                p.pane.submitted = None;
-                true
-            });
+            let mut here =
+                picker_mut(state).filter(|p| p.pane.submission == Submission::Checking(id));
+            if let Some(p) = &mut here {
+                p.pane.submission = Submission::Idle;
+            }
             let result = match answer.settled() {
                 Ok(reply) => {
-                    if here && let Some(p) = picker_mut(state) {
-                        p.pane = Pane::default();
-                        if !remove {
-                            connected(p);
+                    if let Some(p) = here {
+                        if remove {
+                            p.pane = Pane::default();
+                        } else {
+                            p.pane.key = TextEdit::default();
+                            p.pane.submission = Submission::AwaitingAccount;
                         }
                     }
                     accounts::reread(state, |other| other.agent == h.agent, tx);
@@ -681,10 +689,7 @@ fn save(state: &mut State, h: Harness, c: ChatConnection, remove: bool, tx: &mut
                     }
                 }
                 Err(Failure::Refused(why)) => {
-                    if here
-                        && !remove
-                        && let Some(p) = picker_mut(state)
-                    {
+                    if !remove && let Some(p) = here {
                         p.keys_in = FIELD.into();
                         let key = &mut p.pane.key;
                         key.set_selection(0, key.text.len());
@@ -715,27 +720,27 @@ pub(crate) fn account_arriving(
     else {
         return;
     };
-    let became_connected = with_open(state, |o| {
+    let show_models = with_open(state, |o| {
+        if o.harness() != *h || o.column() != Column::Pane || o.searching() || signing(state, o) {
+            return None;
+        }
         let c = o.connection?;
         let new = known.iter().find(|here| here.id == c.id)?;
-        Some(
-            o.harness() == *h
-                && o.column() == Column::Pane
-                && !o.searching()
-                && !signing(state, o)
-                && c.state != "connected"
-                && new.state == "connected",
-        )
+        let ready = new.state == "connected";
+        let became_connected = c.state != "connected" && ready;
+        (became_connected || o.p.pane.submission == Submission::AwaitingAccount).then_some(ready)
     })
-    .flatten()
-    .unwrap_or_default();
-    if became_connected && let Some(p) = picker_mut(state) {
-        if p.pane.key.text.is_empty() {
-            p.pane = Pane::default();
-            connected(p);
-        } else {
-            p.pane.page = Page::Key;
-        }
+    .flatten();
+    let (Some(show_models), Some(p)) = (show_models, picker_mut(state)) else {
+        return;
+    };
+    if !p.pane.key.text.is_empty() {
+        p.pane.page = Page::Key;
+        return;
+    }
+    p.pane = Pane::default();
+    if show_models {
+        connected(p);
     }
 }
 
@@ -758,10 +763,10 @@ pub(crate) fn signed_in(state: &mut State, h: &Harness) {
 
 pub(super) fn notice(state: &State, o: &Open) -> Option<String> {
     let c = o.connection?;
-    if o.searching() || c.state != "connected" {
+    if o.searching() {
         return None;
     }
-    if o.p.pane.page == Page::SignedIn && c.can_sign_out == Some(true) {
+    if c.state == "connected" && o.p.pane.page == Page::SignedIn && c.can_sign_out == Some(true) {
         let machine = crate::setup::machine(&o.harness(), &state.facts);
         let who = c
             .account
@@ -772,14 +777,19 @@ pub(super) fn notice(state: &State, o: &Open) -> Option<String> {
             c.payer.as_ref()?
         ));
     }
-    state
+    let accepted = state
         .window
         .accounts
         .checks
         .get(c.key_setting.as_ref()?)?
         .as_ref()
-        .ok()
-        .cloned()
+        .ok()?;
+    match c.state.as_str() {
+        "connected" => Some(accepted.clone()),
+        "ended" if c.key_set == Some(true) => Some(format!("{accepted} Sign out to use it.")),
+        _ if o.p.pane.submission == Submission::AwaitingAccount => Some(accepted.clone()),
+        _ => None,
+    }
 }
 
 fn connected(p: &mut Picker) {

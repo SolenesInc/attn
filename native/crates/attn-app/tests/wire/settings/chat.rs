@@ -1404,6 +1404,41 @@ fn a_failed_account_read_in_chat_settings_keeps_providers_beside_the_problem() {
 }
 
 #[test]
+fn replacing_a_key_in_settings_explains_why_the_outpost_still_needs_a_sign_out() {
+    use crate::wire::chat_sign_in::connections::{
+        assert_key_waits_for_sign_out, listed_at, openai_key_saved, provider,
+    };
+    use crate::wire::chat_tile::press;
+    let mut world = with_providers("", Some(&["a"]));
+    click(&mut world, "settings.chat.outpost-1.attnx.providers");
+    world.settle();
+    click(&mut world, "settings.route-picker.connection.edit");
+    world.gesture(|app| app.runtime.paste("sk-new"));
+    world.daemon.on("set_setting", |_| openai_key_saved());
+    world.daemon.on("chat_providers", |r| {
+        let host = r["host"].as_str().unwrap_or_default();
+        let sign_in = if host.is_empty() {
+            "ChatGPT plan"
+        } else {
+            "ended"
+        };
+        let mut account = provider([sign_in, "Anthropic key", "OpenCode Go"]);
+        account.connections.as_mut().unwrap()[0].key_set = Some(true);
+        listed_at(host, account)
+    });
+    press(&mut world, rune::Key::Enter);
+    assert_eq!(
+        writes(&world),
+        [("attnx.openai_key".into(), "sk-new".into())]
+    );
+    assert_key_waits_for_sign_out(&world);
+    assert_eq!(
+        named(&world, "settings.route-picker.connection.said").as_deref(),
+        Some("The ChatGPT sign-in has ended on studio")
+    );
+}
+
+#[test]
 fn providers_opens_the_machines_panes_without_a_model_or_a_route_to_write() {
     use crate::wire::chat_tile::press;
     let mut world = with_providers("", Some(&["a"]));

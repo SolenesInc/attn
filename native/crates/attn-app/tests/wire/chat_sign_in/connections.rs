@@ -1381,6 +1381,183 @@ fn a_refresh_preserves_the_pane_control_or_falls_back_to_the_first_safe_one() {
     assert_eq!(marked(&world).as_deref(), Some("Model a"));
 }
 
+pub(crate) fn openai_key_saved() -> Value {
+    message(SettingsUpdatedMessage {
+        success: Some(true),
+        changed_key: Some("attnx.openai_key".into()),
+        ..SettingsUpdatedMessage::new()
+    })
+}
+
+fn openai(daemon: &Daemon, state: &str, key_set: bool) {
+    let states = [state, "none", "none"];
+    connected(daemon, &["a"], states);
+    let mut account = provider(states);
+    account.connections.as_mut().unwrap()[0].key_set = Some(key_set);
+    daemon.on("chat_providers", move |r| {
+        listed_at(r["host"].as_str().unwrap_or_default(), account.clone())
+    });
+}
+
+#[test]
+fn saving_a_key_under_an_ended_sign_in_waits_for_sign_out_before_showing_models() {
+    let daemon = attnx();
+    openai(&daemon, "ended", false);
+    let mut world = chat(daemon, chat_session(None), "");
+    send_words(&mut world, "hold this");
+    press(&mut world, Key::Right);
+    assert_eq!(pane(&world, "edit"), "Use an API key");
+    press(&mut world, Key::Tab);
+    press(&mut world, Key::Enter);
+    paste(&mut world, "sk-invented");
+    world.daemon.on("set_setting", |_| openai_key_saved());
+    let ended = ["ended", "none", "none"];
+    connected(&world.daemon, &["a"], ended);
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        sets(&world),
+        [(json!("attnx.openai_key"), json!("sk-invented"))]
+    );
+    assert_eq!(focused(&world), Some(format!("{PANE}.sign-in")));
+    assert_key_waits_for_sign_out(&world);
+    press(&mut world, Key::Tab);
+    changed(&mut world);
+    assert_key_waits_for_sign_out(&world);
+    assert_eq!(focused(&world), Some(format!("{PANE}.sign-out")));
+    draft_saves(&mut world);
+    assert!(world.runtime_is_at_rest());
+    press(&mut world, Key::Enter);
+    assert_eq!(focused(&world), Some(format!("{PANE}.cancel")));
+    assert!(sent(&world, "chat_sign_out").is_empty());
+    confirm_sign_out(&mut world, account(ended));
+    assert_eq!(
+        named(&world, "settings.route-picker.notice").as_deref(),
+        Some("OpenAI accepted the key.")
+    );
+    assert_eq!(focused(&world).as_deref(), Some(FILTER));
+    assert_eq!(
+        named(&world, "settings.route-picker.model.0").as_deref(),
+        Some("Model a")
+    );
+    assert!(marked(&world).is_none());
+    press(&mut world, Key::Enter);
+    assert!(models_picked(&world).is_empty());
+    press(&mut world, Key::Escape);
+    assert_eq!(composed(&world), "hold this");
+    assert!(sent(&world, "chat_send").is_empty());
+}
+
+pub(crate) fn assert_key_waits_for_sign_out(world: &World) {
+    assert!(pane(world, "said").contains("The ChatGPT sign-in has ended"));
+    assert_eq!(
+        named(world, "settings.route-picker.notice").as_deref(),
+        Some("OpenAI accepted the key. Sign out to use it.")
+    );
+    assert_eq!(pane(world, "sign-out"), "Sign out and use the key…");
+    assert!(!shows(world, "settings.route-picker.models"));
+    assert_ne!(
+        named(world, "settings.route-picker.why").as_deref(),
+        Some("Choose a model.")
+    );
+}
+
+#[test]
+fn a_saved_key_survives_a_failed_account_read_without_a_second_submit() {
+    for state in ["ended", "none"] {
+        let daemon = attnx();
+        openai(&daemon, state, false);
+        let mut world = chat(daemon, chat_session(None), "");
+        send_words(&mut world, "wait");
+        paste(&mut world, "sk-test");
+        world.daemon.on("set_setting", |_| openai_key_saved());
+        world.daemon.on("chat_providers", move |r| {
+            if state == "ended" {
+                unavailable(r)
+            } else {
+                refused()
+            }
+        });
+        press(&mut world, Key::Enter);
+        assert_eq!(
+            named(&world, "settings.route-picker.notice").as_deref(),
+            Some("OpenAI accepted the key.")
+        );
+        press(&mut world, Key::Enter);
+        assert_eq!(sets(&world).len(), 1);
+        assert!(sent(&world, "chat_sign_out").is_empty());
+        assert!(sent(&world, "chat_sign_in").is_empty());
+        if state == "ended" {
+            openai(&world.daemon, "ended", true);
+            changed(&mut world);
+            assert_key_waits_for_sign_out(&world);
+        } else {
+            openai(&world.daemon, "OpenAI key", true);
+            changed(&mut world);
+            assert!(shows(&world, "settings.route-picker.model.0"));
+            assert!(marked(&world).is_none());
+        }
+        assert!(sent(&world, "chat_send").is_empty());
+    }
+}
+
+fn save_on_outpost(before: &str, after: &str, read_first: bool) -> World {
+    let daemon = attnx();
+    openai(&daemon, before, before == "ended");
+    daemon.on("set_setting", |_| ());
+    let mut world = chat(daemon, on_outpost(), "");
+    reached(&mut world, "reachable");
+    press_chord(&mut world, "mod+shift+m");
+    paste(&mut world, "sk-test");
+    if before == "ended" {
+        assert_eq!(pane(&world, "save"), "Replace");
+    }
+    press(&mut world, Key::Enter);
+    let pending = sent(&world, "set_setting").pop().unwrap();
+    openai(&world.daemon, after, true);
+    if read_first {
+        changed(&mut world);
+    }
+    world.daemon.reply_to(&pending, openai_key_saved());
+    world.settle();
+    if !read_first {
+        changed(&mut world);
+    }
+    assert!(sent(&world, "chat_sign_out").is_empty());
+    world
+}
+
+#[test]
+fn a_key_check_uses_the_sign_in_on_the_chats_machine_when_the_reply_arrives() {
+    for (before, read_first) in [
+        ("ChatGPT plan", true),
+        ("ChatGPT plan", false),
+        ("ended", false),
+    ] {
+        let world = save_on_outpost(before, "ended", read_first);
+        assert_key_waits_for_sign_out(&world);
+        assert!(pane(&world, "said").contains("studio"));
+        assert_eq!(focused(&world), Some(format!("{PANE}.sign-in")));
+    }
+}
+
+#[test]
+fn a_saved_key_shows_models_when_the_plan_stands_or_the_key_pays() {
+    for (before, after) in [
+        ("ended", "OpenAI key"),
+        ("ChatGPT plan", "ChatGPT plan"),
+        ("none", "OpenAI key"),
+    ] {
+        let world = save_on_outpost(before, after, before == "ended");
+        assert_eq!(focused(&world).as_deref(), Some(FILTER));
+        assert_eq!(
+            named(&world, "settings.route-picker.notice").as_deref(),
+            Some("OpenAI accepted the key.")
+        );
+        assert!(shows(&world, "settings.route-picker.model.0"));
+        assert!(marked(&world).is_none());
+    }
+}
+
 #[test]
 fn signing_out_explains_the_price_and_enter_alone_keeps_the_plan() {
     let mut world = picker(&["a"]);
@@ -1409,24 +1586,23 @@ fn signing_out_explains_the_price_and_enter_alone_keeps_the_plan() {
     assert!(sent(&world, "chat_sign_out").is_empty());
     press(&mut world, Key::Tab);
     press(&mut world, Key::Enter);
-    press(&mut world, Key::Tab);
-    world.daemon.on("chat_sign_out", move |_| {
-        let mut reply = plan();
-        reply["sign_out"] = json!(flow("sign-out", "waiting"));
-        reply
-    });
+    confirm_sign_out(&mut world, plan());
+    assert!(pane(&world, "said").contains("API key: Set. Pays for GPT models."));
+}
+
+fn confirm_sign_out(world: &mut World, mut reply: Value) {
+    press(world, Key::Tab);
+    reply["sign_out"] = json!(flow("sign-out", "waiting"));
+    world.daemon.on("chat_sign_out", move |_| reply.clone());
     world.daemon.on("attach_session", attached);
     world.daemon.on("chat_sign_in_answer", |_| {
         flow_result("sign-out", "signed_out")
     });
-    press(&mut world, Key::Enter);
-    assert_eq!(sent(&world, "chat_sign_out").len(), 1);
-    shell_bound_as(&mut world, None, "attnx");
-    world.daemon.on("chat_providers", |_| {
-        account(["OpenAI key", "none", "none"])
-    });
-    ran_attnx(&mut world, "sign-out");
-    assert!(pane(&world, "said").contains("API key: Set. Pays for GPT models."));
+    press(world, Key::Enter);
+    assert_eq!(sent(world, "chat_sign_out").len(), 1);
+    shell_bound_as(world, None, "attnx");
+    connected(&world.daemon, &["a"], ["OpenAI key", "none", "none"]);
+    ran_attnx(world, "sign-out");
 }
 
 #[test]
