@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "routine-card daemon tests read only question cards",
+  "at": "2026-12-28T18:05:49.940Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52346192241",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "f1b89d2930891effdfa13bd4cb6322abbdbb163a"
+}
