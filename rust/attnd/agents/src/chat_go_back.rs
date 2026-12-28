@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::setting;
 use attn_foundation::setting::CHAT_GO_BACK_ENABLED;
-use attn_harness::harness::FilesOf;
+use attn_harness::harness::{FilesOf, NoteOf};
 use attn_protocol::{
     ChatBringBackMessage, ChatFileDiff, ChatFileDiffMessage, ChatNoteMessage, ChatNoteResult,
     ChatPointFiles, ChatPointFilesMessage, ChatTree, ChatTreeMessage,
@@ -26,17 +26,19 @@ pub fn register(f: &mut Features) {
     f.commands.machine(true, Daemon::chat_file_diff);
 }
 
-const NAMES_NO_MESSAGE: &str = "name a message or a place of the chat";
+const NAMES_ONE: &str = "name either a message or a place of the chat";
 
 fn files_of(
     message: Option<i64>,
     place: Option<i64>,
     restored: Option<i64>,
 ) -> Result<FilesOf, PartError> {
-    let of = place.map(FilesOf::Place);
-    let of = of.or(restored.map(FilesOf::Restored));
-    let of = of.or(message.map(FilesOf::Message));
-    of.ok_or_else(|| NAMES_NO_MESSAGE.into())
+    match (message, place, restored) {
+        (Some(message), None, None) => Ok(FilesOf::Message(message)),
+        (None, Some(place), None) => Ok(FilesOf::Place(place)),
+        (None, None, Some(restored)) => Ok(FilesOf::Restored(restored)),
+        _ => Err(NAMES_ONE.into()),
+    }
 }
 
 #[methods]
@@ -70,7 +72,11 @@ impl Daemon {
     ) -> Result<ChatNoteResult, PartError> {
         self.require_go_back()?;
         let chat = self.chat_of(&m.session_id).await?;
-        let of = m.place.or(m.back_to).ok_or(NAMES_NO_MESSAGE)?;
+        let of = match (m.back_to, m.place) {
+            (Some(message), None) => NoteOf::Message(message),
+            (None, Some(place)) => NoteOf::Place(place),
+            _ => return Err(NAMES_ONE.into()),
+        };
         let note = chat.note(&ctx, &m.session_id, of).await?;
         Ok(ChatNoteResult { note })
     }

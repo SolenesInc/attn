@@ -482,6 +482,12 @@ impl Chat {
         Ok(0)
     }
 
+    /// The latest place, when what the checkout holds now is of that place. None also in a chat without branches.
+    pub async fn place_of_files(&self) -> Result<Option<i64>> {
+        in_session!(self, |kept| Ok(kept.place_of_files()));
+        Ok(None)
+    }
+
     /// What the harness has to do before the chat goes on from there.
     pub async fn way(&self, place: i64) -> Result<Way> {
         in_session!(self, |kept| kept.way(place));

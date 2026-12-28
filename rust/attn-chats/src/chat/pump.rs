@@ -183,7 +183,7 @@ pub async fn pump(
     }
     if !chat.log().has_tree() {
         chat.keep_files(ctx, &prompt).await;
-    } else if prompt.from.is_none() && prompt.branch.is_none() && !is_compact && !of.turn().0.open {
+    } else if prompt.from.is_none() && !is_compact && !of.turn().0.open {
         chat.keep_files_of_place(ctx).await;
     }
     of.send(&prompt, &plan, &preface.join("\n\n")).await?;

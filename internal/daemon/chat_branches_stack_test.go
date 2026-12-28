@@ -57,6 +57,9 @@ func TestAChatWhoseDaemonDiesAsABranchBeginsHasThatBranchOnceWithItsFiles(t *tes
 			g.rests()
 			requireRows(t, "after the restart", g.rows(), "user: first | assistant: one | user: another way | assistant: three")
 			g.requireTree("after the restart", "first after the start | second after first | another way after first")
+			if row := g.find("another way"); row.Restored == nil || row.Restored.Changes != 2 {
+				t.Fatalf("after the restart the message that took the files back is %+v, want 2 changes", row)
+			}
 
 			left := g.from("second", "and now?")
 			left.RequestID, left.RestoreFiles = "branch-2", new(true)

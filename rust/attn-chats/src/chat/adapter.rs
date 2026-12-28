@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use attn_harness::harness::{
     Accounts, Adapter, AdapterFacts, Approval, Card, ChatPart, Choice, Command, Conversation,
-    ConversationStore, Ending, FilesOf, Health, LaunchRequest, Models, Planned, RecoverPoint,
-    RowsQuery, SessionFacts, TerminalEvent,
+    ConversationStore, Ending, FilesOf, Health, LaunchRequest, Models, NoteOf, Planned,
+    RecoverPoint, RowsQuery, SessionFacts, TerminalEvent,
 };
 use attn_harness::{Error, RawJson};
 use attn_machine::courier;
@@ -216,9 +216,9 @@ impl ChatPart for Chats {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
-        back_to: i64,
+        of: NoteOf,
     ) -> BoxFuture<'a, Result<String, Error>> {
-        Box::pin(self.0.chats().note(ctx, session, back_to))
+        Box::pin(self.0.chats().note(ctx, session, of))
     }
 
     fn point_files<'a>(

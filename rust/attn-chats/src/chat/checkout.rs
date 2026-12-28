@@ -24,10 +24,10 @@ const NO_COPY: CannotGoBack = CannotGoBack("attn kept no copy of the files at th
 
 const NOT_CHANGED: CannotGoBack = CannotGoBack("that file does not change");
 
-/// The longest change of one file that a client shows. The app's view of a file opens one of 10,000 lines in 0.33 s and one of
-/// 25,000 in 1.2 s (2026-12-28). The bytes are 100 for each of those lines, for a file that has few and long ones.
+/// The longest change of one file that a client shows. The app's view of a file opens 10,000 lines in 0.31 s, 15,000 in 0.53 s and
+/// 25,000 in 1.29 s, and most of that is their colors. 3,000 lines of 1,000 bytes open in 0.25 s (medians of 7, 2026-12-28).
 const SHOWN_LINES: usize = 10_000;
-const SHOWN_BYTES: usize = 1_000_000;
+const SHOWN_BYTES: usize = 3_000_000;
 
 /// Two trees of a checkout.
 struct Sides {
@@ -172,7 +172,10 @@ impl Chat {
             return;
         };
         let kept: Result<(), Error> = async {
-            let name = self.at_place(self.log.place().await?);
+            let Some(place) = self.log.place_of_files().await? else {
+                return Ok(());
+            };
+            let name = self.at_place(place);
             if Client.resolve_commit(ctx, &root, &name).await.is_ok()
                 || self.require_alone(ctx, &root).await.is_err()
             {

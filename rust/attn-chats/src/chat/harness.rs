@@ -10,8 +10,8 @@ use attn_harness::chatlog::{
 use attn_harness::harness::{
     AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, BackTo, Card, Conversation,
     ConversationRef, ConversationStore, Custody, Ending, FilesOf, Health, Host, ID, Input, Kind,
-    LaunchConversation, LaunchRequest, Lifetime, NoChat, Outcome, Planned, RecoverPoint, Reporter,
-    RowsQuery, SessionID, Turn, TurnEvent, TurnUse, Voice,
+    LaunchConversation, LaunchRequest, Lifetime, NoChat, NoteOf, Outcome, Planned, RecoverPoint,
+    Reporter, RowsQuery, SessionID, Turn, TurnEvent, TurnUse, Voice,
 };
 use attn_harness::timeline::{self, Harnesses, Query};
 use attn_harness::{Error, RawJson, cause};
@@ -533,6 +533,18 @@ impl Harness {
         Ok(ChatTree {
             places: places.collect(),
         })
+    }
+
+    /// The entry that names those turns, when the chat goes back in that way.
+    pub(super) async fn note_point(&self, chat: &Chat, of: NoteOf) -> Result<i64, Error> {
+        match of {
+            NoteOf::Message(_) if chat.log.has_tree() => Err(OLD_CLIENT.into()),
+            NoteOf::Message(message) => Ok(message),
+            NoteOf::Place(place) => {
+                self.require_branches(chat).await?;
+                Ok(place)
+            }
+        }
     }
 
     async fn require_branches(&self, chat: &Chat) -> Result<(), Error> {

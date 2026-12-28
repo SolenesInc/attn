@@ -36,6 +36,8 @@ const SAID_CHARS: usize = 200;
 pub(super) struct Tree {
     pub live: ConversationId,
     pub branches: BTreeMap<ConversationId, Branch>,
+    /// The place that the chat last went to. Until it moves on from there, the checkout can hold the files of the branch before.
+    pub went_to: Option<i64>,
 }
 
 impl Default for Tree {
@@ -43,6 +45,7 @@ impl Default for Tree {
         Tree {
             live: ROOT_CONVERSATION,
             branches: BTreeMap::from([(ROOT_CONVERSATION, Branch::default())]),
+            went_to: None,
         }
     }
 }
@@ -360,6 +363,11 @@ impl Kept {
 
     pub(super) fn live_place(&self) -> i64 {
         self.timeline.last_place(&self.live())
+    }
+
+    /// The latest place, when what the checkout holds now is of that place.
+    pub(in super::super) fn place_of_files(&self) -> Option<i64> {
+        Some(self.live_place()).filter(|place| self.small.tree.went_to != Some(*place))
     }
 
     pub(in super::super) fn tree_at(&self) -> TreeAt {
@@ -693,6 +701,7 @@ impl Kept {
                 }
             }
         };
+        self.tree_mut().went_to = Some(asked.to);
         self.open(next);
         let start = BranchStart {
             after: asked.to,

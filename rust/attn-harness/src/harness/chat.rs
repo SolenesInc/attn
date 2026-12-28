@@ -78,13 +78,12 @@ pub trait ChatPart: Send + Sync {
         session: &'a str,
     ) -> BoxFuture<'a, Result<ChatTree, Error>>;
 
-    /// Has the chat's agent write about the turns that would leave if the chat went back to that entry, or on from that place
-    /// in a chat with branches, beside the chat, which shows and keeps nothing of it.
+    /// Has the chat's agent write about the turns that would leave, beside the chat, which shows and keeps nothing of it.
     fn note<'a>(
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
-        back_to: i64,
+        of: NoteOf,
     ) -> BoxFuture<'a, Result<String, Error>>;
 
     /// What that does to the files, or why they cannot go back.
@@ -159,6 +158,15 @@ pub trait ChatPart: Send + Sync {
         session: &'a str,
         card: Card,
     ) -> BoxFuture<'a, Result<String, Error>>;
+}
+
+/// What would take turns out of the chat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteOf {
+    /// Going back to before this message, in a chat without branches.
+    Message(i64),
+    /// Going on from this place, in a chat with branches.
+    Place(i64),
 }
 
 /// What moves the files of a chat's checkout.

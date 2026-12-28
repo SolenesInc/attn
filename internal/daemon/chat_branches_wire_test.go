@@ -276,10 +276,22 @@ func TestASummaryOfTheBranchThatIsLeftGoesWithTheMessageThatLeavesIt(t *testing.
 	}
 	g.says(g.from("third", "and now?"), "five")
 	g.says(g.from("another way", "on we go"), "six")
+	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "note-2", SessionID: g.session, BackTo: new(g.place("first"))})
+	g.requireNoSummary("note-2", "This chat keeps every branch now. Update attn on this device to go back to an earlier message.")
 	stays := protocol.ChatSendMessage{Text: "more", Place: new(g.place("on we go")), Note: new("nothing left")}
 	if r := g.send(stays); r.Success {
 		t.Fatal("a summary went with a message that leaves nothing")
 	}
+}
+
+func TestAChatWithoutBranchesRefusesAPlace(t *testing.T) {
+	_, g := claudeChatThatGoesBack(t)
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	first := new(int(g.find("first").Entry))
+	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "note-1", SessionID: g.session, Place: first})
+	g.requireNoSummary("note-1", "this chat has no branches")
+	requireRefused(t, "a message from a place", g.send(protocol.ChatSendMessage{Text: "another way", Place: first}), "this chat has no branches")
 }
 
 func (g *goingBack) filesOf(place, restored *int) protocol.ChatPointFiles {
@@ -401,6 +413,27 @@ func TestEachPlaceKeepsItsFilesAndABranchTakesThemBackWhenAsked(t *testing.T) {
 	folder.requireFiles("from the start", start)
 }
 
+func TestAPlaceNeverKeepsTheFilesOfAnotherBranch(t *testing.T) {
+	inSessions(t)
+	_, g, folder := chatInACheckout(t)
+	setSetting(t, g.app, "chat_go_back_enabled", "false")
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	folder.write("a", "a, by the second run\n")
+	setSetting(t, g.app, "chat_go_back_enabled", "true")
+
+	first := g.place("first")
+	g.says(g.from("first", "another way"), "three")
+	g.says(protocol.ChatSendMessage{Text: "on we go"}, "four")
+	files := protocol.ChatPointFilesMessage{Cmd: protocol.CmdChatPointFiles, RequestID: "files-1", SessionID: g.session, Place: &first}
+	if page, failure := testworld.ChatPage(g.app, "files-1", files); failure == "" {
+		t.Fatalf("the first message has the files %s, want none, because attn kept no copy when the chat moved on from it", page)
+	}
+	if got := fileTexts(g.filesOf(new(g.place("another way")), nil)); got != "0 changes, +0 -0, 0 commits: " {
+		t.Fatalf("the message after it has the files %q, want those of now", got)
+	}
+}
+
 func TestAPhoneReadsTheTreeAndGoesOnFromAnyPlace(t *testing.T) {
 	inSessions(t)
 	w, app := phoneWorld(t, fakeagent.Claude)
@@ -434,5 +467,42 @@ func TestAPhoneReadsTheTreeAndGoesOnFromAnyPlace(t *testing.T) {
 	old := phone.submit(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "back-1", SessionID: session, Text: "again", BackTo: &first})
 	if old.Delivered || !strings.Contains(protocol.Deref(old.Message), "Update attn on this device") {
 		t.Fatalf("a phone that does not know branches is answered %+v, want it told to update", old)
+	}
+}
+
+func TestAPhoneOfAPI45GetsAnAnswerFromAChatWithBranches(t *testing.T) {
+	inSessions(t)
+	w, app := phoneWorld(t, fakeagent.Claude)
+	folder := newCheckoutFolder(t, w.Path("shop"))
+	g := newGoingBack(t, w, app, claudeChatFake().idle(t, w, app))
+	session := string(g.session)
+	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	folder.write("a", "a, by hand\n")
+	first, second := g.place("first"), g.place("second")
+	phone := connectPhone(t, w, "phone", app.SelectedProfile())
+	phone.welcomedAPI(45)
+
+	phone.send(homegateway.HomeGatewayChatNote{Cmd: "chat_note", RequestID: "note-both", SessionID: session, BackTo: second, Place: &first})
+	g.questioned().Answer("Two was tried.")
+	var r homegateway.HomeGatewayChatResult
+	if phone.next("chat_result", &r); r.RequestID != "note-both" || r.Error != nil || protocol.Deref(r.Note) != "Two was tried." {
+		t.Fatalf("a summary asked for by both names reached the phone as %+v", r)
+	}
+	var files protocol.ChatPointFiles
+	phone.readPage(homegateway.HomeGatewayChatPointFiles{Cmd: "chat_point_files", RequestID: "files-both", SessionID: session, BackTo: second, Place: &first}, "files-both", &files)
+	if files.Changes != 1 {
+		t.Fatalf("files asked for by both names reached the phone as %+v, want the 1 change since the first message", files)
+	}
+
+	for request, asked := range map[string]any{
+		"note-old":  homegateway.HomeGatewayChatNote{Cmd: "chat_note", RequestID: "note-old", SessionID: session, BackTo: second},
+		"files-old": homegateway.HomeGatewayChatPointFiles{Cmd: "chat_point_files", RequestID: "files-old", SessionID: session, BackTo: second},
+	} {
+		phone.send(asked)
+		var r homegateway.HomeGatewayChatResult
+		if phone.next("chat_result", &r); r.RequestID != request || protocol.Deref(r.Error) != "This chat keeps every branch now. Update attn on this device to go back to an earlier message." {
+			t.Errorf("%s with back_to alone is answered %+v, want the phone told to update", request, r)
+		}
 	}
 }
