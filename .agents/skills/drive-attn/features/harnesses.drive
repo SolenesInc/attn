@@ -343,7 +343,7 @@ drive "A chat moves to another harness when its reply ends, and back, and the ne
   named settings.route-picker.found.0 "Haiku 5.5*"
   key enter
   says "Ada switched from agy"
-  says "to Claude Code · claude-haiku-5-5"
+  says "to Claude Code · Haiku 5.5"
   run session "$CHAT" .agent
   prints agy
   touch "$W/reply-ends"
