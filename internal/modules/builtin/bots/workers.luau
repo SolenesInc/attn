@@ -3,37 +3,22 @@ local ui = require("@rune/ui")
 local store = require("@attn/store")
 local from_attn = store.of("attn")
 local attn = require("@attn/attn")
+local shared = require("./worker")
 
 local subject = attn.subject() or {}
-local AT_WORK = { launching = true, working = true, pending_approval = true }
 local NEVER = "9999"
 local NEEDS_SOMEBODY = { waiting_input = true, pending_approval = true }
 
 type Answer = { question: string, answer: string, by: string?, reason: string? }
 
-type Worker = {
-	id: string,
-	agent: string,
-	title: string,
-	says: string,
-	state: string,
-	done: boolean,
+type Worker = shared.Worker & {
 	awaited_until: string?,
 	answers: { Answer },
-	created_at: string,
 }
 
 local open = false
 local was_read = false
 local all_answers: { [string]: boolean } = {}
-
-local function comparable(at: string?): string
-	return (string.gsub(at or "", "Z$", ""))
-end
-
-local function first_line(text: string?): string
-	return string.match(text or "", "^%s*([^\n]*)") or ""
-end
 
 local function answers_of_the_bot(seed: any): { Answer }
 	local given = {}
@@ -52,43 +37,23 @@ local function awaited_until(seed: any): string?
 	elseif seed.result.reader ~= subject.session then
 		return nil
 	end
-	return if seed.result.told_at then comparable(seed.result.told_at) else NEVER
+	return if seed.result.told_at then shared.comparable(seed.result.told_at) else NEVER
 end
 
--- A worker is over once its seed is closed, and also once it was closed itself before that with nothing that wakes it.
 local function worker_of(seed: any): Worker
-	local read = from_attn.read.value
-	local state = read("sessions", seed.agent, "state")
-	local asks = read("open_asks", seed.agent) ~= nil
-	local closed = seed.status == "harvested" or seed.status == "withered"
-	local stopped = not closed and not state and read("waits", seed.id) == nil
-	local done = (closed or stopped) and not AT_WORK[state] and not asks
-	return {
-		id = seed.id,
-		agent = seed.agent,
-		title = seed.title,
-		says = first_line(if done then seed.reason or seed.pulse else seed.pulse),
-		state = if done then "idle" elseif asks then "waiting_input" else state or "idle",
-		done = done,
-		awaited_until = if closed then awaited_until(seed) else nil,
-		answers = answers_of_the_bot(seed),
-		created_at = comparable(seed.created_at),
-	}
+	local found: any = shared.of(seed)
+	found.awaited_until = if shared.is_closed(seed) then awaited_until(seed) else nil
+	found.answers = answers_of_the_bot(seed)
+	return found
 end
 
--- The seed of a request that has a seed for each part is the bot's own. A seed under one of the same agent is a step of
--- that worker, not a worker.
+-- The seed of a request that has a seed for each part is the bot's own.
 local function workers(): { Worker }
 	local seeds = from_attn.read.value("seeds") or {}
 	local found: { Worker } = {}
 	for _, seed in seeds do
-		local at: any = seed
-		local a_step_of_its_own = false
-		while at and at.id ~= subject.seed do
-			at = seeds[at.part_of or ""]
-			a_step_of_its_own = a_step_of_its_own or (at ~= nil and at.agent ~= nil and at.agent == seed.agent)
-		end
-		if at and seed.agent and seed.agent ~= subject.session and not a_step_of_its_own then
+		local top, is_step = shared.top_of(seeds, seed, subject.seed)
+		if top.id == subject.seed and seed.agent and seed.agent ~= subject.session and not is_step then
 			table.insert(found, worker_of(seed))
 		end
 	end
@@ -101,7 +66,7 @@ end
 -- The first message that the bot sends after it read the last result closes the request.
 local function closing_message_read(all: { Worker }): boolean
 	local bot = from_attn.read.value("sessions", subject.session) or {}
-	local settled_at = comparable(bot.turn_settled_at)
+	local settled_at = shared.comparable(bot.turn_settled_at)
 	for _, worker in all do
 		if not worker.done or (worker.awaited_until and settled_at < worker.awaited_until) then
 			return false
@@ -120,14 +85,6 @@ local function dots(all: { Worker }): any
 		strip[i] = ui.dot({ key = "line.dot." .. worker.id, state = worker.state })
 	end
 	return ui.row({ gap = 3, align = "center", wrap = true, shrink = true }, strip)
-end
-
-local function show(worker: Worker)
-	if from_attn.read.value("sessions", worker.agent, "id") then
-		attn.run("agent.open", { id = worker.agent, beside = subject.session })
-	else
-		attn.run("link.open", { url = "attn://session/" .. worker.agent })
-	end
 end
 
 local function toggle()
@@ -183,7 +140,7 @@ local function pressable(worker: Worker, key: string, py: number, children: { an
 			py = py,
 			align = "start",
 			onPress = function()
-				show(worker)
+				shared.open(worker, subject.session)
 			end,
 		}, children),
 		if #worker.answers > 1
