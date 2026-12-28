@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A stale terminal snapshot can overwrite the live state, so a working agent reads as stuck",
+  "at": "2026-12-28T22:55:30.544Z",
+  "fixesBug": "e99e3b786931aea7d92fca5b59f7146c9092ef98"
+}
