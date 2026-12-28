@@ -73,6 +73,7 @@ mod wire {
     mod bot_change_cards;
     mod bot_routines;
     mod bot_workers_line;
+    mod bot_workers_tab;
     mod bots;
     mod browser;
     mod browser_engine;

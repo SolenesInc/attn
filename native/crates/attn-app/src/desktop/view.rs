@@ -1925,7 +1925,7 @@ fn bot_header(
     .size(Size::Compact)
     .expanded(page_open)
     .on_press(move |state: &mut State, tx: &mut Tx| {
-        if let Err(why) = crate::sidebar::bots::open_page(state, &bot_id, None, tx) {
+        if let Err(why) = crate::sidebar::bots::open_details(state, &bot_id, tx) {
             state.window.notify(why, tx);
         }
     })

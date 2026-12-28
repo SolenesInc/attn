@@ -9725,12 +9725,17 @@ impl IrisChat {
         for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
             settings.insert(on.into(), "true".into());
         }
-        let mut world = World::start_sized(scripted().state(state), (1100.0, 640.0));
+        let size = if self.details {
+            (1500.0, 800.0)
+        } else {
+            (1100.0, 640.0)
+        };
+        let mut world = World::start_sized(scripted().state(state), size);
         world.open_desktop();
         let mut bots = built_in_screen(
             "bots",
             "workers",
-            built_in_files!("bots": "workers.luau", "worker.luau", "question.luau", "page.luau", "routines.luau", "when.luau"),
+            built_in_files!("bots": "workers.luau", "worker.luau", "worker_list.luau", "question.luau", "page.luau", "routines.luau", "when.luau"),
         );
         bots.screens.push(ModuleScreen {
             name: "page".into(),
@@ -9935,6 +9940,171 @@ fn bot_details(dark: bool) {
     snap(&mut iris_chat().open(dark), "bot-details-button", dark);
     let mut world = iris_chat().with_details().open(dark);
     snap(&mut world, "bot-details-tile", dark);
+    for name in ["bot-details-workers", "bot-details-workers-open"] {
+        let mut world = iris_with_many_workers(dark);
+        click(&mut world, Target::key("tile.details:tab.workers"));
+        if name.ends_with("open") {
+            click(&mut world, Target::key("workers.s-flats"));
+        }
+        snap(&mut world, name, dark);
+    }
+}
+
+fn iris_with_many_workers(dark: bool) -> World {
+    let worker = |id: &str, title: &str, state: &str, says: &str, at: &str| {
+        let agent = format!("w-{id}");
+        let status = match state {
+            "done" => "harvested",
+            "failed" => "withered",
+            _ => "growing",
+        };
+        let over = status != "growing";
+        let seed = Seed {
+            pulse: (!over).then(|| says.into()),
+            reason: over.then(|| says.into()),
+            last_execution_id: Some(agent.clone()),
+            created_at: format!("2026-{at}:00Z"),
+            ..seed(&format!("s-{id}"), title, status, None)
+        };
+        let session = Session {
+            label: title.into(),
+            seed_id: Some(seed.id.clone()),
+            worker_of: Some("iris".into()),
+            hidden: Some(true),
+            ..session(&agent, state)
+        };
+        (seed, (!over).then_some(session))
+    };
+    let flat = |id: &str, title: &str, state: &str, says: &str, at: &str| {
+        let (mut seed, session) = worker(id, title, state, says, at);
+        seed.edges = vec![SeedEdge {
+            kind: "part-of".into(),
+            to: "s-flats".into(),
+        }];
+        (seed, session)
+    };
+    let all = vec![
+        worker(
+            "photos",
+            "Lisbon photos",
+            "waiting_input",
+            "",
+            "11-12T08:56",
+        ),
+        flat(
+            "quay",
+            "Quay Street 2",
+            "working",
+            "Looking up the fees",
+            "11-12T08:48",
+        ),
+        flat(
+            "elm",
+            "Elm Court 16",
+            "working",
+            "Reading the lease",
+            "11-12T08:48",
+        ),
+        flat(
+            "park",
+            "Park View 9",
+            "working",
+            "Measuring the way to school",
+            "11-12T08:48",
+        ),
+        flat(
+            "station",
+            "Station Road 3",
+            "working",
+            "Looking up the fees",
+            "11-12T08:48",
+        ),
+        flat(
+            "mill",
+            "Mill Lane 12",
+            "working",
+            "Reading the lease",
+            "11-12T08:48",
+        ),
+        flat(
+            "church",
+            "Church Lane 21",
+            "done",
+            "Sold yesterday",
+            "11-12T08:47",
+        ),
+        flat(
+            "birch",
+            "Birch Street 4",
+            "done",
+            "Needs a new kitchen",
+            "11-12T08:47",
+        ),
+        flat(
+            "harbour",
+            "Harbour Road 7",
+            "done",
+            "Bright, but no lift",
+            "11-12T08:47",
+        ),
+        worker(
+            "dinner",
+            "Dinner on Friday",
+            "working",
+            "Calling the second restaurant",
+            "11-12T08:19",
+        ),
+        worker(
+            "tap",
+            "Tap letter draft",
+            "done",
+            "letter-draft.md, to Mr Berg. Not sent.",
+            "11-11T09:00",
+        ),
+        worker(
+            "passport",
+            "Passport appointment",
+            "failed",
+            "The booking page asks for your own login",
+            "11-07T09:00",
+        ),
+        worker(
+            "gifts",
+            "Gift ideas for Vera",
+            "done",
+            "Eight ideas under 300 kr",
+            "03-26T09:00",
+        ),
+    ];
+    let live = |(seed, session): &(Seed, Option<Session>)| Some((seed.clone(), session.clone()?));
+    let ask = Ask {
+        subject: "Delete the 214 blurry photos?".into(),
+        ..asks_about_the_backups("w-photos", "Delete them?", ["Delete them", "Keep them"])
+    };
+    let chat = IrisChat {
+        asks: vec![ask],
+        workers: all.iter().filter_map(live).collect(),
+        ..iris_chat().with_details()
+    };
+    let world = chat.open(dark);
+    world.daemon.on("garden_search", move |request| {
+        let closed = request["is"][0] == "closed";
+        let hits: Vec<GardenSearchHit> = (all.iter())
+            .filter(|(seed, _)| (seed.status != "growing") == closed)
+            .map(|(seed, _)| GardenSearchHit {
+                seed: seed.clone(),
+                ..GardenSearchHit::default()
+            })
+            .collect();
+        vec![message(GardenSearchResultMessage {
+            request_id: request["request_id"].as_str().unwrap_or_default().into(),
+            success: true,
+            total: hits.len() as i64,
+            hits,
+            ..GardenSearchResultMessage::new()
+        })]
+    });
+    world
 }
 
 fn asks_about_the_backups(by: &str, prompt: &str, choices: [&str; 2]) -> Ask {

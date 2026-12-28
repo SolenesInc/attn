@@ -1,4 +1,5 @@
 --!strict
+local ui = require("@rune/ui")
 local store = require("@attn/store")
 local from_attn = store.of("attn")
 local attn = require("@attn/attn")
@@ -72,9 +73,63 @@ local function open(worker: Worker, bot_session: string)
 	end
 end
 
+local LABELS = { working = "Working", asks = "Needs you", done = "Done", failed = "Failed" }
+
+export type Kind = "working" | "asks" | "done" | "failed"
+
+local function kind_of(worker: Worker): Kind
+	if worker.done then
+		return if worker.failed then "failed" else "done"
+	end
+	return if worker.asks then "asks" else "working"
+end
+
+local function drawn(kind: Kind, still: boolean): any
+	if kind == "working" then
+		return ui.dot({ state = "working" })
+	elseif kind == "asks" then
+		return if still then ui.dot({ state = "waiting_input" }) else ui.askMark({ count = 1 })
+	elseif kind == "done" then
+		return ui.icon("check", { size = "small", color = "text-3" })
+	end
+	return ui.text("×", { size = 18, color = "error" })
+end
+
+-- The mark before the title of a worker or of a group. still is for the workers of a group, whose own mark moves.
+local function mark(kind: Kind, still: boolean?): any
+	return ui.row({ role = "img", label = LABELS[kind], w = 18, h = 20, center = true }, { drawn(kind, still == true) })
+end
+
+local function group_kind(all: { Worker }): Kind
+	local kind: Kind = "done"
+	for _, worker in all do
+		if worker.asks then
+			return "asks"
+		elseif not worker.done then
+			kind = "working"
+		end
+	end
+	return kind
+end
+
+local function count(all: { Worker }): string
+	local done = 0
+	for _, worker in all do
+		done += if worker.done then 1 else 0
+	end
+	return if done < #all then done .. " of " .. #all .. " done" else #all .. " workers"
+end
+
 return {
 	comparable = comparable,
+	count = count,
+	group_kind = group_kind,
 	is_closed = is_closed,
+	kind_of = kind_of,
+	label = function(kind: Kind): string
+		return LABELS[kind]
+	end,
+	mark = mark,
 	of = of,
 	open = open,
 	top_of = top_of,
