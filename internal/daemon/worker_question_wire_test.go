@@ -448,3 +448,54 @@ func TestAPassedQuestionCountsForItsBotUntilItIsAnswered(t *testing.T) {
 	phone.holds(0.0, "attn", "bots", b.bot.ID, "open_asks")
 	b.HeadlessTask().Answer(noWords)
 }
+
+func (b *botsWorker) phoneShowsBot(phone *testPhone, matches func(homegateway.HomeGatewaySession) bool) homegateway.HomeGatewaySession {
+	b.t.Helper()
+	var shown homegateway.HomeGatewaySession
+	phone.sessionsFrameUntil(func(frame homegateway.HomeGatewaySessions) bool {
+		at := slices.IndexFunc(frame.Sessions, func(s homegateway.HomeGatewaySession) bool { return protocol.Deref(s.Bot) == b.bot.ID })
+		if at < 0 {
+			return false
+		}
+		shown = frame.Sessions[at]
+		return matches(shown)
+	})
+	return shown
+}
+
+func TestAPhonesListTellsWhatABotIsForWhatItSaidAndHowMuchRunsForIt(t *testing.T) {
+	b := sendWorker(t)
+	phone := connectPhone(t, b.world, "viewer", b.app.SelectedProfile())
+	phone.welcomed()
+	fresh := b.phoneShowsBot(phone, func(s homegateway.HomeGatewaySession) bool { return protocol.Deref(s.Running) == 1 })
+	if fresh.Description != nil || fresh.LastLine != nil {
+		t.Errorf("a new bot is on the phone as %+v, want no description and no last message", fresh)
+	}
+	runBot[protocol.Bot](t, b.cli, "bot set", command.BotSetArgs{Bot: "Ledger", Description: protocol.Ptr("Tracks subscriptions")})
+	b.phoneShowsBot(phone, func(s homegateway.HomeGatewaySession) bool {
+		return protocol.Deref(s.Description) == "Tracks subscriptions"
+	})
+
+	asked := b.question()
+	b.takesQuestion(asked.ID).Answer(noWords)
+	asks := phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 1 })
+	if protocol.Deref(asks[0].Bot) != b.bot.ID || asks[0].SessionID != string(b.session) {
+		t.Errorf("the phone has the worker's question as that of the bot %q in %s, want %s in %s", protocol.Deref(asks[0].Bot), asks[0].SessionID, b.bot.ID, b.session)
+	}
+	b.phoneShowsBot(phone, func(s homegateway.HomeGatewaySession) bool { return protocol.Deref(s.LastLine) == workersCard })
+	if own := askFrom(t, b.cli, b.bot.SessionID, "", "I sorted twelve of them.", "", b.Path("shop")); own.ID == "" {
+		t.Fatal("the bot's own ask has no id")
+	}
+	phone.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool {
+		return len(asks) == 2 && !slices.ContainsFunc(asks, func(ask homegateway.HomeGatewayAsk) bool { return protocol.Deref(ask.Bot) != b.bot.ID })
+	})
+	idle := func(s homegateway.HomeGatewaySession) bool { return s.Running == nil }
+	b.run.Reply("I wait for the answer. <!-- attn:state=idle -->")
+	b.phoneShowsBot(phone, idle)
+	b.hourly("Rent check", "Check the rent.")
+	b.routineWorld.run("Rent check")
+	run := b.HeadlessTask()
+	b.phoneShowsBot(phone, func(s homegateway.HomeGatewaySession) bool { return protocol.Deref(s.Running) == 1 })
+	run.Answer("The rent is due.")
+	b.phoneShowsBot(phone, idle)
+}

@@ -388,6 +388,9 @@
   },
   "HomeGatewayAsk": {
     "properties": {
+      "bot": {
+        "type": "string"
+      },
       "chief": {
         "type": "boolean"
       },
@@ -4194,6 +4197,9 @@
       "delegation_role": {
         "$ref": "HomeGatewayDelegationRole.json"
       },
+      "description": {
+        "type": "string"
+      },
       "host": {
         "type": "string"
       },
@@ -4202,6 +4208,9 @@
       },
       "kind": {
         "$ref": "HomeGatewaySessionKind.json"
+      },
+      "last_line": {
+        "type": "string"
       },
       "last_line_at": {
         "format": "date-time",
@@ -4215,6 +4224,11 @@
       },
       "push_bell": {
         "$ref": "HomeGatewayPushBell.json"
+      },
+      "running": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
       },
       "scroll_to_bottom": {
         "type": "string"

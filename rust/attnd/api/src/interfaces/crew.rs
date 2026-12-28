@@ -216,5 +216,6 @@ pub trait CrewInterface {
     ) -> Result<(), HandlerError>;
     async fn worker_started(self: &Arc<Self>, worker: &str);
     async fn bot_running(&self, session: &str) -> Option<Bot>;
+    async fn running_for_bots(&self, profile: &str) -> HashMap<String, i64>;
     async fn require_automation_in_profile(&self, selected: &str, id: i64) -> Result<(), Denied>;
 }
