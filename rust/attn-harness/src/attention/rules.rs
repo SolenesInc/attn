@@ -89,7 +89,11 @@ struct Rule {
 
 const RULE_DELEGATE_FINISHED: &str = "rule:delegate_finished";
 
-const RULES: [Rule; 6] = [
+const RULE_RESULT_UNREAD: &str = "rule:result_unread";
+
+const RULE_WAKE_REGISTERED: &str = "rule:wake_registered";
+
+const RULES: [Rule; 7] = [
     Rule {
         decider: "rule:tool_open",
         kind: Kind::Open,
@@ -112,6 +116,13 @@ const RULES: [Rule; 6] = [
         holds: has_open_ask,
     },
     Rule {
+        decider: RULE_RESULT_UNREAD,
+        kind: Kind::Quiet,
+        label: None,
+        reason: "the stake is done, and the agent above has not read the result yet",
+        holds: result_unread,
+    },
+    Rule {
         decider: RULE_DELEGATE_FINISHED,
         kind: Kind::Finished,
         label: Some(Label::Finished),
@@ -126,7 +137,7 @@ const RULES: [Rule; 6] = [
         holds: young_background,
     },
     Rule {
-        decider: "rule:wake_registered",
+        decider: RULE_WAKE_REGISTERED,
         kind: Kind::Quiet,
         label: None,
         reason: "something registered will wake the agent",
@@ -148,6 +159,11 @@ pub fn closes_agent(decider: &str) -> bool {
     decider == RULE_DELEGATE_FINISHED
 }
 
+/// Whether the session was quiet only for something that has ended since.
+pub fn quiet_reason_ended(decider: &str, facts: &Facts) -> bool {
+    [RULE_WAKE_REGISTERED, RULE_RESULT_UNREAD].contains(&decider) && rules(facts).decider != decider
+}
+
 pub fn has_open_ask(facts: &Facts) -> bool {
     facts.wakes.iter().any(|wake| wake.kind == WakeKind::Ask)
 }
@@ -162,14 +178,21 @@ pub fn session_active(state: &str) -> bool {
     active.contains(&state)
 }
 
+fn result_unread(facts: &Facts) -> bool {
+    let worker = facts.done_worker.as_ref();
+    worker.is_some_and(|worker| worker.unread_by.is_some())
+}
+
 fn delegate_finished(facts: &Facts) -> bool {
     let done = |status: &str| status == STATUS_HARVESTED || status == STATUS_WITHERED;
+    let worker = facts.done_worker.as_ref();
+    let untold = worker.is_some_and(|worker| worker.background_untold);
     facts.launch == Launch::ByDelegation
         && facts
             .stake
             .as_ref()
             .is_some_and(|stake| done(&stake.status))
-        && facts.background.none()
+        && (facts.background.none() || untold)
         && !facts.delegates.iter().any(|delegate| delegate.live)
         && facts.result_goes_to == Recipient::Dispatcher
 }

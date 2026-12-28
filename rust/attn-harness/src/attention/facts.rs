@@ -33,6 +33,8 @@ pub struct Facts {
     pub automation: Option<Automation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stake: Option<Seed>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done_worker: Option<DoneWorker>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tended: Vec<Seed>,
     #[serde(rename = "watched_prs", skip_serializing_if = "Vec::is_empty")]
@@ -249,6 +251,16 @@ pub struct Delegate {
     pub active: bool,
     pub owes_user_turn: bool,
     pub reports_here: bool,
+}
+
+/// A bot's worker whose stake is done.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct DoneWorker {
+    /// The agent above it that has yet to read what came of the work.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unread_by: Option<SessionID>,
+    /// Its harness never tells what the agent left running.
+    pub background_untold: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]

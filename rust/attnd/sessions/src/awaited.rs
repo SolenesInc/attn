@@ -83,6 +83,11 @@ impl Daemon {
         }
     }
 
+    pub async fn placement_beside_bot(&self, worker: &str) -> Option<Placement> {
+        let bot = self.bot_of_worker(worker).await?;
+        self.placement_beside(&bot.session_id).await
+    }
+
     pub async fn decorate_ledger_entry_hidden(&self, entry: &mut SessionLedgerEntry) {
         if entry.closed_at.as_deref().unwrap_or_default().is_empty()
             && self.shows_nowhere(&entry.id).await

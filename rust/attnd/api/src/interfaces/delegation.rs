@@ -5,7 +5,7 @@ use attn_documents::bot::Bot;
 use attn_foundation::command::{HandlerError, Then};
 use attn_foundation::who::Actor;
 use attn_protocol::{
-    DelegateMessage, DelegationOperation, Harness, Session, SessionDelegationRole,
+    DelegateMessage, DelegationOperation, Harness, Session, SessionDelegationRole, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_store::{DelegationChanges, SessionClose};
@@ -23,6 +23,8 @@ pub trait DelegationInterface {
     ) -> Result<Then, HandlerError>;
     async fn in_delegation_chain(&self, caller: &str, profile: &str, target: &str) -> bool;
     async fn bot_of_worker(&self, session: &str) -> Option<Bot>;
+    async fn is_worker_of(&self, session: &str, above: &str) -> bool;
+    async fn open_workers_of(&self, bot: &Bot) -> Vec<SessionID>;
     async fn show_workers(&self, sessions: &mut [Session]);
     fn delegation_changes(&self) -> &DelegationChanges;
     async fn start_delegation(

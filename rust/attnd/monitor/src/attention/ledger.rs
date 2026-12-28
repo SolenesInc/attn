@@ -14,8 +14,6 @@ use attnd_base::monitor::attention::ledger::{session_attention, stamp};
 use attnd_macros::methods;
 use attnd_state::monitor::attention::ledger::{EntryId, FinishedAgent, Judged, Kept, Wait};
 
-const WAKE_REGISTERED: &str = "rule:wake_registered";
-
 pub(super) fn rests(state: &str) -> bool {
     state == STATE_IDLE || state == STATE_WAITING_INPUT
 }
@@ -84,6 +82,8 @@ pub(super) fn subjects(facts: &Facts) -> Vec<String> {
     subjects.extend(facts.tended.iter().map(|seed| seed.id.clone()));
     let woken = facts.wakes.iter().map(|wake| &wake.seed);
     subjects.extend(woken.filter(|seed| !seed.is_empty()).cloned());
+    let reader = facts.done_worker.iter();
+    subjects.extend(reader.filter_map(|worker| worker.unread_by.clone()));
     for delegate in &facts.delegates {
         subjects.push(delegate.session.clone());
         if !delegate.stake.is_empty() {
@@ -131,9 +131,7 @@ impl Judged {
         {
             return false;
         }
-        if self.verdict.decider == WAKE_REGISTERED
-            && attention::rules(facts).decider != WAKE_REGISTERED
-        {
+        if attention::quiet_reason_ended(&self.verdict.decider, facts) {
             return false;
         }
         let judged_stop = checkpoint == Checkpoint::DaemonStart

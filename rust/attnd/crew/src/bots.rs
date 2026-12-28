@@ -281,6 +281,10 @@ impl Daemon {
             reason: format!("the bot {} was removed", bot.name),
             ..SessionClose::default()
         };
+        for worker in self.open_workers_of(&bot).await {
+            let teardown = self.begin_session_close_or_abandon(&worker, closed.clone());
+            self.finish_session_close(teardown.await?).await;
+        }
         let teardown = self.begin_session_close(&bot.session_id, closed, None);
         self.finish_session_close(teardown.await?).await;
         Ok(bot)

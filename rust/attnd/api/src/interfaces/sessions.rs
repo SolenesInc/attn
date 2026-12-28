@@ -122,6 +122,7 @@ pub trait SessionsInterface {
     async fn requested_or_recent_profile(&self, profile: &str) -> Result<Profile, HandlerError>;
     async fn accept_unattended_launch(&self, launch: &LaunchSpec) -> Result<(), HandlerError>;
     async fn placement_beside(&self, session: &str) -> Option<Placement>;
+    async fn placement_beside_bot(&self, worker: &str) -> Option<Placement>;
     async fn decorate_ledger_entry_hidden(&self, entry: &mut SessionLedgerEntry);
     async fn harness_checking(&self, agent: &str) -> Option<bool>;
     async fn caller_profile(&self, session: &str) -> Result<String, String>;

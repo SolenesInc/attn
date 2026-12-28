@@ -1074,11 +1074,7 @@ impl Daemon {
                     return Err(source_moved(&owner, id, &profile.name).into());
                 }
                 if self.starts_workers(id).await {
-                    let nowhere = LaunchPlacement {
-                        off_desktop: true,
-                        ..LaunchPlacement::vertical()
-                    };
-                    return Ok((profile, nowhere));
+                    return Ok((profile, LaunchPlacement::nowhere()));
                 }
                 let beside = self.placement_beside(id).await;
                 let beside = beside.map(|beside| LaunchPlacement {

@@ -1,5 +1,5 @@
 use attn_garden::layouttree::DIRECTION_VERTICAL;
-use attn_garden::profiles::Code;
+use attn_garden::profiles::{Code, Placement};
 use attn_protocol::ChatSignInPlace;
 use attn_store::{Kind as StoreKind, StoreError};
 
@@ -45,6 +45,28 @@ impl LaunchPlacement {
         LaunchPlacement {
             direction: DIRECTION_VERTICAL.into(),
             ..LaunchPlacement::default()
+        }
+    }
+
+    pub fn beside(placement: Placement) -> LaunchPlacement {
+        LaunchPlacement {
+            desktop_id: placement.desktop_id,
+            anchor_pane_id: placement.pane_id,
+            ..LaunchPlacement::vertical()
+        }
+    }
+
+    pub fn focused_beside(placement: Placement) -> LaunchPlacement {
+        LaunchPlacement {
+            focus: true,
+            ..LaunchPlacement::beside(placement)
+        }
+    }
+
+    pub fn nowhere() -> LaunchPlacement {
+        LaunchPlacement {
+            off_desktop: true,
+            ..LaunchPlacement::vertical()
         }
     }
 }

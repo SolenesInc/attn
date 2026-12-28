@@ -6,7 +6,7 @@ use attn_foundation::command::{Refusal, refuse};
 use attn_garden::layouttree::{DIRECTION_HORIZONTAL, DIRECTION_VERTICAL};
 use attn_garden::profiles;
 use attn_garden::profiles::{
-    Code, Desktop, PANE_KIND_AGENT, PANE_KIND_CHAT, PANE_STATUS_READY, Placement, Profile,
+    Code, Desktop, PANE_KIND_AGENT, PANE_KIND_CHAT, PANE_STATUS_READY, Profile,
 };
 use attn_harness::Error;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
@@ -23,21 +23,6 @@ use attnd_state::daemon::websocket::WsClient;
 
 #[methods]
 impl LaunchPlacement {
-    pub fn beside(placement: Placement) -> LaunchPlacement {
-        LaunchPlacement {
-            desktop_id: placement.desktop_id,
-            anchor_pane_id: placement.pane_id,
-            ..LaunchPlacement::vertical()
-        }
-    }
-
-    pub fn focused_beside(placement: Placement) -> LaunchPlacement {
-        LaunchPlacement {
-            focus: true,
-            ..LaunchPlacement::beside(placement)
-        }
-    }
-
     /// Whether something else than a pane holds the terminal.
     pub fn holds(&self) -> bool {
         !self.ask_id.is_empty() || !self.move_check.is_empty() || self.chat_sign_in.is_some()

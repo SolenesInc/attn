@@ -37,3 +37,4 @@ pub(crate) use crate::returned_input::DaemonMethods as _;
 pub(crate) use crate::tender_resume::{
     DaemonMethods as _, TenderResumeMethods as _, TenderResumesMethods as _,
 };
+pub(crate) use crate::worker_reopen::DaemonMethods as _;

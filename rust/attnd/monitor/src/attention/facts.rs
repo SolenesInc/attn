@@ -4,12 +4,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_foundation::command::Caller;
+use attn_foundation::command::{Caller, HandlerError};
 use attn_foundation::who::{Actor, Party};
 use attn_garden::garden::{Execution, Seed, closed};
+use attn_garden::inbox::SEED_UPDATE;
 use attn_harness::attention::{
-    Automation, Background, Delegate, Facts, LAST_MESSAGE_MAX_CHARS, Launch, Pr, Recipient,
-    RunStarter, Task, Tool, Wake, WakeKind, age_of,
+    Automation, Background, Delegate, DoneWorker, Facts, LAST_MESSAGE_MAX_CHARS, Launch, Pr,
+    Recipient, RunStarter, Task, Tool, Wake, WakeKind, age_of,
 };
 use attn_harness::harness::Kind;
 use attn_harness::{Error, attention};
@@ -164,6 +165,16 @@ impl Daemon {
             let stake = self.dispatch_crown(id).await.unwrap_or_default();
             facts.result_goes_to = self.result_recipient(id, &stake, &dispatch).await;
             facts.stake = seeds.seed(&stake);
+            let done = facts
+                .stake
+                .as_ref()
+                .is_some_and(|stake| closed(&stake.status));
+            if done && self.bot_of_worker(id).await.is_some() {
+                facts.done_worker = Some(DoneWorker {
+                    unread_by: self.result_unread_by(id, &stake, &dispatch).await,
+                    background_untold: !signals.reports_background_tasks,
+                });
+            }
         }
         let tended = self.attention_tended_seeds(session).await;
         for id in &tended {
@@ -291,6 +302,39 @@ impl Daemon {
         }
         let bot = self.bot_of_worker(session).await?;
         Some(bot.session_id)
+    }
+
+    /// The agent that hears of a worker, while something that the worker or its seed told it is unread.
+    async fn result_unread_by(
+        self: &Arc<Self>,
+        worker: &str,
+        stake: &str,
+        dispatch: &Execution,
+    ) -> Option<SessionID> {
+        let overseer = self.overseer_of(worker, stake, dispatch).await?;
+        let unread = async {
+            drop(self.lock_garden_roles().await);
+            let addresses = self.inbox_addresses_of(&overseer).await?;
+            let unread = self.store.unread_inbox_deliveries(addresses).await?;
+            Ok::<_, HandlerError>(unread)
+        };
+        let unread = match unread.await {
+            Ok(unread) => unread,
+            Err(err) => {
+                self.logf(&format!(
+                    "attention facts: what {overseer} has not read of {worker}: {err}"
+                ));
+                return Some(overseer);
+            }
+        };
+        let told = unread.iter().any(|delivery| {
+            let item = &delivery.item.item;
+            let sender = delivery.peer.as_ref().and_then(|peer| peer.sender.as_ref());
+            let sender = sender.and_then(Actor::party);
+            item.kind == SEED_UPDATE && item.source == stake
+                || sender.is_some_and(|sender| sender.as_session() == Some(worker))
+        });
+        told.then_some(overseer)
     }
 
     pub(super) async fn attention_tended_seeds(self: &Arc<Self>, session: &Session) -> Vec<String> {

@@ -298,6 +298,7 @@ fn full_facts() -> Facts {
         }],
         launch: Launch::ByDelegation,
         result_goes_to: Recipient::Dispatcher,
+        done_worker: None,
         automation: Some(Automation {
             name: "nightly".into(),
             next_run_in: Some(age(26 * hour)),

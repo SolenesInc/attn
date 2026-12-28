@@ -89,7 +89,8 @@ impl Daemon {
             && attention::closes_agent(&entry.decider)
         {
             return (
-                self.close_finished_delegate(entry, stake, verdict).await,
+                self.close_finished_delegate(entry, stake, verdict, facts.done_worker.is_some())
+                    .await,
                 None,
             );
         }

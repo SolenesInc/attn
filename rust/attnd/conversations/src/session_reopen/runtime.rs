@@ -306,7 +306,14 @@ impl Daemon {
         let live = self.live_launch_profile(&profile).await;
         live.map_err(|err| failed(&format!("reopen {id}"), err))?;
 
-        let placement = plan.beside.clone().unwrap_or(LaunchPlacement {
+        let beside = match &plan.beside {
+            None if !plan.item.off_desktop => {
+                let beside_bot = self.placement_beside_bot(id).await;
+                beside_bot.map(LaunchPlacement::focused_beside)
+            }
+            beside => beside.clone(),
+        };
+        let placement = beside.unwrap_or(LaunchPlacement {
             reopen: true,
             ..plan.item.clone()
         });

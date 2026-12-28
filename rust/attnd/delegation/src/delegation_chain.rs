@@ -44,6 +44,29 @@ impl Daemon {
         dispatches.bot_of_worker(session, &profile, &bots).cloned()
     }
 
+    /// Whether the session is a worker that `above` started, or that a worker of `above` started.
+    pub async fn is_worker_of(&self, session: &str, above: &str) -> bool {
+        self.bot_of_worker(session).await.is_some()
+            && self
+                .dispatches()
+                .await
+                .chain(session)
+                .iter()
+                .any(|sender| sender == above)
+    }
+
+    /// The bot's workers that are open.
+    pub async fn open_workers_of(&self, bot: &Bot) -> Vec<SessionID> {
+        let dispatches = self.dispatches().await;
+        let bots = self.every_bot().await;
+        let open = self.store.sessions_of_profile(&bot.profile_id, "").await;
+        let of_bot = open.into_iter().filter(|session| {
+            let of = dispatches.bot_of_worker(&session.id, &session.profile_id, &bots);
+            of.is_some_and(|of| of.id == bot.id)
+        });
+        of_bot.map(|session| session.id).collect()
+    }
+
     /// Whether what the session starts is a worker: it is a bot's own chat, or a worker itself.
     pub async fn starts_workers(&self, session: &str) -> bool {
         self.bot_of_session(session).await.is_some() || self.bot_of_worker(session).await.is_some()

@@ -29,6 +29,7 @@ mod prelude;
 mod returned_input;
 mod say;
 mod tender_resume;
+mod worker_reopen;
 mod ws_session_message;
 
 use std::sync::Weak;

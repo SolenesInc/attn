@@ -601,13 +601,18 @@ impl Daemon {
         session: &SessionID,
         failure: &str,
     ) {
+        let reason = format!("attn could not resume it for seed mail: {failure}");
+        self.close_after_failed_reopen(session, reason).await;
+    }
+
+    pub async fn close_after_failed_reopen(self: &Arc<Self>, session: &SessionID, reason: String) {
         let open = self.store.session(session).await.is_some();
         if !open || self.session_live(session).await {
             return;
         }
         let close = SessionClose {
             by: Some(Actor::ATTN),
-            reason: format!("attn could not resume it for seed mail: {failure}"),
+            reason,
             ..SessionClose::default()
         };
         match self.begin_session_close(session, close, None).await {

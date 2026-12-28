@@ -502,11 +502,6 @@ impl Daemon {
         self.publish_fact(SESSION_REREGISTERED, worker).await;
     }
 
-    async fn placement_beside_bot(&self, worker: &str) -> Option<attn_garden::profiles::Placement> {
-        let bot = self.bot_of_worker(worker).await?;
-        self.placement_beside(&bot.session_id).await
-    }
-
     async fn desktop_show_leaf(self: Arc<Self>, from: From<Self>, m: DesktopShowLeafMessage) {
         let client = &from.client;
         self.run_profile_action(client, &m.cmd, &m.request_id, async {

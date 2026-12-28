@@ -170,13 +170,18 @@ impl Daemon {
                 });
             }
         };
+        let by_user = matches!(&cause, ResumeCause::Asked(by) if by.as_ref().and_then(Actor::party).is_none());
+        let unseen = !by_user && self.bot_of_worker(&session).await.is_some();
         let plan = ReopenPlan {
             session: session.clone(),
             start,
             label: seed.title.clone(),
             profile,
             starts_launching: matches!(cause, ResumeCause::Mail),
-            item: LaunchPlacement::default(),
+            item: match unseen {
+                true => LaunchPlacement::nowhere(),
+                false => LaunchPlacement::default(),
+            },
             beside: None,
         };
         let reopened = self.reopen_session_runtime(protection, plan).await?;

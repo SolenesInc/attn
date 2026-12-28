@@ -435,7 +435,12 @@ impl Daemon {
         }
         match recipient.member {
             Some(member) => self.start_member_for_mail(to, wake, member, now).await,
-            None => Ok(queued("queued (recipient is gone; waits for it to return)")),
+            None => {
+                let reopened = self.reopen_worker_for_mail(to, wake, now).await?;
+                Ok(reopened.unwrap_or_else(|| {
+                    queued("queued (recipient is gone; waits for it to return)")
+                }))
+            }
         }
     }
 
@@ -974,7 +979,10 @@ impl Daemon {
         if ring.resumes && attempt.held {
             bell.held_resume = ring.message.delivery_id.clone();
         }
-        if let Some(opened) = opened.filter(|opened| opened.as_tender_of().is_some()) {
+        let own = Address::session(&session[..]);
+        if let Some(opened) =
+            opened.filter(|opened| opened.as_tender_of().is_some() || *opened == own)
+        {
             self.store.end_inbox_wake(&opened).await?;
         }
         self.announce_committed().await;

@@ -1,0 +1,225 @@
+package daemon_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func (b *workerWorld) sent(harness fakeagent.Harness, dispatcher, task string, kind protocol.SessionKind) (worker, seed string) {
+	b.t.Helper()
+	request := delegateFrom(dispatcher, b.cwd, task, harness)
+	request.Kind = protocol.Ptr(kind)
+	delegated, err := b.cli.Delegate(request)
+	if err != nil {
+		b.t.Fatalf("delegate %q: %v", task, err)
+	}
+	return string(delegated.SessionID), delegated.SeedID
+}
+
+func (b *workerWorld) botTalks(words string) {
+	b.t.Helper()
+	bot := string(b.bot.SessionID)
+	mark := len(b.app.Log())
+	sendAgentMessage(b.t, b.cli, b.userShell(), bot, words)
+	testworld.AwaitSessionSince(b.app, mark, bot, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	testworld.AwaitSessionSince(b.app, mark, bot, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+}
+
+func (b *workerWorld) userShell() string {
+	b.t.Helper()
+	if !b.open("user-shell") {
+		registerSessions(b.t, b.world, b.cli, "user-shell")
+	}
+	return "user-shell"
+}
+
+func (b *workerWorld) open(session string) bool {
+	b.t.Helper()
+	return slices.Contains(queriedIDs(b.t, b.cli, ""), session)
+}
+
+func (b *workerWorld) writes(target, words string) {
+	b.t.Helper()
+	if sent, err := b.cli.AgentMsg(target, b.bot.SessionID, words); err != nil || !strings.Contains(sent.Detail, "reopened session") {
+		b.t.Fatalf("the bot's message to %s = %+v, %v; want the worker opened again", target, sent, err)
+	}
+}
+
+func TestAFinishedWorkerClosesOnlyAfterItsBotReadTheResultAndComesBackForEachMessage(t *testing.T) {
+	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
+		t.Run(string(harness), func(t *testing.T) {
+			b := newWorkerWorld(t)
+			bot := string(b.bot.SessionID)
+			launched := b.NextLaunch()
+			worker, seed := b.sent(harness, bot, "Migrate the first table", protocol.SessionKindTerminal)
+			first := launched()
+			first.Prompted()
+			moveDelegationSeed(t, b.cli, worker, seed, "harvest", "The first table is migrated.")
+			first.Reply("The first table is migrated. <!-- attn:state=idle -->")
+			b.settle()
+
+			b.advance(2 * attentionStopWait)
+			if !b.open(worker) {
+				t.Fatal("the worker closed before its bot read the result")
+			}
+			readInbox(t, b.cli, bot, 0)
+			b.botTalks("how did it go?")
+			b.advance(attentionStopWait)
+			closed := awaitClosed(b.app, worker)
+			if protocol.Deref(closed.ClosedBy) != "supervisor" {
+				t.Errorf("the worker was closed by %q, want attn's supervisor", protocol.Deref(closed.ClosedBy))
+			}
+
+			for _, target := range []string{worker, seed} {
+				mark := len(b.app.Log())
+				launched := b.NextLaunch()
+				b.writes(target, "also add an index")
+				again := launched()
+				if !again.Resumed || again.ConversationID != first.ConversationID {
+					t.Fatalf("the worker runs conversation %q (resumed %v), want %q", again.ConversationID, again.Resumed, first.ConversationID)
+				}
+				again.DeliveredPrompt()
+				again.Reply("The index is there. <!-- attn:state=idle -->")
+				back := testworld.AwaitSessionSince(b.app, mark, worker, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+				if desktops, _ := b.tilesOf(worker); len(desktops) != 0 || !protocol.Deref(back.Hidden) || protocol.Deref(back.WorkerOf) != b.bot.ID {
+					t.Errorf("the worker came back as %+v on %q, want it hidden and the bot's worker", back, desktops)
+				}
+				if heard := inboxContents(readInbox(t, b.cli, worker, 0).Items); heard != "also add an index" {
+					t.Errorf("the worker reads %q, want the bot's message", heard)
+				}
+				b.settle()
+				b.advance(attentionStopWait)
+				testworld.AwaitSince(b.app, mark, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
+					return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == worker
+				})
+			}
+		})
+	}
+}
+
+func TestAFinishedWorkerInAChatStaysOpenForItsBot(t *testing.T) {
+	b := newWorkerWorld(t)
+	bot := string(b.bot.SessionID)
+	worker, seed := b.sent(fakeagent.Claude, bot, "Migrate the first table", protocol.SessionKindChat)
+	moveDelegationSeed(t, b.cli, worker, seed, "harvest", "The first table is migrated.")
+	testworld.AwaitSession(b.app, worker, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	b.settle()
+	readInbox(t, b.cli, bot, 0)
+	b.advance(2 * attentionStopWait)
+	if !b.open(worker) {
+		t.Error("the worker's chat closed, and its conversation with it")
+	}
+}
+
+func TestAResultTheBotReadBeforeARestartClosesItsWorkerAfterIt(t *testing.T) {
+	b := newWorkerWorld(t)
+	launched := b.NextLaunch()
+	worker, seed := b.sent(fakeagent.Claude, string(b.bot.SessionID), "Migrate the first table", protocol.SessionKindTerminal)
+	agent := launched()
+	agent.Prompted()
+	moveDelegationSeed(t, b.cli, worker, seed, "harvest", "The first table is migrated.")
+	agent.Reply("The first table is migrated. <!-- attn:state=idle -->")
+	b.settle()
+	b.advance(attentionStopWait)
+	readInbox(t, b.cli, string(b.bot.SessionID), 0)
+	if !b.open(worker) {
+		t.Fatal("the worker closed before its bot read the result")
+	}
+	b.restart()
+	b.app = b.App()
+	b.settle()
+	b.advance(attentionStopWait)
+	if b.open(worker) {
+		t.Error("the worker is still open after the restart, though its bot has read the result")
+	}
+}
+
+func TestAWorkerThatTheUserClosedComesBackOnlyForALaterMessageOrTheUser(t *testing.T) {
+	b := newWorkerWorld(t)
+	launched := b.NextLaunch()
+	worker := b.starts(string(b.bot.SessionID), "Migrate the first table", protocol.SessionKindTerminal)
+	launched().Prompted()
+	if _, err := b.cli.AgentMsg(worker, b.bot.SessionID, "use the new schema"); err != nil {
+		t.Fatal(err)
+	}
+	if closed := outcomeOf(b.app, protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(worker), RequestID: protocol.Ptr("close-1")}, "close-1"); closed.Outcome != protocol.CommandOutcomeOk {
+		t.Fatalf("closing the worker = %+v", closed)
+	}
+	awaitClosed(b.app, worker)
+	b.restart()
+	b.app = b.App()
+	b.settle()
+	if b.open(worker) {
+		t.Fatal("a message from before the user's close opened the worker again")
+	}
+
+	if reopened := reopenOverTheWebSocket(b.app, worker); !reopened.Success {
+		t.Fatalf("the user opens the worker again: %s", protocol.Deref(reopened.Error))
+	}
+	b.Launched(worker)
+	botDesktops, _ := b.tilesOf(string(b.bot.SessionID))
+	if desktops, _ := b.tilesOf(worker); !slices.Equal(desktops, botDesktops) {
+		t.Errorf("the user finds the worker on %q, want it beside its bot on %q", desktops, botDesktops)
+	}
+	if closed := outcomeOf(b.app, protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(worker), RequestID: protocol.Ptr("close-2")}, "close-2"); closed.Outcome != protocol.CommandOutcomeOk {
+		t.Fatalf("closing the worker = %+v", closed)
+	}
+	awaitClosed(b.app, worker)
+	launched = b.NextLaunch()
+	b.writes(worker, "the user wants it after all")
+	if !launched().Resumed {
+		t.Error("the worker came back without its conversation")
+	}
+}
+
+func TestAMessageWhoseWorkerFailsToStartOpensItAtTheNextTry(t *testing.T) {
+	b := newWorkerWorld(t, fakeagent.Plug)
+	awaitTerminalOffered(b.app, "plug")
+	launched := b.NextLaunch()
+	worker, _ := b.sent(fakeagent.Plug, string(b.bot.SessionID), "Migrate the first table", protocol.SessionKindTerminal)
+	launched().Prompted()
+	b.app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(worker)})
+	awaitClosed(b.app, worker)
+
+	allow := b.RefusePlugLaunches("plug could not start: the model provider is unreachable")
+	if sent, err := b.cli.AgentMsg(worker, b.bot.SessionID, "also add an index"); err != nil || sent.Status != protocol.AgentMsgStatusQueued || !strings.Contains(sent.Detail, "provider is unreachable") {
+		t.Fatalf("the bot's message = %+v, %v; want the launch failure", sent, err)
+	}
+	b.settle()
+	if b.open(worker) {
+		t.Fatal("the worker that failed to start is still open")
+	}
+	allow()
+	launched = b.NextLaunch()
+	b.advance(5 * time.Minute)
+	launched()
+	if heard := inboxContents(readInbox(t, b.cli, worker, 0).Items); heard != "also add an index" {
+		t.Errorf("the worker reads %q, want the bot's message", heard)
+	}
+}
+
+func TestRemovingABotClosesItsWorkersAndNoOtherDelegate(t *testing.T) {
+	b := newWorkerWorld(t)
+	worker := b.starts(string(b.bot.SessionID), "Migrate the first table", protocol.SessionKindChat)
+	below := b.starts(worker, "Check the first table", protocol.SessionKindChat)
+	registerSessions(t, b.world, b.cli, "caller")
+	other := b.starts("caller", "Write the release notes", protocol.SessionKindChat)
+
+	runBot[protocol.BotRemoveResult](t, b.cli, "bot remove", command.BotRemoveArgs{Bot: b.bot.ID})
+	b.settle()
+	for _, gone := range []string{worker, below, string(b.bot.SessionID)} {
+		if b.open(gone) {
+			t.Errorf("%s is still open after its bot was removed", gone)
+		}
+	}
+	if !b.open(other) {
+		t.Error("a delegate that no bot started closed with the bot")
+	}
+}

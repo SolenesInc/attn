@@ -324,7 +324,8 @@ impl Daemon {
             required.map_err(|err| refuse("cross_profile", err.to_string()))?;
             let seed = self.read_seed(target).await;
             let (seed, _) = seed.map_err(|err| refuse("seed_not_found", err.to_string()))?;
-            return Ok(Address::tender_of(seed.id));
+            let worker = self.worker_on(&seed, &caller.session).await;
+            return Ok(worker.unwrap_or_else(|| Address::tender_of(seed.id)));
         }
         let member = self.crew_member_in(profile, target).await;
         let unread = match member {
@@ -336,6 +337,11 @@ impl Daemon {
             Err(err) => Some(err),
         };
         let found = self.resolve_live_target_session(target, profile).await;
+        if let Err(NotOneSession::NotFound) = found
+            && let Some(worker) = self.worker_named(target, profile, &caller.session).await
+        {
+            return Ok(worker);
+        }
         let refusal = match (found, unread) {
             (Ok(found), _) if found.profile == profile => {
                 return Ok(self.inbox_address_of(&found.id).await);

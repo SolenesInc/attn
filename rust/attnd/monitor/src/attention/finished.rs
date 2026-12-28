@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use attn_foundation::{setting, who};
 use attn_harness::attention::{LogEntry, LogKind, Seed, Verdict};
+use attn_harness::harness::Kind;
 use attn_protocol::SessionAttention;
 use attn_rt::BoxFuture;
 use attn_session_monitor::View;
@@ -222,19 +223,24 @@ impl Daemon {
         if turn_owed(&self.runtime_view(session).await) {
             return (false, Ok(()));
         }
-        (
-            true,
-            self.close_by_supervisor(session, SETTLED_WHEN_FINISHED)
-                .await,
-        )
+        let closed = self
+            .close_by_supervisor(session, SETTLED_WHEN_FINISHED)
+            .await;
+        if closed.is_ok() {
+            self.notify_supervisor_close(session, SETTLED_WHEN_FINISHED)
+                .await;
+        }
+        (true, closed)
     }
 
-    /// False when the session's machine does not answer.
+    /// False when the session's machine does not answer. A worker in a chat stays open, because its chat log goes when it
+    /// closes and the bot may still write to it.
     pub(super) async fn close_finished_delegate(
         self: &Arc<Self>,
         entry: &LogEntry,
         stake: &Seed,
         verdict: &Verdict,
+        worker: bool,
     ) -> bool {
         let session = &entry.session;
         let named = if stake.slug.is_empty() {
@@ -243,7 +249,11 @@ impl Daemon {
             &stake.slug
         };
         let reason = format!("its seed {named} was {}", stake.status);
-        if !self.on(&setting::ATTENTION_SUPERVISOR) {
+        let closes = match worker {
+            true => self.kind_of(session).await == Kind::Terminal,
+            false => self.on(&setting::ATTENTION_SUPERVISOR),
+        };
+        if !closes {
             self.record_verdict(entry, verdict).await;
             self.logf(&format!(
                 "attention: session={session} would close it: {reason}"
@@ -260,6 +270,10 @@ impl Daemon {
             self.record_verdict(entry, verdict).await;
             self.logf(&format!("attention: session={session} close: {err}"));
             return true;
+        }
+        match worker {
+            true => self.kick_inbox(&who::Address::session(session)),
+            false => self.notify_supervisor_close(session, &reason).await,
         }
         self.append_attention_log(entry).await;
         self.log_verdict(entry, verdict);
@@ -282,7 +296,6 @@ impl Daemon {
             .begin_session_close_as_user(session, close, None)
             .await?;
         self.finish_session_close(closing).await;
-        self.notify_supervisor_close(session, reason).await;
         Ok(())
     }
 }

@@ -115,6 +115,13 @@ Open the delegate's tile and talk to the delegate, like any agent. When you're
 done, close the delegate like any agent. Open a bot's worker from
 [the ledger](sessions.md#the-ledger) first.
 
+A bot's worker that runs in a terminal closes by itself: some time after its
+seed is harvested or withered, and only once the agent that started it, or the
+bot when that agent has closed, has read the news. Its
+session waits in the ledger, and a message from the bot opens it again with its
+conversation, without a tile. A worker that runs as a chat stays open, because a
+closed chat can't be resumed. Removing the bot closes all its workers.
+
 The agent that delegated work gets updates as the delegate works, so the agent
 can follow along. The agent can stop following with `attn seed unwatch`.
 
@@ -538,7 +545,8 @@ which wakes the tender now with the wait's note, when someone runs
 harvested, withered or gets a new tender. Closing a session does not end its wait, so a session you closed
 yourself comes back when its wait ends. To keep an agent closed, clear its wait,
 or park or wither its seed. A closed session whose seed has no wait stays
-closed, and its mail waits for the next tender.
+closed, and its mail waits for the next tender. A bot's worker is the exception:
+a message from the bot opens it again.
 
 An agent that waits on you asks with `attn ask` and ends its turn. Its session
 stays open so you can find it, talk to it, and run commands in its terminal. To
@@ -725,7 +733,8 @@ It depends on who closes the delegate, and whether the seed has an open [wait](#
 
 When a seed is growing (in progress) with no open wait:
 
-- **You close the delegate.** The seed stays growing and still lists the closed session, but any agent can take or delegate it without `--force`. If you resume the closed session first, the seed stays with that session.- **Another agent closes the delegate.** Attn parks the seed so another agent can pick it up, and adds a note saying who closed the delegate and why.
+- **You close the delegate.** The seed stays growing and still lists the closed session, but any agent can take or delegate it without `--force`. If you resume the closed session first, the seed stays with that session.
+- **Another agent closes the delegate.** Attn parks the seed so another agent can pick it up, and adds a note saying who closed the delegate and why.
 - **The delegate tries to close itself.** Attn refuses. The delegate must first harvest, park, or wither the seed, or set a wait on it.
 
 If a seed has an open wait, it stays with the closed session no matter who closed the delegate, and the end of the wait resumes that session. When an agent closes the delegate, Attn also notes who closed the session and why on the waiting seed.

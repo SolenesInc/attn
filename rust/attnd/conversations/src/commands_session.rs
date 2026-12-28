@@ -21,6 +21,7 @@ use crate::prelude::*;
 use crate::session_ledger::LedgerRefusal;
 use crate::session_reopen::{FETCH_RECREATE_AND_REOPEN, RECREATE_WORKTREE_AND_REOPEN, REOPEN};
 use attnd_base::conversations::commands_session::session_snooze_instant;
+use attnd_base::sessions::session_profile::LaunchPlacement;
 use attnd_base::sessions::session_resolve::{NotOneSession, SessionMatch, several_named};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -214,7 +215,9 @@ impl Daemon {
         let found = self.resolve_session(id, &caller.profile).await;
         let entry = self.ledger_entry_in_scope(&caller, id, found, not_found);
         let id = entry.await?.id;
-        Then::answer(&self.reopen_session(&id, action, None).await?)
+        let of_caller = self.is_worker_of(&id, &caller.session).await;
+        let place = of_caller.then(LaunchPlacement::nowhere);
+        Then::answer(&self.reopen_session(&id, action, place).await?)
     }
 
     async fn run_session_priority(

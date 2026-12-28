@@ -25,9 +25,9 @@ type workerWorld struct {
 	cwd string
 }
 
-func newWorkerWorld(t *testing.T) *workerWorld {
+func newWorkerWorld(t *testing.T, others ...fakeagent.Harness) *workerWorld {
 	t.Helper()
-	w := newTitlingWorld(t, fakeagent.Claude, fakeagent.Codex)
+	w := newTitlingWorld(t, append(others, fakeagent.Claude, fakeagent.Codex)...)
 	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		if task.JudgesATurn() {
 			verdict := "DONE"

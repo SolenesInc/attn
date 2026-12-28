@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use attn_harness::attention::{
-    Age, Background, Cost, DECIDER_NONE, Delegate, Facts, Failure, Kind, Label, Launch, Model,
-    Recipient, RunStarter, Seed, Supervisor, Task, Tool, Undecided, Verdict, Wake, WakeKind,
+    Age, Background, Cost, DECIDER_NONE, Delegate, DoneWorker, Facts, Failure, Kind, Label, Launch,
+    Model, Recipient, RunStarter, Seed, Supervisor, Task, Tool, Undecided, Verdict, Wake, WakeKind,
     breaks_snooze, opens_turn, rule_names, rules,
 };
 use attn_harness::sessionstate::{Reason, STATE_RECOVERABLE};
@@ -62,7 +62,7 @@ struct Row {
 }
 
 /// Points of the facts eval (facts_dataset_v4.jsonl, by id), rewritten without transcript text.
-fn rows() -> [Row; 7] {
+fn rows() -> [Row; 8] {
     use Recipient::{Dispatcher, Nobody};
     [
         Row {
@@ -157,6 +157,19 @@ fn rows() -> [Row; 7] {
                     ..Delegate::default()
                 }],
                 ..delegated(Nobody, "s-gt54ef", 0)
+            },
+        },
+        Row {
+            point: "a worker whose bot has not read its result",
+            rule: "result_unread",
+            kind: Kind::Quiet,
+            label: None,
+            facts: Facts {
+                done_worker: Some(DoneWorker {
+                    unread_by: Some("b0a1".into()),
+                    ..DoneWorker::default()
+                }),
+                ..delegated(Dispatcher, "s-5de49a", 1)
             },
         },
         Row {
