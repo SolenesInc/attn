@@ -1,33 +1,30 @@
-//! Chats that are kept in kernel sessions in place of the chat log.
+//! How chats are kept in kernel sessions.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use attn_harness::chatlog::{
-    Add, Assistant, Batch, Change, Chat, Data, End, FILE_NAME, Log, Outcome, User,
-    is_storage_failure,
+    Add, Assistant, Batch, Change, Chat, Data, End, Log, Outcome, User, is_storage_failure,
 };
-use attn_rt::CancelCtx;
 use attn_rt::bus::Logf;
 use attn_rt::files::here;
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-fn in_sessions(path: &Path) -> Log {
-    saying(path, Arc::new(|_| {}))
+fn opened(folder: &Path) -> Log {
+    saying(folder, Arc::new(|_| {}))
 }
 
-fn saying(path: &Path, logf: Logf) -> Log {
-    here(|fs| Log::open_in_sessions(fs, path.to_str().unwrap(), logf)).unwrap()
+fn saying(folder: &Path, logf: Logf) -> Log {
+    here(|fs| Log::open(fs, folder.to_str().unwrap(), logf)).unwrap()
 }
 
-fn new_log() -> (TempDir, PathBuf, Log) {
+fn new_log() -> (TempDir, Log) {
     let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join(FILE_NAME);
-    let log = in_sessions(&path);
-    (folder, path, log)
+    let log = opened(folder.path());
+    (folder, log)
 }
 
 /// A run that has ended, and an answer that still grows.
@@ -83,7 +80,7 @@ async fn entries(chat: &Chat) -> Vec<(i64, String, String)> {
 
 #[tokio::test]
 async fn an_answer_that_grew_reads_the_same_after_a_restart() {
-    let (_folder, path, log) = new_log();
+    let (folder, log) = new_log();
     let chat = log.chat("c");
     chat.commit(runs("1")).await.unwrap();
     for _ in 0..200 {
@@ -93,14 +90,13 @@ async fn an_answer_that_grew_reads_the_same_after_a_restart() {
     assert_eq!(before[2].1, "more ".repeat(200));
     log.close().await;
 
-    let log = in_sessions(&path);
+    let log = opened(folder.path());
     assert_eq!(entries(&log.chat("c")).await, before);
-    assert!(!path.exists(), "the chat log was made");
 }
 
 #[tokio::test]
 async fn a_change_that_the_disk_refuses_is_not_there_and_the_next_one_is() {
-    let (folder, _, log) = new_log();
+    let (folder, log) = new_log();
     let chat = log.chat("c");
     chat.commit(runs("1")).await.unwrap();
     let before = entries(&chat).await;
@@ -123,7 +119,7 @@ async fn a_change_that_the_disk_refuses_is_not_there_and_the_next_one_is() {
 
 #[tokio::test]
 async fn a_batch_that_contradicts_the_chat_leaves_nothing_of_itself() {
-    let (_folder, _, log) = new_log();
+    let (_folder, log) = new_log();
     let chat = log.chat("c");
     chat.commit(runs("1")).await.unwrap();
     let (head, before) = (chat.head().await.unwrap(), entries(&chat).await);
@@ -138,7 +134,7 @@ async fn a_batch_that_contradicts_the_chat_leaves_nothing_of_itself() {
 
 #[tokio::test]
 async fn a_closed_log_has_no_session_open() {
-    let (folder, _, log) = new_log();
+    let (folder, log) = new_log();
     log.chat("c").commit(runs("1")).await.unwrap();
     log.chat("d").commit(runs("1")).await.unwrap();
     log.close().await;
@@ -154,7 +150,7 @@ async fn a_closed_log_has_no_session_open() {
 
 #[tokio::test]
 async fn a_chat_at_rest_has_no_session_open_and_goes_on_when_asked() {
-    let (folder, _, log) = new_log();
+    let (folder, log) = new_log();
     let chat = log.chat("c");
     chat.commit(runs("1")).await.unwrap();
     let before = entries(&chat).await;
@@ -178,23 +174,8 @@ fn refuses(file: &Path, what: &str) -> Connection {
 }
 
 #[tokio::test]
-async fn a_change_that_is_stored_is_told_when_the_list_of_holders_refuses_to_forget() {
-    let (folder, _, log) = new_log();
-    let chat = log.chat("c");
-    chat.commit(runs_as("old")).await.unwrap();
-    let _refuses = refuses(&folder.path().join("chat-holders.db"), "DELETE ON holder");
-
-    let head = chat.commit(runs_as("new")).await.unwrap();
-    assert_eq!(head.agent_session, "new");
-    chat.wait(&CancelCtx::background(), head.position - 1)
-        .await
-        .unwrap();
-    assert_eq!(chat.head().await.unwrap(), head);
-}
-
-#[tokio::test]
 async fn a_chat_does_not_hold_the_session_of_a_change_that_the_disk_refused() {
-    let (folder, _, log) = new_log();
+    let (folder, log) = new_log();
     let chat = log.chat("c");
     chat.commit(runs_as("old")).await.unwrap();
     let session = folder.path().join("chat-sessions/c.db");
@@ -212,7 +193,7 @@ async fn reading_a_chat_that_wrote_much_asks_nothing_of_the_disk() {
     let said = Arc::new(Mutex::new(Vec::new()));
     let says = said.clone();
     let logf: Logf = Arc::new(move |line| says.lock().unwrap().push(line));
-    let log = saying(&folder.path().join(FILE_NAME), logf);
+    let log = saying(folder.path(), logf);
     let chat = log.chat("c");
     chat.commit(runs("1")).await.unwrap();
     let much = Change::Append {
@@ -238,7 +219,7 @@ async fn reading_a_chat_that_wrote_much_asks_nothing_of_the_disk() {
 
 #[tokio::test]
 async fn reading_a_chat_that_is_not_there_makes_no_session() {
-    let (folder, _, log) = new_log();
+    let (folder, log) = new_log();
     assert_eq!(log.chat("c").head().await.unwrap().position, 0);
     let sessions = fs::read_dir(folder.path().join("chat-sessions")).unwrap();
     assert_eq!(sessions.count(), 0);
@@ -246,7 +227,7 @@ async fn reading_a_chat_that_is_not_there_makes_no_session() {
 
 #[tokio::test]
 async fn a_removed_chat_leaves_no_session_and_a_new_one_of_its_name_begins_empty() {
-    let (folder, _, log) = new_log();
+    let (folder, log) = new_log();
     log.chat("c").commit(runs("1")).await.unwrap();
     let sessions = folder.path().join("chat-sessions");
     let files = || fs::read_dir(&sessions).unwrap().count();
@@ -261,7 +242,7 @@ async fn a_removed_chat_leaves_no_session_and_a_new_one_of_its_name_begins_empty
 
 #[tokio::test]
 async fn the_chats_of_an_agents_session_are_found_until_they_leave_it() {
-    let (_folder, path, log) = new_log();
+    let (folder, log) = new_log();
     for chat in ["c", "d", "e"] {
         log.chat(chat).commit(runs_as("held")).await.unwrap();
     }
@@ -270,7 +251,56 @@ async fn the_chats_of_an_agents_session_are_found_until_they_leave_it() {
     assert_eq!(log.holding("held").await.unwrap(), ["c"]);
     log.close().await;
 
-    let log = in_sessions(&path);
+    let log = opened(folder.path());
     assert_eq!(log.holding("held").await.unwrap(), ["c"]);
     assert_eq!(log.holding("other").await.unwrap(), ["d"]);
+}
+
+/// The folder as a daemon that was killed leaves it, with what SQLite has not put into the files yet.
+fn killed(folder: &Path) -> TempDir {
+    let left = tempfile::tempdir().unwrap();
+    let sessions = left.path().join("chat-sessions");
+    fs::create_dir(&sessions).unwrap();
+    for file in fs::read_dir(folder.join("chat-sessions")).unwrap() {
+        let file = file.unwrap();
+        fs::copy(file.path(), sessions.join(file.file_name())).unwrap();
+    }
+    left
+}
+
+#[tokio::test]
+async fn a_daemon_that_was_killed_knows_which_chats_hold_a_session() {
+    let (folder, log) = new_log();
+    log.chat("c").commit(runs_as("old")).await.unwrap();
+    log.chat("d").commit(runs_as("held")).await.unwrap();
+    log.chat("c").commit(runs_as("held")).await.unwrap();
+    let left = killed(folder.path());
+
+    let log = opened(left.path());
+    assert_eq!(log.holding("held").await.unwrap(), ["c", "d"]);
+    assert!(log.holding("old").await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_copy_of_the_chats_has_what_was_said_last_and_names_a_chat_that_it_lacks() {
+    let (folder, log) = new_log();
+    for chat in ["c", "ruined"] {
+        log.chat(chat).commit(runs_as("held")).await.unwrap();
+        log.chat(chat).rest().await.unwrap();
+    }
+    log.chat("c").commit(runs("1")).await.unwrap();
+    fs::write(folder.path().join("chat-sessions/ruined.db"), "ruined").unwrap();
+
+    let home = tempfile::tempdir().unwrap();
+    let copy = home.path().join("chat-sessions");
+    let failed = log.backup_to(copy.to_str().unwrap()).await.unwrap();
+    assert!(
+        matches!(&failed[..], [one] if one.starts_with("ruined.db: ")),
+        "{failed:?}"
+    );
+    let copied = opened(home.path());
+    assert_eq!(
+        entries(&copied.chat("c")).await,
+        entries(&log.chat("c")).await
+    );
 }

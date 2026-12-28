@@ -111,12 +111,8 @@ struct Order {
     ask: String,
     shown: String,
     after_turn: bool,
-    /// The input that was the message to go back to.
-    back_to: Option<String>,
     /// The input that was the message to go on from or to read up to.
     place: Option<String>,
-    /// The input that took the chat back, whose turns return or are read.
-    went_back: Option<String>,
     pending_approval: bool,
     in_turn: bool,
     from: Option<ChatFrom>,
@@ -327,12 +323,6 @@ async fn place_entry(
     Err(format!("no place of {input} is in the chat").into())
 }
 
-async fn went_back_entry(chat: &chatlog::Chat, input: &str) -> Result<i64, Error> {
-    let entry = chat.entry(&format!("back/{input}")).await?;
-    let entry = entry.ok_or_else(|| format!("{input} did not take the chat back"))?;
-    Ok(entry.seq)
-}
-
 fn as_json(value: &impl serde::Serialize) -> Value {
     serde_json::from_str(&golang::json(value).unwrap()).unwrap()
 }
@@ -441,27 +431,15 @@ impl Daemon {
                 h.launch(ctx, request).await?;
                 Ok(Value::Null)
             }
-            "bringBack" => {
-                let went_back = order.went_back.as_ref().unwrap();
-                let entry = went_back_entry(&chat, went_back).await?;
-                done(h.bring_back(ctx, &id, &order.request, entry).await)
-            }
             "deliver" | "compact" => {
-                let back_to = match &order.back_to {
+                let back_to = match &order.place {
                     Some(input) => Some(BackTo {
-                        entry: message_entry(&chat, input).await?,
+                        entry: place_entry(log, &chat, &id, input).await?,
+                        is_place: true,
                         request_id: order.input.clone(),
                         ..BackTo::default()
                     }),
-                    None => match &order.place {
-                        Some(input) => Some(BackTo {
-                            entry: place_entry(log, &chat, &id, input).await?,
-                            is_place: true,
-                            request_id: order.input.clone(),
-                            ..BackTo::default()
-                        }),
-                        None => None,
-                    },
+                    None => None,
                 };
                 let input = Input {
                     id: order.input.clone(),
@@ -551,10 +529,6 @@ impl Daemon {
                 Ok(h.place(ctx, &id, card).await?.into())
             }
             "rows" => {
-                let aside = match &order.went_back {
-                    Some(input) => Some(went_back_entry(&chat, input).await?),
-                    None => None,
-                };
                 let place = match &order.place {
                     Some(input) => Some(place_entry(log, &chat, &id, input).await?),
                     None => None,
@@ -565,7 +539,6 @@ impl Daemon {
                     limit: order.limit,
                     work: order.work.clone(),
                     waiting: order.waiting,
-                    aside,
                     place,
                 };
                 let rows = h.rows(ctx, &id, query).await?;

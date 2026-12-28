@@ -2,7 +2,7 @@ use serde_json::value::to_raw_value;
 
 use super::project::{Hiding, RunStart, call_row};
 use super::source::READ_PAGE;
-use super::{GoesBack, Options, PAGE_ROWS, Page, Row, rows};
+use super::{Options, PAGE_ROWS, Page, Row, rows};
 use crate::Error;
 use crate::chatlog::{Chat, Data, Entry, Kind, Outcome, Texts};
 
@@ -14,7 +14,6 @@ pub struct Query {
     pub work: String,
     /// Asks only for the calls that wait on the person's answer.
     pub waiting: bool,
-    pub goes_back: Option<GoesBack>,
     pub branches: bool,
 }
 
@@ -23,9 +22,9 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
         return waiting_rows(chat).await;
     }
     let (mut over, mut hides, mut tail) = run_at(chat, query.to).await?;
-    over |= chat.set_aside();
+    over |= chat.is_branch();
     let bots_own = tail.bots_own;
-    let (goes_back, branches) = (query.goes_back, query.branches);
+    let branches = query.branches;
     if query.from != 0 {
         let entries = span(chat, query.from, query.to).await?;
         if !query.work.is_empty() && hides == Hiding::All {
@@ -39,7 +38,6 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
             hides,
             tail,
             work: query.work,
-            goes_back,
             branches,
         };
         return Ok(Page {
@@ -58,7 +56,6 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
             bots_own,
             hides,
             tail: std::mem::take(&mut tail),
-            goes_back: goes_back.clone(),
             branches,
             ..Options::default()
         };

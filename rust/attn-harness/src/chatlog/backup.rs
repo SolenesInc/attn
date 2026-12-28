@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -5,59 +6,60 @@ use attn_rt::db;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 
-use super::{Log, Store, are_in_sessions, kernel};
+use super::Log;
+use super::convert::{FILE_NAME, UNCONVERTED, still_in_logs};
+use super::kernel::{SESSION, session_folder};
 use crate::Error;
-use crate::error::errors;
 
-/// The chat log's file, beside attn.db.
-pub const FILE_NAME: &str = "chatlog.db";
-
-errors! {
-    NoCopyOfSessions = "the chats are kept in sessions, which attn cannot copy yet; start the daemon without ATTN_CHATS_IN_SESSIONS to copy the chat log";
-}
-
-const UNFINISHED_BACKUP_NAME: &str = "unfinished-chatlog-backup";
+const UNFINISHED_BACKUP_NAME: &str = "unfinished-chat-sessions-backup";
 
 impl Log {
-    /// Reads through a connection of its own, so a long copy keeps no reader of the log from its work.
-    pub async fn backup_to(&self, path: &str) -> Result<(), Error> {
-        if let Store::Sessions(_) = self.0.store {
-            return Err(NoCopyOfSessions.into());
-        }
-        let (from, path) = (self.path().to_string(), path.to_string());
+    /// Copies every chat into a new folder at that path, and says of each that it could not copy why. Reads through
+    /// connections of its own, so a long copy keeps no chat from its work.
+    pub async fn backup_to(&self, path: &str) -> Result<Vec<String>, Error> {
+        let (from, path) = (session_folder(&self.0.dir), path.to_string());
         files::run(move |fs| copy(fs, &from, &path)).await
     }
 }
 
-/// Whether any chat was kept at the path of the log, in the log or in sessions beside it.
-pub fn is_there(fs: &Fs, path: &str) -> bool {
-    let sessions = kernel::session_path(&filepath::dir(path), "");
-    let sessions = || filepath::dir(&sessions.to_string_lossy());
-    fs.metadata(path).is_ok() || are_in_sessions() && fs.metadata(sessions()).is_ok()
+/// Whether the folder has chats, in sessions or still in the chat log.
+pub fn is_there(fs: &Fs, dir: &str) -> bool {
+    let log = filepath::join(&[dir, FILE_NAME]);
+    fs.metadata(session_folder(dir)).is_ok() || fs.metadata(log).is_ok()
 }
 
-/// Copies a log that no one need have open.
-pub fn snapshot(fs: &Fs, from: &str, path: &str) -> Result<(), Error> {
-    match are_in_sessions() {
-        true => Err(NoCopyOfSessions.into()),
-        false => copy(fs, from, path),
-    }
-}
-
-fn copy(fs: &Fs, from: &str, path: &str) -> Result<(), Error> {
-    let db = db::connect_read_only(fs, Path::new(from))?;
+fn copy(fs: &Fs, from: &str, path: &str) -> Result<Vec<String>, Error> {
     let unfinished = filepath::join(&[&filepath::dir(path), UNFINISHED_BACKUP_NAME]);
-    let _ = fs.remove_file(&unfinished);
-    let copied = db
-        .execute("VACUUM INTO ?", [&unfinished])
-        .map_err(Error::from)
-        .and_then(|_| {
-            let private = std::fs::Permissions::from_mode(0o600);
-            Ok(fs.set_permissions(&unfinished, private)?)
-        });
-    if copied.is_err() {
-        let _ = fs.remove_file(&unfinished);
-        return copied;
+    let _ = fs.remove_dir_all(&unfinished);
+    fs.create_dir_all(&unfinished, 0o700)?;
+    let mut failed = Vec::new();
+    let logs: BTreeSet<String> = still_in_logs(fs, from)?.into_values().collect();
+    for file in fs.list(from)? {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let to = filepath::join(&[&unfinished, &name]);
+        let copied = match &*name {
+            name if name.ends_with(SESSION) || logs.contains(name) => copy_database(fs, &file, &to),
+            name if name.ends_with(UNCONVERTED) => copy_file(fs, &file, &to),
+            _ => continue,
+        };
+        if let Err(err) = copied {
+            let _ = fs.remove_file(&to);
+            let was_removed = fs.metadata(&file).is_err();
+            if !was_removed {
+                failed.push(format!("{name}: {err}"));
+            }
+        }
     }
-    Ok(fs.rename(&unfinished, path)?)
+    fs.rename(&unfinished, path)?;
+    Ok(failed)
+}
+
+fn copy_database(fs: &Fs, from: &Path, to: &str) -> Result<(), Error> {
+    db::connect_read_only(fs, from)?.execute("VACUUM INTO ?", [to])?;
+    let private = std::fs::Permissions::from_mode(0o600);
+    Ok(fs.set_permissions(to, private)?)
+}
+
+fn copy_file(fs: &Fs, from: &Path, to: &str) -> Result<(), Error> {
+    Ok(fs.write(to, fs.read(from)?, 0o600)?)
 }

@@ -76,7 +76,7 @@ pub trait AgentsInterface {
     async fn sync_attn_stack(&self, on: bool) -> Result<Option<String>, String>;
     async fn follow_attn_stack_setting(&self);
     async fn open_chat_log(&self) -> Result<Arc<Log>, Error>;
-    fn chat_log(&self) -> Option<Arc<Log>>;
+    async fn copy_chats(&self, to: &str) -> Result<Option<Vec<String>>, String>;
     fn chat_hosts(&self) -> Arc<Hosts>;
     async fn chats_holding(&self, conversation: &str) -> Vec<String>;
     async fn sync_chat_desired(&self, session: &str);

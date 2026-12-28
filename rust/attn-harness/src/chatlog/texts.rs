@@ -1,6 +1,6 @@
 use attn_foundation::statemarker;
 
-use super::{Chat, Data, Entry, Kind, NEWEST, Outcome, Read, in_session, name};
+use super::{Chat, Data, Entry, Kept, Kind, NEWEST, Outcome, Read};
 use crate::Error;
 
 /// Tells which texts of one run are messages for the person, from every entry of the run that it heard.
@@ -108,21 +108,13 @@ impl Chat {
     }
 
     async fn told_before(&self, before: i64) -> Result<Read, Error> {
-        in_session!(self, side = self.side; |kept| {
+        let side = self.side;
+        let told = async move |kept: &mut Kept| {
             let run = kept.last_end(side, before);
             let told = [Kind::Assistant, Kind::Card];
             kept.between(side, run, before, &told).await
-        });
-        self.read_entries(
-                "chat = ?1 AND seq < ?2 AND kind IN (?3, ?4) AND seq > COALESCE((SELECT seq FROM @entry WHERE chat = ?1 AND seq < ?2 AND kind = ?5 ORDER BY seq DESC LIMIT 1), 0) ORDER BY seq",
-                vec![
-                    before.into(),
-                    name(Kind::Assistant),
-                    name(Kind::Card),
-                    name(Kind::End),
-                ],
-            )
-            .await
+        };
+        self.read(told).await
     }
 
     /// What the open run tells of its texts.

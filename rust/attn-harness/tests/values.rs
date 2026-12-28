@@ -88,7 +88,6 @@ async fn the_harness_packages_answer_as_go_does() {
     for (chat, want) in go.asked("chats") {
         play::agrees(&chat, &want).await;
     }
-    go.agrees("chatlog.schema", |_| play::schema());
     go.agrees("timeline.compaction_line", |question| {
         let (event, compaction) = two(question);
         let compaction: Compaction = serde_json::from_str(compaction).unwrap();

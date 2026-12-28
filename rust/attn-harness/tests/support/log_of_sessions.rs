@@ -22,8 +22,14 @@ static EMPTY: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("empty.db");
     let db = Connection::open(&path).unwrap();
+    db.execute_batch("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY)")
+        .unwrap();
     for file in files {
-        db.execute_batch(&fs::read_to_string(file).unwrap())
+        db.execute_batch(&fs::read_to_string(&file).unwrap())
+            .unwrap();
+        let name = file.file_name().unwrap().to_str().unwrap();
+        let version = name.split('_').next().unwrap();
+        db.execute("INSERT INTO schema_migrations VALUES (?)", [version])
             .unwrap();
     }
     db.execute_batch(
@@ -63,9 +69,8 @@ fn insert(db: &Connection, table: &str, row: &KeptRow) {
     db.execute(&sql, params_from_iter(values)).unwrap();
 }
 
-/// Writes a chat log with what the sessions beside `log` hold to `copy`. False when there are no sessions.
-pub fn log_of_sessions(log: &Path, copy: &Path) -> bool {
-    let folder = log.parent().unwrap();
+/// Writes a chat log with what the sessions in the folder hold to `copy`. False when there are no sessions.
+pub fn log_of_sessions(folder: &Path, copy: &Path) -> bool {
     let Ok(sessions) = fs::read_dir(folder.join("chat-sessions")) else {
         return false;
     };

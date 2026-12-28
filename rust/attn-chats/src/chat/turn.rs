@@ -3,7 +3,7 @@ use std::sync::Arc;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     Add, Attn, Change, CompactTrigger, Data, End, Entry, Failure, HANDED_ENTRY, Input, Notice,
-    NoticeEvent, Point, User,
+    NoticeEvent, User,
 };
 use attn_harness::harness::ID;
 
@@ -55,8 +55,6 @@ pub(crate) fn entry_of(add: &Add) -> Entry {
         id: add.id.clone(),
         changed: 0,
         data: Arc::new(add.data.clone()),
-        point: Point::default(),
-        replaced: String::new(),
         versions: Vec::new(),
     }
 }

@@ -2,7 +2,8 @@ use attn_rt::files::Fs;
 
 pub struct Restored {
     pub live: String,
-    pub from: String,
+    /// None for what only moves aside.
+    pub from: Option<String>,
     /// The copy beside the live file, once it is made.
     pub staged: Option<String>,
     pub preserved_as: Option<String>,
@@ -20,6 +21,7 @@ impl Restored {
         }
         if let Some(staged) = &self.staged {
             let _ = fs.remove_file(staged);
+            let _ = fs.remove_dir_all(staged);
         }
     }
 }

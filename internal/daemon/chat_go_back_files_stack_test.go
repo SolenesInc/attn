@@ -14,17 +14,19 @@ func TestFilesThatWereGoingBackAsTheDaemonDiedGoBackOnTheNextStartAndLaterWorkSt
 	folder := newCheckoutFolder(t, s.Path("shop"))
 	g := newGoingBack(t, s, app, session)
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 	folder.write("a", "a, by the agent\n")
 	folder.write("lib/b", "b, by the agent\n")
 	folder.write("run.sh", "by the agent\n")
 	folder.write("new", "by the agent\n")
 	now := folder.files()
-	back := protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, SessionID: g.session, RequestID: "back-1", Text: "another way", BackTo: protocol.Ptr(int(g.find("first").Entry)), RestoreFiles: protocol.Ptr(true)}
+	branch := g.from("first", "another way")
+	branch.Cmd, branch.SessionID, branch.RequestID, branch.RestoreFiles = protocol.CmdChatSend, g.session, "back-1", new(true)
 
 	s.Stop()
 	s.StartCrashingAt(pausepoint.ChatGoingBack)
 	g.app = s.App()
-	g.app.Send(back)
+	g.app.Send(branch)
 	s.AwaitCrash()
 	// As a daemon killed inside git's restore leaves it: one file is gone but not written, and one has not gone back yet.
 	folder.remove("a")
@@ -32,8 +34,8 @@ func TestFilesThatWereGoingBackAsTheDaemonDiedGoBackOnTheNextStartAndLaterWorkSt
 	folder.write("run.sh", "by the user, after the crash\n")
 	s.Start()
 	g.app = s.App()
-	s.HeadlessTask().Answer("two")
-	g.restsOn("two")
+	s.HeadlessTask().Answer("three")
+	g.restsOn("three")
 
 	files := folder.files()
 	for name, want := range map[string]string{"a": "a\n", "lib/b": "b\n", "run.sh": "by the user, after the crash\n"} {
@@ -41,10 +43,7 @@ func TestFilesThatWereGoingBackAsTheDaemonDiedGoBackOnTheNextStartAndLaterWorkSt
 			t.Errorf("after the restart %s is %q, want %q", name, got, want)
 		}
 	}
-	went := wentBack(t, g.rows())
-	if went.Files == nil || *went.Files != 3 {
-		t.Fatalf("the chat went back in row %+v, want it to say that 3 files did", went)
-	}
-	g.bringBack("bring-1", went.Entry)
-	folder.requireFiles("after bringing the turns back", now)
+	g.requireRestored("another way", 3)
+	g.withFiles("second", "and now?", "four")
+	folder.requireFiles("on the branch that was left", now)
 }

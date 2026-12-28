@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use attn_foundation::statemarker;
 use attn_harness::chatlog::{
-    Call, CallStatus, Chat as Log, Data, End, Entry, Kind, NoticeEvent, Outcome, WentBack,
+    Call, CallStatus, Chat as Log, Data, End, Entry, Kind, NoticeEvent, Outcome,
     without_silent_runs,
 };
 use attn_harness::harness::{AssistantWindow, ConversationRef, TranscriptUnavailable};
@@ -252,7 +252,7 @@ fn entry_events(log: &Log, entry: &Entry, newest: bool, over: bool) -> (Vec<Even
         Data::User(user) => {
             let note = user.branch.as_ref().map(|start| &start.note);
             if let Some(note) = note.filter(|note| !note.is_empty()) {
-                let text = told_note(note, true);
+                let text = told_note(note);
                 events.push(of_role("attn", event(EventKind::Attn, user.at, text)));
             }
             let text = written(log, &user.text, &user.pictures);
@@ -302,9 +302,6 @@ fn entry_events(log: &Log, entry: &Entry, newest: bool, over: bool) -> (Vec<Even
                     let line = compaction_line(&notice.event, compaction);
                     events.push(event(EventKind::Compaction, notice.at, line));
                 }
-            } else if let Some(went) = &notice.went_back {
-                let text = went_back(went);
-                events.push(of_role("attn", event(EventKind::Attn, notice.at, text)));
             } else if notice.event == NoticeEvent::COMPACTED && !notice.text.is_empty() {
                 let text = notice.text.clone();
                 events.push(event(EventKind::Compaction, notice.at, text));
@@ -326,22 +323,6 @@ fn entry_events(log: &Log, entry: &Entry, newest: bool, over: bool) -> (Vec<Even
         event.cursor = after.to_string();
     }
     (events, open)
-}
-
-fn went_back(went: &WentBack) -> String {
-    let messages = match went.turns {
-        1 => "1 message of theirs".into(),
-        turns => format!("{turns} messages of theirs"),
-    };
-    let set_aside =
-        format!("The user went back here. {messages}, and what followed, are set aside.");
-    match went.note.is_empty() {
-        true => set_aside,
-        false => format!(
-            "{set_aside} The agent was told this about them:\n{}",
-            went.note
-        ),
-    }
 }
 
 fn call_input(call: &Call) -> String {

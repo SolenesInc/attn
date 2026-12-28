@@ -1,8 +1,8 @@
-use std::fs::{File, OpenOptions, Permissions, TryLockError};
+use std::fs::{File, Metadata, OpenOptions, Permissions, TryLockError};
 use std::io;
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use attn_foundation::config;
@@ -42,12 +42,13 @@ commands:
         restore from any snapshot, including a pre-migration one
         (attn-premigration-<version>-<timestamp>.db).
 
-        chatlog.db, the chat log beside home.db, is restored with it when the
-        snapshot has a chatlog-<timestamp>.db twin in its directory; the daemon
-        takes one with each rotating backup once a chat has opened the chat
-        log. The current chatlog.db is preserved the same way, as
-        chatlog.db.pre-restore-<UTC timestamp>. A snapshot with no twin leaves
-        chatlog.db untouched.
+        The chats, in the chat-sessions folder beside home.db, are restored
+        with it when the snapshot has a chat-sessions-<timestamp> twin in its
+        directory; the daemon takes one with each rotating backup once there
+        is a chat. The current folder is preserved the same way, as
+        chat-sessions.pre-restore-<UTC timestamp>. An older snapshot has a
+        chatlog-<timestamp>.db twin instead, whose chats the next daemon moves
+        to sessions. A snapshot with no twin leaves the chats untouched.
 "#;
 
 pub fn run(args: &[String]) {
@@ -93,17 +94,18 @@ fn restore(source: &str) {
             &within("attn.pid"),
         )
     });
-    let (database, chat_log) = restored.unwrap_or_else(|err| {
+    let restored = restored.unwrap_or_else(|err| {
         errprintln!("attn db restore: {err}");
         exit(1);
     });
-    database.report("home.db");
-    match chat_log {
-        Some(chat_log) => chat_log.report(chatlog::FILE_NAME),
-        None => outprintln!(
-            "chatlog.db left untouched: no chat log backup was taken with {}",
-            database.from
-        ),
+    for file in &restored {
+        file.report();
+    }
+    if let [database] = &restored[..] {
+        outprintln!(
+            "chats left untouched: no backup of them was taken with {}",
+            database.from.as_deref().unwrap_or_default()
+        );
     }
     outprintln!(
         "conversation archives preserved; known archives are pinned until you unkeep or forget them"
@@ -113,7 +115,7 @@ fn restore(source: &str) {
 
 #[methods]
 impl Restored {
-    fn new(live: String, from: String) -> Restored {
+    fn new(live: String, from: Option<String>) -> Restored {
         Restored {
             live,
             from,
@@ -122,11 +124,17 @@ impl Restored {
         }
     }
 
-    fn report(&self, name: &str) {
-        outprintln!("restored {name} from: {}", self.from);
+    fn report(&self) {
+        let name = filepath::base(&self.live);
+        if let Some(from) = &self.from {
+            outprintln!("restored {name} from: {from}");
+        }
         match &self.preserved_as {
             Some(preserved) => outprintln!("previous {name} preserved as: {preserved}"),
-            None => outprintln!("no previous {name} existed to preserve"),
+            None if self.from.is_some() => {
+                outprintln!("no previous {name} existed to preserve")
+            }
+            None => {}
         }
     }
 }
@@ -154,7 +162,7 @@ fn restore_database(
     backups: &str,
     source: &str,
     pid_path: &str,
-) -> Result<(Restored, Option<Restored>), String> {
+) -> Result<Vec<Restored>, String> {
     let _held_until_restored = acquire_daemon_lock(fs, pid_path)?;
     let source = match source.trim() {
         "" | "latest" => latest_rotating_backup(fs, backups)?,
@@ -172,13 +180,25 @@ fn restore_database(
         ));
     }
 
-    let twin = backup::chat_log_backup(Path::new(&source));
-    let twin = twin.filter(|twin| fs.metadata(twin).is_ok_and(|info| info.is_file()));
-    let mut files = vec![Restored::new(database.into(), source)];
-    files.extend(twin.map(|twin| {
-        let live = filepath::join(&[&filepath::dir(database), chatlog::FILE_NAME]);
-        Restored::new(live, twin.to_string_lossy().into_owned())
-    }));
+    let live = |name| filepath::join(&[&filepath::dir(database), name]);
+    let taken_with = |twin: Option<PathBuf>, is_there: fn(&Metadata) -> bool| {
+        let twin = twin.filter(|twin| fs.metadata(twin).is_ok_and(|info| is_there(&info)))?;
+        Some(twin.to_string_lossy().into_owned())
+    };
+    let sessions = backup::chat_sessions_backup(Path::new(&source));
+    let sessions = taken_with(sessions, Metadata::is_dir);
+    let log = match &sessions {
+        Some(_) => None,
+        None => taken_with(
+            backup::chat_log_backup(Path::new(&source)),
+            Metadata::is_file,
+        ),
+    };
+    let mut files = vec![Restored::new(database.into(), Some(source))];
+    if sessions.is_some() || log.is_some() {
+        files.push(Restored::new(live(chatlog::SESSIONS_NAME), sessions));
+        files.push(Restored::new(live(chatlog::FILE_NAME), log));
+    }
 
     let mut placed = 0;
     if let Err(err) = put_in_place(fs, &mut files, &mut placed) {
@@ -192,16 +212,15 @@ fn restore_database(
         }
         return Err(err);
     }
-    let mut files = files.into_iter();
-    let restored = files.next().expect("home.db is always restored");
-    Ok((restored, files.next()))
+    Ok(files)
 }
 
 fn put_in_place(fs: &Fs, files: &mut [Restored], placed: &mut usize) -> Result<(), String> {
     for file in files.iter_mut() {
-        let staged = stage_copy(fs, &file.from, &file.live)
-            .map_err(|err| format!("stage backup {}: {err}", file.from))?;
-        file.staged = Some(staged);
+        if let Some(from) = &file.from {
+            let staged = stage(fs, from, &file.live);
+            file.staged = Some(staged.map_err(|err| format!("stage backup {from}: {err}"))?);
+        }
     }
     if let Some(database) = &files[0].staged {
         pin_conversation_archives(fs, database)
@@ -222,8 +241,8 @@ fn put_in_place(fs: &Fs, files: &mut [Restored], placed: &mut usize) -> Result<(
         if let Some(staged) = &file.staged {
             rename(fs, staged, &file.live)
                 .map_err(|err| format!("move staged backup into place: {err}"))?;
-            *placed += 1;
         }
+        *placed += 1;
     }
     Ok(())
 }
@@ -367,6 +386,34 @@ fn latest_rotating_backup(fs: &Fs, dir: &str) -> Result<String, String> {
         Some(newest) => Ok(filepath::join(&[dir, newest])),
         None => Err(format!("no rotating backups found in {dir}")),
     }
+}
+
+/// Copies a backup, which can be a folder of files, beside `live`, so that a rename can put it in place.
+fn stage(fs: &Fs, from: &str, live: &str) -> Result<String, PathError> {
+    if !stat(fs, from)?.is_dir() {
+        return stage_copy(fs, from, live);
+    }
+    let staged = format!(
+        "{live}.restore-tmp-{}",
+        golang::stamp(clock::process().wall())
+    );
+    let copied = copy_folder(fs, from, &staged);
+    if copied.is_err() {
+        let _ = fs.remove_dir_all(&staged);
+    }
+    copied.map(|()| staged)
+}
+
+fn copy_folder(fs: &Fs, from: &str, to: &str) -> Result<(), PathError> {
+    let failed = |op, path| move |err| PathError::new(op, path, err);
+    fs.create_dir(to, 0o700).map_err(failed("mkdir", to))?;
+    for file in fs.list(from).map_err(failed("open", from))? {
+        let file = file.to_string_lossy();
+        let live = filepath::join(&[to, filepath::base(&file)]);
+        let staged = stage_copy(fs, &file, &live)?;
+        rename(fs, &staged, &live)?;
+    }
+    Ok(())
 }
 
 /// Copies a backup to a new file beside `live`, so a rename can put it in place.

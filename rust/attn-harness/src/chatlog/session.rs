@@ -3,11 +3,13 @@
 //! What is one for the chat, and each row that can still change, is a document. A row of the timeline becomes an entry when its
 //! run has ended. An entry never changes, so a later change to the row is a new entry with the row's id, and the newest counts.
 
+mod old;
 mod reads;
 mod rows;
 mod tree;
 mod writer;
 
+pub(super) use old::Old;
 pub use rows::{Row as KeptRow, Rows as KeptRows};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,7 +24,6 @@ use attnx_kernel::{
 use serde::{Deserialize, Serialize};
 
 use super::go_back::SessionRef;
-use super::kernel::Holders;
 use super::{Applied, ApprovalChoice, Data, Head, Input, InputState, Kind, Result, Wait, conflict};
 use crate::Named;
 use crate::harness::{self, BotTold};
@@ -103,6 +104,18 @@ impl Row {
         Ok(())
     }
 
+    /// The form that a row has when nothing of its run changes any more.
+    fn entry(&self) -> Result<NewEntry, SessionError> {
+        let data = serde_json::to_value(self);
+        let data = data
+            .map_err(|err| SessionError::Rejected(format!("entry {}: {err}", quote(&self.id))))?;
+        Ok(NewEntry {
+            kind: format!("chat.{}", self.kind),
+            data: Some(data),
+            ..NewEntry::default()
+        })
+    }
+
     fn data(&self) -> Result<Data> {
         let read = Data::decode(&self.kind, self.data.as_bytes());
         let mut data = read.map_err(|err| format!("entry {}: {err}", quote(&self.id)))?;
@@ -170,6 +183,23 @@ struct Small {
 }
 
 impl Small {
+    async fn read(session: &Session) -> Result<Small> {
+        macro_rules! kept {
+            ($doc:ident) => {
+                session.snapshot::<$doc>(()).await?.unwrap_or_default().kept
+            };
+        }
+        Ok(Small {
+            head: kept!(HeadDoc),
+            state: kept!(StateDoc),
+            outbox: kept!(OutboxDoc),
+            waits: kept!(WaitsDoc),
+            holds: kept!(HoldsDoc),
+            parked: kept!(ParkedDoc),
+            tree: Rc::new(kept!(TreeDoc)),
+        })
+    }
+
     fn agent_sessions(&self) -> BTreeSet<String> {
         let parked = self.parked.values();
         let sessions = parked.map(|parked| &parked.session);
@@ -363,7 +393,6 @@ impl InputPlace {
 pub(super) struct Kept {
     chat: String,
     session: Session,
-    holders: Rc<Holders>,
     small: Small,
     timeline: Timeline,
     marks: Undoable<Mark>,
@@ -381,53 +410,34 @@ pub(super) struct Kept {
 const PAGE: usize = 256;
 
 impl Kept {
-    pub(super) async fn load(chat: &str, session: Session, holders: Rc<Holders>) -> Result<Kept> {
-        let one = &session;
-        let small = Small {
-            head: one.snapshot::<HeadDoc>(()).await?.unwrap_or_default().kept,
-            state: one.snapshot::<StateDoc>(()).await?.unwrap_or_default().kept,
-            outbox: one
-                .snapshot::<OutboxDoc>(())
-                .await?
-                .unwrap_or_default()
-                .kept,
-            waits: one.snapshot::<WaitsDoc>(()).await?.unwrap_or_default().kept,
-            holds: one.snapshot::<HoldsDoc>(()).await?.unwrap_or_default().kept,
-            parked: one
-                .snapshot::<ParkedDoc>(())
-                .await?
-                .unwrap_or_default()
-                .kept,
-            tree: Rc::new(one.snapshot::<TreeDoc>(()).await?.unwrap_or_default().kept),
-        };
+    pub(super) async fn load(chat: &str, session: Session) -> Result<Kept> {
+        let small = Small::read(&session).await?;
         let mut timeline = Timeline::default();
-        let mut place = |row: &Row, conversation, stored| -> Result<()> {
-            let id: Rc<str> = row.id.as_str().into();
-            let older = timeline.take(&id).and_then(|(_, older)| older.shown_from);
+        let placed = |row: &Row, conversation, stored| -> Result<Placed> {
             let kind = Kind::read(&row.kind)
                 .ok_or_else(|| format!("unknown entry kind {}", quote(&row.kind)))?;
-            let shown_from = older.or(match stored {
-                Stored::Entry(entry) => Some(entry),
-                _ => None,
-            });
-            let said = match kind {
-                Kind::User => Said::of(&row.data()?),
-                _ => None,
-            };
-            timeline.insert(
-                row.seq,
-                Placed {
-                    id,
-                    kind,
-                    changed: row.changed,
-                    conversation,
-                    stored,
-                    shown_from,
-                    lines: row.lines,
-                    said,
+            Ok(Placed {
+                id: row.id.as_str().into(),
+                kind,
+                changed: row.changed,
+                conversation,
+                stored,
+                shown_from: match stored {
+                    Stored::Entry(entry) => Some(entry),
+                    _ => None,
                 },
-            );
-            Ok(())
+                lines: row.lines,
+                said: match kind {
+                    Kind::User => Said::of(&row.data()?),
+                    _ => None,
+                },
+            })
+        };
+        let mut place = |seq, mut placed: Placed| {
+            let older = timeline.take(&placed.id);
+            let older = older.and_then(|(_, older)| older.shown_from);
+            placed.shown_from = older.or(placed.shown_from);
+            timeline.insert(seq, placed);
         };
         for conversation in small.tree.branches.keys().copied() {
             let query = EntryQuery {
@@ -444,21 +454,25 @@ impl Kept {
                     if entry.conversation_id != conversation {
                         break 'reading;
                     }
-                    own.push(entry);
+                    let row: Row = serde_json::from_value(entry.data.unwrap_or_default())?;
+                    own.push((
+                        row.seq,
+                        placed(&row, conversation, Stored::Entry(entry.id))?,
+                    ));
                 }
                 cursor = page.next;
                 if cursor.is_none() {
                     break;
                 }
             }
-            for entry in own.into_iter().rev() {
-                let row = serde_json::from_value(entry.data.unwrap_or_default())?;
-                place(&row, conversation, Stored::Entry(entry.id))?;
+            for (seq, placed) in own.into_iter().rev() {
+                place(seq, placed);
             }
         }
         let live = small.tree.live;
         each::<RowDoc>(&session, |_, RowDoc { kept: row }| {
-            place(&row, live, Stored::Document)
+            place(row.seq, placed(&row, live, Stored::Document)?);
+            Ok(())
         })
         .await?;
         timeline.find_places(&small.tree);
@@ -474,11 +488,9 @@ impl Kept {
             Ok(())
         })
         .await?;
-        holders.add(chat, &small.agent_sessions())?;
         Ok(Kept {
             chat: chat.into(),
             session,
-            holders,
             small,
             timeline,
             marks: Undoable {
@@ -561,8 +573,6 @@ impl Kept {
 
     async fn store(&mut self, was: &Small) -> Result<()> {
         let rows = self.touched_rows().await?;
-        let (held, holds) = (was.agent_sessions(), self.small.agent_sessions());
-        self.holders.add(&self.chat, holds.difference(&held))?;
         let small = &self.small;
         let marks: Vec<_> = self.marks.before.keys().cloned().collect();
         let (marked, new_inputs) = (&self.marks.now, std::mem::take(&mut self.new_inputs));
@@ -612,15 +622,8 @@ impl Kept {
                 if open.contains(&*id) {
                     tx.retire_doc::<RowDoc>(id.clone()).await?;
                 }
-                let entry = NewEntry {
-                    kind: format!("chat.{}", row.kind),
-                    data: Some(serde_json::to_value(&row).map_err(|err| {
-                        SessionError::Rejected(format!("entry {}: {err}", quote(&id)))
-                    })?),
-                    ..NewEntry::default()
-                };
                 let entry = tx
-                    .append_entry(conversation.unwrap_or(tree.live), entry)
+                    .append_entry(conversation.unwrap_or(tree.live), row.entry()?)
                     .await?;
                 stored.push((id, Stored::Entry(entry)));
             }
@@ -700,13 +703,19 @@ impl Kept {
         Ok(inputs)
     }
 
-    pub(super) fn holds_session(&self, session: &str) -> bool {
-        self.small.agent_sessions().contains(session)
+    /// The sessions of agents that the chat goes on in, now or when it comes back to them.
+    pub(super) fn agent_sessions(&self) -> BTreeSet<String> {
+        self.small.agent_sessions()
     }
 
     pub(super) async fn close(&self) -> Result<(), SessionError> {
         self.session.close().await
     }
+}
+
+/// The same as of an open chat, without reading its rows.
+pub(super) async fn agent_sessions(session: &Session) -> Result<BTreeSet<String>> {
+    Ok(Small::read(session).await?.agent_sessions())
 }
 
 /// Reads every document of the kind, past the session's own memory of documents.

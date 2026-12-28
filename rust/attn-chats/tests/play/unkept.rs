@@ -8,8 +8,6 @@ use super::{STUCK, Stage, daemon};
 pub async fn play(stage: &mut Stage) {
     stage.again(None).await;
     stage.on_store(
-        "CREATE TRIGGER refuses BEFORE INSERT ON chat WHEN NEW.journal_host != ''
-         BEGIN SELECT RAISE(ABORT, 'the disk is full'); END",
         r#"CREATE TRIGGER refuses BEFORE INSERT ON document_contents
          WHEN NEW.content GLOB '*"host":"?*' OR NEW.content GLOB '*"host"[]]*'
          BEGIN SELECT RAISE(ABORT, 'the disk is full'); END"#,

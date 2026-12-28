@@ -41,13 +41,16 @@ const HOME_DB: &str = "home.db";
 
 const FILES: &str = "files/";
 
+const CHATS: &str = "chats/";
+
 /// What the name of a link's target has room for in a tar's header.
 const LINK_ROOM: usize = 100;
 
 /// The copies of the home's databases, by their paths.
 pub struct MovedDatabases {
     pub home: String,
-    pub chat_log: Option<String>,
+    /// The folder of the chats.
+    pub chats: Option<String>,
 }
 
 /// The stream of a bridge, for a thread that may block.
@@ -256,8 +259,15 @@ fn send(
     header.push('\n');
     let files = &stage.record.files;
     let mut total: i64 = files.iter().map(|file| file.size).sum();
-    for database in std::iter::once(&databases.home).chain(&databases.chat_log) {
-        total += fs.metadata(database).map_err(at("stat", database))?.len() as i64;
+    let mut named = vec![(HOME_DB.to_string(), databases.home.clone())];
+    if let Some(chats) = &databases.chats {
+        for chat in fs.list(chats).map_err(at("open", chats))? {
+            let path = chat.to_string_lossy().into_owned();
+            named.push((format!("{CHATS}{}", filepath::base(&path)), path));
+        }
+    }
+    for (_, path) in &named {
+        total += fs.metadata(path).map_err(at("stat", path))?.len() as i64;
     }
     let wired = Wired {
         to: stream.clone(),
@@ -272,14 +282,8 @@ fn send(
         mode: 0o600,
         ..homemove::File::default()
     };
-    let named = [
-        (HOME_DB, Some(&databases.home)),
-        (chatlog::FILE_NAME, databases.chat_log.as_ref()),
-    ];
-    for (name, path) in named {
-        if let Some(path) = path {
-            add(fs, &mut archive, name, path, &of_database, total, steps)?;
-        }
+    for (name, path) in &named {
+        add(fs, &mut archive, name, path, &of_database, total, steps)?;
     }
     for file in files {
         let (name, path) = (
@@ -369,6 +373,13 @@ fn stage_link(fs: &Fs, path: &str, link: &str) -> Result<(), String> {
     fs.symlink(link, path).map_err(at("symlink", path))
 }
 
+/// The name of a file of the chats, which is in no folder of its own.
+fn chat_file(name: &str) -> Option<&str> {
+    let file = name.strip_prefix(CHATS)?;
+    let is_plain = !file.is_empty() && file != "." && file != ".." && !file.contains('/');
+    is_plain.then_some(file)
+}
+
 /// Writes what the home sends into the move's folder. Fails when anything of it differs from what the record names.
 pub(super) fn receive_files(
     fs: &Fs,
@@ -391,6 +402,10 @@ pub(super) fn receive_files(
         let target = match want {
             _ if name == HOME_DB => homemove::snapshot(root, id),
             _ if name == chatlog::FILE_NAME => homemove::staged_chat_log(root, id),
+            _ if chat_file(&name).is_some() => {
+                let staged = homemove::staged_chats(root, id);
+                filepath::join(&[&staged, chat_file(&name).unwrap_or_default()])
+            }
             Some(want) => filepath::join(&[&homemove::staged_files(root, id), &want.path]),
             None => {
                 let name = quote(&name);

@@ -85,7 +85,7 @@ impl Daemon {
             }
         };
         self.logf(&format!("database backup written to {}", path.display()));
-        self.back_up_chat_log(&home, &path).await;
+        self.back_up_chats(&home, &path).await;
         *self.last_backup_at.lock() = Some(self.clock.now());
         #[expect(
             clippy::disallowed_methods,
@@ -96,21 +96,24 @@ impl Daemon {
         self.prune_database_backups(dir).await;
     }
 
-    async fn back_up_chat_log(&self, home: &CancelCtx, database: &Path) {
-        let Some(path) = backup::chat_log_backup(database) else {
+    async fn back_up_chats(&self, home: &CancelCtx, database: &Path) {
+        let Some(path) = backup::chat_sessions_backup(database) else {
             return;
         };
+        let path = path.to_string_lossy();
         let copied = match home.err() {
             Some(err) => Err(err.to_string()),
-            None => {
-                self.snapshot_chat_log(path.to_string_lossy().into_owned())
-                    .await
-            }
+            None => self.copy_chats(&path).await,
         };
         match copied {
-            Ok(Some(path)) => self.logf(&format!("chat log backup written to {path}")),
+            Ok(Some(failed)) => {
+                self.logf(&format!("chats backup written to {path}"));
+                for chat in failed {
+                    self.logf(&format!("chats backup is without {chat}"));
+                }
+            }
             Ok(None) => {}
-            Err(err) => self.logf(&format!("chat log backup failed: {err}")),
+            Err(err) => self.logf(&format!("chats backup failed: {err}")),
         }
     }
 

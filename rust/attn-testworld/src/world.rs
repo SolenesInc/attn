@@ -31,8 +31,6 @@ use crate::terminals::Terminals;
 /// Nothing listens there.
 const NOWHERE: &str = "http://127.0.0.1:1";
 
-const IN_SESSIONS: &str = "ATTN_CHATS_IN_SESSIONS";
-
 const LOGIN_SHELL: &str = "#!/bin/sh\n[ \"$1\" = -l ] && shift\nexec /bin/sh \"$@\"\n";
 
 /// The built programs, by the variables with which `scripts/testworld.sh` and the Go tests name them.
@@ -97,15 +95,6 @@ impl World {
     /// A world whose terminals run stand-ins of the harnesses. The start of any other agent fails the test.
     pub fn new(harnesses: &[&str]) -> World {
         World::start_with(harnesses, false, &[])
-    }
-
-    /// The same, with each chat kept in a session file of its own and not in the chat log.
-    pub fn with_chats_in_sessions(harnesses: &[&str]) -> World {
-        World::start_with(harnesses, false, &[(IN_SESSIONS, "1")])
-    }
-
-    pub(crate) fn keeps_chats_in_sessions(&self) -> bool {
-        self.vars.iter().any(|(name, _)| name == IN_SESSIONS)
     }
 
     /// A world whose terminals run nothing. The fake PTY host lists `probe_child` among its capabilities and echoes what
@@ -183,7 +172,8 @@ impl World {
         world
     }
 
-    pub(crate) fn data(&self) -> PathBuf {
+    /// The folder with what the daemon keeps.
+    pub fn data(&self) -> PathBuf {
         self.root.path().join("data")
     }
 

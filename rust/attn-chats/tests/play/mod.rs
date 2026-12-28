@@ -1,5 +1,5 @@
 //! Plays a chat with an agent program from outside: a daemon in a process of its own, a program that says what the play
-//! says, a clock that the play moves, and the chat log on disk. After each step a play notes what the program read, what
+//! says, a clock that the play moves, and the sessions of its chats on disk. After each step a play notes what the program read, what
 //! the daemon was told, and which rows changed.
 
 #![allow(clippy::print_stderr)]
@@ -31,7 +31,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use self::daemon::LOGIN_ENV_ASKED;
 use self::log_of_sessions::log_of_sessions;
 use attn_adapters::chatdef::definitions;
-use attn_harness::chatlog::IN_SESSIONS;
+use attn_harness::chatlog::UNUSED_SESSION_TIMER;
 use attn_harness::harness::CHAT_RETRY_TIMER;
 use attn_ptyhost::harnesshost::{Config as HostConfig, Hosts};
 use attn_rt::{Lifetime as Life, golang};
@@ -208,9 +208,6 @@ pub struct Stage {
     held_ends: Vec<UnixStream>,
     /// What the daemon has in its environment beside what each play gives it.
     env: Vec<(&'static str, String)>,
-    /// The daemon keeps each chat in a session too, and after each step the session must have what the log has.
-    pub in_sessions: bool,
-    /// The play changed the log itself at that position, so the session has the change with the next one.
     /// What a play compares of the log includes the places that the chat can go back to.
     compares_places: bool,
     /// Has the program answer a line by itself, with one message or a list, while an order waits for that.
@@ -309,7 +306,6 @@ type Row = Vec<(String, String)>;
 fn key(row: &Row) -> Vec<&str> {
     let columns = match &row[0].1[..] {
         "chat" => 2,
-        "aside_session" => 4,
         _ => 3,
     };
     row.iter()
@@ -670,7 +666,6 @@ impl Stage {
             holds_ends: false,
             held_ends: Vec::new(),
             env: Vec::new(),
-            in_sessions: std::env::var(IN_SESSIONS).is_ok(),
             compares_places: false,
             replies: None,
         }
@@ -716,7 +711,7 @@ impl Stage {
         let config = json!({
             "socket": format!("{}/play.sock", self.root),
             "data": format!("{}/data", self.root),
-            "log": format!("{}/chatlog.db", self.root),
+            "log": self.root,
             "host": self.host,
             "session": SESSION,
             "world": self.world,
@@ -741,7 +736,6 @@ impl Stage {
             .env("ATTN_STEP_CLOCK_SOCK", format!("{}/clock.sock", self.root))
             .env("ATTN_ATTNX_LATEST_RELEASE", "http://127.0.0.1:1/attnx.json")
             .envs(std::env::vars().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
-            .envs(self.in_sessions.then_some((IN_SESSIONS, "1")))
             .envs(self.env.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -927,8 +921,7 @@ impl Stage {
                 });
                 env.retain(|entry| {
                     let name = entry.split('=').next().unwrap();
-                    let is_of_the_play = name.starts_with("ATTN_PAUSE_") || name == IN_SESSIONS;
-                    !is_of_the_play && !NOT_FROM_ATTN.contains(&name)
+                    !name.starts_with("ATTN_PAUSE_") && !NOT_FROM_ATTN.contains(&name)
                 });
                 env.sort_unstable();
                 self.step.read.push(format!(
@@ -969,6 +962,7 @@ impl Stage {
             }
             Event::Clock(nth, _) if nth != self.nth_clock => {}
             Event::Clock(_, line) => match line.split(' ').collect::<Vec<_>>()[..] {
+                ["armed", _, UNUSED_SESSION_TIMER, _] => {}
                 ["armed", id, name, after] => {
                     self.armed
                         .insert(id.into(), format!("{name} {}", rounded(after)));
@@ -1412,48 +1406,32 @@ impl Stage {
 
     /// What the daemon stored of the chat, as a chat log. None before it stored anything.
     fn stored(&self) -> Option<Connection> {
-        let log = PathBuf::from(format!("{}/chatlog.db", self.root));
-        let path = match self.in_sessions {
-            true => {
-                assert!(!log.exists(), "the daemon made a chat log");
-                let copy = log.with_file_name("copy-of-sessions.db");
-                if !log_of_sessions(&log, &copy) {
-                    return None;
-                }
-                copy
-            }
-            false => log,
-        };
+        let path = PathBuf::from(format!("{}/copy-of-sessions.db", self.root));
+        if !log_of_sessions(Path::new(&self.root), &path) {
+            return None;
+        }
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
         db.busy_timeout(STUCK).unwrap();
         Some(db)
     }
 
-    /// Runs SQL on the file that the daemon keeps the chat in: the first on a chat log, the second on a session.
-    fn on_store(&self, log: &str, session: &str) {
-        let (file, sql) = match self.in_sessions {
-            true => (format!("chat-sessions/{SESSION}.db"), session),
-            false => ("chatlog.db".into(), log),
-        };
-        let db = Connection::open(format!("{}/{file}", self.root)).unwrap();
+    /// Runs SQL on the session of the chat.
+    fn on_store(&self, sql: &str) {
+        let db = Connection::open(format!("{}/chat-sessions/{SESSION}.db", self.root)).unwrap();
         db.busy_timeout(STUCK).unwrap();
         db.execute_batch(sql).unwrap();
     }
 
     fn put_state(&self, state: &str) {
         let quoted = |text: &str| format!("'{}'", text.replace('\'', "''"));
-        let log = format!(
-            "UPDATE chat SET journal_state = CAST({} AS BLOB)",
-            quoted(state)
-        );
         let kept = json!({"kept": state}).to_string();
         let of = "document = (SELECT id FROM documents WHERE kind = 'chat.mapper')";
-        let session = format!(
+        let sql = format!(
             "DELETE FROM document_contents WHERE {of} AND is_base = 0;
              UPDATE document_contents SET content = {} WHERE {of}",
             quoted(&kept)
         );
-        self.on_store(&log, &session);
+        self.on_store(&sql);
     }
 
     /// What the daemon stored. Where a chat can go back to is session_mark and the newest message in the state of a Claude
@@ -1517,9 +1495,7 @@ impl Stage {
         if order.get("harness").is_none() {
             order["harness"] = self.harness.clone().into();
         }
-        self.is_ending = ["end", "leave", "launch", "bringBack"]
-            .contains(&order["do"].as_str().unwrap())
-            || order["backTo"].is_string();
+        self.is_ending = ["end", "leave", "launch"].contains(&order["do"].as_str().unwrap());
         let id = self.send(order.clone()).await;
         self.answered(did, id, &order).await
     }

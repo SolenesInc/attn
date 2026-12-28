@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_harness::Error;
 use attn_harness::chatlog::Leaving;
-use attn_harness::harness::NoteOf;
 use attn_rt::{CancelCtx, random};
 use parking_lot::Mutex as ShortMutex;
 use tokio::sync::{Notify, oneshot};
@@ -153,15 +152,15 @@ impl Chat {
 }
 
 impl Harness {
-    pub async fn note(&self, ctx: &CancelCtx, session: &str, of: NoteOf) -> Result<String, Error> {
+    pub async fn note(&self, ctx: &CancelCtx, session: &str, place: i64) -> Result<String, Error> {
         let chat = self.held_chat(session).await?;
         if !self.def().answers_beside {
             let name = &self.def().harness.display_name;
             return Err(format!("a {name} chat writes no summary").into());
         }
-        let back_to = self.note_point(&chat, of).await?;
+        self.require_branches().await?;
         let asking = ctx.clone();
-        let asked = self.to_the_end(|_| async move { chat.ask_for_note(&asking, back_to).await });
+        let asked = self.to_the_end(|_| async move { chat.ask_for_note(&asking, place).await });
         let answered = ctx.wait(asked.await?).await?;
         Ok(answered.unwrap_or_else(|_| Err(CLOSED.into()))?)
     }

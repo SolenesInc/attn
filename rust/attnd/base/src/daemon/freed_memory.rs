@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use attn_rt::process::hand_back_freed_memory;
+
 // 2026-12-25, attn-linux: idle with 20 quiet terminals the daemon used 52 to 68 ms of CPU in 10 s.
 const WORK_CPU: Duration = Duration::from_millis(100);
 
@@ -19,7 +21,7 @@ impl FreedMemory {
     /// Told the CPU time used so far, once each reading.
     pub fn hand_back_after_work(&mut self, cpu: Duration) {
         if self.due(cpu) {
-            hand_back();
+            hand_back_freed_memory();
         }
     }
 
@@ -33,11 +35,3 @@ impl FreedMemory {
         due
     }
 }
-
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn hand_back() {
-    unsafe { libc::malloc_trim(0) };
-}
-
-#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-fn hand_back() {}

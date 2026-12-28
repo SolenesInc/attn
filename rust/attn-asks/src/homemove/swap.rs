@@ -11,9 +11,9 @@ use rusqlite::OptionalExtension;
 
 use super::record::{Record, Side, Step, latest, read, write};
 use super::{
-    HOME_DB_NAME, MACHINE_DB_NAME, MIRROR_DB_NAME, REWRITTEN_FILES, chat_log_snapshot, pre_move,
-    pre_move_database, pre_move_mirror, rolled_back, snapshot, staged_chat_log, staged_database,
-    staged_files, staged_mirror,
+    HOME_DB_NAME, MACHINE_DB_NAME, MIRROR_DB_NAME, REWRITTEN_FILES, chats_snapshot, pre_move,
+    pre_move_database, pre_move_mirror, rolled_back, snapshot, staged_chat_log, staged_chats,
+    staged_database, staged_files, staged_mirror,
 };
 use crate::disk::{self, exists};
 
@@ -97,6 +97,7 @@ struct Swap<'a> {
     mirror: String,
     machine: String,
     chat_log: String,
+    chats: String,
     /// What this machine had before the move.
     pre: String,
 }
@@ -113,6 +114,7 @@ impl<'a> Swap<'a> {
             mirror: beside(MIRROR_DB_NAME),
             machine: beside(MACHINE_DB_NAME),
             chat_log: beside(chatlog::FILE_NAME),
+            chats: beside(chatlog::SESSIONS_NAME),
             pre: pre_move(data_root, id),
         }
     }
@@ -128,11 +130,7 @@ impl<'a> Swap<'a> {
     fn apply(&self, record: &mut Record, hooks: &ApplyHooks) -> Result<(), String> {
         self.make_dir(&join(&[&self.pre, "files"]))?;
         self.apply_database(record, hooks)?;
-        let incoming = staged_chat_log(self.data_root, self.id);
-        if self.exists(&incoming) {
-            let keep = join(&[&self.pre, chatlog::FILE_NAME]);
-            self.swap_database(&self.chat_log, &incoming, &keep)?;
-        }
+        self.apply_chats()?;
         self.keep_rewritten_files()?;
         enrollment::write_record(self.fs, self.data_root, &record.enrollment)
             .map_err(|err| err.to_string())?;
@@ -190,6 +188,35 @@ impl<'a> Swap<'a> {
         }
         crashpoint::at_blocking("home-move-apply-database");
         self.rename(&staged, live)
+    }
+
+    /// This machine's own chats move aside in whichever way it keeps them. Where it has none in sessions, an empty folder is
+    /// kept for `rollback`, which takes the ones that the move brought away with it.
+    fn apply_chats(&self) -> Result<(), String> {
+        let own_log = join(&[&self.pre, chatlog::FILE_NAME]);
+        let own_chats = join(&[&self.pre, chatlog::SESSIONS_NAME]);
+        let (log, chats) = (
+            staged_chat_log(self.data_root, self.id),
+            staged_chats(self.data_root, self.id),
+        );
+        if self.exists(&chats) {
+            if self.exists(&self.chat_log) {
+                self.set_aside(&self.chat_log, &own_log)?;
+            }
+            if self.exists(&self.chats) {
+                self.move_into(&self.chats, &own_chats)?;
+            }
+            self.make_dir(&own_chats)?;
+            crashpoint::at_blocking("home-move-apply-chats");
+            self.rename(&chats, &self.chats)
+        } else if self.exists(&log) {
+            if self.exists(&self.chats) {
+                self.move_into(&self.chats, &own_chats)?;
+            }
+            self.swap_database(&self.chat_log, &log, &own_log)
+        } else {
+            Ok(())
+        }
     }
 
     fn keep_rewritten_files(&self) -> Result<(), String> {
@@ -263,11 +290,7 @@ impl<'a> Swap<'a> {
             self.set_aside(&self.mirror, &set_aside)?;
         }
         crashpoint::at_blocking("home-move-rollback-mirror");
-        let kept = join(&[&self.pre, chatlog::FILE_NAME]);
-        if self.exists(&kept) {
-            let keep = join(&[&back, chatlog::FILE_NAME]);
-            self.swap_database(&self.chat_log, &kept, &keep)?;
-        }
+        self.roll_back_chats(&back)?;
         for name in REWRITTEN_FILES {
             let kept = join(&[&self.pre, name]);
             if self.exists(&kept) {
@@ -285,6 +308,28 @@ impl<'a> Swap<'a> {
         self.remove_snapshots()?;
         record.step = Step::RolledBack;
         write(self.fs, self.data_root, record)
+    }
+
+    /// The own sessions return before the own log, so that a second rollback still knows a log that the move brought.
+    fn roll_back_chats(&self, back: &str) -> Result<(), String> {
+        let own_log = join(&[&self.pre, chatlog::FILE_NAME]);
+        let own_chats = join(&[&self.pre, chatlog::SESSIONS_NAME]);
+        let moves_log = join(&[back, chatlog::FILE_NAME]);
+        if self.exists(&own_chats) {
+            let is_moves_log =
+                !self.exists(&own_log) && !self.exists(&staged_chat_log(self.data_root, self.id));
+            if is_moves_log && self.exists(&self.chat_log) {
+                self.set_aside(&self.chat_log, &moves_log)?;
+            }
+            if self.exists(&self.chats) {
+                self.rename(&self.chats, &join(&[back, chatlog::SESSIONS_NAME]))?;
+            }
+            self.rename(&own_chats, &self.chats)?;
+        }
+        if self.exists(&own_log) {
+            self.swap_database(&self.chat_log, &own_log, &moves_log)?;
+        }
+        Ok(())
     }
 
     fn roll_back_root(&self, record: &Record, root: &str, back: &str) -> Result<(), String> {
@@ -360,12 +405,9 @@ impl<'a> Swap<'a> {
 
     /// Both hold the home's secrets in plain text.
     fn remove_snapshots(&self) -> Result<(), String> {
-        let snapshots = [
-            snapshot(self.data_root, self.id),
-            chat_log_snapshot(self.data_root, self.id),
-        ];
-        let removed = snapshots.map(|path| disk::remove_if_exists(self.fs, &path));
-        let failed = removed.into_iter().filter_map(Result::err);
+        let database = disk::remove_if_exists(self.fs, &snapshot(self.data_root, self.id));
+        let chats = disk::remove_dir_all(self.fs, &chats_snapshot(self.data_root, self.id));
+        let failed = [database, chats].into_iter().filter_map(Result::err);
         let failed: Vec<String> = failed.map(|err| err.to_string()).collect();
         if failed.is_empty() {
             Ok(())

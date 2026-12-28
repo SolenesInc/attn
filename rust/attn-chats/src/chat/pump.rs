@@ -156,18 +156,14 @@ pub async fn pump(
     }
     if owed.is_none() && !is_compact {
         let notes = chat.log().untold_notes().await?;
-        preface.extend(
-            notes
-                .iter()
-                .map(|note| told_note(note, chat.log().has_tree())),
-        );
+        preface.extend(notes.iter().map(|note| told_note(note)));
     }
     if owed.is_none() && !is_compact && !is_command {
         preface.extend(chat.log().untold_files().await?);
     }
     if let Some(start) = prompt.branch.as_ref().filter(|_| !is_compact) {
         let note = Some(&start.note).filter(|note| !note.is_empty());
-        preface.extend(note.map(|note| told_note(note, true)));
+        preface.extend(note.map(|note| told_note(note)));
         let files = Some(&start.told_files).filter(|told| !told.is_empty() && !is_command);
         preface.extend(files.cloned());
     }
@@ -181,9 +177,7 @@ pub async fn pump(
         preface.extend(notes);
         told = now;
     }
-    if !chat.log().has_tree() {
-        chat.keep_files(ctx, &prompt).await;
-    } else if prompt.from.is_none() && !is_compact && !of.turn().0.open {
+    if prompt.from.is_none() && !is_compact && !of.turn().0.open {
         chat.keep_files_of_place(ctx).await;
     }
     of.send(&prompt, &plan, &preface.join("\n\n")).await?;

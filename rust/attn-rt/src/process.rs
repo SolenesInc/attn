@@ -552,3 +552,12 @@ pub async fn drained<E, R>(
     }
     (ended, read)
 }
+
+/// Gives the system the memory that was freed and that glibc still holds. macOS has a call for it too, which gave nothing back
+/// from the 60 MB that closed chats left in half-empty pages (Mac, 2026-12-28).
+pub fn hand_back_freed_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        libc::malloc_trim(0)
+    };
+}

@@ -23,6 +23,7 @@ use crate::sqlite::parent;
 const NAME_PREFIX: &str = "attn-";
 const NAME_SUFFIX: &str = ".db";
 const CHAT_LOG_PREFIX: &str = "chatlog-";
+const CHAT_SESSIONS_PREFIX: &str = "chat-sessions-";
 const PREMIGRATION_KEEP: usize = 5;
 const PREMIGRATION_PREFIX: &str = "attn-premigration-";
 const STAMP_LENGTH: usize = "20060102-150405".len();
@@ -68,7 +69,7 @@ fn remove(fs: &Fs, path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// The newest `keep` rotating backups stay, and each with its chat log.
+/// The newest `keep` rotating backups stay, and each with its chats.
 pub fn prune(fs: &Fs, dir: &Path, keep: usize, protected: &HashSet<PathBuf>) -> Result<()> {
     let names = rotating(fs, dir)?;
     let mut first = None;
@@ -83,28 +84,43 @@ pub fn prune(fs: &Fs, dir: &Path, keep: usize, protected: &HashSet<PathBuf>) -> 
             });
             continue;
         }
-        if let Some(log) = chat_log_backup(&path)
-            && let Err(err) = remove(fs, &log)
-            && err.kind() != ErrorKind::NotFound
-        {
-            first.get_or_insert_with(|| {
-                path_error("remove", &log, &err)
-                    .context(format!("remove the chat log taken with {name}"))
-            });
+        let log = chat_log_backup(&path).map(|log| (remove(fs, &log), log));
+        let chats = chat_sessions_backup(&path).map(|chats| (fs.remove_dir_all(&chats), chats));
+        for (removed, chats) in log.into_iter().chain(chats) {
+            if let Err(err) = removed
+                && err.kind() != ErrorKind::NotFound
+            {
+                first.get_or_insert_with(|| {
+                    path_error("remove", &chats, &err)
+                        .context(format!("remove the chats taken with {name}"))
+                });
+            }
         }
     }
     first.map_or(Ok(()), Err)
 }
 
-/// The chat log taken with a rotating backup; none for any other file.
-pub fn chat_log_backup(backup: &Path) -> Option<PathBuf> {
+fn moment_of(backup: &Path) -> Option<&str> {
     let name = backup.file_name()?.to_str()?;
     parse_rotating(name)?;
-    let taken = name.strip_prefix(NAME_PREFIX)?;
-    Some(PathBuf::from(filepath::join(&[
-        &parent(backup).to_string_lossy(),
-        &format!("{CHAT_LOG_PREFIX}{taken}"),
-    ])))
+    name.strip_prefix(NAME_PREFIX)?.strip_suffix(NAME_SUFFIX)
+}
+
+fn beside(backup: &Path, name: &str) -> PathBuf {
+    PathBuf::from(filepath::join(&[&parent(backup).to_string_lossy(), name]))
+}
+
+/// The folder of chats taken with a rotating backup; none for any other file.
+pub fn chat_sessions_backup(backup: &Path) -> Option<PathBuf> {
+    let taken = moment_of(backup)?;
+    Some(beside(backup, &format!("{CHAT_SESSIONS_PREFIX}{taken}")))
+}
+
+/// The chat log that an earlier attn took with a rotating backup.
+pub fn chat_log_backup(backup: &Path) -> Option<PathBuf> {
+    let taken = moment_of(backup)?;
+    let name = format!("{CHAT_LOG_PREFIX}{taken}{NAME_SUFFIX}");
+    Some(beside(backup, &name))
 }
 
 /// Go's time.Parse of "20060102-150405".

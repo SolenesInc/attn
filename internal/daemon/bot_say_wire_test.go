@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -399,13 +398,16 @@ func TestABotsChatThatAnOlderAttnKeptShowsNoWorkOnceAttnStarts(t *testing.T) {
 
 	b.stop()
 	func() {
-		db, err := sql.Open("sqlite3", filepath.Join(b.Dir, chatlog.FileName))
+		db, err := sql.Open("sqlite3", filepath.Join(b.Dir, "chat-sessions", string(b.bot.SessionID)+".db"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer db.Close()
-		if _, err := db.Exec("UPDATE chat SET desired = json_remove(desired, '$.bot') WHERE desired <> ''"); err != nil {
+		const forget = "UPDATE document_contents SET content = json_remove(content, '$.kept.desired.bot') WHERE content LIKE '%\"bot\":true%'"
+		if done, err := db.Exec(forget); err != nil {
 			t.Fatal(err)
+		} else if n, err := done.RowsAffected(); err != nil || n == 0 {
+			t.Fatalf("the chat's session names no bot in %d documents (%v)", n, err)
 		}
 	}()
 	b.start()

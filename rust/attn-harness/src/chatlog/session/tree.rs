@@ -710,13 +710,7 @@ impl Kept {
             told_files: ready.told_files,
         };
         self.finish(input, start).await?;
-        Ok((
-            Some(Turned {
-                left: journal,
-                withdrawn: Vec::new(),
-            }),
-            true,
-        ))
+        Ok((Some(Turned { left: journal }), true))
     }
 
     fn tree_mut(&mut self) -> &mut Tree {

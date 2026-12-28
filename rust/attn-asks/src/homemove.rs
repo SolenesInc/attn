@@ -37,12 +37,17 @@ pub fn snapshot(data_root: &str, id: &str) -> String {
     join(&[&dir(data_root, id), "snapshot.db"])
 }
 
+/// The chats of a home that keeps them in the chat log.
 pub fn staged_chat_log(data_root: &str, id: &str) -> String {
     join(&[&dir(data_root, id), chatlog::FILE_NAME])
 }
 
-pub fn chat_log_snapshot(data_root: &str, id: &str) -> String {
-    join(&[&dir(data_root, id), "chatlog-snapshot.db"])
+pub fn staged_chats(data_root: &str, id: &str) -> String {
+    join(&[&dir(data_root, id), chatlog::SESSIONS_NAME])
+}
+
+pub fn chats_snapshot(data_root: &str, id: &str) -> String {
+    join(&[&dir(data_root, id), "chats-snapshot"])
 }
 
 pub fn staged_files(data_root: &str, id: &str) -> String {

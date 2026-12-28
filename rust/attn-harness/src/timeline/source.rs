@@ -13,8 +13,7 @@ use super::present::{optional, truthy};
 use super::project::{Hiding, RunStart, author};
 use super::rows::run_before;
 use super::{
-    GoesBack, Options, Timeline, WINDOW_MAX, WINDOW_MIN, change, conversation, diff, nonzero, rows,
-    start,
+    Options, Timeline, WINDOW_MAX, WINDOW_MIN, change, conversation, diff, nonzero, rows, start,
 };
 use crate::Error;
 use crate::chatlog::{
@@ -32,16 +31,12 @@ pub type CompactThreshold = Arc<dyn Fn(&str, &str, i64) -> i64 + Send + Sync>;
 /// From a harness and the mode the person picked to the mode it runs in and those it has.
 pub type Permission = Arc<dyn Fn(&str, &str) -> Option<ChatPermission> + Send + Sync>;
 
-/// Gives how a chat goes back while that harness runs it, and nothing when it cannot.
-pub type GoesBackOf = Arc<dyn Fn(&str) -> Option<GoesBack> + Send + Sync>;
-
 /// Answers what the timeline shows of a harness and its log does not hold.
 #[derive(Clone, Default)]
 pub struct Harnesses {
     pub compact_threshold: Option<CompactThreshold>,
     pub permission: Option<Permission>,
-    pub goes_back: Option<GoesBackOf>,
-    /// Whether a chat with branches shows them.
+    /// Whether a chat shows its branches.
     pub shows_branches: Option<ShowsBranches>,
 }
 
@@ -131,7 +126,7 @@ struct View {
     applied: Applied,
     applied_agent_runs: bool,
     background: Vec<BackgroundTask>,
-    tree: Option<TreeAt>,
+    tree: TreeAt,
     commands_harness: String,
     commands: Arc<[ChatSlashCommand]>,
 }
@@ -291,15 +286,10 @@ impl View {
         }
     }
 
-    fn goes_back(&self) -> Option<GoesBack> {
-        let goes_back = self.harnesses.goes_back.as_ref()?;
-        goes_back(self.active_harness())
-    }
-
     /// Where the live branch ends, in a chat that shows its branches.
     fn branches(&self) -> Option<TreeAt> {
         let shows = self.harnesses.shows_branches.as_ref()?;
-        self.tree.filter(|_| shows())
+        shows().then_some(self.tree)
     }
 
     /// Whether another harness than that runs the chat, when both are known.
@@ -390,7 +380,6 @@ impl View {
             run: self.window_run.clone(),
             bots_own: self.desired.bot,
             hides: Hiding::of(&self.run.speech),
-            goes_back: self.goes_back(),
             branches: self.branches().is_some(),
             ..Options::default()
         };

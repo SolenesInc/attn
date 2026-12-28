@@ -1,9 +1,9 @@
 # Database migrations
 
-Create migrations with `go run ./cmd/db-migrations new [--go | --chatlog] <slug>`
-(run `go run ./cmd/db-migrations --help` for flags). For `attn.db`, then run
+Create migrations with `go run ./cmd/db-migrations new [--go] <slug>`
+(run `go run ./cmd/db-migrations --help` for flags), then run
 `make generate-schema`. Verify with `make check-migrations` and
-`make check-schema` (not needed for `--chatlog`, which has no schema image).
+`make check-schema`.
 
 Data logic that SQL cannot express is written twice. `--go` creates the Go
 migration, which `make generate-schema` runs to build the schema image that a new
@@ -17,8 +17,11 @@ until both have it.
 
 - **Merged migrations are immutable:** never edit, rename, or revert a merged
   migration, and never change the frozen legacy ladder or its reachable helpers
-  and types (`make check-migrations` checks both `attn.db` and `chatlog.db`
-  migrations against `origin/main`).
+  and types (`make check-migrations` checks against `origin/main`).
+- **Chats have no SQL migrations:** `internal/chatlog/migrations` is closed. It
+  only brings a `chatlog.db` of an older attn up to date before the daemon
+  converts it to a session file per chat. A new field of a chat goes in the
+  session's documents, with a default for the files that lack it.
 - **System SQLite compatibility:** write SQL that the system SQLite on every
   supported platform can read (it may be older than the SQLite bundled with the
   daemon; packaged-app checks exercise system SQLite).

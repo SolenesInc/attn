@@ -17,7 +17,7 @@ fn rests(session: &Session) -> bool {
     session.state == STATE_IDLE
 }
 
-fn at_work(w: &World, app: &App) -> (String, Gate, Session) {
+pub fn at_work(w: &World, app: &App) -> (String, Gate, Session) {
     let chat = w.codex_chat(app);
     let gate = Gate::new(w, "gate");
     app.say_to_chat(&chat, &gate.words());
@@ -33,7 +33,9 @@ fn answers_again(app: &App, chat: &str, failed: &Session) {
     app.await_state_after(&working, rests);
 }
 
-fn a_chat_whose_log_cannot_be_written_shows_its_run_as_failed_until_it_works_again(mut w: World) {
+#[test]
+fn a_chat_whose_log_cannot_be_written_shows_its_run_as_failed_until_it_works_again() {
+    let mut w = World::new(&[CODEX]);
     let app = w.app();
     let (chat, gate, working) = at_work(&w, &app);
     let disk = w.fail_chat_log(&chat);
@@ -44,7 +46,9 @@ fn a_chat_whose_log_cannot_be_written_shows_its_run_as_failed_until_it_works_aga
     answers_again(&app, &chat, &failed);
 }
 
-fn a_chat_whose_agent_cannot_be_given_up_shows_its_run_as_failed(mut w: World) {
+#[test]
+fn a_chat_whose_agent_cannot_be_given_up_shows_its_run_as_failed() {
+    let mut w = World::new(&[CODEX]);
     let app = w.app();
     let (_, gate, working) = at_work(&w, &app);
     w.spoil_journal();
@@ -53,7 +57,9 @@ fn a_chat_whose_agent_cannot_be_given_up_shows_its_run_as_failed(mut w: World) {
     app.await_state_after(&working, rests);
 }
 
-fn a_chat_whose_log_fails_shows_its_run_as_failed_right_after_a_restart(mut w: World) {
+#[test]
+fn a_chat_whose_log_fails_shows_its_run_as_failed_right_after_a_restart() {
+    let mut w = World::new(&[CODEX]);
     let app = w.app();
     let (chat, gate, _) = at_work(&w, &app);
     w.stop();
@@ -76,36 +82,13 @@ fn a_chat_whose_log_fails_shows_its_run_as_failed_right_after_a_restart(mut w: W
     app_after.await_shown_after(&failed, rests);
 }
 
-fn a_chat_whose_log_cannot_be_read_shows_its_run_as_failed_right_after_a_restart(mut w: World) {
+#[test]
+fn a_chat_whose_log_cannot_be_read_shows_its_run_as_failed_right_after_a_restart() {
+    let mut w = World::new(&[CODEX]);
     let app = w.app();
     let (chat, _gate, _) = at_work(&w, &app);
     w.stop();
     w.ruin_chat_log(&chat);
     w.start();
     w.app().await_shown(&chat, rests);
-}
-
-macro_rules! in_both_stores {
-    ($($test:ident)*) => {
-        mod kept_in_the_chat_log {$(
-            #[test]
-            fn $test() {
-                super::$test(super::World::new(&[super::CODEX]));
-            }
-        )*}
-
-        mod kept_in_sessions {$(
-            #[test]
-            fn $test() {
-                super::$test(super::World::with_chats_in_sessions(&[super::CODEX]));
-            }
-        )*}
-    };
-}
-
-in_both_stores! {
-    a_chat_whose_log_cannot_be_written_shows_its_run_as_failed_until_it_works_again
-    a_chat_whose_agent_cannot_be_given_up_shows_its_run_as_failed
-    a_chat_whose_log_fails_shows_its_run_as_failed_right_after_a_restart
-    a_chat_whose_log_cannot_be_read_shows_its_run_as_failed_right_after_a_restart
 }

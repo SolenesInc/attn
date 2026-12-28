@@ -317,7 +317,6 @@ fn or<T: ToString>(answer: Answered<T>) -> String {
 
 fn screen(chat: &Chat) -> Source {
     let harnesses = Harnesses {
-        goes_back: None,
         shows_branches: None,
         compact_threshold: Some(Arc::new(|id, model, size| {
             size - (id.len() + model.len()) as i64
@@ -333,15 +332,8 @@ fn screen(chat: &Chat) -> Source {
 }
 
 /// Fails at the first line that differs from what Go answered.
-/// Plays the scenario with the chat in the log, and with it in a session.
 pub async fn agrees(scenario: &str, want: &str) {
-    for in_sessions in [false, true] {
-        agrees_in(scenario, want, in_sessions).await;
-    }
-}
-
-async fn agrees_in(scenario: &str, want: &str, in_sessions: bool) {
-    let got = play(scenario, in_sessions).await;
+    let got = play(scenario).await;
     let mut lines = got.lines().zip(want.lines()).enumerate();
     if let Some((line, (got, want))) = lines.find(|(_, (got, want))| got != want) {
         let apart = got
@@ -356,7 +348,7 @@ async fn agrees_in(scenario: &str, want: &str, in_sessions: bool) {
             .into_owned()
         };
         panic!(
-            "line {line}, in sessions: {in_sessions}, of {:.300}\nRust: {}\n  Go: {}",
+            "line {line} of {:.300}\nRust: {}\n  Go: {}",
             scenario,
             near(got),
             near(want)
@@ -369,15 +361,11 @@ async fn agrees_in(scenario: &str, want: &str, in_sessions: bool) {
     );
 }
 
-async fn play(scenario: &str, in_sessions: bool) -> String {
+async fn play(scenario: &str) -> String {
     let ctx = CancelCtx::background();
     let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("chatlog.db");
-    let open = match in_sessions {
-        true => Log::open_in_sessions,
-        false => Log::open,
-    };
-    let log = here(|fs| open(fs, path.to_str().unwrap(), Arc::new(|_| {}))).unwrap();
+    let path = folder.path().to_str().unwrap();
+    let log = here(|fs| Log::open(fs, path, Arc::new(|_| {}))).unwrap();
     let chat = log.chat("c");
     let mut watching = screen(&chat);
     let mut said = Vec::new();
@@ -418,7 +406,6 @@ async fn play(scenario: &str, in_sessions: bool) -> String {
             }
             Step::Rows(asked) => {
                 let query = Query {
-                    goes_back: None,
                     from: asked.from,
                     to: asked.to,
                     limit: asked.limit,
@@ -433,15 +420,8 @@ async fn play(scenario: &str, in_sessions: bool) -> String {
             Step::Read(at) => reads(&log, &chat, at).await,
         });
     }
-    let stored = match in_sessions {
-        true => {
-            assert!(!path.exists(), "the chat log was opened");
-            let copy = folder.path().join("copy.db");
-            assert!(log_of_sessions(&path, &copy));
-            copy
-        }
-        false => path,
-    };
+    let stored = folder.path().join("copy.db");
+    assert!(log_of_sessions(folder.path(), &stored));
     let shown = said.join("\n") + "\n" + &chat_dump(&stored);
     log.close().await;
     shown
@@ -657,22 +637,4 @@ fn chat_dump(path: &Path) -> String {
         )
     });
     rows.collect::<Vec<_>>().join("\n")
-}
-
-/// The tables and the versions of a new log.
-pub fn schema() -> String {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("chatlog.db");
-    let log = here(|fs| Log::open(fs, path.to_str().unwrap(), Arc::new(|_| {}))).unwrap();
-    let made = [
-        "SELECT name || ' ' || sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name",
-        "SELECT version FROM schema_migrations ORDER BY 1",
-        "PRAGMA journal_mode",
-    ];
-    let made = made
-        .iter()
-        .flat_map(|query| dumped(&path, query))
-        .collect::<Vec<_>>();
-    drop(log);
-    made.join("\n")
 }

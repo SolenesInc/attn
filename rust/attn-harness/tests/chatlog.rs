@@ -1,14 +1,14 @@
-//! The chat log's file from build to build, and what a chat's readers wait for.
+//! What a chat from a build before reads as, and what a chat's readers wait for.
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use attn_harness::chatlog::{
     self, Add, Applied, Approval, ApprovalState, Assistant, Attn, Author, Batch, Call, CallInput,
     Change, Chat, Data, Desired, End, FILE_NAME, Failure, FailureKind, Log, Notice, NoticeEvent,
-    Outcome, Reasoning, Removed, ToolKind, User, migrations, snapshot,
+    Outcome, Reasoning, Removed, ToolKind, User, migrations,
 };
 use attn_harness::timeline::{Harnesses, Query, read_rows, source};
 use attn_protocol::{ChatFromKind, SessionPlacePicture};
@@ -18,15 +18,14 @@ use rusqlite::Connection;
 use serde_json::Value;
 use tempfile::TempDir;
 
-fn open(path: &Path) -> Result<Log, attn_harness::Error> {
-    here(|fs| Log::open(fs, path.to_str().unwrap(), Arc::new(|_| {})))
+fn open(folder: &Path) -> Result<Log, attn_harness::Error> {
+    here(|fs| Log::open(fs, folder.to_str().unwrap(), Arc::new(|_| {})))
 }
 
-fn new_log() -> (TempDir, PathBuf, Log) {
+fn new_log() -> (TempDir, Log) {
     let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join(FILE_NAME);
-    let log = open(&path).unwrap();
-    (folder, path, log)
+    let log = open(folder.path()).unwrap();
+    (folder, log)
 }
 
 /// Go's migrations, as their folder has them.
@@ -52,7 +51,7 @@ fn go_migrations() -> Vec<(i64, String)> {
 }
 
 /// A log that holds every migration before that version, and then these rows.
-fn log_before(version: i64, rows: &str) -> (TempDir, Log) {
+fn file_before(version: i64, rows: &str) -> TempDir {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join(FILE_NAME);
     let db = Connection::open(&path).unwrap();
@@ -70,8 +69,12 @@ fn log_before(version: i64, rows: &str) -> (TempDir, Log) {
         .unwrap();
     }
     db.execute_batch(rows).unwrap();
-    drop(db);
-    let log = open(&path).unwrap();
+    folder
+}
+
+fn log_before(version: i64, rows: &str) -> (TempDir, Log) {
+    let folder = file_before(version, rows);
+    let log = open(folder.path()).unwrap();
     (folder, log)
 }
 
@@ -86,14 +89,9 @@ fn this_build_knows_every_migration_that_go_has() {
 
 #[tokio::test]
 async fn a_log_that_a_newer_build_migrated_is_refused() {
-    let (_folder, path, log) = new_log();
-    log.close().await;
-    open(&path).unwrap().close().await;
-    let db = Connection::open(&path).unwrap();
-    db.execute_batch("INSERT INTO schema_migrations (version) VALUES (9007199254740991)")
-        .unwrap();
-    drop(db);
-    let refused = open(&path).err().unwrap().to_string();
+    let newer = "INSERT INTO schema_migrations (version) VALUES (9007199254740991)";
+    let folder = file_before(i64::MAX, newer);
+    let refused = open(folder.path()).err().unwrap().to_string();
     assert!(
         refused.contains("contains migration 9007199254740991, which"),
         "{refused}"
@@ -271,38 +269,8 @@ fn session(id: &str) -> Batch {
 }
 
 #[tokio::test]
-async fn a_copy_of_a_log_holds_its_uncheckpointed_commits_and_leaves_it_as_it_was() {
-    let (folder, live, log) = new_log();
-    log.chat("c-1").commit(session("agent-1")).await.unwrap();
-    let killed = folder.path().join("killed").join(FILE_NAME);
-    fs::create_dir(killed.parent().unwrap()).unwrap();
-    let with = |path: &Path, suffix: &str| PathBuf::from(format!("{}{suffix}", path.display()));
-    for suffix in ["", "-wal"] {
-        fs::copy(with(&live, suffix), with(&killed, suffix)).unwrap();
-    }
-    let (of_killed, of_open) = (
-        folder.path().join("killed.db"),
-        folder.path().join("open.db"),
-    );
-    here(|fs| snapshot(fs, killed.to_str().unwrap(), of_killed.to_str().unwrap())).unwrap();
-    log.backup_to(of_open.to_str().unwrap()).await.unwrap();
-    for suffix in ["", "-wal"] {
-        let bytes = |path: &Path| fs::read(with(path, suffix)).unwrap();
-        assert_eq!(
-            bytes(&killed),
-            bytes(&live),
-            "the copy changed the log's {suffix:?} file"
-        );
-    }
-    for copy in [of_killed, of_open] {
-        let head = open(&copy).unwrap().chat("c-1").head().await.unwrap();
-        assert_eq!(head.agent_session, "agent-1", "{copy:?}");
-    }
-}
-
-#[tokio::test]
 async fn a_reader_waits_until_the_chat_moves_or_is_removed_or_the_reader_leaves() {
-    let (_folder, _, log) = new_log();
+    let (_folder, log) = new_log();
     let chat = log.chat("c");
     let ctx = CancelCtx::background();
     let first = chat.commit(session("a")).await.unwrap().position;
@@ -326,7 +294,7 @@ async fn a_reader_waits_until_the_chat_moves_or_is_removed_or_the_reader_leaves(
 
 #[tokio::test]
 async fn a_chat_keeps_its_pictures_until_it_is_removed() {
-    let (folder, _, log) = new_log();
+    let (folder, log) = new_log();
     let chat = log.chat("c");
     let picture = |data: &str| SessionPlacePicture {
         id: "p1".into(),
@@ -464,7 +432,7 @@ async fn seen(chat: &Chat) -> String {
 
 #[tokio::test]
 async fn a_bots_own_chat_shows_what_was_said_and_none_of_the_work() {
-    let (_folder, _, log) = new_log();
+    let (_folder, log) = new_log();
     let of = |call: Call| Data::Call(Box::new(call));
     let run = |status: &str| call("Bash", "", "", status, "{}");
     let waits = || Call {
@@ -624,7 +592,7 @@ async fn a_bots_own_chat_shows_what_was_said_and_none_of_the_work() {
 
 #[tokio::test]
 async fn a_page_of_a_bots_own_chat_reads_on_past_work_to_what_was_said() {
-    let (_folder, _, log) = new_log();
+    let (_folder, log) = new_log();
     let mut did = vec![text("first", true)];
     did.extend((0..600).map(|_| read_file()));
     did.push(text("last", true));

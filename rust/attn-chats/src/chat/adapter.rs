@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use attn_harness::harness::{
     Accounts, Adapter, AdapterFacts, Approval, Card, ChatPart, Choice, Command, Conversation,
-    ConversationStore, Ending, FilesOf, Health, LaunchRequest, Models, NoteOf, Planned,
-    RecoverPoint, RowsQuery, SessionFacts, TerminalEvent,
+    ConversationStore, Ending, FilesOf, Health, LaunchRequest, Models, Planned, RecoverPoint,
+    RowsQuery, SessionFacts, TerminalEvent,
 };
 use attn_harness::{Error, RawJson};
 use attn_machine::courier;
@@ -191,19 +191,6 @@ impl ChatPart for Chats {
             .to_the_end(|chats| async move { chats.user_acted(&session).await })
     }
 
-    fn bring_back<'a>(
-        &'a self,
-        ctx: &'a CancelCtx,
-        session: &'a str,
-        request: &'a str,
-        go_back: i64,
-    ) -> BoxFuture<'a, Result<(), Error>> {
-        let (ctx, session, request) = (ctx.clone(), session.to_string(), request.to_string());
-        self.0.chats().to_the_end(|chats| async move {
-            chats.bring_back(&ctx, &session, &request, go_back).await
-        })
-    }
-
     fn tree<'a>(
         &'a self,
         _: &'a CancelCtx,
@@ -216,9 +203,9 @@ impl ChatPart for Chats {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
-        of: NoteOf,
+        place: i64,
     ) -> BoxFuture<'a, Result<String, Error>> {
-        Box::pin(self.0.chats().note(ctx, session, of))
+        Box::pin(self.0.chats().note(ctx, session, place))
     }
 
     fn point_files<'a>(

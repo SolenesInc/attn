@@ -1,10 +1,10 @@
-//! Going back to an earlier message of a chat, and bringing back the turns that left.
+//! Going on from an earlier place of a chat.
 
 use std::sync::Arc;
 
 use attn_foundation::setting;
 use attn_foundation::setting::CHAT_GO_BACK_ENABLED;
-use attn_harness::harness::{FilesOf, NoteOf};
+use attn_harness::harness::{FilesOf, OldClient};
 use attn_protocol::{
     ChatBringBackMessage, ChatFileDiff, ChatFileDiffMessage, ChatNoteMessage, ChatNoteResult,
     ChatPointFiles, ChatPointFilesMessage, ChatTree, ChatTreeMessage,
@@ -34,7 +34,7 @@ fn files_of(
     restored: Option<i64>,
 ) -> Result<FilesOf, PartError> {
     match (message, place, restored) {
-        (Some(message), None, None) => Ok(FilesOf::Message(message)),
+        (Some(_), None, None) => Err(PartError::from(attn_harness::Error::from(OldClient))),
         (None, Some(place), None) => Ok(FilesOf::Place(place)),
         (None, None, Some(restored)) => Ok(FilesOf::Restored(restored)),
         _ => Err(NAMES_ONE.into()),
@@ -53,16 +53,11 @@ impl Daemon {
 
     async fn bring_chat_back(
         self: Arc<Self>,
-        ctx: CancelCtx,
-        m: ChatBringBackMessage,
+        _: CancelCtx,
+        _: ChatBringBackMessage,
     ) -> Result<Nothing, PartError> {
         self.require_go_back()?;
-        let switching = self.chats.switching.lock(m.session_id.to_string());
-        let _switching = ctx.wait(switching).await?;
-        let chat = self.chat_of(&m.session_id).await?;
-        chat.bring_back(&ctx, &m.session_id, &m.request_id, m.go_back)
-            .await?;
-        Ok(Nothing {})
+        Err(OldClient.into())
     }
 
     async fn note_chat_turns(
@@ -72,12 +67,12 @@ impl Daemon {
     ) -> Result<ChatNoteResult, PartError> {
         self.require_go_back()?;
         let chat = self.chat_of(&m.session_id).await?;
-        let of = match (m.back_to, m.place) {
-            (Some(message), None) => NoteOf::Message(message),
-            (None, Some(place)) => NoteOf::Place(place),
+        let place = match (m.back_to, m.place) {
+            (Some(_), None) => return Err(OldClient.into()),
+            (None, Some(place)) => place,
             _ => return Err(NAMES_ONE.into()),
         };
-        let note = chat.note(&ctx, &m.session_id, of).await?;
+        let note = chat.note(&ctx, &m.session_id, place).await?;
         Ok(ChatNoteResult { note })
     }
 

@@ -7,21 +7,21 @@ use std::sync::Arc;
 use attn_harness::cause;
 use attn_harness::chatlog::{
     Add, Applied, Assistant, Batch, Call, CannotGoBack, CannotGoOn, Change, Chat, Data, Diff, End,
-    FILE_NAME, GoBack, Input, InputChange, InputState, Log, Move, Outcome, Place, Ready,
-    SessionRef, TreeAt, User, Way,
+    GoBack, Input, InputChange, InputState, Log, Move, Outcome, Place, Ready, SessionRef, TreeAt,
+    User, Way,
 };
 use attn_harness::harness::Choice;
 use attn_rt::files::here;
 use tempfile::TempDir;
 
-fn open(path: &Path) -> Log {
-    here(|fs| Log::open_in_sessions(fs, path.to_str().unwrap(), Arc::new(|_| {}))).unwrap()
+fn open(folder: &Path) -> Log {
+    here(|fs| Log::open(fs, folder.to_str().unwrap(), Arc::new(|_| {}))).unwrap()
 }
 
 /// A chat that a harness holds in this session.
 async fn chat_of(harness: &str, session: &str) -> (TempDir, Log, Chat) {
     let folder = tempfile::tempdir().unwrap();
-    let log = open(&folder.path().join(FILE_NAME));
+    let log = open(folder.path());
     let chat = log.chat("c");
     chat.hold(harness).await.unwrap();
     runs_as(&chat, session).await;
@@ -136,7 +136,7 @@ async fn goes(chat: &Chat, place: i64, kept: Option<&str>, opens: Option<&str>) 
         ..Ready::default()
     };
     let harness = chat.head().await.unwrap().harness;
-    let turned = chat.turn(&input, &harness, ready, 0).await.unwrap();
+    let turned = chat.turn(&input, &harness, ready).await.unwrap();
     assert!(turned.is_some());
     let sent = Move {
         id: input,
@@ -208,14 +208,14 @@ async fn a_message_from_an_earlier_place_forks_and_the_branch_before_it_stays_re
     assert_eq!(tree_before, [(a, 0, None), (b, a, None), (c, a, None)]);
     assert_eq!(
         chat.changed(0).await.unwrap().tree,
-        Some(TreeAt {
+        TreeAt {
             place: c,
             branches: 2
-        })
+        }
     );
     log.close().await;
 
-    let log = open(&folder.path().join(FILE_NAME));
+    let log = open(folder.path());
     let chat = log.chat("c");
     assert_eq!(tree(&chat).await, tree_before);
     assert_eq!(said(&chat).await, ["a", "re a", "c", "re c"]);
@@ -272,7 +272,7 @@ async fn a_message_before_the_first_one_begins_a_conversation_of_its_own() {
     let both = [(a, 0, None), (b, 0, None)];
     assert_eq!(tree(&chat).await, both);
     log.close().await;
-    let log = open(&folder.path().join(FILE_NAME));
+    let log = open(folder.path());
     assert_eq!(tree(&log.chat("c")).await, both);
 }
 

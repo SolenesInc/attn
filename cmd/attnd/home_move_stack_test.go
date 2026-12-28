@@ -2,8 +2,7 @@ package main_test
 
 import (
 	"bufio"
-	"context"
-	"encoding/base64"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,7 +23,6 @@ import (
 
 	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/bridge"
-	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/github/mockserver"
@@ -686,10 +684,16 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 	awaitBroutServing(t, app)
 	showHomeDesktop(t, home)
 
-	commitChat(t, filepath.Join(home.Dir, chatlog.FileName), "c-moved", "the home's agent")
-	commitChat(t, filepath.Join(outpost.Dir, chatlog.FileName), "c-own", "the outpost's own agent")
+	keepChat(t, home.Dir, "c-moved", "said at the home")
+	keepChat(t, outpost.Dir, "c-own", "said at the outpost")
 	sentPicture := testworld.NoisePNG(t, 1, 40, 30)
-	keepChatPicture(t, filepath.Join(home.Dir, chatlog.FileName), "c-moved", "p-sent", sentPicture)
+	pictureOfChat := filepath.Join(home.Dir, "chat-pictures", "c-moved", "p-sent")
+	if err := os.MkdirAll(filepath.Dir(pictureOfChat), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pictureOfChat, sentPicture, 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome")
 	if move.Step != "committed" || move.Error != nil {
@@ -721,18 +725,16 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 			t.Fatalf("the Cloud Relay saw %d home sockets at once:\n%s", most, cloud.Connections())
 		}
 	})
-	t.Run("the chat log moves with the home and the target keeps its own aside", func(t *testing.T) {
-		if got := chatAgentSession(t, filepath.Join(outpost.Dir, chatlog.FileName), "c-moved"); got != "the home's agent" {
-			t.Errorf("the new home's chat log holds c-moved with agent %q, want the home's", got)
-		}
-		kept := filepath.Join(filepath.Dir(homemove.PreMoveDatabase(outpost.Dir, protocol.Deref(move.ID))), chatlog.FileName)
-		if got := chatAgentSession(t, kept, "c-own"); got != "the outpost's own agent" {
-			t.Errorf("the chat log the move replaced, kept at %s, holds c-own with agent %q, want the outpost's own", kept, got)
+	t.Run("the chats move with the home and the target keeps its own aside", func(t *testing.T) {
+		requireChat(t, outpost.Dir, "c-moved", "said at the home")
+		requireChat(t, filepath.Dir(homemove.PreMoveDatabase(outpost.Dir, protocol.Deref(move.ID))), "c-own", "said at the outpost")
+		if _, err := os.Stat(chatPath(outpost.Dir, "c-own")); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the target's own chat is among those of the new home: %v", err)
 		}
 	})
 	t.Run("a chat that stays on the old home keeps its pictures", func(t *testing.T) {
-		if got := chatPicture(t, filepath.Join(home.Dir, chatlog.FileName), "c-moved", "p-sent"); got != base64.StdEncoding.EncodeToString(sentPicture) {
-			t.Errorf("the old home holds %d characters of the chat's picture, want the picture", len(got))
+		if got, err := os.ReadFile(pictureOfChat); err != nil || !slices.Equal(got, sentPicture) {
+			t.Errorf("the old home holds %d bytes of the chat's picture (%v), want the picture", len(got), err)
 		}
 	})
 	t.Run("a home with more files than one ssh packet can name moves them all", func(t *testing.T) {
@@ -2046,54 +2048,35 @@ func TestAnAppAwayFromItsHomeReadsAndRollsBackThisMachinesMove(t *testing.T) {
 	}
 }
 
-func commitChat(t *testing.T, path, chat, agentSession string) {
+func chatPath(dir, chat string) string { return filepath.Join(dir, "chat-sessions", chat+".db") }
+
+// keepChat puts a database where attn has a chat. The home move takes any such file along, and opens none as a chat.
+func keepChat(t *testing.T, dir, chat, words string) {
 	t.Helper()
-	log, err := chatlog.Open(path)
+	if err := os.MkdirAll(filepath.Dir(chatPath(dir, chat)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite3", chatPath(dir, chat))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer log.Close()
-	if _, err := log.Chat(chat).Commit(context.Background(), chatlog.Batch{AgentSession: agentSession}); err != nil {
-		t.Fatal(err)
+	defer db.Close()
+	for _, change := range []string{"PRAGMA journal_mode = WAL", "CREATE TABLE said (words TEXT)", "INSERT INTO said VALUES ('" + words + "')"} {
+		if _, err := db.Exec(change); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
-func keepChatPicture(t *testing.T, path, chat, id string, picture []byte) {
+func requireChat(t *testing.T, dir, chat, words string) {
 	t.Helper()
-	log, err := chatlog.Open(path)
+	db, err := sql.Open("sqlite3", "file:"+chatPath(dir, chat)+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer log.Close()
-	if _, err := log.Chat(chat).KeepPictures([]protocol.SessionPlacePicture{{ID: id, MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(picture)}}); err != nil {
-		t.Fatal(err)
+	defer db.Close()
+	var got string
+	if err := db.QueryRow("SELECT words FROM said").Scan(&got); err != nil || got != words {
+		t.Errorf("the chat %s in %s says %q (%v), want %q", chat, dir, got, err, words)
 	}
-}
-
-func chatPicture(t *testing.T, path, chat, id string) string {
-	t.Helper()
-	log, err := chatlog.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer log.Close()
-	picture, err := log.Chat(chat).ReadPicture(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return picture
-}
-
-func chatAgentSession(t *testing.T, path, chat string) string {
-	t.Helper()
-	log, err := chatlog.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer log.Close()
-	head, err := log.Chat(chat).Head(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return head.AgentSession
 }

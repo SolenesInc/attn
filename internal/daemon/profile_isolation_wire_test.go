@@ -18,7 +18,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/bridge"
-	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -1222,7 +1221,7 @@ func TestWorktreeGitOperationAndTaskBroadcastsStayWithinOwningProfile(t *testing
 	})
 }
 
-func TestDeleteProfileCleansMachineDBDocstoreModulesAndChatLog(t *testing.T) {
+func TestDeleteProfileCleansMachineDBDocstoreModulesAndChats(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	appA := w.TrustedApp()
 	homeID := appA.SelectedProfile()
@@ -1285,19 +1284,20 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChatLog(t *testing.T) {
 		t.Fatalf("expected chief crew members for both profiles: home=%q side=%q", homeChiefID, sideChiefID)
 	}
 
-	logPath := filepath.Join(w.Dir, chatlog.FileName)
-	chatDB, err := chatlog.Open(logPath)
-	if err != nil {
-		t.Fatalf("open chatlog: %v", err)
+	chatA, chatB := acpChat(t, w, appA, fakeagent.Codex, "for the home profile"), acpChat(t, w, appB, fakeagent.Codex, "for the side profile")
+	idleRows(t, appA, chatA, 0)
+	idleRows(t, appB, chatB, 0)
+	removing := w.PauseAt(pausepoint.ChatAgentEnded)
+	closeSessions(t, appB, chatB)
+	awaitClosed(appB, chatB)
+	removing.Await()
+	isKept := func(chat string) bool {
+		_, err := os.Stat(filepath.Join(w.Dir, "chat-sessions", chat+".db"))
+		return err == nil
 	}
-	ctx := context.Background()
-	if _, err := chatDB.Chat(sessA).Commit(ctx, chatlog.Batch{AgentSession: "agent-home"}); err != nil {
-		t.Fatalf("commit home chatlog: %v", err)
+	if !isKept(chatA) || !isKept(chatB) {
+		t.Fatalf("attn keeps the home profile's chat: %t, the side profile's: %t, want both", isKept(chatA), isKept(chatB))
 	}
-	if _, err := chatDB.Chat(sessB).Commit(ctx, chatlog.Batch{AgentSession: "agent-side"}); err != nil {
-		t.Fatalf("commit side chatlog: %v", err)
-	}
-	_ = chatDB.Close()
 
 	homeModDir := filepath.Join(w.Dir, "modules", homeID, "sample")
 	sideModDir := filepath.Join(w.Dir, "modules", side.ID, "sample")
@@ -1353,17 +1353,13 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChatLog(t *testing.T) {
 		t.Errorf("surviving home profile leaked archived exclusive saved_checkout %s of deleted profile", wtB)
 	}
 
-	chatAfter, err := chatlog.Open(logPath)
-	if err != nil {
-		t.Fatalf("open chatlog after delete: %v", err)
+	if isKept(chatB) {
+		t.Error("attn still keeps the deleted profile's chat")
 	}
-	defer chatAfter.Close()
-	if holders, err := chatAfter.Holding(ctx, "agent-side"); err != nil || len(holders) != 0 {
-		t.Errorf("chatlog.db still holds deleted profile's chat: holders=%v err=%v", holders, err)
+	if !isKept(chatA) {
+		t.Error("attn lost the surviving profile's chat")
 	}
-	if holders, err := chatAfter.Holding(ctx, "agent-home"); err != nil || len(holders) != 1 {
-		t.Errorf("chatlog.db lost surviving profile's chat: holders=%v err=%v", holders, err)
-	}
+	removing.Release()
 
 	for _, gone := range []string{filepath.Join(w.Dir, "modules", side.ID), sideAttDir} {
 		if _, err := os.Stat(gone); !os.IsNotExist(err) {

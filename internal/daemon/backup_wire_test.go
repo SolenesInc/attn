@@ -1,17 +1,14 @@
 package daemon_test
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -115,14 +112,39 @@ func TestTheDaemonBacksUpEveryIntervalAndTheAppsSettingsShowIt(t *testing.T) {
 	})
 }
 
-func TestABackupAfterARestartTakesTheChatLogAlongBeforeAnyChatIsOpened(t *testing.T) {
+// chatsTaken are the folders of chats that attn took with its backups, without the known ones.
+func chatsTaken(t *testing.T, backups string, known ...string) []string {
+	t.Helper()
+	taken, err := filepath.Glob(filepath.Join(backups, "chat-sessions-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.DeleteFunc(taken, func(path string) bool { return slices.Contains(known, path) })
+}
+
+func requireChatIn(t *testing.T, folder, chat string) {
+	t.Helper()
+	path := filepath.Join(folder, chat+".db")
+	db, err := sql.Open("sqlite3", "file:"+path+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var entries int
+	if err := db.QueryRow("SELECT count(*) FROM entries").Scan(&entries); err != nil || entries == 0 {
+		t.Errorf("the copy of the chat at %s has %d entries (%v), want what was said", path, entries, err)
+	}
+	assertMode(t, path, 0o600)
+}
+
+func TestABackupAfterARestartTakesTheChatsAlongBeforeAnyChatIsOpened(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Codex, "find the flaky test")
 	idleRows(t, app, session, 0)
 	backups := filepath.Join(w.Dir, "backups")
 	w.advance(0)
-	earlier := backupsNamed(t, backups, "chatlog-")
+	earlier := chatsTaken(t, backups)
 	removing := w.PauseAt(pausepoint.ChatAgentEnded)
 	closeSessions(t, app, session)
 	awaitClosed(app, session)
@@ -132,21 +154,14 @@ func TestABackupAfterARestartTakesTheChatLogAlongBeforeAnyChatIsOpened(t *testin
 	w.start()
 	w.advance(0)
 
-	taken := slices.DeleteFunc(backupsNamed(t, backups, "chatlog-"), func(name string) bool { return slices.Contains(earlier, name) })
+	taken := chatsTaken(t, backups, earlier...)
 	if len(taken) != 1 {
-		t.Fatalf("with its chat closed before the restart, the backup at start took the chat log as %v, want one copy", taken)
+		t.Fatalf("with its chat closed before the restart, the backup at start took the chats as %v, want one folder", taken)
 	}
-	copied, err := chatlog.Open(filepath.Join(backups, taken[0]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer copied.Close()
-	if head, err := copied.Chat(session).Head(context.Background()); err != nil || head.Position == 0 {
-		t.Errorf("the chat log's copy holds the closed chat at %+v (%v), want its commits", head, err)
-	}
+	requireChatIn(t, taken[0], session)
 }
 
-func TestABackupTakesTheChatLogAlongOnceAChatHasOpenedItAndRotatesItWithItsTwin(t *testing.T) {
+func TestABackupTakesTheChatsAlongOnceThereIsOneAndRotatesThemWithTheirTwin(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	backups := filepath.Join(w.Dir, "backups")
@@ -161,20 +176,21 @@ func TestABackupTakesTheChatLogAlongOnceAChatHasOpenedItAndRotatesItWithItsTwin(
 			return !lastBackup(m.Settings).IsZero()
 		}).Settings)
 	}
-	if taken := backupsNamed(t, backups, "chatlog-"); len(taken) != 0 {
-		t.Fatalf("with no chat, the backup at start took the chat log as %v", taken)
-	}
-	if _, err := os.Stat(filepath.Join(w.Dir, chatlog.FileName)); !os.IsNotExist(err) {
-		t.Fatalf("with no chat, the backup at start made %s (stat: %v)", chatlog.FileName, err)
+	if taken := chatsTaken(t, backups); len(taken) != 0 {
+		t.Fatalf("with no chat, the backup at start took chats as %v", taken)
 	}
 
 	session := acpChat(t, w, app, fakeagent.Codex, "find the flaky test")
 	idleRows(t, app, session, 0)
+	// An earlier attn kept every chat in one chat log, and took that along.
+	plantBackup(t, backups, "chatlog-19991201-000000.db")
 	var older []string
 	for day := 1; day <= backupRotationKeep; day++ {
 		stamp := fmt.Sprintf("199912%02d-000000.db", day)
 		plantBackup(t, backups, "attn-"+stamp)
-		older = append(older, plantBackup(t, backups, "chatlog-"+stamp))
+		folder := filepath.Join(backups, "chat-sessions-"+strings.TrimSuffix(stamp, ".db"))
+		plantBackup(t, folder, "a-chat.db")
+		older = append(older, folder)
 	}
 	w.awaitTimer(daemon.BackupTimer)
 	w.advance(daemon.BackupInterval)
@@ -182,23 +198,18 @@ func TestABackupTakesTheChatLogAlongOnceAChatHasOpenedItAndRotatesItWithItsTwin(
 		return lastBackup(m.Settings).Equal(started.Add(daemon.BackupInterval))
 	})
 
-	taken := slices.DeleteFunc(backupsNamed(t, backups, "chatlog-"), func(name string) bool { return strings.HasPrefix(name, "chatlog-1999") })
+	taken := chatsTaken(t, backups, older...)
 	if len(taken) != 1 {
-		t.Fatalf("after a chat, the backup took the chat log as %v, want one copy", taken)
+		t.Fatalf("after a chat, the backup took the chats as %v, want one folder", taken)
 	}
-	if twin := "attn-" + strings.TrimPrefix(taken[0], "chatlog-"); !slices.Contains(backupsNamed(t, backups, "attn-"), twin) {
-		t.Errorf("the chat log's copy %s has no attn.db backup %s taken with it", taken[0], twin)
+	if twin := "attn-" + strings.TrimPrefix(filepath.Base(taken[0]), "chat-sessions-") + ".db"; !slices.Contains(backupsNamed(t, backups, "attn-"), twin) {
+		t.Errorf("the chats' copy %s has no attn.db backup %s taken with it", taken[0], twin)
 	}
-	assertMode(t, filepath.Join(backups, taken[0]), 0o600)
-	copied, err := chatlog.Open(filepath.Join(backups, taken[0]))
-	if err != nil {
-		t.Fatal(err)
+	requireChatIn(t, taken[0], session)
+	if kept := chatsTaken(t, backups, taken...); !slices.Equal(kept, older[2:]) {
+		t.Errorf("the rotation kept the chats %v, want %v: the two pruned with their attn.db backups", kept, older[2:])
 	}
-	defer copied.Close()
-	if head, err := copied.Chat(session).Head(context.Background()); err != nil || head.Position == 0 {
-		t.Errorf("the chat log's copy holds the chat at %+v (%v), want its commits", head, err)
-	}
-	if kept := backupsNamed(t, backups, "chatlog-1999"); !slices.Equal(kept, older[2:]) {
-		t.Errorf("the rotation kept the chat log copies %v, want %v: the two pruned with their attn.db backups", kept, older[2:])
+	if kept := backupsNamed(t, backups, "chatlog-"); len(kept) != 0 {
+		t.Errorf("the rotation kept the chat logs %v, want none, as their attn.db backup is pruned", kept)
 	}
 }

@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,10 +14,10 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-// presses asks for a summary of the turns from the message that says words on.
+// presses asks for a summary of the turns after the message that says words, or of all when that is empty.
 func (g *goingBack) presses(request, words string) {
 	g.t.Helper()
-	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: request, SessionID: g.session, BackTo: new(int(g.find(words).Entry))})
+	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: request, SessionID: g.session, Place: g.from(words, "").Place})
 }
 
 // moves picks a model of another harness, and returns once that harness has the chat. attn writes no summary before that.
@@ -56,11 +55,6 @@ func TestASummaryIsWrittenBesideTheChatAndOnlyTheAgentThatGoesOnWithoutTheTurnsI
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
 	g.says(protocol.ChatSendMessage{Text: "second\n\nwith more"}, "two")
 	last := g.says(protocol.ChatSendMessage{Text: "third"}, "three")
-	const second = "second\n\nwith more"
-	point := g.find(second)
-	if point.Back == nil || !point.Back.Note {
-		t.Fatalf("the message offers %+v, want a summary", point.Back)
-	}
 	before := backTexts(g.rows())
 
 	w.awaitArmed(harness.ChatIdleTimer)
@@ -69,7 +63,7 @@ func TestASummaryIsWrittenBesideTheChatAndOnlyTheAgentThatGoesOnWithoutTheTurnsI
 	last.AwaitExited()
 	<-handled
 	shown := len(sessionUpdatesOf(g.app, string(g.session)))
-	g.presses("note-1", second)
+	g.presses("note-1", "first")
 	question := g.questioned()
 	if !strings.Contains(question.Prompt, "my last 2 messages") || !strings.Contains(question.Prompt, `"second with more"`) {
 		t.Fatalf("Claude was asked %q, want the two messages from the second on", question.Prompt)
@@ -86,52 +80,21 @@ func TestASummaryIsWrittenBesideTheChatAndOnlyTheAgentThatGoesOnWithoutTheTurnsI
 		}
 	}
 
-	back := protocol.ChatSendMessage{Text: "another way", Note: protocol.Ptr("Two failed, says the user.")}
-	if r := g.send(back); r.Success {
+	if r := g.send(protocol.ChatSendMessage{Text: "another way", Note: new("Two failed, says the user.")}); r.Success {
 		t.Fatal("a summary went with a message that takes the chat nowhere")
 	}
-	back.BackTo = protocol.Ptr(int(point.Entry))
+	branch := g.from("first", "/zap it")
+	branch.Note = new("Two failed, says the user.")
 	mark := len(g.app.Log())
-	requireTalked(t, "going back", g.send(back))
+	requireTalked(t, "a branch with a summary", g.send(branch))
 	task := w.HeadlessTask()
-	if !strings.Contains(task.Prompt, "Two failed, says the user.") || !strings.HasSuffix(task.Prompt, "\n\nanother way") {
-		t.Fatalf("after going back Claude read %q, want the summary and then the words", task.Prompt)
+	if !strings.Contains(task.Prompt, "Two failed, says the user.") || !strings.HasSuffix(task.Prompt, "\n/zap it") || task.Composed {
+		t.Fatalf("Claude read %q (composed=%t), want the summary and then the command as the user's own", task.Prompt, task.Composed)
 	}
-	requireRemembers(t, "after going back", task, "user: first", "assistant: one")
-	task.Answer("four")
-	turnEnded(g.app, string(g.session), mark)
-	rows := g.rows()
-	requireRows(t, "after going back", rows, "user: first | assistant: one | went_back: 2 | user: another way | assistant: four")
-	went := wentBack(t, rows)
-	if went.Note != "Two failed, says the user." || went.Said != second {
-		t.Fatalf("the chat went back in row %+v, want it to say what Claude was told and which message was replaced", went)
-	}
-	g.says(protocol.ChatSendMessage{Text: "go on"}, "five")
-
-	again := protocol.ChatSendMessage{Text: "/zap it", BackTo: protocol.Ptr(int(g.find("another way").Entry)), Note: protocol.Ptr("Another way failed too.")}
-	mark = len(g.app.Log())
-	requireTalked(t, "going back to the message that carried the summary", g.send(again))
-	task = w.HeadlessTask()
-	older, newer := strings.Index(task.Prompt, "Two failed, says the user."), strings.Index(task.Prompt, "Another way failed too.")
-	if older < 0 || newer < older || !strings.HasSuffix(task.Prompt, "\n/zap it") || task.Composed {
-		t.Fatalf("Claude read %q (composed=%t), want both summaries, oldest first, and then the command as the user's own", task.Prompt, task.Composed)
-	}
+	requireRemembers(t, "on the new branch", task, "user: first", "assistant: one")
 	task.Answer("zapped")
 	turnEnded(g.app, string(g.session), mark)
-	rows = g.rows()
-	slices.Reverse(rows)
-	g.bringBack("bring-0", wentBack(t, rows).Entry)
-	g.find("go on")
-
-	g.bringBack("bring-1", went.Entry)
-	if went := wentBack(t, g.rows()); went.Note != "" || went.Said != "another way" {
-		t.Fatalf("over the turns that came back the row is %+v, want no summary, which their Claude was not told, and the message that stands aside now", went)
-	}
-	g.says(protocol.ChatSendMessage{Text: "and now?"}, "six")
-	g.bringBack("bring-2", went.Entry)
-	if went := wentBack(t, g.rows()); went.Note != "Two failed, says the user." || went.Said != second {
-		t.Fatalf("over the turns that were told the summary the row is %+v", went)
-	}
+	g.says(protocol.ChatSendMessage{Text: "go on"}, "five")
 }
 
 func TestASummaryEndsWithAReasonAndTheChatGoesOnWithoutIt(t *testing.T) {
@@ -140,13 +103,13 @@ func TestASummaryEndsWithAReasonAndTheChatGoesOnWithoutIt(t *testing.T) {
 	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 	before := backTexts(g.rows())
 
-	g.presses("silent", "second")
+	g.presses("silent", "first")
 	g.questioned().Answer("")
 	g.requireNoSummary("silent", "Claude Code wrote no summary")
 
-	g.presses("replaced", "second")
+	g.presses("replaced", "first")
 	replaced := g.questioned()
-	g.presses("newer", "first")
+	g.presses("newer", "")
 	g.requireNoSummary("replaced", "another summary was asked for")
 	newer := g.questioned()
 	replaced.Answer("too late")
@@ -155,31 +118,31 @@ func TestASummaryEndsWithAReasonAndTheChatGoesOnWithoutIt(t *testing.T) {
 		t.Fatalf("the newer summary came as %+v", r)
 	}
 
-	g.presses("died", "second")
+	g.presses("died", "first")
 	g.questioned().Die()
 	g.requireNoSummary("died", "the agent ended before it wrote the summary")
 
-	g.presses("stopped", "second")
+	g.presses("stopped", "first")
 	stopped := g.questioned()
 	requireTalked(t, "a stop", talkToChat(g.app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: g.session}))
 	g.requireNoSummary("stopped", "the chat was stopped before the summary was written")
 	stopped.Answer("too late")
 
-	g.presses("restarted", "second")
+	g.presses("restarted", "first")
 	restarted := g.questioned()
 	w.restart()
 	g.app = w.App()
 	restarted.Answer("too late")
 	requireRows(t, "after all of these", g.rows(), before)
 
-	g.presses("overtaken", "second")
+	g.presses("overtaken", "first")
 	overtaken := g.questioned()
 	mark := len(g.app.Log())
 	requireTalked(t, "a send", g.send(protocol.ChatSendMessage{Text: "third"}))
 	g.requireNoSummary("overtaken", "the chat got a message before the summary was written")
 	overtaken.Answer("too late")
 	task := w.HeadlessTask()
-	g.presses("working", "second")
+	g.presses("working", "first")
 	g.requireNoSummary("working", "the chat is working: ask for a summary once it has answered")
 	requireRemembers(t, "after all of these", task, "user: first", "assistant: one", "user: second", "assistant: two")
 	task.Answer("three")
@@ -195,7 +158,7 @@ func TestASummaryOfTurnsThatAnotherHarnessAnsweredHoldsThem(t *testing.T) {
 	g.codexReads(w, "to codex")
 
 	g.moves(w, fakeagent.Claude, "claude-sonnet-fake")
-	g.presses("note-1", "to codex")
+	g.presses("note-1", "first")
 	question := g.questioned()
 	if told, asked := strings.Index(question.Prompt, "to codex"), strings.Index(question.Prompt, "my last message"); told < 0 || asked < told {
 		t.Fatalf("Claude was asked %q, want the turns it has not seen and then the question", question.Prompt)
@@ -219,8 +182,9 @@ func TestASummaryWaitsWithTheWordsForAnAgentThatCouldNotStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	screen := watchChat(t, g.app, string(g.session), "screen-1", nil)
-	back := protocol.ChatSendMessage{Text: "another way", BackTo: protocol.Ptr(int(g.find("second").Entry)), Note: protocol.Ptr("Two failed.")}
-	requireTalked(t, "going back", g.send(back))
+	branch := g.from("first", "another way")
+	branch.Note = new("Two failed.")
+	requireTalked(t, "a branch", g.send(branch))
 	screen.awaitRow(func(r chatRow) bool { return r.NotStarted })
 	setSetting(t, g.app, "claude_chat_executable", "")
 

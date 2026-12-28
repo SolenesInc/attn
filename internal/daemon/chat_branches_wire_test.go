@@ -14,12 +14,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-// inSessions has the daemons of this test keep each chat in a session, where every branch stays.
-func inSessions(t *testing.T) {
-	t.Helper()
-	t.Setenv("ATTN_CHATS_IN_SESSIONS", "1")
-}
-
 func readPage[T any](g *goingBack, request string, asked any) T {
 	g.t.Helper()
 	raw, failure := testworld.ChatPage(g.app, request, asked)
@@ -88,7 +82,6 @@ func (g *goingBack) requireTree(when, want string) {
 }
 
 func TestAClaudeChatKeepsEveryBranchAndGoesOnInAnyOfThem(t *testing.T) {
-	inSessions(t)
 	_, g := claudeChatThatGoesBack(t)
 	first := g.says(protocol.ChatSendMessage{Text: "first"}, "one")
 	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
@@ -146,7 +139,6 @@ func TestAClaudeChatKeepsEveryBranchAndGoesOnInAnyOfThem(t *testing.T) {
 }
 
 func TestABranchBeginsOnlyWhileNothingRuns(t *testing.T) {
-	inSessions(t)
 	_, g := claudeChatThatGoesBack(t)
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
 	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
@@ -167,7 +159,6 @@ func TestABranchBeginsOnlyWhileNothingRuns(t *testing.T) {
 func TestABranchOfAnAgentThatSpeaksACPGoesOnWhereTheAgentKeepsIt(t *testing.T) {
 	for _, h := range []fakeagent.Harness{fakeagent.Codex, fakeagent.OpenCode, fakeagent.Pi} {
 		t.Run(string(h), func(t *testing.T) {
-			inSessions(t)
 			w, g := acpChatThatGoesBack(t, h)
 			for _, words := range []string{"first", "second", "third"} {
 				g.acpReads(w, protocol.ChatSendMessage{Text: words})
@@ -201,7 +192,6 @@ func TestABranchOfAnAgentThatSpeaksACPGoesOnWhereTheAgentKeepsIt(t *testing.T) {
 func TestAChatWhoseAgentRefusesToBranchStaysWhereItWas(t *testing.T) {
 	for _, h := range []fakeagent.Harness{fakeagent.Codex, fakeagent.OpenCode, fakeagent.Pi} {
 		t.Run(string(h), func(t *testing.T) {
-			inSessions(t)
 			w, g := acpChatThatGoesBack(t, h)
 			for _, words := range []string{"first", "second", "lose"} {
 				g.acpReads(w, protocol.ChatSendMessage{Text: words})
@@ -224,7 +214,6 @@ func TestAChatWhoseAgentRefusesToBranchStaysWhereItWas(t *testing.T) {
 }
 
 func TestTheBranchesOfAnAttnxChatShareOneSession(t *testing.T) {
-	inSessions(t)
 	w, g := attnxChatThatGoesBack(t)
 	knows := func(message protocol.ChatSendMessage, want string) {
 		t.Helper()
@@ -241,13 +230,17 @@ func TestTheBranchesOfAnAttnxChatShareOneSession(t *testing.T) {
 		t.Fatalf("the branch is in the file %s, want it to stay in %s, which has the provider's cache", open.Session, session)
 	}
 	knows(protocol.ChatSendMessage{Text: "recall"}, "first, another way")
+	if got := g.attnxSays(protocol.ChatSendMessage{Text: "drop"}).Text; got != "you said: drop" {
+		t.Fatalf("words that an attnx died before taking were answered %q on a branch", got)
+	}
 	knows(g.from("third", "recall"), "first, second, third")
 	reloadChat(t, g.app, string(g.session))
 	knows(g.from("another way", "recall"), "first, another way")
+	knows(g.from("", "recall"), "")
+	knows(protocol.ChatSendMessage{Text: "recall"}, "recall")
 }
 
 func TestASummaryOfTheBranchThatIsLeftGoesWithTheMessageThatLeavesIt(t *testing.T) {
-	inSessions(t)
 	w, g := claudeChatThatGoesBack(t)
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
 	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
@@ -284,16 +277,6 @@ func TestASummaryOfTheBranchThatIsLeftGoesWithTheMessageThatLeavesIt(t *testing.
 	}
 }
 
-func TestAChatWithoutBranchesRefusesAPlace(t *testing.T) {
-	_, g := claudeChatThatGoesBack(t)
-	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
-	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
-	first := new(int(g.find("first").Entry))
-	g.app.Send(protocol.ChatNoteMessage{Cmd: protocol.CmdChatNote, RequestID: "note-1", SessionID: g.session, Place: first})
-	g.requireNoSummary("note-1", "this chat has no branches")
-	requireRefused(t, "a message from a place", g.send(protocol.ChatSendMessage{Text: "another way", Place: first}), "this chat has no branches")
-}
-
 func (g *goingBack) filesOf(place, restored *int) protocol.ChatPointFiles {
 	g.t.Helper()
 	request := uuid.NewString()
@@ -319,7 +302,6 @@ func fileTexts(files protocol.ChatPointFiles) string {
 }
 
 func TestEachPlaceKeepsItsFilesAndABranchTakesThemBackWhenAsked(t *testing.T) {
-	inSessions(t)
 	_, g, folder := chatInACheckout(t)
 	start := folder.files()
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
@@ -414,7 +396,6 @@ func TestEachPlaceKeepsItsFilesAndABranchTakesThemBackWhenAsked(t *testing.T) {
 }
 
 func TestAPlaceNeverKeepsTheFilesOfAnotherBranch(t *testing.T) {
-	inSessions(t)
 	_, g, folder := chatInACheckout(t)
 	setSetting(t, g.app, "chat_go_back_enabled", "false")
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
@@ -435,7 +416,6 @@ func TestAPlaceNeverKeepsTheFilesOfAnotherBranch(t *testing.T) {
 }
 
 func TestAPhoneReadsTheTreeAndGoesOnFromAnyPlace(t *testing.T) {
-	inSessions(t)
 	w, app := phoneWorld(t, fakeagent.Claude)
 	g := newGoingBack(t, w, app, claudeChatFake().idle(t, w, app))
 	session := string(g.session)
@@ -464,6 +444,16 @@ func TestAPhoneReadsTheTreeAndGoesOnFromAnyPlace(t *testing.T) {
 	left := drawnRows(phone.readChat(homegateway.HomeGatewayChatRows{SessionID: session, From: new(1), Place: &second}).Rows)
 	requireRows(t, "on the branch that was left, on the phone,", left, "user: first | assistant: one | user: second | assistant: two")
 
+	told := homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "branch-2", SessionID: session, Text: "a third way", Place: &first, Note: new("Two ways were tried.")}
+	mark = len(app.Log())
+	requireSubmitted(t, "a message with a summary", phone.submit(told))
+	task = w.HeadlessTask()
+	if !strings.Contains(task.Prompt, "Two ways were tried.") {
+		t.Fatalf("after a phone left a branch with a summary Claude read %q", task.Prompt)
+	}
+	task.Answer("four")
+	turnEnded(app, session, mark)
+
 	old := phone.submit(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "back-1", SessionID: session, Text: "again", BackTo: &first})
 	if old.Delivered || !strings.Contains(protocol.Deref(old.Message), "Update attn on this device") {
 		t.Fatalf("a phone that does not know branches is answered %+v, want it told to update", old)
@@ -471,7 +461,6 @@ func TestAPhoneReadsTheTreeAndGoesOnFromAnyPlace(t *testing.T) {
 }
 
 func TestAPhoneOfAPI45GetsAnAnswerFromAChatWithBranches(t *testing.T) {
-	inSessions(t)
 	w, app := phoneWorld(t, fakeagent.Claude)
 	folder := newCheckoutFolder(t, w.Path("shop"))
 	g := newGoingBack(t, w, app, claudeChatFake().idle(t, w, app))

@@ -1,5 +1,6 @@
 //! attnx's kernel over attn's own SQLite, and the one thread that has its sessions.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::c_int;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -10,6 +11,7 @@ use std::time::{Duration, SystemTime};
 use attn_rt::bus::Logf;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
+use attn_rt::process::hand_back_freed_memory;
 use attn_rt::{clock, db};
 use attnx_kernel::{Clock, Session, SessionError, Sql, SqlValue, SqliteStorage, StorageError};
 use futures_util::FutureExt;
@@ -19,7 +21,8 @@ use rusqlite::types::{Null, ValueRef};
 use rusqlite::{Connection, ToSql, params_from_iter};
 use tokio::sync::{mpsc, oneshot};
 
-use super::session::{Kept, KeptRows};
+use super::convert::{Unconverted, convert, unconverted_path};
+use super::session::{Kept, KeptRows, agent_sessions};
 use super::{Result, no_home_setting};
 use crate::Error;
 use crate::error::{cause, errors};
@@ -115,36 +118,42 @@ fn checkpoint(fs: &Fs, path: &Path) -> rusqlite::Result<c_int> {
     })
 }
 
+async fn session_over(db: Connection) -> Result<(Session, Rc<Connection>)> {
+    let db = Rc::new(db);
+    let storage = SqliteStorage::open(File { db: db.clone() })?;
+    Ok((Session::open(storage, HostClock).await?, db))
+}
+
+/// A session at the path, with the connection that it uses.
+pub(super) async fn new_session(fs: &Fs, path: &Path) -> Result<(Session, Rc<Connection>)> {
+    session_over(open_file(fs, path, Arc::default())?).await
+}
+
 /// One chat's session, while it is open.
 struct Open {
     kept: Kept,
     db: Rc<Connection>,
     wal_pages: Arc<AtomicI32>,
     checkpoint: Option<BoxFuture<'static, ()>>,
+    used: SystemTime,
 }
 
 impl Open {
-    async fn at(chat: &str, path: &Path, holders: Rc<Holders>) -> Result<Open> {
+    async fn at(chat: &str, path: &Path) -> Result<Open> {
         let wal_pages = Arc::<AtomicI32>::default();
         let (file, pages) = (path.to_path_buf(), wal_pages.clone());
         let db = files::run(move |fs| open_file(fs, &file, pages)).await?;
-        Open::over(chat, db, wal_pages, holders).await
+        Open::over(chat, db, wal_pages).await
     }
 
-    async fn over(
-        chat: &str,
-        db: Connection,
-        wal_pages: Arc<AtomicI32>,
-        holders: Rc<Holders>,
-    ) -> Result<Open> {
-        let db = Rc::new(db);
-        let storage = SqliteStorage::open(File { db: db.clone() })?;
-        let session = Session::open(storage, HostClock).await?;
+    async fn over(chat: &str, db: Connection, wal_pages: Arc<AtomicI32>) -> Result<Open> {
+        let (session, db) = session_over(db).await?;
         Ok(Open {
-            kept: Kept::load(chat, session, holders).await?,
+            kept: Kept::load(chat, session).await?,
             db,
             wal_pages,
             checkpoint: None,
+            used: clock::process().now(),
         })
     }
 
@@ -199,12 +208,20 @@ pub(super) fn is_storage_failure(err: &Error) -> bool {
         session,
         Some(SessionError::Failed(_) | SessionError::Closed)
     );
-    has_ended || cause::<StorageError>(&**err).is_some()
+    has_ended || cause::<StorageError>(&**err).is_some() || cause::<NotConverted>(&**err).is_some()
 }
 
-/// Where the session of a chat is, beside the chat log.
-pub(super) fn session_path(log_dir: &str, chat: &str) -> PathBuf {
-    filepath::join(&[log_dir, "chat-sessions", &format!("{chat}.db")]).into()
+/// The folder beside attn.db that has the sessions of the chats.
+pub const SESSIONS_NAME: &str = "chat-sessions";
+
+pub(super) fn session_folder(dir: &str) -> String {
+    filepath::join(&[dir, SESSIONS_NAME])
+}
+
+pub(super) const SESSION: &str = ".db";
+
+pub(super) fn session_path(dir: &str, chat: &str) -> PathBuf {
+    filepath::join(&[&session_folder(dir), &format!("{chat}{SESSION}")]).into()
 }
 
 /// Deletes a session that no one has open.
@@ -222,62 +239,44 @@ pub(super) fn remove_session(fs: &Fs, path: &Path) -> std::io::Result<()> {
 /// again in 5 ms at 1,000 rows and 35 ms at 10,000 (oma, 2026-12-28).
 const OPEN_SESSIONS: usize = 16;
 
+/// 16 sessions of 10,000 rows with 2,000 messages each hold 91 MB. One that nothing asked for in this time closes, and a chat of 10,000 rows with
+/// 2,000 messages opens again in 58 ms (oma, 2026-12-28).
+const UNUSED_FOR: Duration = Duration::from_mins(10);
+
+pub const UNUSED_SESSION_TIMER: &str = "chat-session-unused";
+
 /// SQLite's page cache of each session. Its own default of 2 MiB held 101 MB more in 64 sessions of 10,000 rows, and an answer that
 /// streams takes no less CPU with it (four pairs, oma, 2026-12-28).
 const CACHE_KIB: i64 = 512;
-
-const HOLDERS_NAME: &str = "chat-holders.db";
 
 errors! {
     Ended = "chatlog: the thread of the chat sessions has ended";
 }
 
-/// Which chats may hold which sessions of agents, in a file beside the sessions of the chats, because no session tells of another.
-/// A chat is here before its own session tells of what it holds, and stays when it lets go, so who asks looks in the chat too.
-pub(super) struct Holders(Connection);
+/// The chat is still in the chat log.
+#[derive(Clone, Debug)]
+struct NotConverted(String);
 
-impl Holders {
-    fn new(db: Connection) -> rusqlite::Result<Holders> {
-        db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS holder (session TEXT NOT NULL, chat TEXT NOT NULL, PRIMARY KEY (session, chat)) WITHOUT ROWID;
-             CREATE INDEX IF NOT EXISTS holder_chat ON holder (chat);",
-        )?;
-        Ok(Holders(db))
-    }
-
-    fn of(&self, session: &str) -> rusqlite::Result<Vec<String>> {
-        let chats = "SELECT chat FROM holder WHERE session = ? ORDER BY 1";
-        let mut chats = self.0.prepare_cached(chats)?;
-        chats.query_map([session], |row| row.get(0))?.collect()
-    }
-
-    pub(super) fn add<'a>(
-        &self,
-        chat: &str,
-        sessions: impl IntoIterator<Item = &'a String>,
-    ) -> rusqlite::Result<()> {
-        let mut add = (self.0).prepare_cached("INSERT OR IGNORE INTO holder VALUES (?, ?)")?;
-        for session in sessions {
-            add.execute([session, chat])?;
-        }
-        Ok(())
-    }
-
-    fn let_go(&self, chat: &str, session: &str) -> rusqlite::Result<()> {
-        let let_go = "DELETE FROM holder WHERE chat = ? AND session = ?";
-        self.0.execute(let_go, [chat, session]).map(|_| ())
-    }
-
-    fn forget(&self, chat: &str) -> rusqlite::Result<()> {
-        let forget = "DELETE FROM holder WHERE chat = ?";
-        self.0.execute(forget, [chat]).map(|_| ())
+impl std::fmt::Display for NotConverted {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let why = &self.0;
+        write!(
+            to,
+            "attn could not move this chat to its new storage, and tries again when it starts: {why}"
+        )
     }
 }
 
+impl std::error::Error for NotConverted {}
+
 struct Sessions {
-    log_dir: String,
+    dir: String,
     logf: Logf,
-    holders: Rc<Holders>,
+    unconverted: Unconverted,
+    /// The sessions of agents that each chat goes on in, of those that were open. No session tells of another, so the first
+    /// question of who holds one opens the others.
+    holders: BTreeMap<String, BTreeSet<String>>,
+    has_all_holders: bool,
     /// The one used last is at the end.
     open: Vec<(String, Open)>,
 }
@@ -293,19 +292,40 @@ impl Sessions {
         if let Some(open) = self.remove(chat) {
             return Ok(Some(open));
         }
-        let path = session_path(&self.log_dir, chat);
+        if let Some(why) = self.unconverted.get(chat) {
+            return Err(NotConverted(why.clone()).into());
+        }
+        let path = session_path(&self.dir, chat);
         let file = path.clone();
         if !makes && !files::run(move |fs| fs.metadata(&file).is_ok()).await {
             return Ok(None);
         }
-        Open::at(chat, &path, self.holders.clone()).await.map(Some)
+        Open::at(chat, &path).await.map(Some)
     }
 
-    async fn keep(&mut self, chat: &str, open: Open) {
+    async fn keep(&mut self, chat: &str, mut open: Open) {
+        self.holders.insert(chat.into(), open.kept.agent_sessions());
+        open.used = clock::process().now();
         self.open.push((chat.into(), open));
         if self.open.len() > OPEN_SESSIONS {
+            self.close_oldest().await;
+        }
+    }
+
+    async fn close_oldest(&mut self) {
+        if !self.open.is_empty() {
             self.open.remove(0).1.close().await;
         }
+    }
+
+    /// Returns once the oldest session was not used for a while. Never when none is open.
+    async fn oldest_is_unused(&self) {
+        let Some((_, oldest)) = self.open.first() else {
+            return std::future::pending().await;
+        };
+        let at = oldest.used + UNUSED_FOR;
+        let mut timer = clock::process().new_timer_at(UNUSED_SESSION_TIMER, at);
+        timer.fired().await;
     }
 
     /// Does the work on the chat's session. An error of the session ends it, and the next work opens it again from what is
@@ -324,32 +344,51 @@ impl Sessions {
             return;
         }
         if changes {
-            let path = session_path(&self.log_dir, chat);
+            let path = session_path(&self.dir, chat);
             open.checkpoint_when_due(&path, &self.logf).await;
         }
         self.keep(chat, open).await;
     }
 
-    async fn holding(&mut self, session: &str) -> Result<Vec<String>> {
-        let mut holding = Vec::new();
-        for chat in self.holders.of(session)? {
-            let mut holds = false;
-            if let Some(open) = self.take(&chat, false).await? {
-                holds = open.kept.holds_session(session);
-                self.keep(&chat, open).await;
+    async fn holding(&mut self, session: &str) -> Vec<String> {
+        if !self.has_all_holders {
+            self.find_holders().await;
+            self.has_all_holders = true;
+        }
+        let chats = self.holders.iter();
+        let holding = chats.filter(|(_, sessions)| sessions.contains(session));
+        holding.map(|(chat, _)| chat.clone()).collect()
+    }
+
+    /// A chat that cannot be read holds nothing until it can.
+    async fn find_holders(&mut self) {
+        let folder = session_folder(&self.dir);
+        let files = files::run(move |fs| fs.list(folder)).await;
+        let files = files.unwrap_or_else(|err| {
+            (self.logf)(format!("list the chat sessions: {err}"));
+            Vec::new()
+        });
+        for path in files {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let Some(chat) = name.strip_suffix(SESSION) else {
+                continue;
+            };
+            if self.holders.contains_key(chat) {
+                continue;
             }
-            match holds {
-                true => holding.push(chat),
-                false => self.holders.let_go(&chat, session)?,
+            match held_by(&path).await {
+                Ok(sessions) => {
+                    self.holders.insert(chat.into(), sessions);
+                }
+                Err(err) => (self.logf)(format!("chat {chat}: find what it holds: {err}")),
             }
         }
-        Ok(holding)
     }
 
     async fn work_on_nothing(&self, chat: &str, work: Work) {
         let empty = async {
             let db = in_memory()?;
-            Open::over(chat, db, Arc::default(), self.holders.clone()).await
+            Open::over(chat, db, Arc::default()).await
         };
         match empty.await {
             Ok(mut open) => work(Ok(&mut open.kept)).await,
@@ -361,9 +400,15 @@ impl Sessions {
         if let Some(open) = self.remove(chat) {
             open.close().await;
         }
-        let path = session_path(&self.log_dir, chat);
+        let path = session_path(&self.dir, chat);
         files::run(move |fs| remove_session(fs, &path)).await?;
-        Ok(self.holders.forget(chat)?)
+        self.holders.remove(chat);
+        if self.unconverted.contains_key(chat) {
+            let marker = unconverted_path(&self.dir, chat);
+            files::run(move |fs| fs.remove_file(marker)).await?;
+            self.unconverted.remove(chat);
+        }
+        Ok(())
     }
 
     async fn end(&mut self) {
@@ -371,6 +416,19 @@ impl Sessions {
             open.close().await;
         }
     }
+}
+
+async fn held_by(path: &Path) -> Result<BTreeSet<String>> {
+    let path = path.to_path_buf();
+    let db = files::run(move |fs| open_file(fs, &path, Arc::default())).await?;
+    let (session, db) = session_over(db).await?;
+    let held = agent_sessions(&session).await;
+    session.close().await?;
+    drop(session);
+    if let Some(db) = Rc::into_inner(db) {
+        files::run(move |_| drop(db)).await;
+    }
+    held
 }
 
 type Answer<T> = oneshot::Sender<T>;
@@ -386,12 +444,24 @@ enum Job {
     },
     Close(String, Answer<()>),
     Forget(String, Answer<Result<()>>),
-    Holding(String, Answer<Result<Vec<String>>>),
+    Holding(String, Answer<Vec<String>>),
     End(Answer<()>),
 }
 
 async fn serve(mut sessions: Sessions, mut jobs: mpsc::UnboundedReceiver<Job>) {
-    while let Some(job) = jobs.recv().await {
+    loop {
+        let job = tokio::select! {
+            biased;
+            job = jobs.recv() => job,
+            () = sessions.oldest_is_unused() => {
+                sessions.close_oldest().await;
+                if sessions.open.is_empty() {
+                    hand_back_freed_memory();
+                }
+                continue;
+            }
+        };
+        let Some(job) = job else { break };
         match job {
             Job::Work {
                 chat,
@@ -425,20 +495,30 @@ async fn serve(mut sessions: Sessions, mut jobs: mpsc::UnboundedReceiver<Job>) {
 pub(super) struct Kernel(mpsc::UnboundedSender<Job>);
 
 impl Kernel {
-    pub(super) fn start(fs: &Fs, log_dir: &str, logf: Logf) -> Result<Kernel> {
-        let folder = session_path(log_dir, "");
-        filepath::mkdir_all(fs, &filepath::dir(&folder.to_string_lossy()), 0o700)?;
-        let holders = filepath::join(&[log_dir, HOLDERS_NAME]);
-        let holders = db::connect(fs, Path::new(&holders), no_home_setting)?;
+    /// Blocks its thread while it moves the chats that are still in the chat log.
+    pub(super) fn start(fs: &Fs, dir: &str, logf: Logf) -> Result<Kernel> {
+        filepath::mkdir_all(fs, &session_folder(dir), 0o700)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the thread that opens the log can have a runtime, and a session needs one of its own"
+        )]
+        let converted = std::thread::scope(|scope| {
+            let converts = scope.spawn(|| convert(fs, dir, &logf));
+            converts
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        });
+        let unconverted = converted?;
         let runtime = one_thread()?;
         let (send, jobs) = mpsc::unbounded_channel();
-        let log_dir = log_dir.to_string();
-        let holders = Holders::new(holders)?;
+        let dir = dir.to_string();
         let run = move || {
             let sessions = Sessions {
-                log_dir,
+                dir,
                 logf,
-                holders: Rc::new(holders),
+                unconverted,
+                holders: BTreeMap::new(),
+                has_all_holders: false,
                 open: Vec::new(),
             };
             runtime.block_on(serve(sessions, jobs));
@@ -524,7 +604,7 @@ impl Kernel {
 
     pub(super) async fn holding(&self, session: &str) -> Result<Vec<String>> {
         let job = |answer| Job::Holding(session.into(), answer);
-        self.ask(job).await?
+        self.ask(job).await
     }
 
     /// Returns once every session is closed. Nothing may be asked after it.
@@ -541,22 +621,21 @@ fn in_memory() -> rusqlite::Result<Connection> {
     Connection::open_in_memory()
 }
 
-fn one_thread() -> std::io::Result<tokio::runtime::Runtime> {
+pub(super) fn one_thread() -> std::io::Result<tokio::runtime::Runtime> {
     let mut runtime = tokio::runtime::Builder::new_current_thread();
     runtime.enable_time().build()
 }
 
 /// The rows of a chat whose session another process may have open. Blocks its thread, which may have no runtime. None when the
 /// chat has no session.
-pub fn rows_in_session(fs: &Fs, log_dir: &str, chat: &str) -> Result<Option<KeptRows>> {
-    let path = session_path(log_dir, chat);
+pub fn rows_in_session(fs: &Fs, dir: &str, chat: &str) -> Result<Option<KeptRows>> {
+    let path = session_path(dir, chat);
     if fs.metadata(&path).is_err() {
         return Ok(None);
     }
     let db = open_file(fs, &path, Arc::default())?;
-    let holders = Rc::new(Holders::new(in_memory()?)?);
     let read = async {
-        let open = Open::over(chat, db, Arc::default(), holders).await?;
+        let open = Open::over(chat, db, Arc::default()).await?;
         open.kept.rows().await
     };
     one_thread()?.block_on(read).map(Some)

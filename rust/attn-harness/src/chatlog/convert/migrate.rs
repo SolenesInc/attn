@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::Transaction;
 
 use crate::Error;
 
@@ -9,7 +9,7 @@ macro_rules! migrations {
         &[$((
             $version,
             include_str!(concat!(
-                "../../../../internal/chatlog/migrations/",
+                "../../../../../internal/chatlog/migrations/",
                 $version, "_", $name, ".sql"
             )),
         ),)*]
@@ -49,9 +49,10 @@ pub fn migrations() -> impl Iterator<Item = i64> {
     MIGRATIONS.iter().map(|(version, _)| *version)
 }
 
-pub(super) fn migrate(db: &mut Connection, file: &str) -> Result<(), Error> {
-    db.execute_batch("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")?;
-    let applied: BTreeSet<i64> = db
+/// Brings the log to the newest schema for as long as the transaction lasts.
+pub(super) fn migrate(tx: &Transaction, file: &str) -> Result<(), Error> {
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")?;
+    let applied: BTreeSet<i64> = tx
         .prepare("SELECT version FROM schema_migrations")?
         .query_map([], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
@@ -59,18 +60,10 @@ pub(super) fn migrate(db: &mut Connection, file: &str) -> Result<(), Error> {
     if let Some(version) = applied.iter().find(unknown) {
         return Err(format!("the chat log at {file} contains migration {version}, which this attn build does not support; install an attn build that supports it").into());
     }
-    for (version, sql) in MIGRATIONS {
-        if applied.contains(version) {
-            continue;
-        }
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let missing = MIGRATIONS.iter();
+    for (version, sql) in missing.filter(|(version, _)| !applied.contains(version)) {
         tx.execute_batch(sql)
             .map_err(|err| format!("chat log migration {version}: {err}"))?;
-        tx.execute(
-            "INSERT INTO schema_migrations (version) VALUES (?)",
-            [version],
-        )?;
-        tx.commit()?;
     }
     Ok(())
 }

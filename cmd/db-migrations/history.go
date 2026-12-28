@@ -120,10 +120,8 @@ func checkHistory(root, base string, stdout io.Writer) error {
 			return fmt.Errorf("frozen legacy migration definition %s was changed or removed; add a timestamped migration", name)
 		}
 	}
-	for _, dir := range []string{"internal/store/migrations", chatLogMigrations} {
-		if err := checkNewSQLMigrations(root, dir, mergedSQL); err != nil {
-			return err
-		}
+	if err := checkNewSQLMigrations(root, "internal/store/migrations", mergedSQL); err != nil {
+		return err
 	}
 	_, err = fmt.Fprintln(stdout, "Merged migration files and frozen legacy definitions are unchanged.")
 	return err

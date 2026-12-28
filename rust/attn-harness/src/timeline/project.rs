@@ -1,20 +1,20 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use attn_protocol::{
-    ChatAssistantRow, ChatAttnRow, ChatAuthor, ChatBack, ChatCallApproval, ChatCallRow, ChatEndRow,
+    ChatAssistantRow, ChatAttnRow, ChatAuthor, ChatCallApproval, ChatCallRow, ChatEndRow,
     ChatNoticeRow, ChatRateLimit, ChatReasoningRow, ChatRestored, ChatTurnRow, ChatUserRow,
-    ChatWentBackRow, ChatWithdrawnInput, ChatWorkRow,
+    ChatWithdrawnInput, ChatWorkRow,
 };
 use serde::Serialize;
 use serde_json::value::{RawValue, to_raw_value};
 
 use super::present::{one_line, optional, present_command, present_diff, present_output, truthy};
-use super::{GoesBack, Row, nonzero};
+use super::{Row, nonzero};
 use crate::RawJson;
 use crate::chatlog::{
     self, Approval, ApprovalChoice, ApprovalState, Author, Call, CallStatus, Card, CompactTrigger,
-    Compaction, Data, End, Entry, Failure, FailureKind, Kind, Notice, NoticeEvent, Outcome, Point,
-    Speech, Texts, ToolKind, WentBack,
+    Compaction, Data, End, Entry, Failure, FailureKind, Kind, Notice, NoticeEvent, Outcome, Speech,
+    Texts, ToolKind,
 };
 use crate::names::Named;
 
@@ -24,8 +24,6 @@ pub struct Options {
     pub work: String,
     pub over: bool,
     pub live: bool,
-    /// None for turns that no person can go back to or bring back from here.
-    pub goes_back: Option<GoesBack>,
     /// Whether messages tell of the branches of the chat.
     pub branches: bool,
     pub(super) run: RunStart,
@@ -221,10 +219,6 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     pictures: some_of(&said.pictures),
                     ask: optional(&said.ask),
                     at: nonzero(said.at),
-                    back: options
-                        .goes_back
-                        .as_ref()
-                        .and_then(|of| of.offer(&entry.point)),
                     versions: some_of(&entry.versions).filter(|_| options.branches),
                     restored,
                     note: start.and_then(|start| optional(&start.note)),
@@ -300,10 +294,7 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                 if notice.quiet() {
                     continue;
                 }
-                placed.row = match &notice.went_back {
-                    Some(went) => drawn(&went_back_row(entry, notice, went, options)),
-                    None => drawn(&notice_row(entry, notice)),
-                };
+                placed.row = drawn(&notice_row(entry, notice));
                 placed.work = notice.is_work();
                 placed.began = notice.at;
             }
@@ -485,42 +476,6 @@ fn withdrawn(notice: &Notice) -> Option<Vec<ChatWithdrawnInput>> {
         pictures: some_of(&input.pictures),
     });
     Some(inputs.collect()).filter(|inputs: &Vec<_>| !inputs.is_empty())
-}
-
-impl GoesBack {
-    fn offer(&self, point: &Point) -> Option<ChatBack> {
-        let reaches = match point {
-            Point::First => self.to_first,
-            Point::Marked(harness) => *harness == self.harness,
-            Point::Unmarked => false,
-        };
-        reaches.then_some(ChatBack {
-            brings_back: self.keeps_turns,
-            note: self.writes_notes,
-        })
-    }
-}
-
-fn went_back_row(
-    entry: &Entry,
-    notice: &Notice,
-    went: &WentBack,
-    options: &Options,
-) -> ChatWentBackRow {
-    let keeps = options.goes_back.as_ref().filter(|of| of.keeps_turns);
-    ChatWentBackRow {
-        id: entry.id.clone(),
-        entry: entry.seq,
-        turns: went.turns,
-        files: went.files.as_ref().map(|files| files.changed),
-        note: optional(&went.note),
-        said: optional(&entry.replaced),
-        brings_back: keeps.is_some_and(|of| of.harness == went.kept_by),
-        at: nonzero(notice.at),
-        requestId: optional(&notice.request_id),
-        withdrawn: withdrawn(notice),
-        ..ChatWentBackRow::default()
-    }
 }
 
 pub fn compaction_line(event: &NoticeEvent, compaction: &Compaction) -> String {

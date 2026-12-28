@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use attn_harness::harness::{ChatAdapter, Kind, NoChat, RowsQuery};
+use attn_harness::harness::{ChatAdapter, Kind, NoChat, OldClient, RowsQuery};
 use attn_links::bridge::{COURIER_CHANNEL, Conn, CourierRequest, NewChannel};
 use attn_machine::courier::{Channel, Screen, deflate};
 use attn_protocol::ChatRowsMessage;
@@ -101,6 +101,9 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatRowsMessage,
     ) -> Result<ChatRows, PartError> {
+        if m.aside.is_some() {
+            return Err(OldClient.into());
+        }
         let chat = self.chat_of(&m.session_id).await?;
         let query = RowsQuery {
             from: m.from,
@@ -108,7 +111,6 @@ impl Daemon {
             limit: m.limit,
             work: m.work,
             waiting: m.waiting.unwrap_or_default(),
-            aside: m.aside,
             place: m.place,
         };
         let page = chat.rows(&ctx, &m.session_id, query).await?;

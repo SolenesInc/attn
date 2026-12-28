@@ -704,7 +704,9 @@ name = "attn-testworld"
 version = "0.0.0"
 dependencies = [
  "attn-features",
+ "attn-harness",
  "attn-protocol",
+ "attn-rt",
  "attn-test-programs",
  "base64 0.23.1",
  "jiff",

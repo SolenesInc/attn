@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -102,7 +103,7 @@ func (c checkoutFolder) files() map[string]string {
 	return found
 }
 
-// history is what git holds that going back must not touch: the branch, its commits, the staging, a merge and submodules.
+// history is what git holds that a branch must not touch: the branch, its commits, the staging, a merge and submodules.
 func (c checkoutFolder) history() string {
 	c.t.Helper()
 	merge, _ := os.ReadFile(c.path(".git/MERGE_HEAD"))
@@ -137,9 +138,13 @@ func chatInACheckout(t *testing.T) (*world, *goingBack, checkoutFolder) {
 	return w, newGoingBack(t, w, app, claudeChatFake().idle(t, w, app)), folder
 }
 
-func (g *goingBack) pointFiles(request string, entry int64) protocol.ChatResultMessage {
+func (g *goingBack) requireNoFiles(what string, place int, why string) {
 	g.t.Helper()
-	return talkToChat(g.app, request, protocol.ChatPointFilesMessage{Cmd: protocol.CmdChatPointFiles, RequestID: request, SessionID: g.session, BackTo: new(int(entry))})
+	request := uuid.NewString()
+	page, failure := testworld.ChatPage(g.app, request, protocol.ChatPointFilesMessage{Cmd: protocol.CmdChatPointFiles, RequestID: request, SessionID: g.session, Place: &place})
+	if failure != why {
+		g.t.Fatalf("%s answered %s %q, want it refused with %q", what, page, failure, why)
+	}
 }
 
 func requireRefused(t *testing.T, what string, r protocol.ChatResultMessage, why string) {
@@ -149,15 +154,24 @@ func requireRefused(t *testing.T, what string, r protocol.ChatResultMessage, why
 	}
 }
 
-// backWithFiles goes back to an entry with the files, and returns what Claude read.
-func (g *goingBack) backWithFiles(entry int64, words, answer string) string {
+// withFiles goes on from the message that says words, with the files of there, and returns what Claude read.
+func (g *goingBack) withFiles(words, next, answer string) string {
 	g.t.Helper()
+	branch := g.from(words, next)
+	branch.RestoreFiles = new(true)
 	mark := len(g.app.Log())
-	requireTalked(g.t, "going back with the files", g.send(protocol.ChatSendMessage{Text: words, BackTo: protocol.Ptr(int(entry)), RestoreFiles: protocol.Ptr(true)}))
+	requireTalked(g.t, "a branch with the files", g.send(branch))
 	task := g.w.HeadlessTask()
 	task.Answer(answer)
 	turnEnded(g.app, string(g.session), mark)
 	return task.Prompt
+}
+
+func (g *goingBack) requireRestored(words string, changes int) {
+	g.t.Helper()
+	if row := g.find(words); row.Restored == nil || row.Restored.Changes != changes {
+		g.t.Fatalf("the message that took the files back is %+v, want it to say that %d changed", row, changes)
+	}
 }
 
 // tooBigToKeep is over the 16 MiB that attn keeps of one untracked file.
@@ -165,13 +179,13 @@ var tooBigToKeep = strings.Repeat("0123456789abcdef", 1<<20+1)
 
 const sharedFolder = "another agent works in this folder"
 
-func TestFilesGoBackToAMessageAndReturnWithTheTurnsThatLeft(t *testing.T) {
+func TestFilesGoBackToAMessageAndReturnWithTheBranchThatWasLeft(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		before  func(checkoutFolder)
 		agent   func(checkoutFolder)
 		changes int
-		// stays are the paths that going back leaves as the agent made them, and leftOut how many of them it says so of.
+		// stays are the paths that a branch leaves as the agent made them, and leftOut how many of them it says so of.
 		stays   []string
 		leftOut int
 	}{
@@ -314,32 +328,26 @@ func TestFilesGoBackToAMessageAndReturnWithTheTurnsThatLeft(t *testing.T) {
 					then[name] = now[name]
 				}
 			}
-			second := g.find("second").Entry
-			r := g.pointFiles("files-1", second)
-			if !r.Success || r.Files == nil || r.Files.Changes != c.changes || r.Files.LeftOut != c.leftOut {
-				t.Fatalf("what the files would do is %+v, want %d to change and %d left out", r, c.changes, c.leftOut)
+			files := g.filesOf(new(g.place("first")), nil)
+			if files.Changes != c.changes || files.LeftOut != c.leftOut {
+				t.Fatalf("what the files would do is %+v, want %d to change and %d left out", files, c.changes, c.leftOut)
 			}
 			folder.requireFiles("after only asking", now)
 
-			read := g.backWithFiles(second, "another way", "three")
-			folder.requireFiles("after going back", then)
-			folder.requireHistory("after going back", history)
+			read := g.withFiles("first", "another way", "three")
+			folder.requireFiles("on the new branch", then)
+			folder.requireHistory("on the new branch", history)
 			if !strings.Contains(read, "The files went back too") || !strings.HasSuffix(read, "another way") {
-				t.Fatalf("after going back Claude read %q, want it told that the files went back, then the words", read)
+				t.Fatalf("on the new branch Claude read %q, want it told that the files went back, then the words", read)
 			}
-			went := wentBack(t, g.rows())
-			if went.Files == nil || *went.Files != c.changes {
-				t.Fatalf("the chat went back in row %+v, want it to say that %d files did", went, c.changes)
-			}
+			g.requireRestored("another way", c.changes)
 
-			g.bringBack("bring-1", went.Entry)
-			folder.requireFiles("after bringing the turns back", now)
-			folder.requireHistory("after bringing the turns back", history)
-			if went = wentBack(t, g.rows()); went.Files == nil || *went.Files != c.changes {
-				t.Fatalf("the turns came back in row %+v, want it to say that %d files did", went, c.changes)
-			}
-			g.bringBack("bring-2", went.Entry)
-			folder.requireFiles("after swapping again", then)
+			g.withFiles("second", "and now?", "four")
+			folder.requireFiles("on the branch that was left", now)
+			folder.requireHistory("on the branch that was left", history)
+			g.requireRestored("and now?", c.changes)
+			g.withFiles("another way", "on we go", "five")
+			folder.requireFiles("on the other branch again", then)
 		})
 	}
 }
@@ -386,20 +394,23 @@ func TestFilesThatCannotAllGoBackStayAsTheyAreAndTheWordsReturn(t *testing.T) {
 			folder.git("config", "filter.picky.clean", "cat")
 			folder.git("config", "filter.picky.required", "true")
 			g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+			g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 			folder.write("a", "a, by the agent\n")
 			folder.write("lib/b", "b, by the agent\n")
 			now, rows := folder.files(), backTexts(g.rows())
 			t.Cleanup(c.stop(folder))
 
 			screen := watchChat(t, g.app, string(g.session), "screen-1", nil)
-			requireTalked(t, "going back with the files", g.send(protocol.ChatSendMessage{RequestID: "back-1", Text: "another way", BackTo: protocol.Ptr(int(g.find("first").Entry)), RestoreFiles: protocol.Ptr(true)}))
+			branch := g.from("first", "another way")
+			branch.RequestID, branch.RestoreFiles = "back-1", new(true)
+			requireTalked(t, "a branch with the files", g.send(branch))
 			stayed := screen.awaitRow(func(r chatRow) bool { return r.RequestID == "back-1" })
 			if stayed.Event != "interrupted" || !strings.Contains(stayed.Text, c.says) || len(stayed.Withdrawn) != 1 || stayed.Withdrawn[0].Text != "another way" {
 				t.Fatalf("a restore that failed halfway shows as %+v, want the words back and %q", stayed, c.says)
 			}
 			now["lib/b"] = "-rw-r--r-- " + c.left
 			folder.requireFiles("after a restore that failed halfway", now)
-			if got := backTexts(g.rows()); !strings.HasPrefix(got, rows) || strings.Contains(got, "went_back") {
+			if got := backTexts(g.rows()); !strings.HasPrefix(got, rows) {
 				t.Fatalf("after a restore that failed halfway the rows are %q, want the turns of %q", got, rows)
 			}
 		})
@@ -415,73 +426,73 @@ func TestAChatStaysInItsFolderWhenEveryFileInItGoesBack(t *testing.T) {
 	session := w.Spawn(app, fakeagent.Claude, folder.path("tools/new"), inChat)
 	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
 	g := newGoingBack(t, w, app, session)
-	then := folder.files()
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	then := folder.files()
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 	folder.write("tools/new/tool", "by the agent\n")
 	now := folder.files()
 
-	g.backWithFiles(g.find("first").Entry, "another way", "two")
-	folder.requireFiles("after going back", then)
-	g.bringBack("bring-1", wentBack(t, g.rows()).Entry)
-	folder.requireFiles("after bringing the turns back", now)
+	g.withFiles("first", "another way", "three")
+	folder.requireFiles("on the new branch", then)
+	g.withFiles("second", "and now?", "four")
+	folder.requireFiles("on the branch that was left", now)
 }
 
 func TestFilesDoNotGoBackInAFolderThatAnotherAgentUses(t *testing.T) {
 	w, g, folder := chatInACheckout(t)
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 	folder.write("a", "a, by the agent\n")
 	now := folder.files()
-	first := g.find("first").Entry
-	if r := g.pointFiles("files-1", first); !r.Success {
-		t.Fatalf("asking for the files alone in the folder answered %+v", r)
+	first, second := g.place("first"), g.place("second")
+	if files := g.filesOf(&first, nil); files.Changes != 1 {
+		t.Fatalf("asking for the files alone in the folder answered %+v, want 1 change", files)
 	}
 
 	if err := w.InjectSession("other", "other", folder.path("lib"), "claude"); err != nil {
 		t.Fatal(err)
 	}
 	rows := backTexts(g.rows())
-	back := protocol.ChatSendMessage{Text: "another way", BackTo: protocol.Ptr(int(first)), RestoreFiles: protocol.Ptr(true)}
-	requireRefused(t, "going back after a second agent came", g.send(back), sharedFolder)
-	requireRefused(t, "asking beside a second agent", g.pointFiles("files-2", first), sharedFolder)
+	branch := protocol.ChatSendMessage{Text: "another way", Place: &first, RestoreFiles: new(true)}
+	requireRefused(t, "a branch with the files after a second agent came", g.send(branch), sharedFolder)
+	g.requireNoFiles("asking beside a second agent", first, sharedFolder)
 	folder.requireFiles("after the refusals", now)
 	requireRows(t, "after the refusals", g.rows(), rows)
 
-	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
+	g.says(protocol.ChatSendMessage{Text: "third"}, "three")
 	closeSession(t, w.Client(), "other", "done")
 	testworld.Await(g.app, protocol.EventSessionUnregistered, func(e protocol.WebSocketEvent) bool {
 		return e.Session != nil && e.Session.ID == "other"
 	})
-	requireRefused(t, "asking for the files at a message from beside a second agent", g.pointFiles("files-3", g.find("second").Entry), "attn kept no copy of the files at that message")
-	g.backWithFiles(first, "another way", "three")
+	g.requireNoFiles("asking for the files of a message that the chat moved on from beside a second agent", second, "attn kept no copy of the files at that message")
+	g.withFiles("first", "another way", "four")
 	if got := folder.files()["a"]; !strings.HasSuffix(got, " a\n") {
-		t.Fatalf("alone again, the chat went back and file a is %q, want it as at the message", got)
+		t.Fatalf("alone again, file a is %q on the new branch, want it as at the first message", got)
 	}
 }
 
-func TestGoingBackWithoutTheFilesLeavesThemAndNamesThemToTheAgent(t *testing.T) {
+func TestABranchWithoutTheFilesLeavesThemAndNamesThemToTheAgent(t *testing.T) {
 	_, g, folder := chatInACheckout(t)
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 	folder.write("a", "a, by the agent\n")
 	folder.write("lib/b", "b\nand more\nand more\n")
 	now := folder.files()
-	first := g.find("first").Entry
-	if r := g.pointFiles("files-1", first); r.Files == nil || r.Files.Added != 1 || r.Files.Removed != 3 {
-		t.Fatalf("what the files would do is %+v, want 1 line added and 3 removed", r)
-	}
+	branch := g.from("first", "another way")
 	mark := len(g.app.Log())
-	requireTalked(t, "going back", g.send(protocol.ChatSendMessage{Text: "another way", BackTo: protocol.Ptr(int(first))}))
+	requireTalked(t, "a branch", g.send(branch))
 	task := g.w.HeadlessTask()
-	want := "The user went back to an earlier message in this chat. The files did not go back: these changed after that message and stay changed: a, lib/b\n\nanother way"
+	want := "The user goes on from an earlier point of this chat. The files did not go back: these are not as they were at that point: a, lib/b\n\nanother way"
 	if task.Prompt != want {
-		t.Fatalf("after going back without the files Claude read %q, want %q", task.Prompt, want)
+		t.Fatalf("on a branch without the files Claude read %q, want %q", task.Prompt, want)
 	}
-	task.Answer("two")
+	task.Answer("three")
 	turnEnded(g.app, string(g.session), mark)
-	folder.requireFiles("after going back without them", now)
-	if went := wentBack(t, g.rows()); went.Files != nil {
-		t.Fatalf("the chat went back in row %+v, want it to say nothing of files", went)
+	folder.requireFiles("on a branch without them", now)
+	if row := g.find("another way"); row.Restored != nil {
+		t.Fatalf("the message that began the branch is %+v, want it to say nothing of files", row)
 	}
-	g.says(protocol.ChatSendMessage{Text: "go on"}, "three")
+	g.says(protocol.ChatSendMessage{Text: "go on"}, "four")
 }
 
 func TestFilesGoBackInTheChatsOfAgentsThatSpeakACP(t *testing.T) {
@@ -496,28 +507,28 @@ func TestFilesGoBackInTheChatsOfAgentsThatSpeakACP(t *testing.T) {
 			folder.write("new", "new\n")
 			now := folder.files()
 
-			second := protocol.Ptr(int(g.find("second").Entry))
-			read := g.acpReads(w, protocol.ChatSendMessage{Text: "another way", BackTo: second, RestoreFiles: protocol.Ptr(true), Note: protocol.Ptr("a and new were tried")})
-			requireACPRead(t, "after going back with the files", read, "another way", "user: first", "assistant: you said: first")
+			branch := g.from("first", "another way")
+			branch.RestoreFiles, branch.Note = new(true), new("a and new were tried")
+			read := g.acpReads(w, branch)
+			requireACPRead(t, "on the new branch", read, "another way", "user: first", "assistant: you said: first")
 			_, afterSummary, summarized := strings.Cut(read.Text, "a and new were tried")
-			if !summarized || !strings.Contains(afterSummary, "The files went back too: these changed after that message and are now as they were before it: a, new") {
-				t.Fatalf("after going back with a summary and the files the agent read %q, want the summary, then the files by name", read.Text)
+			if !summarized || !strings.Contains(afterSummary, "The files went back too: these changed after that point and are now as they were there: a, new") {
+				t.Fatalf("on a branch with a summary and the files the agent read %q, want the summary, then the files by name", read.Text)
 			}
-			folder.requireFiles("after going back", then)
-			went := wentBack(t, g.rows())
-			if went.Files == nil || *went.Files != 2 {
-				t.Fatalf("the chat went back in row %+v, want it to say that 2 files did", went)
-			}
+			folder.requireFiles("on the new branch", then)
+			g.requireRestored("another way", 2)
 			if h == fakeagent.Codex {
 				return
 			}
-			g.bringBack("bring-1", went.Entry)
-			folder.requireFiles("after bringing the turns back", now)
+			left := g.from("second", "and now?")
+			left.RestoreFiles = new(true)
+			g.acpReads(w, left)
+			folder.requireFiles("on the branch that was left", now)
 		})
 	}
 }
 
-func TestFilesReturnWhenTheAgentRefusesToGoBack(t *testing.T) {
+func TestFilesReturnWhenTheAgentRefusesToBranch(t *testing.T) {
 	for _, h := range []fakeagent.Harness{fakeagent.Codex, fakeagent.OpenCode, fakeagent.Pi} {
 		t.Run(string(h), func(t *testing.T) {
 			w, g := acpChatThatGoesBack(t, h)
@@ -529,13 +540,14 @@ func TestFilesReturnWhenTheAgentRefusesToGoBack(t *testing.T) {
 			folder.write("new", "new\n")
 			now := folder.files()
 			screen := watchChat(t, g.app, string(g.session), "screen-1", nil)
-			back := protocol.ChatSendMessage{RequestID: "back-1", Text: "another way", BackTo: protocol.Ptr(int(g.find("second").Entry)), RestoreFiles: protocol.Ptr(true)}
-			requireTalked(t, "going back with the files", g.send(back))
+			branch := g.from("first", "another way")
+			branch.RequestID, branch.RestoreFiles = "back-1", new(true)
+			requireTalked(t, "a branch with the files", g.send(branch))
 			stayed := screen.awaitRow(func(r chatRow) bool { return r.RequestID == "back-1" })
-			if !strings.HasPrefix(stayed.Text, "The chat did not go back: ") || len(stayed.Withdrawn) != 1 || stayed.Withdrawn[0].Text != "another way" {
-				t.Fatalf("the refused cut shows as %+v, want a notice that says why and returns the words", stayed)
+			if !strings.HasPrefix(stayed.Text, "The chat did not go on from there: ") || len(stayed.Withdrawn) != 1 || stayed.Withdrawn[0].Text != "another way" {
+				t.Fatalf("the refused branch shows as %+v, want a notice that says why and returns the words", stayed)
 			}
-			folder.requireFiles("after the refused cut", now)
+			folder.requireFiles("after the refused branch", now)
 		})
 	}
 }
@@ -543,6 +555,7 @@ func TestFilesReturnWhenTheAgentRefusesToGoBack(t *testing.T) {
 func TestAClosedChatLeavesNothingInItsRepository(t *testing.T) {
 	w, g, folder := chatInACheckout(t)
 	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
+	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
 	if refs := folder.git("for-each-ref", "refs/attn"); !strings.Contains(refs, string(g.session)) {
 		t.Fatalf("the refs of an open chat are %q, want its files kept", refs)
 	}

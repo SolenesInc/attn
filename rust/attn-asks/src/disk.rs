@@ -56,6 +56,14 @@ pub(crate) fn remove_if_exists(fs: &Fs, path: &str) -> Result<(), PathError> {
     }
 }
 
+/// Removes a folder with all that it has.
+pub(crate) fn remove_dir_all(fs: &Fs, path: &str) -> Result<(), PathError> {
+    match fs.remove_dir_all(path) {
+        Err(err) if err.kind() != ErrorKind::NotFound => Err(PathError::new("remove", path, err)),
+        _ => Ok(()),
+    }
+}
+
 /// Whether anything is there, also a link to nothing.
 pub(crate) fn exists(fs: &Fs, path: &str) -> bool {
     fs.symlink_metadata(path).is_ok()

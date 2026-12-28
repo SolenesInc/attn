@@ -44,7 +44,6 @@ pub trait HomeInterface {
     async fn save_brout_document(&self, doc: Config) -> Result<String, String>;
     async fn bridge_move_state(&self) -> Option<MoveState>;
     async fn home_move_status(&self) -> Result<HomeMove, String>;
-    async fn snapshot_chat_log(&self, to: String) -> Result<Option<String>, String>;
     async fn roll_back_home_move(self: &Arc<Self>, ctx: &CancelCtx) -> Answered;
     async fn home_move_admit(self: &Arc<Self>, home: &Identity) -> Option<Refusal>;
     async fn follow_rolled_back_move(self: &Arc<Self>, outpost: &str, err: Option<&bridge::Error>);

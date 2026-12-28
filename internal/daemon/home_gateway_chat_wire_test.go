@@ -370,58 +370,7 @@ func TestAPhonesWordsJoinTheRunOrWaitForItsEndAndReachTheChatOnceWhenTheirReplyI
 	}
 }
 
-func TestAPhoneGoesBackOnceWhenItsReplyIsLostAndReadsAndBringsBackTheTurnsThatLeft(t *testing.T) {
-	w, app := phoneWorld(t, fakeagent.Claude)
-	g := newGoingBack(t, w, app, claudeChatFake().idle(t, w, app))
-	session := string(g.session)
-	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
-	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
-	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
-	live := func() []chatRow {
-		return drawnRows(phone.readChat(homegateway.HomeGatewayChatRows{SessionID: session}).Rows)
-	}
-
-	back := homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "back-1", SessionID: session, Text: "another way", BackTo: protocol.Ptr(int(g.find("second").Entry))}
-	mark := len(app.Log())
-	phone.send(back)
-	task := w.HeadlessTask()
-	requireRemembers(t, "after a phone took the chat back", task, "user: first", "assistant: one")
-	phone.leave()
-	phone = phone.back()
-	requireSubmitted(t, "the go-back whose reply was lost, sent again", phone.submit(back))
-	task.Answer("three")
-	turnEnded(app, session, mark)
-	rows := live()
-	requireRows(t, "after a phone sent one go-back twice", rows, "user: first | assistant: one | went_back: 1 | user: another way | assistant: three")
-
-	went := int(wentBack(t, rows).Entry)
-	aside := drawnRows(phone.readChat(homegateway.HomeGatewayChatRows{SessionID: session, From: protocol.Ptr(1), Aside: &went}).Rows)
-	requireRows(t, "among the turns that left, on the phone,", aside, "user: second | assistant: two")
-
-	phone.send(homegateway.HomeGatewayChatNote{Cmd: "chat_note", RequestID: "note-1", SessionID: session, BackTo: int(g.find("another way").Entry)})
-	g.questioned().Answer("Another way was tried.")
-	var r homegateway.HomeGatewayChatResult
-	if phone.next("chat_result", &r); r.RequestID != "note-1" || r.Error != nil || protocol.Deref(r.Note) != "Another way was tried." {
-		t.Fatalf("the summary reached the phone as %+v", r)
-	}
-
-	bring := homegateway.HomeGatewayChatBringBack{Cmd: "chat_bring_back", RequestID: "bring-1", SessionID: session, GoBack: went}
-	screen := watchChat(t, app, session, "screen-1", nil)
-	requirePhoneTalked(t, "bringing the turns back", phone.talk(bring, bring.RequestID))
-	screen.awaitRow(func(r chatRow) bool { return r.RequestID == bring.RequestID })
-	requirePhoneTalked(t, "bringing the turns back, sent again", phone.talk(bring, bring.RequestID))
-	requireRows(t, "after the phone brought the turns back", live(), "user: first | assistant: one | went_back: 1 | user: second | assistant: two")
-
-	told := homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "back-2", SessionID: session, Text: "a third way", BackTo: protocol.Ptr(int(g.find("second").Entry)), Note: protocol.Ptr("Two ways were tried.")}
-	requireSubmitted(t, "a go-back with a summary", phone.submit(told))
-	task = w.HeadlessTask()
-	if !strings.Contains(task.Prompt, "Two ways were tried.") {
-		t.Fatalf("after a phone went back with a summary Claude read %q", task.Prompt)
-	}
-	task.Answer("four")
-}
-
-func TestAPhoneTakesTheFilesBackWithTheTurnsThatLeave(t *testing.T) {
+func TestAPhoneTakesTheFilesBackAsItGoesOnFromAnEarlierMessage(t *testing.T) {
 	w, app := phoneWorld(t, fakeagent.Claude)
 	folder := newCheckoutFolder(t, w.Path("shop"))
 	g := newGoingBack(t, w, app, claudeChatFake().idle(t, w, app))
@@ -433,14 +382,14 @@ func TestAPhoneTakesTheFilesBackWithTheTurnsThatLeave(t *testing.T) {
 	folder.write("new", "new\n")
 	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
 
-	second := int(g.find("second").Entry)
-	phone.send(homegateway.HomeGatewayChatPointFiles{Cmd: "chat_point_files", RequestID: "files-1", SessionID: session, BackTo: second})
-	var r homegateway.HomeGatewayChatResult
-	if phone.next("chat_result", &r); r.RequestID != "files-1" || r.Error != nil || r.Files == nil || *r.Files != (homegateway.HomeGatewayPointFiles{Changes: 2, Added: 1, Removed: 2}) {
-		t.Fatalf("what going back would do to the files reached the phone as %+v, files %+v", r, r.Files)
+	first := g.place("first")
+	var files protocol.ChatPointFiles
+	phone.readPage(homegateway.HomeGatewayChatPointFiles{Cmd: "chat_point_files", RequestID: "files-1", SessionID: session, Place: &first}, "files-1", &files)
+	if got := fileTexts(files); got != "2 changes, +1 -2, 0 commits: a +1 -1, new +0 -1 goes_away" {
+		t.Fatalf("what the files would do reached the phone as %q", got)
 	}
 
-	requireSubmitted(t, "a go-back with the files", phone.submit(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "back-1", SessionID: session, Text: "another way", BackTo: &second, RestoreFiles: protocol.Ptr(true)}))
+	requireSubmitted(t, "a branch with the files", phone.submit(homegateway.SubmitPrompt{Cmd: "submit_prompt", RequestID: "branch-1", SessionID: session, Text: "another way", Place: &first, RestoreFiles: new(true)}))
 	w.HeadlessTask().Answer("three")
 	folder.requireFiles("after a phone took the files back", before)
 }

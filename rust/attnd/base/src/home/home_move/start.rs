@@ -79,7 +79,7 @@ pub fn settle_home_move_at_start(
     }
     if matches!(record.step, Step::Applied | Step::RolledBack) {
         let _ = fs.remove_file(homemove::snapshot(&root, &record.id));
-        let _ = fs.remove_file(homemove::chat_log_snapshot(&root, &record.id));
+        let _ = fs.remove_dir_all(homemove::chats_snapshot(&root, &record.id));
     }
     Ok(())
 }

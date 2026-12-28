@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use super::super::go_back::Side;
 use super::super::{
-    Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, Outcome, Point, Read, Result,
-    Speech, StepState, from_text,
+    Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, Outcome, Read, Result, Speech,
+    StepState, from_text,
 };
 use super::{Kept, Placed};
 use crate::RawJson;
@@ -18,8 +18,6 @@ impl Kept {
             changed: placed.changed,
             data: Arc::new(self.data_of(placed).await?),
             versions: self.timeline.versions(seq),
-            point: Point::default(),
-            replaced: String::new(),
         })
     }
 
@@ -37,7 +35,7 @@ impl Kept {
             applied_agent_runs: head.applied_agent_runs(),
             background: head.background.clone(),
             turned_at: head.turned_at,
-            tree: Some(self.tree_at()),
+            tree: self.tree_at(),
         })
     }
 

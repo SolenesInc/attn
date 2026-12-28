@@ -259,18 +259,17 @@ pub async fn on_a_batch_that_the_log_refuses(stage: &mut Stage) {
 
 pub async fn on_a_log_that_cannot_be_written(stage: &mut Stage) {
     let mut play = Play::begun(stage).await;
-    let fails = ["UPDATE ON chat", "INSERT ON document_contents"].map(|on| {
-        format!("CREATE TRIGGER fails BEFORE {on} BEGIN SELECT abs(-9223372036854775807 - 1); END")
-    });
-    play.stage.on_store(&fails[0], &fails[1]);
+    play.stage.on_store(
+        "CREATE TRIGGER fails BEFORE INSERT ON document_contents
+         BEGIN SELECT abs(-9223372036854775807 - 1); END",
+    );
     play.attnx.says_text("on it");
     play.is_told_that_the_run_failed("integer overflow").await;
     assert_eq!(play.cut_offs(), 1);
     play.rests().await;
     assert!(play.stage.runs(), "the attnx that the chat let go ended");
     assert_eq!((play.rows("assistant"), play.rows("end")), (0, 0));
-    let works = "DROP TRIGGER fails";
-    play.stage.on_store(works, works);
+    play.stage.on_store("DROP TRIGGER fails");
     play.deliver(true).await;
     play.until("the next message did not take the attnx up again", |play| {
         play.rows("assistant") == 1

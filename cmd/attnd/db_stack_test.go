@@ -262,62 +262,86 @@ func TestDBRestoreSwapsInTheNewestBackupAndKeepsEveryDatabaseItReplaces(t *testi
 	assertNoRestoreFile(t, db+"-wal", db+"-shm")
 }
 
-func TestDBRestoreBringsBackTheChatLogTakenWithTheSnapshotAndKeepsTheOneItReplaces(t *testing.T) {
+func TestDBRestoreBringsBackTheChatsTakenWithTheSnapshotAndKeepsTheOnesTheyReplace(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t)
-	chatLog := filepath.Join(s.Dir, "chatlog.db")
+	chats, chatLog := filepath.Join(s.Dir, "chat-sessions"), filepath.Join(s.Dir, "chatlog.db")
 	backups := filepath.Join(s.Dir, "backups")
 	paired := filepath.Join(backups, "attn-20990601-000000-2.db")
-	pairedLog := filepath.Join(backups, "chatlog-20990601-000000-2.db")
+	pairedChats := filepath.Join(backups, "chat-sessions-20990601-000000-2")
+	older := filepath.Join(backups, "attn-20990301-000000.db")
+	olderLog := filepath.Join(backups, "chatlog-20990301-000000.db")
 	lone := filepath.Join(backups, "attn-20990101-000000.db")
 	writeRestoreFile(t, paired, "paired snapshot")
-	writeRestoreFile(t, pairedLog, "paired chat log")
+	writeRestoreFile(t, filepath.Join(pairedChats, "a.db"), "chat a of the snapshot")
 	writeRestoreFile(t, filepath.Join(backups, "attn-20990601-000000.db"), "earlier snapshot in the same second")
-	writeRestoreFile(t, filepath.Join(backups, "chatlog-20990601-000000.db"), "the chat log of the earlier snapshot")
+	writeRestoreFile(t, filepath.Join(backups, "chat-sessions-20990601-000000", "a.db"), "chat a of the earlier snapshot")
+	writeRestoreFile(t, older, "snapshot of an earlier attn")
+	writeRestoreFile(t, olderLog, "chat log of an earlier attn")
 	writeRestoreFile(t, lone, "lone snapshot")
-	writeRestoreFile(t, chatLog, "live chat log")
-	writeRestoreFile(t, chatLog+"-wal", "live chat log wal")
-	writeRestoreFile(t, chatLog+"-shm", "live chat log shm")
+	writeRestoreFile(t, filepath.Join(chats, "a.db"), "live chat a")
+	writeRestoreFile(t, filepath.Join(chats, "a.db-wal"), "live chat a's wal")
+	writeRestoreFile(t, filepath.Join(chats, "b.db"), "live chat b")
 
-	restored := s.Attn("db", "restore")
-	if from, _ := restoredLines(t, restored); from != paired {
-		t.Fatalf("restored from %s, want %s", from, paired)
-	}
-	var logFrom, logPreserved string
-	for _, line := range strings.Split(restored.Stdout, "\n") {
-		if rest, ok := strings.CutPrefix(line, "restored chatlog.db from: "); ok {
-			logFrom = rest
+	restore := func(snapshot string) (output string, preserved map[string]string) {
+		t.Helper()
+		result := s.Attn("db", "restore", snapshot)
+		if from, _ := restoredLines(t, result); from != snapshot {
+			t.Fatalf("restored from %s, want %s", from, snapshot)
 		}
-		if rest, ok := strings.CutPrefix(line, "previous chatlog.db preserved as: "); ok {
-			logPreserved = rest
+		preserved = map[string]string{}
+		for _, line := range strings.Split(result.Stdout, "\n") {
+			for _, name := range []string{"chat-sessions", "chatlog.db"} {
+				if path, ok := strings.CutPrefix(line, "previous "+name+" preserved as: "); ok {
+					preserved[name] = path
+				}
+			}
 		}
+		return result.Stdout, preserved
 	}
-	if logFrom != pairedLog || !strings.HasPrefix(logPreserved, chatLog+".pre-restore-") {
-		t.Fatalf("restoring a snapshot with a chat log printed:\n%s", restored.Stdout)
-	}
-	for path, want := range map[string]string{
-		chatLog:               "paired chat log",
-		pairedLog:             "paired chat log",
-		logPreserved:          "live chat log",
-		logPreserved + "-wal": "live chat log wal",
-		logPreserved + "-shm": "live chat log shm",
-	} {
-		if got := readRestoreFile(t, path); got != want {
-			t.Errorf("%s holds %q, want %q", path, got, want)
+	holds := func(files map[string]string) {
+		t.Helper()
+		for path, want := range files {
+			if got := readRestoreFile(t, path); got != want {
+				t.Errorf("%s holds %q, want %q", path, got, want)
+			}
 		}
 	}
-	assertNoRestoreFile(t, chatLog+"-wal", chatLog+"-shm")
 
-	alone := s.Attn("db", "restore", lone)
-	if from, _ := restoredLines(t, alone); from != lone || !strings.Contains(alone.Stdout, "chatlog.db left untouched") || strings.Contains(alone.Stdout, "restored chatlog.db") {
-		t.Errorf("restoring a snapshot with no chat log printed:\n%s", alone.Stdout)
+	output, preserved := restore(paired)
+	aside := preserved["chat-sessions"]
+	if !strings.Contains(output, "restored chat-sessions from: "+pairedChats+"\n") || !strings.HasPrefix(aside, chats+".pre-restore-") {
+		t.Fatalf("restoring a snapshot with chats printed:\n%s", output)
 	}
-	if got := readRestoreFile(t, chatLog); got != "paired chat log" {
-		t.Errorf("restoring a snapshot with no chat log left chatlog.db holding %q, want it untouched", got)
+	holds(map[string]string{
+		filepath.Join(chats, "a.db"):       "chat a of the snapshot",
+		filepath.Join(pairedChats, "a.db"): "chat a of the snapshot",
+		filepath.Join(aside, "a.db"):       "live chat a",
+		filepath.Join(aside, "a.db-wal"):   "live chat a's wal",
+		filepath.Join(aside, "b.db"):       "live chat b",
+	})
+	assertNoRestoreFile(t, filepath.Join(chats, "a.db-wal"), filepath.Join(chats, "b.db"))
+
+	output, preserved = restore(older)
+	aside = preserved["chat-sessions"]
+	if !strings.Contains(output, "restored chatlog.db from: "+olderLog+"\n") || aside == "" {
+		t.Fatalf("restoring a snapshot of an earlier attn printed:\n%s", output)
 	}
-	if preserved, _ := filepath.Glob(chatLog + ".pre-restore-*"); len(preserved) != 3 {
-		t.Errorf("after restoring a snapshot with no chat log, the preserved chat logs are %v, want only the first restore's", preserved)
+	holds(map[string]string{chatLog: "chat log of an earlier attn", filepath.Join(aside, "a.db"): "chat a of the snapshot"})
+	assertNoRestoreFile(t, chats)
+
+	output, preserved = restore(lone)
+	if !strings.Contains(output, "chats left untouched") || len(preserved) != 0 {
+		t.Errorf("restoring a snapshot with no chats printed:\n%s", output)
 	}
+	holds(map[string]string{chatLog: "chat log of an earlier attn"})
+
+	output, preserved = restore(paired)
+	if preserved["chatlog.db"] == "" {
+		t.Fatalf("restoring chats over the chat log of an earlier attn printed:\n%s", output)
+	}
+	holds(map[string]string{filepath.Join(chats, "a.db"): "chat a of the snapshot", preserved["chatlog.db"]: "chat log of an earlier attn"})
+	assertNoRestoreFile(t, chatLog)
 }
 
 func TestADatabaseUpgradeIsToldInTheDaemonsLogAndOnTheStderrOfDBRestore(t *testing.T) {

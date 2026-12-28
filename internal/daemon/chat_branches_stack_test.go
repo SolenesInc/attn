@@ -29,7 +29,6 @@ func (g *goingBack) diesAt(s *testworld.Stack, point string, send protocol.ChatS
 func TestAChatWhoseDaemonDiesAsABranchBeginsHasThatBranchOnceWithItsFiles(t *testing.T) {
 	for _, point := range []string{pausepoint.ChatGoingBack, pausepoint.ChatWentBack} {
 		t.Run(point, func(t *testing.T) {
-			inSessions(t)
 			s, app, session := acpChatStack(t, fakeagent.Claude)
 			folder := newCheckoutFolder(t, s.Path("shop"))
 			g := newGoingBack(t, s, app, session)
@@ -72,7 +71,6 @@ func TestAChatWhoseDaemonDiesAsABranchBeginsHasThatBranchOnceWithItsFiles(t *tes
 func TestAnACPChatWhoseDaemonDiesOnceItsSessionMovedToAnotherBranchHasThatBranchOnce(t *testing.T) {
 	for _, h := range []fakeagent.Harness{fakeagent.Codex, fakeagent.OpenCode, fakeagent.Pi} {
 		t.Run(string(h), func(t *testing.T) {
-			inSessions(t)
 			s := testworld.NewStack(t, testworld.WithAgents(h))
 			if h == fakeagent.Pi {
 				s.SignInToACP(fakeagent.PiACPAgentName)

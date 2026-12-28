@@ -62,15 +62,6 @@ pub trait ChatPart: Send + Sync {
         session: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
-    /// Puts back the turns that the go-back of that entry set aside, in place of those since.
-    fn bring_back<'a>(
-        &'a self,
-        ctx: &'a CancelCtx,
-        session: &'a str,
-        request: &'a str,
-        go_back: i64,
-    ) -> BoxFuture<'a, Result<(), Error>>;
-
     /// Every place that the chat can go on from or show.
     fn tree<'a>(
         &'a self,
@@ -83,7 +74,7 @@ pub trait ChatPart: Send + Sync {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
-        of: NoteOf,
+        place: i64,
     ) -> BoxFuture<'a, Result<String, Error>>;
 
     /// What that does to the files, or why they cannot go back.
@@ -160,20 +151,9 @@ pub trait ChatPart: Send + Sync {
     ) -> BoxFuture<'a, Result<String, Error>>;
 }
 
-/// What would take turns out of the chat.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoteOf {
-    /// Going back to before this message, in a chat without branches.
-    Message(i64),
-    /// Going on from this place, in a chat with branches.
-    Place(i64),
-}
-
 /// What moves the files of a chat's checkout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FilesOf {
-    /// Going back to before this message would.
-    Message(i64),
     /// Going on from this place would.
     Place(i64),
     /// This message did, when it began a branch.
@@ -225,13 +205,12 @@ pub struct RowsQuery {
     pub limit: Option<i64>,
     pub work: Option<String>,
     pub waiting: bool,
-    /// Reads the turns that this go-back set aside.
-    pub aside: Option<i64>,
     /// Reads the branch up to the end of this place.
     pub place: Option<i64>,
 }
 
 errors! {
+    OldClient = "This chat keeps every branch now. Update attn on this device to go back to an earlier message.";
     StopTargetOver = "what this Stop was for already ended; nothing was stopped";
 }
 

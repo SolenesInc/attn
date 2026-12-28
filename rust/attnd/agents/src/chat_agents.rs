@@ -79,8 +79,8 @@ pub fn register(f: &mut Features) {
     );
 }
 
-fn chat_log_path() -> String {
-    filepath::join(&[&filepath::dir(&config::db_path()), chatlog::FILE_NAME])
+fn chats_folder() -> String {
+    filepath::dir(&config::db_path())
 }
 
 #[methods]
@@ -89,15 +89,20 @@ impl Daemon {
         let open = || async {
             let log = self.log.clone();
             let logf = Arc::new(move |line: String| log.info(&line));
-            let log = files::run(move |fs| Log::open(fs, &chat_log_path(), logf)).await?;
+            let log = files::run(move |fs| Log::open(fs, &chats_folder(), logf)).await?;
             Ok::<_, Error>(Arc::new(log))
         };
         self.chats.log.get_or_try_init(open).await.cloned()
     }
 
-    /// The log of the chats, when one was opened.
-    pub fn chat_log(&self) -> Option<Arc<Log>> {
-        self.chats.log.get().cloned()
+    /// Copies the chats into a new folder at that path, and says of each that it could not copy why. None when there are no
+    /// chats.
+    pub async fn copy_chats(&self, to: &str) -> Result<Option<Vec<String>>, String> {
+        if !files::run(|fs| chatlog::is_there(fs, &chats_folder())).await {
+            return Ok(None);
+        }
+        let copied = async { self.open_chat_log().await?.backup_to(to).await };
+        copied.await.map(Some).map_err(|err: Error| err.to_string())
     }
 
     fn chat_hosts(&self) -> Arc<Hosts> {
@@ -121,8 +126,7 @@ impl Daemon {
 
     /// The open chats whose log holds the conversation.
     pub async fn chats_holding(&self, conversation: &str) -> Vec<String> {
-        if conversation.is_empty()
-            || !files::run(|fs| chatlog::is_there(fs, &chat_log_path())).await
+        if conversation.is_empty() || !files::run(|fs| chatlog::is_there(fs, &chats_folder())).await
         {
             return Vec::new();
         }

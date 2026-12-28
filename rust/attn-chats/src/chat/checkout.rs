@@ -1,5 +1,5 @@
-//! The files of a chat's checkout before each of the user's messages, which going back can return. A chat with branches keeps
-//! them once for each place, when it first goes on from there.
+//! The files of a chat's checkout at each place of the chat, kept when it first goes on from there, which a branch that
+//! begins there can return.
 
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_git::git::{Client, Preview, UNTRACKED_LIMITS};
@@ -38,7 +38,6 @@ struct Sides {
     commits: i64,
 }
 
-const WENT_BACK: &str = "The user went back to an earlier message in this chat.";
 const ON_BRANCH: &str = "The user goes on from an earlier point of this chat.";
 
 /// What a go-back did with the files, until the chat's log holds it.
@@ -55,7 +54,7 @@ fn named(prefix: &str, input: &str) -> String {
     [prefix, &id].concat()
 }
 
-fn told(changed: &[BString], went_back: bool, on_branch: bool) -> String {
+fn told(changed: &[BString], went_back: bool) -> String {
     if changed.is_empty() {
         return String::new();
     }
@@ -64,34 +63,18 @@ fn told(changed: &[BString], went_back: bool, on_branch: bool) -> String {
     if changed.len() > NAMED_FILES {
         names.push(format!("and {} more", changed.len() - NAMED_FILES));
     }
-    let (what, how) = match (on_branch, went_back) {
-        (true, true) => (
-            ON_BRANCH,
-            "The files went back too: these changed after that point and are now as they were there",
-        ),
-        (true, false) => (
-            ON_BRANCH,
-            "The files did not go back: these are not as they were at that point",
-        ),
-        (false, true) => (
-            WENT_BACK,
-            "The files went back too: these changed after that message and are now as they were before it",
-        ),
-        (false, false) => (
-            WENT_BACK,
-            "The files did not go back: these changed after that message and stay changed",
-        ),
+    let how = match went_back {
+        true => {
+            "The files went back too: these changed after that point and are now as they were there"
+        }
+        false => "The files did not go back: these are not as they were at that point",
     };
-    format!("{what} {how}: {}", names.join(", "))
+    format!("{ON_BRANCH} {how}: {}", names.join(", "))
 }
 
 impl Chat {
     fn refs(&self) -> String {
         format!("refs/attn/chats/{}/", self.id)
-    }
-
-    fn before(&self, input: &str) -> String {
-        named(&(self.refs() + "before/"), input)
     }
 
     fn at_place(&self, place: i64) -> String {
@@ -136,31 +119,6 @@ impl Chat {
             }
         }
         Ok(())
-    }
-
-    /// Keeps the files as they are before the agent reads the input. Without a checkout of its own the chat keeps nothing.
-    pub(super) async fn keep_files(&self, ctx: &CancelCtx, input: &Input) {
-        if input.from.is_some() || !input.compact.is_empty() || !self.h.going_back_is_on().await {
-            return;
-        }
-        let Ok(root) = self.checkout(ctx).await else {
-            return;
-        };
-        if self.require_alone(ctx, &root).await.is_err() {
-            return;
-        }
-        let kept: Result<(), Error> = async {
-            self.name_repository(ctx, &root).await?;
-            let (name, message) = (self.before(&input.id), "attn chat: before a message");
-            Client
-                .snapshot_to_restore(ctx, &root, &name, message, UNTRACKED_LIMITS)
-                .await?;
-            Ok(())
-        }
-        .await;
-        if let Err(err) = kept {
-            self.logf(&format!("keep the files of {root}: {err}"));
-        }
     }
 
     /// Keeps the files as they are when the chat first moves on from the place that its live branch ends with.
@@ -222,19 +180,15 @@ impl Chat {
         }
     }
 
-    /// What returning the files to before that message would do now, or why they cannot go back.
+    /// What returning the files to that place would do now, or why they cannot go back.
     pub(super) async fn preview_files(
         &self,
         ctx: &CancelCtx,
-        point: i64,
+        place: i64,
     ) -> Result<Preview, Error> {
-        let name = match self.log.has_tree() {
-            true => self.at_place(point),
-            false => self.before(&self.log.point_input(point).await?),
-        };
         let root = self.checkout(ctx).await?;
         self.require_alone(ctx, &root).await?;
-        let kept = self.kept(ctx, &root, &name).await?;
+        let kept = self.kept(ctx, &root, &self.at_place(place)).await?;
         Ok(Client
             .preview_restore(ctx, &root, &kept, UNTRACKED_LIMITS)
             .await?)
@@ -244,14 +198,14 @@ impl Chat {
     async fn sides(&self, ctx: &CancelCtx, of: FilesOf) -> Result<Sides, Error> {
         let root = self.checkout(ctx).await?;
         let restored = match of {
-            FilesOf::Message(point) | FilesOf::Place(point) => {
-                let preview = self.preview_files(ctx, point).await?;
+            FilesOf::Place(place) => {
+                let preview = self.preview_files(ctx, place).await?;
                 let left_out = preview.restored.left_out.len() + preview.restored.kept.len();
                 return Ok(Sides {
                     before: preview.now,
                     after: preview.restored.tree,
                     left_out: left_out as i64,
-                    commits: self.commits_since(ctx, &root, point).await?,
+                    commits: self.commits_since(ctx, &root, place).await?,
                     root,
                 });
             }
@@ -349,61 +303,32 @@ impl Chat {
         })
     }
 
-    /// Refuses a swap whose files cannot return now.
-    pub(super) async fn require_files_return(
-        &self,
-        ctx: &CancelCtx,
-        go_back: i64,
-    ) -> Result<(), Error> {
-        let Some(files) = self.log.moved_files(go_back).await? else {
-            return Ok(());
-        };
-        let root = self.checkout(ctx).await?;
-        self.require_alone(ctx, &root).await?;
-        self.kept(ctx, &root, &files.aside).await.map(drop)
-    }
-
     async fn kept(&self, ctx: &CancelCtx, root: &str, name: &str) -> Result<String, Error> {
         let kept = Client.resolve_commit(ctx, root, name).await;
         kept.map_err(|_| NO_COPY.into())
     }
 
-    /// Moves the files to the side of the chat that is live next, when the input asks for that or they moved with the
-    /// turns that return.
+    /// Moves the files to the place that the chat goes on from, when the input asks for that.
     pub(super) async fn move_files(
         &self,
         ctx: &CancelCtx,
         input: &Input,
         asked: &GoBack,
     ) -> Result<Moved, Error> {
-        let on_branch = self.log.has_tree();
-        let to = match asked.swap {
-            true => self
-                .log
-                .moved_files(asked.to)
-                .await?
-                .map(|files| files.aside),
-            false if asked.files && on_branch => Some(self.at_place(asked.to)),
-            false if asked.files => Some(self.before(&self.log.point_input(asked.to).await?)),
-            false => None,
-        };
-        let Some(to) = to else {
-            let stay = match asked.swap {
-                true => Preview::default(),
-                false => self.preview_files(ctx, asked.to).await.unwrap_or_default(),
-            };
+        if !asked.files {
+            let stay = self.preview_files(ctx, asked.to).await.unwrap_or_default();
             return Ok(Moved {
                 files: None,
-                told: told(&stay.restored.changed, false, on_branch),
+                told: told(&stay.restored.changed, false),
             });
-        };
+        }
         let root = self.checkout(ctx).await?;
         let aside = self.left_at(&input.id);
         let was_cut_off = Client.resolve_commit(ctx, &root, &aside).await.is_ok();
         if !was_cut_off {
             self.require_alone(ctx, &root).await?;
         }
-        let kept = self.kept(ctx, &root, &to).await?;
+        let kept = self.kept(ctx, &root, &self.at_place(asked.to)).await?;
         let message = "attn chat: before the files went back";
         let restored = Client
             .restore_worktree(
@@ -415,19 +340,14 @@ impl Chat {
                 UNTRACKED_LIMITS,
             )
             .await?;
-        if on_branch {
-            let name = self.restored_at(&input.id);
-            Client.update_ref(ctx, &root, &name, &restored.tree).await?;
-        }
+        let name = self.restored_at(&input.id);
+        Client.update_ref(ctx, &root, &name, &restored.tree).await?;
         Ok(Moved {
             files: Some(MovedFiles {
                 aside,
                 changed: restored.changed.len() as i64,
             }),
-            told: match asked.swap {
-                true => String::new(),
-                false => told(&restored.changed, true, on_branch),
-            },
+            told: told(&restored.changed, true),
         })
     }
 

@@ -13,8 +13,7 @@ use std::time::{Duration, Instant};
 use attn_asks::homemove;
 use attn_asks::homemove::{Record, Side, Step};
 use attn_foundation::protocol::RefusedError;
-use attn_foundation::{config, crashpoint, setting};
-use attn_harness::chatlog;
+use attn_foundation::{crashpoint, setting};
 use attn_links::bridge;
 use attn_links::bridge::{Conn, MoveState, Route, public_host_key};
 use attn_network::enrollment;
@@ -859,10 +858,13 @@ impl Daemon {
         let snapshot = homemove::snapshot(&root, &id);
         let copied = self.secrets.snapshot(Path::new(&snapshot)).await;
         copied.map_err(|err| format!("snapshot the home's database: {err}"))?;
-        let chat_log = self.snapshot_chat_log(homemove::chat_log_snapshot(&root, &id));
-        let chat_log = chat_log
-            .await
-            .map_err(|err| format!("snapshot the home's chat log: {err}"))?;
+        let chats = homemove::chats_snapshot(&root, &id);
+        let copied = self.copy_chats(&chats).await;
+        let chats = match copied.map_err(|err| format!("copy the home's chats: {err}"))? {
+            None => None,
+            Some(failed) if failed.is_empty() => Some(chats),
+            Some(failed) => return Err(format!("copy the home's chats: {}", failed.join("\n"))),
+        };
         let (at, roots) = (root.clone(), record.roots.clone());
         let files = files::outside(move |fs| archive::list_moving_files(fs, &at, &roots)).await?;
         let disabled_plugins = self.store.setting(&setting::DISABLED_PLUGINS.key);
@@ -917,27 +919,9 @@ impl Daemon {
         };
         let databases = MovedDatabases {
             home: snapshot,
-            chat_log,
+            chats,
         };
         Ok((record, stage, databases))
-    }
-
-    /// Copies the log of the chats, when there is one, and gives the path of the copy.
-    pub async fn snapshot_chat_log(&self, to: String) -> Result<Option<String>, String> {
-        if let Some(log) = self.chat_log() {
-            let copied = log.backup_to(&to).await;
-            return copied.map(|()| Some(to)).map_err(|err| err.to_string());
-        }
-        let live = Path::new(&config::db_path()).with_file_name(chatlog::FILE_NAME);
-        let live = live.to_string_lossy().into_owned();
-        files::run(move |fs| {
-            if !chatlog::is_there(fs, &live) {
-                return Ok(None);
-            }
-            let copied = chatlog::snapshot(fs, &live, &to);
-            copied.map(|()| Some(to)).map_err(|err| err.to_string())
-        })
-        .await
     }
 
     async fn commit_home_move(&self, ctx: &CancelCtx, conn: &Conn, record: Record) -> Answered {

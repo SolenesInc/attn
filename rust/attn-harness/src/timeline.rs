@@ -75,18 +75,6 @@ pub struct Page {
     pub rows: Vec<Row>,
 }
 
-/// The harness that runs the chat, which can take it back to an earlier message.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GoesBack {
-    pub harness: String,
-    /// It keeps the turns that leave, so that the chat can bring them back.
-    pub keeps_turns: bool,
-    /// It can also go back to the chat's first message, which has no mark.
-    pub to_first: bool,
-    /// Its agent can write about the turns that would leave.
-    pub writes_notes: bool,
-}
-
 /// What a client calls the line of turns that a timeline shows. Going back starts another one, so that no client joins
 /// rows of the two.
 pub fn conversation(chat: &str, turned_at: i64) -> String {

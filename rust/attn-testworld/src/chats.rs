@@ -68,15 +68,11 @@ impl World {
     }
 
     pub fn fail_chat_log(&self, chat: &str) -> FailingChatLog {
-        let write = match self.keeps_chats_in_sessions() {
-            true => "INSERT ON document_contents",
-            false => "UPDATE ON chat",
-        };
         let log = self.chat_log(chat);
         let fails = "BEGIN SELECT abs(-9223372036854775807 - 1); END";
         run(
             &log,
-            &format!("CREATE TRIGGER disk_fails BEFORE {write} {fails}"),
+            &format!("CREATE TRIGGER disk_fails BEFORE INSERT ON document_contents {fails}"),
         );
         FailingChatLog(log)
     }
@@ -92,10 +88,7 @@ impl World {
     }
 
     fn chat_log(&self, chat: &str) -> PathBuf {
-        self.data().join(match self.keeps_chats_in_sessions() {
-            true => format!("chat-sessions/{chat}.db"),
-            false => "chatlog.db".into(),
-        })
+        self.data().join(format!("chat-sessions/{chat}.db"))
     }
 
     /// Makes the journal of the world's one chat unreadable, so that the chat cannot follow its agent nor see its end.
