@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/machinevitals"
@@ -720,6 +721,44 @@ func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBran
 	if got := strings.TrimSpace(runGit(t, filepath.Join(projects, "shop--late"), "rev-parse", "HEAD")); got != late {
 		t.Errorf("the worktree of the late branch is at %s; want %s", got, late)
 	}
+}
+
+func TestAnAgentStartedByRepositoryIsNamedAfterItBeforeItsFolderIsKnown(t *testing.T) {
+	inWorldHeldAt(t, []string{pausepoint.LaunchSessionStored}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+		app := w.App()
+		projectsFolder(t, app)
+		start := routedStart(app, routedRepository, "")
+		start.Agent = string(fakeagent.Claude)
+		app.Send(start)
+		stored := held[pausepoint.LaunchSessionStored]
+		stored.Await()
+		for _, s := range w.App().Initial.Sessions {
+			if s.ID == start.ID && (s.Directory != "" || s.Label != "shop") {
+				t.Errorf("the start of %s with no folder yet shows as %q in %q, want it named shop", routedRepository, s.Label, s.Directory)
+			}
+		}
+		stored.Release()
+		failed := testworld.AwaitSession(app, string(start.ID), func(s protocol.Session) bool {
+			return strings.Contains(launchShape(s.Launch), "failed")
+		})
+		if failed.Label != "shop" {
+			t.Errorf("the failed start of %s shows as %q, want shop", routedRepository, failed.Label)
+		}
+		setSetting(t, app, "tile_calls_enabled", "true")
+		var listed protocol.TileListResult
+		if err := w.Client().RunCommand("tile ls", "", command.TileLsArgs{}, &listed); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(listed.Tiles, func(tile protocol.TileListing) bool { return tile.Title == "shop" }) {
+			t.Errorf("attn tile ls lists the failed start of %s as %+v, want it titled shop", routedRepository, listed.Tiles)
+		}
+		setSetting(t, app, "phone_access_enabled", "true")
+		phone := connectPhone(t, w, "phone-a", app.SelectedProfile())
+		phone.hello(99)
+		if onPhone := phone.sessions(); len(onPhone) != 1 || onPhone[0].Title != "shop" {
+			t.Errorf("a phone lists the failed start of %s as %+v, want it named shop", routedRepository, onPhone)
+		}
+	})
 }
 
 func TestAnAgentStartedByRepositoryIsTitledFromItsFirstPrompt(t *testing.T) {

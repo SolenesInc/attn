@@ -43,9 +43,18 @@ fn first_sync() -> OutpostNotebook {
     }
 }
 
+fn readable_size(bytes: i64) -> String {
+    match bytes {
+        1_000_000_000.. => format!("{:.1} GB", bytes as f64 / 1e9),
+        1_000_000.. => format!("{:.1} MB", bytes as f64 / 1e6),
+        1_000.. => format!("{:.1} KB", bytes as f64 / 1e3),
+        _ => format!("{bytes} bytes"),
+    }
+}
+
 pub fn remaining_work(info: &OutpostNotebook) -> String {
     match (info.need_bytes, info.need_items) {
-        (Some(bytes), Some(items)) => format!("{bytes} bytes and {items} items left"),
+        (Some(bytes), Some(items)) => format!("{} and {items} items left", readable_size(bytes)),
         _ => "remaining work has not been reported yet".into(),
     }
 }

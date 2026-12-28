@@ -26,6 +26,7 @@ use attnd_base::daemon::features::WHOLE_MACHINE;
 use attnd_base::monitor::calls::apply_committed_view;
 use attnd_base::pausepoints::SESSIONS_LIST_BUILT;
 use attnd_base::repositories::session_pull_requests::SESSION_PULL_REQUEST_CHANGED;
+use attnd_base::sessions::launch_request::name_after_repository;
 use attnd_base::sessions::projections::SESSIONS_UPDATED;
 use attnd_base::terminals::bindings::TERMINAL_BINDINGS_UPDATED;
 use attnd_macros::methods;
@@ -338,6 +339,7 @@ impl Daemon {
         self.decorate_session_attention(&mut session);
         session.hidden = self.hidden(&session.id).await.then_some(true);
         self.decorate_session_fork_offer(&mut session);
+        name_after_repository(&mut session, launch.as_ref());
         session.launch = launch.map(wire_launch);
         session
     }

@@ -1,6 +1,7 @@
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
-use attn_protocol::SpawnSessionMessage;
-use attn_store::TerminalCommand;
+use attn_protocol::{Session, SpawnSessionMessage};
+use attn_rt::golang::filepath;
+use attn_store::{SessionLaunch, TerminalCommand};
 use serde::{Deserialize, Serialize};
 
 use crate::repositories::launch_worktree::LaunchedWorktree;
@@ -46,4 +47,17 @@ pub struct LaunchPolicy {
     pub user_started: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub starts_launching: bool,
+}
+
+/// Names a session whose folder its launch has yet to find after the repository, not by its id. The
+/// store never holds this name, which would keep the session from getting a title.
+pub fn name_after_repository(session: &mut Session, launch: Option<&SessionLaunch>) {
+    if session.label != session.id {
+        return;
+    }
+    let request = launch.and_then(|launch| serde_json::from_str(&launch.request).ok());
+    let repository = request.and_then(|request: LaunchRequest| request.spawn.repository);
+    if let Some(repository) = repository {
+        session.label = filepath::base(&repository).into();
+    }
 }

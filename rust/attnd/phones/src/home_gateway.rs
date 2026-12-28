@@ -47,6 +47,7 @@ use attnd_base::phones::home_gateway_commands::{
     crew_start_unread, read_address, sessions_closed_unread,
 };
 use attnd_base::repositories::ws_pr::{AUTHOR_MUTE_CHANGED, REPO_MUTE_CHANGED};
+use attnd_base::sessions::launch_request::name_after_repository;
 use attnd_macros::methods;
 use attnd_state::agents::chat_watch::ChatWatches;
 use attnd_state::daemon::Daemon;
@@ -810,6 +811,7 @@ impl Daemon {
             let id = &session.id[..];
             let state = state_of(&session.state);
             let launch = launches.remove(id);
+            name_after_repository(&mut session, launch.as_ref());
             let waits = [
                 HOME_GATEWAY_SESSION_STATE_WAITING,
                 HOME_GATEWAY_SESSION_STATE_NEEDS_APPROVAL,

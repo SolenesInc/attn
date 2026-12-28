@@ -12,6 +12,7 @@ use attnd_base::desktops_files::tile_commands::PlacedTile;
 use attnd_base::desktops_files::tile_subjects::session_display_name;
 use attnd_base::modules::module_source::module_tile_of;
 use attnd_base::modules::surface_session::parse_surface_tile_params;
+use attnd_base::sessions::launch_request::name_after_repository;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
@@ -67,9 +68,12 @@ impl Daemon {
         let store = self.store.for_profile(&tile.profile_id);
         let title = match tile.kind.as_str() {
             TILE_KIND_TERMINAL | TILE_KIND_CHAT => {
-                let session = store.session(&tile.pane.session_id).await;
-                let name = session.as_ref().map(session_display_name);
-                return name.unwrap_or_else(|| tile.pane.title.clone());
+                let id = &tile.pane.session_id;
+                let Some(mut session) = store.session(id).await else {
+                    return tile.pane.title.clone();
+                };
+                name_after_repository(&mut session, self.store.session_launch(id).await.as_ref());
+                return session_display_name(&session);
             }
             TILE_KIND_SEED => {
                 let seed = self.read_seed(&tile.params).await;
