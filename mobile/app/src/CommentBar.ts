@@ -1,6 +1,8 @@
 import { Modal, Pressable, SafeArea } from '@effect/ui-native/kit'
+import { parsedMarkdown, textOf } from 'attn-phone-core/asks/markdown'
 import { clockTime, counted, dayName, sameDay } from 'attn-phone-core/chat/words'
 import { homeCommentsApi } from 'attn-phone-core/link'
+import type { Nodes } from 'mdast'
 import { Icon } from './chat/Marks'
 import { emptyComment, fileKey, named } from './fileComments'
 import { Markdown, type MarkdownContext } from './Markdown'
@@ -8,11 +10,26 @@ import { AppMessage, type FileComments, type FileNamed, type OwnerModel, type Pa
 import { paletteOf } from './Page'
 import { Alert, QuietButton, chatDark, chatLight, type H, type Palette } from './ui'
 
+const wordsIn = (node: Nodes): string => {
+  switch (node.type) {
+    case 'root':
+    case 'list':
+    case 'listItem':
+    case 'blockquote':
+      return node.children.map(wordsIn).join(' ')
+    case 'table':
+      return node.children.map(wordsIn).join(' · ')
+    case 'tableRow':
+      return node.children.map(textOf).join(', ')
+    default:
+      return textOf(node)
+  }
+}
+
+const passageWords = (markdown: string) => wordsIn(parsedMarkdown(markdown).root).replace(/\s+/g, ' ').trim()
+
 const shortText = (text: string) => {
-  const line = text
-    .replace(/^[#>\s|*+-]+/, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const line = text.replace(/\s+/g, ' ').trim()
   return line.length > 80 ? `${line.slice(0, 80).trimEnd()}…` : line
 }
 
@@ -48,7 +65,7 @@ const Chosen = (h: H, palette: Palette, file: FileNamed, passage: Passage) =>
       h.text
         .prop('numberOfLines', 2)
         .style({ flex: 1, fontSize: 14, lineHeight: 19, color: palette.text })
-        .children(shortText(passage.text)),
+        .children(shortText(passageWords(passage.text))),
       Pressable(h, {
         onPress: AppMessage.ChosePassage({ file, passage: null }),
         props: { pressedStyle: { opacity: 0.5 } },
@@ -72,7 +89,7 @@ export const CommentBar = (h: H, owner: OwnerModel, file: FileNamed, comments: F
   const { homeName } = home.pairing
   const frame = h.view.key('comment-bar').prop('testID', 'comment-bar').style({
     gap: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 10,
     borderTopWidth: 1,
@@ -224,7 +241,16 @@ export const CommentSheet = (h: H, owner: OwnerModel, comments: FileComments, co
     transparent: true,
   }).children(
     h.view.style({ flex: 1, backgroundColor: shade }).children(
+      h.view.key('under').style({
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: 80,
+        backgroundColor: palette.page,
+      }),
       SafeArea(h)
+        .key('safe')
         .style({ flex: 1 })
         .children(
           h.view
@@ -289,7 +315,7 @@ export const CommentSheet = (h: H, owner: OwnerModel, comments: FileComments, co
                                 borderLeftColor: palette.line,
                                 paddingLeft: 10,
                               })
-                              .children(thread.quote),
+                              .children(passageWords(thread.quote)),
                         thread.isPassageGone
                           ? h.text
                               .key('gone')

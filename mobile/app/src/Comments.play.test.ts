@@ -151,7 +151,9 @@ describe('comments on a note', () => {
         ])
         yield* w.press(nth(passage, 1))
         yield* w.expect(testId('passage-chosen')).toHaveText('Sow the beans in May, as the calendar says.')
-        yield* w.expect(testId('comment-passage')).toHaveText(/^Sow the \*beans\* in May/)
+        yield* w.expect(testId('comment-passage')).toHaveText('Sow the beans in May, as the calendar says.')
+        yield* w.press(nth(passage, 5))
+        yield* w.expect(testId('comment-passage')).toHaveText('Bed, Plant · 1, Beans')
         yield* w.press(role('button', 'Comment on the whole note'))
         yield* w.expect(testId('comment-passage')).toBeAbsent()
 

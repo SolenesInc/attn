@@ -9,6 +9,12 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 ## [2026-12-28]
 
 ### Added
+- **Comment on a note from the phone.** Tap a paragraph, a heading, a list item
+  or a table, or nothing for the whole note, and send. The profile's Chief gets
+  the comment, it stands on the note on your computer too, and the replies show
+  on the phone. A comment written while the computer is away is sent when it is
+  back. Update attn on the computer too. See
+  [The phone app](docs/guide/reference/phone-app.md#comment-on-a-note).
 - **Read your Notebook on the phone.** The phone app has a **Notebook** tab with
   your latest notes, your folders and a search by name. Links between notes open
   on the phone. Update attn on the computer too. See

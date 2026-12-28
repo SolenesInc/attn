@@ -345,7 +345,7 @@ const Unsent = (h: H, owner: OwnerModel, palette: Palette, home: Home) => {
     ? null
     : h.view
         .key('unsent')
-        .style({ gap: 10, marginHorizontal: 4 })
+        .style({ gap: 10 })
         .children(
           ...unsent.map(({ id: comment, file, refusal }) =>
             Pressable(h, { onPress: AppMessage.PressedFile(file), props: { pressedStyle: { opacity: 0.5 } } })

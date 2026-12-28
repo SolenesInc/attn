@@ -256,11 +256,40 @@ It lists the ten notes that changed last, then the folders and files.
 - A picture in a note shows as a link with its name. Tap it to see the picture.
 - With several profiles paired, choose the profile at the top.
 
-You can only read here. To edit, move or delete a note, use your computer.
+To edit, move or delete a note, use your computer.
 Hidden files, and anything outside the profile's Notebook, stay on the computer.
 
 The computer must be connected to list or open a note. If it runs an older attn,
 the tab says that attn on it needs an update.
+
+## Comment on a note
+
+An open note has a comment field at the bottom. The line above it names who gets
+the comment: the profile's Chief, and any agent that you invited to the note with
+Collab.
+
+- To comment on the whole note, type and send.
+- To comment on one part, first tap its paragraph, heading, list item, table or
+  code. The field names the part, and **×** goes back to the whole note. Links
+  and diagrams still open when you tap them.
+- To read the comments and the replies, tap the number of comments above the
+  field. You can reply to them on your computer.
+
+The comment also stands on the note in attn on your computer. It turns on Collab
+for the note. When you turn Collab off there, the comments stay on the note, but
+the agents stop seeing them.
+
+When the note holds the same part more than once, or has changed since you
+opened it, attn cannot tell which part you mean. The comment then goes to the
+whole note and quotes the part, and the phone says so.
+
+A comment that you send while the computer is away stays on the phone, also when
+you close the app. The phone sends it once when the computer is back. When the
+computer refuses a comment, the note says why, and you can send it again or
+discard it. The Notebook tab names each note with a comment that waits.
+
+Commenting needs a recent attn on the computer too. The phone says when the
+computer needs an update.
 
 ## Remove a pairing
 
