@@ -24,6 +24,7 @@ pub(super) struct Leaving {
     seen: u64,
     read: Option<Result<Vec<Worktree>, String>>,
     keeping: usize,
+    undoing: bool,
     kept: Vec<String>,
     refused: Option<String>,
 }
@@ -107,6 +108,7 @@ fn keep(state: &mut State, machine: &str, paths: Vec<String>, keep: bool, tx: &m
         return;
     }
     leaving.keeping = paths.len();
+    leaving.undoing = !keep;
     leaving.refused = None;
     for path in paths {
         let (asked, of_machine) = (path.clone(), machine.to_owned());
@@ -211,15 +213,19 @@ pub(super) fn blocks(
     let busy = leaving.keeping > 0;
     let button = |part: &str, said: &'static str, look: Look, paths: Vec<String>, on: bool| {
         let machine = machine.to_owned();
-        Button::new(if busy && on { "Keeping…" } else { said })
-            .size(Size::Compact)
-            .look(look)
-            .disabled(busy)
-            .on_press(move |state: &mut State, tx: &mut Tx| {
-                keep(state, &machine, paths.clone(), on, tx)
-            })
-            .build(t)
-            .key(format!("{key}.{part}"))
+        Button::new(if busy && on && !leaving.undoing {
+            "Keeping…"
+        } else {
+            said
+        })
+        .size(Size::Compact)
+        .look(look)
+        .disabled(busy)
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            keep(state, &machine, paths.clone(), on, tx)
+        })
+        .build(t)
+        .key(format!("{key}.{part}"))
     };
     let mut actions = Actions::new(format!("{key}.leaving.actions"));
     if !worktrees.is_empty() {

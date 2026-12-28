@@ -554,9 +554,16 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
     let path = w.path.clone();
     let row_state = ledger.row_state(&path);
     let sweep = sweep_word(w, now);
-    let mut kicker = vec![sweep.clone()];
+    let mut kicker: Vec<String> = (!is_leaving(w))
+        .then(|| sweep.clone())
+        .into_iter()
+        .collect();
     if refreshing(state, &path) {
         kicker.push("refreshing…".into());
+    }
+    let mut inspector = Inspector::new("ledger.inspector", base_name(&path).to_owned());
+    if !kicker.is_empty() {
+        inspector = inspector.kicker(kicker_line(glyph(state, w), &kicker.join(" · "), t));
     }
     let repository = lines(
         std::iter::once(value(tilde_path(&w.main_repo), t)).chain(
@@ -728,12 +735,7 @@ fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tok
                 .map(|u| unsaved_lines(u, t)),
         )
         .chain([actions])
-        .fold(
-            Inspector::new("ledger.inspector", base_name(&path).to_owned())
-                .kicker(kicker_line(glyph(state, w), &kicker.join(" · "), t))
-                .block(facts.build(t)),
-            Inspector::push,
-        )
+        .fold(inspector.block(facts.build(t)), Inspector::push)
         .build(t)
 }
 

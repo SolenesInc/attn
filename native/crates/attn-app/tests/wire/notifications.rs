@@ -3,12 +3,13 @@ use std::sync::{Arc, Mutex};
 use attn_protocol::{
     InitialStateMessage, InstallCodexUpdateResultMessage, Notification, NotificationAction,
     NotificationListResultMessage, NotificationsUpdatedMessage, SessionReopenResult,
-    SessionReopenResultMessage, TaskRetryResultMessage,
+    SessionReopenResultMessage, TaskRetryResultMessage, Worktree, WorktreeKeepResultEvent,
+    WorktreeListResult, WorktreeListResultEvent,
 };
 use attn_testkit::{Answer, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
 
-use super::queue::one_desktop;
+use super::queue::{ago, one_desktop};
 use super::sidebar::session;
 
 const PANEL: &str = "notifications.panel";
@@ -459,5 +460,132 @@ fn tab_reaches_every_button_of_the_panel() {
     assert_eq!(
         super::reach::unreached_by_tab(&mut world),
         Vec::<String>::new()
+    );
+}
+
+const CLEANUP: &str = "worktree_sweep_start:home";
+const LOGIN: &str = "/projects/attn--login";
+const SEARCH: &str = "/projects/attn--search";
+const PINNED: &str = "/projects/attn--pinned";
+
+/// An app with the open cleanup warning of a machine whose cleanup is about to delete LOGIN and SEARCH and
+/// whose user kept PINNED before. The daemon remembers each keep, and refuses to keep the `refused` path.
+fn cleanup_warning(refused: Option<&'static str>) -> World {
+    let status = |kept: bool| Some(if kept { "pinned" } else { "leaving" }.to_owned());
+    let worktree = |path: &str, kept: bool| Worktree {
+        path: path.into(),
+        main_repo: "/projects/attn".into(),
+        pinned: Some(kept),
+        sweep_status: status(kept),
+        ..Worktree::default()
+    };
+    let held = Arc::new(Mutex::new(vec![
+        worktree(LOGIN, false),
+        worktree(SEARCH, false),
+        worktree(PINNED, true),
+    ]));
+    let mut warning = acting(
+        notification(CLEANUP, "warning", "Worktree cleanup on home"),
+        &[("list_leaving_worktrees", "Show worktrees", "home")],
+    );
+    for action in warning.actions.iter_mut().flatten() {
+        action.due_at = Some(ago(-3 * 24 * 60));
+    }
+    let mut world = start(vec![warning]);
+    let listed = held.clone();
+    world.daemon.on("worktree_list", move |r| {
+        message(WorktreeListResultEvent {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: true,
+            worktree_list_result: WorktreeListResult {
+                worktrees: listed.lock().unwrap().clone(),
+                ..WorktreeListResult::default()
+            },
+            ..WorktreeListResultEvent::new()
+        })
+    });
+    world.daemon.on("worktree_keep", move |r| {
+        let path = r["path"].as_str().unwrap();
+        let mut held = held.lock().unwrap();
+        let worktree = held.iter_mut().find(|w| w.path == path).unwrap();
+        let done = refused != Some(path);
+        if done {
+            let keep = r["keep"] == true;
+            worktree.pinned = Some(keep);
+            worktree.sweep_status = status(keep);
+        }
+        message(WorktreeKeepResultEvent {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: done,
+            error: (!done).then(|| "the registry is locked".into()),
+            worktrees: done.then(|| vec![worktree.clone()]),
+            ..WorktreeKeepResultEvent::new()
+        })
+    });
+    open(&mut world);
+    expand(&mut world, CLEANUP);
+    world
+}
+
+fn in_warning(part: &str) -> String {
+    format!("{}.{part}", row(CLEANUP))
+}
+
+fn lists(world: &World, path: &str) -> bool {
+    has(world, &in_warning(&format!("leaving.{path}")))
+}
+
+/// The paths and whether each was to be kept, in the order that the app asked.
+fn keeps(world: &World) -> Vec<(String, bool)> {
+    let asked = world.daemon.sent_of("worktree_keep");
+    asked
+        .iter()
+        .map(|r| (r["path"].as_str().unwrap().to_owned(), r["keep"] == true))
+        .collect()
+}
+
+#[test]
+fn undo_takes_back_what_keep_all_kept_and_no_worktree_kept_before() {
+    let mut world = cleanup_warning(None);
+    assert!(lists(&world, LOGIN) && lists(&world, SEARCH) && !lists(&world, PINNED));
+
+    click(&mut world, &in_warning("keep-all"));
+    assert_eq!(name(&world, &in_warning("kept")), "Kept 2 worktrees.");
+    assert!(!lists(&world, LOGIN) && !lists(&world, SEARCH));
+
+    click(&mut world, &in_warning("undo"));
+    assert!(lists(&world, LOGIN) && lists(&world, SEARCH));
+    assert!(!has(&world, &in_warning("kept")) && !has(&world, &in_warning("undo")));
+    assert_eq!(
+        keeps(&world),
+        [
+            (LOGIN, true),
+            (SEARCH, true),
+            (LOGIN, false),
+            (SEARCH, false)
+        ]
+        .map(|(path, keep)| (path.to_owned(), keep))
+    );
+}
+
+#[test]
+fn a_refused_keep_stays_listed_with_the_daemons_words_and_undo_leaves_it_alone() {
+    let mut world = cleanup_warning(Some(SEARCH));
+
+    click(&mut world, &in_warning("keep-all"));
+    assert!(!lists(&world, LOGIN) && lists(&world, SEARCH));
+    assert_eq!(
+        name(&world, &in_warning("refused")),
+        "the registry is locked"
+    );
+    assert_eq!(name(&world, &in_warning("kept")), "Kept 1 worktree.");
+    assert_eq!(name(&world, &in_warning("keep-all")), "Keep worktree");
+
+    click(&mut world, &in_warning("undo"));
+    assert!(lists(&world, LOGIN) && lists(&world, SEARCH));
+    assert!(!has(&world, &in_warning("refused")) && !has(&world, &in_warning("kept")));
+    assert_eq!(
+        keeps(&world),
+        [(LOGIN, true), (SEARCH, true), (LOGIN, false)].map(|(path, keep)| (path.to_owned(), keep))
     );
 }
