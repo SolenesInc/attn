@@ -39,9 +39,7 @@ func TestAutoRoutingSendsADelegationToTheLeastBusyMachineThatCanTakeItAndSaysWhy
 	home.Start()
 	north.Start()
 	south.Start()
-	for _, setting := range []string{"repository_resolver_enabled", "delegation_routing_enabled"} {
-		requireStdout(t, home.Attn("settings", "set", setting, "true"), setting+" = true")
-	}
+	requireStdout(t, home.Attn("settings", "set", "delegation_routing_enabled", "true"), "delegation_routing_enabled = true")
 	requireStdout(t, home.Attn("settings", "set", "delegation.routing", "auto"), "delegation.routing = auto")
 	for _, machine := range []*testworld.Stack{home, north, south} {
 		projects := machine.Path("projects")

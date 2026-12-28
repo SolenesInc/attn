@@ -98,15 +98,13 @@ fn with_machines_tile() -> Value {
     row(vec![below(pane("a"), pane("b")), tile("m", "machines")])
 }
 
-/// A home whose settings turn routing on, or leave out the keys `off` names.
-fn settings(routing: &str, off: &[&str]) -> BTreeMap<String, String> {
+/// A home whose settings turn routing on.
+fn settings(routing: &str) -> BTreeMap<String, String> {
     [
         ("delegation_routing_enabled", "true"),
-        ("repository_resolver_enabled", "true"),
         ("delegation.routing", routing),
     ]
     .into_iter()
-    .filter(|(key, _)| !off.contains(key))
     .map(|(key, value)| (key.to_owned(), value.to_owned()))
     .collect()
 }
@@ -121,7 +119,7 @@ struct Home {
 
 fn home(routing: &str) -> Home {
     Home {
-        settings: settings(routing, &[]),
+        settings: settings(routing),
         outposts: machines(),
         sessions: vec![
             agent("a", "release-train"),

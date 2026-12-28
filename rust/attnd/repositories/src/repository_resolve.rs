@@ -3,7 +3,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::command::HandlerError;
-use attn_foundation::setting::{REPOSITORY_RESOLVER_ENABLED, parse_bool};
 use attn_git::Cause;
 use attn_git::git::{Identity, RepoArg, parse_repo_arg};
 use attn_git::github::{QueryTransport, Variables};
@@ -61,13 +60,6 @@ impl MachineNames {
 
 #[methods]
 impl Daemon {
-    pub fn require_repository_resolver(&self) -> Result<(), HandlerError> {
-        match parse_bool(&self.setting(&REPOSITORY_RESOLVER_ENABLED)) {
-            true => Ok(()),
-            false => Err(REPOSITORY_RESOLVER_ENABLED.refusal().into()),
-        }
-    }
-
     pub async fn repository_machine_name(&self, host: &str) -> String {
         self.names_of_machines().await.of(self, host)
     }
@@ -324,7 +316,6 @@ impl Daemon {
         self: &Arc<Self>,
         m: &RepositoryResolveMessage,
     ) -> Result<(String, Option<RepositoryPlacement>), HandlerError> {
-        self.require_repository_resolver()?;
         let host = match m.host.as_deref().unwrap_or_default().trim() {
             "" => self.store.machine_id().to_string(),
             name => self.read_machine(name).await?.id().to_string(),

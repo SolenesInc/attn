@@ -14,7 +14,6 @@ import (
 
 func routingOn(t *testing.T, app *testworld.Peer) {
 	t.Helper()
-	setSetting(t, app, "repository_resolver_enabled", "true")
 	setSetting(t, app, "delegation_routing_enabled", "true")
 }
 
@@ -105,7 +104,6 @@ func TestADelegationFollowsItsCallThenItsChainThenTheHomesRouting(t *testing.T) 
 func TestRoutingIsRefusedAndIgnoredWhileItsFeatureIsOff(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "repository_resolver_enabled", "true")
 	top, _, _ := w.RequestSpawn(app, fakeagent.Codex, w.Path("top"))
 	if !top.Success {
 		t.Fatalf("spawn: %s", protocol.Deref(top.Error))

@@ -56,7 +56,6 @@ func resolveRepository(t *testing.T, app *testworld.Peer, repo string) protocol.
 func TestARepositoryThatCannotBeNamedOrPlacedIsRefusedByName(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "repository_resolver_enabled", "true")
 	projects := projectsFolder(t, app)
 	shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
 	mirror := cloneAt(t, filepath.Join(projects, "mirrors", "shop"), "https://mirror.test/acme/shop.git")
@@ -96,7 +95,6 @@ func TestARepositoryThatCannotBeNamedOrPlacedIsRefusedByName(t *testing.T) {
 func TestAnOwnerAndNameNamesTheOriginOfACloneThatAlsoHasAMirrorRemote(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
-	setSetting(t, app, "repository_resolver_enabled", "true")
 	shop := cloneAt(t, filepath.Join(projectsFolder(t, app), "shop"), "git@forge.test:acme/shop.git")
 	runGit(t, shop, "remote", "add", "mirror", "https://mirror.test/acme/shop.git")
 
@@ -109,7 +107,6 @@ func TestAnOwnerAndNameNamesTheOriginOfACloneThatAlsoHasAMirrorRemote(t *testing
 func TestACloneWhoseOriginIsTheRepositoryIsUsedBeforeAForkCloneThatHoldsItAsUpstream(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
-	setSetting(t, app, "repository_resolver_enabled", "true")
 	projects := projectsFolder(t, app)
 	fork := cloneAt(t, filepath.Join(projects, "fork"), "git@forge.test:me/shop.git")
 	runGit(t, fork, "remote", "add", "upstream", "git@forge.test:acme/shop.git")
@@ -124,7 +121,6 @@ func TestACloneWhoseOriginIsTheRepositoryIsUsedBeforeAForkCloneThatHoldsItAsUpst
 func TestADelegationByRepositoryLandsInTheCloneItsMachineUses(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "repository_resolver_enabled", "true")
 	projects := projectsFolder(t, app)
 	near := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
 	far := cloneAt(t, filepath.Join(projects, "work", "shop"), "git@forge.test:acme/shop.git")
@@ -162,7 +158,6 @@ func TestADelegationByRepositoryLandsInTheCloneItsMachineUses(t *testing.T) {
 func TestRepositoriesReadNamesTheCloneAStartOpensOnEachMachine(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	setSetting(t, app, "repository_resolver_enabled", "true")
 	projects := projectsFolder(t, app)
 	near := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
 	used := cloneAt(t, filepath.Join(projects, "work", "shop"), "git@forge.test:acme/shop.git")
@@ -203,7 +198,6 @@ func TestADelegationByRepositoryIsRefusedBeforeItIsAcceptedWhenItsMachineCannotL
 			},
 		})
 		app, cli := w.App(), w.Client()
-		setSetting(t, app, "repository_resolver_enabled", "true")
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
@@ -218,20 +212,4 @@ func TestADelegationByRepositoryIsRefusedBeforeItIsAcceptedWhenItsMachineCannotL
 			}
 		}
 	})
-}
-
-func TestADelegationNamesItsRepositoryOnlyWithTheResolverOn(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	projects := projectsFolder(t, app)
-	shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
-	w.SetCodexFolderTrust(shop, "trusted")
-
-	if result, err := cli.Delegate(delegateRepository("forge.test/acme/shop", reuseMain())); err == nil || !strings.Contains(err.Error(), "repository_resolver_enabled") {
-		t.Errorf("delegating by repository with the resolver off = %+v, %v; want a refusal naming repository_resolver_enabled", result, err)
-	}
-	result, err := cli.Delegate(delegateCheckoutAt(shop, reuseMain()))
-	if err != nil || result.Directory != shop || result.Repository != nil {
-		t.Errorf("delegating into a folder with the resolver off = %+v, %v; want the delegate in %s and no repository", result, err, shop)
-	}
 }

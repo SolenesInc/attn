@@ -376,15 +376,15 @@ fn opening_a_pr_from_home_marks_it_visited_so_the_daemon_clears_its_new_changes(
 /// The harness the user picked in an earlier new-session picker.
 const LAST_PICK: (&str, &str) = ("new_session_agent", "claude");
 
-fn with_projects(state: InitialStateMessage) -> InitialStateMessage {
-    with_projects_and(state, &[LAST_PICK])
+fn picked(state: InitialStateMessage) -> InitialStateMessage {
+    set_to(state, &[LAST_PICK])
 }
 
-fn with_projects_and(mut state: InitialStateMessage, more: &[(&str, &str)]) -> InitialStateMessage {
+fn set_to(mut state: InitialStateMessage, settings: &[(&str, &str)]) -> InitialStateMessage {
     state.settings = Some(
-        std::iter::once(("projects_directory", "/home/me/projects/"))
-            .chain(more.iter().copied())
-            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        settings
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect(),
     );
     state
@@ -449,7 +449,7 @@ fn saved_picks(world: &World) -> Vec<serde_json::Value> {
 
 #[test]
 fn a_new_worktree_session_with_no_harness_picked_yet_asks_which_and_starts_the_one_chosen() {
-    let mut world = ready_to_check_out(with_projects_and(one_desktop(vec![]), &[]));
+    let mut world = ready_to_check_out(set_to(one_desktop(vec![]), &[]));
 
     click(&mut world, "home.pr.r1.new");
 
@@ -470,7 +470,7 @@ fn a_new_worktree_session_with_no_harness_picked_yet_asks_which_and_starts_the_o
     assert_eq!(saved_picks(&world), [serde_json::json!("codex")]);
     let spawned = world.daemon.sent_of("spawn_session");
     assert_eq!(spawned.len(), 1);
-    assert_eq!(spawned[0]["cwd"], "/home/me/projects/attn");
+    assert_eq!(spawned[0]["repository"], "github.com/victorarias/attn");
     assert_eq!(spawned[0]["worktree"]["branch"], "origin/feature");
     assert_eq!(spawned[0]["agent"], "codex");
     assert!(harness_menu(&world).is_empty());
@@ -493,9 +493,9 @@ fn branch_fetched(request: &attn_testkit::Request) -> serde_json::Value {
 }
 
 #[test]
-fn a_new_worktree_session_from_home_is_one_launch_that_clones_and_checks_out_the_prs_branch() {
+fn a_new_worktree_session_from_home_is_one_launch_naming_the_repository_and_the_prs_branch() {
     let mut world = start(
-        with_projects(one_desktop(vec![])),
+        picked(one_desktop(vec![])),
         vec![pr("r1", 10, "reviewer", "review this")],
     );
     world
@@ -517,14 +517,12 @@ fn a_new_worktree_session_from_home_is_one_launch_that_clones_and_checks_out_the
     let spawned = world.daemon.sent_of("spawn_session");
     assert_eq!(spawned.len(), 2, "each open starts its own launch");
     assert_ne!(spawned[0]["id"], spawned[1]["id"]);
-    assert_eq!(spawned[0]["cwd"], "/home/me/projects/attn");
+    assert_eq!(spawned[0]["repository"], "github.com/victorarias/attn");
+    assert_eq!(spawned[0]["cwd"], "");
+    assert!(spawned[0]["host"].is_null());
     assert_eq!(
         spawned[0]["worktree"],
-        serde_json::json!({
-            "branch": "origin/feature",
-            "existing": true,
-            "clone_url": "https://github.com/victorarias/attn.git",
-        })
+        serde_json::json!({"branch": "origin/feature", "existing": true})
     );
     assert_eq!(spawned[0]["label"], "attn#10");
     assert_eq!(spawned[0]["agent"], "claude");
@@ -533,44 +531,10 @@ fn a_new_worktree_session_from_home_is_one_launch_that_clones_and_checks_out_the
 }
 
 #[test]
-fn with_the_resolver_on_a_new_worktree_session_is_one_spawn_naming_the_repository_and_the_branch() {
-    let mut world = start(
-        with_projects_and(
-            one_desktop(vec![]),
-            &[LAST_PICK, ("repository_resolver_enabled", "true")],
-        ),
-        vec![PR {
-            head_branch: Some("feature".into()),
-            ..pr("r1", 10, "reviewer", "review this")
-        }],
-    );
-    world.daemon.on("spawn_session", |r| {
-        message(SpawnResultMessage {
-            id: r["id"].as_str().unwrap().into(),
-            success: true,
-            ..SpawnResultMessage::new()
-        })
-    });
-
-    click(&mut world, "home.pr.r1.new");
-
-    assert!(world.daemon.sent_of("repository_resolve").is_empty());
-    let spawned = world.daemon.sent_of("spawn_session");
-    assert_eq!(spawned.len(), 1);
-    assert_eq!(spawned[0]["repository"], "github.com/victorarias/attn");
-    assert_eq!(spawned[0]["cwd"], "");
-    assert!(spawned[0]["host"].is_null());
-    assert_eq!(
-        spawned[0]["worktree"],
-        serde_json::json!({"branch": "origin/feature", "existing": true})
-    );
-}
-
-#[test]
 fn a_new_worktree_session_that_cannot_start_says_why_and_can_be_tried_again() {
     let unknown = pr("r1", 10, "reviewer", "review this");
     let mut world = start(
-        with_projects(one_desktop(vec![])),
+        picked(one_desktop(vec![])),
         vec![PR {
             head_branch: Some("feature".into()),
             ..unknown.clone()
@@ -642,7 +606,7 @@ fn two_pr_worktree_fetches_answered_out_of_order_each_launch_their_own_branch() 
         ..pr("r2", 20, "reviewer", "beta change")
     };
     let mut world = start(
-        with_projects(one_desktop(vec![])),
+        picked(one_desktop(vec![])),
         vec![alpha.clone(), beta.clone()],
     );
     world.daemon.on("fetch_pr_details", |_| ());
@@ -675,7 +639,7 @@ fn two_pr_worktree_fetches_answered_out_of_order_each_launch_their_own_branch() 
     );
     let spawned = world.daemon.sent_of("spawn_session");
     assert_eq!(spawned.len(), 1);
-    assert_eq!(spawned[0]["cwd"], "/home/me/projects/beta");
+    assert_eq!(spawned[0]["repository"], "github.com/acme/beta");
     assert_eq!(spawned[0]["worktree"]["branch"], "origin/beta-fix");
 
     let alpha_ready = PR {
@@ -695,7 +659,7 @@ fn two_pr_worktree_fetches_answered_out_of_order_each_launch_their_own_branch() 
     );
     let spawned = world.daemon.sent_of("spawn_session");
     assert_eq!(spawned.len(), 2);
-    assert_eq!(spawned[1]["cwd"], "/home/me/projects/alpha");
+    assert_eq!(spawned[1]["repository"], "github.com/acme/alpha");
     assert_eq!(spawned[1]["worktree"]["branch"], "origin/alpha-fix");
 }
 

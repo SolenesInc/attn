@@ -162,28 +162,6 @@ fn progress(state: &State, launcher: &Launcher, busy: &Busy, t: &Tokens) -> Bloc
 }
 
 fn moves(state: &State) -> Vec<(Vec<String>, String)> {
-    let mut moves = vec![
-        (
-            vec!["type".to_owned()],
-            "a recent project's name, or any path. ~/ browses folders.".to_owned(),
-        ),
-        (
-            vec!["Tab".to_owned()],
-            "on a repository, chooses where: a new worktree, the main checkout, or one you already have.".to_owned(),
-        ),
-    ];
-    let outposts = outposts(state);
-    if let Some(outpost) = outposts.first() {
-        let name = machine_name(&offered(state, outposts), Some(&outpost.id));
-        moves.push((
-            vec!["name:".to_owned()],
-            format!("starts on another machine, such as {name}:~/projects. A recent starts on its own machine."),
-        ));
-    }
-    moves
-}
-
-fn routed_moves(state: &State) -> Vec<(Vec<String>, String)> {
     let outposts = outposts(state);
     let (starts, chooses, chords, keeps) = if outposts.is_empty() {
         (
@@ -227,11 +205,7 @@ fn tips(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         .listed(state.facts.harnesses_loaded)
         .len()
         .min(9);
-    let mut moves = if routed::enabled(state) {
-        routed_moves(state)
-    } else {
-        moves(state)
-    };
+    let mut moves = moves(state);
     moves.push((
         (1..=harnesses)
             .map(|n| combo(&format!("alt+{n}")))
@@ -406,7 +380,7 @@ fn header(
         ghost.map(|g| finder::ghost(format!("{w}.ghost"), &launcher.query.text, g, t.text_muted)),
     );
     let listing = listed
-        .filter(|(_, address)| launcher.routed() && matches!(address, Address::Search { .. }))
+        .filter(|(_, address)| matches!(address, Address::Search { .. }))
         .and_then(|_| launcher.still_listing());
     let status = listed.and_then(|(_, address)| status_line(state, launcher, address));
     let said = |line: String, bad: bool, key: String| {
@@ -594,26 +568,16 @@ fn locations(
     };
     let mut children = Vec::new();
     for (i, r) in rows.iter().enumerate() {
-        let recent = matches!(grouped(r.kind), Kind::Recent);
-        if launcher.routed() && recent {
-            if (i == 0 || grouped(rows[i - 1].kind) != Kind::Recent)
-                && launcher.query.text.is_empty()
-            {
-                children.push(quiet_section(
-                    format!("{w}.section.{i}"),
-                    "Recent",
-                    false,
-                    t,
-                ));
-            }
-        } else if i == 0 || grouped(rows[i - 1].kind) != grouped(r.kind) {
-            let parts = match r.kind {
-                Kind::Recent | Kind::Repository => vec![("Recent".to_owned(), false)],
-                Kind::Machine => vec![("Browse a machine".to_owned(), false)],
-                Kind::Elsewhere => vec![("Found elsewhere".to_owned(), false)],
-                Kind::Folder => folder_parts.clone(),
-            };
-            children.push(section_of(format!("{w}.section.{i}"), &parts, t));
+        if i == 0 || grouped(rows[i - 1].kind) != grouped(r.kind) {
+            let key = format!("{w}.section.{i}");
+            let named = |parts: &[(String, bool)]| Some(section_of(key.clone(), parts, t));
+            children.extend(match r.kind {
+                Kind::Recent | Kind::Repository => (launcher.query.text.is_empty())
+                    .then(|| quiet_section(key.clone(), "Recent", false, t)),
+                Kind::Machine => named(&[("Browse a machine".to_owned(), false)]),
+                Kind::Elsewhere => named(&[("Found elsewhere".to_owned(), false)]),
+                Kind::Folder => named(&folder_parts),
+            });
         }
         children.push(location_row(
             state,
@@ -627,11 +591,11 @@ fn locations(
     }
     if rows.is_empty() {
         let empty = match browsed {
-            None if launcher.routed() && !launcher.repositories().is_empty() => {
-                Some("Nothing matches. Type owner/name to clone, or ~/ to browse.")
+            None if launcher.choosing.is_some() => {
+                Some("No recent project matches. Type ~/ to browse folders.")
             }
-            None if launcher.routed() => None,
-            None => Some("No recent project matches. Type ~/ to browse folders."),
+            None => (!launcher.repositories().is_empty())
+                .then_some("Nothing matches. Type owner/name to clone, or ~/ to browse."),
             Some((listing, host)) => (matches!(listing, Some(Listing::Listed { .. }))
                 || !reachable(outposts, host))
             .then_some("No folders match. Enter uses the path as typed."),
@@ -763,7 +727,6 @@ fn location_row(
     let which = launcher.which;
     let w = which.key();
     let outposts = outposts(state);
-    let routed = launcher.routed();
     let host = r.host.as_deref();
     let identity = r.identity.as_deref().unwrap_or_default();
     let cold = r.kind == Kind::Repository && routed::cold(launcher, identity);
@@ -772,10 +735,7 @@ fn location_row(
         _ => r.name.clone(),
     };
     let detail = match r.kind {
-        Kind::Recent if routed => Some(Said::from(launcher.display(state, &r.path, host))),
-        Kind::Recent => Some(Said::parts([Part::Code(
-            launcher.display(state, &r.path, host),
-        )])),
+        Kind::Recent => Some(Said::from(launcher.display(state, &r.path, host))),
         Kind::Machine => Some(Said::parts([
             Part::Text(format!(
                 "{}Tab browses ",
@@ -819,17 +779,6 @@ fn location_row(
         }
     });
     let reach = host.map(|h| outpost(outposts, h).map(|o| o.reach.clone()));
-    let machine = (matches!(r.kind, Kind::Recent | Kind::Elsewhere)
-        && offered(state, outposts).several()
-        && !routed)
-        .then(|| {
-            machine_tag(
-                format!("{w}.row.{i}.machine"),
-                &offered(state, outposts),
-                host,
-                t,
-            )
-        });
     let unreachable = r.kind != Kind::Machine
         && reach
             .as_ref()
@@ -840,10 +789,8 @@ fn location_row(
         .map(|seen| age(seen, state.window.now_ms))
         .filter(|a| !a.is_empty());
     let mark = match r.kind {
-        Kind::Recent if routed => &icon::FOLDER,
-        Kind::Recent => &icon::RECENT,
-        Kind::Folder if r.repo_root.is_some() => &icon::REPO,
-        Kind::Folder => &icon::FOLDER,
+        _ if r.repo_root.as_ref() == Some(&r.path) => &icon::REPOSITORY,
+        Kind::Recent | Kind::Folder => &icon::FOLDER,
         Kind::Machine => &icon::MACHINE,
         Kind::Elsewhere => &icon::ELSEWHERE,
         Kind::Repository if cold => &icon::DOWNLOAD,
@@ -852,21 +799,15 @@ fn location_row(
     let mut line = list_row(format!("{w}.row.{i}"), &name, highlighted)
         .lead(glyph(mark, highlighted, t))
         .dimmed(unreachable);
-    line = match (&detail, routed) {
-        (Some(detail), true) => line.detail(detail.clone()),
-        (Some(detail), false) => line.subtitle(detail.clone(), t),
-        (None, _) => line,
-    };
-    for aside in badge.into_iter().chain(clone).chain(pinned).chain(machine) {
+    if let Some(detail) = &detail {
+        line = line.detail(detail.clone());
+    }
+    for aside in badge.into_iter().chain(clone).chain(pinned) {
         line = line.aside(aside);
     }
-    if routed {
-        line = line
-            .aside(age_column(age.unwrap_or_default(), t))
-            .aside(chevron(r.kind == Kind::Repository, t));
-    } else if let Some(age) = age {
-        line = line.aside(age_column(age, t));
-    }
+    line = line
+        .aside(age_column(age.unwrap_or_default(), t))
+        .aside(chevron(r.kind == Kind::Repository, t));
     let picked = r.clone();
     let row_el = line
         .build(t)
@@ -1155,7 +1096,9 @@ fn hints(
         if on_clone {
             hints.push(Hint::keys("", "→", " worktrees"));
         }
-        hints.push(Hint::keys("", &combo(routed::pin_chord()), " pin machine"));
+        if !outposts(state).is_empty() {
+            hints.push(Hint::keys("", &combo(routed::pin_chord()), " pin machine"));
+        }
         if on_clone {
             hints.push(Hint::keys(
                 "",
@@ -1247,7 +1190,7 @@ fn hints(
 
 fn status_line(state: &State, launcher: &Launcher, address: &Address) -> Option<(String, bool)> {
     let outposts = outposts(state);
-    if launcher.routed() && matches!(address, Address::Search { .. }) {
+    if matches!(address, Address::Search { .. }) {
         return match launcher.repositories().is_empty() && launcher.unanswered().is_none() {
             true if launcher.asking_repositories() => Some((
                 "asking the machines for their repositories".to_owned(),

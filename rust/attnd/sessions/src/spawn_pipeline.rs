@@ -123,8 +123,6 @@ fn check_launch_worktree(msg: &SpawnSessionMessage, starts_new_session: bool) ->
         "the worktree names no branch".into()
     } else if worktree.existing.unwrap_or_default() && !deref(&worktree.starting_from).is_empty() {
         "a worktree that checks out an existing branch takes no starting_from".into()
-    } else if !deref(&worktree.clone_url).is_empty() && !deref(&msg.host).is_empty() {
-        "clone_url clones only at the home, not on an outpost".into()
     } else {
         return Ok(());
     };

@@ -28,14 +28,6 @@ func sendWorktreeSpawn(app *testworld.Peer, agent, repo string, worktree protoco
 	return id
 }
 
-// sendPullRequestSpawn opens branch of the repository at cloneURL in checkout as the pull request
-// picker does with the resolver off: cloning or fetching it first.
-func sendPullRequestSpawn(app *testworld.Peer, checkout, cloneURL, branch string) string {
-	return sendWorktreeSpawn(app, string(fakeagent.Claude), checkout, protocol.LaunchWorktree{
-		Branch: "origin/" + branch, Existing: protocol.Ptr(true), CloneURL: protocol.Ptr(cloneURL),
-	})
-}
-
 func launchKinds(launch *protocol.SessionLaunch) []string {
 	var kinds []string
 	for _, step := range launch.Steps {

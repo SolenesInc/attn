@@ -2131,18 +2131,9 @@ fn stale_check_move_replies_are_ignored_and_check_again_disables_while_recheckin
     assert!(world.runtime_is_at_rest());
 }
 
-fn with_projects(resolver: bool, outposts: Vec<OutpostInfo>) -> World {
+fn with_projects(outposts: Vec<OutpostInfo>) -> World {
     let mut state = initial(outposts);
-    state.settings = Some(
-        [
-            (
-                "repository_resolver_enabled".to_owned(),
-                resolver.to_string(),
-            ),
-            ("projects_directory".to_owned(), "/home/me/code".to_owned()),
-        ]
-        .into(),
-    );
+    state.settings = Some([("projects_directory".to_owned(), "/home/me/code".to_owned())].into());
     let daemon = Daemon::scripted().state(state);
     daemon.on("set_setting", |request| {
         let refused = request["value"] == "/etc/passwd";
@@ -2168,7 +2159,7 @@ fn home_part(name: &str) -> String {
 
 #[test]
 fn p_changes_a_machines_projects_folder_on_that_machine_keeps_a_refused_one_and_esc_leaves_it() {
-    let mut world = with_projects(true, vec![studio_with_projects(Some("~/work"))]);
+    let mut world = with_projects(vec![studio_with_projects(Some("~/work"))]);
     on_studio(&mut world);
     let field = part("projects.field");
     press(&mut world, Key::Text("p".into()));
@@ -2215,15 +2206,7 @@ fn p_changes_a_machines_projects_folder_on_that_machine_keeps_a_refused_one_and_
 fn with_groups(outposts: Vec<OutpostInfo>, routing: bool) -> World {
     let mut state = initial(outposts);
     state.home_groups = Some(vec!["fast".into()]);
-    state.settings = Some(
-        [
-            ("delegation_routing_enabled", routing),
-            ("repository_resolver_enabled", true),
-        ]
-        .into_iter()
-        .map(|(key, on)| (key.to_owned(), on.to_string()))
-        .collect(),
-    );
+    state.settings = Some([("delegation_routing_enabled".to_owned(), routing.to_string())].into());
     let daemon = Daemon::scripted().state(state);
     daemon.on("set_machine_groups", |request| {
         let refused = request["groups"]
@@ -2369,9 +2352,7 @@ fn scanned(id: &str, name: &str, reach: &str, clones: MachineClones) -> MachineR
 #[test]
 fn each_machine_shows_its_clones_and_last_scan_and_a_scan_slower_than_the_launcher_waits_is_marked()
 {
-    let mut state = initial(vec![studio()]);
-    state.settings = Some([("repository_resolver_enabled".to_owned(), "true".to_owned())].into());
-    let daemon = Daemon::scripted().state(state);
+    let daemon = Daemon::scripted().state(initial(vec![studio()]));
     daemon.on("machines_read", |_| {
         message(MachinesReadResultMessage {
             success: true,

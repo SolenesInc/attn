@@ -10,7 +10,7 @@ use attn_protocol::{
     BrowseDirectoryResultMessage, DeleteWorktreeMessage, DeleteWorktreeResultMessage,
     DirectoryEntry, GetRecentLocationsMessage, GetRepoInfoMessage, GetRepoInfoResultMessage,
     Harness, InspectPathMessage, InspectPathResultMessage, LaunchChoices, LaunchWorktree,
-    OutpostInfo, PathInspection, RecentLocation, RecentLocationsResultMessage, RepoInfo,
+    OutpostInfo, RecentLocation, RecentLocationsResultMessage, RepoInfo,
 };
 use rune::{Chord, Key, KeyEvent, KeyPlatform, TextEdit, Tx};
 
@@ -53,7 +53,6 @@ pub(crate) struct Launcher {
     pub(crate) drawn: Drawn,
     kept: Option<(usize, [f32; 4])>,
     listings: BTreeMap<String, Listing>,
-    inspections: BTreeMap<String, Inspection>,
     arrivals: u64,
     homes: BTreeMap<String, String>,
     catalogs: BTreeMap<String, Option<Vec<Harness>>>,
@@ -161,15 +160,6 @@ pub(crate) enum Listing {
     Missing,
     Failed(String),
     Refused(String),
-}
-
-pub(crate) enum Inspection {
-    Pending,
-    Inspected {
-        inspection: PathInspection,
-        order: u64,
-    },
-    Failed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -356,10 +346,7 @@ pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
         .clone()
         .unwrap_or_else(|| failed.directory.clone());
     let (runs, agent) = (Runs::of_kind(&failed.kind), failed.agent.to_string());
-    let worktree = launch
-        .worktree
-        .clone()
-        .filter(|w| w.existing != Some(true) && w.clone_url.is_none());
+    let worktree = launch.worktree.clone().filter(|w| w.existing != Some(true));
     let mut launcher = Launcher::open(
         Which::Dialog,
         desktop,
@@ -438,12 +425,11 @@ impl Launcher {
             drawn: Drawn::new(),
             kept: None,
             listings: BTreeMap::new(),
-            inspections: BTreeMap::new(),
             arrivals: 0,
             homes: BTreeMap::new(),
             catalogs: BTreeMap::new(),
             place: None,
-            repositories: Reading::Off,
+            repositories: Reading::NONE,
             repositories_asked: 0,
             enter_waits: None,
             places: None,
@@ -530,15 +516,6 @@ impl Launcher {
         }
     }
 
-    fn asked_path(&self, state: &State, item: &RecentLocation) -> String {
-        let home = self.home(state, item.host.as_deref());
-        if home.is_empty() {
-            item.path.clone()
-        } else {
-            paths::display(&item.path, &home)
-        }
-    }
-
     fn forget_unanswered(&mut self, host: &str) {
         let on_host = key_on(Some(host), "");
         self.catalogs
@@ -546,9 +523,6 @@ impl Launcher {
         self.listings.retain(|key, listing| {
             !key.starts_with(&on_host)
                 || matches!(listing, Listing::Listed { .. } | Listing::Missing)
-        });
-        self.inspections.retain(|key, inspection| {
-            !key.starts_with(&on_host) || matches!(inspection, Inspection::Inspected { .. })
         });
     }
 
@@ -721,36 +695,15 @@ impl Launcher {
         let outposts = outposts(state);
         let mut recents: Vec<&RecentLocation> = state.window.launching.recents.iter().collect();
         recents.sort_by(|a, b| b.last_seen.cmp(&a.last_seen));
-        let recent_row = |r: &RecentLocation| Row {
-            kind: Kind::Recent,
-            path: r.path.clone(),
-            name: paths::basename(&r.path).to_owned(),
-            host: host_of(r),
-            repo_root: r.repo_root.clone().filter(|root| !root.is_empty()),
-            last_seen: Some(r.last_seen.clone()),
+        let machine_row = |name: &str, host: Option<String>| Row {
+            kind: Kind::Machine,
+            path: "~/".into(),
+            name: format!("{name}:"),
+            host,
+            repo_root: None,
+            last_seen: None,
             identity: None,
         };
-        if self.routed()
-            && let Address::Search { text, machine } = self.address(state)
-        {
-            let named = match &machine {
-                Some(_) => Vec::new(),
-                None => address::machines_named(&text, outposts),
-            };
-            return named
-                .into_iter()
-                .map(|o| Row {
-                    kind: Kind::Machine,
-                    path: "~/".into(),
-                    name: format!("{}:", o.name),
-                    host: Some(o.id.clone()),
-                    repo_root: None,
-                    last_seen: None,
-                    identity: None,
-                })
-                .chain(routed::rows(self, state, &text, machine.as_ref()))
-                .collect();
-        }
         match self.address(state) {
             Address::Browse { path, machine, .. } => {
                 let host = machine.host.as_deref();
@@ -765,7 +718,7 @@ impl Launcher {
                             && lower.starts_with(&needle)
                             && lower.trim_end_matches('/') != bare
                     })
-                    .map(|r| recent_row(r))
+                    .map(|r| routed::folder_row(r))
                     .collect();
                 let listed = self.listing(state, host, &dir);
                 if let Some(Listing::Listed { entries, .. }) = listed {
@@ -808,102 +761,24 @@ impl Launcher {
                 }
                 rows
             }
-            Address::Search {
-                text,
-                machine: Some(machine),
-                ..
-            } => {
-                let host = machine.host;
-                let needle = text.to_lowercase();
-                let mut rows: Vec<Row> = recents
-                    .iter()
-                    .filter(|r| host_of(r) == host && r.path.to_lowercase().contains(&needle))
-                    .map(|r| recent_row(r))
-                    .collect();
-                let mut seen: BTreeSet<String> = rows.iter().map(|r| r.path.clone()).collect();
-                let mut confirmed: Vec<(u64, &RecentLocation, &PathInspection)> = recents
-                    .iter()
-                    .filter(|r| host_of(r) != host && r.path.to_lowercase().contains(&needle))
-                    .filter_map(|r| {
-                        let asked = key_on(host.as_deref(), &self.asked_path(state, r));
-                        match self.inspections.get(&asked)? {
-                            Inspection::Inspected { inspection, order }
-                                if inspection.exists && inspection.is_directory =>
-                            {
-                                Some((*order, *r, inspection))
-                            }
-                            _ => None,
-                        }
-                    })
-                    .collect();
-                confirmed.sort_by_key(|(order, ..)| *order);
-                for (_, item, inspection) in confirmed {
-                    let path = inspection.resolved_path.clone();
-                    if !seen.insert(path.clone()) {
-                        continue;
-                    }
-                    rows.push(Row {
-                        kind: Kind::Recent,
-                        name: paths::basename(&path).to_owned(),
-                        host: host.clone(),
-                        repo_root: inspection.repo_root.clone().filter(|root| *root == path),
-                        last_seen: Some(item.last_seen.clone()),
-                        identity: None,
-                        path,
-                    });
-                }
-                rows
+            Address::Search { text, machine } => {
+                let named = match &machine {
+                    Some(_) => Vec::new(),
+                    None => address::machines_named(&text, outposts),
+                };
+                named
+                    .into_iter()
+                    .map(|o| machine_row(&o.name, Some(o.id.clone())))
+                    .chain(routed::rows(self, state, &text, machine.as_ref()))
+                    .collect()
             }
-            address => {
-                let searched = match &address {
-                    Address::Search { text, .. } => text.clone(),
-                    _ => String::new(),
-                };
-                let needle = paths::expand(&searched, &self.home(state, None)).to_lowercase();
-                let machine_row = |name: &str, host: Option<String>| Row {
-                    kind: Kind::Machine,
-                    path: "~/".into(),
-                    name: format!("{name}:"),
-                    host,
-                    repo_root: None,
-                    last_seen: None,
-                    identity: None,
-                };
-                let mut rows: Vec<Row> = match &address {
-                    Address::Ambiguous { machines, .. } => machines
-                        .iter()
-                        .map(|m| match &m.host {
-                            Some(host) => machine_row(&m.name, Some(host.clone())),
-                            None => machine_row(&state.facts.home_name, None),
-                        })
-                        .collect(),
-                    _ => address::machines_named(&searched, outposts)
-                        .into_iter()
-                        .map(|o| machine_row(&o.name, Some(o.id.clone())))
-                        .collect(),
-                };
-                if !matches!(address, Address::Ambiguous { .. }) {
-                    rows.extend(
-                        recents
-                            .iter()
-                            .filter(|r| {
-                                let shown = match host_of(r) {
-                                    Some(h) => {
-                                        format!(
-                                            "{}:{}",
-                                            machine_name(&offered(state, outposts), Some(&h)),
-                                            r.path
-                                        )
-                                    }
-                                    None => r.path.clone(),
-                                };
-                                shown.to_lowercase().contains(&needle)
-                            })
-                            .map(|r| recent_row(r)),
-                    );
-                }
-                rows
-            }
+            Address::Ambiguous { machines, .. } => machines
+                .iter()
+                .map(|m| match &m.host {
+                    Some(host) => machine_row(&m.name, Some(host.clone())),
+                    None => machine_row(&state.facts.home_name, None),
+                })
+                .collect(),
         }
     }
 
@@ -939,7 +814,7 @@ impl Launcher {
 
     fn waits_for_rows(&self) -> bool {
         match self.repositories {
-            Reading::Off | Reading::Failed(_) => false,
+            Reading::Failed(_) => false,
             Reading::Asking => true,
             Reading::Read { .. } => !self.fresh,
         }
@@ -1111,7 +986,7 @@ pub(crate) fn opened(state: &mut State, which: Which, tx: &mut Tx) {
         return;
     };
     let opening = launcher.opening;
-    if launcher.choosing.is_none() && routed::enabled(state) {
+    if launcher.choosing.is_none() {
         let launcher = state.window.launching.launcher_mut(which).expect("open");
         launcher.repositories = Reading::Asking;
         routed::read(state, which, opening, tx);
@@ -1307,62 +1182,6 @@ fn tell_missing(
     );
 }
 
-fn request_inspection(
-    state: &mut State,
-    which: Which,
-    opening: u64,
-    host: Option<&str>,
-    path: &str,
-    tx: &mut Tx,
-) {
-    let key = key_on(host, path);
-    let Some(launcher) = this(state, which, opening) else {
-        return;
-    };
-    if launcher.inspections.contains_key(&key) {
-        return;
-    }
-    launcher
-        .inspections
-        .insert(key.clone(), Inspection::Pending);
-    let (host, path) = (host.map(str::to_owned), path.to_owned());
-    let asked_host = host.clone();
-    state.ask(
-        |id| InspectPathMessage {
-            path,
-            host: asked_host,
-            request_id: Some(id),
-            ..InspectPathMessage::new()
-        },
-        move |state, reply, _| {
-            let result: Option<InspectPathResultMessage> = reply.parse();
-            let inspection = result.filter(|r| r.success).and_then(|r| r.inspection);
-            learn_home(
-                state,
-                which,
-                opening,
-                host.as_deref(),
-                inspection.as_ref().and_then(|i| i.home_path.clone()),
-            );
-            let Some(launcher) = this(state, which, opening) else {
-                return;
-            };
-            let settled = match inspection {
-                Some(inspection) => {
-                    launcher.arrivals += 1;
-                    Inspection::Inspected {
-                        inspection,
-                        order: launcher.arrivals,
-                    }
-                }
-                None => Inspection::Failed,
-            };
-            launcher.inspections.insert(key, settled);
-        },
-        tx,
-    );
-}
-
 fn shown_launcher(state: &State, which: Which) -> Option<&Launcher> {
     match which {
         Which::Dialog => state.window.launching.dialog.as_deref(),
@@ -1452,7 +1271,6 @@ fn fetch_wanted(state: &mut State, which: Which, tx: &mut Tx) {
         .map(|o| o.id.clone())
         .collect();
     let mut listings: Vec<(Option<String>, String)> = Vec::new();
-    let mut inspections: Vec<(Option<String>, String)> = Vec::new();
     if launcher.fresh {
         for host in &reachable_hosts {
             listings.push((Some(host.clone()), "~".to_owned()));
@@ -1471,55 +1289,31 @@ fn fetch_wanted(state: &mut State, which: Which, tx: &mut Tx) {
         Showing::Locations => Some(launcher.address(state)),
         _ => None,
     };
-    match address {
-        Some(Address::Browse { path, machine, .. }) => {
-            let host = machine.host;
-            let (dir, _) = split_browse(&path);
-            if reachable(&outposts, host.as_deref()) {
-                listings.push((host.clone(), dir.clone()));
-            }
-            if !outposts.is_empty()
-                && matches!(
-                    launcher.listing(state, host.as_deref(), &dir),
-                    Some(Listing::Missing)
-                )
-            {
-                listings.extend(
-                    std::iter::once(None)
-                        .chain(outposts.iter().map(|o| Some(o.id.clone())))
-                        .filter(|h| *h != host && reachable(&outposts, h.as_deref()))
-                        .map(|h| (h, dir.clone())),
-                );
-            }
+    if let Some(Address::Browse { path, machine, .. }) = address {
+        let host = machine.host;
+        let (dir, _) = split_browse(&path);
+        if reachable(&outposts, host.as_deref()) {
+            listings.push((host.clone(), dir.clone()));
         }
-        Some(Address::Search {
-            text,
-            machine: Some(machine),
-            ..
-        }) if reachable(&outposts, machine.host.as_deref()) => {
-            let needle = text.to_lowercase();
-            inspections.extend(
-                state
-                    .window
-                    .launching
-                    .recents
-                    .iter()
-                    .filter(|r| {
-                        host_of(r) != machine.host && r.path.to_lowercase().contains(&needle)
-                    })
-                    .map(|r| (machine.host.clone(), launcher.asked_path(state, r))),
+        if !outposts.is_empty()
+            && matches!(
+                launcher.listing(state, host.as_deref(), &dir),
+                Some(Listing::Missing)
+            )
+        {
+            listings.extend(
+                std::iter::once(None)
+                    .chain(outposts.iter().map(|o| Some(o.id.clone())))
+                    .filter(|h| *h != host && reachable(&outposts, h.as_deref()))
+                    .map(|h| (h, dir.clone())),
             );
         }
-        _ => {}
     }
     for host in reachable_hosts {
         request_catalog(state, which, opening, host, tx);
     }
     for (host, dir) in listings {
         request_listing(state, which, opening, host.as_deref(), &dir, tx);
-    }
-    for (host, path) in inspections {
-        request_inspection(state, which, opening, host.as_deref(), &path, tx);
     }
 }
 

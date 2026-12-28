@@ -42,7 +42,6 @@ impl Daemon {
         if name.is_empty() {
             return Ok(None);
         }
-        self.require_repository_resolver()?;
         if !msg.cwd.is_empty() {
             return Err("a start names a repository or a cwd, not both".into());
         }

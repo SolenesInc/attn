@@ -185,14 +185,13 @@ struct ResolvedHost {
 impl Daemon {
     pub fn routing_on(&self) -> bool {
         self.on(&setting::DELEGATION_ROUTING_ENABLED)
-            && self.on(&setting::REPOSITORY_RESOLVER_ENABLED)
     }
 
     fn require_delegation_routing(&self) -> Result<(), HandlerError> {
-        if !self.on(&setting::DELEGATION_ROUTING_ENABLED) {
-            return Err(setting::DELEGATION_ROUTING_ENABLED.refusal().into());
+        match self.routing_on() {
+            true => Ok(()),
+            false => Err(setting::DELEGATION_ROUTING_ENABLED.refusal().into()),
         }
-        self.require_repository_resolver()
     }
 
     /// The routings that are set on sessions. None counts while routing is off.

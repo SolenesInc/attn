@@ -3,15 +3,12 @@ use attn_protocol::Session;
 
 pub(crate) const SETTING: &str = "delegation.routing";
 const FEATURE: &str = "delegation_routing_enabled";
-const RESOLVER: &str = "repository_resolver_enabled";
 pub(crate) const HERE: &str = "here";
 pub(crate) const AUTO: &str = "auto";
 const HOME: &str = "home";
 
 pub(crate) fn shown(facts: &Facts) -> bool {
-    crate::setting::on(&facts.settings, FEATURE)
-        && crate::setting::on(&facts.settings, RESOLVER)
-        && !facts.outposts.is_empty()
+    crate::setting::on(&facts.settings, FEATURE) && !facts.outposts.is_empty()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

@@ -1789,7 +1789,7 @@ model DelegateMessage {
   host?: string;
   assignment: DelegateAssignment;
   cwd: string; // Empty when repo names the repository
-  repo?: string; // host/owner/name or owner/name, found or cloned on the target machine; needs repository_resolver_enabled
+  repo?: string; // host/owner/name or owner/name, found or cloned on the target machine
   cwd_base?: string;
   checkout?: DelegateCheckout;
   agent?: string;
@@ -3558,7 +3558,7 @@ model SpawnSessionMessage {
   typed?: string;              // Agent "shell" only: pasted at the shell's first prompt and never submitted; control characters are stripped, except newlines and tabs once the shell turns on bracketed paste
   command?: string;            // Agent "shell" only: typed at the shell's first prompt and submitted, as terminal open does. Refused for a shell that gives no command marks
   worktree?: LaunchWorktree;   // Start a new session in a new worktree of the repository at cwd, made by the launch's repository, worktree hook and worktree steps
-  repository?: string;         // A new session in this repository, host/owner/name, with cwd empty. With no host the repository's pin or the least busy machine takes it; the launch's repository step then finds its clone there, or clones it. Needs repository_resolver_enabled
+  repository?: string;         // A new session in this repository, host/owner/name, with cwd empty. With no host the repository's pin or the least busy machine takes it; the launch's repository step then finds its clone there, or clones it.
 }
 
 // The worktree a launch makes before it starts its session there. The launch
@@ -3568,7 +3568,6 @@ model LaunchWorktree {
   branch: string;            // The branch to create, or with existing the branch to check out, such as origin/feature
   starting_from?: string;    // The ref a new branch starts from; absent: the repository's default branch, read in the repository step. Refused with existing
   existing?: boolean;        // Check out branch instead of creating it
-  clone_url?: string;        // Clone into cwd first when no repository is there, and fetch its remotes when one is. At the home only
 }
 
 // PTY commands and events address a terminal: their `id` is the pane's
@@ -4735,8 +4734,7 @@ model RepositoryPlacement {
   pinned_to?: string; // The machine's name, when the repository's pin chose the machine
 }
 
-// Finds a repository on a machine and, with place, chooses its clone or clones it. Needs
-// repository_resolver_enabled.
+// Finds a repository on a machine and, with place, chooses its clone or clones it.
 @extension("x-on", #{ home: true })
 model RepositoryResolveMessage {
   cmd: "repository_resolve";
@@ -4756,7 +4754,7 @@ model RepositoryResolveResultMessage {
 
 // Every repository cloned on a machine of the home, once each, for the routed launcher. Asks every reachable machine
 // for its clones at once. Without wait it answers after the routed pick's window and names the machines still listing;
-// with wait it answers once their scans finish. Needs repository_resolver_enabled.
+// with wait it answers once their scans finish.
 @extension("x-on", #{ home: true })
 model RepositoriesReadMessage {
   cmd: "repositories_read";
@@ -4789,7 +4787,7 @@ model RepositoryPlace {
 }
 
 // Pins a repository to a machine: a start or delegation that names the repository and no machine goes there, busy or
-// not. No machine unpins it. Needs repository_resolver_enabled.
+// not. No machine unpins it.
 @extension("x-on", #{ home: true })
 model RepositoryPinMessage {
   cmd: "repository_pin";
@@ -4799,7 +4797,7 @@ model RepositoryPinMessage {
 }
 
 // Makes path the clone a start of the repository uses on machine, while a scan there still lists it. No path clears
-// it. Needs repository_resolver_enabled.
+// it.
 @extension("x-on", #{ home: true })
 model RepositoryDefaultCloneMessage {
   cmd: "repository_default_clone";

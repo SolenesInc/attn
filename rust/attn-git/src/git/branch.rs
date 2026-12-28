@@ -187,15 +187,6 @@ impl Client {
         )))
     }
 
-    pub async fn fetch_remotes(&self, ctx: &CancelCtx, repo_dir: &str) -> Result<()> {
-        let resolved = self.resolve_repo_dir(ctx, repo_dir).await?;
-        let args = ["fetch", "--all", "--prune"];
-        self.combined(ctx, Operation::Network, &resolved, &args)
-            .await
-            .map_err(fetch_failed)?;
-        Ok(())
-    }
-
     /// The short hash and the time of the commit, or None when there is none.
     pub async fn head_commit_info(
         &self,

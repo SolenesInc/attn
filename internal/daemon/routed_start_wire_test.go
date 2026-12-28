@@ -205,12 +205,6 @@ func storedOn(t *testing.T, app *testworld.Peer, msg protocol.SpawnSessionMessag
 	return "home"
 }
 
-func resolverOn(t *testing.T, app *testworld.Peer) string {
-	t.Helper()
-	setSetting(t, app, "repository_resolver_enabled", "true")
-	return projectsFolder(t, app)
-}
-
 func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 	for _, c := range []struct {
 		name         string
@@ -244,7 +238,7 @@ func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			inWorld(t, func(t *testing.T, w *world) {
 				app := w.App()
-				resolverOn(t, app)
+				projectsFolder(t, app)
 				o := startRoutedOutpost(t, w, app, c.reachable)
 				answered := func() {}
 				if c.pastDeadline {
@@ -288,7 +282,7 @@ func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 func TestAnAppThatConnectsOnceARoutedStartIsStoredSeesItLaunching(t *testing.T) {
 	inWorldHeldAt(t, []string{pausepoint.LaunchSessionStored}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		app := w.App()
-		resolverOn(t, app)
+		projectsFolder(t, app)
 		start := routedStart(app, routedRepository, "")
 		app.Send(start)
 		stored := held[pausepoint.LaunchSessionStored]
@@ -325,7 +319,7 @@ func TestARoutedStartOfAnAgentGoesOnlyToAMachineThatOffersIt(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			inPreparedWorld(t, prepareWorld(t, fakeagent.Claude), func(t *testing.T, w *world) {
 				app := w.App()
-				resolverOn(t, app)
+				projectsFolder(t, app)
 				o := startRoutedOutpost(t, w, app, true)
 				o.holds("/far/projects/shop")
 				o.hasClaude.Store(c.farHas)
@@ -346,7 +340,7 @@ func TestARoutedStartOfAnAgentGoesOnlyToAMachineThatOffersIt(t *testing.T) {
 func TestAPinnedRepositoryStartsOnItsMachineWhileItIsTheBusiest(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
-		resolverOn(t, app)
+		projectsFolder(t, app)
 		o := startRoutedOutpost(t, w, app, true)
 		o.holds("/far/projects/shop")
 		o.strained.Store(true)
@@ -373,7 +367,7 @@ func TestAPinnedRepositoryStartsOnItsMachineWhileItIsTheBusiest(t *testing.T) {
 func TestARetriedDelegationOfAPinnedRepositoryAnswersItsFirstOperation(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		resolverOn(t, app)
+		projectsFolder(t, app)
 		o := startRoutedOutpost(t, w, app, true)
 		o.holds("/far/projects/shop")
 		requireChoice(t, app, protocol.RepositoryPinMessage{Cmd: protocol.CmdRepositoryPin, Identity: routedRepository, Machine: protocol.Ptr("far")})
@@ -392,7 +386,7 @@ func TestARetriedDelegationOfAPinnedRepositoryAnswersItsFirstOperation(t *testin
 func TestADelegationByOwnerAndNameFollowsOnlyThePinOfTheRepositoryItResolvesTo(t *testing.T) {
 	inWorldHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		app, cli := w.App(), w.Client()
-		projects := resolverOn(t, app)
+		projects := projectsFolder(t, app)
 		shop := cloneAt(t, filepath.Join(projects, "shop"), "https://other.test/acme/shop.git")
 		startRoutedOutpost(t, w, app, true)
 		requireChoice(t, app, protocol.RepositoryPinMessage{Cmd: protocol.CmdRepositoryPin, Identity: routedRepository, Machine: protocol.Ptr("far")})
@@ -417,7 +411,7 @@ func TestADelegationByOwnerAndNameFollowsOnlyThePinOfTheRepositoryItResolvesTo(t
 func TestADelegationOfAFullIdentityPinnedToTheHomeGoesThereWhileTheCallersMachineStalls(t *testing.T) {
 	inWorldHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		app, cli := w.App(), w.Client()
-		shop := cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "https://forge.test/acme/shop.git")
+		shop := cloneAt(t, filepath.Join(projectsFolder(t, app), "shop"), "https://forge.test/acme/shop.git")
 		o := startRoutedOutpost(t, w, app, true)
 		w.settle()
 		if err := w.InjectSessionOn(o.id, "far-caller", "far-caller", "/far/projects/shop", "codex"); err != nil {
@@ -507,7 +501,7 @@ func placeOn(repository protocol.Repository, machine string) protocol.Repository
 func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
-		projects := resolverOn(t, app)
+		projects := projectsFolder(t, app)
 		shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
 		fix := filepath.Join(projects, "shop--fix")
 		runGit(t, shop, "worktree", "add", "-q", "-b", "fix", fix)
@@ -538,7 +532,7 @@ func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *test
 func TestRepositoriesReadLeavesTheClonesOfAMachineThatDoesNotAnswerUnknown(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
-		projects := resolverOn(t, app)
+		projects := projectsFolder(t, app)
 		cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
 		o := startRoutedOutpost(t, w, app, true)
 		o.holds("/far/projects/shop")
@@ -556,7 +550,7 @@ func TestRepositoriesReadLeavesTheClonesOfAMachineThatDoesNotAnswerUnknown(t *te
 func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutASecondScan(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
-		cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "git@forge.test:acme/shop.git")
+		cloneAt(t, filepath.Join(projectsFolder(t, app), "shop"), "git@forge.test:acme/shop.git")
 		endEachWindow(w, machinevitals.WindowTimer)
 		o := startRoutedOutpost(t, w, app, true)
 		o.holds("/far/projects/shop")
@@ -611,7 +605,7 @@ func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutAS
 func TestAPinAndADefaultCloneAreKeptUntilClearedOrTheirMachineIsForgotten(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
-		projects := resolverOn(t, app)
+		projects := projectsFolder(t, app)
 		shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
 		o := startRoutedOutpost(t, w, app, true)
 		o.holds("/far/projects/shop")
@@ -659,7 +653,7 @@ func TestARoutedStartWithAWorktreeUsesAndListsTheForkCloneThatHoldsTheRepository
 	t.Setenv("GIT_CONFIG_VALUE_0", "https://forge.test/")
 	w := newWorld(t)
 	app := w.App()
-	projects := resolverOn(t, app)
+	projects := projectsFolder(t, app)
 	fork := cloneAt(t, filepath.Join(projects, "shop"), "https://forge.test/me/shop.git")
 	runGit(t, fork, "remote", "add", "upstream", "https://forge.test/acme/shop.git")
 	runGit(t, fork, "push", "-q", "origin", "main")
@@ -696,7 +690,7 @@ func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBran
 	w.Vars = append(w.Vars, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=url.file://"+forge+"/.insteadOf", "GIT_CONFIG_VALUE_0=https://forge.test/")
 	w.start()
 	app := w.App()
-	projects := resolverOn(t, app)
+	projects := projectsFolder(t, app)
 
 	start := func(branch string) (protocol.SessionLaunch, protocol.SpawnResultMessage) {
 		t.Helper()
@@ -731,7 +725,7 @@ func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBran
 func TestAnAgentStartedByRepositoryIsTitledFromItsFirstPrompt(t *testing.T) {
 	w := newTitlingWorld(t, fakeagent.Claude)
 	app := w.App()
-	projects := resolverOn(t, app)
+	projects := projectsFolder(t, app)
 	clone := cloneAt(t, filepath.Join(projects, "shop"), "https://forge.test/acme/shop.git")
 	session := w.Spawn(app, fakeagent.Claude, clone, func(m *protocol.SpawnSessionMessage) {
 		m.Cwd = ""

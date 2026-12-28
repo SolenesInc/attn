@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "41ea47821098";
+pub const PROTOCOL_VERSION: &str = "a6b21c268356";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -15586,14 +15586,12 @@ pub type LaunchStepState = String;
 pub struct LaunchWorktree {
     pub branch: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub clone_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub existing: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub starting_from: Option<String>,
 }
 
-read_object!(LaunchWorktree requires [0] reads [0 "branch" branch required, 1 "clone_url" clone_url plain, 2 "existing" existing plain, 3 "starting_from" starting_from plain]);
+read_object!(LaunchWorktree requires [0] reads [0 "branch" branch required, 1 "existing" existing plain, 2 "starting_from" starting_from plain]);
 pub type LayoutDockEdge = String;
 pub type LayoutPaneKind = String;
 pub type LayoutSplitDirection = String;

@@ -19,7 +19,7 @@ The palette lets you search and run commands, or jump to agents and tiles, from 
 - **Flow:** snooze and unsnooze work only in attention queue flow. Settle works in attention queue flow on an agent owed an attention turn, and in either flow on an agent in the automations queue. Priority works in both flows.
 - **Profiles:** both lists and the palette's learned command history belong to one profile. Picking a profile switch from the palette counts in the profile where the user picked it.
 - **Harnesses:** the context cap command applies only to Claude Code and Codex. Shared Codex adds commands of its own ([shared-codex.md](shared-codex.md)).
-- **Settings:** titled commands from the profile's modules need `tile_calls_enabled` ([modules.md](modules.md)). "Route <name>'s delegations…" needs `delegation_routing_enabled`, `repository_resolver_enabled`, and an outpost ([machines.md](machines.md)). Pressing Escape inside that command's rows returns to the command list.
+- **Settings:** titled commands from the profile's modules need `tile_calls_enabled` ([modules.md](modules.md)). "Route <name>'s delegations…" needs `delegation_routing_enabled` and an outpost ([machines.md](machines.md)). Pressing Escape inside that command's rows returns to the command list.
 - **Keyboard:** pressing Escape closes the palette and returns focus to where it was before.
 - **Idle cost:** the palette exists only while open, and asks the daemon for command history once each time it opens.
 - **Accessibility:** the search field keeps keyboard focus and names the highlighted row as its active descendant, so VoiceOver reads rows like "Set up Chief (2 of 19)".

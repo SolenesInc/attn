@@ -70,7 +70,6 @@ impl Daemon {
     }
 
     async fn pin_repository(&self, m: &RepositoryPinMessage) -> Result<(), HandlerError> {
-        self.require_repository_resolver()?;
         let id = parse_identity(&m.identity)?.to_string();
         let host = match m.machine.as_deref().unwrap_or_default().trim() {
             "" => String::new(),
@@ -92,7 +91,6 @@ impl Daemon {
         &self,
         m: &RepositoryDefaultCloneMessage,
     ) -> Result<(), HandlerError> {
-        self.require_repository_resolver()?;
         let id = parse_identity(&m.identity)?.to_string();
         let machine = self.read_machine(&m.machine).await?;
         let path = m.path.as_deref().unwrap_or_default().trim();
@@ -129,7 +127,6 @@ impl Daemon {
         self: &Arc<Self>,
         wait: bool,
     ) -> Result<(Vec<Repository>, Vec<String>), HandlerError> {
-        self.require_repository_resolver()?;
         let readings = self.machine_readings(|_| true).await?;
         let choices = self.store.repository_choices().await?;
         let life = self.life.ctx();

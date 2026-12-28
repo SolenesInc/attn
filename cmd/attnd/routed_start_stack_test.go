@@ -26,7 +26,6 @@ func TestRoutedStartsSpreadOverTheMachinesCloneWhereTheyLandAndFollowAPin(t *tes
 	home.Start()
 	north.Start()
 	south.Start()
-	requireStdout(t, home.Attn("settings", "set", "repository_resolver_enabled", "true"), "repository_resolver_enabled = true")
 	for _, machine := range []*testworld.Stack{home, north, south} {
 		projects := machine.Path("projects")
 		requireStdout(t, machine.Attn("settings", "set", "projects_directory", projects), "projects_directory = "+projects)

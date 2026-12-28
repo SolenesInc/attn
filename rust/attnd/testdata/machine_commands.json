@@ -1144,7 +1144,6 @@
       ],
       "worktree": {
        "branch": "a <b> & é\u2028",
-       "clone_url": "a <b> & é\u2028",
        "existing": true,
        "starting_from": "a <b> & é\u2028"
       }
@@ -4476,7 +4475,6 @@
        ],
        "worktree": {
         "branch": "a <b> & é\u2028",
-        "clone_url": "a <b> & é\u2028",
         "existing": true,
         "starting_from": "a <b> & é\u2028"
        }
@@ -7116,7 +7114,6 @@
       ],
       "worktree": {
        "branch": "a <b> & é\u2028",
-       "clone_url": "a <b> & é\u2028",
        "existing": true,
        "starting_from": "a <b> & é\u2028"
       }

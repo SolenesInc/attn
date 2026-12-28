@@ -133,7 +133,6 @@ pub trait RepositoriesInterface {
         host: &str,
         explicit: bool,
     ) -> Result<NamedRepository, HandlerError>;
-    fn require_repository_resolver(&self) -> Result<(), HandlerError>;
     async fn repository_machine_name(&self, host: &str) -> String;
     fn last_scan(&self, host: &str) -> Option<MachineClones>;
     async fn place_repository(
