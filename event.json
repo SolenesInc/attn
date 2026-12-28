@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: tell a routine's chat, not the bot's, that the user closed its worker",
+  "at": "2026-12-28T18:34:20.348Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52353550536",
+  "repairs": "81a83705b5"
+}
