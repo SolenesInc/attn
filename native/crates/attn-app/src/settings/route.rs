@@ -2303,7 +2303,7 @@ pub(crate) fn sync_focus(state: &mut State, tx: &mut Tx) {
         && p.keys_in != wanted
     {
         p.keys_in = wanted.clone();
-        tx.focus(wanted, true);
+        tx.focus_and_reveal(wanted, true);
     }
 }
 
@@ -2785,7 +2785,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
                     && std::mem::take(&mut p.moved)
                 {
                     let key = p.keys_in.clone();
-                    tx.focus(key, true);
+                    tx.focus_and_reveal(key, true);
                 }
                 sync_focus(state, tx);
             })
@@ -3453,7 +3453,7 @@ pub(crate) fn take_back_from_shell(state: &mut State, owner: &Owner, tx: &mut Tx
     if let Some(p) = picker_mut(state).filter(|_| shows) {
         p.column = Column::Sources;
         p.keys_in = FILTER.to_owned();
-        tx.focus(FILTER.to_owned(), true);
+        tx.focus_and_reveal(FILTER.to_owned(), true);
     }
     shows
 }

@@ -262,7 +262,7 @@ fn add_header(state: &mut State, tx: &mut Tx) {
     let editor = editor(state);
     editor.unsent = editor.add_header().err();
     if editor.unsent.is_none() {
-        tx.focus(format!("{KEY}.header-name"), false);
+        tx.focus_and_reveal(format!("{KEY}.header-name"), false);
     }
 }
 

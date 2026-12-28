@@ -121,7 +121,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         ..Opener::default()
     };
     state.window.open_layer(Layer::Palette(Palette::Files));
-    tx.focus(FIELD, false);
+    tx.focus_and_reveal(FIELD, false);
     state.ask(
         |id| RecentFilesMessage {
             limit: Some(RECENTS),

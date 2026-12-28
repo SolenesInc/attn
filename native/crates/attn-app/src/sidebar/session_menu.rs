@@ -416,7 +416,7 @@ fn phone_notifications_menu(
                 if let Some(menu) = &mut state.window.session_menu {
                     menu.phones = false;
                 }
-                tx.focus(format!("{MENU}.phones"), true);
+                tx.focus_and_reveal(format!("{MENU}.phones"), true);
             }),
     );
     let mut layer = Vec::new();
@@ -549,7 +549,7 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
                         menu.phones = true;
                         menu.opened_ms = now_ms;
                     }
-                    tx.focus(format!("{MENU}.phones.all"), true);
+                    tx.focus_and_reveal(format!("{MENU}.phones.all"), true);
                 },
             );
             if let Some(bell) = bell {

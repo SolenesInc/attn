@@ -951,7 +951,7 @@ fn follow_pressed_link(
     tx: &mut Tx,
 ) {
     if at.in_panel() {
-        tx.focus(super::SHEET, false);
+        tx.focus_and_reveal(super::SHEET, false);
     }
     links::follow_pressed(state, document, href, tx);
 }
@@ -2668,7 +2668,7 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Action::TerminalToggleMaximize => {
             if super::panel::toggle_wide(state) {
                 crate::browser::asks_page_keys_beside(state, super::SHEET);
-                tx.focus(super::SHEET, false);
+                tx.focus_and_reveal(super::SHEET, false);
             } else {
                 crate::browser::asks_page_lets_go(state, tx);
                 super::focus_active(state, tx);

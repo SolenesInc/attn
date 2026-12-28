@@ -753,7 +753,7 @@ pub(crate) fn open_new_bed(state: &mut State, return_focus: Option<String>, tx: 
         error: None,
         saving: false,
     });
-    tx.focus(FORM_NAME, true);
+    tx.focus_and_reveal(FORM_NAME, true);
 }
 
 pub(crate) fn open_edit_bed(state: &mut State, bed: GardenBed, tx: &mut Tx) {
@@ -775,7 +775,7 @@ pub(crate) fn open_edit_bed(state: &mut State, bed: GardenBed, tx: &mut Tx) {
         error: None,
         saving: false,
     });
-    tx.focus(FORM_NAME, true);
+    tx.focus_and_reveal(FORM_NAME, true);
 }
 
 pub(crate) fn close_bed_form(state: &mut State, tx: &mut Tx) {
@@ -810,7 +810,7 @@ fn submit_bed_form(state: &mut State, tx: &mut Tx) {
     let name = form.name.text.trim().to_owned();
     if name.is_empty() {
         form.error = Some("Give this bed a name.".to_owned());
-        tx.focus(FORM_NAME, true);
+        tx.focus_and_reveal(FORM_NAME, true);
         return;
     }
     let id = form.id.clone();
@@ -852,7 +852,7 @@ fn submit_bed_form(state: &mut State, tx: &mut Tx) {
                         form.saving = false;
                         form.error = Some(reason);
                     }
-                    tx.focus(FORM_NAME, true);
+                    tx.focus_and_reveal(FORM_NAME, true);
                 }
             }
         },
@@ -899,7 +899,7 @@ fn delete_bed_form(state: &mut State, tx: &mut Tx) {
                         form.saving = false;
                         form.error = Some(reason);
                     }
-                    tx.focus(FORM_NAME, true);
+                    tx.focus_and_reveal(FORM_NAME, true);
                 }
             }
         },
@@ -1092,7 +1092,7 @@ pub(crate) fn open_bed_picker(
         busy: false,
     });
     if let Some(first_focus) = picker_keys(state).into_iter().next() {
-        tx.focus(first_focus, true);
+        tx.focus_and_reveal(first_focus, true);
     }
 }
 
@@ -1211,7 +1211,7 @@ fn picker_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 (Some(at), true) => (at + 1).min(keys.len() - 1),
                 (Some(at), false) => at.saturating_sub(1),
             };
-            tx.focus(&keys[next], true);
+            tx.focus_and_reveal(&keys[next], true);
             true
         }
         _ => false,

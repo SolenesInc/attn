@@ -104,7 +104,7 @@ fn holds_writing(state: &mut State, id: &str, tx: &mut Tx) -> bool {
         .and_then(|m| m.popup.as_ref())
         .is_some_and(|p| p.writing);
     if writing {
-        tx.focus(comment_field_key(id), false);
+        tx.focus_and_reveal(comment_field_key(id), false);
     }
     writing
 }
@@ -117,7 +117,7 @@ fn open_popup(state: &mut State, id: &str, popup: Popup, tx: &mut Tx) {
     marking.popup = Some(popup);
     marking.notice = None;
     if writing {
-        tx.focus(comment_field_key(id), false);
+        tx.focus_and_reveal(comment_field_key(id), false);
     }
 }
 
@@ -278,7 +278,7 @@ pub(crate) fn write(state: &mut State, id: &str, tx: &mut Tx) {
         .and_then(|m| m.popup.as_mut())
     {
         popup.writing = true;
-        tx.focus(comment_field_key(id), false);
+        tx.focus_and_reveal(comment_field_key(id), false);
     }
 }
 

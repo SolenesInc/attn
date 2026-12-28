@@ -104,7 +104,7 @@ fn decide(state: &mut State, allow: bool, tx: &mut Tx) {
                 let profile_changed = allow && current != prompt.expected_profile_id;
                 if profile_changed {
                     prompt.expected_profile_id = current;
-                    tx.focus(DENY, true);
+                    tx.focus_and_reveal(DENY, true);
                 }
                 let at = if profile_changed {
                     Some(DENY.to_owned())

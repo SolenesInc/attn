@@ -80,7 +80,7 @@ pub(super) fn back_to_now(state: &mut State, tx: &mut Tx) {
     let machines = &mut state.window.machines;
     machines.river.until = None;
     machines.revision += 1;
-    tx.focus(FILTER, false);
+    tx.focus_and_reveal(FILTER, false);
 }
 
 pub(super) fn drag(state: &mut State, seconds: f32, starts: bool) {

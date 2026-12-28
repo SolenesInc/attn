@@ -317,7 +317,7 @@ fn worktree_row(state: &State, w: &Worktree, selected: bool, t: &Tokens) -> (Lis
         .value(if selected { "selected" } else { "" })
         .on_press(move |state: &mut State, tx: &mut Tx| {
             super::select(state, &chosen);
-            tx.focus(LIST, false);
+            tx.focus_and_reveal(LIST, false);
         });
     let under = note_line(&format!("ledger.row.{path}.note"), row_state, t)
         .map(|line| Block::custom(format!("ledger.row.{path}.note.block"), line))
@@ -384,7 +384,7 @@ fn saved_row(
         .value(if selected { "selected" } else { "" })
         .on_press(move |state: &mut State, tx: &mut Tx| {
             super::select(state, &chosen);
-            tx.focus(LIST, false);
+            tx.focus_and_reveal(LIST, false);
         });
     let under = note_line(&format!("ledger.row.{key}.note"), row_state, t)
         .map(|line| Block::custom(format!("ledger.row.{key}.note.block"), line))
@@ -418,7 +418,7 @@ fn swept_row(state: &State, e: &WorktreeSweepEntry, selected: bool, t: &Tokens) 
         .a11y_value(if selected { "selected" } else { "" })
         .on_press(move |state: &mut State, tx: &mut Tx| {
             super::select(state, &id);
-            tx.focus(LIST, false);
+            tx.focus_and_reveal(LIST, false);
         })
 }
 
@@ -1034,11 +1034,11 @@ fn query_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let ledger = &mut state.window.ledger.worktrees;
     if ledger.query.text.is_empty() {
-        tx.focus(LIST, false);
+        tx.focus_and_reveal(LIST, false);
     } else {
         ledger.query = rune::TextEdit::default();
         super::query_edited(state);
-        tx.focus(QUERY, false);
+        tx.focus_and_reveal(QUERY, false);
     }
     true
 }

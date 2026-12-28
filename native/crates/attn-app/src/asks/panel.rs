@@ -536,7 +536,7 @@ fn go_inside_once_it_can(state: &State, tx: &mut Tx) {
 pub(crate) fn step_out(state: &mut State, tx: &mut Tx) -> bool {
     let left = crate::scripts::step_out(state);
     if left {
-        tx.focus(SCRIPT_KEYS, false);
+        tx.focus_and_reveal(SCRIPT_KEYS, false);
     }
     left
 }
@@ -792,7 +792,7 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
         crate::focus::FocusScope::AsksTerminal,
         crate::focus::FocusReturn::None,
     );
-    tx.focus(TERMINAL, false);
+    tx.focus_and_reveal(TERMINAL, false);
     if already_open {
         crate::follow_terminals(state, tx);
         return;
@@ -911,7 +911,7 @@ fn take_keys(state: &mut State, tx: &mut Tx) {
             crate::focus::FocusScope::AsksTerminal,
             crate::focus::FocusReturn::None,
         );
-        tx.focus(TERMINAL, false);
+        tx.focus_and_reveal(TERMINAL, false);
         crate::follow_terminals(state, tx);
     }
 }

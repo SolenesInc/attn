@@ -500,7 +500,7 @@ fn board(state: &mut State) -> &mut Board {
 
 fn select(state: &mut State, id: &str, tx: &mut Tx) {
     board(state).selected = Some(id.to_owned());
-    tx.focus(card_key(id), true);
+    tx.focus_and_reveal(card_key(id), true);
 }
 
 fn drill(state: &mut State, id: &str, tx: &mut Tx) {
@@ -516,7 +516,7 @@ fn drill(state: &mut State, id: &str, tx: &mut Tx) {
     }
     walk.trail_seeds.retain(|k, _| walk.trail.contains(k));
     tx.instant();
-    tx.focus(BOARD, false);
+    tx.focus_and_reveal(BOARD, false);
     super::follow(state, tx);
 }
 
@@ -529,7 +529,7 @@ fn climb_to(state: &mut State, depth: usize, tx: &mut Tx) {
     walk.trail = trail;
     walk.trail_seeds.retain(|k, _| walk.trail.contains(k));
     tx.instant();
-    tx.focus(BOARD, false);
+    tx.focus_and_reveal(BOARD, false);
     super::follow(state, tx);
 }
 
@@ -537,7 +537,7 @@ fn toggle_menu(state: &mut State, id: &str, tx: &mut Tx) {
     let walk = board(state);
     if walk.menu_for.as_deref() == Some(id) {
         walk.menu_for = None;
-        tx.focus(card_key(id), true);
+        tx.focus_and_reveal(card_key(id), true);
         return;
     }
     walk.menu_for = Some(id.to_owned());
@@ -551,8 +551,8 @@ fn toggle_menu(state: &mut State, id: &str, tx: &mut Tx) {
         .and_then(|id| find_seed(state, &id))
         .and_then(|seed| verbs_for(&seed.status).first().copied());
     match first {
-        Some(verb) => tx.focus(format!("{MENU_PREFIX}{}", verb.name()), true),
-        None => tx.focus(card_key(id), true),
+        Some(verb) => tx.focus_and_reveal(format!("{MENU_PREFIX}{}", verb.name()), true),
+        None => tx.focus_and_reveal(card_key(id), true),
     }
 }
 
@@ -573,7 +573,7 @@ fn begin_verb(state: &mut State, seed: Arc<Seed>, verb: Verb, tx: &mut Tx) {
     walk.drag = None;
     walk.compose = Some(Compose { seed, verb });
     walk.words = TextEdit::default();
-    tx.focus(COMPOSE_FIELD, true);
+    tx.focus_and_reveal(COMPOSE_FIELD, true);
 }
 
 fn cancel_compose(state: &mut State, tx: &mut Tx) {
@@ -584,8 +584,8 @@ fn cancel_compose(state: &mut State, tx: &mut Tx) {
     let seed = walk.compose.take().map(|c| c.seed.id.clone());
     walk.error = None;
     match seed {
-        Some(id) => tx.focus(card_key(&id), true),
-        None => tx.focus(BOARD, false),
+        Some(id) => tx.focus_and_reveal(card_key(&id), true),
+        None => tx.focus_and_reveal(BOARD, false),
     }
 }
 
@@ -604,7 +604,7 @@ fn commit(state: &mut State, tx: &mut Tx) {
             seed.id,
             verb.prompt()
         ));
-        tx.focus(COMPOSE_FIELD, true);
+        tx.focus_and_reveal(COMPOSE_FIELD, true);
         return;
     }
     walk.busy = true;
@@ -683,13 +683,13 @@ fn moved(state: &mut State, id: &str, outcome: Result<(), String>, tx: &mut Tx) 
     walk.busy = false;
     if let Err(reason) = outcome {
         walk.error = Some(reason);
-        tx.focus(COMPOSE_FIELD, true);
+        tx.focus_and_reveal(COMPOSE_FIELD, true);
         return;
     }
     walk.compose = None;
     walk.error = None;
     walk.selected = Some(id.to_owned());
-    tx.focus(card_key(id), true);
+    tx.focus_and_reveal(card_key(id), true);
 }
 
 fn escape(state: &mut State, tx: &mut Tx) -> bool {
@@ -699,7 +699,7 @@ fn escape(state: &mut State, tx: &mut Tx) -> bool {
         return true;
     }
     if let Some(id) = walk.menu_for.take() {
-        tx.focus(card_key(&id), true);
+        tx.focus_and_reveal(card_key(&id), true);
         return true;
     }
     if walk.drag.take().is_some() {
@@ -867,7 +867,7 @@ fn menu_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         (Some(at), true) => (at + 1).min(verbs.len() - 1),
         (Some(at), false) => at.saturating_sub(1),
     };
-    tx.focus(format!("{MENU_PREFIX}{}", verbs[next].name()), true);
+    tx.focus_and_reveal(format!("{MENU_PREFIX}{}", verbs[next].name()), true);
     true
 }
 

@@ -42,7 +42,7 @@ pub(super) fn view(panel: &Panel, cx: &mut Cx<Panel>) -> El {
                 panel.dropping = false;
                 panel.attach(paths.iter().map(|p| File::on_disk(p)).collect());
                 panel.take_keys();
-                tx.focus(MESSAGE, false);
+                tx.focus_and_reveal(MESSAGE, false);
             },
         )
         .on_drop_hover(|panel: &mut Panel, over: bool, _: &mut Tx| panel.dropping = over)

@@ -329,7 +329,7 @@ pub(crate) fn begin(
             };
             state.readings.reviews.edit_text = LongText::new(open.text());
             state.readings.reviews.editing = Some(open);
-            tx.focus(FIELD, false);
+            tx.focus_and_reveal(FIELD, false);
             state.readings.revision += 1;
         },
         tx,

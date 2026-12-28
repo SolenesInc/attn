@@ -219,7 +219,7 @@ pub(crate) fn new_session(
     {
         let key = launcher.field_key();
         if state.window.layer().is_none() {
-            tx.focus(key, false);
+            tx.focus_and_reveal(key, false);
         }
         return;
     }
@@ -229,7 +229,7 @@ pub(crate) fn new_session(
 pub(crate) fn new_note(state: &mut State, tx: &mut Tx) {
     let which = match state.window.launching.shown_inline() {
         Some(launcher) if state.window.layer().is_none() => {
-            tx.focus(launcher.field_key(), false);
+            tx.focus_and_reveal(launcher.field_key(), false);
             Which::Inline
         }
         _ => {
@@ -263,7 +263,7 @@ pub(crate) fn show_launcher(state: &mut State, launcher: Launcher, tx: &mut Tx) 
     } else {
         state.window.open_layer(crate::shell::Layer::NewSession);
     }
-    tx.focus(key, false);
+    tx.focus_and_reveal(key, false);
     opened(state, Which::Dialog, tx);
 }
 

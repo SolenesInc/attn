@@ -70,7 +70,7 @@ impl Terminals {
                 height: None,
             },
         );
-        tx.focus(filter_field_key(id), false);
+        tx.focus_and_reveal(filter_field_key(id), false);
         self.undrawn = true;
     }
 

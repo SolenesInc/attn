@@ -582,7 +582,7 @@ pub(super) fn pick(state: &mut State, pick: Option<Pick>, tx: &mut Tx) {
     if let Some(picked) = &machines.table.picked {
         tx.scroll_into_view(picked.row_key());
     }
-    tx.focus(FILTER, false);
+    tx.focus_and_reveal(FILTER, false);
     if let Some((host, _)) = now.filter(|now| before.as_ref() != Some(now)) {
         ask(state, &host, tx.clock());
     }
@@ -667,12 +667,12 @@ pub(crate) fn sort_by(state: &mut State, sort: Sort, tx: &mut Tx) {
     machines.table.sort = sort;
     machines.revision += 1;
     ask_all(state, tx.clock());
-    tx.focus(FILTER, false);
+    tx.focus_and_reveal(FILTER, false);
 }
 
 pub(crate) fn stop(state: &mut State, tx: &mut Tx) {
     kill(state, tx);
-    tx.focus(FILTER, false);
+    tx.focus_and_reveal(FILTER, false);
 }
 
 pub(super) fn stop_row(state: &mut State, process: Pick, tx: &mut Tx) {

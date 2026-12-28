@@ -37,7 +37,7 @@ fn focus_filter(state: &mut State, tx: &mut Tx) {
     state.window.queue_cursor = None;
     state.window.agent_filter.focused = true;
     tx.scroll_into_view_in("sidebar.scroll", "queue.filter");
-    tx.focus(super::queue_view::FILTER_FIELD, false);
+    tx.focus_and_reveal(super::queue_view::FILTER_FIELD, false);
 }
 
 pub(crate) fn toggle_agent_list(state: &mut State, tx: &mut Tx) {
@@ -141,7 +141,7 @@ fn walk(state: &mut State, down: bool, tx: &mut Tx) -> bool {
     let row = rows[next].clone();
     state.window.agent_filter.focused = false;
     tx.scroll_into_view_in("sidebar.scroll", row.key.clone());
-    tx.focus(super::queue_view::LIST, true);
+    tx.focus_and_reveal(super::queue_view::LIST, true);
     state.window.queue_cursor = Some(row);
     true
 }

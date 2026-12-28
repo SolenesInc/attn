@@ -296,7 +296,7 @@ pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
     search.routing = None;
     search.opening += 1;
     ask_history(state, tx);
-    tx.focus(FIELD, false);
+    tx.focus_and_reveal(FIELD, false);
 }
 
 pub(crate) fn open_move_to_desktop(state: &mut State, desktop: String, leaf: String, tx: &mut Tx) {
@@ -335,7 +335,7 @@ fn choose_destination(state: &mut State, moving: Moving, tx: &mut Tx) {
     search.routing = None;
     search.moving = Some(moving);
     attn_ui::finder::reveal(tx, view::LIST, None);
-    tx.focus(FIELD, false);
+    tx.focus_and_reveal(FIELD, false);
 }
 
 fn choose_routing(state: &mut State, session: String, tx: &mut Tx) {
@@ -352,7 +352,7 @@ fn choose_routing(state: &mut State, session: String, tx: &mut Tx) {
         from_commands,
     });
     attn_ui::finder::reveal(tx, view::LIST, None);
-    tx.focus(FIELD, false);
+    tx.focus_and_reveal(FIELD, false);
 }
 
 fn routed_agent_of<'a>(state: &'a State, id: &str) -> Option<&'a Session> {

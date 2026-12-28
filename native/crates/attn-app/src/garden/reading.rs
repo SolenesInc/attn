@@ -116,7 +116,7 @@ fn read_key(state: &mut State, doc: &Doc, wide: bool, ev: &KeyEvent, tx: &mut Tx
     }
     let shown = (super::living_trail(state).pop())
         .filter(|id| view::walkable_rows(state, Some(id)).contains(id));
-    tx.focus(
+    tx.focus_and_reveal(
         shown.map_or_else(|| BODY.to_owned(), |id| view::row_key(&id)),
         false,
     );
@@ -133,7 +133,7 @@ fn list_key(state: &mut State, reader: Option<Doc>, ev: &KeyEvent, tx: &mut Tx) 
             None => tx.focused() == Some(BODY),
         };
     if ev.key == Key::Enter && on_open_row {
-        tx.focus(READER, false);
+        tx.focus_and_reveal(READER, false);
         return true;
     }
     let command = match vim::step(&mut state.window.ephemeral.vim_prefix, LIST, ev, tx) {
@@ -154,7 +154,7 @@ fn list_key(state: &mut State, reader: Option<Doc>, ev: &KeyEvent, tx: &mut Tx) 
             reading::read(state, &reader, command, tx)
         }
         (Command::Right, Some(_)) if on_open_row => {
-            tx.focus(READER, false);
+            tx.focus_and_reveal(READER, false);
             true
         }
         (Command::Right, _) if view::columns(state) => match super::focused_row(tx) {

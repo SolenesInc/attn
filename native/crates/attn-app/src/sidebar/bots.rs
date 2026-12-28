@@ -172,13 +172,13 @@ pub(crate) fn open_make(state: &mut State, tx: &mut Tx) {
         make.error = None;
     }
     bots.bump();
-    tx.focus(NAME_FIELD, false);
+    tx.focus_and_reveal(NAME_FIELD, false);
 }
 
 pub(crate) fn close_make(state: &mut State, tx: &mut Tx) {
     if state.window.bots.make.take().is_some() {
         state.window.bots.bump();
-        tx.focus(ADD_BUTTON, true);
+        tx.focus_and_reveal(ADD_BUTTON, true);
     }
 }
 
@@ -590,13 +590,13 @@ fn bot_row(
                 }
                 Key::Up => {
                     if let Some(target) = &prev_key {
-                        tx.focus(target.clone(), true);
+                        tx.focus_and_reveal(target.clone(), true);
                     }
                     true
                 }
                 Key::Down => {
                     if let Some(target) = &next_key {
-                        tx.focus(target.clone(), true);
+                        tx.focus_and_reveal(target.clone(), true);
                     }
                     true
                 }

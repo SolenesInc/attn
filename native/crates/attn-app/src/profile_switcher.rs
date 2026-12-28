@@ -106,7 +106,7 @@ fn cycle(state: &mut State, held: Option<Mods>, tx: &mut Tx) {
         step(state, 1);
     }
     state.window.open_layer(Layer::ProfileSwitcher);
-    tx.focus(MENU, false);
+    tx.focus_and_reveal(MENU, false);
 }
 
 pub(crate) fn on_modifiers(state: &mut State, mods: Mods, tx: &mut Tx) -> bool {
@@ -151,7 +151,7 @@ fn back_to_list(state: &mut State, tx: &mut Tx) {
     let switcher = &mut state.window.profile_switcher;
     switcher.mode = Mode::List;
     switcher.refusal = None;
-    tx.focus(MENU, false);
+    tx.focus_and_reveal(MENU, false);
 }
 
 fn enter(state: &mut State, mode: Mode, tx: &mut Tx) {
@@ -159,7 +159,7 @@ fn enter(state: &mut State, mode: Mode, tx: &mut Tx) {
     let switcher = &mut state.window.profile_switcher;
     switcher.mode = mode;
     switcher.refusal = None;
-    tx.focus(if naming { NAME_FIELD } else { MENU }, false);
+    tx.focus_and_reveal(if naming { NAME_FIELD } else { MENU }, false);
 }
 
 fn ordered(state: &State) -> Vec<&Profile> {

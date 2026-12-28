@@ -43,7 +43,7 @@ pub(crate) fn open(state: &mut State, start: Start, spot: Spot, tx: &mut Tx) {
         .window
         .push_overlay(crate::focus::Overlay::HarnessMenu, ret);
     if let Some(agent) = focused {
-        tx.focus(item_key(&agent), true);
+        tx.focus_and_reveal(item_key(&agent), true);
     }
     state.window.ephemeral.harness_menu = Some(Open { start, spot });
 }

@@ -139,7 +139,7 @@ pub(crate) fn show(state: &mut State, tx: &mut Tx) {
     };
     let from = spot_on(state, &desktop);
     open_at(state, from.clone(), from, Mode::Kept);
-    tx.focus(LAYER, false);
+    tx.focus_and_reveal(LAYER, false);
 }
 
 fn open_at(state: &mut State, from: Spot, at: Spot, mode: Mode) {

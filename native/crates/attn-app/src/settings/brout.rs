@@ -155,7 +155,7 @@ fn applied(
     let routing = stored
         .and_then(|s| Document::parse(&s.document))
         .map_or_else(|| sent.to_vec(), |doc| doc.routing);
-    tx.focus(next_focus(after, &routing), false);
+    tx.focus_and_reveal(next_focus(after, &routing), false);
     test_all(state, routing, tx);
 }
 
@@ -276,7 +276,7 @@ pub(super) fn save(state: &mut State, tx: &mut Tx) {
         Err((part, why)) => {
             let key = editor::part_key(&part);
             ed.unsent = why.map(|why| (part, why));
-            tx.focus(key, false);
+            tx.focus_and_reveal(key, false);
         }
     }
 }
@@ -294,7 +294,7 @@ pub(super) fn cancel_editor(state: &mut State, tx: &mut Tx) {
         Some(name) => format!("settings.brout.provider.{name}.edit"),
         None => ADD_PROVIDER.to_owned(),
     };
-    tx.focus(focus, false);
+    tx.focus_and_reveal(focus, false);
 }
 
 fn edit_provider(state: &mut State, name: &str, tx: &mut Tx) {
@@ -306,7 +306,7 @@ fn edit_provider(state: &mut State, name: &str, tx: &mut Tx) {
     page.editor = Some(Editor::open(name, provider));
     page.removing = None;
     page.refused = None;
-    tx.focus(editor::part_key(&Part::Name), false);
+    tx.focus_and_reveal(editor::part_key(&Part::Name), false);
 }
 
 fn add_provider(state: &mut State, tx: &mut Tx) {
@@ -314,7 +314,7 @@ fn add_provider(state: &mut State, tx: &mut Tx) {
     page.editor = Some(Editor::new());
     page.removing = None;
     page.refused = None;
-    tx.focus(editor::part_key(&Part::Name), false);
+    tx.focus_and_reveal(editor::part_key(&Part::Name), false);
 }
 
 fn remove_provider(state: &mut State, name: &str, tx: &mut Tx) {
@@ -702,7 +702,7 @@ fn providers(state: &State, doc: &Document, t: &Tokens) -> Block {
                         .size(Size::Compact)
                         .on_press(move |state: &mut State, tx: &mut Tx| {
                             page_state(state).removing = None;
-                            tx.focus(focus.clone(), false);
+                            tx.focus_and_reveal(focus.clone(), false);
                         })
                         .build(t)
                         .key(format!("{key}.cancel"))

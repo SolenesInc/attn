@@ -217,8 +217,8 @@ fn focus_row(state: &mut State, tx: &mut Tx) {
         Phase::Unconfigured | Phase::Configuring | Phase::Starting
     );
     match view.session {
-        _ if row == SLOT && !setting_up => tx.focus(format!("{SLOT}.start"), true),
-        _ => tx.focus(row, true),
+        _ if row == SLOT && !setting_up => tx.focus_and_reveal(format!("{SLOT}.start"), true),
+        _ => tx.focus_and_reveal(row, true),
     }
 }
 

@@ -320,7 +320,7 @@ fn row_key(pane: &str, place: i64) -> String {
 pub(super) fn open(state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
     talk_of(state, session).tree_open = true;
     talk::changed(state);
-    tx.focus(list_key(pane), false);
+    tx.focus_and_reveal(list_key(pane), false);
     if let Some(shown) = place::shown(state, session) {
         crate::scroll::row_into_view(list_key(pane), row_key(pane, shown), tx);
     }
@@ -333,7 +333,7 @@ pub(super) fn close(state: &mut State, (pane, session): (&str, &str), tx: &mut T
         return false;
     }
     talk::changed(state);
-    tx.focus(composer_key(pane), false);
+    tx.focus_and_reveal(composer_key(pane), false);
     state.tick(tx);
     true
 }
@@ -470,7 +470,7 @@ fn key(state: &mut State, at: (&str, &str), ev: &KeyEvent, tx: &mut Tx) -> bool 
             let covers =
                 (state.window.desk.chats.tiles.get(at.1)).is_some_and(Tile::covered_by_its_tree);
             if !(covers && close(state, at, tx)) {
-                tx.focus(composer_key(at.0), false);
+                tx.focus_and_reveal(composer_key(at.0), false);
             }
             return true;
         }

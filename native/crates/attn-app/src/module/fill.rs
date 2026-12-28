@@ -117,7 +117,7 @@ fn enter(state: &mut State, place: &TileKey, tx: &mut Tx) {
 
 /// Puts the keyboard on the layer, outside the parts of the screen that fills the window.
 pub(super) fn keep_unfocused(tx: &mut Tx) {
-    tx.focus(LAYER, false);
+    tx.focus_and_reveal(LAYER, false);
 }
 
 /// Escape while a screen fills the window and nothing in the window has the focus.
@@ -133,7 +133,7 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
         Key::Escape => escape::step(state, &place, last(&place), ev, tx),
         Key::Enter if tx.focused() == Some(LAYER) => {
-            tx.focus(crate::scripts::key(&place.tile), true);
+            tx.focus_and_reveal(crate::scripts::key(&place.tile), true);
             true
         }
         _ => false,

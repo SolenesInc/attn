@@ -181,7 +181,7 @@ impl Sheet<'_> {
             facts.on_layout_tx(|state: &mut State, _, tx: &mut Tx| {
                 if let Some(focus) = state.window.garden.check_focus.take() {
                     tx.scroll_center(focus.check_box.clone());
-                    tx.focus(&focus.check_box, false);
+                    tx.focus_and_reveal(&focus.check_box, false);
                 }
             })
         } else {
@@ -273,7 +273,7 @@ impl Sheet<'_> {
             .into();
         link.on_press(move |_: &mut State, tx: &mut Tx| {
             tx.scroll_into_view(checks.clone());
-            tx.focus(&heading, false);
+            tx.focus_and_reveal(&heading, false);
         })
         .label(format!("Checks: {sentence}"))
     }

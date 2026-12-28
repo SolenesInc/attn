@@ -227,7 +227,7 @@ fn open_on(
         ..Ledger::default()
     };
     state.window.open_layer(Layer::Ledger);
-    tx.focus(LIST, false);
+    tx.focus_and_reveal(LIST, false);
     read_tab(state, tx);
 }
 
@@ -245,7 +245,7 @@ fn leave_for(state: &mut State, tab: Tab, tx: &mut Tx) {
     ledger.menu = None;
     ledger.legend = false;
     ledger.conversations.leave();
-    tx.focus(LIST, false);
+    tx.focus_and_reveal(LIST, false);
 }
 
 fn show_worktree(state: &mut State, path: String, tx: &mut Tx) {

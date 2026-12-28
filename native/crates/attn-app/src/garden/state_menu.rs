@@ -150,7 +150,7 @@ fn choose(state: &mut State, open: &Open, verb: Verb, tx: &mut Tx) {
         .into_iter()
         .any(|other| spot(&open.at, &open.seed, other).busy(state));
     if moving {
-        tx.focus(trigger_key(&open.at), true);
+        tx.focus_and_reveal(trigger_key(&open.at), true);
         return;
     }
     for other in board::VERBS {

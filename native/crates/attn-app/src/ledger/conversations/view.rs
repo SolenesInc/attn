@@ -146,7 +146,7 @@ fn list_row(
         .value(if selected { "selected" } else { "" })
         .on_press(move |state: &mut State, tx: &mut Tx| {
             super::select(state, &chosen);
-            tx.focus(LIST, false);
+            tx.focus_and_reveal(LIST, false);
         });
     (row, under)
 }
@@ -438,11 +438,11 @@ fn query_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let kept = &mut state.window.ledger.conversations;
     if kept.query.text.is_empty() {
-        tx.focus(LIST, false);
+        tx.focus_and_reveal(LIST, false);
     } else {
         kept.query = rune::TextEdit::default();
         super::query_edited(state);
-        tx.focus(QUERY, false);
+        tx.focus_and_reveal(QUERY, false);
     }
     true
 }

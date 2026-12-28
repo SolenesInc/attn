@@ -135,7 +135,7 @@ pub(crate) fn open(
     if !query.trim().is_empty() {
         ask(state, tx);
     }
-    tx.focus(FIELD, false);
+    tx.focus_and_reveal(FIELD, false);
     state.readings.revision += 1;
 }
 

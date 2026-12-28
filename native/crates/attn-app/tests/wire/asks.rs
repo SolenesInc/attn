@@ -2374,6 +2374,45 @@ fn picking_an_answer_leaves_the_ask_where_the_person_reads_it() {
 }
 
 #[test]
+fn the_sheet_opened_again_in_a_short_window_shows_the_whole_field_the_keyboard_is_in() {
+    let words = AskPart {
+        markdown: Some(
+            "The nightly export has finished. We can send the report after the follow-up check."
+                .into(),
+        ),
+        ..AskPart::default()
+    };
+    let announcement = question(
+        "q1",
+        "text",
+        "What should the release announcement say?",
+        &[],
+    );
+    let plan = ask(
+        "a-text",
+        "api",
+        "Release announcement",
+        28,
+        vec![words, announcement],
+    );
+    let mut world = start_with(vec![plan], vec![api_working()], &[("uiScale", "1.5")]);
+    world.resize((1050.0, 780.0));
+    open_sheet(&mut world);
+    world.gesture(|app| app.type_text("Response text."));
+    world.gesture(|app| app.press("escape"));
+    world.resize((800.0, 600.0));
+    open_sheet(&mut world);
+
+    let field = focused(&world).expect("a field has the keyboard");
+    let [_, top, _, height] = world.rect("asks.ask");
+    let [_, box_top, _, box_height] = world.rect(&format!("{field}-resizable"));
+    assert!(
+        box_top >= top && box_top + box_height <= top + height,
+        "{field} {box_top}+{box_height} is outside {top}+{height}"
+    );
+}
+
+#[test]
 fn tab_walks_the_questions_and_the_note_then_the_sheets_controls_and_never_the_list_of_asks() {
     let mut world = start(
         vec![release_plan(), release_day()],

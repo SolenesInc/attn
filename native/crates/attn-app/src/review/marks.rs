@@ -204,7 +204,7 @@ pub(crate) struct Composer {
 pub(crate) fn compose(state: &mut State, composer: Composer, tx: &mut Tx) {
     state.readings.reviews.composer = Some(composer);
     state.readings.reviews.composer_text = LongText::default();
-    tx.focus(FIELD, false);
+    tx.focus_and_reveal(FIELD, false);
     state.readings.revision += 1;
 }
 

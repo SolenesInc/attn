@@ -682,7 +682,7 @@ fn show_menu<S: 'static>(
             && let Some(surface) = layer.pop()
         {
             layer.push(surface.on_mount(move |_: &mut S, tx: &mut Tx| {
-                tx.focus(item.clone(), true);
+                tx.focus_and_reveal(item.clone(), true);
             }));
         }
         layer
@@ -1140,7 +1140,7 @@ fn name_card<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> Hos
                     if let Some(drawn) = d.name_cards.get_mut(&field) {
                         drawn.took_keyboard = true;
                     }
-                    tx.focus(shown_as.clone(), true);
+                    tx.focus_and_reveal(shown_as.clone(), true);
                 })
             }
             true => card,

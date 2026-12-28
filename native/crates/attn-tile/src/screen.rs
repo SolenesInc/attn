@@ -1305,7 +1305,7 @@ impl Screen {
             .get_mut(id)
             .and_then(|list| list.focus_changed(key, focused, current.as_deref()));
         if let Some(target) = next {
-            tx.focus(target, false);
+            tx.focus_and_reveal(target, false);
         }
     }
 
@@ -1317,7 +1317,7 @@ impl Screen {
             .get_mut(id)
             .and_then(|list| list.regained_rows(key, current.as_deref()));
         if let Some(target) = next {
-            tx.focus(target, false);
+            tx.focus_and_reveal(target, false);
         }
     }
 
@@ -1906,7 +1906,7 @@ impl Screen {
                 drop(lists);
                 self.moved();
                 if drawing.key != own_key {
-                    tx.focus(drawing.key.clone(), true);
+                    tx.focus_and_reveal(drawing.key.clone(), true);
                 }
                 match drawing.scrolls {
                     true => tx.scroll_into_view_in(drawing.key, row),

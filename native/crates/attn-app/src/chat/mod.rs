@@ -792,7 +792,7 @@ pub(crate) fn write_when_held(state: &mut State, tx: &mut Tx) -> bool {
     {
         return false;
     }
-    tx.focus(talk::composer_key(&pane), false);
+    tx.focus_and_reveal(talk::composer_key(&pane), false);
     true
 }
 
@@ -1193,7 +1193,7 @@ pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
     talk.history_nav = None;
     talk.type_from_outside_the_composer(text);
     state.window.desk.chats.revision += 1;
-    tx.focus(talk::composer_key(&pane), false);
+    tx.focus_and_reveal(talk::composer_key(&pane), false);
     state.tick(tx);
     true
 }
@@ -1239,7 +1239,7 @@ fn attach_files(
     }
     leave_stash_menu(state, session, pane);
     files::add(state, session, content.files());
-    tx.focus(talk::composer_key(pane), false);
+    tx.focus_and_reveal(talk::composer_key(pane), false);
     state.tick(tx);
     true
 }
@@ -1258,7 +1258,7 @@ fn attach_picture(
     };
     leave_stash_menu(state, session, pane);
     pictures::add(state, session, image, tx);
-    tx.focus(talk::composer_key(pane), false);
+    tx.focus_and_reveal(talk::composer_key(pane), false);
     state.tick(tx);
     true
 }
@@ -1434,7 +1434,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             talk.writing = true;
             talk.history_nav = None;
             talk.type_from_outside_the_composer(&typed);
-            tx.focus(talk::composer_key(&pane), false);
+            tx.focus_and_reveal(talk::composer_key(&pane), false);
             state.tick(tx);
             return true;
         }

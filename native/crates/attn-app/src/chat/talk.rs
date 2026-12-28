@@ -578,7 +578,7 @@ fn apply_slash_command(state: &mut State, pane: &str, session: &str, name: &str,
     talk.slash_index = 0;
     talk.caret_after_typing = None;
     changed(state);
-    tx.focus(composer_key(pane), false);
+    tx.focus_and_reveal(composer_key(pane), false);
 }
 
 /// The end of the last run, while Continue would take it up again.
@@ -865,7 +865,7 @@ fn give_back_holding(talk: &mut Talk, held: impl Fn(&Message) -> bool) {
 
 pub(super) fn focus_composer(state: &State, session: &str, tx: &mut Tx) {
     if let Some(pane) = pane_of(state, session) {
-        tx.focus(composer_key(&pane), false);
+        tx.focus_and_reveal(composer_key(&pane), false);
     }
 }
 
@@ -1774,7 +1774,7 @@ fn toggle_stash_menu_from_badge(state: &mut State, pane: &str, session: &str, tx
         highlighted: 0,
     });
     changed(state);
-    tx.focus(stash_menu_key(pane), true);
+    tx.focus_and_reveal(stash_menu_key(pane), true);
 }
 
 fn restore_stash_by_id(state: &mut State, pane: &str, session: &str, entry_id: u64, tx: &mut Tx) {
@@ -1799,7 +1799,7 @@ fn restore_stash_by_id(state: &mut State, pane: &str, session: &str, entry_id: u
     talk.writing = false;
     chats.revision += 1;
     state.window.leave_overlay(crate::focus::Overlay::ChatStash);
-    tx.focus(composer_key(pane), false);
+    tx.focus_and_reveal(composer_key(pane), false);
 }
 
 fn delete_stash_by_id(state: &mut State, pane: &str, _session: &str, entry_id: u64, tx: &mut Tx) {
@@ -1812,14 +1812,14 @@ fn delete_stash_by_id(state: &mut State, pane: &str, _session: &str, entry_id: u
         chats.stash_menu = None;
         chats.revision += 1;
         state.window.leave_overlay(crate::focus::Overlay::ChatStash);
-        tx.focus(composer_key(pane), false);
+        tx.focus_and_reveal(composer_key(pane), false);
         return;
     }
     if let Some(menu) = chats.stash_menu.as_mut() {
         menu.highlighted = menu.highlighted.min(remaining - 1);
     }
     chats.revision += 1;
-    tx.focus(stash_menu_key(pane), false);
+    tx.focus_and_reveal(stash_menu_key(pane), false);
 }
 
 /// Moves the draft's words and pictures to the stash and leaves its files, which are on the
@@ -1956,7 +1956,7 @@ fn smart_stash(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
                 highlighted: 0,
             });
             changed(state);
-            tx.focus(stash_menu_key(pane), true);
+            tx.focus_and_reveal(stash_menu_key(pane), true);
         }
     }
 }
@@ -2424,7 +2424,7 @@ fn apply_history_entry(state: &mut State, text: String, tx: &mut Tx) {
         .pop_overlay(crate::focus::Overlay::ChatHistory, tx)
         .is_none()
     {
-        tx.focus(composer_key(&pop.pane), false);
+        tx.focus_and_reveal(composer_key(&pop.pane), false);
     }
 }
 
@@ -2438,7 +2438,7 @@ fn close_history_popover(state: &mut State, tx: &mut Tx) {
         .pop_overlay(crate::focus::Overlay::ChatHistory, tx)
         .is_none()
     {
-        tx.focus(composer_key(&pop.pane), false);
+        tx.focus_and_reveal(composer_key(&pop.pane), false);
     }
 }
 

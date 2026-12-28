@@ -77,7 +77,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     state
         .window
         .open_layer_with(Layer::DiagnosticReport, crate::focus::FocusReturn::Blur);
-    tx.focus(SAVE, false);
+    tx.focus_and_reveal(SAVE, false);
 }
 
 fn took_snapshot(state: &mut State, answer: Answer, tx: &mut Tx) {

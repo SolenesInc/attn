@@ -39,7 +39,7 @@ impl NameCard<'_> {
         let key = self.key;
         let field_key = Self::field_key(key);
         let submit = Rc::new(move |s: &mut S, tx: &mut Tx| {
-            tx.focus(field_key.clone(), true);
+            tx.focus_and_reveal(field_key.clone(), true);
             submit(s, tx);
         });
         let cancel = Rc::new(cancel);

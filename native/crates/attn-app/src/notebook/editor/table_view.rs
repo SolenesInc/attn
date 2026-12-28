@@ -43,7 +43,7 @@ pub(super) fn collapsed_raw_toggle(
                 && let Some(line) = editor.doc.ids().iter().position(|&id| id == block_id)
             {
                 editor.open_table_raw(line, Pos::new(line, 0));
-                tx.focus(key.clone(), false);
+                tx.focus_and_reveal(key.clone(), false);
             }
             crate::notebook::edited_editor(state, &key, tx);
         })
@@ -187,7 +187,7 @@ pub(super) fn grid(editor_key: &str, te: &TableEdit, width: f32, access: Access,
                                 let start = lines.start;
                                 editor.realign_table(tx.clock());
                                 editor.open_table_raw(start, Pos::new(start, 0));
-                                tx.focus(key.clone(), false);
+                                tx.focus_and_reveal(key.clone(), false);
                             }
                             crate::notebook::edited_editor(state, &key, tx);
                         })
@@ -709,7 +709,7 @@ fn focus_after_table_change(editor: &mut Editor, editor_key: &str, tx: &mut Tx) 
         tx.focus_when_shown(cell, false);
     } else {
         editor.focused = true;
-        tx.focus(editor_key.to_owned(), false);
+        tx.focus_and_reveal(editor_key.to_owned(), false);
     }
 }
 
@@ -720,7 +720,7 @@ fn exit_grid(editor: &mut Editor, editor_key: &str, to: Pos, tx: &mut Tx) {
     editor.focused = true;
     editor.move_to(to, false);
     editor.refresh();
-    tx.focus(editor_key.to_owned(), false);
+    tx.focus_and_reveal(editor_key.to_owned(), false);
 }
 
 pub(super) fn write_back(

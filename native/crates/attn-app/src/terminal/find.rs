@@ -57,7 +57,7 @@ impl Terminals {
         finding.query.anchor = 0;
         finding.query.focus = finding.query.text.len();
         finding.query.focused = true;
-        tx.focus(find_field_key(id), false);
+        tx.focus_and_reveal(find_field_key(id), false);
         self.find_again(id, true);
     }
 

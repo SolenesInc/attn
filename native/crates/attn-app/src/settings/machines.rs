@@ -1897,12 +1897,12 @@ fn begin_edit(state: &mut State, id: &str, slot: Slot, value: String, part: &str
         saving: false,
         error: None,
     });
-    tx.focus(format!("{}.{part}.field", row_key(id)), true);
+    tx.focus_and_reveal(format!("{}.{part}.field", row_key(id)), true);
 }
 
 fn cancel_edit(state: &mut State, slot: Slot, tx: &mut Tx) {
     if let Some(edit) = slot(panel(state)).take() {
-        tx.focus(row_key(&edit.row), false);
+        tx.focus_and_reveal(row_key(&edit.row), false);
     }
 }
 
@@ -2316,7 +2316,7 @@ fn actions(state: &State, row: &Row, t: &Tokens) -> Vec<El> {
                     false,
                     t,
                     move |state, tx| {
-                        tx.focus(focus.clone(), false);
+                        tx.focus_and_reveal(focus.clone(), false);
                         panel(state).removing = None;
                     },
                 ));

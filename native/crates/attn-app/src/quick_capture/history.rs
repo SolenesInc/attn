@@ -53,14 +53,14 @@ pub(crate) fn open(panel: &mut Panel, tx: &mut Tx) {
         unread: true,
         ..History::default()
     };
-    tx.focus(view::BACK, false);
+    tx.focus_and_reveal(view::BACK, false);
     follow(panel, tx);
 }
 
 pub(crate) fn close(panel: &mut Panel, tx: &mut Tx) {
     panel.face = Face::Compose;
     forget(panel);
-    tx.focus(view::MESSAGE, false);
+    tx.focus_and_reveal(view::MESSAGE, false);
 }
 
 pub(super) fn forget(panel: &mut Panel) {

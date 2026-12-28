@@ -340,7 +340,7 @@ fn open_reason(state: &mut State, (pane, session): (&str, &str), key: &str, tx: 
     tile.reason = Some((key.to_owned(), TextEdit::default()));
     chats.revision += 1;
     crate::scroll::row_into_view(super::view_key(pane), key.to_owned(), tx);
-    tx.focus(reason_key(pane), true);
+    tx.focus_and_reveal(reason_key(pane), true);
 }
 
 fn close_reason(state: &mut State, session: &str, tx: &mut Tx) {

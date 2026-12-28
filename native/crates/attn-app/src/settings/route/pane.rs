@@ -585,7 +585,7 @@ fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
             if let Some(p) = picker_mut(state) {
                 p.keys_in = next.clone();
             }
-            tx.focus(next, true);
+            tx.focus_and_reveal(next, true);
             return true;
         }
     }
@@ -693,7 +693,7 @@ fn save(state: &mut State, h: Harness, c: ChatConnection, remove: bool, tx: &mut
                         p.keys_in = FIELD.into();
                         let key = &mut p.pane.key;
                         key.set_selection(0, key.text.len());
-                        tx.focus(FIELD, true);
+                        tx.focus_and_reveal(FIELD, true);
                     }
                     Some(Err(why))
                 }

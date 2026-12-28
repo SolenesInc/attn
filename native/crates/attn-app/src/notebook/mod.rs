@@ -1705,7 +1705,7 @@ fn back_to_the_note(state: &mut State, key: &str, tx: &mut Tx) {
             tx.focus_when_shown(cell, false);
         } else {
             editor.focused = true;
-            tx.focus(key.to_owned(), false);
+            tx.focus_and_reveal(key.to_owned(), false);
         }
     }
     state.notebook.revision += 1;
@@ -1732,7 +1732,7 @@ pub(crate) fn restore_table_focus(
         Some(_) => {}
         None => {
             editor.focused = true;
-            tx.focus(key, false);
+            tx.focus_and_reveal(key, false);
         }
     }
 }
@@ -1817,7 +1817,7 @@ pub(crate) fn reveal_mark(state: &mut State, tile: &str, mark_id: &str, tx: &mut
         }
         let row = format!("{key}.line.{}", editor.doc.id(pos.line));
         tx.scroll_into_view(row);
-        tx.focus(key, false);
+        tx.focus_and_reveal(key, false);
         state.notebook.revision += 1;
     }
     true
@@ -2266,7 +2266,7 @@ pub(crate) fn focus_tile_editor(state: &mut State, tile: &str, tx: &mut Tx) -> b
         return false;
     };
     editor.focused = true;
-    tx.focus(key, false);
+    tx.focus_and_reveal(key, false);
     state.notebook.revision += 1;
     true
 }
@@ -2295,7 +2295,7 @@ fn reveal_line(state: &mut State, key: &str, line: Option<usize>, tx: &mut Tx) {
         && let Some(field) = put_caret(state, key, line)
     {
         field.focused = true;
-        tx.focus(key.to_owned(), false);
+        tx.focus_and_reveal(key.to_owned(), false);
     }
     if let (Some(line), Some(editor)) = (line, editor_of_mut(state, key)) {
         let line = line - 1;
@@ -2304,7 +2304,7 @@ fn reveal_line(state: &mut State, key: &str, line: Option<usize>, tx: &mut Tx) {
         let row = format!("{key}.line.{}", editor.doc.id(line));
         tx.scroll_into_view(row.clone());
         tx.scroll_key_to(row, 0.0);
-        tx.focus(key.to_owned(), false);
+        tx.focus_and_reveal(key.to_owned(), false);
     }
     state.notebook.revision += 1;
 }

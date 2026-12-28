@@ -117,7 +117,7 @@ pub(super) fn button(
         .on_press(move |state: &mut State, tx: &mut Tx| {
             press(state, tx);
             if let Some(field) = field(state) {
-                tx.focus(field, false);
+                tx.focus_and_reveal(field, false);
             }
         })
         .build(t)

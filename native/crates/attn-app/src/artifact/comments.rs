@@ -180,7 +180,7 @@ pub(crate) fn layer_loaded(state: &State, page: &PageId) {
 
 fn back_to_holder(page: &PageId, tx: &mut Tx) {
     match page {
-        PageId::Asks => tx.focus(crate::asks::SHEET, false),
+        PageId::Asks => tx.focus_and_reveal(crate::asks::SHEET, false),
         PageId::Tile(_) => {}
     }
 }
@@ -279,7 +279,7 @@ pub(crate) fn picked(state: &mut State, page: &PageId, pick: Pick, tx: &mut Tx) 
     }
     sync(state, page);
     page_lets_go(state, page, tx);
-    tx.focus(super::key(page, "comment.words"), false);
+    tx.focus_and_reveal(super::key(page, "comment.words"), false);
     true
 }
 
@@ -311,7 +311,7 @@ pub(crate) fn picked_in_pop_out(state: &mut State, key: &attn_client::TileKey, p
             if fresh {
                 state.window.artifacts.draft_words.remove(&tile_key);
             }
-            tx.focus(focus_key, false);
+            tx.focus_and_reveal(focus_key, false);
             true
         }),
     );

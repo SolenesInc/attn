@@ -403,7 +403,7 @@ pub(crate) fn flushed(state: &mut State, tx: &mut Tx) {
         .next()
         .map(|(key, _)| dialog.anchors.focus(key));
     match refused {
-        Some(focus) => tx.focus(focus, false),
+        Some(focus) => tx.focus_and_reveal(focus, false),
         None => go(state, to, tx),
     }
 }

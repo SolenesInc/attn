@@ -51,7 +51,7 @@ fn ask(state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
         ..ChatNoteMessage::new()
     };
     talk::changed(state);
-    tx.focus(composer_key(pane), false);
+    tx.focus_and_reveal(composer_key(pane), false);
     let (asked_in, asked) = (session.to_owned(), request.clone());
     state.ask_as(
         request,
@@ -83,7 +83,7 @@ pub(super) fn remove(state: &mut State, (pane, session): (&str, &str), tx: &mut 
     if let Some(away) = &mut talk_of(state, session).away {
         away.summary = None;
         talk::changed(state);
-        tx.focus(composer_key(pane), false);
+        tx.focus_and_reveal(composer_key(pane), false);
         state.tick(tx);
     }
 }

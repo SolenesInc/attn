@@ -549,7 +549,7 @@ fn focus_in(state: &mut State, ask: &Ask, stop: Stop, control: String, tx: &mut 
         state.draft(&ask.id).note_opened = true;
     }
     activate(state, &ask.id, stop);
-    tx.focus(control, tx.by_keys() || tx.focus_visible());
+    tx.focus_and_reveal(control, tx.by_keys() || tx.focus_visible());
 }
 
 pub(crate) fn activate(state: &mut State, ask: &str, stop: Stop) {
@@ -644,7 +644,7 @@ pub(crate) fn number(state: &mut State, n: usize, tx: &mut Tx) -> bool {
     }
     if n == question.choices.len() + 1 {
         activate(state, &ask.id, Stop::Question(key.clone()));
-        tx.focus(view::other_key(&key), tx.by_keys() || tx.focus_visible());
+        tx.focus_and_reveal(view::other_key(&key), tx.by_keys() || tx.focus_visible());
         return true;
     }
     let Some(choice) = question.choices.get(n - 1) else {
@@ -1633,7 +1633,7 @@ pub(crate) fn add_condition(
         .get_or_insert_with(LongText::default);
     activate(state, ask, Stop::Question(question.to_owned()));
     let ring = tx.by_keys() || tx.focus_visible();
-    tx.focus(field, ring);
+    tx.focus_and_reveal(field, ring);
 }
 
 pub(crate) fn accept_recommended(state: &mut State, ask: &str) {
@@ -1852,7 +1852,7 @@ pub(crate) fn follow_up(state: &mut State, tx: &mut Tx) {
     };
     state.window.asks.follow_ups.entry(id).or_default();
     let ring = tx.by_keys() || tx.focus_visible();
-    tx.focus(view::FOLLOW_UP, ring);
+    tx.focus_and_reveal(view::FOLLOW_UP, ring);
 }
 
 pub(crate) fn follow_up_edit<'a>(state: &'a mut State, ask: &str) -> &'a mut LongText {
@@ -1925,7 +1925,7 @@ fn send_follow_up(state: &mut State, id: String, tx: &mut Tx) {
                     if close {
                         state.window.asks.follow_ups.remove(&id);
                         if is_open(state) {
-                            tx.focus(SHEET, tx.by_keys() || tx.focus_visible());
+                            tx.focus_and_reveal(SHEET, tx.by_keys() || tx.focus_visible());
                         }
                     }
                     state.window.notify(notice, tx);

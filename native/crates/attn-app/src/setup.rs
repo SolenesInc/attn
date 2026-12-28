@@ -200,6 +200,6 @@ pub(crate) fn hand_back(state: &mut State, owner: &Owner, tx: &mut Tx) {
     }
     let settings = crate::settings::chat::setups_shown(state);
     if let Some((cancel, _)) = (settings.into_iter()).find(|(_, p)| p.shell() == *owner) {
-        tx.focus(cancel, false);
+        tx.focus_and_reveal(cancel, false);
     }
 }

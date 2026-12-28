@@ -62,7 +62,7 @@ pub(super) fn forget_refusals(state: &mut State) {
 
 pub(crate) fn hand_back(state: &State, check: &str, tx: &mut Tx) {
     if let Some(close) = check_key(state, check, "close") {
-        tx.focus(close, false);
+        tx.focus_and_reveal(close, false);
     }
 }
 
@@ -76,7 +76,7 @@ fn close(state: &mut State, machine: &str, check: &str, tx: &mut Tx) {
     let closed = owner(machine, check);
     held_shell::close(state, |owner| *owner == closed, tx);
     if let Some(open) = check_key(state, check, "open") {
-        tx.focus(open, false);
+        tx.focus_and_reveal(open, false);
     }
 }
 

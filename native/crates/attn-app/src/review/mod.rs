@@ -1127,11 +1127,11 @@ pub(crate) fn open_sheet(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
         return false;
     }
     if state.readings.reviews.composer.is_some() {
-        tx.focus(marks::FIELD, false);
+        tx.focus_and_reveal(marks::FIELD, false);
         return true;
     }
     if state.readings.reviews.editing.is_some() {
-        tx.focus(edits::FIELD, false);
+        tx.focus_and_reveal(edits::FIELD, false);
         return true;
     }
     let Some((uri, to)) = crate::markdown::sending::destination_of(state, tile) else {

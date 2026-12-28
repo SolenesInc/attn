@@ -108,7 +108,7 @@ pub(crate) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -
     if ev.key != Key::Enter || !state.window.ephemeral.focus.enter_scripted(tile) {
         return false;
     }
-    tx.focus(key(tile), true);
+    tx.focus_and_reveal(key(tile), true);
     true
 }
 

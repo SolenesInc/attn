@@ -138,7 +138,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     state
         .window
         .open_layer_with(Layer::WhatsNew, crate::focus::FocusReturn::Blur);
-    tx.focus(PRIMARY, false);
+    tx.focus_and_reveal(PRIMARY, false);
 }
 
 pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) {
@@ -151,7 +151,7 @@ fn go(state: &mut State, step: isize, tx: &mut Tx) {
     let tour = &mut state.window.whats_new;
     tour.step = step.clamp(0, last as isize) as usize;
     if tour.step == 0 {
-        tx.focus(PRIMARY, false);
+        tx.focus_and_reveal(PRIMARY, false);
     }
 }
 
@@ -193,7 +193,7 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 fn ring_keyboard(state: &State, tx: &mut Tx) {
     let held = (tx.focused().map(str::to_owned)).filter(|_| state.window.whats_new.step > 0);
-    tx.focus(held.as_deref().unwrap_or(PRIMARY), true);
+    tx.focus_and_reveal(held.as_deref().unwrap_or(PRIMARY), true);
 }
 
 fn advance_only(state: &mut State, tx: &mut Tx) {
@@ -268,7 +268,7 @@ pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         t,
         |state: &mut State, i: usize, tx: &mut Tx| {
             go(state, i as isize, tx);
-            tx.focus(PRIMARY, false);
+            tx.focus_and_reveal(PRIMARY, false);
         },
     );
     let scene = Block::custom(

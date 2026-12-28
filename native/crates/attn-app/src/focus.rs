@@ -646,7 +646,7 @@ impl Window {
         tx: &mut Tx,
     ) {
         self.ephemeral.focus.push_overlay(overlay, on_pop);
-        tx.focus(key.into(), ring);
+        tx.focus_and_reveal(key.into(), ring);
     }
 
     pub(crate) fn focus_overlay(
@@ -657,7 +657,7 @@ impl Window {
         tx: &mut Tx,
     ) {
         if self.ephemeral.focus.has_overlay(overlay) {
-            tx.focus(key.into(), ring);
+            tx.focus_and_reveal(key.into(), ring);
         }
     }
 
@@ -671,7 +671,7 @@ impl Window {
         if !self.ephemeral.focus.is_top_layer(layer) {
             return false;
         }
-        tx.focus(key.into(), ring);
+        tx.focus_and_reveal(key.into(), ring);
         true
     }
 
@@ -687,7 +687,7 @@ impl Window {
 
     pub(crate) fn apply_focus_return(&self, ret: FocusReturn, tx: &mut Tx) {
         match ret {
-            FocusReturn::Control { key, ring } => tx.focus(key, ring),
+            FocusReturn::Control { key, ring } => tx.focus_and_reveal(key, ring),
             FocusReturn::Blur => {
                 tx.blur();
                 self.focus_inline_if_empty(tx);
@@ -705,7 +705,7 @@ impl Window {
             && !self.drawer_has_keyboard(tx)
             && let Some(launcher) = self.launching.shown_inline()
         {
-            tx.focus(launcher.field_key(), false);
+            tx.focus_and_reveal(launcher.field_key(), false);
         }
     }
 }

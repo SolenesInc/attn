@@ -113,7 +113,7 @@ fn close(state: &mut State, tx: &mut Tx) {
             .pop_overlay(crate::focus::Overlay::ChatPermission, tx)
             .is_none()
         {
-            tx.focus(composer_key(&menu.pane), false);
+            tx.focus_and_reveal(composer_key(&menu.pane), false);
         }
     }
 }

@@ -53,7 +53,7 @@ pub(crate) fn open(state: &mut State, view: &str, tx: &mut Tx) {
     finding.query.focus = finding.query.text.len();
     finding.query.focused = true;
     state.readings.revision += 1;
-    tx.focus(field_key(view), false);
+    tx.focus_and_reveal(field_key(view), false);
 }
 
 pub(crate) fn close(state: &mut State, view: &str, tx: &mut Tx) -> bool {
@@ -69,7 +69,7 @@ pub(crate) fn close(state: &mut State, view: &str, tx: &mut Tx) -> bool {
 
 fn hand_back(view: &str, tx: &mut Tx) {
     match crate::garden::home_of(view) {
-        Some(home) => tx.focus(home, false),
+        Some(home) => tx.focus_and_reveal(home, false),
         None => tx.blur(),
     }
 }
@@ -227,7 +227,7 @@ fn button(
         .on_press(move |state: &mut State, tx: &mut Tx| {
             press(state, tx);
             if finding(&state.readings, &view).is_some() {
-                tx.focus(field_key(&view), false);
+                tx.focus_and_reveal(field_key(&view), false);
             }
         })
         .build(t)

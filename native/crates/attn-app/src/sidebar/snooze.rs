@@ -102,7 +102,7 @@ pub(crate) fn view(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
                 if let Some(menu) = &mut state.window.ephemeral.snooze {
                     menu.wait = true;
                 }
-                tx.focus(first_item(MENU, true), true);
+                tx.focus_and_reveal(first_item(MENU, true), true);
             },
             close: |state: &mut State, tx: &mut Tx| {
                 state.window.ephemeral.snooze = None;

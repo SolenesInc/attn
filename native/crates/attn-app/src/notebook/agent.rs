@@ -440,7 +440,7 @@ fn close_menu(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     agent.waiting_send = false;
     state.notebook.revision += 1;
     match agent.comment.as_mut() {
-        Some(_) => tx.focus(view::key(id, "comment.field"), false),
+        Some(_) => tx.focus_and_reveal(view::key(id, "comment.field"), false),
         None => back_to_the_note(state, &view::key(id, "editor"), tx),
     }
 }
@@ -482,7 +482,7 @@ fn pick(state: &mut State, id: &SurfaceId, session: &str, tx: &mut Tx) {
                 .get(id)
                 .is_some_and(|a| a.comment.is_some()) =>
         {
-            tx.focus(view::key(id, "comment.field"), false)
+            tx.focus_and_reveal(view::key(id, "comment.field"), false)
         }
         false => back_to_the_note(state, &view::key(id, "editor"), tx),
     }

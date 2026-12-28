@@ -487,7 +487,7 @@ fn place_keyboard(state: &mut State, tx: &mut Tx) {
     if let Some(f) = form_mut(state) {
         f.placed = Some(field_key(Field::Name));
     }
-    tx.focus(field_key(Field::Name), false);
+    tx.focus_and_reveal(field_key(Field::Name), false);
 }
 
 fn read(state: &mut State, id: i64, reload: bool, tx: &mut Tx) {
@@ -569,7 +569,7 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
             .window
             .leave_overlay(crate::focus::Overlay::AutomationForm);
         crate::settings::close_route_picker(state, tx);
-        tx.focus(DRAWER, false);
+        tx.focus_and_reveal(DRAWER, false);
     }
 }
 
@@ -584,7 +584,7 @@ pub(crate) fn save(state: &mut State, tx: &mut Tx) {
             first,
             Field::OverrideRepository(_) | Field::OverridePath(_) | Field::CatchUp
         );
-        tx.focus(field_key(first), true);
+        tx.focus_and_reveal(field_key(first), true);
         return;
     }
     f.saving = true;
@@ -626,7 +626,7 @@ pub(crate) fn save(state: &mut State, tx: &mut Tx) {
                     state
                         .window
                         .leave_overlay(crate::focus::Overlay::AutomationForm);
-                    tx.focus(DRAWER, false);
+                    tx.focus_and_reveal(DRAWER, false);
                     super::list(state, tx);
                 }
                 Err(why) => {
@@ -668,7 +668,7 @@ pub(crate) fn delete(state: &mut State, tx: &mut Tx) {
                     state
                         .window
                         .leave_overlay(crate::focus::Overlay::AutomationForm);
-                    tx.focus(DRAWER, false);
+                    tx.focus_and_reveal(DRAWER, false);
                     super::list(state, tx);
                 }
                 Err(why) => {
@@ -806,7 +806,7 @@ pub(crate) fn remove_repository(state: &mut State, exclude: bool, index: usize) 
 pub(crate) fn add_override(state: &mut State, tx: &mut Tx) {
     let Some(f) = form_mut(state) else { return };
     f.overrides.push((TextEdit::default(), TextEdit::default()));
-    tx.focus(
+    tx.focus_and_reveal(
         field_key(Field::OverrideRepository(f.overrides.len() - 1)),
         true,
     );

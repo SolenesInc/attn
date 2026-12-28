@@ -272,14 +272,14 @@ pub(crate) fn reads(state: &State) -> (u64, [usize; 3]) {
 
 fn scope(state: &mut State, scope: Scope, tx: &mut Tx) {
     state.window.machines.scope_to(scope);
-    tx.focus(FILTER, false);
+    tx.focus_and_reveal(FILTER, false);
 }
 
 fn show_all(state: &mut State, tx: &mut Tx) {
     let machines = &mut state.window.machines;
     machines.scope = None;
     machines.revision += 1;
-    tx.focus(FILTER, false);
+    tx.focus_and_reveal(FILTER, false);
 }
 
 fn take_route(state: &mut State) -> bool {

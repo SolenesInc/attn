@@ -354,7 +354,7 @@ fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow,
         .value(if selected { "selected" } else { "" })
         .on_press(move |state: &mut State, tx: &mut Tx| {
             super::select(state, &id);
-            tx.focus(LIST, false);
+            tx.focus_and_reveal(LIST, false);
         });
     let under = match note {
         Some(Note::Refused(said)) => vec![Block::custom(
@@ -941,7 +941,7 @@ fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     state.window.ledger.copied = None;
     if let Key::Text(typed) = &ev.key {
         match typed.as_str() {
-            "/" => tx.focus(QUERY, true),
+            "/" => tx.focus_and_reveal(QUERY, true),
             "?" => state.window.ledger.legend = !state.window.ledger.legend,
             "[" => super::step_tab(state, -1, tx),
             "]" => super::step_tab(state, 1, tx),
@@ -1014,11 +1014,11 @@ fn query_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     if state.window.ledger.query.text.is_empty() {
-        tx.focus(LIST, false);
+        tx.focus_and_reveal(LIST, false);
     } else {
         state.window.ledger.query = rune::TextEdit::default();
         super::query_edited(state, tx);
-        tx.focus(QUERY, false);
+        tx.focus_and_reveal(QUERY, false);
     }
     true
 }

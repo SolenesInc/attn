@@ -363,12 +363,12 @@ pub(crate) fn begin_rename(state: &mut State, member: &str, tx: &mut Tx) {
         saving: false,
         error: None,
     });
-    tx.focus(view::RENAME_FIELD, true);
+    tx.focus_and_reveal(view::RENAME_FIELD, true);
 }
 
 pub(crate) fn cancel_rename(state: &mut State, tx: &mut Tx) {
     if state.window.crew.rename.take().is_some() {
-        tx.focus(view::RENAME, false);
+        tx.focus_and_reveal(view::RENAME, false);
     }
 }
 

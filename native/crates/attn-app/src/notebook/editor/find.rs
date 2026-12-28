@@ -100,7 +100,7 @@ pub(crate) fn open(editor: &mut Editor, key: &str, tx: &mut Tx) {
         query,
         return_to_reader: false,
     });
-    tx.focus(field_key(key), false);
+    tx.focus_and_reveal(field_key(key), false);
 }
 
 pub(crate) fn open_for_reader(editor: &mut Editor, key: &str, tx: &mut Tx) {
@@ -219,7 +219,7 @@ pub(crate) fn close(state: &mut State, key: &str, access: super::view::Access, t
             tx.blur();
         } else {
             editor.focused = true;
-            tx.focus(key.to_owned(), false);
+            tx.focus_and_reveal(key.to_owned(), false);
         }
     }
     state.notebook.revision += 1;

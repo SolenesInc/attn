@@ -509,7 +509,7 @@ pub(crate) fn choose_board(state: &mut State, board: bool, tx: &mut Tx) {
 }
 
 fn focus_frame(state: &State, tx: &mut Tx) {
-    tx.focus(
+    tx.focus_and_reveal(
         if shows_board(state) {
             board::BOARD
         } else {
@@ -1551,7 +1551,7 @@ pub(crate) fn drill(state: &mut State, id: &str, tx: &mut Tx) {
     let mut trail = living_trail(state);
     trail.push(id.to_owned());
     state.window.garden.trail = trail;
-    tx.focus(BODY, false);
+    tx.focus_and_reveal(BODY, false);
     follow(state, tx);
 }
 
@@ -1561,15 +1561,15 @@ pub(crate) fn climb_to(state: &mut State, depth: usize, tx: &mut Tx) {
     trail.truncate(depth);
     state.window.garden.trail = trail;
     match from {
-        Some(row) => tx.focus(view::row_key(&row), false),
-        None => tx.focus(BODY, false),
+        Some(row) => tx.focus_and_reveal(view::row_key(&row), false),
+        None => tx.focus_and_reveal(BODY, false),
     }
     follow(state, tx);
 }
 
 pub(crate) fn select_root(state: &mut State, id: &str, tx: &mut Tx) {
     state.window.garden.trail = vec![id.to_owned()];
-    tx.focus(BODY, false);
+    tx.focus_and_reveal(BODY, false);
     follow(state, tx);
 }
 
@@ -1694,7 +1694,7 @@ pub(crate) fn open_found(state: &mut State, id: &str, tx: &mut Tx) {
     garden.trail = path;
     garden.query = TextEdit::default();
     garden.wide_in = None;
-    tx.focus(BODY, false);
+    tx.focus_and_reveal(BODY, false);
     follow(state, tx);
 }
 
@@ -1702,7 +1702,7 @@ fn focus_search(state: &mut State, tx: &mut Tx) {
     let query = &mut state.window.garden.query;
     let end = query.text.len();
     query.set_selection(0, end);
-    tx.focus(SEARCH_FIELD, true);
+    tx.focus_and_reveal(SEARCH_FIELD, true);
 }
 
 pub(crate) fn toggle_wide(state: &mut State, tx: &mut Tx) {
@@ -1869,7 +1869,7 @@ fn walk_to_end(state: &mut State, last: bool, tx: &mut Tx) -> bool {
     let Some(end) = end else {
         return false;
     };
-    tx.focus(view::row_key(end), true);
+    tx.focus_and_reveal(view::row_key(end), true);
     true
 }
 
@@ -1888,7 +1888,7 @@ fn walk_rows(state: &mut State, down: bool, tx: &mut Tx) -> bool {
         (Some(at), true) => (at + 1).min(rows.len() - 1),
         (Some(at), false) => at.saturating_sub(1),
     };
-    tx.focus(view::row_key(&rows[next]), true);
+    tx.focus_and_reveal(view::row_key(&rows[next]), true);
     if down && next + 5 >= rows.len() {
         if let Some(key) = view::active_page_key(state, focused.as_deref()) {
             load_more_page(state, key, tx);

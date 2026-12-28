@@ -101,7 +101,7 @@ pub(super) fn arrive(state: &mut State, tx: &mut Tx) {
         ..Analytics::default()
     };
     read_status(state, tx);
-    tx.focus(view::PAGE, false);
+    tx.focus_and_reveal(view::PAGE, false);
 }
 
 fn sharing(state: &State) -> bool {
@@ -209,7 +209,7 @@ fn switch_view(state: &mut State, view: usize, tx: &mut Tx) {
 fn step_view(state: &mut State, by: usize, tx: &mut Tx) {
     let view = (page_of(state).view + by) % VIEWS.len();
     switch_view(state, view, tx);
-    tx.focus(format!("settings.analytics.views.{}", VIEWS[view].0), true);
+    tx.focus_and_reveal(format!("settings.analytics.views.{}", VIEWS[view].0), true);
 }
 
 fn toggle_machine(state: &mut State) {
@@ -236,7 +236,7 @@ fn current(items: &[Item], selected: Option<&str>) -> usize {
 fn select(state: &mut State, key: String, tx: &mut Tx) {
     page_of(state).selected = Some(key);
     if !tx.focused().is_some_and(|key| key.starts_with("item")) {
-        tx.focus(view::PAGE, false);
+        tx.focus_and_reveal(view::PAGE, false);
     }
     reveal(state, tx);
 }
@@ -284,7 +284,7 @@ fn pick(state: &mut State, key: String, tx: &mut Tx) {
             expand_burst(state, key, first, tx);
             let items = listed(state);
             let index = current(&items, state.window.settings.analytics.selected.as_deref());
-            tx.focus(format!("item{index}"), false);
+            tx.focus_and_reveal(format!("item{index}"), false);
         }
         None => select(state, key, tx),
     }

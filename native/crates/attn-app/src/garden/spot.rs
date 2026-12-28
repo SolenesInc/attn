@@ -125,7 +125,7 @@ impl Spot {
             },
         );
         garden.revision += 1;
-        tx.focus(self.field(), true);
+        tx.focus_and_reveal(self.field(), true);
     }
 
     pub(super) fn field_key(
@@ -197,7 +197,7 @@ impl Spot {
 
     fn close(&self, state: &mut State, home: &str, ring: bool, tx: &mut Tx) {
         self.forget(state);
-        tx.focus(home.to_owned(), ring);
+        tx.focus_and_reveal(home.to_owned(), ring);
     }
 
     fn may_move_keyboard(&self, state: &State, tx: &Tx) -> bool {
@@ -282,7 +282,7 @@ impl Spot {
             Err(reason) => {
                 self.fail(state, reason);
                 if writing && moves_keyboard {
-                    tx.focus(self.field(), true);
+                    tx.focus_and_reveal(self.field(), true);
                 }
             }
         }

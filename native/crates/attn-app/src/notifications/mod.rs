@@ -98,7 +98,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         return;
     }
     state.window.open_layer(Layer::Notifications);
-    tx.focus(view::PANEL, false);
+    tx.focus_and_reveal(view::PANEL, false);
     read(state, tx);
 }
 

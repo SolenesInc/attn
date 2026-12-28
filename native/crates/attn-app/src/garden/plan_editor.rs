@@ -424,7 +424,7 @@ pub(crate) fn escape_garden(state: &mut State, tx: &mut Tx) -> bool {
         return false;
     };
     if focused.starts_with("garden.plan.editor.") {
-        tx.focus(super::BODY, false);
+        tx.focus_and_reveal(super::BODY, false);
         return true;
     }
     let _ = state;

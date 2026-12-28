@@ -92,7 +92,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     if let Some(id) = state.window.automations.selected {
         read_runs(state, id, tx);
     }
-    tx.focus(DRAWER, false);
+    tx.focus_and_reveal(DRAWER, false);
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
@@ -313,7 +313,7 @@ pub(crate) fn run_now(state: &mut State, definition: i64, tx: &mut Tx) {
             url: TextEdit::default(),
             missing: false,
         });
-        tx.focus(drawer::pull_request_field(definition), false);
+        tx.focus_and_reveal(drawer::pull_request_field(definition), false);
     } else {
         run(state, definition, None, tx);
     }

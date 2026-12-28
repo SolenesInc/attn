@@ -400,7 +400,7 @@ pub(crate) fn compose(state: &mut State, tile: &str, overall: bool, typed: &str,
     edit.set_caret(edit.text.len());
     reading.composer = Some(Composer { about, text: edit });
     state.readings.revision += 1;
-    tx.focus(key(tile, "composer.field"), false);
+    tx.focus_and_reveal(key(tile, "composer.field"), false);
 }
 
 pub(crate) fn compose_overall(state: &mut State, tile: &str, uri: &str, tx: &mut Tx) {

@@ -570,7 +570,7 @@ fn retarget(state: &mut State, tile: &str, session: &str, tx: &mut Tx) {
     reading.sent = None;
     reading.picked = Some(session.to_owned());
     state.readings.revision += 1;
-    tx.focus(key(tile, "send"), false);
+    tx.focus_and_reveal(key(tile, "send"), false);
     let (tile_id, tile, session_id) = (tile.to_owned(), tile.to_owned(), session.to_owned());
     state.ask(
         move |request_id| DesktopUpdateTileMessage {
@@ -698,7 +698,7 @@ fn open_notes(state: &mut State, tile: &str, tx: &mut Tx) {
     reading.notes = !reading.notes;
     state.readings.revision += 1;
     if reading.notes {
-        tx.focus(key(tile, "notes.close"), false);
+        tx.focus_and_reveal(key(tile, "notes.close"), false);
     }
 }
 

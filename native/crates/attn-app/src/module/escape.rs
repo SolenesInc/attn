@@ -59,13 +59,13 @@ pub(super) fn step(
         Escape::Disarmed => {}
         Escape::Field => return false,
         Escape::Keys(keys) => _ = keys.press(state, ev, tx),
-        Escape::LetGo(Some(keys)) => tx.focus(keys, false),
+        Escape::LetGo(Some(keys)) => tx.focus_and_reveal(keys, false),
         Escape::LetGo(None) if super::fill::fills(state, place) => super::fill::keep_unfocused(tx),
         Escape::LetGo(None) => match last {
             Last::LeaveTile => crate::scripts::keep_unfocused(state, tx),
             Last::GiveBack => tx.blur(),
             Last::Ask => _ = crate::asks::panel::step_out(state, tx),
-            Last::Composer(pane) => tx.focus(crate::chat::composer_key(&pane), false),
+            Last::Composer(pane) => tx.focus_and_reveal(crate::chat::composer_key(&pane), false),
         },
         Escape::Leave if super::fill::leave(state, place, tx) => {}
         Escape::Leave => match last {
@@ -73,7 +73,7 @@ pub(super) fn step(
             Last::LeaveTile => crate::scripts::leave_tile(state, tx),
             Last::GiveBack => tx.blur(),
             Last::Ask => _ = crate::asks::panel::hand_back(state, tx),
-            Last::Composer(pane) => tx.focus(crate::chat::composer_key(&pane), false),
+            Last::Composer(pane) => tx.focus_and_reveal(crate::chat::composer_key(&pane), false),
         },
     }
     true

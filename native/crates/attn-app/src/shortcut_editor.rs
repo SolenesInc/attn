@@ -82,7 +82,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         ..Editor::default()
     };
     state.window.open_layer(Layer::ShortcutEditor);
-    tx.focus(FILTER, false);
+    tx.focus_and_reveal(FILTER, false);
 }
 
 fn close(state: &mut State, tx: &mut Tx) {
@@ -184,7 +184,7 @@ fn record_chord(state: &mut State, action: &Action, tx: &mut Tx) {
     recorder.begin();
     editor.recorders.insert(action.clone(), recorder);
     editor.recording = Some((action.clone(), Mode::Leader));
-    tx.focus(keys_key(action), false);
+    tx.focus_and_reveal(keys_key(action), false);
 }
 
 fn mode_of(state: &State, action: &Action) -> Mode {
@@ -224,7 +224,7 @@ fn recorded(
                     leader: shortcut.clone(),
                 },
             ));
-            tx.focus(THEN_RECORDER, false);
+            tx.focus_and_reveal(THEN_RECORDER, false);
             Ok(())
         }
         Mode::Then { .. } => Ok(()),
@@ -246,7 +246,7 @@ fn recorded_then(
     let chord = json!({"leader": storable(&leader)?, "then": storable(then)?});
     apply(state, &action, Some(chord), tx)?;
     state.window.shortcut_editor.recording = None;
-    tx.focus(keys_key(&action), false);
+    tx.focus_and_reveal(keys_key(&action), false);
     Ok(())
 }
 
@@ -939,7 +939,7 @@ fn keys_button(state: &State, keymap: &Keymap, action: &Action, t: &Tokens) -> E
     .on_press(move |state: &mut State, tx: &mut Tx| {
         state.window.shortcut_editor.pending = None;
         recorder_of(state, &action).begin();
-        tx.focus(keys_key(&action), false);
+        tx.focus_and_reveal(keys_key(&action), false);
     });
     recorder_place(key, button)
 }
@@ -1147,7 +1147,7 @@ fn capture_section(state: &State, t: &Tokens, k: &Kit) -> Block {
             small("Change", Look::Plain, t)
                 .on_press(|state: &mut State, tx: &mut Tx| {
                     capture_recorder(state).begin();
-                    tx.focus(CAPTURE_RECORDER, false);
+                    tx.focus_and_reveal(CAPTURE_RECORDER, false);
                 })
                 .build(t)
                 .key(CAPTURE_RECORDER)

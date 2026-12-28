@@ -374,7 +374,7 @@ impl Gallery {
         let at = [drag.x, drag.y];
         match drag.phase {
             Phase::Down => {
-                tx.focus(KEY, false);
+                tx.focus_and_reveal(KEY, false);
                 self.grab = Some(at);
             }
             Phase::Move => {

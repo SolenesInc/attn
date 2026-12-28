@@ -1532,7 +1532,7 @@ pub(crate) fn suggestion_card(editor: &Editor, key: &str, s: &Suggestion, t: &To
         .role("group")
         .label(format!("Suggestion: {named}"))
         .focusable(true)
-        .on_press(move |_: &mut State, tx: &mut Tx| tx.focus(pressed.clone(), false))
+        .on_press(move |_: &mut State, tx: &mut Tx| tx.focus_and_reveal(pressed.clone(), false))
         .on_focus_change(move |state: &mut State, now: bool, _: &mut Tx| {
             if let Some(editor) = crate::notebook::editor_of_mut(state, &on_focus) {
                 let margin = &mut editor.margin;
@@ -1610,7 +1610,7 @@ fn act(state: &mut State, key: &str, id: &str, what: Act, tx: &mut Tx) {
     if leaves {
         crate::notebook::back_to_the_note(state, key, tx);
     } else {
-        tx.focus(card_key(key, id), false);
+        tx.focus_and_reveal(card_key(key, id), false);
     }
 }
 

@@ -410,7 +410,7 @@ fn opened(panel: &mut Panel, tx: &mut Tx) {
     panel.shown = true;
     panel.face = Face::Compose;
     panel.picking = None;
-    tx.focus(view::MESSAGE, false);
+    tx.focus_and_reveal(view::MESSAGE, false);
     check(panel, tx);
 }
 
@@ -576,7 +576,7 @@ pub(crate) fn discard(panel: &mut Panel, tx: &mut Tx) {
     for file in panel.draft.empty() {
         forget_file(panel, &file, tx);
     }
-    tx.focus(view::BACK, false);
+    tx.focus_and_reveal(view::BACK, false);
 }
 
 pub(crate) fn remove(panel: &mut Panel, id: &str, tx: &mut Tx) {
@@ -587,7 +587,7 @@ pub(crate) fn remove(panel: &mut Panel, id: &str, tx: &mut Tx) {
         let removed = panel.draft.files.remove(at);
         forget_file(panel, &removed, tx);
     }
-    tx.focus(view::MESSAGE, false);
+    tx.focus_and_reveal(view::MESSAGE, false);
 }
 
 fn forget_file(panel: &mut Panel, file: &File, tx: &mut Tx) {
@@ -602,14 +602,14 @@ pub(crate) fn pick(panel: &mut Panel, mailbox: String, tx: &mut Tx) {
     panel.draft.mailbox = mailbox;
     panel.picking = None;
     panel.edited();
-    tx.focus(view::MESSAGE, false);
+    tx.focus_and_reveal(view::MESSAGE, false);
 }
 
 pub(crate) fn toggle_picker(panel: &mut Panel, tx: &mut Tx) {
     if !panel.editable() {
         return;
     }
-    tx.focus(view::MESSAGE, false);
+    tx.focus_and_reveal(view::MESSAGE, false);
     panel.face = Face::Compose;
     panel.picking = match panel.picking {
         Some(_) => None,

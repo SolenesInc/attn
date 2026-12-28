@@ -330,7 +330,7 @@ fn edit(state: &mut State, (pane, session): (&str, &str), entry: i64, tx: &mut T
         edit.untouched = Some(filled);
     }
     show(state, session, tx);
-    tx.focus(composer_key(pane), false);
+    tx.focus_and_reveal(composer_key(pane), false);
     true
 }
 
@@ -450,7 +450,7 @@ pub(super) fn panel(
             t,
             move |state, tx| {
                 back_to_latest(state, (&at.0, &at.1), tx);
-                tx.focus(composer_key(&at.0), false);
+                tx.focus_and_reveal(composer_key(&at.0), false);
             },
         )
     };

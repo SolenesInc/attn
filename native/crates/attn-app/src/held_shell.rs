@@ -191,7 +191,7 @@ pub(crate) fn open(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, 
         .focus
         .push_held_shell(owner.clone(), ret);
     if held(state, &owner).is_some() {
-        return tx.focus(owner.terminal_key(), false);
+        return tx.focus_and_reveal(owner.terminal_key(), false);
     }
     let session = spawn.id.clone();
     let spawn = SpawnSessionMessage {
@@ -199,7 +199,7 @@ pub(crate) fn open(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, 
         ..spawn
     };
     (shells(state).starting).insert(owner.clone(), Spawn::Starting(session.clone()));
-    tx.focus(owner.terminal_key(), false);
+    tx.focus_and_reveal(owner.terminal_key(), false);
     state.ask_as(
         session.clone(),
         &spawn,
@@ -382,7 +382,9 @@ pub(crate) fn holding_keys(shown: El, owner: &Owner) -> El {
         .on_key(|state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
             crate::keys::on_key(state, ev, tx) || !matches!(ev.key, rune::Key::Modifier { .. })
         })
-        .on_press_within(move |_: &mut State, tx: &mut Tx| tx.focus(pressed.clone(), false))
+        .on_press_within(move |_: &mut State, tx: &mut Tx| {
+            tx.focus_and_reveal(pressed.clone(), false)
+        })
         .on_focus_change(move |state: &mut State, now_focused, tx: &mut Tx| {
             if now_focused {
                 let ret = crate::focus::FocusReturn::from_tx(tx);
