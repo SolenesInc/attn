@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A message overtaken by the close of a worker read as notified",
+  "at": "2026-12-28T18:17:01.343Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52341472033",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "31384b461e8c43a9b2f05d053f92d5325d33e86d"
+}
