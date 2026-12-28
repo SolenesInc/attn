@@ -7,7 +7,7 @@ use attn_ui::system::{Button, Look, Size, Type, words};
 use rune::{El, Tx};
 
 use super::autosave::{self, Codec, PLAIN, TRIMMED};
-use super::controls::{SettingField, segmented};
+use super::controls::{SettingField, segmented, setting_switch};
 use super::route::{self, Route, RouteHarness, Rules, Target};
 use crate::State;
 use crate::accounts::{self, Card, Harness};
@@ -19,6 +19,7 @@ const HARNESS: &str = "new_chat_harness";
 const MODEL: &str = "new_chat_model";
 const EFFORT: &str = "new_chat_effort";
 const YOUR_NAME: &str = "your_name";
+const IDLE_COMPACTION: &str = "chat_idle_compaction";
 
 #[derive(Default)]
 pub(super) struct Chat {
@@ -546,6 +547,21 @@ fn new_chats(state: &State, t: &Tokens) -> Block {
         .build(t)
 }
 
+fn compaction(state: &State, t: &Tokens) -> Block {
+    let name = "Autocompact idle Claude chats";
+    Section::new("settings.chat.compaction", "Compaction")
+        .push(
+            SettingRow::new(
+                "settings.chat.idle-compaction",
+                name,
+                "Summarizes long chats while they sit quiet, so your next message costs less.",
+                setting_switch(state, IDLE_COMPACTION, name, t),
+            )
+            .build(t),
+        )
+        .build(t)
+}
+
 fn you(state: &State, t: &Tokens) -> Block {
     Section::new("settings.chat.you", "You")
         .push(
@@ -631,7 +647,7 @@ fn advanced(state: &State, t: &Tokens) -> Vec<Block> {
 }
 
 pub(super) fn page(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
-    [new_chats(state, t), you(state, t)]
+    [new_chats(state, t), compaction(state, t), you(state, t)]
         .into_iter()
         .chain(machines(state, scale, t))
         .chain(advanced(state, t))

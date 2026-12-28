@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use attn_foundation::setting::{
-    CHAT_EXECUTABLE, CHAT_IDLE_COMPACTION, CHAT_IDLE_COMPACTION_ENABLED,
-};
+use attn_foundation::setting::{CHAT_EXECUTABLE, CHAT_IDLE_COMPACTION};
 use attn_harness::chatlog::{Batch, Conflict, Desired, Head};
 use attn_harness::{Error, cause};
 use sha2::{Digest, Sha256};
@@ -245,8 +243,7 @@ impl Harness {
 
     pub async fn setting_changed(&self, key: &str) {
         self.read_timeline_setting(key).await;
-        let compact_changed =
-            key == CHAT_IDLE_COMPACTION_ENABLED.key || key == CHAT_IDLE_COMPACTION.key;
+        let compact_changed = key == CHAT_IDLE_COMPACTION.key;
         let executable = CHAT_EXECUTABLE.named(self.id());
         let desired_changed = key == executable.key;
         if !compact_changed && !desired_changed {

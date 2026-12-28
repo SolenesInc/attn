@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Field, Notice, Prose, Section, SettingRow};
 use attn_ui::system::{Beside, FieldState, TextInput, arrows, number_box, switch};
@@ -7,7 +5,7 @@ use rune::{El, TextEdit, Tx};
 use serde::{Deserialize, Serialize};
 
 use super::autosave::{self, Codec};
-use super::controls::{SettingField, refusal_beside, saved_mark, segmented, stepped_value};
+use super::controls::{SettingField, refusal_beside, saved_mark, stepped_value};
 use super::harnesses;
 use super::route::{self, Route, Rules, Target};
 use crate::State;
@@ -16,14 +14,6 @@ const ACTIVITY_ENABLED: &str = "activity.enabled";
 const ACTIVITY_CONFIG: &str = "activity.config";
 const ACTIVITY_INTERVALS: &str = "activity.intervals";
 pub(super) const HEADLESS_CONTEXT_CAP: &str = "headless_context_window_cap";
-const CHAT_IDLE_COMPACTION_ENABLED: &str = "chat_idle_compaction_enabled";
-const CHAT_IDLE_COMPACTION: &str = "chat_idle_compaction";
-const CHAT_IDLE_COMPACTION_DEFAULT: &str = "before_cache_expires";
-const CHAT_IDLE_COMPACTION_CHOICES: &[(&str, &str)] = &[
-    ("before_cache_expires", "Before the cache expires"),
-    ("on_return", "When you return"),
-    ("never", "Never"),
-];
 const DEFAULT_CONTEXT_WINDOW_CAP: u64 = 128_000;
 const INTERVAL_MIN_SECONDS: i64 = 30;
 const INTERVAL_MAX_SECONDS: i64 = 3600;
@@ -397,16 +387,8 @@ fn session_activity(state: &State, t: &Tokens) -> Block {
         .build(t)
 }
 
-fn chat_idle_compaction_choice(settings: &BTreeMap<String, String>) -> &'static str {
-    match settings.get(CHAT_IDLE_COMPACTION).map(String::as_str) {
-        Some("on_return") => "on_return",
-        Some("never") => "never",
-        _ => CHAT_IDLE_COMPACTION_DEFAULT,
-    }
-}
-
 fn compaction(state: &State, t: &Tokens) -> Block {
-    let mut section = Section::new("settings.block.compaction", "Compaction")
+    Section::new("settings.block.compaction", "Compaction")
         .description(format!(
             "Token threshold for background runs. An empty value uses the default of {} tokens.",
             thousands(DEFAULT_CONTEXT_WINDOW_CAP)
@@ -415,27 +397,8 @@ fn compaction(state: &State, t: &Tokens) -> Block {
             SettingField::new(HEADLESS_CONTEXT_CAP, "Headless runs")
                 .step(1000.0)
                 .build(state, t),
-        );
-    if crate::setting::on(&state.facts.settings, CHAT_IDLE_COMPACTION_ENABLED) {
-        let chosen = chat_idle_compaction_choice(&state.facts.settings);
-        section = section.push(
-            SettingRow::new(
-                "settings.row.chat-idle-compaction",
-                "When to compact a quiet Claude chat",
-                "",
-                segmented(
-                    CHAT_IDLE_COMPACTION,
-                    "When to compact a quiet Claude chat",
-                    CHAT_IDLE_COMPACTION_CHOICES,
-                    chosen,
-                    t,
-                    |state, value, tx| autosave::apply(state, CHAT_IDLE_COMPACTION, value, tx),
-                ),
-            )
-            .build(t),
-        );
-    }
-    section.build(t)
+        )
+        .build(t)
 }
 
 pub(super) fn thousands(n: u64) -> String {

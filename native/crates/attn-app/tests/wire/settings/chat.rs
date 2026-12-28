@@ -307,6 +307,31 @@ fn the_launcher_starts_clis_first_until_the_person_picks_otherwise() {
     }
 }
 
+#[test]
+fn idle_claude_chats_compact_by_one_switch_that_is_on_until_turned_off() {
+    let mut world = chat_page(&[ON, ("chat_idle_compaction", "true")], &signed_in());
+    let switch_is_on = |world: &World| {
+        world
+            .screen()
+            .find(Target::key("settings.switch.chat_idle_compaction"))
+            .expect("the Chat page shows the switch")
+            .is("checked")
+    };
+    assert!(switch_is_on(&world));
+    click(&mut world, "settings.switch.chat_idle_compaction");
+    assert!(!switch_is_on(&world));
+    click(&mut world, "settings.switch.chat_idle_compaction");
+    assert!(switch_is_on(&world));
+    assert_eq!(
+        writes(&world),
+        [
+            ("chat_idle_compaction".to_owned(), "false".to_owned()),
+            ("chat_idle_compaction".to_owned(), "true".to_owned()),
+        ]
+    );
+    rest(&mut world);
+}
+
 const MODEL_KEYS: [&str; 3] = ["new_chat_harness", "new_chat_model", "new_chat_effort"];
 
 #[test]
