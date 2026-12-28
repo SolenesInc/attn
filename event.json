@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: macOS Daemons (2): two test lanes starve the runner, outpost tests fail",
+  "at": "2026-12-28T15:26:07.796Z",
+  "fixesBug": "1c4fdfcb4fe2aaf05febaa5b16b9c9983d765804"
+}
