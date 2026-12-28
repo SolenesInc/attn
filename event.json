@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A long chat syncs the disk on almost every streamed line once its log passes 1,000 pages",
+  "at": "2026-12-28T15:19:56.044Z",
+  "detail": "Trigger: a chat whose session WAL has passed 1,000 pages (about 4 MB), streaming an answer or running tool rounds. Any long chat reaches it.\n\nWhat happens: since b6743de257 the batch's commit (Step::Go) starts a background wal_checkpoint(PASSIVE) and does not wait; the empty Step::Done commit follows at once and appends frames past the checkpoint's end, so SQLite cannot restart the log. wal_hook keeps reporting 1,000 pages or more, so the next wakeup starts another checkpoint, on every streamed line, until 4,000 pages block a commit (rust/attn-harness/src/chatlog/kernel.rs:108-111,155-184, tasks.rs:296,341).\n\nMeasured: 701 to 764 disk syncs for 500 streamed lines (about 67 a second) against 4 before chat tasks (note n-8xxxf6 on s-ra885r). A second reproduction at 6a0c1064d1: 12 checkpoints against 3 in the control over 80 wakeups 100 ms apart; streaks of 15 to 21 checkpoints at 22 ms.\n\nHarm: disk writes and daemon CPU while every long chat streams. A person barely feels it (about 2 ms a line). No data is lost.\n\nWhat a fix needs: checkpoint after the wakeup's last commit (after Step::Done), or keep one drain task across streamed lines so that no Step::Done races it; keep the wait at WAL_PAGES_AT_MOST during a continuous run of steps, so the log stays bounded.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-harness/src/chatlog/tasks.rs",
+    "line": 296
+  },
+  "culprit": "b6743de257b347a980877f7803f0f1cd1ca1c3f3"
+}
