@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 
 use editor::Editor;
 use pictures::Pictures;
+use seeds::Seeds;
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 use headless::{EmbedFrame, LayerHost};
@@ -33,6 +34,7 @@ mod headless;
 #[cfg(target_os = "ios")]
 mod ios;
 mod pictures;
+mod seeds;
 #[cfg(all(test, not(any(target_os = "ios", target_os = "android"))))]
 mod tests;
 
@@ -73,6 +75,7 @@ pub struct Phone {
     fits: bool,
     height: f32,
     pictures: Pictures,
+    seeds: Seeds,
 }
 
 impl Phone {
@@ -102,6 +105,7 @@ impl Phone {
             fits: false,
             height: 0.0,
             pictures: Pictures::new(scale),
+            seeds: Seeds::default(),
         }
     }
 
@@ -117,7 +121,6 @@ impl Phone {
         for called in follow.called {
             self.carry_out(called);
         }
-        self.refuse_seeds(tx);
         for report in self.scripts.reports() {
             if let Some(problem) = report.problem {
                 log(&format!("{TILE}: {problem}"));
@@ -126,26 +129,13 @@ impl Phone {
         self.pictures.settle() || follow.changed
     }
 
-    /// Answers each new `read.seeds` with an error, because the phone is given no seeds to search.
-    fn refuse_seeds(&mut self, tx: &mut Tx) {
-        let refused = Data::Map(BTreeMap::from([
-            ("seeds".to_owned(), Data::List(Vec::new())),
-            ("total".to_owned(), Data::Integer(0)),
-            (
-                "error".to_owned(),
-                Data::from("Could not search the garden"),
-            ),
-        ]));
-        let wanted = self.scripts.seeds_wanted();
-        let changes: Vec<Change> = (wanted.iter())
-            .flat_map(|(_, wanted)| wanted.asked.iter().map(move |ask| (ask, &wanted.given)))
-            .filter(|(ask, given)| !given.contains(ask))
-            .map(|(ask, _)| Change::put(ask.path(), refused.clone()))
-            .collect();
-        if !changes.is_empty() {
-            self.scripts.apply(changes);
-            tx.wake_after(std::time::Duration::ZERO);
+    fn want_seeds(&mut self) {
+        if !self.shown {
+            return;
         }
+        let wanted = self.scripts.seeds_wanted();
+        let wanted = wanted.into_iter().map(|(_, wanted)| wanted).collect();
+        self.asked.extend(self.seeds.ask(wanted, ask_id));
     }
 
     /// Asks the phone app for the pictures the screen came to draw, `{"id", "picture"}`, which it
@@ -208,6 +198,10 @@ impl Phone {
         if (self.pictures).answer(id, answer["file"].as_str(), away) {
             return;
         }
+        if let Some(change) = self.seeds.answer(answer) {
+            self.scripts.apply(vec![change]);
+            return;
+        }
         let Some(outcome) = (answer["id"].as_str()).and_then(|id| self.waiting.remove(id)) else {
             return;
         };
@@ -225,7 +219,11 @@ impl Phone {
     /// Takes changes to the data of a module, or of attn under the name `attn`,
     /// `{"module", "reset": bool, "changes": [{"path": [...], "value"?: ...}]}`. A reset holds
     /// every item, and removes what the phone was given of that module before and it lacks.
+    /// `"garden": true` says that seeds changed, so what the screen read of them is asked for again.
     fn feed(&mut self, fed: &Value) {
+        if fed["garden"] == true || (fed["reset"] == true && fed["module"] == "attn") {
+            self.seeds.garden_changed();
+        }
         let mut changes = Vec::new();
         let mut put = HashSet::new();
         for change in fed["changes"].as_array().into_iter().flatten() {
@@ -447,6 +445,7 @@ impl View {
             phone.update_ms = cpu_us as f64 / 1000.0;
         }
         phone.want_pictures();
+        phone.want_seeds();
         let editor = phone.scripts.fields_mut().focused().map(Editor::of);
         let edited = editor != self.editor;
         self.editor = editor;

@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 51;
+pub const API_VERSION: i64 = 52;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -1108,9 +1108,56 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayFoundSeed {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub agent: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub bed_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub closed_at: Option<String>,
+        pub created_at: String,
+        pub id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub part_of: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub pulse: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub reason: Option<String>,
+        pub status: HomeGatewaySeedStatus,
+        pub step_slug: String,
+        pub title: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayGarden {
         pub event: String,
         pub ids: Vec<String>,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayGardenSearch {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub closed: Option<bool>,
+        pub cmd: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub first: Option<i64>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub ids: Vec<String>,
+        pub request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub search: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub worker_of: Option<String>,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayGardenSearchResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub request_id: String,
+        pub seeds: Vec<HomeGatewayFoundSeed>,
+        pub total: i64,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -2046,7 +2093,10 @@ gojson::to_json!(HomeGatewayFileError);
 gojson::to_json!(HomeGatewayFileOpen);
 gojson::to_json!(HomeGatewayFileOpened);
 gojson::to_json!(HomeGatewayFileShownBy);
+gojson::to_json!(HomeGatewayFoundSeed);
 gojson::to_json!(HomeGatewayGarden);
+gojson::to_json!(HomeGatewayGardenSearch);
+gojson::to_json!(HomeGatewayGardenSearchResult);
 gojson::to_json!(HomeGatewayGardenSeeds);
 gojson::to_json!(HomeGatewayHello);
 gojson::to_json!(HomeGatewayLaunch);
@@ -2803,6 +2853,28 @@ impl HomeGatewayGarden {
         HomeGatewayGarden {
             event: HomeGatewayGarden::EVENT.into(),
             ..HomeGatewayGarden::default()
+        }
+    }
+}
+
+impl HomeGatewayGardenSearch {
+    pub const CMD: &'static str = "garden_search";
+
+    pub fn new() -> HomeGatewayGardenSearch {
+        HomeGatewayGardenSearch {
+            cmd: HomeGatewayGardenSearch::CMD.into(),
+            ..HomeGatewayGardenSearch::default()
+        }
+    }
+}
+
+impl HomeGatewayGardenSearchResult {
+    pub const EVENT: &'static str = "garden_search_result";
+
+    pub fn new() -> HomeGatewayGardenSearchResult {
+        HomeGatewayGardenSearchResult {
+            event: HomeGatewayGardenSearchResult::EVENT.into(),
+            ..HomeGatewayGardenSearchResult::default()
         }
     }
 }

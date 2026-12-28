@@ -220,6 +220,40 @@ describe('a module’s card in a chat', () => {
     ),
   )
 
+  it.effect('searches the garden for a script, and says why it could not', () =>
+    inChat((w) =>
+      Effect.gen(function* () {
+        yield* drawn(w)
+        const seeds = { search: 'receipts', closed: true, worker_of: 'b-1', ids: ['s-9'], first: 20 }
+        yield* asks(w, { id: 'g-1', seeds })
+        const search = w.home(personal).request('garden_search')
+        assert.deepStrictEqual(search.command, { cmd: 'garden_search', ...seeds })
+        const found = {
+          id: 's-9',
+          title: 'Sort the receipts',
+          step_slug: 'sort-the-receipts',
+          status: 'harvested',
+          created_at: '2026-01-02T08:00:00Z',
+          closed_at: '2026-01-03T08:00:00Z',
+        }
+        yield* w.replyTo(search, { event: 'garden_search_result', seeds: [found], total: 3 })
+        yield* asks(w, { id: 'g-2', seeds })
+        yield* w.refuse(w.home(personal).request('garden_search'), 'Studio is not connected')
+        assert.deepStrictEqual(w.cardAnswers(), [
+          { id: 'g-1', outcome: 'ok', result: { seeds: [found], total: 3 } },
+          { id: 'g-2', outcome: 'unknown', reason: 'Studio is not connected' },
+        ])
+
+        yield* asks(w, { id: 'g-3', seeds: { search: '', ids: [], first: 20 } })
+        assert.deepStrictEqual(w.cardAnswers().at(-1), {
+          id: 'g-3',
+          outcome: 'ok',
+          result: { seeds: [], total: 0 },
+        })
+      }),
+    ),
+  )
+
   it.effect('keeps the field being typed in where it is when the keyboard shortens the chat', () =>
     inChat((w) =>
       Effect.gen(function* () {

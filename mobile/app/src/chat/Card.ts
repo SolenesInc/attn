@@ -15,7 +15,15 @@ import { Surface } from '../Surface'
 import { cardInstance, type CardAnswer } from '../tileCards'
 import { tileView } from '../TileView'
 
-/** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command, a write or a picture. */
+const SeedsAsk = Schema.Struct({
+  search: Schema.String,
+  closed: Schema.optionalKey(Schema.Boolean),
+  worker_of: Schema.optionalKey(Schema.String),
+  ids: Schema.optionalKey(Schema.Array(Schema.String)),
+  first: Schema.Finite,
+})
+
+/** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command, a write, a picture or a search of the garden. */
 const CardAsk = Schema.Union([
   Schema.Struct({
     id: Schema.String,
@@ -28,9 +36,10 @@ const CardAsk = Schema.Union([
     value: Schema.optionalKey(Schema.Unknown),
   }),
   Schema.Struct({ id: Schema.String, picture: Schema.String }),
+  Schema.Struct({ id: Schema.String, seeds: SeedsAsk }),
 ])
 type CardAsk = typeof CardAsk.Type
-type HomeAsk = Exclude<CardAsk, { picture: string }>
+type HomeAsk = Extract<CardAsk, { command: string } | { path: ReadonlyArray<string> }>
 const HomeAsk = Schema.declare((input): input is HomeAsk => typeof input === 'object')
 
 const readAsks = Schema.decodeSync(Schema.fromJsonString(Schema.Array(CardAsk)))
@@ -124,6 +133,39 @@ export class ShowPicture extends Command.Service<ShowPicture>()('attn/ShowPictur
             ),
           ),
         )
+    }),
+  )
+}
+
+/** Searches the garden for a script's `read.seeds`. */
+export class FindSeeds extends Command.Service<FindSeeds>()('attn/FindSeeds', {
+  args: { pairingId: Schema.String, instance: Schema.String, id: Schema.String, seeds: SeedsAsk },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, instance, id, seeds: sought }) => {
+        if (sought.ids?.length === 0)
+          return phone.answerCard(instance, { id, outcome: 'ok', result: { seeds: [], total: 0 } })
+        return phone.request(pairingId, { cmd: 'garden_search', ...sought }).pipe(
+          Effect.matchEffect({
+            onFailure: ({ message }) =>
+              phone.answerCard(instance, { id, outcome: 'unknown', reason: message }),
+            onSuccess: (reply) => {
+              if (reply.event !== 'garden_search_result')
+                return phone.answerCard(instance, { id, outcome: 'unknown' })
+              const { seeds, total, error } = reply
+              return phone.answerCard(
+                instance,
+                error === undefined
+                  ? { id, outcome: 'ok', result: { seeds, total } }
+                  : { id, ...refused(error) },
+              )
+            },
+          }),
+        )
+      }
     }),
   )
 }
@@ -239,15 +281,18 @@ export const Card = Native.component({
       const { instance } = $.model
       const all = readAsks(asks)
       const asked = all.flatMap((ask) =>
-        'picture' in ask
-          ? []
-          : [{ ask, opened: 'command' in ask ? pageOf(pairingId, ask.command, ask.args) : null }],
+        'command' in ask || 'path' in ask
+          ? [{ ask, opened: 'command' in ask ? pageOf(pairingId, ask.command, ask.args) : null }]
+          : [],
       )
       return $.set($.model).run(
         ...all.flatMap((ask) =>
           'picture' in ask
             ? [ShowPicture.make({ pairingId, instance, module: row.module, ...ask }).pipe(Command.asNoop)]
             : [],
+        ),
+        ...all.flatMap((ask) =>
+          'seeds' in ask ? [FindSeeds.make({ pairingId, instance, ...ask }).pipe(Command.asNoop)] : [],
         ),
         ...asked.flatMap(({ ask, opened }) =>
           opened === null ? [RunCard.make({ pairingId, instance, module: row.module, ask })] : [],

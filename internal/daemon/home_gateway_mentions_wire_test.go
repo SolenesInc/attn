@@ -30,6 +30,16 @@ func (p *testPhone) lookUp(command homegateway.HomeGatewaySeedLookup) homegatewa
 	return result
 }
 
+func (p *testPhone) searchGarden(command homegateway.HomeGatewayGardenSearch) homegateway.HomeGatewayGardenSearchResult {
+	p.t.Helper()
+	command.Cmd, command.RequestID = "garden_search", uuid.NewString()
+	var result homegateway.HomeGatewayGardenSearchResult
+	if err := json.Unmarshal(p.request(command, command.RequestID), &result); err != nil || result.Event != "garden_search_result" || result.Error != nil {
+		p.t.Fatalf("the home answered garden_search with %+v (%v)", result, err)
+	}
+	return result
+}
+
 func (p *testPhone) closedAmong(ids ...string) []string {
 	p.t.Helper()
 	requestID := uuid.NewString()

@@ -330,6 +330,19 @@ describe('the module cards a phone shows', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(cardCommands().slice(4)).toEqual([{ cmd: 'card_unwatch', module: 'poll' }])
   })
+
+  it('tells each card that seeds changed, so that it searches the garden again', async () => {
+    await connect()
+    const fed = vi.fn()
+    const card = link.openCard({ module: 'poll', screen: 'vote' }, { shown: () => {}, fed })
+    cloudRelay.sockets[0]!.toPhone({ event: 'seed_changed', seed_id: 's-1' })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fed.mock.calls).toEqual([[{ module: 'attn', reset: false, changes: [], garden: true }]])
+    card.close()
+    cloudRelay.sockets[0]!.toPhone({ event: 'seed_changed', seed_id: 's-1' })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fed).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('a phone keeps its home’s garden', () => {
