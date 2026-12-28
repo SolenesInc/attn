@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: routine-card daemon tests read only question cards",
+  "at": "2026-12-28T18:05:44.207Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52346192241",
+  "repairs": "f1b89d2930"
+}
