@@ -1,0 +1,77 @@
+namespace promptreaders
+
+/// Two texts of which an agent gets one or the other.
+priv struct Choice {
+    one: str
+    other: str
+}
+
+priv fn Node.choices(node: Node, mut into: Vec<Choice>) {
+    if node.kind == "choose" && node.children.len() == 2 {
+        let first = Set.new<str>()
+        node.children[0].texts(mut first)
+        let second = Set.new<str>()
+        node.children[1].texts(mut second)
+        for one in first.items_view() {
+            for other in second.items_view() {
+                into.push(Choice { one: one.clone(), other: other.clone() })
+                into.push(Choice { one: other.clone(), other: one.clone() })
+            }
+        }
+    }
+    for binding in node.bindings {
+        binding.node.choices(mut into)
+    }
+    for child in node.children {
+        child.choices(mut into)
+    }
+}
+
+/// Who gets each of the changed texts, and what bots and their workers get in place of one for other agents.
+fn who_reads(catalog: Catalog, changed: Vec<str>) -> str {
+    let choices: Vec<Choice> = []
+    for recipient in catalog.recipients {
+        for event in recipient.events {
+            event.body.choices(mut choices)
+        }
+    }
+    let readers = readers()
+    let gets: Vec<Set<str>> = [reader.gets(catalog) for reader in readers]
+    let out = ""
+    for text in changed {
+        let names: Vec<str> = []
+        let borrowing: Vec<str> = []
+        let instead = ""
+        for i in 0..readers.len() {
+            let reader = readers[i].name.clone()
+            let is_bots = readers[i].own == "bots" || readers[i].own == "bot-workers"
+            if gets[i].contains(text) {
+                names.push(reader.clone())
+                if is_bots { borrowing.push(move reader) }
+            } else if is_bots {
+                let own: Vec<str> = []
+                for choice in choices {
+                    if choice.one == text && folder_of(choice.other) == readers[i].own && gets[i].contains(choice.other) && !own.contains(choice.other) {
+                        own.push(choice.other.clone())
+                    }
+                }
+                if own.is_empty() {
+                    instead.push("    $reader does not get it, and nothing takes its place there. Compare it with the texts in ${readers[i].own}/.\n")
+                } else {
+                    instead.push("    $reader gets ${std.text.join(own, ", ")} instead.\n")
+                }
+            }
+        }
+        if names.is_empty() {
+            out.push("  $text: no agent gets it at launch, in a worker's opening or as a guide.\n")
+            continue
+        }
+        out.push("  $text: read by ${std.text.join(names, ", ")}.\n")
+        if folder_of(text) != "agents" { continue }
+        if !borrowing.is_empty() {
+            out.push("    ${std.text.join(borrowing, ", ")} still get this text for other agents, so the change reaches them too.\n")
+        }
+        out.push(instead)
+    }
+    out
+}

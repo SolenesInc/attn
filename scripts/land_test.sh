@@ -617,7 +617,7 @@ printf 'true\n' >scripts/example.sh
 printf 'schema\n' >internal/protocol/schema/example.tsp
 printf 'prompt\n' >internal/prompts/example.md
 gate 'Scripts and generated inputs'
-expect_checks 'land --group prompts --group native --group rust' 'check-types' 'check-prompts' 'check-native' 'check-rust' "landing-tests --rust-crates  --app-crates  $selected_units" sync
+expect_checks 'land --group prompts --group native --group rust' 'check-types' "check-prompts PROMPT_READERS_BASE=$(git rev-parse HEAD~1)" 'check-native' 'check-rust' "landing-tests --rust-crates  --app-crates  $selected_units" sync
 
 mkdir -p internal/setting
 printf 'setting\n' >internal/setting/example.txt
@@ -627,7 +627,7 @@ expect_checks 'land --group rust' 'check-types' 'check-rust' "landing-tests --ru
 mkdir -p blood/surfacegen
 printf 'kind\n' >blood/surfacegen/example.txt
 gate 'Surface catalog change'
-expect_checks 'check-types' 'check-prompts' 'check-blood' sync
+expect_checks 'check-types' "check-prompts PROMPT_READERS_BASE=$(git rev-parse HEAD~1)" 'check-blood' sync
 
 printf 'Home Gateway\n' >internal/protocol/schema/home_gateway.tsp
 gate 'HomeGateway API change'

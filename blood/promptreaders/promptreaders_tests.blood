@@ -1,0 +1,87 @@
+namespace promptreaders
+
+priv fn text(name: str) -> str { """
+        {"kind":"text","id":"$name","source":"content/$name"}
+        """ }
+
+priv fn switched(field: str, on: str, off: str) -> str {
+    """
+        {"kind":"choose","condition":{"field":{"name":"$field","kind":"flag"},"test":"enabled"},"children":[$on,$off]}
+        """
+}
+
+priv fn all_of(parts: Vec<str>) -> str { """
+        {"kind":"compose","children":[${std.text.join(parts, ",")}]}
+        """ }
+
+/// A catalog whose launch has this body, and whose guide is agents/references/garden.md.
+priv fn launching(body: str) -> Catalog fails { std.json.Bad } {
+    std.json.decode<Catalog>(
+        """
+        {"version":1,"recipients":[{"id":"session","events":[{"id":"launch","body":$body}]},{"id":"attn-skill","events":[{"id":"garden","body":${text("agents/references/garden.md")}}]}]}
+        """,
+    )?
+}
+
+priv const GUIDE_CASES: str = "bot-chat agents/references/garden.md\nbot-routine agents/references/garden.md\nbot-worker agents/references/garden.md\n"
+
+priv fn lines(pairs: Vec<Pair>) -> str { std.text.join([pair.line() for pair in pairs], "; ") }
+
+test "a text for other agents may reach other agents and the crew, and nobody else" {
+    let found = findings(launching(text("agents/agent-trust.md"))?, pairs_of(GUIDE_CASES)?, .None)
+    assert lines(found.not_meant) == "bot-chat agents/agent-trust.md; bot-routine agents/agent-trust.md; bot-worker agents/agent-trust.md"
+    assert found.report().contains("bot-chat gets agents/agent-trust.md, which is not meant for bots or their workers.")
+}
+
+test "a text of bots may not reach other agents" {
+    let found = findings(launching(text("bots/bot-tools.md"))?, pairs_of(GUIDE_CASES)?, .None)
+    assert lines(found.not_meant) == "bot-worker bots/bot-tools.md; crew-member bots/bot-tools.md; other-agent bots/bot-tools.md"
+}
+
+test "a reader gets only the side of a switch that holds for it" {
+    let body = switched("bot_chat", text("bots/bot-workers.md"), text("agents/delegation-boundary.md"))
+    let found = findings(launching(body)?, pairs_of(GUIDE_CASES)?, .None)
+    assert lines(found.not_meant) == "bot-routine agents/delegation-boundary.md; bot-worker agents/delegation-boundary.md"
+}
+
+test "a switch keeps its side further down" {
+    let never = switched("agent_tools", text("agents/never.md"), text("everyone/a.md"))
+    let body = switched("agent_tools", text("everyone/b.md"), never)
+    let found = findings(launching(body)?, pairs_of(GUIDE_CASES)?, .None)
+    assert found.not_meant.is_empty()
+}
+
+test "a text in no folder is refused for every reader that gets it" {
+    let found = findings(launching(text("session/new.md"))?, pairs_of(GUIDE_CASES)?, .None)
+    assert lines(found.in_no_folder) == "bot-chat session/new.md; bot-routine session/new.md; bot-worker session/new.md; crew-member session/new.md; other-agent session/new.md"
+}
+
+test "the list only gets shorter" {
+    let known = pairs_of("# Known cases\n${GUIDE_CASES}bot-chat agents/agent-trust.md\n")?
+    let on_main = pairs_of(GUIDE_CASES)?
+    let still_there = findings(launching(text("agents/agent-trust.md"))?, known, .Some(on_main.clone()))
+    assert lines(still_there.added) == "bot-chat agents/agent-trust.md"
+    let solved = findings(launching(text("everyone/link-rule.md"))?, known, .Some(known.clone()))
+    assert lines(solved.gone) == "bot-chat agents/agent-trust.md"
+    assert solved.added.is_empty()
+    assert findings(launching(text("everyone/link-rule.md"))?, on_main, .Some(on_main.clone())).not_meant.is_empty()
+}
+
+test "a switch or an event that the check goes by is missed when it is gone" {
+    let found = findings(launching(text("everyone/link-rule.md"))?, pairs_of(GUIDE_CASES)?, .None)
+    assert found.names_gone.contains("delegation/brief")
+    assert found.names_gone.contains("bot_chat")
+    assert !found.names_gone.contains("session/launch")
+}
+
+test "a changed text comes with its readers and with what bots get instead" {
+    let body = all_of([
+        text("agents/agent-trust.md"),
+        switched("bot_chat", text("bots/bot-workers.md"), text("agents/delegation-boundary.md")),
+    ])
+    let told = who_reads(launching(body)?, ["agents/delegation-boundary.md", "agents/agent-trust.md", "session/inbox-item.md"])
+    assert told.contains("agents/delegation-boundary.md: read by bot-routine, bot-worker, crew-member, other-agent.")
+    assert told.contains("bot-chat gets bots/bot-workers.md instead.")
+    assert told.contains("bot-chat, bot-routine, bot-worker still get this text for other agents")
+    assert told.contains("session/inbox-item.md: no agent gets it")
+}

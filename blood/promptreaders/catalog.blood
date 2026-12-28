@@ -1,0 +1,75 @@
+namespace promptreaders
+
+@derive(std.Json)
+struct Field {
+    name: str
+    @std.Json(default: true)
+    from: str
+}
+
+@derive(std.Json)
+struct Condition {
+    field: Field
+}
+
+@derive(std.Json)
+struct Binding {
+    node: Node
+}
+
+/// A piece of a prompt, as cmd/promptgen writes it from the definitions in internal/prompts.
+@derive(std.Json)
+struct Node {
+    kind: str
+    @std.Json(default: true)
+    source: str
+    @std.Json(default: true)
+    field: Option<Field>
+    @std.Json(default: true)
+    condition: Option<Condition>
+    @std.Json(default: true)
+    bindings: Vec<Binding>
+    @std.Json(default: true)
+    children: Vec<Node>
+}
+
+@derive(std.Json)
+struct Event {
+    id: str
+    body: Node
+}
+
+@derive(std.Json)
+struct Recipient {
+    id: str
+    events: Vec<Event>
+}
+
+@derive(std.Json)
+struct Catalog {
+    recipients: Vec<Recipient>
+}
+
+/// The name of a text below internal/prompts/content, or none when the node is no text.
+fn Node.text(node: Node) -> Option<str> {
+    if node.source.starts_with("content/") { .Some(node.source[8..].clone()) } else { .None }
+}
+
+/// Every text at or below the node, whatever its switches say.
+fn Node.texts(node: Node, mut into: Set<str>) {
+    if node.text() is .Some(text) {
+        let _ = into.insert(text.clone())
+    }
+    for binding in node.bindings {
+        binding.node.texts(mut into)
+    }
+    for child in node.children {
+        child.texts(mut into)
+    }
+}
+
+/// The first folder of a text's path, which names who the text is for.
+fn folder_of(text: str) -> str {
+    let slash = text.find("/") ?? return ""
+    text[..slash].clone()
+}

@@ -289,7 +289,7 @@ run_checks() {
   touches '^blood/|^(workspace\.blood|package\.lock|scripts/blood)$' && beside_the_landing_tests check-blood make check-blood
   touches '^internal/protocol/(schema/home_gateway\.tsp|homegateway/)' && timed_make check-home-gateway-compat "HOME_GATEWAY_COMPAT_BASE=$base"
   touches '^internal/store/|^cmd/db-migrations/' && { timed_make check-migrations "MIGRATION_BASE=$base"; timed_make check-schema; }
-  touches '^internal/prompts/|^cmd/promptgen/|^internal/catalog/content/|^internal/modules/(guide|luau|programs)\.md$|^internal/modules/attn\.d\.luau$|^internal/surface/guide\.md$|^blood/surfacegen/' && timed_make check-prompts
+  touches '^internal/prompts/|^cmd/promptgen/|^internal/catalog/content/|^internal/modules/(guide|luau|programs)\.md$|^internal/modules/attn\.d\.luau$|^internal/surface/guide\.md$|^blood/(surfacegen|promptreaders)/' && timed_make check-prompts "PROMPT_READERS_BASE=$base"
   touches '^(pty-host|native|cli|mobile|rust|scripts/harnesslint)/' && timed_make lint-harness
   touches '^cli/' && timed_make check-cli
   touches '^app/' && timed_make check-harness

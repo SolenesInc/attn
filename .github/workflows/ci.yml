@@ -262,12 +262,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Go
         uses: ./.github/actions/setup-toolchains
         with:
           go: 'true'
           go-cache: 'false'
+
+      # check-prompts runs a Blood tool.
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@427981f4d5a53da52eaa1f70b75170bd23c2de46 # v0.0.25
 
       - name: Resolve Go cache paths
         id: go-cache-paths
@@ -307,7 +313,9 @@ jobs:
       - name: Lint
         run: make lint-go
 
-      - name: Check prompt catalog and scenarios
+      - name: Check prompt catalog, scenarios and readers
+        env:
+          PROMPT_READERS_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: make check-prompts
 
   # The one debug attnd of the run, for every Linux job that drives attnd. Release Preflight builds the release ones.

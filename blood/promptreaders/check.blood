@@ -1,0 +1,116 @@
+namespace promptreaders
+
+/// A reader and a text that the reader gets.
+@derive(std.Eq, std.Hash)
+struct Pair {
+    reader: str
+    text: str
+}
+
+fn Pair.line(pair: Pair) -> str { "${pair.reader} ${pair.text}" }
+
+/// The pairs of a list of known cases: one on each line, and # starts a line that explains.
+fn pairs_of(list: str) -> Vec<Pair> fails { Refusal } {
+    let pairs: Vec<Pair> = []
+    for line in list.lines() {
+        let line = line.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        let words = line.split(" ")
+        if words.len() != 2 {
+            fail Refusal { why: "`$line` in $LIST is not a reader and a text, such as `bot-chat agents/agent-trust.md`" }
+        }
+        pairs.push(Pair { reader: words[0].clone(), text: words[1].clone() })
+    }
+    pairs
+}
+
+struct Findings {
+    not_meant: Vec<Pair>
+    in_no_folder: Vec<Pair>
+    gone: Vec<Pair>
+    added: Vec<Pair>
+    names_gone: Vec<str>
+    texts: u64
+}
+
+/// What is wrong in the catalog and the list of known cases. With no list on main yet, no pair counts as added.
+fn findings(catalog: Catalog, known: Vec<Pair>, on_main: Option<Vec<Pair>>) -> Findings {
+    let found = Findings { not_meant: [], in_no_folder: [], gone: [], added: [], names_gone: names_gone(catalog), texts: 0 }
+    let folders = folders()
+    let all = Set.new<str>()
+    let borrowed: Vec<Pair> = []
+    for reader in readers() {
+        for text in reader.gets(catalog).items_view() {
+            let _ = all.insert(text.clone())
+            let folder = folder_of(text)
+            let pair = Pair { reader: reader.name.clone(), text: text.clone() }
+            if !folders.contains(folder) {
+                found.in_no_folder.push(move pair)
+            } else if !reader.may_get(folder) {
+                if !known.contains(pair) { found.not_meant.push(pair.clone()) }
+                borrowed.push(move pair)
+            }
+        }
+    }
+    for pair in known {
+        if !borrowed.contains(pair) { found.gone.push(pair.clone()) }
+        if on_main is .Some(before) {
+            if !before.contains(pair) { found.added.push(pair.clone()) }
+        }
+    }
+    found.texts = all.len()
+    found
+}
+
+priv const ADVICE: str = "Do not reword the text to suit this reader. Give the reader a text of its own:\n  - other-agent and crew-member: a text in agents/.\n  - bot-chat and bot-routine: a text in bots/, chosen on bot_name or bot_chat in internal/prompts/session.go.\n  - bot-worker, in its opening: a text in bot-workers/, chosen on bot in internal/prompts/origins.go.\n  - bot-worker, at launch: not possible yet, because attn does not know at launch that an agent is a worker of a bot. Bring it to the user.\n  - any reader, in a guide of references/: not possible yet, because every agent gets the same guides. Bring it to the user.\n  Do not move a text with a rule to everyone/ to pass this check: that folder is only for facts that hold for all."
+
+/// The findings in words, or nothing when there are none.
+fn Findings.report(found: Findings) -> str {
+    let out = ""
+    section(
+        mut out,
+        found.not_meant,
+        { pair => "${pair.reader} gets ${pair.text}, which is ${meant_for(folder_of(pair.text))}." },
+        ADVICE,
+    )
+    section(
+        mut out,
+        found.in_no_folder,
+        { pair => "${pair.reader} gets ${pair.text}, which is in no folder that names its readers." },
+        "Move it below bots/, bot-workers/, agents/, everyone/ or crew/ in internal/prompts/content. cmd/prompt-editor/authoring.md says how to choose.",
+    )
+    section(
+        mut out,
+        found.gone,
+        { pair => "${pair.reader} no longer gets ${pair.text}." },
+        "Remove its line from $LIST.",
+    )
+    section(
+        mut out,
+        found.added,
+        { pair => "The line `${pair.line()}` is new in $LIST, and that list only gets shorter." },
+        "Remove the line, and give the reader a text of its own instead.",
+    )
+    for name in found.names_gone {
+        out.push("The catalog no longer has $name, which the check goes by. Put the new name in blood/promptreaders/readers.blood.\n")
+    }
+    out
+}
+
+priv fn section(mut out: str, pairs: Vec<Pair>, line: Pair -> str, advice: str) {
+    if pairs.is_empty() { return }
+    for pair in pairs {
+        out.push(line(pair))
+        out.push("\n")
+    }
+    out.push("  ${advice}\n")
+}
+
+priv fn meant_for(folder: str) -> str {
+    match folder {
+        "bots" => "meant for bots alone",
+        "bot-workers" => "meant for the workers of bots alone",
+        "crew" => "meant for the crew alone",
+        _ => "not meant for bots or their workers",
+    }
+}

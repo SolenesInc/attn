@@ -1,0 +1,6 @@
+Package {
+    name: "promptreaders"
+    version: "0.1.0"
+    entry: "promptreaders.main"
+    caps: [.Env, .Fs, .Process, .Stdio]
+}

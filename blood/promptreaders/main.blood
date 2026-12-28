@@ -1,0 +1,70 @@
+namespace promptreaders
+
+const CATALOG: str = "internal/prompts/catalog.generated.json"
+const LIST: str = "internal/prompts/known-readers.txt"
+const CONTENT: str = "internal/prompts/content/"
+
+priv const USAGE: str = "usage: promptreaders check [<base>] | promptreaders who <file>..."
+
+struct Refusal {
+    why: str
+}
+
+priv fn refuse(problem: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("promptreaders: $problem")
+    2
+}
+
+priv fn git(args: Vec<str>) -> str needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let command = std.sys.command("git")
+    for arg in args { std.sys.arg(mut command, arg) }
+    let ran = std.sys.Process.run(command) catch {
+        std.sys.Nonzero { output } => fail Refusal { why: "git ${std.text.join(args, " ")}: ${output.stderr.trim()}" },
+        _ => ?,
+    }
+    ran.stdout.clone()
+}
+
+/// The list of known cases where this branch left the base, or none when the base has no list.
+priv fn list_on(base: str) -> Option<Vec<Pair>> needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let commit = git(["merge-base", base.clone(), "HEAD"])?.trim()
+    if git(["ls-tree", "--name-only", commit.clone(), "--", LIST])?.trim().is_empty() { return .None }
+    .Some(pairs_of(git(["show", "$commit:$LIST"])?)?)
+}
+
+priv fn check(catalog: Catalog, base: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Refusal, std.Malformed, std.sys.IoError } {
+    let known = pairs_of(std.sys.Fs.read_text(LIST)?)?
+    let found = findings(catalog, known, list_on(base)?)
+    let report = found.report()
+    if !report.is_empty() {
+        std.sys.Stdio.eprintln(report)
+        return 1
+    }
+    std.sys.Stdio.write_out("promptreaders: ${readers().len()} kinds of reader get ${found.texts} texts, each from a folder meant for them, but for ${known.len()} known cases\n")?
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.is_empty() { return refuse(USAGE) }
+    try {
+        let catalog = std.json.decode<Catalog>(std.sys.Fs.read_text(CATALOG)?)?
+        if args[0] == "check" && args.len() <= 2 {
+            return check(catalog, if args.len() == 2 { args[1].clone() } else { "origin/main" })?
+        }
+        if args[0] == "who" && args.len() > 1 {
+            let changed: Vec<str> = []
+            for path in args.slice(1, args.len()) {
+                changed.push(if path.starts_with(CONTENT) { path[CONTENT.len()..].clone() } else { path.clone() })
+            }
+            std.sys.Stdio.write_out(who_reads(catalog, changed))?
+            return 0
+        }
+        refuse(USAGE)
+    } catch {
+        Refusal { why } => refuse(why),
+        std.sys.IoError { path, kind } => refuse("$path: ${kind.message()}"),
+        std.json.Bad => refuse("$CATALOG is not a catalog; run make generate-prompts"),
+        std.Malformed => refuse("a file is not UTF-8"),
+    }
+}

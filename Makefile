@@ -712,11 +712,14 @@ release:
 generate-prompts:
 	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen
 
+PROMPT_READERS_BASE ?= origin/main
+
 check-prompts:
 	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen --check
 	go run ./cmd/prompt-editor check
 	go test ./internal/prompts ./internal/catalog
 	go test -run 'TestModuleGuides|TestSurfaceGuide' ./internal/modules ./internal/surface
+	./scripts/blood run promptreaders.main -- check "$(PROMPT_READERS_BASE)"
 
 prompt-editor: $(PROMPT_EDITOR_BUNDLE)
 	go run ./cmd/prompt-editor

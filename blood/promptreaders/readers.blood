@@ -1,0 +1,191 @@
+namespace promptreaders
+
+struct Switch {
+    field: str
+    on: bool
+}
+
+/// A kind of agent. The switches that are the same for all of its kind are fixed, and any other can be on or off.
+struct Reader {
+    name: str
+    fixed: Vec<Switch>
+    own: str
+    delegated: bool
+}
+
+fn folders() -> Vec<str> { ["bots", "bot-workers", "agents", "everyone", "crew"] }
+
+fn readers() -> Vec<Reader> {
+    [
+        Reader {
+            name: "bot-chat"
+            fixed: [on("bot_name"), on("bot_chat"), on("chat_session"), off("crew_priming")]
+            own: "bots"
+            delegated: false
+        },
+        Reader {
+            name: "bot-routine"
+            fixed: [on("bot_name"), off("bot_chat"), on("chat_session"), off("crew_priming")]
+            own: "bots"
+            delegated: false
+        },
+        Reader {
+            name: "bot-worker"
+            fixed: [off("bot_name"), off("bot_chat"), off("crew_priming"), on("bot")]
+            own: "bot-workers"
+            delegated: true
+        },
+        Reader {
+            name: "crew-member"
+            fixed: [off("bot_name"), off("bot_chat"), on("crew_priming")]
+            own: "crew"
+            delegated: false
+        },
+        Reader {
+            name: "other-agent"
+            fixed: [off("bot_name"), off("bot_chat"), off("crew_priming"), off("bot")]
+            own: "agents"
+            delegated: true
+        },
+    ]
+}
+
+priv fn on(field: str) -> Switch {
+    Switch { field: field.clone(), on: true }
+}
+
+priv fn off(field: str) -> Switch {
+    Switch { field: field.clone(), on: false }
+}
+
+/// Whether a text in this folder is meant for the reader.
+fn Reader.may_get(reader: Reader, folder: str) -> bool {
+    folder == "everyone" || folder == reader.own || (folder == "agents" && reader.name == "crew-member")
+}
+
+const LAUNCH: str = "session/launch"
+
+/// What a delegated agent's first message is made of, beside the instructions of its role.
+fn opening_events() -> Vec<str> {
+    [
+        "delegation/brief",
+        "delegation/authorization",
+        "delegation-preferences/opening",
+        "delegation-preferences/execution",
+        "delegation-preferences/fallback-execution",
+    ]
+}
+
+priv fn Reader.gets_event(reader: Reader, name: str) -> bool {
+    if name == LAUNCH { return true }
+    if name.starts_with("attn-skill/") { return name != "attn-skill/retired-pointer" }
+    if !reader.delegated { return false }
+    if name.starts_with("delegation-preferences/") && name.ends_with("-instructions") { return true }
+    opening_events().contains(name)
+}
+
+/// The switches that the texts of the reader depend on.
+priv fn Reader.switches(reader: Reader, catalog: Catalog) -> Set<str> {
+    let switches = Set.new<str>()
+    for recipient in catalog.recipients {
+        for event in recipient.events {
+            if reader.gets_event("${recipient.id}/${event.id}") {
+                event.body.switches(mut switches)
+            }
+        }
+    }
+    switches
+}
+
+priv fn Node.switches(node: Node, mut into: Set<str>) {
+    if node.condition is .Some(condition) {
+        let _ = into.insert(condition.field.name.clone())
+    }
+    for binding in node.bindings {
+        binding.node.switches(mut into)
+    }
+    for child in node.children {
+        child.switches(mut into)
+    }
+}
+
+/// The names of events and switches that this file relies on and the catalog does not have. With one of them gone, the
+/// check would pass because it looks at nothing.
+fn names_gone(catalog: Catalog) -> Vec<str> {
+    let gone: Vec<str> = []
+    let events = opening_events()
+    events.push(LAUNCH.clone())
+    for event in events {
+        if catalog.event(event) is .None { gone.push(event.clone()) }
+    }
+    for reader in readers() {
+        let switches = reader.switches(catalog)
+        for switch in reader.fixed {
+            if !switches.contains(switch.field) && !gone.contains(switch.field) { gone.push(switch.field.clone()) }
+        }
+    }
+    gone
+}
+
+/// Every text that the reader can get, over all the switches that are not fixed for it.
+fn Reader.gets(reader: Reader, catalog: Catalog) -> Set<str> {
+    let texts = Set.new<str>()
+    let decided = Map.new<str, bool>()
+    for switch in reader.fixed {
+        decided.insert(switch.field.clone(), switch.on)
+    }
+    for recipient in catalog.recipients {
+        for event in recipient.events {
+            if reader.gets_event("${recipient.id}/${event.id}") {
+                walk(event.body, catalog, mut decided, mut texts)
+            }
+        }
+    }
+    texts
+}
+
+priv fn walk(node: Node, catalog: Catalog, mut decided: Map<str, bool>, mut texts: Set<str>) {
+    if node.text() is .Some(text) {
+        let _ = texts.insert(text.clone())
+    }
+    for binding in node.bindings {
+        walk(binding.node, catalog, mut decided, mut texts)
+    }
+    if node.field is .Some(field) {
+        if catalog.event(field.from) is .Some(produced) {
+            walk(produced, catalog, mut decided, mut texts)
+        }
+    }
+    let .Some(condition) = node.condition else {
+        for child in node.children {
+            walk(child, catalog, mut decided, mut texts)
+        }
+        return
+    }
+    let name = condition.field.name.clone()
+    if decided.lookup(name) is .Some(is_on) {
+        walk_branch(node, is_on, catalog, mut decided, mut texts)
+        return
+    }
+    for is_on in [true, false] {
+        decided.insert(name.clone(), is_on)
+        walk_branch(node, is_on, catalog, mut decided, mut texts)
+    }
+    let _ = decided.remove(name)
+}
+
+priv fn walk_branch(node: Node, is_on: bool, catalog: Catalog, mut decided: Map<str, bool>, mut texts: Set<str>) {
+    let branch: u64 = if is_on { 0 } else { 1 }
+    if branch < node.children.len() {
+        walk(node.children[branch], catalog, mut decided, mut texts)
+    }
+}
+
+fn Catalog.event(catalog: Catalog, name: str) -> Option<Node> {
+    for recipient in catalog.recipients {
+        for event in recipient.events {
+            if "${recipient.id}/${event.id}" == name { return .Some(event.body.clone()) }
+        }
+    }
+    .None
+}
