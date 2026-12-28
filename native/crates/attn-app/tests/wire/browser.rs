@@ -4855,6 +4855,34 @@ fn daemon_opens(world: &mut World, revision: i64, tabs: &[(&str, &str, bool)], s
     );
 }
 
+fn assert_on_whole_points(at: &Placement, area: [f32; 4]) {
+    let edges = |[x, y, w, h]: [f32; 4]| [x, y, x + w, y + h];
+    for rect in [at.frame, at.visible] {
+        for (drawn, laid_out) in edges(rect).into_iter().zip(edges(area)) {
+            assert_eq!(drawn.fract(), 0.0, "{at:?} for {area:?}");
+            assert!((drawn - laid_out).abs() <= 0.501, "{at:?} for {area:?}");
+        }
+    }
+}
+
+#[test]
+fn a_page_sits_on_the_whole_points_nearest_its_area_at_any_window_size_and_text_scale() {
+    for (setting, scale) in [("1", 1.0), ("1.1", 1.1)] {
+        let settings = [("uiScale", setting)];
+        let (mut world, engine) = start_on(daemon_with(with_browser(START), &settings));
+        for height in [900.0, 899.7, 899.4] {
+            world.resize((1600.3, height));
+            let area = page_rect(&world).map(|v| v * scale);
+            assert_on_whole_points(&engine.shown().expect("the page shows"), area);
+        }
+
+        let (world, engine) = start_on(daemon_with(popped_out(START), &settings));
+        let window = world.tile_windows()[0].key.clone();
+        let area = area_in(world.tile_runtime(&window)).map(|v| v * scale);
+        assert_on_whole_points(&engine.shown().expect("the page shows"), area);
+    }
+}
+
 #[test]
 fn an_only_tab_pins_by_button_key_and_strip_and_keeps_its_strip_and_its_stored_tab() {
     let (mut world, engine) = start_pinned();

@@ -111,6 +111,24 @@ pub struct Placement {
     pub visible: [f32; 4],
 }
 
+impl Placement {
+    pub(super) fn on_whole_points(
+        window: Option<String>,
+        area: &rune::ElementInfo,
+        zoom: f32,
+    ) -> Placement {
+        let nearest = |[x, y, w, h]: [f32; 4]| {
+            let [left, top, right, bottom] = [x, y, x + w, y + h].map(|v| (v * zoom).round());
+            [left, top, right - left, bottom - top]
+        };
+        Placement {
+            window,
+            frame: nearest(area.rect),
+            visible: nearest(area.visible),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Control {
     pub request_id: String,

@@ -2023,11 +2023,7 @@ fn placement(
             e
         })
         .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
-        .map(|e| Placement {
-            window: None,
-            frame: e.rect.map(|v| v * zoom),
-            visible: e.visible.map(|v| v * zoom),
-        })
+        .map(|e| Placement::on_whole_points(None, &e, zoom))
 }
 
 fn shown(state: &mut State, moved: bool, tx: &mut Tx) {
@@ -2188,11 +2184,7 @@ fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
                 e
             })
             .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
-            .map(|e| Placement {
-                window: window.clone(),
-                frame: e.rect.map(|v| v * zoom),
-                visible: e.visible.map(|v| v * zoom),
-            });
+            .map(|e| Placement::on_whole_points(window.clone(), &e, zoom));
         let Some(out) = state.browser.out.as_mut().filter(|out| out.page == page) else {
             return;
         };
