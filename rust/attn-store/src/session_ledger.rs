@@ -72,6 +72,14 @@ pub struct SessionClose {
     pub delegation_knows_why: bool,
     /// The bot that may still write to the chat that closes, so that its log stays. Empty for none.
     pub keeps_log_for: String,
+    /// The bot of the worker that closes is on its way out, so nobody tells it.
+    pub with_its_bot: bool,
+}
+
+impl SessionClose {
+    pub fn by_user(&self) -> bool {
+        self.by.as_ref().is_none_or(|by| *by == Actor::USER)
+    }
 }
 
 /// What went with a session that closed.
@@ -501,7 +509,7 @@ impl Files<'_> {
         ] {
             tx.exec(query, [id]).doing(part(what))?;
         }
-        let asks = close_session_asks(tx, id).doing(part("asks"))?;
+        let asks = close_session_asks(tx, id, closed.by_user()).doing(part("asks"))?;
         bus::append_facts_for_ids(tx, closed_ask_fact, &asks, clock.wall())
             .doing(part("ask facts"))?;
         remove_session_bot(tx, id, &closed.bot_removed, clock.wall()).doing(part("bot"))?;

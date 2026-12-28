@@ -119,6 +119,9 @@ impl Daemon {
         session: &SessionID,
         exit: &SessionExitScreen,
     ) {
+        if self.user_ended_start_of(session).await {
+            return;
+        }
         let how = describe_exit(exit);
         let mut text = format!(
             "The delegated agent ({agent}) exited with {how} before starting its first turn, so nothing here was worked on. Session: {session}."

@@ -140,7 +140,7 @@ impl Daemon {
                 continue;
             }
             if self.is_session_launching(id).await && self.has_stored_launch(id).await {
-                self.fail_delegation_of_closed(id, closed).await;
+                self.end_delegation_of_closed(id, closed).await;
                 Box::pin(self.drop_launch_session(id)).await;
                 return None;
             }

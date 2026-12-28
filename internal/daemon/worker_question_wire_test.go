@@ -381,6 +381,7 @@ func TestClosingAWorkerEndsTheQuestionThatItsBotHolds(t *testing.T) {
 			asked := b.question()
 			handing.Await()
 			close()
+			b.hearsOfClose()
 			handing.Release()
 			b.takesQuestion(asked.ID).Answer(noWords)
 		},
@@ -388,6 +389,7 @@ func TestClosingAWorkerEndsTheQuestionThatItsBotHolds(t *testing.T) {
 			note := b.takesQuestion(b.question().ID)
 			close()
 			note.Answer(noWords)
+			b.hearsOfClose()
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

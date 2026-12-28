@@ -88,13 +88,17 @@ pub(crate) fn changed_asks(
 }
 
 /// Deletes the asks to the session, its questions that its bot still holds, and the answered ones that it or its workers
-/// asked when it is a bot's chat.
-pub(crate) fn close_session_asks(tx: &Connection, session_id: &str) -> Result<Vec<String>> {
+/// asked when it is a bot's chat. `with_passed` also takes the questions of a bot's worker that wait on the user.
+pub(crate) fn close_session_asks(
+    tx: &Connection,
+    session_id: &str,
+    with_passed: bool,
+) -> Result<Vec<String>> {
     let query = format!(
-        "DELETE FROM asks WHERE address = ?1 OR (session_id = ?2 AND {OPEN_ASK} AND {HELD_BY_BOT}) OR (NOT {OPEN_ASK} AND EXISTS (SELECT 1 FROM bots WHERE bots.session_id = ?2 AND (bots.session_id = asks.session_id OR bots.id = asks.bot_id))) RETURNING id"
+        "DELETE FROM asks WHERE address = ?1 OR (session_id = ?2 AND {OPEN_ASK} AND bot_id != '' AND (passed_at = '' OR ?3)) OR (NOT {OPEN_ASK} AND EXISTS (SELECT 1 FROM bots WHERE bots.session_id = ?2 AND (bots.session_id = asks.session_id OR bots.id = asks.bot_id))) RETURNING id"
     );
     let address = Address::session(session_id).to_string();
-    changed_asks(tx, &query, [address.as_str(), session_id])
+    changed_asks(tx, &query, params![address, session_id, with_passed])
 }
 
 pub(crate) fn close_asks_to(tx: &Connection, to: &str) -> Result<Vec<String>> {

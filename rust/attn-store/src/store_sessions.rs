@@ -349,7 +349,7 @@ impl Files<'_> {
     fn delete_session_rows(&self, id: &str, closed_ask_fact: &str) -> Result<Vec<String>> {
         let tx = self.begin()?;
         delete_bot_versions(&tx, "session_id", id).doing(|| "drop bot_versions")?;
-        let asks = close_session_asks(&tx, id)?;
+        let asks = close_session_asks(&tx, id, false)?;
         let own_address = format!("session:{id}");
         for (table, query, of) in [
             (

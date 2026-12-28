@@ -34,7 +34,7 @@ pub trait DelegationInterface {
         msg: DelegateMessage,
         by: Option<Actor>,
     ) -> Result<DelegationOperation, HandlerError>;
-    async fn fail_delegation_of_closed(&self, session: &str, closed: &SessionClose);
+    async fn end_delegation_of_closed(self: &Arc<Self>, session: &str, closed: &SessionClose);
     async fn delegation_operation(
         &self,
         profile: &str,

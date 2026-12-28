@@ -502,11 +502,11 @@ impl Store {
         error: &'static str,
         now: SystemTime,
         changes: &DelegationChanges,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let (session, changes) = (session.to_string(), changes.clone());
         self.0
             .locked(move |files| {
-                files.home().exec(
+                let failed = files.home().exec(
                     "UPDATE delegation_operations SET state = ?, progress = 'delegation failed', error = ?, failure_code = ?, updated_at = ?
 		WHERE session_id = ? AND state IN (?, ?)",
                     params![
@@ -520,7 +520,7 @@ impl Store {
                     ],
                 )?;
                 changes.notify();
-                Ok(())
+                Ok(failed > 0)
             })
             .await
     }

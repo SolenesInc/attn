@@ -438,7 +438,7 @@ impl Daemon {
                 .store
                 .close_session(id, closed.clone(), now, ASK_CLOSED);
             let closure = closing.await?;
-            self.fail_delegation_of_closed(id, &closed).await;
+            self.end_delegation_of_closed(id, &closed).await;
             Ok(closure)
         };
         self.record_session_close(id, session.as_ref(), commit)

@@ -13,7 +13,7 @@ use attn_protocol::{ChatFrom, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, files, pausepoint};
 use attn_session_monitor::{Attempt, Delivery, InputError, Placement, Stage};
-use attn_store::{Ask, RoutineChat};
+use attn_store::{Ask, Kind, RoutineChat};
 
 use crate::bots::BOT_ASK_CARDS;
 use crate::prelude::*;
@@ -350,6 +350,10 @@ impl Daemon {
         bot: &Bot,
         asked: Ask,
     ) -> Result<(), HandlerError> {
+        match self.store.get_open_ask(&asked.id).await {
+            Err(err) if err.is(Kind::AskNotOpen) => return Ok(()),
+            open => drop(open?),
+        }
         let log = self.open_chat_log().await?;
         let card = format!("{CARD_ENTRY}{BOT_ASK_CARDS}{}", asked.id);
         if log.chat(&bot.session_id).entry(&card).await?.is_none() {

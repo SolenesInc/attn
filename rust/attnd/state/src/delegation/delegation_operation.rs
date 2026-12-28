@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use attn_protocol::SessionID;
 use attn_store::DelegationChanges;
 use parking_lot::Mutex;
 
@@ -9,4 +10,6 @@ use parking_lot::Mutex;
 pub struct Operations {
     pub running: Arc<Mutex<HashSet<String>>>,
     pub changes: DelegationChanges,
+    /// The workers that the user closed before their first turn. Their bot was told, so it reads of no failure too.
+    pub closed_by_user: Mutex<HashSet<SessionID>>,
 }

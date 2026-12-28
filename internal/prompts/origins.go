@@ -20,6 +20,7 @@ var (
 	somethingRemoved = FlagField("something_removed", "Lines were removed, or attn no longer keeps the text from before the change.")
 	occurrenceData   = Use("automation.data", "content/automation/data.md", Bind("input_path", Input(inputPath)))
 	requestID        = TextField("request_id", "The failed delegation's request id.")
+	workerName       = TextField("name", "The closed worker's name.")
 	failure          = TextField("failure", "Why the delegation failed, as the operation records it.")
 	redelegate       = TextField("redelegate", "The command that delegates the seed again, such as `attn delegate --seed s-7k3f9m --handover`.")
 	leafIdentity     = Use("delegation.identity", "content/delegation/identity.md")
@@ -113,6 +114,7 @@ func originRecipients() []Recipient {
 			On("started", "cli_output", "attn delegate, after the agent started.", Use("delegation.started", "content/delegation/started.md")),
 			On("failed", "inbox_content", "A delegation the session started failed after attn accepted it and before it had a seed; a notice to that session.", Use("delegation.failed", "content/delegation/failed.md", Bind("request_id", Input(requestID)), Bind("failure", Input(failure)))),
 			On("failed-note", "seed_note", "A delegation failed after attn accepted it; a ringing note on its seed, which reaches the dispatcher through the seed's watch and its plot.", Use("delegation.failed-note", "content/delegation/failed-note.md", Bind("request_id", Input(requestID)), Bind("failure", Input(failure)), Bind("redelegate", Input(redelegate)))),
+			On("worker-closed", "inbox_content", "The user closed a bot's worker whose seed is not finished; a notice to the bot.", Use("delegation.worker-closed", "content/bots/worker-closed.md", Bind("name", Input(workerName)), Bind("seed_id", Input(seedID)))),
 			On("authorization", "message_fragment", "The seed's authorization, after the role block of a delegation or handover opening.", authorizationLine),
 			On("identity", "message_fragment", "Delegation identity shared by delegation and automation.", leafOpening(Input(brief))),
 			On("authorization-update", "inbox_content", "A change to a seed's authorization by someone other than its tender, typed into the tender's conversation as the user's message.", authorizationUpdate),

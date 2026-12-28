@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "delegation-worker-closed",
+  "description": "The user closed a bot's worker from the sessions list while its seed was still growing.",
+  "recipient": "delegation",
+  "event": "worker-closed",
+  "values": {
+    "name": "Invoice import",
+    "seed_id": "s-7k3f9m"
+  }
+}

@@ -736,7 +736,7 @@ It depends on who closes the delegate, and whether the seed has an open [wait](#
 
 When a seed is growing (in progress) with no open wait:
 
-- **You close the delegate.** The seed stays growing and still lists the closed session, but any agent can take or delegate it without `--force`. If you resume the closed session first, the seed stays with that session.
+- **You close the delegate.** The seed stays growing and still lists the closed session, but any agent can take or delegate it without `--force`. If you resume the closed session first, the seed stays with that session. When it is a bot's worker, Attn tells the bot.
 - **Another agent closes the delegate.** Attn parks the seed so another agent can pick it up, and adds a note saying who closed the delegate and why.
 - **The delegate tries to close itself.** Attn refuses. The delegate must first harvest, park, or wither the seed, or set a wait on it.
 

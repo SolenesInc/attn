@@ -281,6 +281,7 @@ impl Daemon {
         self.remove_routines_of(&bot).await?;
         let closed = SessionClose {
             reason: format!("the bot {} was removed", bot.name),
+            with_its_bot: true,
             ..SessionClose::default()
         };
         for worker in self.open_workers_of(&bot).await {

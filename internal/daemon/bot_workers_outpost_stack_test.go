@@ -72,6 +72,7 @@ func newClosableWorker(t *testing.T, onOutpost bool, arm func(home, runsOn *test
 		w.home.Start()
 		w.app = w.home.App()
 	}
+	w.home.AnswerHeadlessTasks(answersAtOnce)
 	w.bot = newBotOn(t, w.app, w.home.Client(), fakeagent.Claude)
 	cwd := w.runsOn.Path("shop")
 	if err := os.MkdirAll(cwd, 0o755); err != nil {
@@ -176,6 +177,7 @@ func TestAChatWorkerOnAnOutpostComesBackThereWithItsRows(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
+	home.AnswerHeadlessTasks(answersAtOnce)
 	outpost.AnswerHeadlessTasks(answersAtOnce)
 	awaitOutpostInSync(pair.App, pair.Host)
 	app, cli := pair.App, home.Client()

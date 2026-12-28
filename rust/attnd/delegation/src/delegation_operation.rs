@@ -391,6 +391,8 @@ impl Daemon {
             Err(LaunchFailure::Interrupted) => {}
             Err(failure) => self.fail_delegation(&ctx, id, &failure).await,
         }
+        let closed_by_user = &self.delegation.operations.closed_by_user;
+        closed_by_user.lock().remove(&record.operation.session_id);
     }
 
     async fn wait_for_delegation_host(
@@ -441,8 +443,8 @@ impl Daemon {
         self.write_delegation(id, &progress).await
     }
 
-    /// Lets the seed of a closed agent go before its launch has ended.
-    pub async fn fail_delegation_of_closed(&self, session: &str, closed: &SessionClose) {
+    /// Lets the seed of a closed agent go before its launch has ended, and tells a bot of a worker that the user closed.
+    pub async fn end_delegation_of_closed(self: &Arc<Self>, session: &str, closed: &SessionClose) {
         if closed.delegation_knows_why {
             return;
         }
@@ -452,9 +454,57 @@ impl Daemon {
             self.clock.wall(),
             self.delegation_changes(),
         );
-        if let Err(err) = failed.await {
+        let was_starting = failed.await.unwrap_or_else(|err| {
             self.logf(&format!("fail the delegation of closed {session}: {err}"));
+            false
+        });
+        let told = closed.by_user()
+            && !closed.with_its_bot
+            && self.tell_bot_of_closed_worker(session).await;
+        if told && was_starting {
+            let closed_by_user = &self.delegation.operations.closed_by_user;
+            closed_by_user.lock().insert(session.into());
         }
+    }
+
+    /// Whether the user closed the worker while it started, and its bot knows.
+    pub async fn user_ended_start_of(&self, worker: &str) -> bool {
+        self.outlast_session_close(worker).await;
+        let closed_by_user = &self.delegation.operations.closed_by_user;
+        closed_by_user.lock().contains(worker)
+    }
+
+    async fn tell_bot_of_closed_worker(self: &Arc<Self>, worker: &str) -> bool {
+        let Some(bot) = self.bot_of_worker(worker).await else {
+            return false;
+        };
+        let Some(stake) = self.dispatch_crown(worker).await else {
+            return false;
+        };
+        let seed = self.read_seed(&stake).await;
+        if seed.is_ok_and(|(seed, _)| closed(&seed.status)) {
+            return false;
+        }
+        let entry = self.store.session_ledger_entry(worker).await;
+        let name = entry.map(|entry| entry.label).unwrap_or_default();
+        let values = [("name", &*name), ("seed_id", &*stake)];
+        let told = self.send_to_inbox(Item {
+            id: String::new(),
+            to: self.inbox_address_of(&bot.session_id).await,
+            kind: NOTICE.into(),
+            source: "delegation".into(),
+            text: render_text("delegation", "worker-closed", &values),
+            hint: String::new(),
+            key: String::new(),
+            notice: None,
+        });
+        let told = told.await.inspect_err(|err| {
+            let name = &bot.name;
+            self.logf(&format!(
+                "delegation: tell {name} that the user closed its worker {worker}: {err}"
+            ));
+        });
+        told.is_ok()
     }
 
     async fn write_delegation(&self, id: &str, to: &Ending<'_>) -> Result<(), StoreError> {
@@ -689,6 +739,9 @@ impl Daemon {
             self.restore_claim_of_dropped_delegate(&operation.session_id, replaced_words);
         if let Err(err) = restored.await {
             self.logf(&format!("delegate operation {id} failed; {err}"));
+        }
+        if self.user_ended_start_of(&operation.session_id).await {
+            return;
         }
         let request_id = ("request_id", &*operation.request_id);
         let failed = ("failure", why);
