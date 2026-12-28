@@ -147,8 +147,9 @@ For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
   `modelCalled` gives the `payer` and, when known, the `cost` in US dollars
   `[cafde11]`. If the balance paid anything, attn shows the total in one note
   at the end of the run, even after a daemon restart. Calls outside a run
-  do not count. Attnx does not distinguish an `askBeside` call that finishes
-  during a run from the run's own calls `[cafde11]`.
+  do not count, and a summary beside a run can end after it `[58b8e0b]`.
+  Attnx does not distinguish an `askBeside` call that finishes during a run
+  from the run's own calls `[cafde11]`.
 - **Refresh:** `attnx refresh` replaces each provider's list independently.
   A failure keeps that provider's last list. Another version of Attnx ignores
   the old catalog `[c7e4c39]`, so attn refreshes with the keys after an
@@ -160,7 +161,13 @@ For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
 - **Compaction:** `compactAt` in the same list gives the threshold for
   the context meter. Attnx replaces the older part of the chat with a
   summary before a request above that threshold or when the provider says
-  a request is too long `[c7e4c39]`. The `compact` command does this in a run of its
+  a request is too long `[c7e4c39]`. It writes the summary beside the run, which
+  no item shows, from 60,000 tokens before the threshold on, or from three
+  quarters of it when that is later. The summary takes its place at the
+  threshold, so its item comes already ended, unless the run has to wait for the
+  rest. A stop during that wait ends the item as `aborted`. When attnx ends
+  before the summary does, it writes it again at the next start `[58b8e0b]`.
+  The `compact` command does this in a run of its
   own, which ends as `compacted`, as `nothingToCompact`, or as any run that fails
   or is stopped `[e72328c]`. A steer that comes while a run compacts joins it
   after the next round of tools, or else gets a run of its own. attn holds one
