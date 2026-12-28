@@ -7,7 +7,7 @@ use attn_harness::Error;
 use attn_harness::chatlog::{
     self, Add, Applied, Author, BackgroundTask, Batch, Change, Data, Desired, Ending, Head, Hold,
     Input, InputChange, InputState, MAX_BATCH_LINES, Mark, Next, Outcome, Place, SessionRef,
-    SettleModel, TaskStep, Wait,
+    SettleModel, Still, TaskStep, Wait,
 };
 use attn_harness::harness::{self, CompactionResult, ModelCall, TurnUse};
 use attn_ptyhost::harnesshost::{self, Host, Watch, journal_path, read_exit};
@@ -16,6 +16,7 @@ use attn_transcript::sessioncost::Observation;
 use futures_util::future::BoxFuture;
 
 use super::beside::Question;
+use super::deadlines::Due;
 use super::journal::{JournalEvent, JournalLine, exited_at, has_ended, read_journal};
 use super::spent::spent_beside;
 use super::{Chat, at_millis, millis_of, remove_folder};
@@ -226,6 +227,7 @@ pub struct Step {
     stopping: u64,
     activity: Option<Activity>,
     idle: Option<bool>,
+    awaits: Option<String>,
     compacting: Option<bool>,
     compacted: Vec<harness::Compaction>,
     model_calls: Vec<(i64, ModelCall)>,
@@ -316,6 +318,29 @@ impl Step {
         self.idle = Some(idle);
     }
 
+    /// Says what the agent has to answer soon, however much a model has to do, if anything.
+    pub fn has_asked(&mut self, asked: Option<&str>) {
+        self.awaits = Some(asked.unwrap_or_default().into());
+    }
+
+    fn still(&self) -> Still {
+        let was = &self.head.still;
+        let since = |goes_on: bool, since: i64| match goes_on && since != 0 {
+            true => since,
+            false => self.now(),
+        };
+        let idle = self.idle.unwrap_or(was.idle_since != 0);
+        let asked = self.awaits.clone().unwrap_or_else(|| was.asked.clone());
+        Still {
+            idle_since: if idle { since(true, was.idle_since) } else { 0 },
+            asked_at: match asked.is_empty() {
+                true => 0,
+                false => since(asked == was.asked, was.asked_at),
+            },
+            asked,
+        }
+    }
+
     /// Whether attn ends the agent.
     pub fn ending(&self) -> bool {
         self.head.ending.is_some() || self.batch.ending.is_some()
@@ -328,7 +353,8 @@ impl Step {
     /// Ends the agent. Another starts after it when that is asked for now or was before.
     pub fn restart(&mut self, again: bool) {
         let again = again || self.batch.ending.is_some_and(|ending| ending.again);
-        self.batch.ending = Some(Ending { again });
+        let at = self.now();
+        self.batch.ending = Some(Ending { again, at });
     }
 
     pub fn set_applied(&mut self, applied: Applied) {
@@ -551,8 +577,8 @@ impl Conn {
         }
     }
 
-    pub(super) fn wake(&self) -> i64 {
-        self.wake
+    pub(super) fn next_due(&self, head: &Head) -> Option<Due> {
+        self.chat.next_due(head, self.wake)
     }
 
     pub(super) fn is_of(&self, journal: &str) -> bool {
@@ -561,7 +587,8 @@ impl Conn {
 
     /// Whether a step has something to do besides what the agent wrote.
     fn is_due(&self, head: &Head) -> bool {
-        let alarm = self.wake != 0 && millis_of(self.chat.host().clock().wall()) >= self.wake;
+        let now = millis_of(self.chat.host().clock().wall());
+        let alarm = self.next_due(head).is_some_and(|due| due.at <= now);
         alarm || head.position != self.seen || self.chat.beside.changes() != self.questions
     }
 
@@ -598,6 +625,12 @@ impl Conn {
             lines.push(JournalLine::host_gone(offset));
         }
         if lines.is_empty() && !self.is_due(&head) {
+            return Ok(());
+        }
+        if lines.is_empty()
+            && let Some(why) = self.chat.overdue(&head)
+        {
+            task.give_up_silent(why, self.chat.now()).await?;
             return Ok(());
         }
         (self.seen, self.questions) = (head.position, self.chat.beside.changes());
@@ -676,6 +709,7 @@ impl Conn {
             stopping: self.chat.stopping().await,
             activity: None,
             idle: None,
+            awaits: None,
             compacting: None,
             compacted: Vec::new(),
             model_calls: Vec::new(),
@@ -702,6 +736,15 @@ impl Conn {
             offset,
         });
         (batch.passed, batch.answered) = (passed, std::mem::take(&mut step.answered));
+        if !ended {
+            let still = step.still();
+            if step.head.ending.is_none() && batch.ending.is_none() && self.chat.has_rested(&still)
+            {
+                let at = step.now();
+                batch.ending = Some(Ending { again: false, at });
+            }
+            batch.still = Some(still);
+        }
         if ended {
             batch.journal_ended = self.agent.journal();
             batch.out.clear();
@@ -772,7 +815,6 @@ impl Conn {
             chat.drain_rings().await;
         }
         if let Some(idle) = step.idle {
-            chat.rest(head.ending.is_some(), idle).await;
             match idle {
                 true => chat.sync_compact_timer(ctx).await,
                 false => chat.disarm_compact_timer().await,

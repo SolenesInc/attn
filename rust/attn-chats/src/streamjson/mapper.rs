@@ -207,6 +207,8 @@ impl Mapper {
         fx.m.turn
             .report_activity(fx.st, open, exited, fx.quiet_compact, &fx.stored)
             .await;
+        let stops = fx.exit.is_none() && fx.s.core.run_open() && fx.s.interrupted;
+        fx.st.has_asked(stops.then_some(INTERRUPT_REF));
         fx.st.compacting(is_open(fx.m.tail.compaction()));
         fx.st.wake(wake_at(fx.s.core.due()));
         let rev = fx.s.core.rev();

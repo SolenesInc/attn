@@ -21,6 +21,9 @@
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=5970f7451b0338c99dedf8a98e41b926 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=opencode | desired.instructions_version=1 | desired.tools_hash=5970f7451b0338c99dedf8a98e41b926 | desired_gen=1",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
@@ -34,6 +37,9 @@
     "did": "write {\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"opencode/child-session-updates\":true},\"loadSessio",
     "read": [
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=7 | journal_offset=1023 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
@@ -313,6 +319,9 @@
       "[\"begin\",\"chat\",\"\",\"\"]",
       "[\"turn\",\"chat\",true,1,35,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=36 | journal_host=<host>/<agent2> | journal_offset=306 | out_seq=5 | harness=agy | owed=0 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=6 | leaving_for.harness=",
       "new table=waiting | chat=chat | rpc_id=5 | method=initialize | input="
@@ -326,6 +335,9 @@
     "did": "write {\"id\":5,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"opencode/child-session-updates\":true},\"loadSessio",
     "read": [
       "{\"id\":6,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=38 | journal_offset=1023 | out_seq=6 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
@@ -341,6 +353,9 @@
     "did": "write {\"id\":6,\"jsonrpc\":\"2.0\",\"result\":{\"configOptions\":[{\"category\":\"model\",\"currentValue\":\"opencode/big-pickle\",\"id\":\"model\",\"name\":\"Model\",\"options\":[{\"name\"",
     "read": [
       "{\"id\":7,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"You run inside attn.\\ntools: true\\nUse them.\"}}}}}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=40 | agent_session=@session@ | journal_offset=2070 | out_seq=7",
@@ -702,6 +717,9 @@
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=79 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=15 | harness=codex | owed=0 | journal_state.launched.tools_hash=05f00e51f669e4682e63144cf48308ca | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=05f00e51f669e4682e63144cf48308ca | desired_gen=8 | leaving_for.harness= | leaving_for.model=",
       "new table=waiting | chat=chat | rpc_id=15 | method=initialize | input="
@@ -715,6 +733,9 @@
     "did": "write {\"id\":15,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"opencode/child-session-updates\":true},\"loadSessi",
     "read": [
       "{\"id\":16,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=81 | journal_offset=1028 | out_seq=16 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
@@ -780,6 +801,9 @@
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=91 | agent_session=@session@ | journal_host=<host>/<agent4> | journal_offset=308 | out_seq=17 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"opencode/big-pickle\",\"options\":[{\"value\":\"opencode/big-pickle\",\"name\":\"OpenCode / Big Pickle\"},{\"value\":\"opencode/deepseek-v4.1-flash-free\",\"name\":\"OpenCode / DeepSeek V4.1 Flash Free\"},{\"value\":\"opencode/flint-40b-free\",\"name\":\"OpenCode / Flint 40B Free\"}]},{\"id\":\"reasoning_effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"medium\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"}]}] | harness=opencode | owed=15 | journal_state.launched.tools_hash=5970f7451b0338c99dedf8a98e41b926 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=5970f7451b0338c99dedf8a98e41b926 | desired_gen=11 | applied.harness=opencode | applied.instructed=true | applied.instructions_version=1 | leaving_for.harness=",
       "new table=waiting | chat=chat | rpc_id=17 | method=initialize | input=",
@@ -794,6 +818,9 @@
     "did": "write {\"id\":17,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"opencode/child-session-updates\":true},\"loadSessi",
     "read": [
       "{\"id\":18,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=93 | journal_offset=1055 | out_seq=18 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",

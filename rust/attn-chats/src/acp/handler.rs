@@ -331,6 +331,8 @@ impl Handler {
             let background = fx.h.tail.background_tasks(&fx.h.agent, fx.h.turn.open);
             fx.st.set_background(background);
         }
+        let asked = fx.has_to_answer();
+        fx.st.has_asked(asked.as_deref());
         let running = fx.h.turn.open || fx.waiting(&[METHOD_SESSION_PROMPT]).is_some();
         let (exited, stored) = (fx.exited, std::mem::take(&mut fx.stored));
         self.turn
@@ -652,6 +654,24 @@ impl<'a> Fx<'a> {
     pub(super) fn waiting(&self, methods: &[&str]) -> Option<&Wait> {
         let mut newest_first = self.waits.values().rev();
         newest_first.find(|wait| methods.contains(&&wait.method[..]))
+    }
+
+    /// What the agent answers without a model. In a run it can keep an option for the end of that.
+    fn has_to_answer(&self) -> Option<String> {
+        if self.exited {
+            return None;
+        }
+        let in_run = self.waiting(&[METHOD_SESSION_PROMPT]).is_some();
+        let setting = || {
+            self.waiting(&[METHOD_SET_CONFIG_OPTION])
+                .filter(|_| !in_run)
+        };
+        let asked = self.waiting(&SETUP_METHODS).or_else(setting);
+        let stop = in_run && self.h.turn.cancelled;
+        let asked = asked.map(|wait| &wait.method[..]);
+        asked
+            .or(stop.then_some(METHOD_SESSION_CANCEL))
+            .map(str::to_string)
     }
 
     fn steering(&self) -> Vec<String> {

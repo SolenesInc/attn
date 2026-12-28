@@ -118,6 +118,13 @@ impl Mapper {
         let turn = &mut fx.m.turn;
         turn.report_activity(fx.st, open, exited, false, &fx.stored)
             .await;
+        let runs = fx.exit.is_none() && !fx.s.refused;
+        let asked = match runs {
+            true if !fx.s.opened => Some("open"),
+            true if fx.m.turn.open && fx.s.stopping => Some("stop"),
+            _ => None,
+        };
+        fx.st.has_asked(asked);
         fx.st.compacting(is_open(fx.m.tail.compaction()));
         fx.save()
     }

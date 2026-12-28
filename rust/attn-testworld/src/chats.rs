@@ -52,6 +52,18 @@ impl Gate {
         format!("lose {}", self.0.display())
     }
 
+    /// Holds each new session of the chats' stand-in agents until it opens, or goes with [`Gate::remove`].
+    pub fn for_new_sessions(world: &World) -> Gate {
+        let gate = Gate::new(world, "new-sessions");
+        let program = world.data().join("bin/acp-session-new-gate");
+        std::os::unix::fs::symlink(&gate.0, program).unwrap();
+        gate
+    }
+
+    pub fn remove(self) {
+        fs::remove_file(self.0).unwrap();
+    }
+
     /// Returns once the agent has gone on.
     pub fn open(&self) {
         drop(once_read(&self.0));
@@ -475,7 +487,10 @@ impl Row {
         let given_back = self.withdrawn.iter().map(|words| &words.text);
         let given_back: String = given_back.map(|words| format!(" [{words}]")).collect();
         let failure = self.failure.as_ref();
-        let failure = failure.and_then(|failure| failure.details.as_deref());
+        let failure = failure.map(|failure| {
+            let details = failure.details.as_deref().unwrap_or_default();
+            format!("{} {details}", failure.kind)
+        });
         let failure = failure.unwrap_or_default();
         format!("{}: {}{failure}{given_back}", self.kind, self.text)
     }

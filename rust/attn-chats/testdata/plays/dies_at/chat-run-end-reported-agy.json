@@ -21,6 +21,9 @@
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=agy | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
@@ -35,6 +38,9 @@
     "read": [
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=7 | journal_offset=1526 | out_seq=2 | journal_state.loadSession=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.sessionCapabilities=",
       "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input=",
@@ -47,6 +53,9 @@
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":[{\"id\":\"model\"",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=8 | journal_offset=3086 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"gemini-4-hydrogen\",\"options\":[{\"value\":\"gemini-4-neon\",\"name\":\"Gemini 4 Neon\"},{\"value\":\"gemini-4-carbon\",\"name\":\"Gemini 4 Carbon\"},{\"value\":\"gemini-4-hydrogen\",\"name\":\"Gemini 4 Hydrogen\"},{\"value\":\"gemini-pro-orchestrator-neon\",\"name\":\"Orchestrator (Neon)\"},{\"value\":\"gemini-pro-orchestrator\",\"name\":\"Orchestrator (Carbon)\"},{\"value\":\"gemini-pro-orchestrator-argon\",\"name\":\"Orchestrator (Argon)\"},{\"value\":\"claude-opus-5-5\",\"name\":\"Claude Opus 5.5\"},{\"value\":\"claude-sonnet-5-5\",\"name\":\"Claude Sonnet 5.5\"}]},{\"id\":\"thought_level\",\"name\":\"Thinking Level\",\"category\":\"thought_level\",\"type\":\"select\",\"currentValue\":\"high\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"medium\",\"name\":\"Medium\"},{\"value\":\"high\",\"name\":\"High\"},{\"value\":\"xhigh\",\"name\":\"Extra\"}]},{\"id\":\"mode\",\"name\":\"Mode\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"default\",\"options\":[{\"value\":\"default\",\"name\":\"Default\",\"description\":\"Ask before edits and commands, per your permission settings.\"},{\"value\":\"accept-edits\",\"name\":\"Accept edits\",\"description\":\"Approve file edits in the workspace without asking.\"},{\"value\":\"auto\",\"name\":\"Auto\",\"description\":\"Approve edits and safe commands; ask before irreversible actions.\"},{\"value\":\"plan\",\"name\":\"Plan\",\"description\":\"Plan carefully before executing a task.\"}]}] | applied.effort=high | applied.model=gemini-4-hydrogen"
     ],
@@ -59,6 +68,9 @@
     "did": "write {\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"antigravity\":{\"tier\":{\"id\":\"test-tier\",\"name\":\"Test tier\",\"upgradeUri\":\"https://example.com/upgrade\"}}},\"confi",
     "read": [
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"<uuid1>\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"You run inside attn.\\ntools: true\\nUse them.\"}}}}}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=10 | agent_session=<uuid1> | journal_offset=7033 | out_seq=3",
@@ -74,6 +86,9 @@
     "did": "write {\"id\":3,\"jsonrpc\":\"2.0\",\"result\":{}}",
     "read": [
       "{\"id\":4,\"jsonrpc\":\"2.0\",\"method\":\"session/set_config_option\",\"params\":{\"sessionId\":\"<uuid1>\",\"configId\":\"mode\",\"value\":\"accept-edits\"}}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=12 | journal_offset=7269 | out_seq=4 | desired.effort=high | desired.model=gemini-4-hydrogen | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=accept-edits | applied.desired_gen=2 | applied.harness=agy | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
@@ -509,6 +524,9 @@
     "said": [
       "[\"said\",\"chat\",\"Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes.\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=56 | journal_offset=27407 | out_seq=10 | stopped_at=<time>",
       "new table=entry | chat=chat | seq=13 | id=stop/stop-3 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-3 | data.text= | changed=54"
@@ -520,6 +538,9 @@
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_155495642715400",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=57 | journal_offset=27689 | background=",
       "entry chat 11: data.ended=<time> | data.status=failed | changed=57"

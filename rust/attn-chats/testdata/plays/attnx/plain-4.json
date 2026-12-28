@@ -26,6 +26,9 @@
       "[\"run\",\"account\"]",
       "[\"run\",\"account\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
     ],
@@ -269,6 +272,9 @@
     ],
     "said": [
       "[\"said\",\"chat\",\"Well, this is it.\"]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=34 | journal_offset=4097 | out_seq=8 | journal_state.stopping=true",

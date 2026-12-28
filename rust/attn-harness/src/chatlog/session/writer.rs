@@ -5,7 +5,7 @@ use super::super::go_back::{GoBack, Side};
 use super::super::{
     Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Data, Desired, End,
     Ending, Head, Hold, Input, InputChange, InputState, Kind, Mark as JournalMark, NEWEST,
-    NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote, Result, Wait,
+    NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote, Result, Still, Wait,
     applied_in_session, conflict, optional_text, replace, sent_alone_end,
 };
 use super::{
@@ -90,10 +90,15 @@ impl Kept {
                 self.small.state.clear();
                 self.small.head.journal_ended.clear();
                 self.small.head.ending = None;
+                self.small.head.still = Still::default();
             }
             changed |= replace(&mut self.small.head.journal, journal);
         }
+        if let Some(still) = batch.still {
+            changed |= replace(&mut self.small.head.still, still);
+        }
         if !batch.journal_ended.is_empty() {
+            self.small.head.still = Still::default();
             changed |= replace(&mut self.small.head.journal_ended, batch.journal_ended);
         }
         if let Some(state) = batch.state {
@@ -140,9 +145,10 @@ impl Kept {
         if batch.stays {
             changed |= replace(&mut head.leaving_for, None);
         }
-        if let Some(Ending { again }) = batch.ending {
+        if let Some(Ending { again, at }) = batch.ending {
             let again = again || head.ending.is_some_and(|ending| ending.again);
-            changed |= replace(&mut head.ending, Some(Ending { again }));
+            let at = head.ending.map_or(at, |ending| ending.at);
+            changed |= replace(&mut head.ending, Some(Ending { again, at }));
         }
         if batch.caught_up {
             changed |= replace(&mut head.owed, None);

@@ -506,7 +506,13 @@ impl<'a> Fx<'a> {
                 let answer = result.map_err(|err| err.to_string()).and_then(side_answer);
                 self.st.answered_beside(question, answer);
             }
-            Err(err) if reference == INITIALIZE_REF => self.refuse(&err.to_string()).await,
+            Err(err) if reference == INITIALIZE_REF => {
+                let kind = match err {
+                    SdkError::InitializeTimeout { .. } => FailureKind::AgentSilent,
+                    _ => FailureKind::NotStarted,
+                };
+                self.refuse(kind, &err.to_string()).await;
+            }
             Ok(answer) if reference == INITIALIZE_REF => self.initialized(answer).await,
             Err(err) if reference.starts_with(&format!("{MODE_REF}/")) => {
                 let id = format!("{}/{reference}", self.m.agent);
@@ -603,7 +609,7 @@ impl<'a> Fx<'a> {
                 found: init.claude_code_version,
                 floor: FLOOR.into(),
             };
-            return self.refuse(&old.to_string()).await;
+            return self.refuse(FailureKind::NotStarted, &old.to_string()).await;
         }
         let offered = listed_ids(init.models);
         self.set_config(|config| config.offered = offered);
@@ -613,14 +619,14 @@ impl<'a> Fx<'a> {
     }
 
     /// Ends an agent that cannot run this chat, and gives back every input that it did not take.
-    async fn refuse(&mut self, why: &str) {
+    async fn refuse(&mut self, kind: FailureKind, why: &str) {
         if self.refused {
             return;
         }
         let line = format!("the agent cannot run this chat: {why}");
         self.m.chat.logf(&line);
         self.refused = true;
-        let failure = Failure::new(FailureKind::NotStarted, why);
+        let failure = Failure::new(kind, why);
         let end = not_started(self.m.chat.harness().id(), &self.st.head, failure);
         self.give_back(&end);
         self.st.refuse_start(end.why());
@@ -737,10 +743,11 @@ impl<'a> Fx<'a> {
         }
         match ended.error {
             Some(err) if self.exit.is_none() || !self.before.ready => {
-                self.refuse(&err.to_string()).await;
+                self.refuse(FailureKind::NotStarted, &err.to_string()).await;
             }
             _ if self.exit.is_some() && !self.before.ready && !self.stored.is_empty() => {
-                self.refuse("exited before initializing").await;
+                self.refuse(FailureKind::NotStarted, "exited before initializing")
+                    .await;
             }
             _ => {}
         }

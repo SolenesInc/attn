@@ -97,6 +97,9 @@
       "[\"run\",\"account\"]",
       "[\"turn\",\"chat\",true,4,5,false,false,false,\"\",null,0,null,true]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=7 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | harness=attnx | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
       "new table=entry | chat=chat | seq=2 | id=continue/end/start | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=5"
@@ -109,6 +112,9 @@
   {
     "did": "{\"do\":\"continue\"}",
     "err": "the chat's last run was continued already",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       7,
       252
@@ -117,6 +123,9 @@
   {
     "did": "{\"do\":\"rows\"}",
     "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":1,\"failure\":{\"details\":\"chats are off: turn on chat_agents_enabled\",\"kind\":\"not_started\",\"model\":\"openai/gpt-6.1-terra\",\"steps\":[\"install\",\"retry\"],\"text\":\"The agent did not start.\"},\"harness\":\"attnx\",\"id\":\"end/start\",\"message\":\"chats are off: turn on chat_agents_enabled\",\"notStarted\":true,\"outcome\":\"failed\",\"reason\":\"not_started\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"continued\",\"id\":\"continue/end/start\",\"text\":\"Ada continued\"}]}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       7,
       252
@@ -149,6 +158,9 @@
   },
   {
     "did": "nothing more",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       8,
       270

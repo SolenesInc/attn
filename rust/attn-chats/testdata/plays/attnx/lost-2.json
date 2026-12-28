@@ -26,6 +26,9 @@
       "[\"run\",\"account\"]",
       "[\"run\",\"account\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
     ],
@@ -239,6 +242,9 @@
     "said": [
       "[\"compaction\",\"chat\",\"input-4\",1,\"stopped\",false]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=32 | journal_offset=3609 | out_seq=7 | journal_state.stopping=true | stopped_at=<time>",
       "new table=entry | chat=chat | seq=9 | id=stop/stop-4 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-4 | data.text= | data.withdrawn=[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-3\",\"text\":\"go on\"}] | changed=30",
@@ -327,6 +333,9 @@
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-6\"}",
     "read": [
       "{\"type\":\"stop\"}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=44 | journal_offset=4717 | out_seq=10 | journal_state.stopping=true | stopped_at=<time>",
@@ -526,6 +535,9 @@
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-9\"}",
     "read": [
       "{\"type\":\"stop\"}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=64 | journal_offset=8572 | out_seq=14 | journal_state.stopping=true | stopped_at=<time>",
@@ -769,6 +781,9 @@
     "said": [
       "[\"turn\",\"chat\",true,1,93,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=94 | journal_offset=13261 | out_seq=21 | journal_state.stopping=true",
       "entry chat 30: data.approval.choice=cancelled | data.approval.state=cancelled | changed=93 | data.approval.choices= | data.approval.commands= | data.approval.pick= | data.approval.tool=",
@@ -874,6 +889,9 @@
     "read": [
       "{\"type\":\"stop\"}"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=107 | journal_offset=15581 | out_seq=25 | journal_state.stopping=true",
       "new table=entry | chat=chat | seq=36 | id=stop/input-15 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=106",
@@ -921,6 +939,9 @@
     "gives": "[1,true,\"\",2,false]",
     "read": [
       "{\"type\":\"stop\"}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=114 | journal_offset=16707 | out_seq=28 | journal_state.stopping=true",
@@ -1053,6 +1074,9 @@
     "said": [
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"claude-opus-5-6\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"claude-opus-5-6\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/22\",\"claude-opus-5-6\",\"21000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/26\",\"claude-opus-5-6\",\"25000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"claude-opus-5-6\",\"31000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/34\",\"claude-opus-5-6\",\"33000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=130 | journal_host=<host>/<agent2> | journal_offset=623 | out_seq=33 | journal_state.cut=1 | applied.agent=<agent2> | journal_state.opened= | journal_state.running="

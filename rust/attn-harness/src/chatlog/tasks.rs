@@ -19,7 +19,7 @@ use tokio::task::JoinHandle;
 
 use super::kernel::Checkpoints;
 use super::session::{Commits, Kept};
-use super::{Batch, Head, Mark, Result};
+use super::{Batch, FailureKind, Head, Mark, Result};
 use crate::Error;
 use crate::error::errors;
 
@@ -78,6 +78,7 @@ pub enum Next {
 enum Changes {
     Batch(Box<Batch>),
     Turn { input: String, harness: String },
+    Silent { journal: String, at: i64 },
 }
 
 struct Commit {
@@ -97,6 +98,13 @@ impl TaskStep {
         let (input, harness) = (input.into(), harness.into());
         self.store(Changes::Turn { input, harness }, Next::Done)
             .await
+    }
+
+    /// Ends the open run of the drain's agent, which did not do in time what it had to, and takes no more of its journal.
+    pub async fn give_up_silent(&self, why: String, at: i64) -> Result<Head> {
+        let journal = self.from.host.clone();
+        let silent = Changes::Silent { journal, at };
+        self.store(silent, Next::Failed(why)).await
     }
 
     async fn store(&self, changes: Changes, next: Next) -> Result<Head> {
@@ -138,9 +146,9 @@ impl Asked {
         )
     }
 
-    /// Whether an agent starts and ends while it goes on.
+    /// Whether the chat goes on meanwhile. Who starts an agent waits for the end of the one before it, so for its stop.
     fn goes_on_beside(&self) -> bool {
-        matches!(self, Asked::Switch { .. })
+        matches!(self, Asked::Switch { .. } | Asked::Stop { .. })
     }
 
     /// Whether one task can do both.
@@ -477,6 +485,10 @@ impl AgentTask {
             next,
             answer,
         } = commit;
+        let why = match &next {
+            Next::Failed(why) => why.clone(),
+            Next::GoOn(_) | Next::Done => String::new(),
+        };
         let step = match next {
             Next::GoOn(offset) => Step::Go(Reached {
                 offset,
@@ -494,6 +506,10 @@ impl AgentTask {
             Changes::Turn { input, harness } => {
                 let turned = kept.turn(&input, &harness).await?;
                 Ok((kept.head(), turned))
+            }
+            Changes::Silent { journal, at } => {
+                let kind = FailureKind::AgentSilent;
+                kept.give_up(&journal, kind, &why, at).await
             }
         });
         let stored = stored.await;
@@ -669,7 +685,10 @@ impl Task for AgentTask {
         let settled = kept.change_in(Settling(tx), async |kept| {
             let (at, why) = (at.as_millis() as i64, &error.message);
             match &asked {
-                Asked::Drain { journal, .. } => kept.give_up(journal, why, at).await,
+                Asked::Drain { journal, .. } => {
+                    let kind = FailureKind::AttnFailed;
+                    kept.give_up(journal, kind, why, at).await
+                }
                 Asked::GoBack { input } => kept.give_up_go_back(input, why, at).await,
                 Asked::Switch { from, to } => kept.give_up_switch(from, to, why, at).await,
                 Asked::Start { .. } | Asked::Stop { .. } => Ok((kept.head(), false)),

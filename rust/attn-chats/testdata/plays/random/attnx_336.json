@@ -26,6 +26,9 @@
       "[\"run\",\"account\"]",
       "[\"run\",\"account\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
     ],
@@ -35,20 +38,26 @@
     ]
   },
   {
-    "did": "write {\"models\":[{\"compactAt\":272000,\"contextWindow\":1050000,\"efforts\":[\"low\",\"high\"],\"id\":\"gpt-6.1-terra\",\"name\":\"GPT-6.1 Terra\",\"provider\":\"openai\"},{\"compact",
+    "did": "write {\"models\":[{\"compactAt\":272000,\"contextWindow\":1050000,\"efforts\":[\"low\",\"high\"],\"id\":\"gpt-6.1-terra\",\"name\":\"GPT-6.1 Terra\",\"provider\":\"openai\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
-      "chat chat: position=6 | journal_offset=434"
+      "chat chat: position=6 | journal_offset=413"
     ],
     "at": [
       6,
-      434
+      413
     ]
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-0\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       6,
-      434
+      413
     ]
   },
   {
@@ -57,33 +66,42 @@
     "said": [
       "[\"turn\",\"chat\",true,1,7,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=7",
       "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=stored | ring_settled=1"
     ],
     "at": [
       7,
-      434
+      413
     ]
   },
   {
     "did": "{\"do\":\"model\",\"effort\":\"low\",\"model\":\"openai/gpt-6.2-codex\"}",
     "err": "Attnx offers no model \"openai/gpt-6.2-codex\"",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       7,
-      434
+      413
     ]
   },
   {
     "did": "{\"do\":\"compact\",\"input\":\"input-2\",\"text\":\"go on\",\"turn\":\"\"}",
     "gives": "[1,true,\"\",0,false]",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=8",
       "new table=input | chat=chat | id=input-2 | seq=2 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
     ],
     "at": [
       8,
-      434
+      413
     ]
   },
   {
@@ -96,7 +114,7 @@
       "[\"compaction\",\"chat\",\"input-2\",1,\"attn could not start the agent: attnx ended with 137\",false]"
     ],
     "rows": [
-      "chat chat: position=9 | journal_offset=454 | journal_state.refused=true | journal_ended=<host>/<agent1>",
+      "chat chat: position=9 | journal_offset=433 | journal_state.refused=true | journal_ended=<host>/<agent1>",
       "new table=entry | chat=chat | seq=1 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=go on | changed=9",
       "new table=entry | chat=chat | seq=2 | id=n/unsent/c/input-2 | kind=notice | data.at=<time> | data.compaction.message=attn could not start the agent: attnx ended with 137 | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=9",
       "new table=entry | chat=chat | seq=3 | id=end/input-1 | kind=end | data.at=<time> | data.failure.details=attnx ended with 137 | data.failure.kind=not_started | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=9",
@@ -105,7 +123,7 @@
     ],
     "at": [
       9,
-      454
+      433
     ]
   },
   {
@@ -118,6 +136,9 @@
     "said": [
       "[\"run\",\"account\"]",
       "[\"turn\",\"chat\",true,1,12,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=13 | journal_host=<host>/<agent2> | journal_offset=252 | out_seq=2 | journal_state.session=<agent2> | applied.agent=<agent2> | journal_state.refused= | journal_ended=",
@@ -138,34 +159,33 @@
       "[\"turn\",\"chat\",true,1,14,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=15 | agent_session=<agent2> | journal_offset=896 | out_seq=3 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-3\",\"text\":\"go on\"}] | agent_config=",
-      "new table=entry | chat=chat | seq=4 | id=cmds/<agent2>/680 | kind=notice | data.at=<time> | data.commands.harness=attnx | data.commands.items=[{\"description\":\"Review a change\",\"kind\":\"skill\",\"name\":\"review\"}] | data.event=commands | data.text= | changed=14",
-      "new table=entry | chat=chat | seq=5 | id=u/input-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-3 | data.text=go on | changed=14",
+      "chat chat: position=15 | agent_session=<agent2> | journal_offset=801 | out_seq=3 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-3\",\"text\":\"go on\"}] | agent_config=",
+      "new table=entry | chat=chat | seq=4 | id=u/input-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-3 | data.text=go on | changed=14",
       "input chat input-3: state=sent"
     ],
     "at": [
       15,
-      896
+      801
     ]
   },
   {
     "did": "write {\"entry\":1,\"request\":\"input-3\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"1\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-3\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=16 | journal_offset=1187 | agent_config.after=1 | journal_state.running=true | journal_state.sending="
+      "chat chat: position=16 | journal_offset=1092 | agent_config.after=1 | journal_state.sending="
     ],
     "at": [
       16,
-      1187
+      1092
     ]
   },
   {
     "did": "write {\"answer\":2,\"texts\":0,\"type\":\"answer\"}\n{\"at\":0,\"id\":\"2.0\",\"text\":\"Well, \",\"type\":\"text\"}\n{\"at\":6,\"id\":\"2.0\",\"text\":\"this \",\"type\":\"text\"}",
     "rows": [
-      "chat chat: position=17 | journal_offset=1373"
+      "chat chat: position=17 | journal_offset=1278"
     ],
     "at": [
       17,
-      1373
+      1278
     ]
   },
   {
@@ -174,12 +194,12 @@
       "[\"modelCalled\",\"chat\",true,\"openai\",\"gpt-6.1-terra\",1,true,5,4,\"10 5 3 2 0 0 0.000000000\"]"
     ],
     "rows": [
-      "chat chat: position=18 | journal_offset=2023 | agent_config.after=2",
-      "new table=entry | chat=chat | seq=6 | id=c/<agent2>/2/call0 | kind=call | data.input.script=\"1\" | data.name=mcp__attn__attn_do | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=attn_do | data.tool=other | changed=18"
+      "chat chat: position=18 | journal_offset=1928 | agent_config.after=2",
+      "new table=entry | chat=chat | seq=5 | id=c/<agent2>/2/call0 | kind=call | data.input.script=\"1\" | data.name=mcp__attn__attn_do | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=attn_do | data.tool=other | changed=18"
     ],
     "at": [
       18,
-      2023
+      1928
     ]
   },
   {
@@ -187,18 +207,18 @@
     "err": "Attnx offers no model \"no-such-model\"",
     "at": [
       18,
-      2023
+      1928
     ]
   },
   {
     "did": "write {\"id\":\"2/call0\",\"item\":{\"arguments\":{\"script\":\"1\"},\"end\":\"done\",\"images\":0,\"kind\":\"call\",\"status\":\"done\",\"text\":\"it ran\",\"tool\":\"mcp__attn__attn_do\"},\"typ",
     "rows": [
-      "chat chat: position=19 | journal_offset=2250 | agent_config.after=3",
-      "entry chat 6: data.ended=<time> | data.output.text=it ran | data.status=done | changed=19"
+      "chat chat: position=19 | journal_offset=2155 | agent_config.after=3",
+      "entry chat 5: data.ended=<time> | data.output.text=it ran | data.status=done | changed=19"
     ],
     "at": [
       19,
-      2250
+      2155
     ]
   },
   {
@@ -210,7 +230,7 @@
     ],
     "at": [
       20,
-      2250
+      2155
     ]
   },
   {
@@ -224,12 +244,12 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=22 | journal_offset=2671 | agent_config.after=4 | journal_state.ended=4 | journal_ended=<host>/<agent2> | journal_state.running=",
-      "new table=entry | chat=chat | seq=7 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=21"
+      "chat chat: position=22 | journal_offset=2576 | agent_config.after=4 | journal_state.ended=4 | journal_ended=<host>/<agent2>",
+      "new table=entry | chat=chat | seq=6 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=21"
     ],
     "at": [
       22,
-      2671
+      2576
     ]
   },
   {
@@ -237,11 +257,11 @@
     "gives": "\"card/card-2\"",
     "rows": [
       "chat chat: position=23",
-      "new table=entry | chat=chat | seq=8 | id=card/card-2 | kind=card | data.at=<time> | data.module=notes | data.screen=row | data.subject.n=0 | data.text=Card 0 | changed=23"
+      "new table=entry | chat=chat | seq=7 | id=card/card-2 | kind=card | data.at=<time> | data.module=notes | data.screen=row | data.subject.n=0 | data.text=Card 0 | changed=23"
     ],
     "at": [
       23,
-      2671
+      2576
     ]
   },
   {
@@ -251,12 +271,12 @@
     ],
     "rows": [
       "chat chat: position=24 | stopped_at=<time>",
-      "new table=entry | chat=chat | seq=9 | id=stop/stop-4 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-4 | data.text= | changed=24",
+      "new table=entry | chat=chat | seq=8 | id=stop/stop-4 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-4 | data.text= | changed=24",
       "input chat input-4: state=withdrawn"
     ],
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
@@ -267,14 +287,14 @@
     ],
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
-    "did": "{\"do\":\"setting\",\"key\":\"color_scheme\"}",
+    "did": "{\"do\":\"setting\",\"key\":\"chat_go_back_enabled\"}",
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
@@ -282,14 +302,14 @@
     "gives": "[3,false,\"Not started. OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
     "did": "{\"do\":\"sync\"}",
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
@@ -297,15 +317,15 @@
     "gives": "[3,false,\"OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
     "did": "{\"do\":\"page\",\"forward\":true,\"limit\":4,\"text\":\"the\"}",
-    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:9:0\"}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:8:0\"}",
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
@@ -313,7 +333,7 @@
     "gives": "[3,false,\"OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
@@ -321,14 +341,14 @@
     "gives": "[3,false,\"OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
     "did": "exit 0 it broke\n",
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
@@ -336,7 +356,7 @@
     "err": "what this Stop was for already ended; nothing was stopped",
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
@@ -344,7 +364,7 @@
     "gives": "[3,false,\"OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
@@ -352,7 +372,7 @@
     "gives": "[3,false,\"OpenAI refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       24,
-      2671
+      2576
     ]
   },
   {
@@ -367,7 +387,6 @@
       "gone entry chat 6",
       "gone entry chat 7",
       "gone entry chat 8",
-      "gone entry chat 9",
       "gone input chat input-1",
       "gone input chat input-2",
       "gone input chat input-3",
@@ -456,7 +475,7 @@
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"Ada switched from YOLO to Accept edits\"}],\"state\":{\"branches\":0,\"commands\":[{\"description\":\"Compact the conversation context\",\"kind\":\"command\",\"name\":\"compact\"},{\"description\":\"Change reasoning effort\",\"hint\":\"[level]\",\"kind\":\"command\",\"name\":\"effort\"},{\"description\":\"Switch model\",\"hint\":\"[id]\",\"kind\":\"command\",\"name\":\"model\"}],\"model\":{\"harness\":\"attnx\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"yolo\"]},\"place\":0,\"status\":\"idle\",\"writesNotes\":true}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"Ada switched from YOLO to Accept edits\"}],\"state\":{\"model\":{\"harness\":\"attnx\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
     "at": [
       2,
       0
@@ -564,6 +583,9 @@
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=8 | journal_host=<host>/<agent3> | journal_offset=306 | out_seq=1 | harness=agy | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=4 | leaving_for.harness= | leaving_for.model=",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
@@ -576,6 +598,9 @@
   {
     "did": "{\"do\":\"model\",\"effort\":\"high\",\"model\":\"openai/gpt-6.1-terra\"}",
     "gives": "\"openai/gpt-6.1-terra\"",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=9 | desired.effort=high | desired.model=openai/gpt-6.1-terra | desired_gen=5",
       "new table=entry | chat=chat | seq=3 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=agy | data.model.id=openai/gpt-6.1-terra | data.text= | changed=9"
@@ -588,6 +613,9 @@
   {
     "did": "{\"do\":\"mode\",\"mode\":\"no-such-mode\"}",
     "err": "agy has no : pick Accept edits or Auto or YOLO",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       9,
       306
@@ -595,6 +623,9 @@
   },
   {
     "did": "write {\"server\":\"attn\",\"type\":\"problem\",\"why\":\"\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=10 | journal_offset=366"
     ],
@@ -606,6 +637,9 @@
   {
     "did": "{\"do\":\"continue\"}",
     "err": "the chat's last run did not end short of an answer",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       10,
       366
@@ -614,6 +648,9 @@
   {
     "did": "{\"do\":\"rows\"}",
     "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from Attnx to agy · opus\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched the model\"}]}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       10,
       366
@@ -621,7 +658,10 @@
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from Attnx to agy · opus\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched the model\"}],\"state\":{\"branches\":0,\"commands\":[{\"description\":\"Compact the conversation context\",\"kind\":\"command\",\"name\":\"compact\"},{\"description\":\"Change reasoning effort\",\"hint\":\"[level]\",\"kind\":\"command\",\"name\":\"effort\"},{\"description\":\"Switch model\",\"hint\":\"[id]\",\"kind\":\"command\",\"name\":\"model\"}],\"model\":{\"effort\":\"high\",\"harness\":\"agy\",\"model\":\"openai/gpt-6.1-terra\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"place\":0,\"status\":\"idle\",\"writesNotes\":false}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"info\",\"id\":\"<notice1>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched from Attnx to agy · opus\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched the model\"}],\"state\":{\"model\":{\"effort\":\"high\",\"harness\":\"agy\",\"model\":\"openai/gpt-6.1-terra\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"status\":\"idle\"}}}],true]",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       10,
       366
@@ -630,6 +670,9 @@
   {
     "did": "{\"do\":\"page\",\"limit\":50}",
     "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"NextCursor\":\"c1:3:0\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       10,
       366
@@ -637,6 +680,9 @@
   },
   {
     "did": "nothing more",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       10,
       366

@@ -220,6 +220,7 @@ fn input_change(asked: InputChangeAsked) -> InputChange {
 impl BatchAsked {
     fn batch(self) -> Batch {
         Batch {
+            still: None,
             entries: self.entries.into_iter().map(change).collect(),
             inputs: self.inputs.into_iter().map(input_change).collect(),
             journal: self.journal.map(|mark| Mark {

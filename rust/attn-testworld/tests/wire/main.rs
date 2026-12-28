@@ -41,6 +41,7 @@ mod seed_document;
 mod session_models;
 mod setting_values;
 mod settings;
+mod silent_agent;
 mod snooze;
 mod stopped_documents;
 mod switch;

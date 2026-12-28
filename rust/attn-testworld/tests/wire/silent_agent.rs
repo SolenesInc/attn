@@ -1,0 +1,153 @@
+use std::time::Duration;
+
+use attn_protocol::go_values::STATE_IDLE;
+use attn_testworld::{App, CLAUDE, CODEX, Gate, World, queried_session};
+
+use crate::go_back::says;
+
+const ANSWER_TRIPWIRE: Duration = Duration::from_mins(2);
+const END_TRIPWIRE: Duration = Duration::from_mins(2);
+const IDLE_AFTER: Duration = Duration::from_mins(15);
+const HALF: u32 = 2;
+
+fn failures(app: &App, chat: &str) -> Vec<String> {
+    let shown = app.chat_shows(chat).into_iter();
+    shown.filter(|row| row.starts_with("end: ")).collect()
+}
+
+/// A Codex chat with words that wait for a session, which its agent does not open.
+fn waits_for_a_session(w: &mut World) -> (App, Gate, String) {
+    let app = w.app();
+    let gate = Gate::for_new_sessions(w);
+    app.set("chat_agents_enabled", "true");
+    let chat = w.spawn(&app, CODEX, &w.path("shop"), |m| {
+        m.kind = Some("chat".into());
+    });
+    app.send_to_chat(&chat, "first");
+    w.settle();
+    (app, gate, chat)
+}
+
+fn was_given_up_and_goes_on(w: &World, app: &App, gate: Gate, chat: &str) {
+    w.settle();
+    let why = "agent_silent Codex did not answer session/new within 2 minutes.";
+    assert_eq!(failures(app, chat), [format!("end: {why}")]);
+    gate.remove();
+    says(w, app, chat, "again");
+    assert_eq!(
+        app.chat_shows(chat).last().unwrap(),
+        "assistant: you said: again"
+    );
+}
+
+#[test]
+fn an_agent_that_never_opens_its_session_is_given_up_and_the_chat_goes_on_with_another() {
+    let mut w = World::new(&[CODEX]);
+    let (app, gate, chat) = waits_for_a_session(&mut w);
+    w.advance(ANSWER_TRIPWIRE - Duration::from_secs(5));
+    assert_eq!(failures(&app, &chat), [""; 0]);
+    w.advance(Duration::from_secs(5));
+    was_given_up_and_goes_on(&w, &app, gate, &chat);
+}
+
+#[test]
+fn a_restart_does_not_give_a_silent_agent_its_time_again() {
+    let mut w = World::new(&[CODEX]);
+    let (_, gate, chat) = waits_for_a_session(&mut w);
+    w.advance(ANSWER_TRIPWIRE / HALF);
+    w.restart();
+    let app = w.app();
+    w.advance(ANSWER_TRIPWIRE / HALF);
+    was_given_up_and_goes_on(&w, &app, gate, &chat);
+}
+
+#[test]
+fn an_agent_whose_time_passes_with_no_daemon_is_given_up_once_as_the_next_one_starts() {
+    let mut w = World::new(&[CODEX]);
+    let (_, gate, chat) = waits_for_a_session(&mut w);
+    w.stop();
+    w.advance(ANSWER_TRIPWIRE);
+    w.start();
+    let app = w.app();
+    was_given_up_and_goes_on(&w, &app, gate, &chat);
+}
+
+#[test]
+fn a_restart_does_not_let_a_resting_agent_run_longer() {
+    let mut w = World::new(&[CLAUDE]);
+    let app = w.app();
+    let chat = w.claude_chat(&app, "");
+    w.advance(IDLE_AFTER / HALF);
+    w.restart();
+    let app = w.app();
+    let ended = w.pause_at("chat-agent-end-handled");
+    w.advance(IDLE_AFTER / HALF);
+    ended.held().release();
+    assert_eq!(queried_session(&w.client(), &chat).state, STATE_IDLE);
+    assert_eq!(app.chat_shows(&chat), [""; 0]);
+}
+
+#[test]
+fn an_agent_that_does_not_end_is_given_up_also_when_a_restart_comes_between() {
+    let mut w = World::new(&[CLAUDE]);
+    let app = w.app();
+    let chat = w.claude_chat(&app, "");
+    w.restart_crashing_at("chat-agent-stopping");
+    w.advance(IDLE_AFTER);
+    w.await_crash();
+    let stopping = w.pause_every("chat-agent-stopping");
+    w.start();
+    let app = w.app();
+    let held = stopping.held();
+    w.advance(END_TRIPWIRE / HALF);
+    assert_eq!(failures(&app, &chat), [""; 0]);
+    w.advance(END_TRIPWIRE / HALF);
+    let why = "agent_silent Claude Code did not end within 2 minutes of being told to.";
+    assert_eq!(failures(&app, &chat), [format!("end: {why}")]);
+    held.release();
+}
+
+#[test]
+fn an_agent_that_goes_on_after_a_stop_is_given_up_and_the_chat_goes_on_with_another() {
+    let mut w = World::new(&[CODEX]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    app.say_to_chat(&chat, "stubborn");
+    w.await_chat_prompt("stubborn");
+    w.advance(ANSWER_TRIPWIRE);
+    assert_eq!(failures(&app, &chat), [""; 0], "nobody stopped it");
+    app.stop_chat(&chat);
+    w.advance(ANSWER_TRIPWIRE);
+    let why = "agent_silent Codex did not answer session/cancel within 2 minutes.";
+    assert_eq!(failures(&app, &chat), [format!("end: {why}")]);
+    says(&w, &app, &chat, "again");
+    assert_eq!(
+        app.chat_shows(&chat).last().unwrap(),
+        "assistant: you said: again"
+    );
+}
+
+#[test]
+fn words_for_another_place_come_back_when_the_agent_does_not_end() {
+    let mut w = World::new(&[CODEX]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    app.set("chat_go_back_enabled", "true");
+    says(&w, &app, &chat, "first");
+    says(&w, &app, &chat, "second");
+    let stopping = w.pause_at("chat-agent-stopping");
+    app.go_back_in_chat(&chat, "first", "another way");
+    let held = stopping.held();
+    w.advance(END_TRIPWIRE);
+    held.release();
+    w.settle();
+    let silent = "Codex did not end within 2 minutes of being told to.";
+    let shown = app.chat_shows(&chat);
+    let stays = shown.last().unwrap();
+    assert!(
+        stays.contains(silent) && stays.contains("another way"),
+        "{shown:?}"
+    );
+    says(&w, &app, &chat, "third");
+    assert_eq!(w.last_chat_prompt().remembers.len(), 4);
+}

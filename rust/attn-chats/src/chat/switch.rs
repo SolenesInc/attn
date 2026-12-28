@@ -18,8 +18,8 @@ use super::permission::mode_after_switch;
 use super::{Agent, Chat, Harness, State, exists, journal_of, remove_folder};
 use crate::points;
 
-// 60 switches took 2.6 to 9.1 ms on oma, 5 of them with the home on another daemon (2026-12-28). One that also starts an agent
-// for words that wait adds that start, for which 25 s was the slowest seen, in a landing gate under load.
+/// Receipt (2026-12-28): 60 switches took 2.6 to 9.1 ms on oma, 5 of them with the home on another daemon. One that also starts an agent
+/// for words that wait adds that start, for which 25 s was the slowest seen, in a landing gate under load.
 const SWITCH_TRIPWIRE: Duration = Duration::from_mins(2);
 
 pub(super) fn switching(session: &str, to: &Choice) -> Error {

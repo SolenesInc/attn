@@ -14,6 +14,12 @@ use crate::{Error, RawJson};
 /// The wait after which a chat's agent that has nothing to do stops.
 pub const CHAT_IDLE_TIMER: &str = "chat-idle";
 
+/// The wait after which an agent that did not answer attn is given up.
+pub const CHAT_ANSWER_TIMER: &str = "chat-answer";
+
+/// The wait after which an agent that was told to end is given up.
+pub const CHAT_END_TIMER: &str = "chat-end";
+
 /// The wait until the time a chat's mapper asked to step again with nothing new to read.
 pub const CHAT_WAKE_TIMER: &str = "chat-wake";
 

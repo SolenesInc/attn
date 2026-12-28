@@ -26,6 +26,9 @@
       "[\"run\",\"account\"]",
       "[\"run\",\"account\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
     ],
@@ -185,6 +188,9 @@
     "said": [
       "[\"run\",\"account\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=18 | journal_host=<host>/<agent2> | journal_offset=262 | out_seq=3 | journal_state.cut=1 | applied.agent=<agent2> | journal_state.opened= | journal_state.running="
     ],
@@ -252,6 +258,9 @@
     "said": [
       "[\"run\",\"account\"]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=26 | journal_host=<host>/<agent3> | journal_offset=262 | out_seq=4 | journal_state.cut=2 | applied.agent=<agent3> | journal_state.opened= | journal_state.running="
     ],
@@ -300,6 +309,9 @@
     "said": [
       "[\"compaction\",\"chat\",\"input-2\",1,\"stopped\",false]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=31 | journal_offset=1126 | out_seq=5 | journal_state.stopping=true | stopped_at=<time>",
       "new table=entry | chat=chat | seq=9 | id=stop/stop-2 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-2 | data.text= | changed=29",
@@ -312,6 +324,9 @@
   },
   {
     "did": "write {\"id\":\"3\",\"item\":{\"context\":{\"cacheRead\":300,\"cacheWrite\":20,\"input\":2000,\"output\":50,\"reasoning\":0},\"end\":\"aborted\",\"kind\":\"end\",\"milliseconds\":8,\"rounds",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       31,
       1126
@@ -403,6 +418,9 @@
     "gives": "[1,true,\"\",2,false]",
     "read": [
       "{\"type\":\"stop\"}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=41 | journal_offset=2250 | out_seq=7 | journal_state.stopping=true",
@@ -526,6 +544,9 @@
     "said": [
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/3\",\"gpt-6.1-terra\",\"2000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=56 | journal_host=<host>/<agent4> | journal_offset=381 | out_seq=11 | journal_state.cut=1 | applied.agent=<agent4> | journal_state.opened= | journal_state.running="
@@ -669,6 +690,9 @@
       "[\"compaction\",\"chat\",\"input-3\",1,\"stopped\",false]",
       "[\"compaction\",\"chat\",\"input-5\",1,\"stopped\",false]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=69 | journal_offset=2929 | out_seq=14 | journal_state.stopping=true | stopped_at=<time>",
       "new table=entry | chat=chat | seq=22 | id=stop/stop-7 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-7 | data.text= | data.withdrawn=[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-6\",\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-7\",\"text\":\"go on\"}] | changed=67",
@@ -736,6 +760,9 @@
     "gives": "[1,true,\"\",2,false]",
     "read": [
       "{\"type\":\"stop\"}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=77 | journal_offset=4184 | out_seq=16 | journal_state.stopping=true",
@@ -947,6 +974,9 @@
     "read": [
       "{\"type\":\"stop\"}"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=99 | journal_offset=6923 | out_seq=21 | journal_state.stopping=true",
       "new table=entry | chat=chat | seq=31 | id=stop/input-13 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=98",
@@ -961,6 +991,9 @@
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "read": [
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__react\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=102 | journal_offset=7378 | out_seq=22 | desired.permission_mode=accept_edits | desired_gen=3 | applied.agent_mode=files | applied.desired_gen=3",

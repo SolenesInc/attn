@@ -270,6 +270,8 @@ pub struct Head {
     /// they have returned, which comes before the next agent starts.
     #[serde(skip_serializing_if = "is_default")]
     pub undoes: String,
+    #[serde(skip_serializing_if = "is_default")]
+    pub still: Still,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,6 +279,19 @@ pub struct Head {
 pub struct Ending {
     /// Another agent starts once this one has ended.
     pub again: bool,
+    /// When the agent was first to end, 0 where no build noted it.
+    pub at: i64,
+}
+
+/// What the chat's agent and attn wait for in each other, and since when.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Still {
+    /// Since when the agent has nothing to do, 0 while it has.
+    pub idle_since: i64,
+    /// What the agent has to answer soon, empty for nothing.
+    pub asked: String,
+    pub asked_at: i64,
 }
 
 impl Head {
@@ -348,6 +363,7 @@ pub struct Batch {
     pub running: Option<i64>,
     pub places: Vec<Place>,
     pub ending: Option<Ending>,
+    pub still: Option<Still>,
     /// The harness's session with that id can lack turns that the log has, so nothing goes on in it.
     pub lost_session: String,
     /// The sessions and the files of a go-back that was given up have returned.

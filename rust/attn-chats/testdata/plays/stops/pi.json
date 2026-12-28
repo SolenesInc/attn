@@ -23,6 +23,9 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,5,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=6 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.instructions_version=1 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=pi | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
       "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=Say hello. | turn=steer | state=stored | ring_settled=1",
@@ -35,6 +38,9 @@
   },
   {
     "did": "nothing more",
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "at": [
       6,
       306

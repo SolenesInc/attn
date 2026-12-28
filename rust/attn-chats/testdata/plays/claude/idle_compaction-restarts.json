@@ -460,7 +460,7 @@
     ],
     "timers": [
       "chat-compact about 2m",
-      "chat-idle about 15m"
+      "chat-idle about 14m"
     ],
     "at": [
       22,

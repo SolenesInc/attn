@@ -127,6 +127,7 @@ impl Kept {
     pub(in super::super) async fn give_up(
         &mut self,
         journal: &str,
+        kind: FailureKind,
         why: &str,
         at: i64,
     ) -> Result<(Head, bool)> {
@@ -135,7 +136,7 @@ impl Kept {
             return Ok((head, false));
         }
         let agent = journal.split_once('/').map_or(journal, |(_, agent)| agent);
-        let mut failure = Failure::new(FailureKind::AttnFailed, why);
+        let mut failure = Failure::new(kind, why);
         if head.applied.agent == agent {
             failure.model.clone_from(&head.applied.model);
         }
