@@ -145,6 +145,9 @@ cargo attn-testworld --test wire snooze::a_replaced_snooze_wakes_only_at_its_own
 cargo attn-testworld --test wire snooze::a_snooze_before_the_first_conversation_report_still_wakes
 cargo attn-testworld --test wire snooze::snoozing_a_busy_session_keeps_the_deadline
 
+group terminal-hosts ^rust/attn-terminals/src/ptybackend/
+cargo attn-testworld --test wire late_terminal_state::an_agent_goes_on_working_when_its_terminals_earlier_state_arrives_late
+
 group attnd-linked ^rust/attnd-linked/
 cargo rust/attnd-linked
 

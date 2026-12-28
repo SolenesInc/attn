@@ -335,6 +335,8 @@ impl WorkerBackend {
             return;
         };
         if self.is_of_this_run(&session, &event).await {
+            let mut state_told = session.state_told.lock().await;
+            *state_told |= event.event == ptyworker::EVENT_STATE_CHANGED;
             self.handle_lifecycle_event(&session, event).await;
         }
     }
@@ -361,6 +363,7 @@ impl WorkerBackend {
         let Ok(info) = self.info(&ctx, session).await else {
             return;
         };
+        pausepoint::at("terminal-state-read").await;
         if !self.is_current(session) {
             return;
         }
@@ -373,7 +376,10 @@ impl WorkerBackend {
                 state_observed_at: Some(info.last_signal_at),
                 ..EventEnvelope::default()
             };
-            self.handle_lifecycle_event(session, seen).await;
+            let state_told = session.state_told.lock().await;
+            if !*state_told {
+                self.handle_lifecycle_event(session, seen).await;
+            }
         }
         if !info.running {
             let signal = info.exit_signal.unwrap_or_default();

@@ -70,6 +70,8 @@ pub(super) struct Session {
     pub lifecycle_id: String,
     pub pids: Mutex<Pids>,
     pub state: Mutex<State>,
+    /// Whether the host's monitor has told of a state, which is newer than any read before it. Held while one is handed on.
+    pub state_told: tokio::sync::Mutex<bool>,
     /// Held over the call that ends the terminal, so two of them take turns.
     pub ending: tokio::sync::Mutex<()>,
 }
