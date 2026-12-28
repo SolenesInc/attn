@@ -236,7 +236,7 @@ fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterato
 pub(crate) fn tile_title_with_draft(
     kind: &str,
     params: &str,
-    modules: &crate::module::Modules,
+    (modules, bots): (&crate::module::Modules, &[attn_protocol::Bot]),
     content: Option<&attn_protocol::DesktopTileContentMessage>,
     draft_title: Option<&str>,
     seeds: &[std::sync::Arc<attn_protocol::Seed>],
@@ -256,7 +256,7 @@ pub(crate) fn tile_title_with_draft(
         Some(TileKind::Seed) => "seed".into(),
         Some(TileKind::Browser) if !params.is_empty() => web_site(params),
         Some(TileKind::Machines) => "Machines".into(),
-        Some(TileKind::Module) => crate::module::tile_title(modules, params),
+        Some(TileKind::Module) => crate::module::tile_title(modules, bots, params),
         Some(TileKind::Surface) => crate::surface::tile_title(params),
         Some(TileKind::Artifact) => crate::artifact::tile::title(artifacts, params),
         Some(TileKind::Notebook) => crate::notebook::Params::parse(params)
@@ -744,7 +744,7 @@ pub fn desktop_lines(
                         title: tile_title_with_draft(
                             kind,
                             params,
-                            &facts.modules,
+                            (&facts.modules, &facts.bots),
                             facts
                                 .tile_contents
                                 .get(&attn_client::TileKey {

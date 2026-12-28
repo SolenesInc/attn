@@ -475,7 +475,7 @@ fn making_a_bot_from_sidebar_plus_opens_its_empty_chat() {
             .screen()
             .find(Target::key("tile.p-bot.bot.page"))
             .is_some(),
-        "bot chat header shows the Page button"
+        "bot chat header shows the details button"
     );
     let empty_words = super::drawn_words(&world, "tile.p-bot.bot.empty").unwrap_or_default();
     assert!(
@@ -779,13 +779,13 @@ fn bot_page_saves_multiline_instructions_with_keys_only_and_keeps_text_on_refusa
         "Answer in one sentence.\nStart with OK:"
     );
 
-    // Pressing Page again reuses the same tile rather than docking a second one.
+    // Pressing the button again reuses the same tile rather than docking a second one.
     world.gesture(|app| app.click(Target::key("tile.p-bot.bot.page")));
     world.settle();
     assert_eq!(
         world.daemon.sent_of("desktop_dock_tile").len(),
         1,
-        "Page reuses the existing bot page tile"
+        "the details button reuses the existing bot page tile"
     );
 
     // Refused save leaves the text in the field and shows the home's reason.
@@ -935,8 +935,8 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
         ]
     });
 
-    // Bot with instructions opens beside its chat on the Profile tab.
-    world.gesture(|app| app.click(Target::key("tile.p-bot.bot.page")));
+    // Bot with instructions opens beside its chat on the Profile tab, under the bot's own name.
+    world.gesture(|app| app.click(Target::role("button").name("Open Ledger's details")));
     world.settle_until("bot page opens on Profile", |world| {
         world
             .screen()
@@ -953,6 +953,9 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
             .is_some(),
         "bot chat stays visible beside the Profile tab"
     );
+    let tile = format!("tile.{}", dock["tile_id"].as_str().unwrap());
+    let words = super::drawn_words(&world, &tile).unwrap_or_default();
+    assert!(words.starts_with("Ledger"), "the tile is titled {words:?}");
     assert!(
         world
             .screen()

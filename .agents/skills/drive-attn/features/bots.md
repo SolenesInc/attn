@@ -19,7 +19,7 @@ commands.
 - `unread-count`: a bot has `unread`, the number of its messages, open questions and failed routine runs since the user last saw its chat or settled its turn, and `last_line_at`, the time of its last line. Modules read both on the bot, the phone on the session of the bot's chat. A withdrawn or answered question no longer counts, and the count stays through a daemon restart.
 - `routine-asks`: a question that the routine's own chat asks the user is a card in the bot chat, and the bot's last line is "Asked you: …" until it is answered. The answer goes to the routine's chat. A card that comes while the bot writes a reply leaves the reply in place.
 - `bot-remove`: remove a bot and its chat; its folder stays.
-- `bot-page`: the bot's page beside its chat.
+- `bot-page`: the bot's page beside its chat, in a tile titled with the bot's name.
 - `routine-edit`: make, list, read, change, remove or revert a bot's routine, on a cron or once at a set time. It runs on the home's clock unless it names a time zone.
 - `routine-page`: the page's Routines tab lists a bot's routines with their state, schedule and switch, and makes, changes, runs and removes them. A routine that was removed, or whose one time has passed, leaves the list.
 - `routine-change`: each change of a routine is a change card in the bot chat. Revert undoes the newest one, and on a removal brings the routine back. After a change that the bot did not make, its next prompt starts with a note of the lines removed and added, which the chat does not show.
@@ -43,7 +43,7 @@ Needs `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
 ### People
 
 - Sidebar, in both flows (`native/crates/attn-app/src/sidebar/bots.rs`): "Make a bot" (`sidebar.bots.add`, then `sidebar.bots.name` and `sidebar.bots.make` or `sidebar.bots.cancel`), and a row `sidebar.bot.<id>` that opens the bot chat. The Sessions module's `sessions` screen (`internal/modules/builtin/sessions/sessions.luau`) draws the same section in the sidebar and in a tile: its "Make a bot" is `sidebar.rule.bots.add`, and its rows lie in the list `sidebar.bots.list` as `sidebar.bots.list/<id>`. A tile's "Make a bot" opens the name card in the sidebar.
-- The bot chat's page button, `tile.<pane>.bot.page` (`native/crates/attn-app/src/desktop/view.rs`).
+- The icon button "Open <name>'s details" in the bot chat's header, `tile.<pane>.bot.page` (`native/crates/attn-app/src/desktop/view.rs`).
 - Palette (`native/crates/attn-app/src/palette/commands.rs`): `module-tile-bots/page` ("Show Bot in a tile").
 - A change card in the bot chat (`internal/modules/builtin/bots/change.luau`): **Revert** on the newest change of a text, and **Open instructions**, **Open profile**, or **Open routine**, which open the bot page to that tab even when the page is already open. The element keys end in `change.revert` and `change.open`; `bridge tree` gives them whole.
 - The page's Routines tab, `tab.routines` (`internal/modules/builtin/bots/routines.luau`, with `when.luau` for the schedule).

@@ -587,9 +587,9 @@ fn tile_subject(params: &str) -> Option<serde_json::Value> {
     named.get_mut("subject").map(serde_json::Value::take)
 }
 
-/// The title of a tile that shows a module screen: the name of the file it was opened for, else the
-/// screen's title while its module runs.
-pub(crate) fn tile_title(modules: &Modules, params: &str) -> String {
+/// The title of a tile that shows a module screen: the name of the file or the bot it was opened for,
+/// else the screen's title while its module runs.
+pub(crate) fn tile_title(modules: &Modules, bots: &[attn_protocol::Bot], params: &str) -> String {
     let named: serde_json::Value = serde_json::from_str(params).unwrap_or_default();
     let file = (named
         .pointer("/subject/path")
@@ -597,6 +597,10 @@ pub(crate) fn tile_title(modules: &Modules, params: &str) -> String {
     .and_then(|path| std::path::Path::new(path).file_name()?.to_str());
     if let Some(file) = file {
         return file.to_owned();
+    }
+    let bot = named.pointer("/subject/bot").and_then(|id| id.as_str());
+    if let Some(bot) = bot.and_then(|id| bots.iter().find(|bot| bot.id == id)) {
+        return bot.name.clone();
     }
     let field = |name: &str| named.get(name).and_then(serde_json::Value::as_str);
     let name = field("screen").unwrap_or("Module");
