@@ -69,8 +69,13 @@ func (b *botsWorker) listed() []string {
 // nothing more of it until the user's answer clears it.
 func (b *botsWorker) requirePassedOnce(ask string) {
 	b.t.Helper()
-	b.awaitRow(b.bot.SessionID, func(row chatRow) bool { return row.Tag == "card" })
 	b.phone.expect("ask", "What first?")
+	b.requireOneCard(ask)
+}
+
+func (b *botsWorker) requireOneCard(ask string) {
+	b.t.Helper()
+	b.awaitRow(b.bot.SessionID, func(row chatRow) bool { return row.Tag == "card" })
 	b.settle()
 	if got, want := questionCards(b.t, b.app, b.bot.SessionID), []string{"bots/question " + ask + " " + workersCard}; !slices.Equal(got, want) {
 		b.t.Fatalf("the bot's chat holds the cards %q, want %q", got, want)
@@ -113,19 +118,58 @@ func TestAQuestionThatItsBotLeavesGoesToTheUser(t *testing.T) {
 		b.takesQuestion(asked.ID).Answer(noWords)
 		b.requirePassedOnce(asked.ID)
 	})
-	t.Run("the bot cannot start", func(t *testing.T) {
+	t.Run("the bot cannot start, and the phone hears it before the card is there", func(t *testing.T) {
 		b := sendWorker(t)
-		ended := b.PassesOf(pausepoint.ChatAgentEndHandled)
-		broken := filepath.Join(t.TempDir(), "broken")
-		if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		b.breakBot()
+		passed := b.PauseAt(pausepoint.WorkerQuestionPassed)
+		asked := b.question()
+		passed.Await()
+		b.requireRingsForFailedStartAndQuestion()
+		passed.Release()
+		b.requireOneCard(asked.ID)
+	})
+	t.Run("the bot cannot start, and the phone hears it after the card is there", func(t *testing.T) {
+		b := sendWorker(t)
+		b.breakBot()
+		registerSessions(t, b.world, b.cli, "lead")
+		pushing := b.PauseAt(pausepoint.PhonePushSent)
+		earlier := askFrom(t, b.cli, "lead", "", firstJobAsk, "Still here?", b.Path("worker"))
+		b.phone.expect("ask", "Still here?")
+		pushing.Await()
+		if err := b.cli.AskClose("lead", earlier.ID, "Nobody was."); err != nil {
 			t.Fatal(err)
 		}
-		setSetting(t, b.app, "claude_chat_executable", broken)
-		<-ended
 		asked := b.question()
-		b.phone.expect("run_failed", "")
-		b.requirePassedOnce(asked.ID)
+		b.awaitRow(b.bot.SessionID, func(row chatRow) bool { return row.Tag == "card" })
+		pushing.Release()
+		b.phone.expectClear(b.app.SelectedProfile(), "a:"+earlier.ID)
+		b.requireRingsForFailedStartAndQuestion()
+		b.requireOneCard(asked.ID)
 	})
+}
+
+func (b *botsWorker) breakBot() {
+	b.t.Helper()
+	ended := b.PassesOf(pausepoint.ChatAgentEndHandled)
+	broken := filepath.Join(b.t.TempDir(), "broken")
+	if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		b.t.Fatal(err)
+	}
+	setSetting(b.t, b.app, "claude_chat_executable", broken)
+	<-ended
+}
+
+func (b *botsWorker) requireRingsForFailedStartAndQuestion() {
+	b.t.Helper()
+	var got []string
+	for range 2 {
+		note := b.phone.next()
+		got = append(got, note.Kind+" "+note.Text)
+	}
+	slices.Sort(got)
+	if want := []string{"ask What first?", "run_failed "}; !slices.Equal(got, want) {
+		b.t.Fatalf("the phone rang for %q, want %q in either order", got, want)
+	}
 }
 
 func TestAWorkersQuestionIsNeitherStuckNorRungTwiceThroughARestart(t *testing.T) {
