@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Script tests hang: build-main-attnd test waits for two gates that take turns under 24 GB",
+  "at": "2026-12-28T15:34:34.064Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52311258001",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "bfe3f8d8ade9095a52b1bfb92fb884dd26230ca4"
+}
