@@ -582,6 +582,11 @@ impl World {
         self.sync_apps();
     }
 
+    /// Waits until the log of a chat has since when its agent rests, which the daemon times from then on.
+    pub fn await_resting_agent(&self) {
+        self.clock.await_armed_since("chat-idle", 0);
+    }
+
     fn sync_apps(&self) {
         for app in &self.apps {
             app.sync();

@@ -84,6 +84,7 @@ fn a_restart_does_not_let_a_resting_agent_run_longer() {
     let mut w = World::new(&[CLAUDE]);
     let app = w.app();
     let chat = w.claude_chat(&app, "");
+    w.await_resting_agent();
     w.advance(IDLE_AFTER / HALF);
     w.restart();
     let app = w.app();
@@ -99,6 +100,7 @@ fn an_agent_that_does_not_end_is_given_up_also_when_a_restart_comes_between() {
     let mut w = World::new(&[CLAUDE]);
     let app = w.app();
     let chat = w.claude_chat(&app, "");
+    w.await_resting_agent();
     w.restart_crashing_at("chat-agent-stopping");
     w.advance(IDLE_AFTER);
     w.await_crash();
