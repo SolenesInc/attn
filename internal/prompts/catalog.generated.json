@@ -5301,7 +5301,7 @@
         {
           "id": "worker-closed",
           "delivery": "inbox_content",
-          "description": "The user closed a bot's worker whose seed is not finished; a notice to the bot.",
+          "description": "The user closed a bot's worker whose seed is not finished; a notice to the chat that started it.",
           "body": {
             "kind": "text",
             "id": "delegation.worker-closed",
@@ -13891,5 +13891,5 @@
       ]
     }
   ],
-  "definitions_hash": "f3f1703b79e83a07afec5f21a9ee13eceb90d0cfe7504f503f791b818fa04e42"
+  "definitions_hash": "9997033409d1749c2977e42320e87a7fcc0734122d406e1ece2ed1b8426a0883"
 }

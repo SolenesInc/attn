@@ -122,6 +122,9 @@ func TestWhatARoutinesWorkerBringsWakesTheRoutineAndReachesTheBotOnlyAsItsReport
 	}{
 		{"it finishes and the routine reports it", "moved: harvested", "The rent went out twice, ask for one back.", harvests},
 		{"it finishes with nothing for the user", "moved: harvested", "", harvests},
+		{"the user closes it and the routine reports that", closedByUser, "I did not finish the rent check.", func(w *routinesWorker) {
+			closeFromApp(w.app, string(w.session))
+		}},
 		{"it tells the user something", "I read twelve pages.", "", func(w *routinesWorker) {
 			askFrom(w.t, w.cli, w.session, "", "I read twelve pages.", "", w.Path("worker"))
 		}},

@@ -460,22 +460,22 @@ impl Daemon {
         });
         let told = closed.by_user()
             && !closed.with_its_bot
-            && self.tell_bot_of_closed_worker(session).await;
+            && self.tell_chat_above_closed_worker(session).await;
         if told && was_starting {
             let closed_by_user = &self.delegation.operations.closed_by_user;
             closed_by_user.lock().insert(session.into());
         }
     }
 
-    /// Whether the user closed the worker while it started, and its bot knows.
+    /// Whether the user closed the worker while it started, and the chat that started it knows.
     pub async fn user_ended_start_of(&self, worker: &str) -> bool {
         self.outlast_session_close(worker).await;
         let closed_by_user = &self.delegation.operations.closed_by_user;
         closed_by_user.lock().contains(worker)
     }
 
-    async fn tell_bot_of_closed_worker(self: &Arc<Self>, worker: &str) -> bool {
-        let Some(bot) = self.bot_of_worker(worker).await else {
+    async fn tell_chat_above_closed_worker(self: &Arc<Self>, worker: &str) -> bool {
+        let Some(chat) = self.chat_above_worker(worker).await else {
             return false;
         };
         let Some(stake) = self.dispatch_crown(worker).await else {
@@ -490,7 +490,7 @@ impl Daemon {
         let values = [("name", &*name), ("seed_id", &*stake)];
         let told = self.send_to_inbox(Item {
             id: String::new(),
-            to: self.inbox_address_of(&bot.session_id).await,
+            to: self.inbox_address_of(&chat).await,
             kind: NOTICE.into(),
             source: "delegation".into(),
             text: render_text("delegation", "worker-closed", &values),
@@ -499,9 +499,8 @@ impl Daemon {
             notice: None,
         });
         let told = told.await.inspect_err(|err| {
-            let name = &bot.name;
             self.logf(&format!(
-                "delegation: tell {name} that the user closed its worker {worker}: {err}"
+                "delegation: tell {chat} that the user closed its worker {worker}: {err}"
             ));
         });
         told.is_ok()
