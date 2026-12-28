@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use attn_documents::bot::Bot;
 use attn_protocol::{Session, SessionID};
+use attnd_base::garden::dispatches::BotChats;
 
 use crate::prelude::*;
 use attnd_macros::methods;
@@ -33,15 +34,26 @@ impl Daemon {
         false
     }
 
-    /// The bot whose worker the session is: the nearest bot above it in its delegation chain.
+    /// The bot whose worker the session is: the nearest one with a chat above it in its delegation chain.
     pub async fn bot_of_worker(&self, session: &str) -> Option<Bot> {
         let dispatches = self.dispatches().await;
         if !dispatches.dispatchers.contains_key(session) {
             return None;
         }
         let profile = self.store.session_ledger_entry(session).await?.profile_id;
-        let bots = self.every_bot().await;
+        let bots = self.bot_chats().await;
         dispatches.bot_of_worker(session, &profile, &bots).cloned()
+    }
+
+    /// The chat that hears of a bot's worker: the one that started it, or the bot's own when that is closed.
+    pub async fn chat_above_worker(&self, worker: &str) -> Option<SessionID> {
+        let bot = self.bot_of_worker(worker).await?;
+        let bots = self.bot_chats().await;
+        let above = self.dispatches().await.chat_above(worker, &bots)?;
+        match self.store.session(&above).await {
+            Some(_) => Some(above),
+            None => Some(bot.session_id),
+        }
     }
 
     /// Whether the session is a worker that `above` started, or that a worker of `above` started.
@@ -58,7 +70,7 @@ impl Daemon {
     /// The bot's workers that are open.
     pub async fn open_workers_of(&self, bot: &Bot) -> Vec<SessionID> {
         let dispatches = self.dispatches().await;
-        let bots = self.every_bot().await;
+        let bots = self.bot_chats().await;
         let open = self.store.sessions_of_profile(&bot.profile_id, "").await;
         let of_bot = open.into_iter().filter(|session| {
             let of = dispatches.bot_of_worker(&session.id, &session.profile_id, &bots);
@@ -67,9 +79,9 @@ impl Daemon {
         of_bot.map(|session| session.id).collect()
     }
 
-    /// The bot whose workers the session starts: it is that bot's own chat, or a worker of it.
+    /// The bot whose workers the session starts: it is that bot's own chat, one of its routines', or a worker of it.
     pub async fn bot_it_starts_workers_for(&self, session: &str) -> Option<Bot> {
-        match self.bot_of_session(session).await {
+        match self.bot_running(session).await {
             Some(bot) => Some(bot),
             None => self.bot_of_worker(session).await,
         }
@@ -84,8 +96,8 @@ impl Daemon {
         let dispatches = self.dispatches().await;
         let sent = |session: &Session| dispatches.dispatchers.contains_key(&session.id);
         let bots = match sessions.iter().any(sent) {
-            true => self.every_bot().await,
-            false => Vec::new(),
+            true => self.bot_chats().await,
+            false => BotChats::default(),
         };
         for session in sessions {
             let bot = dispatches.bot_of_worker(&session.id, &session.profile_id, &bots);
@@ -98,10 +110,15 @@ impl Daemon {
         }
     }
 
-    async fn every_bot(&self) -> Vec<Bot> {
-        self.store.all_bots().await.unwrap_or_else(|err| {
+    async fn bot_chats(&self) -> BotChats {
+        let bots = self.store.all_bots().await.unwrap_or_else(|err| {
             self.logf(&format!("bots: read every bot: {err}"));
             Vec::new()
-        })
+        });
+        let routines = self.store.every_routine_chat().await.unwrap_or_else(|err| {
+            self.logf(&format!("bots: read every chat of a routine: {err}"));
+            Vec::new()
+        });
+        BotChats::new(bots, routines)
     }
 }

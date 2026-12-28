@@ -1,7 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use attn_documents::bot::Bot;
 use attn_foundation::setting;
 use attn_harness::harness::Kind;
 use attn_harness::headless;
@@ -13,6 +12,7 @@ use crate::prelude::*;
 use crate::reactions::SESSION_RENAMED;
 use crate::title::auto_titles_enabled;
 use attnd_base::daemon::facts::BOT_CHANGED;
+use attnd_base::garden::dispatches::BotChats;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -22,7 +22,7 @@ use attnd_state::garden::dispatches::Dispatches;
 pub struct PolicySources {
     chiefs: HashMap<String, SessionID>,
     crew_bound: HashSet<SessionID>,
-    bots: Vec<Bot>,
+    bots: BotChats,
     dispatches: Arc<Dispatches>,
     routines: HashSet<SessionID>,
     auto_settle: AutoSettleSettings,
@@ -69,10 +69,11 @@ impl Daemon {
     pub(crate) async fn monitor_policy_sources(&self) -> PolicySources {
         let bots = self.store.all_bots().await.unwrap_or_default();
         let routines = self.store.routine_chats().await.unwrap_or_default();
+        let ever = self.store.every_routine_chat().await.unwrap_or_default();
         PolicySources {
             chiefs: self.profile_chiefs().await,
             crew_bound: self.crew_bound_sessions().await,
-            bots,
+            bots: BotChats::new(bots, ever),
             dispatches: self.dispatches().await,
             routines: routines.into_iter().map(|chat| chat.session).collect(),
             auto_settle: self.auto_settle_settings(),
@@ -87,7 +88,7 @@ impl Daemon {
         sources: &PolicySources,
         session: &str,
     ) -> Policy {
-        let bot = sources.bots.iter().any(|bot| bot.session_id == *session);
+        let bot = sources.bots.has_own_chat(session);
         let policy = Policy {
             auto_settle: sources.auto_settle.clone(),
             headless: sources.headless,

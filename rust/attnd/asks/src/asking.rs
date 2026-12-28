@@ -210,7 +210,7 @@ impl Daemon {
         Ok(opened.wire)
     }
 
-    /// Brings what a worker tells the user to its bot, as the worker's message.
+    /// Brings what a worker tells the user to the chat above it, as the worker's message.
     async fn tell_bot(
         &self,
         bot: &Bot,
@@ -229,10 +229,9 @@ impl Daemon {
             created_at: rfc3339_nano(self.clock.wall()),
             ..Message::default()
         };
-        let (to, item) = (
-            self.inbox_address_of(&bot.session_id).await,
-            message.id.clone(),
-        );
+        let above = self.chat_above_worker(worker).await;
+        let chat = above.unwrap_or_else(|| bot.session_id.clone());
+        let (to, item) = (self.inbox_address_of(&chat).await, message.id.clone());
         self.store.put_peer_message(message, &to).await?;
         self.deliver_saved_inbox(&to, &item, before_save).await;
         Ok(())

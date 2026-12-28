@@ -287,7 +287,7 @@ impl Daemon {
         }
     }
 
-    /// The agent that hears of a delegate: its dispatcher while that is awake and watches the seed, else a worker's bot.
+    /// The agent that hears of a delegate: its dispatcher while that is awake and watches the seed, else the chat above a bot's worker.
     pub(super) async fn overseer_of(
         self: &Arc<Self>,
         session: &str,
@@ -302,8 +302,7 @@ impl Daemon {
                 return Some(dispatcher);
             }
         }
-        let bot = self.bot_of_worker(session).await?;
-        Some(bot.session_id)
+        self.chat_above_worker(session).await
     }
 
     /// Who hears of a worker, and whether they read all that the worker and its seed told them. What cannot be read counts

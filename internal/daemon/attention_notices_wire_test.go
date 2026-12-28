@@ -519,13 +519,16 @@ func TestTheSupervisorAsksALiveDispatcherBeforeItOpensItsDelegatesTurn(t *testin
 	}
 }
 
-func TestWhatTheSupervisorSeesOfABotsWorkerGoesToTheBotAndNeverToTheUser(t *testing.T) {
+func TestWhatTheSupervisorSeesOfABotsWorkerGoesToTheChatThatStartedItAndNeverToTheUser(t *testing.T) {
+	startsIn2000(t)
 	const asksUserAnswer = `{"verdict":"OPEN","label":"asks you","reason":"the migration landed and only this session reports it"}`
 	for _, tc := range []struct {
 		name, role, answer string
 		// under is the role of the worker that starts the judged one, when the bot does not start it itself.
 		under       string
 		underCloses bool
+		// ofRoutine has a routine of the bot start the work, in its own chat.
+		ofRoutine bool
 	}{
 		{name: "a Builder", role: "builder", answer: openDelegateAnswer},
 		{name: "a Pathfinder", role: "pathfinder", answer: openDelegateAnswer},
@@ -533,18 +536,28 @@ func TestWhatTheSupervisorSeesOfABotsWorkerGoesToTheBotAndNeverToTheUser(t *test
 		{name: "a worker that asks the user", role: "builder", answer: asksUserAnswer},
 		{name: "a worker of an Orchestrator that is awake and does nothing", role: "builder", answer: openDelegateAnswer, under: "orchestrator"},
 		{name: "a worker of an Orchestrator that has closed", role: "pathfinder", answer: openDelegateAnswer, under: "orchestrator", underCloses: true},
+		{name: "a routine's Builder", role: "builder", answer: openDelegateAnswer, ofRoutine: true},
+		{name: "a worker of a routine's Orchestrator that does nothing", role: "builder", answer: openDelegateAnswer, under: "orchestrator", ofRoutine: true},
+		{name: "a worker of a routine's Orchestrator that has closed", role: "pathfinder", answer: openDelegateAnswer, under: "orchestrator", underCloses: true, ofRoutine: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var bot, orchestrator string
+			var starter, bot, orchestrator string
 			d := delegateOfStopsQuietly(t, true, tc.role, tc.answer, func(w *world, app *testworld.Peer, cli *client.Client) (string, string) {
 				_, _, made := idleBot(t, w, fakeagent.Claude)
-				bot = string(made.SessionID)
+				starter = string(made.SessionID)
 				cwd := registerDelegationCaller(t, w, cli, "shop")
+				if tc.ofRoutine {
+					r := &routineWorld{world: w, t: t, app: app, cli: cli, bot: made}
+					rent := r.hourly("Rent check", "Check the rent.")
+					r.run("Rent check")
+					r.awaitOutcome(rent.ID, "no_reply")
+					bot, starter = starter, string(r.chatOf(rent.ID))
+				}
 				if tc.under == "" {
-					return bot, cwd
+					return starter, cwd
 				}
 				turnRolesOn(t, app)
-				message := delegateFrom(bot, cwd, "Run the migration", fakeagent.Claude)
+				message := delegateFrom(starter, cwd, "Run the migration", fakeagent.Claude)
 				message.Role = protocol.Ptr(tc.under)
 				launched := w.NextLaunch()
 				delegated, err := cli.Delegate(message)
@@ -555,14 +568,14 @@ func TestWhatTheSupervisorSeesOfABotsWorkerGoesToTheBotAndNeverToTheUser(t *test
 				launched().Prompted()
 				return orchestrator, cwd
 			})
-			hears, other := bot, orchestrator
+			hears, other := starter, orchestrator
 			switch {
 			case tc.underCloses:
 				closeSessions(t, d.app, orchestrator)
 				awaitClosed(d.app, orchestrator)
 				other = ""
 			case tc.under != "":
-				hears, other = orchestrator, bot
+				hears, other = orchestrator, starter
 			}
 			d.judged()
 			says := "needs the user now. Its reason: the migration landed and only this session reports it"
@@ -578,15 +591,20 @@ func TestWhatTheSupervisorSeesOfABotsWorkerGoesToTheBotAndNeverToTheUser(t *test
 			}
 			d.w.awaitTimer(daemon.AttentionNoticeTimer)
 			d.w.advance(noticeAnswerTime)
-			if hears != bot {
+			if hears != starter {
 				name := queriedSession(t, d.cli, d.delegate).Label
-				if notices := supervisorNotices(t, d.cli, bot); !slices.ContainsFunc(notices, func(notice string) bool {
+				if notices := supervisorNotices(t, d.cli, starter); !slices.ContainsFunc(notices, func(notice string) bool {
 					return strings.Contains(notice, "your delegate "+name+" (") && strings.Contains(notice, says)
 				}) {
-					t.Fatalf("after the Orchestrator's silence the bot got the notices %q, want one on %q saying it %s", notices, name, says)
+					t.Fatalf("after the Orchestrator's silence the chat above got the notices %q, want one on %q saying it %s", notices, name, says)
 				}
 				d.w.awaitTimer(daemon.AttentionNoticeTimer)
 				d.w.advance(noticeAnswerTime)
+			}
+			if tc.ofRoutine {
+				if mail := readInbox(t, d.cli, bot, 0).Items; len(mail) != 0 {
+					t.Errorf("the bot's own chat got %q, want nothing of a routine's worker", inboxContents(mail))
+				}
 			}
 			if n := surfacedTurns(t, d.w, d.delegate); n != 0 || d.turnOwed() {
 				t.Errorf("the worker's turn was opened to the user %d times", n)

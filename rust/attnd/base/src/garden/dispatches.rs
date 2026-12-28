@@ -1,6 +1,9 @@
+use std::collections::HashMap;
+
 use attn_documents::bot::Bot;
 use attn_garden::garden::Execution;
 use attn_protocol::SessionID;
+use attn_store::RoutineChat;
 
 use attnd_macros::methods;
 use attnd_state::garden::dispatches::Dispatches;
@@ -10,6 +13,34 @@ pub fn active_crown(dispatch: &Execution) -> &str {
     match dispatch.superseded_by.trim() {
         "" => dispatch.crown.trim(),
         _ => "",
+    }
+}
+
+/// The bots, found by a chat that starts workers for them: their own, or one of a routine of theirs.
+#[derive(Default)]
+pub struct BotChats {
+    bots: HashMap<String, Bot>,
+    chats: HashMap<SessionID, String>,
+}
+
+impl BotChats {
+    pub fn new(bots: Vec<Bot>, routines: Vec<RoutineChat>) -> BotChats {
+        let of_routines = routines.into_iter().map(|chat| (chat.session, chat.bot));
+        let own = bots
+            .iter()
+            .map(|bot| (bot.session_id.clone(), bot.id.clone()));
+        BotChats {
+            chats: of_routines.chain(own).collect(),
+            bots: bots.into_iter().map(|bot| (bot.id.clone(), bot)).collect(),
+        }
+    }
+
+    pub fn bot_of(&self, chat: &str) -> Option<&Bot> {
+        self.bots.get(self.chats.get(chat)?)
+    }
+
+    pub fn has_own_chat(&self, session: &str) -> bool {
+        self.bots.values().any(|bot| bot.session_id == *session)
     }
 }
 
@@ -34,19 +65,25 @@ impl Dispatches {
         chain
     }
 
-    /// The bot whose worker the session is: the nearest bot above it in its delegation chain.
+    /// The bot whose worker the session is: the nearest one with a chat above it in its delegation chain.
     pub fn bot_of_worker<'a>(
         &self,
         session: &str,
         profile: &str,
-        bots: &'a [Bot],
+        bots: &'a BotChats,
     ) -> Option<&'a Bot> {
-        let chat_of = |id: &str| bots.iter().find(|bot| bot.session_id == *id);
-        if chat_of(session).is_some() {
+        if bots.bot_of(session).is_some() {
             return None;
         }
-        let nearest = self.chain(session).iter().find_map(|above| chat_of(above));
+        let chain = self.chain(session);
+        let nearest = chain.iter().find_map(|above| bots.bot_of(above));
         nearest.filter(|bot| bot.profile_id == profile)
+    }
+
+    /// The nearest chat of a bot or of its routine above the worker.
+    pub fn chat_above(&self, worker: &str, bots: &BotChats) -> Option<SessionID> {
+        let mut chain = self.chain(worker).into_iter();
+        chain.find(|above| bots.bot_of(above).is_some())
     }
 
     /// The first session of the delegation chain that a session is in, which is itself when nobody sent it.

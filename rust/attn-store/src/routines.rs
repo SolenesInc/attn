@@ -62,6 +62,13 @@ impl Store {
         self.routine_chats_where(filter, Vec::new()).await
     }
 
+    /// Every chat that a routine started, open or closed, in every profile.
+    pub async fn every_routine_chat(&self) -> Result<Vec<RoutineChat>> {
+        let filter = "r.id IN (
+		SELECT max(id) FROM automation_runs WHERE session_id<>'' GROUP BY session_id)";
+        self.routine_chats_where(filter, Vec::new()).await
+    }
+
     pub async fn routine_chat_of_session(
         &self,
         session: &SessionID,

@@ -536,12 +536,12 @@ impl Daemon {
             let moved = notice.stop.is_some() && view.last_model_request_at != notice.stop;
             let open = self.store.session(delegate).await.is_some();
             let ignored = !answered && !moved && open;
-            let bot = match ignored {
-                true => self.bot_of_worker(delegate).await,
+            let above = match ignored {
+                true => self.chat_above_worker(delegate).await,
                 false => None,
             };
-            let bot = bot.filter(|bot| bot.session_id != *dispatcher);
-            if ignored && bot.is_none() {
+            let above = above.filter(|chat| chat != dispatcher);
+            if ignored && above.is_none() {
                 if notice.verdict == Some(Kind::Finished) {
                     self.mark_finished(&noticed_verdict(&notice)).await;
                 } else if !self.surface_for_dispatcher(&notice, &view).await {
@@ -554,9 +554,8 @@ impl Daemon {
                 ..self.ended(LogKind::NoticeDeadline, delegate)
             };
             self.append_attention_log(&entry).await;
-            if let Some(bot) = bot {
-                self.ask_dispatcher(&bot.session_id, &noticed_verdict(&notice))
-                    .await;
+            if let Some(above) = above {
+                self.ask_dispatcher(&above, &noticed_verdict(&notice)).await;
             }
         })
     }
