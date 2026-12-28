@@ -11484,9 +11484,6 @@ type LaunchWorktree struct {
 	// Branch corresponds to the JSON schema field "branch".
 	Branch string `json:"branch"`
 
-	// CloneURL corresponds to the JSON schema field "clone_url".
-	CloneURL *string `json:"clone_url,omitempty,omitzero"`
-
 	// Existing corresponds to the JSON schema field "existing".
 	Existing *bool `json:"existing,omitempty,omitzero"`
 

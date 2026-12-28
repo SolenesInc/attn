@@ -316,13 +316,8 @@ fn local_with(overrides: &[(&str, &str)]) -> Vec<Harness> {
 
 /// A desktop with an agent and `setup`'s outposts attached; ⌘N not pressed.
 fn world(setup: Setup) -> World {
-    let mut settings: BTreeMap<String, String> = [
-        ("new_session_agent", "claude"),
-        ("repository_resolver_enabled", "true"),
-    ]
-    .iter()
-    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-    .collect();
+    let mut settings: BTreeMap<String, String> =
+        BTreeMap::from([("new_session_agent".into(), "claude".into())]);
     settings.extend(setup.settings);
     let state = InitialStateMessage {
         selected_profile_id: Some("work".into()),

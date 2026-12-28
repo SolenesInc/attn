@@ -2,40 +2,22 @@ use attn_client::FETCH_PR_DETAILS_ID;
 use attn_protocol::{FetchPRDetailsMessage, FetchPRDetailsResultMessage, LaunchWorktree, PR};
 use rune::Tx;
 
-use super::{Direction, PROJECTS, Spawn, spawn};
+use super::{Direction, Spawn, spawn};
 use crate::State;
 
 struct Checkout {
     pr: String,
-    host: String,
-    repo: String,
-    local: String,
+    repository: String,
     agent: String,
     desktop: Option<String>,
     subject: String,
 }
 
-impl Checkout {
-    fn clone_url(&self) -> String {
-        format!("https://{}/{}.git", self.host, self.repo)
-    }
-}
-
 pub(crate) fn open_in_worktree(state: &mut State, pr: &PR, agent: String, tx: &mut Tx) {
-    let Some(projects) = state
-        .facts
-        .settings
-        .get(PROJECTS)
-        .map(|dir| dir.trim_end_matches('/'))
-    else {
-        return;
-    };
     let name = pr.repo.rsplit('/').next().unwrap_or(&pr.repo);
     let checkout = Checkout {
         pr: pr.id.clone(),
-        host: pr.host.clone(),
-        repo: pr.repo.clone(),
-        local: format!("{projects}/{name}"),
+        repository: format!("{}/{}", pr.host, pr.repo),
         agent,
         desktop: state.facts.current_desktop().map(|d| d.id.clone()),
         subject: format!("{name}#{}", pr.number),
@@ -84,21 +66,11 @@ fn fetch_branch(state: &mut State, checkout: Checkout, tx: &mut Tx) {
 }
 
 fn launch(state: &mut State, checkout: Checkout, branch: String, tx: &mut Tx) {
-    let routed = crate::launcher::routed::enabled(state);
-    let (path, clone_url, repository) = if routed {
-        (
-            String::new(),
-            None,
-            Some(format!("{}/{}", checkout.host, checkout.repo)),
-        )
-    } else {
-        (checkout.local.clone(), Some(checkout.clone_url()), None)
-    };
     spawn(
         state,
         Spawn {
             kind: None,
-            path,
+            path: String::new(),
             agent: checkout.agent,
             yolo: None,
             desktop: checkout.desktop,
@@ -109,10 +81,9 @@ fn launch(state: &mut State, checkout: Checkout, branch: String, tx: &mut Tx) {
             worktree: Some(LaunchWorktree {
                 branch: format!("origin/{branch}"),
                 existing: Some(true),
-                clone_url,
                 starting_from: None,
             }),
-            repository,
+            repository: Some(checkout.repository),
             command: None,
         },
         tx,

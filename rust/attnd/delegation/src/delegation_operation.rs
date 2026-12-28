@@ -200,9 +200,6 @@ impl Daemon {
         }
         msg.cmd = <DelegateMessage as attn_protocol::Command>::CMD.into();
         validate_shape(&msg)?;
-        if msg.repo.is_some() {
-            self.require_repository_resolver()?;
-        }
         normalize(&mut msg);
         let source: SessionID = msg.source_session_id.clone().unwrap_or_default();
         let source = SessionID::from(source.trim());

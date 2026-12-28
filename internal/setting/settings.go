@@ -92,15 +92,6 @@ var (
 		Since:   "2026-11-28",
 		Search:  "attention supervisor verdict queue quiet stop open turn judge brout decision model routing provider",
 	})
-	RepositoryResolverEnabled = feature("repository_resolver_enabled", "Let attn delegate --repo find a repository on the target machine, or clone it into that machine's projects folder, and show each machine's projects folder in Settings → Machines: true or false. Experimental; off by default.", Info{
-		Name:    "Repositories on every machine",
-		Summary: "Delegate with attn delegate --repo, which finds the repository on the machine or clones it into the machine's projects folder. Show and change each machine's projects folder in Settings → Machines.",
-		Group:   Connections,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-12-05",
-		Search:  "repository resolver projects folder directory machines outposts clone",
-	})
 	DelegationRoutingEnabled = feature("delegation_routing_enabled", "Let a delegation's machine follow a routing chosen for the call, its chain or the home: here, auto, a machine or a group of machines; attn picks the least busy machine of a pool and clones the repository there when it lacks it: true or false. Needs repository_resolver_enabled. Experimental; off by default.", Info{
 		Name:    "Delegation routing",
 		Summary: "Send delegations to another machine, a group of machines or the least busy machine, for one call, one chain of agents or the whole home. Needs Repositories on every machine.",

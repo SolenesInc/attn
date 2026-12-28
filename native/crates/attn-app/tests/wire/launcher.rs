@@ -59,13 +59,7 @@ fn initial(desktops: Vec<Desktop>, settings: &[(String, String)]) -> InitialStat
             ..Profile::default()
         }]),
         desktops: Some(desktops),
-        settings: Some(
-            settings
-                .iter()
-                .cloned()
-                .chain([("repository_resolver_enabled".to_owned(), "true".to_owned())])
-                .collect::<BTreeMap<_, _>>(),
-        ),
+        settings: Some(settings.iter().cloned().collect::<BTreeMap<_, _>>()),
         ..InitialStateMessage::new()
     }
 }
@@ -578,6 +572,15 @@ fn a_named_worktree_starts_from_the_default_or_the_current_branch() {
         );
         rest(&mut world);
     }
+}
+
+#[test]
+fn the_places_of_a_repository_offer_no_pin_on_a_home_with_one_machine() {
+    let mut world = open("main_repo");
+    open_clone(&mut world);
+    assert!(hints(&world).contains("default clone"));
+    assert!(!hints(&world).contains("pin machine"), "{}", hints(&world));
+    rest(&mut world);
 }
 
 #[test]

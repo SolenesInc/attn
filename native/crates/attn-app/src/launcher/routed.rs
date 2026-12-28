@@ -1,6 +1,6 @@
-//! The routed launcher (D17 on plot s-99kvcf), while `repository_resolver_enabled` is on: a
-//! repository is one row whatever machines hold it, Enter starts it where the home routes it, and
-//! → lists its places: Auto, each clone under its machine, and clone here where it is missing.
+//! The launcher's repositories: a repository is one row whatever machines hold it, Enter starts it
+//! where the home routes it, and → lists its places: Auto, each clone under its machine, and clone
+//! here where it is missing.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,21 +15,20 @@ use super::{Kind, Launcher, Machine, Row, RowId, host_of, outposts, this, this_r
 use crate::State;
 use crate::picker::{Which, paths};
 
-/// The feature the routed launcher is behind.
-pub(crate) const RESOLVER: &str = "repository_resolver_enabled";
-
-pub(crate) fn enabled(state: &State) -> bool {
-    crate::setting::on(&state.facts.settings, RESOLVER)
-}
-
 pub(crate) enum Reading {
-    Off,
     Asking,
     Read {
         repositories: Vec<Repository>,
         listing: Vec<String>,
     },
     Failed(String),
+}
+
+impl Reading {
+    pub(super) const NONE: Reading = Reading::Read {
+        repositories: Vec::new(),
+        listing: Vec::new(),
+    };
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,10 +82,6 @@ pub(crate) struct Places {
 }
 
 impl Launcher {
-    pub(crate) fn routed(&self) -> bool {
-        !matches!(self.repositories, Reading::Off)
-    }
-
     pub(crate) fn unread_repositories(&self) -> Option<&str> {
         match &self.repositories {
             Reading::Failed(why) => Some(why),
@@ -526,7 +521,7 @@ fn repository_row(repository: &Repository, needle: &str, machine: Option<&Machin
     }
 }
 
-fn folder_row(r: &RecentLocation) -> Row {
+pub(super) fn folder_row(r: &RecentLocation) -> Row {
     Row {
         kind: Kind::Recent,
         path: r.path.clone(),

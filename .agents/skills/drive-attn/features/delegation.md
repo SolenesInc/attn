@@ -45,7 +45,7 @@ pass to a fresh agent, and the previous agent keeps running.
 
 ### Agents
 
-- `attn delegate` (`internal/catalog/content/delegate.yaml`): `--brief`, `--brief-file`, or `--seed`; `--handover` with `-m`; `--authorization`; `--cwd` with `--reuse-checkout`, `--new-worktree`, `--branch`, `--existing-branch`, `--from`, `--worktree-path`, and `--allow-worktree-reuse`; `--host`; `--repo` (needs `repository_resolver_enabled`); `--role`, `--choice`, `--fallback`, `--agent` with `--chat`, `--model`, `--effort`; `--name`, `--desktop`, `--priority`, `--yolo`, `--request-id`, `--source-session`, `--profile`.
+- `attn delegate` (`internal/catalog/content/delegate.yaml`): `--brief`, `--brief-file`, or `--seed`; `--handover` with `-m`; `--authorization`; `--cwd` with `--reuse-checkout`, `--new-worktree`, `--branch`, `--existing-branch`, `--from`, `--worktree-path`, and `--allow-worktree-reuse`; `--host`; `--repo`; `--role`, `--choice`, `--fallback`, `--agent` with `--chat`, `--model`, `--effort`; `--name`, `--desktop`, `--priority`, `--yolo`, `--request-id`, `--source-session`, `--profile`.
 - `attn delegate status <request-or-operation-id>` (`rust/attnd/delegation/src/commands_delegate.rs`).
 - `attn delegate roles [show|history|install|add|set|copy|rm|enable|disable|apply|rollback] [--json]` (`rust/attnd/delegation/src/commands_delegate_roles.rs`): prints the agent-facing catalog with no subcommand.
 - `attn workflow install` (`internal/catalog/content/workflow.yaml`) installs `attn-workflow` for each available harness; `attn settings set attn_stack_enabled true|false` turns the Attn Stack on and off ([settings.md](settings.md)).
@@ -150,7 +150,7 @@ Preconditions:
 
 - A single `bridge hover` on `tile.<leaf>.role` or `sidebar.session.<id>.chain` right after a press or key does not open the card; send a second `bridge hover` at the same point before waiting for the card.
 - `attn delegate status` with an unknown id (such as one refused before acceptance) answers `sql: no rows in result set`.
-- Without `--role` or `--fallback`, `attn delegate` exits 2 with `--model is required`. Every delegation needs exactly one of `--cwd` or `--repo` (`--repo` needs `repository_resolver_enabled`); a relative path starts at the caller's directory.
+- Without `--role` or `--fallback`, `attn delegate` exits 2 with `--model is required`. Every delegation needs exactly one of `--cwd` or `--repo`; a relative path starts at the caller's directory.
 - From a plain shell there is no source session: pass `--source-session <id>`, or `--agent` with `--model`, or the daemon refuses with `source inheritance is unavailable`.
 - The daemon refuses a seed tended by an active session (including the dispatcher's own stake) unless you pass `--handover`, naming the tender.
 - `attn delegate` returns once the delegate's first turn starts, or after 90 seconds with `first_turn_unconfirmed` on stderr and a seed note carrying the screen. A Claude or Codex delegate stopped at its folder-trust prompt is flagged in that note. With the mock it reads `waiting_input` with reason `folder_trust_question` after 10 seconds; a real Claude Code 2.1.353 reads `pending_approval` (`program_blocked: trust this folder`) instead. Match `Your assignment` in mock fixtures so the delegate reacts to its opening.

@@ -31,11 +31,6 @@ impl Client {
         launch(ctx, Operation::Clone, limit, process, args).await
     }
 
-    pub async fn clone_repo(&self, ctx: &CancelCtx, url: &str, target: &str) -> Result<()> {
-        self.clone_with_http_authorization(ctx, url, target, "")
-            .await
-    }
-
     pub(super) async fn clone_with_http_authorization(
         &self,
         ctx: &CancelCtx,
@@ -67,20 +62,5 @@ impl Client {
             .await
             .map_err(|failed| Error::new(format!("git clone failed: {}", text(&failed.output))))?;
         Ok(())
-    }
-
-    /// True when it cloned.
-    pub async fn ensure_repo(&self, ctx: &CancelCtx, url: &str, target: &str) -> Result<bool> {
-        let target = expand_path(target);
-        if self.is_git_repo(ctx, &target).await {
-            if self.has_remote_for(ctx, &target, url).await {
-                return Ok(false);
-            }
-            return Err(Error::new(format!(
-                "{target} holds a different repository: none of its remotes is {url}. Move it aside or change the Projects Directory"
-            )));
-        }
-        self.clone_repo(ctx, url, &target).await?;
-        Ok(true)
     }
 }

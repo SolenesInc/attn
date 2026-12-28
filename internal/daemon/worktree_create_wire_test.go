@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -97,7 +96,6 @@ func TestAWorktreeBelongsToTheRepositoryItWasCreatedFrom(t *testing.T) {
 		cmd   any
 		wants string
 	}{
-		{"its logical path", create(filepath.Join(root, "hurdy-gurdy"), "feat/logical"), main + "--feat-logical"},
 		{"a subdirectory", create(filepath.Join(main, "app"), "feat/subdir"), main + "--feat-subdir"},
 		{"another worktree", create(otherWorktree, "fork/fun"), main + "--fork-fun"},
 		{"another worktree, onto an existing branch", protocol.CreateWorktreeFromBranchMessage{
@@ -160,45 +158,4 @@ func worktreeCreatePaths(worktrees []protocol.Worktree) []string {
 		paths = append(paths, wt.Path)
 	}
 	return paths
-}
-
-func TestOpeningAPullRequestNeverReusesACheckoutOfAnotherRepository(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	requested := newRepo(t, "shop")
-	commitFile(t, requested, "repo.txt", "requested\n")
-	runGit(t, requested, "branch", "release")
-	unrelated := newRepo(t, "shop")
-	commitFile(t, unrelated, "repo.txt", "unrelated\n")
-	runGit(t, unrelated, "branch", "release")
-	checkout := w.Path("projects/shop")
-	runGit(t, "", "clone", unrelated, checkout)
-	repositoryStep := func(cloneURL string) string {
-		id := sendPullRequestSpawn(app, checkout, cloneURL, "release")
-		session := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
-			shape := launchShape(s.Launch)
-			return strings.Contains(shape, "repository:done") || strings.Contains(shape, "repository:failed")
-		})
-		return launchShape(session.Launch)
-	}
-
-	refused := repositoryStep(requested)
-	if !strings.Contains(refused, "repository:failed(") || !strings.Contains(refused, checkout) || !strings.Contains(refused, requested) {
-		t.Fatalf("opening %s's pull request in a checkout of another repository = %s; want a refusal naming the checkout and the requested repository", requested, refused)
-	}
-	if branches := strings.TrimSpace(runGit(t, checkout, "branch", "--list", "release")); branches != "" {
-		t.Errorf("the refused checkout gained a release branch: %q", branches)
-	}
-
-	runGit(t, checkout, "remote", "add", "upstream", requested)
-	if fork := repositoryStep(requested); !strings.Contains(fork, "repository:done") {
-		t.Errorf("opening %s's pull request in a fork whose upstream is that repository = %s; want the fork reused", requested, fork)
-	}
-
-	const hosted = "https://github.com/first/shop.git"
-	runGit(t, checkout, "remote", "set-url", "upstream", "git@github.com:First/Shop.git")
-	runGit(t, checkout, "config", "url."+requested+".insteadOf", "git@github.com:First/Shop.git")
-	if rewritten := repositoryStep(hosted); !strings.Contains(rewritten, "repository:done") {
-		t.Errorf("opening %s's pull request in a checkout whose upstream is its SSH address, rewritten by insteadOf = %s; want the checkout reused", hosted, rewritten)
-	}
 }

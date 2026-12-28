@@ -1905,9 +1905,7 @@ fn machines_processes(dark: bool) {
 fn machines_routing(dark: bool) {
     let route = |state: &mut InitialStateMessage| {
         if let Some(settings) = state.settings.as_mut() {
-            for key in ["delegation_routing_enabled", "repository_resolver_enabled"] {
-                settings.insert(key.into(), "true".into());
-            }
+            settings.insert("delegation_routing_enabled".into(), "true".into());
             settings.insert("delegation.routing".into(), "linux".into());
         }
         let outpost = |id: &str, name: &str, groups: &[&str]| attn_protocol::OutpostInfo {
@@ -2158,9 +2156,7 @@ fn agent_sublines(dark: bool) {
     ]);
     state.home_name = Some("home".into());
     if let Some(settings) = state.settings.as_mut() {
-        for key in ["delegation_routing_enabled", "repository_resolver_enabled"] {
-            settings.insert(key.into(), "true".into());
-        }
+        settings.insert("delegation_routing_enabled".into(), "true".into());
     }
     for (leaf, label, host, routing, _) in agents {
         let id = format!("x-{leaf}");
@@ -3995,9 +3991,43 @@ fn launcher_state(dark: bool, empty: bool) -> InitialStateMessage {
     state
 }
 
+/// The home's answer to repositories_read: the shop repository, cloned on each of `machines`, given
+/// as id, name and reach.
+fn shop_cloned_on(machines: &[(&str, &str, &str)]) -> Value {
+    message(RepositoriesReadResultMessage {
+        success: true,
+        repositories: vec![Repository {
+            identity: "github.com/acme/shop".into(),
+            name: "shop".into(),
+            last_used: Some("2026-11-13T08:00:00Z".into()),
+            pinned_to: None,
+            places: machines
+                .iter()
+                .map(|(machine, name, reach)| RepositoryPlace {
+                    machine: (*machine).into(),
+                    name: (*name).into(),
+                    reach: (*reach).into(),
+                    checkouts: vec![RepositoryCheckout {
+                        path: SHOP.into(),
+                        branch: "main".into(),
+                        main_repo: None,
+                        origin: String::new(),
+                        other_remotes: None,
+                    }],
+                    ..RepositoryPlace::default()
+                })
+                .collect(),
+        }],
+        ..RepositoriesReadResultMessage::new()
+    })
+}
+
 fn launcher_serving(state: InitialStateMessage) -> Daemon {
     let daemon = scripted().state(state);
     daemon
+        .on("repositories_read", |_: &Request| {
+            shop_cloned_on(&[("home", "Victors-Air", "here")])
+        })
         .on("delegation_preferences_get", |_: &Request| {
             message(DelegationPreferencesResultMessage {
                 success: true,
@@ -4140,6 +4170,7 @@ fn launcher_dialog_last(dark: bool) {
 fn launcher_where(dark: bool) {
     let mut world = start(launcher_daemon(dark, false));
     press(&mut world, Action::SessionNew);
+    world.gesture(|app| app.type_text(SHOP));
     world.gesture(|app| {
         app.key(KeyEvent {
             key: Key::Tab,
@@ -4189,6 +4220,9 @@ fn launcher_missing_harness(dark: bool) {
     }]);
     let daemon = launcher_serving(state);
     daemon
+        .on("repositories_read", |_: &Request| {
+            shop_cloned_on(&[(SANDBOX, "ai-sandbox", "reachable")])
+        })
         .on("get_recent_locations", |_: &Request| {
             message(RecentLocationsResultMessage {
                 success: true,
@@ -4234,6 +4268,7 @@ fn launcher_missing_harness(dark: bool) {
         });
     let mut world = start(daemon);
     press(&mut world, Action::SessionNew);
+    world.gesture(|app| app.type_text("ai-sandbox:shop"));
     snap(&mut world, "launcher-missing-harness", dark);
 }
 
@@ -4275,6 +4310,12 @@ fn launcher_outposts_from(dark: bool, inline: bool, typed: Option<&str>, relayin
         daemon
     };
     daemon
+        .on("repositories_read", |_: &Request| {
+            shop_cloned_on(&[
+                ("home", "Victors-Air", "here"),
+                ("outpost-ai", "ai-sandbox", "reachable"),
+            ])
+        })
         .on("get_recent_locations", |_: &Request| {
             let recent = |host: Option<&str>, path: &str, repo: bool| RecentLocation {
                 host: host.map(str::to_owned),
@@ -4350,7 +4391,7 @@ enum Routed {
 const AIR: &str = "/Users/victor";
 const OMA: &str = "/home/victor";
 
-/// The launcher with repository_resolver_enabled on, on the prototype's data (s-6vb56f): this
+/// The launcher on the prototype's data (s-6vb56f): this
 /// Mac is Victors-Air; attn has a clone on it and two on oma, is pinned to oma and lacks ai-sandbox;
 /// shell-config holds victorarias/dotfiles; field-lab did not answer.
 fn launcher_routed(dark: bool, step: Routed) {
@@ -4370,9 +4411,6 @@ fn launcher_routed(dark: bool, step: Routed) {
         outpost("ai-sandbox", "connected", "reachable", Some(OMA)),
         outpost("field-lab", "lost", "unreachable", None),
     ]);
-    if let Some(settings) = state.settings.as_mut() {
-        settings.insert("repository_resolver_enabled".into(), "true".into());
-    }
     let daemon = launcher_serving(state);
     daemon
         .on("get_recent_locations", |_: &Request| {
@@ -4549,37 +4587,7 @@ fn launcher_routed(dark: bool, step: Routed) {
 
 /// The routed launcher's tips on a home with no outposts.
 fn launcher_routed_tips_alone(dark: bool) {
-    let mut state = launcher_state(dark, false);
-    if let Some(settings) = state.settings.as_mut() {
-        settings.insert("repository_resolver_enabled".into(), "true".into());
-    }
-    let daemon = launcher_serving(state);
-    daemon.on("repositories_read", |_: &Request| {
-        message(RepositoriesReadResultMessage {
-            success: true,
-            repositories: vec![Repository {
-                identity: "github.com/acme/shop".into(),
-                name: "shop".into(),
-                last_used: Some("2026-11-13T08:00:00Z".into()),
-                pinned_to: None,
-                places: vec![RepositoryPlace {
-                    machine: "home".into(),
-                    name: "Victors-Air".into(),
-                    reach: "here".into(),
-                    checkouts: vec![RepositoryCheckout {
-                        path: SHOP.into(),
-                        branch: "main".into(),
-                        main_repo: None,
-                        origin: String::new(),
-                        other_remotes: None,
-                    }],
-                    ..RepositoryPlace::default()
-                }],
-            }],
-            ..RepositoriesReadResultMessage::new()
-        })
-    });
-    let mut world = start(daemon);
+    let mut world = start(launcher_daemon(dark, false));
     press(&mut world, Action::SessionNew);
     world.gesture(|app| app.type_text("?"));
     snap(&mut world, "launcher-routed-tips-alone", dark);

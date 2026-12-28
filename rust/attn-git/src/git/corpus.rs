@@ -19,7 +19,6 @@ use super::branch::expand_path;
 use super::changed_files::ChangedFile;
 use super::command::redact_git_arg;
 use super::rebuildable::parse_rebuildable;
-use super::resolve::{repo_name_from_remote, same_repository};
 use super::saved_loss::loss_token;
 use super::search::around_match;
 use super::snapshot::{megabytes, parse_changes};
@@ -330,7 +329,6 @@ impl Run {
             "refExists" => json!(client.ref_exists(ctx, a[0], a[1]).await?),
             "branchCommit" => json!(client.branch_commit(ctx, a[0], a[1]).await?),
             "fetchBranch" => done(client.fetch_remote_branch(ctx, a[0], a[1], a[2]).await)?,
-            "fetchRemotes" => done(client.fetch_remotes(ctx, a[0]).await)?,
             "pullRevision" => {
                 let number = a[2].parse().unwrap();
                 let ensured =
@@ -351,8 +349,11 @@ impl Run {
                 let cloned = client.clone_depth_one(ctx, a[0], a[1], self.base.clone());
                 done(cloned.await.map(|_| ()).map_err(Error::from))?
             }
-            "clone" => done(client.clone_repo(ctx, a[0], a[1]).await)?,
-            "ensureRepo" => json!(client.ensure_repo(ctx, a[0], a[1]).await?),
+            "clone" => done(
+                client
+                    .clone_with_http_authorization(ctx, a[0], a[1], "")
+                    .await,
+            )?,
             "parseRemote" => {
                 json!(parse_remote(a[0]).map_or("none".into(), |id| id.to_string()))
             }
@@ -397,8 +398,6 @@ impl Run {
             )?,
             "fileSum" => json!(files::run(move |fs| file_sum(fs, Path::new(&owned[0]))).await?),
             "resolveRepo" => json!(client.resolve_repo_dir(ctx, a[0]).await?),
-            "remoteName" => json!(repo_name_from_remote(a[0])),
-            "sameRepo" => json!(same_repository(a[0], a[1])),
             "loss" => {
                 let loss = client.saved_checkout_loss(ctx, a[0], &self.saved).await?;
                 let commits = loss.commits.iter();

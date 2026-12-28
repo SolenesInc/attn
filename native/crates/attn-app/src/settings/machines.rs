@@ -36,8 +36,6 @@ const LIST: &str = "settings.machines.list";
 const HOME_ROW: &str = "home";
 const PROJECTS: &str = "projects_directory";
 const DEFAULT_PROJECTS: &str = "~/projects";
-/// The feature that shows each machine's projects folder here.
-const RESOLVER: &str = "repository_resolver_enabled";
 
 #[derive(Default)]
 pub(crate) struct Machines {
@@ -1768,7 +1766,7 @@ fn status_line(state: &State, row: &Row) -> Option<String> {
 }
 
 fn details(state: &State, row: &Row, t: &Tokens) -> Vec<Block> {
-    let mut under: Vec<Block> = projects(state, row, t).into_iter().collect();
+    let mut under = vec![projects(state, row, t)];
     under.extend(groups(state, row, t));
     under.extend(machine_details(state, row, t));
     under
@@ -1848,10 +1846,6 @@ fn machine_details(state: &State, row: &Row, t: &Tokens) -> Vec<Block> {
     under
 }
 
-fn projects_shown(state: &State) -> bool {
-    crate::setting::on(&state.facts.settings, RESOLVER)
-}
-
 fn projects_folder(state: &State, row: &Row) -> Option<String> {
     match row.outpost {
         Some(outpost) => outpost.projects_directory.clone(),
@@ -1861,8 +1855,7 @@ fn projects_folder(state: &State, row: &Row) -> Option<String> {
 }
 
 fn projects_editable(state: &State, row: &Row) -> bool {
-    projects_shown(state)
-        && connected(state)
+    connected(state)
         && row
             .outpost
             .is_none_or(|outpost| outpost.state == "connected")
@@ -1987,10 +1980,7 @@ fn edit_field(
         .build(t)
 }
 
-fn projects(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
-    if !projects_shown(state) {
-        return None;
-    }
+fn projects(state: &State, row: &Row, t: &Tokens) -> Block {
     let key = row_key(&row.id);
     let part = |name: &str| format!("{key}.{name}");
     if let Some(edit) = state
@@ -2001,7 +1991,7 @@ fn projects(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
         .as_ref()
         .filter(|e| e.row == row.id)
     {
-        return Some(edit_field(
+        return edit_field(
             &key,
             "projects",
             (
@@ -2012,7 +2002,7 @@ fn projects(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
             PROJECTS_SLOT,
             submit_projects,
             t,
-        ));
+        );
     }
     let folder = projects_folder(state, row);
     let shown = folder
@@ -2059,13 +2049,11 @@ fn projects(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
     };
     let facts =
         Facts::new(part("projects")).control(part("projects.fact"), "Projects folder", value);
-    Some(
-        match clones(state, row, t) {
-            Some(clones) => facts.control(part("clones.fact"), "Clones", clones),
-            None => facts,
-        }
-        .build(t),
-    )
+    match clones(state, row, t) {
+        Some(clones) => facts.control(part("clones.fact"), "Clones", clones),
+        None => facts,
+    }
+    .build(t)
 }
 
 fn clones(state: &State, row: &Row, t: &Tokens) -> Option<El> {

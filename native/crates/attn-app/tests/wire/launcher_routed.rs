@@ -1,4 +1,4 @@
-//! The routed launcher, behind repository_resolver_enabled: one row for each repository across
+//! The routed launcher: one row for each repository across
 //! every machine, Enter starting it where the home routes it, and → opening its places, their
 //! filter and a clone's worktrees, with the pin, the default clone and a machine prefix.
 
@@ -146,21 +146,20 @@ fn repositories(choices: &Choices) -> Vec<Repository> {
     std::iter::once(attn).chain(uncloned).collect()
 }
 
-fn world(routed: bool) -> World {
-    world_reading(routed, true)
+fn world() -> World {
+    world_reading(true)
 }
 
 /// The world, opening the launcher; with `answers_read` false, its repositories_read waits for
 /// `reply_to`.
-fn world_reading(routed: bool, answers_read: bool) -> World {
-    world_having(routed, answers_read, None)
+fn world_reading(answers_read: bool) -> World {
+    world_having(answers_read, None)
 }
 
 /// The world with `here` as this machine's harnesses, when given: then each outpost answers its
 /// catalog with only Claude installed.
-fn world_having(routed: bool, answers_read: bool, here: Option<Vec<Harness>>) -> World {
+fn world_having(answers_read: bool, here: Option<Vec<Harness>>) -> World {
     world_recently(
-        routed,
         answers_read,
         here,
         vec![
@@ -174,16 +173,10 @@ fn world_having(routed: bool, answers_read: bool, here: Option<Vec<Harness>>) ->
 
 /// The world with `recents` as the home's recent locations.
 fn world_recently(
-    routed: bool,
     answers_read: bool,
     here: Option<Vec<Harness>>,
     recents: Vec<RecentLocation>,
 ) -> World {
-    let mut settings: BTreeMap<String, String> =
-        BTreeMap::from([("new_session_agent".into(), "claude".into())]);
-    if routed {
-        settings.insert("repository_resolver_enabled".into(), "true".into());
-    }
     let state = InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
@@ -207,7 +200,10 @@ fn world_recently(
             profile_id: "work".into(),
             ..Desktop::default()
         }]),
-        settings: Some(settings),
+        settings: Some(BTreeMap::from([(
+            "new_session_agent".into(),
+            "claude".into(),
+        )])),
         outposts: Some(vec![
             outpost(SANDBOX, "ai-sandbox", true),
             outpost(LAB, "lab", true),
@@ -446,7 +442,7 @@ fn spawns(world: &World) -> Vec<Request> {
 
 #[test]
 fn a_repository_on_two_machines_is_one_row_with_no_machine_and_enter_routes_it() {
-    let mut world = world(true);
+    let mut world = world();
 
     let listed = rows(&world);
     assert_eq!(
@@ -497,7 +493,6 @@ fn a_repository_on_two_machines_is_one_row_with_no_machine_and_enter_routes_it()
 fn a_repository_row_is_named_after_the_clone_a_start_opens_not_the_clone_used_last() {
     let world = world_recently(
         true,
-        true,
         None,
         vec![
             recent(None, AUTOMATIONS, true, 4),
@@ -519,7 +514,7 @@ fn a_routed_start_of_a_harness_this_machine_lacks_is_sent_for_the_home_to_place(
     for harness in here.iter_mut().filter(|h| h.id == "claude") {
         harness.terminal.as_mut().unwrap().installation = "missing".into();
     }
-    let mut world = world_having(true, true, Some(here));
+    let mut world = world_having(true, Some(here));
 
     let claude = world.screen().get(Target::key("new-session.agent.claude"));
     assert_eq!(
@@ -535,7 +530,7 @@ fn a_routed_start_of_a_harness_this_machine_lacks_is_sent_for_the_home_to_place(
 
 #[test]
 fn right_lists_auto_each_clone_under_its_machine_and_clone_here_and_typing_filters_them() {
-    let mut world = world(true);
+    let mut world = world();
     press(&mut world, Key::Right);
 
     assert_eq!(
@@ -588,7 +583,7 @@ fn right_lists_auto_each_clone_under_its_machine_and_clone_here_and_typing_filte
 
 #[test]
 fn clone_here_starts_the_repository_on_that_machine() {
-    let mut world = world(true);
+    let mut world = world();
     press(&mut world, Key::Right);
     type_text(&mut world, "lab");
     assert_eq!(
@@ -606,7 +601,7 @@ fn clone_here_starts_the_repository_on_that_machine() {
 
 #[test]
 fn right_on_a_clone_opens_its_worktrees_on_its_machine_and_escape_comes_back() {
-    let mut world = world(true);
+    let mut world = world();
     press(&mut world, Key::Right);
     type_text(&mut world, "sandbox");
 
@@ -627,7 +622,7 @@ fn right_on_a_clone_opens_its_worktrees_on_its_machine_and_escape_comes_back() {
 
 #[test]
 fn the_pin_and_the_default_clone_are_sent_and_marked_and_undone_by_the_same_chord() {
-    let mut world = world(true);
+    let mut world = world();
     press(&mut world, Key::Right);
     type_text(&mut world, "sandbox");
 
@@ -689,7 +684,7 @@ fn the_pin_and_the_default_clone_are_sent_and_marked_and_undone_by_the_same_chor
 
 #[test]
 fn enter_typed_while_the_launcher_asks_for_repositories_starts_the_first_row_once_they_arrive() {
-    let mut world = world_reading(true, false);
+    let mut world = world_reading(false);
     type_text(&mut world, "attn");
     press(&mut world, Key::Enter);
     assert!(spawns(&world).is_empty());
@@ -713,12 +708,13 @@ fn enter_typed_while_the_launcher_asks_for_repositories_starts_the_first_row_onc
 
 #[test]
 fn a_machine_prefix_sends_that_machine_and_lists_only_its_places() {
-    let mut world = world(true);
+    let mut world = world();
     type_text(&mut world, "ai-sandbox:attn");
     assert_eq!(
         rows(&world).first().map(|(name, _)| name.as_str()),
         Some("attn")
     );
+    assert!(world.daemon.sent_of("inspect_path").is_empty());
 
     press(&mut world, Key::Right);
     assert_eq!(
@@ -759,7 +755,7 @@ fn highlighted_row(world: &World) -> Option<(String, String)> {
 #[test]
 fn a_machine_still_listing_its_clones_is_named_and_its_repositories_take_over_its_folders_in_place()
 {
-    let mut world = world_reading(true, false);
+    let mut world = world_reading(false);
     world
         .daemon
         .answer_in_turn("repositories_read", [Answer::Hold]);
@@ -870,7 +866,7 @@ fn a_machine_still_listing_its_clones_is_named_and_its_repositories_take_over_it
 
 #[test]
 fn a_late_answer_to_a_closed_launcher_repaints_nothing_and_asks_nothing() {
-    let mut world = world_reading(true, false);
+    let mut world = world_reading(false);
     world
         .daemon
         .answer_in_turn("repositories_read", [Answer::Hold]);
@@ -919,7 +915,7 @@ fn a_late_answer_to_a_closed_launcher_repaints_nothing_and_asks_nothing() {
 
 #[test]
 fn a_pin_made_while_a_machine_lists_its_clones_stays_when_the_earlier_wait_answers_last() {
-    let mut world = world_reading(true, false);
+    let mut world = world_reading(false);
     world.daemon.answer_in_turn(
         "repositories_read",
         [Answer::Hold, Answer::Hold, Answer::Hold],
@@ -993,7 +989,7 @@ const UNREAD: &str = "new-session.unread";
 
 /// The launcher whose first repositories_read failed with `why`; the next one answers.
 fn world_failing(why: &str) -> World {
-    let mut world = world_reading(true, false);
+    let mut world = world_reading(false);
     let again = message(all_listed(&Choices::default()));
     world
         .daemon
@@ -1115,7 +1111,7 @@ fn all_listed(choices: &Choices) -> RepositoriesReadResultMessage {
 /// The places of attn, pinned to ai-sandbox, with ai-sandbox's clone highlighted among every
 /// machine's, after `spec` was pressed on it. The read that follows waits for `reply_to`.
 fn world_choosing_on_the_sandbox(spec: &str) -> World {
-    let mut world = world_reading(true, false);
+    let mut world = world_reading(false);
     world
         .daemon
         .answer_in_turn("repositories_read", [Answer::Hold, Answer::Hold]);

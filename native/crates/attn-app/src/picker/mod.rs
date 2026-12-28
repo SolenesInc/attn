@@ -20,7 +20,6 @@ pub(crate) use view::{desktop_label, dialog, inline, rail};
 
 pub(crate) const SAVED_AGENT: &str = "new_session_agent";
 const SAVED_YOLO: &str = "new_session_yolo_local";
-const PROJECTS: &str = "projects_directory";
 pub(crate) const NO_DESKTOP: &str =
     "No desktop is open yet; choose a profile before starting an agent.";
 

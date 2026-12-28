@@ -630,15 +630,7 @@ fn change_on_a_failed_routed_start_of_one_repository_starts_the_repository_typed
     for session in state.sessions.iter_mut().flatten() {
         session.directory = String::new();
     }
-    state.settings = Some(
-        [
-            ("repository_resolver_enabled", "true"),
-            ("new_session_agent", "claude"),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_owned(), v.to_owned()))
-        .collect(),
-    );
+    state.settings = Some([("new_session_agent".to_owned(), "claude".to_owned())].into());
     let daemon = Daemon::scripted().state(state);
     daemon
         .on("get_recent_locations", |_| {

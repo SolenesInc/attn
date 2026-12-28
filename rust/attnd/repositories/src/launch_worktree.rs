@@ -92,14 +92,7 @@ impl Daemon {
             return steps;
         }
         if !launch.found_repository {
-            let label = match text(&launch.asked.clone_url) {
-                "" => format!("Read {name}"),
-                _ => {
-                    let git_dir = filepath::join(&[&launch.cwd, ".git"]);
-                    let there = files::outside(move |fs| disk::stat(fs, git_dir).is_ok()).await;
-                    format!("{} {name}", if there { "Fetch" } else { "Clone" })
-                }
-            };
+            let label = format!("Read {name}");
             steps.push(step(STEP_REPOSITORY, label, WorktreeStep::ReadRepository));
         }
         for plugin in &launch.worktree.before_create {
@@ -193,16 +186,6 @@ impl Daemon {
         }
         let git = &self.repositories.git;
         let cwd = &launch.cwd[..];
-        let url = text(&launch.asked.clone_url);
-        if !url.is_empty() {
-            let task = GitTask::interactive(GitTaskKind::Branch);
-            let cloned = git.run(ctx, task, |ctx, client| async move {
-                client.ensure_repo(&ctx, url, cwd).await?;
-                let fetched = client.fetch_remotes(&ctx, cwd).await;
-                fetched.map_err(|err| err.within("repo exists but fetch failed"))
-            });
-            cloned.await?;
-        }
         let main_repo = self.resolve_worktree_repository(ctx, cwd).await?;
         let mut from = text(&launch.asked.starting_from).to_string();
         if from.is_empty() && !launch.existing() {
