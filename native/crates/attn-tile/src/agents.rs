@@ -7,7 +7,7 @@ use attn_ui::blocks::{
     AgentFace, AgentLead, AgentRow, AgentState, SettlingLine, agent_tint, asks_marker, chain_mark,
     run_mark, settling_line,
 };
-use attn_ui::system::{self, DotSize, ListRow};
+use attn_ui::system::{self, BusyDots, DotSize, ListRow};
 use attn_ui::{Glyph, Tokens};
 use rune::{Color, El, Tx, el};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
@@ -26,6 +26,7 @@ pub(crate) fn nodes<S: 'static>(
     vec![
         logo(screen.clone(), doors.clone()),
         dot(doors.clone()),
+        busy_dots(doors.clone()),
         ask_mark::<S>(doors.clone()),
         agent_row::<S>(screen.clone(), doors.clone(), cards),
     ]
@@ -120,6 +121,21 @@ fn dot(doors: SharedDoors) -> HostNode {
         ))
     })
     .props(|n| matches!(n, "state" | "offline"))
+}
+
+/// A script's `ui.busyDots({ size, label })`: the sign that a bot or an agent is busy.
+fn busy_dots(doors: SharedDoors) -> HostNode {
+    attn_part("busyDots", &["size"], move |args| {
+        let size = said(args.data("size").as_ref());
+        let size = match size.as_deref() {
+            None => BusyDots::Small,
+            Some(name) => BusyDots::named(name)
+                .ok_or_else(|| format!("ui.busyDots has no size {name}: small or large"))?,
+        };
+        let label = said(args.data("label").as_ref());
+        Ok(size.build(label, &tokens(args, &doors)))
+    })
+    .props(|n| matches!(n, "size" | "label"))
 }
 
 /// A script's `ui.askMark({ count, onPress })`: how many asks an agent has open, as a button

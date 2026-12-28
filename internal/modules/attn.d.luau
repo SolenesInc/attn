@@ -603,6 +603,7 @@ declare ui: {
 		[string]: any,
 	}) -> any, -- a harness's logo in the ring of an agent's state; the state's dot while the person has logos off
 	dot: (props: Props) -> any, -- { state, offline }: the dot of an agent's state
+	busyDots: (props: Props) -> any, -- { key, size, label }: three dots that hop one after another, the sign that a bot or a worker is busy. size: "small" when absent, before the words that say what is busy, or "large", where a reply will come. They stand still for people who asked for less motion. label is what a screen reader says; without it, a screen reader skips the dots
 	askMark: (props: Props) -> any, -- { key, count, onPress }: how many asks an agent has open, nothing at 0
 	refusal: (text: string, props: Props) -> any, -- { key }: why attn refused what a control holds, on the line under it
 	errorBox: (text: string, props: Props) -> any, -- { key }: an error as it came, its lines kept, in the box of attn's launch card; a long one scrolls

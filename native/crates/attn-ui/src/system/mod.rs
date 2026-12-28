@@ -5,6 +5,7 @@ mod ask;
 mod attachment;
 pub mod attention;
 mod attndoc;
+mod busy_dots;
 mod button;
 mod check;
 mod chip;
@@ -63,6 +64,7 @@ pub use attndoc::{
     attndoc_table_cell, attndoc_table_col_resize_handle, attndoc_table_frame, attndoc_toggle,
     attndoc_toggle_chevron, attndoc_toolbar, attndoc_unknown_block,
 };
+pub use busy_dots::BusyDots;
 pub use button::{Button, Look};
 pub use check::Check;
 pub use chip::{
