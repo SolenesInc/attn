@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "f158f9b1b2162decfda23e559cb0a2cff8fbd44b",
+  "head": "180ee4aac6787bda42163b0c770af11130929f66",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 43.704,
+    "ranOn": "180ee4aac6787bda42163b0c770af11130929f66"
+  },
+  "noMediaReason": "only the order of day and month in a date changes; the note quotes both forms",
+  "recordings": []
+}
