@@ -11,6 +11,7 @@ mod crew_after_stop;
 mod desktop_order;
 mod dropped_launches;
 mod ended_sessions;
+mod garden_pages;
 mod late_terminal_state;
 mod module_data;
 mod paused_chat;

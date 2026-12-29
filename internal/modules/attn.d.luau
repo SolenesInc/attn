@@ -287,6 +287,7 @@ export type SeedsAsk = {
 	worker_of: string?, -- bot id or session id: only seeds of agents started by that bot or session, directly or through others
 	ids: { string }?, -- only seeds with these ids, of those that the other fields let through. An id that the profile does not have is left out
 	first: number?, -- how many seeds to read, 1 to 200, 50 when absent
+	after: string?, -- the id of the last seed that you have; reads those that come after it in the list
 }
 
 export type SeedsFound = {

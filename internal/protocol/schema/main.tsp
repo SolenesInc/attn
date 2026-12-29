@@ -10361,6 +10361,8 @@ model GardenSearchMessage {
   "worker_of"?: string;
   // Only the seeds with these ids; absent, any id.
   "ids"?: string[];
+  // Id of a seed of the garden, which itself need not match: only the hits that come after it.
+  "after"?: string;
   // True when widened out of `plot_id` to the whole garden (daemon still counts `in_plot`).
   "wide"?: boolean;
   "offset"?: int32;

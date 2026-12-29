@@ -10,7 +10,7 @@ use crate::store::Path;
 /// The most seeds one ask can have.
 const MOST: i64 = 200;
 const DEFAULT: i64 = 50;
-const FIELDS: [&str; 5] = ["search", "closed", "worker_of", "ids", "first"];
+const FIELDS: [&str; 6] = ["search", "closed", "worker_of", "ids", "first", "after"];
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SeedsAsk {
@@ -20,6 +20,8 @@ pub struct SeedsAsk {
     pub worker_of: Option<String>,
     pub ids: Option<Vec<String>>,
     pub first: i64,
+    /// The id of the seed that the ones to read come after.
+    pub after: Option<String>,
 }
 
 impl SeedsAsk {
@@ -32,7 +34,7 @@ impl SeedsAsk {
             if !known.is_some_and(|name| FIELDS.contains(&&*name)) {
                 let name = name.to_string()?;
                 return Err(wrong(format!(
-                    "unknown field \"{name}\". Use only search, closed, worker_of, ids, or first"
+                    "unknown field \"{name}\". Use only search, closed, worker_of, ids, first, or after"
                 )));
             }
         }
@@ -72,6 +74,7 @@ impl SeedsAsk {
             worker_of: text("worker_of")?,
             ids,
             first,
+            after: text("after")?,
         })
     }
 
@@ -84,7 +87,8 @@ impl SeedsAsk {
                 self.closed,
                 &self.worker_of,
                 &self.ids,
-                self.first
+                self.first,
+                &self.after
             )
         )
     }

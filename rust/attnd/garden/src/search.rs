@@ -16,6 +16,7 @@ use attn_protocol::{
 };
 use attn_rt::docstore::{TextMatch, TextQuote, words};
 use attn_rt::golang;
+use attn_rt::golang::quote;
 use attn_rt::golang::text::to_lower;
 
 use crate::error::failure;
@@ -195,6 +196,7 @@ impl Daemon {
         let plot = msg.plot_id.as_deref().unwrap_or_default().trim();
         let wide = msg.wide.unwrap_or_default();
         let above = msg.worker_of.as_deref().unwrap_or_default().trim();
+        let after = msg.after.as_deref().unwrap_or_default().trim();
         let senders = match above {
             "" => None,
             _ => Some((self.dispatches().await, self.bot_chats().await)),
@@ -206,6 +208,13 @@ impl Daemon {
         let read = match self.read_garden(profile).await {
             Err(err) if err.is_undeclared() => return Ok(reply),
             read => read?,
+        };
+        let last_had = match after {
+            "" => None,
+            id => {
+                let place = read.seeds().iter().position(|seed| seed.id == id);
+                Some(place.ok_or_else(|| Error::Other(format!("no seed {}", quote(id))))?)
+            }
         };
         let wanted = Wanted::of(terms);
         let indexed = self.indexed_seeds(&read, &wanted.words).await?;
@@ -222,6 +231,25 @@ impl Daemon {
         let named: Option<HashSet<&str>> =
             (msg.ids.as_ref()).map(|ids| ids.iter().map(String::as_str).collect());
 
+        let tender_of = |seed: &Seed| {
+            let tender = seed.tender.as_ref().map(|tender| read.parties.view(tender));
+            let tender = tender.map(|view| match view.name.is_empty() {
+                true => to_lower(&view.r#ref),
+                false => to_lower(&view.name),
+            });
+            tender.unwrap_or_default()
+        };
+        let candidate_of = |seed: &Arc<Seed>, tender: &str| {
+            let index = indexed.get(&seed.id);
+            let pulse = to_lower(&seed.pulse);
+            let mut found = Candidate::of(seed, &wanted, index, tender, &pulse)?;
+            if !wanted.terms.is_empty() {
+                let changed = state_changed(seed, read.stamp(&seed.id));
+                found.last_active = index.map_or(changed, |index| index.last_active.max(changed));
+            }
+            Some(found)
+        };
+
         let mut matched = Vec::new();
         for seed in read.seeds() {
             if named
@@ -235,12 +263,7 @@ impl Daemon {
             {
                 continue;
             }
-            let tender = seed.tender.as_ref().map(|tender| read.parties.view(tender));
-            let tender = tender.map(|view| match view.name.is_empty() {
-                true => to_lower(&view.r#ref),
-                false => to_lower(&view.name),
-            });
-            let tender = tender.unwrap_or_default();
+            let tender = tender_of(seed);
             if !tenders.is_empty() && !tenders.iter().any(|wanted| tender.contains(wanted)) {
                 continue;
             }
@@ -254,9 +277,7 @@ impl Daemon {
             if !in_beds {
                 continue;
             }
-            let pulse = to_lower(&seed.pulse);
-            let index = indexed.get(&seed.id);
-            let Some(mut found) = Candidate::of(seed, &wanted, index, &tender, &pulse) else {
+            let Some(found) = candidate_of(seed, &tender) else {
                 continue;
             };
             let inside = plot.is_empty() || below.contains(&seed.id[..]);
@@ -272,23 +293,39 @@ impl Daemon {
                 continue;
             }
             reply.in_plot += i64::from(!plot.is_empty() && wide && inside);
-            if !wanted.terms.is_empty() {
-                let changed = state_changed(seed, read.stamp(&seed.id));
-                found.last_active = index.map_or(changed, |index| index.last_active.max(changed));
-            }
             matched.push(found);
         }
-        if !wanted.terms.is_empty() {
-            rank_candidates(&mut matched);
-        }
         reply.total = matched.len() as i64;
-        if offset >= matched.len() {
+        let last_had = last_had.map(|place| &read.seeds()[place]);
+        let is_last_had = |found: &Candidate| last_had.is_some_and(|last| found.seed.id == last.id);
+        let had = if wanted.terms.is_empty() {
+            let newer = read.seeds().iter().map(|seed| &seed.id[..]);
+            let newer: HashSet<&str> = match last_had {
+                Some(last) => newer.take_while(|id| *id != last.id).collect(),
+                None => HashSet::new(),
+            };
+            matched
+                .partition_point(|found| is_last_had(found) || newer.contains(&found.seed.id[..]))
+        } else {
+            let matches = matched.iter().any(is_last_had);
+            if !matches && let Some(last) = last_had {
+                matched.extend(candidate_of(last, &tender_of(last)));
+            }
+            rank_candidates(&mut matched);
+            let place = matched.iter().position(is_last_had);
+            if !matches {
+                matched.retain(|found| !is_last_had(found));
+            }
+            place.map_or(0, |place| place + usize::from(matches))
+        };
+        let start = had + offset;
+        if start >= matched.len() {
             return Ok(reply);
         }
-        let end = (offset + limit).min(matched.len());
-        reply.next_offset = (end < matched.len()).then_some(end as i64);
+        let end = (start + limit).min(matched.len());
+        reply.next_offset = (end < matched.len()).then_some((end - had) as i64);
         reply.hits = self
-            .quoted_hits(&read, &wanted, &matched[offset..end])
+            .quoted_hits(&read, &wanted, &matched[start..end])
             .await?;
         Ok(reply)
     }

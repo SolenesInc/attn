@@ -21,7 +21,7 @@ local store = require("@attn/store")
 local read = store.of("attn").read
 local asks = {
 	{ closed = true, first = 2 },
-	{ closed = true, first = 2, search = "  tap  letter " , worker_of = "iris", ids = { "s-Tap", "s-gone" } },
+	{ closed = true, first = 2, search = "  tap  letter " , worker_of = "iris", ids = { "s-Tap", "s-gone" }, after = "s-Trip" },
 }
 local at = 1
 local function said(found)
@@ -181,7 +181,7 @@ fn a_screen_reads_the_seeds_that_fit_and_keeps_the_former_ones_until_a_changed_a
         (&json!(["closed"]), &json!(2))
     );
     assert!(
-        first["terms"].is_null() && first["worker_of"].is_null(),
+        first["terms"].is_null() && first["worker_of"].is_null() && first["after"].is_null(),
         "{first}"
     );
     reading.answers(&first, Ok((&["Tap", "Trip"], 7)));
@@ -195,6 +195,7 @@ fn a_screen_reads_the_seeds_that_fit_and_keeps_the_former_ones_until_a_changed_a
     assert_eq!(second["terms"], json!(["tap", "letter"]));
     assert_eq!(second["worker_of"], "iris");
     assert_eq!(second["ids"], json!(["s-Tap", "s-gone"]));
+    assert_eq!(second["after"], "s-Trip");
     reading.answers(&second, Ok((&["Tap"], 1)));
     assert_eq!(reading.says("found"), "1 of 1: Tap (done)");
 }
@@ -237,7 +238,7 @@ fn a_wrong_read_of_the_garden_says_what_is_wrong() {
         ("many", "first must be from 1 to 200, got 201"),
         (
             "unknown",
-            "unknown field \"bed\". Use only search, closed, worker_of, ids, or first",
+            "unknown field \"bed\". Use only search, closed, worker_of, ids, first, or after",
         ),
     ] {
         let said = reading.says(key);

@@ -9556,6 +9556,9 @@ type GardenSearchHit struct {
 }
 
 type GardenSearchMessage struct {
+	// After corresponds to the JSON schema field "after".
+	After *string `json:"after,omitempty,omitzero"`
+
 	// BedScope corresponds to the JSON schema field "bed_scope".
 	BedScope *string `json:"bed_scope,omitempty,omitzero"`
 

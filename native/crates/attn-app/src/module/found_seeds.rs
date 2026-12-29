@@ -158,6 +158,7 @@ pub(crate) fn ask_seeds(state: &mut State, seen: &HashSet<TileKey>, tx: &mut Tx)
             is: Some(vec![is.to_owned()]),
             worker_of: ask.worker_of.clone(),
             ids: ask.ids.clone(),
+            after: ask.after.clone(),
             limit: Some(ask.first),
             ..GardenSearchMessage::new()
         };
