@@ -480,6 +480,14 @@ fn making_a_bot_from_sidebar_plus_opens_its_empty_chat() {
             .is_some(),
         "bot chat header shows the details button"
     );
+    let [x, y, w, h] = world.rect("tile.p-bot.bot.page");
+    let button = ((x + w / 2.0) as f32, (y + h / 2.0) as f32);
+    world.gesture(|app| app.move_to(button));
+    world.advance(std::time::Duration::from_secs(1));
+    assert_eq!(
+        world.runtime().help_tooltip().map(|(text, _)| text),
+        Some("Open Ledger's details")
+    );
     let empty_words = super::drawn_words(&world, "tile.p-bot.bot.empty").unwrap_or_default();
     assert!(
         empty_words.contains("Tell Ledger what it is for."),

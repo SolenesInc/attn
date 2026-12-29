@@ -1925,12 +1925,14 @@ fn bot_header(
         })
     });
     let bot_id = bot.id.clone();
+    let opens_details = format!("Open {}'s details", bot.name);
     let details = icon_button(
         format!("{key}.bot.page"),
-        format!("Open {}'s details", bot.name),
+        opens_details.clone(),
         &attn_ui::icon::ALERT_NOTE,
         IconSize::Regular,
     )
+    .help(opens_details)
     .size(Size::Compact)
     .expanded(page_open)
     .on_press(move |state: &mut State, tx: &mut Tx| {
