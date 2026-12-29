@@ -128,17 +128,17 @@ const countDelimiters = (
   return { count, lastIndex }
 }
 
-const closeStreamingHeading = (
-  trimmed: string,
-): { readonly source: string; readonly openerOnly: boolean } => {
-  const breakAt = trimmed.lastIndexOf('\n')
-  const prefix = breakAt === -1 ? '' : trimmed.slice(0, breakAt + 1)
-  const tail = trimmed.slice(breakAt + 1)
+const stripLeadingBlankLines = (text: string): string => text.replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd()
+
+const closeStreamingHeading = (source: string): { readonly source: string; readonly openerOnly: boolean } => {
+  const breakAt = source.lastIndexOf('\n')
+  const prefix = breakAt === -1 ? '' : source.slice(0, breakAt + 1)
+  const tail = source.slice(breakAt + 1)
   const match = /^( {0,3})(\*\*|__)/.exec(tail)
-  if (!match) return { source: trimmed, openerOnly: false }
+  if (!match) return { source, openerOnly: false }
   const delim = match[2] as '**' | '__'
   const { count, lastIndex } = countDelimiters(tail, delim)
-  if (count % 2 === 0) return { source: trimmed, openerOnly: false }
+  if (count % 2 === 0) return { source, openerOnly: false }
   const char = delim[0]!
   const beforeLast = tail.slice(0, lastIndex)
   let inner = tail.slice(lastIndex + 2).trimEnd()
@@ -168,9 +168,9 @@ const isHeadingOnlyParagraph = (paragraph: Paragraph): boolean => {
 }
 
 export const isHeadingOnlyThought = (text: string, streaming = false): boolean => {
-  const trimmed = text.trim()
-  if (trimmed === '') return false
-  const normalized = streaming ? closeStreamingHeading(trimmed) : { source: trimmed, openerOnly: false }
+  if (text.trim() === '') return false
+  const source = stripLeadingBlankLines(text)
+  const normalized = streaming ? closeStreamingHeading(source) : { source, openerOnly: false }
   if (normalized.openerOnly) return true
   if (normalized.source === '') return false
   const root = fromMarkdown(normalized.source)
@@ -207,9 +207,9 @@ export const thoughtPreview = (
   mode: 'first' | 'latest' = 'first',
   streaming = false,
 ): string => {
-  const trimmed = text.trim()
-  if (trimmed === '') return ''
-  const normalized = streaming ? closeStreamingHeading(trimmed) : { source: trimmed, openerOnly: false }
+  if (text.trim() === '') return ''
+  const source = stripLeadingBlankLines(text)
+  const normalized = streaming ? closeStreamingHeading(source) : { source, openerOnly: false }
   if (normalized.openerOnly || normalized.source === '') return ''
   const blocks = leafBlocks(fromMarkdown(normalized.source).children)
   if (blocks.length === 0) return normalized.source.replace(/\s+/g, ' ').trim()

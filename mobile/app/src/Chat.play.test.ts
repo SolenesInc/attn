@@ -790,13 +790,35 @@ describe('a live chat', () => {
             },
             waiting: 1,
           }) as ChatCallRow
+          const blankLeadWaitingExec = call('c-wait-blank', {
+            status: 'running',
+            summary: 'Remove cache directory',
+            command: { text: '\nrm -rf cache\necho done' },
+            approval: {
+              state: 'waiting',
+              tool: 'Bash',
+              command: '\nrm -rf cache\necho done',
+              reason: 'Deletes files',
+            },
+            waiting: 1,
+          }) as ChatCallRow
 
           yield* shows(
             w,
-            chatOf([asked('u', 'Verify status'), shortExec, longExec, refusedExec, waitingExec], {
-              state: { status: 'working', since: now },
-              waiting: { calls: [waitingExec], known: true },
-            }),
+            chatOf(
+              [
+                asked('u', 'Verify status'),
+                shortExec,
+                longExec,
+                refusedExec,
+                waitingExec,
+                blankLeadWaitingExec,
+              ],
+              {
+                state: { status: 'working', since: now },
+                waiting: { calls: [waitingExec, blankLeadWaitingExec], known: true },
+              },
+            ),
           )
 
           yield* sees(w, 'Check worktree status')
@@ -817,10 +839,24 @@ describe('a live chat', () => {
           yield* w.press(fold(/Clean temp folder/))
           yield* sees(w, 'rm -rf tmp')
 
-          yield* w.expect(Locator.inside(testId('chat-waiting-call'), Locator.text('rm -rf build'))).toExist()
           yield* w
-            .expect(Locator.inside(testId('chat-waiting-call'), Locator.text('Remove build output')))
+            .expect(Locator.inside(nth(testId('chat-waiting-call'), 0), Locator.text('rm -rf build')))
+            .toExist()
+          yield* w
+            .expect(Locator.inside(nth(testId('chat-waiting-call'), 0), Locator.text('Remove build output')))
             .toBeAbsent()
+          yield* w
+            .expect(Locator.inside(nth(testId('chat-waiting-call'), 1), Locator.text('rm -rf cache')))
+            .toExist()
+          yield* w
+            .expect(
+              Locator.inside(nth(testId('chat-waiting-call'), 1), Locator.text('Remove cache directory')),
+            )
+            .toBeAbsent()
+          assert.strictEqual(
+            yield* w.prop(nth(testId('chat-waiting-call'), 1), 'accessibilityLabel'),
+            'Needs your OK · Run a command: rm -rf cache',
+          )
           yield* w.expect(Locator.inside(testId('permission'), Locator.text('rm -rf build'))).toExist()
         }),
       ),

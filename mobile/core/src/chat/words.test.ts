@@ -108,6 +108,12 @@ describe('isHeadingOnlyThought', () => {
     ['prose before unclosed bold while streaming', 'Inspecting files.\n\n**Next', true, false],
     ['inline prose before unclosed bold while streaming', '**First** and **Sec', true, false],
     ['unclosed bold containing italic while streaming', '**Checking *italic*', true, true],
+    ['indented code block with bold syntax', '    **literal**', false, false],
+    ['indented code block with unclosed bold while streaming', '    **literal', true, false],
+    ['tab-indented code block with bold syntax', '\t**literal**', false, false],
+    ['heading followed by indented code block while streaming', '**First**\n\n    **literal', true, false],
+    ['three-space indented bold heading', '   **Checking files**', false, true],
+    ['leading blank line before bold heading', '\n\n**Checking files**', false, true],
   ] as const)('%s (%j, streaming=%s) -> %s', (_, text, streaming, expected) => {
     expect(isHeadingOnlyThought(text, streaming)).toBe(expected)
   })
@@ -158,6 +164,14 @@ describe('thoughtPreview', () => {
       'First item …',
     ],
     ['soft line breaks collapse to spaces', 'Line one\nline two', 'first', false, 'Line one line two'],
+    ['indented code block preserves literal asterisks', '    **literal**', 'first', false, '**literal**'],
+    [
+      'indented code block preserves literal asterisks in latest mode',
+      '    **literal**',
+      'latest',
+      true,
+      '**literal**',
+    ],
   ] as const)('%s -> %j', (_, text, mode, streaming, expected) => {
     expect(thoughtPreview(text, mode, streaming)).toBe(expected)
   })

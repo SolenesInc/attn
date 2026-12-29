@@ -480,11 +480,27 @@ const Answered = (h: H, { palette, held, revokes }: Shown, call: ChatCallRow) =>
     )
 }
 
-const Held = (h: H, { palette, ringed }: Shown, call: ChatCallRow) =>
-  Pressable(h, { onPress: AppMessage.PressedWaitingCall({ call: call.id }), props: { pressedStyle } })
+const firstNonEmptyLine = (text: string | undefined): string | undefined =>
+  text
+    ?.split('\n')
+    .map((line) => line.trim())
+    .find((line) => line !== '')
+
+const heldSubject = (call: ChatCallRow): string => {
+  if (call.kind === 'execute' && !call.server && !call.subject?.trim()) {
+    return (
+      firstNonEmptyLine(call.approval?.command) ?? firstNonEmptyLine(call.command?.text) ?? callSubject(call)
+    )
+  }
+  return callSubject(call)
+}
+
+const Held = (h: H, { palette, ringed }: Shown, call: ChatCallRow) => {
+  const subject = heldSubject(call)
+  return Pressable(h, { onPress: AppMessage.PressedWaitingCall({ call: call.id }), props: { pressedStyle } })
     .prop('testID', 'chat-waiting-call')
     .prop('accessibilityRole', 'button')
-    .prop('accessibilityLabel', `Needs your OK · ${waitingFor(call)}: ${callSubject(call)}`)
+    .prop('accessibilityLabel', `Needs your OK · ${waitingFor(call)}: ${subject}`)
     .prop('accessibilityState', { selected: ringed === call.id })
     .style({
       borderWidth: 1,
@@ -506,8 +522,9 @@ const Held = (h: H, { palette, ringed }: Shown, call: ChatCallRow) =>
       h.text
         .prop('numberOfLines', 1)
         .style({ ...monospace, fontSize: 13, lineHeight: 19, color: palette.muted, marginTop: 2 })
-        .children(callSubject(call)),
+        .children(subject),
     )
+}
 
 const lineLook = { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 } as const
 
