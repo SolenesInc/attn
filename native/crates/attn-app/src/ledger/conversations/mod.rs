@@ -122,7 +122,7 @@ pub(crate) fn letter_label(letter: &KeptConversationCrewLetter) -> String {
                 .ok()
                 .and_then(|m| MONTHS.get(m.wrapping_sub(1)));
             match (month, d.parse::<u32>()) {
-                (Some(month), Ok(d)) => format!("{d} {month} {y}"),
+                (Some(month), Ok(d)) => format!("{month} {d}, {y}"),
                 _ => day.to_owned(),
             }
         }

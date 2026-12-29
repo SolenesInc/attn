@@ -18,8 +18,8 @@ const (
 	rentPrompt     = "Check the rent."
 	rentAndWater   = "Check the rent.\nList the water bills."
 	noLongerStands = "\nWhat was removed no longer applies, even if the user asked for it before the change."
-	waterReverted  = "attn: The user reverted the last change to this routine.\nRemoved:\nRent check · Once on Mon 5 Jan 2099 at 07:00\nList the water bills.\nRestored:\nRent check · Once on Mon 5 Jan 2099 at 09:00" + noLongerStands
-	waterChanged   = "attn: This routine was changed, and not by you.\nRemoved:\nRent check · Once on Mon 5 Jan 2099 at 07:00\nList the water bills.\nAdded:\nRent check · Once on Mon 5 Jan 2099 at 09:00" + noLongerStands
+	waterReverted  = "attn: The user reverted the last change to this routine.\nRemoved:\nRent check · Once on Mon, Jan 5, 2099 at 07:00\nList the water bills.\nRestored:\nRent check · Once on Mon, Jan 5, 2099 at 09:00" + noLongerStands
+	waterChanged   = "attn: This routine was changed, and not by you.\nRemoved:\nRent check · Once on Mon, Jan 5, 2099 at 07:00\nList the water bills.\nAdded:\nRent check · Once on Mon, Jan 5, 2099 at 09:00" + noLongerStands
 )
 
 func (r *routineWorld) asBot(name string, args any) {

@@ -612,7 +612,7 @@ fn once_previews_and_saves_one_local_time_and_opens_again_on_it() {
     let row = world.screen().get(Target::key("automations.select.1"));
     assert_eq!(
         row.description.as_deref(),
-        Some("Once — Mon 3 Jun at 02:05 (UTC)")
+        Some("Once — Mon, Jun 3 at 02:05 (UTC)")
     );
     click(&mut world, "automations.edit.1");
     assert_eq!(picked(&world, "schedule-tabs"), "Once");

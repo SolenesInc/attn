@@ -537,7 +537,7 @@ func TestARoutineRunThatCannotFinishReadsWhy(t *testing.T) {
 	r.run("Rent check")
 	r.HeadlessTask().FailAtUsageLimit(time.Date(2026, 12, 22, 13, 0, 0, 0, time.UTC))
 	limited := r.awaitOutcome(rent.ID, "failed")
-	if got := protocol.Deref(limited.Line); !strings.HasSuffix(got, "Usage limit reached · Five-hour limit resets at Tue 22 Dec 08:00") {
+	if got := protocol.Deref(limited.Line); !strings.HasSuffix(got, "Usage limit reached · Five-hour limit resets at Tue, Dec 22 08:00") {
 		t.Errorf("the run a usage limit stopped reads %q", got)
 	}
 

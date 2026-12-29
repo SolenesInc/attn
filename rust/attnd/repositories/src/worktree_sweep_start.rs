@@ -94,7 +94,7 @@ fn day_and_time(at: &str) -> Option<(String, &str)> {
     let (month, day) = date.get("2006-".len()..)?.split_once('-')?;
     let month = MONTHS.get(month.parse::<usize>().ok()?.checked_sub(1)?)?;
     let day: u8 = day.parse().ok()?;
-    Some((format!("{day} {month}"), time.get(.."15:04".len())?))
+    Some((format!("{month} {day}"), time.get(.."15:04".len())?))
 }
 
 #[methods]

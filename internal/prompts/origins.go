@@ -138,7 +138,7 @@ func originRecipients() []Recipient {
 				Join("", Use("automation.member-message", "content/automation/member-message.md", Bind("definition", Quoted(automationName)), Bind("brief", Input(brief))), occurrenceData)),
 			On("routine-run", "user_message", "A run of a bot's routine, as attn's prompt in its routine chat: what the run may do and how it reports, the newest part of the bot chat, then the routine's prompt.",
 				Compose(
-					Use("automation.routine-run", "content/automation/routine-run.md", Bind("name", Quoted(automationName)), Bind("due", Input(TextField("due", "When the run was due, on the home's clock, such as Mon 21 Dec 2026 08:30 CET.")))),
+					Use("automation.routine-run", "content/automation/routine-run.md", Bind("name", Quoted(automationName)), Bind("due", Input(TextField("due", "When the run was due, on the home's clock, such as Mon, Dec 21, 2026 08:30 CET.")))),
 					When(Present(newestTalk), Use("automation.routine-run-newest", "content/automation/routine-run-newest.md", Bind("newest", Input(newestTalk)))),
 					Use("automation.routine-run-prompt", "content/automation/routine-run-prompt.md", Bind("prompt", Input(brief))))),
 			On("routine-changed", "message_fragment", "What others changed in a routine since its last run, placed among the messages in the prompt of its next run.",

@@ -6705,12 +6705,12 @@
   "2028-02-29T09:00|UTC": "2028-02-29T09:00:00Z"
  },
  "automation passed": {
-  "2026-07-03T09:00|America/Sao_Paulo|2027-02-01T00:05:00Z|": "2026-07-03T09:00 has passed. It is now Sun 31 Jan 2027 21:05 -03. Give a time that is still to come.",
-  "2026-07-03T09:00|Europe/Stockholm|2026-07-23T18:05:00Z|": "2026-07-03T09:00 has passed. It is now Thu 23 Jul 2026 20:05 CEST. Give a time that is still to come.",
+  "2026-07-03T09:00|America/Sao_Paulo|2027-02-01T00:05:00Z|": "2026-07-03T09:00 has passed. It is now Sun, Jan 31, 2027 21:05 -03. Give a time that is still to come.",
+  "2026-07-03T09:00|Europe/Stockholm|2026-07-23T18:05:00Z|": "2026-07-03T09:00 has passed. It is now Thu, Jul 23, 2026 20:05 CEST. Give a time that is still to come.",
   "2026-07-03T09:00|Nowhere|2026-07-23T18:05:00Z|": "schedule.time_zone must be an IANA timezone: unknown time zone Nowhere",
   "2026-07-03T09:00|UTC|2026-07-23T18:05:00Z|@daily": "schedule takes cron or at, not both",
   "2026-12-23T09:00|Europe/Stockholm|2026-12-23T07:59:59.9Z|": "<nil>",
-  "2026-12-23T09:00|Europe/Stockholm|2026-12-23T08:00:00Z|": "2026-12-23T09:00 has passed. It is now Wed 23 Dec 2026 09:00 CET. Give a time that is still to come.",
+  "2026-12-23T09:00|Europe/Stockholm|2026-12-23T08:00:00Z|": "2026-12-23T09:00 has passed. It is now Wed, Dec 23, 2026 09:00 CET. Give a time that is still to come.",
   "|UTC|2026-07-23T18:05:00Z|@daily": "<nil>"
  },
  "automation pull request": {
@@ -6762,7 +6762,7 @@
   "": "api_version: attn.dev/automations/v1alpha1\nname: My automation\njoin_queue: true\ntrigger:\n    type: manual\nprompt: Describe what the agent should do when this automation runs.\nlocation:\n    type: directory\n    path: /path/to/repository\n"
  },
  "automation words": {
-  "{\"schedule\":{\"at\":\"2026-12-03T09:05\",\"time_zone\":\"UTC\"},\"catch_up\":\"latest\"}": "Once on Thu 3 Dec 2026 at 09:05, UTC time",
+  "{\"schedule\":{\"at\":\"2026-12-03T09:05\",\"time_zone\":\"UTC\"},\"catch_up\":\"latest\"}": "Once on Thu, Dec 3, 2026 at 09:05, UTC time",
   "{\"schedule\":{\"at\":\"tomorrow\"}}": "Once at tomorrow",
   "{\"schedule\":{\"cron\":\" 0  9 * * * \",\"time_zone\":\"America/Argentina/Buenos_Aires\"},\"catch_up\":\"skip\"}": "Every day at 09:00, Buenos Aires time · Skip missed runs",
   "{\"type\":\"\",\"repositories\":{},\"schedule\":{\"cron\":\"* */2 * * *\"}}": "Cron * */2 * * *",

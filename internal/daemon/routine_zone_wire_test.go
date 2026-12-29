@@ -217,7 +217,7 @@ func TestARoutinesScheduleSaysItsNamedTimeZoneAndThatItSkipsMissedRuns(t *testin
 		"Weekdays at 08:30 · Skip missed runs",
 		"Weekdays at 08:30, Stockholm time",
 		"Weekdays at 08:30",
-		"Once on Mon 5 Jan 2099 at 09:00, UTC time",
+		"Once on Mon, Jan 5, 2099 at 09:00, UTC time",
 		"Every 30 minutes, UTC time",
 		"Cron 5 4 1 6 *, UTC time · Skip missed runs",
 	}

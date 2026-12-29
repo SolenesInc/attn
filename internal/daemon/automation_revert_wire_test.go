@@ -93,7 +93,7 @@ func TestRevertRefusesAOneTimeScheduleWhoseTimeHasPassed(t *testing.T) {
 		w.advance(3 * time.Minute)
 
 		_, err := cli.AutomationRevert(id)
-		if err == nil || !strings.Contains(err.Error(), "2000-01-01T00:02 has passed. It is now Sat 1 Jan 2000 00:03 UTC. Give a time that is still to come.") {
+		if err == nil || !strings.Contains(err.Error(), "2000-01-01T00:02 has passed. It is now Sat, Jan 1, 2000 00:03 UTC. Give a time that is still to come.") {
 			t.Errorf("reverting to a passed time = %v, want it refused naming the time and now", err)
 		}
 		if shown, err := cli.AutomationDefinition(id); err != nil || !strings.Contains(shown.SpecYaml, "By hand.") {

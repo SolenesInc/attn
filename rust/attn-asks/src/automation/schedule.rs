@@ -132,7 +132,7 @@ fn local_instant(text: &str, zone: &Zone) -> Result<i64, String> {
 
 pub fn weekday_and_day(civil: &Civil) -> String {
     let (weekday, month) = short_names(civil);
-    format!("{weekday} {} {month} {:04}", civil.day, civil.year)
+    format!("{weekday}, {month} {}, {:04}", civil.day, civil.year)
 }
 
 fn short_names(civil: &Civil) -> (&'static str, &'static str) {
@@ -175,18 +175,18 @@ impl ScheduleSpec {
 }
 
 impl Zone {
-    /// Go's Mon 2 Jan 2006 15:04 MST.
+    /// Go's Mon, Jan 2, 2006 15:04 MST.
     pub fn due_text(&self, at: SystemTime) -> String {
         let day = weekday_and_day(&self.civil(unix(at)));
         let zone = self.abbreviation(unix(at));
         format!("{day} {} {zone}", self.clock(at))
     }
 
-    /// Go's Mon 2 Jan 15:04, of whole seconds since 1970.
+    /// Go's Mon, Jan 2 15:04, of whole seconds since 1970.
     pub fn day_and_clock(&self, unix: i64) -> String {
         let civil = self.civil(unix);
         let (weekday, month) = short_names(&civil);
-        format!("{weekday} {} {month} {}", civil.day, self.clock(at(unix)))
+        format!("{weekday}, {month} {} {}", civil.day, self.clock(at(unix)))
     }
 
     /// Go's 15:04.

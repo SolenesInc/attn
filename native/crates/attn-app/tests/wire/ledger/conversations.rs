@@ -361,13 +361,14 @@ fn forgetting_a_crew_copy_names_the_letters_that_lose_their_transcript_first() {
         "kept_conversation_forget_result",
     );
     assert!(
-        name(&world, "ledger.row.claude:crew.meta").ends_with("Crew letter: Trellis · 27 Oct 2026")
+        name(&world, "ledger.row.claude:crew.meta")
+            .ends_with("Crew letter: Trellis · Oct 27, 2026")
     );
 
     click(&mut world, "ledger.inspector.action.1");
     assert_eq!(
         name(&world, "ledger.inspector.letters-stay"),
-        "These letters stay, but will no longer point to this transcript: Trellis · 27 Oct 2026."
+        "These letters stay, but will no longer point to this transcript: Trellis · Oct 27, 2026."
     );
     assert_eq!(
         name(&world, "ledger.inspector.confirm"),

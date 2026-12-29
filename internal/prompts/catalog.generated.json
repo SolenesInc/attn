@@ -6469,7 +6469,7 @@
                       "field": {
                         "name": "due",
                         "kind": "text",
-                        "description": "When the run was due, on the home's clock, such as Mon 21 Dec 2026 08:30 CET."
+                        "description": "When the run was due, on the home's clock, such as Mon, Dec 21, 2026 08:30 CET."
                       }
                     }
                   }
@@ -13925,5 +13925,5 @@
       ]
     }
   ],
-  "definitions_hash": "3c5598a1f0b5bfb5e66bbeeca6fea6707c51be3c2600631acfa286d3909b381a"
+  "definitions_hash": "9476c5606b443076f13eff1a4441b7de3acc897a558a723f97b4c0de696a1c95"
 }

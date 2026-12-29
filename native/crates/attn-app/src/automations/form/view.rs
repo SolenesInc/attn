@@ -1535,10 +1535,8 @@ pub(crate) fn long_date(time: &str) -> Option<String> {
     let month: usize = time.get(5..7)?.parse().ok()?;
     let dom: u32 = time.get(8..10)?.parse().ok()?;
     let clock = time.get(11..16)?;
-    Some(format!(
-        "{weekday} {dom} {} at {clock}",
-        MONTHS.get(month - 1)?
-    ))
+    let month = MONTHS.get(month - 1)?;
+    Some(format!("{weekday}, {month} {dom} at {clock}"))
 }
 
 fn here(ms: i64) -> String {
@@ -1703,14 +1701,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_next_run_reads_as_weekday_day_month_and_time_on_its_own_clock() {
+    fn a_next_run_reads_as_weekday_month_day_and_time_on_its_own_clock() {
         assert_eq!(
             long_date("2026-11-17T09:00:00+01:00").as_deref(),
-            Some("Tue 17 Nov at 09:00")
+            Some("Tue, Nov 17 at 09:00")
         );
         assert_eq!(
             long_date("2026-03-01T23:30:00-05:00").as_deref(),
-            Some("Sun 1 Mar at 23:30")
+            Some("Sun, Mar 1 at 23:30")
         );
     }
 }

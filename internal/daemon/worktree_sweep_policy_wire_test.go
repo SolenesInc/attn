@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -168,12 +169,12 @@ func TestTheFirstCleanupOnAMachineTellsTheUserOnceAndLeavesTimeToKeepAWorktree(t
 			t.Errorf("the merged worktree waits too: %s (%s, %v)", protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason), err)
 		}
 		told := cleanupNotices(app)
-		if len(told) != 1 || !strings.Contains(told[0].Body, "2 worktrees qualify") {
+		if len(told) != 1 || !cleanupStarts.MatchString(told[0].Body) || !strings.Contains(told[0].Body, "2 worktrees qualify") {
 			t.Fatalf("before the first cleanup the user was told %+v; want one notification that counts the 2 unmerged ones", told)
 		}
 		for _, idle := range []savedWorktree{goes, stays} {
 			got := sweepListed(t, cli, repo, idle.worktree)
-			if protocol.Deref(got.SweepStatus) != "scheduled" || !strings.Contains(protocol.Deref(got.SweepReason), "attn can remove it after ") {
+			if protocol.Deref(got.SweepStatus) != "scheduled" || !cleanupStarts.MatchString(protocol.Deref(got.SweepReason)) {
 				t.Errorf("%s reads %s (%s); want it scheduled for when cleanup starts", idle.branch, protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason))
 			}
 			if _, err := os.Stat(idle.worktree); err != nil {
@@ -223,6 +224,8 @@ func TestAMachineThatAlreadyRemovedIdleUnmergedWorkDoesNotWaitAgain(t *testing.T
 		t.Errorf("the next idle worktree reads %s (%s); want it removed without a new wait", protocol.Deref(got.SweepStatus), protocol.Deref(got.SweepReason))
 	}
 }
+
+var cleanupStarts = regexp.MustCompile(`(starting on|attn can remove it after) [A-Z][a-z]+ [0-9]{1,2} at [0-9]{2}:[0-9]{2}`)
 
 func cleanupNotices(app *testworld.Peer) []protocol.Notification {
 	app.T.Helper()
