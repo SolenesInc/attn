@@ -1183,10 +1183,32 @@ fn chat_ground(inner: El, selected: bool, t: &Tokens) -> El {
 }
 
 /// A card's row, whose card has the edges of the messages and of the composer. The ground of a
-/// selected one shows around the card.
-pub fn chat_card_row(card: El, selected: bool, t: &Tokens) -> El {
+/// selected one shows around the card, and `light` lies over its border.
+pub fn chat_card_row(card: El, light: Option<El>, selected: bool, t: &Tokens) -> El {
+    let card = col().w_full().child(card).children(light);
     let ground = chat_ground(card, selected, t);
     col().w_full().child(door::hang(ground, Space::S8))
+}
+
+/// `light` spread over the whole of a card, keyed `key`.
+pub fn chat_over_card(key: impl Into<String>, light: El) -> El {
+    col()
+        .key(key.into())
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .inert()
+        .child(light)
+}
+
+/// The light over the border of a question's card, in the colour of a bot's question.
+pub fn chat_card_light(key: impl Into<String>, t: &Tokens) -> El {
+    door::corner(
+        col()
+            .key(key.into())
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .border(2.0, t.state_waiting)
+            .inert(),
+        Radius::Card,
+    )
 }
 
 /// `body` with `copy`, the control that copies it: on a line of its own under `body`, or over

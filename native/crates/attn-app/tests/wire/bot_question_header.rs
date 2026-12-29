@@ -1,0 +1,272 @@
+//! A bot's open question at the top of its chat, and the press that brings the user to its card.
+
+use std::time::Duration;
+
+use attn_protocol::{
+    Ask, AutomationState, AutomationStatesMessage, InitialStateMessage, Profile, Session,
+};
+use attn_testkit::{Answer, Daemon, World, message};
+use serde_json::{Value, json};
+
+use super::asks::{ask, click, has, name, question, update_asks};
+use super::bots::{bot, bot_desktop, bot_session, routine_chat, the_bots_module, with_bots};
+use super::sidebar::session;
+
+const HEADER: &str = "tile.p-bot.ask";
+const CHAT: &str = "tile.p-bot.chat";
+
+fn asked(id: &str, session: &str, subject: &str, minutes_ago: i64) -> Ask {
+    let which = question("q1", "one", subject, &["Yes", "No"]);
+    ask(id, session, subject, minutes_ago, vec![which])
+}
+
+fn blurry() -> Ask {
+    asked("a-photos", "s-worker", "Delete the blurry photos?", 30)
+}
+
+fn dinner() -> Ask {
+    asked("a-dinner", "s-ledger", "Is 19:30 fine for dinner?", 20)
+}
+
+fn rent() -> Ask {
+    asked("a-rent", "s-rent", "Pay the rent today?", 10)
+}
+
+fn card(ask: &Ask, entry: i64) -> Value {
+    json!({"_tag": "card", "id": format!("card/ask/{}", ask.id), "entry": entry, "module": "bots",
+           "screen": "question", "subject": {"ask": ask.id}, "text": format!("Asked you: {}", ask.subject)})
+}
+
+fn row_of(ask: &Ask) -> String {
+    format!("chat.s-ledger.card/ask/{}", ask.id)
+}
+
+fn talk(from: i64, rounds: i64) -> Vec<Value> {
+    (from..from + 2 * rounds)
+        .map(|entry| match entry % 2 {
+            0 => json!({"_tag": "user", "id": format!("m{entry}"), "entry": entry, "text": "And after that?"}),
+            _ => json!({"_tag": "assistant", "id": format!("m{entry}"), "entry": entry, "text": "Nothing that needs you."}),
+        })
+        .collect()
+}
+
+fn deliver(world: &mut World, rows: Vec<Value>, before: Option<i64>) {
+    let mut timeline = json!({"conversation": "c1", "rows": rows,
+        "state": {"status": "idle", "tokens": 0}});
+    if let Some(before) = before {
+        timeline["before"] = json!(before);
+    }
+    world.daemon.deliver(
+        "wire-client/s-ledger",
+        1,
+        true,
+        &json!([{"_tag": "timeline", "timeline": timeline}]),
+    );
+    world.settle();
+}
+
+fn start(daemon: Daemon, asks: Vec<Ask>) -> World {
+    let worker = Session {
+        worker_of: Some("ledger".into()),
+        hidden: Some(true),
+        ..session("s-worker", "waiting_input")
+    };
+    let pikes = Session {
+        worker_of: Some("pike".into()),
+        hidden: Some(true),
+        ..session("s-other", "waiting_input")
+    };
+    let state = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![bot_desktop("s-ledger", "Ledger", &[], 1)]),
+            sessions: Some(vec![
+                bot_session("s-ledger", "ledger", "Ledger", "idle"),
+                routine_chat("s-rent", 7, "Rent check", "waiting_input"),
+                worker,
+                pikes,
+            ]),
+            bots: Some(vec![
+                bot("ledger", "Ledger", "s-ledger"),
+                bot("pike", "Pike", "s-pike"),
+            ]),
+            asks: Some(asks),
+            ..InitialStateMessage::new()
+        },
+        true,
+    );
+    daemon.on("automation_states_get", |_| {
+        message(AutomationStatesMessage {
+            profile_id: "work".into(),
+            automations: vec![AutomationState {
+                id: 7,
+                name: "Rent check".into(),
+                enabled: true,
+                bot: Some("ledger".into()),
+                session: Some("s-rent".into()),
+                ..AutomationState::default()
+            }],
+            ..AutomationStatesMessage::new()
+        })
+    });
+    let mut world = World::start_sized(daemon.state(state), (1100.0, 700.0));
+    world.daemon.emit(the_bots_module());
+    world.open_desktop();
+    world
+}
+
+fn in_sight(world: &mut World, ask: &Ask) -> bool {
+    if !has(world, &row_of(ask)) {
+        return false;
+    }
+    let [_, top, _, height] = world.rect(CHAT);
+    let [_, y, _, h] = world.rect(&row_of(ask));
+    y >= top && y + h <= top + height
+}
+
+fn lit(world: &mut World, ask: &Ask) -> bool {
+    let light = json!({"target": {"key": format!("{}.lit", row_of(ask))}});
+    world
+        .automate("find", light)
+        .is_ok_and(|found| !found.is_null())
+}
+
+#[test]
+fn the_header_of_a_bots_chat_shows_the_oldest_open_question_and_counts_the_others() {
+    let other = asked("a-other", "s-other", "Is this Pike's?", 40);
+    let mut world = start(
+        Daemon::scripted(),
+        vec![dinner(), rent(), other.clone(), blurry()],
+    );
+    assert_eq!(
+        name(&world, HEADER),
+        "Open ask: Delete the blurry photos?, and 2 more"
+    );
+    let [x, y, w, h] = world.rect(HEADER);
+    let middle = ((x + w / 2.0) as f32, (y + h / 2.0) as f32);
+    world.gesture(|app| app.move_to(middle));
+    world.advance(Duration::from_millis(300));
+    for ask in [blurry(), dinner(), rent()] {
+        assert!(
+            has(&world, &format!("asks.preview.{}", ask.id)),
+            "the pointer over the question previews {}",
+            ask.subject
+        );
+    }
+    assert!(!has(&world, "asks.preview.a-other"));
+
+    update_asks(&mut world, vec![dinner(), rent(), other.clone()]);
+    assert_eq!(
+        name(&world, HEADER),
+        "Open ask: Is 19:30 fine for dinner?, and 1 more"
+    );
+    update_asks(&mut world, vec![rent(), other.clone()]);
+    assert_eq!(name(&world, HEADER), "Open ask: Pay the rent today?");
+    update_asks(&mut world, vec![other]);
+    assert!(!has(&world, HEADER));
+}
+
+#[test]
+fn a_press_on_a_bots_question_brings_its_card_into_sight_and_lights_its_border_for_a_moment() {
+    let mut world = start(Daemon::scripted(), vec![blurry(), dinner()]);
+    let mut rows = talk(1, 20);
+    rows.push(card(&blurry(), 41));
+    rows.extend(talk(42, 40));
+    rows.push(card(&dinner(), 122));
+    deliver(&mut world, rows, None);
+    assert!(
+        !in_sight(&mut world, &blurry()),
+        "the chat opens at its end"
+    );
+    assert!(in_sight(&mut world, &dinner()));
+
+    click(&mut world, HEADER);
+    world.settle();
+    assert!(in_sight(&mut world, &blurry()));
+    assert!(lit(&mut world, &blurry()));
+    assert!(!has(&world, "asks.subject"));
+    world.advance(Duration::from_secs(3));
+    assert!(!lit(&mut world, &blurry()));
+
+    let before = world.rect(&row_of(&blurry()));
+    click(&mut world, HEADER);
+    world.settle();
+    assert!(lit(&mut world, &blurry()), "a card in sight lights up too");
+    assert_eq!(world.rect(&row_of(&blurry())), before);
+
+    update_asks(&mut world, vec![dinner()]);
+    click(&mut world, HEADER);
+    world.settle();
+    assert!(in_sight(&mut world, &dinner()));
+    assert!(lit(&mut world, &dinner()));
+}
+
+#[test]
+fn a_press_before_the_chat_has_read_back_to_the_card_goes_to_it_once_it_has() {
+    let daemon = Daemon::scripted();
+    let mut older = talk(1, 5);
+    older.push(card(&blurry(), 11));
+    older.extend(talk(12, 40));
+    let older = json!({"rows": older});
+    daemon.answer_in_turn("chat_rows", [Answer::Hold]);
+    let mut world = start(daemon, vec![blurry()]);
+    deliver(&mut world, talk(92, 30), Some(91));
+
+    click(&mut world, HEADER);
+    world.settle();
+    assert!(!in_sight(&mut world, &blurry()));
+    assert!(!has(&world, "asks.subject"));
+
+    let read = world.daemon.sent_of("chat_rows")[0].clone();
+    world.daemon.reply_rows(&read, &older);
+    world.settle();
+    assert!(in_sight(&mut world, &blurry()));
+    assert!(lit(&mut world, &blurry()));
+}
+
+#[test]
+fn a_press_on_a_bots_question_that_has_no_card_opens_it_in_the_asks_panel() {
+    let mut world = start(Daemon::scripted(), vec![blurry()]);
+    deliver(&mut world, talk(1, 5), None);
+    click(&mut world, HEADER);
+    world.settle();
+    assert_eq!(name(&world, "asks.subject"), "Delete the blurry photos?");
+}
+
+#[test]
+fn a_press_on_the_question_of_an_agent_that_is_no_bot_opens_the_asks_panel() {
+    let mut desktop = bot_desktop("s-ledger", "Ledger", &[], 1);
+    desktop.panes[0].session_id = "s-plain".into();
+    let plain = Session {
+        bot: None,
+        ..bot_session("s-plain", "", "Plain", "idle")
+    };
+    let state = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![desktop]),
+            sessions: Some(vec![plain]),
+            asks: Some(vec![asked("a-plain", "s-plain", "Which store?", 5)]),
+            ..InitialStateMessage::new()
+        },
+        true,
+    );
+    let mut world = World::start_sized(Daemon::scripted().state(state), (1100.0, 700.0));
+    world.open_desktop();
+    assert_eq!(name(&world, HEADER), "Open ask: Which store?");
+    click(&mut world, HEADER);
+    world.settle();
+    assert_eq!(name(&world, "asks.subject"), "Which store?");
+}

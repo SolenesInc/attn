@@ -26,6 +26,7 @@ mod minimap;
 mod permission;
 mod pictures;
 mod place;
+pub(crate) mod question;
 mod restore;
 mod rows;
 pub(crate) mod rules;
@@ -72,6 +73,7 @@ pub(crate) struct Tiles {
     covered: bool,
     reading: Option<String>,
     pressing: Option<String>,
+    sought: Option<question::Sought>,
     revision: u64,
 }
 
@@ -171,6 +173,7 @@ struct Tile {
     tree: tree::Reading,
     /// The place whose messages the screen shows, unless they are those of the chat's latest.
     landed: Option<i64>,
+    lit: Option<question::Lit>,
 }
 
 /// The calls a working chat made since its last message. They stay out of the list while the live
@@ -721,6 +724,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         tree::follow(state, session, tx);
         restore::ask(state, session, tx);
     }
+    question::follow(state, tx);
     talk::discover(state, &shown, tx);
     crate::accounts::follow(state, &shown, tx);
     approval::follow(state, tx);

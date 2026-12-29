@@ -38,8 +38,8 @@ pub(crate) fn unlisted(facts: &Facts, session: &Session) -> bool {
     enabled(facts) && session.routine.is_some() || is_worker(facts, session)
 }
 
-/// How many open asks of the bot, its routines and its workers the user can see.
-pub(crate) fn asks_brought(facts: &Facts, bot: &Bot) -> usize {
+/// The open asks of the bot, its routines and its workers that the user can see, oldest first.
+pub(crate) fn asks_brought<'a>(facts: &'a Facts, bot: &Bot) -> Vec<&'a Ask> {
     let brought = |ask: &&Ask| {
         let asker = facts.sessions.iter().find(|s| s.id == ask.session_id);
         asker.is_some_and(|s| {
@@ -47,15 +47,17 @@ pub(crate) fn asks_brought(facts: &Facts, bot: &Bot) -> usize {
                 || bot_running_in(facts, s).is_some_and(|b| b.id == bot.id)
         })
     };
-    (facts.asks.iter())
+    let mut asks: Vec<&Ask> = (facts.asks.iter())
         .filter(|ask| ask.reply.is_none())
         .filter(brought)
-        .count()
+        .collect();
+    asks.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+    asks
 }
 
 /// The state that attn shows for the session. The chat of a bot that brought the user an ask waits.
 pub(crate) fn shown_state(facts: &Facts, session: &Session) -> AgentState {
-    let asks = bot_for_session(facts, session).map_or(0, |bot| asks_brought(facts, bot));
+    let asks = bot_for_session(facts, session).map_or(0, |bot| asks_brought(facts, bot).len());
     AgentState::parse(&session.state).asking(asks)
 }
 
@@ -572,7 +574,7 @@ fn bot_row(
         state: session
             .map(|s| AgentState::parse(&s.state))
             .unwrap_or(AgentState::Idle),
-        asks: asks_brought(&state.facts, bot),
+        asks: asks_brought(&state.facts, bot).len(),
         unread: session.is_some_and(|s| s.turn_owed == Some(true)),
         in_view: selected,
         at_cursor: false,

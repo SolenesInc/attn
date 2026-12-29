@@ -117,7 +117,7 @@ pub(crate) fn asks_named<'a>(
         .filter_map(|item| Some(ask_of(&item.row)?.to_owned()))
 }
 
-fn ask_of(row: &Row) -> Option<&str> {
+pub(super) fn ask_of(row: &Row) -> Option<&str> {
     row.value().get("subject")?.get("ask")?.as_str()
 }
 

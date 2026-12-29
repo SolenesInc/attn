@@ -376,7 +376,7 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
                 ("index".to_owned(), Data::Integer(index as i64)),
                 (
                     "open_asks".to_owned(),
-                    Data::Integer(crate::sidebar::bots::asks_brought(facts, b) as i64),
+                    Data::Integer(crate::sidebar::bots::asks_brought(facts, b).len() as i64),
                 ),
             ]);
             if let Some(description) = b.description.as_deref().filter(|d| !d.is_empty()) {

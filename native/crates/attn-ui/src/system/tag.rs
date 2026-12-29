@@ -15,7 +15,7 @@ pub enum Tone {
 }
 
 const EDGE: f32 = 0.45;
-const WASH: f32 = 0.10;
+pub(crate) const WASH: f32 = 0.10;
 
 /// A small bordered label in small caps: a state or a kind.
 /// How tall a tag stands: its words and the room above and below them.

@@ -38,7 +38,7 @@ impl What {
             What::Usage => super::usage::shown(session).is_some(),
             What::Details => super::provenance::pull_request(session).is_some(),
             What::Chain => super::chain::shown(session, facts),
-            What::Ask => !crate::asks::of_session(facts, session).is_empty(),
+            What::Ask => !crate::asks::in_header(facts, session).is_empty(),
             What::Seed => super::seed_chip::shown(session, facts),
             What::SeedCard => false,
         }

@@ -1177,15 +1177,26 @@ pub(crate) struct Chip {
     pub ask: String,
     pub subject: String,
     pub more: usize,
+    pub of_a_bot: bool,
+}
+
+/// The open asks that the header of the agent `session` stands for, oldest first: for a bot's chat
+/// also those of its workers and its routines.
+pub(crate) fn in_header<'a>(facts: &'a Facts, session: &Session) -> Vec<&'a Ask> {
+    match crate::sidebar::bots::bot_for_session(facts, session) {
+        Some(bot) => crate::sidebar::bots::asks_brought(facts, bot),
+        None => of_session(facts, session),
+    }
 }
 
 pub(crate) fn chip_of(facts: &Facts, session: &Session) -> Option<Chip> {
-    let asks = of_session(facts, session);
+    let asks = in_header(facts, session);
     let first = asks.first()?;
     Some(Chip {
         ask: first.id.clone(),
         subject: inline::Line::plain(&first.subject),
         more: asks.len() - 1,
+        of_a_bot: crate::sidebar::bots::bot_for_session(facts, session).is_some(),
     })
 }
 

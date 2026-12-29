@@ -236,6 +236,7 @@ pub(crate) fn expire(state: &mut State, tx: &mut Tx) -> bool {
         | flashed
         | arrival::expire(state, now)
         | refusal::expire(state, now)
+        | crate::chat::question::expire(state, now)
         | nudge::expire(state, tx)
 }
 

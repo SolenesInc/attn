@@ -35,6 +35,14 @@ impl MonogramSize {
             _ => return None,
         })
     }
+
+    pub const fn side(self) -> f32 {
+        match self {
+            MonogramSize::Small => 18.0,
+            MonogramSize::Regular => 26.0,
+            MonogramSize::Large => 44.0,
+        }
+    }
 }
 
 fn ground(name: &str) -> Color {
@@ -48,10 +56,11 @@ fn ground(name: &str) -> Color {
 /// The first letter of `name` on a colour that is always the same for that name, or a quiet
 /// `+` while the name is empty. It says nothing to a screen reader: the name stands beside it.
 pub fn monogram(name: &str, size: MonogramSize, t: &Tokens) -> El {
-    let (side, radius, kind) = match size {
-        MonogramSize::Small => (18.0, Radius::Control, Type::Control),
-        MonogramSize::Regular => (26.0, Radius::Card, Type::Name),
-        MonogramSize::Large => (44.0, Radius::Panel, Type::PageTitle),
+    let side = size.side();
+    let (radius, kind) = match size {
+        MonogramSize::Small => (Radius::Control, Type::Control),
+        MonogramSize::Regular => (Radius::Card, Type::Name),
+        MonogramSize::Large => (Radius::Panel, Type::PageTitle),
     };
     let (initial, fill, ink) = match name.trim().chars().next() {
         Some(first) => (first.to_uppercase().collect(), ground(name), rgb(INK)),

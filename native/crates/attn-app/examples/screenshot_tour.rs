@@ -9650,6 +9650,10 @@ impl IrisChat {
     }
 
     fn open(self, dark: bool) -> World {
+        self.open_sized(dark, 1100.0)
+    }
+
+    fn open_sized(self, dark: bool, width: f32) -> World {
         let mut state = initial(dark, pane("c"), vec![]);
         let (mut seeds, mut sessions): (Vec<Seed>, Vec<Session>) = self.workers.into_iter().unzip();
         if self.read {
@@ -9734,7 +9738,7 @@ impl IrisChat {
         let size = if self.details {
             (1500.0, 800.0)
         } else {
-            (1100.0, 640.0)
+            (width, 640.0)
         };
         let mut world = World::start_sized(scripted().state(state), size);
         world.open_desktop();
@@ -10170,6 +10174,60 @@ fn bot_question_card(dark: bool) {
         ..chat
     };
     snap(&mut chat.open(dark), "bot-question-card", dark);
+}
+
+fn bot_question_header(dark: bool) {
+    let backups = asks_about_the_backups(
+        "w4",
+        "May I permanently delete backups/2023?",
+        ["Keep them", "Delete them"],
+    );
+    let dinner = Ask {
+        id: "a-dinner".into(),
+        subject: "Is 19:30 fine for dinner?".into(),
+        created_at: "2026-12-28T10:05:00Z".into(),
+        ..asks_about_the_backups(
+            IRIS_CHAT,
+            "Shall I book the table for 19:30?",
+            ["Yes", "Later"],
+        )
+    };
+    let chat = |asks: &[&Ask]| {
+        let mut chat = iris_chat()
+            .hears("Can you clear out the old backups?")
+            .says("The files in backups/2023 are stored nowhere else, so this one is yours to decide. I'd keep them.")
+            .card(
+                "question",
+                json!({"ask": "a-backups"}),
+                "Asked you: Delete the 2023 backups?",
+            );
+        for _ in 0..3 {
+            chat = chat.hears("Will it snow this week?").says(
+                "Perhaps on Thursday, but not much. The rest of the week stays just above zero.",
+            );
+        }
+        if asks.len() > 1 {
+            chat = chat.card(
+                "question",
+                json!({"ask": "a-dinner"}),
+                "Asked you: Is 19:30 fine for dinner?",
+            );
+        }
+        IrisChat {
+            asks: asks.iter().map(|&ask| ask.clone()).collect(),
+            ..chat.working(vec![bot_worker(4, "waiting_input", None)])
+        }
+    };
+    let one = || chat(&[&backups]);
+    let two = || chat(&[&backups, &dinner]);
+    snap(&mut one().open(dark), "bot-question-header-one", dark);
+    snap(&mut two().open(dark), "bot-question-header-two", dark);
+    let mut narrow = two().open_sized(dark, 560.0);
+    snap(&mut narrow, "bot-question-header-narrow", dark);
+    let mut pressed = two().open(dark);
+    click(&mut pressed, Target::key("tile.c.ask"));
+    pressed.advance(std::time::Duration::from_millis(600));
+    snap(&mut pressed, "bot-question-header-pressed", dark);
 }
 
 /// The page of a bot's routine whose worker has not finished when the next times come.
@@ -14041,6 +14099,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, false));
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, true));
         scene("bot_question_card", || bot_question_card(dark));
+        scene("bot_question_header", || bot_question_header(dark));
         scene("bot_workers", || bot_workers(dark));
         scene("bot_routine_runs", || bot_routine_runs(dark));
         scene("bot_details", || bot_details(dark));

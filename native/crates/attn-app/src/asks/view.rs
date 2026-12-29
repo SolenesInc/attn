@@ -2732,10 +2732,14 @@ fn surface_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub(crate) fn chip(leaf: &str, session: &str, chip: &Chip, level: ChipLevel, t: &Tokens) -> El {
     let id = chip.ask.clone();
+    let chat_of_a_bot = chip.of_a_bot.then(|| session.to_owned());
     let el = ask_chip(chip, level).build(t).key(chip_key(leaf)).on_press(
         move |state: &mut State, tx: &mut Tx| {
             header_pop::close(state);
-            super::show(state, Some(&id), tx)
+            match &chat_of_a_bot {
+                Some(chat) => crate::chat::question::go_to(state, chat, &id, tx),
+                None => super::show(state, Some(&id), tx),
+            }
         },
     );
     header_pop::hovers(el, leaf, session, What::Ask)
@@ -2750,11 +2754,12 @@ fn ask_chip(chip: &Chip, level: ChipLevel) -> AskChip {
     let up_to = match level {
         ChipLevel::Full => None,
         ChipLevel::Short => Some(CHIP_SHORT),
-        ChipLevel::Icon => return AskChip::new(label),
+        ChipLevel::Icon => return AskChip::new(label).of_a_bot(chip.of_a_bot),
     };
     AskChip::new(label)
         .subject(chip.subject.clone(), up_to)
         .more(chip.more)
+        .of_a_bot(chip.of_a_bot)
 }
 
 pub(crate) fn chip_widths(chip: &Chip) -> crate::desktop::Widths {
@@ -2782,7 +2787,7 @@ pub(crate) const CHIP_SHORT: f32 = 120.0;
 
 pub(crate) fn preview(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
     let session = state.facts.sessions.iter().find(|s| s.id == pop.session)?;
-    let asks = super::of_session(&state.facts, session);
+    let asks = super::in_header(&state.facts, session);
     if asks.is_empty() {
         return None;
     }

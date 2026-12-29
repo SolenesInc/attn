@@ -1,16 +1,20 @@
-use rune::{El, row};
+use rune::{Color, El, row};
 
 use super::{Radius, Space, Tone, Type, door, focus, layers, tag, words};
 use crate::Tokens;
 
 /// The mark of an agent's open asks: "?" in the accent's round, with their number past one.
 pub fn ask_mark(count: usize, t: &Tokens) -> El {
+    ask_mark_in(count, t.accent, t)
+}
+
+fn ask_mark_in(count: usize, ink: Color, t: &Tokens) -> El {
     let mark = row()
         .min_w(door::line_height(Type::Tag))
         .justify_center()
         .items_center()
-        .fill(t.accent)
-        .child(words(said(count), Type::Tag, crate::ink_on(t.accent, t)));
+        .fill(ink)
+        .child(words(said(count), Type::Tag, crate::ink_on(ink, t)));
     door::corner(door::inset(mark, Space::S4, Space::S0), Radius::Round)
 }
 
@@ -33,6 +37,7 @@ pub struct AskChip {
     label: String,
     subject: Option<(String, Option<f32>)>,
     more: usize,
+    of_a_bot: bool,
 }
 
 /// The room the chip leaves round its words past the mark, before its edge.
@@ -45,7 +50,14 @@ impl AskChip {
             label: label.into(),
             subject: None,
             more: 0,
+            of_a_bot: false,
         }
+    }
+
+    /// Draws the chip in the colour of a bot's question instead of the accent.
+    pub fn of_a_bot(mut self, of_a_bot: bool) -> Self {
+        self.of_a_bot = of_a_bot;
+        self
     }
 
     /// The words after the mark, cut to `up_to` points wide when given.
@@ -83,7 +95,10 @@ impl AskChip {
     }
 
     pub fn build(self, t: &Tokens) -> El {
-        let (ink, wash) = tag::inks(Tone::Accent, t);
+        let (ink, wash) = match self.of_a_bot {
+            true => (t.state_waiting, t.state_waiting.alpha(tag::WASH)),
+            false => tag::inks(Tone::Accent, t),
+        };
         let more = self
             .more_said()
             .map(|more| words(more, Type::Small, t.text_tertiary).single_line());
@@ -105,7 +120,7 @@ impl AskChip {
             .h(door::line_height(Type::Tag) + 2.0 * Space::S4.pt())
             .fill(wash)
             .border(1.0, tag::edge(ink))
-            .child(ask_mark(1, t))
+            .child(ask_mark_in(1, ink, t))
             .children(subject)
             .children(more);
         let chip = door::corner(door::sides(face, Space::S4, end), Radius::Round);

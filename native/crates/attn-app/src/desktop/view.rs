@@ -375,6 +375,16 @@ impl Subline {
             .find(|(p, _)| *p == piece)
             .map_or(Level::Full, |(_, level)| *level)
     }
+
+    fn ask_chip(&self, leaf: &str, session: &str, t: &Tokens) -> Option<El> {
+        let chip = self.ask.as_ref()?;
+        let level = match self.headline_level(Piece::Ask) {
+            Level::Icon | Level::Hidden => crate::asks::ChipLevel::Icon,
+            Level::Short => crate::asks::ChipLevel::Short,
+            Level::Full => crate::asks::ChipLevel::Full,
+        };
+        Some(crate::asks::chip(leaf, session, chip, level, t))
+    }
 }
 
 /// The state dot at the headline's start.
@@ -462,10 +472,20 @@ fn sublines(
                 .into_iter()
                 .flatten()
                 .collect();
+                let of_a_bot = crate::sidebar::bots::bot_for_session(facts, s).is_some();
+                let fixed: &[f32] = &match of_a_bot {
+                    true => vec![
+                        HEADLINE_DOT,
+                        super::fit::TITLE_MINIMUM,
+                        attn_ui::blocks::MonogramSize::Regular.side(),
+                        Size::Compact.height(),
+                    ],
+                    false => vec![HEADLINE_DOT, super::fit::TITLE_MINIMUM],
+                };
                 sub.headline = fit(&Row {
                     available: TileHeader::headline_room(tile_w),
                     gap: TileHeader::headline_gap(),
-                    fixed: &[HEADLINE_DOT, super::fit::TITLE_MINIMUM],
+                    fixed,
                     pieces: &pieces,
                     rank: super::fit::HEADLINE_RANK,
                     keep: &[],
@@ -1734,21 +1754,10 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
         let icon = sub.headline_level(Piece::Verdict) == Level::Icon;
         Some(super::verdict::view(&leaf.id, chip, icon, t))
     }));
-    let header = header.push_all(sub.zip(pane).and_then(|(sub, pane)| {
-        let chip = sub.ask.as_ref()?;
-        let level = match sub.headline_level(Piece::Ask) {
-            Level::Icon | Level::Hidden => crate::asks::ChipLevel::Icon,
-            Level::Short => crate::asks::ChipLevel::Short,
-            Level::Full => crate::asks::ChipLevel::Full,
-        };
-        Some(crate::asks::chip(
-            &leaf.id,
-            &pane.session_id,
-            chip,
-            level,
-            t,
-        ))
-    }));
+    let header = header.push_all(
+        sub.zip(pane)
+            .and_then(|(sub, pane)| sub.ask_chip(&leaf.id, &pane.session_id, t)),
+    );
     let header = header.end(
         pane.and_then(|pane| crate::chat::tree_button(cx.state, (&leaf.id, &pane.session_id), t)),
     );
@@ -1951,6 +1960,9 @@ fn bot_header(
         ),
         None => name_line,
     };
+    let question = (cx.sublines.iter())
+        .find(|(pane, _)| *pane == leaf.id)
+        .and_then(|(_, sub)| sub.ask_chip(&leaf.id, &session.id, t));
     let header = TileHeader::tile(&key)
         .leading(cx.chrome_leading)
         .mark(attn_ui::blocks::monogram(
@@ -1959,6 +1971,7 @@ fn bot_header(
             t,
         ))
         .title_control(title)
+        .push_all(question)
         .push(details)
         .end(crate::chat::tree_button(
             cx.state,
