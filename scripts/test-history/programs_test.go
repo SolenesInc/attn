@@ -171,9 +171,19 @@ func TestDocTestsOfALibraryWithoutTestProgramsOfItsOwnAreReportedSideBySide(t *t
 
 func TestStoppedCargoProgramsAreNotReportedAsFailed(t *testing.T) {
 	t.Parallel()
-	spool := t.TempDir()
-	capture := cargoCapture(t, spool, cargoProject(t), "--side-by-side", "--", "--no-fail-fast", "-p", "good")
-	capture.Env = append(capture.Env, "FIXTURE_WAIT="+t.TempDir()+"/never")
+	project, spool := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(project, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{
+		"Cargo.toml": "[package]\nname = \"stopped\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
+		"src/lib.rs": "/// ```\n/// assert_eq!(stopped::two(), 3);\n/// ```\npub fn two() -> u32 {\n    2\n}\n\n#[test]\nfn runs_until_stopped() {\n    loop {\n        std::thread::park();\n    }\n}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(project, path), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	capture := historyCommand(t, spool, project, "capture", "cargo", "--side-by-side", "--", "--no-fail-fast", "-p", "stopped")
 	stdout, err := capture.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -182,7 +192,7 @@ func TestStoppedCargoProgramsAreNotReportedAsFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := bufio.NewScanner(stdout)
-	for lines.Scan() && !strings.HasPrefix(lines.Text(), "error: test failed, to rerun pass `-p good --test crash`") {
+	for lines.Scan() && !strings.HasPrefix(lines.Text(), "error: a doc test failed") {
 	}
 	if err := capture.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
@@ -192,11 +202,11 @@ func TestStoppedCargoProgramsAreNotReportedAsFailed(t *testing.T) {
 		t.Fatalf("a stopped run exited %d, want %d", got, want)
 	}
 	receipt := onlyReceipt(t, spool)
-	if outcomeOf(receipt, "cargo good --test crash") != testhistory.Fail {
+	if outcomeOf(receipt, "cargo stopped --doc") != testhistory.Fail {
 		t.Fatalf("a stopped run lost the program that had failed before:\n%s", strings.Join(outcomes(receipt), "\n"))
 	}
-	if got := outcomeOf(receipt, "cargo good --test slow"); got != testhistory.Interrupted && got != "" {
-		t.Fatalf("the program the stop interrupted was reported as %s", got)
+	if got := outcomeOf(receipt, "cargo stopped --lib"); got != testhistory.Interrupted {
+		t.Fatalf("the program the stop interrupted was reported as %q", got)
 	}
 }
 
