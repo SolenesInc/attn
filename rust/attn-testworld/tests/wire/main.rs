@@ -3,6 +3,7 @@ mod attnx_keys;
 mod automations_after_stop;
 mod bot_branches;
 mod bot_worker_rules;
+mod bot_worker_search;
 mod browser_names;
 mod command_automations;
 mod connections;

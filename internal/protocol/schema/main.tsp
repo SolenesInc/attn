@@ -10363,7 +10363,7 @@ model GardenSearchMessage {
   // Current plot id when searching inside a plot.
   "plot_id"?: string;
   // Id of a bot or an agent: only seeds that an agent works, or worked last, which it started
-  // itself or through others.
+  // itself or through others. A seed below another seed of the same agent is left out.
   "worker_of"?: string;
   // Only the seeds with these ids; absent, any id.
   "ids"?: string[];

@@ -20,7 +20,7 @@ use attn_rt::golang::quote;
 use attn_rt::golang::text::to_lower;
 
 use crate::error::failure;
-use crate::paging::{page_size, root_of, state_changed};
+use crate::paging::{ancestors_of, page_size, root_of, state_changed};
 use crate::prelude::*;
 use attnd_base::garden::error::{Error, Result, refuse};
 use attnd_base::garden::read::GardenRead;
@@ -259,7 +259,8 @@ impl Daemon {
                 continue;
             }
             if let Some((dispatches, bots)) = &senders
-                && !dispatches.started(above, seed.last_execution_id.trim(), profile, bots)
+                && (!dispatches.started(above, seed.last_execution_id.trim(), profile, bots)
+                    || is_step(&read, seed))
             {
                 continue;
             }
@@ -653,6 +654,15 @@ fn satisfies(read: &GardenRead, seed: &Seed, is: &[String], blocked: &HashSet<&s
         "waiting" => read.parties.waiting(seed),
         _ => false,
     })
+}
+
+/// Whether a seed is a step of the work of its agent, which has a seed above it too.
+fn is_step(read: &GardenRead, seed: &Seed) -> bool {
+    let agent = seed.last_execution_id.trim();
+    let above = ancestors_of(seed, read.plots());
+    above
+        .iter()
+        .any(|above| above.last_execution_id.trim() == agent)
 }
 
 fn is_in_a_bed_named(read: &GardenRead, seed: &Seed, wanted: &[String]) -> bool {

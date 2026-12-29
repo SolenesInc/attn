@@ -1952,7 +1952,7 @@ model HomeGatewayGardenSearch {
   // true: only harvested and withered seeds; false: only the others.
   closed?: boolean;
   // A bot or a session: only the seeds of agents that it started, itself or
-  // through others.
+  // through others. A seed below another seed of the same agent is left out.
   worker_of?: string;
   // Only the seeds with these ids; absent or empty, any id.
   ids?: string[];
