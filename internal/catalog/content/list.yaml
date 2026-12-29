@@ -6,7 +6,7 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Lists every session on this daemon and every profile, as JSON.
+      Lists every session on this daemon and every profile, as JSON. The tended_seeds of a session are all the seeds it holds now, an empty list when it holds none. Its seed_id is only the seed it was dispatched on.
     map:
       rows:
         - {need: "List every session and profile", tools: [list]}

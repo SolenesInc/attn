@@ -1,5 +1,6 @@
 //! The `attn seed` commands, but for those of beds and of a seed's body.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_documents::attndoc::json::Value;
@@ -24,9 +25,10 @@ use attn_protocol::go_values::{NOTE_KIND_HANDOFF, STATUS_GROWING};
 use attn_protocol::{
     PresenceResult, SeedAuthorizationMessage, SeedCheckDefinition, SeedCheckMessage,
     SeedHarvestWhenMerged, SeedNoteMessage, SeedNoteResult, SeedShowResult, SeedTransitionMessage,
-    SeedTransitionResult,
+    SeedTransitionResult, SessionID, TendedSeed,
 };
 use attn_rt::CancelCtx;
+use attn_rt::docstore::DocError;
 use attn_rt::golang::{filepath, quote};
 use attn_transcript::prompts::builtin;
 
@@ -1003,19 +1005,34 @@ impl Daemon {
 
     pub async fn seeds_tended_by(self: &Arc<Self>, caller: &Caller) -> Result<Vec<String>> {
         let scope = self.command_scope(caller, Scope::default()).await?;
-        let asked = ListAsked {
-            profile: scope.profile,
-            ..ListAsked::default()
+        let mut tended = self.tended_seeds(&scope.profile).await?;
+        let own = tended.remove(&caller.session[..]).unwrap_or_default();
+        Ok(own.into_iter().map(|seed| seed.id).collect())
+    }
+
+    /// The seeds that each session holds now, by the session. No profile asks for the sessions of all of them.
+    pub async fn tended_seeds(&self, profile: &str) -> Result<HashMap<SessionID, Vec<TendedSeed>>> {
+        let garden = match self.remembered_garden_seeds().await {
+            Err(DocError::Undeclared { .. }) => return Ok(HashMap::new()),
+            garden => garden?,
         };
-        let listed = self.seed_list(&asked).await?;
-        let tended = listed.seeds.into_iter().filter(|seed| {
-            let tender = seed
-                .tender
-                .as_ref()
-                .and_then(|tender| tender.session_id.as_ref());
-            tender.is_some_and(|tender| **tender == *caller.session)
-                && seed.status == STATUS_GROWING
-        });
-        Ok(tended.map(|seed| seed.id).collect())
+        let parties = self.read_parties().await?;
+        let mut tended: HashMap<SessionID, Vec<TendedSeed>> = HashMap::new();
+        for seed in &garden.seeds {
+            let asked = profile.is_empty() || seed.profile_id == profile;
+            let Some(tender) = seed.tender.as_ref().filter(|_| asked) else {
+                continue;
+            };
+            if seed.status != STATUS_GROWING {
+                continue;
+            }
+            if let Some(session) = parties.view(tender).session_id {
+                tended.entry(session).or_default().push(TendedSeed {
+                    id: seed.id.clone(),
+                    title: seed.title.clone(),
+                });
+            }
+        }
+        Ok(tended)
     }
 }

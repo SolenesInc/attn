@@ -26,7 +26,7 @@ commands:
     anyone: true
     external: true
     doc: |
-      The address book: every session on this daemon with its short id, name, profile, state, and whether a turn is owed. Inside attn it lists your session's profile. Read-only.
+      The address book: every session on this daemon with its short id, name, profile, state, whether a turn is owed, and the seeds it holds. Inside attn it lists your session's profile. Read-only.
     result: AgentListResult
 
   - name: agent peek
@@ -38,7 +38,7 @@ commands:
     anyone: true
     external: true
     doc: |
-      Observes a session without interrupting it: state, last assistant message, and the rendered screen. On a Claude session, says when the composer holds Claude's suggestion and not typed text. Passive: the observed agent never notices. `target` is a crew name, a live session's name, a short id, a full session id, or a unique session id prefix. A crew member between sessions stays between sessions.
+      Observes a session without interrupting it: state, the seeds it holds, last assistant message, and the rendered screen. On a Claude session, says when the composer holds Claude's suggestion and not typed text. Passive: the observed agent never notices. `target` is a crew name, a live session's name, a short id, a full session id, or a unique session id prefix. A crew member between sessions stays between sessions.
     args:
       - {name: target, type: text, required: true, cli: pos, placeholder: "<session-or-member>", doc: "a crew name, a live session's name, a short id, a full session id, or a unique id prefix"}
     result: AgentPeekResult

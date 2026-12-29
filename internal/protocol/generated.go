@@ -308,6 +308,9 @@ type AgentListRow struct {
 	// State corresponds to the JSON schema field "state".
 	State string `json:"state"`
 
+	// TendedSeeds corresponds to the JSON schema field "tended_seeds".
+	TendedSeeds []TendedSeed `json:"tended_seeds"`
+
 	// TurnOwed corresponds to the JSON schema field "turn_owed".
 	TurnOwed bool `json:"turn_owed"`
 }
@@ -394,6 +397,9 @@ type AgentPeekResult struct {
 
 	// StateSince corresponds to the JSON schema field "state_since".
 	StateSince string `json:"state_since"`
+
+	// TendedSeeds corresponds to the JSON schema field "tended_seeds".
+	TendedSeeds []TendedSeed `json:"tended_seeds"`
 
 	// TurnOwed corresponds to the JSON schema field "turn_owed".
 	TurnOwed *bool `json:"turn_owed,omitempty,omitzero"`
@@ -11968,7 +11974,203 @@ type ListResult struct {
 	Profiles []Profile `json:"profiles"`
 
 	// Sessions corresponds to the JSON schema field "sessions".
-	Sessions []Session `json:"sessions"`
+	Sessions []ListedSession `json:"sessions"`
+}
+
+type ListedSession struct {
+	// Activity corresponds to the JSON schema field "activity".
+	Activity *string `json:"activity,omitempty,omitzero"`
+
+	// ActivityAt corresponds to the JSON schema field "activity_at".
+	ActivityAt *string `json:"activity_at,omitempty,omitzero"`
+
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// Attention corresponds to the JSON schema field "attention".
+	Attention *SessionAttention `json:"attention,omitempty,omitzero"`
+
+	// AutoSettleDismissArmed corresponds to the JSON schema field
+	// "auto_settle_dismiss_armed".
+	AutoSettleDismissArmed *bool `json:"auto_settle_dismiss_armed,omitempty,omitzero"`
+
+	// AutoSettleFiresAt corresponds to the JSON schema field "auto_settle_fires_at".
+	AutoSettleFiresAt *string `json:"auto_settle_fires_at,omitempty,omitzero"`
+
+	// AutoSettleHeld corresponds to the JSON schema field "auto_settle_held".
+	AutoSettleHeld *bool `json:"auto_settle_held,omitempty,omitzero"`
+
+	// Automation corresponds to the JSON schema field "automation".
+	Automation *AutomationProvenance `json:"automation,omitempty,omitzero"`
+
+	// AutomationsQueue corresponds to the JSON schema field "automations_queue".
+	AutomationsQueue *bool `json:"automations_queue,omitempty,omitzero"`
+
+	// Bot corresponds to the JSON schema field "bot".
+	Bot *string `json:"bot,omitempty,omitzero"`
+
+	// Branch corresponds to the JSON schema field "branch".
+	Branch *string `json:"branch,omitempty,omitzero"`
+
+	// ChiefOfStaff corresponds to the JSON schema field "chief_of_staff".
+	ChiefOfStaff *bool `json:"chief_of_staff,omitempty,omitzero"`
+
+	// ClosedDispatchers corresponds to the JSON schema field "closed_dispatchers".
+	ClosedDispatchers []ClosedDispatcher `json:"closed_dispatchers,omitempty,omitzero"`
+
+	// CommandTerminal corresponds to the JSON schema field "command_terminal".
+	CommandTerminal *bool `json:"command_terminal,omitempty,omitzero"`
+
+	// ContextWindowCap corresponds to the JSON schema field "context_window_cap".
+	ContextWindowCap *int `json:"context_window_cap,omitempty,omitzero"`
+
+	// ConversationSharedWith corresponds to the JSON schema field
+	// "conversation_shared_with".
+	ConversationSharedWith []SessionID `json:"conversation_shared_with,omitempty,omitzero"`
+
+	// ConversationStarted corresponds to the JSON schema field
+	// "conversation_started".
+	ConversationStarted *bool `json:"conversation_started,omitempty,omitzero"`
+
+	// CrewMember corresponds to the JSON schema field "crew_member".
+	CrewMember *string `json:"crew_member,omitempty,omitzero"`
+
+	// CrewMemberName corresponds to the JSON schema field "crew_member_name".
+	CrewMemberName *string `json:"crew_member_name,omitempty,omitzero"`
+
+	// DelegatedFromChief corresponds to the JSON schema field "delegated_from_chief".
+	DelegatedFromChief *bool `json:"delegated_from_chief,omitempty,omitzero"`
+
+	// DelegatesTo corresponds to the JSON schema field "delegates_to".
+	DelegatesTo *SessionDelegatesTo `json:"delegates_to,omitempty,omitzero"`
+
+	// DelegationRole corresponds to the JSON schema field "delegation_role".
+	DelegationRole *SessionDelegationRole `json:"delegation_role,omitempty,omitzero"`
+
+	// Directory corresponds to the JSON schema field "directory".
+	Directory string `json:"directory"`
+
+	// Dispatcher corresponds to the JSON schema field "dispatcher".
+	Dispatcher *ActorView `json:"dispatcher,omitempty,omitzero"`
+
+	// DispatcherSessionID corresponds to the JSON schema field
+	// "dispatcher_session_id".
+	DispatcherSessionID *SessionID `json:"dispatcher_session_id,omitempty,omitzero"`
+
+	// Failure corresponds to the JSON schema field "failure".
+	Failure *ChatFailureKind `json:"failure,omitempty,omitzero"`
+
+	// ForkOffer corresponds to the JSON schema field "fork_offer".
+	ForkOffer *SessionID `json:"fork_offer,omitempty,omitzero"`
+
+	// Hidden corresponds to the JSON schema field "hidden".
+	Hidden *bool `json:"hidden,omitempty,omitzero"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID SessionID `json:"id"`
+
+	// IsWorktree corresponds to the JSON schema field "is_worktree".
+	IsWorktree *bool `json:"is_worktree,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind SessionKind `json:"kind"`
+
+	// Label corresponds to the JSON schema field "label".
+	Label string `json:"label"`
+
+	// LastModelRequestAt corresponds to the JSON schema field
+	// "last_model_request_at".
+	LastModelRequestAt *string `json:"last_model_request_at,omitempty,omitzero"`
+
+	// LastSeen corresponds to the JSON schema field "last_seen".
+	LastSeen string `json:"last_seen"`
+
+	// Launch corresponds to the JSON schema field "launch".
+	Launch *SessionLaunch `json:"launch,omitempty,omitzero"`
+
+	// MainRepo corresponds to the JSON schema field "main_repo".
+	MainRepo *string `json:"main_repo,omitempty,omitzero"`
+
+	// Model corresponds to the JSON schema field "model".
+	Model *string `json:"model,omitempty,omitzero"`
+
+	// ParentSessionID corresponds to the JSON schema field "parent_session_id".
+	ParentSessionID *SessionID `json:"parent_session_id,omitempty,omitzero"`
+
+	// Priority corresponds to the JSON schema field "priority".
+	Priority *bool `json:"priority,omitempty,omitzero"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
+	// PullRequests corresponds to the JSON schema field "pull_requests".
+	PullRequests []SessionPullRequest `json:"pull_requests,omitempty,omitzero"`
+
+	// PushBell corresponds to the JSON schema field "push_bell".
+	PushBell *SessionPushBell `json:"push_bell,omitempty,omitzero"`
+
+	// Repository corresponds to the JSON schema field "repository".
+	Repository *string `json:"repository,omitempty,omitzero"`
+
+	// RepositoryOrigin corresponds to the JSON schema field "repository_origin".
+	RepositoryOrigin *string `json:"repository_origin,omitempty,omitzero"`
+
+	// Routine corresponds to the JSON schema field "routine".
+	Routine *int `json:"routine,omitempty,omitzero"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID *string `json:"seed_id,omitempty,omitzero"`
+
+	// State corresponds to the JSON schema field "state".
+	State SessionState `json:"state"`
+
+	// StateReason corresponds to the JSON schema field "state_reason".
+	StateReason *string `json:"state_reason,omitempty,omitzero"`
+
+	// StateSince corresponds to the JSON schema field "state_since".
+	StateSince string `json:"state_since"`
+
+	// StateUpdatedAt corresponds to the JSON schema field "state_updated_at".
+	StateUpdatedAt string `json:"state_updated_at"`
+
+	// Succeeds corresponds to the JSON schema field "succeeds".
+	Succeeds *SessionID `json:"succeeds,omitempty,omitzero"`
+
+	// TendedSeeds corresponds to the JSON schema field "tended_seeds".
+	TendedSeeds []TendedSeed `json:"tended_seeds"`
+
+	// TerminalBuildStale corresponds to the JSON schema field "terminal_build_stale".
+	TerminalBuildStale *bool `json:"terminal_build_stale,omitempty,omitzero"`
+
+	// TerminalExit corresponds to the JSON schema field "terminal_exit".
+	TerminalExit *TerminalExit `json:"terminal_exit,omitempty,omitzero"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
+
+	// TurnByAgent corresponds to the JSON schema field "turn_by_agent".
+	TurnByAgent *bool `json:"turn_by_agent,omitempty,omitzero"`
+
+	// TurnOpenedAt corresponds to the JSON schema field "turn_opened_at".
+	TurnOpenedAt *string `json:"turn_opened_at,omitempty,omitzero"`
+
+	// TurnOwed corresponds to the JSON schema field "turn_owed".
+	TurnOwed *bool `json:"turn_owed,omitempty,omitzero"`
+
+	// TurnSettledAt corresponds to the JSON schema field "turn_settled_at".
+	TurnSettledAt *string `json:"turn_settled_at,omitempty,omitzero"`
+
+	// TurnSnoozedUntil corresponds to the JSON schema field "turn_snoozed_until".
+	TurnSnoozedUntil *string `json:"turn_snoozed_until,omitempty,omitzero"`
+
+	// Usage corresponds to the JSON schema field "usage".
+	Usage *SessionUsage `json:"usage,omitempty,omitzero"`
+
+	// WorkerOf corresponds to the JSON schema field "worker_of".
+	WorkerOf *string `json:"worker_of,omitempty,omitzero"`
 }
 
 type LiveDocAuthor struct {
@@ -22256,6 +22458,14 @@ type TaskRetryResultMessage struct {
 type TasksChangedMessage struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+}
+
+type TendedSeed struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
 }
 
 type TerminalBinding struct {

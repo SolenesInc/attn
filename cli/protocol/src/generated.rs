@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f8864f403b59";
+pub const PROTOCOL_VERSION: &str = "976f52195e86";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -347,10 +347,11 @@ pub struct AgentListRow {
     pub member_key: Option<String>,
     pub profile: String,
     pub state: String,
+    pub tended_seeds: Vec<TendedSeed>,
     pub turn_owed: bool,
 }
 
-read_object!(AgentListRow requires [0, 1, 2, 3, 4, 6, 7, 8] reads [0 "agent" agent required, 1 "directory" directory required, 2 "id" id required, 3 "label" label required, 4 "member" member required, 5 "member_key" member_key plain, 6 "profile" profile required, 7 "state" state required, 8 "turn_owed" turn_owed required]);
+read_object!(AgentListRow requires [0, 1, 2, 3, 4, 6, 7, 8, 9] reads [0 "agent" agent required, 1 "directory" directory required, 2 "id" id required, 3 "label" label required, 4 "member" member required, 5 "member_key" member_key plain, 6 "profile" profile required, 7 "state" state required, 8 "tended_seeds" tended_seeds many, 9 "turn_owed" turn_owed required]);
 pub type AgentMessageState = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentMsgResult {
@@ -395,11 +396,12 @@ pub struct AgentPeekResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state_reason: Option<String>,
     pub state_since: String,
+    pub tended_seeds: Vec<TendedSeed>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_owed: Option<bool>,
 }
 
-read_object!(AgentPeekResult requires [0, 4, 6, 9, 10, 12] reads [0 "agent" agent required, 1 "crew_member" crew_member plain, 2 "crew_member_name" crew_member_name plain, 3 "exit" exit plain, 4 "label" label required, 5 "last_assistant_message" last_assistant_message plain, 6 "last_seen" last_seen required, 7 "profile_name" profile_name plain, 8 "screen" screen plain, 9 "session_id" session_id required, 10 "state" state required, 11 "state_reason" state_reason plain, 12 "state_since" state_since required, 13 "turn_owed" turn_owed plain]);
+read_object!(AgentPeekResult requires [0, 4, 6, 9, 10, 12, 13] reads [0 "agent" agent required, 1 "crew_member" crew_member plain, 2 "crew_member_name" crew_member_name plain, 3 "exit" exit plain, 4 "label" label required, 5 "last_assistant_message" last_assistant_message plain, 6 "last_seen" last_seen required, 7 "profile_name" profile_name plain, 8 "screen" screen plain, 9 "session_id" session_id required, 10 "state" state required, 11 "state_reason" state_reason plain, 12 "state_since" state_since required, 13 "tended_seeds" tended_seeds many, 14 "turn_owed" turn_owed plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentPeekScreen {
     pub cols: i64,
@@ -16233,10 +16235,130 @@ impl Command for ListPluginsMessage {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ListResult {
     pub profiles: Vec<Profile>,
-    pub sessions: Vec<Session>,
+    pub sessions: Vec<ListedSession>,
 }
 
 read_object!(ListResult requires [0, 1] reads [0 "profiles" profiles many, 1 "sessions" sessions many]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ListedSession {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity_at: Option<String>,
+    pub agent: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attention: Option<SessionAttention>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_settle_dismiss_armed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_settle_fires_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_settle_held: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automation: Option<AutomationProvenance>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automations_queue: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chief_of_staff: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub closed_dispatchers: Option<Vec<ClosedDispatcher>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command_terminal: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_window_cap: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation_shared_with: Option<Vec<SessionID>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation_started: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crew_member: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crew_member_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delegated_from_chief: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delegates_to: Option<SessionDelegatesTo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delegation_role: Option<SessionDelegationRole>,
+    pub directory: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dispatcher: Option<ActorView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dispatcher_session_id: Option<SessionID>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<ChatFailureKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fork_offer: Option<SessionID>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub id: SessionID,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_worktree: Option<bool>,
+    pub kind: SessionKind,
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_model_request_at: Option<String>,
+    pub last_seen: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub launch: Option<SessionLaunch>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_repo: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<SessionID>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<bool>,
+    pub profile_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pull_requests: Option<Vec<SessionPullRequest>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub push_bell: Option<SessionPushBell>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repository_origin: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub routine: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seed_id: Option<String>,
+    pub state: SessionState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state_reason: Option<String>,
+    pub state_since: String,
+    pub state_updated_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub succeeds: Option<SessionID>,
+    pub tended_seeds: Vec<TendedSeed>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal_build_stale: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal_exit: Option<TerminalExit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_by_agent: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_opened_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_owed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_settled_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_snoozed_until: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<SessionUsage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worker_of: Option<String>,
+}
+
+read_object!(ListedSession requires [2, 22, 29, 31, 32, 34, 40, 47, 49, 50, 52] reads [0 "activity" activity plain, 1 "activity_at" activity_at plain, 2 "agent" agent required, 3 "attention" attention plain, 4 "auto_settle_dismiss_armed" auto_settle_dismiss_armed plain, 5 "auto_settle_fires_at" auto_settle_fires_at plain, 6 "auto_settle_held" auto_settle_held plain, 7 "automation" automation plain, 8 "automations_queue" automations_queue plain, 9 "bot" bot plain, 10 "branch" branch plain, 11 "chief_of_staff" chief_of_staff plain, 12 "closed_dispatchers" closed_dispatchers many_or_none, 13 "command_terminal" command_terminal plain, 14 "context_window_cap" context_window_cap plain, 15 "conversation_shared_with" conversation_shared_with many_or_none, 16 "conversation_started" conversation_started plain, 17 "crew_member" crew_member plain, 18 "crew_member_name" crew_member_name plain, 19 "delegated_from_chief" delegated_from_chief plain, 20 "delegates_to" delegates_to plain, 21 "delegation_role" delegation_role plain, 22 "directory" directory required, 23 "dispatcher" dispatcher plain, 24 "dispatcher_session_id" dispatcher_session_id plain, 25 "failure" failure plain, 26 "fork_offer" fork_offer plain, 27 "hidden" hidden plain, 28 "host" host plain, 29 "id" id required, 30 "is_worktree" is_worktree plain, 31 "kind" kind required, 32 "label" label required, 33 "last_model_request_at" last_model_request_at plain, 34 "last_seen" last_seen required, 35 "launch" launch plain, 36 "main_repo" main_repo plain, 37 "model" model plain, 38 "parent_session_id" parent_session_id plain, 39 "priority" priority plain, 40 "profile_id" profile_id required, 41 "pull_requests" pull_requests many_or_none, 42 "push_bell" push_bell plain, 43 "repository" repository plain, 44 "repository_origin" repository_origin plain, 45 "routine" routine plain, 46 "seed_id" seed_id plain, 47 "state" state required, 48 "state_reason" state_reason plain, 49 "state_since" state_since required, 50 "state_updated_at" state_updated_at required, 51 "succeeds" succeeds plain, 52 "tended_seeds" tended_seeds many, 53 "terminal_build_stale" terminal_build_stale plain, 54 "terminal_exit" terminal_exit plain, 55 "title" title plain, 56 "turn_by_agent" turn_by_agent plain, 57 "turn_opened_at" turn_opened_at plain, 58 "turn_owed" turn_owed plain, 59 "turn_settled_at" turn_settled_at plain, 60 "turn_snoozed_until" turn_snoozed_until plain, 61 "usage" usage plain, 62 "worker_of" worker_of plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LiveDocAuthor {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -28579,6 +28701,13 @@ impl TasksChangedMessage {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct TendedSeed {
+    pub id: String,
+    pub title: String,
+}
+
+read_object!(TendedSeed requires [0, 1] reads [0 "id" id required, 1 "title" title required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TerminalBinding {
     #[serde(skip_serializing_if = "Option::is_none")]

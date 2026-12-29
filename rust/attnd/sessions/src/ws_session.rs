@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError, ListArgs, Then};
-use attn_protocol::{CallerSessionMessage, ClearWarningsMessage, ListResult, QueryMessage};
+use attn_protocol::{
+    CallerSessionMessage, ClearWarningsMessage, Profile, QueryMessage, Session, TendedSeed,
+};
 use attn_rt::CancelCtx;
 use attn_rt::receive::{From, Holds, Recovery, Rules, SocketCaller, everyone};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::prelude::*;
@@ -32,6 +35,19 @@ pub fn register(f: &mut Features) {
     f.catalog("list", Daemon::run_list);
 }
 
+#[derive(Serialize)]
+struct Listed {
+    sessions: Vec<ListedSession>,
+    profiles: Vec<Profile>,
+}
+
+#[derive(Serialize)]
+struct ListedSession {
+    #[serde(flatten)]
+    session: Session,
+    tended_seeds: Vec<TendedSeed>,
+}
+
 #[methods]
 impl Daemon {
     async fn caller_session(self: Arc<Self>, from: SocketCaller, _: CallerSessionMessage) -> Value {
@@ -57,7 +73,15 @@ impl Daemon {
         let sessions = self.sessions_for_caller(&caller).await;
         let mut sessions = self.sessions_for_broadcast(sessions).await;
         sessions.retain(|session| caller.sees(&session.profile_id));
-        Then::answer(&ListResult { sessions, profiles })
+        let mut tended = self.tended_seeds(&caller.profile).await?;
+        let sessions = sessions.into_iter().map(|session| ListedSession {
+            tended_seeds: tended.remove(&session.id).unwrap_or_default(),
+            session,
+        });
+        Then::answer(&Listed {
+            sessions: sessions.collect(),
+            profiles,
+        })
     }
 
     pub async fn query(self: Arc<Self>, from: SocketCaller, m: QueryMessage) -> Value {

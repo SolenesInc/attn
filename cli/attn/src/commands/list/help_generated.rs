@@ -3,12 +3,12 @@
 #![allow(clippy::all, clippy::pedantic)]
 
 #[rustfmt::skip]
-pub const GROUP_HELP: &str = "usage: attn list [--json]\n      Lists every session on this daemon and every profile, as JSON.\n\nflags:\n  --json                         print the result as JSON\n";
+pub const GROUP_HELP: &str = "usage: attn list [--json]\n      Lists every session on this daemon and every profile, as JSON. The\n      tended_seeds of a session are all the seeds it holds now, an empty list\n      when it holds none. Its seed_id is only the seed it was dispatched on.\n\nflags:\n  --json                         print the result as JSON\n";
 
 #[rustfmt::skip]
 pub fn help(verb: &str) -> &'static str {
     match verb {
-        "" => "list [--json]\n      Lists every session on this daemon and every profile, as JSON.\n\nflags:\n  --json                         print the result as JSON\n",
+        "" => "list [--json]\n      Lists every session on this daemon and every profile, as JSON. The\n      tended_seeds of a session are all the seeds it holds now, an empty list\n      when it holds none. Its seed_id is only the seed it was dispatched on.\n\nflags:\n  --json                         print the result as JSON\n",
         _ => panic!("unknown verb: {verb}"),
     }
 }

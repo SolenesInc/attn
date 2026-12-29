@@ -35,13 +35,13 @@ resume, or the pull requests and seeds it waits on and its deadline. Shells stay
 dispatcher follows the member's current session. Inside attn, the tree is
 limited to your session's profile. Outside attn, the tree includes all
 profiles. `--profile <id>` narrows either view. Ledger filters and paging do
-not apply. For machine data, `attn list --json` gives the live sessions and
-their dispatcher links.
+not apply. For machine data, `attn list --json` gives the live sessions, their
+dispatcher links and, in `tended_seeds`, every seed each one holds.
 
 ## Watching costs the watched nothing
 
-`attn agent peek <session-or-member>` reads a session's state, last assistant
-message, and rendered screen. A crew name follows the member's current session
+`attn agent peek <session-or-member>` reads a session's state, the seeds it
+holds, last assistant message, and rendered screen. A crew name follows the member's current session
 binding, and peeking at a member between sessions starts nothing. Peek is passive by construction.
 The daemon already holds everything peek shows, so peeking never types into the
 session, never starts a run of its agent, and never consumes the agent's tokens. Peek

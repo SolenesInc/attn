@@ -8,7 +8,7 @@ use attn::go::time::Time;
 use attn_protocol::session_id::short;
 use attn_protocol::{
     AgentCloseResult, AgentInboxBatchResult, AgentListResult, AgentMsgResult, AgentPeekResult,
-    AgentPeerMessage, AgentReloadResult,
+    AgentPeerMessage, AgentReloadResult, TendedSeed,
 };
 use serde_json::Value as Json;
 use std::fmt::Write as _;
@@ -185,24 +185,33 @@ fn list(result: &AgentListResult) -> String {
         return "No sessions on this daemon.\n".to_string();
     }
     let mut out = format!(
-        "{:<SHORT_ID$}  {:<18}  {:<8}  {:<10}  {:<20}  {:<16}  TURN\n",
-        "ID", "NAME", "AGENT", "MEMBER", "PROFILE", "STATE"
+        "{:<SHORT_ID$}  {:<18}  {:<8}  {:<10}  {:<20}  {:<16}  {:<4}  SEEDS\n",
+        "ID", "NAME", "AGENT", "MEMBER", "PROFILE", "STATE", "TURN"
     );
     for row in &result.agents {
         let _ = writeln!(
             out,
-            "{:<SHORT_ID$}  {:<18}  {:<8}  {:<10}  {:<20}  {:<16}  {}",
+            "{:<SHORT_ID$}  {:<18}  {:<8}  {:<10}  {:<20}  {:<16}  {:<4}  {}",
             short(&row.id),
             cell(&row.label, 18),
             cell(&row.agent, 8),
             cell(&row.member, 10),
             cell(&row.profile, 20),
             cell(&row.state, 16),
-            if row.turn_owed { "owed" } else { "-" }
+            if row.turn_owed { "owed" } else { "-" },
+            seed_ids(&row.tended_seeds)
         );
     }
     out.push_str("\nAn ID, a NAME shown whole, or the MEMBER of a member in session, here works with `attn agent peek <target>`; --json carries full ids and names.\n");
     out
+}
+
+fn seed_ids(seeds: &[TendedSeed]) -> String {
+    if seeds.is_empty() {
+        return "-".to_string();
+    }
+    let ids: Vec<&str> = seeds.iter().map(|seed| seed.id.as_str()).collect();
+    ids.join(" ")
 }
 
 fn clock(value: &str) -> String {
@@ -245,6 +254,14 @@ fn peek(result: &AgentPeekResult) -> String {
     out.push('\n');
     if result.turn_owed == Some(true) {
         out.push_str("turn: owed to this session\n");
+    }
+    if result.tended_seeds.is_empty() {
+        out.push_str("holds no seeds\n");
+    } else {
+        out.push_str("holds seeds:\n");
+        for seed in &result.tended_seeds {
+            let _ = writeln!(out, "  {}  {}", seed.id, seed.title);
+        }
     }
     if let Some(message) = trimmed(result.last_assistant_message.as_deref()) {
         out.push_str("\nlast assistant message:\n");

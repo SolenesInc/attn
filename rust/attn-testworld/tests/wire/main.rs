@@ -41,6 +41,7 @@ mod setting_values;
 mod settings;
 mod snooze;
 mod stopped_documents;
+mod tended_seeds;
 mod terminal_model;
 mod uninstalled_plugins;
 mod unknown_arguments;

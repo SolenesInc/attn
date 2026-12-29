@@ -10623,9 +10623,23 @@ model Response {
   doc_subscribe_result?: DocSubscribeResult;
 }
 
+// A growing seed that a session tends now.
+model TendedSeed {
+  id: string;
+  title: string;
+}
+
+// tended_seeds is every seed the session holds, empty when it holds none. A
+// session's seed_id is only the seed it was dispatched on, whoever tends that
+// seed now.
+model ListedSession {
+  ...Session;
+  tended_seeds: TendedSeed[];
+}
+
 // Every session on this daemon and every profile, as attn list prints them.
 model ListResult {
-  sessions: Session[];
+  sessions: ListedSession[];
   profiles: Profile[];
 }
 
@@ -10703,6 +10717,8 @@ model AgentPeekResult {
   // The crew member whose active binding this session is; absent when unbound.
   crew_member?: string;
   crew_member_name?: string;
+  // Every seed the session holds; empty when it holds none.
+  tended_seeds: TendedSeed[];
 }
 
 // ============================================================================
@@ -11612,6 +11628,7 @@ model AgentListRow {
   turn_owed: boolean;
   member: string;
   member_key?: string;
+  tended_seeds: TendedSeed[]; // every seed the session holds; empty when it holds none
 }
 
 

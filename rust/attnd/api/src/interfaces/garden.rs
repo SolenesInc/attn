@@ -14,7 +14,7 @@ use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_protocol::{
     GardenBed, GardenSearchMessage, GardenSearchResultMessage, SeedListResult, SeedNote,
     SeedNoteMessage, SeedNoteResult, SeedShowResult, SeedTransitionMessage, SeedTransitionResult,
-    SeedWaitResult, SeedWatchResult, Session, SessionID,
+    SeedWaitResult, SeedWatchResult, Session, SessionID, TendedSeed,
 };
 use attn_rt::docstore::Collection;
 use attn_rt::receive::Denied;
@@ -74,6 +74,7 @@ pub trait GardenInterface {
     ) -> Result<SeedShowResult>;
     async fn presence_seeds(self: &Arc<Self>, caller: &Caller) -> Result<Vec<String>>;
     async fn seeds_tended_by(self: &Arc<Self>, caller: &Caller) -> Result<Vec<String>>;
+    async fn tended_seeds(&self, profile: &str) -> Result<HashMap<SessionID, Vec<TendedSeed>>>;
     async fn outpost_unreachable_reason(&self, host: &str) -> String;
     async fn continuation(self: &Arc<Self>, seed: &Seed, purpose: Purpose) -> Option<Continuation>;
     async fn saved_worktree_root(&self, execution: &Execution) -> Option<String>;

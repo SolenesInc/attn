@@ -29,10 +29,12 @@ impl Daemon {
             .collect();
         let sessions = self.sessions_for_caller(&caller).await;
         let shown = self.sessions_for_broadcast(sessions).await;
+        let mut tended = self.tended_seeds(&caller.profile).await?;
         let mut agents: Vec<AgentListRow> = shown
             .into_iter()
             .filter(|session| caller.sees(&session.profile_id))
             .map(|session| AgentListRow {
+                tended_seeds: tended.remove(&session.id).unwrap_or_default(),
                 id: session.id,
                 label: session.label,
                 agent: session.agent,

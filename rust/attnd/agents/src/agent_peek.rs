@@ -12,7 +12,7 @@ use attn_harness::harness::Kind;
 use attn_protocol::{
     AgentPeekExit, AgentPeekResult, AgentPeekScreen, GetScreenSnapshotMessage,
     GetScreenSnapshotResultMessage, MonitorLastAssistantMessage, MonitorLastAssistantResult,
-    Session, TerminalReadTextMessage, TerminalText,
+    Session, TendedSeed, TerminalReadTextMessage, TerminalText,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -78,7 +78,9 @@ impl Daemon {
         };
         let session = seen.map_err(|err| err.refusal(target))?;
         self.require_session_host(&session.id).await?;
-        Then::answer(&self.peek_at(&ctx, session).await)
+        let mut tended = self.tended_seeds(&session.profile_id).await?;
+        let tended = tended.remove(&session.id).unwrap_or_default();
+        Then::answer(&self.peek_at(&ctx, session, tended).await)
     }
 
     /// The open session that the words name for a caller. A member who is in no session is asleep.
@@ -158,7 +160,12 @@ impl Daemon {
         Ok(false)
     }
 
-    async fn peek_at(self: &Arc<Self>, ctx: &CancelCtx, session: Session) -> AgentPeekResult {
+    async fn peek_at(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: Session,
+        tended_seeds: Vec<TendedSeed>,
+    ) -> AgentPeekResult {
         let shown = self.session_for_broadcast(session.clone()).await;
         let profile = self.store.get_profile(&shown.profile_id).await;
         let last = MonitorLastAssistantMessage {
@@ -200,6 +207,7 @@ impl Daemon {
             last_assistant_message: Some(last).filter(|last| !last.trim().is_empty()),
             screen,
             exit,
+            tended_seeds,
         }
     }
 

@@ -109,7 +109,7 @@ func TestSessionReadsAndActivityClearKeepToTheCallersProfile(t *testing.T) {
 	}
 }
 
-func sessionIDs(sessions []protocol.Session) []protocol.SessionID {
+func sessionIDs(sessions []protocol.ListedSession) []protocol.SessionID {
 	ids := make([]protocol.SessionID, 0, len(sessions))
 	for _, s := range sessions {
 		ids = append(ids, s.ID)
