@@ -14,7 +14,7 @@ use super::browser::{
     idles, key, lay_out, page_id, page_says, shown_tab, switch_to,
 };
 use super::browser_engine::{
-    Engines, ON, both_tiles, frameworks_folder, open_experimental, said, show_tile, start_in,
+    Engines, ON, both_tiles, frameworks_folder, open_browser_settings, said, show_tile, start_in,
     start_on_tile,
 };
 
@@ -528,7 +528,7 @@ fn the_history_outlives_a_restart_for_her_user_alone_until_a_page_or_all_of_it_i
     assert_eq!(kept(&engines).expect("one page is left").len(), 1);
 
     key(&mut world, Key::Escape, Mods::default());
-    open_experimental(&mut world);
+    open_browser_settings(&mut world);
     world
         .automate("press", json!({"target": {"key": CLEAR}}))
         .expect("Settings clears the history");
@@ -536,6 +536,24 @@ fn the_history_outlives_a_restart_for_her_user_alone_until_a_page_or_all_of_it_i
     attn_app::browser::quit();
     assert!(kept(&engines).is_none(), "nothing writes it back");
     assert!(world.screen().find(Target::key(CLEAR)).is_none());
+}
+
+#[test]
+fn settings_clears_the_history_chromium_left_after_it_was_turned_off() {
+    let (mut world, _engine, engines) = starts();
+    visits(&mut world, DOCS, "docs.bliss.example/guide");
+    attn_app::browser::quit();
+    assert_eq!(kept(&engines).expect("the page is kept").len(), 1);
+
+    drop(world);
+    let (mut world, engines) = start_in(&[], engines._folder, engines._profiles, both_tiles());
+    open_browser_settings(&mut world);
+    world
+        .automate("press", json!({"target": {"key": CLEAR}}))
+        .expect("Settings clears the history");
+    world.settle();
+    attn_app::browser::quit();
+    assert!(kept(&engines).is_none());
 }
 
 #[test]

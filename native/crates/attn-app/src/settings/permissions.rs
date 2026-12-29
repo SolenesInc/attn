@@ -1,8 +1,9 @@
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, List, Notice, Prose};
-use attn_ui::system::{Button, ListRow, Look, Reveal, Size, Tone, tag};
+use attn_ui::blocks::{Block, Notice, SettingGroup, SettingItem};
+use attn_ui::system::{Button, Look, Size, Tone, tag};
 use rune::{El, Tx};
 
+use super::browser::{profile_name, shortened};
 use crate::State;
 use crate::browser::Devices;
 use crate::browser::permissions::{self, site_name};
@@ -25,44 +26,40 @@ pub(super) fn follow(state: &State) {
     permissions::follow(state, &state.facts.profiles.selected);
 }
 
-pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
-    let profile = &state.facts.profiles.selected;
-    let name = (state.facts.profiles.all.iter())
-        .find(|shown| shown.id == *profile)
-        .map_or("this profile", |shown| shown.name.as_str());
-    let rows: Vec<El> = (permissions::choices(state, profile).into_iter())
-        .flat_map(|(site, choice)| {
-            permissions::each(choice)
-                .map(|(devices, device, allowed)| row(&site, devices, device, allowed, t))
-                .collect::<Vec<El>>()
-        })
-        .collect();
-    let list = List::new(KEY, format!("Camera and microphone in {name}")).heading();
-    let list = if rows.is_empty() {
-        list.empty(
+pub(super) fn group(state: &State, t: &Tokens) -> Block {
+    let name = profile_name(state);
+    let mut rows: Vec<SettingItem> = (permissions::choices(state, &state.facts.profiles.selected)
+        .into_iter())
+    .flat_map(|(site, choice)| {
+        permissions::each(choice)
+            .map(|(devices, device, allowed)| row(&site, devices, device, allowed, t))
+            .collect::<Vec<_>>()
+    })
+    .collect();
+    if rows.is_empty() {
+        rows.push(SettingItem::empty(
             format!("{KEY}.empty"),
             format!("No choice for a site in {name} yet."),
-            None,
-        )
-    } else {
-        rows.into_iter().fold(list, |list, row| list.row(row))
-    };
-    let mut blocks = vec![list.build(t)];
-    if let Some(why) = &state.window.settings.permissions.refused {
-        blocks.push(Notice::error(format!("{KEY}.error"), why.clone()).build(t));
+        ));
     }
-    blocks.push(
-        Prose::hint(
-            format!("{KEY}.about"),
-            "A change counts from the site's next request. To stop a site that uses the camera or \
-             the microphone now, reload or close its page. Remove a choice to be asked again.",
+    let mut rows = shortened(state, KEY, rows, t);
+    if let Some(why) = &state.window.settings.permissions.refused {
+        let refused = Notice::error(format!("{KEY}.error"), why.clone()).build(t);
+        let last = rows.pop().map(|row| row.under_blocks([refused]));
+        rows.extend(last);
+    }
+    SettingGroup::new(KEY, "Camera and microphone")
+        .aside(format!("in {name}"))
+        .description(
+            "A change counts from the site's next request. To stop a site that uses the camera \
+             or the microphone now, reload or close its page. Remove a choice to be asked again.",
         )
-        .build(t),
-    );
-    blocks
+        .list(format!("Camera and microphone in {name}"))
+        .rows(rows)
+        .build(t)
 }
 
-fn row(site: &str, devices: Devices, device: &str, allowed: bool, t: &Tokens) -> El {
+fn row(site: &str, devices: Devices, device: &str, allowed: bool, t: &Tokens) -> SettingItem {
     let key = format!("{KEY}.{site}.{device}");
     let press = |name: &str, label: &'static str, look, next: Option<bool>| {
         let site = site.to_owned();
@@ -88,17 +85,11 @@ fn row(site: &str, devices: Devices, device: &str, allowed: bool, t: &Tokens) ->
     } else {
         press("allow", "Allow", Look::Quiet, Some(true))
     };
-    ListRow::new(key.clone(), site_name(site).to_owned())
-        .still()
-        .title(site_name(site).to_owned())
-        .detail(device.to_owned())
-        .controls(
-            [
-                El::from(tag(format!("{key}.choice"), said, tone, t)).role("status"),
-                change,
-                press("remove", "Remove", Look::Danger, None),
-            ],
-            Reveal::Always,
-        )
-        .build(t)
+    SettingItem::item(key.clone(), site_name(site).to_owned())
+        .subtitle_keyed(format!("{key}.device"), device.to_owned(), t)
+        .actions([
+            El::from(tag(format!("{key}.choice"), said, tone, t)).role("status"),
+            change,
+            press("remove", "Remove", Look::Danger, None),
+        ])
 }

@@ -1,8 +1,9 @@
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, List, Notice, Prose};
-use attn_ui::system::{Button, ListRow, Look, Reveal, Size};
+use attn_ui::blocks::{Block, Notice, SettingGroup, SettingItem};
+use attn_ui::system::{Button, Look, Size};
 use rune::{El, Tx};
 
+use super::browser::profile_name;
 use crate::State;
 use crate::browser::{TileEngine, tile_engine, visits};
 
@@ -19,22 +20,17 @@ fn clear(state: &mut State) {
     state.window.settings.history.refused = visits::clear(state, &profile).err();
 }
 
-pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
-    let profile = &state.facts.profiles.selected;
-    let pages = visits::pages(state, profile).len();
+pub(super) fn group(state: &State, t: &Tokens) -> Option<Block> {
+    let pages = visits::pages(state, &state.facts.profiles.selected).len();
     let records = tile_engine(&state.shared) == Some(TileEngine::Chromium);
     if pages == 0 && !records {
-        return Vec::new();
+        return None;
     }
-    let name = (state.facts.profiles.all.iter())
-        .find(|shown| shown.id == *profile)
-        .map_or("this profile", |shown| shown.name.as_str());
-    let list = List::new(KEY, format!("Browser history in {name}")).heading();
-    let list = if pages == 0 {
-        list.empty(
+    let name = profile_name(state);
+    let row = if pages == 0 {
+        SettingItem::empty(
             format!("{KEY}.empty"),
             format!("No page visited in {name} yet."),
-            None,
         )
     } else {
         let said = if pages == 1 {
@@ -48,25 +44,18 @@ pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
             .on_press(|state: &mut State, _: &mut Tx| clear(state))
             .build(t)
             .key(format!("{KEY}.clear"));
-        list.row(
-            ListRow::new(format!("{KEY}.pages"), said.clone())
-                .still()
-                .title(said)
-                .controls([El::from(button)], Reveal::Always)
-                .build(t),
-        )
+        SettingItem::item(format!("{KEY}.pages"), said).actions([El::from(button)])
     };
-    let mut blocks = vec![list.build(t)];
-    if let Some(why) = &state.window.settings.history.refused {
-        blocks.push(Notice::error(format!("{KEY}.error"), why.clone()).build(t));
-    }
-    blocks.push(
-        Prose::hint(
-            format!("{KEY}.about"),
-            "The address field suggests pages you visited. They stay on this Mac. Pages an agent \
-             opens are not kept, and neither are addresses that hold a sign-in code.",
-        )
-        .build(t),
-    );
-    blocks
+    let refused = (state.window.settings.history.refused.as_ref())
+        .map(|why| Notice::error(format!("{KEY}.error"), why.clone()).build(t));
+    Some(
+        SettingGroup::new(KEY, "History")
+            .aside(format!("in {name}"))
+            .description(
+                "The address field suggests pages you visited. They stay on this Mac. Pages an \
+                 agent opens are not kept, and neither are addresses that hold a sign-in code.",
+            )
+            .row(row.under_blocks(refused))
+            .build(t),
+    )
 }

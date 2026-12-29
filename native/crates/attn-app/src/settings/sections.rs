@@ -6,6 +6,7 @@ use attn_protocol::go_values::FEATURES;
 pub(crate) enum Section {
     General,
     Desktop,
+    Browser,
     Hygiene,
     Agents,
     Chat,
@@ -97,6 +98,12 @@ pub(crate) const GROUPS: &[Group] = &[
                 "Files and locations",
                 "",
                 "files locations projects directory projects folder worktrees roots notebook folder knowledge base journal location editor executable terminal nvim file openers file types open with default module sent files tiles open markdown worktree cleanup worktree sweep idle days cleanup reclaim merged unfinished changes keep pin agent edits collab suggestions suggest apply notes",
+            ),
+            item(
+                Section::Browser,
+                "Browser",
+                "",
+                "chromium browser tiles engine chrome webkit cef import from chrome import logins cookies sign-ins signed in chrome extensions web store 1password site permissions camera microphone browser history clear history address suggestions favorites",
             ),
             item(
                 Section::Hygiene,
@@ -251,6 +258,7 @@ impl Section {
         match self {
             Section::General => "general",
             Section::Desktop => "desktop",
+            Section::Browser => "browser",
             Section::Hygiene => "hygiene",
             Section::Agents => "agents",
             Section::Chat => "chat",

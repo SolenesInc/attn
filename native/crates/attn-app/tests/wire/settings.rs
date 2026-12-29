@@ -300,6 +300,7 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
         [
             "Appearance",
             "Files and locations",
+            "Browser",
             "Attention queue",
             "Agents and models",
             "Models",
@@ -336,6 +337,19 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
             nav(&world).contains(&"Experimental".to_owned()),
             "{feature} finds Experimental"
         );
+    }
+    for query in [
+        "Chromium browser tiles",
+        "chrome extensions",
+        "import from chrome",
+        "logins",
+        "site permissions",
+        "camera",
+        "browser history",
+        "favorites",
+    ] {
+        retype(&mut world, "settings.search.field", query);
+        assert_eq!(nav(&world), ["Browser"], "{query}");
     }
     retype(&mut world, "settings.search.field", "Usage analytics");
     assert_eq!(nav(&world), ["Analytics"]);
@@ -950,6 +964,7 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         "artifacts_enabled",
         "opencode_terminal_enabled",
         "attention_supervisor",
+        "browser_chromium_enabled",
     ] {
         assert!(
             world

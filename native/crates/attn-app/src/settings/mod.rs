@@ -5,6 +5,7 @@ mod approvals;
 pub(crate) mod autosave;
 mod background;
 mod brout;
+mod browser;
 mod bus;
 pub(crate) mod catalogs;
 pub(crate) mod chat;
@@ -189,6 +190,7 @@ pub(crate) struct Dialog {
     extensions: extensions::Extensions,
     permissions: permissions::Permissions,
     history: history::History,
+    whole: browser::Whole,
     imports: chrome::Imports,
     hygiene: hygiene::Hygiene,
     background: background::Background,
@@ -283,7 +285,7 @@ fn refresh(state: &mut State, tx: &mut Tx) -> bool {
     shown |= ensure_page_fields(state);
     shown |= background::follow(state);
     shown |= agents::follow(state);
-    if state.window.settings.section == Section::Experimental {
+    if state.window.settings.section == Section::Browser {
         extensions::follow(state);
         permissions::follow(state);
     }
@@ -335,6 +337,7 @@ pub(crate) fn open(state: &mut State, section: Section, tx: &mut Tx) {
     state.window.settings.after_flush = None;
     hygiene::forget(state);
     chrome::forget_told(state);
+    state.window.settings.whole = browser::Whole::default();
     state.window.open_layer(Layer::Settings);
     plugins::open(state, tx);
     arrive(state, tx);
@@ -354,7 +357,7 @@ fn arrive(state: &mut State, tx: &mut Tx) {
     costs::arrive(state, tx);
     approvals::arrive(state, tx);
     hygiene::arrive(state);
-    if state.window.settings.section == Section::Experimental {
+    if state.window.settings.section == Section::Browser {
         extensions::reread(state);
     }
 }

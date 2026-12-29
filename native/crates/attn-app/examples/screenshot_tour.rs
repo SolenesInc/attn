@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
+use attn_app::browser::{self, PageId};
 use attn_app::desktop::FocusStyle;
 use attn_app::screen::Screens;
 use attn_app::{Action, Binding, Keymap};
@@ -5021,6 +5022,253 @@ fn settings_bottom(dark: bool, section: &str, search: &str) {
     let mut world = settings_world(dark, section, search, defaults, |_| {}, |_| {});
     world.gesture(|app| app.update(|_, tx| tx.scroll_to_bottom_instant("settings.body")));
     snap(&mut world, &format!("settings-{section}-bottom"), dark);
+}
+
+struct NoPages;
+
+impl browser::BrowserHost for NoPages {
+    fn open(&mut self, _: &PageId, _: &str, _: &[browser::Tab], _: usize) {}
+    fn open_tab(&mut self, _: &PageId, _: browser::Tab) {}
+    fn tabs(&self, _: &PageId) -> Option<browser::OpenTabs> {
+        None
+    }
+    fn pin_tab(&mut self, _: &PageId, _: usize, _: bool) {}
+    fn name_tab(&mut self, _: &PageId, _: usize, _: &str) {}
+    fn select_tab(&mut self, _: &PageId, _: usize) {}
+    fn close_tab(&mut self, _: &PageId, _: usize) {}
+    fn navigate(&mut self, _: &PageId, _: &str) {}
+    fn reload(&mut self, _: &PageId) {}
+    fn navigate_behind(&mut self, _: &PageId, _: &str) {}
+    fn reload_behind(&mut self, _: &PageId) {}
+    fn back(&mut self, _: &PageId) {}
+    fn forward(&mut self, _: &PageId) {}
+    fn address_at(&self, _: &PageId, _: browser::Step) -> Option<String> {
+        None
+    }
+    fn zoom(&mut self, _: &PageId, _: attn_app::Zoom) {}
+    fn find(&mut self, _: &PageId, _: &str, _: &str, _: browser::Seek) {}
+    fn stop_finding(&mut self, _: &PageId, _: &str) {}
+    fn close(&mut self, _: &PageId) {}
+    fn place(&mut self, _: &PageId, _: Option<browser::Placement>) -> bool {
+        false
+    }
+    fn bring_home(&mut self, _: &PageId) {}
+    fn focus(&mut self, _: &PageId, _: bool) {}
+    fn control(&mut self, _: &PageId, _: browser::Control) {}
+}
+
+const EXTENSIONS: [&str; 8] = [
+    "Dark Reader",
+    "1Password",
+    "uBlock Origin Lite",
+    "React Developer Tools",
+    "Vimium",
+    "JSON Viewer",
+    "Grammar Check",
+    "Color Picker",
+];
+
+fn put_browser_profile(folder: &std::path::Path, full: bool) {
+    let profile = folder.join(PROFILE);
+    std::fs::create_dir_all(&profile).expect("make the profile's folder");
+    let visited: Vec<Value> = (0..214)
+        .map(|n| json!({"url": format!("https://docs.example/{n}"), "title": "Docs", "visits": 1, "last": 0.0}))
+        .collect();
+    std::fs::write(
+        profile.join("attn-history.json"),
+        json!(visited).to_string(),
+    )
+    .expect("write the history");
+    if !full {
+        return;
+    }
+    for (n, name) in EXTENSIONS.iter().enumerate() {
+        let id: String = std::iter::repeat_n(char::from(b'a' + n as u8), 32).collect();
+        let unpacked = profile.join("attn-extensions").join(id);
+        std::fs::create_dir_all(&unpacked).expect("make the extension's folder");
+        std::fs::write(
+            unpacked.join("manifest.json"),
+            json!({"name": name, "version": format!("4.{n}.0"), "manifest_version": 3}).to_string(),
+        )
+        .expect("write the manifest");
+    }
+    let sites: serde_json::Map<String, Value> = (0..8)
+        .map(|n| {
+            let allowed = n % 3 != 2;
+            (
+                format!("https://calls-{n}.example"),
+                json!({"camera": allowed, "microphone": true}),
+            )
+        })
+        .collect();
+    std::fs::write(
+        profile.join("attn-permissions.json"),
+        json!(sites).to_string(),
+    )
+    .expect("write the choices");
+}
+
+#[derive(Clone, Copy)]
+struct BrowserPage {
+    name: &'static str,
+    on: bool,
+    turned: Option<bool>,
+    failed: bool,
+    engine: bool,
+    full: bool,
+    visited: bool,
+}
+
+fn settings_browser(dark: bool) {
+    let running = BrowserPage {
+        name: "running",
+        on: true,
+        turned: None,
+        failed: false,
+        engine: true,
+        full: false,
+        visited: true,
+    };
+    for page in [
+        BrowserPage {
+            name: "off",
+            on: false,
+            visited: false,
+            ..running
+        },
+        BrowserPage {
+            name: "off-history",
+            on: false,
+            ..running
+        },
+        BrowserPage {
+            name: "off-until-restart",
+            turned: Some(false),
+            ..running
+        },
+        BrowserPage {
+            name: "waiting",
+            on: false,
+            turned: Some(true),
+            visited: false,
+            ..running
+        },
+        BrowserPage {
+            name: "failed",
+            failed: true,
+            visited: false,
+            ..running
+        },
+        BrowserPage {
+            name: "no-engine",
+            engine: false,
+            visited: false,
+            ..running
+        },
+        BrowserPage {
+            name: "empty",
+            visited: false,
+            ..running
+        },
+        BrowserPage {
+            name: "running",
+            full: true,
+            ..running
+        },
+    ] {
+        settings_browser_page(dark, &page);
+    }
+}
+
+fn settings_browser_page(dark: bool, page: &BrowserPage) {
+    let name = format!("settings-browser-{}", page.name);
+    if !drawing(&name) {
+        return;
+    }
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let (framework, chrome) = (
+        folder.path().join("framework"),
+        folder.path().join("chrome"),
+    );
+    if page.engine {
+        std::fs::create_dir(&framework).expect("make the engine's folder");
+    }
+    std::fs::create_dir_all(chrome.join("Default")).expect("make Chrome's profile");
+    std::fs::write(chrome.join("Default/Cookies"), b"").expect("make Chrome's store");
+    let guard = folder.path().join("starting");
+    if page.failed {
+        std::fs::write(&guard, b"").expect("leave the guard");
+    }
+    let profiles = folder.path().join("profiles");
+    if page.visited {
+        put_browser_profile(&profiles, page.full);
+    }
+    #[allow(clippy::arc_with_non_send_sync)]
+    let away = std::sync::Arc::new(|_: browser::chrome::Work| {});
+    browser::use_hosts(
+        Box::new(NoPages),
+        Some(browser::Chromium {
+            framework,
+            profiles,
+            guard,
+            chrome: Some(browser::chrome::Chrome {
+                folder: chrome,
+                key: std::sync::Arc::new(|| Err("the tour has no password".into())),
+                away,
+            }),
+            ready: Box::new(|| Ok(())),
+            start: Box::new(|| Err("the tour starts no engine".into())),
+        }),
+    );
+    let setting = "browser_chromium_enabled";
+    let on = [(setting, "true")];
+    let settings = if page.on { &on[..] } else { &[] };
+    let mut world = settings_world(dark, "browser", "browser", settings, |_| {}, |_| {});
+    if let Some(on) = page.turned {
+        let theme = if dark { "dark" } else { "light" };
+        world.daemon.emit(SettingsUpdatedMessage {
+            settings: Some(
+                [
+                    (setting.to_owned(), on.to_string()),
+                    ("theme".to_owned(), theme.to_owned()),
+                ]
+                .into(),
+            ),
+            ..SettingsUpdatedMessage::new()
+        });
+        world.settle();
+    }
+    let show = |world: &mut World, key: &str| {
+        world.gesture(|app| {
+            let key = key.to_owned();
+            app.update(move |_, tx| tx.scroll_center_in_instant("settings.body", key))
+        });
+    };
+    show(&mut world, "settings.flag.browser_chromium_enabled");
+    snap(&mut world, &name, dark);
+    if !page.full {
+        return;
+    }
+    show(&mut world, "settings.chromium.permissions");
+    snap(&mut world, &format!("{name}-middle"), dark);
+    world.gesture(|app| app.update(|_, tx| tx.scroll_to_bottom_instant("settings.body")));
+    snap(&mut world, &format!("{name}-bottom"), dark);
+    click(&mut world, Target::key("settings.chromium.import.open"));
+    browser::hear(browser::Heard::ChromeSites {
+        profile: PROFILE.into(),
+        from: "Default".into(),
+        result: Ok((0..30)
+            .map(|n| browser::chrome::Site {
+                domain: format!("shop-{n}.example"),
+                cookies: n + 1,
+                tracker: n > 25,
+            })
+            .collect()),
+    });
+    world.gesture(|app| app.update(|_, _| {}));
+    world.settle();
+    show(&mut world, "settings.chromium.import.filter");
+    snap(&mut world, &format!("{name}-import"), dark);
 }
 
 fn settings_sounds(dark: bool) {
@@ -15240,6 +15488,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
             );
             snap(&mut world, "settings-desktop", dark);
         });
+        scene("settings_browser", || settings_browser(dark));
         scene("settings_smallest", || settings_smallest(dark));
         scene("settings_sounds", || settings_sounds(dark));
         scene("settings_section", || {

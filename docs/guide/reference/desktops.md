@@ -83,6 +83,16 @@ title bar. In that card, Cmd+Shift+Enter does the same for the pull request you
 picked. In text, you can also right-click a link and choose **Open in browser
 tile**. Other clicks open links as before.
 
+On a Mac, browser tiles can run on Chromium instead of WebKit. Turn on **Chromium
+browser tiles** in **Settings → Browser**, then restart attn. Chromium adds Chrome
+extensions, sites that use your camera or microphone, downloads, developer tools
+and a history of the pages you visit, which the address field suggests from.
+WebKit and Chromium keep separate sign-ins, so sign in to your sites again, or
+copy their logins from Google Chrome in **Settings → Browser**. There you also see
+the extensions of the profile you are in, and the sites you allowed or blocked
+from using the camera or microphone. Chromium runs in developer mode in a profile
+with extensions.
+
 Enter in the address field opens an address, such as `bliss.co`, `localhost:3000` or
 `192.168.1.1`, and searches Google for anything else, as Chrome does. To search for
 something that looks like an address, start with `?`. To open a one-word host, end it
@@ -97,7 +107,7 @@ visit, the field fills in the rest; type on or press Delete to drop it. The row'
 attn keeps this history with browser tiles on Chromium, for each profile, on this
 Mac only. It leaves out pages an agent opens or drives, pages that fail to load, and
 addresses that look like they hold a sign-in code. Nothing you type is sent anywhere
-before you press Enter. To clear the history, open **Settings → Experimental**.
+before you press Enter. To clear the history, open **Settings → Browser**.
 
 In the browser tile's page, links open as in Safari. A click follows the link.
 Cmd+click or a middle-click opens it in a new tab behind the page, and
@@ -159,7 +169,8 @@ remove it with the star on its page or, if you have not renamed it, the × on it
 in the bar. A favorite is only a shortcut: to keep a page from being replaced,
 pin its tab.
 
-Agents act on the tab you see. While that one is empty or pinned, they act on
+Agents that use the browser can act as you on every site you are signed in to.
+They act on the tab you see. While that one is empty or pinned, they act on
 another tab, and while every tab is pinned they can only read the page or open
 another. The tabs come back, with the same one shown, after you quit and after you
 move two desktops away from the tile's and back. An empty tab does not come

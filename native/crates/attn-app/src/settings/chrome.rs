@@ -1,12 +1,16 @@
 use std::collections::{BTreeSet, HashMap};
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Block, Choices, Disclosure, Field, List, Notice, Prose, Status};
+use attn_ui::blocks::{
+    Actions, Block, Choices, Disclosure, Field, List, Notice, Prose, SettingGroup, SettingItem,
+    Status,
+};
 use attn_ui::system::{
     Button, Check, Choice, FieldState, ListRow, Look, TextInput, Tone, line_box, tag,
 };
 use rune::{El, TextEdit, Tx};
 
+use super::browser::profile_name;
 use crate::State;
 use crate::browser::chrome::{self, ChromeProfile, Copied, Site};
 
@@ -222,47 +226,50 @@ pub(crate) fn imported(state: &mut State, profile: &str, result: Result<Vec<Copi
     }
 }
 
-pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
+pub(super) fn group(state: &State, t: &Tokens) -> Option<Block> {
     if !chrome::offered() {
-        return Vec::new();
+        return None;
     }
-    let selected = &state.facts.profiles.selected;
-    let into = (state.facts.profiles.all.iter())
-        .find(|profile| profile.id == *selected)
-        .map_or("this profile", |profile| profile.name.as_str());
+    let into = profile_name(state);
     let none = Import::default();
-    let import = state.window.settings.imports.0.get(selected);
-    let import = import.unwrap_or(&none);
+    let imports = &state.window.settings.imports.0;
+    let import = (imports.get(&state.facts.profiles.selected)).unwrap_or(&none);
     let mut about = format!(
         "Copy the logins of sites you pick from Google Chrome into {into}'s browser tiles, once."
     );
     if !import.open {
         about.push_str(" Agents that use this browser can act as you on those sites.");
     }
-    let mut blocks = vec![Prose::hint(format!("{KEY}.about"), about).build(t)];
-    if let Some(why) = &import.refused {
-        blocks.push(Notice::error(format!("{KEY}.error"), why.clone()).build(t));
-    }
-    if import.importing {
-        blocks.push(importing(import, t));
+    let refused = (import.refused.as_ref())
+        .map(|why| Notice::error(format!("{KEY}.error"), why.clone()).build(t));
+    let row = SettingItem::item(format!("{KEY}.row"), "Copy your logins").subtitle_keyed(
+        format!("{KEY}.about"),
+        about,
+        t,
+    );
+    let row = if import.importing {
+        row.under_blocks(refused)
+            .under_blocks([importing(import, t)])
     } else if import.open {
-        blocks.extend(picker(import, t));
+        row.under_blocks(refused).under_panel(picker(import, t))
     } else {
-        blocks.push(
-            Actions::new(format!("{KEY}.actions"))
-                .push(
-                    Button::new("Import from Chrome")
-                        .on_press(open)
-                        .build(t)
-                        .key(format!("{KEY}.open")),
-                )
-                .build(),
-        );
-        if let Some(result) = &import.result {
-            blocks.extend(fared(result, into, t));
-        }
-    }
-    blocks
+        let choose = Button::new("Import from Chrome")
+            .on_press(open)
+            .build(t)
+            .key(format!("{KEY}.open"));
+        let fared = import
+            .result
+            .iter()
+            .flat_map(|result| fared(result, into, t));
+        row.actions([choose.into()])
+            .under_blocks(refused.into_iter().chain(fared))
+    };
+    Some(
+        SettingGroup::new(KEY, "Logins from Chrome")
+            .aside(format!("in {into}"))
+            .row(row)
+            .build(t),
+    )
 }
 
 fn importing(import: &Import, t: &Tokens) -> Block {

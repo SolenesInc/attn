@@ -164,24 +164,21 @@ fn turn_off(world: &mut World) {
     world.settle();
 }
 
-pub(super) fn open_experimental(world: &mut World) {
+pub(super) fn open_browser_settings(world: &mut World) {
     world.gesture(|app| {
         app.update(|state, tx| {
             attn_app::dispatch(state, Action::UiOpenSettings, tx);
         })
     });
     world
-        .automate(
-            "press",
-            json!({"target": {"key": "settings.nav.experimental"}}),
-        )
-        .expect("Settings shows Experimental");
+        .automate("press", json!({"target": {"key": "settings.nav.browser"}}))
+        .expect("Settings shows Browser");
     world.settle();
 }
 
-/// What Settings → Experimental says under the Chromium switch.
+/// What Settings → Browser says under the Chromium switch.
 fn engine_notice(world: &mut World) -> Option<String> {
-    open_experimental(world);
+    open_browser_settings(world);
     let notice = world
         .screen()
         .find(Target::key("settings.chromium.engine"))?;
@@ -574,7 +571,7 @@ fn settings_lists_only_the_selected_profiles_chrome_extensions_and_a_removed_one
     put_extension(profiles.path(), "work", DARK_READER, "Dark Reader");
     put_extension(profiles.path(), "home", ONE_PASSWORD, "1Password");
     let (mut world, engines) = start_in(&[ON], frameworks_folder(true), profiles, both_tiles());
-    open_experimental(&mut world);
+    open_browser_settings(&mut world);
     assert_eq!(
         extension_row(&mut world, DARK_READER).as_deref(),
         Some("Dark Reader")
@@ -599,7 +596,7 @@ fn settings_lists_only_the_selected_profiles_chrome_extensions_and_a_removed_one
     std::fs::remove_file(&engines.guard).expect("Chromium takes down its launch guard");
     let no_browser_tile = row(vec![artifact_tile()]);
     let (mut world, engines) = start_in(&[ON], engines._folder, engines._profiles, no_browser_tile);
-    open_experimental(&mut world);
+    open_browser_settings(&mut world);
     assert_eq!(engines.started.get(), 0, "no browser tile started Chromium");
     assert_eq!(
         said(&mut world, "settings.chromium.extensions.empty").as_deref(),
@@ -621,7 +618,7 @@ fn settings_says_which_extensions_run_from_chromiums_next_start_and_why_chromium
             result: Ok(vec![waiting]),
         },
     );
-    open_experimental(&mut world);
+    open_browser_settings(&mut world);
     let when = |world: &mut World, id: &str| {
         said(world, &format!("settings.chromium.extensions.{id}.when"))
     };
@@ -773,7 +770,7 @@ fn a_page_uses_the_microphone_only_once_the_person_allows_it_and_their_choice_la
     assert_eq!(engines.chromium.take_answers(), [(3, true)]);
     assert_eq!(question(&mut world), None);
 
-    open_experimental(&mut world);
+    open_browser_settings(&mut world);
     assert_eq!(choice(&mut world, "microphone").as_deref(), Some("Allowed"));
     assert_eq!(choice(&mut world, "camera"), None);
     change(&mut world, "block");

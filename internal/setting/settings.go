@@ -152,12 +152,13 @@ var (
 		Since:   "2026-12-06",
 		Search:  "sound sounds audio chime cue alert focus blurred volume pack subtle crisp system",
 	})
-	BrowserChromiumEnabled = feature("browser_chromium_enabled", "Run browser tiles on the Chromium engine attn carries: true or false. Experimental; off by default.", Info{
+	BrowserChromiumEnabled = feature("browser_chromium_enabled", "Run browser tiles on the Chromium engine attn carries: true or false. Off by default.", Info{
 		Name:    "Chromium browser tiles",
 		Summary: "Run browser tiles on Chromium instead of WebKit. Browser tiles move to it when attn next starts.",
 		Group:   Interface,
 		Applies: Now,
-		Stage:   Experimental,
+		Stage:   OffByDefault,
+		Where:   "Browser",
 		Since:   "2026-12-17",
 		Search:  "chromium chrome cef browser engine webkit extensions 1password",
 	})

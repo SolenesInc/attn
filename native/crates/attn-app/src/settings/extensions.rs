@@ -1,10 +1,10 @@
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Block, Field, List, Notice, Prose, Status};
-use attn_ui::system::{
-    Button, FieldState, ListRow, Look, Reveal, Size, TextInput, Tone, line_box, tag,
-};
+use attn_ui::blocks::{Block, Notice, SettingGroup, SettingItem, Status};
+use attn_ui::system::{Button, FieldState, Look, Size, TextInput, Tone, tag};
 use rune::{El, TextEdit, Tx};
 
+use super::browser::{profile_name, shortened};
+use super::controls::text_control;
 use crate::State;
 use crate::browser::extensions::{Added, ExtensionId};
 
@@ -74,6 +74,9 @@ fn remove(state: &mut State, id: &ExtensionId) {
 
 /// The download of an extension the person added in `profile` ended.
 pub(crate) fn added(state: &mut State, profile: &str, result: Result<Added, String>) {
+    if result.is_ok() {
+        state.window.settings.whole.show(KEY);
+    }
     let extensions = panel(state);
     extensions.adding = None;
     match result {
@@ -85,106 +88,95 @@ pub(crate) fn added(state: &mut State, profile: &str, result: Result<Added, Stri
     }
 }
 
-pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
+pub(super) fn group(state: &State, t: &Tokens) -> Block {
     let extensions = &state.window.settings.extensions;
     let profile = &state.facts.profiles.selected;
-    let name = state
-        .facts
-        .profiles
-        .all
-        .iter()
-        .find(|shown| shown.id == *profile)
-        .map_or("this profile", |shown| shown.name.as_str());
+    let name = profile_name(state);
     let busy = extensions.adding.is_some();
-    let list = extensions.added.iter().fold(
-        List::new(KEY, format!("Chrome extensions in {name}")).heading(),
-        |list, added| {
+    let mut rows: Vec<SettingItem> = (extensions.added.iter())
+        .map(|added| {
             let waits = crate::browser::extension_waits(&state.shared, profile, &added.id);
-            list.row(row(added, waits, busy, t))
-        },
-    );
-    let list = if extensions.added.is_empty() {
-        list.empty(
+            row(added, waits, busy, t)
+        })
+        .collect();
+    if rows.is_empty() {
+        rows.push(SettingItem::empty(
             format!("{KEY}.empty"),
             format!("No Chrome extensions in {name}."),
-            None,
-        )
-    } else {
-        list
-    };
-    let mut blocks = vec![
-        list.build(t),
-        Field::new(PASTED, "Add an extension")
-            .control(line_box(
-                TextInput::new(&extensions.pasted)
-                    .key(PASTED)
-                    .label("Chrome Web Store link or extension id")
-                    .placeholder("https://chromewebstore.google.com/detail/…")
-                    .on_edit(|state: &mut State| &mut panel(state).pasted)
-                    .on_submit(add),
-                FieldState::disabled_if(busy),
+        ));
+    }
+    SettingGroup::new(KEY, "Extensions")
+        .aside(format!("in {name}"))
+        .description(format!(
+            "Extensions from the Chrome Web Store run only in {name}'s browser tiles."
+        ))
+        .rows(shortened(state, KEY, rows, t))
+        .row(add_row(state, name, t))
+        .row(
+            SettingItem::item(format!("{KEY}.1password"), "Using 1Password").subtitle_keyed(
+                format!("{KEY}.1password.steps"),
+                "Add its extension, restart attn, then in 1Password open Settings, Browser, Add \
+                 Browser and choose attn. 1Password connects only to a copy of attn signed with \
+                 a Developer ID.",
                 t,
-            ))
-            .build(t),
-        Actions::new(format!("{KEY}.actions"))
-            .push(
-                Button::new("Add Extension")
-                    .look(Look::Primary)
-                    .disabled(busy)
-                    .on_press(add)
-                    .build(t)
-                    .key(ADD),
-            )
-            .build(),
-    ];
-    if let Some(id) = &extensions.adding {
-        blocks.push(
-            Status::new(
-                format!("{KEY}.adding"),
-                format!("Downloading {id} from the Chrome Web Store…"),
-                true,
-            )
-            .build(t),
-        );
-    }
-    if let Some(why) = &extensions.refused {
-        blocks.push(Notice::error(ERROR, why.clone()).build(t));
-    }
-    if let Some(why) = crate::browser::extensions_refused(&state.shared, profile) {
-        blocks.push(
+            ),
+        )
+        .build(t)
+}
+
+fn add_row(state: &State, name: &str, t: &Tokens) -> SettingItem {
+    let extensions = &state.window.settings.extensions;
+    let busy = extensions.adding.is_some();
+    let input = TextInput::new(&extensions.pasted)
+        .key(PASTED)
+        .label("Chrome Web Store link or extension id")
+        .placeholder("Chrome Web Store link or id")
+        .on_edit(|state: &mut State| &mut panel(state).pasted)
+        .on_submit(add);
+    let button = Button::new("Add Extension")
+        .look(Look::Primary)
+        .disabled(busy)
+        .on_press(add)
+        .build(t)
+        .key(ADD);
+    let adding = extensions.adding.as_ref().map(|id| {
+        Status::new(
+            format!("{KEY}.adding"),
+            format!("Downloading {id} from the Chrome Web Store…"),
+            true,
+        )
+        .build(t)
+    });
+    let refused =
+        (extensions.refused.as_ref()).map(|why| Notice::error(ERROR, why.clone()).build(t));
+    let settled = crate::browser::extensions_refused(&state.shared, &state.facts.profiles.selected)
+        .map(|why| {
             Notice::error(
                 format!("{KEY}.settled"),
                 format!("Chromium did not take {name}'s extensions: {why}"),
             )
-            .build(t),
-        );
-    }
-    blocks.push(
-        Prose::hint(
-            format!("{KEY}.about"),
-            format!(
-                "Extensions come from the Chrome Web Store and run only in {name}'s browser tiles, \
-                 from when attn next starts. Chromium saves an added or removed extension about \
-                 10 seconds later, so keep attn open that long before you restart it. Chromium \
-                 runs in developer mode in a profile with extensions. Extensions do not update \
-                 themselves: to update one, remove it, restart attn and add it again."
-            ),
-        )
-        .build(t),
-    );
-    blocks.push(
-        Prose::hint(
-            format!("{KEY}.1password"),
-            "To use 1Password: add its extension, restart attn, then in 1Password open \
-             Settings, Browser, Add Browser and choose attn. 1Password connects only to a copy \
-             of attn signed with a Developer ID.",
-        )
-        .build(t),
-    );
-    blocks
+            .build(t)
+        });
+    SettingItem::new(
+        format!("{KEY}.new"),
+        "Add an extension",
+        text_control(
+            input,
+            FieldState::disabled_if(busy),
+            Some(button.into()),
+            None,
+            t,
+        ),
+    )
+    .copy(
+        "It runs from when attn next starts. Chromium saves an added or removed extension about \
+         10 seconds later, so keep attn open that long before you restart it. To update one, \
+         remove it, restart attn and add it again.",
+    )
+    .under_blocks(adding.into_iter().chain(refused).chain(settled))
 }
 
-fn row(added: &Added, waits: bool, busy: bool, t: &Tokens) -> El {
+fn row(added: &Added, waits: bool, busy: bool, t: &Tokens) -> SettingItem {
     let id = &added.id;
     let key = |part: &str| format!("{KEY}.{id}.{part}");
     let when = if added.removed {
@@ -195,12 +187,9 @@ fn row(added: &Added, waits: bool, busy: bool, t: &Tokens) -> El {
         None
     };
     let removing = id.clone();
-    ListRow::new(format!("{KEY}.{id}"), added.name.clone())
-        .still()
-        .wrap()
-        .title(added.name.clone())
-        .subtitle(format!("{} · {id}", added.version), t)
-        .controls(
+    SettingItem::item(format!("{KEY}.{id}"), added.name.clone())
+        .subtitle_keyed(key("version"), format!("{} · {id}", added.version), t)
+        .actions(
             when.map(|when| El::from(tag(key("when"), when, Tone::Neutral, t)).role("status"))
                 .into_iter()
                 .chain((!added.removed).then(|| {
@@ -213,7 +202,5 @@ fn row(added: &Added, waits: bool, busy: bool, t: &Tokens) -> El {
                         .key(key("remove"))
                         .into()
                 })),
-            Reveal::Always,
         )
-        .build(t)
 }

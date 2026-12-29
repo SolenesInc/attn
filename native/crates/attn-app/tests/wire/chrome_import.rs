@@ -232,7 +232,7 @@ impl Scene {
             _profiles: profiles,
         };
         scene.toggle_settings();
-        scene.press("settings.nav.experimental");
+        scene.press("settings.nav.browser");
         scene
     }
 

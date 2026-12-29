@@ -455,6 +455,8 @@ impl SettingItem {
     }
 
     fn build(self, as_list: bool, t: &Tokens) -> El {
+        let part = |name: &str| format!("{}.{name}", self.key);
+        let (under_key, panel_key) = (part("below"), part("panel"));
         let under = self.under;
         let panel = self.panel;
         let mut container = match self.kind {
@@ -635,7 +637,8 @@ impl SettingItem {
             }
         };
         if !under.is_empty() {
-            container = container.child(door::above(spaced(under, inner_gap, None), Space::S8));
+            container = container
+                .child(door::above(spaced(under, inner_gap, None), Space::S8).key(under_key));
         }
         if !panel.is_empty() {
             let box_el = door::corner(
@@ -648,7 +651,7 @@ impl SettingItem {
                 ),
                 Radius::Control,
             );
-            container = container.child(door::above(box_el, Space::S12));
+            container = container.child(door::above(box_el, Space::S12).key(panel_key));
         }
         let inset = door::inset(container, Space::S16, Space::S12);
         if self.dimmed {

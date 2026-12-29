@@ -1,10 +1,8 @@
 use attn_protocol::go_values::{FEATURES, Feature};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Notice, Section, SettingRow};
+use attn_ui::blocks::{Block, Section, SettingRow};
 
 use super::controls::{feature_note, feature_switch};
-use super::{chrome, extensions, history, permissions};
-use crate::browser::TileEngine;
 use crate::{State, setting};
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
@@ -32,17 +30,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 .count();
             Section::new(format!("settings.feature-group.{group}"), group)
                 .aside(format!("{on} of {} on", features.len()))
-                .push_all(features.into_iter().flat_map(|feature| {
-                    let below = match feature.key {
-                        "browser_chromium_enabled" => {
-                            let mut below = chromium_engine(state, t);
-                            below.extend(history::blocks(state, t));
-                            below
-                        }
-                        _ => Vec::new(),
-                    };
-                    std::iter::once(flag(state, feature, t)).chain(below)
-                }))
+                .push_all(features.into_iter().map(|feature| flag(state, feature, t)))
                 .build(t)
         })
         .collect()
@@ -57,41 +45,4 @@ fn flag(state: &State, feature: &Feature, t: &Tokens) -> Block {
     )
     .note(feature_note(state, feature.key, t))
     .build(t)
-}
-
-fn chromium_engine(state: &State, t: &Tokens) -> Vec<Block> {
-    let key = "settings.chromium.engine";
-    let tiles = crate::browser::tile_engine(&state.shared);
-    if !setting::on(&state.facts.settings, crate::browser::CHROMIUM) {
-        return match tiles {
-            Some(TileEngine::Chromium) => vec![
-                Notice::info(
-                    key,
-                    "Browser tiles go back to WebKit when attn next starts.",
-                )
-                .build(t),
-            ],
-            _ => Vec::new(),
-        };
-    }
-    let notice = match tiles {
-        Some(TileEngine::Chromium) => {
-            let running = Notice::info(key, "Browser tiles run on Chromium.").build(t);
-            return std::iter::once(running)
-                .chain(chrome::blocks(state, t))
-                .chain(extensions::blocks(state, t))
-                .chain(permissions::blocks(state, t))
-                .collect();
-        }
-        Some(TileEngine::WebKit) => {
-            Notice::info(key, "Browser tiles run on Chromium when attn next starts.")
-        }
-        Some(fallen_back) => match fallen_back.why_not_chromium() {
-            Some(why) if fallen_back == TileEngine::NoEngine => Notice::info(key, why),
-            Some(why) => Notice::error(key, why),
-            None => return Vec::new(),
-        },
-        None => return Vec::new(),
-    };
-    vec![notice.build(t)]
 }
