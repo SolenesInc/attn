@@ -38,7 +38,7 @@ local zoom, ox, oy = 1, 0, 0
 local scroll = { x = 0, y = 0 }
 local selected: { [string]: boolean } = {}
 local live: { [string]: any }? = nil
-local editing: { id: string, key: string }? = nil
+local editing: { id: string, key: string, was: string, filled: boolean }? = nil
 local texts = 0
 local menu: string? = nil
 local naming: string? = nil
@@ -134,8 +134,8 @@ local function parse(id: string, raw: any): (Item?, string?)
 		it.w, it.h = math.max(it.laid.w, 10), it.laid.h
 	elseif kind == "pen" then
 		local points = raw.points
-		if type(points) ~= "table" or #points < 2 then
-			return nil, "needs points"
+		if type(points) ~= "table" or #points < 2 or #points % 2 == 1 then
+			return nil, "needs points, as x and y in turn"
 		end
 		local w, h = 1, 1
 		for i, p in points do
@@ -171,6 +171,47 @@ local function watch(on: string): Watched
 	return w
 end
 
+local function drop_arrows_without_an_end()
+	local function lost(id: string?, x: number?): boolean
+		return id ~= nil and x == nil and (items[id] == nil or items[id].kind == "arrow")
+	end
+	local dropped = {}
+	for _, id in order do
+		local it = items[id]
+		if it.kind == "arrow" then
+			local gone = if lost(it.from, it.x) then it.from elseif lost(it.to, it.x2) then it.to else nil
+			if gone then
+				dropped[id] = true
+				table.insert(bad, `{id} is joined to {gone}, which is not on the board`)
+			end
+		end
+	end
+	if next(dropped) then
+		local shown = {}
+		for _, id in order do
+			if dropped[id] then
+				items[id] = nil
+			else
+				table.insert(shown, id)
+			end
+		end
+		order = shown
+	end
+end
+
+local function saved(id: string): Item | false
+	local own = mine[id]
+	if own then
+		return own.value
+	end
+	if not board then
+		return false
+	end
+	local w = watch(board)
+	local it = if table.find(w.list:keys("all"), id) then w.parsed[id] else nil
+	return if it then it.raw else false
+end
+
 local function sync()
 	local first = loaded ~= board
 	if first then
@@ -178,6 +219,7 @@ local function sync()
 		unplaced = true
 		unseen_ids = {}
 		mine, written, glow, selected, done, undone = {}, {}, {}, {}, {}, {}
+		editing, live = nil, nil
 	end
 	loaded, dirty = board, false
 	items, order, bad = {}, {}, {}
@@ -213,6 +255,7 @@ local function sync()
 			table.insert(order, id)
 		end
 	end
+	drop_arrows_without_an_end()
 	table.sort(order, function(a, b)
 		local p, q = items[a].z, items[b].z
 		return if p ~= q then p < q else a < b
@@ -656,7 +699,7 @@ local function step(from: { Changes }, to: { Changes }, back: boolean)
 	end
 	local kept = {}
 	for id, change in changes do
-		local now: Item | false = if items[id] then items[id].raw else false
+		local now = saved(id)
 		local expected = if back then change.after else change.before
 		if sign(now) == sign(expected) then
 			write(id, if back then change.before else change.after)
@@ -782,16 +825,20 @@ end
 
 local started = tostring(attn.now())
 
+local NEW_TEXT = "new text"
+
 local function open_text(id: string)
 	texts += 1
 	local key = `words-{started}-{texts}`
-	editing = { id = id, key = key }
 	local text = if items[id] then items[id].text else ""
+	local e = { id = id, key = key, was = text, filled = text == "" }
+	editing = e
 	redraw()
 	attn.focus(key)
 	if text ~= "" then
 		task.delay(0, function()
 			attn.setText(key, text)
+			e.filled = true
 		end)
 	end
 end
@@ -799,16 +846,20 @@ end
 local function close_text(text: string?)
 	local e = editing
 	editing = nil
-	if e and items[e.id] and text then
-		local it = items[e.id]
-		if text ~= it.text then
-			if text == "" and it.kind == "text" then
-				commit({ [e.id] = { before = it.raw, after = false } })
-			else
-				commit({ [e.id] = { before = it.raw, after = with(it, { text = if text == "" then "none!" else text }) } })
-			end
-		elseif text == "" and it.kind == "text" then
+	local it = if e then items[e.id] else nil
+	if e and it and e.id == NEW_TEXT then
+		mine[NEW_TEXT] = nil
+		dirty = true
+		sync()
+		if text and text ~= "" then
+			commit({ [fresh("text")] = { before = false, after = with(it, { text = text }) } })
+		end
+	elseif e and it and text and e.filled then
+		local emptied = text == "" and it.kind == "text"
+		if emptied and (it.text == "" or e.was ~= "") then
 			commit({ [e.id] = { before = it.raw, after = false } })
+		elseif text ~= e.was and text ~= it.text then
+			commit({ [e.id] = { before = it.raw, after = with(it, { text = if text == "" then "none!" else text }) } })
 		end
 	end
 	redraw()
@@ -823,6 +874,9 @@ local boards = store.list("boards", {
 })
 
 local function open_board(id: string)
+	if editing then
+		close_text(attn.text(editing.key))
+	end
 	board = id
 	zoom, tool = 1, "select"
 	ox, oy = -60, -90
@@ -1074,8 +1128,11 @@ end
 
 local function up(l: any, x: number, y: number)
 	live = nil
+	if l.make then
+		l.id = fresh(l.make)
+	end
 	if l.grip then
-		if l.after then
+		if l.after and items[l.id] then
 			commit({ [l.id] = { before = items[l.id].raw, after = l.after } })
 		end
 	elseif l.drag then
@@ -1094,11 +1151,10 @@ local function up(l: any, x: number, y: number)
 		else
 			local raw = base_of("text")
 			raw.x, raw.y, raw.text = round(l.x0), round(l.y0 - WRITING * 0.6), ""
-			id = fresh("text")
-			mine[id] = { value = raw, item = parse(id, raw), n = -1 }
+			mine[NEW_TEXT] = { value = raw, item = parse(NEW_TEXT, raw), n = -1 }
 			dirty = true
 			sync()
-			open_text(id)
+			open_text(NEW_TEXT)
 		end
 		tool = "select"
 	elseif l.make == "pen" then

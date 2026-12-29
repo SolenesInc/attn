@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use attn_protocol::{ModuleScreen, ModuleSourceEvent};
 use attn_testkit::{Target, World};
@@ -55,9 +56,17 @@ struct Board {
 impl Board {
     /// The board "plan" with `items`, shown whole, so that the middle of one item is the middle of the view.
     fn with(items: Value) -> Board {
+        Board::beside(items, json!({}))
+    }
+
+    /// The board "plan" with `items`, and a board "costs" with `others`.
+    fn beside(items: Value, others: Value) -> Board {
         let data = json!({
-            "boards": {"plan": {"name": "Plan", "style": "hand", "made": 1}},
-            "items": {"plan": items},
+            "boards": {
+                "plan": {"name": "Plan", "style": "hand", "made": 1},
+                "costs": {"name": "Costs", "style": "hand", "made": 1},
+            },
+            "items": {"plan": items, "costs": others},
             "last": {"board": "plan"},
         });
         let mut world = in_a_window_beside_an_agent(draw(), &[], (2400.0, 1000.0));
@@ -104,6 +113,34 @@ impl Board {
         self.world.settle();
     }
 
+    fn writes_in_the_middle_item(&mut self) {
+        let middle = self.middle();
+        self.world.gesture(|app| app.click_at(middle));
+        self.press("i");
+        self.world.advance(Duration::from_millis(50));
+    }
+
+    fn starts_a_text_beside_the_items(&mut self) {
+        self.click_beside_the_items();
+        self.press("t");
+        self.click_beside_the_items();
+        self.world.advance(Duration::from_millis(50));
+    }
+
+    fn types(&mut self, words: &str) {
+        self.world.gesture(|app| app.type_text(words));
+        self.world.settle();
+    }
+
+    fn opens_board(&mut self, from: &str, to: &str) {
+        let shown = format!("{from} ▾");
+        (self.world).gesture(|app| app.click(Target::role("button").name(&shown)));
+        self.world.settle();
+        self.world
+            .gesture(|app| app.click(Target::role("menu-item").name(to)));
+        self.world.settle();
+    }
+
     fn press(&mut self, chord: &str) {
         self.world.gesture(|app| app.press(chord));
         self.world.settle();
@@ -136,7 +173,7 @@ fn a_person_and_an_agent_who_change_a_board_at_once_keep_each_others_items() {
 }
 
 #[test]
-fn an_undo_leaves_an_item_that_an_agent_changed_since() {
+fn an_undo_leaves_an_item_that_an_agent_changed_or_erased_since() {
     let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
     let to = board.holds_from_the_middle((120.0, 60.0));
     board.world.gesture(|app| app.release(to));
@@ -146,6 +183,69 @@ fn an_undo_leaves_an_item_that_an_agent_changed_since() {
 
     board.press("u");
     assert_eq!(board.items(), json!({"box-1": renamed}));
+
+    let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
+    let to = board.holds_from_the_middle((120.0, 60.0));
+    board.world.gesture(|app| app.release(to));
+    board.world.settle();
+    board.agent_changes("box-1", None);
+
+    board.press("u");
+    assert_eq!(board.items(), json!({}));
+}
+
+#[test]
+fn an_open_text_field_that_the_person_left_as_it_was_keeps_an_agents_words() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
+    board.writes_in_the_middle_item();
+    board.agent_changes("box-1", Some(api(0, 0, "Orders API")));
+    board.click_beside_the_items();
+    assert_eq!(board.items(), json!({"box-1": api(0, 0, "Orders API")}));
+
+    let mut board = Board::with(json!({"box-1": api(0, 0, "")}));
+    board.writes_in_the_middle_item();
+    board.agent_changes("box-1", Some(api(0, 0, "Web")));
+    board.click_beside_the_items();
+    assert_eq!(board.items(), json!({"box-1": api(0, 0, "Web")}));
+}
+
+#[test]
+fn words_typed_on_one_board_stay_on_it_when_another_board_opens() {
+    let mut board = Board::beside(
+        json!({"box-1": api(0, 0, "API")}),
+        json!({"box-1": api(0, 0, "Billing")}),
+    );
+    board.writes_in_the_middle_item();
+    board.types("Gateway");
+    board.opens_board("Plan", "Costs");
+    board.click_beside_the_items();
+
+    assert_eq!(board.items(), json!({"box-1": api(0, 0, "Gateway")}));
+    let costs = board.kept.lock().unwrap()["items"]["costs"].clone();
+    assert_eq!(costs, json!({"box-1": api(0, 0, "Billing")}));
+}
+
+#[test]
+fn a_new_text_leaves_an_agents_text_of_the_same_name_and_undo_takes_all_of_it_back() {
+    let api = json!({"box-1": api(0, 0, "API")});
+    let mut board = Board::with(api.clone());
+    board.starts_a_text_beside_the_items();
+    let theirs = json!({"type": "text", "x": 0, "y": -200, "text": "from an agent"});
+    board.agent_changes("text-1", Some(theirs.clone()));
+    board.types("mine");
+    board.press("Enter");
+    let items = board.items();
+    assert_eq!(items["text-1"], theirs);
+    assert_eq!(items["text-2"]["text"], "mine");
+
+    board.press("u");
+    let without = json!({"box-1": api["box-1"], "text-1": theirs});
+    assert_eq!(board.items(), without);
+
+    board.starts_a_text_beside_the_items();
+    board.press("Escape");
+    board.press("u");
+    assert_eq!(board.items(), without);
 }
 
 #[test]
@@ -191,9 +291,20 @@ fn every_kind_of_item_that_boards_hold_is_drawn_and_a_broken_one_is_named() {
     let shown = board.world.screen().to_string();
     assert!(shown.contains("7 items"), "{shown}");
 
-    board.agent_changes("lost", Some(json!({"type": "box", "text": "no place"})));
-    let shown = board.world.screen().to_string();
-    assert!(shown.contains("lost needs x and y"), "{shown}");
+    let pen = json!({"type": "pen", "x": 0, "y": 0, "points": [0, 0, 10]});
+    let arrow = json!({"type": "arrow", "from": "box-1", "to": "gone"});
+    for (broken, why) in [
+        (
+            json!({"type": "box", "text": "no place"}),
+            "lost needs x and y",
+        ),
+        (pen, "lost needs points, as x and y in turn"),
+        (arrow, "lost is joined to gone, which is not on the board"),
+    ] {
+        board.agent_changes("lost", Some(broken));
+        let shown = board.world.screen().to_string();
+        assert!(shown.contains(why), "{shown}");
+    }
 }
 
 #[test]
