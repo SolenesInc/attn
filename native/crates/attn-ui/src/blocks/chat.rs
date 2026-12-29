@@ -22,7 +22,7 @@ const CALL_LINE: f32 = 24.0;
 const RING_TURN: f64 = 1.2;
 const RING_FPS: f32 = 30.0;
 const CALL_DETAIL_MAX_H: f32 = 320.0;
-const COMPOSER_MAX_H: f32 = 220.0;
+const COMPOSER_LINES: usize = 8;
 const THOUGHT_PREVIEW_MAX_H: f32 = 68.0;
 const THOUGHT_LINES: usize = 3;
 const WORK_RAIL_WIDTH: f32 = 14.0;
@@ -1207,11 +1207,12 @@ pub fn chat_answer(body: El, copy: El, card_follows: bool) -> El {
 }
 
 pub fn chat_dock(key: impl Into<String>, parts: Vec<El>, t: &Tokens) -> El {
-    let lane = door::gap(col().w_full().max_w(CHAT_MEASURE), Space::S8).children(parts);
+    let lane = door::gap(col().w_full().max_w(CHAT_MEASURE).shrink(), Space::S8).children(parts);
     door::inset(
         col()
             .key(key.into())
             .w_full()
+            .shrink()
             .items_center()
             .fill(t.bg_tile)
             .child(lane),
@@ -1628,7 +1629,7 @@ pub fn chat_field(
             move |_| chip
         })
         .w_full()
-        .max_h(COMPOSER_MAX_H)
+        .wrap_anywhere()
         .color(t.text_primary)
         .placeholder(placeholder.into(), t.text_muted)
         .caret(t.text_primary, crate::kit(t).selection())
@@ -1690,8 +1691,12 @@ pub fn chat_composer_card(
         .children(acts);
     let away = panel.is_some();
     let edge = if away { t.focus } else { t.border };
+    let field = rune::auto_grow(field, 1, COMPOSER_LINES)
+        .scroll(rune::ScrollSpec::stick_bottom())
+        .scroll_bar_styled(crate::scroll_bar(t))
+        .pr(crate::scroll_bar::BAR);
     let written = door::gap(
-        door::inset(col().w_full(), Space::S12, Space::S12),
+        door::inset(col().w_full().shrink(), Space::S12, Space::S12),
         Space::S8,
     )
     .children(pictures)
@@ -1703,6 +1708,7 @@ pub fn chat_composer_card(
     };
     let card = col()
         .w_full()
+        .shrink()
         .fill(t.bg_input)
         .border(1.0, edge)
         .children(panel)
