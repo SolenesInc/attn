@@ -1183,6 +1183,21 @@ const nativeHost = (os: 'ios' | 'android') => {
 /** The test host lays nothing out, so each view it measures fills TestDevice's 390 × 844 window. */
 const wholeWindow = { x: 0, y: 0, width: 390, height: 844 }
 
+type TreeNode = { readonly handlers?: Record<string, unknown>; readonly parent?: TreeNode }
+
+/** Tells the views around `on` their size, without which a screen comes and goes with no slide. */
+export const layOutViewsAround = (w: World, on: Locator.Locator) =>
+  Effect.gen(function* () {
+    const [node] = yield* w.all(on)
+    const listening: Array<TreeNode> = []
+    for (let view = node as TreeNode | undefined; view; view = view.parent)
+      if (view.handlers?.['layout']) listening.push(view)
+    for (const view of listening)
+      yield* w.fire({ description: 'a view around it', all: () => [view as never] }, 'layout', {
+        layout: wholeWindow,
+      })
+  })
+
 export const phone = <E>(options: Options, body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>) =>
   Effect.gen(function* () {
     const w = yield* makeWorld(options)

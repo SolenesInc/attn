@@ -6,7 +6,7 @@ import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
-import { now, personal, phone, role, session, testId, type World } from './world'
+import { layOutViewsAround, now, personal, phone, role, session, testId, type World } from './world'
 
 const bot = (id: string, name: string, over: Partial<QueueSession> = {}): QueueSession => ({
   ...session(id, name, 'idle'),
@@ -289,6 +289,28 @@ describe('the chat of a bot', () => {
         })
         yield* w.showChat(chatOf([asks('a-1')]))
         assert.strictEqual(yield* count(w, light), 1)
+      }),
+    ),
+  )
+
+  it.effect('is left by one press on Back, also when the home tells news while it slides in', () =>
+    atHome(52, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions([bot('iris', 'Iris')])
+        yield* layOutViewsAround(w, testId('bot-entry'))
+        yield* w.tap({
+          homeId: personal.homeId,
+          profileId: personal.profileId,
+          sessionId: '',
+          askId: 'a-1',
+          call: '',
+        })
+        yield* w.endSlides
+        yield* w.home(personal).asks([question('a-1', 'worker', { bot: 'b-iris' })])
+        yield* w.pressMidSlide(role('button', 'Back'))
+        yield* w.home(personal).sessions([bot('iris', 'Iris', { unread: 1 })])
+        yield* w.endSlides
+        assert.strictEqual(yield* w.screenHeader(), 'Queue')
       }),
     ),
   )

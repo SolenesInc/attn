@@ -4,6 +4,7 @@ import type { PhoneAsk } from 'attn-phone-core/asks/ask'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 import { Effect } from 'effect'
 import {
+  layOutViewsAround,
   minutesAgo,
   now,
   nth,
@@ -59,22 +60,6 @@ const gesture = (x0: number, dx: number, vx: number) => ({
 })
 
 const startSwipe = (w: World, on: Locator.Locator, x0: number) => w.fire(on, 'panStart', gesture(x0, 12, 0))
-
-const window = { x: 0, y: 0, width: 390, height: 844 }
-
-type TreeNode = { readonly handlers?: Record<string, unknown>; readonly parent?: TreeNode }
-
-const layOutViewsAround = (w: World, on: Locator.Locator) =>
-  Effect.gen(function* () {
-    const [node] = yield* w.all(on)
-    const listening: Array<TreeNode> = []
-    for (let view = node as TreeNode | undefined; view; view = view.parent)
-      if (view.handlers?.['layout']) listening.push(view)
-    for (const view of listening)
-      yield* w.fire({ description: 'a view around it', all: () => [view as never] }, 'layout', {
-        layout: window,
-      })
-  })
 
 const swipe = (w: World, on: Locator.Locator, dx: number, vx = 0) =>
   Effect.gen(function* () {

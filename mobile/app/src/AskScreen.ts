@@ -857,6 +857,7 @@ export const Ask = Native.component({
   }),
   model: Schema.Struct({
     followsOpen: Schema.Boolean,
+    openedChat: Schema.Boolean,
     ownWords: Schema.Boolean,
     copied: Schema.NullOr(Copied),
     zoom: Schema.NullOr(Zoom),
@@ -886,6 +887,7 @@ export const Ask = Native.component({
   init: ($) =>
     $.set({
       followsOpen: false,
+      openedChat: false,
       ownWords: false,
       copied: null,
       zoom: null,
@@ -902,8 +904,11 @@ export const Ask = Native.component({
     const key = askKey(asked.pairingId, asked.askId)
     const row = askRowOf(owner, asked.pairingId, asked.askId)
     const botChat = asked.place === 'page' && row?.ask.reply === null ? row.botChat : null
+    if ($.model.openedChat) return $.model
     if (botChat !== null && (message._tag === 'Mounted' || message._tag === 'ChangedOwner'))
-      return $.run(replacedBy(askInChat(asked.pairingId, botChat, asked.askId)))
+      return $.evolve({ openedChat: () => true }).run(
+        replacedBy(askInChat(asked.pairingId, botChat, asked.askId)),
+      )
     switch (message._tag) {
       case 'PressedLink': {
         const artifact = artifactLink(message.url)
