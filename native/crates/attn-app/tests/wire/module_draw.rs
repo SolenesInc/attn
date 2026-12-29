@@ -8,6 +8,7 @@ use attn_testkit::{Target, World};
 use serde_json::{Value, json};
 
 use super::module_kept_data::{data_changed, every_module_of, keep_data};
+use super::module_messages::take_messages;
 use super::module_screens::in_a_window_beside_an_agent;
 
 const FILES: [(&str, &str); 4] = [
@@ -193,4 +194,35 @@ fn every_kind_of_item_that_boards_hold_is_drawn_and_a_broken_one_is_named() {
     board.agent_changes("lost", Some(json!({"type": "box", "text": "no place"})));
     let shown = board.world.screen().to_string();
     assert!(shown.contains("lost needs x and y"), "{shown}");
+}
+
+#[test]
+fn a_message_from_the_board_tells_the_agent_what_is_selected_and_how_to_draw_on_it() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
+    take_messages(&board.world);
+    let agent = ["boards", "plan", "agent"].map(str::to_owned).to_vec();
+    let picks = data_changed("draw", agent, Some(json!("a1")));
+    board.world.daemon.emit(picks);
+    board.world.settle();
+    let middle = board.middle();
+    board.world.gesture(|app| app.click_at(middle));
+    board.press("s");
+    board.world.gesture(|app| {
+        app.type_text("Add a database");
+        app.press("Enter");
+    });
+    board.world.settle_until("the message is sent", |world| {
+        !world.daemon.sent_of("quick_capture_send").is_empty()
+    });
+
+    let sent = board.world.daemon.sent_of("quick_capture_send");
+    assert_eq!(sent[0]["mailbox"]["session_id"], "a1");
+    let words = sent[0]["content"].as_str().unwrap();
+    assert!(words.starts_with("Add a database\n"), "{words}");
+    for told in [
+        r#"the board "Plan" in attn (module draw, board id plan). Selected: box-1."#,
+        r#"attn module data put draw '["items","plan","<id>"]'"#,
+    ] {
+        assert!(words.contains(told), "{words}");
+    }
 }

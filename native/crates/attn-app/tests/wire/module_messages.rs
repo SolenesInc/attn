@@ -53,6 +53,22 @@ return {
 }
 "#;
 
+/// Answers each message to an agent, and its picture, as the home does.
+pub(super) fn take_messages(world: &World) {
+    world.daemon.on("attachment_put", |put| {
+        let bytes = (base64::engine::general_purpose::STANDARD)
+            .decode(put["data_base64"].as_str().unwrap())
+            .unwrap();
+        let next = put["offset"].as_u64().unwrap() + bytes.len() as u64;
+        json!({"event": "attachment_result", "request_id": put["request_id"], "profile_id": "work",
+            "success": true, "result": {"upload": {"next_offset": next}}})
+    });
+    world.daemon.on("quick_capture_send", |sent| {
+        json!({"event": "quick_capture_result", "request_id": sent["request_id"], "profile_id": "work",
+            "success": true, "result": {}})
+    });
+}
+
 fn board(script: &str) -> World {
     let module = ModuleSourceEvent {
         module: "board".into(),
@@ -68,18 +84,7 @@ fn board(script: &str) -> World {
         ..ModuleSourceEvent::new()
     };
     let world = in_a_tile_beside_an_agent_with(module, &[]);
-    world.daemon.on("attachment_put", |put| {
-        let bytes = (base64::engine::general_purpose::STANDARD)
-            .decode(put["data_base64"].as_str().unwrap())
-            .unwrap();
-        let next = put["offset"].as_u64().unwrap() + bytes.len() as u64;
-        json!({"event": "attachment_result", "request_id": put["request_id"], "profile_id": "work",
-            "success": true, "result": {"upload": {"next_offset": next}}})
-    });
-    world.daemon.on("quick_capture_send", |sent| {
-        json!({"event": "quick_capture_result", "request_id": sent["request_id"], "profile_id": "work",
-            "success": true, "result": {}})
-    });
+    take_messages(&world);
     world
 }
 
