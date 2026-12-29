@@ -221,6 +221,16 @@ fn an_edit_of_the_first_message_goes_on_from_the_start_and_esc_returns_the_draft
 }
 
 #[test]
+fn turning_a_sent_message_into_a_list_counts_as_an_edit_when_leaving_the_branch() {
+    let mut world = opened(Daemon::scripted());
+    click(&mut world, "tile.c.chat.edit.1");
+    press_chord(&mut world, "mod+home");
+    types(&mut world, "- ");
+    press(&mut world, Key::Escape);
+    assert_eq!(composed(&world), "- Fix the parser");
+}
+
+#[test]
 fn a_message_with_versions_shows_each_with_what_came_after_it() {
     let mut world = opened(Daemon::scripted());
     assert!(says(&world, "2 / 2") && says(&world, "New branch"));

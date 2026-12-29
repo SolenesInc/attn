@@ -3294,6 +3294,38 @@ fn a_list_marker_committed_with_its_words_keeps_the_caret_after_them() {
 }
 
 #[test]
+fn deleting_a_whole_draft_also_removes_its_leading_divider() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = opened(daemon);
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.type_text("--- draft"));
+    press_chord(&mut world, "mod+a");
+    press(&mut world, Key::Backspace);
+    press(&mut world, Key::Enter);
+    assert!(sent(&world, "chat_send").is_empty());
+
+    world.gesture(|app| app.type_text("--- "));
+    press(&mut world, Key::Enter);
+    assert_eq!(sent(&world, "chat_send")[0]["text"], "---");
+}
+
+#[test]
+fn a_fenced_example_typed_with_shift_enter_leaves_the_following_question_outside_the_code() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = opened(daemon);
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    for line in ["```", "x", "```"] {
+        world.gesture(|app| app.type_text(line));
+        press_chord(&mut world, "shift+enter");
+    }
+    world.gesture(|app| app.type_text("Why?"));
+    press(&mut world, Key::Enter);
+    assert_eq!(sent(&world, "chat_send")[0]["text"], "```\nx\n```\nWhy?");
+}
+
+#[test]
 fn rich_composer_auto_formats_markdown_and_serializes_clean_markdown_on_send() {
     let daemon = Daemon::scripted();
     daemon.on("chat_send", |_| talked());
