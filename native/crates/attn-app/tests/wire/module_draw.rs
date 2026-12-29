@@ -1,0 +1,196 @@
+//! The built-in Board module, where a person and agents draw on the same items.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use attn_protocol::{ModuleScreen, ModuleSourceEvent};
+use attn_testkit::{Target, World};
+use serde_json::{Value, json};
+
+use super::module_kept_data::{data_changed, every_module_of, keep_data};
+use super::module_screens::in_a_window_beside_an_agent;
+
+const FILES: [(&str, &str); 4] = [
+    (
+        "board.luau",
+        include_str!("../../../../../internal/modules/builtin/draw/board.luau"),
+    ),
+    (
+        "hand.luau",
+        include_str!("../../../../../internal/modules/builtin/draw/hand.luau"),
+    ),
+    (
+        "letters.luau",
+        include_str!("../../../../../internal/modules/builtin/draw/letters.luau"),
+    ),
+    (
+        "rough.luau",
+        include_str!("../../../../../internal/modules/builtin/draw/rough.luau"),
+    ),
+];
+
+fn draw() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "draw".into(),
+        title: "Board".into(),
+        profile_id: "work".into(),
+        built_in: Some(true),
+        files: BTreeMap::from(FILES.map(|(name, text)| (name.to_owned(), text.to_owned()))),
+        screens: vec![ModuleScreen {
+            name: "board".into(),
+            place: "tile".into(),
+            script: Some("board.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+struct Board {
+    world: World,
+    kept: Arc<Mutex<Value>>,
+}
+
+impl Board {
+    /// The board "plan" with `items`, shown whole, so that the middle of one item is the middle of the view.
+    fn with(items: Value) -> Board {
+        let data = json!({
+            "boards": {"plan": {"name": "Plan", "style": "hand", "made": 1}},
+            "items": {"plan": items},
+            "last": {"board": "plan"},
+        });
+        let mut world = in_a_window_beside_an_agent(draw(), &[], (2400.0, 1000.0));
+        let kept = keep_data(&world, "draw");
+        *kept.lock().unwrap() = data.clone();
+        world.daemon.emit(every_module_of("work", [(draw(), data)]));
+        world.settle();
+        Board { world, kept }
+    }
+
+    fn items(&self) -> Value {
+        self.kept.lock().unwrap()["items"]["plan"].clone()
+    }
+
+    fn agent_changes(&mut self, id: &str, item: Option<Value>) {
+        let mut kept = self.kept.lock().unwrap();
+        let items = kept["items"]["plan"].as_object_mut().unwrap();
+        match item.clone() {
+            Some(item) => items.insert(id.into(), item),
+            None => items.remove(id),
+        };
+        drop(kept);
+        let path = ["items", "plan", id].map(str::to_owned).to_vec();
+        self.world.daemon.emit(data_changed("draw", path, item));
+        self.world.settle();
+    }
+
+    fn middle(&self) -> (f32, f32) {
+        let body = Target::key("module.module-tile.body");
+        let [x, y, w, h] = self.world.screen().bounds(body).expect("the board shows");
+        (x + w / 2.0, y + (h - 10.0) / 2.0)
+    }
+
+    fn holds_from_the_middle(&mut self, by: (f32, f32)) -> (f32, f32) {
+        let (x, y) = self.middle();
+        let to = (x + by.0, y + by.1);
+        self.world.gesture(|app| app.drag_from((x, y), to));
+        to
+    }
+
+    fn click_beside_the_items(&mut self) {
+        let (x, y) = self.middle();
+        self.world.gesture(|app| app.click_at((x, y + 300.0)));
+        self.world.settle();
+    }
+
+    fn press(&mut self, chord: &str) {
+        self.world.gesture(|app| app.press(chord));
+        self.world.settle();
+    }
+}
+
+fn api(x: i64, y: i64, text: &str) -> Value {
+    json!({"type": "box", "x": x, "y": y, "w": 160, "h": 80, "text": text, "z": 1})
+}
+
+#[test]
+fn a_person_and_an_agent_who_change_a_board_at_once_keep_each_others_items() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
+    let to = board.holds_from_the_middle((120.0, 60.0));
+    let store = json!({"type": "database", "x": 0, "y": 200, "text": "Orders"});
+    let reads = json!({"type": "arrow", "from": "box-1", "to": "orders", "text": "reads"});
+    board.agent_changes("orders", Some(store.clone()));
+    board.agent_changes("reads", Some(reads.clone()));
+    board.world.gesture(|app| app.release(to));
+    board.world.settle();
+
+    let moved = board.items();
+    assert_eq!(moved["orders"], store);
+    assert_eq!(moved["reads"], reads);
+    assert_eq!(moved["box-1"], api(100, 50, "API"));
+
+    board.press("u");
+    let undone = json!({"box-1": api(0, 0, "API"), "orders": store, "reads": reads});
+    assert_eq!(board.items(), undone);
+}
+
+#[test]
+fn an_undo_leaves_an_item_that_an_agent_changed_since() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
+    let to = board.holds_from_the_middle((120.0, 60.0));
+    board.world.gesture(|app| app.release(to));
+    board.world.settle();
+    let renamed = api(100, 50, "Orders API");
+    board.agent_changes("box-1", Some(renamed.clone()));
+
+    board.press("u");
+    assert_eq!(board.items(), json!({"box-1": renamed}));
+}
+
+#[test]
+fn a_new_box_is_saved_as_agents_read_it() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
+    board.click_beside_the_items();
+    board.press("r");
+    let (x, y) = board.middle();
+    let from = (x + 240.0, y + 120.0);
+    let to = (from.0 + 180.0, from.1 + 90.0);
+    board.world.gesture(|app| {
+        app.drag_from(from, to);
+        app.release(to);
+    });
+    board.world.settle();
+    board.world.gesture(|app| {
+        app.type_text("Web");
+        app.press("Enter");
+    });
+    board.world.settle();
+
+    let drawn = json!({"type": "box", "x": 280, "y": 140, "w": 150, "h": 75, "text": "Web",
+        "color": "text", "fill": "none", "z": 2});
+    assert_eq!(
+        board.items(),
+        json!({"box-1": api(0, 0, "API"), "box-2": drawn})
+    );
+}
+
+#[test]
+fn every_kind_of_item_that_boards_hold_is_drawn_and_a_broken_one_is_named() {
+    let mut board = Board::with(json!({
+        "box-1": {"type": "box", "x": 0, "y": 0, "w": 160, "h": 80, "text": "API", "fill": "light", "z": 1},
+        "ellipse-1": {"type": "ellipse", "x": 240, "y": 0, "w": 160, "h": 80, "fill": "hatch", "fill_color": "accent"},
+        "orders": {"type": "database", "x": 0, "y": 200, "text": "Orders", "color": "success"},
+        "arrow-1": {"type": "arrow", "from": "box-1", "to": "orders", "text": "reads"},
+        "arrow-2": {"type": "arrow", "x": 0, "y": 400, "x2": 90, "y2": 420},
+        "text-1": {"type": "text", "x": 240, "y": 200, "text": "a note", "size": 20},
+        "pen-1": {"type": "pen", "x": 240, "y": 300, "points": [0, 0, 10.5, 5, 20, 0]},
+    }));
+    board.click_beside_the_items();
+    board.press("g");
+    let shown = board.world.screen().to_string();
+    assert!(shown.contains("7 items"), "{shown}");
+
+    board.agent_changes("lost", Some(json!({"type": "box", "text": "no place"})));
+    let shown = board.world.screen().to_string();
+    assert!(shown.contains("lost needs x and y"), "{shown}");
+}

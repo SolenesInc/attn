@@ -22,7 +22,9 @@ mod surface_stream;
 use std::path::Path;
 use std::sync::{Arc, Weak};
 
-use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, Setting};
+use attn_foundation::setting::{
+    BOARD_ENABLED, BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, Setting,
+};
 use attn_modules::modules::{Error, Gate, Store};
 use attn_rt::files::Fs;
 use attn_rt::{Clock, files};
@@ -39,6 +41,7 @@ impl Modules {
         let store = Store::new(&data_root.join("modules").to_string_lossy());
         let bots = needs(d, [&BOTS_ENABLED, &CHAT_AGENTS_ENABLED, &MODULES_ENABLED]);
         store.set_built_in_gate("bots", bots);
+        store.set_built_in_gate("draw", needs(d, [&BOARD_ENABLED, &MODULES_ENABLED]));
         let home = d.clone();
         store.set_before_run(Arc::new(move |fs, profile, to| {
             let home = home.upgrade();

@@ -1,0 +1,15 @@
+name  = "draw"
+title = "Board"
+
+[screen.board]
+script = "board.luau"
+place  = "tile"
+
+[data.boards]
+saved = true
+
+[data.items]
+saved = true
+
+[data.last]
+saved = true

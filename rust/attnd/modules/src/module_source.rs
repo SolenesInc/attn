@@ -11,7 +11,7 @@ use attn_foundation::command::{
 };
 use attn_foundation::config;
 use attn_foundation::setting::{
-    BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, SHELF_SCREEN, SIDEBAR_SCREEN,
+    BOARD_ENABLED, BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, SHELF_SCREEN, SIDEBAR_SCREEN,
 };
 use attn_garden::profiles;
 use attn_garden::profiles::Code;
@@ -936,5 +936,8 @@ pub fn register(f: &mut Features) {
     });
     f.setting_changed([&BOTS_ENABLED, &CHAT_AGENTS_ENABLED], |d, _| async move {
         d.built_in_module_changed("bots").await;
+    });
+    f.setting_changed([&BOARD_ENABLED], |d, _| async move {
+        d.built_in_module_changed("draw").await;
     });
 }

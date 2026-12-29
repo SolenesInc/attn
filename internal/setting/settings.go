@@ -132,6 +132,16 @@ var (
 		Since:   "2026-12-20",
 		Search:  "bots bot assistant permanent agent chat instructions",
 	})
+	BoardEnabled = feature("board_enabled", "Add the Board, a module where you and your agents draw boxes, arrows, text and pen strokes together and you send an agent a message about what is on it: true or false. Needs modules_enabled. Its drawings stay when it is off. Experimental and in progress; off by default.", Info{
+		Name:    "Board",
+		Summary: "Draw diagrams together with your agents. Needs Modules.",
+		Note:    "Your drawings stay when this is turned off.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-29",
+		Search:  "board draw drawing whiteboard canvas diagram sketch boxes arrows pen excalidraw",
+	})
 	ArtifactsEnabled = feature("artifacts_enabled", "Let agents publish artifacts, self-contained web pages the user opens from an ask on any machine and on the phone, with attn artifact publish: true or false. On by default.", Info{
 		Name:    "Artifacts",
 		Summary: "Let agents publish web pages that asks link to.",

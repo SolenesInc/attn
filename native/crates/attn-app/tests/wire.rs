@@ -136,6 +136,7 @@ mod wire {
     mod module_commands;
     mod module_controls;
     mod module_data;
+    mod module_draw;
     mod module_drops;
     mod module_escape;
     mod module_fills_window;
