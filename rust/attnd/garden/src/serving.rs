@@ -23,7 +23,7 @@ use serde_json::{Map, json};
 use crate::prelude::*;
 use crate::roles::{SEED_BELL_CONSUMER, SEED_EVENTS};
 use crate::wait_moves::SEED_WAIT_VIEW_CHANGED;
-use attnd_base::daemon::facts::SESSION_RESPAWNED;
+use attnd_base::daemon::facts::{SESSION_REREGISTERED, SESSION_RESPAWNED};
 use attnd_base::garden::push::{is_beds_fact, is_seeds_fact};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -299,6 +299,7 @@ fn projections(f: &mut Features) {
         }
     });
     let seeds_shown = [
+        SESSION_REREGISTERED,
         SESSION_RESPAWNED,
         CONVERSATION_KEPT_CHANGED,
         SEED_AUTHORIZATION_TYPED,

@@ -464,3 +464,117 @@ fn an_open_context_reads_a_garden_push_heard_during_a_read_that_failed() {
     assert!(!says(&world, "Latest note unavailable."));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn an_open_agents_closed_seed_shows_its_title_and_state_and_sends_no_read_at_each_garden_push() {
+    let growing = tended_by(seed("s-tap11", "Tap letter draft"), "s1");
+    let mut world = start(vec![growing], agent(Some("s-tap11")));
+    assert_eq!(
+        chip(&world).as_deref(),
+        Some("Tap letter draft, Growing. Open seed")
+    );
+    assert!(reads(&world).is_empty());
+
+    let harvested = with(seed("s-tap11", "Tap letter draft"), |s| {
+        s.status = "harvested".into();
+        s.reason = Some("Drafted letter.".into());
+        s.rev = 2;
+    });
+    world.daemon.emit(GardenSeedsChangedMessage {
+        profile_id: PROFILE.into(),
+        order: vec![harvested.id.clone()],
+        seeds: vec![harvested.clone()],
+        total: 1,
+        ..GardenSeedsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        chip(&world).as_deref(),
+        Some("Tap letter draft, Harvested. Open seed")
+    );
+    assert!(reads(&world).is_empty());
+
+    let other = seed("s-other1", "Unrelated task");
+    world.daemon.emit(GardenSeedsChangedMessage {
+        profile_id: PROFILE.into(),
+        order: vec![other.id.clone(), harvested.id.clone()],
+        seeds: vec![other.clone()],
+        total: 2,
+        ..GardenSeedsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        chip(&world).as_deref(),
+        Some("Tap letter draft, Harvested. Open seed")
+    );
+    assert!(
+        reads(&world).is_empty(),
+        "an idle tile with a harvested seed sends no read at each garden push"
+    );
+
+    world.daemon.emit(GardenSeedsChangedMessage {
+        profile_id: PROFILE.into(),
+        order: vec![other.id.clone()],
+        seeds: Vec::new(),
+        total: 2,
+        ..GardenSeedsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(chip(&world).as_deref(), Some("s-tap11, Unknown. Open seed"));
+
+    let withered = with(seed("s-tap11", "Tap letter draft"), |s| {
+        s.status = "withered".into();
+        s.reason = Some("No longer needed.".into());
+        s.rev = 3;
+    });
+    world.daemon.emit(GardenSeedsChangedMessage {
+        profile_id: PROFILE.into(),
+        order: vec![other.id.clone(), withered.id.clone()],
+        seeds: vec![withered.clone()],
+        total: 2,
+        ..GardenSeedsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        chip(&world).as_deref(),
+        Some("Tap letter draft, Withered. Open seed")
+    );
+    assert!(reads(&world).is_empty());
+
+    let another = seed("s-other2", "Another task");
+    world.daemon.emit(GardenSeedsChangedMessage {
+        profile_id: PROFILE.into(),
+        order: vec![another.id.clone(), other.id.clone(), withered.id.clone()],
+        seeds: vec![another],
+        total: 3,
+        ..GardenSeedsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        chip(&world).as_deref(),
+        Some("Tap letter draft, Withered. Open seed")
+    );
+    assert!(
+        reads(&world).is_empty(),
+        "an idle tile with a withered seed sends no read at each garden push"
+    );
+
+    let replanted = with(seed("s-tap11", "Tap letter draft"), |s| {
+        s.status = "planted".into();
+        s.rev = 4;
+    });
+    world.daemon.emit(GardenSeedsChangedMessage {
+        profile_id: PROFILE.into(),
+        order: vec![other.id.clone(), replanted.id.clone()],
+        seeds: vec![replanted],
+        total: 3,
+        ..GardenSeedsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        chip(&world).as_deref(),
+        Some("Tap letter draft, Planted. Open seed")
+    );
+    assert!(reads(&world).is_empty());
+    assert!(world.runtime_is_at_rest());
+}
