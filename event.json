@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: chat commit fails with database is locked",
+  "at": "2026-12-29T00:19:44.706Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52399746932",
+  "repairs": "f7bd9710d9"
+}
