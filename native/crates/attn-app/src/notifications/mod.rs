@@ -23,6 +23,7 @@ pub(crate) struct Panel {
     epoch: u64,
     seen: u64,
     profile: String,
+    profile_switches: u64,
     expanded: Option<String>,
     diagnostic: bool,
     retrying: BTreeSet<String>,
@@ -131,6 +132,7 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
     let panel = &mut state.window.notifications;
     if panel.profile != *profile {
         panel.profile = profile.clone();
+        panel.profile_switches += 1;
         panel.list = None;
         panel.error = None;
         panel.expanded = None;
