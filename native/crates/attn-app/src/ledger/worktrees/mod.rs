@@ -270,6 +270,10 @@ impl Verb {
 }
 
 impl Worktrees {
+    fn shows(&self, profile: &str, machine: Option<&str>) -> bool {
+        self.selected_profile == profile && self.machine.as_deref() == machine
+    }
+
     pub(crate) fn row_state(&self, key: &str) -> Option<&RowState> {
         self.rows.get(key)
     }
@@ -598,7 +602,7 @@ impl Worktrees {
         selected: Option<String>,
         profile: &str,
     ) -> Worktrees {
-        if self.selected_profile != profile || self.machine != machine {
+        if !self.shows(profile, machine.as_deref()) {
             return Worktrees {
                 selected_profile: profile.to_owned(),
                 machine,
@@ -647,7 +651,8 @@ pub(crate) fn read(state: &mut State, tx: &mut Tx) {
             match reply.filter(|r| r.success) {
                 Some(reply) => {
                     let result = reply.worktree_list_result;
-                    let saved = result.saved.unwrap_or_default();
+                    let of_the_home = result.saved.filter(|_| ledger.machine.is_none());
+                    let saved = of_the_home.unwrap_or_default();
                     ledger.rows.retain(|key, row_state| {
                         row_state.is_busy()
                             || result.worktrees.iter().any(|w| w.path == *key)
@@ -915,7 +920,7 @@ fn keep_worktree(state: &mut State, worktree: Worktree, keep: bool, tx: &mut Tx)
         },
         move |state, answer, _| {
             let ledger = &mut state.window.ledger.worktrees;
-            if ledger.selected_profile != profile || ledger.machine != machine {
+            if !ledger.shows(&profile, machine.as_deref()) {
                 return;
             }
             let updated = answer
@@ -971,7 +976,7 @@ fn delete(
         },
         move |state, answer, tx| {
             let ledger = &mut state.window.ledger.worktrees;
-            if ledger.selected_profile != profile {
+            if !ledger.shows(&profile, None) {
                 return;
             }
             let result = answer.parse::<DeleteWorktreeResultMessage>();
@@ -1026,7 +1031,7 @@ fn restore(state: &mut State, key: String, path: String, generation: Option<Stri
         },
         move |state, answer, tx| {
             let ledger = &mut state.window.ledger.worktrees;
-            if ledger.selected_profile != profile {
+            if !ledger.shows(&profile, None) {
                 return;
             }
             let result = answer
@@ -1080,7 +1085,7 @@ fn discard(
         },
         move |state, answer, tx| {
             let ledger = &mut state.window.ledger.worktrees;
-            if ledger.selected_profile != profile {
+            if !ledger.shows(&profile, None) {
                 return;
             }
             let result = answer
@@ -1202,7 +1207,7 @@ pub(crate) fn refresh(state: &mut State, tx: &mut Tx) {
             };
             let now_ms = state.wall_ms();
             let ledger = &mut state.window.ledger.worktrees;
-            if ledger.selected_profile != profile {
+            if !ledger.shows(&profile, None) {
                 return;
             }
             match refused {
