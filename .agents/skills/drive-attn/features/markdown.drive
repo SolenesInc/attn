@@ -1,0 +1,824 @@
+app
+opened() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1900, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
+W=$(cd "$(folder)" && pwd -P)
+mkdir "$W/bin"
+printf '#!/bin/sh\necho "[$1]" >> "%s/opened"\n' "$W" > "$W/bin/xdg-open"
+chmod +x "$W/bin/xdg-open"
+export PATH=$W/bin:$PATH
+[ "$(uname -s)" = Darwin ] || export DBUS_SESSION_BUS_ADDRESS=unix:path=$W/no-bus
+MOD=mod
+[ "$(uname -s)" = Darwin ] || MOD=ctrl
+SAVE=$MOD+Enter
+relaunch
+cat > "$W/bin/shop-server" <<'END'
+#!/usr/bin/env node
+const fs = require("fs");
+const home = process.argv[2];
+let folder = "";
+let input = Buffer.alloc(0);
+const send = (message) => {
+  const body = JSON.stringify({ jsonrpc: "2.0", ...message });
+  process.stdout.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+};
+const once = (name, then) => (fs.existsSync(`${home}/${name}`) ? setTimeout(once, 50, name, then) : then());
+const places = (word) =>
+  fs.readdirSync(folder).filter((name) => name.endsWith(".go")).sort().flatMap((name) =>
+    fs.readFileSync(`${folder}/${name}`, "utf8").split("\n").flatMap((text, line) =>
+      [...text.matchAll(new RegExp(`\\b${word}\\b`, "g"))].map((found) => ({
+        text,
+        uri: `file://${folder}/${name}`,
+        range: { start: { line, character: found.index }, end: { line, character: found.index + word.length } },
+      }))));
+const wordAt = ({ textDocument, position }) => {
+  const line = fs.readFileSync(new URL(textDocument.uri), "utf8").split("\n")[position.line];
+  return [...line.matchAll(/\w+/g)].find((found) => found.index <= position.character && position.character <= found.index + found[0].length)[0];
+};
+const answers = {
+  initialize: ({ rootUri }) => ((folder = new URL(rootUri).pathname), { capabilities: {} }),
+  "textDocument/definition": (params) => places(wordAt(params)).filter((place) => place.text.startsWith(`func ${wordAt(params)}(`)).slice(0, 1),
+  "textDocument/references": (params) => places(wordAt(params)).filter((place) => !place.text.startsWith("//")),
+  "textDocument/hover": (params) => ({ contents: `the type of ${wordAt(params)}` }),
+};
+const hear = ({ id, method, params }) => {
+  if (method === "exit") process.exit(0);
+  if (method === "initialized") {
+    send({ method: "$/progress", params: { token: "1", value: { kind: "begin", title: "Counting the shelves" } } });
+    once("loading", () => send({ method: "$/progress", params: { token: "1", value: { kind: "end" } } }));
+  }
+  if (id === undefined || !method) return;
+  const answer = () => send({ id, result: answers[method] ? answers[method](params) : null });
+  setTimeout(answer, method.startsWith("textDocument/") && fs.existsSync(`${home}/slow`) ? 2000 : 0);
+};
+process.stdin.on("data", (chunk) => {
+  input = Buffer.concat([input, chunk]);
+  for (;;) {
+    const head = input.indexOf("\r\n\r\n");
+    if (head < 0) return;
+    const length = Number(/Content-Length: (\d+)/i.exec(input.subarray(0, head).toString())[1]);
+    if (input.length < head + 4 + length) return;
+    const body = input.subarray(head + 4, head + 4 + length).toString();
+    input = input.subarray(head + 4 + length);
+    hear(JSON.parse(body));
+  }
+});
+END
+chmod +x "$W/bin/shop-server"
+fixture() {
+  jq -n '{version: 1, minimumWorkingMs: 300, turns: [
+    {includes: "A question from the user", actions: [{type: "capture", name: "doc", pattern: "--doc (\\S+)"}, {type: "capture", name: "question", pattern: "(review-[0-9a-f-]{36})"}, {type: "attn", args: ["review", "answer", "--doc", "{{doc}}", "{{question}}", "-m", "Two is enough."]}]},
+    {includes: "Set up go navigation", actions: [{type: "exec", cmd: "sh", args: ["../finds-server"]}, {type: "reply", text: "Found it."}]},
+    {includes: "Markdown Annotations", actions: [{type: "reply", text: "Read the annotations."}]},
+    {includes: "show ", actions: [{type: "capture", name: "file", pattern: "show (\\S+)"}, {type: "attn", args: ["open", "{{file}}"]}]},
+    {includes: "send me", actions: [{type: "capture", name: "file", pattern: "send me (\\S+)"}, {type: "exec", cmd: "sh", args: ["-c", ("printf " + ("{\"tool_name\": \"SendUserFile\", \"tool_input\": {\"files\": [\"%s\"]}, \"cwd\": \"%s\"}" | @sh) + " {{file}} \"$PWD\" | \"$ATTN_WRAPPER_PATH\" _hook-tool-use")]}]}
+  ]}' > "$1/.attn-mock-agent.json"
+}
+starts() {
+  fixture "$2"
+  A=$(agent "$1" "$2")
+  on "$A"
+}
+on() {
+  shows "sidebar.session.$1"
+  press "sidebar.session.$1"
+  onscreen "$1"
+}
+_tile_named() { _bridge tree && TILE=$(jq -er --arg name "$1" 'first(.. | objects | select((.key? // "" | test("^tile.tile-[^.]+$")) and .name == $name) | .key | ltrimstr("tile."))' <<< "$OUT"); }
+tile_opens() {
+  _until _tile_named "$1" || _fail "no tile is named $1" "$(jq -c '[.. | objects | select(.key? // "" | startswith("tile.tile-")) | [.key, .name]]' <<< "$OUT")"
+  D=tile.$TILE.document
+  E=notebook.tile.$TILE.editor
+}
+panes() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[] | select(any(.panes[]; .session_id == $id)) | . as $d | .tree_json | fromjson | [.. | objects | .tile_id? // .pane_id? // empty] | map(. as $leaf | ($d.panes[] | select(.pane_id == $leaf) | .session_id) // $leaf) | .[]'; }
+beside() { [ "$(panes "$1" | grep -A 1 -x "$1" | tail -1)" = "$TILE" ] || _fail "the tile is not beside $1" "$(panes "$1")"; }
+count_tiles() { leaves | grep -c "$1"; }
+leaves() { wsctl list 2> /dev/null | jq -r --arg of "$(basename "$RUN")" --arg seed "${SEED:-no seed}" '.desktops[] | .id as $on | .tree_json | select(. != "" and . != null) | fromjson | .. | objects | select(.tile_id and ((.tile_params // "") | contains($of) or . == $seed)) | "\($on) \(.tile_id)"'; }
+removes() { wsctl request --event profile_action_result --json "{\"cmd\": \"desktop_remove_leaf\", \"request_id\": \"drive\", \"desktop_id\": \"$1\", \"leaf_id\": \"$2\"}" < /dev/null > /dev/null 2>&1; }
+tidy() {
+  local on leaf
+  leaves | while read -r on leaf; do removes "$on" "$leaf"; done
+}
+drops_profile() { wsctl request --event profile_action_result --json "{\"cmd\": \"profile_delete\", \"request_id\": \"drive\", \"profile_id\": \"$THERE\", \"expected_revision\": $(./attn list 2> /dev/null | jq --arg id "$THERE" '.profiles[] | select(.id == $id) | .revision')}" > /dev/null 2>&1; }
+_notice() { _bridge state '{"of": "window"}' && [[ "$(jq -r '.notice // "" | tostring' <<< "$OUT")" == *"$1"* ]]; }
+says() { _until _notice "$1" || _fail "no notice says: $1" "$OUT"; }
+home_of() {
+  H=$(cd "$(folder)" && pwd -P)
+  trap tidy EXIT
+}
+desktop_now() { bridge state '{"of": "window"}' | jq -r .current_desktop; }
+to_tile() {
+  press "sidebar.tile.$(desktop_now).$1"
+  state window ".keyboard.pane == \"$1\""
+}
+_scroll_is() { _bridge tree && jq -e --arg key "$1" "first(.. | objects | select(.key? == \$key)) | .scroll[1:] | (.[0] | round) as \$at | (.[1] | round) as \$end | $2" <<< "$OUT" > /dev/null; }
+scrolls() { WITHIN=${WITHIN:-5} _until _scroll_is "$1" "$2" || _fail "$1 is not scrolled so that $2" "$(jq -c --arg key "$1" 'first(.. | objects | select(.key? == $key)) | .scroll' <<< "$OUT")"; }
+_editor_shows() { wsctl list 2> /dev/null | jq -e --arg name "$1" --arg of "$(basename "$RUN")" 'any(.desktops[].tree_json | select(. != "" and . != null) | fromjson | .. | objects | select(.tile_kind? == "notebook") | .tile_params | fromjson; .path == $name and (.root | contains($of)))' > /dev/null; }
+_caret_on() { _bridge tree && jq -e --argjson line "$1" 'any(.. | objects; .name? == "File contents" and ((.states // []) | index("focused")) and .selection[0] == $line)' <<< "$OUT" > /dev/null; }
+opened_with() { [ "$(uname -s)" = Darwin ] || becomes "$1" cat "$W/opened"; }
+changed_repo() {
+  [ -z "${R:-}" ] || return 0
+  home_of
+  R=$H/shop
+  mkdir "$R"
+  printf 'module shop\n\ngo 1.22\n' > "$R/go.mod"
+  printf 'package main\n\nfunc main() {\n\tprintln(total([]int{1, 2}))\n}\n' > "$R/main.go"
+  { printf 'package main\n\n// total adds the prices.\nfunc total(prices []int) int {\n\tsum := 0\n\tfor _, price := range prices {\n\t\tsum += price\n\t}\n\treturn sum\n}\n\n'; seq 1 30 | sed 's/^/\/\/ filler /'; } > "$R/total.go"
+  printf '# Shop\n\nAdds the prices of a cart.\n\nThe last words.\n' > "$R/words.md"
+  echo one > "$R/LICENSE"
+  _git init -q
+  _git remote add origin "https://example.invalid/$(basename "$H")/shop.git"
+  _git add .
+  _git commit -qm "Add the shop"
+  sed -i.old 's/sum += price/sum += price * 2/' "$R/total.go"
+  sed -i.old 's/of a cart/of a whole cart/' "$R/words.md"
+  rm "$R/total.go.old" "$R/words.md.old"
+  echo two > "$R/LICENSE"
+  attn nav set go "$(shop_server)" --repository "$R"
+  exits 0
+  trap 'attn nav rm go --repository "$R"; tidy' EXIT
+}
+_cursor_is() { _bridge tree && [[ "$(jq -r --arg key "$D" '[.. | objects | select(.key?)] | (first(.[] | select(.key == $key)).activeDescendant) as $at | first(.[] | select(.key == $at)) | .name // .key' <<< "$OUT")" == $1 ]]; }
+cursor() { WITHIN=${WITHIN:-5} _until _cursor_is "$1" || _fail "the cursor is not on: $1" "$(jq -c --arg key "$D" 'first(.. | objects | select(.key? == $key)).activeDescendant as $at | first(.. | objects | select(.key? == $at)) | [.key, .name]' <<< "$OUT")"; }
+shop_server() { jq -nc --arg server "$W/bin/shop-server" --arg home "$H" '{command: [$server, $home], extensions: [".go"]}'; }
+_git() { git -C "$R" -c user.name=Drive -c user.email=drive@example.invalid -c commit.gpgsign=false "$@"; }
+reviewed() {
+  changed_repo
+  attn review start "$H/review.md" --repository "$R" --base HEAD
+  exits 0
+  printf '\n# Double the prices\n\nA cart now counts each price twice.\n\n```mermaid before\nsequenceDiagram\n  main->>total: total(prices)\n  %%%% stop: total.go:4-10\n```\n\n```mermaid after\nsequenceDiagram\n  main->>total: twice(prices)\n  %%%% stop: total.go:4-10\n  total->>words: tell\n  %%%% stop: words.md:1-5\n```\n\n## The sum\n\n### total.go:4-10\n\n- L7!: The only line that changes.\n\n## The words\n\n### words.md:1-5\n\n## Not shown\n\n- LICENSE: the year.\n' >> "$H/review.md"
+  starts "$1" "$H"
+  attn open "$H/review.md" --session "$A"
+  exits 0
+  lacks warning
+  tile_opens "Double the prices"
+  V=tile.$TILE.review
+}
+
+drive "An agent opens a file beside itself without taking the keyboard, and the tile follows the file on disk"
+  home_of
+  printf '# Drive notes\n\nFirst words.\n' > "$H/notes.md"
+  starts md-shows "$H"
+  T=$(bridge state '{"of": "window"}' | jq -r .keyboard.pane)
+  say "$A" "show notes.md"
+  sees "$A" "opened $H/notes.md"
+  tile_opens "Drive notes"
+  holds "$E" "First words."
+  beside "$A"
+  state window ".keyboard.pane == \"$T\""
+  echo "A new line." >> "$H/notes.md"
+  holds "$E" "A new line."
+  mv "$H/notes.md" "$H/away.md"
+  holds "tile.$TILE" "file not found: $H/notes.md"
+  mv "$H/away.md" "$H/notes.md"
+  holds "$E" "A new line."
+  head -c 1048577 /dev/zero | tr '\0' 'x' > "$H/notes.md"
+  holds "tile.$TILE" "too large to preview (1048577 bytes, max 1048576)"
+  printf '# Drive notes\n\nShort again.\n' > "$H/notes.md"
+  holds "$E" "Short again."
+
+drive "A document draws its front matter, alerts, tables and diagrams, and shows the source of a diagram it cannot draw"
+  home_of
+  printf -- '---\nowner: someone\n---\n# Rich drive\n\n> [!NOTE]\n> Mind this.\n\n| Fruit | Count |\n| - | - |\n| Pears | 3 |\n\n```mermaid\ngraph LR; Alpha-->Beta\n```\n\n```mermaid\nnot a diagram\n```\n' > "$H/rich.md"
+  starts md-reads "$H"
+  attn open "$H/rich.md"
+  prints "opened $H/rich.md"
+  tile_opens "Rich drive"
+  named "$E.line.0.fm.0" "owner someone"
+  holds "$E.line.5" "Note"
+  holds "$E.line.8" "Pears"
+  holds "$E.line.12" "Flowchart"
+  holds "$E.line.12" "Beta"
+  holds "$E.line.16" "Diagram failed to render"
+  holds "$E.line.16" "not a diagram"
+
+drive "attn open puts the tile beside the session you name, and opening a file again returns to its tile"
+  home_of
+  printf '# Second file\n\nWords.\n' > "$H/second.md"
+  starts md-one "$H"
+  FIRST=$A
+  B=$(folder)
+  starts md-two "$B"
+  attn open "$H/second.md" --session "$FIRST"
+  exits 0
+  tile_opens "Second file"
+  beside "$FIRST"
+  attn open "$H/second.md" --session "$A"
+  exits 0
+  beside "$FIRST"
+  [ "$(count_tiles .)" = 1 ] || _fail "the file has two tiles" "$(leaves)"
+
+drive "attn open says why it cannot open something, and opens nothing"
+  home_of
+  attn open "$H/missing.md"
+  exits 1
+  prints "$H/missing.md"
+  attn open
+  exits 1
+  prints "usage: attn open <file.md|seed-id>"
+  printf '# Named like a seed\n' > "$H/s-notes.md"
+  run bash -c "cd '$H' && '$PWD/attn' open s-notes.md"
+  exits 1
+  prints '"s-notes.md" is not a seed id'
+  leaves > "$H/tiles"
+  [ ! -s "$H/tiles" ] || _fail "a tile opened" "$(cat "$H/tiles")"
+  run bash -c "cd '$H' && '$PWD/attn' open ./s-notes.md"
+  exits 0
+  tile_opens "Named like a seed"
+
+drive "The finder lists recent files, finds one by a few letters, and browses a path, and picking an open file returns to its tile"
+  home_of
+  mkdir -p "$H/docs/deep"
+  printf '# Never opened\n' > "$H/docs/deep/quarterly-report.md"
+  printf '# Opened once\n' > "$H/apples.md"
+  printf '# Opened twice\n' > "$H/pears.md"
+  starts md-finds "$H"
+  attn open "$H/pears.md" --session "$A"
+  attn open "$H/pears.md" --session "$A"
+  tile_opens "Opened twice"
+  FIRST=$TILE
+  attn open "$H/apples.md" --session "$A"
+  tile_opens "Opened once"
+  on "$A"
+  key file.open
+  is opener.field focused
+  above "opener.row.$H/pears.md" "opener.row.$H/apples.md"
+  hides "opener.row.$H/docs/deep/quarterly-report.md"
+  text qrtrep
+  marked "opener.row.$H/docs/deep/quarterly-report.md"
+  key enter
+  hides opener.dialog
+  tile_opens "Never opened"
+  beside "$A"
+  on "$A"
+  pick "open a markdown file" open-markdown-file
+  is opener.field focused
+  text "$H/do"
+  marked "opener.row.$H/docs"
+  key enter
+  reads opener.field "*docs/"
+  marked "opener.row.$H/docs/deep"
+  key mod+a
+  text "pears"
+  marked "opener.row.$H/pears.md"
+  key enter
+  hides opener.dialog
+  state window ".keyboard.pane == \"$FIRST\""
+  [ "$(count_tiles .)" = 3 ] || _fail "a file has two tiles" "$(leaves)"
+
+drive "A markdown file that an agent sends opens beside the agent, or waits in recent files when the setting is off"
+  home_of
+  printf '# Sent once\n' > "$H/sent.md"
+  printf '# Sent quietly\n' > "$H/quiet.md"
+  starts md-sends "$H"
+  say "$A" "send me $H/sent.md"
+  tile_opens "Sent once"
+  beside "$A"
+  setting open_sent_files_enabled false
+  say "$A" "send me $H/quiet.md"
+  settle "$A"
+  finds_recent() {
+    key file.open
+    _bridge wait "$(_target "opener.row.$1" '{"timeout_ms": 1000}')" || { key escape; return 1; }
+  }
+  _until finds_recent "$H/quiet.md" || _fail "the finder does not list it"
+  key escape
+  setting open_sent_files_enabled true
+  printf '# Sent after\n' > "$H/after.md"
+  on "$A"
+  say "$A" "send me $H/after.md"
+  tile_opens "Sent after"
+  [ "$(count_tiles .)" = 2 ] || _fail "a tile opened" "$(leaves)"
+
+drive "A link in a document opens text at its line in the editor, a picture in the gallery, and other files where the system does"
+  home_of
+  mkdir "$H/src"
+  printf 'one\ntwo\nthree\nfour\n' > "$H/src/main.go"
+  cp native/crates/attn-app/assets/icon.png "$H/pic.png"
+  printf '%%PDF-1.4\n' > "$H/paper.pdf"
+  printf 'x' > "$H/data.blob"
+  ln -s paper.pdf "$H/linked.pdf"
+  printf '# Links\n\n[Code](src/main.go:3)\n\n[Pic](pic.png)\n\n[Paper](paper.pdf)\n\n[Data](data.blob)\n\n[Linked](linked.pdf)\n\n[Gone](gone.txt)\n\n[Web](https://example.invalid/page)\n' > "$H/links.md"
+  starts md-links "$H"
+  attn open "$H/links.md"
+  tile_opens Links
+  press paper.pdf
+  opened_with "[$H/paper.pdf]"
+  press data.blob
+  says "attn knows no app for data.blob, so it is shown in its folder"
+  opened_with "[$H]"
+  press linked.pdf
+  says "Could not open linked.pdf: linked.pdf is a symbolic link"
+  press gone.txt
+  says "there is no file at $H/gone.txt"
+  press https://example.invalid/page
+  opened_with "[https://example.invalid/page]"
+  press pic.png
+  shows gallery.picture.0
+  key escape
+  hides gallery.picture.0
+  press src/main.go:3
+  _until _editor_shows main.go || _fail "no editor tile opened" "$(leaves)"
+  _until _caret_on 3 || _fail "the caret is not on line 3"
+  text zz
+  becomes "zzthree" cat "$H/src/main.go"
+  [ "$(uname -s)" = Darwin ] || [ "$(wc -l < "$W/opened")" = 3 ] || _fail "the system opened more than three things" "$(cat "$W/opened")"
+
+drive "A link in an ask opens a copy of its file once the file is gone, and says when the copy was made"
+  home_of
+  printf '# Copied words\n' > "$H/kept.md"
+  printf '%%PDF-1.4\n' > "$H/paper.pdf"
+  printf 'Read [the words](kept.md) and [the paper](paper.pdf).\n\n:::question\nShip it?\n- [ ] Yes\n- [ ] No\n:::\n' > "$H/ask.md"
+  starts md-asks "$H"
+  KEPT=$(./attn instance resolve --field dataDir)/file-cache/files
+  before=$(find "$KEPT" -type f 2> /dev/null | wc -l)
+  attn ask --session "$A" --subject "Kept words" --file "$H/ask.md"
+  ASK=$(id_in 'a-[a-z0-9]{6}')
+  trap 'attn ask close "$ASK" --session "$A"; tidy' EXIT
+  becomes "[$((before + 2))]" eval 'echo "[$(find "$KEPT" -type f | wc -l)]"'
+  press titlebar.asks
+  press "asks.row.$ASK"
+  named asks.subject "Kept words"
+  press paper.pdf
+  opened_with "[$H/paper.pdf]"
+  rm "$H/paper.pdf" "$H/kept.md"
+  press kept.md
+  says "kept.md opened from the copy made"
+  holds asks.panel "Copied words"
+  press paper.pdf
+  says "paper.pdf opened from the copy made"
+  [ "$(uname -s)" = Darwin ] || tail -1 "$W/opened" | grep -q "file-cache/.*/paper.pdf" || _fail "the system did not get the copy" "$(cat "$W/opened")"
+  press asks.close
+  hides asks.sheet
+
+drive "Known agent and seed ids in a document are links that show a card and open what they name, and other words are not"
+  home_of
+  starts md-named "$H"
+  SHORT=$(./attn agent list 2> /dev/null | awk '$2 == "md-named" {print $1}')
+  attn seed plant "Named in a document"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  trap 'attn seed wither "$SEED" --force -m "The check is done"; tidy' EXIT
+  printf '# Ids\n\nAsk %s about %s.\n\nCode `%s` and s-zzzzzz.\n' "$SHORT" "$SEED" "$SEED" > "$H/ids.md"
+  attn open "$H/ids.md"
+  tile_opens Ids
+  hover "$E.line.0"
+  hover "attn-session:$A"
+  named words.agent-card.picked.name md-named
+  hover "attn-seed:$SEED"
+  holds words.seed-card "Named in a document"
+  bridge tree | jq -e --arg key "$E.line.4" '[.. | objects | select(.key? == $key) | .. | objects | .role?] | index("label") and (index("link") | not)' > /dev/null || _fail "the code span or the unknown id is a link"
+  press "attn-session:$A"
+  onscreen "$A"
+  press "attn-seed:$SEED"
+  shows "tile.tile-seed-$SEED"
+  B=$(agent md-gone "$H")
+  SHORT=$(./attn agent list 2> /dev/null | awk '$2 == "md-gone" {print $1}')
+  printf '# Ids\n\nAsk %s.\n' "$SHORT" > "$H/ids.md"
+  to_tile "$TILE"
+  shows "attn-session:$B"
+  attn agent close "$B" -m "The check is done" --source-session "$B"
+  exits 0
+  press "attn-session:$B"
+  holds words.agent-card.picked.state "closed"
+  is words.agent-card focused
+
+drive "The find key searches a document, and Escape leaves it"
+  home_of
+  { printf '# Plan\n\nneedle one\n'; for i in $(seq 1 60); do printf '\nWords %s.\n' "$i"; done; printf '\n## Setup\n\nneedle two\n'; for i in $(seq 1 60); do printf '\nMore words %s.\n' "$i"; done; printf '\n## Ship\n\nneedle three\n'; } > "$H/long.md"
+  starts md-seeks "$H"
+  attn open "$H/long.md"
+  tile_opens Plan
+  S=notebook.tile.$TILE.scroll
+  to_tile "$TILE"
+  key terminal.find
+  is "$E.find" focused
+  text needle
+  named "$E.findcount" "3 matches"
+  key enter
+  key enter
+  scrolls "$S" '$at > 100 and $at < $end - 100'
+  key enter
+  scrolls "$S" '$at > $end - 100'
+  key escape
+  hides "$E.findbar"
+
+drive "With vim keys on, letter keys scroll, search, and start editing a document that is not being edited"
+  home_of
+  setting vim_mode_enabled false
+  { printf '# Plan\n\nneedle one\n'; for i in $(seq 1 60); do printf '\nWords %s.\n' "$i"; done; printf '\n## Setup\n\nneedle two\n'; for i in $(seq 1 60); do printf '\nMore words %s.\n' "$i"; done; printf '\n## Ship\n\nneedle three\n'; } > "$H/long.md"
+  starts md-vim "$H"
+  attn open "$H/long.md"
+  tile_opens Plan
+  S=notebook.tile.$TILE.scroll
+  to_tile "$TILE"
+  pick "turn on vim keys" toggle-vim-mode
+  becomes true ./attn settings get vim_mode_enabled
+  key j
+  scrolls "$S" '$at > 0 and $at < 100'
+  key shift+g
+  scrolls "$S" '$at == $end'
+  text gg
+  scrolls "$S" '$at == 0'
+  key j
+  scrolls "$S" '$at > 0 and $at < 100'
+  text "]]"
+  scrolls "$S" '$at > 100 and $at < $end - 100'
+  text gg
+  key /
+  is "$E.find" focused
+  text needle
+  key enter
+  key n
+  scrolls "$S" '$at > 100 and $at < $end - 100'
+  key n
+  scrolls "$S" '$at > $end - 100'
+  key shift+n
+  scrolls "$S" '$at < $end - 100'
+  key escape
+  key i
+  is "$E" focused
+  text qq
+  becomes qq cat "$H/long.md"
+  key escape
+  text gg
+  scrolls "$S" '$at == 0'
+  pick "turn off vim keys" toggle-vim-mode
+  becomes false ./attn settings get vim_mode_enabled
+  key shift+g
+  key terminal.find
+  is "$E.find" focused
+  scrolls "$S" '$at == 0'
+
+drive "Focus shows the document alone until Return or Escape, and the close key and the close button take the tile away but not the file"
+  home_of
+  printf '# Alone\n\nWords.\n' > "$H/alone.md"
+  starts md-focus "$H"
+  P=$(wsctl list 2> /dev/null | jq -r --arg id "$A" '.desktops[].panes[] | select(.session_id == $id) | .pane_id')
+  attn open "$H/alone.md"
+  tile_opens Alone
+  shows "tile.$P"
+  press "tile.$TILE.focus"
+  shows "tile.$TILE.return"
+  hides "tile.$P"
+  press "tile.$TILE.return"
+  shows "tile.$P"
+  to_tile "$TILE"
+  key terminal.toggleMaximize
+  hides "tile.$P"
+  key escape
+  shows "tile.$P"
+  to_tile "$TILE"
+  key terminal.close
+  hides "tile.$TILE"
+  there "$H/alone.md"
+  attn open "$H/alone.md"
+  press "tile.$TILE.close"
+  hides "tile.$TILE"
+  there "$H/alone.md"
+
+drive "A link to a heading scrolls the document to it, and a press on a picture opens it larger"
+  home_of
+  cp native/crates/attn-app/assets/icon.png "$H/pic.png"
+  { printf '# Top\n\n[Far](#far-below)\n\n![A pic](pic.png)\n'; seq 1 60 | sed 's/^/\nLine /'; printf '\n## Far below\n'; seq 1 60 | sed 's/^/\nLast /'; } > "$H/jumps.md"
+  starts md-jumps "$H"
+  attn open "$H/jumps.md"
+  tile_opens Top
+  press "$E.line.4.image"
+  shows image-preview.picture
+  key escape
+  hides image-preview.picture
+  scrolls "notebook.tile.$TILE.scroll" '$at == 0'
+  press "#far-below"
+  scrolls "notebook.tile.$TILE.scroll" '$at > 100 and $at < $end - 100'
+
+drive "attn opens no file in its own data folder or in another profile's Notebook"
+  home_of
+  DATA=$(./attn instance resolve --field dataDir)
+  printf '# Own\n\n[Log](%s/daemon.log)\n' "$DATA" > "$H/own.md"
+  starts md-refused "$H"
+  attn open "$H/own.md"
+  press "$DATA/daemon.log"
+  says "is in attn's own data folder, and attn opens no path there"
+  THERE=$(wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "Md side"}' 2> /dev/null | jq -r .profile.id)
+  trap 'drops_profile; tidy' EXIT
+  mkdir "$H/notes"
+  echo "# Secret" > "$H/notes/secret.md"
+  attn open "$H/notes/secret.md" --session "$A"
+  exits 0
+  tile_opens Secret
+  attn settings set notebook.root "$H/notes" --profile "$THERE"
+  exits 0
+  attn open "$H/notes/secret.md" --session "$A"
+  exits 1
+  prints "is in another profile's Notebook"
+
+drive "A document's tile comes back after attn restarts and shows what the file says now"
+  home_of
+  printf '# Before\n\nOld words.\n' > "$H/stays.md"
+  starts md-stays "$H"
+  attn open "$H/stays.md"
+  tile_opens Before
+  holds "$E" "Old words."
+  restart_daemon
+  printf '# After\n\nNew words.\n' > "$H/stays.md"
+  relaunch
+  on "$A"
+  to_tile "$TILE"
+  tile_opens After
+  holds "$E" "New words."
+  beside "$A"
+
+drive "With Modules on, a file type opens in the opener that the user chose, until the choice goes back to Default"
+  home_of
+  setting modules_enabled true
+  setting file_openers ""
+  printf 'city,people\nLund,90\n' > "$H/cities.csv"
+  printf '# Cities\n\n[Table](cities.csv)\n' > "$H/cities.md"
+  starts md-chooses "$H"
+  attn open "$H/cities.csv"
+  shows "tile.$(leaves | cut -d ' ' -f 2)"
+  leaves | grep -q tile-markdown || _fail "it did not open as a document" "$(leaves)"
+  tidy
+  attn settings set file_openers '{"csv": "notebook"}'
+  attn open "$H/cities.csv"
+  prints "opened $H/cities.csv"
+  _until _editor_shows cities.csv || _fail "no editor tile opened" "$(leaves)"
+  page desktop
+  press settings.file-opener.csv.default
+  becomes "[]" eval 'echo "[$(./attn settings get file_openers 2> /dev/null)]"'
+  key escape
+  tidy
+  attn open "$H/cities.csv"
+  leaves | grep -q tile-markdown || _fail "it did not open as a document" "$(leaves)"
+
+drive "Open in editor runs the configured editor in the agent's folder, or falls back to the editor from the app's environment"
+  home_of
+  setting editor_executable 'pwd > from-setting; echo'
+  starts md-edits "$H"
+  pick "open in editor" open-in-editor
+  becomes "$H" cat "$H/from-setting"
+  trap 'unset EDITOR; relaunch; tidy' EXIT
+  export EDITOR='pwd > from-environment; echo'
+  relaunch
+  on "$A"
+  setting editor_executable ""
+  pick "open in editor" open-in-editor
+  becomes "$H" cat "$H/from-environment"
+
+drive "attn review start begins a review of a change, and check says what is wrong with it"
+  changed_repo
+  attn review start "$H/review.md" --repository "$R" --base HEAD
+  exits 0
+  prints "created $H/review.md"
+  printf '\n# Prices\n\n### total.go:4-90\n' >> "$H/review.md"
+  attn review check "$H/review.md"
+  exits 1
+  prints "the stop total.go:4-90 ends past the file"
+  prints "2 changed files are neither shown by a stop nor listed under"
+  attn open "$H/review.md"
+  exits 0
+  prints "warning: "
+  prints "ends past the file"
+  sed -i.old 's/4-90/4-41/' "$H/review.md"
+  printf '\n## Not shown\n\n- LICENSE: the year.\n- words.md: a word.\n' >> "$H/review.md"
+  attn review check "$H/review.md"
+  exits 0
+  prints "no problems"
+  BASE=$(grep ^base: "$H/review.md")
+  HEAD_WAS=$(grep ^head: "$H/review.md")
+  echo three > "$R/LICENSE"
+  attn review start "$H/review.md" --repository "$R"
+  exits 0
+  [ "$(grep ^base: "$H/review.md")" = "$BASE" ] || _fail "the base is another commit" "$(cat "$H/review.md")"
+  [ "$(grep ^head: "$H/review.md")" != "$HEAD_WAS" ] || _fail "the head is the old one" "$HEAD_WAS"
+  grep -q "^### total.go:4-41" "$H/review.md" || _fail "the document lost its text" "$(cat "$H/review.md")"
+
+drive "A review shows each stop's lines with the change and the agent's notes, and keyboard keys move the cursor through it"
+  reviewed md-review
+  named "$V.facts" "base * → head * · 3 files · +3 −3 · 2 stops show 4 of 6 changed lines*"
+  named "$V.part.6" "total.go L4–10"
+  named "$V.part.6.row.3" "removed line 7: *sum += price"
+  named "$V.part.6.row.4" "added line 7: *sum += price \* 2"
+  holds "$V.part.6" "The only line that changes."
+  named "$V.part.8.row.1" "changed block, line 3"
+  holds "$V.part.10" "LICENSE"
+  press "$V.keys"
+  key Down
+  key Down
+  cursor "base * → head *"
+  key Enter
+  is "$V.facts" expanded
+  shows "$V.file.0"
+  key l
+  cursor "unchanged line 4: *"
+  key j
+  cursor "unchanged line 5: *"
+  key e
+  named "$V.part.6" "total.go L1–20"
+  key l
+  cursor "unchanged block, line 1"
+  sed -i.old 's/return sum/return sum + 1/' "$R/total.go"
+  _shown() { _bridge tree && [[ "$OUT" == *"added line 9: "* ]]; }
+  _until _shown || _fail "the stop does not follow the file"
+
+drive "A review opens any file whole at the cursor, searches the repository, and steps back through the files it opened"
+  reviewed md-files
+  press "$V.keys"
+  key l
+  key j
+  key Enter
+  named "$V.view.row.4" "unchanged line 5: *"
+  is "$V.view.row.4" selected
+  shows "$V.view.row.40"
+  key l
+  is "$V.view.row.6" selected
+  key /
+  holds review.search LICENSE
+  text "func main"
+  named review.search.option.0 "*main.go:3"
+  key Enter
+  named "$V.view.row.2" "unchanged line 3: func main*"
+  is "$V.view.row.2" selected
+  key ctrl+o
+  named "$V.view.row.6" "removed line 7: *"
+  key escape
+  hides "$V.view"
+
+drive "A review reads as a Brief, a Walkthrough and a Map, and keeps its place between them"
+  reviewed md-frames
+  is "$V.frame.1" selected
+  press "$V.keys"
+  key l
+  key j
+  key 2
+  is "$V.frame.2" selected
+  is "$V.view.row.4" selected
+  key l
+  named "$V.view.row.0" "*# Shop"
+  key h
+  named "$V.view.row.0" "*package main"
+  key 3
+  shows "$V.map"
+  holds "$V.map.arrow" "Arrow 1 of 2"
+  key l
+  holds "$V.map.arrow" "Arrow 2 of 2"
+  holds "$V.map.arrow" tell
+  key b
+  is "$V.map.side.before" selected
+  holds "$V.map.arrow" "total(prices)"
+  key 1
+  hides "$V.map"
+  is "$V.part.3.side.before" selected
+
+drive "Notes wait to be sent with the verdict, while a question goes at once and is answered under its line"
+  reviewed md-marks
+  press "$V.keys"
+  key l
+  key j
+  key c
+  text "Why a new sum?"
+  key Enter
+  holds "$V.part.6" "Why a new sum?"
+  key j
+  key j
+  key j
+  key a
+  text "Is two enough?"
+  key Enter
+  sees "$A" "# A question from the user's review"
+  sees "$A" "answered review-"
+  holds "$V.part.6" "Two is enough."
+  attn agent peek "$A"
+  lacks "Why a new sum?"
+  key markdown.sendAnnotations
+  is review.send.verdict.r checked
+  key a
+  is review.send.verdict.a checked
+  key Enter
+  sees "$A" "Why a new sum?"
+  sees "$A" "Verdict: "
+  attn agent peek "$A"
+  _has "Approve" || _has "approve" || _fail "the verdict is not approve" "$OUT"
+  omits "$V.part.6" "Why a new sum?"
+  SENT=$(grep ^head: "$H/review.md" | cut -d ' ' -f 2)
+  echo three > "$R/LICENSE"
+  attn review start "$H/review.md" --repository "$R"
+  exits 0
+  [ "$(grep ^base: "$H/review.md" | cut -d ' ' -f 2)" = "$SENT" ] || _fail "the next review does not start at the one that was sent" "$(cat "$H/review.md")"
+
+drive "An edit in a review saves to the file, can be undone, and does not overwrite a change made on disk"
+  reviewed md-edits
+  press "$V.keys"
+  key l
+  key j
+  key i
+  is review.edit.field focused
+  key "$MOD+a"
+  text "sum := 5"
+  key Enter
+  becomes "sum := 5" sed -n 5p "$R/total.go"
+  named "$V.part.6.row.2" "added line 5: sum := 5"
+  holds "$V.part.6" "Saved to the file. It was:"
+  key u
+  becomes "sum := 0" sed -n 5p "$R/total.go"
+  omits "$V.part.6" "Saved to the file. It was:"
+  key i
+  is review.edit.field focused
+  sed -i.old 's/sum := 0/sum := 7/' "$R/total.go"
+  text " + 1"
+  key Enter
+  holds review.edit.problem "changed"
+  becomes "sum := 7" sed -n 5p "$R/total.go"
+  key escape
+
+drive "A stop on a markdown file is read and edited as text, and its file opens in the editor"
+  reviewed md-words
+  press "$V.keys"
+  key l
+  key l
+  key j
+  cursor "changed block, line 3"
+  key i
+  reads review.edit.field "Adds the prices of a whole cart."
+  text " Twice."
+  key "$SAVE"
+  becomes "whole cart. Twice." cat "$R/words.md"
+  key o
+  _until _editor_shows words.md || _fail "no editor tile shows words.md"
+
+drive "Code navigation keys in a review find the definition, uses, and type of a name, and a late answer waits to be taken"
+  changed_repo
+  touch "$H/loading"
+  attn nav status --repository "$R"
+  prints shop-server
+  reviewed md-nav
+  named "$V.server.go" "go loading *s: Counting the shelves*"
+  attn nav status --repository "$R"
+  prints "Counting the shelves"
+  rm "$H/loading"
+  named "$V.server.go" "go ready"
+  attn nav check main.go:4 --repository "$R"
+  exits 0
+  prints "total -> total.go:4"
+  attn nav check go.mod:1 --repository "$R"
+  exits 1
+  press "$V.keys"
+  key l
+  text gd
+  shows "$V.nav.note"
+  key s
+  named review.nav.panel "Uses of total"
+  named review.nav.place.0 "*main.go*"
+  key Enter
+  named "$V.view.row.3" "unchanged line 4: *println(total(*"
+  is "$V.view.row.3" selected
+  touch "$H/slow"
+  text gd
+  key s
+  key j
+  is "$V.view.row.4" selected
+  shows review.nav.offer
+  is "$V.view.row.4" selected
+  key Enter
+  named "$V.view.row.3" "unchanged line 4: func total*"
+  is "$V.view.row.3" selected
+  rm "$H/slow"
+  text K
+  key s
+  holds review.nav.panel "the type of total"
+  key escape
+  setting code_navigation_idle_stop_seconds 0
+  key terminal.close
+  hides "tile.$TILE"
+  _stopped() { attn nav status --repository "$R" && ! _has "go in $R"; }
+  _until _stopped || _fail "the server still runs" "$OUT"
+
+drive "A review without a language server offers to have an agent set one up, or lets you silence the offer here"
+  changed_repo
+  attn nav set go '{"command": ["no-such-shop-server"], "extensions": [".go"]}' --repository "$R"
+  exits 0
+  attn nav status --repository "$R"
+  prints "missing: no-such-shop-server"
+  setting new_session_agent ""
+  fixture "$R"
+  echo ".attn-mock-agent*" >> "$R/.git/info/exclude"
+  printf 'until [ -e ../found ]; do sleep 0.1; done\n"$ATTN_WRAPPER_PATH" nav set go %s\n"$ATTN_WRAPPER_PATH" nav check main.go:4\n' "'$(shop_server)'" > "$H/finds-server"
+  reviewed md-setup
+  named "$V.server.go" "go no server*"
+  press "$V.keys"
+  key x
+  named "$V.setup.offer" "offer setup"
+  hides "$V.setup.start"
+  key x
+  named "$V.setup.offer" "not here"
+  key s
+  press harness-menu.claude
+  _helper() { HELPER=$(wsctl list 2> /dev/null | jq -er --arg at "$R" 'first(.sessions[] | select(.directory == $at)) | .id'); }
+  _until _helper || _fail "no agent starts in the repository"
+  closes "$HELPER"
+  SEED=$(session "$HELPER" .seed_id)
+  trap 'attn seed wither "$SEED" --force -m "Driven."; attn nav rm go --repository "$R"; tidy' EXIT
+  sees "$HELPER" "state: working"
+  named "$V.server.go" "go setting up in Set up go navigation"
+  hides "$V.setup.start"
+  touch "$H/found"
+  sees "$HELPER" "Found it."
+  named "$V.server.go" "go ready"

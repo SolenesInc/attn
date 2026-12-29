@@ -1,0 +1,540 @@
+app
+opened() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1900, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
+W=$(cd "$(folder)" && pwd -P)
+mkdir "$W/bin" "$W/home" "$W/home/src"
+printf '#!/bin/sh\necho "[$1]" >> "%s/opened"\n' "$W" > "$W/bin/xdg-open"
+printf '#!/bin/sh\necho "editing [$*]"\n' > "$W/bin/shop-editor"
+chmod +x "$W/bin/xdg-open" "$W/bin/shop-editor"
+touch "$W/opened"
+export PATH=$W/bin:$PATH
+[ "$(uname -s)" = Darwin ] || export DBUS_SESSION_BUS_ADDRESS=unix:path=$W/no-bus
+H=$W/home
+printf 'one\ntwo\nthree\nfour\n' > "$H/src/main.go"
+printf '# The plan\n' > "$H/plan.md"
+printf '{"version": 1, "resumable": true, "minimumWorkingMs": 300, "turns": [{"includes": "hello", "actions": [{"type": "reply", "text": "hello back"}]}, {"includes": "do it", "actions": [{"type": "exec", "cmd": "sh", "args": ["%s/does"]}, {"type": "reply", "text": "Did it."}]}]}' "$W" > "$H/.attn-mock-agent.json"
+COPY=ctrl+shift+c
+PASTE=ctrl+shift+v
+MARKDOWN=ctrl+alt+c
+MOD=ctrl
+HOLD=mod+shift
+LETTER=mod+shift+s
+if [ "$(uname -s)" = Darwin ]; then
+  COPY=mod+c
+  PASTE=mod+v
+  MARKDOWN=mod+shift+c
+  MOD=mod
+  HOLD=mod
+  LETTER=mod+s
+fi
+relaunch
+program() {
+  cat > "$W/$1"
+  chmod +x "$W/$1"
+}
+program adds <<'END'
+#!/bin/sh
+echo "native-$(($1 + $2))"
+END
+program lines <<'END'
+#!/bin/sh
+seq "$1" | sed 's/^/line-/'
+END
+program says <<'END'
+#!/bin/sh
+printf '%b\n' "$1"
+END
+program colors <<'END'
+#!/bin/sh
+printf 'plain \033[1mbold\033[0m \033[32mgreen\033[0m\n'
+END
+program owner <<'END'
+#!/bin/sh
+echo "shell-$PPID in $(ps -o comm= -p $(ps -o ppid= -p $PPID)), $1"
+END
+program reads-mouse <<'END'
+#!/usr/bin/env bash
+stty raw -echo
+printf '\033[?1000h\033[?1006hREADY\r\n'
+while IFS= read -rs -n1 c; do
+  case "$c" in
+    $'\e') printf 'ESC' ;;
+    q) break ;;
+    M | m) printf '%s\r\n' "$c" ;;
+    *) printf '%s' "$c" ;;
+  esac
+done
+printf '\033[?1000l\033[?1006l'
+stty sane
+printf 'DONE\n'
+END
+program draws <<'END'
+#!/usr/bin/env node
+const [width, height] = [96, 48];
+const pixels = Buffer.alloc(width * height * 3);
+for (let at = 0; at < width * height; at++) pixels.set([(at % width) * 2, 200, 90], at * 3);
+const data = pixels.toString("base64");
+const parts = data.match(/.{1,4096}/g);
+parts.forEach((part, i) => {
+  const about = i === 0 ? "a=T,q=2,f=24,s=96,v=48,i=7," : "";
+  process.stdout.write(`\x1b_G${about}m=${i === parts.length - 1 ? 0 : 1};${part}\x1b\\`);
+});
+process.stdout.write("\r\nafter the picture\r\n");
+END
+terminal_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.terminal_bindings[] | select(.session_id == $id) | .terminal_id'; }
+tile_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].panes[] | select(.session_id == $id) | .pane_id'; }
+on() {
+  shows "sidebar.session.$1"
+  press "sidebar.session.$1"
+  onscreen "$1"
+  R=$(terminal_of "$1")
+  T=terminal.$R
+  shows "$T"
+}
+opens_shell() {
+  S=$(shell "$1" "$H")
+  on "$S"
+  at_prompt
+}
+notes_sessions() { BEFORE=$(wsctl list 2> /dev/null | jq -c '[.sessions[].id]'); }
+_opened_other() { S=$(wsctl list 2> /dev/null | jq -er --argjson before "$BEFORE" 'first(.sessions[].id | select(. as $id | $before | index($id) | not))'); }
+opens_other() {
+  _until _opened_other || _fail "no other terminal opened"
+  closes "$S"
+}
+at_prompt() {
+  sees "$S" "state: idle"
+  PROMPT=
+  _until _prompted || _fail "the shell shows no prompt" "$OUT"
+}
+_prompted() {
+  _bridge state "{\"of\": \"terminal:$R\"}"
+  local rows=$OUT
+  _bridge state "{\"of\": \"terminal-view:$R\"}"
+  PROMPT=$(jq -r --argjson view "$OUT" '$view.cursor as [$column, $row] | ((.[$row] // "") + " " * $column)[:$column]' <<< "$rows")
+  [ -n "${PROMPT// /}" ]
+}
+enters() {
+  text "$1"
+  key Enter
+}
+_shows_words() { _bridge state "{\"of\": \"terminal:$R\"}" && jq -e --arg words "$1" 'any(.[], join(""); contains($words))' <<< "$OUT" > /dev/null; }
+_shows_row() { _bridge state "{\"of\": \"terminal:$R\"}" && jq -e --arg words "$1" 'any(.[]; gsub("^ +| +$"; "") == $words)' <<< "$OUT" > /dev/null; }
+written() { jq -r '.[] | select(. != "")' <<< "$OUT"; }
+row() { _until _shows_row "$1" || _fail "no row reads: $1" "$(written)"; }
+words() { _until _shows_words "$1" || _fail "the terminal does not show: $1" "$(written)"; }
+view() { WITHIN=5 _until _state_is "terminal-view:$R" "$1" || _fail "the terminal's view is not: $1" "$(jq -c 'del(.annotations)' <<< "$OUT")"; }
+on_words() {
+  local rows view rect
+  words "$2"
+  rows=$OUT
+  view=$(bridge state "{\"of\": \"terminal-view:$R\"}")
+  rect=$(bridge find "$(_target "$T")")
+  _bridge "$1" "$(jq -nc --arg act "$1" --arg key "$T" --arg words "$2" --argjson rows "$rows" --argjson view "$view" --argjson found "$rect" '
+    ($view.caret) as [$x, $y, $w, $h] | ($view.cursor) as [$column, $row] | ($found.rect) as [$left, $top, $width, $height]
+    | last(range($rows | length) | select($rows[.] | contains($words))) as $at
+    | ($rows[$at] | split($words)[0] | length) as $from
+    | {target: {key: $key}, at: [($x + ($from - $column + 0.5) * $w) / $width, ($y + ($at - $row + 0.5) * $h) / $height]}
+    + if $act == "drag" then {by: [(($words | length) - 1) * $w, 0]} else {} end')" || _fail "$1 on $2" "$OUT"
+}
+hold() { _bridge hold "{\"mods\": \"$1\"}" || _fail "hold $1" "$OUT"; }
+follows() {
+  hold "$MOD"
+  on_words press "$1"
+  hold ""
+}
+short_of() { ./attn agent list 2> /dev/null | awk -v name="$1" '$2 == name {print $1}'; }
+tiles() { wsctl list 2> /dev/null | jq -r --arg of "$(basename "$RUN")" --arg seed "${SEED:-no seed}" '.desktops[] | .id as $on | .tree_json | select(. != "" and . != null) | fromjson | .. | objects | select(.tile_id and ((.tile_params // "") | contains($of) or . == $seed)) | "\($on) \(.tile_id) \(.tile_kind) \(.tile_params)"'; }
+_tile_with() { tiles | grep -F " $1 " | grep -qF "$2"; }
+tidy() {
+  local on leaf rest
+  tiles | while read -r on leaf rest; do wsctl request --event profile_action_result --json "{\"cmd\": \"desktop_remove_leaf\", \"request_id\": \"drive\", \"desktop_id\": \"$on\", \"leaf_id\": \"$leaf\"}" < /dev/null > /dev/null 2>&1; done
+}
+_caret_on() { _bridge tree && jq -e --argjson line "$1" 'any(.. | objects; .name? == "File contents" and ((.states // []) | index("focused")) and .selection[0] == $line)' <<< "$OUT" > /dev/null; }
+opened_with() { [ "$(uname -s)" = Darwin ] || becomes "$1" cat "$W/opened"; }
+as_agent() {
+  local arg
+  {
+    printf '"$ATTN_WRAPPER_PATH" terminal'
+    for arg in "$@"; do printf " '%s'" "${arg//\'/\'\\\'\'}"; done
+    printf ' > "%s/out" 2>&1\necho $? > "%s/code.new"\nmv "%s/code.new" "%s/code"\n' "$W" "$W" "$W" "$W"
+  } > "$W/does"
+  [ ! -e "$W/code" ] || rm "$W/code"
+  say "$A" "do it"
+  _until test -e "$W/code" || _fail "the agent never finished: $*"
+  CODE=$(cat "$W/code")
+  OUT=$(cat "$W/out")
+}
+
+drive "What the user types reaches the program, and the window and the daemon show the same screen"
+  opens_shell term-types
+  press "$T"
+  enters "$W/adds 40 2"
+  row native-42
+  becomes native-42 wsctl screen --id "$S"
+  key terminal.find
+  is "$T.find.field" focused
+  text other
+  key terminal.open
+  enters "$W/adds 1 2"
+  row native-3
+
+drive "A shell is named for its program and its folder, until the user names it"
+  opens_shell term-names
+  notes_sessions
+  key terminal.splitVertical
+  opens_other
+  on "$S"
+  at_prompt
+  press "$T"
+  enters "sleep 300"
+  named "sidebar.session.$S" "*sleep*"
+  key ctrl+c
+  named "sidebar.session.$S" "*home*"
+  hover "tile.$(tile_of "$S").header"
+  press "tile.$(tile_of "$S").rename"
+  text "build shell"
+  key Enter
+  named "sidebar.session.$S" "*build shell*"
+  key terminal.open
+  enters "sleep 300"
+  sees "$S" "state: working"
+  becomes sleep session "$S" .title
+  becomes "build shell" session "$S" .label
+  named "sidebar.session.$S" "*build shell*"
+  key ctrl+c
+
+drive "Scrolling back shows earlier output, a drag selects it, and the copy key and the paste key carry it"
+  opens_shell term-scrolls
+  press "$T"
+  enters "$W/lines 200"
+  row line-200
+  _bridge scroll "$(_target "$T" '{"dy": -400}')"
+  view '.scrolled_back > 0'
+  hidden() { ! _shows_row line-200; }
+  _until hidden || _fail "the last line still shows"
+  _bridge scroll "$(_target "$T" '{"dy": 9000}')"
+  view '.scrolled_back == 0'
+  on_words drag line-187
+  view '.copies == "line-187" and any(.overlays[]; .kind == "Wash")'
+  key "$COPY"
+  press "$T"
+  key "$PASTE"
+  words "${PROMPT}line-187"
+
+drive "Clicking selects a command with its output, and the Markdown copy key copies the command or the selected words"
+  opens_shell term-blocks
+  press "$T"
+  enters "echo block-one"
+  row block-one
+  on_words press block-one
+  view '.block != null and any(.overlays[]; .kind | startswith("Outline"))'
+  key "$MARKDOWN"
+  text "got "
+  key "$PASTE"
+  words "got echo block-one"
+  key ctrl+u
+  enters "$W/colors"
+  row "plain bold green"
+  on_words drag "plain bold green"
+  view '.copies == "plain bold green"'
+  key "$MARKDOWN"
+  key "$PASTE"
+  words "${PROMPT}plain **bold** \`green\`"
+
+drive "Find counts and marks each match, steps through them, and can match case"
+  opens_shell term-finds
+  press "$T"
+  enters "clear; $W/lines 100; $W/adds 60 6; $W/lines 100; $W/says 'the Native-6 line'"
+  row "the Native-6 line"
+  key terminal.find
+  is "$T.find.field" focused
+  text native-6
+  named "$T.find.count" "2/2"
+  view '.scrolled_back == 0 and ([.overlays[] | select(.kind == "Wash")] | length == 1)'
+  key Enter
+  named "$T.find.count" "1/2"
+  view '.scrolled_back > 0'
+  row native-66
+  press "$T.find.case"
+  named "$T.find.count" "1/1"
+  key Escape
+  hides "$T.find.field"
+  view 'all(.overlays[]; .kind != "Wash")'
+
+drive "Clicking a link or path with the modifier opens it, while a plain click opens nothing"
+  opens_shell term-links
+  trap tidy EXIT
+  press "$T"
+  enters "cd src; $W/says 'see https://example.invalid/live and src/main.go:3\\nread plan.md now'"
+  row "read plan.md now"
+  on_words hover example.invalid
+  view 'any(.overlays[]; .kind == "Underline" and .cols[1] - .cols[0] == 28)'
+  on_words hover "read"
+  view 'all(.overlays[]; .kind != "Underline")'
+  on_words press example.invalid
+  on_words press src/main.go
+  on_words press plan.md
+  follows example.invalid
+  opened_with "[https://example.invalid/live]"
+  [ -z "$(tiles)" ] || _fail "a plain click opened a tile" "$(tiles)"
+  follows src/main.go
+  _until _tile_with notebook '"path":"main.go"' || _fail "no editor tile opened" "$(tiles)"
+  _until _caret_on 3 || _fail "the caret is not on line 3"
+  on "$S"
+  follows plan.md
+  _until _tile_with markdown "$H/plan.md" || _fail "no document opened" "$(tiles)"
+  [ "$(tiles | wc -l)" -eq 2 ] || _fail "there are not two tiles" "$(tiles)"
+  [ "$(uname -s)" = Darwin ] || [ "$(wc -l < "$W/opened")" -eq 1 ] || _fail "the system opened more than the link" "$(cat "$W/opened")"
+
+drive "When the editor runs in a terminal, a text path opens in that editor at the named line"
+  setting editor_in_terminal_enabled true
+  setting editor_executable "$W/bin/shop-editor"
+  opens_shell term-editor
+  press "$T"
+  enters "$W/says 'see src/main.go:3'"
+  row "see src/main.go:3"
+  notes_sessions
+  follows src/main.go
+  opens_other
+  sees "$S" "editing ["
+  sees "$S" "+3"
+  sees "$S" "main.go"
+
+drive "Dropping or pasting a file onto a terminal types its quoted path without pressing Enter"
+  opens_shell term-drops
+  printf x > "$H/two words.txt"
+  press "$T"
+  text "echo "
+  _bridge drop "$(jq -nc --arg key "$T" --arg file "$H/two words.txt" '{target: {key: $key}, files: [$file]}')" || _fail "drop" "$OUT"
+  words "${PROMPT}echo '$H/two words.txt'"
+  text end
+  words "${PROMPT}echo '$H/two words.txt' end"
+  key ctrl+u
+  text "echo "
+  _bridge paste "$(jq -nc --arg file "$H/plan.md" '{files: [$file]}')" || _fail "paste" "$OUT"
+  words "${PROMPT}echo $H/plan.md"
+  text end
+  words "${PROMPT}echo $H/plan.md end"
+
+drive "A program can put text on the clipboard"
+  opens_shell term-clips
+  press "$T"
+  enters "$W/says '\\033]52;c;$(printf 'from the program' | base64)\\aset'"
+  row set
+  key "$PASTE"
+  words "${PROMPT}from the program"
+
+drive "A program that tracks the mouse receives mouse clicks and scroll-wheel events"
+  opens_shell term-mouse
+  press "$T"
+  enters "$W/reads-mouse"
+  row READY
+  press "$T"
+  words "ESC[<0;"
+  _bridge scroll "$(_target "$T" '{"dy": 60}')"
+  words "ESC[<65;"
+  _bridge scroll "$(_target "$T" '{"dx": 10}')"
+  words "ESC[<67;"
+  text q
+  words DONE
+
+drive "A picture drawn by a program stays on its rows, scrolls with them, and disappears on clear"
+  opens_shell term-draws
+  press "$T"
+  enters "clear; $W/draws"
+  row "after the picture"
+  view '.images | length == 1 and .[0].image == 7 and .[0].pixels == [96, 48] and .[0].row == 0'
+  enters "$W/lines 100"
+  row line-100
+  view 'all(.images[]; .row < 0)'
+  _bridge scroll "$(_target "$T" '{"dy": -9000}')"
+  view 'any(.images[]; .image == 7 and .row >= 0)'
+  _bridge scroll "$(_target "$T" '{"dy": 9000}')"
+  enters clear
+  view '.images == []'
+
+drive "The client that the user used last sets the size of the terminal"
+  opens_shell term-sizes
+  press "$T"
+  enters "stty size"
+  _sized() { _bridge state "{\"of\": \"terminal:$R\"}" && SIZE=$(jq -er 'last(.[] | select(test("^[0-9]+ [0-9]+ *$")))' <<< "$OUT"); }
+  _own_size() { _sized && [ "${SIZE% }" != "30 50" ]; }
+  _until _own_size || _fail "the tile does not have its own size" "$(written)"
+  wsctl attach --id "$S" --cols 50 --rows 30 --text "stty size" --enter > /dev/null 2>&1 &
+  OTHER=$!
+  trap 'kill -INT "$OTHER" 2> /dev/null || true' EXIT
+  sees "$S" "30 50"
+  press "$T"
+  enters "clear; stty size"
+  _until _own_size || _fail "the tile does not take its size back" "$(written)"
+
+drive "Known ids in a terminal are marked, show a card, and open what they name, and other words are not"
+  A=$(agent term-named "$H")
+  B=$(agent term-gone "$H")
+  say "$B" hello
+  sees "$B" "hello back"
+  settle "$B"
+  attn seed plant "Named in terminal $RANDOM"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  trap 'attn seed wither "$SEED" --force -m "The check is done"; tidy' EXIT
+  LIVE=$(short_of term-named)
+  GONE=$(short_of term-gone)
+  attn agent close "$B" -m "The check is done" --source-session "$B"
+  exits 0
+  opens_shell term-ids
+  press "$T"
+  attn seed show "$SEED"
+  SLUG=$(id_in 'named-terminal-[0-9]+')
+  enters "clear; $W/says 'ask $LIVE\\nand $GONE\\nabout $SEED\\nor $SLUG\\nnot ag-zzzzzz\\ndone'"
+  row done
+  view '[.overlays[] | select(.kind == "Underline") | .row] | unique | length == 4'
+  on_words hover "$LIVE"
+  named "$T.agent-card.picked.name" term-named
+  hover sidebar.home
+  hides "$T.agent-card"
+  on_words hover "$GONE"
+  holds "$T.agent-card.picked.state" closed
+  hover sidebar.home
+  hides "$T.agent-card"
+  on_words hover "not ag-"
+  hides "$T.agent-card"
+  follows "$SEED"
+  _until _tile_with seed "$SEED" || _fail "no seed tile opened" "$(tiles)"
+  on "$S"
+  follows "$LIVE"
+  onscreen "$A"
+  on "$S"
+  follows "$GONE"
+  is "$T.agent-card" focused
+  key Enter
+  shows "sidebar.session.$B"
+
+drive "Holding the label key puts a letter on each id, and the letter opens its card"
+  setting id_labels lantern
+  A=$(agent term-lit "$H")
+  LIVE=$(short_of term-lit)
+  opens_shell term-labels
+  press "$T"
+  enters "clear; $W/says 'ask $LIVE now'"
+  row "ask $LIVE now"
+  view 'any(.overlays[]; .kind == "Underline")'
+  hold "$HOLD"
+  key terminal.labelIds
+  shows "$T.labels"
+  key "$LETTER"
+  hold ""
+  named "$T.agent-card.picked.name" term-lit
+  key escape
+  hides "$T.agent-card"
+  attn settings set id_labels name
+  hold "$HOLD"
+  key terminal.labelIds
+  shows "$T.hints"
+  hides "$T.labels"
+  hold ""
+  hides "$T.hints"
+
+drive "An agent opens a shell, runs a command, reads its output, sends keys, waits for the prompt, and closes the shell"
+  A=$(agent term-agent "$H")
+  as_agent open --cwd "$W" -- "$W/adds 8 1"
+  exits 0
+  NEW=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  S=$(wsctl list 2> /dev/null | jq -r --arg id "$NEW" '.terminal_bindings[] | select(.terminal_id == $id) | .session_id')
+  closes "$S"
+  sees "$S" native-9
+  as_agent ls
+  exits 0
+  LISTED=$OUT
+  BY=$(short_of term-agent)
+  [[ "$LISTED" =~ ${NEW:0:8}[^$'\n']*$BY ]] || _fail "ls does not say who opened the shell" "$LISTED"
+  as_agent run "$NEW" "$W/adds 2 3" --wait
+  exits 0
+  prints native-5
+  as_agent run "$NEW" "sh -c 'exit 7'" --wait
+  exits 7
+  as_agent run "$NEW" "$W/lines 200" --wait
+  as_agent read "$NEW" --last
+  exits 0
+  prints line-1
+  as_agent read "$NEW" --scrollback --lines 8
+  prints line-200
+  lacks line-150
+  as_agent send "$NEW" --text "sleep 300"
+  as_agent send "$NEW" --keys Enter
+  as_agent wait "$NEW" --until prompt --timeout 1
+  exits 124
+  as_agent run "$NEW" "echo no"
+  exits 1
+  as_agent send "$NEW" --keys C-c
+  as_agent wait "$NEW" --until prompt --timeout 20
+  exits 0
+  as_agent close "$NEW"
+  exits 0
+  _closed() { ! wsctl list 2> /dev/null | grep -q "$NEW"; }
+  _until _closed || _fail "the shell is still there"
+
+drive "attn terminal refuses callers that are not agents, another agent's terminal, and a shell on another desktop unless that desktop is named"
+  attn terminal ls
+  exits 1
+  prints "attn terminal requires a live calling agent"
+  A=$(agent term-caller "$H")
+  B=$(agent term-other "$H")
+  as_agent send "$B" --text "mine now"
+  exits 1
+  prints "delegation-chain rule"
+  as_agent close "$A"
+  exits 1
+  prints "terminal close only closes shells"
+  as_agent open --desktop 9 --cwd "$W"
+  exits 0
+  NEW=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  S=$(wsctl list 2> /dev/null | jq -r --arg id "$NEW" '.terminal_bindings[] | select(.terminal_id == $id) | .session_id')
+  closes "$S"
+  as_agent ls
+  lacks "${NEW:0:8}"
+  as_agent ls --all
+  prints "${NEW:0:8}"
+  as_agent run "$NEW" "echo no"
+  exits 1
+  prints "is on another desktop; pass --desktop"
+  as_agent run "$NEW" "$W/adds 4 4" --desktop 9 --wait
+  exits 0
+  prints native-8
+  as_agent close "$NEW" --desktop 9
+  exits 0
+
+drive "A terminal that is off screen keeps running, and shows its latest screen when it comes back"
+  opens_shell term-hides
+  press "$T"
+  enters "$W/lines 3; until [ -e $W/go ]; do sleep 0.1; done; $W/adds 5 5"
+  row line-3
+  press sidebar.home
+  hides "$T"
+  touch "$W/go"
+  sees "$S" native-10
+  on "$S"
+  row native-10
+  press "$T"
+  enters "$W/adds 6 6"
+  row native-12
+
+drive "A terminal runs in the shared terminal host, and keeps its process, screen and history when the app and the daemon restart"
+  opens_shell term-stays
+  press "$T"
+  enters "$W/owner before"
+  words "in attn-pty-host, before"
+  OWNER=$(jq -r '.[] | select(startswith("shell-")) | split(" ")[0]' <<< "$OUT")
+  enters "$W/lines 200"
+  row line-200
+  WAS=$R
+  restart_daemon
+  relaunch
+  on "$S"
+  [ "$R" = "$WAS" ] || _fail "the terminal is another one"
+  row line-200
+  _bridge scroll "$(_target "$T" '{"dy": -9000}')"
+  row line-1
+  _bridge scroll "$(_target "$T" '{"dy": 9000}')"
+  press "$T"
+  enters "$W/owner after"
+  row "$OWNER in attn-pty-host, after"

@@ -1,0 +1,761 @@
+app
+W=$(cd "$(folder)" && pwd -P)
+mkdir "$W/bin"
+printf '#!/bin/sh\necho "$1" >> "%s/browsed"\n' "$W" > "$W/bin/xdg-open"
+chmod +x "$W/bin/xdg-open"
+export PATH=$W/bin:$PATH
+opened() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1700, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
+relaunch
+N=$RANDOM
+ATTN=$PWD/attn
+MOCKS=$PWD/app/scripts/real-app-harness
+PROFILE=$(wsctl list 2> /dev/null | jq -r '.desktops[0].profile_id')
+SKILLS=$ATTN_TOOL_HOME/.claude/skills
+SHARED_SKILLS=$ATTN_TOOL_HOME/.agents/skills
+mkdir "$W/projects"
+setting projects_directory "$W/projects"
+setting chat_agents_enabled false
+cat > "$W/tool.sh" <<'S'
+curl -s -H "Authorization: Bearer $ATTN_AGENT_CREDENTIAL" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "http://127.0.0.1:$ATTN_WS_PORT/mcp" -d "$(jq -Rsc '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "attn_do", arguments: {script: .}}}' "$1")" | jq -r '.result.content[].text'
+S
+work() {
+  HERE=$W/$1
+  mkdir -p "$HERE"
+  cat > "$HERE/.attn-mock-agent.json" <<J
+{"version": 1, "resumable": ${2:-false}, "minimumWorkingMs": 300, "turns": [
+  {"includes": "Your assignment", "actions": [{"type": "reply", "text": "I read my assignment"}]},
+  {"includes": "run ", "actions": [
+    {"type": "capture", "name": "command", "pattern": "run (.*)"},
+    {"type": "exec", "cmd": "sh", "args": ["-c", "{{command}}"], "allowFailure": true}
+  ]}
+]}
+J
+}
+as() {
+  local id=$1
+  shift
+  rm -f "$W/said" "$W/code"
+  say "$id" "run \"\$ATTN_WRAPPER_PATH\" $(printf '%q ' "$@")> $W/said 2>&1; echo \$? > $W/code"
+  WITHIN=60 _until test -s "$W/code" || _fail "the agent never ran: $*"
+  OUT=$(cat "$W/said")
+  CODE=$(cat "$W/code")
+}
+result() { sed -n '/^{$/,/^}$/p' <<< "$OUT" | jq -r "$1"; }
+started() {
+  exits 0
+  D=$(result .session_id)
+  SEED=$(result .seed_id)
+  closes "$D"
+  (settle "$D")
+}
+delegates() {
+  local id=$1 name=$2
+  shift 2
+  as "$id" delegate --name "$name" --cwd "$HERE" "$@"
+  started
+}
+MOCKED=(--agent codex --model mock-agent-1)
+transcripts() { grep -rlF --include='*.jsonl' "\"cwd\":\"$1\"" "$1/.attn-mock-agent" "$ATTN_TOOL_HOME/.claude/projects" "$ATTN_TOOL_HOME/.codex/sessions" 2> /dev/null; }
+_words_to() { transcripts "$1" | xargs -r cat | jq -rs '[.[] | (.message // .payload) | select(.role? == "user") | .content | if type == "array" then map(.text? // empty) | join("\n") else . end] | join("\n---\n")'; }
+_heard() { WORDS=$(_words_to "$1" 2> /dev/null) && [[ "$WORDS" == *"$2"* ]]; }
+heard() { _until _heard "$1" "$2" || _fail "the agent in $1 never reads: $2" "$WORDS"; }
+unheard() { ! _heard "$1" "$2" || _fail "the agent in $1 reads: $2" "$WORDS"; }
+seed() { ./attn seed show "$1" --json 2> /dev/null | jq -r "$2"; }
+plant() {
+  attn seed plant "$@"
+  exits 0
+  SEED=$(id_in 's-[a-z0-9]{6}')
+}
+named_session() { wsctl list 2> /dev/null | jq -r --arg name "$1" '.sessions[] | select(.label == $name) | .id'; }
+tile_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].panes[]? | select(.session_id == $id) | .pane_id'; }
+_is_live() { wsctl list 2> /dev/null | jq -e --arg id "$1" 'any(.sessions[]; .id == $id)' > /dev/null; }
+_is_closed() { ! _is_live "$1"; }
+live() { _is_live "$1" || _fail "$1 is not open"; }
+ends() { _until _is_closed "$1" || _fail "$1 is still open"; }
+desktop() {
+  run wsctl request --event profile_action_result --json "{\"cmd\": \"desktop_create\", \"request_id\": \"drive\", \"profile_id\": \"$PROFILE\"}"
+  HERE_DESKTOP=$(jq -r .profile.current_desktop_id <<< "${OUT#*]}")
+  press "sidebar.desktop.$HERE_DESKTOP"
+  state window ".view == \"Desktop\" and .current_desktop == \"$HERE_DESKTOP\""
+}
+open() {
+  press "sidebar.session.$1"
+  onscreen "$1"
+}
+repository() {
+  git init -q -b main "$1"
+  git -C "$1" config user.name Ada
+  git -C "$1" config user.email ada@example.com
+  git -C "$1" add -A
+  git -C "$1" add -f .attn-mock-agent.json
+  git -C "$1" commit -q -m first
+}
+roles() {
+  run ./attn delegate roles "$@"
+  exits 0
+}
+table() { ./attn delegate roles show --json 2> /dev/null | jq -r "$1"; }
+roles_back() { ./attn delegate roles rollback "$ROLES_WERE" > /dev/null 2>&1; }
+own_roles() {
+  [ "$(table .revision)" != 0 ] || roles disable
+  ROLES_WERE=$(table .revision)
+  trap roles_back EXIT
+  run ./attn delegate roles apply - <<< "$(table '{revision, enabled: false, roles: [], fallback: {selection: {harness: "", model: "", effort: ""}}, workflow_skill_enabled}')"
+  exits 0
+}
+work desk
+DESK=$HERE
+launched() { transcripts "$1" | xargs -r cat | jq -rs '[.[] | select(.type == "session_meta")] | last | .payload.launch.argv | join(" ")'; }
+tiles() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[] | select(.id == $id) | [.tree_json | fromjson | .. | objects | .pane_id? // empty] | join(" ")'; }
+
+skills_back() {
+  [ ! -d "$SHARED_SKILLS" ] || chmod 755 "$SHARED_SKILLS"
+  rm -rf "$SKILLS" "$SHARED_SKILLS"
+  restart_daemon
+  roles_back
+}
+installs() {
+  [ ! -e "$SKILLS" ] && [ ! -e "$SHARED_SKILLS" ] || _fail "the skills folders hold something already" "$(ls "$SKILLS" "$SHARED_SKILLS")"
+  own_roles
+  trap skills_back EXIT
+  restart_daemon ATTN_AUTOMATION=1 ATTN_HARNESS_SKILL_SYNC=1
+}
+stack() { echo "stack: $(ls "$1" | grep -c '^a-')"; }
+close_page() {
+  local tile=sidebar.tile.$HERE_DESKTOP.tile-seed-$1
+  hover "$tile"
+  press "$tile.close"
+  hides "$tile"
+}
+stand_in() {
+  printf '#!/bin/sh\ncase " $* " in *" --input-format "*) exec "%s" "$@" ;; esac\n%s\n' "$ATTN_CLAUDE_EXECUTABLE" "$1" > "$W/claude"
+  chmod +x "$W/claude"
+  setting claude_terminal_executable "$W/claude"
+}
+header() { HEAD=tile.$(tile_of "$1").role; }
+walks() {
+  open "$1"
+  header "$1"
+  hover "tile.$(tile_of "$1").id"
+  hides "sidebar.session.$1.chain.popover"
+  key session.details
+  is "$HEAD.popover" modal
+}
+picks() { named "$HEAD.popover.picked.name" "$1"; }
+family() {
+  desktop
+  A=$(agent "boss$N" "$DESK")
+  work "kin-$N" true
+  delegates "$A" "elder$N" --brief "Count maps" --agent claude --model default
+  ELDER=$D
+  ELDER_SEED=$SEED
+  delegates "$A" "younger$N" --brief "Fold maps" "${MOCKED[@]}"
+  YOUNGER=$D
+  YOUNGER_SEED=$SEED
+  delegates "$ELDER" "child$N" --brief "Sort maps" "${MOCKED[@]}"
+  CHILD=$D
+}
+
+drive "An agent's brief becomes a seed, and the delegate opens at the end of the desktop's row, tends that seed, and reads its assignment, while the user's view stays the same"
+  desktop
+  A=$(agent "boss$N" "$DESK")
+  B=$(agent "beside$N" "$DESK")
+  open "$B"
+  work "maps$N"
+  printf '# Count the maps %s\n\nCount them twice.\n' "$N" > "$W/brief.md"
+  as "$A" delegate --brief-file "$W/brief.md" --cwd "$HERE" "${MOCKED[@]}"
+  started
+  shows "sidebar.session.$D"
+  [ "$(session "$D" .label)" = "Count the maps $N" ] || _fail "the session has another name"
+  [ "$(tiles "$HERE_DESKTOP")" = "$(tile_of "$A") $(tile_of "$B") $(tile_of "$D")" ] || _fail "the delegate is not at the end" "$(tiles "$HERE_DESKTOP")"
+  heard "$HERE" "Your assignment is \"Count the maps $N\" (seed \`$SEED\`)"
+  [ "$(seed "$SEED" .seed.tender.session_id)" = "$D" ] || _fail "the delegate does not tend the seed"
+  [[ "$(seed "$SEED" .seed.body)" == *"Count them twice."* ]] || _fail "the seed does not hold the brief"
+  onscreen "$B"
+  state window ".keyboard.pane == \"$(tile_of "$B")\""
+  PARENT=$SEED
+  delegates "$D" "under$N" --brief "Fold the maps" "${MOCKED[@]}"
+  attn seed show "$SEED"
+  prints "$PARENT"
+
+drive "An agent sends a delegate to an existing seed, and attn refuses a seed that another agent tends or that is closed"
+  desktop
+  A=$(agent "sends$N" "$DESK")
+  work "checks$N"
+  plant "Fold the maps $N" -m "Fold them." --check "Every map is folded."
+  GIVEN=$SEED
+  as "$A" delegate --seed "$GIVEN" --name "checks$N" --cwd "$HERE" "${MOCKED[@]}"
+  started
+  [ "$SEED" = "$GIVEN" ] || _fail "the delegate works on $SEED"
+  heard "$HERE" "Report C1 with"
+  as "$A" delegate --seed "$GIVEN" --cwd "$HERE" "${MOCKED[@]}"
+  exits 1
+  prints "$GIVEN is being tended by $D"
+  [ "$(seed "$GIVEN" .seed.tender.session_id)" = "$D" ] || _fail "the seed moved"
+  plant "Air the maps $N" -m "Air them."
+  as "$A" seed tend "$SEED"
+  as "$A" delegate --seed "$SEED" --cwd "$HERE" "${MOCKED[@]}"
+  exits 1
+  prints "is tended by the source session; use --handover"
+  plant "Sell the maps $N" -m "Sell them."
+  attn seed wither "$SEED" -m "only a check"
+  as "$A" delegate --seed "$SEED" --cwd "$HERE" "${MOCKED[@]}"
+  exits 1
+  prints "$SEED is withered; replant it before delegating"
+
+drive "A delegate opens on the desktop that --desktop names while the user stays on their current desktop"
+  desktop
+  A=$(agent "places$N" "$DESK")
+  open "$A"
+  work "placed$N"
+  delegates "$A" "placed$N" --brief "Count maps" --desktop 7 "${MOCKED[@]}"
+  [[ "$(desktop_of "$D")" == *desktop_7 ]] || _fail "the delegate is on $(desktop_of "$D")"
+  shows "sidebar.session.$D"
+  onscreen "$A"
+  state window ".current_desktop == \"$HERE_DESKTOP\""
+  as "$A" delegate --brief "Count maps" --desktop "nowhere$N" --cwd "$HERE" "${MOCKED[@]}"
+  exits 1
+  prints "nowhere$N"
+
+drive "Repeating a request id returns the first delegation, reusing that id with different inputs is refused, and attn delegate status reads the delegation back"
+  desktop
+  A=$(agent "retries$N" "$DESK")
+  work "retried$N"
+  delegates "$A" "once$N" --request-id "drive-$N" --brief "Count maps" "${MOCKED[@]}"
+  FIRST=$D
+  delegates "$A" "once$N" --request-id "drive-$N" --brief "Count maps" "${MOCKED[@]}"
+  [ "$D" = "$FIRST" ] || _fail "a second delegate starts"
+  as "$A" delegate --name "once$N" --cwd "$HERE" --request-id "drive-$N" --brief "Count seas" "${MOCKED[@]}"
+  exits 1
+  prints "already has different inputs"
+  [ "$(named_session "once$N")" = "$FIRST" ] || _fail "another delegate starts" "$(named_session "once$N")"
+  attn delegate status "drive-$N"
+  [ "$(result .state)" = completed ]
+  [ "$(result .session_id)" = "$FIRST" ]
+  attn delegate status "nobody-$N"
+  exits 1
+  prints "no delegation nobody-$N"
+
+drive "A delegation interrupted by a daemon restart finishes afterwards with the same session"
+  work "held$N"
+  stand_in "until [ -e '$W/go' ] || [ ! -d '$W' ]; do sleep 0.1; done; exec '$ATTN_CLAUDE_EXECUTABLE' \"\$@\""
+  ./attn delegate --name "held$N" --request-id "held-$N" --brief "Count maps" --cwd "$HERE" --agent claude --model default > "$W/held" 2>&1 &
+  becomes "waiting for claude's first turn" ./attn delegate status "held-$N"
+  D=$(result .session_id)
+  closes "$D"
+  restart_daemon
+  attn delegate status "held-$N"
+  prints '"state": "preparing"'
+  touch "$W/go"
+  WITHIN=60 becomes '"state": "completed"' ./attn delegate status "held-$N"
+  [ "$(result .result.session_id)" = "$D" ] || _fail "another session finishes it" "$OUT"
+  live "$D"
+  heard "$HERE" "Your assignment is"
+
+drive "In a Git repository, a delegation must say which checkout it uses and shares a checkout with an active session only when told to"
+  desktop
+  work "shared$N"
+  repository "$HERE"
+  A=$(agent "owner$N" "$HERE")
+  as "$A" delegate --brief "Count maps" --cwd "$HERE" "${MOCKED[@]}"
+  exits 1
+  prints "requires reuse or new_worktree"
+  as "$A" delegate --brief "Count maps" --cwd "$HERE" --reuse-checkout --branch other "${MOCKED[@]}"
+  exits 1
+  prints "is on main"
+  as "$A" delegate --brief "Count maps" --cwd "$HERE" --reuse-checkout --branch main "${MOCKED[@]}"
+  exits 1
+  prints "is used by active Attn session $A"
+  as "$A" delegate --name "shares$N" --brief "Count maps" --cwd "$HERE" --reuse-checkout --branch main --allow-worktree-reuse "${MOCKED[@]}"
+  started
+  [ "$(session "$D" .directory)" = "$HERE" ] || _fail "the delegate works elsewhere" "$(session "$D" .)"
+
+drive "A delegation makes a worktree from the base it names, or for a branch that exists, and keeps the folder inside the repository"
+  desktop
+  A=$(agent "splits$N" "$DESK")
+  work "tree$N"
+  mkdir "$HERE/docs"
+  cp "$HERE/.attn-mock-agent.json" "$HERE/docs"
+  touch "$HERE/docs/old"
+  repository "$HERE"
+  git -C "$HERE" branch ready
+  git -C "$HERE" commit -q --allow-empty -m second
+  as "$A" delegate --name "based$N" --brief "Count maps" --cwd "$HERE/docs" --new-worktree --branch "maps$N" --from HEAD~1 --worktree-path "$W/based" "${MOCKED[@]}"
+  started
+  [ "$(git -C "$W/based" log --format=%s -1)" = first ] || _fail "the branch starts elsewhere"
+  [ "$(git -C "$W/based" branch --show-current)" = "maps$N" ] || _fail "the worktree is on another branch"
+  [ "$(session "$D" .directory)" = "$W/based/docs" ] || _fail "the delegate starts in $(session "$D" .directory)"
+  as "$A" delegate --name "ready$N" --brief "Count maps" --cwd "$HERE" --new-worktree --existing-branch ready "${MOCKED[@]}"
+  started
+  THERE=$(session "$D" .directory)
+  [ "$(git -C "$THERE" branch --show-current)" = ready ] || _fail "the worktree is not on the branch" "$THERE"
+  as "$A" delegate --brief "Count maps" --cwd "$HERE" --new-worktree --branch ready --from main "${MOCKED[@]}"
+  exits 1
+  prints "already exists; use --existing-branch"
+  as "$A" delegate --brief "Count maps" --cwd "$HERE" --new-worktree --branch "lost$N" --from "nowhere$N" "${MOCKED[@]}"
+  exits 1
+  prints "nowhere$N"
+  [ -z "$(git -C "$HERE" branch --list "lost$N")" ] || _fail "a refused delegation leaves a branch"
+
+drive "A delegation that names a repository works in a new worktree of the clone in the projects folder"
+  desktop
+  A=$(agent "clones$N" "$DESK")
+  work "projects/atlas$N"
+  repository "$HERE"
+  git -C "$HERE" remote add origin "https://example.invalid/ada/atlas$N.git"
+  as "$A" delegate --name "atlas$N" --brief "Count maps" --repo "example.invalid/ada/atlas$N" --new-worktree --branch "maps$N" --from main "${MOCKED[@]}"
+  started
+  THERE=$(session "$D" .directory)
+  [ "$(git -C "$THERE" rev-parse --path-format=absolute --git-common-dir)" = "$HERE/.git" ] || _fail "the delegate works in $THERE"
+  [ "$THERE" != "$HERE" ] || _fail "the delegate works in the clone itself"
+
+drive "A delegation that fails before its agent works says why on the seed, or in the dispatcher's inbox when no seed exists yet"
+  desktop
+  A=$(agent "unlucky$N" "$DESK")
+  work "taken$N"
+  plant "Fold the maps $N" -m "Fold them."
+  as "$A" delegate --seed "$SEED" --name "unlucky$N" --cwd "$HERE" "${MOCKED[@]}"
+  exits 1
+  prints "already used on this desktop; pass a unique --name"
+  becomes "attn could not start the delegated agent for this seed" ./attn seed notes "$SEED"
+  prints "attn delegate --seed $SEED"
+  [ "$(seed "$SEED" .seed.status)" = planted ] || _fail "the seed is $(seed "$SEED" .seed.status)"
+  as "$A" delegate --name "missing$N" --brief "Count maps" --repo "example.invalid/ada/none$N" "${MOCKED[@]}"
+  exits 1
+  prints "failed: unable to access"
+  as "$A" agent inbox
+  prints "A delegation you started failed before its agent could work"
+  prints "example.invalid/ada/none$N"
+
+drive "The delegate tool answers while a folder-trust question still holds the delegate, and names that question, and a harness that exits before its first turn is reported on the seed"
+  desktop
+  A=$(agent "calls$N" "$DESK")
+  work "trust$N"
+  stand_in "echo 'Yes, I trust this folder'; until [ -e '$W/trusted' ] || [ ! -d '$W' ]; do sleep 0.1; done; exec '$ATTN_CLAUDE_EXECUTABLE' \"\$@\""
+  echo "return delegate({name: 'trust$N', brief: 'Count maps', cwd: '$HERE', agent: 'claude', model: 'default'})" > "$W/call.js"
+  rm -f "$W/said"
+  say "$A" "run bash $W/tool.sh $W/call.js > $W/saying; mv $W/saying $W/said"
+  WITHIN=28 there "$W/said"
+  OUT=$(cat "$W/said")
+  prints "folder-trust question"
+  D=$(named_session "trust$N")
+  closes "$D"
+  touch "$W/trusted"
+  heard "$HERE" "Your assignment is"
+  work "breaks$N"
+  stand_in "exit 3"
+  plant "Fold the maps $N" -m "Fold them."
+  as "$A" delegate --seed "$SEED" --name "breaks$N" --cwd "$HERE" --agent claude --model default
+  exits 1
+  D=$(named_session "breaks$N")
+  [ -z "$D" ] || closes "$D"
+  becomes "before starting its first turn" ./attn seed notes "$SEED"
+
+drive "A person delegates from their own shell for a session, or without one when they name a harness and a model"
+  desktop
+  A=$(agent "person$N" "$DESK")
+  work "byhand$N"
+  attn delegate --source-session "$A" --name "for$N" --brief "Count maps" --cwd "$HERE" "${MOCKED[@]}"
+  started
+  attn session list --tree
+  jq -Rse --arg above "person$N" --arg below "for$N" 'split("\n") | (map(contains($above)) | index(true)) as $i | .[$i + 1] | contains("└─") and contains($below)' <<< "$OUT" > /dev/null || _fail "for$N is not under person$N" "$OUT"
+  work "alone$N"
+  attn delegate --name "alone$N" --brief "Count maps" --cwd "$HERE" "${MOCKED[@]}"
+  started
+  shows "sidebar.session.$D"
+  attn delegate --brief "Count maps" --cwd "$HERE" --model mock-agent-1
+  exits 1
+  prints "choose an agent"
+  attn delegate --brief "Count maps" --cwd "$HERE" --agent codex
+  exits 2
+  prints "--model is required"
+  attn delegate --brief "Count maps" --cwd "$HERE" --host "nowhere$N" "${MOCKED[@]}"
+  exits 1
+  prints "\"nowhere$N\" is not a machine or group"
+
+drive "An agent starts a delegate with its own effort, without permission prompts, with priority, or as a chat"
+  desktop
+  A=$(agent "flags$N" "$DESK")
+  work "flagged$N"
+  delegates "$A" "eager$N" --brief "Count maps" --agent claude --model default --effort high --yolo --priority
+  [ "$(result .effort)" = high ] || _fail "the effort is $(result .effort)"
+  [[ "$(launched "$HERE")" == *"--effort high"* ]] || _fail "claude starts without the effort" "$(launched "$HERE")"
+  [[ "$(launched "$HERE")" == *skip-permissions* ]] || _fail "claude still asks for permissions" "$(launched "$HERE")"
+  [ "$(session "$D" .priority)" = true ] || _fail "the delegate has no priority"
+  work "calm$N"
+  delegates "$A" "calm$N" --brief "Count maps" --agent claude --model default
+  [[ "$(launched "$HERE")" != *skip-permissions* ]] || _fail "claude never asks for permissions" "$(launched "$HERE")"
+  [ "$(session "$D" '.priority // false')" = false ] || _fail "every delegate has priority"
+  setting chat_agents_enabled true
+  delegates "$A" "chats$N" --brief "Count maps" --agent claude --chat --model default
+  [ "$(session "$D" .kind)" = chat ] || _fail "the delegate is not a chat" "$(session "$D" .)"
+  sees "$D" "you said: State the result in this conversation"
+
+drive "An agent delegates with a role, one of its alternatives, or the fallback, and an override lasts for one launch"
+  own_roles
+  desktop
+  A=$(agent "chooses$N" "$DESK")
+  roles add "maps$N" --name "Mapmaker" --agent codex --model mock-agent-1 --instructions "Draw every coast twice."
+  roles add "maps$N/fast" --when "speed matters" --agent claude --model mock-agent-1 --effort low
+  roles set --fallback --agent codex --model mock-agent-1 --instructions "Ask before you fold."
+  as "$A" delegate roles
+  prints "No delegation roles available"
+  roles enable
+  as "$A" delegate roles
+  prints "## Mapmaker [maps$N]"
+  prints "speed matters"
+  work "plain$N"
+  delegates "$A" "plain$N" --role "maps$N" --brief "Count maps"
+  [ "$(result '.role + " " + .agent')" = "Mapmaker codex" ] || _fail "the role is not used" "$OUT"
+  heard "$HERE" "Draw every coast twice."
+  shows "tile.$(tile_of "$D").role.name"
+  named "tile.$(tile_of "$D").role.name" Mapmaker
+  MADE=$D
+  work "fast$N"
+  delegates "$A" "fast$N" --role "maps$N" --choice fast --brief "Count maps"
+  [ "$(result '.agent + " " + .effort')" = "claude low" ] || _fail "the alternative is not used" "$OUT"
+  [[ "$(launched "$HERE")" == *"--model mock-agent-1"* ]] || _fail "claude runs another model" "$(launched "$HERE")"
+  work "changed$N"
+  delegates "$A" "changed$N" --role "maps$N" --choice fast --effort high --brief "Count maps"
+  [[ "$(launched "$HERE")" == *"--effort high"* ]] || _fail "the override is not used" "$(launched "$HERE")"
+  [ "$(table '.roles[0].choices[1].selection.effort')" = low ] || _fail "the override is saved"
+  work "other$N"
+  delegates "$A" "other$N" --fallback --brief "Count maps"
+  [ "$(result '.role + .agent')" = codex ] || _fail "the fallback is not used" "$OUT"
+  heard "$HERE" "Ask before you fold."
+  roles disable "maps$N"
+  as "$A" delegate --role "maps$N" --brief "Count maps" --cwd "$HERE"
+  exits 1
+  prints "is unavailable"
+  roles rm "maps$N"
+  named "tile.$(tile_of "$MADE").role.name" Mapmaker
+
+drive "A person changes the roles from the shell, and each change is a revision that they can take back"
+  own_roles
+  roles add "maps$N" --name "Mapmaker" --agent codex --model mock-agent-1 -m "for the atlas"
+  roles enable
+  roles copy "maps$N" "seas$N" --name "Seafarer"
+  roles add "seas$N/fast" --when "speed matters" --model mock-agent-1
+  roles set "seas$N/fast" --default
+  roles show "seas$N"
+  prints "Seafarer"
+  [ "$(table '.roles | map(.id) | join(" ")')" = "maps$N seas$N" ] || _fail "the copy is not after its role"
+  [ "$(table '.roles[1] | .default_choice_id')" = fast ] || _fail "the alternative is not the default" "$(table .roles[1])"
+  roles disable "seas$N"
+  roles show
+  prints "1 of 2 roles offered to agents"
+  table . > "$W/roles.json"
+  roles rm "seas$N"
+  roles history
+  prints "for the atlas"
+  run ./attn delegate roles apply "$W/roles.json"
+  exits 1
+  prints "export it again with attn delegate roles show --json"
+  roles rollback
+  [ "$(table '.roles | map(.id) | join(" ")')" = "maps$N seas$N" ] || _fail "the role is not back"
+  jq ".revision = $(table .revision) | .roles[1].enabled = true" "$W/roles.json" > "$W/edited.json"
+  roles apply "$W/edited.json"
+  [ "$(table '.roles[1].enabled')" = true ] || _fail "the edited table is not in use"
+
+drive "An agent hands a seed over with a note, and the new agent tends the seed while the previous agent keeps running"
+  desktop
+  A=$(agent "passes$N" "$DESK")
+  work "passed$N"
+  plant "Fold the maps $N" -m "Fold them."
+  delegates "$A" "first$N" --seed "$SEED" --priority "${MOCKED[@]}"
+  FIRST=$D
+  work "taker$N"
+  delegates "$A" "second$N" --seed "$SEED" --handover -m "The seas are left." "${MOCKED[@]}"
+  [ "$(result .predecessor_session_id)" = "$FIRST" ] || _fail "the result names another predecessor" "$OUT"
+  heard "$HERE" "(seed \`$SEED\`)"
+  [ "$(seed "$SEED" .seed.tender.session_id)" = "$D" ] || _fail "the new agent does not hold the seed"
+  [ "$(session "$D" .priority)" = true ] || _fail "the new agent lost the priority"
+  attn seed notes "$SEED"
+  prints "The seas are left."
+  live "$FIRST"
+
+drive "What the user authorizes for a seed reaches the delegate, its successor, and the agent at work when the words change"
+  desktop
+  A=$(agent "allows$N" "$DESK")
+  work "allowed$N"
+  delegates "$A" "allowed$N" --brief "Count maps" --authorization "You may land. Ask me before releasing." "${MOCKED[@]}"
+  heard "$HERE" "Authorization from the user for this task, set by allows$N: You may land. Ask me before releasing."
+  work "heir$N"
+  delegates "$A" "heir$N" --seed "$SEED" --handover "${MOCKED[@]}"
+  heard "$HERE" "set by allows$N: You may land. Ask me before releasing."
+  as "$A" seed authorization "$SEED" "Ask me before pushing."
+  exits 0
+  prints "Typed into heir$N"
+  heard "$HERE" "It replaces: \"You may land. Ask me before releasing.\""
+  B=$(agent "stranger$N" "$DESK")
+  as "$B" seed authorization "$SEED" "You may release."
+  exits 1
+  prints "can set its authorization"
+  attn seed authorization "$SEED"
+  prints "Ask me before pushing."
+  as "$A" seed authorization "$SEED" --clear
+  heard "$HERE" "was removed by allows$N"
+  attn seed authorization "$SEED"
+  prints "has no authorization"
+
+drive "Pointing at the role in a tile's header shows the chain while the terminal keeps the keyboard, and session.details hands the keyboard to the card"
+  family
+  open "$ELDER"
+  header "$ELDER"
+  hover "tile.$(tile_of "$ELDER").id"
+  hides "sidebar.session.$ELDER.chain.popover"
+  hover "$HEAD"
+  hover "$HEAD"
+  named "$HEAD.popover.agent.0" "boss$N · Claude Code"
+  named "$HEAD.popover.agent.1" "elder$N · Claude Code · current"
+  named "$HEAD.popover.agent.2" "child$N · Codex"
+  named "$HEAD.popover.agent.3" "younger$N · Codex"
+  text "Dover"
+  sees "$ELDER" "Dover"
+  picks "elder$N"
+  key session.details
+  is "$HEAD.popover" modal
+  text "Dunk"
+  key Down
+  picks "child$N"
+  _peek "$ELDER"
+  lacks "Dunk"
+  key session.details
+  hides "$HEAD.popover"
+
+drive "In a pinned chain, the arrow keys, Home, and End walk the agents, Enter opens the chosen one, and Escape closes the card"
+  family
+  walks "$ELDER"
+  key End
+  picks "younger$N"
+  key Up
+  picks "child$N"
+  key Left
+  picks "elder$N"
+  key Right
+  picks "child$N"
+  key Home
+  picks "boss$N"
+  key Down
+  key Down
+  key Enter
+  hides "$HEAD.popover"
+  onscreen "$CHILD"
+  state window ".keyboard.pane == \"$(tile_of "$CHILD")\""
+  walks "$ELDER"
+  key Escape
+  hides "$HEAD.popover"
+  onscreen "$ELDER"
+
+drive "In a pinned chain, letters open the chosen agent's seed, pull request, or oldest ask, and Tab shows the pull requests"
+  family
+  as "$ELDER" pr record "https://mock.github.local/ada/atlas$N/pull/7"
+  exits 0
+  printf ':::question\nFold the maps %s?\n- [ ] Yes\n- [ ] No\n:::\n' "$N" > "$W/ask.md"
+  as "$ELDER" ask --file "$W/ask.md"
+  exits 0
+  ASK=$(id_in 'a-[a-z0-9]{6}')
+  walks "$ELDER"
+  named "$HEAD.popover.picked.p" "Open pull request atlas$N#7 on GitHub*"
+  named "$HEAD.popover.picked.a" "Answer ask: Fold the maps $N?"
+  key Tab
+  shows "tile.$(tile_of "$ELDER").details.popover"
+  key Tab
+  picks "elder$N"
+  if [ "$(uname -s)" != Darwin ]; then
+    text p
+    there "$W/browsed"
+    [ "$(cat "$W/browsed")" = "https://mock.github.local/ada/atlas$N/pull/7" ] || _fail "the browser opens $(cat "$W/browsed")"
+    walks "$ELDER"
+  fi
+  text a
+  shows asks.sheet
+  holds asks.sheet "Fold the maps $N?"
+  key Escape
+  hides asks.sheet
+  walks "$ELDER"
+  text s
+  shows "seed-tile.tile-seed-$ELDER_SEED.handover.open"
+  close_page "$ELDER_SEED"
+  attn ask close "$ASK" --session "$ELDER"
+  exits 0
+
+drive "The chain opens from a sidebar row and from the palette, and session.orchestrator goes to the agent that started this one"
+  family
+  open "$CHILD"
+  hover "sidebar.session.$A.chain"
+  named "sidebar.session.$A.chain.popover.agent.3" "younger$N · Codex"
+  hover "tile.$(tile_of "$CHILD").id"
+  hides "sidebar.session.$A.chain.popover"
+  pick "delegation chain" show-delegation-chain
+  header "$CHILD"
+  picks "child$N"
+  key Escape
+  hides "$HEAD.popover"
+  key session.orchestrator
+  onscreen "$ELDER"
+  key session.orchestrator
+  onscreen "$A"
+
+drive "A closed delegate stays in the chain while it waits, where Enter opens its seed, or while an agent below it runs, where Enter resumes the delegate"
+  family
+  as "$YOUNGER" seed wait "$YOUNGER_SEED" -m "Wait for the ferry" --in 2h
+  exits 0
+  attn agent close "$YOUNGER" --source-session "$A" -m "waits"
+  exits 0
+  ends "$YOUNGER"
+  attn agent close "$ELDER" --source-session "$A" -m "done"
+  exits 0
+  ends "$ELDER"
+  walks "$CHILD"
+  named "$HEAD.popover.agent.1" "elder$N *closed*"
+  named "$HEAD.popover.agent.3" "younger$N · waiting · Wait for the ferry"
+  key End
+  key Enter
+  hides "$HEAD.popover"
+  shows "seed-tile.tile-seed-$YOUNGER_SEED.handover.open"
+  close_page "$YOUNGER_SEED"
+  walks "$CHILD"
+  key Up
+  picks "elder$N"
+  key Enter
+  _until _is_live "$ELDER" || _fail "the closed delegate does not come back"
+  onscreen "$ELDER"
+
+drive "A seed's page resumes its agent, suggests that agent's folder and harness for a handover, and hands the seed to a new agent on the harness that the person picks"
+  desktop
+  A=$(agent "gives$N" "$DESK")
+  work "page$N" true
+  delegates "$A" "paged$N" --brief "Count maps" --agent claude --model default
+  FIRST=$D
+  as "$A" open "$SEED"
+  P=seed-tile.tile-seed-$SEED
+  attn agent close "$FIRST" --source-session "$A" -m "done"
+  ends "$FIRST"
+  press "$P.resume"
+  _until _is_live "$FIRST" || _fail "the agent does not come back"
+  onscreen "$FIRST"
+  as "$A" open "$SEED"
+  press "$P.handover.open"
+  is "$P.handover.field" focused
+  reads "$P.handover.cwd" "$HERE"
+  is "$P.handover.agent.claude" checked
+  text "Pick this up from the page."
+  press "$P.handover.agent.codex"
+  press "$P.handover.send"
+  _passed() { D=$(seed "$SEED" .seed.tender.session_id) && [ "$D" != "$FIRST" ]; }
+  WITHIN=60 _until _passed || _fail "the seed stays with its agent"
+  closes "$D"
+  [ "$(session "$D" .agent)" = codex ] || _fail "another harness runs" "$(session "$D" .)"
+  [ "$(session "$D" .directory)" = "$HERE" ] || _fail "the new agent works elsewhere" "$(session "$D" .)"
+  onscreen "$D"
+  attn seed notes "$SEED"
+  prints "Pick this up from the page."
+  live "$FIRST"
+  close_page "$SEED"
+
+drive "A role that a person makes in Settings is the one that agents read, and Undo brings a deleted role back"
+  own_roles
+  page delegation
+  press settings.delegation.switch
+  is settings.delegation.switch checked
+  press settings.delegation.add
+  _made() { ROLE=$(table '.roles[0].id // ""') && [ -n "$ROLE" ]; }
+  _until _made || _fail "no role is saved"
+  named settings.delegation.live "*1 needs a model*"
+  press "settings.delegation.field.name.$ROLE"
+  key mod+a
+  text "Mapmaker"
+  press "settings.delegation.field.instructions.$ROLE"
+  text "Draw every coast twice."
+  press "settings.route.delegation.$ROLE/default"
+  press settings.route-picker.source.codex
+  WITHIN=15 named settings.route-picker.model.0 "Mock agent 1"
+  press settings.route-picker.model.0
+  hides settings.route-picker
+  run ./attn delegate roles
+  prints "## Mapmaker [$ROLE]"
+  prints "Draw every coast twice."
+  prints '"harness":"codex"'
+  press "settings.delegation.role.$ROLE.turn"
+  named settings.delegation.live "Agents see 0 of 1 role*1 off*"
+  roles enable "$ROLE"
+  named settings.delegation.live "Agents see 1 of 1 role."
+  press "settings.delegation.role.$ROLE.delete"
+  hides "settings.delegation.role.$ROLE"
+  becomes "roles: 0" table '"roles: \(.roles | length)"'
+  press settings.delegation.undo.button
+  shows "settings.delegation.role.$ROLE"
+  becomes "Mapmaker" table '.roles[].name'
+  press settings.delegation.switch
+  named settings.delegation.live "Off. Agents choose harness and model themselves*"
+  becomes "No delegation roles available" ./attn delegate roles
+  key Escape
+
+drive "On a named instance, attn refuses to install its own roles and the skills they follow, and adds no role"
+  own_roles
+  for words in "delegate roles install" "workflow install"; do
+    attn $words
+    exits 1
+    prints "attn-workflow installation is disabled for instance"
+  done
+  page delegation
+  press settings.delegation.adopt
+  named settings.delegation.error "attn-workflow installation is disabled for instance*"
+  [ "$(table '.roles | length')" = 0 ] || _fail "a role is added"
+  relaunch
+  page skills
+  press settings.skills.workflow.install
+  named settings.refusal.attn-workflow "attn-workflow installation is disabled for instance*"
+  key Escape
+
+drive "Add Attn roles in Settings asks first about a person's role with a similar name, adds attn's roles, installs attn-workflow for each harness, and shows a role to agents once that role has a model"
+  installs
+  roles add builder --name "Builder" --agent codex --model mock-agent-1
+  page delegation
+  press settings.delegation.adopt
+  shows settings.delegation.adoption
+  press settings.delegation.adoption.cancel
+  hides settings.delegation.adoption
+  [ "$(table '.roles | length')" = 1 ] || _fail "roles are added before the answer"
+  press settings.delegation.adopt
+  press settings.delegation.adoption.confirm
+  becomes "attn's roles: 5" table '"attn\u0027s roles: \([.roles[] | select(.builtin)] | length)"'
+  [ "$(table '.roles[0] | .id + .name')" = builderBuilder ] || _fail "the person's role changes" "$(table .roles[0])"
+  there "$SKILLS/attn-workflow/SKILL.md"
+  there "$SHARED_SKILLS/attn-workflow/SKILL.md"
+  key Escape
+  roles enable
+  roles set prototyper --agent codex --model mock-agent-1
+  attn delegate roles
+  prints "[prototyper]"
+  lacks "[pathfinder]"
+
+drive "The Attn Stack needs attn-workflow, adds a-* skills beside attn-workflow, and removes only its own files when turned off"
+  installs
+  attn settings set attn_stack_enabled true
+  exits 1
+  prints "the Attn Stack needs the attn-workflow skill"
+  page skills
+  shows settings.skills.attn-stack.needs
+  is settings.feature.attn_stack_enabled disabled
+  press settings.skills.workflow.install
+  named settings.skills.workflow.state Installed
+  there "$SKILLS/attn-workflow/SKILL.md"
+  press settings.feature.attn_stack_enabled
+  is settings.feature.attn_stack_enabled checked
+  there "$SKILLS/a-discuss/SKILL.md"
+  there "$SHARED_SKILLS/a-discuss/SKILL.md"
+  echo mine > "$SKILLS/a-discuss/mine.md"
+  chmod 555 "$SHARED_SKILLS"
+  press settings.feature.attn_stack_enabled
+  named settings.notice.attn_stack_enabled "*could not remove its skills from $SHARED_SKILLS*"
+  chmod 755 "$SHARED_SKILLS"
+  is settings.feature.attn_stack_enabled unchecked
+  becomes "stack: 1" stack "$SKILLS"
+  [ "$(ls "$SKILLS/a-discuss")" = mine.md ] || _fail "a-discuss holds $(ls "$SKILLS/a-discuss")"
+  attn settings set attn_stack_enabled false
+  exits 0
+  becomes "stack: 0" stack "$SHARED_SKILLS"
+  there "$SHARED_SKILLS/attn-workflow/SKILL.md"
+  key Escape

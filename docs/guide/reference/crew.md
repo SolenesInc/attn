@@ -209,8 +209,8 @@ A member between sessions needs nothing, because its next session uses the
 saved settings. Any reload of a member's session, such as "Reload this agent" or
 `attn agent reload`, also uses the member's saved model and effort while the
 session runs on the saved harness, also when you switched the model inside the
-session. A member with no saved model keeps the model that its session runs, and
-its next session starts on the default. A changed harness needs Apply. Manage crew
+session. A member with no saved model moves to the default model at each
+reload. A changed harness needs Apply. Manage crew
 shows a harness switch that waits for the member's letter. If you save the
 running harness again, or ask the member to close, Attn cancels the switch.
 

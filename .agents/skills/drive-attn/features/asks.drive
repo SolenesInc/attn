@@ -1,0 +1,795 @@
+opened() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1700, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
+app
+opened
+W=$(cd "$(folder)" && pwd -P)
+N=$RANDOM
+SEND=mod+enter
+DATA=$(./attn instance resolve --field dataDir)
+
+asker() {
+  H=$W/$1$N
+  mkdir -p "$H"
+  cat > "$H/.attn-mock-agent.json" <<'J'
+{"version": 1, "turns": [
+  {"includes": "🙋", "actions": [{"type": "reply", "text": "Read the reply."}]},
+  {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}]},
+  {"includes": "run ", "actions": [
+    {"type": "capture", "name": "command", "pattern": "run (.*)"},
+    {"type": "exec", "cmd": "sh", "args": ["-c", "{{command}}"], "allowFailure": true}
+  ]}
+]}
+J
+  A=$(agent "$1$N" "$H")
+}
+tells() {
+  local id=$1
+  shift
+  rm -f "$W/said" "$W/code"
+  say "$id" "run ($*) > $W/said 2>&1; echo \$? > $W/code"
+  _until test -s "$W/code" || _fail "the agent never ran: $*"
+  OUT=$(cat "$W/said")
+  CODE=$(cat "$W/code")
+}
+as() { tells "$1" "\$ATTN_WRAPPER_PATH ${*:2}"; }
+last_prompt() { cat "$1"/.attn-mock-agent/*.jsonl 2> /dev/null | jq -rs '[.[] | .message | select(.role? == "user") | .content | if type == "array" then map(.text? // empty) | join("\n") else . end] | last'; }
+prompts() { cat "$1"/.attn-mock-agent/*.jsonl 2> /dev/null | jq -s '[.[] | .message | select(.role? == "user")] | length'; }
+hears() { WITHIN=${WITHIN:-15} becomes "$1" last_prompt "$H"; }
+is_open() { _state_is window '.layer == "Asks"'; }
+shut() {
+  is_open || return 0
+  press asks.close
+  hides asks.sheet
+}
+leave() {
+  local id session
+  while read -r id session; do ./attn ask close "$id" --session "$session" > /dev/null 2>&1 < /dev/null || :; done < "$W/opened"
+  : > "$W/opened"
+  shut
+}
+opened_ask() {
+  exits 0
+  ASK=$(id_in 'a-[a-z0-9]{6}')
+  echo "$ASK $A" >> "$W/opened"
+  trap leave EXIT
+}
+ask() {
+  printf '%b\n' "$1" > "$H/ask.md"
+  attn ask --file "$H/ask.md" --session "$A" "${@:2}"
+  opened_ask
+}
+tell() {
+  printf '%b\n' "$1" > "$H/tell.md"
+  attn tell --file "$H/tell.md" --session "$A" "${@:2}"
+  opened_ask
+}
+on() {
+  is_open || key dock.asks
+  press "asks.row.$1"
+  reads "asks.row.$1" current
+}
+plant() {
+  attn seed plant "$1"
+  exits 0
+  SEED=$(id_in 's-[a-z0-9]{6}')
+}
+tends() {
+  plant "$1"
+  as "$A" seed tend "$SEED"
+  exits 0
+}
+chief_session() { ./attn crew list --json 2> /dev/null | jq -r '.[] | select(.chief) | .binding_session // empty'; }
+rest_chief() {
+  ./attn handoff -m "Done." --session "$(chief_session)" > /dev/null 2>&1 || :
+  ./attn crew set chief --cwd "" > /dev/null 2>&1 || :
+}
+file_tiles() { wsctl list 2> /dev/null | jq -r '.desktops[].tree_json // "" | select(. != "") | fromjson | .. | objects | select(.tile_kind? == "notebook") | .tile_params | fromjson | "\(.root)/\(.path)"'; }
+copies() { printf '%s' "$1" | if [ "$(uname -s)" = Darwin ]; then pbcopy; else xclip -selection clipboard > /dev/null 2>&1; fi; }
+clipboard() { if [ "$(uname -s)" = Darwin ]; then pbpaste; else xclip -o -selection clipboard; fi; }
+: > "$W/opened"
+asker asks-a
+
+drive "An agent asks and keeps working, and the answer arrives in its conversation as the user's message"
+  printf 'Deploys empty the cache.\n\n:::question\nWhich store should keep the cache?\n- [ ] Postgres — already deployed\n- [ ] Redis — faster\nRecommended: Postgres\n:::\n' > "$H/ask.md"
+  as "$A" ask --file ask.md
+  prints ": \"Which store should keep the cache?\". attn types the answer into this conversation as the user's message."
+  opened_ask
+  on "$ASK"
+  press asks.q.q1.choice.0
+  is asks.q.q1.choice.0 checked
+  key "$SEND"
+  hides "asks.row.$ASK"
+  hears "🙋 The user answered the ask \"Which store should keep the cache?\" ($ASK)."
+  prints "Answer: Postgres (the recommended choice)"
+  prints "attn ask --re $ASK"
+  sees "$A" "Read the reply."
+
+drive "One reply carries picks, a condition, the user's own answer, a number, a written answer and a note, and says what stayed unanswered"
+  ask ':::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\n:::\n:::question-multi\nWhich regions?\n- [ ] North\n- [ ] South\n- [ ] East\n:::\n:::question-int\nHow many workers?\n:::\n:::question-text\nWhich day?\n:::\n:::question-text\nWho watches it?\n:::'
+  on "$ASK"
+  is asks.send disabled
+  press asks.q.q1.choice.1
+  press asks.q.q1.condition
+  text "skip the test server"
+  press asks.q.q2.choice.0
+  press asks.q.q2.choice.2
+  press asks.q.q2.other.field
+  text "West"
+  press asks.q.q3.number.field
+  text "4"
+  press asks.q.q4.text.field
+  text "Friday"
+  press asks.note.add
+  text "Tell Sam."
+  key "$SEND"
+  hides "asks.row.$ASK"
+  hears "($ASK)"
+  prints "$(printf 'Answer: Redis\n\nTheir condition: skip the test server')"
+  prints 'Answer: "North", "East"'
+  prints "Their own answer: West"
+  prints "$(printf '## 3. How many workers?\n\nAnswer: 4')"
+  prints "$(printf '## 4. Which day?\n\n> Friday')"
+  prints "$(printf '## 5. Who watches it?\n\nUnanswered.')"
+  prints "$(printf 'They added:\n\n> Tell Sam.')"
+
+drive "The keyboard alone answers an ask: digits pick choices, Tab moves to the next question, and the arrow keys move within a question"
+  ask 'A plan.\n\n:::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\n:::\n:::question-multi\nWhich regions?\n- [ ] North\n- [ ] South\n:::\n:::question-text\nWhich day?\n:::'
+  on "$ASK"
+  press asks.part.0
+  reads asks.q.q1 active
+  key 2
+  is asks.q.q1.choice.1 checked
+  reads asks.q.q1 active
+  key tab
+  reads asks.q.q2 active
+  is asks.q.q2.choice.0 focused
+  key down
+  is asks.q.q2.choice.1 focused
+  key space
+  is asks.q.q2.choice.1 checked
+  key 1
+  is asks.q.q2.choice.0 checked
+  key 3
+  is asks.q.q2.other.field focused
+  text "3"
+  reads asks.q.q2.other.field 3
+  key tab
+  is asks.q.q3.text.field focused
+  key shift+tab
+  reads asks.q.q2 active
+  key "$SEND"
+  hears "($ASK)"
+  prints "Answer: Redis"
+  prints 'Answer: "South", "North"'
+  prints "Their own answer: 3"
+
+drive "A question with When: shows only while an earlier pick matches, and a number outside its limits cannot be sent"
+  ask ':::question place\nWhere does it run?\n- [ ] Here\n- [ ] Remote\n:::\n:::question-int workers\nHow many workers?\nWhen: place = Remote\nMin: 1\nMax: 8\n:::'
+  on "$ASK"
+  shows asks.q.place
+  hides asks.q.workers
+  press asks.q.place.choice.1
+  press asks.q.workers.number.field
+  text "9"
+  named asks.q.workers.error "Must be between 1 and 8"
+  is asks.send disabled
+  press asks.q.place.choice.0
+  hides asks.q.workers
+  key "$SEND"
+  hears "($ASK)"
+  prints "Answer: Here"
+  lacks "How many workers?"
+
+drive "Accept all recommended fills every question that has a recommendation, and needs two recommended questions"
+  ask 'A plan.\n\n:::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\nRecommended: Redis\n:::\n:::question-number\nHow long, in hours?\nRecommended: 1.5\n:::\n:::question-text\nWhich day?\n:::'
+  on "$ASK"
+  press asks.part.0
+  shows asks.accept
+  key a
+  is asks.q.q1.choice.1 checked
+  reads asks.q.q2.number.field 1.5
+  reads asks.q.q3.text.field ""
+  ask ':::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\nRecommended: Redis\n:::'
+  on "$ASK"
+  shows asks.send
+  hides asks.accept
+
+drive "What needs no answer goes out with tell, and the user dismisses it with one key while the agent hears nothing"
+  attn ask --file /dev/null --session "$A"
+  exits 2
+  prints "no markdown"
+  printf 'Landed.\n' > "$H/tell.md"
+  attn ask --file "$H/tell.md" --session "$A"
+  exits 2
+  prints "this ask has no question block"
+  printf ':::question-text\nWhich day?\n:::\n' > "$H/ask.md"
+  attn tell --file "$H/ask.md" --session "$A"
+  exits 2
+  prints "this holds a question block"
+  tell 'Landed. The checks passed.' --subject "Unit $N"
+  prints "It needs no answer."
+  TOLD=$ASK
+  ask ':::question-text\nWhich day?\n:::'
+  BEFORE=$(prompts "$H")
+  on "$TOLD"
+  hides asks.send
+  press asks.note.field
+  text "x"
+  shows asks.send
+  hides asks.dismiss
+  key backspace
+  shows asks.dismiss
+  key "$SEND"
+  hides "asks.row.$TOLD"
+  reads "asks.row.$ASK" current
+  press asks.q.q1.text.field
+  text "Friday"
+  key "$SEND"
+  hears "($ASK)"
+  [ "$(prompts "$H")" = $((BEFORE + 1)) ] || _fail "the agent got $(($(prompts "$H") - BEFORE)) prompts, not one"
+  attn ask show "$TOLD" --session "$A"
+  prints "The user dismissed the ask \"Unit $N\" ($TOLD) without a reply."
+
+drive "A note on something told goes to the agent as the user's words"
+  tell 'Landed. The checks passed.' --subject "Unit $N"
+  on "$ASK"
+  press asks.note.field
+  text "Which checks?"
+  key "$SEND"
+  hears "($ASK)"
+  prints "> Which checks?"
+
+drive "An agent keeps the setting it was launched with"
+  setting asks_enabled false
+  EARLY=$A
+  asker asks-off
+  setting asks_enabled true
+  printf ':::question-text\nWhich day?\n:::\n' > "$H/ask.md"
+  as "$A" ask --file ask.md
+  exits 1
+  prints "asks are off for this session because it launched without them"
+  attn ask list --session "$A"
+  prints "Asks are off for this session."
+  A=$EARLY
+  setting asks_enabled false
+  ask ':::question-text\nWhich day?\n:::'
+
+drive "An open question keeps the agent from finishing its seed, waiting on it, or closing itself, while something told does not block the seed"
+  tends "Asks hold $N"
+  ask ':::question-text\nWhat should the note say?\n:::' --seed "$SEED"
+  prints "about asks-hold-$N"
+  prints "The seed cannot be harvested until the user answers."
+  for verb in harvest park replant "harvest --when-merged"; do
+    as "$A" seed $verb "$SEED" -m done
+    exits 1
+    prints "$SEED has 1 open ask(s) to the user: $ASK"
+  done
+  as "$A" seed wait "$SEED" -m hold --in 2h
+  exits 1
+  prints "A session that waits on the user stays open"
+  as "$A" agent close --self -m bye
+  exits 1
+  prints "closing this session leaves 1 open ask(s) to the user with no agent to take the answer: $ASK"
+  attn seed show "$SEED"
+  prints "status    growing"
+  prints "asks  $ASK  \"What should the note say?\" · open"
+  on "$ASK"
+  press asks.q.q1.text.field
+  text "Fixed the cache."
+  key "$SEND"
+  hears "> Fixed the cache."
+  attn seed notes "$SEED"
+  prints "> Fixed the cache."
+  tell 'Landed.' --seed "$SEED"
+  as "$A" seed harvest "$SEED" -m done
+  exits 0
+  attn ask list --session "$A"
+  prints "$ASK"
+
+drive "An answer goes to whoever tends the seed when the user sends it, and stays on the seed as a note"
+  tends "Asks move $N"
+  ask ':::question-text\nWhat should the note say?\n:::' --seed "$SEED"
+  FIRST=$A
+  FIRST_HOME=$H
+  asker asks-next
+  as "$A" seed tend "$SEED" --force
+  exits 0
+  attn ask list --session "$A"
+  prints "$ASK  asks-move-$N  What should the note say?"
+  attn ask list --session "$FIRST"
+  prints "No open asks."
+  on "$ASK"
+  named asks.from "asks-next$N"
+  press asks.q.q1.text.field
+  text "Fixed the cache."
+  key "$SEND"
+  hears "> Fixed the cache."
+  run last_prompt "$FIRST_HOME"
+  lacks "($ASK)"
+  attn seed notes "$SEED"
+  prints "> Fixed the cache."
+
+drive "When the user harvests or withers a seed, attn withdraws its asks and tells the agent that asked"
+  for verb in harvest wither; do
+    tends "Asks $verb $N"
+    ask ':::question-text\nWhat should the note say?\n:::' --seed "$SEED"
+    on "$ASK"
+    shut
+    attn seed "$verb" "$SEED" -m dropped --force
+    exits 0
+    prints "this withdrew 1 open ask(s) from the user:"
+    prints "$ASK  What should the note say?"
+    key dock.asks
+    shows asks.sheet
+    hides "asks.row.$ASK"
+    shut
+    sees "$A" "withdrew your ask $ASK"
+  done
+
+drive "An agent can read and amend the asks of agents it delegated to, and withdraw them with a reason, while other agents cannot reach them"
+  LEAD=$A
+  H=$W/child$N
+  mkdir "$H"
+  cp "$W/asks-a$N/.attn-mock-agent.json" "$H/"
+  attn delegate --source-session "$LEAD" --agent claude --model default --cwd "$H" --name "child$N" --brief "Asks oversee $N"
+  exits 0
+  A=$(id_in '"session_id": "[^"]+' | cut -d '"' -f 4)
+  SEED=$(id_in '"seed_id": "[^"]+' | cut -d '"' -f 4)
+  closes "$A"
+  settle "$A"
+  ask ':::question-text\nWhich day?\n:::'
+  prints "about child$N"
+  attn ask list --session "$LEAD"
+  prints "You have no open asks."
+  prints "Asked by agents you oversee. These are not your asks"
+  prints "$ASK  child$N  Which day?  · from child$N"
+  attn ask show "$ASK" --session "$LEAD"
+  prints "asked by  child$N"
+  prints "Not your ask."
+  printf 'Not on Monday.\n' > "$W/more.md"
+  attn ask amend "$ASK" --file "$W/more.md" --session "$LEAD"
+  exits 0
+  attn ask close "$ASK" --session "$LEAD"
+  exits 1
+  prints "$ASK is not your ask. Say why you withdraw it"
+  attn ask close "$ASK" -m "obsolete$N" --session "$LEAD"
+  prints "Withdrew $ASK."
+  sees "$A" "Why: obsolete$N"
+  attn seed notes "$SEED"
+  prints "Why: obsolete$N"
+  ask ':::question-text\nWhich day?\n:::'
+  THEIRS=$ASK
+  asker asks-far
+  attn ask show "$THEIRS" --session "$A"
+  exits 1
+  prints "$THEIRS is not an open ask of this session or of an agent it oversees"
+  attn ask close "$THEIRS" -m no --session "$A"
+  exits 1
+  prints "$THEIRS is not an open ask of this session or of an agent it oversees"
+
+drive "When the agent that tends the seed is gone, the ask says that no agent gets the answer, and Send gives it to the Chief"
+  C=$W/chief$N
+  mkdir "$C"
+  asker asks-gone
+  cp "$H/.attn-mock-agent.json" "$C/"
+  tends "Asks strand $N"
+  ask ':::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\n:::' --seed "$SEED"
+  on "$ASK"
+  named asks.from "asks-gone$N"
+  wsctl rm-session --id "$A" > /dev/null
+  named asks.from "No agent will get this answer"
+  attn crew set chief --agent claude --cwd "$C"
+  exits 0
+  trap 'leave; rest_chief' EXIT
+  named asks.send "Send to Chief *"
+  press asks.q.q1.choice.0
+  key "$SEND"
+  hides "asks.row.$ASK"
+  H=$C
+  hears "The user's reply to an ask from asks-gone$N"
+  prints "($ASK)"
+  prints "Answer: Postgres"
+  attn seed notes "$SEED"
+  prints "Answer: Postgres"
+  lacks "would reach no agent"
+
+drive "Closing the session of an agent withdraws its asks that name no seed"
+  asker asks-gone
+  ask ':::question-text\nWhich day?\n:::'
+  on "$ASK"
+  wsctl rm-session --id "$A" > /dev/null
+  hides "asks.row.$ASK"
+
+drive "When a question's default time passes, attn tells the agent to go ahead, and the ask stays open"
+  attn ask --session "$A" --file <(printf ':::question-multi\nWhich?\n- [ ] A\n- [ ] B\nDefault: A after 1s\n:::\n')
+  exits 1
+  prints "Default: goes in a :::question with choices"
+  ask ':::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\nDefault: Redis after 1s\n:::'
+  on "$ASK"
+  named asks.default "No answer by *, and asks-a$N goes with Redis"
+  shut
+  WITHIN=75 sees "$A" "⏰ The user has not answered"
+  sees "$A" "($ASK)"
+  attn ask list --session "$A"
+  prints "$ASK"
+
+drive "An amendment appears below the ask without clearing the draft answer, cannot hold a question, and is refused once the ask is answered"
+  ask ':::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\n:::'
+  on "$ASK"
+  press asks.q.q1.choice.1
+  printf 'Redis runs in staging.\n' > "$H/more.md"
+  attn ask amend "$ASK" --file "$H/more.md" --session "$A"
+  prints "Amended $ASK"
+  shows asks.part.1
+  named asks.part.1.amended "Updated just now"
+  is asks.q.q1.choice.1 checked
+  attn ask show "$ASK" --session "$A"
+  prints "Redis runs in staging."
+  attn ask amend "$ASK" --file "$H/ask.md" --session "$A"
+  exits 1
+  prints "cannot hold a question block"
+  key "$SEND"
+  hears "($ASK)"
+  prints "Answer: Redis"
+  attn ask amend "$ASK" --file "$H/more.md" --session "$A"
+  exits 1
+  prints "$ASK is no longer open"
+
+drive "An ask that follows another shows the earlier question and answer above it"
+  ask ':::question-text\nWhich day?\n:::'
+  FIRST=$ASK
+  on "$ASK"
+  press asks.q.q1.text.field
+  text "Friday"
+  key "$SEND"
+  hears "($ASK)"
+  ask ':::question-text\nWhich hour?\n:::' --re "$FIRST"
+  on "$ASK"
+  named asks.follows "Follows Which day? · you answered *"
+  hides asks.follows.answer
+  press asks.follows
+  holds asks.follows.answer "Friday"
+
+drive "A replied ask stays in the list behind the r key, and a follow-up on it reaches the agent"
+  ask 'A plan.\n\n:::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\n:::'
+  on "$ASK"
+  press asks.q.q1.choice.0
+  key "$SEND"
+  hears "($ASK)"
+  hides "asks.row.$ASK"
+  key r
+  trap 'key r; leave' EXIT
+  press "asks.row.$ASK"
+  named "asks.row.$ASK" "* replied *"
+  is asks.q.q1.choice.0 checked
+  is asks.q.q1.choice.0 disabled
+  press asks.part.0
+  key f
+  is asks.follow-up.field focused
+  text "Redis after all."
+  key "$SEND"
+  state window ".notice | tostring | contains(\"Follow-up sent to asks-a$N\")"
+  hides asks.follow-up.field
+  hears "🙋 The user followed up on"
+  prints "Redis after all."
+
+drive "The asks of a snoozed agent sit under Snoozed and drop out of the open count, and pressing s brings them back"
+  ask 'A plan.\n\n:::question-text\nWhich day?\n:::'
+  named titlebar.asks "1 open ask*"
+  on "$ASK"
+  press asks.part.0
+  key s
+  key enter
+  named asks.snooze "Unsnooze"
+  shows asks.list.snoozed
+  key escape
+  named titlebar.asks "Asks*"
+  attn session list --tree
+  prints "snoozed until"
+  key dock.asks
+  press asks.part.0
+  key s
+  named asks.snooze "Snooze"
+  key escape
+  named titlebar.asks "1 open ask*"
+
+drive "The shortcut, the palette, the title bar, the sidebar, and the tile's chip all open the asks view, and pressing beside the asks view closes it"
+  asker asks-ways
+  ask ':::question-text\nWhich day?\n:::' --subject "Ways $N"
+  key dock.asks
+  reads "asks.row.$ASK" current
+  key dock.asks
+  hides asks.sheet
+  pick "Open asks" asks
+  shows asks.sheet
+  key escape
+  hides asks.sheet
+  press titlebar.asks
+  shows asks.sheet
+  bridge press '{"target": {"key": "asks.layer"}, "at": [0.002, 0.5]}' > /dev/null
+  hides asks.sheet
+  press "sidebar.session.$A.ask"
+  reads "asks.row.$ASK" current
+  key escape
+  hides asks.sheet
+  press "sidebar.session.$A"
+  onscreen "$A"
+  LEAF=$(bridge tree | jq -r '[.. | objects | .key? // empty | select(test("^tile\\..*\\.ask$"))][0]')
+  named "$LEAF" "Open ask: Ways $N"
+  hover "$LEAF"
+  holds "$LEAF.popover" "Answer"
+  press "$LEAF"
+  reads "asks.row.$ASK" current
+
+drive "The keys step through the asks and open the agent that asked"
+  ask 'A plan.\n\n:::question-text\nWhich day?\n:::'
+  FIRST=$ASK
+  ask 'A plan.\n\n:::question-text\nWhich hour?\n:::'
+  ASKER=$A
+  ASKER_H=$H
+  asker asks-other
+  press "sidebar.session.$A"
+  onscreen "$A"
+  A=$ASKER
+  H=$ASKER_H
+  on "$FIRST"
+  press asks.part.0
+  key j
+  reads "asks.row.$ASK" current
+  press asks.part.0
+  key k
+  reads "asks.row.$FIRST" current
+  press asks.part.0
+  key j
+  reads "asks.row.$ASK" current
+  press asks.part.0
+  key o
+  hides asks.sheet
+  onscreen "$A"
+
+drive "An unsent answer with its file survives a restart of the app and of the daemon"
+  printf 'the log' > "$H/cart.log"
+  ask ':::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\n:::'
+  on "$ASK"
+  press asks.q.q1.choice.1
+  press asks.q.q1.condition
+  text "in May"
+  press asks.note.add
+  text "Tell Sam."
+  bridge drop "{\"target\": {\"key\": \"asks.sheet\"}, \"files\": [\"$H/cart.log\"]}"
+  holds asks.files "cart.log"
+  becomes '"attachments":["' sqlite3 -readonly "$DATA/home.db" "select content from drafts where id = '$ASK'"
+  prints "in May"
+  prints "Tell Sam."
+  restart_daemon
+  relaunch
+  on "$ASK"
+  is asks.q.q1.choice.1 checked
+  reads asks.q.q1.condition.field "in May"
+  reads asks.note.field "Tell Sam."
+  holds asks.files "cart.log"
+  key "$SEND"
+  hears "($ASK)"
+  prints "Their condition: in May"
+  prints "cart.log"
+  FILE=$(id_in 'attachment [0-9a-f-]{36}' | cut -d ' ' -f 2)
+  as "$A" agent attachment "$FILE" --out got.log
+  cmp "$H/cart.log" "$H/got.log"
+
+drive "A question for a file takes a picture of its own, and stays unanswered without one"
+  bridge shot "{\"path\": \"$W/shot.png\"}"
+  ask ':::question-file\nWhat does it look like?\n:::\n:::question-file\nAnd the log?\n:::'
+  on "$ASK"
+  bridge drop "{\"target\": {\"key\": \"asks.q.q1.drop\"}, \"files\": [\"$W/shot.png\"]}"
+  holds asks.q.q1.files "shot.png"
+  key "$SEND"
+  hears "($ASK)"
+  prints "shot.png"
+  prints "$(printf '## 2. And the log?\n\nUnanswered.')"
+
+drive "Links in an ask open as tabs beside a half-written answer, and a tab moves to the desktop as a tile"
+  tends "Panel $N"
+  printf '# Plan\n\nBuy milk.\n' > "$H/plan.md"
+  printf 'one\ntwo\nthree\n' > "$H/copy.log"
+  ask "See [the plan](plan.md) and [the log](copy.log:2).\n\n:::question-text\nWhich day?\n:::" --seed "$SEED"
+  on "$ASK"
+  press asks.q.q1.text.field
+  text "Fri"
+  press plan.md
+  named asks.panel.tab.0 plan.md
+  holds asks.panel.document "Buy milk."
+  press copy.log:2
+  reads asks.panel.tab.1 current
+  shows asks.panel.text
+  press asks.open-seed
+  named asks.panel.seed.head.title "Panel $N"
+  reads asks.panel.tab.2 current
+  press plan.md
+  reads asks.panel.tab.0 current
+  hides asks.panel.tab.3
+  press asks.panel.close-tab
+  hides asks.panel.tab.2
+  press asks.q.q1.text.field
+  text "day"
+  reads asks.q.q1.text.field Friday
+  press asks.panel.tab.0
+  press asks.panel.text
+  text "zero "
+  press asks.panel.move
+  hides asks.sheet
+  becomes "zero " cat "$H/copy.log"
+  becomes "$H/copy.log" file_tiles
+  on "$ASK"
+  reads asks.q.q1.text.field Friday
+  press asks.open-seed
+  press asks.panel.seed.open-garden
+  hides asks.sheet
+  named garden.head.title "Panel $N"
+  key escape
+
+drive "Run starts a command at once in the panel, and the agent hears its exit status, its last lines and its file while the ask stays open"
+  attn ask --session "$A" --file <(printf '```sh\necho ok\n```\n\n:::question-text\nWhich day?\n:::\n')
+  exits 1
+  prints "say where this sh block runs"
+  ask "A plan.\n\n\`\`\`sh home:$H report=tail file=out.txt\necho ran >> runs; echo ok; echo made > out.txt\n\`\`\`\n\n:::question-text\nWhich day?\n:::"
+  on "$ASK"
+  named asks.command.0.place "This machine · *asks-a$N"
+  named asks.command.0.terms "Runs at once. The agent gets its exit status and duration, its last lines, and the file out.txt."
+  press asks.part.0
+  key t
+  is asks.panel.terminal focused
+  named asks.command.0.run.0 "Run 1 on *: exit 0 after *"
+  sees "$A" "⚙ The user ran block 1 of your ask \"Which day?\" ($ASK)"
+  sees "$A" "exit 0"
+  sees "$A" "> ok"
+  FILE=$(id_in 'attachment [0-9a-f-]{36}' | cut -d ' ' -f 2)
+  attn agent attachment "$FILE" --out "$H/got.txt"
+  [ "$(cat "$H/got.txt")" = made ] || _fail "the file is not what the command made"
+  press asks.command.0.open
+  is asks.panel.terminal focused
+  text "echo again >> runs"
+  key enter
+  _until grep -q again "$H/runs" || _fail "the shell never took the line"
+  [ "$(cat "$H/runs")" = "$(printf 'ran\nagain')" ] || _fail "the command ran twice"
+  attn ask list --session "$A"
+  prints "$ASK"
+
+drive "Sending an answer stops a command that still runs, but not one that the user moved to the desktop"
+  ask "\`\`\`sh home:$H\necho \$\$ > stays; sleep 600\n\`\`\`\n\n\`\`\`sh home:$H\necho \$\$ > ends; sleep 600\n\`\`\`\n\n:::question\nDid it work?\n- [ ] Yes\n- [ ] No\n:::"
+  on "$ASK"
+  press asks.command.0.open
+  there "$H/stays"
+  press asks.panel.move
+  hides asks.panel.terminal
+  shows asks.sheet
+  closes "$(wsctl list 2> /dev/null | jq -r --arg folder "$H" 'first(.sessions[] | select(.agent == "shell" and .directory == $folder)) | .id')"
+  press asks.command.1.open
+  there "$H/ends"
+  named asks.send "Send and stop *"
+  press asks.q.q1.choice.0
+  key "$SEND"
+  hears "($ASK)"
+  _until eval '! kill -0 $(cat "$H/ends") 2> /dev/null' || _fail "the command still runs"
+  kill -0 "$(cat "$H/stays")" || _fail "the moved command stopped too"
+
+drive "An ask is refused when a picture is missing, on the web, or too large to go along"
+  head -c 6000000 /dev/zero > "$H/big.png"
+  for picture in missing.png https://example.invalid/a.png big.png; do
+    printf '![x](%s)\n\n:::question-text\nWhich day?\n:::\n' "$picture" > "$H/ask.md"
+    attn ask --file "$H/ask.md" --session "$A"
+    exits 1
+    case $picture in
+      missing.png) prints "which cannot be read" ;;
+      http*) prints "which the app and the phone do not fetch" ;;
+      *) prints "max_ask_image_bytes=5242880" ;;
+    esac
+  done
+
+drive "An ask keeps its own copy of its pictures until the ask closes, and the pictures open in a gallery that steps through a paused clip and shows two side by side"
+  bridge shot "{\"path\": \"$H/shot.png\"}"
+  printf 'R0lGODlhCAAIAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAACAAIAAACB4SPqcvtXQAAIfkEABQAAAAsAAAAAAgACACAAAD/AAAAAgeEj6nL7V0AACH5BAAUAAAALAAAAAAIAAgAgAD/AAAAAAIHhI+py+1dAAA7' | base64 -d > "$H/clip.gif"
+  ask '![clip](clip.gif)\n\n![shot](shot.png)\n\n:::question-text\nWhich day?\n:::'
+  KEPT=$(find "$(./attn instance resolve --field dataDir)/asks/$ASK" -type f | head -1)
+  rm "$H/clip.gif" "$H/shot.png"
+  on "$ASK"
+  press b0
+  named gallery.caption.0 "1 of 2 · clip"
+  named gallery.frame.0 "frame 1 of 3"
+  named gallery.status "One picture · *% · paused at 1x"
+  key .
+  named gallery.frame.0 "frame 2 of 3"
+  key space
+  named gallery.status "* playing at 1x"
+  key space
+  key '['
+  named gallery.status "* paused at 0.5x"
+  key right
+  named gallery.caption.0 "2 of 2 · shot"
+  key v
+  named gallery.caption.1 "1 of 2 · clip"
+  named gallery.status "Two together *"
+  key escape
+  hides gallery
+  shows asks.sheet
+  there "$KEPT"
+  shut
+  attn ask close "$ASK" --session "$A"
+  exits 0
+  gone "$KEPT"
+
+drive "Selected text goes into the note as a quote, and c copies the whole ask"
+  ask 'Deploys empty the cache.\n\n:::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\n:::'
+  on "$ASK"
+  bridge drag '{"target": {"key": "asks.subject"}, "at": [0.0, 0.5], "by": [600, 0]}'
+  shows asks.quote
+  copies x
+  key mod+c
+  becomes "Which store?" clipboard
+  key q
+  reads asks.note.field "> Which store?*"
+  press asks.subject
+  key c
+  becomes "Ask $ASK from asks-a$N" clipboard
+  prints "Deploys empty the cache."
+  prints "- [ ] Redis"
+
+drive "A seed or an agent that an ask names is a link, and a made-up id is not"
+  plant "Named $N"
+  asker asks-named
+  attn agent peek "$A"
+  ask "Look at named-$N, at s-zzzzzz and at $(id_in 'ag-[a-z0-9]{6}').\n\n:::question-text\nWhich day?\n:::"
+  on "$ASK"
+  shows "attn-seed:$SEED"
+  shows "attn-session:$A"
+  hides attn-seed:s-zzzzzz
+
+drive "A surface beside the question sends its answer to the agent while the ask stays open"
+  setting modules_enabled true
+  asker asks-form
+  printf '%s' '{"title":"Release review","nodes":[{"id":"f","k":"form","p":{"submit":"Send"},"c":[{"id":"tag","k":"field","p":{"label":"Release tag"}}]}]}' > "$H/review.surface.json"
+  attn surface open "$H/review.surface.json" --session "$A"
+  exits 0
+  SURFACE=$(id_in 'attn://surface/[A-Za-z0-9_-]+')
+  ask "See [the review]($SURFACE).\n\n:::question-text\nWhich day?\n:::"
+  on "$ASK"
+  press "$SURFACE"
+  named asks.panel.tab.0 "Release review"
+  FORM=$(bridge tree | jq -r '[.. | objects | .key? // empty | select(endswith("/f.submit"))][0]')
+  text "v2"
+  press "$FORM"
+  sees "$A" "v2"
+  key terminal.toggleMaximize
+  shows asks.panel.question
+  key terminal.toggleMaximize
+  hides asks.panel.question
+  reads "asks.row.$ASK" current
+
+drive "The asks button moves when an ask arrives, and stays still when its motion is off"
+  setting asks_button_motion arrival
+  widths() {
+    local end=$((SECONDS + 4))
+    while [ "$SECONDS" -lt "$end" ]; do bridge tree 2> /dev/null | jq 'first(.. | objects | select(.key? == "titlebar.asks.motion")) | .children[0].bounds[2] - .bounds[2]'; done
+  }
+  ask ':::question-text\nWhich day?\n:::'
+  named titlebar.asks "1 open ask*"
+  for motion in arrival off; do
+    setting asks_button_motion "$motion"
+    widths > "$W/$motion" &
+    ask ':::question-text\nWhich day?\n:::'
+    wait $!
+  done
+  run jq -s 'any(. < -1 or . > 1)' "$W/arrival"
+  prints true
+  run jq -s 'any(. < -1 or . > 1)' "$W/off"
+  prints false
+  named titlebar.asks "3 open asks*"
+
+drive "The Asks switch in Settings turns asks on for the agents that start later"
+  setting asks_enabled false
+  page agents
+  press settings.feature.asks_enabled
+  is settings.feature.asks_enabled checked
+  key escape
+  asker asks-on
+  printf ':::question-text\nWhich day?\n:::\n' > "$H/ask.md"
+  as "$A" ask --file ask.md
+  opened_ask

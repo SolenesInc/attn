@@ -283,8 +283,8 @@ The checks launch nothing. A feature that people reach in the app needs the full
 app of [Launch](#launch) running, and the others need the daemon. Each check
 prints ✓ or ✗ with its time, and a failed one prints what it saw. The command
 exits 1 when a check failed, and 2 when the checks could not run. It closes the
-sessions, puts back the settings and removes the folders that it made. The checks are the first
-part of your proof. Then drive what your change does that no check covers, and
+sessions, withers the seeds, puts back the settings and removes the folders that
+it made. The checks are the first part of your proof. Then drive what your change does that no check covers, and
 the steps under "By hand" that your change touches.
 
 A feature without checks lists its ways in and a recipe in prose. Drive every

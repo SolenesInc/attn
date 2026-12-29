@@ -5,6 +5,20 @@ CODE=0
 
 _now() { if [ -n "${EPOCHREALTIME:-}" ]; then echo $((${EPOCHREALTIME/[.,]/} / 1000)); else echo $(($(date +%s) * 1000)); fi; }
 
+_open_seeds() {
+  local listed
+  listed=$("$attn_cli" seed ls --json 2> /dev/null) || return 1
+  jq -r '.seeds[]? | select(.status | IN("harvested", "withered") | not) | .id' <<< "$listed"
+}
+_wither_planted() {
+  local seed planted
+  [ -f "$RUN/seeds" ] || return 0
+  for _ in 1 2 3 4; do
+    planted=$(_open_seeds | grep -vxFf "$RUN/seeds") || return 0
+    for seed in $planted; do "$attn_cli" seed wither "$seed" -m "The check is done" --force > /dev/null 2>&1 < /dev/null; done
+  done
+}
+
 _begin() {
   FEATURE=$1
   READY=
@@ -14,6 +28,7 @@ _begin() {
   RUN=$(cd "$RUN" && pwd -P) || exit 2
   SETTINGS=$RUN/settings-of-setup
   : > "$RUN/sessions"
+  { echo none; _open_seeds; } > "$RUN/seeds" || rm -f "$RUN/seeds"
   : > "$SETTINGS"
   trap _end EXIT
   echo "$1"
@@ -28,6 +43,7 @@ _ready() {
 }
 
 _end() {
+  _wither_planted
   _restore "$SETTINGS"
   _restore "$RUN/settings-of-setup"
   while read -r session; do wsctl rm-session --id "$session" > /dev/null 2>&1 < /dev/null; done < "$RUN/sessions"
