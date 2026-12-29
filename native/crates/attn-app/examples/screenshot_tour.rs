@@ -12154,7 +12154,7 @@ fn chat_live_thoughts(dark: bool) {
     state["context"] = json!(68_800);
     state["contextWindow"] = json!(272_000);
     let mut world = chat_beside_answering(dark, chat_timeline(rows, state), json!([]), |daemon| {
-        attnx_answers(daemon, true)
+        attnx_answers(daemon, dark, true)
     });
     snap(&mut world, "chat-live-thoughts", dark);
     click(&mut world, Target::key("tile.c.chat.live_calls"));
