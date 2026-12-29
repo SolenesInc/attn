@@ -265,7 +265,12 @@ if [ -n "${LAND_COMPILE:-}" ]; then
 fi
 if [ -n "${LAND_HELD_CHECK:-}" ]; then
   read -r _ <"$LAND_HELD_CHECK_FIFOS/started"
+  exec 9<"$LAND_HELD_CHECK_FIFOS/alive"
+  trap '' TERM
+  kill -STOP "$PPID"
   kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d ' ')"
+  read -r -t 60 _ <&9 || [ $? -le 128 ] || echo 'it was told to stop only after the landing tests had ended' >"$LAND_HELD_CHECK_FIFOS/alive"
+  kill -CONT "$PPID"
 fi
 exit "${LAND_TESTS_EXIT:-0}"
 EOF
@@ -816,7 +821,7 @@ for held in check-native:native/crates/demo/src/lib.rs check-rust:rust/attnd/src
   echo release >&4
   after_the_stop="$(cat <&6)"
   exec 4>&- 6<&-
-  [ -z "$after_the_stop" ] || { echo "a stopped gate left its ${held%%:*} running" >&2; exit 1; }
+  [ -z "$after_the_stop" ] || { echo "a stopped gate left its ${held%%:*} running: $after_the_stop" >&2; exit 1; }
   [ -z "$(ls "$work/stopped-gate")" ] || { echo 'a stopped gate left files behind' >&2; ls "$work/stopped-gate" >&2; exit 1; }
 done
 refuses 'a failed Go compile' LAND_COMPILE_EXIT=1 internal/example/example.go

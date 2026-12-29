@@ -209,13 +209,10 @@ beside_the_landing_tests() {
   jobs_beside+=("$!")
   noted_the_job
 }
-stop_the_jobs_beside() {
+tell_all_to_stop_and_then_wait() {
   local job
-  for ((job = 0; job < ${#jobs_beside[@]}; job++)); do
-    [ -n "${jobs_beside[job]}" ] || continue
-    kill -TERM -- "-${jobs_beside[job]}" 2>/dev/null || true
-    wait "${jobs_beside[job]}" 2>/dev/null || true
-  done
+  for job in "$@"; do [ -z "$job" ] || kill -TERM -- "-$job" 2>/dev/null || true; done
+  for job in "$@"; do [ -z "$job" ] || wait "$job" 2>/dev/null || true; done
 }
 
 # Go shares no compile that still runs, so the Go tests wait until this gate closes file descriptor 6, which holds the lock of
@@ -230,9 +227,7 @@ start_the_landing_tests() {
   noted_the_job
 }
 stop_the_landing_tests() {
-  [ -n "$landing_tests_job" ] || return 0
-  kill -TERM -- "-$landing_tests_job" 2>/dev/null || true
-  wait "$landing_tests_job" 2>/dev/null || true
+  tell_all_to_stop_and_then_wait "$landing_tests_job"
   landing_tests_job=""
 }
 
@@ -339,30 +334,20 @@ name_steps_of_a_slow_gate() {
 }
 
 finish_gate() {
-  local status=$?
-  stop_scenario_step
-  stop_linux_clippy
-  stop_the_landing_tests
-  stop_the_jobs_beside
+  local status=$? stops_the_scenarios=""
+  [ -z "$scenario_step" ] || ! kill -TERM "$scenario_step" 2>/dev/null || stops_the_scenarios=1
+  tell_all_to_stop_and_then_wait "$linux_clippy" "$landing_tests_job" ${jobs_beside[@]+"${jobs_beside[@]}"}
+  if [ -n "$stops_the_scenarios" ]; then
+    wait "$scenario_step" 2>/dev/null || true
+    echo "land: stopped the scenario step, because the checks failed or the land was interrupted" >&2
+  fi
   write_steps "$status" || echo "land: the seconds of the gate steps were not written" >&2
   name_steps_of_a_slow_gate || echo "land: could not tell whether the gate went over its limit" >&2
   rm -rf "$units_file" "$compile_go_lock" "$logs_beside" "$linux_clippy_log" "$ATTN_LAND_STEPS"
 }
 
 scenario_step=""
-stop_scenario_step() {
-  [ -n "$scenario_step" ] || return 0
-  kill -TERM "$scenario_step" 2>/dev/null || return 0
-  wait "$scenario_step" 2>/dev/null || true
-  echo "land: stopped the scenario step, because the checks failed or the land was interrupted" >&2
-}
-
 linux_clippy=""
-stop_linux_clippy() {
-  [ -n "$linux_clippy" ] || return 0
-  kill -TERM -- "-$linux_clippy" 2>/dev/null || true
-  wait "$linux_clippy" 2>/dev/null || true
-}
 
 take_linux_clippy_verdict() {
   local finished="$linux_clippy" status=0
