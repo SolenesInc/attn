@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "e994b70390f24a7d9c2320efb08e05b35f79de00",
+  "head": "82efc6c583b0fcbeaf701847d7b7cb37e7e91b54",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 187.812,
+    "ranOn": "5d163ff9354cd90d1c307da7d492040e12b7ab2a"
+  },
+  "noMediaReason": "the note shows what a person sees in a table; nothing in the look changes",
+  "recordings": []
+}
