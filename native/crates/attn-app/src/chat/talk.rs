@@ -614,13 +614,16 @@ fn apply_slash_command(state: &mut State, pane: &str, session: &str, name: &str,
 }
 
 /// Whether the person stopped the last run, so that Continue would take it up again.
-fn was_stopped(chat: &Chat) -> bool {
-    let stopped = |row: &Row| {
-        row.kind() == Some(RowKind::End)
-            && row.value().get("outcome").and_then(Value::as_str) == Some("interrupted")
-    };
-    let newest = chat.rows().rev().find(|row| !leaves_a_run_ended(row));
-    idle(chat) && newest.is_some_and(|row| stopped(row))
+pub(super) fn was_stopped(chat: &Chat) -> bool {
+    idle(chat)
+        && chat
+            .rows()
+            .rev()
+            .find(|row| !leaves_a_run_ended(row))
+            .is_some_and(|row| {
+                row.kind() == Some(RowKind::End)
+                    && row.value().get("outcome").and_then(Value::as_str) == Some("interrupted")
+            })
 }
 
 /// Whether `row` tells of something beside the chat's runs, such as another model.
@@ -1665,7 +1668,11 @@ pub(super) fn dock(
         .as_ref()
         .is_some_and(|m| m.pane == pane && m.session == session);
     let permission = super::permission::chip((pane, session), chat, permission_open, t);
-    let acts = composer_actions((pane, session), chat, talk, (tile, stands), t);
+    let can_continue = !stands
+        && chip.is_none_or(|chip| chip.warning.is_none())
+        && talk.showing().is_none()
+        && was_stopped(chat);
+    let acts = composer_actions((pane, session), chat, talk, (tile, can_continue), t);
     let offer = chip
         .and_then(|chip| chip.words.as_ref()?.said().offer_start)
         .map(|offer| ComposerTop::Offer(start_offer((pane, session), offer, t)));
@@ -2793,7 +2800,7 @@ fn composer_actions(
     (pane, session): (&str, &str),
     chat: &Chat,
     talk: &Talk,
-    (tile, stands): (Option<&Tile>, bool),
+    (tile, can_continue): (Option<&Tile>, bool),
     t: &Tokens,
 ) -> Vec<El> {
     let waits = tile.is_some_and(super::approval::waits);
@@ -2867,7 +2874,7 @@ fn composer_actions(
             stop,
         ));
     } else {
-        if !stands && was_stopped(chat) {
+        if can_continue {
             acts.push(act(
                 &icon::PLAY,
                 "Continue",

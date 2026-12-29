@@ -197,6 +197,56 @@ const ANYWAY: &str = "tile.c.chat.failure.send_anyway";
 const GO: &str = "opencode-go/glm";
 const BALANCE: &str = "opencode/glm";
 
+fn interrupted_on(model: &str) -> World {
+    let mut world = limited(model, 600);
+    world.daemon.on("chat_continue", |_| talked());
+    let rows = json!([
+        {"_tag":"user", "id":"u", "entry":1, "text":"Check the totals"},
+        {"_tag":"end", "id":"end", "entry":2, "outcome":"interrupted"}
+    ]);
+    emit(&mut world, 2, true, timeline(rows, at(model)));
+    world
+}
+
+#[test]
+fn a_stopped_run_at_the_go_limit_needs_a_choice_instead_of_continue_until_reset() {
+    use std::time::Duration;
+    let mut world = interrupted_on(GO);
+    click(&mut world, COMPOSER);
+    world.gesture(|app| app.type_text("A separate question"));
+    world.settle();
+    press_chord(&mut world, "mod+enter");
+    assert!(sent(&world, "chat_continue").is_empty());
+    assert!(shows(&world, FILTER));
+    press(&mut world, Key::Escape);
+    assert!(!shows(&world, "tile.c.chat.continue"));
+    assert!(shows(&world, "tile.c.chat.failure.choose_model"));
+    let note = named(&world, "tile.c.chat.failure.note").unwrap();
+    assert!(note.starts_with("If Use balance is on in OpenCode Console"));
+    click(&mut world, ANYWAY);
+    assert_eq!(sent(&world, "chat_continue").len(), 1);
+    assert!(sent(&world, "chat_send").is_empty());
+    assert_eq!(composed(&world), "A separate question");
+    draft_saves(&mut world);
+    assert!(world.runtime_rests_for(Duration::from_secs(599)));
+    world.advance(Duration::from_secs(600));
+    assert!(!shows(&world, ANYWAY));
+    assert!(shows(&world, "tile.c.chat.continue"));
+    assert!(world.runtime_is_at_rest());
+    click(&mut world, "tile.c.chat.continue");
+    assert_eq!(sent(&world, "chat_continue").len(), 2);
+}
+
+#[test]
+fn a_stopped_run_on_the_balance_model_ignores_the_go_limit() {
+    let mut world = interrupted_on(BALANCE);
+    assert!(!shows(&world, ANYWAY));
+    assert!(shows(&world, "tile.c.chat.continue"));
+    press_chord(&mut world, "mod+enter");
+    assert_eq!(sent(&world, "chat_continue").len(), 1);
+    assert!(!shows(&world, FILTER));
+}
+
 #[test]
 fn a_failure_at_a_known_limit_needs_a_choice_before_continuing_until_the_reset() {
     use std::time::Duration;

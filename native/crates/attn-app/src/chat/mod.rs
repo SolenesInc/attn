@@ -108,12 +108,18 @@ impl Tiles {
     }
 }
 
+type ChipRead = (
+    Option<ChipSaid>,
+    Option<failure::Failure>,
+    Option<failure::Failure>,
+);
+
 pub(crate) type Reads<'a> = (
     u64,
     u64,
     Option<i64>,
     bool,
-    (u64, u64, Vec<(Option<ChipSaid>, Option<failure::Failure>)>),
+    (u64, u64, Vec<ChipRead>),
     Option<(&'a str, Vec<rune::edit::Caret>)>,
 );
 
@@ -131,7 +137,13 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
             state.logos.revision(),
             chips(state)
                 .into_iter()
-                .map(|chip| (chip.words.map(|words| words.said().clone()), chip.failure))
+                .map(|chip| {
+                    (
+                        chip.words.map(|words| words.said().clone()),
+                        chip.failure,
+                        chip.warning,
+                    )
+                })
                 .collect(),
         ),
         chats

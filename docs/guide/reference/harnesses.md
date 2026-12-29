@@ -94,9 +94,10 @@ which model answers next, who pays, and the price if available.
 If **Use balance** is on in OpenCode Console, OpenCode can charge your
 balance until the limit resets. When Attn knows about the limit, it shows
 the reset time and asks before sending. **Send anyway** applies once.
-On a failed run, it continues that run. If the warning says **Your
-message is not sent**, it sends the current draft, including any edits
-and attachments.
+On a failed run or a run you stopped, it continues that run and leaves
+your draft alone. If the warning says **Your message is not sent**,
+it sends the current draft, including any edits and attachments.
+The warning stays even if the chat answers an earlier message.
 
 After you choose another model or the limit resets, your draft still
 waits for Enter. When OpenCode charges your balance for a Go answer,

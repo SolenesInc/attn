@@ -431,11 +431,8 @@ fn worded(
     };
     if let Some((harness, id)) = pick {
         if (another || failure.steps.contains(&Step::Retry))
-            && let Some((c, provider)) = current
-            && c.state == "connected"
-            && let Some(limit) = providers::limit(c, provider, now_ms)
+            && let Some(mut warning) = continue_warning(state, &harness, current)
         {
-            let mut warning = at_limit(state, &harness, c, limit, Step::ContinueAnyway);
             warning.details = failure.details;
             warning.keyed = failure.keyed;
             return Some(warning);
@@ -511,10 +508,32 @@ fn at_limit(
     }
 }
 
+fn continue_warning(
+    state: &State,
+    harness: &Harness,
+    connection: Option<(&ChatConnection, &str)>,
+) -> Option<Failure> {
+    let (c, provider) = connection?;
+    if c.state != "connected" {
+        return None;
+    }
+    let limit = providers::limit(c, provider, state.window.now_ms)?;
+    Some(at_limit(state, harness, c, limit, Step::ContinueAnyway))
+}
+
 pub(super) fn warning(state: &State, session: &str) -> Option<Failure> {
-    let pick = talk::attempted_pick(state, session)?;
-    let (c, limit) = reached(state, pick)?;
-    Some(at_limit(state, &pick.0, c, limit, Step::SendAnyway))
+    if let Some(pick) = talk::attempted_pick(state, session) {
+        let (c, limit) = reached(state, pick)?;
+        return Some(at_limit(state, &pick.0, c, limit, Step::SendAnyway));
+    }
+    if !talk::was_stopped(state.facts.chats.get(session)?)
+        || talk::is_away(state, session)
+        || kind_of(&state.facts, session).is_some()
+    {
+        return None;
+    }
+    let (harness, model) = talk::picked(state, session)?;
+    continue_warning(state, &harness, connection_for(state, &harness, &model))
 }
 
 /// Takes the first step of the failure that the chat stands on. False when it stands on none.
