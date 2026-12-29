@@ -1,0 +1,417 @@
+app
+W=$(folder)
+MOCK=$PWD/app/scripts/real-app-harness/mockAgent.mjs
+: > "$W/calls"
+: > "$W/asked"
+cat > "$W/model.mjs" <<J
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+const args = process.argv.slice(2);
+const after = (flag) => { const at = args.indexOf(flag); return at < 0 ? '' : args[at + 1]; };
+const note = (kind) => appendFileSync('$W/calls', [kind, process.pid, process.cwd(), JSON.stringify(args)].join(' ') + '\\n');
+const say = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
+const judges = args.some((arg) => arg.startsWith('--json-schema'));
+const texts = (content) => [content ?? []].flat().map((part) => part.text ?? part).join(' ');
+const parent = process.ppid;
+let system = '';
+let model = args.find((arg) => arg.startsWith('--model='))?.slice(8) ?? after('-m');
+const answers = async (input) => {
+  appendFileSync('$W/asked', process.pid + ' ' + input.split('\\n')[0].slice(0, 200) + '\\n');
+  const held = /hold (\\S+)/.exec(input);
+  while (held && !existsSync(held[1]) && process.ppid === parent) await new Promise((next) => setTimeout(next, 50));
+  if (input.includes('break')) return null;
+  if (judges) return '{"verdict":"DONE"}';
+  return ['process', process.pid, 'model', model, 'told', system, 'asked', input.slice(0, 60)].join(' ');
+};
+const claude = async (line) => {
+  const { type, request_id, request, message } = JSON.parse(line);
+  if (type === 'control_request') {
+    if (request.subtype === 'claim_session') {
+      if (request.append_system_prompt === 'vanish') process.exit(3);
+      system = request.append_system_prompt;
+    }
+    if (request.subtype === 'initialize') system = texts(request.systemPrompt);
+    if (request.subtype === 'set_model') model = request.model;
+    const claimed = request.subtype === 'claim_session' ? { status: 'claimed', cwd: request.cwd, session_id: 'stand-in', sdk_mcp_settled: true } : {};
+    say({ type: 'control_response', response: { subtype: 'success', request_id, response: { models: [{ value: 'stand-in', displayName: 'Stand-in' }], ...claimed } } });
+  }
+  if (type !== 'user') return;
+  const text = await answers(texts(message.content));
+  const usage = text ? { input_tokens: 400, cache_read_input_tokens: 600, output_tokens: 100 } : {};
+  say({ type: 'result', subtype: text ? 'success' : 'error_during_execution', is_error: !text, num_turns: 1, duration_ms: 1, duration_api_ms: 1234, total_cost_usd: text ? 0.25 : 0, session_id: 'stand-in', uuid: 'stand-in', usage, modelUsage: {}, permission_denials: [], result: text ?? 'broken', structured_output: judges ? JSON.parse(text) : undefined });
+};
+if (args[0] === 'app-server') {
+  const { WebSocket, WebSocketServer } = createRequire('$PWD/app/package.json')('ws');
+  const socket = after('--listen').replace('unix://', '');
+  const behind = '$W/codex-' + process.pid;
+  spawn('$MOCK', args.map((arg) => arg.replace(socket, behind)), { stdio: 'inherit' });
+  while (!existsSync(behind)) await new Promise((next) => setTimeout(next, 50));
+  const server = createServer().listen(socket);
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => process.exit(0));
+  note('shared-codex');
+  new WebSocketServer({ server }).on('connection', (caller) => {
+    const mock = new WebSocket('ws+unix://' + behind + ':/');
+    const open = new Promise((next) => mock.once('open', next));
+    const tell = (message) => caller.send(JSON.stringify(message));
+    mock.on('message', (data) => caller.send(String(data)));
+    caller.on('close', () => mock.close());
+    caller.on('message', async (data) => {
+      const { id, method, params } = JSON.parse(String(data));
+      if (method === 'thread/start' && params.ephemeral) {
+        [model, system] = [params.model, params.baseInstructions];
+        return tell({ id, result: { thread: { id: 'call', ephemeral: true } } });
+      }
+      if (params?.threadId !== 'call') return open.then(() => mock.send(String(data)));
+      tell({ id, result: { turn: { id: 'turn', status: 'inProgress' } } });
+      if (method !== 'turn/start') return;
+      const text = await answers(texts(params.input));
+      tell({ method: 'item/completed', params: { threadId: 'call', item: { type: 'agentMessage', text } } });
+      tell({ method: 'turn/completed', params: { threadId: 'call', turn: { id: 'turn', status: 'completed' } } });
+    });
+  });
+} else if (args[0] === 'exec') {
+  note('cold-codex');
+  const instructions = args.find((arg) => arg.startsWith('model_instructions_file='));
+  if (instructions) system = readFileSync(JSON.parse(instructions.split('=')[1]), 'utf8');
+  const text = await answers(readFileSync(0, 'utf8'));
+  say({ type: 'item.completed', item: { type: 'agent_message', text } });
+  say({ type: 'turn.completed', usage: { input_tokens: 1000, cached_input_tokens: 600, output_tokens: 100 } });
+} else {
+  note(args.includes('--await-claim') ? 'waiting' : 'cold');
+  createInterface({ input: process.stdin }).on('line', claude);
+}
+J
+cat > "$W/harness" <<E
+#!/bin/sh
+case "\$1 \$*" in
+  exec\ *|app-server\ *--listen*|*--input-format*) exec node "$W/model.mjs" "\$@" ;;
+  *) exec "$MOCK" "\$@" ;;
+esac
+E
+chmod +x "$W/harness"
+setting claude_terminal_executable "$W/harness"
+setting codex_terminal_executable "$W/harness"
+setting new_session_agent claude
+setting model_calls.agent ""
+setting model_calls.model ""
+setting headless_tasks.enabled true
+HERE=$(bridge state '{"of": "profiles"}' | jq -r .selected)
+finish() {
+  ./attn send unpair Caller --profile "$HERE" > /dev/null 2>&1
+  (restart_daemon ATTN_HEADLESS_TASKS=off)
+  _end
+}
+trap finish EXIT
+restart_daemon ATTN_HEADLESS_TASKS=
+pair() {
+  local asked
+  ./attn send pair --name "$1" > "$W/$1" 2>&1 &
+  asked=$!
+  named sender-pairing-dialog "Allow “$1” *"
+  press sender-pairing.allow
+  hides sender-pairing-dialog
+  wait "$asked"
+  tail -n 1 "$W/$1" > "$W/token"
+}
+request() { jq -nc --arg purpose "$P" --arg input "$1" --argjson more "${2:-null}" '{purpose: $purpose, system: "Answer briefly.", input: $input, limit_ms: 30000} + $more'; }
+calling() { ./attn model call --token-stdin < <(cat "$W/token"; request "$@"); }
+calls() { run calling "$@"; }
+answers() {
+  calls "$@"
+  exits 0
+}
+refused() {
+  local why=$1
+  shift
+  calls "$@"
+  exits 1
+  prints "model call: $why"
+  lacks '"harness"'
+}
+_waits() {
+  for SPARE in $(awk '$1 == "waiting" { print $2 }' "$W/calls"); do
+    if kill -0 "$SPARE" 2> /dev/null; then return; fi
+  done
+  return 1
+}
+_ended() { ! kill -0 "$1" 2> /dev/null; }
+waits() { _until _waits || _fail "no Claude process waits for a call" "$(cat "$W/calls")"; }
+ended() { _until _ended "$1" || _fail "process $1 still runs"; }
+asked() { becomes "$1" cat "$W/asked"; }
+logged() { ./attn model log --json --profile "$HERE" 2> /dev/null | jq -c --arg purpose "$P" "[.[] | select(.purpose == \$purpose)] | $1"; }
+P=drive-$RANDOM
+pair Caller
+
+drive "attn gives the model only a paired sender's instructions and input, and prints the answer as one JSON line"
+  P=drive-$RANDOM
+  answers "Which color is the sky?" '{"model": "my-model"}'
+  LINE=$(tail -n 1 <<< "$OUT")
+  [ "$(jq -r '[.harness, .model, .model_ms] | join(" ")' <<< "$LINE")" = "claude my-model 1234" ] || _fail "the line names another call" "$LINE"
+  [[ "$(jq -r .text <<< "$LINE")" == "process "*" model my-model told Answer briefly. asked Which color is the sky?" ]] || _fail "the model got something else" "$LINE"
+  answers "Which color is the sky?" '{"harness": "codex", "model": "my-model"}'
+  LINE=$(tail -n 1 <<< "$OUT")
+  [ "$(jq -r '[.harness, .model, .model_ms] | join(" ")' <<< "$LINE")" = "codex my-model " ] || _fail "the line names another call" "$LINE"
+  [[ "$(jq -r .text <<< "$LINE")" == "process "*" model my-model told Answer briefly. asked Which color is the sky?" ]] || _fail "the model got something else" "$LINE"
+  run cat "$W/calls"
+  prints '"--tools="'
+  prints 'features.shell_tool=false'
+  lacks "Answer briefly."
+  lacks "Which color"
+
+drive "attn keeps one Claude process waiting, each call to Claude uses that process up, and a new one takes its place"
+  P=drive-$RANDOM
+  waits
+  FIRST=$SPARE
+  answers "first"
+  prints "process $FIRST model"
+  ended "$FIRST"
+  waits
+  SECOND=$SPARE
+  answers "second"
+  prints "process $SECOND model"
+  waits
+  THIRD=$SPARE
+  alive() { for p in $(awk '$1 == "waiting" { print $2 }' "$W/calls"); do ! kill -0 "$p" 2> /dev/null || echo "waiting: $p."; done; }
+  [ "$(alive)" = "waiting: $THIRD." ] || _fail "not one Claude process waits" "$(alive)"
+  answers "third" '{"harness": "codex"}'
+  waits
+  [ "$SPARE" = "$THIRD" ] || _fail "a call to Codex used up the waiting Claude process"
+
+drive "When the waiting Claude process dies as a call reaches it, the call still gets its answer from a new process"
+  P=drive-$RANDOM
+  waits
+  answers "are you there" '{"system": "vanish"}'
+  prints "told vanish asked are you there"
+  lacks "process $SPARE "
+  ended "$SPARE"
+
+drive "A call that names no harness and no model uses model_calls.agent and model_calls.model, and otherwise uses the harness for new sessions and its Standard model"
+  P=drive-$RANDOM
+  answers "plain"
+  STANDARD=$(jq -r .model <<< "$(tail -n 1 <<< "$OUT")")
+  answers "tier" '{"tier": "standard"}'
+  prints "\"model\":\"$STANDARD\""
+  answers "tier" '{"tier": "light"}'
+  prints '"harness":"claude"'
+  lacks "\"model\":\"$STANDARD\""
+  LIGHT=$(jq -r .model <<< "$(tail -n 1 <<< "$OUT")")
+  setting model_calls.model light
+  answers "plain"
+  prints "\"model\":\"$LIGHT\""
+  attn settings set model_calls.model my-model
+  answers "plain"
+  prints '"model":"my-model"'
+  waits
+  setting new_session_agent codex
+  ended "$SPARE"
+  answers "plain"
+  prints '"harness":"codex","model":"my-model"'
+  setting model_calls.agent claude
+  waits
+  answers "plain"
+  prints '"harness":"claude","model":"my-model"'
+
+drive "While a Codex agent is open, a call to Codex runs on the app-server that the agent uses"
+  P=drive-$RANDOM
+  answers "alone" '{"harness": "codex"}'
+  becomes cold-codex tail -n 1 "$W/calls"
+  A=$(agent mc-codex "$(folder)" codex)
+  trap 'wsctl rm-session --id "$A"' EXIT
+  becomes shared-codex cat "$W/calls"
+  SERVER=$(awk '$1 == "shared-codex" { pid = $2 } END { print pid }' "$W/calls")
+  answers "together" '{"harness": "codex", "model": "my-model"}'
+  prints "process $SERVER model my-model told Answer briefly. asked together"
+  [ "$(wsctl list 2> /dev/null | jq '[.sessions[] | select(.agent == "codex")] | length')" = 1 ] || _fail "the call shows as a session"
+
+drive "A call that passes its limit_ms ends with an error that names the limit, and its model process ends too"
+  P=drive-$RANDOM
+  waits
+  calls "hold $W/never" '{"limit_ms": 1500}'
+  exits 1
+  prints '"error":"the model did not answer within 1.5s"'
+  prints '"limit_ms":1500'
+  lacks '"text"'
+  ended "$SPARE"
+  becomes '"limit"' logged '.[0].outcome'
+
+drive "Stopping the command ends the call and its model process"
+  P=drive-$RANDOM
+  waits
+  { cat "$W/token"; request "hold $W/stopped"; } > "$W/stop"
+  ./attn model call --token-stdin < "$W/stop" > /dev/null 2>&1 &
+  CALL=$!
+  asked "$SPARE hold $W/stopped"
+  kill "$CALL"
+  ended "$SPARE"
+  becomes '"stopped"' logged '.[0].outcome'
+
+drive "When the model fails, the call prints an error line with no answer text"
+  P=drive-$RANDOM
+  calls break
+  exits 1
+  prints '"error":"headless agent process failed"'
+  prints '"harness":"claude"'
+  lacks '"text"'
+  becomes '"failed"' logged '.[0].outcome'
+
+drive "attn refuses a request that it cannot run, prints the reason, and logs nothing"
+  P=drive-$RANDOM
+  refused "name a tier or a model, not both" hello '{"tier": "light", "model": "opus"}'
+  refused 'tier must be light, standard or deep, not "huge"' hello '{"tier": "huge"}'
+  refused "input must not be empty; send the text the model answers" "  "
+  refused "limit_ms must be a positive number of milliseconds, not 0" hello '{"limit_ms": 0}'
+  refused '"gemini" does not answer model calls; model calls are answered by claude or codex' hello '{"harness": "gemini"}'
+  attn settings set model_calls.agent gemini
+  exits 1
+  prints "model calls are answered by claude or codex"
+  calls hello '{"note": "extra"}'
+  exits 2
+  prints "unknown field"
+  run ./attn model call --token-stdin < <(echo not-a-token; request hello)
+  exits 1
+  prints "the sender token matches no paired sender"
+  answers hello
+  [ "$(logged length)" = 1 ] || _fail "a refused call is in the log" "$(logged .)"
+
+drive "attn runs eight calls at once and refuses the ninth"
+  P=drive-$RANDOM
+  { cat "$W/token"; request "hold $W/crowd"; } > "$W/one"
+  RUNNING=
+  trap 'touch "$W/crowd"' EXIT
+  for n in 1 2 3 4 5 6 7 8; do
+    ./attn model call --token-stdin < "$W/one" > "$W/crowd-$n" 2>&1 &
+    RUNNING="$RUNNING $!"
+  done
+  becomes 8 grep -c "hold $W/crowd" "$W/asked"
+  refused "8 model calls are already running, attn's limit; retry when one answers" hello
+  touch "$W/crowd"
+  for call in $RUNNING; do wait "$call"; done
+  answers hello
+
+drive "attn model log shows who asked, the purpose, the model, the tokens, the cost, and the outcome, and keeps none of the call's text"
+  P=drive-$RANDOM
+  WORD=quokka$RANDOM
+  DATA=$(./attn instance resolve --field dataDir)
+  answers "the $WORD question" '{"system": "Be a '$WORD'.", "model": "my-model"}'
+  prints "$WORD"
+  attn model log --profile "$HERE" --sender Caller --task paired-sender --since 1m
+  prints "TIME"
+  id_in "paired-sender +Caller +$P +claude +my-model +[0-9.]+s +1.2s +1000 +100 +[$]0.2500 +answered"
+  lacks "$WORD"
+  run grep -rlsD skip "$P" "$DATA"
+  prints "$DATA/daemon.log"
+  prints "$DATA/home.db"
+  run grep -rlsD skip "$WORD" "$DATA"
+  lacks "$DATA"
+  attn model log --profile "$HERE" --sender Nobody
+  prints "No model calls in the last 30 days."
+  attn model log --profile "$HERE" --task classifier
+  lacks "$P"
+  answers "later"
+  [ "$(logged '[.[].model] | length')" = 2 ]
+  [ "$(logged '.[1].model')" = '"my-model"' ] || _fail "the newest call is not first" "$(logged .)"
+
+drive "The log marks a cost that attn worked out itself, and shows none when the model has no price"
+  P=drive-$RANDOM
+  answers "free" '{"harness": "codex", "model": "drive-model"}'
+  setting session_cost.price.drive-model '{"input_usd_per_mtok":1000,"output_usd_per_mtok":1000,"cache_read_usd_per_mtok":500,"cache_write_5m_usd_per_mtok":1000,"cache_write_1h_usd_per_mtok":1000}'
+  answers "priced" '{"harness": "codex", "model": "drive-model"}'
+  attn model log --profile "$HERE" --since 1m
+  id_in "$P +codex +drive-model +[0-9.]+s +- +1000 +100 +~[$]0.8000 +answered"
+  id_in "$P +codex +drive-model +[0-9.]+s +- +1000 +100 +- +answered"
+
+drive "The log records attn's own calls that name an agent and judge how its turn ended"
+  D=$(folder)
+  OUT=$(wsctl add-session --cwd "$D" --agent claude 2>&1)
+  A=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  closes "$A"
+  say "$A" "plan the refund flow"
+  own() { ./attn model log --json --profile "$HERE" 2> /dev/null | jq -r --arg id "$A" '[.[] | select(.session_id == $id) | .task + " " + .harness + " " + .outcome] | sort | join(", ")'; }
+  becomes "classifier claude answered, session-title claude answered" own
+
+drive "Costs adds up the calls of each purpose, with the same totals in the shell and in Settings for each time range"
+  P=drive-$RANDOM
+  answers "one"
+  answers "two"
+  attn model costs --profile "$HERE"
+  prints "attn's model calls in the last 7 days"
+  id_in "paired-sender +$P +2 +2000 +200 +[$]0.5000$"
+  page costs
+  press settings.costs.stretch.7
+  is settings.costs.stretch.7 checked
+  named "settings.costs.task.paired-sender.$P" "Paired senders · $P, 2, 2,200, [$]0.50"
+  answers "three" '{"harness": "codex", "model": "drive-free"}'
+  for days in 1 30; do
+    press "settings.costs.stretch.$days"
+    is "settings.costs.stretch.$days" checked
+    named "settings.costs.task.paired-sender.$P" "Paired senders · $P, 3, 3,300, [$]0.50[*]"
+    attn model costs --profile "$HERE" --days "$days"
+    id_in "paired-sender +$P +3 +3000 +300 +[$]0.5000[*]"
+  done
+  attn model costs --profile "$HERE" --days 31
+  exits 1
+  prints "days must be 1 to 30"
+  key escape
+  hides settings-dialog
+
+drive "Costs shows the attention supervisor's notice runs only while the supervisor is on"
+  setting attention_supervisor true
+  attn model costs --profile "$HERE"
+  prints "Runs the supervisor's notices started in the last 7 days"
+  page costs
+  shows settings.costs.notice-runs.part
+  attn settings set attention_supervisor false
+  attn model costs --profile "$HERE"
+  lacks "supervisor's notices"
+  press settings.costs.stretch.1
+  hides settings.costs.notice-runs.part
+  shows settings.costs.tasks.part
+  key escape
+  hides settings-dialog
+
+drive "Each profile has its own log and costs"
+  P=drive-$RANDOM
+  answers "mine"
+  OTHER=$(wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "Calls B"}' | jq -r .profile.id)
+  leave() { becomes true wsctl request --event profile_action_result --json "$(jq -nc --arg id "$OTHER" '{cmd: "profile_delete", request_id: "drive", profile_id: $id, expected_revision: 1}')"; }
+  trap leave EXIT
+  attn model log --profile "$HERE"
+  prints "$P"
+  attn model log --profile "Calls B"
+  prints "No model calls in the last 30 days."
+  attn model costs --profile "Calls B" --days 1
+  prints "No model calls in the last day."
+  attn model log
+  exits 1
+  prints "Calls B"
+
+drive "Turning headless tasks off refuses calls and ends the waiting Claude process, and turning them on allows calls and starts a new waiting process"
+  P=drive-$RANDOM
+  waits
+  setting headless_tasks.enabled false
+  ended "$SPARE"
+  refused "headless task refused (paired-sender): headless tasks are off" hello
+  attn settings set headless_tasks.enabled true
+  waits
+  answers hello
+
+drive "A daemon restart keeps the log, and a new Claude process waits while the user is at the computer"
+  P=drive-$RANDOM
+  answers "kept"
+  waits
+  BEFORE=$SPARE
+  restart_daemon ATTN_HEADLESS_TASKS=
+  ended "$BEFORE"
+  waits
+  [ "$(logged '.[0].outcome')" = '"answered"' ] || _fail "the call is gone from the log"
+
+drive "Unpairing the last paired sender ends the waiting Claude process, and that sender's token no longer works"
+  P=drive-$RANDOM
+  trap 'pair Caller' EXIT
+  waits
+  attn send unpair Caller --profile "$HERE"
+  ended "$SPARE"
+  refused "the sender token matches no paired sender" hello

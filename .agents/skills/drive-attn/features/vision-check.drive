@@ -1,0 +1,152 @@
+W=$(folder)
+SHOT=$W/shot.png
+mkdir "$W/bin"
+printf 'pixels of a blue button' > "$SHOT"
+cat > "$W/claude.mjs" <<'E'
+import { appendFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+const [log, ...argv] = process.argv.slice(2);
+const note = (name, value) => appendFileSync(`${log}/${name}`, JSON.stringify(value) + '\n');
+const say = (message) => console.log(JSON.stringify(message));
+note('calls', argv);
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const { type, request_id: id, message } = JSON.parse(line);
+  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id: id, response: {} } });
+  if (type !== 'user') return;
+  note('asked', message.content);
+  const { text } = message.content.find((part) => part.type === 'text');
+  if (text === 'stay silent') return;
+  const failed = text === 'fail';
+  say({ type: 'result', subtype: failed ? 'error_during_execution' : 'success', is_error: failed, result: failed ? 'the model is overloaded' : `answer to: ${text}`, total_cost_usd: 0.0234, num_turns: 1 });
+});
+E
+printf '#!/bin/sh\nexec "%s" "%s" "%s" "$@"\n' "$(node -p process.execPath)" "$W/claude.mjs" "$W" > "$W/bin/claude"
+chmod +x "$W/bin/claude"
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "turns": [
+  {"includes": "look", "actions": [{"type": "exec", "cmd": "sh", "args": ["-c", "PATH=$W/bin:\$PATH \"\$ATTN_WRAPPER_PATH\" vision-check shot.png 'is it blue'"]}]}
+]}
+J
+vision() {
+  : > "$W/calls"
+  : > "$W/asked"
+  run env PATH="$W/bin:$PATH" ./attn vision-check "$@"
+}
+quietly() { run env PATH="$W/bin:$PATH" sh -c './attn vision-check "$@" 2> /dev/null' - "$@"; }
+calls() { wc -l < "$W/calls" | tr -d ' '; }
+was_told() { grep -qF -e "$1" "$W/calls" || _fail "Claude Code is not started with: $1" "$(cat "$W/calls")"; }
+media_type() { jq -r '.[] | select(.type == "image") | .source.media_type' "$W/asked"; }
+
+drive "An agent asks a question about an image in its folder and reads the answer"
+  A=$(agent vision-a "$W")
+  say "$A" look
+  sees "$A" "answer to: is it blue"
+
+drive "Claude Code receives the question and the whole image, once"
+  vision "$SHOT" "is it blue"
+  exits 0
+  [ "$(calls)" = 1 ]
+  [ "$(wc -l < "$W/asked" | tr -d ' ')" = 1 ]
+  [ "$(jq -r '.[] | select(.type == "text") | .text' "$W/asked")" = "is it blue" ]
+  [ "$(jq -r '.[] | select(.type == "image") | .source.data | @base64d' "$W/asked")" = "$(cat "$SHOT")" ]
+
+drive "The model gets one turn, no tools, and none of the user's settings or MCP servers"
+  vision "$SHOT" "is it blue"
+  exits 0
+  was_told '"--max-turns=1"'
+  was_told '"--tools="'
+  was_told '"--setting-sources="'
+  was_told '"--strict-mcp-config"'
+
+drive "The answer goes to stdout, the model and the cost go to stderr, and --json puts them all on one line"
+  quietly "$SHOT" "is it blue"
+  [ "$OUT" = "answer to: is it blue" ] || _fail "stdout holds more than the answer" "$OUT"
+  vision "$SHOT" "is it blue"
+  prints "cost_usd=0.0234 turns=1"
+  prints "model=claude-"
+  vision "$SHOT" "is it blue" --json
+  exits 0
+  [ "$(jq -c '[.answer, .cost_usd, .num_turns, .is_error]' <<< "$OUT")" = '["answer to: is it blue",0.0234,1,false]' ] || _fail "the JSON line differs" "$OUT"
+
+drive "--model picks the model, and flags can go anywhere"
+  vision --json "$SHOT" --model some-model "is it blue"
+  exits 0
+  was_told '"--model=some-model"'
+  [ "$(jq -r .model <<< "$OUT")" = some-model ]
+  vision "$SHOT" "is it blue" --json
+  was_told "\"--model=$(jq -r .model <<< "$OUT")\""
+
+drive "The file's extension sets the image type regardless of letter case"
+  while read -r extension type; do
+    cp "$SHOT" "$W/typed.$extension"
+    vision "$W/typed.$extension" "is it blue"
+    exits 0
+    [ "$(media_type)" = "$type" ] || _fail ".$extension goes out as $(media_type)"
+  done <<'E'
+png image/png
+JPG image/jpeg
+jpeg image/jpeg
+gif image/gif
+webp image/webp
+E
+
+drive "A call that cannot be answered is refused before any model runs"
+  refuses() {
+    local code=$1 reason=$2
+    shift 2
+    vision "$@"
+    exits "$code"
+    prints "$reason"
+    [ "$(calls)" = 0 ] || _fail "Claude Code ran for a refused call" "$(cat "$W/calls")"
+  }
+  refuses 1 'unsupported image extension ".bmp"' "$W/shot.bmp" "is it blue"
+  refuses 1 "$W/missing.png" "$W/missing.png" "is it blue"
+  refuses 2 "usage: attn vision-check <image> <question>" "$SHOT"
+  refuses 2 "unexpected extra arguments: [it blue]" "$SHOT" is it blue
+
+drive "An image of 3,375,000 bytes is sent, and one byte more is refused"
+  head -c 3375000 /dev/zero > "$W/large.png"
+  vision "$W/large.png" "is it blue"
+  exits 0
+  printf x >> "$W/large.png"
+  vision "$W/large.png" "is it blue"
+  exits 1
+  prints "over the 4500000 limit"
+  [ "$(calls)" = 0 ]
+
+drive "When the model fails or takes too long, the command reports the error on stderr and exits 1, even with --json"
+  vision "$SHOT" fail --json
+  exits 1
+  prints "the model is overloaded"
+  quietly "$SHOT" fail --json
+  [ -z "$OUT" ] || _fail "stdout holds an answer" "$OUT"
+  STARTED=$SECONDS
+  vision "$SHOT" "stay silent" --timeout 1s
+  exits 1
+  [ $((SECONDS - STARTED)) -lt 20 ] || _fail "the call went on for $((SECONDS - STARTED)) seconds"
+  prints "vision-check: claude CLI failed"
+  [ "$(calls)" = 1 ]
+
+drive "attn vision-check looks for Claude Code on PATH, then in ~/.npm-global/bin, then in ~/.local/bin, and fails with an error if it is missing"
+  mkdir "$W/empty"
+  for place in .npm-global .local; do
+    H=$(folder)
+    mkdir -p "$H/$place/bin"
+    cp "$W/bin/claude" "$H/$place/bin/claude"
+    run env PATH="$W/empty" HOME="$H" "$PWD/attn" vision-check "$SHOT" "is it blue"
+    exits 0
+    prints "answer to: is it blue"
+  done
+  H=$(folder)
+  mkdir -p "$H/.npm-global/bin" "$H/.local/bin"
+  cp "$W/bin/claude" "$H/.npm-global/bin/claude"
+  printf '#!/bin/sh\nexit 1\n' > "$H/.local/bin/claude"
+  chmod +x "$H/.local/bin/claude"
+  run env PATH="$W/empty" HOME="$H" "$PWD/attn" vision-check "$SHOT" "is it blue"
+  exits 0
+  cp "$H/.local/bin/claude" "$H/.npm-global/bin/claude"
+  run env PATH="$W/bin" HOME="$H" "$PWD/attn" vision-check "$SHOT" "is it blue"
+  exits 0
+  run env PATH="$W/empty" HOME="$W/empty" "$PWD/attn" vision-check "$SHOT" "is it blue"
+  exits 1
+  prints "claude CLI not found"

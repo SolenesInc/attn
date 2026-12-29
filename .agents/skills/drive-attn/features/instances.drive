@@ -1,0 +1,224 @@
+app
+W=$(folder)
+ME=$ATTN_INSTANCE
+field() { ./attn instance resolve --instance "$1" --field "$2"; }
+clean() { ./attn instance clean "$1"; }
+another() {
+  export ATTN_INSTANCE="${ME:0:9}-$RANDOM"
+  trap 'clean "$ATTN_INSTANCE"' EXIT
+}
+daemon_pid() { cat "$(field "$ATTN_INSTANCE" dataDir)/attn.pid"; }
+starts() {
+  attn daemon ensure
+  prints '"status": "started"'
+}
+tells() {
+  types "$1" "$2"
+  wsctl input --id "$1" --text "" --enter > /dev/null
+}
+variables_of() { if [ -r "/proc/$1/environ" ]; then tr '\0' '\n' < "/proc/$1/environ"; else ps eww -o command= -p "$1" | tr ' ' '\n'; fi; }
+runs() { kill -0 "$1" 2> /dev/null || _fail "the process $1 has ended"; }
+ended() { ! kill -0 "$1" 2> /dev/null; }
+ends() { _until ended "$1" || _fail "the process $1 still runs"; }
+
+drive "Selecting an instance drops the routing that a shell inherited, so commands in that shell act on that instance alone"
+  run env ATTN_DATA_DIR="$W" ./attn session list
+  exits 1
+  prints "ATTN_INSTANCE=$ME disagrees with the routing"
+  prints "ATTN_DATA_DIR "
+  run env ATTN_DATA_DIR="$W" ./attn instance
+  prints "CONFLICT"
+  run env ATTN_DATA_DIR="$W" bash -c 'eval "$(./attn instance-env "$1")"; ./attn instance; ./attn session list' - "$ME"
+  exits 0
+  prints "attn instance: $ME"
+  prints "[attn instance=$ME "
+  lacks "CONFLICT"
+  run env ATTN_DATA_DIR="$W" bash -c 'eval "$(./attn instance-env --unset)"; ./attn instance resolve --field label'
+  prints "default"
+  attn instance-env --fish "$ME"
+  prints "set -e ATTN_DATA_DIR"
+  prints "set -gx ATTN_INSTANCE $ME"
+  attn instance-env Not_A_Name
+  exits 1
+  prints 'invalid instance name "Not_A_Name"'
+
+drive "attn instance resolve inspects any instance without selecting it, and lists the valid fields when given an unknown field"
+  attn instance resolve --instance "$ME-b" --field dataDir
+  prints "/.attn-$ME-b"
+  gone "$OUT"
+  attn instance resolve --instance dev --field wsPort
+  prints "29849"
+  attn instance resolve
+  prints "\"instance\": \"$ME\""
+  attn instance resolve --field port
+  exits 1
+  prints "wsPort"
+
+drive "An instance claims a port that no other instance holds, and keeps it"
+  declare -A HOLDER
+  for i in $(seq 1000); do
+    NAME="${ME:0:9}-p$i"
+    PORT=$(field "$NAME" wsPort)
+    SECOND=${HOLDER[$PORT]:-}
+    [ -z "$SECOND" ] || break
+    HOLDER[$PORT]=$NAME
+  done
+  FIRST=$NAME
+  trap 'clean "$FIRST"; clean "$SECOND"' EXIT
+  attn instance claim-port --instance "$FIRST"
+  prints "$PORT"
+  attn instance claim-port --instance "$SECOND"
+  lacks "$PORT"
+  CLAIMED=$OUT
+  attn instance claim-port --instance "$SECOND"
+  prints "$CLAIMED"
+  attn instance resolve --instance "$SECOND" --field wsPort
+  prints "$CLAIMED"
+
+drive "Stopping a daemon leaves its terminals running for the next daemon, unless you stop the terminals too"
+  another
+  starts
+  attn daemon ensure
+  prints '"status": "already_running"'
+  ID=$(shell keeps "$W")
+  tells "$ID" "echo \$\$ > $W/keeps.pid"
+  there "$W/keeps.pid"
+  PID=$(cat "$W/keeps.pid")
+  attn daemon stop
+  prints "stopped daemon (pid "
+  prints "terminals keep running"
+  attn daemon stop
+  prints "daemon not running"
+  runs "$PID"
+  starts
+  tells "$ID" "echo pid \$\$ again"
+  sees "$ID" "pid $PID again"
+  attn daemon stop --terminals
+  lacks "terminals keep running"
+  ends "$PID"
+
+drive "A daemon started from inside a session inherits nothing from that session, and neither do its terminals"
+  another
+  run env ATTN_TERMINAL_ID=leaked ATTN_AGENT_CREDENTIAL=leaked CLAUDECODE=leaked CLAUDE_CODE_MESSAGING_SOCKET=leaked MAKEFLAGS=leaked ./attn daemon ensure
+  prints '"status": "started"'
+  run variables_of "$(daemon_pid)"
+  prints "ATTN_INSTANCE=$ATTN_INSTANCE"
+  lacks "leaked"
+  ID=$(shell clean "$W")
+  tells "$ID" "env > $W/clean.part; mv $W/clean.part $W/clean.env"
+  there "$W/clean.env"
+  run cat "$W/clean.env"
+  prints "ATTN_INSTANCE=$ATTN_INSTANCE"
+  lacks "leaked"
+
+drive "An instance has its own profiles and sessions, and the commands in its terminals act on that instance"
+  another
+  starts
+  ID=$(shell apart "$W")
+  shell beside "$W" > /dev/null
+  attn session list
+  prints "apart"
+  tells "$ID" "attn instance | head -1; attn session list"
+  sees "$ID" "attn instance: $ATTN_INSTANCE"
+  sees "$ID" "beside"
+  run env ATTN_INSTANCE="$ME" ./attn session list --json
+  lacks "$ID"
+  attn list
+  prints '"profiles"'
+  lacks "$(ATTN_INSTANCE=$ME ./attn list 2> /dev/null | jq -r '.profiles[0].id')"
+
+drive "attn instance list shows every instance, marks the selected one, and names each instance's checkout"
+  another
+  attn instance claim-port
+  attn instance set-origin "$ATTN_INSTANCE" --worktree "$PWD"
+  prints "$PWD"
+  attn instance list
+  [[ "$(grep -F " $ATTN_INSTANCE " <<< "$OUT")" == \**"$(basename "$PWD")" ]] || _fail "no marked row with its checkout" "$OUT"
+  [[ "$(grep -F " $ME " <<< "$OUT")" == " "*installed* ]] || _fail "no unmarked row for $ME" "$OUT"
+  attn instance set-origin
+  exits 1
+  prints "set-origin requires an instance name"
+
+drive "The title bar names the instance, so nobody takes its window for production"
+  named titlebar.instance "$ME"
+  bridge tree | jq -e --arg want "Instance: $ME" 'any(.. | objects; .key == "titlebar.instance" and .description == $want)' > /dev/null || _fail "the marker does not say that it names the instance"
+
+drive "The app starts its daemon again when the daemon stops"
+  PID=$(daemon_pid)
+  attn daemon stop
+  prints "stopped daemon (pid $PID)"
+  another_daemon() { [ -s "$(field "$ME" dataDir)/attn.pid" ] && [ "$(daemon_pid)" != "$PID" ] && kill -0 "$(daemon_pid)"; }
+  WITHIN=60 _until another_daemon || _fail "no daemon came back"
+  run ps -o command= -p "$(daemon_pid)"
+  prints "$(field "$ME" appDaemon)"
+  WITHIN=30 state connection '. == "Connected"'
+
+drive "attn instance stop-app quits the app and leaves the daemon running"
+  PID=$(daemon_pid)
+  APP_PID=$(cat "$(field "$ME" dataDir)/app.pid")
+  attn instance stop-app
+  exits 0
+  ends "$APP_PID"
+  runs "$PID"
+  attn instance stop-app
+  prints "not running"
+  relaunch
+  [ "$(daemon_pid)" = "$PID" ] || _fail "the daemon restarted"
+
+drive "attn instance clean stops an instance's processes and removes its files, except the app and port when you choose to keep the app"
+  another
+  IT=$ATTN_INSTANCE
+  DATA=$(field "$IT" dataDir)
+  starts
+  DAEMON=$(daemon_pid)
+  ID=$(shell ends "$W")
+  tells "$ID" "echo \$\$ > $W/ends.pid"
+  there "$W/ends.pid"
+  there "$HOME/attn-notebook-$IT"
+  PORT=$(field "$IT" wsPort)
+  mkdir "$(field "$IT" appPath)"
+  touch "$(field "$IT" appPath)/stand-in"
+  attn instance clean "$IT" --keep-app
+  exits 0
+  ends "$(cat "$W/ends.pid")"
+  ends "$DAEMON"
+  there "$DATA/ws-port"
+  gone "$DATA/attn.db"
+  gone "$HOME/attn-notebook-$IT"
+  there "$(field "$IT" appPath)/stand-in"
+  attn instance resolve --field wsPort
+  prints "$PORT"
+  attn instance clean "$IT"
+  exits 0
+  gone "$DATA"
+  gone "$(field "$IT" appPath)"
+  attn instance list
+  lacks " $IT "
+
+drive "On Linux, attn instance register-scheme makes the instance's links open in its own app until the instance is cleaned"
+  another
+  export XDG_CONFIG_HOME=$W
+  attn instance register-scheme
+  if [ "$(uname -s)" = Darwin ]; then
+    exits 1
+    prints "register-scheme is Linux-only"
+    return
+  fi
+  exits 0
+  ENTRY=$(field "$ATTN_INSTANCE" desktopEntry)
+  there "$ENTRY"
+  run xdg-mime query default "x-scheme-handler/attn-$ATTN_INSTANCE"
+  prints "$(basename "$ENTRY")"
+  attn instance clean "$ATTN_INSTANCE"
+  gone "$ENTRY"
+
+drive "attn instance clean needs a name, and the old command names tell you the new ones"
+  attn instance clean
+  exits 1
+  prints "clean requires an instance name"
+  attn profile list
+  exits 2
+  prints "attn profile was renamed to attn instance. Run: attn instance list"
+  attn profile-env "$ME"
+  exits 2
+  prints "Run: attn instance-env $ME"

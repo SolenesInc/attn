@@ -1,0 +1,495 @@
+app
+_state_is window '.current_desktop | endswith("desktop_1")' || key desktop.select1
+W=$(folder)
+N=$RANDOM
+BUILD=drive-build-$N
+cat > "$W/$BUILD" <<'J'
+#!/bin/bash
+trap 'echo TERM >> "$1.term"' TERM
+echo $$ > "$1.new"
+mv "$1.new" "$1"
+while :; do sleep 0.2; done
+J
+cat > "$W/drive-parts" <<'J'
+#!/bin/bash
+for part in 1 2 3 4 5; do sleep 86400.$part & done
+echo $$ > "$1.new"
+mv "$1.new" "$1"
+wait
+J
+cat > "$W/drive-spins" <<'J'
+#!/usr/bin/env python3
+import os, sys
+open(sys.argv[1] + ".new", "w").write(str(os.getpid()))
+os.rename(sys.argv[1] + ".new", sys.argv[1])
+while True:
+    pass
+J
+cat > "$W/drive-fills" <<'J'
+#!/usr/bin/env python3
+import os, signal, sys
+held = bytearray(os.urandom(300_000_000))
+open(sys.argv[1] + ".new", "w").write(str(os.getpid()))
+os.rename(sys.argv[1] + ".new", sys.argv[1])
+signal.pause()
+J
+chmod +x "$W"/drive-*
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "turns": [
+  {"includes": "hand-off-to", "actions": [{"type": "capture", "name": "name", "pattern": "hand-off-to (\\\\S+)"}, {"type": "attn", "args": ["delegate", "--agent", "codex", "--model", "mock-agent-1", "--brief", "Machines drive", "--cwd", "$W", "--name", "{{name}}"]}]},
+  {"includes": "find-build", "actions": [{"type": "attn", "args": ["machine", "ps", "home", "--filter", "$BUILD"]}]},
+  {"includes": "route-self", "actions": [{"type": "capture", "name": "me", "pattern": "route-self (\\\\S+)"}, {"type": "capture", "name": "to", "pattern": "route-self \\\\S+ (\\\\S+)"}, {"type": "attn", "args": ["session", "routing", "{{me}}", "{{to}}"]}]}
+]}
+J
+read_machines() { ./attn machine ls --json 2> /dev/null; }
+processes() { ./attn machine ps home --json "$@" 2> /dev/null; }
+HERE=$(read_machines | jq -r '.machines[] | select(.reach == "here") | .id')
+HOME_NAME=$(read_machines | jq -r '.machines[] | select(.reach == "here") | .name')
+away() {
+  trap forget EXIT
+  run wsctl outposts --add away-box --destination unreachable.invalid --until lost
+  AWAY=$(away_id)
+  [ -n "$AWAY" ] || _fail "the outpost was not added" "$OUT"
+}
+away_id() { wsctl outposts 2> /dev/null | jq -r '.outposts[]? | select(.name == "away-box") | .id'; }
+forget() { run wsctl outposts --remove "$(away_id)"; [ -z "$(away_id)" ] || _fail "the outpost was not removed" "$OUT"; }
+starts() {
+  wsctl input --id "$1" --text "$W/$2 $W/$1.$2 ${3:-}" --enter > /dev/null
+  there "$W/$1.$2"
+  PID=$(cat "$W/$1.$2")
+}
+tile() {
+  key machines.open
+  shows machines.processes.columns
+  is machines.filter focused
+}
+shut() {
+  key terminal.close
+  hides machines.tile
+}
+tiles() { wsctl list 2> /dev/null | jq '[.desktops[].tree_json // "" | select(. != "") | fromjson | .. | objects | select(.tile_kind? == "machines")] | length'; }
+group() { echo "machines.group.$HERE.session-$1"; }
+row() { echo "machines.process.$HERE.$1"; }
+lists() { WITHIN=40 named "$1" "*"; }
+describes() { WITHIN=5 becomes "$2" eval "bridge tree | jq -r --arg key '$1' '.. | objects | select(.key? == \$key) | .description'"; }
+finds() {
+  text "$1"
+  WITHIN=40 omits machines.processes "Not started by attn"
+  lists "$2"
+}
+clears() {
+  key escape
+  reads machines.filter ""
+  key machines.open
+  is machines.filter focused
+  lists "machines.group.$HERE.outside"
+}
+tile_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].panes[]? | select(.session_id == $id) | .pane_id'; }
+
+drive "attn machine ls shows each machine's health, how the home reaches it, and why a machine does not answer"
+  away
+  attn machine ls
+  exits 0
+  grep -E "^$HOME_NAME +(ok|busy|strained) .* of [0-9]+ .* available of .* here$" <<< "$OUT" || _fail "the home has no whole line" "$OUT"
+  grep -E "^away-box +unreachable +the bridge is down +— +— +— +0 +unreachable$" <<< "$OUT" || _fail "the outpost has no line" "$OUT"
+  forget
+  attn machine ls
+  lacks away-box
+
+drive "The home's health word and reason fit its vitals"
+  OUT=$(read_machines)
+  jq -e '.machines[] | select(.reach == "here") | .vitals as $v
+    | (if ($v.pressure.memory_level // "normal") != "normal" or ($v.pressure.memory // 0) >= 5 or ($v.pressure.io // 0) >= 20
+         or ($v.pressure.memory_level == null and $v.memory_available < 0.05 * $v.capacity.memory)
+         or any($v.disks[]; .free < 10000000000) then "strained"
+       elif $v.cpu_busy_cores >= 0.8 * $v.capacity.cores then "busy" else "ok" end) == .health
+      and ((.health == "ok") == ((.reason // "") == ""))' <<< "$OUT" > /dev/null || _fail "the health word does not fit" "$OUT"
+
+drive "attn machine ps puts a process under the session that started it, and finds it by its command or its owner"
+  S=$(shell Mach-owner "$W")
+  starts "$S" "$BUILD"
+  for typed in "$BUILD" "${BUILD^^}" mach-owner; do
+    OUT=$(processes --filter "$typed")
+    jq -e --arg id "$S" --argjson pid "$PID" '.groups[] | select(.owner.id == $id) | .owner.kind == "session" and .owner.name == "Mach-owner" and any(.processes[]; .pid == $pid)' <<< "$OUT" > /dev/null || _fail "$typed does not find it" "$OUT"
+  done
+  attn machine ps home --filter "$BUILD"
+  prints "Mach-owner (session)"
+  attn machine ps "$HOME_NAME" --filter "no-such-$BUILD-"
+  exits 0
+  lacks "Mach-owner"
+
+drive "attn machine ps lists as many processes as you ask for, ranked by CPU or by memory"
+  OUT=$(processes --limit 1)
+  jq -e '([.groups[].processes[]] | length) == 1 and .total > 1' <<< "$OUT" > /dev/null || _fail "it does not list 1" "$OUT"
+  S=$(shell mach-ranks "$W")
+  starts "$S" drive-fills "&"
+  FILLS=$PID
+  starts "$S" drive-spins "&"
+  first() { processes --filter "$W/drive-" --limit 1 "$@" | jq '.groups[].processes[].pid'; }
+  becomes "$PID" first
+  becomes "$PID" first --sort cpu
+  becomes "$FILLS" first --sort memory
+  kill "$PID" "$FILLS"
+
+drive "attn machine ps lists the known machines when given an unknown name, and refuses an unreachable machine"
+  away
+  attn machine ps nosuch
+  exits 1
+  prints "no machine \"nosuch\"; machines: home, $HOME_NAME, away-box"
+  attn machine ps away-box
+  exits 1
+  prints "away-box is unreachable"
+
+drive "An agent sees processes from another profile as attn's own, while the user's shell sees which session owns them"
+  A=$(agent mach-asks "$W")
+  OTHER=$(wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "Machines B"}' | jq -r .profile.id)
+  leave() {
+    WSCTL_PROFILE=$OTHER wsctl rm-session --id "$FAR"
+    becomes true wsctl request --event profile_action_result --json "$(jq -nc --arg id "$OTHER" '{cmd: "profile_delete", request_id: "drive", profile_id: $id, expected_revision: 1}')"
+  }
+  trap leave EXIT
+  OUT=$(wsctl add-session --label mach-far --cwd "$W" --agent shell --profile "$OTHER" 2>&1)
+  FAR=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  WSCTL_PROFILE=$OTHER starts "$FAR" "$BUILD"
+  attn machine ps home --filter "$BUILD"
+  prints "mach-far (session)"
+  say "$A" find-build
+  sees "$A" "processes. CPU is busy cores"
+  OUT=$(tr -d ' \n' <<< "$OUT")
+  grep -E "attn[0-9.]+MB1process/bin/bash$W/$BUILD" <<< "$OUT" || _fail "attn does not own it" "$OUT"
+  lacks "mach-far"
+
+drive "The shortcut, the palette command, and the title bar button open or go to one Machines tile and focus its filter"
+  key machines.open
+  is machines.filter focused
+  shut
+  pick "open machines" machines
+  is machines.filter focused
+  shut
+  press titlebar.machines
+  is machines.filter focused
+  S=$(shell mach-beside "$W")
+  press "sidebar.session.$S"
+  onscreen "$S"
+  state window '.keyboard.pane | startswith("pane-")'
+  key machines.open
+  is machines.filter focused
+  press "sidebar.session.$S"
+  state window '.keyboard.pane | startswith("pane-")'
+  press titlebar.machines
+  is machines.filter focused
+  becomes "[1]" eval 'echo "[$(tiles)]"'
+  shut
+  becomes "[0]" eval 'echo "[$(tiles)]"'
+
+drive "The Machines button names each machine that is not ok, and hovering over it lists those machines"
+  away
+  WITHIN=20 named titlebar.machines "Machines: *away-box unreachable*"
+  hover sidebar.home
+  hover titlebar.machines
+  WITHIN=20 holds "titlebar.machines.card.$AWAY" "unreachable"
+  hover sidebar.home
+  hides titlebar.machines.card
+  forget
+  WITHIN=20 named titlebar.machines "Machines: !(*away-box*)"
+
+drive "Settings shows each machine's health and why"
+  away
+  page machines
+  WITHIN=20 named "settings.machine.$AWAY.health" "unreachable"
+  named "settings.machine.$AWAY.health.reason" "the bridge is down"
+  named "settings.machine.home.health" "@(ok|busy|strained)"
+  key escape
+
+drive "The tile says why a machine is unreachable, and clicking a machine's heading narrows the tile to that machine"
+  away
+  tile
+  WITHIN=20 holds "machines.card.$AWAY" "the bridge is down"
+  holds "machines.card.$HERE" "of "
+  lists "machines.group.$HERE.outside"
+  holds "machines.group.$HERE.outside" "$HOME_NAME"
+  press "machines.card.$AWAY"
+  named machines.vitals.reason "the bridge is down"
+  named machines.processes.none "No processes to show"
+  key escape
+  hides machines.vitals
+  lists "machines.group.$HERE.outside"
+  press "machines.card.$HERE"
+  holds machines.vitals "Memory"
+  holds machines.vitals "Disk"
+  lists "machines.group.$HERE.outside"
+  press machines.all
+  hides machines.vitals
+  shut
+
+drive "Typing filters by command or owner, and Escape shows everything again"
+  S=$(shell "own$N" "$W")
+  starts "$S" "$BUILD"
+  tile
+  lists "machines.group.$HERE.outside"
+  finds "${S:0:8}" "$(row "$PID")"
+  clears
+  finds "OWN$N" "$(row "$PID")"
+  shows "$(group "$S")"
+  clears
+  text "@$N@"
+  WITHIN=40 named machines.processes.none "No agent or process holds “@$N@”"
+  clears
+  shut
+
+drive "Arrows choose a row, and Enter or Go to agent opens the agent that owns it"
+  A=$(agent "off$N" "$W")
+  press "sidebar.session.$A"
+  onscreen "$A"
+  key desktop.send2
+  becomes desktop_2 desktop_of "$A"
+  press "sidebar.session.$A"
+  state window '.current_desktop | endswith("desktop_2")'
+  key desktop.select1
+  state window '.current_desktop | endswith("desktop_1")'
+  for by in enter button; do
+    tile
+    finds "off$N" "$(group "$A")"
+    key down
+    key up
+    shows "$(group "$A").details.go"
+    holds "$(group "$A").details" "Claude Code"
+    if [ "$by" = enter ]; then key enter; else press "$(group "$A").details.go"; fi
+    onscreen "$A"
+    key desktop.select1
+    state window '.current_desktop | endswith("desktop_1")'
+    key machines.open
+    is machines.filter focused
+    clears
+    shut
+  done
+
+drive "A group shows three processes and unfolds to all of them, and a process unfolds its command, user and age"
+  S=$(shell "part$N" "$W")
+  starts "$S" drive-parts
+  tile
+  finds "part$N" "$(group "$S").more"
+  shown() { bridge tree | jq --arg row "machines.process.$HERE." '[.. | objects | .key? // empty | select(startswith($row)) | select(ltrimstr($row) | test("^[0-9]+$"))] | length'; }
+  becomes "[3]" eval 'echo "[$(shown)]"'
+  press "$(group "$S").more"
+  WITHIN=40 becomes "[7]" eval 'echo "[$(shown)]"'
+  hides "$(group "$S").more"
+  press "$(row "$PID")"
+  named "$(row "$PID").details.command" "*drive-parts $W/*"
+  named "$(row "$PID").details.pid" "$PID"
+  named "$(row "$PID").details.user" "$(id -un)"
+  shows "$(row "$PID").details.started"
+  press "$(row "$PID")"
+  hides "$(row "$PID").details"
+  clears
+  shut
+
+drive "The stop key sends TERM and then KILL to the chosen process, only while the filter has keyboard focus"
+  S=$(shell mach-stops "$W")
+  starts "$S" "$BUILD"
+  tile
+  finds "${S:0:8}" "$(row "$PID")"
+  press "$(row "$PID")"
+  shows "$(row "$PID").details"
+  press "sidebar.session.$S"
+  onscreen "$S"
+  omits machines.page "TERM sent"
+  key machines.kill
+  key machines.open
+  is machines.filter focused
+  shows "$(row "$PID").details"
+  key machines.kill
+  named "$(row "$PID").mark" "Stopping * · TERM sent"
+  there "$W/$S.$BUILD.term"
+  kill -0 "$PID"
+  named "$(row "$PID").details.stop" "Force kill*"
+  key machines.kill
+  WITHIN=40 named machines.processes.none "No agent or process holds *"
+  ! kill -0 "$PID" 2> /dev/null || _fail "the process still runs"
+  [ "$(cat "$W/$S.$BUILD.term")" = TERM ] || _fail "it got more than one TERM"
+  clears
+  shut
+
+drive "The stop button on a process sends TERM, and Force kill ends one that ignores it"
+  S=$(shell mach-presses "$W")
+  starts "$S" "$BUILD"
+  tile
+  finds "${S:0:8}" "$(row "$PID")"
+  hover "$(row "$PID")"
+  named "$(row "$PID").stop" "Stop *"
+  press "$(row "$PID").stop"
+  named "$(row "$PID").mark" "Stopping * · TERM sent"
+  there "$W/$S.$BUILD.term"
+  named "$(row "$PID").stop" "Force kill *"
+  press "$(row "$PID").details.stop"
+  WITHIN=40 named machines.processes.none "No agent or process holds *"
+  ! kill -0 "$PID" 2> /dev/null || _fail "the process still runs"
+  clears
+  shut
+
+drive "The sort key and the switch rank by memory or CPU, in the list and in the headings"
+  S=$(shell mach-sorts "$W")
+  starts "$S" drive-fills "&"
+  FILLS=$PID
+  starts "$S" drive-spins "&"
+  tile
+  finds "${S:0:8}" "$(row "$FILLS")"
+  hover sidebar.home
+  WITHIN=40 above "$(row "$PID")" "$(row "$FILLS")"
+  holds "machines.card.$HERE" " cores"
+  key machines.sort
+  is machines.sort.memory checked
+  holds "machines.card.$HERE" "cores free"
+  WITHIN=40 above "$(row "$FILLS")" "$(row "$PID")"
+  press machines.sort.cpu
+  hover sidebar.home
+  is machines.sort.cpu checked
+  omits "machines.card.$HERE" "cores free"
+  WITHIN=40 above "$(row "$PID")" "$(row "$FILLS")"
+  kill "$PID" "$FILLS"
+  clears
+  shut
+
+drive "The Left arrow and dragging move the river back in time, and hovering reads any moment in the river"
+  ends() { bridge tree | jq -r '[.. | objects | select(.key? == "machines.times") | .children[1].name] | "[\(.[0])]"'; }
+  tile
+  lists "machines.river.$HERE.name.rest"
+  hover sidebar.home
+  becomes "[now]" ends
+  hover "machines.river.$HERE.water"
+  becomes " ago]" ends
+  hover sidebar.home
+  becomes "[now]" ends
+  text "@"
+  key left
+  text "b"
+  reads machines.filter "b@"
+  hides machines.now
+  key mod+a
+  key backspace
+  goes_back() { key left; bridge find "$(_target machines.now)"; }
+  WITHIN=900 becomes "Back to now" goes_back
+  becomes " ago]" ends
+  key escape
+  hides machines.now
+  becomes "[now]" ends
+  drag "machines.river.$HERE.water" 120 0
+  shows machines.now
+  press machines.now
+  hides machines.now
+  becomes "[now]" ends
+  shut
+
+drive "Agents that delegate to each other form one delegation chain that the tile names and narrows to"
+  A=$(agent "boss$N" "$W")
+  B=$(agent "lone$N" "$W")
+  say "$A" "hand-off-to hand$N"
+  sees "$A" '"session_id"'
+  D=$(id_in '"session_id": "[^"]+' | cut -d '"' -f 4)
+  closes "$D"
+  tile
+  WITHIN=40 named "machines.work.$A" "boss$N"
+  lists "$(group "$A")"
+  lists "$(group "$D")"
+  lists "$(group "$B")"
+  press "machines.work.$A"
+  holds machines.processes.columns "of boss$N"
+  hides "$(group "$B")"
+  shows "$(group "$A")"
+  shows "$(group "$D")"
+  press machines.all
+  shows "$(group "$B")"
+  shut
+
+drive "The tile's menu and a machine's card set where new delegations go, and show only while routing is on"
+  away
+  setting delegation.routing here
+  tile
+  lists "machines.card.$AWAY"
+  hides machines.route
+  setting delegation_routing_enabled true
+  named machines.route "New delegations → here"
+  key machines.route
+  shows machines.route.menu-menu
+  is machines.route.here checked
+  describes machines.route.away-box "unreachable"
+  press machines.route.auto
+  becomes "[auto]" eval 'echo "[$(./attn settings get delegation.routing 2> /dev/null)]"'
+  named machines.route "New delegations → auto"
+  press "machines.card.$HERE"
+  named machines.vitals.route "Send new agents here"
+  press machines.vitals.route
+  becomes "[$HOME_NAME]" eval 'echo "[$(./attn settings get delegation.routing 2> /dev/null)]"'
+  named machines.vitals.route "Stop sending new agents here"
+  press machines.vitals.route
+  becomes "[auto]" eval 'echo "[$(./attn settings get delegation.routing 2> /dev/null)]"'
+  press machines.all
+  setting delegation_routing_enabled false
+  hides machines.route
+  press "machines.card.$HERE"
+  holds machines.vitals "Memory"
+  hides machines.vitals.route
+  press machines.all
+  shut
+
+drive "A group set on a machine in Settings becomes a place to route to, and a taken name is refused"
+  away
+  setting delegation_routing_enabled true
+  setting delegation.routing here
+  page machines
+  press "settings.machine.$AWAY"
+  key g
+  shows "settings.machine.$AWAY.groups.field"
+  text "auto"
+  key enter
+  holds "settings.machine.$AWAY.groups.error" "reserved"
+  key mod+a
+  text "gpu"
+  key enter
+  shows "settings.machine.$AWAY.group.gpu"
+  key escape
+  tile
+  key machines.route
+  describes machines.route.gpu "away-box"
+  press machines.route.gpu
+  becomes "[gpu]" eval 'echo "[$(./attn settings get delegation.routing 2> /dev/null)]"'
+  shut
+
+drive "The palette routes one agent's delegations, its delegates follow, and their tiles say so"
+  away
+  setting delegation_routing_enabled true
+  A=$(agent "from$N" "$W")
+  press "sidebar.session.$A"
+  onscreen "$A"
+  pick "delegations" route-delegations
+  press palette.row.route:away-box
+  named "tile.$(tile_of "$A").routing" "Delegates to away-box, set on this agent"
+  attn delegate --source-session "$A" --agent codex --model mock-agent-1 --brief "Machines drive" --cwd "$W" --name "next$N"
+  exits 0
+  prints "it names a folder, not a repository, so it runs on the caller's machine"
+  D=$(id_in '"session_id": "[^"]+' | cut -d '"' -f 4)
+  closes "$D"
+  press "sidebar.session.$D"
+  onscreen "$D"
+  named "tile.$(tile_of "$D").routing" "Delegates to away-box, inherited from from$N"
+  press "sidebar.session.$A"
+  onscreen "$A"
+  pick "delegations" route-delegations
+  press palette.row.route:clear
+  hides "tile.$(tile_of "$A").routing"
+
+drive "An agent routes its own delegations, and attn refuses a place it does not know"
+  away
+  setting delegation_routing_enabled true
+  A=$(agent "self$N" "$W")
+  say "$A" "route-self $A away-box"
+  becomes away-box session "$A" .delegates_to.routing
+  attn session routing "$A" nosuch
+  exits 1
+  prints "no machine or group \"nosuch\"; machines: home, $HOME_NAME, away-box; groups:"
+  attn session routing "$A" --clear
+  exits 0
+  becomes null session "$A" .delegates_to.routing
+  setting delegation_routing_enabled false
+  attn session routing "$A" auto
+  exits 1

@@ -94,6 +94,12 @@ if run; then fail "oversized card was accepted"; fi
 grep -qF 'features/foo.md is 16008 bytes (limit 14000 for a card)' "$work/out" || fail "missing oversized card message"
 printf '# Foo\n\nA fact.\n' >"$work/.agents/skills/drive-attn/features/foo.md"
 run || fail "a short card failed"
+printf 'drive "It works"\n  ! grep -q x y || _fail "x is in y"\n' >"$work/.agents/skills/drive-attn/features/foo.drive"
+run || fail "a negated line that can fail was refused"
+printf 'drive "It works"\n  ! grep -q x y\n' >"$work/.agents/skills/drive-attn/features/foo.drive"
+if run; then fail "a negated line that cannot fail was accepted"; fi
+grep -qF 'features/foo.drive:2: a line that starts with ! can never fail a check' "$work/out" || fail "missing negated line message"
+printf 'drive "It works"\n' >"$work/.agents/skills/drive-attn/features/foo.drive"
 printf 'drive "It works"\n' >"$work/.agents/skills/drive-attn/features/bar.drive"
 if run; then fail "checks without a card were accepted"; fi
 grep -qF 'features/bar.drive has no card bar.md beside it' "$work/out" || fail "missing card message"

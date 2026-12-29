@@ -1,0 +1,269 @@
+W=$(folder)
+MOCKS=$PWD/app/scripts/real-app-harness
+SKILLS=$ATTN_TOOL_HOME/.claude/skills
+SHARED_SKILLS=$ATTN_TOOL_HOME/.agents/skills
+cat > "$W/tool.sh" <<'E'
+curl -s -H "Authorization: Bearer $ATTN_AGENT_CREDENTIAL" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "http://127.0.0.1:$ATTN_WS_PORT/mcp" -d @"$1" | jq -r '.result | (.tools // .content)[] | .name // .text' > "$2.part"
+mv "$2.part" "$2"
+E
+cat > "$W/codex-record.mjs" <<E
+import { appendFileSync } from 'node:fs';
+const { parse } = JSON;
+JSON.parse = (text, ...rest) => {
+  const value = parse(text, ...rest);
+  if (value?.method === 'thread/start') appendFileSync('$W/codex-starts', JSON.stringify(value.params) + '\n');
+  return value;
+};
+E
+printf '#!/bin/sh\nexec node --import "%s" "%s" "$@"\n' "$W/codex-record.mjs" "$MOCKS/mockAgent.mjs" > "$W/codex"
+printf '#!/bin/sh\ntee -a "%s" | node "%s" "$@"\n' "$W/chat-input" "$MOCKS/mockClaudeChat.mjs" > "$W/claude-chat"
+chmod +x "$W/codex" "$W/claude-chat"
+starts() {
+  D=$(folder)
+  cat > "$D/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "call", "actions": [{"type": "exec", "cmd": "sh", "args": ["$W/tool.sh", "$W/question", "$W/answer"]}]},
+  {"includes": "presence", "actions": [{"type": "attn", "args": ["presence"]}]},
+  {"includes": "whole id", "actions": [{"type": "exec", "cmd": "sh", "args": ["-c", "\"\$ATTN_WRAPPER_PATH\" presence --session-id > $D/id.part; mv $D/id.part $D/id"]}]},
+  {"includes": "references", "actions": [{"type": "exec", "cmd": "sh", "args": ["-c", "\"\$ATTN_WRAPPER_PATH\" skill --list > $W/listed.part; mv $W/listed.part $W/listed"]}]}
+]}
+J
+  A=$(agent "$1" "$D" "${2:-claude}") || exit 1
+}
+launch_told() { jq -rs '[.[] | select(.type == "session_meta")] | last | .payload.launch.argv | .[index("--append-system-prompt") + 1]' "$D"/.attn-mock-agent/*.jsonl; }
+asks_attn() {
+  rm -f "$W/answer"
+  jq -nc "{jsonrpc: \"2.0\", id: 1} + $1" > "$W/question"
+  say "$A" call
+  there "$W/answer"
+  run cat "$W/answer"
+}
+runs() { asks_attn "{method: \"tools/call\", params: {name: \"attn_record\", arguments: {script: $(jq -Rsc . <<< "$1")}}}"; }
+rows_of() { grep -P '^- .*?: [a-z_]+(, [a-z_]+)*( \(.*\))?$' <<< "$1"; }
+functions_of() { rows_of "$1" | grep -oP '^- .*?: \K[a-z_]+(, [a-z_]+)*' | sed 's/, /\n/g'; }
+pages_of() { rows_of "$1" | grep -oP '\(\K[^()]*(?=\)$)' | sed 's/, /\n/g'; }
+commands_of() {
+  grep '^- [^`]*: `attn ' <<< "$1" | grep -oP '`attn \K[^`]+' | while read -r words; do
+    [[ "$words" == *' <'*'|'*'>' ]] || { echo "$words"; continue; }
+    tr '|' '\n' <<< "${words##* <}" | tr -d '>' | sed "s/^/${words% <*} /"
+  done
+}
+exist() { while read -r words; do attn $words --help; exits 0; done <<< "$1"; }
+json_list() { jq -Rnc '[inputs]' <<< "$1"; }
+_told_has() { TOLD=$("$1") && [[ "$TOLD" == *"$2"* ]]; }
+told() { _until _told_has "$1" "$2" || _fail "the agent is not told: $2" "$TOLD"; }
+
+drive "A retired attn skill in a harness's skills folder becomes a pointer to attn's help only on an instance allowed to write there, and a folder with other files stays untouched"
+  RETIRED=$(git cat-file blob "$(awk '$2 == "SKILL.md" {print $1; exit}' internal/attnskill/retired_attn_skill_blobs.txt)")
+  trap 'rm -rf "$SKILLS/attn" "$SHARED_SKILLS/attn"; restart_daemon' EXIT
+  mkdir -p "$SKILLS/attn" "$SHARED_SKILLS/attn"
+  echo "$RETIRED" | tee "$SKILLS/attn/SKILL.md" > "$SHARED_SKILLS/attn/SKILL.md"
+  echo mine > "$SHARED_SKILLS/attn/mine.md"
+  logged() { echo "logged $(./attn debug daemon-log --tail 0 --grep "$1" 2> /dev/null | wc -l) times"; }
+  SKIPPED=$(logged "skipping the retired attn skill" | grep -oE '[0-9]+')
+  KEPT=$(logged "kept the skill at $SHARED_SKILLS/attn" | grep -oE '[0-9]+')
+  restart_daemon
+  becomes "logged $((SKIPPED + 1)) times" logged "skipping the retired attn skill"
+  [ "$(cat "$SKILLS/attn/SKILL.md")" = "$RETIRED" ]
+  restart_daemon ATTN_AUTOMATION=1 ATTN_HARNESS_SKILL_SYNC=1
+  becomes same eval 'cmp -s "$SKILLS/attn/SKILL.md" internal/prompts/content/skills/attn/SKILL.md && echo same'
+  [ "$(cat "$SKILLS/attn/SKILL.md")" != "$RETIRED" ]
+  becomes "logged $((KEPT + 1)) times" logged "kept the skill at $SHARED_SKILLS/attn"
+  [ "$(cat "$SHARED_SKILLS/attn/SKILL.md")" = "$RETIRED" ]
+  there "$SHARED_SKILLS/attn/mine.md"
+
+drive "Every command and reference that a new agent reads about at launch can be used by that agent"
+  starts guide-tools
+  told launch_told seed_tend
+  FUNCTIONS=$(functions_of "$TOLD")
+  PAGES=$(pages_of "$TOLD")
+  grep -qx agent_msg <<< "$FUNCTIONS"
+  grep -qx delegation <<< "$PAGES"
+  runs "const missing = []
+    const check = (name, read) => { try { read() } catch (e) { missing.push(name) } }
+    for (const command of $(json_list "$FUNCTIONS")) check(command, () => skill({command}))
+    for (const page of $(json_list "$PAGES")) check(page, () => page.startsWith('guide ') ? guide({topic: page.slice(6)}) : skill({reference: page}))
+    check('no_such_command', () => skill({command: 'no_such_command'}))
+    return 'missing: ' + missing.join(', ') + '.'"
+  prints "missing: no_such_command."
+  asks_attn '{method: "tools/list"}'
+  prints attn_record
+  for tool in $(grep -oP '`\K(attn_\w+|ask|tell|skill)(?=[`(])' <<< "$TOLD" | sort -u); do
+    grep -qx "$tool" <<< "$OUT" || _fail "attn does not serve $tool" "$OUT"
+  done
+
+drive "Every command and reference that attn skill prints exists, and attn --help prints the same map"
+  attn skill
+  MAP=$OUT
+  COMMANDS=$(commands_of "$MAP")
+  grep -qx "agent msg" <<< "$COMMANDS"
+  exist "$COMMANDS"
+  attn agent no-such-verb --help
+  exits 2
+  attn skill --list
+  LIST=$OUT
+  grep -q '(delegation)' <<< "$MAP"
+  for page in $(grep -oP '^- .*`.*?\(\K[a-z, -]+(?=\))' <<< "$MAP" | sed 's/, /\n/g' | grep -v '^guide '); do
+    grep -qx -e "$page" <<< "$LIST" || _fail "attn skill --list lacks $page" "$LIST"
+  done
+  attn --help
+  prints "$MAP"
+
+drive "attn skill prints each listed reference, works without a daemon, and lists all references when asked for one that does not exist"
+  attn skill --list
+  LIST=$OUT
+  prints delegation
+  for name in $LIST; do
+    attn skill --reference "$name"
+    exits 0
+    prints "# "
+  done
+  attn skill --reference no-such-reference
+  exits 1
+  for name in $LIST; do prints "$name"; done
+  run env -u ATTN_INSTANCE ATTN_DATA_DIR="$(folder)" ./attn skill --list
+  [ "$OUT" = "$LIST" ] || _fail "the list differs without a daemon" "$OUT"
+  run env -u ATTN_INSTANCE ATTN_DATA_DIR="$(folder)" ./attn skill --reference delegation
+  exits 0
+  prints "# "
+  starts guide-list
+  say "$A" references
+  there "$W/listed"
+  [ "$(cat "$W/listed")" = "$LIST" ] || _fail "an agent reads another list" "$(cat "$W/listed")"
+
+drive "A setting that adds a capability adds its commands for agents that start later, and a running terminal agent reads them after a reload"
+  setting surfaces_enabled false
+  starts guide-before
+  told launch_told seed_tend
+  [[ "$TOLD" != *surface_open* ]] || _fail "a launch names surface_open while surfaces are off"
+  attn settings set surfaces_enabled true
+  attn agent reload "$A" --session "$A"
+  exits 0
+  told launch_told surface_open
+  starts guide-after
+  told launch_told surface_open
+
+drive "Codex receives attn's guidance for the conversation it opens, and receives the map once more when the conversation no longer holds it"
+  fresh_codex() {
+    attn codex restart --now
+    WITHIN=30 becomes '"restart": "none"' ./attn codex status --json
+  }
+  setting codex_terminal_executable "$W/codex"
+  fresh_codex
+  A=
+  trap '[ -z "$A" ] || wsctl rm-session --id "$A"; ./attn settings set codex_terminal_executable ""; fresh_codex' EXIT
+  starts guide-codex codex
+  codex_told() { jq -r '.developerInstructions // empty' "$W/codex-starts"; }
+  told codex_told seed_tend
+  [ -n "$(functions_of "$TOLD")" ]
+  [ "$(jq -r .cwd "$W/codex-starts")" = "$D" ]
+  R=$(grep -rl "\"cwd\":\"$D\"" "$ATTN_TOOL_HOME/.codex/sessions")
+  codex_heard() { jq -rs 'map(select(.type == "response_item") | .payload | if .role == "developer" and (.content[0].text | contains("seed_tend")) then "map" elif .role == "user" then .content[0].text else empty end) | "heard: " + join(", ") + "."' "$R"; }
+  say "$A" one
+  becomes "heard: map, one." codex_heard
+  say "$A" two
+  becomes "heard: map, one, two." codex_heard
+
+drive "A Claude Code chat reads attn's guidance when it starts, and reads the new guidance before its next message after a setting changes"
+  setting chat_agents_enabled true
+  setting claude_chat_executable "$W/claude-chat"
+  setting surfaces_enabled false
+  D=$(folder)
+  OUT=$(wsctl add-session --label guide-chat --cwd "$D" --agent claude --chat 2>&1)
+  A=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  closes "$A"
+  chat_told() { jq -rs '[.[] | .request?.appendSystemPrompt // empty] | last // empty' "$W/chat-input"; }
+  told chat_told seed_tend
+  [[ "$TOLD" != *surface_open* ]]
+  attn settings set surfaces_enabled true
+  attn agent msg "$A" hello --as-user --session "$(shell guide-sender)"
+  exits 0
+  chat_heard() { jq -rs 'map(if .request?.appendSystemPrompt then (if .request.appendSystemPrompt | contains("surface_open") then "new" else "old" end) elif .type == "user" then "message" else empty end) | "heard: " + join(", ") + "."' "$W/chat-input"; }
+  becomes "heard: old, new, message." chat_heard
+
+drive "An agent on a plugin harness with launch instructions and no tools receives the same guidance written as shell commands"
+  S=$(folder)
+  cp -r examples/plugins/sample-harness/. "$S"
+  jq --arg sdk "file:$PWD/sdk/plugin" '.dependencies["@victorarias/attn-plugin"] = $sdk' examples/plugins/sample-harness/package.json > "$S/package.json"
+  sed -i -e 's/agentTools: true/launchInstructions: true/' -e "s|^async function launch.*|&\n  (await import('node:fs')).writeFileSync('$S/told', params.instructions?.content ?? '');|" "$S/src/index.ts"
+  A=
+  trap '[ -z "$A" ] || wsctl rm-session --id "$A"; ./attn plugin remove sample-harness' EXIT
+  attn plugin link "$S"
+  exits 0
+  WITHIN=60 becomes connected eval './attn plugin list 2> /dev/null | jq -r ".plugins[] | select(.name == \"sample-harness\") | .runtime_state"'
+  A=$(agent guide-plugin "$(folder)" sample)
+  plugin_told() { cat "$S/told"; }
+  told plugin_told "attn seed"
+  COMMANDS=$(commands_of "$TOLD")
+  grep -qx "seed tend" <<< "$COMMANDS"
+  exist "$COMMANDS"
+  [ -z "$(functions_of "$TOLD")" ]
+
+drive "attn presence names the session to an agent, and tells a shell outside attn that it is outside"
+  attn presence
+  exits 1
+  prints "not running inside attn"
+  attn presence --session-id
+  exits 1
+  attn presence --session-id --seed-ids
+  exits 2
+  starts guide-presence
+  say "$A" presence
+  sees "$A" "running inside attn (session $(./attn agent list 2> /dev/null | awk '$2 == "guide-presence" {print $1}'))"
+  say "$A" "whole id"
+  there "$D/id"
+  [ "$(cat "$D/id")" = "$A" ]
+
+drive "The hook that attn sets for the subagents of a Claude Code agent carries the map that the agent received"
+  starts guide-parent
+  told launch_told seed_tend
+  jq -rs '[.[] | select(.type == "session_meta")] | last | .payload.launch.argv | .[index("--settings") + 1]' "$D"/.attn-mock-agent/*.jsonl > "$D/settings.json"
+  SUBAGENT=$(jq -r '.hooks.SubagentStart[].hooks[] | .args[1] | fromjson | .hookSpecificOutput.additionalContext' "$D/settings.json")
+  [ -n "$(functions_of "$SUBAGENT")" ]
+  [ "$(functions_of "$SUBAGENT")" = "$(functions_of "$TOLD")" ]
+
+drive "A crew member's launch instructions name the member and its member home"
+  NAME="Guide-$RANDOM"
+  attn crew create "$NAME" --agent claude
+  exits 0
+  MEMBER=
+  trap '[ -z "$MEMBER" ] || wsctl kill-session --id "$MEMBER"; attn crew retire "$NAME"' EXIT
+  starts guide-plain
+  told launch_told seed_tend
+  [[ "$TOLD" != *"$NAME"* ]] || _fail "an agent that is no crew member is told about $NAME"
+  D=$(folder)
+  attn crew set "$NAME" --cwd "$D"
+  exits 0
+  attn crew start "$NAME" --json
+  exits 0
+  HOME_FOLDER=$(./attn crew list --json 2> /dev/null | jq -r --arg name "$NAME" '.. | objects | select(.name? == $name) | .home_dir')
+  MEMBER=$(wsctl list 2> /dev/null | jq -r --arg name "$NAME" '.sessions[] | select(.label == $name) | .id')
+  closes "$MEMBER"
+  there "$HOME_FOLDER/CHARTER.md"
+  there "$D/.attn-mock-agent"
+  told launch_told "$NAME"
+  told launch_told "$HOME_FOLDER"
+  [[ "${TOLD//"$HOME_FOLDER"/}" == *"$NAME"* ]] || _fail "only the path of the member home names the member"
+
+drive "attn prompts shows what each input adds to launch instructions, and an agent receives every section of that preview"
+  attn prompts list
+  prints "session: "
+  attn prompts show session
+  exits 0
+  prints "asks_enabled (flag)"
+  INPUTS="--set agent_tools=true --set garden_available=true --set claude_code_peer_tools=true"
+  attn prompts render session launch $INPUTS
+  WITHOUT_ASKS=$(grep '^## ' <<< "$OUT")
+  attn prompts render session launch $INPUTS --set asks_enabled=true
+  WITH_ASKS=$(grep '^## ' <<< "$OUT")
+  [ "$(wc -l <<< "$WITH_ASKS")" -gt "$(wc -l <<< "$WITHOUT_ASKS")" ]
+  starts guide-preview
+  told launch_told seed_tend
+  while read -r heading; do grep -qxF -e "$heading" <<< "$TOLD" || _fail "the agent did not receive: $heading"; done <<< "$WITH_ASKS"
+  attn prompts explain session launch --set garden_available=true
+  prints "(garden_available = true)"
+  prints "(asks_enabled = false)"
+  attn prompts explain session no-such-event
+  exits 2
+  attn prompts render session launch --set no_such_input=true
+  exits 2

@@ -1,69 +1,42 @@
 # Artifacts
 
-An agent publishes a self-contained HTML file to the home and links to it from
-an ask. The home keeps every version and serves each artifact on its own
-isolated origin (at the home, proxied through outposts, or over the Home Gateway
-on paired phones) so it cannot make external requests. Artifacts are on by
-default behind `artifacts_enabled` in Settings → Agents and models → Session
-defaults.
+An agent publishes one HTML file as an artifact so that the user can try a web page or prototype on any of their machines, even after the agent's session ends. The home keeps every version and serves each artifact at its own address, where a content policy stops the page from fetching or loading anything from the network. The user can pick elements on the artifact and send comments to the agent. The setting `artifacts_enabled` turns artifacts on or off and is on by default.
 
-## Sub-features
+- **People:** people open an artifact from its `attn://artifact/<id>` link. A link can end in a state, such as `#paid`.
+  - Artifact links work in an [ask](asks.md), in a document, and in a terminal. In a terminal, opening a link needs the modifier for links. On a Mac, a link in an ask opens a tab in the Asks panel, while other links dock an artifact tile beside the tile that holds the link. In an ask or a document, ⌘-click opens the default browser instead. On Linux, every link opens attn's page in the default browser.
+  - attn's page is `http://attn.<id>.localhost:<port>/`. Its bar shows the artifact's name, the version, "Comment", and a button for a newer version. The address without `attn.` serves the artifact alone. With `/v/<n>` at the end, that address serves an earlier version.
+  - The `artifacts_enabled` switch is under **Settings → Agents and models → Session defaults**.
+  - In their own shell, people can list, show, and withdraw artifacts, but `attn artifact publish` in a shell needs `--session`.
+- **Agents:** agents run `attn artifact` or call the tools `artifact_publish`, `artifact_list`, `artifact_show`, and `artifact_withdraw`. `attn skill --reference artifacts` teaches agents how to prepare the page, link its states in an ask, and let the page propose an answer.
+- **Triggers:** attn emits `artifact.changed` for each new version and each withdrawal. Comments reach the agent as one message ([inbox.md](inbox.md)).
 
-- `artifact-publish`: bundle a file's relative assets into one self-contained HTML artifact and publish it or a new version, warning on oversized files or unbundled embeds.
-- `artifact-list`, `artifact-show`: list a profile's artifacts with sizes and inspect one artifact's versions, even while `artifacts_enabled` is off so bytes can be reclaimed.
-- `artifact-withdraw`: withdraw an artifact and delete its stored versions (by the publisher, the owner seed's tender, or the user).
-- `artifact-phone`: open an ask's artifact full screen on a paired phone pinned to its opened version, with live new-version prompts, a key row, and an Answer sheet.
-- `artifact-host`: serve each artifact's latest and historical versions and stream version, live comment-receiver (named or unavailable), and withdrawal updates on its isolated origin.
-- `artifact-page`: wrap an artifact in a browser page showing its name, version, new-version updates, live Comment availability, gathered comments, and withdrawal state.
-- `artifact-comments`: pick elements in an artifact and type comments in attn's own box to send as one batch to the named receiver (owner seed's tender or publishing session).
-- `artifact-answer`: let an artifact opened from an ask propose an answer to an ask question in the Mac app or on a phone without overwriting the user's own entry.
-- `artifact-seen`: record each ask artifact the user opened in the Mac app or on a phone, and the last version viewed, in the submitted answer.
-- `artifact-tile`: open an artifact in a desktop tile beside the terminal, document or seed whose link was clicked, with the version strip and comments of the Asks panel tab; it pops out and comes back after a relaunch.
+## Differs
 
-## How to get to it
+- **Owner:** an artifact belongs to the seed that the publishing session was delegated and still tends, or else to the one seed that it tends. A session that tends no seed owns the artifact itself, and so does a session that tends several seeds and was delegated none of them. Publishing under the same name from the same owner adds a version, while another owner that uses the same name gets a separate artifact.
+- **Comments:** comments go to the tender of the owning seed. If there is no such tender, comments go to the session that published the latest version while that session runs. When nobody would receive comments, attn's page hides "Comment", and the Mac app disables "Comment" and says why.
+- **Withdrawing:** a session can withdraw an artifact that it published or whose seed it tends. A person's own shell can withdraw any artifact in the profile by id.
+- **Turned off:** when `artifacts_enabled` is off, attn refuses publishing, artifact addresses answer 404, and artifact links in the app show a notice. Listing, showing, and withdrawing still work so that the user can free the space.
+- **Profiles:** an artifact belongs to the profile of the session that published it. An agent in another profile cannot list, show, or withdraw that artifact, but the artifact's own address does not require a profile.
+- **Platforms:** the Linux app has no web engine, so an artifact tile docked on a Mac shows "Artifacts open in your browser on this platform" on Linux, with a button that opens the browser. Artifacts in the browser have no `window.attn`, so they cannot propose an answer. An answer sent from Linux also does not say which artifacts the user opened.
+- **Outposts:** an agent on an [outpost](outposts.md) publishes to the home, and the outpost's own port forwards artifact requests to the home. While the home is unreachable, artifact addresses on the outpost answer 502.
 
-### People
+## Traps
 
-- Opening from an ask: pressing an `attn://artifact/<id>` link in an ask opens an artifact tab in the Mac app's Asks panel (`native/crates/attn-app/src/artifact/mod.rs`), opens the artifact's page (`http://attn.<id>.localhost:<daemon port>/`) in the default browser on Linux or on ⌘-click in the Mac app (`rust/attnd/modules/src/artifact_page.rs`), or opens it full screen on a paired phone (`mobile/app/src/ArtifactScreen.ts`). With `artifacts_enabled` off, the app directs you to Settings → Agents and models → Session defaults.
-- Opening in a tile: ⌘-click on an `attn://artifact/<id>` link in a desktop terminal, or a click on one in a markdown, review or seed tile, docks the artifact tile to its right, one tile per artifact on a desktop; a link in an ask's own terminal opens the Asks panel tab instead, and without a web engine (Linux) the tile offers "Open in browser" (`native/crates/attn-app/src/artifact/tile.rs`, `rust/attnd/desktops_files/src/desktop_tiles.rs`).
-- Direct browser view: `http://<id>.localhost:<daemon port>/` on the home or an outpost serves the artifact alone (`rust/attnd/modules/src/artifacts.rs`).
-- Commenting: in the Mac app, the tab's bar names who receives comments ("Comments go to `<name>`", or disables Comment beside "Nobody receives comments: `<why>`"), and its Comment button or ⌥⌘/ toggles comment mode (Enter or Add gathers a comment, Shift-Enter adds a line, Escape leaves; `native/crates/attn-app/src/artifact/bar.rs`, `artifact/comments.rs`); on the browser page, Comment stays visible only while someone receives comments, with Add/Enter, Shift-Enter, Cancel, Escape, and Send (`internal/daemon/artifact_page/`); on a paired phone, tap Comment on the artifact screen (`rust/attnd/phones/src/home_gateway_artifacts.rs`).
-- A newer version: the tab's bar offers "New version `<n>`" with the pull-request refresh key (⌘R, `session.refreshPrs`).
-- Their own shell: `attn artifact` verbs below; `artifacts_enabled` in Settings → Agents and models → Session defaults ([settings.md](settings.md)).
+- Publishing the same bytes again adds no version, and attn ignores new `--states` and `--width` values. Change the file to change those values.
+- An open artifact stays on the version that it was opened with. To check a new version, press the button that offers the new version or load the address again.
+- The checks for attn's page start a headless Chromium. They use the Chromium that Playwright keeps in its cache folder, or else `chromium` or `google-chrome` from `PATH`. To install Chromium, run `pnpm --dir internal/daemon/testdata/artifact-browser install` and `pnpm --dir internal/daemon/testdata/artifact-browser exec playwright install chromium`.
+- On Linux, the app opens links with the `xdg-open` from the `PATH` it was launched with. The checks put a stand-in `xdg-open` on `PATH` that writes the address to a file, and launch the app again.
+- `curl` does not resolve `<id>.localhost` on every machine, so pass `--resolve "<id>.localhost:<port>:127.0.0.1"`.
+- The headless browser presses real keys, and those key presses show whether the artifact took the keyboard from a comment. A script that sets a field's value does not show whether the artifact took the keyboard.
 
-### Agents
+## By hand
 
-- `attn artifact`: `publish <file> [--name] [--states a,b] [--width <px>]`, `list`, `show <name|id>`, `withdraw <name|id>`, and the `/mcp` tools `artifact_publish`, `artifact_list`, `artifact_show`, and `artifact_withdraw` (`internal/catalog/content/artifact.yaml`, `cli/attn/src/commands/artifact`).
-- Page API: an artifact opened from an ask in the Mac app or on a phone proposes an answer via `window.attn.answer({question, choice})` or `{question, text}` (`native/crates/attn-app/src/asks/proposals.rs`).
-- Prompts: `attn skill --reference artifacts` (`internal/prompts/content/agents/references/artifacts.md`), attn map row (`internal/catalog/content/artifact.yaml`), the answer's artifact lines (`internal/prompts/content/ask/artifacts-seen.md`, `entry-artifact.md`), ask rules (`internal/prompts/content/agents/ask/visuals-artifact.md`), and `attn ask --help`.
+The first four checks need a Mac, because only the Mac app draws artifacts. Drive the Mac app in a headless VM (`scripts/vm`).
 
-### Triggers
-
-- Each new version or withdrawal emits `artifact.changed` (`rust/attnd/modules/src/artifacts.rs`).
-
-## Driving it
-
-Preconditions: a named instance (`make install INSTANCE=<name>`) and an agent session to publish from, since an artifact belongs to the seed the session tends or to the session.
-
-1. From the agent's session, `attn artifact publish page.html --states a,b` prints the name, the address `attn://artifact/<id>`, the version and the size.
-2. `curl -sI -H "Host: <id>.localhost:<port>" http://127.0.0.1:<port>/` answers 200 with `Content-Security-Policy: default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'`.
-3. Publishing the same file again prints `unchanged`; changing it and publishing prints version 2, and a held `curl -N .../events` prints `event: version` with `data: 2`. The same held stream opens with `event: receiver` and `data: {"to":"<session name>"}`; `attn session rename` or closing the session prints the new name or `{"none":"the session that published it has ended"}` on it.
-4. On Linux, launch the app with a `PATH` whose `xdg-open` starts a browser on the app's display, have the agent open an ask that links `attn://artifact/<id>`, and press the link (`bridge press '{"target":{"role":"link","name":"<label>"}}'`): the browser opens `http://attn.<id>.localhost:<port>/`. The browser is outside the bridge, so drive it with `xdotool`, which gives real keys, the only kind that shows whether the artifact took the keyboard. Click Comment, click an element, type words (Shift-Enter for a second line) and press Enter: the page lists "On “<element>”: <words>" with Remove. Click another element, type, and press the box's "Send 2 comments": the page says "Sent 2 comments." and `./attn agent peek <session>` shows "The user commented on artifact <name> (version <n>), seen in a <w>×<h> window:" with both comments.
-5. `attn artifact withdraw <name>` makes both addresses answer 410, and an open page says "This artifact was withdrawn."
-6. To check the page's guards against a hostile artifact in headless Chromium, run `pnpm --dir internal/daemon/testdata/artifact-browser install` and `pnpm --dir internal/daemon/testdata/artifact-browser exec playwright install chromium`, then `ATTN_TEST_CHROMIUM=1 ./scripts/test-go.sh --packages -count=1 -v -run 'Chromium|TheArtifactsBrowserPage' ./internal/daemon`, which also checks that an open page hides Comment once nobody receives comments. Without `ATTN_TEST_CHROMIUM` the test skips. CI's Daemon (1) job sets it.
-
-## Contexts
-
-- **Outposts**: the home serves each artifact and an outpost proxies it.
-- **Profiles**: an artifact and its list belong to one profile.
-- **Linux**: the app has no web engine there, so a tile offers "Open in browser".
-
-## Tests
-
-- Wire: `internal/daemon/artifacts_wire_test.go`, `internal/daemon/home_gateway_artifacts_wire_test.go`, `internal/daemon/artifact_comments_wire_test.go`, `internal/daemon/ask_artifact_answers_wire_test.go`, `internal/daemon/artifact_browser_wire_test.go`, `internal/daemon/artifact_tile_wire_test.go`, `native/crates/attn-app/tests/wire/artifacts.rs`, `native/crates/attn-app/tests/wire/artifact_tile.rs`.
-- Stack: `internal/daemon/artifacts_outpost_stack_test.go`.
-- Kernel: `mobile/app/src/Artifacts.play.test.ts`, `mobile/app/src/artifactPage.test.ts`.
-
-## Gotchas
-
-- CI runs only the hostile-artifact Chromium test. The test that hides Comment runs only with its recipe's command, and the rest of the browser page is driven by hand.
+- **A tab in the Asks panel:** press an artifact's link in an ask. The artifact opens in a tab whose bar shows "Comments go to <name>". Close the publishing session, and the bar says "Nobody receives comments: the session that published it has ended". You can also use the link's menu to open the artifact in the browser instead.
+- **A tile:** ⌘-click an artifact's link in a terminal. The artifact tile docks to the right of the terminal, and opening a second link to the same artifact changes that tile's state instead of docking another tile. You can pop the tile out into its own window, and the tile comes back after a relaunch.
+- **Comments and a new version:** `notebook.comment` turns element picking on and off in both the tab and the tile. Publish the artifact again, and the bar offers "New version 2", which `session.refreshPRs` also loads.
+- **An answer from the artifact:** open an ask with a link to a page that calls `window.attn.answer({question, choice})`, and run that call in the page. The call fills a blank answer. If the user has already answered, the call waits as a proposal and leaves the user's answer alone. After Send, the answer delivered to the agent names the artifact and its version, and lists each artifact of the ask that the user opened.
+- **A phone:** pair a phone or an emulator ([phones.md](phones.md)) and tap an artifact's link in an ask. The artifact opens full screen with a row of keys, "Comment", and an Answer sheet. Publish the artifact again. The phone offers the new version and keeps the old version until the user takes the new one.
+- **An outpost:** publish an artifact from an agent on an outpost, and request the artifact's address on the outpost's port. The outpost answers with the home's bytes. Stop the home's daemon, and the outpost answers 502 with "the home is unreachable, and artifacts are kept there".
+- **An artifact that tries to break out:** `ATTN_TEST_CHROMIUM=1 ./scripts/test-go.sh --packages -count=1 -v -run 'Chromium|TheArtifactsBrowserPage' ./internal/daemon` runs a hostile page against more guards than the check here does. Without that variable, the tests are skipped.

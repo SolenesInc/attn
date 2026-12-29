@@ -1,0 +1,454 @@
+app
+setting analytics.sharing_enabled false
+setting analytics.share_vents false
+setting analytics.enabled true
+W=$(folder)
+DATA=$(./attn instance resolve --field dataDir)
+cat > "$W/ingest.mjs" <<'E'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { gunzipSync } from 'node:zlib';
+const folder = process.argv[2];
+const answers = {
+  'POST /v1/installs': [200, { install_id: 'stand-in', token: 'stand-in' }],
+  'POST /v1/events': [200, { accepted: 1, duplicates: 0 }],
+  'DELETE /v1/installs/me': [204],
+};
+createServer((request, response) => {
+  const parts = [];
+  request.on('data', (part) => parts.push(part));
+  request.on('end', () => {
+    const asked = `${request.method} ${request.url}`;
+    const [status, body] = JSON.parse(readFileSync(`${folder}/answers`, 'utf8'))[asked] ?? answers[asked] ?? [404];
+    appendFileSync(`${folder}/asked`, `${asked} ${status}\n`);
+    if (asked === 'POST /v1/events' && status === 200) appendFileSync(`${folder}/received`, gunzipSync(Buffer.concat(parts)));
+    response.writeHead(status).end(body && JSON.stringify(body));
+  });
+}).listen(0, '127.0.0.1', function () { writeFileSync(`${folder}/port`, `${this.address().port}\n`); });
+E
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "look at ", "actions": [
+    {"type": "capture", "name": "seed", "pattern": "look at (\\\\S+)"},
+    {"type": "attn", "args": ["seed", "show", "{{seed}}"]}]},
+  {"includes": "hold", "actions": [{"type": "wait_for_file", "path": "$W/finish"}]},
+  {"includes": "answer", "actions": [{"type": "reply", "text": "All is done.", "state": "idle"}]}
+]}
+J
+S=settings.analytics
+MARK=0
+asks() { wsctl request --event "$1_result" --json "$(jq -nc --arg cmd "$1" --argjson more "${2:-null}" '{cmd: $cmd, request_id: "drive"} + $more')" 2> /dev/null; }
+status() { asks get_analytics_status | jq -r "$1"; }
+_rows() { asks list_analytics_records "{\"limit\": 1000, \"stream\": \"$1\"}" | jq -c --argjson mark "$MARK" '.records[]? | select(.id > $mark)'; }
+records() { _rows "$1" | jq -r .record; }
+from_now() { MARK=$(MARK=0; _rows "" | jq -s 'map(.id) | max // 0'); }
+_recorded() { OUT=$(records "$1") && jq -es "any(.[]; $2)" <<< "$OUT" > /dev/null; }
+recorded() { _until _recorded "$1" "$2" || _fail "no $1 record: $2" "$OUT"; }
+_missing() { ! _recorded "$@"; }
+unrecorded() { _missing "$1" "$2" || _fail "a $1 record: $2" "$OUT"; }
+list() {
+  _state_is settings .open || key ui.openSettings
+  press settings.nav.analytics
+  press "$S.views.$1"
+  is "$S.views.$1" selected
+  _until _listed || _fail "the $1 list does not load" "$OUT"
+}
+_listed() { _bridge tree && jq -e 'any(.. | objects; .key? == "settings.analytics.refresh" and ((.states // []) | index("disabled") | not))' <<< "$OUT" > /dev/null; }
+leave() {
+  key escape
+  state settings '.open == false'
+}
+_row_of() { _bridge tree && ROW=$(jq -er --arg text "$1" 'first(.. | objects | select((.key? // "" | test("^item[0-9]+$")) and (.name | contains($text)))) | .key' <<< "$OUT"); }
+choose() {
+  WITHIN=5 _until _row_of "$1" || _fail "no row says: $1" "$OUT"
+  press "$ROW"
+}
+_has_said() { _bridge tree && OUT=$(jq -r 'first(.. | objects | select(.key? == "settings.analytics.toast")) | "\(.name): \(.description // "")"' <<< "$OUT") && [[ "$OUT" == $1 ]]; }
+said() { WITHIN=${WITHIN:-5} _until _has_said "$1" || _fail "the notice does not say: $1" "$OUT"; }
+machine_settings() {
+  list all
+  shows "$S.machine-toggle"
+  key m
+  shows "$S.machine"
+}
+shares_only_with() {
+  becomes "to $1." eval "echo to \$(status .ingest_url)."
+  setting analytics.sharing_enabled true
+}
+stand_in() {
+  B=$(folder)
+  echo "${1:-{\}}" > "$B/answers"
+  node "$W/ingest.mjs" "$B" > /dev/null 2>&1 &
+  INGEST=$!
+  trap put_back EXIT
+  there "$B/port"
+  becomes . sed 's/$/./' "$B/port"
+  URL=http://127.0.0.1:$(cat "$B/port")
+  restart_daemon ATTN_ANALYTICS_INGEST_URL="$URL"
+  becomes "to $URL." eval 'echo to $(status .ingest_url).'
+  asks clear_analytics_records > /dev/null
+}
+uploads() {
+  becomes "$1" cat "$B/received"
+  becomes 20 status .last_sent_at
+}
+put_back() {
+  ./attn settings set analytics.sharing_enabled false
+  echo '{}' > "$B/answers"
+  asks forget_analytics_install
+  restart_daemon
+  kill "$INGEST" 2> /dev/null
+}
+
+drive "The page turns usage analytics on, the palette turns it off, the shell turns it on again, and the page dims while it is off"
+  setting analytics.enabled false
+  page analytics
+  shows settings.nav-off.analytics
+  is settings.section.analytics disabled
+  press settings.feature.analytics.enabled
+  hides settings.nav-off.analytics
+  is settings.feature.analytics.enabled checked
+  becomes true ./attn settings get analytics.enabled
+  leave
+  pick "Turn off Usage analytics" feature-analytics.enabled
+  becomes false ./attn settings get analytics.enabled
+  page analytics
+  shows settings.nav-off.analytics
+  attn settings set analytics.enabled true
+  hides settings.nav-off.analytics
+  leave
+
+drive "attn records nothing while usage analytics is off, and does not add what it missed"
+  from_now
+  attn seed plant "Before the gap"
+  recorded bus '.name == "garden.seed.planted"'
+  becomes analytics-mirror ./attn bus status
+  setting analytics.enabled false
+  _is_off() { attn bus status && ! _has analytics-mirror; }
+  _until _is_off || _fail "analytics still reads the event bus" "$OUT"
+  from_now
+  attn seed plant "In the gap"
+  attn seed show s-zzzzzz
+  key session.goToDashboard
+  page analytics
+  leave
+  setting analytics.enabled true
+  attn seed plant "After the gap"
+  attn seed ls
+  setting analytics.share_vents true
+  recorded bus '.name == "setting.changed" and .subject == "analytics.share_vents"'
+  recorded cli '.name == "seed ls"'
+  run records ""
+  [ "$(grep -c '"garden.seed.planted"' <<< "$OUT")" = 1 ] || _fail "the seed from the gap was recorded" "$OUT"
+  lacks '"seed show"'
+  lacks '"stream":"app"'
+
+drive "Settings shows each record as the outbox stores it, and lists new ones only after a refresh"
+  from_now
+  attn doc nope
+  recorded cli '.name == "doc"'
+  RAW=$(records cli | head -1)
+  list cli
+  named item0 "* · doc · cli"
+  named "$S.record.stream" cli
+  named "$S.record.seq" "$(jq -r .seq <<< "$RAW")"
+  holds "$S.record.raw" "$RAW"
+  attn seed show s-zzzzzz
+  recorded cli '.name == "seed show"'
+  named item0 "* · doc · cli"
+  key r
+  named item0 "* · seed show · cli"
+  attn seed ls
+  recorded cli '.name == "seed ls"'
+  press "$S.refresh"
+  named item0 "* · seed ls · cli"
+  leave
+
+drive "Keys switch between the lists and move through the records"
+  attn seed ls
+  attn doc nope
+  list cli
+  key ]
+  is "$S.views.sample" selected
+  key [
+  key [
+  is "$S.views.app" selected
+  press "$S.views.run"
+  key ]
+  is "$S.views.vents" selected
+  key [
+  is "$S.views.run" selected
+  list cli
+  named item1 "*"
+  for keys in "j k" "down up"; do
+    key "${keys% *}"
+    is item1 selected
+    key "${keys#* }"
+    is item0 selected
+  done
+  leave
+
+drive "Records of one kind from the same second share a row, which Enter or a second click unfolds"
+  from_now
+  attn seed plot -f - <<< '{"title": "Burst", "children": [{"title": "One"}, {"title": "Two"}, {"title": "Three"}]}'
+  exits 0
+  recorded bus '.name == "garden.seed.planted"'
+  list bus
+  choose "document.changed ×"
+  named "$S.record.heading" "* records in the same second"
+  SEQ="$(_bridge find "$(_target "$S.record.seq")"; jq -r .name <<< "$OUT")"
+  [[ $SEQ == *–* ]] || _fail "the row names no range of records" "$SEQ"
+  key enter
+  named "$S.record.heading" "Record"
+  named "$S.record.seq" "${SEQ#*–}"
+  list cli
+  list bus
+  choose "document.changed ×"
+  named "$S.record.heading" "* records in the same second"
+  press "$ROW"
+  named "$S.record.heading" "Record"
+  leave
+
+drive "The Older button adds the 200 records before the ones a list already shows"
+  seq 201 | xargs -P 8 -I '{}' ./attn doc nope > /dev/null 2>&1 || true
+  becomes true eval 'records cli | jq -s "length > 200"'
+  list cli
+  named "$S.footer.count" "200 newest first"
+  COUNT=$(records cli | wc -l)
+  press "$S.older"
+  named "$S.footer.count" "$((COUNT < 400 ? COUNT : 400)) newest first"
+  leave
+
+drive "Records keep no free text or paths, share one hash for each agent, and keep a setting's name"
+  T="secret-$RANDOM"
+  from_now
+  A=$(agent "$T" "$W")
+  attn seed plant "$T" --session "$A"
+  setting "new_session_destination_local_$W" main_repo
+  attn seed show "$T"
+  recorded cli '.name == "seed show"'
+  recorded bus '.subject == "new_session_destination_<repository>"'
+  recorded bus '.name == "garden.seed.planted" and (.props.caused_by_session_id | test("^h:[0-9a-f]{12}$"))'
+  HASH=$(jq -r 'select(.name == "garden.seed.planted") | .props.caused_by_session_id' <<< "$OUT")
+  recorded bus ".name == \"session.registered\" and .subject == \"$HASH\" and .props.session.harness == \"claude\""
+  recorded bus '.name == "session.conversation.changed" and .props.transcript_path.s > 20'
+  run records ""
+  lacks "$T"
+  lacks "$A"
+  lacks "$W"
+
+drive "A command's record says who ran it and how it failed, and leaves out what was typed"
+  A=$(agent tel-command "$W")
+  from_now
+  attn seed show s-zzzzzz
+  attn seed show --nosuch
+  attn doc nosuch
+  attn seed ls
+  recorded cli '.name == "seed show" and .props == {caller: "human", ok: false, exit_code: 1, error_kind: "refused", refusal: "not_found"}'
+  recorded cli '.name == "seed show" and .props.exit_code == 2 and .props.error_kind == "unknown_flag"'
+  recorded cli '.name == "doc" and .props.error_kind == "unknown_command"'
+  recorded cli '.name == "seed ls" and .props == {caller: "human", ok: true, exit_code: 0} and (has("subject") | not)'
+  say "$A" "look at s-zzzzzz"
+  recorded cli '.name == "seed show" and .props.caller == "agent" and .props.harness == "claude" and .props.refusal == "not_found" and (.subject | startswith("h:"))'
+  run records cli
+  lacks zzzzzz
+  lacks nosuch
+
+drive "Each agent run leaves a record of who started it, how it ended and its tokens, if analytics was on throughout"
+  A=$(agent tel-run "$W")
+  rm -f "$W/finish"
+  trap 'touch "$W/finish"' EXIT
+  setting analytics.enabled false
+  say "$A" "hold"
+  becomes working session "$A" .state
+  setting analytics.enabled true
+  from_now
+  touch "$W/finish"
+  settle "$A"
+  SENT=$(node -p 'new Date().toISOString()')
+  say "$A" "answer"
+  recorded run ".name == \"run\" and .at > \"$SENT\""
+  run records run
+  [ "$(grep -c . <<< "$OUT")" = 1 ] || _fail "the run that began while analytics was off was recorded" "$OUT"
+  recorded run '.props | .started_by == "user" and .ended == "idle" and .duration_ms > 0 and .usage == "known" and .tokens.input > 0 and .session.harness == "claude" and .session.launch == "user"'
+  list run
+  named item0 "* · run · run"
+  leave
+
+drive "The app records shortcuts, palette commands, the sections opened in Settings, and moves along the attention queue"
+  A=$(agent tel-queue-a "$W")
+  B=$(agent tel-queue-b "$W")
+  setting queue_mode_enabled true
+  for id in "$A" "$B"; do
+    say "$id" "answer"
+    becomes true session "$id" .turn_owed
+    shows "queue-turn.$id"
+  done
+  from_now
+  key session.goToDashboard
+  recorded app '.name == "shortcut" and .props == {id: "session.goToDashboard"}'
+  pick "home" home
+  recorded app '.name == "palette_command" and .props == {id: "home"}'
+  page updates
+  recorded app '.name == "settings_section" and .props == {section: "updates"}'
+  leave
+  press "queue-turn.$A"
+  onscreen "$A"
+  key session.settle
+  recorded app '.name == "queue_advance" and .props.to == "session" and .props.wait_ms >= 0'
+
+drive "Each daemon start leaves a record of how the previous run ended"
+  starts() { records sample | jq -c 'select(.name == "daemon_start")'; }
+  ended() { recorded sample ".name == \"daemon_start\" and .props.previous_run == \"$1\" and $2"; }
+  trap restart_daemon EXIT
+  from_now
+  restart_daemon
+  recorded sample '.name == "daemon_start"'
+  RUN_ID=$(starts | head -1 | jq -r .subject)
+  from_now
+  restart_daemon
+  ended "$RUN_ID" '.props.previous_end == "stopped" and .props.stop_reason == "stop"'
+  _starts_mine() {
+    from_now
+    ./attn daemon stop
+    "$(./attn instance resolve --field appDaemon)" daemon > /dev/null 2>&1 &
+    MINE=$!
+    WITHIN=10 _until eval '[ "$(cat "$DATA/attn.pid")" = "$MINE" ] && [ -n "$(status .ingest_url)" ]'
+  }
+  WITHIN=60 _until _starts_mine || _fail "the app always starts its daemon first"
+  recorded sample ".name == \"daemon_start\""
+  RUN_ID=$(starts | head -1 | jq -r .subject)
+  kill -KILL "$MINE"
+  WITHIN=60 ended "$RUN_ID" '.props.previous_end == "exited_unexpectedly" and (.props | has("stop_reason") | not)'
+
+drive "Clearing the local record deletes every record after a confirmation, and recording goes on"
+  _holds_doc() { records cli | grep -q '"name":"doc"'; }
+  attn doc nope
+  _until _holds_doc || _fail "the command was not recorded"
+  machine_settings
+  press "$S.clear"
+  press "$S.confirm.keep"
+  hides "$S.confirm.yes"
+  _holds_doc || _fail "Keep cleared the records"
+  press "$S.clear"
+  press "$S.confirm.yes"
+  said "Cleared: Cleared * record* and * dismissed vent*."
+  ! _holds_doc || _fail "the old record is still there"
+  attn seed show s-zzzzzz
+  recorded cli '.name == "seed show"'
+  leave
+
+drive "A named instance uploads nowhere, and the page says so while sharing is on"
+  machine_settings
+  named "$S.stat.sharing" Off
+  named "$S.machine.share.copy" "Uploads go to http://127.0.0.1:1, where nothing listens, because this is instance *"
+  shares_only_with http://127.0.0.1:1
+  named "$S.refusal" "Uploads go to http://127.0.0.1:1, where nothing listens*"
+  becomes "could not reach attn-ingest at http://127.0.0.1:1" status .last_refusal
+  key r
+  named "$S.stat.sharing" "Refused · * waiting"
+  setting analytics.sharing_enabled false
+  hides "$S.refusal"
+  named "$S.stat.sharing" Off
+  leave
+
+drive "Turning sharing on uploads the records as they are stored, and the page says when attn last sent them"
+  stand_in
+  machine_settings
+  named "$S.machine.share.copy" "* would be sent to $URL."
+  attn doc nope
+  recorded cli '.name == "doc"'
+  press "$S.switch.sharing"
+  uploads '"name":"doc"'
+  run cat "$B/asked"
+  prints "POST /v1/installs 200"
+  jq -es '.[0].build | .fingerprint and .protocol' "$B/received" > /dev/null || _fail "the batch names no build" "$(head -1 "$B/received")"
+  jq -c 'select(.stream)' "$B/received" | sort > "$B/sent"
+  (MARK=0; records "") | jq -c . | sort > "$B/stored"
+  [ "$(grep -c . "$B/sent")" -gt 0 ] && [ -z "$(comm -23 "$B/sent" "$B/stored")" ] || _fail "a sent record is not in the outbox" "$(comm -23 "$B/sent" "$B/stored")"
+  key r
+  named "$S.stat.sharing" "On · sent *:*:* · * waiting"
+  named "$S.machine.share.copy" "Last sent * · uploads go to $URL"
+  leave
+
+drive "A refused upload keeps the records, names the limit, and goes through once the service takes it"
+  stand_in '{"POST /v1/events": [429, {"limit": "records_per_minute", "value": 10, "observed": 12, "retry_after_s": 600}]}'
+  attn doc nope
+  recorded cli '.name == "doc"'
+  shares_only_with "$URL"
+  becomes "attn-ingest refused the batch: records_per_minute is 10, and this batch would make it 12; retrying in 10m0s" status .last_refusal
+  [ "$(status .waiting)" -gt 0 ] || _fail "the refused records are gone"
+  list all
+  named "$S.refusal" "attn-ingest refused the batch: records_per_minute is 10*"
+  named "$S.stat.sharing" "Refused · * waiting"
+  echo '{}' > "$B/answers"
+  setting analytics.sharing_enabled false
+  setting analytics.sharing_enabled true
+  uploads '"name":"doc"'
+  key r
+  hides "$S.refusal"
+  named "$S.stat.sharing" "On · sent *"
+  leave
+
+drive "After sharing, the user can delete what the service holds, and the ids in later records no longer match"
+  stand_in
+  A=$(agent tel-forget "$W")
+  hash_of() { records bus | jq -rs 'map(select(.name == "garden.seed.planted"))[0].props.caused_by_session_id'; }
+  from_now
+  attn seed plant "Before" --session "$A"
+  recorded bus '.name == "garden.seed.planted"'
+  OLD=$(hash_of)
+  shares_only_with "$URL"
+  uploads '"name":"garden.seed.planted"'
+  there "$DATA/analytics-token"
+  machine_settings
+  press "$S.switch.sharing"
+  named "$S.machine.share.copy" "Sharing is off. Delete what the server already holds?"
+  press "$S.confirm.keep"
+  hides "$S.confirm.yes"
+  run cat "$B/asked"
+  lacks DELETE
+  press "$S.forget"
+  press "$S.confirm.yes"
+  said "Forgot this install: *"
+  run cat "$B/asked"
+  prints "DELETE /v1/installs/me 204"
+  [ "$(grep -c DELETE "$B/asked")" = 1 ] || _fail "keeping the records deleted them too" "$OUT"
+  gone "$DATA/analytics-token"
+  from_now
+  attn seed plant "After" --session "$A"
+  recorded bus '.name == "garden.seed.planted"'
+  [ "$(hash_of)" != "$OLD" ] || _fail "the agent still has the hash $OLD"
+  leave
+
+drive "Forget this install changes nothing when the service fails to delete, and starts over when the token is damaged"
+  stand_in '{"DELETE /v1/installs/me": [500, {"error": "down"}]}'
+  attn doc nope
+  recorded cli '.name == "doc"'
+  shares_only_with "$URL"
+  there "$DATA/analytics-token"
+  setting analytics.sharing_enabled false
+  TOKEN=$(cat "$DATA/analytics-token")
+  machine_settings
+  press "$S.forget"
+  press "$S.confirm.yes"
+  said "Could not do that: attn-ingest answered the delete with 500* Nothing changed on this machine"
+  [ "$(cat "$DATA/analytics-token")" = "$TOKEN" ] || _fail "the token changed"
+  SECRET=$(cat "$DATA/analytics-secret")
+  _new_secret() { [ "$(cat "$DATA/analytics-secret")" != "$SECRET" ]; }
+  echo damaged > "$DATA/analytics-token"
+  attn doc nope
+  setting analytics.sharing_enabled true
+  becomes "holds no install token; Forget this install on Settings" status .last_refusal
+  press "$S.forget"
+  press "$S.confirm.yes"
+  said "Started a new install: *what the server holds stays there."
+  _until _new_secret || _fail "the install kept its secret"
+  leave
+
+drive "attn guide telemetry tells an agent what attn records, sends and leaves out"
+  attn guide telemetry
+  exits 0
+  prints "## What is recorded"
+  prints "## What is sent"
+  prints "## What stays out"

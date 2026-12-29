@@ -1,0 +1,355 @@
+app
+W=$(folder)
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "pair-me", "actions": [{"type": "exec", "cmd": "sh", "args": ["-c", "\"\$ATTN_WRAPPER_PATH\" client pair --name Sneaky > '$W/sneaky' 2>&1 || true"]}]},
+  {"includes": "hold ", "actions": [
+    {"type": "capture", "name": "file", "pattern": "hold (\\\\S+)"},
+    {"type": "exec", "cmd": "sh", "args": ["-c", "until [ -e {{file}} ]; do sleep 0.1; done"]}
+  ]},
+  {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}]},
+  {"includes": "count parcels", "actions": [{"type": "reply", "text": "parcels counted"}]}
+]}
+J
+printf '%s\n' '# Which cache?' '' ':::question' 'Which cache?' '- [ ] Postgres' '- [ ] Redis' ':::' > "$W/ask.md"
+HERE=$(bridge state '{"of": "profiles"}' | jq -r .selected)
+HERE_NAME=$(bridge state '{"of": "profiles"}' | jq -r '.selected as $id | .all[] | select(.id == $id) | .name')
+ID='[0-9a-f]{8}-[0-9a-f-]{27}'
+A=$(agent mcp-robin "$W")
+finish() {
+  ./attn client revoke --all --kind mcp --profile "$HERE" > /dev/null 2>&1
+  _end
+}
+trap finish EXIT
+setting external_mcp_enabled true
+setting asks_enabled true
+URL=$(./attn client url 2> /dev/null)
+asks() {
+  ./attn client pair --name "$1" > "$W/$1" 2>&1 &
+  ASKING=$!
+  named sender-pairing-dialog "Allow MCP client “$1”[?]"
+}
+ends() {
+  CODE=0
+  wait "$ASKING" || CODE=$?
+  OUT=$(cat "$W/$1")
+}
+pair() {
+  asks "$1"
+  press sender-pairing.allow
+  hides sender-pairing-dialog
+  ends "$1"
+  exits 0
+  tail -n 1 <<< "$OUT" > "$W/$1.token"
+}
+with_token() { curl -sS -X POST "$URL" -H "Authorization: Bearer $(cat "$W/${CLIENT:-Dots}.token")" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -w '\n%{http_code}' "$@"; }
+connects() { run with_token -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}' "$@"; }
+gets() { [ "$(tail -n 1 <<< "$OUT")" = "$1" ] || _fail "the endpoint does not answer $1" "$OUT"; }
+tool() {
+  run with_token -d "$(jq -nc --arg tool "$1" --argjson arguments "$2" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: $tool, arguments: $arguments}}')"
+  if [ "$(tail -n 1 <<< "$OUT")" = 200 ]; then OUT=$(sed '$d' <<< "$OUT" | jq -r '.result.content[0].text'); fi
+}
+script() { jq -nc --arg script "$1" '{script: $script}'; }
+looks() { tool attn_read "$(script "$1")"; }
+does() { tool attn_do "$(script "$1")"; }
+plant() {
+  attn seed plant "$1" --profile "${2:-$HERE}"
+  exits 0
+  SEED=$(id_in 's-[a-z0-9]{6}')
+}
+withers() { trap './attn seed wither "$SEED" -m "The check is done" --force --profile "$HERE" > /dev/null 2>&1 || :' EXIT; }
+clients() { page senders; }
+row_of() { ./attn client ls --json --profile "$HERE" 2> /dev/null | jq -r --arg name "$1" '.[] | select(.name == $name) | .id'; }
+another() {
+  THERE=$(wsctl request --event profile_action_result --json "{\"cmd\": \"profile_create\", \"request_id\": \"drive\", \"name\": \"$1\"}" | jq -r .profile.id)
+  trap leave EXIT
+}
+deletes() { wsctl request --event profile_action_result --json "$(jq -nc --arg id "$THERE" --argjson revision "$(./attn list 2> /dev/null | jq --arg id "$THERE" '.profiles[] | select(.id == $id) | .revision')" '{cmd: "profile_delete", request_id: "drive", profile_id: $id, expected_revision: $revision}')"; }
+leave() { becomes '"success": true' deletes; }
+back() {
+  pick "switch to $HERE_NAME" "profile-$HERE"
+  state profiles ".selected == \"$HERE\""
+}
+over() {
+  pick "switch to Clients B" "profile-$THERE"
+  state profiles ".selected == \"$THERE\""
+}
+pair Dots
+
+drive "The user allows an MCP client by its name, profile and code, and only that program gets the token"
+  asks Named
+  becomes "code" cat "$W/Named"
+  SHOWN=$(id_in 'code [0-9]{4}')
+  named sender-pairing.match.code "${SHOWN#code }"
+  becomes "full access to the sessions and garden of profile “$HERE_NAME”" bridge tree
+  press sender-pairing.allow
+  hides sender-pairing-dialog
+  ends Named
+  exits 0
+  tail -n 1 <<< "$OUT" > "$W/Named.token"
+  CLIENT=Named connects
+  gets 200
+  attn client ls --kind mcp --profile "$HERE"
+  id_in "Named +mcp +$ID"
+  lacks "$(cat "$W/Named.token")"
+  attn client ls --kind sender --profile "$HERE"
+  lacks Named
+
+drive "A client that the user denies gets no token"
+  asks Denied
+  press sender-pairing.deny
+  hides sender-pairing-dialog
+  ends Denied
+  exits 1
+  prints 'the user denied pairing "Denied"'
+  attn client ls --profile "$HERE"
+  lacks Denied
+
+drive "An agent cannot ask the user to pair it"
+  say "$A" "pair-me"
+  there "$W/sneaky"
+  becomes "attn refuses those" cat "$W/sneaky"
+  hides sender-pairing-dialog
+
+drive "The switch in Settings turns the endpoint off and on again for every client, and the pairings stay"
+  connects
+  gets 200
+  clients
+  named settings.mcp.url "$URL"
+  press settings.feature.external_mcp_enabled
+  hides settings.mcp.url
+  becomes false ./attn settings get external_mcp_enabled
+  connects
+  gets 404
+  prints "external MCP is disabled"
+  press settings.feature.external_mcp_enabled
+  named settings.mcp.url "$URL"
+  connects
+  gets 200
+  key escape
+  hides settings-dialog
+
+drive "The endpoint refuses an unknown token, a paired sender's token, a web page and a foreign host name"
+  echo not-a-token > "$W/Nobody.token"
+  CLIENT=Nobody connects
+  gets 401
+  prints "invalid or revoked client token"
+  ./attn send pair --name Sender > "$W/Sender" 2>&1 &
+  ASKING=$!
+  trap './attn send unpair Sender --profile "$HERE" > /dev/null 2>&1 || :' EXIT
+  named sender-pairing-dialog "Allow “Sender” *"
+  press sender-pairing.allow
+  hides sender-pairing-dialog
+  ends Sender
+  tail -n 1 <<< "$OUT" > "$W/Sender.token"
+  CLIENT=Sender connects
+  gets 401
+  run ./attn send sessions --token-stdin < "$W/Sender.token"
+  exits 0
+  run ./attn send sessions --token-stdin < "$W/Dots.token"
+  exits 1
+  connects -H "Origin: http://localhost"
+  gets 403
+  connects -H "Host: attn.example"
+  gets 403
+  connects
+  gets 200
+
+drive "A client gets three tools, reads with attn_read, acts only with attn_do, and is named on what it wrote"
+  connects
+  [ "$(sed '$d' <<< "$OUT" | jq -r '[.result.tools[].name] | sort | join(" ")')" = "attn_do attn_read skill" ] || _fail "other tools" "$OUT"
+  tool skill '{}'
+  prints "ask_answer("
+  lacks "terminal_run("
+  plant "Count the parcels"
+  withers
+  looks "return seed_show({seed: '$SEED'}).seed.title"
+  prints "Count the parcels"
+  looks "seed_note({seed: '$SEED', text: 'from outside'})"
+  prints "attn_read runs commands that only read"
+  does "seed_note({seed: '$SEED', text: 'from outside'}); return seed_notes({seed: '$SEED'}).notes.length"
+  attn seed show "$SEED" --profile "$HERE"
+  prints "from outside"
+  prints Dots
+  does "return terminal_run({terminal: '$A', command: 'ls'})"
+  prints "terminal_run is not defined"
+
+drive "What belongs to another profile looks to a client like something that does not exist"
+  another "Clients B"
+  plant "Seen parcels"
+  SEEN=$SEED
+  plant "Hidden parcels" "$THERE"
+  HIDDEN=$SEED
+  leave() {
+    ./attn seed wither "$SEEN" -m "The check is done" --force --profile "$HERE" > /dev/null 2>&1
+    ./attn seed wither "$HIDDEN" -m "The check is done" --force --profile "$THERE" > /dev/null 2>&1
+    becomes '"success": true' deletes
+  }
+  looks "return seed_ls({flat: true})"
+  prints "$SEEN"
+  lacks "$HIDDEN"
+  looks "return seed_search({query: 'Hidden parcels'})"
+  lacks "$HIDDEN"
+  looks "return seed_show({seed: '$HIDDEN'})"
+  SAID=${OUT//$HIDDEN/}
+  looks "return seed_show({seed: 's-zzzzzz'})"
+  [ "${OUT//s-zzzzzz/}" = "$SAID" ] || _fail "a hidden seed answers otherwise than a missing one" "$SAID / $OUT"
+  does "seed_note({seed: '$HIDDEN', text: 'reached'})"
+  attn seed show "$HIDDEN" --profile "$THERE"
+  lacks reached
+  attn client ls --profile "$THERE"
+  lacks Dots
+
+drive "An agent reads who sent a client's message, and a message sent as the user has no name"
+  does "agent_msg({target: '$A', text: 'count parcels for Dots'})"
+  sees "$A" "from Dots, the user's agent"
+  settle "$A"
+  does "agent_msg({target: '$A', text: 'count parcels for me', as_user: true})"
+  sees "$A" "❯ count parcels for me"
+
+drive "An ask that a client answered names the client to the agent and in a later ask, unless the client answered as the user"
+  opens_ask() {
+    attn ask --file "$W/ask.md" --session "$A" "$@"
+    exits 0
+    ASK=$(id_in 'a-[a-z0-9]{6}')
+  }
+  trap './attn ask close "$ASK" --session "$A" > /dev/null 2>&1 || :' EXIT
+  opens_ask
+  FIRST=$ASK
+  does "ask_answer({ask: '$FIRST', note: 'Use Redis.'})"
+  attn ask show "$FIRST" --session "$A"
+  prints "Answered by Dots, the user's agent outside attn."
+  prints "Use Redis."
+  opens_ask --re "$FIRST"
+  press "sidebar.session.$A.ask"
+  named asks.follows "*Dots answered*"
+  key escape
+  hides asks.sheet
+  does "ask_answer({ask: '$ASK', note: 'Use Postgres.', as_user: true})"
+  attn ask show "$ASK" --session "$A"
+  prints "Use Postgres."
+  lacks "Answered by"
+  opens_ask --re "$ASK"
+  press "sidebar.session.$A.ask"
+  shows asks.follows
+  omits asks.follows "Dots"
+  key escape
+  hides asks.sheet
+
+drive "A client starts an agent, and the agent reads which client set its authorization"
+  does "return delegate({brief: 'count parcels', cwd: '$W', agent: 'claude', model: 'default', name: 'mcp-worker', authorization: 'You may count twice.'})"
+  B=$(wsctl list 2> /dev/null | jq -r '.sessions[] | select(.label == "mcp-worker") | .id')
+  closes "$B"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  withers
+  becomes "set by Dots: You may count twice." ./attn session transcript "$B"
+
+drive "Revoking a client stops its running script before the next command, and its token no longer works"
+  pair Leaving
+  plant "Watch the parcels"
+  withers
+  say "$A" "hold $W/go"
+  becomes working session "$A" .state
+  (CLIENT=Leaving does "seed_note({seed: '$SEED', text: 'began'}); try { session_wait({targets: ['$A'], timeout: 20, wait_past: 'working'}) } catch (e) {} seed_note({seed: '$SEED', text: 'went on'})") &
+  SCRIPT=$!
+  becomes began ./attn seed show "$SEED" --profile "$HERE"
+  attn client revoke Leaving --profile "$HERE"
+  prints "Revoked Leaving. Its token no longer works."
+  touch "$W/go"
+  wait "$SCRIPT"
+  attn seed show "$SEED" --profile "$HERE"
+  prints began
+  lacks "went on"
+  CLIENT=Leaving connects
+  gets 401
+  connects
+  gets 200
+
+drive "Settings labels each client as an MCP client with its last-used time, and Revoke and Revoke all end the tokens at once"
+  pair One
+  pair Two
+  trap 'pair Dots' EXIT
+  clients
+  ONE=settings.sender.$(row_of One)
+  TWO=settings.sender.$(row_of Two)
+  named "$ONE.kind" "MCP client"
+  named "$ONE.copy" "Paired * · Never used"
+  CLIENT=One connects
+  gets 200
+  press settings.nav.general
+  press settings.nav.senders
+  named "$ONE.copy" "Paired * · Last used *"
+  press "$ONE.remove"
+  hides "$ONE"
+  CLIENT=One connects
+  gets 401
+  CLIENT=Two connects
+  gets 200
+  shows "$TWO"
+  press settings.senders.revoke-all
+  shows settings.senders.empty
+  CLIENT=Two connects
+  gets 401
+  key escape
+  hides settings-dialog
+
+drive "A client's pairing survives a daemon restart"
+  restart_daemon
+  connects
+  gets 200
+
+drive "A client belongs to the profile the app shows when the user allows the client, and its token stops working when that profile is deleted"
+  another "Clients B"
+  leave() {
+    if [ "$(bridge state '{"of": "profiles"}' | jq -r .selected)" != "$HERE" ]; then back; fi
+    if ./attn list 2> /dev/null | grep -q "$THERE"; then becomes '"success": true' deletes; fi
+  }
+  over
+  pair Far
+  attn client ls --profile "$THERE"
+  prints Far
+  attn client ls --profile "$HERE"
+  lacks Far
+  CLIENT=Far connects
+  gets 200
+  back
+  becomes '"success": true' deletes
+  CLIENT=Far connects
+  gets 401
+
+drive "Allow is refused if the active profile changed after the dialog opened, and pressing Allow again pairs the client with the new profile"
+  another "Clients B"
+  leave() {
+    kill "$ASKING" 2> /dev/null || :
+    ./attn client revoke Moved --profile "$HERE" > /dev/null 2>&1 || :
+    if ./attn list 2> /dev/null | grep -q "$THERE"; then becomes '"success": true' deletes; fi
+  }
+  over
+  asks Moved
+  holds sender-pairing-dialog "profile “Clients B”"
+  becomes '"success": true' deletes
+  state profiles ".selected == \"$HERE\""
+  holds sender-pairing-dialog "the selected profile"
+  press sender-pairing.allow
+  named sender-pairing.error "active profile changed *"
+  holds sender-pairing-dialog "profile “$HERE_NAME”"
+  attn client ls --profile "$HERE"
+  lacks Moved
+  press sender-pairing.allow
+  hides sender-pairing-dialog
+  ends Moved
+  exits 0
+  attn client ls --profile "$HERE"
+  prints Moved
+
+drive "attn mcp connect prints the setup for each supported program with this endpoint's address and no token"
+  for program in claude-code codex openclaw; do
+    attn mcp connect "$program"
+    exits 0
+    prints "$URL"
+    prints ATTN_MCP_TOKEN
+    lacks "$(cat "$W/Dots.token")"
+  done
+  attn mcp connect cursor
+  exits 2
+  prints "unknown app"

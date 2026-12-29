@@ -5,7 +5,8 @@
 # - local relative markdown links resolve inside the repo
 # - .agents/skills/drive-attn/features/README.md indexes every features/*.md file
 #   and each feature's ## Sub-features bullets stay concise (one user-facing line)
-# - a feature card (a features/*.md with a .drive file beside it) stays short
+# - a feature card (a features/*.md with a .drive file beside it) stays short,
+#   and no line of its checks starts with a ! that bash ignores
 # - docs/internal/glossary.md starts with text trees and has no markdown tables
 # - no calendar dates and no "the user decided this" history in prose
 set -euo pipefail
@@ -204,6 +205,13 @@ if os.path.isfile(features_readme):
                 f".agents/skills/drive-attn/features/{card} is {size} bytes (limit {MAX_CARD_BYTES} for a card); "
                 f"move what a check can prove into {f}, and cut what --help, the screen or a search shows (see features/README.md)"
             )
+        with open(os.path.join(features_dir, f)) as drive:
+            for number, line in enumerate(drive, 1):
+                if line.lstrip().startswith('! ') and '||' not in line:
+                    problems.append(
+                        f".agents/skills/drive-attn/features/{f}:{number}: a line that starts with ! can never fail a check; "
+                        'end it with || _fail "<what is wrong>"'
+                    )
 
 harnesses_dir = os.path.join(root, 'docs', 'internal', 'harnesses')
 harnesses_index = os.path.join(root, 'docs', 'internal', 'harnesses.md')

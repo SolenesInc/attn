@@ -1,0 +1,259 @@
+W=$(folder)
+cat > "$W/.attn-mock-agent.json" <<'J'
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "record ", "actions": [
+    {"type": "capture", "name": "id", "pattern": "record (\\S+)"},
+    {"type": "attn", "args": ["doc", "put", "drive/store", "tasks", "{{id}}", "{\"status\": \"pending\",  \"attempts\": 7}"]}]},
+  {"includes": "fetch ", "actions": [
+    {"type": "capture", "name": "id", "pattern": "fetch (\\S+)"},
+    {"type": "attn", "args": ["doc", "get", "drive/store", "tasks", "{{id}}"]}]}
+]}
+J
+A=$(agent store-a "$W")
+clear_up() {
+  local pid
+  for pid in $(cat "$F"/*.pid 2> /dev/null); do kill "$pid" 2> /dev/null || true; done
+  attn doc undefine drive/store tasks
+}
+collection() {
+  F=$(folder)
+  attn doc undefine drive/store tasks
+  trap clear_up EXIT
+  attn doc define drive/store tasks "$@"
+  exits 0
+}
+puts() {
+  attn doc put drive/store tasks "$@"
+  exits 0
+}
+refuses() {
+  local want=$1
+  shift
+  run perl -e 'alarm 15; exec @ARGV' "$attn_cli" doc "$@"
+  exits 1
+  prints "$want"
+}
+query() { ./attn doc query drive/store tasks --json "$@" 2> /dev/null | jq -c 'map(.id)'; }
+tally() { ./attn doc count drive/store tasks "$@" 2> /dev/null; }
+finds() {
+  local want=$1
+  shift
+  run query "$@"
+  [ "$OUT" = "$want" ] || _fail "finds $OUT, not $want" "$*"
+}
+counts() {
+  local want=$1
+  shift
+  run tally "$@"
+  [ "$OUT" = "$want" ] || _fail "counts $OUT, not $want" "$*"
+}
+watches() {
+  local name=$1
+  shift
+  (
+    ./attn doc watch drive/store tasks --json "$@" > "$F/$name.jsonl" 2> "$F/$name.err" &
+    echo $! > "$F/$name.pid"
+    wait $! || echo "code $?" > "$F/$name.exit"
+  ) &
+  becomes '"delivery": 1' cat "$F/$name.jsonl"
+}
+newest() { jq -s -c 'last | [[.documents[].id], .changed]' "$F/$1.jsonl"; }
+delivers() { becomes "$2" newest "$1"; }
+ends() {
+  there "$F/$1.exit"
+  run cat "$F/$1.exit" "$F/$1.err"
+  prints "code 1"
+  prints "doc watch: document subscription ended$2"
+}
+
+drive "A document body that an agent writes reads back exactly as written in a shell and in another profile"
+  collection status:string attempts:number
+  HERE=$(wsctl list 2> /dev/null | jq -r '.desktops[0].id | split("/")[0]')
+  say "$A" "record t1"
+  sees "$A" "wrote drive/store/tasks/t1 (rev 1, seq "
+  attn doc get drive/store tasks t1
+  prints '{"status": "pending",  "attempts": 7}'
+  prints "as of seq "
+  run wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "Store two"}'
+  export WSCTL_PROFILE=$(id_in 'profile-[0-9a-f-]{36}')
+  [ "$WSCTL_PROFILE" != "$HERE" ] || _fail "no second profile" "$OUT"
+  leave() {
+    clear_up
+    wsctl rm-session --id "$B"
+    becomes '"success": true' eval 'wsctl request --event profile_action_result --json "{\"cmd\": \"profile_delete\", \"request_id\": \"drive\", \"profile_id\": \"$WSCTL_PROFILE\", \"expected_revision\": $(./attn list 2> /dev/null | jq --arg id "$WSCTL_PROFILE" ".profiles[] | select(.id == \$id) | .revision")}"'
+  }
+  trap leave EXIT
+  B=$(agent store-b "$W")
+  [ "$(session "$B" .id) $(session "$A" .id)" = "$B " ] || _fail "both agents are in one profile" "$A $B"
+  say "$B" "fetch t1"
+  sees "$B" '{"status": "pending",  "attempts": 7}'
+
+drive "A document body can come from stdin, and a body that is not a JSON object is refused"
+  collection status:string attempts:number
+  run eval 'echo "{\"status\": \"piped\"}" | ./attn doc put drive/store tasks t1 -'
+  exits 0
+  prints "(rev 1, seq "
+  attn doc get drive/store tasks t1
+  prints '{"status": "piped"}'
+  refuses "document body must be a JSON object" put drive/store tasks t1 '["done"]'
+  refuses "document body is not valid JSON" put drive/store tasks t1 '{status: done}'
+  attn doc get drive/store tasks t1 --json
+  prints '"status": "piped"'
+  prints '"rev": 1'
+
+drive "Filters, sorting, a limit, and a cursor choose which documents a query returns, and a count ignores the limit"
+  collection status:string attempts:number
+  puts a '{"status": "pending", "attempts": 1}'
+  puts b '{"status": "pending", "attempts": "10"}'
+  puts c '{"status": "done", "attempts": 3}'
+  puts d '{"status": "pending", "attempts": 4}'
+  finds '["b","d"]' --where status=pending --sort attempts --desc --limit 2
+  finds '["d","b"]' --where status=pending --where 'attempts>=4' --sort attempts
+  finds '["a","c"]' --where 'attempts<=3' --sort attempts
+  finds '["a"]' --sort attempts --limit 1
+  finds '["c","d","b"]' --sort attempts --after a
+  counts 3 --where status=pending --limit 1
+  attn doc query drive/store tasks --where status=done
+  prints "ID  REV  UPDATED"
+  prints '{"status": "done", "attempts": 3}'
+  lacks pending
+
+drive "A number in a filter needs quotes around it to match a string field"
+  collection status:string attempts:number
+  puts a '{"status": "5"}'
+  finds '["a"]' --where 'status="5"'
+  refuses 'filter on "status" needs a string value' query drive/store tasks --where status=5
+
+drive "An answer that includes a write reports a position at or after that write"
+  collection status:string
+  puts a '{}'
+  WROTE=$(id_in 'seq [0-9]+')
+  attn doc query drive/store tasks
+  READ=$(id_in 'as of seq [0-9]+')
+  prints '{}'
+  [ "${READ##* }" -ge "${WROTE##* }" ] || _fail "the answer is from before the write" "$WROTE, $READ"
+  puts a '{}'
+  AGAIN=$(id_in 'seq [0-9]+')
+  [ "${AGAIN##* }" -gt "${READ##* }" ] || _fail "the second write is not after the answer" "$READ, $AGAIN"
+
+drive "A write or delete that expects another revision is refused and changes nothing"
+  collection status:string
+  attn doc put drive/store tasks t1 '{"status": "new"}' --expect absent
+  prints "(rev 1, "
+  attn doc put drive/store tasks t1 '{"status": "read"}' --expect 1
+  prints "(rev 2, "
+  refuses "expected rev 1 but is at rev 2" put drive/store tasks t1 '{"status": "stale"}' --expect 1
+  refuses "already exists at rev 2" put drive/store tasks t1 '{"status": "stale"}' --expect absent
+  refuses "expected rev 1 but is at rev 2" delete drive/store tasks t1 --expect 1
+  refuses "expected rev 1 but no document is there" put drive/store tasks t2 '{"status": "stale"}' --expect 1
+  finds '["t1"]' --where status=read
+  counts 1
+  attn doc put drive/store tasks t1 '{"status": "set"}'
+  prints "(rev 3, "
+
+drive "A deleted document is gone, and deleting it again says that it did not exist"
+  collection
+  puts t1 '{}'
+  puts t1 '{}'
+  attn doc delete drive/store tasks t1 --expect 2
+  exits 0
+  prints "deleted drive/store/tasks/t1 (seq "
+  refuses "drive/store/tasks/t1 does not exist" get drive/store tasks t1
+  attn doc delete drive/store tasks t1
+  exits 0
+  prints "drive/store/tasks/t1 did not exist"
+
+drive "Declaring a collection again keeps its documents and changes which fields a query can use"
+  collection status:string
+  puts t1 '{"status": "pending", "attempts": 2}'
+  refuses "which the collection does not declare (queryable: status, created_at, updated_at)" query drive/store tasks --sort attempts
+  attn doc define drive/store tasks attempts:number
+  prints "declared drive/store/tasks with 1 queryable field(s)"
+  finds '["t1"]' --where 'attempts>1'
+  refuses "(queryable: attempts, created_at, updated_at)" query drive/store tasks --where status=pending
+  attn doc collections
+  prints "drive/store  tasks          attempts:number"
+
+drive "Removing a collection removes its documents, and no command can read from or write to the collection afterward"
+  collection
+  puts t1 '{}'
+  puts t2 '{}'
+  attn doc undefine drive/store tasks
+  exits 0
+  prints "removed drive/store/tasks and 2 document(s)"
+  UNDECLARED='drive/store/tasks is not declared; declare it with `attn doc define`'
+  refuses "$UNDECLARED" get drive/store tasks t1
+  refuses "$UNDECLARED" put drive/store tasks t1 '{}'
+  refuses "$UNDECLARED" watch drive/store tasks --resume
+  attn doc define drive/store tasks
+  counts 0
+
+drive "A watch delivers after each write to the collection, receiving only the document bodies it does not already have"
+  collection status:string
+  watches live --where status=pending
+  delivers live '[[],[]]'
+  say "$A" "record t1"
+  delivers live '[["t1"],["t1"]]'
+  puts t2 '{"status": "done"}'
+  delivers live '[["t1"],[]]'
+  puts t2 '{"status": "pending"}'
+  delivers live '[["t1","t2"],["t2"]]'
+  puts t1 '{"status": "done"}'
+  delivers live '[["t2"],[]]'
+
+drive "After a daemon restart, a watch with --resume gets only what is new, and a watch without --resume ends"
+  collection status:string
+  puts t1 '{"status": "pending"}'
+  watches resumed --where status=pending --resume
+  watches plain --where status=pending
+  restart_daemon
+  ends plain ": the daemon closed the connection"
+  attn doc get drive/store tasks t1
+  prints pending
+  puts t2 '{"status": "pending"}'
+  delivers resumed '[["t1","t2"],["t2"]]'
+  run jq -s -c 'map(.changed[])' "$F/resumed.jsonl"
+  prints '["t1","t2"]'
+
+drive "Removing a collection, or a field that a watch uses, ends the watch with an error"
+  collection status:string attempts:number
+  watches status --where status=pending --resume
+  watches all --resume
+  attn doc define drive/store tasks attempts:number
+  ends status ' (collection_redeclared): docstore: drive/store/tasks cannot filter on "status"'
+  puts t1 '{}'
+  delivers all '[["t1"],["t1"]]'
+  attn doc undefine drive/store tasks
+  ends all " (collection_undefined): docstore: drive/store/tasks is not declared"
+
+drive "Flags that cannot apply are refused, and so is a limit above 1,000"
+  collection
+  puts a '{}'
+  refuses "--resume is only for watch" query drive/store tasks --resume
+  refuses "--desc needs --sort <field>" query drive/store tasks --desc
+  refuses "limit is 1001, above the maximum of 1000; page instead" query drive/store tasks --limit 1001
+  refuses "cannot subscribe with the after cursor" watch drive/store tasks --after a
+  refuses "--expect absent asks to act on a document that is not there" delete drive/store tasks a --expect absent
+  finds '["a"]' --limit 1000
+
+drive "Names and field types that break the rules are refused with an error that states the rule"
+  collection
+  refuses 'namespace "store" is not owner/name' define store tasks
+  refuses 'collection "Tasks" must be lowercase' define drive/store Tasks
+  refuses 'declares "created_at", which is reserved' define drive/store tasks created_at:string
+  refuses 'with type "date"; use string, number or bool' define drive/store tasks due:date
+  refuses 'document id "a/b" must start alphanumeric' put drive/store tasks a/b '{}'
+
+drive "The collection list shows the garden and crew collections, but the other commands refuse them"
+  attn doc collections
+  prints "core/garden  seeds"
+  prints "core/crew    members"
+  attn seed plant "Store drive"
+  S=$(id_in 's-[a-z0-9]{6}')
+  trap 'attn seed wither "$S" -m "The check is done"' EXIT
+  for verb in "get core/garden seeds $S" "put core/garden seeds $S {}" "query core/garden seeds" "watch core/garden seeds" "delete core/garden seeds $S" "undefine core/garden none" "define core/garden none"; do
+    refuses "use attn seed commands" $verb
+  done
+  refuses "use attn crew commands" query core/crew members
+  attn seed show "$S"
+  prints "Store drive"

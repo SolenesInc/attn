@@ -1,0 +1,592 @@
+app
+W=$(folder)
+PORT=$(./attn instance resolve --field wsPort 2> /dev/null)
+DATA=$(./attn instance resolve --field dataDir 2> /dev/null)
+cat > "$W/as-agent" <<'S'
+bash "$1" > "$1.said" 2>&1
+echo $? > "$1.now"
+mv "$1.now" "$1.code"
+S
+cat > "$W/tools.sh" <<'S'
+curl -s -H "Authorization: Bearer $ATTN_AGENT_CREDENTIAL" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "http://127.0.0.1:$ATTN_WS_PORT/mcp" -d "$(jq -nc --arg name "$1" --arg script "$2" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: $name, arguments: {script: $script}}}')" | jq -r '.result.content[].text'
+S
+cat > "$W/web.mjs" <<'S'
+import { spawn } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { setTimeout as pause } from 'node:timers/promises';
+const [program, folder, address] = process.argv.slice(2);
+const browser = spawn(program, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${folder}/profile`, '--window-size=1000,700', 'about:blank'], { stdio: 'inherit' });
+process.on('SIGTERM', () => { browser.kill(); process.exit(0); });
+const patiently = async (ask) => {
+  for (;;) {
+    try { return await ask(); } catch { await pause(50); }
+  }
+};
+const target = await patiently(async () => {
+  const [port] = readFileSync(`${folder}/profile/DevToolsActivePort`, 'utf8').split('\n');
+  const all = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  return all.find(({ type }) => type === 'page').webSocketDebuggerUrl;
+});
+const socket = new WebSocket(target);
+await new Promise((opened) => socket.addEventListener('open', opened));
+const answers = new Map();
+const contexts = new Map();
+socket.addEventListener('message', ({ data }) => {
+  const { id, result, method, params } = JSON.parse(data);
+  if (id) answers.get(id)(result ?? {});
+  if (method === 'Runtime.executionContextCreated') contexts.set(params.context.id, params.context.origin);
+  if (method === 'Runtime.executionContextDestroyed') contexts.delete(params.executionContextId);
+  if (method === 'Runtime.executionContextsCleared') contexts.clear();
+});
+let asked = 0;
+const call = (method, params = {}) => new Promise((answered) => {
+  asked += 1;
+  answers.set(asked, answered);
+  socket.send(JSON.stringify({ id: asked, method, params }));
+});
+const read = async (expression, contextId) => (await call('Runtime.evaluate', { expression, contextId, returnByValue: true })).result?.value;
+const box = (selector) => read(`(() => { const { x, y, width, height } = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect() ?? {}; return [x, y, width, height]; })()`);
+const press = async (x, y) => {
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await call('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
+};
+const acts = {
+  shown: async (selector) => `[${await read(`(() => { const found = document.querySelector(${JSON.stringify(selector)}); return found?.offsetParent ? found.innerText : ''; })()`)}]`,
+  inside: async () => {
+    const [frame] = [...contexts].filter(([, origin]) => origin.startsWith('http://art-')).at(-1) ?? [];
+    return frame ? read('document.body.innerText', frame) : '';
+  },
+  click: async (selector) => {
+    const [x, y, width, height] = await box(selector);
+    if (!width) return 'nothing to click';
+    await press(x + width / 2, y + height / 2);
+    return 'clicked';
+  },
+  point: async (x, y) => {
+    const [left, top] = await box('main');
+    await press(left + Number(x), top + Number(y));
+    return 'clicked';
+  },
+  type: async (text) => {
+    await call('Input.insertText', { text });
+    return 'typed';
+  },
+  key: async (key, held) => {
+    const event = { key, code: key, windowsVirtualKeyCode: { Enter: 13, Escape: 27 }[key], modifiers: held === 'shift' ? 8 : 0 };
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', ...(key === 'Enter' && { text: '\r' }), ...event });
+    await call('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+    return 'pressed';
+  },
+};
+await call('Runtime.enable');
+await call('Page.navigate', { url: address });
+createServer(async (request, response) => {
+  const parts = [];
+  for await (const part of request) parts.push(part);
+  const [act, ...given] = JSON.parse(Buffer.concat(parts));
+  response.end(String(await acts[act](...given)));
+}).listen(0, '127.0.0.1', function () { writeFileSync(`${folder}/port`, `${this.address().port}\n`); });
+S
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "run $RUN", "actions": [{"type": "capture", "name": "file", "pattern": "run (\\\\S+)"}, {"type": "exec", "cmd": "bash", "args": ["$W/as-agent", "{{file}}"]}]}
+]}
+J
+A=$(agent art-a "$W")
+opened() {
+  state connection '. == "Connected"'
+  if _bridge find "$(_target whats-new-dialog)"; then
+    key escape
+    hides whats-new-dialog
+  fi
+}
+if [ "$(uname -s)" = Linux ]; then
+  mkdir "$W/bin"
+  printf '#!/bin/sh\necho "[$1]" >> "%s/opened"\n' "$W" > "$W/bin/xdg-open"
+  chmod +x "$W/bin/xdg-open"
+  export PATH=$W/bin:$PATH
+  relaunch
+fi
+runs() {
+  local file
+  file=$(mktemp "$RUN/script.XXXX")
+  cat > "$file"
+  say "$1" "run $file"
+  there "$file.code"
+  OUT=$(cat "$file.said")
+  CODE=$(cat "$file.code")
+}
+as_agent() {
+  local id=$1
+  shift
+  runs "$id" <<< "\"\$ATTN_WRAPPER_PATH\" $(printf '%q ' "$@")"
+}
+leave() {
+  local id pid
+  for pid in $(cat "$F"/*.pid 2> /dev/null); do kill "$pid" 2> /dev/null || true; done
+  for id in $(cat "$F/made" 2> /dev/null); do attn artifact withdraw "$id"; done
+}
+begin() {
+  F=$(folder)
+  trap leave EXIT
+}
+page_with() { printf '<!doctype html><style>body { margin: 0 } h1, button { display: block; height: 100px; margin: 0 }</style><h1>%s</h1><button id="buy">Buy now</button><script>const state = document.createElement("p"); state.textContent = "state " + location.hash; document.body.append(state)</script>' "$1" > "$F/shop.html"; }
+publishes() {
+  local id=$1 file=$2
+  shift 2
+  as_agent "$id" artifact publish "$file" "$@"
+  exits 0
+  ID=$(id_in 'art-[a-z0-9]+')
+  echo "$ID" >> "$F/made"
+}
+asks_for() {
+  local host=$1 path=$2
+  shift 2
+  run curl -s -i --max-time 5 --resolve "$host.localhost:$PORT:127.0.0.1" "http://$host.localhost:$PORT$path" "$@"
+}
+serves() {
+  asks_for "$ID" "$1"
+  prints "HTTP/1.1 200 OK"
+  prints "$2"
+}
+follows() {
+  curl -s -N --resolve "$ID.localhost:$PORT:127.0.0.1" "http://$ID.localhost:$PORT/events" > "$F/events" &
+  echo $! > "$F/events.pid"
+}
+latest_event() { awk -v name="$1" '$1 == "event:" { event = $2 } $1 == "data:" && event == name { sub(/^data: /, ""); said = $0 } END { print "[" said "]" }' "$F/events"; }
+hears() { becomes "[$2]" latest_event "$1"; }
+chromium() {
+  local found
+  for found in "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell "$HOME"/Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell "$(command -v chromium)" "$(command -v google-chrome)" "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; do
+    if [ -x "$found" ]; then
+      echo "$found"
+      return
+    fi
+  done
+  _fail "this check needs Chromium, such as the one that Playwright keeps"
+}
+web() { curl -s --max-time 5 "http://127.0.0.1:$(cat "$F/web/port")" -d "$(jq -nc '$ARGS.positional' --args -- "$@")"; }
+browses() {
+  local program
+  program=$(chromium)
+  mkdir "$F/web"
+  node "$W/web.mjs" "$program" "$F/web" "$1" > "$F/web/log" 2>&1 &
+  echo $! > "$F/web.pid"
+  _until test -s "$F/web/port" || _fail "the browser does not start" "$(cat "$F/web/log")"
+}
+says() { becomes "[$2]" web shown "$1"; }
+clicks() { becomes clicked web click "$1"; }
+on_page() {
+  browses "http://attn.$ID.localhost:$PORT/$1"
+  says "#comment" Comment
+}
+on_linux() { [ "$(uname -s)" = Linux ] || _fail "an artifact opens in the app itself on this platform, so do this by hand"; }
+goes_to() { becomes "[http://attn.$ID.localhost:$PORT/$1]" cat "$W/opened"; }
+hold() { _bridge hold "{\"mods\": \"$1\"}" || _fail "hold $1" "$OUT"; }
+opens_ask() {
+  printf 'Look at [the cart](attn://artifact/%s#cart) and [the paid cart](attn://artifact/%s#paid).\n\n:::question\nWhich cart?\n- [ ] The first\n- [ ] The second\n:::\n' "$ID" "$ID" > "$F/ask.md"
+  attn ask --file "$F/ask.md" --session "$A"
+  exits 0
+  ASK=$(id_in 'a-[a-z0-9]{6}')
+  trap 'leave; attn ask close "$ASK" --session "$A"' EXIT
+  key session.goToDashboard
+  press "home.ask.$ASK"
+  shows asks.sheet
+}
+docks() { run wsctl request --event profile_action_result --json "$(jq -nc --arg cmd "$1" --arg desktop "$D" --argjson more "$2" '{cmd: $cmd, request_id: "drive", desktop_id: $desktop} + $more')"; }
+picks() {
+  web point 20 "$1"
+  says "#on" "On “$2”"
+}
+
+drive "An agent publishes a page with the files that it loads, and attn serves the page as one file"
+  begin
+  printf 'h1 { background: url(dot.png) }' > "$F/style.css"
+  printf 'const ran = "from the script"' > "$F/code.js"
+  printf 'dot' > "$F/dot.png"
+  printf '<!doctype html><link rel="stylesheet" href="style.css"><script src="code.js"></script><h1>Shop</h1><img src="dot.png">' > "$F/shop.html"
+  publishes "$A" "$F/shop.html"
+  prints "shop  attn://artifact/$ID  version 1, "
+  prints "look at it on this machine: http://$ID.localhost:$PORT/"
+  lacks warning
+  serves / 'h1 { background: url("data:image/png;base64,ZG90") }'
+  prints '<script>const ran = "from the script"</script>'
+  prints '<img src="data:image/png;base64,ZG90">'
+
+drive "Publishing the same bytes adds no version, and publishing new bytes adds a version while the earlier version stays served"
+  begin
+  page_with "Shop one"
+  publishes "$A" "$F/shop.html" --states cart,paid --width 900
+  FIRST=$ID
+  follows
+  hears version 1
+  publishes "$A" "$F/shop.html" --states other
+  prints "unchanged: the same bytes as the latest version"
+  prints "states and width stay as they were"
+  page_with "Shop two"
+  publishes "$A" "$F/shop.html"
+  prints "attn://artifact/$FIRST  version 2, "
+  prints "states cart,paid"
+  hears version 2
+  serves / "Shop two"
+  serves /v/1 "Shop one"
+  asks_for "$ID" /v/3
+  prints "HTTP/1.1 404"
+  prints "artifact shop has versions 1 to 2"
+  attn artifact show "$ID" --json
+  prints '"width": 900'
+  prints '"version": 2'
+
+drive "Publishing warns about what will not work in the artifact"
+  begin
+  printf '<!doctype html><a href="other.html">Next</a><img src="gone.png"><iframe src="inner.html"></iframe>' > "$F/shop.html"
+  publishes "$A" "$F/shop.html" --states cart
+  prints "warning: link to other.html is dead"
+  prints "warning: gone.png is missing"
+  prints "warning: the frame of inner.html is not folded in"
+  prints "warning: states cart are given, but the page never reads location.hash"
+  head -c 2200000 /dev/zero | tr '\0' x > "$F/large.html"
+  publishes "$A" "$F/large.html"
+  prints "so it reaches a phone slowly"
+
+drive "A page over 12 MiB, a bad name, and a shell that names no session are refused"
+  begin
+  page_with Shop
+  head -c 12600000 /dev/zero | tr '\0' x > "$F/huge.html"
+  as_agent "$A" artifact publish "$F/huge.html"
+  exits 1
+  prints "max_artifact_bytes=12582912 (12 MiB)"
+  as_agent "$A" artifact publish "$F/shop.html" --name "The Shop"
+  exits 2
+  prints "is not an artifact name: lowercase letters, digits and dashes"
+  attn artifact publish "$F/shop.html"
+  exits 2
+  prints "run this from an agent's session, or pass --session"
+  attn artifact list
+  lacks huge
+  lacks shop
+
+drive "Two agents can use the same name, one cannot withdraw the other's artifact, and a person's shell can"
+  begin
+  B=$(agent art-b "$W")
+  page_with "Shop of A"
+  publishes "$A" "$F/shop.html"
+  MINE=$ID
+  page_with "Shop of B"
+  publishes "$B" "$F/shop.html"
+  prints "version 1, "
+  [ "$ID" != "$MINE" ] || _fail "both agents got one artifact" "$OUT"
+  serves / "Shop of B"
+  as_agent "$A" artifact show shop
+  prints "attn://artifact/$MINE"
+  as_agent "$A" artifact list
+  prints "$MINE"
+  prints "$ID"
+  as_agent "$A" artifact withdraw "$ID"
+  exits 1
+  prints "is not yours to withdraw"
+  serves / "Shop of B"
+  attn artifact withdraw "$ID"
+  exits 0
+  as_agent "$A" artifact withdraw shop
+  prints "withdrew shop and its 1 versions"
+
+drive "Another profile does not list an artifact, and cannot show or withdraw it"
+  begin
+  page_with Shop
+  publishes "$A" "$F/shop.html"
+  HERE=$(desktop_of "$A")
+  run wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "Artifacts two"}'
+  export WSCTL_PROFILE=$(id_in 'profile-[0-9a-f-]{36}')
+  [ "$WSCTL_PROFILE" != "${HERE%/*}" ] || _fail "no second profile" "$OUT"
+  leave_profile() {
+    leave
+    wsctl rm-session --id "$B"
+    becomes '"success": true' eval 'wsctl request --event profile_action_result --json "{\"cmd\": \"profile_delete\", \"request_id\": \"drive\", \"profile_id\": \"$WSCTL_PROFILE\", \"expected_revision\": $(./attn list 2> /dev/null | jq --arg id "$WSCTL_PROFILE" ".profiles[] | select(.id == \$id) | .revision")}"'
+  }
+  trap leave_profile EXIT
+  B=$(agent art-other "$W")
+  as_agent "$B" artifact list
+  exits 0
+  prints "no artifacts"
+  as_agent "$B" artifact show "$ID"
+  exits 1
+  lacks "attn://artifact/$ID"
+  as_agent "$B" artifact withdraw "$ID"
+  exits 1
+  serves / Shop
+
+drive "An artifact that an agent publishes for its seed passes to the seed's next tender"
+  begin
+  attn seed plant "Artifact drive"
+  S=$(id_in 's-[a-z0-9]{6}')
+  trap 'leave; attn seed wither "$S" -m "The check is done" --force' EXIT
+  B=$(agent art-next "$W")
+  as_agent "$A" seed tend "$S"
+  exits 0
+  page_with "Shop one"
+  publishes "$A" "$F/shop.html"
+  FIRST=$ID
+  follows
+  hears receiver '{"to":"art-a"}'
+  as_agent "$B" artifact withdraw "$ID"
+  prints "is not yours to withdraw"
+  as_agent "$A" seed replant "$S" -m "Give it back"
+  exits 0
+  as_agent "$B" seed tend "$S"
+  exits 0
+  hears receiver '{"to":"art-next"}'
+  page_with "Shop two"
+  publishes "$B" "$F/shop.html"
+  prints "attn://artifact/$FIRST  version 2, "
+  as_agent "$B" artifact withdraw shop
+  exits 0
+
+drive "An agent can publish with attn's tools, and can withdraw only with attn_do"
+  begin
+  page_with Shop
+  runs "$A" <<< "bash '$W/tools.sh' attn_record 'return artifact_publish({path: \"$F/shop.html\", name: \"by-tool\"}).artifact'"
+  prints '"name":"by-tool"'
+  ID=$(id_in 'art-[a-z0-9]+')
+  echo "$ID" >> "$F/made"
+  serves / Shop
+  runs "$A" <<< "bash '$W/tools.sh' attn_record 'return artifact_withdraw({artifact: \"by-tool\"})'"
+  prints attn_do
+  serves / Shop
+  runs "$A" <<< "bash '$W/tools.sh' attn_do 'return artifact_withdraw({artifact: \"by-tool\"}).artifact'"
+  asks_for "$ID" /
+  prints "HTTP/1.1 410"
+
+drive "An artifact cannot fetch from the daemon or read attn's page around it, and attn refuses a comment sent from the artifact's address"
+  begin
+  cat > "$F/shop.html" <<J
+<!doctype html><title>Shop</title><p id="tried">trying</p><script>
+const settled = (name, tried) => tried.then(() => name + ' reached', () => name + ' refused');
+const image = (url) => new Promise((yes, no) => Object.assign(new Image(), { onload: yes, onerror: no, src: url }));
+const inTurn = async (act) => act();
+Promise.all([
+  settled('daemon', fetch('http://127.0.0.1:$PORT/health', { mode: 'no-cors' })),
+  settled('file', image('data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7')),
+  settled('page', inTurn(() => parent === window ? Promise.reject() : parent.document.body.innerText)),
+]).then((all) => { document.getElementById('tried').textContent = all.join(', '); });
+</script>
+J
+  publishes "$A" "$F/shop.html"
+  on_page
+  becomes "daemon refused" web inside
+  prints "page refused"
+  prints "file reached"
+  asks_for "attn.$ID" /comment -X POST -H "Origin: http://$ID.localhost:$PORT" -d '{}'
+  prints "HTTP/1.1 403"
+  prints "only the artifact's page sends comments on it"
+  asks_for "$ID" /mcp
+  prints "HTTP/1.1 404"
+
+drive "attn's page opens the state in the link, stays on the opened version, and offers the new version"
+  begin
+  page_with "Shop one"
+  publishes "$A" "$F/shop.html"
+  on_page "#paid"
+  says "#version" "version 1"
+  says strong shop
+  becomes "state #paid" web inside
+  prints "Shop one"
+  page_with "Shop two"
+  publishes "$A" "$F/shop.html"
+  says "#newer" "New version 2"
+  says "#version" "version 1"
+  run web inside
+  prints "Shop one"
+  clicks "#newer"
+  says "#version" "version 2"
+  says "#newer" ""
+  becomes "Shop two" web inside
+  prints "state #paid"
+
+drive "The user picks elements on attn's page, and the agent gets the comments as one message"
+  begin
+  page_with Heading
+  publishes "$A" "$F/shop.html"
+  on_page
+  clicks "#comment"
+  says "#comment" Done
+  picks 50 Heading
+  web type "Use two"
+  web key Enter shift
+  web type "lines"
+  web key Enter
+  becomes "On “Heading”: Use two" web shown "#gathered"
+  picks 150 "Buy now"
+  web type "Bigger"
+  says "#boxsend" "Send 2 comments"
+  clicks "#boxsend"
+  says "#said" "Sent 2 comments."
+  says "#gathered" ""
+  sees "$A" "The user commented on artifact shop (version 1), seen in a "
+  sees "$A" "1. On “Heading” (html > body > h1, "
+  prints "> lines"
+  prints "2. On “Buy now” (html > body > button#buy, "
+
+drive "A comment that the user removes, cancels or leaves with Escape is not sent"
+  begin
+  page_with Heading
+  publishes "$A" "$F/shop.html"
+  on_page
+  clicks "#comment"
+  picks 50 Heading
+  web type "keep this"
+  clicks "#add"
+  picks 150 "Buy now"
+  web type "remove this"
+  clicks "#add"
+  clicks "#gathered li:nth-child(2) button"
+  picks 150 "Buy now"
+  web type "cancel this"
+  clicks "#cancel"
+  says "#comment" Comment
+  clicks "#comment"
+  picks 150 "Buy now"
+  web type "leave this"
+  web key Escape
+  says "#comment" Comment
+  says "#send" "Send 1 comment"
+  clicks "#send"
+  says "#said" "Sent 1 comment."
+  sees "$A" "keep this"
+  lacks "remove this"
+  lacks "cancel this"
+  lacks "leave this"
+
+drive "When the artifact takes the keyboard from a comment, attn's page says so, and a click on the notice takes it back"
+  begin
+  printf '<!doctype html><style>body { margin: 0 } h1 { height: 100px; margin: 0 }</style><h1>Heading</h1><input id="search"><script>addEventListener("message", () => setTimeout(() => { if (!window.took) document.getElementById("search").focus(); window.took = true }, 300))</script>' > "$F/shop.html"
+  publishes "$A" "$F/shop.html"
+  on_page
+  clicks "#comment"
+  picks 50 Heading
+  says "#lost" "The artifact took the keyboard. Click here to type again."
+  clicks "#lost"
+  says "#lost" ""
+  web type "typed after"
+  says "#boxsend" "Send 1 comment"
+
+drive "Comments follow the publisher's name, and the Comment button disappears once nobody would receive comments"
+  begin
+  C=$(agent art-c "$W")
+  page_with Heading
+  publishes "$C" "$F/shop.html"
+  follows
+  hears receiver '{"to":"art-c"}'
+  on_page
+  attn session rename art-renamed --session "$C"
+  hears receiver '{"to":"art-renamed"}'
+  wsctl rm-session --id "$C"
+  hears receiver '{"none":"the session that published it has ended"}'
+  says "#comment" ""
+  serves / Heading
+
+drive "Withdrawing an artifact deletes its versions, and an open page says so"
+  begin
+  page_with "Shop one"
+  publishes "$A" "$F/shop.html"
+  page_with "Shop two"
+  publishes "$A" "$F/shop.html"
+  there "$DATA/artifacts/$ID"
+  follows
+  hears version 2
+  on_page
+  as_agent "$A" artifact withdraw shop
+  prints "withdrew shop and its 2 versions"
+  says "#said" "This artifact was withdrawn."
+  says "#comment" ""
+  hears withdrawn 2
+  gone "$DATA/artifacts/$ID"
+  asks_for "$ID" /v/1
+  prints "HTTP/1.1 410"
+  prints "artifact shop was withdrawn"
+  asks_for "attn.$ID" /
+  prints "HTTP/1.1 410"
+  attn artifact show "$ID"
+  exits 1
+  prints "no artifact $ID among yours"
+
+drive "On Linux, an artifact's link in an ask opens attn's page in the browser at the state that the link names"
+  on_linux
+  begin
+  page_with Shop
+  publishes "$A" "$F/shop.html" --states cart,paid
+  opens_ask
+  press "attn://artifact/$ID#paid"
+  goes_to "#paid"
+  press "attn://artifact/$ID#cart"
+  goes_to "#cart"
+  key escape
+
+drive "On Linux, an artifact's link in a terminal opens attn's page in the browser"
+  on_linux
+  begin
+  page_with Shop
+  publishes "$A" "$F/shop.html"
+  S=$(shell art-shell "$W")
+  press "sidebar.session.$S"
+  onscreen "$S"
+  T=$(wsctl list 2> /dev/null | jq -r --arg id "$S" '.terminal_bindings[] | select(.session_id == $id) | .terminal_id')
+  wsctl input --id "$S" --text "clear; echo attn://artifact/$ID" --enter
+  trap 'leave; hold ""' EXIT
+  state "terminal:$T" ".[0] == \"attn://artifact/$ID\""
+  AT=$(jq -nc --argjson view "$(bridge state "{\"of\": \"terminal-view:$T\"}")" --argjson box "$(bridge find "$(_target "terminal.$T")")" '[$view.caret[2] * 5 / $box.rect[2], $view.caret[3] / 2 / $box.rect[3]]')
+  hold mod
+  _bridge press "$(_target "terminal.$T" "{\"at\": $AT, \"timeout_ms\": 5000}")" || _fail "press the link" "$OUT"
+  goes_to ""
+
+drive "On Linux, an artifact's tile shows the artifact's name, offers to open the browser, and comes back after a relaunch"
+  on_linux
+  begin
+  page_with Shop
+  publishes "$A" "$F/shop.html" --name shop-page
+  press "sidebar.session.$A"
+  onscreen "$A"
+  D=$(desktop_of "$A")
+  TILE=tile-artifact-$ID
+  trap 'leave; docks desktop_remove_leaf "{\"leaf_id\": \"$TILE\"}"' EXIT
+  docks desktop_dock_tile "{\"tile_id\": \"$TILE\", \"tile_kind\": \"artifact\", \"tile_params\": \"attn://artifact/$ID#paid\", \"edge\": \"right\"}"
+  prints '"success": true'
+  named "sidebar.tile.$D.$TILE" "*shop-page*"
+  relaunch
+  named "sidebar.tile.$D.$TILE" "*shop-page*"
+  press "sidebar.tile.$D.$TILE"
+  press "tile.$TILE.artifact.open-in-browser.$D"
+  goes_to "#paid"
+
+drive "With Artifacts turned off, nothing is published or served, but listing and withdrawing still work"
+  begin
+  page_with Shop
+  publishes "$A" "$F/shop.html"
+  serves / Shop
+  setting artifacts_enabled true
+  page agents
+  shows settings.feature.artifacts_enabled
+  press settings.feature.artifacts_enabled
+  becomes false ./attn settings get artifacts_enabled
+  key escape
+  as_agent "$A" artifact publish "$F/shop.html"
+  exits 1
+  prints "Artifacts is off. Turn it on in Settings"
+  asks_for "$ID" /
+  prints "HTTP/1.1 404"
+  asks_for "attn.$ID" /
+  prints "HTTP/1.1 404"
+  attn artifact list
+  prints "$ID"
+  attn artifact withdraw "$ID"
+  prints "withdrew shop"
+
+drive "With Artifacts turned off, an artifact's link in an ask says where to turn it on"
+  begin
+  page_with Shop
+  publishes "$A" "$F/shop.html"
+  opens_ask
+  setting artifacts_enabled false
+  press "attn://artifact/$ID#paid"
+  named notice.text "Artifacts are off: turn them on in Settings › Agents and models › Session defaults*"
+  key escape
