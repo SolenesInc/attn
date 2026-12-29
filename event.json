@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A bot's details icon button shows no hover help",
+  "at": "2026-12-29T01:26:42.181Z",
+  "detail": "Confirmed by the review-main reviewer and its fresh verifier at e18808120ac34416bab0d23c8b4518ec7ab0e41c.\n\nLocation: native/crates/attn-app/src/desktop/view.rs:1919-1932 (bot_header)\nCommit: 9f24ac9264 (seeds s-5de49a, s-kna1k5)\n\nTrigger: open a bot's chat tile in the native app and rest the pointer on the icon-only details button (tile.<pane>.bot.page) in the header. No tooltip shows.\n\nWhy it matters: the commit replaced the text button \"Page\" with an icon button and passes \"Open <name>'s details\" only as icon_button's label. icon_button forwards it only to rune_kit::Button::new(label) (native/crates/attn-ui/src/system/icon_button.rs:78) and Rune tooltips read only .help. s-kna1k5 requires that help on hover (approved in a-gpme1q) as well as the screen reader label.\n\nFix: pass the same string to .help(...) on that icon_button, and assert the element's help text in native/crates/attn-app/tests/wire/bots.rs.\n"
+}
