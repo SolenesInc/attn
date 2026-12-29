@@ -322,6 +322,7 @@ impl Terminals {
 
     pub(super) fn forget_screen(term: &mut Term) {
         term.view = View::default();
+        term.command_changed |= Terminals::command_runs(term);
         term.blocks = Default::default();
         term.placements = Default::default();
         if let Some(marking) = term.marking.as_mut() {

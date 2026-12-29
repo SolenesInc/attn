@@ -29,9 +29,11 @@ pub(crate) enum Part {
 
 impl Terminals {
     pub(crate) fn runs_command(&self, id: &str) -> bool {
-        (self.panes.get(id))
-            .and_then(|term| term.blocks.pending())
-            .is_some_and(|block| block.output.is_some())
+        self.panes.get(id).is_some_and(Terminals::command_runs)
+    }
+
+    pub(super) fn command_runs(term: &Term) -> bool {
+        (term.blocks.pending()).is_some_and(|block| block.output.is_some())
     }
 
     pub(crate) fn last_exit(&self, id: &str) -> Option<(u64, Option<i32>)> {
@@ -40,13 +42,12 @@ impl Terminals {
     }
 
     pub(super) fn read_prompts(term: &mut Term) {
-        let running = |term: &Term| term.blocks.pending().is_some_and(|b| b.output.is_some());
-        let was = running(term);
+        let was = Terminals::command_runs(term);
         for event in term.vt.take_prompt_events() {
             let vt = &mut term.vt;
             term.blocks.apply(event.step, event.at, |at| again(vt, at));
         }
-        term.command_changed |= was != running(term);
+        term.command_changed |= was != Terminals::command_runs(term);
     }
 
     pub(super) fn seed_blocks(term: &mut Term, seeded: &[AttachBlock]) {
@@ -78,6 +79,7 @@ impl Terminals {
             }
         }
         term.blocks.seed(blocks, pending);
+        term.command_changed |= Terminals::command_runs(term);
     }
 
     pub(super) fn select_block_at(term: &mut Term, row: u32) {

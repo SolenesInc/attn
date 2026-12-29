@@ -4,13 +4,15 @@ use attn_app::Action;
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    Ask, AskCommand, AskCommandRun, AskReference, AttachResultMessage, InitialStateMessage,
-    ModuleScreen, ModuleSourceEvent, OutpostInfo, ProfileArrangementChangedMessage, Session,
-    SessionRegisteredMessage, TerminalBinding, TerminalBindingsUpdatedMessage,
+    Ask, AskCommand, AskCommandRun, AskReference, AttachBlock, AttachResultMessage, AttachSnapshot,
+    InitialStateMessage, ModuleScreen, ModuleSourceEvent, OutpostInfo,
+    ProfileArrangementChangedMessage, Session, SessionRegisteredMessage, TerminalBinding,
+    TerminalBindingsUpdatedMessage,
 };
-use attn_term::{FONT_SIZE, Metrics};
+use attn_term::{FONT_SIZE, Metrics, SNAPSHOT_FORMAT, Vt};
 use attn_testkit::tree::{pane, row, tile};
-use attn_testkit::{Target, World, message};
+use attn_testkit::{Answer, Target, World, message};
+use base64::Engine;
 use rune::Ime;
 use serde_json::json;
 
@@ -344,6 +346,62 @@ fn a_restarted_app_shows_an_asks_held_shells_in_its_panel_and_streams_only_the_s
         detached(&world),
         [first, second],
         "closing Asks lets go of the last one"
+    );
+}
+
+#[test]
+fn send_says_it_stops_a_command_that_ran_before_its_terminal_attached() {
+    let mut state = far_state();
+    (state.sessions.get_or_insert_default()).push(shell("held", "/srv/shop"));
+    state.terminal_bindings = Some(vec![held("held", "rt-a")]);
+    let mut world = start_on(state, vec![asked()], &[]);
+    (world.daemon).answer_in_turn("attach_session", [Answer::Hold]);
+    open_sheet(&mut world);
+    assert!(
+        !name(&world, "asks.send").starts_with("Send and stop"),
+        "{}",
+        world.screen()
+    );
+
+    let request = world.daemon.sent_of("attach_session")[0].clone();
+    let mut vt = Vt::new(80, 24);
+    vt.write(b"$ make check\r\n");
+    let snapshot = vt.snapshot().expect("a screen at rest encodes");
+    world.daemon.reply_to(
+        &request,
+        AttachResultMessage {
+            id: "rt-a".into(),
+            success: true,
+            running: Some(true),
+            cols: Some(80),
+            rows: Some(24),
+            last_seq: Some(1),
+            snapshot: Some(AttachSnapshot {
+                blocks: Some(vec![AttachBlock {
+                    id: 1,
+                    pending: true,
+                    prompt_row: 0,
+                    input_row: Some(0),
+                    input_col: Some(2),
+                    output_start_row: Some(1),
+                    end_row: None,
+                    command: Some("make check".into()),
+                    exit_code: None,
+                }]),
+                cols: 80,
+                rows: 24,
+                format: Some(SNAPSHOT_FORMAT.into()),
+                snapshot_b64: base64::engine::general_purpose::STANDARD.encode(snapshot),
+                ..AttachSnapshot::default()
+            }),
+            ..AttachResultMessage::new()
+        },
+    );
+    world.settle();
+    assert!(
+        name(&world, "asks.send").starts_with("Send and stop"),
+        "{}",
+        world.screen()
     );
 }
 
