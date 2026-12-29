@@ -549,3 +549,50 @@ func runBotAs(t *testing.T, cli *client.Client, session protocol.SessionID, name
 		t.Fatalf("%s: %v", name, err)
 	}
 }
+
+func TestModulesPhoneCardKeepsTextWhenHomeRefusesModuleAPI(t *testing.T) {
+	c := newCardWorld(t)
+
+	pluginDir := t.TempDir()
+	const pluginName = "card-api-kit"
+	const modName = "card-api-mod"
+	writeCardPlugin := func(api int) {
+		t.Helper()
+		writeModuleFiles(t, pluginDir, map[string]string{
+			"attn-plugin.toml": fmt.Sprintf("name = %q\nversion = \"0.1.0\"\nattn_api_version = 7\ndescription = \"Card API test\"\n\n[[modules]]\nname = %q\npath = \"mod\"\n", pluginName, modName),
+			"mod/module.toml":  fmt.Sprintf("name = %q\ntitle = \"Card API\"\napi = %d\n\n[screen.reply]\nplace = \"chat\"\nscript = \"reply.luau\"\n", modName, api),
+			"mod/reply.luau":   deskCardScript,
+		})
+	}
+
+	writeCardPlugin(2)
+	pluginsAct(t, c.app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: pluginDir, Link: protocol.Ptr(true)}, "link", pluginName)
+
+	phone := c.phone("phone-connect", c.profile)
+	phone.watches(modName)
+	initial := phone.told(modName)
+	if !protocol.Deref(initial.Gone) || initial.Source != nil {
+		t.Fatalf("connect on unsupported api answered %+v, want gone with no source", initial)
+	}
+
+	writeCardPlugin(1)
+	pluginsAct(t, c.app, protocol.ReloadPluginMessage{Cmd: protocol.CmdReloadPlugin, Name: pluginName}, "reload", pluginName)
+	supported := phone.told(modName)
+	if protocol.Deref(supported.Gone) || supported.Source == nil {
+		t.Fatalf("reload to api 1 answered %+v, want source and not gone", supported)
+	}
+
+	writeCardPlugin(2)
+	pluginsAct(t, c.app, protocol.ReloadPluginMessage{Cmd: protocol.CmdReloadPlugin, Name: pluginName}, "reload", pluginName)
+	refused := phone.told(modName)
+	if !protocol.Deref(refused.Gone) || refused.Source != nil {
+		t.Fatalf("reload to unsupported api 2 answered %+v, want gone with no source", refused)
+	}
+
+	phone2 := c.phone("phone-reconnect", c.profile)
+	phone2.watches(modName)
+	reconnected := phone2.told(modName)
+	if !protocol.Deref(reconnected.Gone) || reconnected.Source != nil {
+		t.Fatalf("reconnect on unsupported api answered %+v, want gone with no source", reconnected)
+	}
+}

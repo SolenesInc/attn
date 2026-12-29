@@ -27,6 +27,7 @@ mod failed_chat;
 mod garden_pages;
 mod late_terminal_state;
 mod model_saves;
+mod module_api;
 mod module_commands;
 mod module_data;
 mod module_messages;

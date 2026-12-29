@@ -25,7 +25,7 @@ use std::sync::{Arc, Weak};
 use attn_foundation::setting::{
     BOARD_ENABLED, BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, Setting,
 };
-use attn_modules::modules::{Error, Gate, Store};
+use attn_modules::modules::{ApiRange, Error, Gate, Store};
 use attn_rt::files::Fs;
 use attn_rt::{Clock, files};
 
@@ -38,7 +38,12 @@ use attnd_state::modules::Modules;
 #[methods]
 impl Modules {
     pub fn new(d: &Weak<Daemon>, data_root: &Path, clock: Clock) -> Modules {
-        let store = Store::new(&data_root.join("modules").to_string_lossy());
+        let supported_api = ApiRange::new(
+            attn_protocol::MODULE_API_OLDEST,
+            attn_protocol::MODULE_API_NEWEST,
+        );
+        let store =
+            Store::with_supported_api(&data_root.join("modules").to_string_lossy(), supported_api);
         let bots = needs(d, [&BOTS_ENABLED, &CHAT_AGENTS_ENABLED, &MODULES_ENABLED]);
         store.set_built_in_gate("bots", bots);
         store.set_built_in_gate("draw", needs(d, [&BOARD_ENABLED, &MODULES_ENABLED]));

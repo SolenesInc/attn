@@ -490,3 +490,41 @@ fn a_problem_s_button_opens_its_file_with_the_system_wherever_the_home_is() {
     press_open(&mut world, SIDEBAR_FOLDER);
     assert_eq!(world.opened_links(), ["file:///brought/side.luau"]);
 }
+
+#[test]
+fn a_module_tile_shows_the_home_s_problem_when_no_version_runs() {
+    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
+    let tile = json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
+        "tile_params": json!({"module": "probe", "screen": "panel"}).to_string()});
+    desktop.tree_json = row([pane("p0"), tile]).to_string();
+    desktop.active_pane_id = "p0".into();
+
+    let mut world = World::start_sized(Daemon::scripted().state(message), (1600.0, 1000.0));
+    world.settle();
+    press(&mut world, Action::DesktopSelect1);
+
+    let api_problem = problem(
+        Some("module.toml"),
+        Some(3),
+        "Probe needs module API 2, but this attn supports 1: update attn on the home's machine.",
+    );
+    world
+        .daemon
+        .emit(folder("/modules/probe", vec![api_problem]));
+    world.settle_until("the unrun module tile shows the home's problem", |world| {
+        says(world, TILE_FOLDER).as_deref()
+            == Some("Probe needs module API 2, but this attn supports 1: update attn on the home's machine.")
+    });
+    assert_eq!(label(&world, TILE_FOLDER).as_deref(), Some("module.toml:3"));
+    press_open(&mut world, TILE_FOLDER);
+    assert_eq!(world.opened_links(), ["file:///modules/probe/module.toml"]);
+
+    world
+        .daemon
+        .emit(the_probe_module(1, &SCREEN.replace("SAID", "fixed")));
+    world.daemon.emit(folder("/modules/probe", vec![]));
+    world.settle_until("fixing the module draws its screen", |world| {
+        says(world, "panel.said").as_deref() == Some("fixed")
+    });
+}

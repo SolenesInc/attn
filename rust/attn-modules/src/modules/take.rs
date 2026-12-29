@@ -3,8 +3,8 @@ use std::time::SystemTime;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
 
-use super::folder::{Contents, Files, is_folder, read_folder, remove_all, write_folder};
-use super::manifest::{Error, Manifest, codes, parse_manifest};
+use super::folder::{Contents, is_folder, read_folder, remove_all, write_folder};
+use super::manifest::{Error, Manifest, codes};
 use super::problem::{Problem, problems_of, refused_for};
 use super::store::{FoundFolder, Maker, Module, State, Store, Version, has_scripts, not_found};
 use super::versions::History;
@@ -124,7 +124,7 @@ impl Store {
         version: Version,
         check: Check<'_>,
     ) -> Result<bool, Error> {
-        let manifest = parse_runnable(name, &folder.files)?;
+        let manifest = self.parse_runnable(name, &folder.files)?;
         if !self.is_known(fs, profile, name, &version.hash)? {
             self.check_scripts(fs, profile, name, folder, &manifest, check)?;
         }
@@ -241,11 +241,4 @@ fn known_version(state: &State, name: &str, history: &History, hash: &str) -> Op
     }
     let held = &history.versions[history.holding(hash)?];
     (!held.not_run).then_some(held.number)
-}
-
-/// Reads module.toml as a folder that is to run must have it.
-pub(super) fn parse_runnable(name: &str, files: &Files) -> Result<Manifest, Error> {
-    let manifest = parse_manifest(name, files)?;
-    manifest.refuse_commands_that_no_program_runs()?;
-    Ok(manifest)
 }

@@ -15,7 +15,7 @@ use super::problem::{Problem, bad_manifest, in_manifest, refused_for};
 use super::store::{
     FoundFolder, Maker, State, Store, Version, not_found, read_dir_or_none, refuse_bad_name,
 };
-use super::take::{Check, Taken, parse_runnable};
+use super::take::{Check, Taken};
 use super::versions::{History, replaceable};
 use crate::toml_read::Decoder;
 
@@ -231,7 +231,7 @@ impl Store {
             files: None,
         };
         let ran_before = self.pushable(fs, profile, name, &version.hash, copy.pulled.as_ref())?;
-        let manifest = parse_runnable(name, &copy.files)?;
+        let manifest = self.parse_runnable(name, &copy.files)?;
         if !ran_before {
             self.check_scripts(fs, profile, name, &folder, &manifest, check)?;
         }

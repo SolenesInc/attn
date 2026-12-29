@@ -14,8 +14,8 @@ use super::folder::{
     remove_all, write_folder,
 };
 use super::manifest::{
-    Error, MANIFEST_NAME, Manifest, Program, RESERVED_NAME, Refusal, When, codes, refused,
-    valid_name,
+    ApiRange, Error, MANIFEST_NAME, Manifest, Program, RESERVED_NAME, Refusal, When, codes,
+    parse_manifest, refused, valid_name,
 };
 use super::problem::{Problem, problems_of};
 
@@ -258,6 +258,7 @@ impl Shipped {
 /// by the hash of its content. Its calls block.
 pub struct Store {
     root: String,
+    supported_api: ApiRange,
     state: Mutex<BTreeSet<String>>,
     shipped: RwLock<Shipped>,
     pub(super) found: Mutex<BTreeMap<(String, String), FoundFolder>>,
@@ -280,13 +281,34 @@ pub fn fill_run_folder(
 
 impl Store {
     pub fn new(root: &str) -> Store {
+        Store::with_supported_api(root, ApiRange::BASELINE)
+    }
+
+    pub fn with_supported_api(root: &str, supported_api: ApiRange) -> Store {
         Store {
             root: root.to_owned(),
+            supported_api,
             state: Mutex::default(),
             shipped: RwLock::default(),
             found: Mutex::default(),
             before_run: RwLock::default(),
         }
+    }
+
+    pub(super) fn supported_api(&self) -> ApiRange {
+        self.supported_api
+    }
+
+    pub(super) fn parse_supported(&self, name: &str, files: &Files) -> Result<Manifest, Error> {
+        let manifest = parse_manifest(name, files)?;
+        manifest.check_api(self.supported_api)?;
+        Ok(manifest)
+    }
+
+    pub(super) fn parse_runnable(&self, name: &str, files: &Files) -> Result<Manifest, Error> {
+        let manifest = self.parse_supported(name, files)?;
+        manifest.refuse_commands_that_no_program_runs()?;
+        Ok(manifest)
     }
 
     pub(super) fn root(&self) -> &str {
@@ -513,7 +535,7 @@ impl Store {
             return Err(not_found(name).into());
         }
         let running = self.version_contents(fs, state, profile, name, &history, version)?;
-        let manifest = super::manifest::parse_manifest(name, &running.files)?;
+        let manifest = self.parse_supported(name, &running.files)?;
         let plugin = match state.plugin_module(name) {
             Some(shipped) if version == 0 => shipped.plugin.clone(),
             _ => String::new(),
