@@ -933,6 +933,7 @@ impl Chat {
             let Ok(Err(err)) = stopped else {
                 return;
             };
+            let waited = chat.log.due().await.is_ok_and(|due| !due.is_empty());
             let agent = journal_of(&journal).map_or("", |(_, agent)| agent);
             chat.logf(&format!("stop agent {agent}: {err}"));
             match chat.log.head().await {
@@ -941,7 +942,9 @@ impl Chat {
                 Err(_) => return chat.report_paused(&err).await,
             }
             chat.stay_after(&err.to_string()).await;
-            chat.fail_to_start(&err).await;
+            if waited {
+                chat.fail_to_start(&err).await;
+            }
         });
     }
 
