@@ -478,6 +478,7 @@ it.each([
   ['a start that was tried again and worked', [stopped('e'), notice('n', 'continued')], 'idle', false],
   ['an answered turn', [stopped('e'), user('u'), says('a'), turn('t')], 'idle', false],
   ['a turn that runs again', [stopped('e')], 'working', false],
+  ['a run that failed', [user('u'), { ...stopped('e'), outcome: 'failed' } as ChatRow], 'idle', false],
 ] as const)('offers Continue after %s: %s', (_, rows, status, expected) => {
   expect(canContinue(chat(rows, { status }))).toBe(expected)
 })

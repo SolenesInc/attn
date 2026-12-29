@@ -819,7 +819,7 @@ fn a_go_model_on_a_key_without_go_explains_why_it_cannot_answer() {
     );
     changed(&mut world);
     assert!(
-        chip(&world).contains("Model glm · not on this key"),
+        chip(&world).contains("Model glm · OpenCode Go · not on this key"),
         "{}",
         chip(&world)
     );
@@ -863,7 +863,7 @@ fn a_go_limit_resets_by_one_wake_without_a_push_and_never_charges_the_balance_mo
     use std::time::Duration;
     let mut world = limited("opencode-go/glm", 600);
     assert!(
-        chip(&world).contains("OpenCode Go limit"),
+        chip(&world).contains("OpenCode Go · at its limit"),
         "{}",
         chip(&world)
     );
@@ -1722,7 +1722,7 @@ fn removing_a_key_names_its_machines_and_only_the_second_button_sends_an_empty_v
     assert_eq!(pane(&world, "said"), "Not connected");
     press(&mut world, Key::Escape);
     press(&mut world, Key::Escape);
-    assert!(chip(&world).contains("not connected"));
+    assert!(chip(&world).contains("OpenCode Go · not connected"));
 }
 
 fn flow(command: &str, phase: &str) -> ChatSignIn {
@@ -2067,7 +2067,7 @@ fn a_new_chat_on_the_stored_model_asks_about_its_ended_sign_in_only_on_send() {
     let mut model = idle();
     model["model"] = json!({"harness":"attnx","model":"openai/a","effort":"high"});
     emit(&mut world, 1, true, timeline(json!([]), model));
-    assert!(chip(&world).contains("Model a · high · sign-in ended"));
+    assert!(chip(&world).contains("Model a · high · ChatGPT · sign-in ended"));
     assert!(!shows(&world, FILTER));
     send_words(&mut world, "hold");
     assert_eq!(focused(&world), Some(format!("{PANE}.sign-in")));

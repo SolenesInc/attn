@@ -169,9 +169,9 @@ an ask. Against an older attn on your computer, the phone hides **Attach** in
 chats and ask notes, and shows file questions as "Answer this in attn on your
 computer."
 
-After a turn that stopped or failed, **Continue** lets the agent go on. When the
-agent needs an approval, a panel above the message field shows the request and
-your answers.
+After you stop a turn, **Continue** lets the agent go on. After a run that
+failed, send a message instead. When the agent needs an approval, a panel
+above the message field shows the request and your answers.
 
 Each chat has one unsent message, with its pictures, which the phone and your
 computer share. Start it on one and finish it on the other. It stays when you

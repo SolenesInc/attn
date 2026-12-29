@@ -1473,7 +1473,7 @@ fn start_on_keeps_the_stored_model_when_it_cannot_answer_and_names_a_different_p
     world.settle();
     assert_eq!(
         route_value(&world, START_ON),
-        "Attnx › Model a · high · sign-in ended"
+        "Attnx › Model a · high · ChatGPT · sign-in ended"
     );
     open_route(&mut world, "New chats start on");
     assert_eq!(

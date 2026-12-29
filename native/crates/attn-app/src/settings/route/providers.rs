@@ -208,19 +208,23 @@ impl Availability<'_> {
             Self::Choose => (String::new(), false),
             Self::Checking => ("checking models…".into(), false),
             Self::Gone => ("no longer offered".into(), true),
-            Self::Connect(c) => (
-                match c.state.as_str() {
+            Self::Connect(c) => {
+                let problem = match c.state.as_str() {
                     "refused" => "key refused",
                     "ended" => "sign-in ended",
                     "unsubscribed" => "not on this key",
                     _ => "not connected",
-                }
-                .into(),
-                true,
-            ),
+                };
+                let has_paid = ["refused", "ended"].contains(&c.state.as_str());
+                let signed_in = c.sign_in_name.as_ref().filter(|_| has_paid);
+                (
+                    format!("{} · {problem}", signed_in.unwrap_or(&c.name)),
+                    true,
+                )
+            }
             Self::Answer(c, m, payer) => {
                 if limit(c, &m.provider, now).is_some() {
-                    return (format!("{} limit", payer.label), true);
+                    return (format!("{} · at its limit", payer.label), true);
                 }
                 (payer.label.clone(), false)
             }

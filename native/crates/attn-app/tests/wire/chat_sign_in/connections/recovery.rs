@@ -526,7 +526,7 @@ fn losing_go_clears_the_draft_warning_until_the_next_attempt() {
     );
     changed(&mut world);
     assert!(!shows(&world, DISMISS));
-    assert!(chip(&world).contains("not on this key"));
+    assert!(chip(&world).contains("OpenCode Go · not on this key"));
     offers(&world.daemon, FIRST_MODELS);
     at_limit(&world.daemon, 600);
     changed(&mut world);
