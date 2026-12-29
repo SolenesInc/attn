@@ -159,16 +159,20 @@ fn a_person_and_an_agent_who_change_a_board_at_once_keep_each_others_items() {
     let reads = json!({"type": "arrow", "from": "box-1", "to": "orders", "text": "reads"});
     board.agent_changes("orders", Some(store.clone()));
     board.agent_changes("reads", Some(reads.clone()));
+    let not_heard_of_yet = api(0, 400, "Late");
+    board.kept.lock().unwrap()["items"]["plan"]["late"] = not_heard_of_yet.clone();
     board.world.gesture(|app| app.release(to));
     board.world.settle();
 
     let moved = board.items();
     assert_eq!(moved["orders"], store);
     assert_eq!(moved["reads"], reads);
+    assert_eq!(moved["late"], not_heard_of_yet);
     assert_eq!(moved["box-1"], api(100, 50, "API"));
 
     board.press("u");
-    let undone = json!({"box-1": api(0, 0, "API"), "orders": store, "reads": reads});
+    let undone = json!({"box-1": api(0, 0, "API"), "orders": store, "reads": reads,
+        "late": not_heard_of_yet});
     assert_eq!(board.items(), undone);
 }
 
@@ -246,6 +250,24 @@ fn a_new_text_leaves_an_agents_text_of_the_same_name_and_undo_takes_all_of_it_ba
     board.press("Escape");
     board.press("u");
     assert_eq!(board.items(), without);
+}
+
+#[test]
+fn a_box_that_the_person_is_drawing_leaves_an_agents_box_of_the_same_name() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
+    board.click_beside_the_items();
+    board.press("r");
+    let (x, y) = board.middle();
+    let to = (x + 420.0, y + 210.0);
+    (board.world).gesture(|app| app.drag_from((x + 240.0, y + 120.0), to));
+    let theirs = api(0, 400, "from an agent");
+    board.agent_changes("box-2", Some(theirs.clone()));
+    board.world.gesture(|app| app.release(to));
+    board.world.settle();
+
+    let items = board.items();
+    assert_eq!(items["box-2"], theirs);
+    assert_eq!(items["box-3"]["type"], "box");
 }
 
 #[test]

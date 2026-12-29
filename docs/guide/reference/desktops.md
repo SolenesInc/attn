@@ -309,7 +309,7 @@ recording does.
 
 The Board is a tile where you and your agents draw on the same diagram. Turn on
 **Modules** and **Board** in **Settings → Experimental**, then run **Show Board in
-a tile** from the command palette (⇧⌘K).
+a tile** from the command palette (Cmd+Shift+K, Ctrl+Alt+K on Linux).
 
 Draw boxes, ellipses, arrows, text and pen strokes from the toolbar. An arrow
 that starts or ends on a box stays attached when the box moves. The board's name

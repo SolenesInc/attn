@@ -1336,7 +1336,7 @@ See it: attn surface shot draw/board --to board.png
 The person sees each change at once. Put one item at a time, and keep the ids of the items you change.
 Keep new items in what the person sees when they fit there, and leave the person's items where they are unless asked. The board offers to show what lands outside.
 
-Items (x grows to the right, y down, in points; a new id is any free name, such as box-7 or orders):
+Items (x grows to the right, y down, in points; name a new item for what it is, such as orders-db, and never a kind and a number, such as box-7, which the person's next item may get):
 - {"type":"box","x":0,"y":0,"w":160,"h":80,"text":"API"}; also "ellipse" and "database"
 - {"type":"arrow","from":"box-1","to":"box-2","text":"reads"}: stays attached when a box moves. A loose end: x,y for the start, x2,y2 for the end
 - {"type":"text","x":0,"y":0,"text":"a note","size":20}: does not wrap, so break lines with \n. At size 20 a letter is about 10 wide and a line 25 high
