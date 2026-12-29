@@ -9,7 +9,7 @@ use attn_protocol::{
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     Actions, Banner, BannerTone, Block, Facts, Field, Inline, List, Notice, Prose, Refusal,
-    Section, Stack, Status,
+    SettingGroup, SettingItem, Stack, Status,
 };
 use attn_ui::system::{
     Button, FieldState, ListRow, Look, Reveal, Size, TextInput, Tone, Type, line_box, tag, words,
@@ -1835,9 +1835,9 @@ fn machine_details(state: &State, row: &Row, t: &Tokens) -> Vec<Block> {
             Prose::hint(
                 part("explain"),
                 if outpost.dials_home == Some(true) {
-                    "It dials this home, which never reaches it by ssh. Remove closes its terminals and its bridge, and the machine leaves this home at its next dial. Its binary, data and Notebook stay."
+                    "Dials this home. Remove closes its terminals and bridge; binary, data, and Notebook stay."
                 } else {
-                    "Re-pair forgets the pinned host key and daemon identity, then connects again. Remove closes its terminals, releases its enrollment and stops its daemon over ssh. Its binary, data and Notebook stay."
+                    "Re-pair resets host key and identity. Remove closes its terminals and stops its daemon over ssh; binary, data, and Notebook stay."
                 },
             )
             .build(t),
@@ -2433,37 +2433,41 @@ fn machine_row(
 
 fn add_form(state: &State, t: &Tokens) -> Block {
     let page = &state.window.settings.machines;
-    Section::new("settings.machines.add", "Add a machine")
-        .form()
-        .push(
-            Field::new("settings.machines.name", "Name")
-                .control(line_box(
-                    TextInput::new(&page.name)
-                        .key("settings.machines.name")
-                        .label("Name")
-                        .placeholder("Optional")
-                        .on_edit(|state: &mut State| &mut panel(state).name)
-                        .on_submit(add),
-                    FieldState::Ready,
-                    t,
-                ))
-                .build(t),
-        )
-        .push(
-            Field::new("settings.machines.destination", "ssh destination")
-                .control(line_box(
-                    TextInput::new(&page.destination)
-                        .key("settings.machines.destination")
-                        .label("ssh destination")
-                        .placeholder("user@host")
-                        .on_edit(|state: &mut State| &mut panel(state).destination)
-                        .on_submit(add),
-                    FieldState::Ready,
-                    t,
-                ))
-                .build(t),
-        )
-        .push(
+    SettingGroup::new("settings.machines.add", "Add a machine")
+        .row(SettingItem::new(
+            "settings.machines.name.row",
+            "Name",
+            super::controls::text_control(
+                TextInput::new(&page.name)
+                    .key("settings.machines.name")
+                    .label("Name")
+                    .placeholder("Optional")
+                    .on_edit(|state: &mut State| &mut panel(state).name)
+                    .on_submit(add),
+                FieldState::Ready,
+                None,
+                None,
+                t,
+            ),
+        ))
+        .row(SettingItem::new(
+            "settings.machines.destination.row",
+            "ssh destination",
+            super::controls::text_control(
+                TextInput::new(&page.destination)
+                    .key("settings.machines.destination")
+                    .label("ssh destination")
+                    .placeholder("user@host")
+                    .on_edit(|state: &mut State| &mut panel(state).destination)
+                    .on_submit(add),
+                FieldState::Ready,
+                None,
+                None,
+                t,
+            ),
+        ))
+        .row(SettingItem::block(
+            "settings.machines.add.actions.row",
             Actions::new("settings.machines.add.actions")
                 .push(
                     Button::new("Add")
@@ -2474,7 +2478,7 @@ fn add_form(state: &State, t: &Tokens) -> Block {
                         .key("settings.machines.submit"),
                 )
                 .build(),
-        )
+        ))
         .build(t)
 }
 
@@ -2509,8 +2513,8 @@ pub(super) fn page(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
         )
         .build(t);
     shown.push(
-        Section::new("settings.block.machines.list", "Machines")
-            .push(list)
+        SettingGroup::untitled("settings.block.machines.list", "Machines")
+            .row(SettingItem::block("settings.machines.list.row", list))
             .build(t),
     );
     shown.push(add_form(state, t));

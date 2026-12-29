@@ -190,7 +190,7 @@ pub(crate) const GROUPS: &[Group] = &[
             item(
                 Section::Machines,
                 "Machines",
-                "Connect this home to attn on other computers.",
+                "",
                 "machines outposts this mac home move make home bridge host machine path pair re-pair remove connection build fingerprint connect other computers",
             ),
             feature_item(
