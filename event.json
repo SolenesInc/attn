@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestAChatKeepsItsModel… red on main (test-only)",
+  "at": "2026-12-29T06:05:39.775Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52458956462",
+  "repairs": "e7887be075"
+}
