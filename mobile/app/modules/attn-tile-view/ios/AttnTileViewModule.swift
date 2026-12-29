@@ -143,7 +143,7 @@ struct InkTimes {
       began = touch.timestamp
       isDrawing = true
     }
-    if phase == 1 { samples += count }
+    if phase == 1 || phase == 2 { samples += count }
     newest = touch.timestamp
     guard phase > 1 else { return }
     isDrawing = false
@@ -649,11 +649,12 @@ public final class AttnTileView: ExpoView {
     guard let host, let view = host.view else { return }
     for t in touches {
       let id = UInt64(UInt(bitPattern: ObjectIdentifier(t).hashValue)) & ~(1 << 63)
-      let steps = phase == 1 ? event?.coalescedTouches(for: t) ?? [t] : [t]
-      for step in steps {
+      let among = phase == 1 || phase == 2 ? event?.coalescedTouches(for: t) ?? [] : []
+      let steps = among.isEmpty ? [t] : among
+      for (i, step) in steps.enumerated() {
         let p = step.preciseLocation(in: self)
         attn_tile_view_touch(
-          view, id, phase, Float(p.x), Float(p.y), step.timestamp, t.type == .pencil, Float(step.majorRadius * 2))
+          view, id, i == steps.count - 1 ? phase : 1, Float(p.x), Float(p.y), step.timestamp, t.type == .pencil, Float(step.majorRadius * 2))
       }
       if changes { host.ink.heard(t, phase: phase, count: steps.count) }
     }
