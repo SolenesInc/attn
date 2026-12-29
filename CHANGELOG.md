@@ -8,641 +8,497 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ## [2026-12-29]
 
+### Added
+- **Chat with your agents instead of using their terminals (experimental).**
+  Turn on Chat agents in Settings → Experimental to talk to Claude Code, Codex,
+  OpenCode, agy or Pi in a chat. Pick the harness, model and effort there, and
+  switch harness midway without losing the conversation. Return steers the
+  running turn, and ⌘Return (Ctrl+Return on Linux) queues a message for after
+  it. Tool calls fold into one live line, background work stays listed above the
+  composer, and a failure shows a card with what to do next. Settings → Chat
+  holds the default for new chats, each agent's sign-in, agents that attn can
+  install for you, and the name that chats use for you. Roles and crew members
+  can use a chat or a terminal when their agent supports both.
+- **Go back to any message in a chat without losing what came after it.** Edit an
+  earlier message or go on from it, and attn starts a new branch while the old
+  one stays. A tree beside the chat shows every branch. You can also restore the
+  files as they were then, or have the agent write a summary of what it is about
+  to forget. It works on the computer and the phone, but not in a bot's own chat
+  or its routines.
+- **Choose how much a chat's agent may do without asking.** A chip in the
+  composer switches between modes such as Accept edits, Auto and YOLO, as far as
+  the agent supports them. New chats start in YOLO. The choice reaches a working
+  agent at once and survives a restart. When a call needs your approval, a long
+  command must be in view before a key can approve it.
+- **See and control when a chat compacts.** A meter shows how full the context
+  is, and each compaction appears as a line in the chat. Type `/compact` or use
+  the palette to compact now. Codex chats compact in the background at 85% of
+  the model's window. Large idle Claude chats compact just before their prompt
+  cache expires, which you can turn off in Settings → Chat.
+- **Paste screenshots into a chat.** A picture becomes a chip in your message,
+  such as "Picture 1", so your words can say which one they mean. Pressing a chip
+  opens the picture. PNG, JPEG, WebP and GIF all work.
+- **Complete commands and skills anywhere in a chat message.** Typing `/` offers
+  them at the caret, not only at the start. Separate icons mark skills and
+  commands where the agent tells them apart.
+- **Chat with attnx, attn's own coding agent (experimental).** attn downloads it
+  and keeps it up to date. The model picker groups models by provider and by who
+  pays, checks a key before saving it, and lets you sign in on the spot. You can
+  use an OpenAI or Anthropic key or a ChatGPT sign-in. OpenCode Go and OpenCode
+  are separate providers, so subscription models do not mix with ones billed to
+  your balance.
+- **Bots: agents with a chat and a place of their own (experimental).** A bot has
+  its own instructions, page and row in the sidebar, and can run routines on a
+  schedule. Its chat shows what it sends you, its questions, approvals and
+  failures, not every tool call. It runs its own workers and brings you their
+  questions only when it cannot answer them. Bots can message each other, and
+  changes to their instructions and routines appear as cards with Revert.
+- **OpenCode runs in terminal sessions.** Choose it in the launcher, for a
+  delegation or for an automation, as you would Claude Code or Codex. Each
+  profile gets its own private OpenCode server, and sessions keep their
+  conversation across restarts. OpenCode automations run without approval
+  prompts, but calls that your OpenCode rules deny stay denied. It is on by
+  default. Turning it off in Settings → Agents and models → Session defaults
+  keeps the sessions already running.
+- **Agents can publish web pages for you to try.** An artifact is a
+  self-contained page, such as a working prototype, that an agent links from an
+  ask or a reply. It opens beside the question or in its own tile on the Mac,
+  full screen on the phone, and in your browser on Linux. Turn on Comment, pick
+  any part of the page and write what you think; your comments go to the agent
+  as one message. A page can also propose an answer to its ask, and nothing is
+  sent until you send it. Artifacts are on by default, with their switch in
+  Settings → Agents and models → Session defaults.
+- **An ask's pictures open together in a gallery.** Step through all of them, or
+  put two side by side with one zoom and pan. You can pause a GIF, step it frame
+  by frame or slow it to 0.1x. It works in the app and on the phone.
+- **Run an ask's command block and the agent hears how it ended.** The Run button
+  runs the command in a terminal on the right machine, from the computer or the
+  phone. The agent learns whether it worked without you typing it back. In
+  macOS's own `/bin/bash`, a block of several lines is typed one command per line
+  and waits for you to press Enter.
+- **Questions from agents can depend on earlier answers and take numbers.** An
+  ask shows a question only when an earlier choice makes it relevant. Number
+  questions have limits and a recommended value.
+- **Agents can tell you something without asking a question.** `attn tell` shows
+  a message that needs no answer. Dismiss it on the desktop, on the phone or from
+  its notification, without starting a turn for the agent. `attn ask` now always
+  carries a question.
+- **Browser tiles have tabs.** ⌘T or the + button opens an empty tab, ⌘-click or
+  middle-click opens a link in a tab behind the page, and ⇧⌘-click opens it in
+  your default browser. ⇧⌘[ and ⇧⌘] switch tabs, and ⌘W closes the tab before
+  the tile. Tabs come back after a restart and show under their browser in the
+  sidebar, where you can fold them away.
+- **Pin browser tabs and keep favorite pages.** A pinned tab comes first, stays
+  open on ⌘W, and is never replaced by a link or an agent. The star in the tile's
+  header adds the page to a bar of favorites that every browser tile of the
+  profile shares. You can rename both, and a single emoji makes one as small as a
+  button.
+- **Search, go back and find text in the browser tile.** Text in the address
+  field that is not an address searches Google when you press Enter. Back and
+  forward have buttons, and ⌘F finds text in the page, unless the page has a
+  search of its own.
+- **Browser tiles can run on Chromium.** Turn it on in Settings → Browser and
+  restart attn. Each profile then has its own logins and Chrome extensions, ⌥⌘I
+  opens DevTools, and agents click and type as real input, also while attn's
+  window is hidden. It is off by default, and you sign in to sites again on
+  Chromium. Logins are encrypted with a key in your Keychain, so choose Always
+  Allow if macOS asks. The Mac app is larger for everyone, because attn now
+  carries the engine.
+- **Bring your Chrome logins into Chromium tiles.** Import from Chrome in
+  Settings → Browser lists the sites of a Chrome profile and copies the logins
+  you pick into the current attn profile. It is a one-time copy that only you can
+  start, and macOS asks for your permission first. Agents can act as you on
+  imported sites, and some sites may still ask you to sign in again.
+- **Chromium tiles suggest pages, download files and ask about your camera.** The
+  address field suggests visited pages, favorites and pinned tabs from a history
+  that stays on this Mac, separate for each profile. Downloads go to your
+  Downloads folder with progress under the page, and risky ones ask first. Sites
+  ask before they use your camera or microphone, and attn remembers your choice.
+- **Open a document's web link in the browser tile.** ⇧⌘-click a link in a
+  markdown file, note, seed, review or ask, or choose Open in browser tile from
+  its menu. Pull requests in an agent's card, on Home and in seeds work the same
+  way. A plain click still uses your default browser.
+- **The phone app is now a real iPad app.** It fills the screen, turns with the
+  iPad and follows its window size. When there is room, the list stays on the
+  left and what you open stands beside it. A half-written message and your
+  reading place survive a turn or a resize.
+- **Follow and answer chats on your phone.** Chats show live with their history,
+  pictures and diagrams. You can send, steer, queue and stop, answer permission
+  requests, and revoke approval rules. An unsent message is shared between the
+  phone and the desktop.
+- **Attach photos and files on the phone, or share them from another app.** Chats
+  and asks take pictures from your library, camera or clipboard, and files, with
+  progress and retry. On iPhone and iPad, attn is also in the share sheet for
+  pictures, PDFs, text, links and files up to 50 MB each.
+- **Read your Notebook and an agent's files on the phone, and comment on them.** A
+  Notebook tab has recent notes, folders and a search by name. Each session lists
+  the files it showed, and files linked in asks, chats, seeds and terminals open
+  in the app. Comment on a paragraph or the whole file. Comments on a note go to
+  the Chief, and those on a session's file go to its agent.
+- **Decide what rings your phone, and answer from the notification.** Get
+  notifications for all agents, none, or only the roles you pick. Each phone has
+  a default level and a pause, and a single session can be louder or quieter.
+  Asks still come through unless you turn that off. You can answer simple
+  questions and reply to waiting agents and chats from the notification itself.
+- **The sidebar's agent list is grouped by role.** Crew, Orchestrators, Builders,
+  Pathfinders, Prototypers, other roles and plain sessions each have a section
+  with a count that you can fold. Icons at the top filter the whole sidebar to
+  one or more roles, and attn remembers your choices. The phone's queue shows the
+  same role icons.
+- **Give each crew member an icon of its own.** Pick a built-in icon, an emoji or
+  an SVG drawing in Manage crew, or use `attn crew set <member> --icon` or
+  `--icon-svg`. It shows in the sidebar and on the phone, for the Chief too.
+- **Find an agent by its seed.** The agent filter in the sidebar also matches a
+  seed's id or slug.
+- **Mentions of seeds, agents and bots show their state.** Chats, documents,
+  reviews and asks draw a small mark before each one, and a press opens it. The
+  phone does the same.
+- **Beds, lenses and pulses are part of every Garden.** The Garden opens on Now,
+  with Triage and All beside it, and agents leave one-line pulses about where
+  their work stands. An agent can no longer close itself over a seed that is
+  still growing.
+- **An automation can run shell commands, with no agent.** Ask for something like
+  "run brew upgrade once a week" or fill in the form. attn runs the lines with
+  your login shell's environment, by hand or on a schedule, and shows the output,
+  the exit code and a Stop button. A command that waits for input fails instead
+  of hanging, and one that passes its time limit (30 minutes by default) is
+  ended.
+- **Run an automation once, and undo a change to one.** The automation form has a
+  Once choice for a single date and time. `attn automation revert` undoes the
+  newest change, and attn keeps the last 10 versions.
+- **See the health of your machines.** Every home has the Machines button and
+  tile, which draws each machine's load over the last hour by the agent that
+  caused it. Settings → Machines shows a health word on each row, and
+  `attn machine ls` and `attn machine ps` show the same from a terminal.
+- **Restore the worktrees attn saved.** The Worktrees list and
+  `attn worktree list` show the worktrees attn saved before removing them. Put
+  one back with Restore or `attn worktree restore <path>`, or drop it for good
+  with Discard. `attn worktree preview` says what a cleanup would remove and why
+  the rest stays.
+- **Drop files on a chat or a terminal, also on another machine.** attn brings the
+  file to the machine where the agent runs. Pictures pasted into a terminal on
+  another machine arrive the same way.
+- **Open code files in a terminal editor.** Turn on Run the editor in a terminal
+  in Settings → Files and locations. ⌘-click on a text file in a terminal then
+  starts your editor, such as nvim, in a new terminal beside it, at the line the
+  path names. Open in editor does the same for the agent's folder. Markdown still
+  opens in attn.
+- **Swipe sideways in a terminal.** Programs that track the mouse now get sideways
+  trackpad swipes, so a wide table in Claude Code moves with your fingers.
+- **Comment on diagrams.** Hover a Mermaid diagram in a note, a seed or a review
+  and press the comment button, or select words in its source. Before, commenting
+  on a diagram did nothing.
+- **Set how wide tables, diagrams, pictures and code may run.** Settings →
+  Appearance → Documents holds them to a width you choose, which helps on very
+  wide tiles. The default is still the full width.
+- **attn can play sounds while you are elsewhere in it.** Turn them on in
+  Settings → Attention queue to hear approvals, errors, questions, turns that
+  wait for you and finished delegates. Choose a sound pack or your own files.
+  Sounds are off by default.
+- **See a pull request's place in the merge queue.** Home's pull requests show
+  their position in the repository's merge queue beside the CI mark.
+- **Catch up with one command.** The new `/a-catchup` skill gathers what changed
+  since your last message and brings the open decisions as one ask.
+  `/a-catchup-video` turns it into a short subtitled video.
+- **Update shared Codex on any of your machines.** `attn codex` can check, update
+  or restart Codex on one machine, or on your home and its outposts together. It
+  waits for busy agents to finish.
+- **Agents can change one passage of a seed.** `attn seed edit --old … --new …`
+  and `attn seed patch` change just that passage and leave the rest of the text
+  as it was written.
+- **Modules add your own screens to attn (experimental).** Turn on Modules in
+  Settings → Experimental. An agent can then build a screen for the sidebar, the
+  title bar or a tile, with its own data, commands, shortcuts and background
+  programs. Modules can also place cards in chats, including on the phone. Saving
+  a file runs the new version, and `attn module undo` takes a change back.
+  `attn module guide` explains how it all works.
+- **Surfaces, recordings and file openers come with Modules (experimental).** An
+  agent can open a surface, such as a form, a set of steps or a table, beside its
+  session or in an ask, and gets your answers back. Links to MP4, MOV and M4V
+  recordings can play in attn on the Mac, and you can choose which tile opens a
+  file type. Agents can list, picture, call and close tiles with `attn tile`.
+- **Edit seeds and notes as block documents (experimental).** Turn on attn docs in
+  Settings → Experimental to edit seeds, new launcher notes and converted
+  Notebook notes in place, with tables, columns, callouts and toggles. You and
+  agents can edit `.attndoc` files at the same time, and agents use the
+  `attn doc` commands. The phone shows them the same way.
+- **Let programs outside attn use it (experimental).** A program on your computer
+  can pair with one profile over MCP and work with that profile's sessions and
+  garden. You can list and revoke paired programs. This is off by default.
+- **attn keeps a local record when it crashes.** The Mac app writes the error to a
+  private file on your machine, and `attn debug ls` lists the files. Nothing is
+  sent anywhere.
+
 ### Changed
-- **Settings has one layout and far less text.** Every page groups its controls
-  into cards with short labels, and the longer explanations now live in the Attn
-  guide.
+- **The attention supervisor is on by default.** attn notices agents that stop
+  quietly, nudges them or whoever started them first, and puts them in your queue
+  when you are needed. It also closes delegates whose work is done. It leaves
+  crew members alone, and no longer calls an agent finished when it only waits
+  for its next scheduled run. It is switched on once in every home and may make
+  model calls on your account, using the Standard model tier. Turn it off in
+  Settings → Decision.
 - **Automatic worktree cleanup now removes idle worktrees on every machine,
-  merged or not.** Attn removes a worktree after 7 idle days by default, or
-  after 3 when free disk space is under 12 GB. Change the idle days in Settings
-  → Files and locations. Before removing a worktree, Attn records its path,
-  branch, and commit in the repository's local Git. The branch stays, and
-  resuming a session recreates the worktree at the same path. Worktrees with
+  merged or not.** attn removes a worktree after 7 idle days by default instead
+  of 14, or after 3 when free disk space is under 12 GB. Change the idle days in
+  Settings → Files and locations; a limit you set yourself stays. Worktrees with
   unfinished changes stay by default. Before a machine first removes unmerged
-  worktrees, Attn waits 3 days and shows one warning under the bell. The
-  warning lists the worktrees about to be deleted on that machine, with
-  **Keep all** and **Undo**, also for other machines. Click a listed worktree
-  to open it in the Worktrees tab. The tab and `attn worktree list` mark those
-  worktrees "about to be deleted". Filter the tab with `deleting` to find them.
-
-## [2026-12-28]
-
-### Added
-- **Open a session's files on the phone.** **Files** on an agent's screen lists
-  what the agent edited, opened, sent or named. Tap one to read it, or tap its
-  path in the terminal or the chat. A comment on the file goes to that agent.
-  Update attn on the computer too. See
-  [The phone app](docs/guide/reference/phone-app.md#open-a-sessions-files).
-- **A chat that failed says why, and what helps.** A card says what is wrong, such
-  as "Account is out of credit", and has a button for each next step: sign in,
-  replace the key, choose another model, compact or retry. When you scroll away
-  from it, the same line stands above the message field. Messages you send
-  meanwhile show as waiting, and the agent has a failed mark in the sidebar.
-- **Comment on a note from the phone.** Tap a paragraph, a heading, a list item
-  or a table, or nothing for the whole note, and send. The profile's Chief gets
-  the comment, it stands on the note on your computer too, and the replies show
-  on the phone. A comment written while the computer is away is sent when it is
-  back. Update attn on the computer too. See
-  [The phone app](docs/guide/reference/phone-app.md#comment-on-a-note).
-- **Read your Notebook on the phone.** The phone app has a **Notebook** tab with
-  your latest notes, your folders and a search by name. Links between notes open
-  on the phone. Update attn on the computer too. See
-  [The phone app](docs/guide/reference/phone-app.md#read-the-notebook).
-- **Go on from any message of a chat.** Edit a message you sent, or pick an
-  earlier one in the chat's tree, and send. The turns you leave stay as a branch
-  that you can read and, with most agents, go on in. You can give the agent a
-  summary of them and take your files back to that point. See
-  [Branches](docs/guide/reference/sessions.md#branches).
-- **Automations that run a shell command.** An automation can run shell lines on
-  a schedule or by hand, with no agent, such as a weekly `brew upgrade`. Choose
-  **Shell command** under **Runs** in the form, or write `command` in the YAML.
-  The drawer shows the command, what it printed and how it ended, and has
-  **Stop** while it runs. A failure shows as **Failed**, with the last lines and
-  **Run again**. `attn automation output` and `attn automation stop` do the same
-  from a terminal.
-- **Name your pinned browser tabs and favorites.** Right-click one and choose
-  **Rename**, or double-click a pinned tab, and type any name. A single emoji
-  makes it as small as a button. Rest the pointer on it to read the page's title
-  and address. An empty name brings the page's title back.
-- **Fold a browser's tabs in the sidebar.** The arrow at the start of a browser's
-  row hides its tabs and brings them back. While they are hidden, the row shows
-  how many there are, and a dot when a page's title starts with a count, such as
-  `(3) Inbox`. Attn remembers it for each browser tile.
-- **Choose how wide tables, diagrams, pictures and code run.** On a wide tile
-  they took all of it. In Settings → Appearance, pick **Table, diagram, picture
-  and code width**: Narrow, Medium, Wide, Full or a number of points. It applies
-  to markdown files, notes, seeds, asks and reviews. Full, as before, is the
-  default.
-
-### Changed
-- **Picking a model saves that exact model.** A role, a crew member, an
-  automation, a default or the activity summary keeps the version you picked,
-  such as Opus 5.6, also when it was the harness's default. Before, picking the
-  default saved no model, so a later release could change it.
-- **Modules now covers surfaces, recordings, tile calls and file openers.** The
-  experimental **Surfaces**, **Video player** and **Tile calls and file
-  openers** settings are gone. **Modules** in Settings → Experimental is now the
-  one switch for modules, surfaces, the Home desktop, recordings, tile calls and
-  file openers. If your home had **Modules** on without **Surfaces**, it now
-  gets surfaces and the Home desktop. Without **Modules**, a home that had
-  **Surfaces**, **Video player** or **Tile calls and file openers** on loses
-  those features until you turn on **Modules**. With **Modules** on,
-  `attn open <file>` on the Mac opens an MP4, MOV or M4V recording in a tile,
-  paused at its first frame.
-- **The attention supervisor is on by default.** Every home starts with it on,
-  even if you had it off while it was experimental, and you can turn it off in
-  Settings → Decision. Attn watches agents that stop quietly, puts them in your
-  queue when you are needed, messages them or their dispatcher first when they
-  can still act, and closes delegates whose seed is harvested or withered. When
-  rules cannot decide, it sends what Attn knows of an agent and the end of its
-  last message to a model on your account.
-- **Terminal and Note are choices in the launcher.** Both stand under the
-  harnesses in the left pane, with their keys, and the one you pick is marked.
-  The footer no longer lists Note.
-- **Browser tabs stand inside their browser in the sidebar.** They are smaller,
-  set in under the browser's row and joined to it by a line, and the tab you see
-  is marked.
-- **Long Claude and Codex chats compact on their own.** While a long Claude chat
-  sits idle, Attn has Claude summarize it so your next message costs less.
-  Earlier messages stay visible, and you can turn off **Autocompact idle Claude
-  chats** in Settings → Chat. Every Codex chat now compacts in the background at
-  85% of its context window.
-- **Every launcher lists each repository once.** The experimental **Repositories
-  on every machine** setting is gone, so every home now gets this launcher,
-  `attn delegate --repo`, and each machine's projects folder in **Settings →
-  Machines → Details** (including homes that had turned the setting off). With
-  an outpost added, **Enter** on a repository starts on its pinned machine, or
-  else on the least busy reachable machine that offers the harness. If that
-  machine has no clone, Attn clones the repository there first, so **Enter** can
-  start in a fresh clone without unpushed work from elsewhere. Press **→** or
-  **Tab** on a repository to pick a machine, clone, or worktree. In that list,
-  **Cmd+P** (**Ctrl+Shift+P** on Linux) pins a machine and **Cmd+D**
-  (**Ctrl+Shift+D** on Linux) sets a machine's default clone. Type `owner/name`
-  to clone a repository no machine has, or `<machine>:<name>` to start on a
-  specific machine. A home with one machine always starts there.
-- **Opening a pull request from Home finds the clone by its remotes.** Attn no
-  longer guesses a folder by name or requires a Projects folder to be set. It
-  finds any clone whose remote matches the pull request's repository, leaves
-  other repositories with the same folder name alone, and follows the launcher's
-  routing and cloning rules. With an outpost added, it can therefore start on
-  another machine.
-- **Non-repository paths fail directly.** Passing a folder that is not a Git
-  repository now returns `repo path not found` instead of searching neighboring
-  folders for a repository of the same name.
+  worktrees, attn waits 3 days and shows one warning under the bell. It lists the
+  worktrees about to be deleted, with **Keep all** and **Undo**, also for other
+  machines. Click one to open it in the Worktrees tab, or filter the tab with
+  `deleting` to find them all. Cleanup also recognises work that landed by rebase
+  or squash, and removes build output that a repository lists in
+  `.attn/rebuildable`.
+- **Removing a worktree keeps your work, and resuming brings it back.** attn
+  records the worktree in the repository's local Git before it removes it, and
+  the branch stays. When you delete one with unfinished changes, attn shows them
+  and saves them only when you agree. If sessions still work there, it asks
+  before closing them. There is no forced delete anymore. Reopening a session,
+  resuming its seed or sending mail to a waiting agent recreates the worktree at
+  its old path. If it cannot come back, attn says why.
+- **Your words reach a busy agent sooner.** Notes, answers and phone messages to
+  Claude no longer wait for the end of a long turn: after 5 minutes attn types
+  them in, and Claude reads them at its next step. After 20 minutes, messages
+  from other agents get through the same way, also for the other harnesses that
+  can take them mid-turn. A message sent with `--as-user` now counts as your
+  words too.
+- **attn no longer types into Claude while it starts or asks you something.**
+  Messages wait until Claude Code can take them, so they cannot mix with what you
+  are typing or answer a question on screen.
+- **You can see who wrote a message.** Messages, answers and form submissions that
+  come from an agent now name that agent instead of reading as if you had sent
+  them.
+- **The launcher lists each repository once, wherever its clones are.** Enter
+  starts on the least busy machine, or the one you pinned, and clones the
+  repository there if needed. Harnesses stand beside the list with their logos
+  and a switch between CLI and chat. Terminal and Note are choices of their own.
+- **Markdown files open in one editor, with no separate reading view.** Click and
+  type. Diagrams and tables stay drawn until you open them, tables are edited in
+  place, and the layout holds still as the cursor moves. Comments collect until
+  you send them together.
+- **Files open in attn wherever they live.** Links in chats, asks, documents,
+  seeds and terminals now behave the same, and say why when a file cannot open.
+  Markdown and text files on another machine can be edited and saved there. attn
+  keeps copies of files that asks and chats link, in case the original goes away.
+- **Links in an ask open beside the question.** Text, code, seeds and module
+  screens open as tabs in the ask's panel, so a half-written answer stays in
+  view. Each tab can move to the desktop.
+- **Unsent text is kept.** Chat messages, answers to asks, terminal annotations
+  and Quick Captures survive a quit, a crash or a lost connection, with their
+  files. Quick Capture also works while attn is not connected.
+- **attn starts faster and uses less memory.** The app opens in little more than
+  half the time and takes about 27 MiB less memory at rest.
+- **Settings has one layout and far less text.** Every page groups its controls
+  into cards with short labels, and the longer explanations now live in the attn
+  guide. The browser has a page of its own.
+- **Reading text is calmer.** Chats, documents, asks, seeds and the phone share
+  one text style with shorter lines, larger lists and inline code without boxes.
+- **Agents keep using their browser page while you are elsewhere.** A page an
+  agent has used stays loaded when you switch desktops or profiles or hide attn.
+  attn keeps up to 8 such pages, for up to 8 hours without use.
+- **Model pickers show what will run.** There is no separate Default row: the
+  model and effort that the harness runs by itself are already selected. Opening
+  a picker refreshes the list, each profile sees its own models, and an updated
+  Claude Code or Codex is noticed without a restart. Listing Claude's models now
+  needs Claude Code 2.1.349 or later; with an older version, attn asks you to run
+  `claude update`.
+- **attn saves exact model versions.** A saved choice such as "opus" could change
+  version with a release. Roles, crew, automations and settings now keep the
+  version you picked, and a model that the harness does not offer is refused with
+  the ones to choose from. A model you switch inside a Claude terminal is kept
+  through a reload.
+- **Codex's Standard tier is now gpt-6.1-terra.** It replaces gpt-5.6-terra
+  wherever a tier picks the model, and attn knows its price.
+- **Every Codex session runs on shared Codex.** A Codex session that still has a
+  terminal of its own moves over, with its conversation, the next time you reload
+  it.
+- **Fewer folder-trust questions.** Claude Code and Codex no longer ask whether
+  you trust a folder that attn already knows: one under your projects folder or
+  Notebook, or one where an agent of the profile has worked.
+- **Agents know all of attn's commands.** Claude Code with its subagents, Codex,
+  agy and Pi used to see only part of the list, or none of it. Your own Codex
+  developer instructions now reach Codex terminals too.
+- **Vim keys move through lists too.** With vim keys on, h j k l work like the
+  arrows in the agent family tree, the pull requests and seeds cards, the
+  overview, Arrange mode and the profile switcher.
+- **An agent's tile shows more of its seed's title.** The title takes the free
+  width of the header, and a machine shows its whole name or none.
+- **Terminal and module tiles dim when their machine is away.** Before, a tile
+  that no longer took your typing looked the same as a live one.
+- **Custom colors stay readable.** Color overrides are now adjusted to keep enough
+  contrast.
+- **`attn session transcript` reads the newest messages first.** It can also page
+  back and search the conversation for text.
+- **`attn instance stop-app` no longer quits your main app by accident.** It
+  refuses the production instance unless you pass `--force`.
+- **A harness's terminal settings have new names.** `default_model_<harness>` is
+  now `default_terminal_model_<harness>`, and the effort, context window and
+  program settings change the same way. Your values move over by themselves, but
+  scripts that use the old names must change.
+- **Files kept on a seed are called seed files.** The app and the commands used to
+  call them artifacts, a word that now means a published web page.
+- **An old phone app must be updated to connect.** The home no longer accepts the
+  older connection method, and Settings → Phones marks a phone that still uses
+  it. After the update, the pairing works again without a new scan.
 
 ### Fixed
-- **A note's title no longer disappears.** When you switched the launcher to Note
-  while choosing a clone or a worktree, the title you typed did not show.
-- **Launcher places and named-machine search.** On a home with one machine, a
-  repository's places footer no longer shows **pin machine**. Searching with
-  `<machine>:<name>` no longer probes folders on that machine. Repository folders
-  now show the same icon in every launcher list.
-- **A document stays where you left it.** Notes, plans, seeds and asks open
-  again at the paragraph you were reading after you change desktops or profiles,
-  go Home, show another tile alone, pop a tile out, or restart attn. When
-  somebody edited the text meanwhile, attn finds the paragraph again, or the
-  nearest one that is left. A half-written comment and an open find field also
-  wait for you when you change profiles.
-
-## [2026-12-27]
-
-### Added
-- **Open outpost files in a module.** A link or `attn open` on an outpost now
-  opens a file in the module you chose for its type, as at home. Nothing is
-  copied: the module's program runs on the outpost, next to the file. Needs
-  **Modules** and **Tile calls and file openers** in Settings → Experimental.
-
-### Changed
-- **An ask stays where you are when you pick an answer.** Picking a choice no
-  longer scrolls to the next question's choices, past its text and pictures.
-  Tab still moves on to the next question.
-
-### Fixed
-- **Letters such as å show right on a Mac with fish or bash.** Attn's terminals
-  and agents had no `LANG` there, so `ls` showed `??` and `less` showed codes
-  in their place. On macOS 15.4 and later they now get `C.UTF-8`, as zsh does
-  since macOS 26. A `LANG` that your shell's own files set still wins, and dates
-  and sorting stay as they were.
-
-## [2026-12-26]
-
-### Fixed
-- **A plugin command is done when its sessions take input again.** Updating,
-  replacing, linking or reloading a harness plugin answered a moment too early,
-  so a prompt sent right after it to a running session could be refused. The
-  command now waits for those sessions. When an update or a replacement does not
-  bring them back within a minute, it fails and Attn restores the previous copy.
-
-## [2026-12-25]
-
-### Changed
-- **A link in an ask stays in the ask.** Text and code now open beside the
-  question instead of closing Asks.
-
-## [2026-12-24]
-
-### Added
-- **Watch a recording in Attn, on the Mac.** Turn on **Video player** in
-  Settings → Experimental, and a link to an MP4, MOV or M4V plays beside the ask
-  that names it, or in a tile when the link is anywhere else. It starts before
-  the whole file has arrived, also from another machine. A link that ends in
-  `#t=450` starts at 7:30. Space plays and pauses, the arrow keys move 5 seconds,
-  `,` and `.` move one frame, `[` and `]` change the speed, and `f` fills the
-  window. A WebM file, and every video on Linux, still opens in its app.
-
-### Fixed
-- **A profile's Notebook stays in its profile.** An editor tile, the files pane,
-  the note finder, the file opener and the New Agent folder picker could reach
-  files in another profile's Notebook when they were pointed at its folder or at
-  a folder around it. They now refuse and say why, and a folder around it no
-  longer shows it. On a Mac, typing the folder's name in another letter case does
-  not get past this either.
-- **Attn's own data folder stays closed.** On a Mac, typing the folder's name in
-  another letter case could open it in an editor tile, save into it, or make it a
-  Notebook folder. It is now refused in any letter case. Searching for a file in
-  a folder around it, such as your home folder, no longer lists what is inside.
-- **An edit made just before a profile switch is saved.** Text typed in a note, a
-  document or a file less than a second before switching profile, or while an
-  earlier save was still under way, was refused after the switch and lost. It is
-  now written to its own file. Typing in a Collab document, a block document or a
-  seed's plan and undoing an edit in a review survive a switch the same way.
-- **Typing in a block document that is still opening is kept.** Text typed in the
-  moment before the document finished opening, such as right after switching back
-  to its profile, disappeared. So did text whose save had failed or met a changed
-  file, when its tile was shown again.
-- **A chat in its own window hears every answer.** An answer that came back at
-  once could go to the main window instead, so what the chat's window had asked
-  for, such as saving an unsent prompt, never finished there.
-- **A chat opens at once in a window used again.** After a switch to another
-  profile, a chat in its own window could stay at "Opening the chat…" until
-  something else in Attn changed.
-
-## [2026-12-23]
-
-### Added
-- **Back and Forward in the browser tile.** Two buttons before the address take
-  the tab back and forward, and are dimmed when there is nowhere to go.
-  Cmd+click (Ctrl+click on Linux) opens that page in a new tab behind the one you
-  are on.
-- **Swipe sideways in a terminal.** A sideways trackpad swipe now reaches
-  programs that track the mouse, so a table wider than the screen in Claude Code
-  moves with your fingers. A swipe goes one way: scrolling up or down never
-  moves the table sideways. In a shell, a sideways swipe still does nothing.
-- **Drop a file on an agent.** Drop any file on a chat or a terminal, or paste a
-  copied one, and the agent can read it, also when the agent runs on another
-  machine: Attn copies the file there first, up to 2 GiB, and shows how far it
-  is. A chat message names the file where you put it, and a terminal gets the
-  file's path typed, for you to send. A picture pasted into a terminal on another
-  machine arrives the same way.
-- **Files an ask or a chat links still open after they are gone.** Attn keeps a
-  copy of each file that an ask or an agent's chat message links. When the
-  file's machine is off or the file was deleted, the link opens the copy and
-  Attn says when the copy was made.
-- **A crash leaves its error message behind.** When the app crashes, it writes
-  what went wrong and where in the code to a `crash-` file, in the folder that
-  `attn debug ls` names. The last 10 crashes stay on your computer, readable only
-  by you, and Attn sends them nowhere. The message can quote a bit of the text
-  Attn was handling, so read a file before you share it.
-
-### Changed
-- **A calmer top row in the browser tile.** The star now stands before the
-  address, and the new-tab button is inside the address field, at its right end.
-  A tile too narrow for all the buttons hides DevTools, the pin or the star, so
-  the address keeps its room.
-
-### Fixed
-- **Switching profiles from a module tile no longer quits Attn.** With the
-  keyboard in a module's tile, Cmd+Shift+U could close Attn when the pointer
-  rested low in the window and the other profile had more in it. And if Attn does
-  crash while Chromium runs its browser tiles, it now ends at once, so opening it
-  starts it again. Before, a dead Attn with no window stayed behind.
-
-## [2026-12-22]
-
-### Added
-- **Pin a browser tab.** Press the pin in the browser tile, or Option+Shift+Cmd+P
-  (Ctrl+Alt+Shift+P on Linux), to keep a page such as your mail. A link from a
-  session, a document or an agent then opens in another tab, and the next one
-  reuses that tab. Only you change a pinned tab's address, Cmd+W leaves it open,
-  and it is back after a restart.
-- **Browser favorites.** Press the star in the browser tile to add its page to a
-  bar under the address, the same in every browser tile of the profile. Click a
-  favorite to open it, or Cmd+click (Ctrl+click on Linux) for a new tab behind
-  the page.
-- **Dismiss an ask that asks you nothing.** An ask with no questions now shows
-  Dismiss in place of Send, on the computer and the phone. Press it, or
-  Cmd+Enter (Ctrl+Enter on Linux), to close the ask without writing anything:
-  the agent gets no message and does no work. Write a note and the button sends
-  it instead. A phone notification that shows the whole text has Dismiss too.
-- **`attn tell`.** Agents tell you what needs no answer with `attn tell`, and
-  `attn ask` now needs at least one question. An agent can finish its seed while
-  something it told you is still open.
-
-### Fixed
-- **Commenting far down a document.** Opening a comment on selected text no
-  longer jumps the document to the top and hides the comment box. The document
-  stays where you were reading while you write, save or cancel.
-- **Typing in a session beside an open document.** Click the session, or press
-  Cmd+Option+Left or Right (Ctrl+Shift+Left or Right on Linux), and your typing
-  goes to it, also after you edited a paragraph or a table cell, wrote in a
-  comment box or used find in the document. What you wrote there stays, and a
-  table cell or block is highlighted only while you type in it. In a review
-  document, close its search, comment or edit box first. On Linux,
-  Ctrl+Shift+Left or Right still selects words in a markdown file's text, so
-  click the session there.
-
-## [2026-12-18]
-
-### Added
-- **`a-catchup` and `a-catchup-video` in the Attn Stack.** Type `/a-catchup` in
-  Claude Code (`$a-catchup` in Codex) to catch up on what changed since your
-  last message, check whether the branch or pull request is stale, and put every
-  waiting decision in an ask with its visuals. Type `/a-catchup-video` (or
-  `$a-catchup-video`) for a short subtitled slide video delivered through an
-  artifact beside the ask.
-
-## [2026-12-16]
-
-### Fixed
-- **Links and text in a session on the phone.** Tap a link in a session's
-  terminal to open it in your browser. Press and hold to select text there and
-  copy it. The terminal stays still while you have text selected.
-
-## [2026-12-14]
-
-### Added
-- **Open code files in a terminal editor.** Turn on Settings → Files and
-  locations → Run the editor in a terminal. ⌘-click on a text file in a
-  terminal then starts your editor, such as nvim, in a new terminal beside it,
-  at the line the path names, and Open in editor does the same for the agent's
-  folder. Markdown still opens in attn. Off by default.
-
-### Changed
-- **A harness's settings say which kind of session they set.** The program
-  setting `<harness>_executable` is now `<harness>_terminal_executable`, and
-  `default_model_<harness>`, `default_effort_<harness>` and
-  `default_context_window_cap_<harness>` are now
-  `default_terminal_model_<harness>`, `default_terminal_effort_<harness>` and
-  `default_terminal_context_window_cap_<harness>`. attn moves your stored
-  values to the new names when it upgrades, on every machine. Scripts that set
-  the old names must use the new ones; the old names are refused. A chat's
-  program is `<harness>_chat_executable`, and a chat no longer starts on a
-  terminal's default model.
-
-## [2026-12-07]
-
-### Changed
-- **Every Codex session runs on shared Codex.** A Codex session that an older
-  attn started in a terminal of its own moves onto its profile's app-server,
-  with its conversation, the next time you reload it or it starts again. Until
-  then, closing it with `--compact` is refused with a message that says to
-  reload it first.
-
-### Fixed
-- Plugin MCP servers reach Codex only through its conversation's config. A
-  plugin's header and environment values no longer land in a Codex terminal's
-  environment, and a plugin server named like one in your Codex config no
-  longer stops Codex.
-
-## [2026-12-06]
-
-### Added
-- **Start a note in one step and write it with an agent.** Press ⌘⌥W anywhere,
-  ⌥N in the launcher or ⌘N inside the Notebook, or choose New note in the
-  palette. Type a title and press Enter. attn creates
-  `writing-inbox/<title>.md` and opens it in the live editor beside the session
-  you were in. If a note with that name already exists, attn opens it, and Tab
-  picks another folder. Each note's status line names its agent (`→ name`), and
-  ⌘⌥T picks another. Select text, press ⌘⌥/ or click Comment, and Enter sends
-  your comment to that agent. `attn open` on a Notebook note opens the live
-  editor beside the agent that ran it. Agents know to draft posts, plans and
-  letters with you this way.
-- **See and review what agents changed in your notes.** Text that another
-  writer added to a live note gets a dashed underline in its author's colour.
-  Removed text leaves a "removed N words" pill. The status line counts the
-  edits waiting for review. ⌥N jumps to the next edit and opens its card. In
-  the card, R marks the edit reviewed, Revert takes it back and Open session
-  shows the agent. Esc closes the card, and the next ⌥N moves on. Typing inside
-  an edit reviews it. Holding Alt tints every author's text. "On this page" puts
-  a dot beside each heading whose section has an edit waiting.
-- **You decide how much agents may change in your notes.** Agents edit a note
-  one passage at a time through attn. A new setting, "Agent edits to your
-  notes" in Settings → Files and locations, controls what happens next. By
-  default, an edit that touches your own text waits as a suggestion card, and
-  an edit to the agent's own text applies. You can also have every edit wait,
-  or every edit apply.
-- **Refine a Notebook passage from a card in the margin.** Select text and press
-  ⌘K to Tighten, Clarify, Make a list, Diagram or type your own ask. Each
-  suggestion appears as a card beside its passage, with its word changes shown
-  in the text. Tab accepts and Esc drops the focused card. Next-review steps
-  through every card.
-- **Automation runs can stay out of your queue.** Each automation has a "Runs
-  join the queue" switch (`join_queue` in YAML). Runs with it off, and anything
-  they delegate, wait in a separate automations queue listed in the sidebar's
-  Automations section. ⌘⇧J opens that queue's oldest owed turn. In queue flow,
-  settling or closing one of its agents walks the rest of that queue before you
-  go back to the main queue. The rail marks each waiting agent wherever it
-  sits. A run in this queue that stops on its own doesn't buzz your phone.
-  Approvals, failures, asks, turns an agent opens and runs you prompted still
-  notify you.
-- **Automation runs that have nothing for you close themselves.** A run in the
-  automations queue closes when its result needs nothing from you. Otherwise it
-  opens its turn for you. Clicking a closed run in the drawer's run history
-  reopens it on its conversation.
-- **Set up a chat's provider without leaving the chat.** When a Sigma chat's
-  provider isn't signed in or installed, the model picker opens on its setup.
-  From there you can sign in, paste a code from a browser page, use a terminal
-  or download the provider. Setup ends on the provider's models. Pressing Send
-  after a sign-out opens it too and keeps your words. Closing the picker leaves
-  setup running, and ← or Cancel stops it. Settings → Agents lists each
-  machine's chat accounts with the same setup and a Sign out button. If a
-  sign-out fails, its row says why.
-- **Hold phone notifications while you're at the computer.** Stops, approvals
-  and asks wait while you are at your computer. They go to the phone once you
-  have been away past the idle limit. Pushes you already handled are dropped.
-  The switch is in Settings → Phones and is on by default. Turning it off sends
-  what is held. Long notes are now cut to fit instead of failing to send, and a
-  newer note replaces the older one for the same session or ask.
-- **The Attn Stack: optional slash skills for your agents.** Settings → Skills
-  installs attn-workflow and, if you turn it on, the Attn Stack's skills:
-  `a-discuss`, `a-align`, `a-plan`, `a-prototype`, `a-debug`, `a-correct`,
-  `a-reframe`, `a-sharpen` and `a-reflect`. They run only when you type them
-  (`/a-plan` in Claude Code, `$a-plan` in Codex). Outposts install or remove
-  them when you change the setting. `attn workflow install` installs
-  attn-workflow alone.
-- **Settings → Decision manages the attention supervisor's models.** While the
-  attention supervisor is on, this page lists your providers and their routing
-  order, tests each model, and imports a brout `config.toml`. `attn brout
-  show`, `apply` and `test` do the same from the CLI.
-- **⇧⌘B opens the desktop's browser tile with its address ready to type.** If
-  the desktop has no browser tile, one docks beside the active tile. This
-  includes a browser tile popped out into its own window. ⌘⇧-clicking a web
-  link in a terminal opens it in the browser tile.
-- **⌘-click opens an ask's links in your browser.** Hold ⌘ while you click a web
-  link in an ask, in the Asks panel's markdown or seed tabs, or in a page shown
-  there, and it opens in your default browser.
-- **Code blocks in asks have a Copy code button.**
-- **Seed slugs in terminals and documents open their seed.** A slug such as
-  `seed-slug-links` is marked like a seed id: hover shows its card and ⌘-click
-  opens it.
-- **Change a seed's state from its page.** The state under a seed's title opens
-  the moves out of it (park, harvest, wither, replant), as the board's card
-  menu does.
-- **Wake now and Cancel wait from the Garden.** A waiting seed offers Wake now
-  and Cancel wait on its list row, its board card and its sheet. `attn seed
-  wait --wake-now` does the same from the CLI. Supervisor notices now say Resume
-  instead of Reopen.
-- **⌘I gives the keyboard to a showing callout.** A callout that arrives while
-  you type no longer takes the keyboard from the terminal.
-- **Plugins can bring views, skills and MCP servers.** A plugin's skill scripts
-  stay executable when attn installs them. In shared Codex, attn leaves out a
-  plugin MCP server that has the same name as one in your own Codex config, and
-  logs it, so your credentials never reach the plugin. `attn view restore
-  --original` resets only a view that really is the plugin's.
-- **Views can fold each item under its heading.** Use `::::each … foldable`.
-  The Messages tile on Home uses it to fold each chat.
-- **Experimental: machine health.** With Machine health on in
-  Settings → Experimental, a title-bar button draws one bar per machine in its
-  health color. ⇧⌘M opens a Machines tile with each machine's CPU, memory,
-  agents and reach. The tile also lists processes, grouped by the agent that
-  started them. You can filter the list as you type and stop a process with
-  TERM, then KILL. `attn machine ls` and `attn machine ps` print the same.
-- **Experimental: scripted tiles.** With Scripted tiles on, a view can draw its
-  whole tile from a Luau script (`:::script file=…`). Boards you drag, charts
-  you point at, live dashboards and small games all work this way. Each tile
-  runs in its own sandbox with time and memory limits, runs only while you can
-  see it, and redraws only when a value changes.
-- **Experimental: agents can look at and try the views they build.** With views
-  on, `view shot` hands the agent a picture of its tile in the same tool
-  answer, in Claude Code and Sigma. `view press` sends keys, clicks and drags,
-  and `--hover` moves the tile's pointer, all without touching your own pointer
-  or keyboard. Agents now reach for a view when you ask to go through items,
-  explore data or watch something. `view read` flags a `run=` line that names a
-  file in the view's folder without `./`.
-- **Experimental: work with a repository on whichever machine has it.** With
-  the repository resolver on, the launcher lists each repository once across
-  all your machines. Enter starts it on the least busy machine that has the
-  chosen harness, or on the machine you pinned. → chooses a clone, a worktree
-  or a new clone. ⌘P pins and ⌘D sets a default clone. `attn delegate --repo
-  owner/name` finds the repository on the target machine or clones it there.
-  The pull request picker shows a fresh clone's progress on the launch tile.
-  Where the repository is your fork's upstream, the picker reuses your fork's
-  clone.
-- **Experimental: route delegations across machines.** With
-  `delegation_routing_enabled` on, a delegation goes `here`, `auto` (the least
-  busy machine that can take it), to a named machine, or to a group. Each
-  delegation's result names the machine it went to and why. Set the routing for
-  new delegations from the Machines tile (⌥R), and for one agent's chain from
-  the palette or with `attn session routing`. An agent's header shows
-  `delegates → X`. Settings → Machines edits each machine's groups.
-
-### Changed
-- **Notebook notes read like a manuscript.** Notes are set in Literata at a
-  comfortable measure, and inline code in IBM Plex Mono like fenced code.
-  Markdown marks show only on the block you're editing, hung in the margin. The
-  file tree stays hidden until you toggle it with ⌘\. It then also lists the
-  note's headings under "On this page".
-- **Notebook notes are live documents.** Your typing and an agent's writes to
-  the same note merge as they happen, with no save conflicts. Undo only undoes
-  your own steps. Edits you make while disconnected survive the reconnect. The
-  caret stays put when another writer replaces text in front of it. Typing
-  attn hasn't confirmed is never lost silently: if it can't land, attn says so
-  and keeps the text reachable.
-- **Presence counts input anywhere on your computer.** attn now reads your
-  computer's idle time and screen lock. Typing in another app keeps you
-  present, and locking the screen makes you away at once. The idle limit's
-  minimum is now 60 seconds.
-- **Mail to an agent you stopped goes through after 5 minutes.** attn's own
-  messages (agent mail, ask answers, quick captures) wait after you press Esc.
-  They go in after your next prompt, or 5 minutes after the stop, whichever
-  comes first. Before, Claude Code could hold them until you typed again.
-- **The model picker is three columns: source, model, effort.** Search covers
-  every source. Arrow keys move within and between columns. The Default row
-  names the model's default effort. Claude and each chat provider show their
-  official marks. The chat strip names the model the way the chip does,
-  "Opus 5.5 · high" instead of "opus · high".
-- **Settings → Background agents lists providers, not programs.** Pick None,
-  Claude, ChatGPT and so on. attn runs the provider on Sigma when Sigma is on
-  and signed in, and otherwise on the installed CLI. Providers that can't
-  answer a one-shot call, such as Antigravity, aren't offered.
-- **Agents always get attn's tools.** The Agent tools setting is gone, and a
-  stored value for it is deleted. Every agent now calls attn through its tools,
-  which have been reshaped to fit how agents call them. Agents get only the
-  seed section they ask for, and durations accept days (`7d`).
-- **Asks are grouped under the agent that holds them.** The Asks sheet and the
-  Asks rail both group asks by agent, and the sheet shows each agent's byline.
-  Rows are compact. Snoozed and replied asks sit at the foot of the list. Once
-  the last open ask is answered, the sheet says "All answered."
-- **Tables, pictures and diagrams use the room they have.** In the asks sheet
-  and on seed pages they span the whole column while prose keeps its measure.
-  Diagrams are laid out for their block's width, so a wide flowchart stays left
-  to right on a wide window. With the reference panel open, the question and
-  the panel split the room evenly.
-- **Shell blocks in asks must name their machine.** Agents must write
-  ```` ```sh <machine>:<folder> ````, so "Open in terminal" opens on the
-  machine the command is meant for, not where the agent happens to run.
-- **Tile looks have names and a setting: island tiles and flush tiles.** With
-  views on, Home always uses island tiles. Settings → General picks the look
-  for other desktops. Island tiles now sit on the sidebar's ground with a
-  hairline edge. The sidebar and title-bar lines drop against them, and they no
-  longer show the spotlight's corner marks.
-- **Moving rows no longer show through each other.** Dragging a shelf entry,
-  closing a tile, and hiding or showing the sidebar no longer draw one label
-  through another. The sidebar now slides in over the rail.
-- **Views show their last values at once.** A view with a `run=` source no
-  longer draws empty when you return to its desktop or after a daemon restart.
-- **attn uses about 14 MiB less memory at rest.** The app's UI toolkit is
-  rebuilt on upstream Rune. A focused field's caret now blinks, and stops
-  blinking after a minute idle.
-- **Each machine has its own projects folder.** `projects_directory` is a
-  machine setting, so an outpost no longer reads the home's path.
-- **Notices about an agent's work reach it even when it is closed.** An agent
-  closed while it waits on its seed still gets these notices, and each one ends
-  its wait. A delegation whose agent fails to launch leaves a note on its seed
-  that says how to retry.
-- **Phone and outpost links are post-quantum.** The phone link now mixes
-  ML-KEM-768 into every handshake. Phone notifications are encrypted with a key
-  sent over that link, and phones on older builds keep working until they
-  update. Outposts move to an ML-DSA-65 host key and re-pin automatically, with
-  no re-pairing. If you roll an outpost back to an older build afterwards, you
-  have to re-pair it.
-- **attn's data files are readable by you alone.** The data and backup folders
-  are now 0700, and the database files 0600.
-- **attn needs Sigma protocol 7.** attn refuses an older Sigma by name instead
-  of misreading it.
-
-### Fixed
-- **Messages reach Claude sessions running a /goal.** A /goal kept Claude's
-  turn going for hours, so Quick Captures, ask answers and annotations waited
-  in the band. Once the goal's first check comes back unmet, attn types them in
-  and Claude takes them at its next tool call. Agent mail still waits for the
-  turn to end.
-- **A steer to a working agent arrives during its turn.** A steer could wait
-  for the turn's end even though the app showed the agent working. `agent msg`
-  also sometimes reported a delivered steer as "notified".
-- **Keys typed right after a desktop switch reach the desktop you switched
-  to.** Before, they went to the desktop you left, or nowhere. If keys are
-  dropped, the window says so.
-- **The attention supervisor surfaces stuck agents again.** An agent stuck on
-  a foreground tool, on a notice nobody answered, or on a wait of 4 hours or
-  more opens a turn again. Turning the supervisor on now judges resting
-  sessions right away. Its next notice also keeps the agent's last answer,
-  which an instant reply to a wait notice could drop.
-- **An ask answer stuck on "Sending…" can be sent again.** After 10 seconds
-  without a reply, Send comes back. A late reply still lands, and a retried
-  follow-up is delivered once.
-- **The Notebook caret handles right-to-left text.** Alt+Left and Alt+Right
-  move by word in the direction the arrow points. Alt+Backspace deletes one
-  word even where the text changes direction. Right-to-left headings, lists,
-  tasks and quotes hang their marks to the right of the text.
-- **Up and Down keep the column you're in.** After you moved the caret and came
-  back, Up and Down could jump to an old column.
-- **⌘V pastes into a terminal opened from an ask and into Settings shells.**
-- **Dragging to select in terminal programs that track the mouse copies
-  again.** The release now names the button that was pressed.
-- **Animations stay smooth on ProMotion Macs at lower frame rates.** At 60 Hz,
-  for example in Low Power Mode, under heat or in an unfocused window, frames
-  used to alternate between 8 ms and 25 ms. They now land evenly.
-- **Each desktop's browser tile shows its own page.** Before, the previous
-  desktop's page could sit over the current one.
-- **Escape closes a Garden opened during a profile switch.** The arriving empty
-  desktop no longer takes the Garden's keyboard.
-- **The desktop, queue and launcher are fixed in many small places.** Dragging
-  onto folded tiles lands correctly. Arrange mode exits when you focus a tile.
-  Hints skip folded tiles. Offline automation runs stay in the queue, and the
-  launcher no longer ticks while hidden.
-- **Tile headers no longer turn brown in themes other than attn's own.**
-- **Slow plugins are no longer killed before they start.** attn stopped any
-  plugin that hadn't connected within 5 s, so on a busy machine some plugins
-  never came up. A start now has 60 s. A plugin that never connects is
-  restarted, then parked with a notification.
-- **Disabling a plugin on an outpost works.** `attn plugin disable` and
-  `enable` on an outpost used to report success and change nothing. The
-  setting now belongs to each machine.
-- **Reloading a plugin session that crashed before its first turn keeps its
-  opening prompt.**
-- **Launches recover cleanly.** A retried worktree launch no longer misreads
-  its own branch, and a failed launch waits for retry instead of reviving.
-  Outposts resolve `~` paths and reuse an existing branch's worktree.
-- **A delegate whose dispatcher closed before it started now launches.**
-- **Outposts, fleet updates and home moves are sturdier.** Outposts with an
-  apostrophe in their hostname connect. `--without` filters a fleet update
-  correctly. Home moves no longer hang on a locked Linux keychain, and an app
-  whose home is unreachable is told why instead of being dropped early. A home
-  move keeps the conversations its wrap-up just closed, and is no longer
-  refused at random because the Notebook briefly read as syncing.
-- **The Processes tile copies commands intact and labels Stop correctly.**
-  Multi-line arguments survive Copy. After a refused kill, the button still
-  reads Force kill.
-- **A view's command pressed right after starting its commands runs.** Before,
-  it was sometimes refused.
-- **The phone app keeps the field you're typing in above the keyboard.** This
-  covers asks, written answers and seed notes. Multiline fields on iOS also
-  grow as you type.
-- **"Open in terminal" on macOS's built-in bash no longer types `00~`
-  markers.**
-- **Maximizing attn on WSLg no longer leaves the old window outline on
-  screen.**
-- **Experimental: runs too fast for attn to catch are no longer missed.** With
-  `state_replay_enabled` on, a run that starts and ends between two state
-  checks still delivers mail a stop held back.
+- **Claude stays "working" while a goal keeps it going.** With `/goal`, or any
+  hook that refuses a stop, attn used to treat each refused stop as the end of
+  the turn and could put the agent in your queue while it was still working.
+- **Agents waiting for you are shown as waiting.** A question could be missed when
+  attn restarted, or when turns overlapped, and an agent that had asked you
+  something could come back as idle. An agent with another unanswered ask now
+  keeps its turn open.
+- **Your queue holds the turns that are really open.** A closed session no longer
+  brings back the turn it owed when you reopen it. A turn opened for an agent
+  that waits on background work no longer closes before you see it, and very
+  short runs are counted.
+- **Working and waiting agents show the right state.** A quiet but busy agent
+  could be marked as unknown. An agent that waits for its own background command
+  now shows as parked, so messages reach it at once.
+- **Launches, reloads and reopened sessions are more reliable.** attn no longer
+  starts a terminal twice on a busy machine, closes an agent you just reloaded,
+  or loses its opening prompt. Hidden Codex sessions can be reopened. Retrying a
+  failed launch keeps you on its tile, and a session that is still starting shows
+  its repository's name instead of an id.
+- **A restart no longer leaves work half done.** Sessions that ended are closed,
+  removed worktrees are recorded, delegations go on in the worktree they had
+  made, and crew changes finish.
+- **attn no longer stops updating while a conversation changes.** Events for every
+  window could be held up, and `/clear` could go unanswered.
+- **Terminals no longer freeze after something covers them.** Opening and closing
+  Asks or the Notebook over a terminal twice could leave it stuck and ignoring
+  every key.
+- **A click in a session gives it the keyboard again.** With a seed or markdown
+  file open beside it, typing could keep going into the document. Tiles also take
+  their keys back after a panel closes.
+- **A closed agent's tile no longer stays frozen on screen.** It could remain over
+  the sidebar and Home for good.
+- **Pasted text can no longer press keys in a terminal.** Text copied from a web
+  page could end the paste early and run a command. attn now drops hidden control
+  characters, also from messages that it types to an agent.
+- **Long links and wrapped text work in terminals.** Links that wrap over many
+  rows open whole, wrapped lines copy without extra line breaks, and dragging
+  backwards selects both ends. Relative file links open too.
+- **Programs in a terminal get one answer to each question they ask it.** Some
+  answers came twice and showed up as typed text, and hidden terminals got none.
+- **Accented letters show correctly in fish and bash on a Mac.** `ls` printed `??`
+  for them because no language was set.
+- **Terminals use your login shell and PATH.** They could pick up an agent's
+  environment when an agent had started attn.
+- **A damaged picture in one terminal no longer ends all of them.**
+- **Documents stay where you left them.** Markdown files, notes, seeds and asks
+  used to jump to the top after a change of desktop or profile, a restart, or a
+  comment on a selection. They now stay at the same paragraph, even when the text
+  above it was edited, and a half-written comment is kept.
+- **Edits to documents are no longer lost.** This covers text typed just before a
+  profile switch or while a document opens, and edits made at the same time as an
+  agent's. A markdown file outside the Notebook also follows changes on disk now,
+  instead of showing old text until your save met a conflict.
+- **Editing a table keeps its alignment.** Changing a cell removed the explicit
+  left-alignment marks from other columns.
+- **Long lines in code and Mermaid blocks no longer run out of their box.** While
+  you edit, the box scrolls sideways and follows the cursor.
+- **Mermaid diagrams are readable in dark mode.** Nodes with a color of their own
+  showed dark text with no fill, in asks and in documents.
+- **A comment you drop is not sent.** A comment removed from a note's bar could
+  still go out with your next one.
+- **Converted files keep their tile.** Converting a markdown file left its tile on
+  "file not found".
+- **Picking an answer in an ask no longer scrolls you away.** The question stays
+  in place, so you can change your pick or press Tab to move on.
+- **Asks show one heading, and answered asks keep their pictures.**
+- **The last thing you send before closing the app or phone is delivered.** An
+  answer sent right before leaving could be dropped.
+- **The macOS emoji picker works in attn's text fields.** Emoji picked with
+  Ctrl+⌘+Space or fn+E were dropped.
+- **Gmail and Slack work in the browser tile.** Gmail could be replaced by a blank
+  page, and Slack asked you to change browsers.
+- **No white flash while a browser page loads.** The tile keeps attn's background
+  until the page draws.
+- **Embedded frames cannot take over a browser page.** An ad or other frame that
+  opens a window now gets a background tab at most.
+- **attn no longer quits when a page asks for a passkey from a phone.** macOS now
+  asks whether attn may use Bluetooth, and the page gets an answer either way.
+- **`attn browser` commands no longer hang or show an old page.** Waiting on a
+  page while it moved to another address could time out, and pictures of a hidden
+  page could miss what had just appeared. `attn browser open` now answers once
+  the page is ready.
+- **Phone notifications go away only when they should.** Opening the app or a note
+  from another agent no longer clears the notification of an agent that still
+  needs you. Notifications you dealt with elsewhere go away, and so does one that
+  could still answer an old version of a question.
+- **Android asks you to unlock before you answer from a notification.** The answer
+  buttons used to work on a locked phone.
+- **Links and text work in a session on the phone.** Tap a link to open it, or
+  press and hold to select and copy. Links and lines that wrap over several rows
+  stay whole.
+- **You can type a decimal point on the phone.** In regions that use a decimal
+  comma, a number question offered no point, so its answer could not be sent.
+- **Very long seeds open in full on the phone.** They were cut off as too large
+  before.
+- **More phone fixes.** Code uses a fixed-width font on iOS, diagrams can no
+  longer run scripts, and phones reconnect sooner after a stalled connection.
+- **Home's tiles can be dragged again.** Dragging a tile by its header did nothing
+  on Home and on desktops with the Islands look.
+- **Popped-out tiles show their menus and asks.** Menus, confirmations and asks
+  opened from a tile in its own window could stay hidden, or carry over from the
+  tile shown before.
+- **Opened tiles and pictures are no longer hidden.** Settings and the fullscreen
+  Notebook close when a tile opens from them, and pictures open above the
+  Notebook.
+- **A numbered desktop opens again after Sort desktops.** It could fail with an
+  error while Home was off.
+- **Shortcuts stay quiet while a pairing or merge waits for your answer.** The
+  palette could open behind the dialog, and a space typed for it pressed Deny.
+- **What's new stays closed once you close it.** It could cover the app again at
+  the next start.
+- **Enter picks a model as soon as search results arrive.** Results that loaded
+  after you typed were not marked, so Enter did nothing.
+- **Automations run when they say they will.** A schedule saved just before its
+  time no longer skips that run, and a scheduled check on a waiting agent is no
+  longer missed. Turning an automation back on no longer runs a missed time at
+  once.
+- **Delegations finish and undo cleanly.** A restart no longer fails a delegation,
+  and a failed one gives the seed its earlier authorization back.
+- **Seeds and plots hear about finished work.** An agent waiting for a seed, or
+  tending a plot, could miss that it closed around a restart. Replies to a
+  message about a closed seed reach the agent that sent it.
+- **Notebooks stay within their profile.** File links, search, path pickers and
+  editors could reach another profile's Notebook or attn's own data.
+- **Connections to other machines hold up better.** A machine you pair again keeps
+  its sessions, one that drops can still be removed, its state no longer shows
+  out of date, and the last output of its terminals arrives. An outpost also
+  reports a missing terminal host instead of quietly using another one.
+- **The first Notebook sync to another machine is much faster.** It could take
+  minutes while nothing was being sent.
+- **Files sent from another machine show in recent files right away.**
+- **Moving the home keeps its settings.** Disabled plugins stay disabled, and an
+  interrupted move that is rolled back no longer damages the machine's own data.
+- **Your branches survive a failed launch.** attn could delete a branch of yours
+  after a Git error. Worktrees where `rerere` was used can be deleted again.
+- **`--help` no longer deletes a worktree.** `attn worktree delete <path> --help`
+  deleted the worktree instead of printing its help. The command now also refuses
+  arguments it does not know.
+- **An empty `.git` folder no longer counts as a repository.** One in `/tmp`, for
+  example, made attn trust every folder beside it.
+- **Git commands and GitHub updates no longer hang.** attn stops waiting for
+  processes that Git leaves behind, and goes on asking GitHub after a home move
+  is rolled back.
+- **Plugins start, update and stop properly.** An update on a busy machine is no
+  longer refused after 15 seconds, and updates wait until running sessions take
+  input again. Reinstalling a plugin no longer leaves it disabled, and its helper
+  programs end with it.
+- **Costs are priced correctly.** Long runs could show about twice their real
+  cost, and sessions on several newer models showed none.
 
 ### Removed
-- **Crew members are no longer closed when you're away or sent cache
-  heartbeats.** Every member now stays in session as the Chief does. The
-  `crew.heartbeat_*`, `crew.away_*` and `crew.cache_ttl_seconds*` settings are
-  gone.
-- **The crew mail-start limit.** The `crew.mail_start_limit` and
-  `crew.mail_start_window_seconds` settings are gone. Mail still starts a
-  session for a crew member between sessions, and one unread item still starts
-  at most three sessions.
-- **The Ended waits list in the Sessions view.** Ended waits stay recorded on
-  each seed's notes, in the journal and in the Ledger. Waiting keeps Wake now,
-  Cancel, Resume here and Hand over.
-- **The TypeSafe key setting is gone.** At start, attn converts a home's
-  TypeSafe key into a TypeSafe routing entry in Settings → Decision.
+- **Sigma is gone.** The experimental Sigma harness and its setting are removed,
+  together with plugins that ran a shared chat server. Chat agents in Settings →
+  Experimental takes its place.
+- **Views are gone.** Module screens and surfaces take their place, and Home shows
+  only while Modules is turned on. Updating deletes stored views and their data.
 
-<!-- changelog-commits: 31c226d41f98bb3f1733e0082166a6acf6e3aa2d..39a615f79275a8d724ab6ec5a57e99ae3a470f5e -->
+<!-- changelog-commits: 39a615f79275a8d724ab6ec5a57e99ae3a470f5e..20efe69e39a842e78fd0e19c457c130701ff7542 -->
 
 ---
 
