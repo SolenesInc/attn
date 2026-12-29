@@ -471,7 +471,7 @@ impl HostSessions for AdapterHost {
             SessionLaunchInfo {
                 context_cap: d.launch_context_window_cap(id, agent).await,
                 approval_route: route,
-                crew_bound: member.is_some(),
+                attn_remembers: d.attn_remembers_for(id).await,
                 awareness_dirs: member.unwrap_or_default().awareness_dirs,
                 unprompted: route == Some(ApprovalRoute::Bypass)
                     || !intent.unattended_launch.is_zero(),

@@ -16,11 +16,18 @@ groups:
         commands: [bot ls, bot show, bot new, bot set, bot revert, bot remove]
       - title: Skills
         commands: [bot skill ls, bot skill revert]
+      - title: Memory
+        commands: [bot memory ls, bot memory save, bot memory doubt, bot memory remove, bot memory revert]
 
   - name: bot skill
     summary: a bot's skills, and the way back from a change to one
     doc: |
       A skill is the recipe for a task: a folder in `skills` in the bot folder, with a `SKILL.md` and any other files that the steps use. Make, change or remove a skill by writing those files. attn keeps the newest 10 versions of each skill and shows every change in the bot chat as a card.
+
+  - name: bot memory
+    summary: what a bot remembers of what the user told it
+    doc: |
+      A bot's memory is a list of numbered facts, each with the user's words that it rests on. A bot reads all of them at the start of each conversation and after a compaction. attn keeps every version of a fact and shows each change in the bot chat, with a way back.
 
 commands:
   - name: bot ls
@@ -171,3 +178,89 @@ commands:
       - {code: unreadable, fix: "Repair the folder as bot_skill_ls says, then revert."}
     examples:
       - {skill: compare-a-flat}
+
+  - name: bot memory ls
+    summary: list the facts that a bot remembers
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Lists the facts by number, each with all its versions, newest first. `removed` has the facts that were removed.
+    args:
+      - {name: bot, type: memory_bot, cli: "--bot"}
+    result: BotMemoryListResult
+    errors:
+      - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
+      - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
+
+  - name: bot memory save
+    summary: remember a fact, or correct one
+    runs: home
+    grant: full
+    effect: record
+    doc: |
+      Saves a fact in your memory, with the user's words that it rests on. `fact` names the fact to correct: it gets the new text and words, keeps what it said before, and is no longer in doubt. Only a bot's own agent can call this.
+    args:
+      - {name: text, type: text, required: true, cli: pos, doc: "the fact, in one sentence of at most 500 characters"}
+      - {name: quote, type: text, required: true, cli: "--quote", doc: "the user's words that the fact rests on, copied exactly from one message or answer of theirs"}
+      - {name: fact, type: fact, cli: "--fact", doc: "the number of the fact to correct; leave it out for a new one"}
+    result: BotMemoryChangeResult
+    errors:
+      - {code: no_bot, fix: "Tell the bot with agent_msg; a bot saves its own facts."}
+      - {code: fact_not_found, fix: "Name a fact that bot_memory_ls lists, or leave {fact} out."}
+      - {code: bad_fact, fix: "Give the fact in one sentence of at most 500 characters, or save several facts."}
+      - {code: quote_not_found, fix: "Copy {quote} again, exactly as the user wrote it in one of their messages or answers."}
+    examples:
+      - {text: "The rent limit is 4 000 a month", quote: "I can go up to 4 000 a month now", fact: 2}
+
+  - name: bot memory doubt
+    summary: mark a fact that may no longer be right
+    runs: home
+    grant: full
+    effect: record
+    doc: |
+      Keeps the fact and puts the user's later words beside it. The doubt ends when you save the fact with `bot_memory_save`, the same text included, or when the user settles it on your page. Only a bot's own agent can call this.
+    args:
+      - {name: fact, type: fact, required: true, cli: pos}
+      - {name: quote, type: text, required: true, cli: "--quote", doc: "the user's later words, copied exactly from one message or answer of theirs"}
+    result: BotMemoryChangeResult
+    errors:
+      - {code: no_bot, fix: "Tell the bot with agent_msg; a bot keeps its own memory."}
+      - {code: fact_not_found, fix: "Name a fact that bot_memory_ls lists."}
+      - {code: quote_not_found, fix: "Copy {quote} again, exactly as the user wrote it in one of their messages or answers."}
+    examples:
+      - {fact: 3, quote: "two bedrooms and a study would do"}
+
+  - name: bot memory remove
+    summary: remove a fact
+    runs: home
+    grant: full
+    effect: record
+    doc: |
+      Takes a fact out of your memory. attn keeps its text, so that the user or you can bring it back with `bot_memory_revert`. Only a bot's own agent can call this.
+    args:
+      - {name: fact, type: fact, required: true, cli: pos}
+    result: BotMemoryChangeResult
+    errors:
+      - {code: no_bot, fix: "Tell the bot with agent_msg; a bot keeps its own memory."}
+      - {code: fact_not_found, fix: "Name a fact that bot_memory_ls lists."}
+    examples:
+      - {fact: 3}
+
+  - name: bot memory revert
+    summary: undo the newest change to a fact
+    runs: home
+    grant: full
+    effect: record
+    doc: |
+      Brings back the fact from before its newest change. A second revert restores the change. Reverting the change that made a fact removes it, and reverting a removal brings it back. Only a bot's own agent can call this.
+    args:
+      - {name: fact, type: fact, required: true, cli: pos}
+      - {name: version, type: version, cli: "--version", doc: "the version to revert; refused unless it is the newest"}
+    result: BotMemoryChangeResult
+    errors:
+      - {code: no_bot, fix: "Tell the bot with agent_msg; a bot keeps its own memory."}
+      - {code: fact_not_found, fix: "Name a fact that bot_memory_ls lists, under `removed` too."}
+      - {code: not_newest, fix: "Read the facts with bot_memory_ls, then revert the newest version if you still want to."}
+    examples:
+      - {fact: 3}

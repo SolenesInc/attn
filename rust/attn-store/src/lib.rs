@@ -19,6 +19,7 @@ mod attndoc;
 mod automation_guards;
 mod automation_versions;
 mod automations;
+mod bot_memory;
 mod bot_messages;
 mod bot_skills;
 mod bot_versions;

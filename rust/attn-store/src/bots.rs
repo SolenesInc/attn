@@ -34,7 +34,8 @@ pub struct BotSaved {
 const BOT_COLUMNS: &str = "id, profile_id, name, folder, session_id, last_line, description_version, instructions_version, last_line_at, unread,
 	COALESCE((SELECT text FROM bot_versions WHERE bot_id = bots.id AND what = 'description' AND version = description_version), ''),
 	COALESCE((SELECT text FROM bot_versions WHERE bot_id = bots.id AND what = 'instructions' AND version = instructions_version), ''),
-	(SELECT COALESCE(SUM(newest), 0) FROM (SELECT MAX(version) AS newest FROM bot_skill_versions WHERE bot_id = bots.id GROUP BY skill))";
+	(SELECT COALESCE(SUM(newest), 0) FROM (SELECT MAX(version) AS newest FROM bot_skill_versions WHERE bot_id = bots.id GROUP BY skill)),
+	(SELECT COALESCE(MAX(change), 0) FROM bot_memory WHERE bot_id = bots.id)";
 
 fn bot_row(row: &Row) -> rusqlite::Result<Bot> {
     Ok(Bot {
@@ -51,6 +52,7 @@ fn bot_row(row: &Row) -> rusqlite::Result<Bot> {
         description: row.get(10)?,
         instructions: row.get(11)?,
         skills_version: row.get(12)?,
+        memory_version: row.get(13)?,
     })
 }
 

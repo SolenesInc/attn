@@ -5,9 +5,10 @@ use std::sync::Arc;
 use attn_client::{Facts, ModuleData, SkillChangeRef, TileKey};
 use attn_protocol::{
     AskGetMessage, AutomationStatesGetMessage, AutomationVersionsGetMessage,
-    BotExchangesGetMessage, BotSkillChangeGetMessage, BotSkillsGetMessage, BotVersionsGetMessage,
-    ChangeModuleDataMessage, ChangeModuleDataResultEvent, GardenPlotGetMessage, ModuleRunTile,
-    RunModuleCommandMessage, RunModuleCommandResultEvent, Seed, SeedAnswer, Session,
+    BotExchangesGetMessage, BotMemoryGetMessage, BotSkillChangeGetMessage, BotSkillsGetMessage,
+    BotVersionsGetMessage, ChangeModuleDataMessage, ChangeModuleDataResultEvent,
+    GardenPlotGetMessage, ModuleRunTile, RunModuleCommandMessage, RunModuleCommandResultEvent,
+    Seed, SeedAnswer, Session,
 };
 use attn_tile::give_way;
 use attn_tile::store::Change;
@@ -986,7 +987,7 @@ pub(crate) struct Feed {
     dragged_over: Option<TileKey>,
     notifications: Option<attn_client::Notifications>,
     crew_at: usize,
-    bots_at: (usize, usize, usize),
+    bots_at: (usize, usize, usize, usize),
     exchanges_at: usize,
     /// What `Facts::bots_changed` was when the app last asked for each exchange between bots.
     exchanges_asked: BTreeMap<String, u64>,
@@ -995,6 +996,8 @@ pub(crate) struct Feed {
     /// The count of changes a bot's skills had when the app last asked for them.
     skills_asked: BTreeMap<String, i64>,
     skill_changes_asked: BTreeMap<SkillChangeRef, i64>,
+    /// The count of changes a bot's memory had when the app last asked for it.
+    memory_asked: BTreeMap<String, i64>,
     asks_asked: BTreeSet<String>,
     /// The seeds that the subjects of the shown screens name.
     plots_named: BTreeSet<String>,
@@ -1227,6 +1230,7 @@ impl Feed {
             at(&facts.bots),
             at(&facts.bot_versions),
             at(&facts.bot_skills),
+            at(&facts.bot_memory),
         );
         if asks_moved
             || automations_moved
@@ -1537,6 +1541,7 @@ pub(crate) fn feed(
     let is_there = |id: &String| bots.iter().any(|bot| bot.id == *id);
     (state.modules.versions_asked).retain(|id, _| is_there(id));
     (state.modules.skills_asked).retain(|id, _| is_there(id));
+    (state.modules.memory_asked).retain(|id, _| is_there(id));
     (state.modules.skill_changes_asked).retain(|change, _| is_there(&change.bot));
     if !enabled(&state.facts) {
         return false;
@@ -1609,6 +1614,7 @@ pub(crate) fn feed(
     }
     ask_bot_versions(state, vis);
     ask_bot_skills(state, vis);
+    ask_bot_memory(state, vis);
     if profile_changed {
         state.modules.exchanges_asked.clear();
     }
@@ -1862,6 +1868,36 @@ fn ask_bot_exchanges(state: &mut State, vis: &crate::visibility::SurfaceVisibili
     }
 }
 
+/// The bot whose memory a screen reads: one that its subject names, for all of it or for one change.
+fn bot_with_memory_named(subject: &serde_json::Value) -> Option<String> {
+    let is_change = subject.get("what").is_some_and(|what| what == "memory");
+    let all = bot_with_skills_named(subject);
+    all.or_else(|| id_named(subject, "bot").filter(|_| is_change))
+}
+
+/// Asks the home for the memory of each bot that a shown screen reads it of, and again once it has changed.
+fn ask_bot_memory(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
+    if !crate::sidebar::bots::enabled(&state.facts) {
+        return;
+    }
+    for bot in named_by_subjects(state, vis, bot_with_memory_named) {
+        let now = state.facts.bots.iter().find(|b| b.id == bot);
+        let Some(now) = now.map(|bot| bot.memory_version) else {
+            continue;
+        };
+        if state.modules.memory_asked.get(&bot) == Some(&now) {
+            continue;
+        }
+        let asked = state.daemon.send(&BotMemoryGetMessage {
+            bot: bot.clone(),
+            ..BotMemoryGetMessage::new()
+        });
+        if asked.is_ok() {
+            state.modules.memory_asked.insert(bot, now);
+        }
+    }
+}
+
 /// The bot whose skills a screen reads: one that its subject names, unless that is about one change or a routine.
 fn bot_with_skills_named(subject: &serde_json::Value) -> Option<String> {
     let names = |field| subject.get(field).is_some_and(|named| !named.is_null());
@@ -1925,6 +1961,7 @@ pub(crate) fn reconnected(state: &mut State) {
     state.modules.versions_asked.clear();
     state.modules.exchanges_asked.clear();
     state.modules.skills_asked.clear();
+    state.modules.memory_asked.clear();
     state.modules.skill_changes_asked.clear();
     state.modules.automations_asked = None;
     state.modules.automation_versions_asked.clear();

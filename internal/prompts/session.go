@@ -24,6 +24,7 @@ var (
 	botID                  = Trimmed(TextField("bot_id", "That bot's id, which stays through a rename."))
 	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
 	botSkills              = Trimmed(TextField("bot_skills", "The list of that bot's skills, one line for each, empty for none."))
+	botMemory              = Trimmed(TextField("bot_memory", "Facts in that bot's memory, one line for each."))
 	botInstructions        = Trimmed(TextField("bot_instructions", "That bot's instructions, as the bot or the user last wrote them."))
 	botChat                = FlagField("bot_chat", "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats.")
 	botInstructionsCleared = FlagField("bot_instructions_cleared", "That bot's instructions were cleared after it had some.")
@@ -138,6 +139,7 @@ var session = Recipient{
 					Choose(Present(botInstructions),
 						Use("session.bot-instructions", "content/bots/bot-instructions.md", Bind("instructions", Input(botInstructions))),
 						When(Enabled(botChat), Use("session.bot-interview-tools", "content/bot-chats/bot-interview-tools.md", Bind("id", Input(botID)), Bind("folder", Input(botFolder))))),
+					Use("session.bot-memory", "content/bots/memory.md"),
 					Use("session.bot-skills", "content/bots/skills.md", Bind("folder", Input(botFolder)),
 						Bind("in_chat", When(Enabled(botChat), Use("session.bot-chat-skills", "content/bot-chats/skills.md"))),
 						Bind("skills", botSkillList)),

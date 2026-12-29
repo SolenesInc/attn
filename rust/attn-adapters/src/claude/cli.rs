@@ -128,7 +128,7 @@ pub(super) fn build_env(
         env.push(format!("{CLAUDE_MOD_SOCKET_ENV}={}", link.socket));
         env.push(format!("{CLAUDE_MOD_STOPS_ENV}=1"));
     }
-    if !req.guidance.crew.is_empty() {
+    if req.attn_remembers {
         env.push("CLAUDE_CODE_DISABLE_AUTO_MEMORY=1".into());
     }
     if let Some(tools) = tools {

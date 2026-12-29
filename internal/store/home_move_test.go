@@ -32,6 +32,7 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		"attndoc_sidecar":                   true,
 		"attndoc_sidecar_ops":               true,
 		"bot_messages":                      true,
+		"bot_memory":                        true,
 		"bot_skill_files":                   true,
 		"bot_skill_versions":                true,
 		"bot_versions":                      true,

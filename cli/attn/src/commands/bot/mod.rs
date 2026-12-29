@@ -7,7 +7,8 @@ use crate::command::{self, Command, Family, Parsed};
 use std::fmt::Write as _;
 
 use attn_protocol::{
-    Bot as BotRecord, BotListResult, BotRemoveResult, BotSkillListResult, BotSkillRevertResult,
+    Bot as BotRecord, BotFact, BotListResult, BotMemoryChangeResult, BotMemoryListResult,
+    BotRemoveResult, BotSkillListResult, BotSkillRevertResult,
 };
 
 struct Bot;
@@ -76,6 +77,18 @@ impl Family for Bot {
                 format!(
                     "{}: {done} (version {})\n",
                     reverted.skill, reverted.version
+                )
+            }
+            "memory ls" => {
+                let listed: BotMemoryListResult = command::decode(run, self, cmd, &result)?;
+                memory(&listed)
+            }
+            "memory save" | "memory doubt" | "memory remove" | "memory revert" => {
+                let changed: BotMemoryChangeResult = command::decode(run, self, cmd, &result)?;
+                let gone = if changed.removed { "removed: " } else { "" };
+                format!(
+                    "{}. {gone}{} (version {})\n",
+                    changed.fact, changed.text, changed.version
                 )
             }
             _ => {
@@ -147,6 +160,41 @@ fn skills(listed: &BotSkillListResult) -> String {
     }
     out.truncate(out.trim_end().len() + 1);
     out
+}
+
+fn memory(listed: &BotMemoryListResult) -> String {
+    let mut out = String::new();
+    for fact in &listed.facts {
+        write_fact(&mut out, fact);
+    }
+    if out.is_empty() {
+        out.push_str("nothing remembered\n");
+    }
+    for (at, fact) in listed.removed.iter().flatten().enumerate() {
+        if at == 0 {
+            out.push_str("\nremoved:\n");
+        }
+        write_fact(&mut out, fact);
+    }
+    out
+}
+
+fn write_fact(out: &mut String, fact: &BotFact) {
+    let Some(newest) = fact.versions.first() else {
+        return;
+    };
+    let _ = writeln!(out, "{}. {}", fact.fact, newest.text);
+    let _ = match &newest.quote {
+        Some(quote) => writeln!(out, "   said: \u{201c}{}\u{201d} {}", quote.words, quote.at),
+        None => writeln!(out, "   written by the user {}", newest.saved_at),
+    };
+    if let Some(doubt) = &newest.doubt {
+        let _ = writeln!(
+            out,
+            "   not sure, said later: \u{201c}{}\u{201d} {}",
+            doubt.words, doubt.at
+        );
+    }
 }
 
 const VERSIONS_HEADER: [&str; 3] = ["CHANGE", "VERSION", "SAVED"];

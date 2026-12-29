@@ -4,14 +4,15 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
-    Ask, AuthorState, AutomationState, AutomationVersion, Bot, BotExchange, BotSkillChange,
-    BotSkillShown, BotVersion, CrewMember, DaemonWarning, DesktopTileContentMessage, Draft,
-    GardenBed, GardenClosedCounts, GardenPlotReadMessage, GitOperation, Harness, HomePathsResult,
-    InitialStateMessage, ModuleDataChangedEvent, ModuleFolderEvent, ModulePersonCommand,
-    ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent,
-    OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile,
-    RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry,
-    SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
+    Ask, AuthorState, AutomationState, AutomationVersion, Bot, BotExchange, BotFact,
+    BotSkillChange, BotSkillShown, BotVersion, CrewMember, DaemonWarning,
+    DesktopTileContentMessage, Draft, GardenBed, GardenClosedCounts, GardenPlotReadMessage,
+    GitOperation, Harness, HomePathsResult, InitialStateMessage, ModuleDataChangedEvent,
+    ModuleFolderEvent, ModulePersonCommand, ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram,
+    ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR, PairedSender, PhonesUpdatedMessage,
+    PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage,
+    Session, SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
+    WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -232,6 +233,8 @@ pub struct Facts {
     /// Rises each time the daemon says that a bot of the selected profile changed, also when `bots` stays the same.
     pub bots_changed: u64,
     pub bot_skills: Arc<BotSkills>,
+    /// The facts that each bot remembers, by the bot's id, of the bots whose memory this process asked for.
+    pub bot_memory: Arc<BTreeMap<String, Vec<BotFact>>>,
     /// When the daemon last said an agent retrieved a quick capture from its inbox, by capture
     /// id; `None` once it said the capture is unread again.
     pub capture_reads: Arc<BTreeMap<String, Option<String>>>,
@@ -1696,6 +1699,9 @@ impl Store {
                     .retain(|id, _| bots.iter().any(|b| b.id == *id));
             }
             let is_there = |id: &String| bots.iter().any(|b| b.id == *id);
+            if !facts.bot_memory.keys().all(is_there) {
+                Arc::make_mut(&mut facts.bot_memory).retain(|id, _| is_there(id));
+            }
             let held = &facts.bot_skills;
             let ids = held
                 .shown
@@ -1722,6 +1728,16 @@ impl Store {
             }
             let read = (exchanges.into_iter()).map(|exchange| (exchange.id.clone(), exchange));
             Arc::make_mut(&mut facts.bot_exchanges).extend(read);
+            Slices::BOTS
+        });
+    }
+
+    pub(crate) fn set_bot_memory(&self, bot: String, memory: Vec<BotFact>) {
+        self.change(|facts| {
+            if !facts.bots.iter().any(|b| b.id == bot) {
+                return Slices::NONE;
+            }
+            Arc::make_mut(&mut facts.bot_memory).insert(bot, memory);
             Slices::BOTS
         });
     }
@@ -1980,6 +1996,7 @@ impl Store {
                 facts.bot_versions = Arc::default();
                 facts.bot_exchanges = Arc::default();
                 facts.bot_skills = Arc::default();
+                facts.bot_memory = Arc::default();
                 facts.automations = Arc::default();
                 facts.automation_versions = Arc::default();
                 changed |= Slices::SETTINGS
@@ -2161,6 +2178,7 @@ fn same_bot(a: &Bot, b: &Bot) -> bool {
         && a.instructions_version == b.instructions_version
         && a.description_version == b.description_version
         && a.skills_version == b.skills_version
+        && a.memory_version == b.memory_version
         && a.folder == b.folder
         && a.session_id == b.session_id
         && a.last_line == b.last_line

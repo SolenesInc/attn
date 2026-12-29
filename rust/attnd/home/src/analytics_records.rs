@@ -28,6 +28,12 @@ impl Daemon {
         }
     }
 
+    /// Keeps what the daemon itself saw in a session.
+    pub async fn record_sample(&self, name: &str, session: &str, props: Value) {
+        self.record_analytics(Stream::SAMPLE, name, session, &props)
+            .await;
+    }
+
     pub(super) async fn handle_record_analytics(&self, m: RecordAnalyticsMessage, caller: String) {
         let mut props: Map<String, Value> = m.props.unwrap_or_default().into_iter().collect();
         let mut session = String::new();

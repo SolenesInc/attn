@@ -180,6 +180,7 @@ impl Daemon {
         Ok(LaunchContext {
             launch,
             awareness_dirs,
+            attn_remembers: self.attn_remembers_for(session).await,
             version: snapshot.version(),
         })
     }

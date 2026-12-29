@@ -20,6 +20,7 @@ pub struct AgentLaunch {
     pub context: Launch,
     #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
     pub awareness_dirs: Vec<String>,
+    pub attn_remembers: bool,
     pub initial_prompt: String,
     #[serde(with = "harness::named_lifetime")]
     pub lifetime: Option<Lifetime>,

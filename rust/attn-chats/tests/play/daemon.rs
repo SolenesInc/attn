@@ -1072,7 +1072,7 @@ impl HostSessions for Daemon {
     }
 
     fn launch_info<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, SessionLaunchInfo> {
-        unimplemented!()
+        Box::pin(async { SessionLaunchInfo::default() })
     }
 
     fn reload<'a>(&'a self, _: &'a str, _: u16, _: u16) -> BoxFuture<'a, Result<(), Error>> {

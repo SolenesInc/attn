@@ -4,6 +4,7 @@ use attn_transcript::prompts::{Launch, hint_settings};
 pub struct LaunchContext {
     pub launch: Launch,
     pub awareness_dirs: Vec<String>,
+    pub attn_remembers: bool,
     pub version: i64,
 }
 

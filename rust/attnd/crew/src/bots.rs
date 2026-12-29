@@ -349,6 +349,7 @@ impl Daemon {
             instructions: bot.instructions.clone(),
             instructions_version: bot.instructions_version,
             skills_version: bot.skills_version,
+            memory_version: bot.memory_version,
             folder: self.bot_folder(bot).await,
             session_id: bot.session_id.clone(),
             last_line: filled(&bot.last_line),
@@ -399,6 +400,13 @@ impl Daemon {
         {
             let note = render_text("session", "skills-note", &[("bot_skills", &list)]);
             notes.extend(filled(&note));
+        }
+        match self.memory_note(&bot, session, told.memory).await {
+            Ok((note, newest)) => {
+                told.memory = Some(newest);
+                notes.extend(filled(&note));
+            }
+            Err(err) => self.logf(&format!("bots: read the memory of {id}: {err}")),
         }
         if bot.session_id != session {
             return (notes, told);

@@ -14,6 +14,7 @@ pub const CODE_AS_USER_WITH_STEER: &str = "as_user_with_steer";
 pub const CODE_ASK_NOT_OPEN: &str = "ask_not_open";
 pub const CODE_BAD_BOOKMARK: &str = "bad_bookmark";
 pub const CODE_BAD_CAPTURE: &str = "bad_capture";
+pub const CODE_BAD_FACT: &str = "bad_fact";
 pub const CODE_BAD_FOLDER: &str = "bad_folder";
 pub const CODE_BAD_MANIFEST: &str = "bad_manifest";
 pub const CODE_BAD_MODE: &str = "bad_mode";
@@ -44,6 +45,7 @@ pub const CODE_DETACH_NEEDS_TO: &str = "detach_needs_to";
 pub const CODE_EMPTY_WORDS: &str = "empty_words";
 pub const CODE_EVIDENCE_NAME_TAKEN: &str = "evidence_name_taken";
 pub const CODE_EXISTS: &str = "exists";
+pub const CODE_FACT_NOT_FOUND: &str = "fact_not_found";
 pub const CODE_FALLBACK_WITH_TARGET: &str = "fallback_with_target";
 pub const CODE_GROWING_SEEDS_HELD: &str = "growing_seeds_held";
 pub const CODE_ID_MISMATCH: &str = "id_mismatch";
@@ -108,6 +110,7 @@ pub const CODE_PASSAGE_NOT_FOUND: &str = "passage_not_found";
 pub const CODE_PASSAGE_NOT_UNIQUE: &str = "passage_not_unique";
 pub const CODE_PLOT_AND_STALE: &str = "plot_and_stale";
 pub const CODE_PR_WITHOUT_WHEN_MERGED: &str = "pr_without_when_merged";
+pub const CODE_QUOTE_NOT_FOUND: &str = "quote_not_found";
 pub const CODE_REFERENCE_NEEDS_PATH: &str = "reference_needs_path";
 pub const CODE_REFUSED: &str = "refused";
 pub const CODE_REPOS_AND_CLEAR: &str = "repos_and_clear";
@@ -190,6 +193,11 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "automation stop", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_running", "Read how its runs ended with {attn automation runs <id>}.")] },
     Spec { name: "automation validate", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "bot ls", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
+    Spec { name: "bot memory doubt", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Tell the bot with agent_msg; a bot keeps its own memory."), ("fact_not_found", "Name a fact that bot_memory_ls lists."), ("quote_not_found", "Copy {quote} again, exactly as the user wrote it in one of their messages or answers.")] },
+    Spec { name: "bot memory ls", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists.")] },
+    Spec { name: "bot memory remove", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Tell the bot with agent_msg; a bot keeps its own memory."), ("fact_not_found", "Name a fact that bot_memory_ls lists.")] },
+    Spec { name: "bot memory revert", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Tell the bot with agent_msg; a bot keeps its own memory."), ("fact_not_found", "Name a fact that bot_memory_ls lists, under `removed` too."), ("not_newest", "Read the facts with bot_memory_ls, then revert the newest version if you still want to.")] },
+    Spec { name: "bot memory save", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Tell the bot with agent_msg; a bot saves its own facts."), ("fact_not_found", "Name a fact that bot_memory_ls lists, or leave {fact} out."), ("bad_fact", "Give the fact in one sentence of at most 500 characters, or save several facts."), ("quote_not_found", "Copy {quote} again, exactly as the user wrote it in one of their messages or answers.")] },
     Spec { name: "bot new", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("bad_name", "Give the bot a name of one line that does not look like a bot id."), ("exists", "Pick another {name}, or change that bot with bot_set.")] },
     Spec { name: "bot remove", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a bot that bot_ls lists.")] },
     Spec { name: "bot revert", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a bot that bot_ls lists."), ("nothing_to_revert", "Set the text you want with bot_set."), ("not_newest", "Read the bot with bot_show, then revert its newest version if you still want to.")] },
@@ -707,6 +715,44 @@ pub struct AutomationValidateArgs {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BotLsArgs {
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BotMemoryDoubtArgs {
+    pub fact: Option<i64>,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub quote: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BotMemoryLsArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub bot: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BotMemoryRemoveArgs {
+    pub fact: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BotMemoryRevertArgs {
+    pub fact: Option<i64>,
+    pub version: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BotMemorySaveArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub text: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub quote: String,
+    pub fact: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

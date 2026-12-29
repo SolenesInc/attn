@@ -52,7 +52,12 @@ pub(crate) fn save_bot_text(
 }
 
 pub(crate) fn delete_bot_versions(tx: &Connection, bot_column: &str, value: &str) -> Result<()> {
-    for table in ["bot_versions", "bot_skill_versions", "bot_skill_files"] {
+    for table in [
+        "bot_versions",
+        "bot_skill_versions",
+        "bot_skill_files",
+        "bot_memory",
+    ] {
         let query = format!(
             "DELETE FROM {table} WHERE bot_id IN (SELECT id FROM bots WHERE {bot_column} = ?)"
         );

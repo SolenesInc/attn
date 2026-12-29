@@ -46,6 +46,14 @@ types:
     json: {type: string, minLength: 1}
     doc: "The skill's bot, by its name in your profile or its id; a bot's own agent leaves it out."
     placeholder: "<bot>"
+  fact:
+    json: {type: integer, minimum: 1}
+    doc: "The number of a fact in the memory."
+    placeholder: "<fact>"
+  memory_bot:
+    json: {type: string, minLength: 1}
+    doc: "The bot whose memory to read, by its name in your profile or its id; a bot's own agent leaves it out."
+    placeholder: "<bot>"
   bot_text:
     json: {type: string, enum: [instructions, description]}
     doc: "Which text of the bot."

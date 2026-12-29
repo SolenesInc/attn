@@ -82,6 +82,8 @@ export type Bot = {
 	instructions_version: number,
 	description_version: number,
 	skills_version: number, -- goes up with each change of a skill
+	memory_version: number, -- goes up with each change of a fact that it remembers
+	memory: { BotFact }?, -- while a shown screen's subject names the bot, and neither what nor routine or what as memory: all that it remembers, by number
 	skills: { BotSkill }?, -- while a shown tile's subject names the bot and neither what nor routine: its skills, by title
 	skill_changes: { [string]: BotSkillChange }?, -- key: skill/version. The change that a shown screen's subject names with bot, skill and version, while attn keeps it
 	versions: { BotVersion }?, -- while a shown screen's subject names the bot: the newest 10 versions of each text, newest first
@@ -122,6 +124,26 @@ export type BotMessage = {
 	answer_wanted: boolean, -- false when the message needs no answer
 	sent_at: string,
 	error: string?, -- why the other bot could not start for it; nil once that bot has read it
+}
+
+export type BotFact = {
+	fact: number, -- its number, which commands take
+	versions: { BotFactVersion }, -- what it says now, then what it said before each change, newest first
+}
+
+export type BotFactVersion = {
+	version: number, -- from 1
+	text: string,
+	quote: BotQuote?, -- the words of the user that it rests on; absent when the user wrote the fact itself
+	doubt: BotQuote?, -- later words of the user that may make it wrong
+	removed: boolean, -- true when this change removed the fact
+	restored_from: number?, -- on a revert: the version that it brought back, 0 for none before version 1
+	saved_at: string,
+}
+
+export type BotQuote = {
+	words: string,
+	at: string, -- when the user wrote them in the bot's chat
 }
 
 export type BotSkill = {
@@ -614,7 +636,12 @@ declare attn: {
 	--   bot.revert               { bot, what, version? }  brings back the bot's instructions or description from before its newest change; what: instructions or description; version: refused unless it is the newest
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
 	--   bot.page                 { bot, tab? }    opens or focuses the bot's page beside its chat
-	--                                              (tab: profile, instructions, skills, skills/<skill>, routines, routines/<id>, or workers)
+	--                                              (tab: profile, instructions, memory, memory/<fact>, skills, skills/<skill>, routines, routines/<id>, or workers)
+	-- On what a bot remembers, while bots are on as above (fact is the fact's number; version: refused unless it is the newest):
+	--   memory.set               { bot, text, fact?, version? }  adds a fact, or gives that fact the text
+	--   memory.keep              { bot, fact, version? }  says that the fact is still right, which ends its doubt
+	--   memory.remove            { bot, fact, version? }
+	--   memory.revert            { bot, fact, version? }  takes back its newest change, a removal included
 	-- On a bot's skills, while bots are on as above (skill is the skill's folder name; version: refused unless it is the newest):
 	--   skill.new                { bot, title, description, steps? }
 	--   skill.set                { bot, skill, version?, title?, description?, steps? }  changes what is given

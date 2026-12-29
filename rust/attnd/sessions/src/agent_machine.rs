@@ -83,6 +83,7 @@ pub fn launch_request_of(
         unattended: options.unattended_launch.clone(),
         guidance: launch.context.clone(),
         awareness_dirs: launch.awareness_dirs.clone(),
+        attn_remembers: launch.attn_remembers,
         note: serde_json::from_str(launch.monitor.run_record.note.trim()).unwrap_or_default(),
         lifecycle: options.lifecycle_id.clone(),
         owner: launch.owner.clone(),
@@ -107,6 +108,7 @@ impl Daemon {
         Ok(AgentLaunch {
             context: prepared.launch,
             awareness_dirs: prepared.awareness_dirs,
+            attn_remembers: prepared.attn_remembers,
             owner: self.harnesses().harness_of(agent).owner,
             kind,
             ..AgentLaunch::default()

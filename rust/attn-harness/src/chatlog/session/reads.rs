@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use super::super::go_back::Side;
 use super::super::{
-    Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, Outcome, RUN_KINDS, Read,
-    Result, Speech, StepState, from_text,
+    Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, NoticeEvent, Outcome,
+    RUN_KINDS, Read, Result, Speech, StepState, from_text,
 };
 use super::{Kept, Placed};
 use crate::RawJson;
@@ -240,7 +240,7 @@ impl Kept {
         carried.into_iter().map(|(_, id)| id.clone()).collect()
     }
 
-    pub(in super::super) fn bot_told(&self, until: Option<i64>) -> BotTold {
+    pub(in super::super) async fn bot_told(&self, until: Option<i64>) -> Result<BotTold> {
         let sent = self.inputs.now.iter();
         let sent = sent.filter(|(_, at)| at.state == InputState::SENT);
         let live = self.live();
@@ -258,11 +258,35 @@ impl Kept {
             });
             read.or_else(|| handed.iter().find_map(|(_, told)| of(told)))
         };
-        BotTold {
+        let read_until = handed
+            .iter()
+            .rev()
+            .find(|(seq, told)| told.memory.is_some() && until.is_none_or(|until| *seq <= until));
+        let memory = match read_until {
+            Some((seq, told)) if !self.forgot_since(*seq, until).await? => told.memory,
+            _ => None,
+        };
+        Ok(BotTold {
             instructions: last(|told| told.instructions),
             routine_changes: last(|told| told.routine_changes),
             skills: last(|told| told.skills),
+            memory,
+        })
+    }
+
+    /// Whether the agent's conversation was compacted or began anew after that place.
+    async fn forgot_since(&self, seq: i64, until: Option<i64>) -> Result<bool> {
+        let live = self.live();
+        let in_time = |seq: i64| until.is_none_or(|until| seq <= until);
+        let later = self.timeline.after(&live, seq);
+        for (_, row) in later.filter(|(seq, row)| row.kind == Kind::Notice && in_time(*seq)) {
+            if let Data::Notice(notice) = self.data_of(row).await?
+                && [NoticeEvent::COMPACTED, NoticeEvent::RESET].contains(&notice.event)
+            {
+                return Ok(true);
+            }
         }
+        Ok(false)
     }
 
     pub(in super::super) fn outbox(&self) -> Vec<Line> {

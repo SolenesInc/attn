@@ -219,6 +219,11 @@
                       },
                       {
                         "kind": "text",
+                        "id": "session.bot-memory",
+                        "source": "content/bots/memory.md"
+                      },
+                      {
+                        "kind": "text",
                         "id": "session.bot-skills",
                         "source": "content/bots/skills.md",
                         "bindings": [
@@ -2428,6 +2433,54 @@
                       "source": "content/bots/skills-none.md"
                     }
                   ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "memory-list",
+          "delivery": "message_fragment",
+          "description": "In front of the next prompt of a bot's chat or of a routine's run, when its conversation starts or was compacted and the bot remembers something.",
+          "body": {
+            "kind": "text",
+            "id": "session.memory-list",
+            "source": "content/bots/memory-list.md",
+            "bindings": [
+              {
+                "name": "memory",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "bot_memory",
+                    "kind": "text",
+                    "description": "Facts in that bot's memory, one line for each.",
+                    "trim_space": true
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "memory-note",
+          "delivery": "message_fragment",
+          "description": "In front of the next prompt of a bot's chat or of a routine's run, after a change of the bot's memory that this conversation did not make.",
+          "body": {
+            "kind": "text",
+            "id": "session.memory-note",
+            "source": "content/bots/memory-note.md",
+            "bindings": [
+              {
+                "name": "memory",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "bot_memory",
+                    "kind": "text",
+                    "description": "Facts in that bot's memory, one line for each.",
+                    "trim_space": true
+                  }
                 }
               }
             ]
@@ -14537,5 +14590,5 @@
       ]
     }
   ],
-  "definitions_hash": "e9fc348373c801e78b564b5409d13fb321c5d895b2a79ded16f2d0e5af0a091b"
+  "definitions_hash": "6959c2bc34d13a5637d6bf48b1d18b873dba68ad7a0aac5c5d962542c269b4ad"
 }

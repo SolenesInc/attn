@@ -1,3 +1,4 @@
+pub mod memory;
 pub mod skills;
 mod unread;
 
@@ -27,6 +28,7 @@ pub struct Bot {
     pub instructions: String,
     pub instructions_version: i64,
     pub skills_version: i64,
+    pub memory_version: i64,
     pub folder: String,
     pub session_id: String,
     pub last_line: String,

@@ -26,6 +26,9 @@ const DISALLOWED_TOOLS: [&str; 1] = ["AskUserQuestion"];
 /// What the SDK adds to an environment that its caller did not give.
 const INHERITED_ENV_SDK_ADDS: &str = "NoDefaultCurrentDirectoryInExePath=1";
 
+/// Claude Code otherwise keeps notes for itself that the user never sees.
+const NO_NOTES_OF_ITS_OWN: &str = "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1";
+
 /// What the program is started with, and what the chat then knows of it.
 struct Prepared {
     options: Options,
@@ -89,6 +92,9 @@ impl Mapper {
         let env = launchenv::merge_environment(&host.login_env().await, &extra);
         let mut env = identity(&in_attn.env(&env));
         env.push(INHERITED_ENV_SDK_ADDS.into());
+        if (host.sessions().launch_info(chat.id(), def.id()).await).attn_remembers {
+            env.push(NO_NOTES_OF_ITS_OWN.into());
+        }
         env
     }
 

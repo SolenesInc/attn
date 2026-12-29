@@ -568,6 +568,15 @@ impl Store {
         self.query_asks(query, Vec::new()).await
     }
 
+    /// What the user answered to the sessions and to the bot's workers, newest first.
+    pub async fn asks_answered(&self, sessions: [&str; 2], bot: &str) -> Result<Vec<Ask>> {
+        let query = format!(
+            "SELECT {ASK_COLUMNS} FROM asks WHERE answered_at != '' AND ((bot_id = '' AND session_id IN (?, ?)) OR (bot_id = ? AND passed_at != '')) ORDER BY answered_at DESC, id"
+        );
+        let [chat, asker] = sessions.map(String::from);
+        self.query_asks(query, vec![chat, asker, bot.into()]).await
+    }
+
     /// Lets a worker's question reach the user. False when it has already, or is open no more.
     pub async fn pass_ask(
         &self,

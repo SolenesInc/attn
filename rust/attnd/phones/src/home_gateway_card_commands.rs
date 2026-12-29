@@ -32,7 +32,7 @@ use attnd_state::daemon::websocket::{Outbound, WsClient};
 use attnd_state::phones::home_gateway::PhoneConn;
 use attnd_state::phones::home_gateway_cards::CardResult;
 
-const SERVED: [&str; 37] = [
+const SERVED: [&str; 41] = [
     "pr.refresh",
     "pr.open",
     "pr.approve",
@@ -61,6 +61,10 @@ const SERVED: [&str; 37] = [
     "bot.set",
     "bot.revert",
     "bot.remove",
+    "memory.set",
+    "memory.keep",
+    "memory.remove",
+    "memory.revert",
     "skill.new",
     "skill.set",
     "skill.remove",
@@ -235,6 +239,13 @@ impl CardCall {
         })
     }
 
+    fn fact(&self) -> Said<i64> {
+        self.whole("fact").ok_or_else(|| {
+            let call = self.call();
+            format!("{call} needs fact, the number of the fact").into()
+        })
+    }
+
     fn bot(&self) -> Said<String> {
         self.needs("bot", "the bot's id or name")
     }
@@ -244,7 +255,7 @@ impl CardCall {
         match name.split_once('.').map_or(name, |(of, _)| of) {
             "pr" => self.pull_request_message().await,
             "session" | "chat" => self.session_message().await,
-            "bot" | "skill" | "routine" => self.bot_message(),
+            "bot" | "memory" | "skill" | "routine" => self.bot_message(),
             _ => self.other_message().await,
         }
     }
@@ -447,6 +458,35 @@ impl CardCall {
                 version: self.whole("version"),
                 request_id,
                 ..BotRevertMessage::new()
+            }),
+            "memory.set" => said(&BotMemorySetMessage {
+                bot: self.bot()?,
+                fact: self.whole("fact"),
+                version: self.whole("version"),
+                text: self.needs("text", "what the bot is to remember")?,
+                request_id,
+                ..BotMemorySetMessage::new()
+            }),
+            "memory.keep" => said(&BotMemoryKeepMessage {
+                bot: self.bot()?,
+                fact: self.fact()?,
+                version: self.whole("version"),
+                request_id,
+                ..BotMemoryKeepMessage::new()
+            }),
+            "memory.remove" => said(&BotMemoryRemoveMessage {
+                bot: self.bot()?,
+                fact: self.fact()?,
+                version: self.whole("version"),
+                request_id,
+                ..BotMemoryRemoveMessage::new()
+            }),
+            "memory.revert" => said(&BotMemoryRevertMessage {
+                bot: self.bot()?,
+                fact: self.fact()?,
+                version: self.whole("version"),
+                request_id,
+                ..BotMemoryRevertMessage::new()
             }),
             "skill.new" => said(&BotSkillNewMessage {
                 bot: self.bot()?,

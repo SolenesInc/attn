@@ -597,6 +597,11 @@ fn bots_details(subject: &Value) -> View {
             { "path": ["attn", "bots", "b-iris"], "value": {
                 "id": "b-iris", "name": "Iris", "session_id": "iris", "folder": "~/iris",
                 "description": "Keeps the week in order", "instructions": "Ask before you spend money.",
+                "memory": [{ "fact": 1, "versions": [
+                    { "version": 2, "text": "The rent limit is 4 000 a month", "removed": false, "saved_at": "2026-11-12T08:57:00Z",
+                        "quote": { "words": "4 000 is fine", "at": "2026-11-12T08:57:00Z" } },
+                    { "version": 1, "text": "The rent limit is 3 500 a month", "removed": false, "saved_at": "2026-11-10T08:57:00Z" },
+                ] }],
                 "skills": [{
                     "skill": "pay-a-bill", "title": "Pay a bill", "description": "When a bill arrives",
                     "steps": "Check the **sum**", "version": 1, "files": [
@@ -639,6 +644,14 @@ fn a_bots_details_show_every_tab_and_a_worker_that_finished_weeks_ago_and_change
     tap(&mut view, "tab.instructions");
     assert!(says(&view, "Ask before you spend money."));
     assert!(!says(&view, "Save"));
+
+    tap(&mut view, "tab.memory");
+    assert!(says(&view, "You said “4 000 is fine” · 12 Nov"));
+    tap(&mut view, "memory.1.open");
+    assert!(says(&view, "Before: The rent limit is 3 500 a month"));
+    for change in ["+ Add", "Edit", "Remove"] {
+        assert!(!says(&view, change), "{change}");
+    }
 
     tap(&mut view, "tab.skills");
     assert!(!says(&view, "New skill"));

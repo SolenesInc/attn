@@ -12,23 +12,23 @@ use attn_protocol::{
     AutomationDefinitionsResultMessage, AutomationProvenance, AutomationRunSummary,
     AutomationRunsResultMessage, AutomationSchedulePreviewResultMessage, AutomationState,
     AutomationStateRun, AutomationStatesMessage, Bot, BotExchange, BotExchangeMessage,
-    BotExchangesMessage, BotSkillChange, BotSkillChangeMessage, BotSkillFile, BotSkillFileChange,
-    BotSkillShown, BotSkillsMessage, BotVersionsMessage, BrowseDirectoryResultMessage,
-    BusConsumerStatus, BusStatusResultMessage, CalloutShowRequestMessage, CalloutStep,
-    CrewCharterDocument, CrewCharterGetResultMessage, CrewHandoffsGetResultMessage, CrewMember,
-    DelegationChoice, DelegationFallback, DelegationPreferences,
-    DelegationPreferencesResultMessage, DelegationRole, DelegationSelection, Desktop, DesktopPane,
-    DesktopTileContentMessage, DirectoryEntry, DraftSaveResultMessage, FileActivity,
-    FsIndexResultMessage, GardenBed, GardenPlotReadMessage, GardenSearchHit, GardenSearchRange,
-    GardenSearchResultMessage, GetCommandUsageResultMessage, GetRepoInfoResultMessage, Harness,
-    HarnessModel, HarnessModelsResultMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
-    LaunchDesktopResultMessage, LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity,
-    MachineDisk, MachineReading, MachineVitals, MachinesReadResultMessage, ModuleScreen,
-    ModuleSourceEvent, Notification, NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR,
-    PartyView, PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage,
-    RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
-    RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
-    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
+    BotExchangesMessage, BotFact, BotFactVersion, BotMemoryMessage, BotQuote, BotSkillChange,
+    BotSkillChangeMessage, BotSkillFile, BotSkillFileChange, BotSkillShown, BotSkillsMessage,
+    BotVersionsMessage, BrowseDirectoryResultMessage, BusConsumerStatus, BusStatusResultMessage,
+    CalloutShowRequestMessage, CalloutStep, CrewCharterDocument, CrewCharterGetResultMessage,
+    CrewHandoffsGetResultMessage, CrewMember, DelegationChoice, DelegationFallback,
+    DelegationPreferences, DelegationPreferencesResultMessage, DelegationRole, DelegationSelection,
+    Desktop, DesktopPane, DesktopTileContentMessage, DirectoryEntry, DraftSaveResultMessage,
+    FileActivity, FsIndexResultMessage, GardenBed, GardenPlotReadMessage, GardenSearchHit,
+    GardenSearchRange, GardenSearchResultMessage, GetCommandUsageResultMessage,
+    GetRepoInfoResultMessage, Harness, HarnessModel, HarnessModelsResultMessage,
+    InitialStateMessage, InstallCodexUpdateResultMessage, LaunchDesktopResultMessage,
+    LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity, MachineDisk, MachineReading,
+    MachineVitals, MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
+    NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView, PhoneLink,
+    PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
+    RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
+    RepoInfo, RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
     ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
     ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
     ReviewRow, ReviewStop, Seed, SeedAnswer, SeedCheck, SeedContinuation, SeedDocument,
@@ -10233,11 +10233,12 @@ impl IrisChat {
         }
         let mut world = World::start_sized(daemon, size);
         answer_for_skills(&world.daemon);
+        answer_for_memory(&world.daemon);
         world.open_desktop();
         let mut bots = built_in_screen(
             "bots",
             "workers",
-            built_in_files!("bots": "workers.luau", "worker.luau", "worker_list.luau", "worker_pages.luau", "question.luau", "page.luau", "routines.luau", "when.luau", "skills.luau", "change.luau", "diff.luau"),
+            built_in_files!("bots": "workers.luau", "worker.luau", "worker_list.luau", "worker_pages.luau", "question.luau", "page.luau", "routines.luau", "when.luau", "skills.luau", "memory.luau", "change.luau", "diff.luau"),
         );
         bots.screens.push(ModuleScreen {
             name: "page".into(),
@@ -10430,6 +10431,95 @@ fn bot_skills(dark: bool) {
     click(&mut world, Target::key("tile.details:skill.cancel"));
     click(&mut world, Target::key("tile.details:tab.instructions"));
     snap(&mut world, "bot-skills-instructions", dark);
+}
+
+fn irises_memory() -> Vec<BotFact> {
+    let words = |words: &str, at: &str| {
+        Some(BotQuote {
+            words: words.into(),
+            at: format!("2026-11-{at}:00Z"),
+        })
+    };
+    let says = |version: i64, text: &str, quote: Option<BotQuote>| BotFactVersion {
+        version,
+        text: text.into(),
+        saved_at: "2026-11-12T08:57:00Z".into(),
+        quote,
+        ..BotFactVersion::default()
+    };
+    let school = says(
+        1,
+        "Vera starts school in August",
+        words("Vera starts school in August", "12T08:57"),
+    );
+    let raised = says(
+        2,
+        "The rent limit is 4 000 a month",
+        words("I can go up to 4 000 a month now", "12T08:57"),
+    );
+    let rent = says(
+        1,
+        "The rent limit is 3 500 a month",
+        words("the most I can pay is 3 500 a month", "03T18:20"),
+    );
+    let bedrooms = |version: i64| {
+        says(
+            version,
+            "The flat needs three bedrooms",
+            words("we need three bedrooms", "03T18:20"),
+        )
+    };
+    let doubted = BotFactVersion {
+        doubt: words("two bedrooms and a study would do", "10T07:41"),
+        ..bedrooms(2)
+    };
+    let area = says(1, "The new office is in Solna", None);
+    [
+        vec![school],
+        vec![raised, rent],
+        vec![doubted, bedrooms(1)],
+        vec![area],
+    ]
+    .into_iter()
+    .zip(1..)
+    .map(|(versions, fact)| BotFact { fact, versions })
+    .collect()
+}
+
+fn answer_for_memory(daemon: &Daemon) {
+    daemon.on("bot_memory_get", |request| {
+        message(BotMemoryMessage {
+            bot: request["bot"].as_str().unwrap().into(),
+            facts: irises_memory(),
+            ..BotMemoryMessage::new()
+        })
+    });
+}
+
+fn bot_memory(dark: bool) {
+    let card = |fact: i64, version: i64, change: &str, name: &str| json!({"bot": "iris", "what": "memory", "fact": fact, "version": version, "change": change, "name": name});
+    let chat = || {
+        IrisChat::default()
+        .hears("Two things. Vera starts school in August, so we need to be near one. And I got the raise, so I can go up to 4 000 a month now.")
+        .card("change", card(1, 1, "made", "Vera starts school in August"), "Remembered: Vera starts school in August")
+        .card("change", card(2, 2, "changed", "The rent limit is 4 000 a month"), "Changed in memory: The rent limit is 4 000 a month")
+        .says("Good news. I'll look near schools, up to 4 000 a month.")
+    };
+    let mut world = chat().open(dark);
+    click(
+        &mut world,
+        Target::role("button").name("Changed in memory: The rent limit is 4 000 a month"),
+    );
+    snap(&mut world, "bot-memory-card-open", dark);
+    let mut world = chat().with_details().open(dark);
+    click(&mut world, Target::key("tile.details:tab.memory"));
+    snap(&mut world, "bot-memory-list", dark);
+    click(&mut world, Target::key("tile.details:memory.2.open"));
+    snap(&mut world, "bot-memory-before", dark);
+    click(&mut world, Target::key("tile.details:memory.3.open"));
+    snap(&mut world, "bot-memory-doubt", dark);
+    click(&mut world, Target::key("tile.details:memory.edit"));
+    snap(&mut world, "bot-memory-edit", dark);
 }
 
 fn iris_chat() -> IrisChat {
@@ -11481,7 +11571,7 @@ fn bot_routine_runs(dark: bool) {
         world.daemon.emit(built_in_screen(
             "bots",
             "page",
-            built_in_files!("bots": "page.luau", "skills.luau", "worker_list.luau", "worker_pages.luau", "worker.luau", "routines.luau", "when.luau", "diff.luau"),
+            built_in_files!("bots": "page.luau", "skills.luau", "memory.luau", "worker_list.luau", "worker_pages.luau", "worker.luau", "routines.luau", "when.luau", "diff.luau"),
         ));
         world.settle_until("the page draws", |world| {
             world.screen().find(Target::key("tab.routines")).is_some()
@@ -15697,6 +15787,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("bot_routine_runs", || bot_routine_runs(dark));
         scene("bot_details", || bot_details(dark));
         scene("bot_skills", || bot_skills(dark));
+        scene("bot_memory", || bot_memory(dark));
         scene("sidebar_automations", || sidebar_automations(dark));
         scene("tile_headers", || tile_headers(dark, false));
         scene("agent_sublines", || agent_sublines(dark));

@@ -60,6 +60,11 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"automation_versions_get":        {Placement{LocatorHome, ""}},
 		"background_task_started":        {Placement{LocatorHere, ""}},
 		"bot_exchanges_get":              {Placement{LocatorHome, ""}},
+		"bot_memory_get":                 {Placement{LocatorHome, ""}},
+		"bot_memory_keep":                {Placement{LocatorHome, ""}},
+		"bot_memory_remove":              {Placement{LocatorHome, ""}},
+		"bot_memory_revert":              {Placement{LocatorHome, ""}},
+		"bot_memory_set":                 {Placement{LocatorHome, ""}},
 		"bot_new":                        {Placement{LocatorHome, ""}},
 		"bot_remove":                     {Placement{LocatorHome, ""}},
 		"bot_revert":                     {Placement{LocatorHome, ""}},
@@ -670,6 +675,66 @@ func (m BotExchangesGetMessage) Placement() Placement {
 }
 
 func (m BotExchangesGetMessage) Locate() string {
+	return ""
+}
+
+func (BotMemoryGetMessage) CommandName() string {
+	return "bot_memory_get"
+}
+
+func (m BotMemoryGetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotMemoryGetMessage) Locate() string {
+	return ""
+}
+
+func (BotMemoryKeepMessage) CommandName() string {
+	return "bot_memory_keep"
+}
+
+func (m BotMemoryKeepMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotMemoryKeepMessage) Locate() string {
+	return ""
+}
+
+func (BotMemoryRemoveMessage) CommandName() string {
+	return "bot_memory_remove"
+}
+
+func (m BotMemoryRemoveMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotMemoryRemoveMessage) Locate() string {
+	return ""
+}
+
+func (BotMemoryRevertMessage) CommandName() string {
+	return "bot_memory_revert"
+}
+
+func (m BotMemoryRevertMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotMemoryRevertMessage) Locate() string {
+	return ""
+}
+
+func (BotMemorySetMessage) CommandName() string {
+	return "bot_memory_set"
+}
+
+func (m BotMemorySetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotMemorySetMessage) Locate() string {
 	return ""
 }
 

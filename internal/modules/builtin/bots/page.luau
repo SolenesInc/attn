@@ -3,6 +3,7 @@ local ui = require("@rune/ui")
 local store = require("@attn/store")
 local from_attn = store.of("attn")
 local attn = require("@attn/attn")
+local memory = require("./memory")
 local routines = require("./routines")
 local skills = require("./skills")
 local worker_list = require("./worker_list")
@@ -10,6 +11,7 @@ local worker_list = require("./worker_list")
 local TABS = {
 	{ id = "profile", label = "Profile" },
 	{ id = "instructions", label = "Instructions" },
+	{ id = "memory", label = "Memory" },
 	{ id = "skills", label = "Skills" },
 	{ id = "routines", label = "Routines" },
 	{ id = "workers", label = "Workers" },
@@ -210,6 +212,8 @@ local function go_to(asked: string)
 			switch_tab(name)
 			if name == "routines" and item ~= "" then
 				routines.show(tonumber(item))
+			elseif name == "memory" and item ~= "" then
+				memory.show(tonumber(item))
 			elseif name == "skills" and item ~= "" then
 				skills.show(item)
 			end
@@ -531,7 +535,7 @@ return {
 		end
 
 		local width = attn.size().w
-		local narrow = width > 0 and width < 380
+		local narrow = width > 0 and width < 460
 		local tabs: { any } = {}
 		for _, each in TABS do
 			table.insert(tabs, tab_button(each.id, each.label, tab == each.id))
@@ -550,13 +554,15 @@ return {
 			ui.row({
 				key = "page.tabs",
 				role = "tablist",
-				px = 16,
-				gap = if narrow then 8 else 14,
+				px = if narrow then 10 else 16,
+				gap = if narrow then 4 else 14,
+				scrollX = true,
 			}, tabs),
 		})
 
 		local body = if tab == "instructions"
 			then if view_only then show_instructions(bot) else render_instructions(bot)
+			elseif tab == "memory" then memory.render(bot)
 			elseif tab == "skills" then skills.render(bot)
 			elseif tab == "routines" then routines.render(bot)
 			elseif tab == "workers" then worker_list.render(bot)

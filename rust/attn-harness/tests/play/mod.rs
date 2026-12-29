@@ -210,6 +210,7 @@ fn input_change(asked: InputChangeAsked) -> InputChange {
                 instructions: to.instructions,
                 routine_changes: to.routines,
                 skills: None,
+                memory: None,
             },
         }),
         InputChangeAsked::Unsent(id) => InputChange::MarkUnsent(id),

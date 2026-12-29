@@ -145,6 +145,7 @@ struct InputRow {
     ring_settled: bool,
     bot_routines: Option<i64>,
     bot_skills: Option<i64>,
+    bot_memory: Option<i64>,
 }
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -389,6 +390,7 @@ impl InputPlace {
                 instructions: row.input.bot_instructions,
                 routine_changes: row.bot_routines,
                 skills: row.bot_skills,
+                memory: row.bot_memory,
             },
         }
     }

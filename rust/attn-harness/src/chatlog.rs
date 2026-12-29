@@ -715,8 +715,10 @@ impl Chat {
     /// What the chat's agent had been told of its bot with the last prompt it read, None where no prompt recorded it. No
     /// prompt after the entry at that place counts, such as the owed one of the head: a harness that comes back to the chat
     /// read none after it. One that is new to the chat is told of it from the start, so the chat's first prompt counts.
+    /// The bot's memory reaches an agent only with a prompt, so it counts only while the agent's conversation still has it.
     pub async fn bot_told(&self, until: Option<i64>) -> Result<BotTold> {
-        self.read(async move |kept| Ok(kept.bot_told(until))).await
+        self.read(async move |kept| kept.bot_told(until).await)
+            .await
     }
 
     pub async fn ends_after(&self, after: i64) -> Result<bool> {

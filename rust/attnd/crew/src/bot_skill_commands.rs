@@ -229,7 +229,7 @@ impl Daemon {
         self.send_to_client(&from.client, &answer);
     }
 
-    async fn bot_to_show(&self, profile: &str, bot: &str) -> Option<Bot> {
+    pub(super) async fn bot_to_show(&self, profile: &str, bot: &str) -> Option<Bot> {
         if !self.bots_on() {
             return None;
         }

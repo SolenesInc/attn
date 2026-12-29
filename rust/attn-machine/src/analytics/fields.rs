@@ -125,6 +125,8 @@ pub fn sample_fields(sample: &str) -> &'static Fields {
             ("stop_reason", Safe),
             ("previous_run", Id),
         ],
+        "bot_memory_change" => &[("what", Safe), ("by", Safe)],
+        "bot_memory_read" => &[("what", Safe)],
         "process" => &[("processes.role", Safe), ("processes.shell", Safe)],
         _ => &[],
     }

@@ -22,6 +22,7 @@ type Change = {
 local SIGN = { added = "+ ", removed = "− ", kept = "  ", skipped = "" }
 local INK = { added = "success", removed = "error", kept = "text-2", skipped = "text-3" }
 
+local unfolded = false
 local reverting = false
 local refused: string? = nil
 local drawn_lines: any = nil
@@ -121,6 +122,58 @@ local function skill_change(): Change?
 	}
 end
 
+local MEMORY = {
+	made = "Remembered",
+	changed = "Changed in memory",
+	doubted = "Not sure",
+	settled = "Still right",
+	removed = "Removed from memory",
+	restored = "Restored in memory",
+}
+
+local function fact_text(version: any): string
+	if version.removed then
+		return ""
+	end
+	local lines = { version.text }
+	if version.quote then
+		table.insert(lines, "“" .. version.quote.words .. "”")
+	end
+	if version.doubt then
+		table.insert(lines, "Not sure: later you said “" .. version.doubt.words .. "”")
+	end
+	return table.concat(lines, "\n")
+end
+
+local function memory_change(): Change?
+	local versions: { any } = {}
+	for _, fact in subject.bot and from_attn.read.value("bots", subject.bot, "memory") or {} do
+		if fact.fact == subject.fact then
+			versions = fact.versions
+		end
+	end
+	local at = #versions - subject.version + 1
+	local change, before, newer = versions[at], versions[at + 1], versions[at - 1]
+	if not change then
+		return nil
+	end
+	return {
+		title = MEMORY[subject.change],
+		saved_at = change.saved_at,
+		state = if not newer then "applied" elseif newer.restored_from then "reverted" else "changed since",
+		texts = { { before = if before then fact_text(before) else "", after = fact_text(change) } },
+		revert = if not newer
+			then {
+				command = "memory.revert",
+				args = { bot = subject.bot, fact = subject.fact, version = subject.version },
+			}
+			else nil,
+		open = if versions[1].removed
+			then nil
+			else { label = "Open memory", tab = "memory/" .. subject.fact },
+	}
+end
+
 local function run_of_lines(key: string, run: any)
 	local tint = INK[run.sign]
 	local said: { any } = {}
@@ -205,7 +258,31 @@ return {
 		local change = if subject.what == "routine"
 			then routine_change()
 			elseif subject.what == "skill" then skill_change()
+			elseif subject.what == "memory" then memory_change()
 			else text_change()
+		if subject.what == "memory" and not (unfolded and change) then
+			local title = MEMORY[subject.change]
+			return ui.row({
+				key = "change.fold",
+				role = "button",
+				label = title .. ": " .. subject.name,
+				expanded = false,
+				focusable = true,
+				gap = 8,
+				align = "center",
+				onPress = function()
+					unfolded = true
+				end,
+			}, {
+				ui.text("±", { size = 13, color = "text-3" }),
+				ui.rich(
+					{ { text = title, bold = true, color = "text" }, " · " .. subject.name },
+					{ key = "change.line", size = 13, color = "text-2", shrink = true, minW = 0, wrap = true }
+				),
+				ui.spacer(),
+				ui.icon("chevron-down", { size = "small", color = "muted", rotate = -90 }),
+			})
+		end
 		if not change then
 			return nil
 		end

@@ -60,6 +60,8 @@ pub struct Crew {
     pub bot_rows: tokio::sync::Mutex<HashMap<SessionID, CountedChat>>,
     /// Held while the versions of a bot's skills are compared with their folders, by the bot's id.
     pub skills: KeyedLocks<String>,
+    /// Held while a bot's memory is changed, by the bot's id.
+    pub memories: KeyedLocks<String>,
     /// How often the files of a bot's skills were reported as changed, by the bot's id.
     pub skill_reports: Mutex<HashMap<String, u64>>,
     /// Held while the questions of workers are handed to their bots or passed on, so that each goes once.

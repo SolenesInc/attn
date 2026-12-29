@@ -270,6 +270,8 @@ pub struct LaunchRequest {
     pub unattended: UnattendedLaunchSpec,
     pub guidance: prompts::Launch,
     pub awareness_dirs: Vec<String>,
+    /// attn keeps what the agent remembers, so the harness keeps no notes of its own.
+    pub attn_remembers: bool,
     /// attn knows the user trusts the folder, so the harness settles its folder-trust question instead of asking it.
     pub trusted_folder: bool,
     pub note: RawJson,
@@ -301,6 +303,7 @@ impl LaunchRequest {
             unattended: UnattendedLaunchSpec::default(),
             guidance: prompts::Launch::default(),
             awareness_dirs: Vec::new(),
+            attn_remembers: false,
             trusted_folder: false,
             note: RawJson::default(),
             lifecycle: String::new(),

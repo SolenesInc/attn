@@ -78,13 +78,23 @@ const PROMPTS: [&str; 3] = ["session/prompt", "attnx submit", "attnx submit stee
 pub struct ChatTurn {
     prompt: String,
     argv: Vec<String>,
+    env: Vec<String>,
 }
 
 impl ChatTurn {
+    pub fn env(&self, name: &str) -> Option<&str> {
+        env(&self.env, name)
+    }
+
     /// What the program was started with after the flag.
     pub fn flag(&self, name: &str) -> Option<&str> {
         flag(&self.argv, name)
     }
+}
+
+fn env<'a>(set: &'a [String], name: &str) -> Option<&'a str> {
+    let mut set = set.iter().filter_map(|entry| entry.split_once('='));
+    set.find_map(|(key, value)| (key == name).then_some(value))
 }
 
 fn flag<'a>(argv: &'a [String], name: &str) -> Option<&'a str> {
@@ -301,12 +311,7 @@ impl Run {
 
     /// An environment variable the program was started with.
     pub fn env(&self, name: &str) -> Option<&str> {
-        let prefix = format!("{name}=");
-        self.launch
-            .env
-            .as_deref()?
-            .iter()
-            .find_map(|entry| entry.strip_prefix(&prefix))
+        env(self.launch.env.as_deref()?, name)
     }
 
     /// The next prompt that the agent took.

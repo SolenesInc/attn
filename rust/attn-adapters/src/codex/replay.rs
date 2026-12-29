@@ -903,7 +903,7 @@ impl HostSessions for SharedHost {
             SessionLaunchInfo {
                 context_cap: known.cap,
                 approval_route: ApprovalRoute::read(&known.route),
-                crew_bound: known.crew,
+                attn_remembers: known.crew,
                 awareness_dirs: known.dirs,
                 ..SessionLaunchInfo::default()
             }

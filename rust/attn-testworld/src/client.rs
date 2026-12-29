@@ -162,13 +162,29 @@ impl Client {
         refused.expect_err(command)
     }
 
+    /// The same for a command that a session runs.
+    pub fn refusal_as(&self, session: &str, command: &str, args: Value) -> CommandRefusal {
+        let refused = self.try_run_from::<Value>(Some(session), command, args);
+        refused.expect_err(command)
+    }
+
     /// The daemon's answer to a command of the CLI that it may refuse.
     pub fn try_run<T: DeserializeOwned>(
         &self,
         command: &str,
         args: Value,
     ) -> Result<T, CommandRefusal> {
+        self.try_run_from(None, command, args)
+    }
+
+    fn try_run_from<T: DeserializeOwned>(
+        &self,
+        from: Option<&str>,
+        command: &str,
+        args: Value,
+    ) -> Result<T, CommandRefusal> {
         let answer = self.answer(&RunCommandMessage {
+            session_id: from.map(Into::into),
             command: command.into(),
             args: Some(serde_json::from_value(args).unwrap()),
             ..RunCommandMessage::new()

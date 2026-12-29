@@ -2595,6 +2595,9 @@ type Bot struct {
 	// LastLineAt corresponds to the JSON schema field "last_line_at".
 	LastLineAt *string `json:"last_line_at,omitempty,omitzero"`
 
+	// MemoryVersion corresponds to the JSON schema field "memory_version".
+	MemoryVersion int `json:"memory_version"`
+
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
@@ -2682,9 +2685,152 @@ type BotExchangesMessage struct {
 	Exchanges []BotExchange `json:"exchanges"`
 }
 
+type BotFact struct {
+	// Fact corresponds to the JSON schema field "fact".
+	Fact int `json:"fact"`
+
+	// Versions corresponds to the JSON schema field "versions".
+	Versions []BotFactVersion `json:"versions"`
+}
+
+type BotFactVersion struct {
+	// Doubt corresponds to the JSON schema field "doubt".
+	Doubt *BotQuote `json:"doubt,omitempty,omitzero"`
+
+	// Quote corresponds to the JSON schema field "quote".
+	Quote *BotQuote `json:"quote,omitempty,omitzero"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed bool `json:"removed"`
+
+	// RestoredFrom corresponds to the JSON schema field "restored_from".
+	RestoredFrom *int `json:"restored_from,omitempty,omitzero"`
+
+	// SavedAt corresponds to the JSON schema field "saved_at".
+	SavedAt string `json:"saved_at"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
 type BotListResult struct {
 	// Bots corresponds to the JSON schema field "bots".
 	Bots []Bot `json:"bots"`
+}
+
+type BotMemoryChangeResult struct {
+	// Fact corresponds to the JSON schema field "fact".
+	Fact int `json:"fact"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed bool `json:"removed"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
+type BotMemoryGetMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+}
+
+type BotMemoryKeepMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Fact corresponds to the JSON schema field "fact".
+	Fact int `json:"fact"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *int `json:"version,omitempty,omitzero"`
+}
+
+type BotMemoryListResult struct {
+	// Facts corresponds to the JSON schema field "facts".
+	Facts []BotFact `json:"facts"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed []BotFact `json:"removed,omitempty,omitzero"`
+}
+
+type BotMemoryMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Facts corresponds to the JSON schema field "facts".
+	Facts []BotFact `json:"facts"`
+}
+
+type BotMemoryRemoveMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Fact corresponds to the JSON schema field "fact".
+	Fact int `json:"fact"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *int `json:"version,omitempty,omitzero"`
+}
+
+type BotMemoryRevertMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Fact corresponds to the JSON schema field "fact".
+	Fact int `json:"fact"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *int `json:"version,omitempty,omitzero"`
+}
+
+type BotMemorySetMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Fact corresponds to the JSON schema field "fact".
+	Fact *int `json:"fact,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *int `json:"version,omitempty,omitzero"`
 }
 
 type BotMsgResult struct {
@@ -2701,6 +2847,14 @@ type BotNewMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+}
+
+type BotQuote struct {
+	// At corresponds to the JSON schema field "at".
+	At string `json:"at"`
+
+	// Words corresponds to the JSON schema field "words".
+	Words string `json:"words"`
 }
 
 type BotRemoveMessage struct {

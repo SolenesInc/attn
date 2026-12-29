@@ -2,7 +2,8 @@ use std::collections::HashSet;
 
 use attn_client::{REFRESH_PRS_ID, TileKey, pr_action_id};
 use attn_protocol::{
-    ApprovePRMessage, BotNewMessage, BotRevertMessage, BotSetMessage, BotSkillFileText,
+    ApprovePRMessage, BotMemoryKeepMessage, BotMemoryRemoveMessage, BotMemoryRevertMessage,
+    BotMemorySetMessage, BotNewMessage, BotRevertMessage, BotSetMessage, BotSkillFileText,
     BotSkillNewMessage, BotSkillRemoveMessage, BotSkillRevertMessage, BotSkillSetMessage,
     CancelCountdownMessage, ChatModelMessage, CommandOutcomeEvent, CrewCloseMessage,
     CrewStartMessage, PR, RefreshPRsMessage, ReloadSessionMessage, RenameSessionMessage,
@@ -36,6 +37,7 @@ enum Target {
     Agent,
     Member,
     Bot,
+    Memory,
     Skill,
     Routine,
     PullRequest,
@@ -146,6 +148,10 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("bot.revert", Target::Bot, On::Attn),
     cmd("bot.remove", Target::Bot, On::Window),
     cmd("bot.page", Target::Bot, On::Window),
+    cmd("memory.set", Target::Memory, On::Attn),
+    cmd("memory.keep", Target::Memory, On::Attn),
+    cmd("memory.remove", Target::Memory, On::Attn),
+    cmd("memory.revert", Target::Memory, On::Attn),
     cmd("skill.new", Target::Skill, On::Attn),
     cmd("skill.set", Target::Skill, On::Attn),
     cmd("skill.remove", Target::Skill, On::Attn),
@@ -384,6 +390,10 @@ fn execute(
                 );
             }
             let ran = on_bot(state, command, &args, tx);
+            ask_home(state, press, ran, outcome, tx);
+        }
+        Target::Memory => {
+            let ran = on_memory(state, command, &args);
             ask_home(state, press, ran, outcome, tx);
         }
         Target::Skill => {
@@ -824,6 +834,66 @@ fn bots_on(state: &State) -> Result<(), String> {
         return Ok(());
     }
     Err("Bots is off. Turn it on in Settings → Experimental → Bots (bots_enabled)".into())
+}
+
+fn on_memory(state: &mut State, command: &str, args: &Args) -> Result<Ran, String> {
+    bots_on(state)?;
+    let request_id = state.next_request_id();
+    let asked = request_id.clone();
+    let needs = |name: &str, what: &str| {
+        let missing = || format!("attn.run(\"{command}\") needs {name}, {what}");
+        args.text(name).ok_or_else(missing)
+    };
+    let bot = needs("bot", "the bot's id or name")?;
+    let (fact, version) = (args.whole("fact"), args.whole("version"));
+    if command == "memory.set" {
+        return at_home(
+            asked,
+            BotMemorySetMessage {
+                bot,
+                fact,
+                version,
+                text: needs("text", "what the bot is to remember")?,
+                request_id,
+                ..BotMemorySetMessage::new()
+            },
+        );
+    }
+    let missing = || format!("attn.run(\"{command}\") needs fact, the number of the fact");
+    let fact = fact.ok_or_else(missing)?;
+    match command {
+        "memory.keep" => at_home(
+            asked,
+            BotMemoryKeepMessage {
+                bot,
+                fact,
+                version,
+                request_id,
+                ..BotMemoryKeepMessage::new()
+            },
+        ),
+        "memory.remove" => at_home(
+            asked,
+            BotMemoryRemoveMessage {
+                bot,
+                fact,
+                version,
+                request_id,
+                ..BotMemoryRemoveMessage::new()
+            },
+        ),
+        "memory.revert" => at_home(
+            asked,
+            BotMemoryRevertMessage {
+                bot,
+                fact,
+                version,
+                request_id,
+                ..BotMemoryRevertMessage::new()
+            },
+        ),
+        _ => Err(format!("a screen cannot run {command}")),
+    }
 }
 
 fn on_skill(state: &mut State, command: &str, args: &Args) -> Result<Ran, String> {

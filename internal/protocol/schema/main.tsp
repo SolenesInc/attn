@@ -6676,6 +6676,53 @@ model BotSkillRevertMessage {
   version?: int32;              // Set, the revert is refused once the skill moved past it
 }
 
+// Read all that a bot remembers, answered with bot_memory.
+@extension("x-on", #{ home: true })
+model BotMemoryGetMessage {
+  cmd: "bot_memory_get";
+  bot: string;                  // The bot's id
+}
+
+// Give a bot a fact to remember, or one of its facts another text. The fact then rests on no words from the chat.
+@extension("x-on", #{ home: true })
+model BotMemorySetMessage {
+  cmd: "bot_memory_set";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+  fact?: int32;                 // Absent for a new fact
+  version?: int32;              // Set, the change is refused once the fact moved past it
+  text: string;
+}
+
+// Say that a fact is still right, which ends its doubt.
+@extension("x-on", #{ home: true })
+model BotMemoryKeepMessage {
+  cmd: "bot_memory_keep";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+  fact: int32;
+  version?: int32;              // Set, the change is refused once the fact moved past it
+}
+
+@extension("x-on", #{ home: true })
+model BotMemoryRemoveMessage {
+  cmd: "bot_memory_remove";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+  fact: int32;
+  version?: int32;              // Set, the removal is refused once the fact moved past it
+}
+
+// Undo a fact's newest change, a removal among them.
+@extension("x-on", #{ home: true })
+model BotMemoryRevertMessage {
+  cmd: "bot_memory_revert";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+  fact: int32;
+  version?: int32;              // Set, the revert is refused once the fact moved past it
+}
+
 // Read the profile's automations with their newest runs, answered with
 // automation_states. A client reads them again as automations_changed names them.
 @extension("x-on", #{ home: true })
@@ -10781,6 +10828,7 @@ model Bot {
   instructions_version: int32;  // One more with each change of the instructions
   description_version: int32;   // One more with each change of the description
   skills_version: int32;        // One more with each change of a skill
+  memory_version: int32;        // One more with each change of a fact that the bot remembers
   folder: string;               // The bot folder, on the home's machine
   session_id: SessionID;        // The bot chat
   last_line?: string;           // The first line of the bot's last message
@@ -10868,6 +10916,47 @@ model BotSkillChangeMessage {
   skill: string;
   version: int32;
   change?: BotSkillChange;      // Absent when attn does not keep the versions that show it
+}
+
+// The user's words in a bot's chat.
+model BotQuote {
+  words: string;
+  at: string;                   // When the user wrote them
+}
+
+// A fact that a bot remembers, or did until it was removed.
+model BotFact {
+  fact: int32;                  // Its number in the bot's memory, the same through every change
+  versions: BotFactVersion[];   // What it says now, then what it said before each change, newest first
+}
+
+model BotFactVersion {
+  version: int32;               // One more with each change of the fact
+  text: string;
+  quote?: BotQuote;             // The words that it rests on; absent when the user wrote the fact itself
+  doubt?: BotQuote;             // Later words that may make it wrong
+  removed: boolean;             // Whether this change removed the fact
+  restored_from?: int32;        // Set on a revert: the version that it brought back, 0 for none before version 1
+  saved_at: string;
+}
+
+model BotMemoryListResult {
+  facts: BotFact[];             // By number
+  removed?: BotFact[];          // The facts that were removed, by number
+}
+
+model BotMemoryChangeResult {
+  fact: int32;
+  version: int32;               // The fact's newest version
+  text: string;
+  removed: boolean;             // Whether the fact is gone now
+}
+
+// All that a bot remembers, in answer to bot_memory_get.
+model BotMemoryMessage {
+  event: "bot_memory";
+  bot: string;
+  facts: BotFact[];             // By number, the removed ones too
 }
 
 enum BotText {

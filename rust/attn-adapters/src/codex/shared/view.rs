@@ -681,7 +681,7 @@ impl CodexShared {
             .await?;
         self.instruct(connection, params, &launch_as, &tools, profile, &dir)
             .await?;
-        if info.crew_bound {
+        if info.attn_remembers {
             set(&mut config, "features.memories", &false);
             set(&mut config, "memories.generate_memories", &false);
         }

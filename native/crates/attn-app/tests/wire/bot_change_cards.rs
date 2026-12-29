@@ -31,6 +31,7 @@ fn ledger(instructions: i64, description: i64) -> Bot {
         instructions_version: instructions,
         description_version: description,
         skills_version: 0,
+        memory_version: 0,
         ..bot("ledger", "Ledger", "s-ledger")
     }
 }

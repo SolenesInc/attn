@@ -375,6 +375,7 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
                     Data::Integer(b.description_version),
                 ),
                 ("skills_version".to_owned(), Data::Integer(b.skills_version)),
+                ("memory_version".to_owned(), Data::Integer(b.memory_version)),
                 ("folder".to_owned(), Data::from(b.folder.as_str())),
                 ("session_id".to_owned(), Data::from(b.session_id.as_str())),
                 ("index".to_owned(), Data::Integer(index as i64)),
@@ -402,6 +403,10 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
             if let Some(versions) = facts.bot_versions.get(&b.id) {
                 let versions = serde_json::json!(versions);
                 fields.insert("versions".to_owned(), crate::scripts::data_of(&versions));
+            }
+            if let Some(memory) = facts.bot_memory.get(&b.id) {
+                let memory = serde_json::json!(memory);
+                fields.insert("memory".to_owned(), crate::scripts::data_of(&memory));
             }
             if let Some(skills) = facts.bot_skills.shown.get(&b.id) {
                 let skills = serde_json::json!(skills);

@@ -681,6 +681,12 @@ impl Daemon {
                 {
                     fields.insert("skills".into(), json!(self.bot_skills_shown(&bot).await));
                 }
+                let of_memory = |subject: &&Value| subject["what"] == "memory";
+                if (about.iter()).any(|subject| whole_bot(subject) || of_memory(subject))
+                    && let Ok(bot) = self.bot_named(profile, &bot.id).await
+                {
+                    fields.insert("memory".into(), json!(self.bot_memory_shown(&bot).await));
+                }
             }
             data.put("bots", &bot.id, fields);
         }

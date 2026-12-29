@@ -88,4 +88,53 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "version", cli: Cli::Flag("version"), value: Value::Int, source: Source::Given, required: false, list: false },
         ],
     },
+    Command {
+        name: "memory ls",
+        result: true,
+        runs_without_daemon: false,
+        usage: &["no_bot"],
+        args: &[
+            Arg { name: "bot", cli: Cli::Flag("bot"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
+        name: "memory save",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "text", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "quote", cli: Cli::Flag("quote"), value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "fact", cli: Cli::Flag("fact"), value: Value::Int, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
+        name: "memory doubt",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "fact", cli: Cli::Pos, value: Value::Int, source: Source::Given, required: true, list: false },
+            Arg { name: "quote", cli: Cli::Flag("quote"), value: Value::Text, source: Source::Given, required: true, list: false },
+        ],
+    },
+    Command {
+        name: "memory remove",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "fact", cli: Cli::Pos, value: Value::Int, source: Source::Given, required: true, list: false },
+        ],
+    },
+    Command {
+        name: "memory revert",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "fact", cli: Cli::Pos, value: Value::Int, source: Source::Given, required: true, list: false },
+            Arg { name: "version", cli: Cli::Flag("version"), value: Value::Int, source: Source::Given, required: false, list: false },
+        ],
+    },
 ];

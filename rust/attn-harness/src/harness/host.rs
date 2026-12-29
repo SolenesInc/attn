@@ -274,6 +274,8 @@ pub struct BotTold {
     pub routine_changes: Option<i64>,
     /// The mark of the list of skills that the agent has, None when attn knows of none.
     pub skills: Option<i64>,
+    /// The number of the newest change of the bot's memory that the agent has, None when its conversation has no memory.
+    pub memory: Option<i64>,
 }
 
 pub trait HostSessions: Send + Sync {
@@ -410,7 +412,8 @@ impl std::error::Error for ShellExitError {}
 pub struct SessionLaunchInfo {
     pub context_cap: i64,
     pub approval_route: Option<ApprovalRoute>,
-    pub crew_bound: bool,
+    /// attn keeps what the agent remembers, so its harness keeps no notes of its own.
+    pub attn_remembers: bool,
     pub awareness_dirs: Vec<String>,
     pub unprompted: bool,
 }

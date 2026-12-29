@@ -16,6 +16,7 @@ use attn_store::TerminalBinding;
 use brout::decision::Request as Question;
 use brout::gateway::Config;
 use brout::router::Decided;
+use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use attnd_base::home::home_move::Answered;
@@ -32,6 +33,7 @@ pub trait HomeInterface {
     fn analytics_captured_since(&self, at: Option<SystemTime>) -> bool;
     async fn configure_analytics(self: &Arc<Self>);
     async fn start_analytics(self: &Arc<Self>) -> Result<(), String>;
+    async fn record_sample(&self, name: &str, session: &str, props: Value);
     async fn record_run_ended(self: &std::sync::Arc<Self>, session: &str, run: Run);
     async fn model_called(&self, session: &str, at: SystemTime, call: ModelCall);
     fn analytics_build(&self) -> Build;

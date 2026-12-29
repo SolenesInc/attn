@@ -120,6 +120,7 @@ fn launch_request(world: &World, bits: u32) -> LaunchRequest {
             crew: "captain".into(),
             ..prompts::Launch::default()
         };
+        req.attn_remembers = true;
     }
     if on(11) {
         let spec = &mut req.unattended;

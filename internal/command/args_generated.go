@@ -18,6 +18,7 @@ const (
 	CodeAskNotOpen                  = "ask_not_open"
 	CodeBadBookmark                 = "bad_bookmark"
 	CodeBadCapture                  = "bad_capture"
+	CodeBadFact                     = "bad_fact"
 	CodeBadFolder                   = "bad_folder"
 	CodeBadManifest                 = "bad_manifest"
 	CodeBadMode                     = "bad_mode"
@@ -48,6 +49,7 @@ const (
 	CodeEmptyWords                  = "empty_words"
 	CodeEvidenceNameTaken           = "evidence_name_taken"
 	CodeExists                      = "exists"
+	CodeFactNotFound                = "fact_not_found"
 	CodeFallbackWithTarget          = "fallback_with_target"
 	CodeGrowingSeedsHeld            = "growing_seeds_held"
 	CodeIDMismatch                  = "id_mismatch"
@@ -112,6 +114,7 @@ const (
 	CodePassageNotUnique            = "passage_not_unique"
 	CodePlotAndStale                = "plot_and_stale"
 	CodePRWithoutWhenMerged         = "pr_without_when_merged"
+	CodeQuoteNotFound               = "quote_not_found"
 	CodeReferenceNeedsPath          = "reference_needs_path"
 	CodeRefused                     = "refused"
 	CodeReposAndClear               = "repos_and_clear"
@@ -205,6 +208,11 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"bot_msg":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists."}},
 		"bot skill ls":            {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists."}},
 		"bot skill revert":        {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "nothing_to_revert": "Name a skill that bot_skill_ls lists, or one that was removed, or write the files you want.", "not_newest": "Read the skills with bot_skill_ls, then revert the newest version if you still want to.", "unreadable": "Repair the folder as bot_skill_ls says, then revert."}},
+		"bot memory ls":           {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists."}},
+		"bot memory save":         {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Tell the bot with agent_msg; a bot saves its own facts.", "fact_not_found": "Name a fact that bot_memory_ls lists, or leave {fact} out.", "bad_fact": "Give the fact in one sentence of at most 500 characters, or save several facts.", "quote_not_found": "Copy {quote} again, exactly as the user wrote it in one of their messages or answers."}},
+		"bot memory doubt":        {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Tell the bot with agent_msg; a bot keeps its own memory.", "fact_not_found": "Name a fact that bot_memory_ls lists.", "quote_not_found": "Copy {quote} again, exactly as the user wrote it in one of their messages or answers."}},
+		"bot memory remove":       {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Tell the bot with agent_msg; a bot keeps its own memory.", "fact_not_found": "Name a fact that bot_memory_ls lists."}},
+		"bot memory revert":       {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Tell the bot with agent_msg; a bot keeps its own memory.", "fact_not_found": "Name a fact that bot_memory_ls lists, under `removed` too.", "not_newest": "Read the facts with bot_memory_ls, then revert the newest version if you still want to."}},
 		"brout show":              {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"brout apply":             {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"invalid_config": "Fix the field the message names and apply the file again."}},
 		"brout test":              {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
@@ -634,6 +642,30 @@ type BotSkillLsArgs struct {
 type BotSkillRevertArgs struct {
 	Skill   string `json:"skill,omitempty"`
 	Bot     string `json:"bot,omitempty"`
+	Version *int64 `json:"version,omitempty"`
+}
+
+type BotMemoryLsArgs struct {
+	Bot string `json:"bot,omitempty"`
+}
+
+type BotMemorySaveArgs struct {
+	Text  string `json:"text,omitempty"`
+	Quote string `json:"quote,omitempty"`
+	Fact  *int64 `json:"fact,omitempty"`
+}
+
+type BotMemoryDoubtArgs struct {
+	Fact  *int64 `json:"fact,omitempty"`
+	Quote string `json:"quote,omitempty"`
+}
+
+type BotMemoryRemoveArgs struct {
+	Fact *int64 `json:"fact,omitempty"`
+}
+
+type BotMemoryRevertArgs struct {
+	Fact    *int64 `json:"fact,omitempty"`
 	Version *int64 `json:"version,omitempty"`
 }
 
