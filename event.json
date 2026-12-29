@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A bot message to a bot that fails to start launches a second failing agent",
+  "at": "2026-12-29T05:20:49.935Z",
+  "detail": "Confirmed by the review-main reviewer and a fresh verifier at 12abace93ed200b30a156324c9279a56685b1253.\n\nCommit: 0a2fa1c465 (seed s-7pepqg)\nLocation: rust/attnd/crew/src/bot_messages.rs:338-346 and 162-164\n\nTrigger: a bot sends bot_msg to another bot whose harness process starts (open_journal() is some) and then refuses initialization or session setup (Claude streamjson/effects.rs:616-630, ACP acp/handler.rs:1033-1040, attnx attnx/mapper.rs:538-575).\n\nWhat happens: Conn::commit (rust/attn-chats/src/chat/conn.rs:709-768) commits InputState::UNSENT, waits_after_failure and ending, sets start_refusal and awaits report_read_at before stop_soon closes the journal. settle_bot_message sees Reached::NotStarted, tell_of_unread_message commits BOT_CHANGED with subject message.to and awaits announce_committed(). The bus then runs sync_bot_chat_desired -> Harness::sync -> clear_start_refusal (chat/reconcile.rs:249). settle_bot_message checks only open_journal().is_none() (line 341), still false while the process stops, and hands bot-message/<id>/2 at once; try_deliver accepts it and clears waits_after_failure.\n\nWhy it matters: when the first agent exits, come_to_rest (chat.rs:846-849) finds attempt 2 due and spawns a second failing harness process, writing a second failed-start entry into the reader bot's chat (unbounded if the failure reason changes between attempts). run_bot_msg (bot_messages.rs:262-264) also emits BOT_CHANGED for message.to, so every later bot_msg to a broken reader clears start_refusal and spawns another failing agent instead of deferring. On attnx's pump() refusal path (attnx/mapper.rs:648-666) the same fall-through also overwrites bot_messages.not_started with a double-prefixed \"Not started. <why>\".\n\nFix: in settle_bot_message stop before re-offering when open_journal() is none, or head.ending is some, or head.waits_after_failure. And do not let exchange or failure updates clear start_refusal (a separate fact, or no chat.sync clear when the bot's config did not change).\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/crew/src/bot_messages.rs",
+    "line": 338
+  },
+  "culprit": "0a2fa1c4652258d747d2fcdbb0b647a5d7f6757b"
+}
