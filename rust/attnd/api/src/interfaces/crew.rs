@@ -13,8 +13,8 @@ use attn_garden::inbox::Receipt;
 use attn_harness::chatlog::NoticeEvent;
 use attn_harness::harness::BotTold;
 use attn_protocol::{
-    Ask, AutomationState, AutomationVersion, Bot as WireBot, BotExchange, CrewCloseResult,
-    CrewMember, CrewSetMessage, CrewStartResult, PR, SessionID,
+    Ask, AutomationState, AutomationVersion, Bot as WireBot, BotExchange, BotSkillChange,
+    BotSkillShown, CrewCloseResult, CrewMember, CrewSetMessage, CrewStartResult, PR, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::Denied;
@@ -116,6 +116,13 @@ pub trait CrewInterface {
     async fn bots_for(&self, profile: &str) -> Vec<WireBot>;
     async fn bot_exchanges(&self, profile: &str, ids: &[String]) -> Vec<BotExchange>;
     async fn bot_folder(&self, bot: &Bot) -> String;
+    async fn bot_skills_shown(&self, bot: &Bot) -> Vec<BotSkillShown>;
+    async fn bot_skill_change(
+        &self,
+        bot: &str,
+        skill: &str,
+        version: i64,
+    ) -> Option<BotSkillChange>;
     async fn files_changed_for_bots(self: &Arc<Self>, root: &str, paths: &[String]);
     async fn bot_notes(
         &self,

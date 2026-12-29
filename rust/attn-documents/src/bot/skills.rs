@@ -1,17 +1,23 @@
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
+use std::ops::RangeFrom;
 use std::os::unix::fs::PermissionsExt;
 
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath::{self, Walk};
 use attn_rt::golang::text::{PathError, os_error};
 use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 
 use crate::notebook::{frontmatter, hash};
 
 pub const SKILLS_DIR: &str = "skills";
 
 pub const SKILL_FILE: &str = "SKILL.md";
+
+/// Leaves room for a number in the 64 characters that a name can have.
+const NEW_NAME_LENGTH: usize = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SkillFile {
@@ -113,6 +119,126 @@ pub fn parse_skill(name: &str, text: &str) -> Result<SkillText, String> {
         description,
         steps: steps.trim().to_owned(),
     })
+}
+
+/// A folder name for a new skill with that title that is not in `taken`.
+pub fn skill_name(title: &str, taken: &[String]) -> String {
+    let plain: String = title.nfkd().filter(|c| !is_combining_mark(*c)).collect();
+    let lower = plain.to_lowercase();
+    let words = lower.split(|c: char| !c.is_ascii_alphanumeric());
+    let mut base = String::new();
+    for word in words.filter(|word| !word.is_empty()) {
+        let longer = if base.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{base}-{word}")
+        };
+        if longer.len() > NEW_NAME_LENGTH {
+            break;
+        }
+        base = longer;
+    }
+    if base.is_empty() {
+        base = "skill".into();
+    }
+    let numbered = (2..).map(|n| format!("{base}-{n}"));
+    let mut names = std::iter::once(base.clone()).chain(numbered);
+    names.find(|name| !taken.contains(name)).unwrap_or(base)
+}
+
+/// The text of a new SKILL.md in the folder `name`.
+pub fn new_skill_text(name: &str, says: &SkillText) -> Result<String, String> {
+    edited_skill_text(
+        name,
+        &format!("---\nname: {name}\ndescription:\n---\n"),
+        says,
+    )
+}
+
+/// The text of the SKILL.md in the folder `name`, changed so that it says `says`. Every other line at its top stays.
+pub fn edited_skill_text(name: &str, text: &str, says: &SkillText) -> Result<String, String> {
+    let (top, _) = split(text).ok_or("its top cannot be read")?;
+    let mut lines: Vec<String> = top.lines().map(str::to_owned).collect();
+    set_field(&mut lines, 0.., "", "description", &says.description);
+    let metadata = lines
+        .iter()
+        .position(|line| starts_field(line, "", "metadata"));
+    let above = metadata.unwrap_or_else(|| {
+        lines.push("metadata:".into());
+        lines.len() - 1
+    });
+    let indent = lines.get(above + 1).map_or("", |line| indent_of(line));
+    let indent = if indent.is_empty() { "  " } else { indent }.to_owned();
+    set_field(&mut lines, above + 1.., &indent, "title", &says.title);
+    let steps = says.steps.trim();
+    let edited = format!("---\n{}\n---\n\n{steps}\n", lines.join("\n"));
+    let same = parse_skill(name, &edited).is_ok_and(|read| {
+        read.title == says.title && read.description == says.description && read.steps == steps
+    });
+    if !same || !keeps_other_fields(top, &lines.join("\n")) {
+        return Err(format!(
+            "the lines at the top of {SKILL_FILE} are written in a way that attn cannot change"
+        ));
+    }
+    Ok(edited)
+}
+
+fn indent_of(line: &str) -> &str {
+    &line[..line.len() - line.trim_start().len()]
+}
+
+fn starts_field(line: &str, indent: &str, field: &str) -> bool {
+    let rest = line
+        .strip_prefix(indent)
+        .and_then(|rest| rest.strip_prefix(field));
+    rest.is_some_and(|rest| rest.starts_with(':'))
+}
+
+/// Puts one line in place of the lines of a field, or first in `within` when the field is not there.
+fn set_field(
+    lines: &mut Vec<String>,
+    within: RangeFrom<usize>,
+    indent: &str,
+    field: &str,
+    value: &str,
+) {
+    let ends = |line: &String| !line.trim().is_empty() && indent_of(line).len() < indent.len();
+    let from = within.start;
+    let block = lines[from..]
+        .iter()
+        .position(ends)
+        .map_or(lines.len(), |n| from + n);
+    let at = lines[from..block]
+        .iter()
+        .position(|line| starts_field(line, indent, field));
+    let next = |at: usize| {
+        let goes_on =
+            |line: &&String| line.trim().is_empty() || indent_of(line).len() > indent.len();
+        at + 1 + lines[at + 1..].iter().take_while(goes_on).count()
+    };
+    let replaced = at.map_or(from..from, |at| from + at..next(from + at));
+    lines.splice(replaced, [format!("{indent}{field}: {}", scalar(value))]);
+}
+
+/// The value as one line of YAML, without quotes when it reads the same.
+fn scalar(value: &str) -> String {
+    let read = frontmatter::decode(&format!("a: {value}")).ok();
+    let plain = read.and_then(|mut read| read.remove("a").flatten());
+    if plain.as_deref() == Some(value) {
+        return value.to_owned();
+    }
+    serde_json::Value::from(value).to_string()
+}
+
+fn keeps_other_fields(before: &str, after: &str) -> bool {
+    let others = |top: &str| {
+        let (mut fields, mut nested) = frontmatter::decode_with_nested(top).ok()?;
+        fields.remove("description");
+        fields.remove("metadata");
+        nested.entry("metadata".into()).or_default().remove("title");
+        Some((fields, nested))
+    };
+    others(before) == others(after)
 }
 
 /// Whether a path belongs to a skill. A name that starts with a dot does not, nor does a copy that an editor leaves.

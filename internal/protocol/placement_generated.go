@@ -64,6 +64,12 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"bot_remove":                     {Placement{LocatorHome, ""}},
 		"bot_revert":                     {Placement{LocatorHome, ""}},
 		"bot_set":                        {Placement{LocatorHome, ""}},
+		"bot_skill_change_get":           {Placement{LocatorHome, ""}},
+		"bot_skill_new":                  {Placement{LocatorHome, ""}},
+		"bot_skill_remove":               {Placement{LocatorHome, ""}},
+		"bot_skill_revert":               {Placement{LocatorHome, ""}},
+		"bot_skill_set":                  {Placement{LocatorHome, ""}},
+		"bot_skills_get":                 {Placement{LocatorHome, ""}},
 		"bot_versions_get":               {Placement{LocatorHome, ""}},
 		"brout_apply":                    {Placement{LocatorHome, ""}},
 		"brout_test":                     {Placement{LocatorHome, ""}},
@@ -711,6 +717,78 @@ func (m BotSetMessage) Placement() Placement {
 }
 
 func (m BotSetMessage) Locate() string {
+	return ""
+}
+
+func (BotSkillChangeGetMessage) CommandName() string {
+	return "bot_skill_change_get"
+}
+
+func (m BotSkillChangeGetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotSkillChangeGetMessage) Locate() string {
+	return ""
+}
+
+func (BotSkillNewMessage) CommandName() string {
+	return "bot_skill_new"
+}
+
+func (m BotSkillNewMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotSkillNewMessage) Locate() string {
+	return ""
+}
+
+func (BotSkillRemoveMessage) CommandName() string {
+	return "bot_skill_remove"
+}
+
+func (m BotSkillRemoveMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotSkillRemoveMessage) Locate() string {
+	return ""
+}
+
+func (BotSkillRevertMessage) CommandName() string {
+	return "bot_skill_revert"
+}
+
+func (m BotSkillRevertMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotSkillRevertMessage) Locate() string {
+	return ""
+}
+
+func (BotSkillSetMessage) CommandName() string {
+	return "bot_skill_set"
+}
+
+func (m BotSkillSetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotSkillSetMessage) Locate() string {
+	return ""
+}
+
+func (BotSkillsGetMessage) CommandName() string {
+	return "bot_skills_get"
+}
+
+func (m BotSkillsGetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotSkillsGetMessage) Locate() string {
 	return ""
 }
 

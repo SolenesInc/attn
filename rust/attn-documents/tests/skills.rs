@@ -4,7 +4,10 @@ use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
-use attn_documents::bot::skills::{Found, kept_files, read_skill, write_skill};
+use attn_documents::bot::skills::{
+    Found, SkillText, edited_skill_text, kept_files, new_skill_text, parse_skill, read_skill,
+    skill_name, write_skill,
+};
 use attn_rt::files::here;
 
 const LIMIT: u64 = 1000;
@@ -101,6 +104,54 @@ fn a_folder_is_read_as_a_skill_or_says_why_not() {
     fs::remove_file(folder.join("big")).unwrap();
     symlink("/etc/hostname", folder.join("link")).unwrap();
     assert!(matches!(found(&folder), Found::Unreadable(why) if why.contains("link is a link")));
+}
+
+#[test]
+fn a_change_of_what_a_skill_says_keeps_the_other_lines_at_its_top() {
+    let name = "compare-a-flat";
+    let says = SkillText {
+        title: "Compare: a \"flat\"".into(),
+        description: "When the user sends a flat, or # a house".into(),
+        steps: "1. Skip the listing.".into(),
+    };
+    let tops = [
+        "name: compare-a-flat\ndescription: >\n  When the user\n\n  sends a flat\nlicense: MIT\nmetadata:\n  title: Old\n  author: Ada",
+        "metadata:\n    author: Ada\n# of the user\nlicense: MIT\nname: compare-a-flat\ndescription: old",
+        "metadata:\n  author: Ada\n  title: |\n    Old\nname: compare-a-flat\ndescription: old\nlicense: MIT",
+    ];
+    for top in tops {
+        let edited =
+            edited_skill_text(name, &format!("---\n{top}\n---\nOld steps"), &says).unwrap();
+        assert_eq!(parse_skill(name, &edited).unwrap(), says, "{edited}");
+        assert!(
+            edited.contains("license: MIT") && edited.contains("author: Ada"),
+            "{edited}"
+        );
+        assert_eq!(edited_skill_text(name, &edited, &says).unwrap(), edited);
+    }
+    let made = new_skill_text(name, &says).unwrap();
+    assert_eq!(parse_skill(name, &made).unwrap(), says);
+
+    let inline = "---\nname: compare-a-flat\ndescription: d\nmetadata: {author: Ada}\n---\n";
+    assert!(edited_skill_text(name, inline, &says).is_err());
+}
+
+#[test]
+fn a_new_skill_gets_a_folder_name_from_its_title() {
+    let taken = ["compare-a-flat".to_owned(), "compare-a-flat-2".to_owned()];
+    let long = "word ".repeat(30);
+    let cases = [
+        ("Compare a flat", "compare-a-flat-3"),
+        ("Brev till hyresvärden!", "brev-till-hyresvarden"),
+        ("比較", "skill"),
+        (
+            &long,
+            "word-word-word-word-word-word-word-word-word-word-word-word",
+        ),
+    ];
+    for (title, name) in cases {
+        assert_eq!(skill_name(title, &taken), name);
+    }
 }
 
 #[test]

@@ -26,6 +26,7 @@ pub struct Bot {
     pub description_version: i64,
     pub instructions: String,
     pub instructions_version: i64,
+    pub skills_version: i64,
     pub folder: String,
     pub session_id: String,
     pub last_line: String,

@@ -3,15 +3,12 @@ use std::sync::Arc;
 
 use attn_documents::bot::Bot;
 use attn_documents::bot::skills::{
-    Found, SKILL_FILE, SKILLS_DIR, SkillFiles, SkillVersion, kept_files, read_files, read_skills,
-    write_skill,
+    Found, KeptFile, SKILL_FILE, SKILLS_DIR, SkillFile, SkillFiles, SkillText, SkillVersion,
+    edited_skill_text, kept_files, new_skill_text, parse_skill, read_files, read_skills,
+    skill_name, write_skill,
 };
-use attn_foundation::command::{
-    BotSkillLsArgs, BotSkillRevertArgs, Caller, HandlerError, Then, refuse,
-};
+use attn_foundation::command::{HandlerError, refuse};
 use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
-use attn_protocol::{BotSkill, BotSkillListResult, BotSkillRevertResult, BotSkillUnreadable};
-use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_rt::files;
 use attn_rt::golang::filepath;
@@ -34,12 +31,14 @@ const SKILL_CHANGE_CARDS: &str = "skill/";
 
 const SKILL_UNREADABLE: &str = "unreadable";
 
+const SKILL_NOT_FOUND: &str = "skill_not_found";
+
+const SKILL_INCOMPLETE: &str = "skill_incomplete";
+
 /// Five times the largest of 140 skills on a machine in December 2026, which held 3 MB.
 pub(super) const SKILL_BYTES: u64 = 16 << 20;
 
 pub fn register(f: &mut Features) {
-    f.catalog("bot skill ls", Daemon::run_bot_skill_ls);
-    f.catalog("bot skill revert", Daemon::run_bot_skill_revert);
     f.step(Step::KeepBotSkills, |d, _| async move {
         let keeping = d.clone();
         d.life.go("keepBotSkills", async move {
@@ -49,7 +48,7 @@ pub fn register(f: &mut Features) {
     });
 }
 
-fn newest_of(kept: Vec<SkillVersion>) -> BTreeMap<String, SkillVersion> {
+pub(super) fn newest_of(kept: Vec<SkillVersion>) -> BTreeMap<String, SkillVersion> {
     let mut newest = BTreeMap::new();
     for version in kept {
         newest.entry(version.skill.clone()).or_insert(version);
@@ -92,6 +91,40 @@ fn skill_card(bot: &Bot, before: Option<&SkillVersion>, after: &SkillVersion) ->
         }),
         text: format!("{done} the skill {title}"),
         by_agent: false,
+    }
+}
+
+pub(super) enum SkillChange {
+    /// What is given takes the place of what SKILL.md says.
+    Says {
+        title: Option<String>,
+        description: Option<String>,
+        steps: Option<String>,
+    },
+    File(String, String),
+    Without(String),
+    Removed,
+}
+
+fn no_file(skill: &str, path: &str) -> HandlerError {
+    refuse(SKILL_NOT_FOUND, format!("{skill} has no other file {path}")).into()
+}
+
+/// The texts as SKILL.md gives them back, with a name and when to use the skill.
+fn checked(says: SkillText) -> Result<SkillText, HandlerError> {
+    let one_line = |text: String| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let says = SkillText {
+        title: one_line(says.title),
+        description: one_line(says.description),
+        steps: says.steps.trim().to_owned(),
+    };
+    let incomplete = |what| Err(refuse(SKILL_INCOMPLETE, format!("A skill needs {what}")).into());
+    if says.title.is_empty() {
+        incomplete("a name")
+    } else if says.description.is_empty() {
+        incomplete("when to use it")
+    } else {
+        Ok(says)
     }
 }
 
@@ -240,7 +273,59 @@ impl Daemon {
         Ok(saved.map(|(_, saved)| saved))
     }
 
-    /// Brings back the skill from before its newest change. An `only` that is not 0 is the version that must be the newest.
+    /// Makes the skill's folder hold `with`, while it still holds what the newest version says.
+    async fn put_skill(
+        self: &Arc<Self>,
+        bot: &Bot,
+        newest: Option<&SkillVersion>,
+        holds: SkillSave,
+    ) -> Result<Option<SkillVersion>, HandlerError> {
+        let home = self.bot_folder(bot).await;
+        let folder = filepath::join(&[&home, SKILLS_DIR, &holds.skill]);
+        let kept = newest.map_or_else(Vec::new, |newest| newest.files.clone());
+        let (at, with) = (folder.clone(), holds.files.clone());
+        let written = files::outside(move |fs| {
+            if home.is_empty() || !fs.metadata(&home).is_ok_and(|held| held.is_dir()) {
+                return Err("the bot's folder is not there".into());
+            }
+            let held = read_files(fs, &at, SKILL_BYTES)?;
+            let changed = |file: &KeptFile| {
+                let kept = kept.iter().find(|kept| kept.path == file.path);
+                kept.is_none_or(|kept| kept.hash != file.hash)
+            };
+            if kept_files(&held).iter().any(changed) {
+                return Err(format!(
+                    "{SKILL_FILE} cannot be read, and it changed after the newest version"
+                ));
+            }
+            write_skill(fs, &at, &held, &with).map_err(|err| err.to_string())
+        });
+        written.await.map_err(|why: String| {
+            let why = format!("attn did not change {folder}: {why}");
+            refuse(SKILL_UNREADABLE, why)
+        })?;
+        self.keep_skill(bot, newest, holds).await
+    }
+
+    /// The kept versions of a skill, newest first. An `only` that is not 0 is the version that must be the newest.
+    async fn versions_to_change(
+        &self,
+        bot: &Bot,
+        skill: &str,
+        only: i64,
+    ) -> Result<Vec<SkillVersion>, HandlerError> {
+        let mut kept = self.store.bot_skill_versions(&bot.id).await?;
+        kept.retain(|version| version.skill == skill);
+        match kept.first() {
+            Some(newest) if only != 0 && only != newest.version => {
+                let why = format!("version {only} is not the newest version of {skill}");
+                Err(refuse(NOT_NEWEST, why).into())
+            }
+            _ => Ok(kept),
+        }
+    }
+
+    /// Brings back the skill from before its newest change.
     pub(super) async fn revert_skill(
         self: &Arc<Self>,
         bot: &Bot,
@@ -249,8 +334,7 @@ impl Daemon {
     ) -> Result<SkillVersion, HandlerError> {
         let _held = self.crew.skills.lock(bot.id.clone()).await;
         self.keep_changed_skills(bot).await?;
-        let kept = self.store.bot_skill_versions(&bot.id).await?;
-        let mut kept = kept.into_iter().filter(|version| version.skill == skill);
+        let mut kept = self.versions_to_change(bot, skill, only).await?.into_iter();
         let nothing = || {
             let why = format!(
                 "attn keeps no {skill} of {} from before its newest change",
@@ -259,10 +343,6 @@ impl Daemon {
             refuse(NOTHING_TO_REVERT, why)
         };
         let newest = kept.next().ok_or_else(nothing)?;
-        if only != 0 && only != newest.version {
-            let why = format!("version {only} is not the newest version of {skill}");
-            return Err(refuse(NOT_NEWEST, why).into());
-        }
         let before = match kept.next() {
             Some(before) => before,
             None if newest.version == 1 => SkillVersion {
@@ -271,84 +351,96 @@ impl Daemon {
             },
             None => return Err(nothing().into()),
         };
-        let with = self.store.bot_skill_files(&bot.id, &before).await?;
-        let folder = filepath::join(&[&self.bot_skills_folder(bot).await, skill]);
-        let (at, files, kept) = (folder.clone(), with.clone(), newest.files.clone());
-        let written = files::outside(move |fs| {
-            let held = read_files(fs, &at, SKILL_BYTES)?;
-            if held.iter().any(|(path, file)| {
-                let kept = kept.iter().find(|kept| kept.path == *path);
-                kept.is_none_or(|kept| kept.hash != attn_documents::notebook::hash(&file.content))
-            }) {
-                return Err(
-                    "SKILL.md cannot be read, and it changed after the newest version".into(),
-                );
-            }
-            write_skill(fs, &at, &held, &files).map_err(|err| err.to_string())
-        });
-        written.await.map_err(|why: String| {
-            refuse(
-                SKILL_UNREADABLE,
-                format!("attn did not change {folder}: {why}"),
-            )
-        })?;
-        let save = SkillSave {
+        let holds = SkillSave {
             skill: skill.into(),
+            files: self.store.bot_skill_files(&bot.id, &before).await?,
             title: before.title,
-            files: with,
             restored_from: Some(before.version),
         };
-        let saved = self.keep_skill(bot, Some(&newest), save).await?;
+        let saved = self.put_skill(bot, Some(&newest), holds).await?;
         saved.ok_or_else(|| nothing().into())
     }
 
-    async fn run_bot_skill_ls(
-        self: Arc<Self>,
-        _: CancelCtx,
-        caller: Caller,
-        args: BotSkillLsArgs,
-    ) -> Result<Then, HandlerError> {
-        let bot = self.bot_asked(&caller, &args.bot).await?;
-        let folder = self.bot_skills_folder(&bot).await;
-        let newest = newest_of(self.store.bot_skill_versions(&bot.id).await?);
-        let (mut skills, mut unreadable) = (Vec::new(), Vec::new());
-        for (name, found) in self.bot_skills(&bot).await.unwrap_or_default() {
-            match found {
-                Found::Skill(text, files) => {
-                    let other = files.into_keys().filter(|path| path != SKILL_FILE);
-                    skills.push(BotSkill {
-                        path: filepath::join(&[&folder, &name, SKILL_FILE]),
-                        version: newest.get(&name).map_or(0, |newest| newest.version),
-                        title: text.title,
-                        description: text.description,
-                        files: other.collect(),
-                        name,
-                    });
-                }
-                Found::Unreadable(why) => unreadable.push(BotSkillUnreadable {
-                    path: filepath::join(&[&folder, &name]),
-                    why,
-                }),
-                Found::Nothing => {}
-            }
-        }
-        let unreadable = Some(unreadable).filter(|found| !found.is_empty());
-        Then::answer(&BotSkillListResult { skills, unreadable })
+    pub(super) async fn new_skill(
+        self: &Arc<Self>,
+        bot: &Bot,
+        says: SkillText,
+    ) -> Result<(), HandlerError> {
+        let says = checked(says)?;
+        let _held = self.crew.skills.lock(bot.id.clone()).await;
+        self.keep_changed_skills(bot).await?;
+        let there = self.bot_skills(bot).await.unwrap_or_default();
+        let taken: Vec<String> = there.into_iter().map(|(name, _)| name).collect();
+        let skill = skill_name(&says.title, &taken);
+        let newest = self.versions_to_change(bot, &skill, 0).await?;
+        let text = new_skill_text(&skill, &says).map_err(|why| refuse(SKILL_UNREADABLE, why))?;
+        let file = SkillFile {
+            content: text.into_bytes(),
+            executable: false,
+        };
+        let holds = SkillSave {
+            skill,
+            title: says.title,
+            files: SkillFiles::from([(SKILL_FILE.into(), file)]),
+            restored_from: None,
+        };
+        self.put_skill(bot, newest.first(), holds).await.map(drop)
     }
 
-    async fn run_bot_skill_revert(
-        self: Arc<Self>,
-        _: CancelCtx,
-        caller: Caller,
-        args: BotSkillRevertArgs,
-    ) -> Result<Then, HandlerError> {
-        let bot = self.bot_asked(&caller, &args.bot).await?;
-        let only = args.version.unwrap_or_default();
-        let reverted = self.revert_skill(&bot, args.skill.trim(), only).await?;
-        Then::answer(&BotSkillRevertResult {
-            removed: reverted.files.is_empty(),
-            skill: reverted.skill,
-            version: reverted.version,
-        })
+    pub(super) async fn set_skill(
+        self: &Arc<Self>,
+        bot: &Bot,
+        skill: &str,
+        only: i64,
+        change: SkillChange,
+    ) -> Result<(), HandlerError> {
+        let _held = self.crew.skills.lock(bot.id.clone()).await;
+        self.keep_changed_skills(bot).await?;
+        let gone = || {
+            refuse(
+                SKILL_NOT_FOUND,
+                format!("{} has no skill {skill}", bot.name),
+            )
+        };
+        let kept = self.versions_to_change(bot, skill, only).await?;
+        let newest = kept.first().ok_or_else(gone)?;
+        let mut files = self.store.bot_skill_files(&bot.id, newest).await?;
+        let mut title = newest.title.clone();
+        let held = files.get_mut(SKILL_FILE).ok_or_else(gone)?;
+        match change {
+            SkillChange::Says {
+                title: new,
+                description,
+                steps,
+            } => {
+                let text = String::from_utf8_lossy(&held.content).into_owned();
+                let unreadable = |why| refuse(SKILL_UNREADABLE, why);
+                let said = parse_skill(skill, &text).map_err(unreadable)?;
+                let says = checked(SkillText {
+                    title: new.unwrap_or(said.title),
+                    description: description.unwrap_or(said.description),
+                    steps: steps.unwrap_or(said.steps),
+                })?;
+                let text = edited_skill_text(skill, &text, &says).map_err(unreadable)?;
+                held.content = text.into_bytes();
+                title = says.title;
+            }
+            SkillChange::File(path, text) => {
+                let file = files.get_mut(&path).filter(|_| path != SKILL_FILE);
+                file.ok_or_else(|| no_file(skill, &path))?.content = text.into_bytes();
+            }
+            SkillChange::Without(path) => {
+                let gone = files.remove(&path).filter(|_| path != SKILL_FILE);
+                gone.ok_or_else(|| no_file(skill, &path))?;
+            }
+            SkillChange::Removed => files.clear(),
+        }
+        let holds = SkillSave {
+            skill: skill.into(),
+            title,
+            files,
+            restored_from: None,
+        };
+        self.put_skill(bot, Some(newest), holds).await.map(drop)
     }
 }

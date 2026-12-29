@@ -342,6 +342,7 @@ impl Daemon {
             description_version: bot.description_version,
             instructions: bot.instructions.clone(),
             instructions_version: bot.instructions_version,
+            skills_version: bot.skills_version,
             folder: self.bot_folder(bot).await,
             session_id: bot.session_id.clone(),
             last_line: filled(&bot.last_line),

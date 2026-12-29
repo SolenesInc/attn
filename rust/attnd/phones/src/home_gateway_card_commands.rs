@@ -32,7 +32,7 @@ use attnd_state::daemon::websocket::{Outbound, WsClient};
 use attnd_state::phones::home_gateway::PhoneConn;
 use attnd_state::phones::home_gateway_cards::CardResult;
 
-const SERVED: [&str; 33] = [
+const SERVED: [&str; 37] = [
     "pr.refresh",
     "pr.open",
     "pr.approve",
@@ -61,6 +61,10 @@ const SERVED: [&str; 33] = [
     "bot.set",
     "bot.revert",
     "bot.remove",
+    "skill.new",
+    "skill.set",
+    "skill.remove",
+    "skill.revert",
     "routine.new",
     "routine.set",
     "routine.remove",
@@ -240,7 +244,7 @@ impl CardCall {
         match name.split_once('.').map_or(name, |(of, _)| of) {
             "pr" => self.pull_request_message().await,
             "session" | "chat" => self.session_message().await,
-            "bot" | "routine" => self.bot_message(),
+            "bot" | "skill" | "routine" => self.bot_message(),
             _ => self.other_message().await,
         }
     }
@@ -443,6 +447,43 @@ impl CardCall {
                 version: self.whole("version"),
                 request_id,
                 ..BotRevertMessage::new()
+            }),
+            "skill.new" => said(&BotSkillNewMessage {
+                bot: self.bot()?,
+                title: self.needs("title", "the skill's name")?,
+                description: self.needs("description", "when to use the skill")?,
+                steps: self.text("steps").into(),
+                request_id,
+                ..BotSkillNewMessage::new()
+            }),
+            "skill.set" => said(&BotSkillSetMessage {
+                bot: self.bot()?,
+                skill: self.needs("skill", "the skill's folder name")?,
+                version: self.whole("version"),
+                title: self.given("title"),
+                description: self.given("description"),
+                steps: self.given("steps"),
+                file: self.given("file").map(|path| BotSkillFileText {
+                    path,
+                    text: self.text("text").into(),
+                }),
+                request_id,
+                ..BotSkillSetMessage::new()
+            }),
+            "skill.remove" => said(&BotSkillRemoveMessage {
+                bot: self.bot()?,
+                skill: self.needs("skill", "the skill's folder name")?,
+                version: self.whole("version"),
+                file: self.given("file"),
+                request_id,
+                ..BotSkillRemoveMessage::new()
+            }),
+            "skill.revert" => said(&BotSkillRevertMessage {
+                bot: self.bot()?,
+                skill: self.needs("skill", "the skill's folder name")?,
+                version: self.whole("version"),
+                request_id,
+                ..BotSkillRevertMessage::new()
             }),
             "bot.remove" => said(&BotRemoveMessage {
                 bot: self.text("bot").into(),

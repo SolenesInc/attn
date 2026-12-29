@@ -6,10 +6,16 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
+use attn_protocol::{
+    BotSkillChange, BotSkillChangeGetMessage, BotSkillChangeMessage, BotSkillShown,
+    BotSkillsGetMessage, BotSkillsMessage,
+};
 use attn_testworld::{App, CODEX, Client, Gate, World, queried_session};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 struct Flats {
+    bot: String,
     chat: String,
     folder: PathBuf,
 }
@@ -23,7 +29,8 @@ fn a_bot(app: &App, cli: &Client) -> Flats {
     let chat = bot["session_id"].as_str().unwrap().to_owned();
     app.await_session(&chat, |s| s.state == STATE_IDLE);
     let folder = Path::new(bot["folder"].as_str().unwrap()).join("skills/compare-a-flat");
-    Flats { chat, folder }
+    let bot = bot["id"].as_str().unwrap().to_owned();
+    Flats { bot, chat, folder }
 }
 
 fn steps(step: &str) -> String {
@@ -150,4 +157,130 @@ fn a_change_outside_a_run_gets_its_card_and_so_does_one_made_while_attn_is_off()
         flats.cards(&app, 3)[2].0,
         "Restored the skill Compare a flat"
     );
+}
+
+/// What the app's page of the bot does.
+struct Page<'a> {
+    app: &'a App,
+    bot: String,
+}
+
+impl Page<'_> {
+    /// Sends a change of the skill. The error is why the home refused it.
+    fn change(&self, cmd: &str, args: Value) -> Result<(), String> {
+        let request = Uuid::new_v4().to_string();
+        let mut message = json!({"cmd": cmd, "request_id": request, "bot": self.bot});
+        let args = args.as_object().unwrap().clone();
+        message.as_object_mut().unwrap().extend(args);
+        let answered = |ended: &Value| ended["request_id"] == request[..];
+        let ended: Value = self.app.request(&message, "command_outcome", answered);
+        match ended["reason"].as_str() {
+            Some(why) => Err(why.to_owned()),
+            None => Ok(()),
+        }
+    }
+
+    fn skills(&self) -> Vec<BotSkillShown> {
+        let get = BotSkillsGetMessage {
+            bot: self.bot.clone(),
+            ..BotSkillsGetMessage::new()
+        };
+        let read: BotSkillsMessage = self.app.request(&get, "bot_skills", |_| true);
+        read.skills
+    }
+
+    fn change_shown(&self, version: i64) -> BotSkillChange {
+        let get = BotSkillChangeGetMessage {
+            bot: self.bot.clone(),
+            skill: "compare-a-flat".into(),
+            version,
+            ..BotSkillChangeGetMessage::new()
+        };
+        let read: BotSkillChangeMessage = self.app.request(&get, "bot_skill_change", |_| true);
+        read.change.unwrap()
+    }
+}
+
+#[test]
+fn the_page_makes_a_skill_changes_it_with_its_files_and_removes_it() {
+    let mut w = World::new(&[CODEX]);
+    let (app, cli) = (w.app(), w.client());
+    let flats = a_bot(&app, &cli);
+    let page = Page {
+        app: &app,
+        bot: flats.bot.clone(),
+    };
+    let new = json!({"title": "Compare a flat", "description": "When the user sends a flat", "steps": "1. Read the listing."});
+    page.change("bot_skill_new", new).unwrap();
+    assert_eq!(flats.read("SKILL.md"), steps("Read the listing."));
+
+    flats.put(
+        "SKILL.md",
+        &steps("Read the listing.").replace("metadata", "license: MIT\nmetadata"),
+    );
+    flats.put("scripts/fee.py", "print(1)");
+    fs::write(flats.folder.join("plan.png"), [0, 159, 146, 150]).unwrap();
+    let late = json!({"skill": "compare-a-flat", "version": 1, "steps": "1. Compare the fee."});
+    let refused = page.change("bot_skill_set", late).unwrap_err();
+    assert!(refused.contains("not the newest"), "{refused}");
+
+    let set = json!({"skill": "compare-a-flat", "version": 2, "title": "Weigh a flat", "steps": "1. Compare the fee."});
+    page.change("bot_skill_set", set).unwrap();
+    let text = steps("Compare the fee.").replace("Compare a flat", "Weigh a flat");
+    assert_eq!(
+        flats.read("SKILL.md"),
+        text.replace("metadata", "license: MIT\nmetadata")
+    );
+    let file =
+        json!({"skill": "compare-a-flat", "file": {"path": "scripts/fee.py", "text": "print(2)"}});
+    page.change("bot_skill_set", file).unwrap();
+    assert_eq!(flats.read("scripts/fee.py"), "print(2)");
+    let outside =
+        json!({"skill": "compare-a-flat", "file": {"path": "../../note.md", "text": "x"}});
+    page.change("bot_skill_set", outside).unwrap_err();
+
+    let skills = page.skills();
+    assert_eq!(skills.len(), 1);
+    assert_eq!((&*skills[0].title, skills[0].version), ("Weigh a flat", 4));
+    let shown = skills[0]
+        .files
+        .iter()
+        .map(|file| (&*file.path, file.text.as_deref()));
+    assert_eq!(
+        shown.collect::<Vec<_>>(),
+        [("plan.png", None), ("scripts/fee.py", Some("print(2)"))]
+    );
+
+    let third = page.change_shown(3);
+    assert!(!third.newest && !third.reverted && !third.removed);
+    let after = third.files[0].after.as_deref();
+    assert_eq!(
+        after,
+        Some("Weigh a flat · When the user sends a flat\n1. Compare the fee.")
+    );
+    let fourth = page.change_shown(4);
+    let files = fourth
+        .files
+        .iter()
+        .map(|file| (&*file.path, file.before.as_deref(), file.after.as_deref()));
+    assert_eq!(
+        files.collect::<Vec<_>>(),
+        [("scripts/fee.py", Some("print(1)"), Some("print(2)"))]
+    );
+    page.change(
+        "bot_skill_revert",
+        json!({"skill": "compare-a-flat", "version": 4}),
+    )
+    .unwrap();
+    assert!(page.change_shown(4).reverted);
+
+    let picture = json!({"skill": "compare-a-flat", "file": "plan.png"});
+    page.change("bot_skill_remove", picture).unwrap();
+    assert!(!flats.folder.join("plan.png").exists());
+    page.change("bot_skill_remove", json!({"skill": "compare-a-flat"}))
+        .unwrap();
+    assert!(!flats.folder.exists());
+    assert!(page.skills().is_empty());
+    assert!(page.change_shown(7).removed);
+    assert_eq!(flats.cards(&app, 7)[6].0, "Removed the skill Weigh a flat");
 }

@@ -18,6 +18,7 @@ mod awaited;
 mod background_launch;
 mod bot_commands;
 mod bot_messages;
+mod bot_skill_commands;
 mod bot_skills;
 mod bot_turns;
 mod bots;
@@ -130,6 +131,7 @@ pub fn register(f: &mut Features) {
     ws_automations::register(f);
     bot_commands::register(f);
     bot_messages::register(f);
+    bot_skill_commands::register(f);
     bot_skills::register(f);
     bot_turns::register(f);
     routine_commands::register(f);

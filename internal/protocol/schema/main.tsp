@@ -6606,6 +6606,73 @@ model BotExchangesGetMessage {
   exchange: string;             // The id of its first message
 }
 
+// Read what the skills of a bot hold now, answered with bot_skills.
+@extension("x-on", #{ home: true })
+model BotSkillsGetMessage {
+  cmd: "bot_skills_get";
+  bot: string;                  // The bot's id
+}
+
+// Read one change of a skill, answered with bot_skill_change.
+@extension("x-on", #{ home: true })
+model BotSkillChangeGetMessage {
+  cmd: "bot_skill_change_get";
+  bot: string;                  // The bot's id
+  skill: string;
+  version: int32;               // The version that the change made
+}
+
+// Give a bot a skill.
+@extension("x-on", #{ home: true })
+model BotSkillNewMessage {
+  cmd: "bot_skill_new";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+  title: string;                // The name that the user sees; attn makes the folder's name of it
+  description: string;
+  steps: string;
+}
+
+// Change a skill: only the fields that change.
+@extension("x-on", #{ home: true })
+model BotSkillSetMessage {
+  cmd: "bot_skill_set";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+  skill: string;
+  version?: int32;              // Set, the change is refused once the skill moved past it
+  title?: string;
+  description?: string;
+  steps?: string;
+  file?: BotSkillFileText;
+}
+
+// One of a skill's files other than its SKILL.md, with its whole new text.
+model BotSkillFileText {
+  path: string;
+  text: string;
+}
+
+@extension("x-on", #{ home: true })
+model BotSkillRemoveMessage {
+  cmd: "bot_skill_remove";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+  skill: string;
+  version?: int32;              // Set, the removal is refused once the skill moved past it
+  file?: string;                // Set, only this file goes
+}
+
+// Undo a skill's newest change in all its files, a removal among them.
+@extension("x-on", #{ home: true })
+model BotSkillRevertMessage {
+  cmd: "bot_skill_revert";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+  skill: string;
+  version?: int32;              // Set, the revert is refused once the skill moved past it
+}
+
 // Read the profile's automations with their newest runs, answered with
 // automation_states. A client reads them again as automations_changed names them.
 @extension("x-on", #{ home: true })
@@ -10703,6 +10770,7 @@ model Bot {
   instructions: string;
   instructions_version: int32;  // One more with each change of the instructions
   description_version: int32;   // One more with each change of the description
+  skills_version: int32;        // One more with each change of a skill
   folder: string;               // The bot folder, on the home's machine
   session_id: SessionID;        // The bot chat
   last_line?: string;           // The first line of the bot's last message
@@ -10741,6 +10809,55 @@ model BotSkillRevertResult {
   skill: string;
   version: int32;               // The version that the revert made
   removed: boolean;             // Whether the skill is gone now
+}
+
+// What a skill of a bot holds now.
+model BotSkillShown {
+  skill: string;                // The folder's name
+  title: string;                // The name that the user sees
+  description: string;
+  steps: string;
+  version: int32;               // One more with each change of the skill that attn keeps
+  files: BotSkillFile[];        // The other files, by path
+}
+
+model BotSkillFile {
+  path: string;                 // In the skill's folder
+  full_path: string;            // On the home's machine
+  size: int32;
+  text?: string;                // Absent when the file is not text, or too long to show
+}
+
+// The skills of a bot, in answer to bot_skills_get.
+model BotSkillsMessage {
+  event: "bot_skills";
+  bot: string;
+  skills: BotSkillShown[];      // By title
+}
+
+model BotSkillChange {
+  skill: string;
+  version: int32;
+  saved_at: string;
+  newest: boolean;              // Whether the skill has not changed since
+  reverted: boolean;            // Whether the next change took this one back
+  removed: boolean;             // Whether the skill is gone now
+  files: BotSkillFileChange[];  // By path, SKILL.md first
+}
+
+model BotSkillFileChange {
+  path: string;
+  before?: string;              // Absent when the file was not there, was not text or is too long to show
+  after?: string;               // Absent when the file is gone, is not text or is too long to show
+}
+
+// One change of a skill, in answer to bot_skill_change_get.
+model BotSkillChangeMessage {
+  event: "bot_skill_change";
+  bot: string;
+  skill: string;
+  version: int32;
+  change?: BotSkillChange;      // Absent when attn does not keep the versions that show it
 }
 
 enum BotText {

@@ -2634,6 +2634,9 @@ type Bot struct {
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
 
+	// SkillsVersion corresponds to the JSON schema field "skills_version".
+	SkillsVersion int `json:"skills_version"`
+
 	// StartError corresponds to the JSON schema field "start_error".
 	StartError *string `json:"start_error,omitempty,omitzero"`
 
@@ -2803,12 +2806,156 @@ type BotSkill struct {
 	Version int `json:"version"`
 }
 
+type BotSkillChange struct {
+	// Files corresponds to the JSON schema field "files".
+	Files []BotSkillFileChange `json:"files"`
+
+	// Newest corresponds to the JSON schema field "newest".
+	Newest bool `json:"newest"`
+
+	// Removed corresponds to the JSON schema field "removed".
+	Removed bool `json:"removed"`
+
+	// Reverted corresponds to the JSON schema field "reverted".
+	Reverted bool `json:"reverted"`
+
+	// SavedAt corresponds to the JSON schema field "saved_at".
+	SavedAt string `json:"saved_at"`
+
+	// Skill corresponds to the JSON schema field "skill".
+	Skill string `json:"skill"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
+type BotSkillChangeGetMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Skill corresponds to the JSON schema field "skill".
+	Skill string `json:"skill"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
+type BotSkillChangeMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Change corresponds to the JSON schema field "change".
+	Change *BotSkillChange `json:"change,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Skill corresponds to the JSON schema field "skill".
+	Skill string `json:"skill"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
+type BotSkillFile struct {
+	// FullPath corresponds to the JSON schema field "full_path".
+	FullPath string `json:"full_path"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text *string `json:"text,omitempty,omitzero"`
+}
+
+type BotSkillFileChange struct {
+	// After corresponds to the JSON schema field "after".
+	After *string `json:"after,omitempty,omitzero"`
+
+	// Before corresponds to the JSON schema field "before".
+	Before *string `json:"before,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type BotSkillFileText struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
 type BotSkillListResult struct {
 	// Skills corresponds to the JSON schema field "skills".
 	Skills []BotSkill `json:"skills"`
 
 	// Unreadable corresponds to the JSON schema field "unreadable".
 	Unreadable []BotSkillUnreadable `json:"unreadable,omitempty,omitzero"`
+}
+
+type BotSkillNewMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Description corresponds to the JSON schema field "description".
+	Description string `json:"description"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Steps corresponds to the JSON schema field "steps".
+	Steps string `json:"steps"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+}
+
+type BotSkillRemoveMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// File corresponds to the JSON schema field "file".
+	File *string `json:"file,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Skill corresponds to the JSON schema field "skill".
+	Skill string `json:"skill"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *int `json:"version,omitempty,omitzero"`
+}
+
+type BotSkillRevertMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Skill corresponds to the JSON schema field "skill".
+	Skill string `json:"skill"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *int `json:"version,omitempty,omitzero"`
 }
 
 type BotSkillRevertResult struct {
@@ -2822,12 +2969,80 @@ type BotSkillRevertResult struct {
 	Version int `json:"version"`
 }
 
+type BotSkillSetMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Description corresponds to the JSON schema field "description".
+	Description *string `json:"description,omitempty,omitzero"`
+
+	// File corresponds to the JSON schema field "file".
+	File *BotSkillFileText `json:"file,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Skill corresponds to the JSON schema field "skill".
+	Skill string `json:"skill"`
+
+	// Steps corresponds to the JSON schema field "steps".
+	Steps *string `json:"steps,omitempty,omitzero"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *int `json:"version,omitempty,omitzero"`
+}
+
+type BotSkillShown struct {
+	// Description corresponds to the JSON schema field "description".
+	Description string `json:"description"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files []BotSkillFile `json:"files"`
+
+	// Skill corresponds to the JSON schema field "skill".
+	Skill string `json:"skill"`
+
+	// Steps corresponds to the JSON schema field "steps".
+	Steps string `json:"steps"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
 type BotSkillUnreadable struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
 	// Why corresponds to the JSON schema field "why".
 	Why string `json:"why"`
+}
+
+type BotSkillsGetMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+}
+
+type BotSkillsMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Skills corresponds to the JSON schema field "skills".
+	Skills []BotSkillShown `json:"skills"`
 }
 
 type BotText string
