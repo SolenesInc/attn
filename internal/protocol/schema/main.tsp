@@ -1252,6 +1252,7 @@ model QuickCaptureRecord {
   created_at: string;
   attachments: Attachment[];
   read_at?: string;
+  module?: string;
 }
 model QuickCaptureListResult {
   items: QuickCaptureRecord[];
@@ -1268,6 +1269,8 @@ model QuickCaptureSendMessage {
   mailbox: QuickCaptureMailbox;
   content: string;
   attachment_ids: string[];
+  // The title of the module whose screen the person sent it from. Only the app can name one.
+  module?: string;
 }
 @extension("x-on", #{ home: true })
 model QuickCaptureGetMessage {
@@ -11411,6 +11414,8 @@ model AgentPeerMessage {
 model AgentInboxItem {
   address: string;
   attachments?: Attachment[];
+  // For a quick capture, the title of the module whose screen the user sent it from.
+  module?: string;
   item_id: string;
   kind: string;
   source_id?: string;

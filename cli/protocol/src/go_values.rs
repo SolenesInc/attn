@@ -407,11 +407,12 @@ pub mod prompts {
     pub struct SessionQuickCapture<'a> {
         pub files: &'a str,
         pub message: &'a str,
+        pub module: &'a str,
     }
 
     #[must_use]
     pub fn session_quick_capture(values: &SessionQuickCapture<'_>) -> String {
-        ["Message from the user, sent through Quick Capture. The user is not looking at this session and will see your reply only later.\n".to_string(), values.message.to_string(), "\n".to_string(), values.files.to_string()].concat()
+        ["Message from the user, ".to_string(), if !values.module.trim().is_empty() { ["sent from the module ".to_string(), values.module.to_string(), ".".to_string()].concat() } else { "sent through Quick Capture. The user is not looking at this session and will see your reply only later.".to_string() }, "\n".to_string(), values.message.to_string(), "\n".to_string(), values.files.to_string()].concat()
     }
 
     pub struct SessionQuickCaptureFile<'a> {
@@ -504,7 +505,9 @@ pub mod prompts {
 
         #[test]
         fn session_quick_capture_matches_go() {
-            assert_eq!(session_quick_capture(&SessionQuickCapture { files: "value of files", message: "value of message" }), "Message from the user, sent through Quick Capture. The user is not looking at this session and will see your reply only later.\nvalue of message\nvalue of files");
+            assert_eq!(session_quick_capture(&SessionQuickCapture { files: "value of files", message: "value of message", module: "" }), "Message from the user, sent through Quick Capture. The user is not looking at this session and will see your reply only later.\nvalue of message\nvalue of files");
+            assert_eq!(session_quick_capture(&SessionQuickCapture { files: "value of files", message: "value of message", module: "  " }), "Message from the user, sent through Quick Capture. The user is not looking at this session and will see your reply only later.\nvalue of message\nvalue of files");
+            assert_eq!(session_quick_capture(&SessionQuickCapture { files: "value of files", message: "value of message", module: "value of module" }), "Message from the user, sent from the module value of module.\nvalue of message\nvalue of files");
         }
 
         #[test]

@@ -4,7 +4,9 @@ func feedbackEvents() []Event {
 	return []Event{
 		On("quick-capture-file", "cli_output", "Retrieve one attachment: a file sent with a Quick Capture or an ask's answer.", template("session.quick-capture-file", "content/session/quick-capture-file.md", TextField("name", "Quoted file name"), TextField("media_type", "Media type"), TextField("bytes", "Byte count"), TextField("attachment_id", "Attachment ID"))),
 		On("quick-capture-file-saved", "cli_output", "Inspect a downloaded attachment.", template("session.quick-capture-file-saved", "content/session/quick-capture-file-saved.md", TextField("path", "Saved file path"))),
-		On("quick-capture", "user_message", "A Quick Capture the user sent: typed into the conversation by its ring, or printed by attn agent inbox when read first.", template("session.quick-capture", "content/session/quick-capture-item.md", TextField("message", "User message"), TextField("files", "File retrieval instructions"))),
+		On("quick-capture", "user_message", "A Quick Capture the user sent: typed into the conversation by its ring, or printed by attn agent inbox when read first.", Use("session.quick-capture", "content/session/quick-capture-item.md",
+			Bind("sent", Choose(Present(captureModule), template("session.quick-capture-from-module", "content/session/quick-capture-from-module.md", captureModule), Use("session.quick-capture-from-panel", "content/session/quick-capture-from-panel.md"))),
+			Bind("message", Input(TextField("message", "User message"))), Bind("files", Input(TextField("files", "File retrieval instructions"))))),
 		On("inbox-notification", "user_message", "Generic notification directing the recipient to the durable inbox.", toolsOr(Use("session.inbox-notification-tools", "content/session/inbox-notification-tools.md"), Use("session.inbox-notification", "content/session/inbox-notification.md"))),
 		On("inbox-note", "user_message", "What the inbox rings into a bot chat in attn's own words, as a note.", template("session.inbox-note", "content/session/inbox-note.md", TextField("text", "The ring's own text."))),
 		instructionsNoteEvent(),
@@ -41,6 +43,7 @@ func instructionsNoteEvent() Event {
 }
 
 var (
+	captureModule  = TextField("module", "The title of the module whose screen the user sent it from; absent for every other capture.")
 	waitUntil      = TextField("until", "The RFC3339 time the user picked.")
 	peerReplyTo    = TextField("reply_to", "Reply target; absent when the sender is an MCP client, which takes no mail.")
 	peerReplyCLI   = When(Present(peerReplyTo), template("session.peer-reply", "content/session/peer-reply.md", peerReplyTo))

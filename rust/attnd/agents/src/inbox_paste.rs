@@ -159,7 +159,7 @@ impl Daemon {
                 let record = self.store.quick_capture(profile, &item.source).await;
                 let record =
                     record.map_err(|err| format!("quick capture {}: {err}", item.source))?;
-                quick_capture_text(&item.text, &record.attachments)
+                quick_capture_text(&item.text, record.module.as_deref(), &record.attachments)
             }
             (PEER_MESSAGE, Some(peer)) => peer.body.clone(),
             _ => item.text.clone(),

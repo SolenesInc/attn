@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "quick-capture-from-module",
+  "recipient": "session",
+  "event": "quick-capture",
+  "description": "A user presses Send on a module's screen, which sends their words and a picture of the screen.",
+  "values": {
+    "module": "Board",
+    "message": "Add a database under this.",
+    "files": "File \"Board.png\" (image/png, 52428 bytes). To save the file, run:\n  attn agent attachment <attachment-id> --out <path>\nInspect the saved file with your tools.\n"
+  }
+}

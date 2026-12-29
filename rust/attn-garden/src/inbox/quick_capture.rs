@@ -2,9 +2,19 @@ use attn_protocol::Attachment;
 use attn_rt::golang::quote;
 use attn_transcript::prompts::render_text;
 
-pub fn quick_capture_text(message: &str, attachments: &[Attachment]) -> String {
+pub fn quick_capture_text(
+    message: &str,
+    module: Option<&str>,
+    attachments: &[Attachment],
+) -> String {
     let files = file_lines(attachments);
-    let values = [("message", message), ("files", &files)];
+    let titled = module.unwrap_or_default().split_whitespace();
+    let on_one_line = titled.collect::<Vec<_>>().join(" ");
+    let values = [
+        ("message", message),
+        ("module", &on_one_line),
+        ("files", &files),
+    ];
     render_text("session", "quick-capture", &values)
 }
 

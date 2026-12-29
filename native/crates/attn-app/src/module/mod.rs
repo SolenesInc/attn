@@ -25,6 +25,7 @@ mod escape;
 mod file_drop;
 pub(crate) mod fill;
 mod found_seeds;
+mod messages;
 pub(crate) mod offered;
 mod problems;
 mod programs;
@@ -1868,6 +1869,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         args,
         write,
         agent,
+        pressed,
         outcome,
     } = called;
     if let Some(change) = write {
@@ -1877,7 +1879,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         return crate::surface::act(state, &tile, command, &args, agent.as_deref(), outcome, tx);
     }
     if owner.is_none() && commands::is_attns(&command) {
-        return commands::run(state, &tile, &command, &args, outcome, tx);
+        return commands::run(state, &tile, &command, &args, pressed, outcome, tx);
     }
     let Some(module) = owner.or_else(|| module_of(state, &tile)) else {
         return outcome.refused(format!(

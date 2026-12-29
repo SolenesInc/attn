@@ -15,7 +15,7 @@ use crate::inbox::put_inbox;
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 
-const QUICK_CAPTURE_SELECT: &str = "SELECT u.id,u.mailbox_kind,u.mailbox_member_id,u.mailbox_session_id,u.body,u.created_at,COALESCE(i.read_at,'')
+const QUICK_CAPTURE_SELECT: &str = "SELECT u.id,u.mailbox_kind,u.mailbox_member_id,u.mailbox_session_id,u.body,u.created_at,COALESCE(i.read_at,''),u.submission->>'$.module'
  FROM quick_captures u LEFT JOIN inbox_items i ON i.id=u.inbox_item_id AND i.kind='quick_capture'";
 
 pub fn quick_capture_inbox_id(profile: &str, capture_id: &str) -> String {
@@ -65,6 +65,7 @@ fn scan_quick_capture(row: &Row) -> rusqlite::Result<QuickCaptureRecord> {
         content: row.get(4)?,
         created_at: row.get(5)?,
         read_at: some_text(row.get(6)?),
+        module: row.get(7)?,
         ..QuickCaptureRecord::default()
     })
 }

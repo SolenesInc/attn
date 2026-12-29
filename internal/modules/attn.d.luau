@@ -520,6 +520,10 @@ declare attn: {
 	-- Runs a command and returns how it ended. `attn module guide luau` says when a screen may run one.
 	-- attn's own commands are its actions, by action id. On the agent id names:
 	--   agent.open               { id, beside? }  shows the agent; beside: the id of an open agent, for an agent on no desktop to open next to
+	--   agent.message            { id, text, picture? }  sends the agent text as the person's own message, which
+	--                                              names the module; picture = true adds a picture of the screen,
+	--                                              which only a screen in a tile has. `attn module guide luau` says
+	--                                              which press sends it
 	--   chat.model               { id, harness?, model?, effort?, anchor? }  changes a chat's harness, model or effort; without them, opens attn's model picker
 	--   session.settle           { id }           settles the agent's owed turn
 	--   session.snooze           { id, until? }   until: RFC 3339, or 30m, 1h, 2h, 4h, 8h, tomorrow,
@@ -601,7 +605,7 @@ declare attn: {
 	-- draws the sidebar, when it exports action. whatsNew.dismiss hides the What's new banner for this release.
 	-- A command that changes the home gives its outcome once the home answers.
 	-- In a screen the person does not see, a command that opens or moves something in their window is
-	-- refused, and so are session.follow, pr.newSession and bot.cancel. Every other command makes its
+	-- refused, and so are agent.message, session.follow, pr.newSession and bot.cancel. Every other command makes its
 	-- change and leaves the window as it is.
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	run: (command: string, args: { [string]: any }?) -> Outcome,

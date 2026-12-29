@@ -394,29 +394,52 @@ fn shoot(requests: &mut Requests, id: String, target: Target, place: &TileKey, t
             };
             tx.capture_frame_rect(rect, move |state: &mut State, taken, _| {
                 let reply = (taken.map_err(|why| why.to_string()))
-                    .and_then(|f| picture(f.width, f.height, &f.rgba, f.scale));
-                answer(state, &id, reply.unwrap_or_else(failed));
+                    .and_then(|f| png_of(f.width, f.height, &f.rgba, f.scale));
+                answer(state, &id, reply.map_or_else(failed, |png| pictured(&png)));
             });
         });
     }
+    capture(requests, id.clone(), key, tx, move |state, png, _| {
+        answer(state, &id, png.map_or_else(failed, |png| pictured(&png)));
+    });
+}
+
+pub(crate) fn picture_of(
+    state: &mut State,
+    key: String,
+    then: impl FnOnce(&mut State, Result<Vec<u8>, String>, &mut Tx) + 'static,
+    tx: &mut Tx,
+) {
+    let id = state.next_request_id();
+    capture(&mut state.window.tile_requests, id, key, tx, then);
+}
+
+fn capture(
+    requests: &mut Requests,
+    id: String,
+    key: String,
+    tx: &mut Tx,
+    then: impl FnOnce(&mut State, Result<Vec<u8>, String>, &mut Tx) + 'static,
+) {
     requests.pictured.push(Pictured {
         request: id.clone(),
         since: tx.clock(),
     });
     requests.draw_until_pictured(tx.clock(), tx);
     tx.capture_subtree(key, move |state: &mut State, taken, tx: &mut Tx| {
+        state.window.tile_requests.answered(&id);
         let scale = tx.scale();
-        let reply = taken.and_then(|pixels| {
+        let png = taken.and_then(|pixels| {
             let (width, height, rgba) = pixels
                 .to_rgba()
                 .ok_or("the tile's picture holds no pixels")?;
-            picture(width, height, &rgba, scale)
+            png_of(width, height, &rgba, scale)
         });
-        answer(state, &id, reply.unwrap_or_else(failed));
+        then(state, png, tx);
     });
 }
 
-fn picture(width: u32, height: u32, rgba: &[u8], scale: f32) -> Result<TileResultMessage, String> {
+fn png_of(width: u32, height: u32, rgba: &[u8], scale: f32) -> Result<Vec<u8>, String> {
     let (width, height, rgba) = in_points(width, height, rgba, scale);
     let framed = rune::FramePixels {
         width,
@@ -424,14 +447,17 @@ fn picture(width: u32, height: u32, rgba: &[u8], scale: f32) -> Result<TileResul
         scale: 1.0,
         rgba: rgba.into(),
     };
-    let png = framed
+    framed
         .to_png()
-        .ok_or("the tile's picture did not encode as PNG")?;
-    Ok(TileResultMessage {
+        .ok_or_else(|| "the tile's picture did not encode as PNG".into())
+}
+
+fn pictured(png: &[u8]) -> TileResultMessage {
+    TileResultMessage {
         success: true,
         png: Some(base64::engine::general_purpose::STANDARD.encode(png)),
         ..TileResultMessage::new()
-    })
+    }
 }
 
 fn in_points(width: u32, height: u32, rgba: &[u8], scale: f32) -> (u32, u32, Vec<u8>) {

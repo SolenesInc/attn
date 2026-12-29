@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "e0700bbe5241";
+pub const PROTOCOL_VERSION: &str = "41d3b409f23b";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -252,6 +252,8 @@ pub struct AgentInboxItem {
     pub hint: Option<String>,
     pub item_id: String,
     pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
     pub notified_at: String,
     pub read_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -262,7 +264,7 @@ pub struct AgentInboxItem {
     pub source_id: Option<String>,
 }
 
-read_object!(AgentInboxItem requires [0, 2, 3, 5, 6, 7, 8] reads [0 "address" address required, 1 "attachments" attachments many_or_none, 2 "content" content required, 3 "created_at" created_at required, 4 "hint" hint plain, 5 "item_id" item_id required, 6 "kind" kind required, 7 "notified_at" notified_at required, 8 "read_at" read_at required, 9 "reply_to" reply_to plain, 10 "sender" sender plain, 11 "source_id" source_id plain]);
+read_object!(AgentInboxItem requires [0, 2, 3, 5, 6, 8, 9] reads [0 "address" address required, 1 "attachments" attachments many_or_none, 2 "content" content required, 3 "created_at" created_at required, 4 "hint" hint plain, 5 "item_id" item_id required, 6 "kind" kind required, 7 "module" module plain, 8 "notified_at" notified_at required, 9 "read_at" read_at required, 10 "reply_to" reply_to plain, 11 "sender" sender plain, 12 "source_id" source_id plain]);
 #[derive(Debug, Clone, Serialize)]
 pub struct AgentLaunchCloseMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -20585,10 +20587,12 @@ pub struct QuickCaptureRecord {
     pub id: String,
     pub mailbox: QuickCaptureMailbox,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub read_at: Option<String>,
 }
 
-read_object!(QuickCaptureRecord requires [0, 1, 2, 3, 4] reads [0 "attachments" attachments many, 1 "content" content required, 2 "created_at" created_at required, 3 "id" id required, 4 "mailbox" mailbox required, 5 "read_at" read_at plain]);
+read_object!(QuickCaptureRecord requires [0, 1, 2, 3, 4] reads [0 "attachments" attachments many, 1 "content" content required, 2 "created_at" created_at required, 3 "id" id required, 4 "mailbox" mailbox required, 5 "module" module plain, 6 "read_at" read_at plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct QuickCaptureResult {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -20642,6 +20646,8 @@ pub struct QuickCaptureSendMessage {
     pub content: String,
     pub mailbox: QuickCaptureMailbox,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -20657,6 +20663,7 @@ impl Default for QuickCaptureSendMessage {
             cmd: "quick_capture_send".to_string(),
             content: Default::default(),
             mailbox: Default::default(),
+            module: Default::default(),
             profile_id: Default::default(),
             request_id: Default::default(),
             sender_token: Default::default(),
@@ -20664,7 +20671,7 @@ impl Default for QuickCaptureSendMessage {
     }
 }
 
-read_object!(QuickCaptureSendMessage requires [0, 1, 2, 3, 4] reads [0 "attachment_ids" attachment_ids many, 1 "capture_id" capture_id required, 2 "cmd" cmd required, 3 "content" content required, 4 "mailbox" mailbox required, 5 "profile_id" profile_id plain, 6 "request_id" request_id plain, 7 "sender_token" sender_token plain]);
+read_object!(QuickCaptureSendMessage requires [0, 1, 2, 3, 4] reads [0 "attachment_ids" attachment_ids many, 1 "capture_id" capture_id required, 2 "cmd" cmd required, 3 "content" content required, 4 "mailbox" mailbox required, 5 "module" module plain, 6 "profile_id" profile_id plain, 7 "request_id" request_id plain, 8 "sender_token" sender_token plain]);
 
 impl QuickCaptureSendMessage {
     #[must_use]

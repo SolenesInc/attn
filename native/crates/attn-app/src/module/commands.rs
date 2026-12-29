@@ -164,6 +164,7 @@ fn names_no_model(args: &Args) -> bool {
     !["harness", "model", "effort"].into_iter().any(named)
 }
 
+pub(super) const AGENT_MESSAGE: &str = "agent.message";
 const LINK_OPEN: &str = "link.open";
 const FILE_OPEN: &str = "file.open";
 const CANCELLED: &str = "Cancelled";
@@ -229,7 +230,7 @@ impl Args<'_> {
         }
     }
 
-    fn flag(&self, name: &str) -> Option<bool> {
+    pub(super) fn flag(&self, name: &str) -> Option<bool> {
         match self.get(name) {
             Some(Data::Bool(on)) => Some(*on),
             _ => None,
@@ -244,6 +245,7 @@ pub(super) fn run(
     tile: &TileKey,
     command: &str,
     args: &Data,
+    pressed: bool,
     outcome: Outcome,
     tx: &mut Tx,
 ) {
@@ -251,6 +253,10 @@ pub(super) fn run(
         tile,
         seen: super::seen(state).contains(tile),
     };
+    if command == AGENT_MESSAGE {
+        let by_the_person = (pressed, press.seen);
+        return super::messages::send(state, tile, by_the_person, &Args(args), outcome, tx);
+    }
     if let Some(spec) = COMMANDS.iter().find(|c| c.name == command) {
         let confirms =
             spec.confirm == Confirm::UnlessBuiltIn && !super::is_shipped_builtin(state, tile);
@@ -1032,6 +1038,19 @@ fn agent(state: &State, id: &str) -> Result<Session, String> {
         .ok_or_else(|| format!("No agent {id} in this profile"))
 }
 
+pub(super) fn reachable_agent(state: &State, id: &str) -> Result<Session, String> {
+    let session = agent(state, id)?;
+    match crate::outpost::offline(&session, &state.facts) {
+        true => Err(out_of_reach(state, &session)),
+        false => Ok(session),
+    }
+}
+
+fn out_of_reach(state: &State, session: &Session) -> String {
+    let name = crate::sidebar::display_name(session, &state.facts.harnesses);
+    format!("{name} is on a machine attn cannot reach")
+}
+
 fn on_agent(
     state: &mut State,
     press: &Press,
@@ -1047,7 +1066,7 @@ fn on_agent(
     let recovers = command == "session.close" && session.state == "recoverable";
     let away =
         (command != "agent.open" && !recovers && crate::outpost::offline(session, &state.facts))
-            .then(|| format!("{name} is on a machine attn cannot reach"));
+            .then(|| out_of_reach(state, session));
     if let Some(away) = away {
         return Err(away);
     }

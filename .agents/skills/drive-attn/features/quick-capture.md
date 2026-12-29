@@ -1,6 +1,6 @@
 # Quick capture
 
-Quick Capture lets you send a message, with files, to the chief or a crew member without leaving the app you are in. On macOS, a global shortcut opens a small panel over that app. You write your message, press Enter, and return to where you were. A program you pair with attn (a paired sender) sends the same kind of message to any live agent with `attn send`. In both cases, attn puts the message in the agent's conversation as your own words.
+Quick Capture lets you send a message, with files, to the chief or a crew member without leaving the app you are in. On macOS, a global shortcut opens a small panel over that app. You write your message, press Enter, and return to where you were. A program you pair with attn (a paired sender) sends the same kind of message to any live agent with `attn send`, and a module's screen does so with `agent.message`, on your own click or key. In each case, attn puts the message in the agent's conversation as your own words.
 
 - **People:**
   - **The panel (macOS):** the global shortcut and **File → Quick Capture** in the menu bar open the panel, where you write a message, choose the recipient, attach files, and send. **Recent** in the panel lists the messages sent to the chief or a crew member. No palette command opens the panel.
@@ -8,6 +8,7 @@ Quick Capture lets you send a message, with files, to the chief or a crew member
   - **Pairing a program:** when a program asks to pair, a dialog in the app shows the program's name and a code, with Deny and Allow buttons.
   - **Paired senders:** **Settings → Clients** lists your paired senders and lets you revoke one or all of them. The same page also lists MCP clients ([external-mcp.md](external-mcp.md)).
   - **From a program or your own shell:** `attn send pair` asks to pair and prints a token. `attn send <session>` sends a message and files, and `attn send sessions` lists the agents a paired sender can reach. `attn send senders` and `attn send unpair` manage paired senders. A paired sender can also call a model ([model-calls.md](model-calls.md)).
+  - **From a module's screen:** your own click or key on a screen you see can run `agent.message`. The message's first line names the module instead of Quick Capture (`agent-message` in [modules.md](modules.md)).
   - **Where the message appears:** the message shows in the agent's conversation, in its terminal or its chat, as text that you entered.
 - **Agents:** an agent receives Quick Capture messages and never sends them. For each attached file, the message includes an `attn agent attachment` command that the agent runs to save the file. At the start of each session, the chief and crew members read how to treat a Quick Capture message.
 - **Triggers:** when you send a message from the panel to the chief or a crew member who is between sessions, attn starts a session for that member.
@@ -15,7 +16,7 @@ Quick Capture lets you send a message, with files, to the chief or a crew member
 ## Differs
 
 - **Linux:** the panel, the global shortcut, and the **File → Quick Capture** menu item exist only on macOS. Pairing, `attn send`, **Settings → Clients**, and `attn agent attachment` work on both macOS and Linux.
-- **The panel and `attn send`:** the panel sends to the chief or a crew member and reaches that member in whatever session they have. In contrast, `attn send` takes a session id rather than a session name, and refuses a closed session. **Recent** lists every message sent to the chief or a crew member, from the panel or from another client, and none sent with `attn send`.
+- **The panel and `attn send`:** the panel sends to the chief or a crew member and reaches that member in whatever session they have. In contrast, `attn send` takes a session id rather than a session name, and refuses a closed session. **Recent** lists every message sent to the chief or a crew member, from the panel or from another client, and none sent to a session with `attn send` or from a module's screen.
 - **Profiles:** the panel's list of recipients, its draft, and **Recent** belong to the profile the app shows. A paired sender belongs to the profile the app showed when you allowed the pairing. In a shell outside attn, `attn send senders`, `attn send unpair`, and `attn agent attachment` need `--profile` when more than one profile exists.
 - **Outposts:** `attn send` reaches agents on an outpost by session id. Attached files stay on the home, and `attn agent attachment` brings them to the machine where the agent runs.
 - **Harnesses:** in every harness, a Quick Capture message counts as your own words, including any approval the message contains. Claude Code receives the message through its mod. Chats, shared Codex, OpenCode, and plugin harnesses that take messages receive it through a channel of their own. When attn has to type the message into a terminal instead, attn waits until you have typed nothing in that terminal for 30 seconds ([inbox.md](inbox.md)).

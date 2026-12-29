@@ -213,6 +213,9 @@ type AgentInboxItem struct {
 	// Kind corresponds to the JSON schema field "kind".
 	Kind string `json:"kind"`
 
+	// Module corresponds to the JSON schema field "module".
+	Module *string `json:"module,omitempty,omitzero"`
+
 	// NotifiedAt corresponds to the JSON schema field "notified_at".
 	NotifiedAt string `json:"notified_at"`
 
@@ -15535,6 +15538,9 @@ type QuickCaptureRecord struct {
 	// Mailbox corresponds to the JSON schema field "mailbox".
 	Mailbox QuickCaptureMailbox `json:"mailbox"`
 
+	// Module corresponds to the JSON schema field "module".
+	Module *string `json:"module,omitempty,omitzero"`
+
 	// ReadAt corresponds to the JSON schema field "read_at".
 	ReadAt *string `json:"read_at,omitempty,omitzero"`
 }
@@ -15585,6 +15591,9 @@ type QuickCaptureSendMessage struct {
 
 	// Mailbox corresponds to the JSON schema field "mailbox".
 	Mailbox QuickCaptureMailbox `json:"mailbox"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module *string `json:"module,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID *string `json:"profile_id,omitempty,omitzero"`

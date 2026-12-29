@@ -22,6 +22,7 @@ mod late_terminal_state;
 mod model_saves;
 mod module_commands;
 mod module_data;
+mod module_messages;
 mod paused_chat;
 mod pi_go_back;
 mod plugin_modules;

@@ -317,20 +317,31 @@ impl World {
     }
 
     pub fn app(&mut self) -> App {
-        let app = self.connect(None);
+        self.app_with(None)
+    }
+
+    pub fn trusted_app(&mut self) -> App {
+        let token = Uuid::new_v4().to_string();
+        fs::write(self.data().join("browser-host-token"), &token).unwrap();
+        self.app_with(Some(token))
+    }
+
+    fn app_with(&mut self, host_token: Option<String>) -> App {
+        let app = self.connect(None, host_token);
         let speaks = app.initial.protocol_version.as_deref();
         assert_eq!(speaks, Some(PROTOCOL_VERSION), "the daemon's protocol");
         self.apps.push(app.clone());
         app
     }
 
-    fn connect(&self, profile: Option<String>) -> App {
+    fn connect(&self, profile: Option<String>, host_token: Option<String>) -> App {
         let token = fs::read_to_string(self.data().join("client-token")).unwrap();
         let hello = ClientHelloMessage {
             client_kind: CLIENT_KIND_NATIVE_APP.into(),
             version: format!("protocol-{PROTOCOL_VERSION}"),
             capabilities: vec!["binary_pty_output".into(), "kitty_images".into()],
             client_token: Some(token.trim().into()),
+            browser_host_token: host_token,
             app_version: Some("0.0.0-testworld".into()),
             app_channel: Some("source".into()),
             app_pid: Some(std::process::id().into()),
@@ -392,7 +403,7 @@ impl World {
         let mut sessions = self.client().query().into_iter();
         let profile = sessions.find(|listed| listed.id == session);
         let profile = profile.map(|listed: Session| listed.profile_id);
-        let app = self.connect(profile.filter(|profile| !profile.is_empty()));
+        let app = self.connect(profile.filter(|profile| !profile.is_empty()), None);
         let terminal = app.terminal(session);
         app.close();
         self.clock.hold_until_app_dropped(self.pid(), &app.address);

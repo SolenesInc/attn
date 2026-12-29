@@ -33,6 +33,8 @@ const UNTRUSTED_CLIENT: &str =
 const APP_ONLY_HISTORY: &str =
     "quick capture history is app-only; use the authenticated app WebSocket channel";
 
+const ONLY_THE_APP_NAMES_A_MODULE: &str = "a paired sender cannot name a module; only attn's app says which module's screen sent a message";
+
 #[derive(Serialize)]
 pub struct Refused {
     error: String,
@@ -149,7 +151,7 @@ pub fn register(f: &mut Features) {
         |d: Arc<Daemon>, from, m: QuickCaptureSendMessage| async move {
             let token = m.sender_token.clone().unwrap_or_default();
             Reply(
-                d.socket_request(from, &token, m, Daemon::send_quick_capture)
+                d.socket_request(from, &token, m, Daemon::send_paired_capture)
                     .await,
             )
         },
@@ -408,6 +410,17 @@ impl Daemon {
             }
             kind => Err(format!("unknown quick capture mailbox kind {}", quote(kind)).into()),
         }
+    }
+
+    async fn send_paired_capture(
+        self: &Arc<Self>,
+        profile: &str,
+        m: QuickCaptureSendMessage,
+    ) -> Result<QuickCaptureResult, HandlerError> {
+        if m.module.is_some() {
+            return Err(ONLY_THE_APP_NAMES_A_MODULE.into());
+        }
+        self.send_quick_capture(profile, m).await
     }
 
     pub async fn send_quick_capture(

@@ -159,6 +159,7 @@ impl Daemon {
                 created_at: item.created_at,
                 notified_at: item.notified_at,
                 read_at: item.read_at,
+                module: capture.module,
                 attachments: Some(capture.attachments).filter(|all| !all.is_empty()),
                 ..AgentInboxItem::default()
             };
@@ -263,6 +264,7 @@ impl Daemon {
                     None => None,
                 },
                 attachments: None,
+                module: None,
             });
         }
         self.end_waits_on_read_deliveries(&batch.read).await;
@@ -456,6 +458,7 @@ fn item_text(item: &AgentInboxItem) -> String {
     match &item.kind[..] {
         QUICK_CAPTURE => quick_capture_text(
             &item.content,
+            item.module.as_deref(),
             item.attachments.as_deref().unwrap_or_default(),
         ),
         NOTICE => content,

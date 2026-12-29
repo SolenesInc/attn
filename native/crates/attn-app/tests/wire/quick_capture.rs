@@ -134,6 +134,7 @@ fn kept_send(kept: &Kept, request: &Request) -> Value {
         })
         .collect();
     let record = QuickCaptureRecord {
+        module: None,
         id: request["capture_id"].as_str().unwrap().into(),
         mailbox: serde_json::from_value(request["mailbox"].clone()).unwrap(),
         content: request["content"].as_str().unwrap().into(),
@@ -1566,6 +1567,7 @@ fn a_read_receipt_that_lands_while_a_page_loads_still_shows() {
     let page = answer(QuickCaptureResult {
         list: Some(QuickCaptureListResult {
             items: vec![QuickCaptureRecord {
+                module: None,
                 id: first.clone(),
                 mailbox: serde_json::from_value(json!({"kind": "crew_member", "member_id": "ada"}))
                     .unwrap(),

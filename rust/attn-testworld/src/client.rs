@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 
 use attn_protocol::{
     CommandRefusal, DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
-    DelegationOperation, InjectTestSessionMessage, QueryMessage, Response, RunCommandMessage,
-    Session, SetSessionResumeIDMessage, StateMessage,
+    DelegationOperation, InjectTestSessionMessage, QueryMessage, QuickCaptureSendMessage, Response,
+    RunCommandMessage, SenderPairMessage, SenderPairingRequest, Session, SetSessionResumeIDMessage,
+    StateMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -182,6 +183,24 @@ impl Client {
     pub fn delegation_failure(&self, delegation: &DelegateMessage) -> String {
         let failure = self.ended_delegation(delegation).failure;
         failure.expect("the delegation started").message
+    }
+
+    pub fn pair_sender(&self, name: &str, allow: impl FnOnce(SenderPairingRequest)) -> String {
+        let conn = UnixStream::connect(&self.socket).unwrap();
+        let pair = SenderPairMessage {
+            name: name.into(),
+            ..SenderPairMessage::new()
+        };
+        send_line(&conn, serde_json::to_string(&pair).unwrap()).unwrap();
+        let mut answers = Deserializer::from_reader(BufReader::new(conn)).into_iter::<Response>();
+        let mut next = || answers.next().expect("an answer to sender_pair").unwrap();
+        allow(next().sender_pairing.expect("the pairing"));
+        next().paired_sender_token.expect("the paired sender").token
+    }
+
+    pub fn send_capture(&self, message: &QuickCaptureSendMessage) -> Result<(), String> {
+        let answer = self.answer(message);
+        (answer.ok.then_some(())).ok_or_else(|| answer.error.unwrap_or_default())
     }
 
     /// Registers a session that has no agent, with the command `inject_test_session`.

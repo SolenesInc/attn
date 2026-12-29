@@ -1803,6 +1803,45 @@
             "source": "content/session/quick-capture-item.md",
             "bindings": [
               {
+                "name": "sent",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "module",
+                      "kind": "text",
+                      "description": "The title of the module whose screen the user sent it from; absent for every other capture."
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "session.quick-capture-from-module",
+                      "source": "content/session/quick-capture-from-module.md",
+                      "bindings": [
+                        {
+                          "name": "module",
+                          "node": {
+                            "kind": "input",
+                            "field": {
+                              "name": "module",
+                              "kind": "text",
+                              "description": "The title of the module whose screen the user sent it from; absent for every other capture."
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "text",
+                      "id": "session.quick-capture-from-panel",
+                      "source": "content/session/quick-capture-from-panel.md"
+                    }
+                  ]
+                }
+              },
+              {
                 "name": "message",
                 "node": {
                   "kind": "input",
@@ -14126,5 +14165,5 @@
       ]
     }
   ],
-  "definitions_hash": "87fc525b40b4453f2ad67241d50c5005c69314041a4883f900669fd9d2531a63"
+  "definitions_hash": "74fe454c96626223e6b6ab0c45300246387be94cb41f72ed130ae0aeaca916c7"
 }

@@ -239,8 +239,8 @@ fn an_inbox_tells_its_items_apart_as_gos_does() {
     });
     go.agrees("inbox.quick_capture", |message| {
         [
-            quick_capture_text(message, &[]),
-            quick_capture_text(message, &attachments),
+            quick_capture_text(message, None, &[]),
+            quick_capture_text(message, None, &attachments),
             inbox::file_lines(&attachments),
         ]
         .join("|")
