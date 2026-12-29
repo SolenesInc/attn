@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"reflect"
@@ -32,7 +33,12 @@ type routineWorld struct {
 
 func newRoutineWorld(t *testing.T) *routineWorld {
 	t.Helper()
-	w := newWorld(t, fakeagent.Claude)
+	w := &world{World: prepareWorld(t, fakeagent.Claude)}
+	pastTheHour := time.Now().Truncate(time.Hour).Add(time.Hour + time.Minute)
+	if err := w.program().Clock().Hub.Advance(context.Background(), time.Until(pastTheHour)); err != nil {
+		t.Fatalf("start the stepped clock past the hour: %v", err)
+	}
+	w.start()
 	r := &routineWorld{world: w, t: t, app: w.App(), cli: w.Client()}
 	turnBotsOn(t, r.app)
 	r.bot = runBot[protocol.Bot](t, r.cli, "bot new", command.BotNewArgs{Name: "Ledger"})
