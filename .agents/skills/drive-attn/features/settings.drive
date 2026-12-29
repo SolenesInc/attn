@@ -650,22 +650,19 @@ drive "Picking a model or an effort saves it with its harness, closes the picker
   reads "$CHIP" "Claude Code › Haiku 5.5 · medium · Chat"
   close_settings
 
-drive "Picking the model and effort that the harness runs by itself clears the stored values"
-  setting default_terminal_model_codex other-model
+drive "Picking the model that the harness runs by itself saves its exact id, and picking its default effort clears the stored effort"
+  setting default_terminal_model_codex ""
   setting default_terminal_effort_codex high
   page agents
   unfold settings.agent.codex.toggle
-  reads settings.route.default-codex "Codex › other-model · high"
+  reads settings.route.default-codex "Codex › Mock agent 1 · high"
   press settings.route.default-codex
   is "$PICKER.filter" focused
   hides "$PICKER.sources"
-  named "$PICKER.model.1" "other-model*"
   press "$PICKER.model.0"
   hides "$PICKER"
-  kept default_terminal_model_codex ""
-  kept default_terminal_effort_codex ""
-  attn settings set default_terminal_effort_codex high
-  reads settings.route.default-codex "Codex › Mock agent 1 · high"
+  kept default_terminal_model_codex mock-agent-1
+  kept default_terminal_effort_codex high
   press settings.route.default-codex
   press "$PICKER.effort.1"
   hides "$PICKER"
@@ -692,7 +689,7 @@ drive "Typing searches models across every source, and Escape clears the search 
   stored "claude chat claude-haiku-5-5 "
   close_settings
 
-drive "A model that no source lists can be typed for a terminal harness"
+drive "A typed model that a terminal harness does not list is refused, and the refusal names the models to pick from"
   no_route
   picker
   press "$PICKER.source.codex"
@@ -701,7 +698,8 @@ drive "A model that no source lists can be typed for a terminal harness"
   points found.0
   key enter
   unpicked
-  stored "codex terminal my-own-model "
+  named settings.delegation.error 'Codex offers no model "my-own-model" in a terminal; pick one of mock-agent-1'
+  stored none
   close_settings
 
 drive "Tab switches between terminals and chats without saving, and picking a model saves the session kind"

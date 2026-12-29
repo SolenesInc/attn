@@ -15,6 +15,8 @@ const note = (kind) => appendFileSync('$W/calls', [kind, process.pid, process.cw
 const say = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
 const judges = args.some((arg) => arg.startsWith('--json-schema'));
 const texts = (content) => [content ?? []].flat().map((part) => part.text ?? part).join(' ');
+const listed = (name, resolvedModel) => ({ value: name.toLowerCase(), displayName: name, description: name, resolvedModel });
+const models = [listed('Sonnet', 'claude-sonnet-5-6'), listed('Haiku', 'claude-haiku-5-5')];
 const parent = process.ppid;
 let system = '';
 let model = args.find((arg) => arg.startsWith('--model='))?.slice(8) ?? after('-m');
@@ -36,7 +38,7 @@ const claude = async (line) => {
     if (request.subtype === 'initialize') system = texts(request.systemPrompt);
     if (request.subtype === 'set_model') model = request.model;
     const claimed = request.subtype === 'claim_session' ? { status: 'claimed', cwd: request.cwd, session_id: 'stand-in', sdk_mcp_settled: true } : {};
-    say({ type: 'control_response', response: { subtype: 'success', request_id, response: { models: [{ value: 'stand-in', displayName: 'Stand-in' }], ...claimed } } });
+    say({ type: 'control_response', response: { subtype: 'success', request_id, response: { claude_code_version: '2.1.358', models, ...claimed } } });
   }
   if (type !== 'user') return;
   const text = await answers(texts(message.content));

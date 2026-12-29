@@ -8,10 +8,12 @@ import { createInterface } from 'node:readline';
 const [log, ...argv] = process.argv.slice(2);
 const note = (name, value) => appendFileSync(`${log}/${name}`, JSON.stringify(value) + '\n');
 const say = (message) => console.log(JSON.stringify(message));
+const models = [{ value: 'sonnet', displayName: 'Sonnet 5.6', description: 'Sonnet 5.6', resolvedModel: 'claude-sonnet-5-6' }];
 note('calls', argv);
 createInterface({ input: process.stdin }).on('line', (line) => {
-  const { type, request_id: id, message } = JSON.parse(line);
-  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id: id, response: {} } });
+  const { type, request_id: id, request, message } = JSON.parse(line);
+  if (request?.subtype === 'set_model') note('switched', request.model);
+  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id: id, response: request.subtype === 'initialize' ? { claude_code_version: '2.1.358', models } : {} } });
   if (type !== 'user') return;
   note('asked', message.content);
   const { text } = message.content.find((part) => part.type === 'text');
@@ -30,6 +32,7 @@ J
 vision() {
   : > "$W/calls"
   : > "$W/asked"
+  : > "$W/switched"
   run env PATH="$W/bin:$PATH" ./attn vision-check "$@"
 }
 quietly() { run env PATH="$W/bin:$PATH" sh -c './attn vision-check "$@" 2> /dev/null' - "$@"; }
@@ -68,13 +71,14 @@ drive "The answer goes to stdout, the model and the cost go to stderr, and --jso
   exits 0
   [ "$(jq -c '[.answer, .cost_usd, .num_turns, .is_error]' <<< "$OUT")" = '["answer to: is it blue",0.0234,1,false]' ] || _fail "the JSON line differs" "$OUT"
 
-drive "--model picks the model, and flags can go anywhere"
+drive "--model picks the model, flags can go anywhere, and without --model Claude Code runs the first standard model that it lists"
   vision --json "$SHOT" --model some-model "is it blue"
   exits 0
   was_told '"--model=some-model"'
   [ "$(jq -r .model <<< "$OUT")" = some-model ]
   vision "$SHOT" "is it blue" --json
-  was_told "\"--model=$(jq -r .model <<< "$OUT")\""
+  [ "$(jq -r .model <<< "$OUT")" = claude-sonnet-5-6 ] || _fail "the answer names another model" "$OUT"
+  [ "$(cat "$W/switched")" = '"claude-sonnet-5-6"' ] || _fail "Claude Code is not put on the model" "$(cat "$W/switched")"
 
 drive "The file's extension sets the image type regardless of letter case"
   while read -r extension type; do
