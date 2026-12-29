@@ -4,7 +4,7 @@ use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
-use attn_documents::bot::skills::{Found, files_hash, read_skill, write_skill};
+use attn_documents::bot::skills::{Found, kept_files, read_skill, write_skill};
 use attn_rt::files::here;
 
 const LIMIT: u64 = 1000;
@@ -122,14 +122,13 @@ fn a_skill_is_written_back_whole_and_leaves_what_is_not_part_of_it() {
     let Found::Skill(_, after) = found(&folder) else {
         panic!("the folder is a skill");
     };
-    assert_ne!(files_hash(&before), files_hash(&after));
+    assert_ne!(kept_files(&before), kept_files(&after));
 
     let at = folder.to_str().unwrap();
     here(|fs| write_skill(fs, at, &after, &before)).unwrap();
     let Found::Skill(_, restored) = found(&folder) else {
         panic!("the folder is a skill");
     };
-    assert_eq!(files_hash(&restored), files_hash(&before));
     assert_eq!(restored, before);
     assert!(!folder.join("notes").exists());
     assert!(folder.join(".cache").exists());

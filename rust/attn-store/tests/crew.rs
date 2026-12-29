@@ -6,8 +6,11 @@ mod play;
 use std::time::{Duration, UNIX_EPOCH};
 
 use attn_documents::bot::Bot;
+use attn_documents::bot::skills::{SkillFile, SkillFiles};
 use attn_protocol::Session;
-use attn_store::{Adoption, AdoptionOutcome, ArtifactOwner, ArtifactPublish, StoreError};
+use attn_store::{
+    Adoption, AdoptionOutcome, ArtifactOwner, ArtifactPublish, SkillSave, StoreError,
+};
 use play::World;
 
 fn a_folder(statements: &[&str]) -> (tempfile::TempDir, World) {
@@ -92,4 +95,61 @@ async fn a_closed_conversation_is_reopened_only_when_its_session_may_be() {
         reopened: true,
     };
     assert_eq!(adopt(|session| session == "old").await.unwrap(), reopened);
+}
+
+fn a_skill(files: &[(&str, &str)]) -> SkillSave {
+    let held = files.iter().map(|(path, content)| {
+        let file = SkillFile {
+            content: content.as_bytes().to_vec(),
+            executable: path.ends_with(".py"),
+        };
+        (path.to_string(), file)
+    });
+    SkillSave {
+        skill: "compare-a-flat".into(),
+        title: "Compare a flat".into(),
+        files: held.collect(),
+        restored_from: None,
+    }
+}
+
+#[tokio::test]
+async fn an_earlier_version_of_a_skill_comes_back_whole_and_goes_with_its_bot() {
+    let (dir, world) = a_folder(&[
+        "INSERT INTO sessions (id, user_label, directory, agent, host) VALUES ('chat', '', '/bots/scout', 'claude', 'here')",
+        "INSERT INTO bots (id, profile_id, name, folder, session_id, created_at) VALUES ('b-1', 'work', 'Scout', 'scout', 'chat', '')",
+    ]);
+    let store = &world.store;
+    let save = |files: &[(&str, &str)]| store.save_bot_skill("b-1", a_skill(files), Vec::new());
+
+    assert!(save(&[]).await.unwrap().is_none());
+    let first = a_skill(&[("SKILL.md", "steps"), ("scripts/fee.py", "print(1)")]);
+    let made = store.save_bot_skill("b-1", first.clone(), Vec::new()).await;
+    let (before, made) = made.unwrap().unwrap();
+    assert!(before.is_none());
+    let again = store.save_bot_skill("b-1", first.clone(), Vec::new()).await;
+    assert!(again.unwrap().is_none());
+
+    let (before, removed) = save(&[]).await.unwrap().unwrap();
+    assert_eq!(before.as_ref(), Some(&made));
+    assert!(removed.files.is_empty());
+    let restored = store.bot_skill_files("b-1", &made).await.unwrap();
+    assert_eq!(restored, first.files);
+
+    for round in 0..10 {
+        let steps = format!("steps {round}");
+        save(&[("SKILL.md", &steps)]).await.unwrap().unwrap();
+    }
+    let kept = store.bot_skill_versions("b-1").await.unwrap();
+    let numbers: Vec<i64> = kept.iter().map(|version| version.version).collect();
+    assert_eq!(numbers, (3..=12).rev().collect::<Vec<_>>());
+    let oldest = kept.last().unwrap();
+    let files: SkillFiles = store.bot_skill_files("b-1", oldest).await.unwrap();
+    assert_eq!(files["SKILL.md"].content, b"steps 0");
+    assert!(store.bot_skill_files("b-1", &made).await.is_err());
+
+    store.remove_session("chat", "ask.closed").await;
+    assert!(store.bot_skill_versions("b-1").await.unwrap().is_empty());
+    assert!(store.bot_skill_files("b-1", oldest).await.is_err());
+    drop(dir);
 }

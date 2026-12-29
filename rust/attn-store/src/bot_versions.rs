@@ -11,7 +11,7 @@ use crate::error::{Kind, Result, StoreError};
 use crate::sql::Sql;
 use crate::store::Store;
 
-const BOT_VERSIONS_KEPT: i64 = 10;
+pub(crate) const BOT_VERSIONS_KEPT: i64 = 10;
 
 fn nothing_to_revert() -> StoreError {
     StoreError::of(
@@ -52,10 +52,12 @@ pub(crate) fn save_bot_text(
 }
 
 pub(crate) fn delete_bot_versions(tx: &Connection, bot_column: &str, value: &str) -> Result<()> {
-    let query = format!(
-        "DELETE FROM bot_versions WHERE bot_id IN (SELECT id FROM bots WHERE {bot_column} = ?)"
-    );
-    tx.exec(&query, [value])?;
+    for table in ["bot_versions", "bot_skill_versions", "bot_skill_files"] {
+        let query = format!(
+            "DELETE FROM {table} WHERE bot_id IN (SELECT id FROM bots WHERE {bot_column} = ?)"
+        );
+        tx.exec(&query, [value])?;
+    }
     Ok(())
 }
 

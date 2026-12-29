@@ -5,9 +5,9 @@ use std::os::unix::fs::PermissionsExt;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath::{self, Walk};
 use attn_rt::golang::text::{PathError, os_error};
-use sha2::{Digest, Sha256};
+use serde::{Deserialize, Serialize};
 
-use crate::notebook::frontmatter;
+use crate::notebook::{frontmatter, hash};
 
 pub const SKILLS_DIR: &str = "skills";
 
@@ -21,6 +21,25 @@ pub struct SkillFile {
 
 /// The files of a skill by their path in its folder.
 pub type SkillFiles = BTreeMap<String, SkillFile>;
+
+/// A file of a kept version, whose content attn keeps once by its hash.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptFile {
+    pub path: String,
+    pub hash: String,
+    pub executable: bool,
+}
+
+/// A copy that attn keeps of a skill. One without files says that the skill was removed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SkillVersion {
+    pub skill: String,
+    pub version: i64,
+    pub title: String,
+    pub files: Vec<KeptFile>,
+    pub restored_from: Option<i64>,
+    pub saved_at: String,
+}
 
 /// What the top of a SKILL.md says, and the steps below it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -184,15 +203,14 @@ pub fn read_skill(fs: &Fs, folder: &str, limit: u64) -> Found {
     }
 }
 
-/// The same for the same files, whatever wrote them.
-pub fn files_hash(files: &SkillFiles) -> String {
-    let mut sum = Sha256::new();
-    for (path, file) in files {
-        let (length, size) = (path.len(), file.content.len());
-        sum.update(format!("{length}:{path} {} {size}:", file.executable));
-        sum.update(&file.content);
-    }
-    sum.finalize().iter().map(|b| format!("{b:02x}")).collect()
+/// The files as a version keeps them, in the order of their paths.
+pub fn kept_files(files: &SkillFiles) -> Vec<KeptFile> {
+    let kept = files.iter().map(|(path, file)| KeptFile {
+        path: path.clone(),
+        hash: hash(&file.content),
+        executable: file.executable,
+    });
+    kept.collect()
 }
 
 /// Makes `folder` hold the files `with` in place of the files `held`. What is no part of the skill stays.

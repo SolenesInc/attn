@@ -20,6 +20,7 @@ mod automation_guards;
 mod automation_versions;
 mod automations;
 mod bot_messages;
+mod bot_skills;
 mod bot_versions;
 mod bots;
 mod bus;
@@ -140,6 +141,7 @@ pub use automations::{
     AutomationRunFix, AutomationRunReservation, AutomationRunWithOccurrenceKey,
 };
 pub use bot_messages::{BotMessage, BotMessageCounts};
+pub use bot_skills::SkillSave;
 pub use bots::{BotChange, BotSaved};
 pub use bus::trim_garden_receipts;
 pub use clients::{CLIENT_KIND_MCP, CLIENT_KIND_SENDER, Client, PairedSender};
