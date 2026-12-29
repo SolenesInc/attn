@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "4aa3f0d0af1ae61bf8820df2a9320d3dd27c188d",
+  "head": "3572cdecc1fc5671ba0e02446bb25ac9dae1e3ea",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 154.933,
+    "ranOn": "3572cdecc1fc5671ba0e02446bb25ac9dae1e3ea"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves",
+    "owner": "s-mw29ha"
+  },
+  "recordings": [
+    {
+      "sha256": "a1a3519871b6fc2efb894e8da6bdcdfd189a40a9c6aa4d65e966a9c5756c83c1",
+      "ext": "png",
+      "bytes": 244956
+    },
+    {
+      "sha256": "764c393a8cb93826c1b1b1d4e528efb672459ef8e40b37f9b9478059b781c4be",
+      "ext": "png",
+      "bytes": 597806
+    },
+    {
+      "sha256": "c290325c7c38253dfeaf4a6e1e6aec57fb2a9bd019f863c9ba5071019cceb66a",
+      "ext": "png",
+      "bytes": 28934
+    },
+    {
+      "sha256": "0b5127903adf1033f6f10e40a3025e84d789b450c6f3fe0be8e49d128fbd206c",
+      "ext": "png",
+      "bytes": 257664
+    }
+  ]
+}
