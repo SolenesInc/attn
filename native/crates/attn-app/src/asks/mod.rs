@@ -1,7 +1,6 @@
 pub(crate) mod attach;
 pub(crate) mod commands;
 pub(crate) mod inline;
-mod mentions;
 pub(crate) mod motion;
 pub(crate) mod panel;
 mod place;
@@ -60,7 +59,6 @@ pub struct Asks {
     covered: LongText,
     pub(crate) error: Option<(String, String)>,
     focused_on: Option<(String, bool)>,
-    mentions: Option<mentions::Mentions>,
     pub(crate) quotable: Option<String>,
     pub(crate) motion: motion::Motion,
     pub(crate) panels: panel::Panels,
@@ -1575,7 +1573,6 @@ fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
     }
     let shown = state.shown_ask();
     state.window.asks.selected = shown.as_ref().map(|(id, _)| id.clone());
-    mentions::follow(state, shown.as_ref().map(|(id, _)| id.as_str()), tx);
     crate::garden::follow(state, tx);
     kept.left_terminal
 }
@@ -2022,10 +2019,8 @@ fn opening<'a>(state: &State, ask: &'a Ask) -> Opening<'a> {
         && let Some(Block::Heading(1, title)) = parse_cached(body).first()
         && !title.text.trim().is_empty()
     {
-        let names = mentions::of(state, &ask.id);
-        let resolve = |text: &str| mentions::links(text, names, &state.readings.ids);
-        let subject = inline::Line::of(&ask.subject, resolve);
-        let named = resolve(&title.text);
+        let subject = inline::Line::of(&ask.subject, &state.readings.ids);
+        let named = crate::markdown::ids::links(&state.readings.ids, &title.text);
         let mut targets: HashSet<&str> =
             title.links.iter().map(|(_, _, url)| url.as_str()).collect();
         for (at, href) in &named {

@@ -3,7 +3,6 @@ mod ask_command_files;
 mod ask_command_runs;
 mod ask_defaults;
 mod ask_images;
-mod ask_mentions;
 mod ask_references;
 mod asking;
 mod attachments;
@@ -42,7 +41,6 @@ pub fn register(f: &mut Features) {
     ask_command_runs::register(f);
     ask_defaults::register(f);
     ask_images::register(f);
-    ask_mentions::register(f);
     asking::register(f);
     attachments::register(f);
     commands_ask::register(f);

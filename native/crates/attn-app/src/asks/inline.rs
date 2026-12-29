@@ -23,14 +23,14 @@ pub(crate) struct Line {
 }
 
 impl Line {
-    pub(crate) fn of(source: &str, found: impl Fn(&str) -> Vec<(Range<usize>, String)>) -> Line {
+    pub(crate) fn of(source: &str, ids: &Ids) -> Line {
         let mut line = parsed(source).unwrap_or_else(|| Line {
             text: source.to_owned(),
             marks: Vec::new(),
         });
         let urls = bare_urls(&line.text);
         line.link_where_free(urls);
-        let named = found(&line.text);
+        let named = ids::links(ids, &line.text);
         let (in_code, in_words) = named.into_iter().partition(|(at, _)| line.is_bare_code(at));
         line.link_where_free(in_words);
         line.marks
@@ -231,7 +231,7 @@ mod tests {
     );
 
     fn read(source: &str) -> (String, Vec<(String, &'static str)>) {
-        let line = Line::of(source, |_| Vec::new());
+        let line = Line::of(source, &Ids::default());
         let marks = line
             .marks
             .iter()

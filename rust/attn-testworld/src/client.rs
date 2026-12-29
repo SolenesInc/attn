@@ -6,7 +6,7 @@ use attn_protocol::{
     CommandRefusal, DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
     DelegationOperation, InjectTestSessionMessage, QueryMessage, QuickCaptureSendMessage, Response,
     RunCommandMessage, SenderPairMessage, SenderPairingRequest, Session, SetSessionResumeIDMessage,
-    StateMessage,
+    StateMessage, UnregisterMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -208,6 +208,13 @@ impl Client {
         self.send(&InjectTestSessionMessage {
             session,
             ..InjectTestSessionMessage::new()
+        });
+    }
+
+    pub fn unregister(&self, id: &str) {
+        self.send(&UnregisterMessage {
+            id: id.into(),
+            ..UnregisterMessage::new()
         });
     }
 }

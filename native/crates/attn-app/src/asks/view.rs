@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use attn_protocol::{Ask, AskAnswer, AskQuestion, AskSeedMention, AskThread, Session};
+use attn_protocol::{Ask, AskAnswer, AskQuestion, AskThread, Session};
 use attn_ui::blocks::{
     Block, Byline, Disclosure, Inline, List, Popover, Reader, Section, Sheet, Stack,
 };
@@ -17,7 +17,7 @@ use rune_kit::{CodeFrame, Markdown};
 
 use super::inline::Line;
 use super::place::At;
-use super::{Chip, Item, Kind, Lists, Owner, Stop, attach, mentions, questions};
+use super::{Chip, Item, Kind, Lists, Owner, Stop, attach, questions};
 use crate::State;
 use crate::browser::PageId;
 use crate::desktop::header_pop::{self, Pop, What};
@@ -586,8 +586,6 @@ fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, t: &Tokens) -> El {
 }
 
 struct Prose<'a> {
-    names: &'a [AskSeedMention],
-    mentions_hash: u64,
     ids: &'a ids::Ids,
     measure: Option<f32>,
     pictures: Rc<HashMap<String, Option<Image>>>,
@@ -606,16 +604,7 @@ impl<'a> Prose<'a> {
         measure: Option<f32>,
         t: &'a Tokens,
     ) -> Prose<'a> {
-        use std::hash::{Hash, Hasher};
-        let names = mentions::of(state, &ask.id);
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        for mention in names {
-            mention.seed_id.hash(&mut hasher);
-            mention.text.hash(&mut hasher);
-        }
         Prose {
-            names,
-            mentions_hash: hasher.finish(),
             ids: &state.readings.ids,
             measure,
             pictures: state.pictures.of_ask(&ask.id),
@@ -635,9 +624,7 @@ impl<'a> Prose<'a> {
     }
 
     fn line(&self, source: &str) -> (String, bool, impl FnOnce(El) -> El + 'static) {
-        self.drawn(Line::of(source, |text| {
-            mentions::links(text, self.names, self.ids)
-        }))
+        self.drawn(Line::of(source, self.ids))
     }
 
     fn drawn(&self, line: Line) -> (String, bool, impl FnOnce(El) -> El + 'static) {
@@ -676,7 +663,6 @@ impl<'a> Prose<'a> {
         let copied = self.readings.copied_in(&view);
         let version = (
             source,
-            self.mentions_hash,
             self.measure.map(f32::to_bits),
             self.pictures_revision,
             width,
@@ -705,12 +691,8 @@ impl<'a> Prose<'a> {
             };
             let read = markdown::diagrams(read, bars, &style, self.t);
             let read = markdown::pictured(read, &document, self.pictures.clone(), self.t);
-            let (ids, names) = (self.ids.clone(), self.names.to_vec());
-            let named = {
-                let ids = ids.clone();
-                move |run: &str| mentions::links(run, &names, &ids)
-            };
-            let read = ids::marked(read, self.ids, self.mentions_hash, named, self.t)
+            let ids = self.ids.clone();
+            let read = ids::marked(read, self.ids, self.t)
                 .link_style(move |href| ids::look(&ids, href, &t))
                 .style(style)
                 .on_link_secondary({
@@ -1100,9 +1082,7 @@ fn article(
     let subject = opening.subject.filter(|_| super::subject_adds(ask));
     let routine = super::routine_asking(&state.facts, ask);
     if brief && (subject.is_some() || routine.is_some()) {
-        let line = Line::of(subject.unwrap_or_default(), |text| {
-            mentions::links(text, prose.names, prose.ids)
-        });
+        let line = Line::of(subject.unwrap_or_default(), prose.ids);
         let (subject, _, marked) = prose.drawn(match routine {
             Some(routine) => line.after(routine),
             None => line,

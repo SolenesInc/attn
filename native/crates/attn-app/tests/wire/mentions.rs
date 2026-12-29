@@ -5,7 +5,7 @@ use attn_protocol::{
 use attn_testkit::{Target, World, tree};
 use serde_json::{Value, json};
 
-use super::asks::{ask, mentions_answered, open_sheet, prose, question};
+use super::asks::{ask, open_sheet, prose, question};
 use super::bots::{bot, bot_session, with_bots};
 use super::garden::document_reply;
 use super::ledger::ledger_daemon;
@@ -223,7 +223,6 @@ fn code_that_is_a_link_in_an_ask_stays_the_one_link_it_was_written_as() {
             vec![question("q1", "one", &written, &["Yes", "No"])],
         )],
     );
-    mentions_answered(&world, &[(SEED, SEED)]);
     open_sheet(&mut world);
     assert_eq!(
         links(&world, "asks.ask"),
@@ -245,7 +244,6 @@ fn an_ask_marks_what_its_words_and_its_questions_name_and_a_bot_shows_its_card()
         ],
     )];
     let mut world = start(document(), asks);
-    mentions_answered(&world, &[(SEED, SEED)]);
     open_sheet(&mut world);
     let twice = |once: Vec<(String, String)>| [once.clone(), once].concat();
     assert_eq!(links(&world, "asks.ask"), twice(known_links()));
@@ -295,7 +293,6 @@ fn code_that_is_nothing_but_a_known_id_or_slug_is_a_mention_and_other_code_stays
     let words = vec![prose(&names_in_code())];
     let asks = vec![ask("a-1", ASSISTANT, "Which one?", 30, words)];
     let mut world = start(document(), asks);
-    mentions_answered(&world, &[(SEED, SEED), (SLUG, OTHER_SEED)]);
     open_sheet(&mut world);
     assert_only_whole_names_are_marked(&world, "asks.ask");
     click(&mut world, &slug);

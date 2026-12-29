@@ -6,9 +6,9 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::who::Actor;
 use attn_garden::garden::Seed;
 use attn_protocol::{
-    AskAnswerMessage, AskSeedMention, AttachmentOwner, AttachmentPutMessage, AttachmentPutResult,
-    ChatPicture, Draft, DraftOwner, SeedAnswer, SeedClosedAsk, SeedOpenAsk, Session,
-    SessionPlacePicture, SpawnSessionMessage,
+    AskAnswerMessage, AttachmentOwner, AttachmentPutMessage, AttachmentPutResult, ChatPicture,
+    Draft, DraftOwner, SeedAnswer, SeedClosedAsk, SeedOpenAsk, Session, SessionPlacePicture,
+    SpawnSessionMessage,
 };
 use attn_rt::BoxFuture;
 use attn_rt::bus::Event;
@@ -44,11 +44,6 @@ pub trait AsksInterface {
         ask: &str,
         image: &str,
     ) -> Result<(&'static str, PathBuf), HandlerError>;
-    async fn ask_seed_mentions(
-        &self,
-        ask: &str,
-        profile: &str,
-    ) -> Result<Vec<AskSeedMention>, HandlerError>;
     async fn machine_names_by_host(&self) -> HashMap<String, String>;
     async fn launched_with_asks(&self, session: &str) -> bool;
     fn attachment_places(&self, held: &StoredAttachment) -> Places;

@@ -13,7 +13,6 @@ pub(crate) use crate::answering::DaemonMethods as _;
 pub(crate) use crate::ask_command_files::DaemonMethods as _;
 pub(crate) use crate::ask_command_runs::DaemonMethods as _;
 pub(crate) use crate::ask_images::DaemonMethods as _;
-pub(crate) use crate::ask_mentions::DaemonMethods as _;
 pub(crate) use crate::ask_references::DaemonMethods as _;
 pub(crate) use crate::asking::DaemonMethods as _;
 pub(crate) use crate::attachments::DaemonMethods as _;

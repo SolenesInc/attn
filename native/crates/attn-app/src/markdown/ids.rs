@@ -5,6 +5,7 @@ use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_client::Facts;
 use attn_protocol::{SessionShowMessage, SessionShowResultMessage};
@@ -94,24 +95,39 @@ pub(crate) struct Ids {
     only_links: bool,
 }
 
+static NEXT_IDS: AtomicU64 = AtomicU64::new(1);
+
 impl PartialEq for Ids {
     fn eq(&self, other: &Ids) -> bool {
-        (self.revision, self.only_links) == (other.revision, other.only_links)
+        (self.named.id, self.revision, self.only_links)
+            == (other.named.id, other.revision, other.only_links)
     }
 }
 
 impl Hash for Ids {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        (self.revision, self.only_links).hash(state);
+        (self.named.id, self.revision, self.only_links).hash(state);
     }
 }
 
-#[derive(Default)]
 struct Named {
+    id: u64,
     sources: RefCell<Sources>,
     words: RefCell<HashMap<String, Option<Subject>>>,
     marks: RefCell<HashMap<Mention, Option<MentionMark>>>,
     awaits: Cell<bool>,
+}
+
+impl Default for Named {
+    fn default() -> Self {
+        Self {
+            id: NEXT_IDS.fetch_add(1, Ordering::Relaxed),
+            sources: RefCell::default(),
+            words: RefCell::default(),
+            marks: RefCell::default(),
+            awaits: Cell::default(),
+        }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -287,22 +303,14 @@ fn in_prose(found: Vec<(Range<usize>, String)>) -> Vec<TextLink> {
     links.map(|(at, href)| TextLink::new(at, href)).collect()
 }
 
-pub(crate) fn marked(
-    markdown: Markdown,
-    ids: &Ids,
-    found_under: impl Hash,
-    named: impl Fn(&str) -> Vec<(Range<usize>, String)> + 'static,
-    t: &Tokens,
-) -> Markdown {
-    let (marks, known, t) = (ids.clone(), ids.clone(), *t);
-    let named = Rc::new(named);
-    let named_in_code = named.clone();
+pub(crate) fn marked(markdown: Markdown, ids: &Ids, t: &Tokens) -> Markdown {
+    let (prose, code, marks, known, t) = (ids.clone(), ids.clone(), ids.clone(), ids.clone(), *t);
     markdown
-        .text_links((found_under, ids.clone()), move |run| in_prose(named(run)))
-        .code_link(t.text_primary, move |code| {
+        .text_links(ids.clone(), move |run| in_prose(links(&prose, run)))
+        .code_link(t.text_primary, move |text| {
             let whole =
-                |(at, href): (Range<usize>, String)| (at == (0..code.len())).then_some(href);
-            named_in_code(code).into_iter().find_map(whole)
+                |(at, href): (Range<usize>, String)| (at == (0..text.len())).then_some(href);
+            links(&code, text).into_iter().find_map(whole)
         })
         .link_mark(move |href| match marks.drawn(href) {
             Drawn::Marked(mark) => Some(mark.icon(MarkIn::Reading, &t)),

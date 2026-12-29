@@ -25,7 +25,6 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/ghosttyvt"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -415,19 +414,6 @@ func logSince(t *testing.T, p *testworld.Peer, mark int) []loggedEvent {
 		events = append(events, e)
 	}
 	return events
-}
-
-func gardenLinkedMarkdown(path string) *protocol.SeedLinkedDocument {
-	return &protocol.SeedLinkedDocument{Kind: garden.DocumentMarkdownFile, Path: protocol.Ptr(path)}
-}
-
-func gardenDocumentNote(t *testing.T, cli *client.Client, session, seedID, kind, body string, document *protocol.SeedLinkedDocument) *protocol.SeedNoteResult {
-	t.Helper()
-	result, err := cli.SeedNote(protocol.SessionID(session), seedID, body, kind, false, document)
-	if err != nil {
-		t.Fatalf("%s note on %s: %v", kind, seedID, err)
-	}
-	return result
 }
 
 func requestLogo(app *testworld.Peer, hash string) protocol.HarnessLogoResultMessage {

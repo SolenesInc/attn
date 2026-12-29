@@ -7286,25 +7286,6 @@ model FileBringResultMessage {
   path?: string;                 // the file's path on the machine it was brought to
 }
 
-model AskSeedMention {
-  text: string;
-  seed_id: string;
-}
-
-model AskSeedMentionsMessage {
-  cmd: "ask_seed_mentions";
-  request_id: string;
-  ask_id: string;
-}
-
-model AskSeedMentionsResultMessage {
-  event: "ask_seed_mentions_result";
-  request_id: string;
-  success: boolean;
-  error?: string;
-  mentions: AskSeedMention[];
-}
-
 // enabled says whether the session launched with asks; asks are its open ones.
 model AskListResult {
   enabled: boolean;
@@ -13335,7 +13316,6 @@ alias DaemonEvent =
   | FileOpenResultMessage
   | FileBringProgressMessage
   | FileBringResultMessage
-  | AskSeedMentionsResultMessage
   | AsksUpdatedMessage
   | SetVentDismissedResultMessage
   | PlantVentSeedResultMessage

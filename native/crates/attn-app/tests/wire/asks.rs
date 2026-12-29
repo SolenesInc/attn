@@ -974,6 +974,7 @@ fn landing() -> Ask {
 
 fn migration(tender: Option<&str>) -> Seed {
     let mut seed = super::garden::seed("s-cache1", "Cache store migration");
+    seed.step_slug = "cache-migration".into();
     seed.tender = tender.map(|id| PartyView {
         name: id.into(),
         r#ref: format!("session:{id}"),
@@ -984,8 +985,9 @@ fn migration(tender: Option<&str>) -> Seed {
 
 fn start_with_seeds(asks: Vec<Ask>, sessions: Vec<Session>, seeds: Vec<Seed>) -> World {
     let mut state = one_desktop(sessions);
-    state.seeds = Some(seeds);
+    state.seeds = Some(seeds.clone());
     let world = start_on(state, asks, &[]);
+    super::terminal_ids::looks_up(&world, seeds);
     world.daemon.on("seed_document_get", |r| {
         message(SeedDocumentGetResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),
@@ -1483,21 +1485,6 @@ fn tab_reaches_every_button_of_the_asks_sheet() {
     );
 }
 
-pub(super) fn mentions_answered(world: &World, mentions: &[(&str, &str)]) {
-    let mentions: Vec<serde_json::Value> = mentions
-        .iter()
-        .map(|(text, seed)| serde_json::json!({"text": text, "seed_id": seed}))
-        .collect();
-    world.daemon.on("ask_seed_mentions", move |r| {
-        serde_json::json!({
-            "event": "ask_seed_mentions_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "mentions": mentions,
-        })
-    });
-}
-
 fn seed_links(world: &World) -> Vec<(String, String)> {
     world
         .screen()
@@ -1510,6 +1497,9 @@ fn seed_links(world: &World) -> Vec<(String, String)> {
 
 #[test]
 fn the_seeds_an_ask_names_by_id_or_slug_open_from_its_words_and_code_and_unknown_ids_stay_text() {
+    let mut single_word = super::garden::seed("s-what01", "What it is");
+    single_word.step_slug = "what".into();
+    single_word.status = "harvested".into();
     let mut mentioning = ask(
         "a-cache1",
         "api",
@@ -1517,23 +1507,33 @@ fn the_seeds_an_ask_names_by_id_or_slug_open_from_its_words_and_code_and_unknown
         30,
         vec![
             prose(
-                "# Cache plan\n\nBlocked on cache-migration and s-zzzzzz; run `attn seed show s-cache1`.\n\n\
+                "# Cache plan\n\nBlocked on cache-migration and s-zzzzzz; say what below and run `attn seed show s-cache1`.\n\n\
                  ```\ns-cache1\n```",
             ),
-            question("q1", "text", "Is cache-migration done?", &[]),
+            question(
+                "q1",
+                "text",
+                "Is cache-migration done? Say what changed.",
+                &[],
+            ),
         ],
     );
     mentioning.base_dir = "/tmp/api".into();
-    let mut world = start_with_seeds(vec![mentioning], vec![api_working()], vec![migration(None)]);
-    mentions_answered(
-        &world,
-        &[("s-cache1", "s-cache1"), ("cache-migration", "s-cache1")],
+    let mut world = start_with_seeds(
+        vec![mentioning],
+        vec![api_working()],
+        vec![migration(None), single_word],
     );
     open_sheet(&mut world);
 
-    assert_eq!(
-        world.daemon.sent_of("ask_seed_mentions")[0]["ask_id"],
-        "a-cache1"
+    assert_eq!(world.daemon.sent_of("ask_seed_mentions").len(), 0);
+    assert!(
+        world
+            .daemon
+            .sent_of("garden_seeds_lookup")
+            .iter()
+            .any(|r| r["slugs"].to_string().contains("cache-migration")),
+        "ask slugs resolve through garden_seeds_lookup"
     );
     let links: Vec<String> = seed_links(&world)
         .into_iter()
@@ -1580,10 +1580,6 @@ fn a_url_that_holds_a_seeds_name_stays_one_link_that_opens_the_whole_url() {
         )],
         vec![api_working()],
         vec![migration(None)],
-    );
-    mentions_answered(
-        &world,
-        &[("s-cache1", "s-cache1"), ("cache-migration", "s-cache1")],
     );
     open_sheet(&mut world);
 
@@ -2189,7 +2185,6 @@ fn start_on_links() -> World {
         vec![api_working()],
         vec![migration(None)],
     );
-    mentions_answered(&world, &[("cache-migration", "s-cache1")]);
     open_sheet(&mut world);
     world
 }

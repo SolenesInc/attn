@@ -8,7 +8,7 @@ use attn_testkit::{Target, World, tree};
 use rune::Key;
 use serde_json::{Value, json};
 
-use super::asks::{ask, has, mentions_answered, open_sheet, prose, question, type_into};
+use super::asks::{ask, has, open_sheet, prose, question, type_into};
 use super::automations::switch_profile;
 use super::garden::document_reply;
 use super::ledger::ledger_daemon;
@@ -355,7 +355,6 @@ fn asking() -> World {
     )];
     let known = (vec![builder()], vec![mapped()], vec![mapper()]);
     let mut world = start_with(known, asks, "");
-    mentions_answered(&world, &[(SEED, SEED)]);
     open_sheet(&mut world);
     world
 }
@@ -413,7 +412,6 @@ fn asking_references() -> World {
         line: 1,
     }]);
     let mut world = start_with((vec![], vec![mapped()], vec![]), vec![asked], "");
-    mentions_answered(&world, &[(SEED, SEED)]);
     super::asks::reads_documents(&world);
     open_sheet(&mut world);
     world

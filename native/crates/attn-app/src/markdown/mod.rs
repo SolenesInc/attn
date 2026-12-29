@@ -466,10 +466,8 @@ pub(crate) fn linked(
     t: &Tokens,
 ) -> Markdown {
     let (ids, styled, t) = (document.ids.clone(), document.clone(), *t);
-    let named = ids.clone();
     let markdown = linked_unmarked(markdown, document, pictures, &t);
-    let named = move |run: &str| ids::links(&named, run);
-    ids::marked(markdown, &ids, (), named, &t).link_style(move |href| {
+    ids::marked(markdown, &ids, &t).link_style(move |href| {
         ids::look(&styled.ids, href, &t).or_else(|| unfollowed(&styled, href, &t))
     })
 }

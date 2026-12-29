@@ -151,10 +151,10 @@ one forever from there.
 - Attn knows the ids of your agents and seeds, and your seeds' slugs, such as
   `seed-slug-links`. In a terminal it underlines them, and in a live agent's short
   id, its role's icon stands in place of `ag-`. Copying the id still gives its
-  text, `ag-` included. Markdown tiles, seeds, crew letters and asks link the same
-  ids, except in code. In terminals and markdown, a slug links only when it has
-  two words or more, and a slug two seeds share names the newer one. An ask links
-  a slug of any length that only one seed has.
+  text, `ag-` included. Markdown tiles, seeds, crew letters, chats and asks link
+  the same ids and slugs — in prose, and in chats, seeds, reviews and asks when
+  an inline code span holds nothing else. Everywhere, a slug links only when it
+  has two words or more, and a slug two seeds share names the newest one.
 - Point at an id to see its card. Cmd-click (Ctrl-click on Linux) an id in a
   terminal, or click one in markdown, to open a live agent, or a seed in a tile.
   For a closed agent, the click moves the keyboard into its card, where you can
