@@ -327,23 +327,23 @@ store_the_debug_attnd() {
 # The programs of native/ that the selected Go tests start and this machine's store lacks, by the tests that start them in
 # scripts/test-go.sh. From nothing in a worktree attn-module-check alone took a gate 268 s (ai-sandbox, 2026-12-27).
 native_programs_to_build() {
-  local program tests
+  local program tests profile="${ATTN_RUST_APP_PROFILE:-debug}"
   while read -r program tests; do
     grep -qE "^[^ ]+ [^ ]+ $tests" <<<"$go_entries" || continue
     # The entry of the app cannot be named before the worktree has libghostty-vt. Then the clone builds it or finds it stored.
-    [ -f "$(bash scripts/lib/rust-build-store.sh entry "$program" 2>/dev/null)/$program" ] || echo "$program"
+    [ -f "$(ATTN_RUST_APP_PROFILE="$profile" bash scripts/lib/rust-build-store.sh entry "$program" 2>/dev/null)/$program" ] || echo "$program"
   done <<<$'attn-module-check TestModules\nattn-app TestTheNativeApp'
 }
 native_programs=""
 native_programs_lock="$work/native-programs.lock"
 # File descriptor 7 holds the lock on the programs. Closing it, as the end of this job does too, lets the Go tests go on.
 run_the_job_of_the_app() {
-  local program
+  local program profile="${ATTN_RUST_APP_PROFILE:-debug}"
   if [ -n "$native_programs" ]; then
     enter_the_clone_for_tests_of native 7>&-
     take_the_rust_build_turn
     for program in $native_programs; do
-      timed_step "$program for the Go tests" in_gate_clone . bash scripts/lib/rust-build-store.sh provide "$program" 7>&-
+      timed_step "$program for the Go tests" in_gate_clone . env ATTN_RUST_APP_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide "$program" 7>&-
     done
     end_the_rust_build_turn
   fi

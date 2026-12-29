@@ -28,12 +28,38 @@ expand_args() {
 expand_args "$@"
 
 out=""
+lib_dirs=()
 for ((i = 0; i < ${#expanded[@]}; i++)); do
-  if [[ "${expanded[$i]}" == -o && $((i + 1)) -lt ${#expanded[@]} ]]; then
-    out="${expanded[$((i + 1))]}"
-  fi
+  case "${expanded[$i]}" in
+    -o)
+      if [[ $((i + 1)) -lt ${#expanded[@]} ]]; then
+        out="${expanded[$((i + 1))]}"
+        i=$((i + 1))
+      fi
+      ;;
+    -L)
+      if [[ $((i + 1)) -lt ${#expanded[@]} ]]; then
+        lib_dirs+=("${expanded[$((i + 1))]}")
+        i=$((i + 1))
+      fi
+      ;;
+    -L*)
+      lib_dirs+=("${expanded[$i]#-L}")
+      ;;
+  esac
 done
 [[ -n "$out" ]] || { echo "rust-link-kit: missing -o argument" >&2; exit 1; }
+
+find_static_lib() {
+  local name="$1" dir
+  for dir in ${lib_dirs[@]+"${lib_dirs[@]}"}; do
+    if [[ -f "$dir/lib${name}.a" ]]; then
+      printf '%s' "$dir/lib${name}.a"
+      return 0
+    fi
+  done
+  return 1
+}
 
 copied=""
 copy_input() {
@@ -91,6 +117,26 @@ while [[ $i -lt ${#expanded[@]} ]]; do
       printf 'WL_FILE/%s/%s\n' "$arg" "$copied" >> "$kit/args"
       i=$((i + 2))
       continue
+      ;;
+    -l)
+      if [[ $((i + 1)) -lt ${#expanded[@]} ]]; then
+        if lib_path="$(find_static_lib "${expanded[$((i + 1))]}")"; then
+          copy_input "$lib_path"
+          printf 'IN/%s\n' "$copied" >> "$kit/args"
+        else
+          printf '%s\n%s\n' "$arg" "${expanded[$((i + 1))]}" >> "$kit/args"
+        fi
+        i=$((i + 2))
+        continue
+      fi
+      ;;
+    -l*)
+      if lib_path="$(find_static_lib "${arg#-l}")"; then
+        copy_input "$lib_path"
+        printf 'IN/%s\n' "$copied" >> "$kit/args"
+        i=$((i + 1))
+        continue
+      fi
       ;;
     -Wl,-exported_symbols_list,* | -Wl,-order_file,*)
       rest="${arg#-Wl,}"

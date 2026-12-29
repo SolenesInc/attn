@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-unset ATTN_AGENT
+unset ATTN_AGENT ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE
 tmp="${TMPDIR:-/tmp}"
 work="$(mktemp -d "${tmp%/}/attn-land-test.XXXXXX")"
 release_held_checks() {
@@ -1021,10 +1021,16 @@ sed -i.bak 's/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=0/
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
 [ "$*" != 'entry attn' ] || { echo "$LAND_ATTN_ENTRY"; exit 0; }
-case "$*" in 'entry attn-module-check' | 'entry attn-app') echo "$LAND_NATIVE_ENTRY"; exit 0 ;; esac
+case "$*" in 'entry attn-module-check' | 'entry attn-app') echo "$LAND_NATIVE_ENTRY/${ATTN_RUST_APP_PROFILE:-source}"; exit 0 ;; esac
 [ "$*" != 'build-env rust-attnd' ] || { echo 'ATTN_STORE_VARIABLE=set'; exit 0; }
-printf 'store %s of %s in %s with tests of %s\n' "$*" "${ATTN_RUST_ATTND_PROFILE:-$ATTN_RUST_CLI_PROFILE}" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
-case "$*" in 'provide attn-module-check' | 'provide attn-app') : >"$LAND_NATIVE_ENTRY/$2" ;; esac
+case "${2:-}" in
+  rust-attnd) profile="${ATTN_RUST_ATTND_PROFILE:-}" ;;
+  attn) profile="${ATTN_RUST_CLI_PROFILE:-}" ;;
+  attn-module-check | attn-app | attn-cef-helper) profile="${ATTN_RUST_APP_PROFILE:-}" ;;
+  *) profile='' ;;
+esac
+printf 'store %s of %s in %s with tests of %s\n' "$*" "$profile" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
+case "$*" in 'provide attn-module-check' | 'provide attn-app') mkdir -p "$LAND_NATIVE_ENTRY/${ATTN_RUST_APP_PROFILE:-source}"; : >"$LAND_NATIVE_ENTRY/${ATTN_RUST_APP_PROFILE:-source}/$2" ;; esac
 [ -z "${LAND_COMPILE:-}" ] || echo "$2" >"$LAND_COMPILE/reached"
 [ -n "${LAND_HELD_APP:-}" ] || exit 0
 exec 3<>"$LAND_HELD_APP/started"
@@ -1048,12 +1054,12 @@ case "$PWD" in *"${LAND_CLONE_WITHOUT_LIBRARY:-no such clone}"*) echo "no librar
 EOF
 chmod +x scripts/build-libghostty-vt.sh
 export LAND_ATTND_ENTRY="$work/attnd-entry" LAND_ATTN_ENTRY="$work/attn-entry" LAND_NATIVE_ENTRY="$work/native-entry"
-mkdir "$LAND_NATIVE_ENTRY"
+mkdir -p "$LAND_NATIVE_ENTRY/debug"
 cat >scripts/test-go.sh <<'EOF'
 #!/usr/bin/env bash
 [ -z "${LAND_COMPILE:-}" ] || [ -e "$LAND_COMPILE/ended" ] || echo 'Go ran before compile-go had ended' >>"$LAND_CHECK_LOG"
 if [ "$1" = --provide-test-binaries ]; then
-  echo "programs of the Go tests with $(ls "$LAND_NATIVE_ENTRY" | paste -sd' ' -)" >>"$LAND_CHECK_LOG"
+  echo "programs of the Go tests with $(ls "$LAND_NATIVE_ENTRY/debug" | paste -sd' ' -)" >>"$LAND_CHECK_LOG"
   printf 'fake-attn\nfake-agent\nfake-host\n\n\n\n\n\nfake-pty-host\n' >"$2"
   exit 0
 fi
@@ -1196,7 +1202,7 @@ if LAND_CLONE_WITHOUT_LIBRARY=gate-clone-app-tests ATTN_LAND_STEPS="$work/clone-
 expect_output 'no library in gate-clone-app-tests'
 in_the_gate "${tests_of_the_apps_programs[@]}" >/dev/null
 for program in attn-module-check attn-app; do
-  grep -qF "store provide $program of  in $app_tests_clone " "$LAND_CHECK_LOG" || { echo "the gate did not build $program for the Go tests in the app's clone" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+  grep -qF "store provide $program of debug in $app_tests_clone " "$LAND_CHECK_LOG" || { echo "the gate did not build $program for the Go tests in the app's clone" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 done
 grep -qxF 'programs of the Go tests with attn-app attn-module-check' "$LAND_CHECK_LOG" || { echo "the Go tests' programs were built before those of the app were stored" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 in_the_gate "${tests_of_the_apps_programs[@]}" >/dev/null

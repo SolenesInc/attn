@@ -34,7 +34,7 @@ priv const PROVIDE: str = r#"
     store=scripts/lib/rust-build-store.sh
     ! command -v rustup >/dev/null || rustup --quiet set auto-self-update disable
     bash "$store" ensure-toolchain "$1" --target "$2"
-    if [[ $1 == attn-pty-host ]]; then
+    if [[ $1 == attn-pty-host || $1 == attn-app ]]; then
       case $2 in aarch64-*) arch=arm64 ;; *) arch=amd64 ;; esac
       case $2 in *-apple-darwin) os=darwin ;; *) os=linux ;; esac
       GHOSTTY_VT_GOOS=$os GHOSTTY_VT_GOARCH=$arch scripts/build-libghostty-vt.sh

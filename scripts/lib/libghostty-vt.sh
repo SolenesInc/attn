@@ -83,6 +83,7 @@ vt_cache_artifact() (
     trap 'rm -rf "$staging"' EXIT
     mkdir "$staging/$identity"
     cp -R "$source_dir/lib" "$source_dir/include" "$staging/$identity/"
+    find "$staging/$identity" -name '._*' -delete
     if [[ -f "$source_dir/LICENSE" ]]; then
       cp "$source_dir/LICENSE" "$staging/$identity/LICENSE"
     fi
@@ -273,5 +274,5 @@ vt_pack() {
   if [[ -f "$outdir/LICENSE" ]]; then
     members+=("ghostty-vt/$platform/LICENSE")
   fi
-  tar -C "$vt_repo_dir/third_party" -czf "$dest" "${members[@]}"
+  COPYFILE_DISABLE=1 tar -C "$vt_repo_dir/third_party" -czf "$dest" "${members[@]}"
 }

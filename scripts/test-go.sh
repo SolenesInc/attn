@@ -261,14 +261,14 @@ start_native_app_provide() {
   case "${ATTN_E2E_BIN:-}" in "$e2e_store"/*) return 0 ;; esac
   [ -z "${ATTN_NATIVE_APP_BIN:-}" ] && [ -z "${CI:-}" ] || return 0
   tests_selected TestTheNativeApp "$@" || return 0
-  bash "$root/scripts/lib/rust-build-store.sh" provide attn-app >"$test_root/attn-app-path" &
+  ATTN_RUST_APP_PROFILE="${ATTN_RUST_APP_PROFILE:-debug}" bash "$root/scripts/lib/rust-build-store.sh" provide attn-app >"$test_root/attn-app-path" &
   test_binary_builds+=("$!")
 }
 
 start_module_checker_provide() {
   [ -z "${ATTN_MODULE_CHECK_BIN:-}" ] && [ -z "${CI:-}" ] || return 0
   tests_selected TestModules "$@" || return 0
-  bash "$root/scripts/lib/rust-build-store.sh" provide attn-module-check >"$test_root/module-check-path" &
+  ATTN_RUST_APP_PROFILE="${ATTN_RUST_APP_PROFILE:-debug}" bash "$root/scripts/lib/rust-build-store.sh" provide attn-module-check >"$test_root/module-check-path" &
   test_binary_builds+=("$!")
 }
 

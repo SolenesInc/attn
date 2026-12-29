@@ -99,8 +99,8 @@ builds don't check for releases.
 
 Compiling is the slow part of `make`. When another of your machines has built
 the same source, `make` can copy the finished daemon (`attnd`), command line
-(`attn`) and terminal host (`attn-pty-host`) from it over ssh. It always
-compiles the app itself.
+(`attn`), terminal host (`attn-pty-host`) and app (`attn-app`,
+`attn-cef-helper`, `attn-module-check`) from it over ssh.
 
 ```bash
 ATTN_BUILD_STORE=studio:.cache/attn/rust-builds make
@@ -112,11 +112,11 @@ its builds. That is `~/.cache/attn/rust-builds` on Linux and
 relative folder starts at the home folder there. ssh must connect without asking
 for a password.
 
-`make` asks only for release builds made from exactly your source. A Mac uses
-programs built for a Mac, or an `attnd` link kit compiled on Linux that `make`
-links locally. When the machine doesn't have a program or doesn't answer, or
-when linking fails, `make` compiles it. For each program `make` asks for, it
-prints a line that says which happened.
+`make` asks only for install builds made from exactly your source. A Mac uses
+programs built for a Mac, or link kits compiled on Linux that `make` links
+locally. When the machine doesn't have a program or doesn't answer, or when
+linking fails, `make` compiles it. For each program `make` asks for, it prints
+a line that says which happened.
 
 To have **Update attn** and outpost updates use that store too, export
 `ATTN_BUILD_STORE` in your login shell's startup file and restart the daemon.
