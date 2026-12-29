@@ -18,9 +18,10 @@ use super::harness_catalogs::{
     reported, route_value, serve,
 };
 use super::{accepting, click, field, named, nav, open, rest, retype, state, value, writes};
-use crate::wire::chat_sign_in::shell_bound_as;
+use crate::wire::chat_sign_in::{bind_shell, shell_bound_as};
 use crate::wire::terminal::output_frame_to;
 use crate::wire::terminal_blocks::ran;
+use crate::wire::terminal_ids::held_accelerator;
 
 const ON: (&str, &str) = ("chat_agents_enabled", "true");
 const CLAUDE: &str = "settings.chat.home.claude";
@@ -1602,4 +1603,495 @@ fn providers_opens_the_machines_panes_without_a_model_or_a_route_to_write() {
     }
     assert!(sent(&world, "chat_model").is_empty());
     assert!(writes(&world).is_empty());
+}
+
+fn attach_ok(r: &Value) -> Value {
+    message(attn_protocol::AttachResultMessage {
+        id: r["id"].as_str().unwrap().into(),
+        success: true,
+        running: Some(true),
+        ..attn_protocol::AttachResultMessage::new()
+    })
+}
+
+fn link_hint_text() -> &'static str {
+    if attn_testkit::mac() {
+        "\u{2318}-click links"
+    } else {
+        "Ctrl-click links"
+    }
+}
+
+fn open_chat_settings(
+    extra: &[(&str, &str)],
+    window: (f32, f32),
+    configure: impl FnOnce(&Daemon),
+) -> World {
+    let mut settings = vec![ON];
+    settings.extend_from_slice(extra);
+    let (daemon, stored) = home(&settings);
+    daemon.on("attach_session", attach_ok);
+    configure(&daemon);
+    answer_accounts(&daemon, &kept(home_accounts()));
+    let mut world = chat_page_with(daemon, &stored);
+    world.resize(window);
+    world
+}
+
+fn bind_spawned(world: &mut World, agent: &str) {
+    let session_id = sent(world, "spawn_session")
+        .last()
+        .expect("spawn_session sent")["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    bind_shell(world, None, agent, &session_id, "rt-sign");
+}
+
+#[test]
+fn settings_sign_in_places_terminal_full_width_below_header_shortens_command_and_sizes_from_layout()
+{
+    let mut world = open_chat_settings(&[], (1440.0, 900.0), |daemon| {
+        daemon.on("chat_sign_in", |_| {
+            message(ChatSignInResultMessage {
+                sign_in: Some(ChatSignIn {
+                    provider: "codex".into(),
+                    flow: "flow-1".into(),
+                    phase: "waiting".into(),
+                    command: Some(vec![
+                        "/home/victor/.local/share/mise/shims/agy".into(),
+                        "acp".into(),
+                        "--login".into(),
+                    ]),
+                    env: Some(
+                        [("AGY_CONFIG".to_owned(), "/home/victor/my config".to_owned())].into(),
+                    ),
+                    ..ChatSignIn::default()
+                }),
+                success: true,
+                ..ChatSignInResultMessage::new()
+            })
+        });
+    });
+    click(&mut world, &format!("{CODEX}.sign_in"));
+    assert!(world.runtime_is_at_rest());
+
+    let spawned = sent(&world, "spawn_session");
+    assert_eq!(spawned.len(), 1);
+    assert_eq!(
+        spawned[0]["typed"],
+        "AGY_CONFIG='/home/victor/my config' /home/victor/.local/share/mise/shims/agy acp --login"
+    );
+    bind_spawned(&mut world, "codex");
+    world.gesture(|app| app.update(|_, tx| tx.scroll_into_view_in("settings.body", CODEX)));
+    world.settle();
+
+    assert_eq!(
+        named(&world, &format!("{CODEX}.setup.command")).as_deref(),
+        Some("agy acp --login")
+    );
+    assert_eq!(
+        named(&world, &format!("{CODEX}.setup.hint")).as_deref(),
+        Some(link_hint_text())
+    );
+    let (cols, rows) = world.terminal_size("rt-sign");
+    assert_eq!(
+        (&spawned[0]["cols"], &spawned[0]["rows"]),
+        (&serde_json::json!(cols), &serde_json::json!(rows)),
+        "spawn_session matches the laid-out viewport"
+    );
+    assert!(
+        rows >= 16,
+        "Settings sign-in terminal holds ~17 rows, got {cols}x{rows}"
+    );
+
+    let bounds = |k: &str| world.runtime().presented(k).expect(k).0;
+    let status = bounds(&format!("{CODEX}.status"));
+    let cancel = bounds(&format!("{CODEX}.cancel"));
+    let setup = bounds(&format!("{CODEX}.setup"));
+    assert!(
+        cancel[1] + cancel[3] <= setup[1] + 0.5,
+        "Cancel sits on the header row above the terminal: cancel={cancel:?} setup={setup:?}"
+    );
+    assert!(
+        (cancel[1] + cancel[3] / 2.0 - (status[1] + status[3] / 2.0)).abs() < 20.0,
+        "Cancel stays in the header y-band beside title/status: cancel={cancel:?} status={status:?}"
+    );
+    assert!(
+        cancel[0] > status[0],
+        "Cancel sits to the right of the header copy: cancel={cancel:?} status={status:?}"
+    );
+    assert!(
+        (setup[0] - status[0]).abs() < 1.0
+            && ((setup[0] + setup[2]) - (cancel[0] + cancel[2])).abs() < 1.0,
+        "setup terminal spans the full card width from header start to Cancel's right edge: setup={setup:?} status={status:?} cancel={cancel:?}"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn settings_sign_in_terminal_opens_scrolled_wrapped_oauth_url_and_copies_unwrapped_in_either_direction()
+ {
+    use attn_term::{FONT_SIZE, Metrics};
+    let mut world = open_chat_settings(&[], (1440.0, 900.0), |daemon| {
+        daemon.on("chat_sign_in", |_| waiting("codex", "codex-login"));
+    });
+    click(&mut world, &format!("{CODEX}.sign_in"));
+    bind_spawned(&mut world, "codex");
+    world.gesture(|app| app.update(|_, tx| tx.scroll_into_view_in("settings.body", CODEX)));
+    world.settle();
+
+    let size @ (cols, rows) = world.terminal_size("rt-sign");
+    let metrics = Metrics::of(FONT_SIZE);
+    let scale = world.runtime().window_scale();
+    let ([x, y, w, h], _) = world.runtime().presented("terminal.rt-sign").unwrap();
+    let cell = |col: u16, row: u16| {
+        let [dx, dy, cw, ch] = metrics.cell_rect(size, (w, h), scale, (col, row));
+        (x + dx + cw / 2.0, y + dy + ch / 2.0)
+    };
+
+    let prefix = "https://accounts.google.com/o/oauth2/v2/auth?client_id=desktop&state=";
+    let tail = "&end=ok";
+    let url = format!(
+        "{prefix}{}{tail}",
+        "x".repeat(usize::from(cols) * usize::from(rows + 3) - prefix.len())
+    );
+    let out = format!("Open this URL:\r\n{url}\r\nCode: ");
+    world
+        .daemon
+        .emit_frame(output_frame_to("rt-sign", 1, out.as_bytes()));
+    world.settle();
+
+    let tail_row = rows - 2;
+    let screen = world.terminal_text("rt-sign");
+    assert!(screen[usize::from(tail_row)].ends_with(tail));
+    assert!(
+        !screen.concat().contains(prefix),
+        "URL prefix scrolled above the viewport top"
+    );
+
+    let on_tail = cell(3, tail_row);
+    world.gesture(|app| {
+        app.runtime.pointer_down(on_tail.0, on_tail.1);
+        app.runtime.pointer_up(on_tail.0, on_tail.1);
+    });
+    assert!(
+        world.opened_links().is_empty(),
+        "plain click focuses without opening links"
+    );
+
+    world.advance(std::time::Duration::from_secs(1));
+    world.gesture(|app| app.runtime.pointer_move(on_tail.0, on_tail.1));
+    world.gesture(|app| {
+        app.runtime
+            .physical_input(rune::PhysicalInput::Modifiers(held_accelerator()))
+    });
+    world.gesture(|app| app.click_at(on_tail));
+    world.gesture(|app| {
+        app.runtime
+            .physical_input(rune::PhysicalInput::Modifiers(rune::Mods::default()))
+    });
+    assert_eq!(
+        world.opened_links(),
+        [url.as_str()],
+        "accelerated click opens the full 10+ row URL even when its prefix scrolled above viewport"
+    );
+
+    let last_col = (tail.len() - 1) as u16;
+    let start = cell(last_col, tail_row);
+    world.clipboard.set_text("sentinel");
+    world.gesture(|app| {
+        app.runtime.pointer_move(start.0, start.1);
+        app.runtime.pointer_down(start.0, start.1);
+        app.runtime.pointer_move(start.0, start.1 - metrics.cell_h);
+    });
+    world.gesture(|app| {
+        app.runtime.wheel_event(
+            rune::WheelEvent::new(0.0, 6.0 * metrics.cell_h).at(start.0, start.1 - metrics.cell_h),
+        )
+    });
+    let top_row = world
+        .terminal_text("rt-sign")
+        .iter()
+        .position(|line| line.starts_with(prefix))
+        .expect("scrolled back to URL prefix") as u16;
+    let end = cell(0, top_row);
+    world.gesture(|app| {
+        app.runtime.pointer_move(end.0, end.1);
+        app.runtime.pointer_up(end.0, end.1);
+    });
+    assert_eq!(
+        world.clipboard.text().as_ref().map(|t| t.as_str()),
+        Some(url.as_str()),
+        "backward drag across scrollback copies the full unwrapped URL with both endpoints"
+    );
+
+    let fwd_start = cell(0, top_row);
+    world.clipboard.set_text("sentinel");
+    world.gesture(|app| {
+        app.runtime.pointer_move(fwd_start.0, fwd_start.1);
+        app.runtime.pointer_down(fwd_start.0, fwd_start.1);
+        app.runtime
+            .pointer_move(fwd_start.0, fwd_start.1 + metrics.cell_h);
+    });
+    world.gesture(|app| {
+        app.runtime.wheel_event(
+            rune::WheelEvent::new(0.0, -6.0 * metrics.cell_h)
+                .at(fwd_start.0, fwd_start.1 + metrics.cell_h),
+        )
+    });
+    let fwd_end = cell(last_col, tail_row);
+    world.gesture(|app| {
+        app.runtime.pointer_move(fwd_end.0, fwd_end.1);
+        app.runtime.pointer_up(fwd_end.0, fwd_end.1);
+    });
+    assert_eq!(
+        world.clipboard.text().as_ref().map(|t| t.as_str()),
+        Some(url.as_str()),
+        "forward drag across scrollback copies the full unwrapped URL"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn settings_sign_out_sizes_from_layout_without_respawn_and_narrow_header_keeps_cancel_beside_title()
+{
+    use attn_term::{FONT_SIZE, Metrics};
+    let mut world = open_chat_settings(&[], (1440.0, 900.0), |daemon| {
+        daemon.on("chat_sign_out", |_| sign_out_in_terminal());
+    });
+    click(&mut world, &format!("{CLAUDE}.sign_out"));
+    bind_spawned(&mut world, "claude");
+    world.gesture(|app| app.update(|_, tx| tx.scroll_into_view_in("settings.body", CLAUDE)));
+    world.settle();
+
+    let initial = world.terminal_size("rt-sign");
+    let spawns = sent(&world, "spawn_session");
+    assert_eq!(spawns.len(), 1);
+    assert_eq!(
+        (
+            spawns[0]["cols"].as_u64().unwrap() as u16,
+            spawns[0]["rows"].as_u64().unwrap() as u16
+        ),
+        initial
+    );
+    assert_eq!(spawns[0]["typed"], "claude-logout");
+
+    world.resize((800.0, 600.0));
+    let narrow = world.terminal_size("rt-sign");
+    assert_ne!(narrow, initial);
+    world.advance(std::time::Duration::from_millis(250));
+    let resizes = sent(&world, "pty_resize");
+    let narrow_resize = resizes
+        .iter()
+        .rfind(|r| r["id"] == "rt-sign")
+        .expect("pty_resize sent on narrow resize");
+    assert_eq!(
+        (
+            narrow_resize["cols"].as_u64().unwrap() as u16,
+            narrow_resize["rows"].as_u64().unwrap() as u16
+        ),
+        narrow
+    );
+    world.resize((1440.0, 900.0));
+    world.advance(std::time::Duration::from_millis(250));
+    assert_eq!(world.terminal_size("rt-sign"), initial);
+    let resizes = sent(&world, "pty_resize");
+    let wide_resize = resizes
+        .iter()
+        .rfind(|r| r["id"] == "rt-sign")
+        .expect("pty_resize sent when restoring wide window");
+    assert_eq!(
+        (
+            wide_resize["cols"].as_u64().unwrap() as u16,
+            wide_resize["rows"].as_u64().unwrap() as u16
+        ),
+        initial
+    );
+    assert_eq!(sent(&world, "spawn_session").len(), 1);
+    assert!(sent(&world, "unregister").is_empty());
+    assert!(world.runtime_is_at_rest());
+
+    let mut world = open_chat_settings(&[("uiScale", "1.5")], (800.0, 600.0), |daemon| {
+        daemon.on("chat_sign_in", |_| {
+            waiting("codex", "/opt/agents/codex-login")
+        });
+    });
+    world.gesture(|app| app.update(|_, tx| tx.scroll_into_view_in("settings.body", CODEX)));
+    click(&mut world, &format!("{CODEX}.sign_in"));
+    bind_spawned(&mut world, "codex");
+
+    let size @ (cols, rows) = world.terminal_size("rt-sign");
+    let prefix = "https://accounts.example.test/oauth?scope=openid%20profile&state=";
+    let tail = "&target=%2Fok";
+    let url = format!(
+        "{prefix}{}{tail}",
+        "a".repeat(usize::from(cols) * usize::from(rows + 4) - prefix.len())
+    );
+    let out = format!("Open this page:\r\n{url}\r\n\r\nEnter code > ");
+    world
+        .daemon
+        .emit_frame(output_frame_to("rt-sign", 1, out.as_bytes()));
+    world.settle();
+
+    let bounds = |w: &World, k: &str| w.runtime().presented(k).expect(k).0;
+    let [bx, by, _, bh] = bounds(&world, "settings.body");
+    let setup = bounds(&world, &format!("{CODEX}.setup"));
+    assert!(
+        setup[3] > bh,
+        "narrow 800x600@1.5x card is taller than settings.body: setup={setup:?} body_h={bh}"
+    );
+    let gutter = (bx + 4.0, by + bh / 2.0);
+    let wheel = |w: &mut World, dy: f32| {
+        w.gesture(|app| {
+            app.runtime
+                .wheel_event(rune::WheelEvent::new(0.0, dy).at(gutter.0, gutter.1))
+        });
+        assert!(w.comes_to_rest());
+    };
+
+    wheel(&mut world, by + bh - setup[1] - setup[3] - 6.0);
+    let bottom_setup = bounds(&world, &format!("{CODEX}.setup"));
+    let hint = bounds(&world, &format!("{CODEX}.setup.hint"));
+    assert!(
+        bottom_setup[1] + bottom_setup[3] <= by + bh + 0.5
+            && hint[1] >= by - 0.5
+            && hint[1] + hint[3] <= by + bh + 0.5,
+        "wheeling over the gutter reaches the terminal bottom and link-hint footer: setup={bottom_setup:?} hint={hint:?} body_y={by}..{}",
+        by + bh
+    );
+
+    let [tx, ty, tw, th] = bounds(&world, "terminal.rt-sign");
+    let scale = world.runtime().window_scale();
+    let [dx, dy, cw, ch] = Metrics::of(FONT_SIZE).cell_rect(size, (tw, th), scale, (1, rows - 3));
+    let target = (tx + dx + cw / 2.0, ty + dy + ch / 2.0);
+    assert!(target.1 > by && target.1 < by + bh);
+    let shown = world.terminal_text("rt-sign");
+    assert!(!shown.concat().contains(prefix));
+    assert!(shown[usize::from(rows - 3)].ends_with(tail));
+    world.gesture(|app| app.runtime.pointer_move(target.0, target.1));
+    world.gesture(|app| {
+        app.runtime
+            .physical_input(rune::PhysicalInput::Modifiers(held_accelerator()))
+    });
+    world.gesture(|app| app.click_at(target));
+    world.gesture(|app| {
+        app.runtime
+            .physical_input(rune::PhysicalInput::Modifiers(rune::Mods::default()))
+    });
+    assert_eq!(
+        world.opened_links(),
+        [url.as_str()],
+        "accelerated click on the scrolled narrow terminal opens the full wrapped URL"
+    );
+
+    let cancel_now = bounds(&world, &format!("{CODEX}.cancel"));
+    wheel(&mut world, by + 6.0 - cancel_now[1]);
+    let status = bounds(&world, &format!("{CODEX}.status"));
+    let cancel = bounds(&world, &format!("{CODEX}.cancel"));
+    let setup = bounds(&world, &format!("{CODEX}.setup"));
+    assert!(
+        cancel[1] >= by - 0.5 && cancel[1] + cancel[3] <= by + bh + 0.5,
+        "wheeling back up over the gutter reaches Cancel inside settings.body: cancel={cancel:?} body_y={by}..{}",
+        by + bh
+    );
+    assert!(
+        cancel[1] + cancel[3] <= setup[1] + 0.5
+            && cancel[0] > status[0]
+            && (cancel[1] + cancel[3] / 2.0 - (status[1] + status[3] / 2.0)).abs() < 20.0
+            && ((setup[0] + setup[2]) - (cancel[0] + cancel[2])).abs() < 1.0,
+        "narrow 800x600@1.5x keeps Cancel right-aligned on the header row: cancel={cancel:?} status={status:?} setup={setup:?}"
+    );
+    world.gesture(|app| app.click_at((cancel[0] + cancel[2] / 2.0, cancel[1] + cancel[3] / 2.0)));
+    let answers = sent(&world, "chat_sign_in_answer");
+    assert_eq!(answers.len(), 1);
+    assert_eq!(answers[0]["cancel"], true);
+    assert_eq!(sent(&world, "spawn_session").len(), 1);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn cancelling_starting_sign_in_and_retrying_ignores_stale_reply_in_either_order() {
+    let reply_for = |flow: &str, command: &str| {
+        message(ChatSignInResultMessage {
+            sign_in: Some(ChatSignIn {
+                provider: "codex".into(),
+                flow: flow.into(),
+                phase: "waiting".into(),
+                command: Some(vec![command.into()]),
+                ..ChatSignIn::default()
+            }),
+            success: true,
+            ..ChatSignInResultMessage::new()
+        })
+    };
+    let retry_while_starting = || {
+        let mut world = open_chat_settings(&[], (1440.0, 900.0), |daemon| {
+            daemon.on("chat_sign_in", |_| Vec::new());
+        });
+        click(&mut world, &format!("{CODEX}.sign_in"));
+        click(&mut world, &format!("{CODEX}.cancel"));
+        click(&mut world, &format!("{CODEX}.sign_in"));
+        let reqs = sent(&world, "chat_sign_in");
+        assert_eq!(reqs.len(), 2);
+        assert!(sent(&world, "spawn_session").is_empty());
+        (world, reqs)
+    };
+
+    let (mut world, reqs) = retry_while_starting();
+    world
+        .daemon
+        .reply_to(&reqs[0], reply_for("flow-1", "old-login"));
+    world.settle();
+    assert!(
+        sent(&world, "spawn_session").is_empty(),
+        "stale reply for cancelled Starting attempt must not spawn"
+    );
+    world
+        .daemon
+        .reply_to(&reqs[1], reply_for("flow-2", "new-login"));
+    world.settle();
+    let spawns = sent(&world, "spawn_session");
+    assert_eq!(spawns.len(), 1);
+    assert_eq!(spawns[0]["typed"], "new-login");
+    bind_spawned(&mut world, "codex");
+    assert_eq!(
+        named(&world, &format!("{CODEX}.setup.command")).as_deref(),
+        Some("new-login")
+    );
+    click(&mut world, &format!("{CODEX}.cancel"));
+    let answers = sent(&world, "chat_sign_in_answer");
+    assert_eq!(answers.len(), 1);
+    assert_eq!(answers[0]["flow"], "flow-2");
+    assert_eq!(answers[0]["cancel"], true);
+    assert!(world.runtime_is_at_rest());
+
+    let (mut world, reqs) = retry_while_starting();
+    world
+        .daemon
+        .reply_to(&reqs[1], reply_for("flow-2", "new-login"));
+    world.settle();
+    let spawns = sent(&world, "spawn_session");
+    assert_eq!(spawns.len(), 1);
+    assert_eq!(spawns[0]["typed"], "new-login");
+    bind_spawned(&mut world, "codex");
+    world
+        .daemon
+        .reply_to(&reqs[0], reply_for("flow-1", "old-login"));
+    world.settle();
+    assert_eq!(
+        sent(&world, "spawn_session").len(),
+        1,
+        "late stale reply after replacement Waiting must not overwrite or respawn"
+    );
+    assert_eq!(
+        named(&world, &format!("{CODEX}.setup.command")).as_deref(),
+        Some("new-login")
+    );
+    click(&mut world, &format!("{CODEX}.cancel"));
+    let answers = sent(&world, "chat_sign_in_answer");
+    assert_eq!(answers.len(), 1);
+    assert_eq!(answers[0]["flow"], "flow-2");
+    assert_eq!(answers[0]["cancel"], true);
+    assert!(world.runtime_is_at_rest());
 }

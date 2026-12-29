@@ -156,6 +156,8 @@ pub struct Group {
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct FamilyMap {
     pub setting: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub chat_only: bool,
     pub lead: String,
     pub rows: Vec<MapRow>,
     pub notes: String,
@@ -939,13 +941,19 @@ impl Catalog {
     }
 
     pub fn intent_map(&self, on: impl Fn(&str) -> bool) -> IntentMap {
+        self.intent_map_for(on, true)
+    }
+
+    pub fn intent_map_for(&self, on: impl Fn(&str) -> bool, is_chat: bool) -> IntentMap {
         let mut intent = IntentMap::default();
         let mut lead_of = BTreeMap::new();
         for top in self.top_level() {
             let Some(family) = top.map() else {
                 continue;
             };
-            if !family.setting.is_empty() && !on(&family.setting) {
+            if (!family.setting.is_empty() && !on(&family.setting))
+                || (family.chat_only && !is_chat)
+            {
                 continue;
             }
             let lead = family.lead.trim();
@@ -1012,7 +1020,11 @@ impl Catalog {
     }
 
     pub fn instructions(&self, on: impl Fn(&str) -> bool) -> String {
-        let intent = self.intent_map(on);
+        self.instructions_for(on, false)
+    }
+
+    pub fn instructions_for(&self, on: impl Fn(&str) -> bool, is_chat: bool) -> String {
+        let intent = self.intent_map_for(on, is_chat);
         let mut parts = vec![intent.opening];
         let rows = intent.rows.iter().filter(|row| !row.shell_only());
         let lines: Vec<String> = rows.map(MapRow::tool_line).collect();

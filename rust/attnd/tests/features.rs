@@ -24,13 +24,32 @@ struct Printed {
 }
 
 #[allow(clippy::disallowed_methods)]
+fn attnd_bin() -> std::path::PathBuf {
+    if let Some(path) = std::env::var_os("CARGO_BIN_EXE_attnd").filter(|path| !path.is_empty()) {
+        return std::path::PathBuf::from(path);
+    }
+    let name = format!("attnd{}", std::env::consts::EXE_SUFFIX);
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(sibling) = exe
+            .ancestors()
+            .skip(1)
+            .take(5)
+            .map(|dir| dir.join(&name))
+            .find(|path| path.is_file())
+    {
+        return sibling;
+    }
+    std::path::PathBuf::from(env!("CARGO_BIN_EXE_attnd"))
+}
+
+#[allow(clippy::disallowed_methods)]
 fn registered(printed: &BTreeMap<String, Printed>) -> Registered {
     let written = printed.iter().map(|(cmd, Printed { call, answer })| {
         let written = serde_json::json!({"call": call, "answer": answer});
         (cmd.clone(), written)
     });
     let question = Value::Object(written.collect()).to_string();
-    let mut attnd = Command::new(env!("CARGO_BIN_EXE_attnd"))
+    let mut attnd = Command::new(attnd_bin())
         .arg("registered-features")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

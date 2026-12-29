@@ -31,10 +31,10 @@ fn new_log() -> (TempDir, Log) {
 
 /// Go's migrations, as their folder has them.
 fn go_migrations() -> Vec<(i64, String)> {
-    let folder = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../internal/chatlog/migrations"
-    );
+    let folder = std::path::PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("../../internal/chatlog/migrations");
     let files = fs::read_dir(folder)
         .unwrap()
         .map(|file| file.unwrap().path());

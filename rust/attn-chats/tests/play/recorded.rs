@@ -38,7 +38,10 @@ pub enum Speaks {
 }
 
 fn recordings() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/recordings")
+    PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("testdata/recordings")
 }
 
 /// What Claude Code said: a recording of the Agent SDK corpus in internal/sdkparity, or a scene.

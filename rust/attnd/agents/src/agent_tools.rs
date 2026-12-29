@@ -63,14 +63,34 @@ pub struct ScriptToolDefinition {
 pub struct ToolCatalog {
     pub name: String,
     description: String,
-    /// By the settings that are on, of those in `instruction_settings`.
+    /// By the settings that are on, of those in `instruction_settings`, for non-chat sessions.
     instructions: HashMap<String, String>,
+    /// By the settings that are on, of those in `instruction_settings`, for chat sessions.
+    chat_instructions: HashMap<String, String>,
     instruction_settings: Vec<String>,
     #[serde(rename = "do")]
     act: ScriptToolDefinition,
     pub read: ScriptToolDefinition,
     record: ScriptToolDefinition,
     tools: Vec<ToolDefinition>,
+}
+
+impl ToolCatalog {
+    pub fn instructions_for(&self, settings_key: &str, is_chat: bool) -> String {
+        let map = match is_chat {
+            true => &self.chat_instructions,
+            false => &self.instructions,
+        };
+        map.get(settings_key).cloned().unwrap_or_default()
+    }
+
+    pub fn record_tool(&self, include_chat_place: bool) -> Tool {
+        let mut tool = self.record.offered(RECORD_TOOL);
+        if !include_chat_place {
+            tool.description = tool.description.replace(", chat_place", "");
+        }
+        tool
+    }
 }
 
 pub static DEFINITIONS: LazyLock<ToolCatalog> = LazyLock::new(|| {
@@ -318,8 +338,9 @@ impl Daemon {
                 return unauthorized(&why);
             }
         };
-        let (who, session) = (
+        let (who, is_chat, session) = (
             caller.who.clone(),
+            caller.is_chat,
             match &caller.from {
                 CalledFrom::Caller(caller) => caller.session.clone(),
                 CalledFrom::EachCall { .. } => String::new(),
@@ -328,13 +349,14 @@ impl Daemon {
         let query = request.uri().query().unwrap_or_default();
         let carries_map = launch_carries_map(query);
         let launch = self.launch_tools(&session).await;
-        let server = self.agent_tool_server(&launch);
+        let include_chat_place = is_chat && self.on(&setting::MODULES_ENABLED);
+        let server = self.agent_tool_server(&launch, include_chat_place);
         #[expect(clippy::disallowed_methods, reason = "it times a request, for the log")]
         let started = Instant::now();
         let mut after = Vec::new();
         let instructions = || match carries_map {
             true => String::new(),
-            false => self.agent_instructions(),
+            false => self.agent_instructions(is_chat),
         };
         let (ctx, follows) = (&ctx, &mut after);
         let call = |tool: String, arguments, meta| async move {
@@ -405,12 +427,17 @@ impl Daemon {
         tools.cloned().collect()
     }
 
-    fn agent_tool_server(self: &Arc<Self>, launch: &[AgentTool]) -> Arc<Server> {
+    fn agent_tool_server(
+        self: &Arc<Self>,
+        launch: &[AgentTool],
+        include_chat_place: bool,
+    ) -> Arc<Server> {
         let added: Vec<_> = launch.iter().map(|tool| tool.def.name.clone()).collect();
+        let key = format!("{include_chat_place}:{}", added.join(","));
         let mut servers = self.agents.tools.servers.lock();
-        let server = servers.entry(added.join(",")).or_insert_with(|| {
+        let server = servers.entry(key).or_insert_with(|| {
             let mut tools = vec![
-                DEFINITIONS.record.offered(RECORD_TOOL),
+                DEFINITIONS.record_tool(include_chat_place),
                 DEFINITIONS.act.offered(DO_TOOL),
             ];
             let own = DEFINITIONS.tools.iter();
@@ -429,22 +456,21 @@ impl Daemon {
     }
 
     /// What a harness shows of attn's tools, for an agent that calls them with the credential.
-    pub fn described_tools(&self, url: String, credential: String) -> AgentTools {
+    pub fn described_tools(&self, url: String, credential: String, is_chat: bool) -> AgentTools {
         AgentTools {
             url,
             credential,
             name: DEFINITIONS.name.clone(),
             description: DEFINITIONS.description.clone(),
-            instructions: self.agent_instructions(),
+            instructions: self.agent_instructions(is_chat),
         }
     }
 
-    pub fn agent_instructions(&self) -> String {
+    pub fn agent_instructions(&self, is_chat: bool) -> String {
         let on = self
             .settings_on(&DEFINITIONS.instruction_settings)
             .join(",");
-        let instructions = DEFINITIONS.instructions.get(&on);
-        instructions.cloned().unwrap_or_default()
+        DEFINITIONS.instructions_for(&on, is_chat)
     }
 
     fn not_served(&self, tool: &str, added: &[String]) -> String {

@@ -33,7 +33,12 @@ use support::Hub;
 
 mod support;
 
-const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/");
+fn data_dir() -> PathBuf {
+    PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("testdata")
+}
 
 #[derive(Deserialize)]
 struct Script {
@@ -51,7 +56,7 @@ struct Line {
 }
 
 fn read<T: DeserializeOwned>(name: &str) -> T {
-    serde_json::from_slice(&std::fs::read(Path::new(DATA).join(name)).unwrap()).unwrap()
+    serde_json::from_slice(&std::fs::read(data_dir().join(name)).unwrap()).unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]

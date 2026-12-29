@@ -287,9 +287,8 @@ fn stop(state: &mut State, harness: Harness, tx: &mut Tx) {
     accounts::stop(state, &harness, tx);
 }
 
-/// How tall a harness's setup stands under its row: as tall as the model picker's columns, whose
-/// pane shows the same setup, so a sign-in shell holds a 24-row terminal.
-const SETUP_TALL: f32 = 302.0;
+/// How tall a harness's setup stands under its row (~17 visible terminal rows after chrome).
+const SETUP_TALL: f32 = 440.0;
 
 fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'static str, Run)>) {
     let accounts = &state.window.accounts;
@@ -458,6 +457,11 @@ fn sign_in(look: Look) -> (String, Look, &'static str, Run) {
 fn row(state: &State, harness: &Harness, scale: f32, t: &Tokens) -> SettingItem {
     let key = row_key(harness);
     let (said, actions) = status(state, harness);
+    let shell_cancel = actions.len() == 1
+        && matches!(
+            state.window.accounts.card(harness),
+            Some(Card::Shell { .. } | Card::Starting)
+        );
     let buttons = actions.into_iter().map(|(label, look, name, run)| {
         let pressed = harness.clone();
         El::from(
@@ -473,15 +477,18 @@ fn row(state: &State, harness: &Harness, scale: f32, t: &Tokens) -> SettingItem 
     let place = crate::setup::Place {
         key: &setup_key,
         draws_shell: route::setup_shown(state).is_none_or(|(_, shown)| shown != *harness),
+        inset_shell: false,
         scale,
     };
     let setup = draws_setup(state, harness)
         .then(|| crate::setup::view(state, &place, harness, t).map(|setup| setup.h(SETUP_TALL)))
         .flatten();
+    let keep_cancel_beside = shell_cancel && setup.is_some();
     let name = catalog::name(&state.facts.harnesses, &harness.agent);
     SettingItem::item(key.clone(), name)
         .subtitle_keyed(format!("{key}.status"), said, t)
         .actions(buttons)
+        .keep_actions_beside(keep_cancel_beside)
         .under(setup)
 }
 

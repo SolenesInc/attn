@@ -36,6 +36,8 @@ const TRASH_DAYS: u32 = 30;
 
 const REPORT_EVERY: Duration = Duration::from_millis(500);
 
+const RESCAN_EVERY: Duration = Duration::from_hours(1);
+
 const RESTART_TIMER: &str = "notebook-sync-restart";
 
 const FIRST_RESTART: Duration = Duration::from_secs(2);
@@ -410,6 +412,7 @@ impl Daemon {
         unindexed.extend(unprepared.map(|(id, entry)| (id.clone(), entry.root.clone())));
         let root = self.data_root.to_string_lossy().into_owned();
         let every = harness_duration("ATTN_HARNESS_NOTEBOOK_PROGRESS_INTERVAL", REPORT_EVERY);
+        let rescan = harness_duration("ATTN_HARNESS_NOTEBOOK_RESCAN_INTERVAL", RESCAN_EVERY);
         let config = EngineConfig {
             index: filepath::join(&[&self.notebook_sync_dir(), "index"]),
             device: self.daemon_instance_id.clone(),
@@ -417,6 +420,7 @@ impl Daemon {
             trash_days: TRASH_DAYS,
             report_every_ms: every.as_millis().try_into().unwrap_or(u64::MAX),
             watch_delay_s: watch_delay_seconds(),
+            rescan_every_s: rescan.as_secs().max(1),
             shared: shared(&wanted.peers, &states.prepared, &unindexed),
         };
         let d = Arc::downgrade(self);

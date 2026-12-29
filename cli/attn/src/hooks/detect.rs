@@ -325,19 +325,18 @@ fn pull_request_url_end(bytes: &[u8], start: usize) -> Option<usize> {
 mod tests {
     use super::*;
     use std::fs;
-    use std::path::Path;
+    use std::path::PathBuf;
 
     fn raw(json: &str) -> Box<RawValue> {
         RawValue::from_string(json.to_string()).unwrap()
     }
 
     fn fixture(name: &str) -> String {
-        fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("testdata/hooks")
-                .join(name),
-        )
-        .unwrap()
+        let manifest_dir = PathBuf::from(
+            std::env::var_os("CARGO_MANIFEST_DIR")
+                .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+        );
+        fs::read_to_string(manifest_dir.join("testdata/hooks").join(name)).unwrap()
     }
 
     fn tools(tool_name: &str) -> &'static Tools {

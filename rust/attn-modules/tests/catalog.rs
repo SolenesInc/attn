@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use attn_modules::catalog::{
@@ -114,8 +114,10 @@ fn digest(value: &impl serde::Serialize) -> String {
 
 #[test]
 fn the_teaching_corpus_renders_as_it_says() {
-    let corpus =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../internal/catalog/testdata/teaching");
+    let corpus = PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("../../internal/catalog/testdata/teaching");
     let mut rendered = 0;
     for entry in std::fs::read_dir(&corpus).expect("the corpus") {
         let path = entry.expect("the corpus").path();

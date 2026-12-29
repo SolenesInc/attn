@@ -193,13 +193,17 @@ pub(crate) fn shell_bound_for(world: &mut World, host: Option<&str>) {
     shell_bound_as(world, host, "opencode");
 }
 
-/// The home answers the sign-in shell's spawn: the shell's session on `host`, then its binding
-/// to the sign-in of `agent`.
-pub(crate) fn shell_bound_as(world: &mut World, host: Option<&str>, agent: &str) {
+pub(crate) fn bind_shell(
+    world: &mut World,
+    host: Option<&str>,
+    agent: &str,
+    session_id: &str,
+    terminal_id: &str,
+) {
     world.daemon.emit(SessionRegisteredMessage {
         session: Session {
-            id: SHELL.into(),
-            label: SHELL.into(),
+            id: session_id.into(),
+            label: session_id.into(),
             agent: "shell".into(),
             state: "idle".into(),
             directory: "/home/me".into(),
@@ -216,12 +220,18 @@ pub(crate) fn shell_bound_as(world: &mut World, host: Option<&str>, agent: &str)
             chat_sign_in: Some(ChatSignInPlace {
                 agent: agent.into(),
             }),
-            session_id: SHELL.into(),
-            terminal_id: "rt-sign".into(),
+            session_id: session_id.into(),
+            terminal_id: terminal_id.into(),
         }],
         ..TerminalBindingsUpdatedMessage::new()
     });
     world.settle();
+}
+
+/// The home answers the sign-in shell's spawn: the shell's session on `host`, then its binding
+/// to the sign-in of `agent`.
+pub(crate) fn shell_bound_as(world: &mut World, host: Option<&str>, agent: &str) {
+    bind_shell(world, host, agent, SHELL, "rt-sign");
 }
 
 #[test]
@@ -1413,3 +1423,352 @@ fn a_provider_that_never_says_whether_it_is_signed_in_offers_its_models_and_its_
 }
 
 pub(super) mod connections;
+
+fn picker_escaped_before_reply() -> (World, Value) {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| Vec::new());
+    daemon.on("attach_session", attached);
+    let mut world = opened(daemon, chat_session(None), "signed_out");
+    send_words(&mut world, "carry on");
+    click(&mut world, &part("sign_in"));
+    let reqs = sent(&world, "chat_sign_in");
+    assert_eq!(reqs.len(), 1);
+    press(&mut world, Key::Escape);
+    assert!(!shows(&world, CARD));
+    (world, reqs[0].clone())
+}
+
+fn late_waiting_reply() -> Value {
+    let mut reply = sign_in("waiting", None);
+    reply["sign_in"]["command"] = json!([
+        "/home/me/My Tools/agent",
+        "login",
+        "--config",
+        "/path/with space"
+    ]);
+    reply
+}
+
+fn picker_reply_after_escape() -> World {
+    let (mut world, req) = picker_escaped_before_reply();
+    world.daemon.reply_to(&req, late_waiting_reply());
+    world.settle();
+    assert!(!shows(&world, CARD));
+    assert!(sent(&world, "spawn_session").is_empty());
+    assert!(sent(&world, "chat_sign_in_answer").is_empty());
+    assert!(sent(&world, "unregister").is_empty());
+    world
+}
+
+fn remove_all_chat_panes(world: &mut World) {
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "work/desktop_1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: "work/desktop_1".into(),
+            profile_id: "work".into(),
+            name: "Desktop 1".into(),
+            order_key: "1".into(),
+            revision: 2,
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn closing_chat_after_late_sign_in_reply_cancels_without_spawning_or_unregistering() {
+    let mut world = picker_reply_after_escape();
+    remove_all_chat_panes(&mut world);
+    let answers = sent(&world, "chat_sign_in_answer");
+    assert_eq!(answers.len(), 1);
+    assert_eq!(answers[0]["cancel"], true);
+    assert_eq!(answers[0]["flow"], "flow-1");
+    assert!(sent(&world, "spawn_session").is_empty());
+    assert!(sent(&world, "unregister").is_empty());
+    draft_saves(&mut world);
+    assert!(world.runtime_is_at_rest());
+
+    let (mut world, req) = picker_escaped_before_reply();
+    remove_all_chat_panes(&mut world);
+    assert!(sent(&world, "chat_sign_in_answer").is_empty());
+    world.daemon.reply_to(&req, late_waiting_reply());
+    world.settle();
+    let answers = sent(&world, "chat_sign_in_answer");
+    assert_eq!(
+        answers.len(),
+        1,
+        "late Waiting reply after closing the last chat cancels immediately"
+    );
+    assert_eq!(answers[0]["cancel"], true);
+    assert_eq!(answers[0]["flow"], "flow-1");
+    assert!(sent(&world, "spawn_session").is_empty());
+    assert!(sent(&world, "unregister").is_empty());
+    draft_saves(&mut world);
+    assert!(world.runtime_is_at_rest());
+}
+
+fn bind_latest_spawn(world: &mut World, host: Option<&str>, terminal_id: &str) -> String {
+    let session_id = sent(world, "spawn_session")
+        .last()
+        .expect("spawn_session sent")["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    bind_shell(world, host, "opencode", &session_id, terminal_id);
+    session_id
+}
+
+#[test]
+fn reopening_picker_after_late_sign_in_reply_spawns_once_at_layout_size_with_short_command() {
+    let mut world = picker_reply_after_escape();
+    assert!(sent(&world, "spawn_session").is_empty());
+    press(&mut world, Key::Enter);
+    assert!(shows(&world, CARD));
+    assert_eq!(sent(&world, "chat_sign_in").len(), 1);
+    let spawns = sent(&world, "spawn_session");
+    assert_eq!(spawns.len(), 1);
+    assert_eq!(
+        spawns[0]["typed"],
+        "CLAUDE_CONFIG_DIR='/home/me/.claude two' '/home/me/My Tools/agent' login --config '/path/with space'"
+    );
+    bind_latest_spawn(&mut world, None, "rt-sign");
+    assert_eq!(slots(&world, "rt-sign"), 1);
+    assert_eq!(
+        named(&world, &part("command")).as_deref(),
+        Some("agent login --config /path/with space")
+    );
+    let (cols, rows) = world.terminal_size("rt-sign");
+    assert_eq!(
+        (&spawns[0]["cols"], &spawns[0]["rows"]),
+        (&json!(cols), &json!(rows))
+    );
+    assert_eq!(sent(&world, "spawn_session").len(), 1);
+    draft_saves(&mut world);
+    assert!(world.runtime_is_at_rest());
+
+    let (mut world, req) = picker_escaped_before_reply();
+    press(&mut world, Key::Enter);
+    assert!(shows(&world, CARD));
+    assert_eq!(sent(&world, "chat_sign_in").len(), 1);
+    assert!(sent(&world, "spawn_session").is_empty());
+    world.daemon.reply_to(&req, late_waiting_reply());
+    world.settle();
+    assert_eq!(sent(&world, "chat_sign_in").len(), 1);
+    let spawns = sent(&world, "spawn_session");
+    assert_eq!(
+        spawns.len(),
+        1,
+        "reopening picker before reply spawns once when Waiting arrives"
+    );
+    bind_latest_spawn(&mut world, None, "rt-sign");
+    assert_eq!(slots(&world, "rt-sign"), 1);
+    let (cols, rows) = world.terminal_size("rt-sign");
+    assert_eq!(
+        (&spawns[0]["cols"], &spawns[0]["rows"]),
+        (&json!(cols), &json!(rows))
+    );
+    assert!(sent(&world, "chat_sign_in_answer").is_empty());
+    draft_saves(&mut world);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn short_window_keeps_picker_sign_in_terminal_and_hints_inside_popover_and_preserves_normal_height()
+{
+    let picker_world = |window: (f32, f32), ui_scale: Option<&str>| {
+        let daemon = Daemon::scripted();
+        daemon.on("chat_sign_in", |_| sign_in("waiting", None));
+        daemon.on("attach_session", attached);
+        let mut world = opened(daemon, chat_session(None), "signed_out");
+        if let Some(scale) = ui_scale {
+            world.daemon.emit(SettingsUpdatedMessage {
+                settings: Some([("uiScale".into(), scale.into())].into()),
+                ..SettingsUpdatedMessage::new()
+            });
+            world.settle();
+        }
+        world.resize(window);
+        send_words(&mut world, "carry on");
+        click(&mut world, &part("sign_in"));
+        bind_latest_spawn(&mut world, None, "rt-sign");
+        world
+    };
+
+    let mut wide = picker_world((1440.0, 900.0), None);
+    let wide_setup = wide.runtime().presented(CARD).unwrap().0;
+    assert!(
+        (wide_setup[3] - 294.0).abs() <= 2.0,
+        "normal window preserves COLUMNS_TALL (302 - 2*RING_REACH = 294 pt), got {wide_setup:?}"
+    );
+    draft_saves(&mut wide);
+    assert!(wide.runtime_is_at_rest());
+
+    let mut world = picker_world((800.0, 600.0), Some("1.5"));
+    let bounds = |w: &World, k: &str| w.runtime().presented(k).expect(k).0;
+    let window = bounds(&world, "window");
+    let picker = bounds(&world, "settings.route-picker");
+    let setup = bounds(&world, CARD);
+    let terminal = bounds(&world, "terminal.rt-sign");
+    let link_hint = bounds(&world, &part("hint"));
+    let footer_hint = bounds(&world, "settings.route-picker.hint.0");
+    let inside = |outer: [f32; 4], inner: [f32; 4]| {
+        inner[0] >= outer[0] - 0.5
+            && inner[1] >= outer[1] - 0.5
+            && inner[0] + inner[2] <= outer[0] + outer[2] + 0.5
+            && inner[1] + inner[3] <= outer[1] + outer[3] + 0.5
+    };
+    assert!(
+        inside(window, picker),
+        "short window keeps sign-in picker inside the window: window={window:?} picker={picker:?}"
+    );
+    assert!(
+        setup[3] < wide_setup[3],
+        "short window shrinks setup pane below normal height: setup={setup:?} wide={wide_setup:?}"
+    );
+    assert!(
+        inside(picker, setup)
+            && inside(picker, terminal)
+            && inside(picker, link_hint)
+            && inside(picker, footer_hint),
+        "short window keeps terminal and hints inside popover: picker={picker:?} setup={setup:?} terminal={terminal:?} link_hint={link_hint:?} footer_hint={footer_hint:?}"
+    );
+    assert!(
+        setup[1] + setup[3] <= footer_hint[1] + 0.5,
+        "terminal sits above picker footer hints without overlap: setup={setup:?} footer_hint={footer_hint:?}"
+    );
+    let spawns = sent(&world, "spawn_session");
+    let (cols, rows) = world.terminal_size("rt-sign");
+    assert_eq!(
+        (&spawns[0]["cols"], &spawns[0]["rows"]),
+        (&json!(cols), &json!(rows)),
+        "narrow picker spawns at its shrunk viewport size"
+    );
+    draft_saves(&mut world);
+    assert!(world.runtime_is_at_rest());
+
+    let mut ordinary = opened(catalogued(Daemon::scripted()), chat_session(None), "ready");
+    ordinary.resize((1440.0, 900.0));
+    super::chat_tile::press_chord(&mut ordinary, "mod+shift+m");
+    let chip_key = format!("settings.route.chat.{}", super::chat_tile::SESSION);
+    let wide_picker = bounds(&ordinary, "settings.route-picker");
+    let chip = bounds(&ordinary, &chip_key);
+    assert!(
+        wide_picker[1] + wide_picker[3] <= chip[1] + 1.0
+            || wide_picker[1] >= chip[1] + chip[3] - 1.0,
+        "ordinary picker stays anchored beside its chip on a normal window: picker={wide_picker:?} chip={chip:?}"
+    );
+    press(&mut ordinary, Key::Escape);
+    ordinary.daemon.emit(SettingsUpdatedMessage {
+        settings: Some([("uiScale".into(), "1.5".into())].into()),
+        ..SettingsUpdatedMessage::new()
+    });
+    ordinary.settle();
+    ordinary.resize((800.0, 600.0));
+    super::chat_tile::press_chord(&mut ordinary, "mod+shift+m");
+    let picker = bounds(&ordinary, "settings.route-picker");
+    let models = bounds(&ordinary, "settings.route-picker.models");
+    let hint = bounds(&ordinary, "settings.route-picker.hint.0");
+    let ord_window = bounds(&ordinary, "window");
+    assert!(
+        inside(ord_window, picker) && inside(picker, models) && inside(picker, hint),
+        "ordinary picker fits cleanly inside short window: window={ord_window:?} picker={picker:?} models={models:?} hint={hint:?}"
+    );
+    assert!(
+        models[1] + models[3] <= hint[1] + 0.5,
+        "ordinary picker models sit above footer hints: models={models:?} hint={hint:?}"
+    );
+    assert!(ordinary.runtime_is_at_rest());
+}
+
+#[test]
+fn retrying_sign_in_before_cancelled_shell_unbinds_spawns_a_new_shell_at_layout_size() {
+    let daemon = Daemon::scripted();
+    let mut second = sign_in("waiting", None);
+    second["sign_in"]["flow"] = json!("flow-2");
+    daemon.answer_in_turn(
+        "chat_sign_in",
+        [
+            attn_testkit::Answer::Reply(sign_in("waiting", None)),
+            attn_testkit::Answer::Reply(second),
+        ],
+    );
+    daemon.on("chat_sign_in_answer", |_| Vec::new());
+    daemon.on("attach_session", attached);
+    let mut world = opened(daemon, on_outpost(), "signed_out");
+    reached(&mut world, "reachable");
+    send_words(&mut world, "carry on");
+    click(&mut world, &part("sign_in"));
+
+    let first_id = bind_latest_spawn(&mut world, Some("outpost-1"), "rt-first");
+    assert_eq!(slots(&world, "rt-first"), 1);
+
+    press(&mut world, Key::Left);
+    let answers = sent(&world, "chat_sign_in_answer");
+    assert_eq!(answers.len(), 1);
+    assert_eq!(answers[0]["flow"], "flow-1");
+    assert_eq!(answers[0]["cancel"], true);
+    assert_eq!(sent(&world, "unregister")[0]["id"], first_id);
+    assert!(shows(&world, &part("sign_in")));
+
+    click(&mut world, &part("sign_in"));
+    assert_eq!(sent(&world, "chat_sign_in").len(), 2);
+    let spawns_before_unbind = sent(&world, "spawn_session");
+    assert_eq!(
+        spawns_before_unbind.len(),
+        2,
+        "retry spawns a second shell even while the cancelled shell is still unregistering"
+    );
+    let second_id = spawns_before_unbind[1]["id"].as_str().unwrap().to_owned();
+    assert_ne!(second_id, first_id);
+
+    world.daemon.emit(TerminalBindingsUpdatedMessage {
+        terminal_bindings: Vec::new(),
+        ..TerminalBindingsUpdatedMessage::new()
+    });
+    bind_shell(
+        &mut world,
+        Some("outpost-1"),
+        "opencode",
+        &second_id,
+        "rt-second",
+    );
+    assert_eq!(slots(&world, "rt-second"), 1);
+    let (cols, rows) = world.terminal_size("rt-second");
+    assert_eq!(
+        (
+            &spawns_before_unbind[1]["cols"],
+            &spawns_before_unbind[1]["rows"]
+        ),
+        (&json!(cols), &json!(rows))
+    );
+
+    let mut cancelled = sign_in("cancelled", None);
+    cancelled["sign_in"]["flow"] = json!("flow-1");
+    world.daemon.reply_to(&answers[0], cancelled);
+    world.settle();
+    assert_eq!(
+        slots(&world, "rt-second"),
+        1,
+        "delayed cancellation receipt for flow-1 leaves flow-2's terminal open"
+    );
+    assert_eq!(sent(&world, "spawn_session").len(), 2);
+    assert_eq!(sent(&world, "unregister").len(), 1);
+
+    world.gesture(|app| app.type_text("x"));
+    let typed = sent(&world, "pty_input");
+    assert_eq!(
+        typed.len(),
+        1,
+        "replacement shell still receives keyboard input after late cancel ack"
+    );
+    assert_eq!(typed[0]["id"], "rt-second");
+    assert_eq!(typed[0]["data"], "x");
+    draft_saves(&mut world);
+    assert!(world.runtime_is_at_rest());
+}

@@ -977,9 +977,13 @@ async fn conversation(asked: Review) -> String {
     let in_root = |name: &str| format!("{root}/{name}");
     let (repository, answers, log) = (in_root("repo"), in_root("answers"), in_root("log"));
     write_all(Path::new(&answers), &asked.answers);
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/language_server.sh");
+    let script = format!(
+        "{}/testdata/language_server.sh",
+        std::env::var("CARGO_MANIFEST_DIR")
+            .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string())
+    );
     let command = asked.command.unwrap_or_else(|| {
-        let server = ["/bin/sh", script, &log, &answers];
+        let server = ["/bin/sh", &script, &log, &answers];
         server.map(Into::into).into()
     });
     let definition = json!({

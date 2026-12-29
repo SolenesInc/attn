@@ -52,6 +52,7 @@ impl Hints {
                 _ if launch.agent_tools && !hint.tool.is_empty() => false,
                 "ask" => launch.asks,
                 "vent" => launch.vent,
+                "chat" => launch.chat && (hint.setting.is_empty() || launch.on(hint.setting)),
                 _ => hint.setting.is_empty() || launch.on(hint.setting),
             },
         )

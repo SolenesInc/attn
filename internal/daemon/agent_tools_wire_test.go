@@ -413,37 +413,6 @@ func TestTheIntentMapNamesEveryReferenceTheCLIMapNames(t *testing.T) {
 	}
 }
 
-func TestALaunchWithoutAttnsToolsListsAFeaturesCommandsOnlyWhileItsSettingIsOn(t *testing.T) {
-	t.Setenv(fakeagent.PlugCapabilitiesEnv, "launch_instructions")
-	w := newWorld(t, fakeagent.Plug)
-	app := w.App()
-	awaitTerminalOffered(app, "plug")
-	features := map[string][]string{
-		"bots_enabled":    {"`attn bot <new|set|remove>`"},
-		"modules_enabled": {"`attn module <guide|pull|push|show>`", "`attn chat place`", "`attn tile <ls|show|call>`", "show a surface (`attn surface guide`)", "`attn surface <open|read|guide|shot>`"},
-	}
-	check := func(folder, on string) {
-		t.Helper()
-		launch, _ := flagValue(w.Launched(w.Spawn(app, fakeagent.Plug, w.Path(folder))).Argv, "--append-system-prompt")
-		if !strings.Contains(launch, "`attn seed <ready|show|tend>`") {
-			t.Fatalf("the launch lists no shell commands:\n%s", launch)
-		}
-		for setting, commands := range features {
-			for _, command := range commands {
-				if listed := strings.Contains(launch, command); listed != (setting == on) {
-					t.Errorf("with only %q on, the launch lists %s: %v", on, command, listed)
-				}
-			}
-		}
-	}
-	check("none", "")
-	for setting := range features {
-		setSetting(t, app, setting, "true")
-		check(setting, setting)
-		setSetting(t, app, setting, "false")
-	}
-}
-
 func TestAttnsInstructionsSendAnAgentThatNeedsADecisionToAnAskBeforeTheyOfferASurface(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

@@ -129,7 +129,7 @@ func (p *program) configuration(asked shared) config.Configuration {
 		folder := cfg.Defaults.Folder.Copy()
 		folder.ID, folder.Path, folder.Type, folder.Paused = wanted.ID, wanted.Root, config.FolderTypeSendReceive, wanted.Paused
 		folder.MarkerName = markerName
-		folder.RescanIntervalS = 3600
+		folder.RescanIntervalS = p.open.RescanEveryS
 		folder.FSWatcherEnabled = true
 		if p.open.WatchDelayS > 0 {
 			folder.FSWatcherDelayS = p.open.WatchDelayS

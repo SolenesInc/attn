@@ -106,6 +106,11 @@ impl World {
         World::start_with(harnesses, false, &[])
     }
 
+    /// A world whose daemon starts with these extra environment variables.
+    pub fn with_env(harnesses: &[&str], vars: &[(&str, &str)]) -> World {
+        World::start_with(harnesses, false, vars)
+    }
+
     /// A world whose terminals run nothing. The fake PTY host lists `probe_child` among its capabilities and echoes what
     /// the daemon types at a probe, because the daemon tries each host out this way before it uses it.
     pub fn with_fake_terminals() -> World {
@@ -448,6 +453,11 @@ impl World {
     /// The instructions with which the next chat that starts or comes back is opened.
     pub fn next_chat_instructions(&self) -> String {
         self.agents.next_chat_instructions()
+    }
+
+    /// The instructions and MCP servers with which the next chat that starts or comes back is opened.
+    pub fn next_chat_open(&self) -> (String, Vec<Value>) {
+        self.agents.next_chat_open()
     }
 
     /// The first prompt with the words that the agent of a chat reads.

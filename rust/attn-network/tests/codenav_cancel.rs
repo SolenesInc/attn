@@ -79,7 +79,11 @@ async fn a_canceled_question_still_delivers_its_queued_document_notification() {
     fs::write(dir.path().join("answers/hover"), r#"{"contents":"func A"}"#).unwrap();
 
     let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/language_server.sh");
+    let script = format!(
+        "{}/testdata/language_server.sh",
+        std::env::var("CARGO_MANIFEST_DIR")
+            .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string())
+    );
     let definition = json!({
         "command": ["/bin/sh", script, at("log"), at("answers")],
         "extensions": [".go"],

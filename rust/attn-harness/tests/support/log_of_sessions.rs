@@ -12,10 +12,10 @@ use serde_json::Value;
 
 /// A chat log without chats.
 static EMPTY: LazyLock<Vec<u8>> = LazyLock::new(|| {
-    let migrations = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../internal/chatlog/migrations"
-    );
+    let migrations = PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("../../internal/chatlog/migrations");
     let files = fs::read_dir(migrations).unwrap();
     let mut files: Vec<PathBuf> = files.map(|file| file.unwrap().path()).collect();
     files.sort();

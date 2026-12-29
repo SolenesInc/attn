@@ -73,6 +73,7 @@ pub(crate) struct Shells {
 }
 
 enum Spawn {
+    Unsized(Box<SpawnSessionMessage>),
     Starting(String),
     Refused(String),
 }
@@ -92,14 +93,21 @@ pub(crate) fn held<'f>(state: &'f State, owner: &Owner) -> Option<&'f TerminalBi
     held_in(&state.facts, &state.window.shells, owner)
 }
 
+fn held_binding<'f>(
+    facts: &'f attn_client::Facts,
+    closed: &HashSet<String>,
+    owner: &Owner,
+) -> Option<&'f TerminalBinding> {
+    (facts.held_terminals.iter())
+        .find(|b| !closed.contains(&b.session_id) && Owner::of(facts, b).as_ref() == Some(owner))
+}
+
 fn held_in<'f>(
     facts: &'f attn_client::Facts,
     shells: &Shells,
     owner: &Owner,
 ) -> Option<&'f TerminalBinding> {
-    (facts.held_terminals.iter()).find(|b| {
-        !shells.closed.contains(&b.session_id) && Owner::of(facts, b).as_ref() == Some(owner)
-    })
+    held_binding(facts, &shells.closed, owner)
 }
 
 pub(crate) fn shown<'f>(
@@ -111,7 +119,7 @@ pub(crate) fn shown<'f>(
         return Shown::Held(binding);
     }
     match shells.starting.get(owner) {
-        Some(Spawn::Starting(_)) => Shown::Starting,
+        Some(Spawn::Unsized(_) | Spawn::Starting(_)) => Shown::Starting,
         Some(Spawn::Refused(why)) => Shown::Refused(why),
         None => Shown::None,
     }
@@ -183,23 +191,13 @@ pub(crate) fn paste(state: &mut State, content: &rune::ClipboardContent, tx: &mu
     }
 }
 
-pub(crate) fn open(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, tx: &mut Tx) {
-    let ret = crate::focus::FocusReturn::from_tx(tx);
-    state
-        .window
-        .ephemeral
-        .focus
-        .push_held_shell(owner.clone(), ret);
-    if held(state, &owner).is_some() {
-        return tx.focus_and_reveal(owner.terminal_key(), false);
-    }
+fn send_spawn(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, tx: &mut Tx) {
     let session = spawn.id.clone();
     let spawn = SpawnSessionMessage {
         placement: Some(owner.placement()),
         ..spawn
     };
     (shells(state).starting).insert(owner.clone(), Spawn::Starting(session.clone()));
-    tx.focus_and_reveal(owner.terminal_key(), false);
     state.ask_as(
         session.clone(),
         &spawn,
@@ -217,6 +215,64 @@ pub(crate) fn open(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, 
         },
         tx,
     );
+}
+
+pub(crate) fn open(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, tx: &mut Tx) {
+    let ret = crate::focus::FocusReturn::from_tx(tx);
+    state
+        .window
+        .ephemeral
+        .focus
+        .push_held_shell(owner.clone(), ret);
+    if held(state, &owner).is_some() {
+        return tx.focus_and_reveal(owner.terminal_key(), false);
+    }
+    tx.focus_and_reveal(owner.terminal_key(), false);
+    send_spawn(state, owner, spawn, tx);
+}
+
+pub(crate) fn open_sized(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, tx: &mut Tx) {
+    if crate::setup::shells_shown(state).contains(&owner) {
+        let ret = crate::focus::FocusReturn::from_tx(tx);
+        state
+            .window
+            .ephemeral
+            .focus
+            .push_held_shell(owner.clone(), ret);
+        tx.focus_and_reveal(owner.terminal_key(), false);
+    }
+    if held(state, &owner).is_some() {
+        return;
+    }
+    (shells(state).starting).insert(owner, Spawn::Unsized(Box::new(spawn)));
+}
+
+pub(crate) fn start_sized(
+    state: &mut State,
+    owner: &Owner,
+    (w, h): (f32, f32),
+    scale: f32,
+    tx: &mut Tx,
+) {
+    if w <= 0.0
+        || h <= 0.0
+        || held(state, owner).is_some()
+        || !matches!(
+            state.window.shells.starting.get(owner),
+            Some(Spawn::Unsized(_))
+        )
+    {
+        tx.live_only();
+        return;
+    }
+    let Some(Spawn::Unsized(mut spawn)) = shells(state).starting.remove(owner) else {
+        tx.live_only();
+        return;
+    };
+    let (cols, rows) = state.terminals.metrics().fit(w, h, scale);
+    spawn.cols = cols.into();
+    spawn.rows = rows.into();
+    send_spawn(state, owner.clone(), *spawn, tx);
 }
 
 pub(crate) fn forget_refusals(state: &mut State, which: impl Fn(&Owner) -> bool) {
@@ -279,9 +335,15 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
         .map(|b| (b.session_id.clone(), b.terminal_id.clone()))
         .collect();
     let is_bound = |session: &str| bound.iter().any(|(s, _)| s == session);
-    let kept = shells(state);
+    let facts = &state.facts;
+    let kept = &mut state.window.shells;
     let before = (kept.starting.len(), kept.closed.len());
-    (kept.starting).retain(|_, spawn| !matches!(spawn, Spawn::Starting(s) if is_bound(s)));
+    let closed = &kept.closed;
+    (kept.starting).retain(|owner, spawn| match spawn {
+        Spawn::Starting(s) => !is_bound(s),
+        Spawn::Unsized(_) => held_binding(facts, closed, owner).is_none(),
+        Spawn::Refused(_) => true,
+    });
     let bound_since_closed: Vec<String> = (kept.closed_starting.iter())
         .filter(|session| is_bound(session))
         .cloned()

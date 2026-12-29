@@ -4,7 +4,9 @@ use serde_json::{Value, json};
 use std::fs;
 
 fn lines(path: &str) -> Vec<Value> {
-    let path = format!("{}/{path}", env!("CARGO_MANIFEST_DIR"));
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+    let path = format!("{manifest_dir}/{path}");
     fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{path}: {error}"))
         .lines()

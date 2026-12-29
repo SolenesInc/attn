@@ -189,6 +189,7 @@ struct ItemRow {
     title_el: Option<El>,
     subtitle: Option<(Option<String>, El)>,
     actions: Vec<El>,
+    keep_actions_beside: bool,
 }
 
 enum RowKind {
@@ -303,6 +304,7 @@ impl SettingItem {
                 title_el: None,
                 subtitle: None,
                 actions: Vec::new(),
+                keep_actions_beside: false,
             })),
             under: Vec::new(),
             panel: Vec::new(),
@@ -431,6 +433,14 @@ impl SettingItem {
         self
     }
 
+    /// Lets a compact action stay beside a list item's title at narrow widths before wrapping.
+    pub fn keep_actions_beside(mut self, keep: bool) -> Self {
+        if let RowKind::Item(item) = &mut self.kind {
+            item.keep_actions_beside = keep;
+        }
+        self
+    }
+
     /// A block under the row's main line, inside the same row, such as a refusal or confirmation.
     pub fn under(mut self, block: Option<El>) -> Self {
         if let Some(el) = block {
@@ -533,6 +543,7 @@ impl SettingItem {
                     title_el,
                     subtitle,
                     actions,
+                    keep_actions_beside,
                 } = *item;
                 let name = self.title.text();
                 let sub_key = format!("{}.subtitle", self.key);
@@ -546,12 +557,17 @@ impl SettingItem {
                 let words_col = door::gap(col().grow(1.0).min_w(0.0), Space::S2)
                     .child(title)
                     .children(sub_el);
+                let floor = if keep_actions_beside {
+                    FACT_LABEL
+                } else {
+                    ROW_LABEL_FLOOR
+                };
                 let left = match lead {
                     Some(lead) => door::gap(
                         row()
                             .grow(1.0)
                             .shrink()
-                            .flex_basis(ROW_LABEL_FLOOR)
+                            .flex_basis(floor)
                             .min_w(0.0)
                             .items_start(),
                         Space::S8,
@@ -562,7 +578,7 @@ impl SettingItem {
                         door::line_height(Type::Name),
                     ))
                     .child(words_col),
-                    None => words_col.shrink().flex_basis(ROW_LABEL_FLOOR),
+                    None => words_col.shrink().flex_basis(floor),
                 };
                 let controls = (!actions.is_empty()).then(|| {
                     door::gaps(row().flex_wrap().items_center(), Space::S4, Space::S4)

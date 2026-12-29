@@ -1,8 +1,9 @@
 use attn_client::Facts;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Setup, setup_terminal};
+use attn_ui::blocks::{Setup, SetupTerminal};
+use attn_ui::colors::TerminalColors;
 use attn_ui::system::{Button, IconSize, Look, Type, icon, words};
-use rune::{El, Tx};
+use rune::{El, Tx, col};
 
 use crate::State;
 use crate::accounts::{self, Card, Harness};
@@ -11,6 +12,7 @@ use crate::held_shell::{self, Owner, Shown};
 pub(crate) struct Place<'a> {
     pub(crate) key: &'a str,
     pub(crate) draws_shell: bool,
+    pub(crate) inset_shell: bool,
     pub(crate) scale: f32,
 }
 
@@ -79,13 +81,22 @@ pub(crate) fn view(state: &State, place: &Place, harness: &Harness, t: &Tokens) 
         Card::Shell { command } => {
             let owner = harness.shell();
             if place.draws_shell {
-                return Some(setup_terminal(
-                    key,
-                    command.join(" "),
-                    machine,
-                    shell(state, &owner, &part("shell"), place.scale, t),
-                    t,
-                ));
+                let colors = crate::color_scheme(&state.facts.settings)
+                    .colors(t.dark)
+                    .terminal;
+                return Some(
+                    SetupTerminal::new(
+                        key,
+                        short_command(command),
+                        machine,
+                        shell(state, &owner, &colors, &part("shell"), place.scale, t),
+                    )
+                    .ground(attn_ui::colors::rgb(colors.bg))
+                    .focused(held_shell::holds_keys(state, &owner))
+                    .hint(link_hint())
+                    .inset(place.inset_shell)
+                    .build(t),
+                );
             }
             let signing = if known.signing_out(harness) {
                 "Signing out"
@@ -138,20 +149,44 @@ pub(crate) fn machine(harness: &Harness, facts: &Facts) -> String {
     }
 }
 
-fn shell(state: &State, owner: &Owner, key: &str, scale: f32, t: &Tokens) -> El {
+fn short_command(command: &[String]) -> String {
+    let Some((first, rest)) = command.split_first() else {
+        return String::new();
+    };
+    let program = std::path::Path::new(first)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(first);
+    std::iter::once(program)
+        .chain(rest.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn link_hint() -> &'static str {
+    if attn_ui::platform() == rune::KeyPlatform::Mac {
+        "⌘-click links"
+    } else {
+        "Ctrl-click links"
+    }
+}
+
+fn shell(
+    state: &State,
+    owner: &Owner,
+    colors: &TerminalColors,
+    key: &str,
+    scale: f32,
+    t: &Tokens,
+) -> El {
     let screen = match held_shell::shown(&state.facts, &state.window.shells, owner) {
-        Shown::Held(binding) => {
-            let colors = crate::color_scheme(&state.facts.settings)
-                .colors(t.dark)
-                .terminal;
-            crate::desktop::embedded_terminal(
-                state,
-                &colors,
-                (&binding.terminal_id, &binding.session_id),
-                held_shell::holds_keys(state, owner),
-                scale,
-            )
-        }
+        Shown::Held(binding) => crate::desktop::embedded_terminal(
+            state,
+            colors,
+            (&binding.terminal_id, &binding.session_id),
+            held_shell::holds_keys(state, owner),
+            scale,
+        ),
         Shown::Refused(why) => {
             return words(
                 format!("Could not start the shell: {why}"),
@@ -162,7 +197,20 @@ fn shell(state: &State, owner: &Owner, key: &str, scale: f32, t: &Tokens) -> El 
             .wrap();
         }
         Shown::Starting | Shown::None => {
-            words("Starting a shell…".to_owned(), Type::Small, t.text_tertiary)
+            let starting = owner.clone();
+            col()
+                .key(key.to_owned())
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .on_layout_tx(move |state: &mut State, [_, _, w, h], tx: &mut Tx| {
+                    held_shell::start_sized(state, &starting, (w, h), scale, tx);
+                })
+                .child(words(
+                    "Starting a shell…".to_owned(),
+                    Type::Small,
+                    t.text_tertiary,
+                ))
         }
     };
     held_shell::holding_keys(screen, owner)

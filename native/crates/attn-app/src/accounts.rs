@@ -48,7 +48,7 @@ struct Read {
 }
 
 enum Signing {
-    Starting,
+    Starting(String),
     Waiting(ChatSignIn),
     Ending(ChatSignIn),
     Failed(String),
@@ -111,7 +111,7 @@ impl Accounts {
 
     pub(crate) fn card(&self, harness: &Harness) -> Option<Card<'_>> {
         match (self.signing.get(harness), self.installs.get(harness)) {
-            (Some(Signing::Starting), _) => Some(Card::Starting),
+            (Some(Signing::Starting(_)), _) => Some(Card::Starting),
             (Some(Signing::Waiting(sign_in)), _) => Some(Card::Shell {
                 command: sign_in.command.as_deref().unwrap_or_default(),
             }),
@@ -559,7 +559,7 @@ pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
         .collect();
     let unasked: Vec<Harness> = (state.window.accounts.signing.iter())
         .filter(|(harness, signing)| {
-            !matches!(signing, Signing::Starting | Signing::Ending(_))
+            !matches!(signing, Signing::Starting(_) | Signing::Ending(_))
                 && !asked.contains(*harness)
                 && !state.window.accounts.kept.contains(*harness)
         })
@@ -604,23 +604,31 @@ fn follow_ready(state: &mut State, tx: &mut Tx) {
 pub(crate) fn sign_in(state: &mut State, harness: Harness, tx: &mut Tx) {
     accounts(state).end_sign_in(&harness);
     accounts(state).failed.remove(&harness);
+    let request_id = state.next_request_id();
     accounts(state)
         .signing
-        .insert(harness.clone(), Signing::Starting);
+        .insert(harness.clone(), Signing::Starting(request_id.clone()));
     if crate::settings::route::setup_outside_chat(state).as_ref() == Some(&harness) {
         accounts(state).kept.insert(harness.clone());
     }
     accounts(state).changed();
     let message = ChatSignInMessage {
-        request_id: state.next_request_id(),
+        request_id: request_id.clone(),
         host: harness.host.clone(),
         agent: harness.agent.clone(),
         ..ChatSignInMessage::new()
     };
     state.ask_as(
-        message.request_id.clone(),
+        request_id.clone(),
         &message,
-        move |state: &mut State, answer: Answer, tx: &mut Tx| signed(state, harness, answer, tx),
+        move |state: &mut State, answer: Answer, tx: &mut Tx| {
+            if matches!(
+                state.window.accounts.signing.get(&harness),
+                Some(Signing::Starting(current)) if *current == request_id
+            ) {
+                signed(state, harness, answer, tx);
+            }
+        },
         tx,
     );
 }
@@ -684,8 +692,17 @@ fn signed(state: &mut State, harness: Harness, answer: Answer, tx: &mut Tx) {
         (accounts(state).failed).insert(harness.clone(), format!("Sign out failed: {why}"));
     }
     accounts(state).changed();
+    if matches!(
+        state.window.accounts.signing.get(&harness),
+        Some(Signing::Waiting(_))
+    ) {
+        end_unasked(state, tx);
+    }
     match shell {
-        Some(command) if held_shell::held(state, &harness.shell()).is_none() => {
+        Some(command)
+            if state.window.accounts.signing.contains_key(&harness)
+                && held_shell::held(state, &harness.shell()).is_none() =>
+        {
             open_shell(state, &harness, command, tx)
         }
         Some(_) => {}
@@ -706,7 +723,7 @@ fn open_shell(state: &mut State, harness: &Harness, command: String, tx: &mut Tx
         profile_id: state.facts.profiles.selected.clone(),
         ..SpawnSessionMessage::new()
     };
-    held_shell::open(state, harness.shell(), spawn, tx);
+    held_shell::open_sized(state, harness.shell(), spawn, tx);
 }
 
 fn typed(command: &[String], env: Option<&std::collections::BTreeMap<String, String>>) -> String {
@@ -739,11 +756,16 @@ fn answer(state: &mut State, harness: &Harness, reply: Reply, tx: &mut Tx) {
         cancel,
         ..ChatSignInAnswerMessage::new()
     };
+    let apply = matches!(reply, Reply::Exited(_));
     let answered = harness.clone();
     state.ask_as(
         message.request_id.clone(),
         &message,
-        move |state: &mut State, answer: Answer, tx: &mut Tx| signed(state, answered, answer, tx),
+        move |state: &mut State, answer: Answer, tx: &mut Tx| {
+            if apply {
+                signed(state, answered, answer, tx);
+            }
+        },
         tx,
     );
 }

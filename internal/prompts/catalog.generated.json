@@ -932,6 +932,127 @@
                 "kind": "when",
                 "condition": {
                   "field": {
+                    "name": "chat_session",
+                    "kind": "flag",
+                    "description": "The session runs in a chat tile rather than a terminal."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "choose",
+                    "condition": {
+                      "field": {
+                        "name": "bot_name",
+                        "kind": "text",
+                        "description": "The bot whose bot chat this session is, by its name.",
+                        "trim_space": true
+                      },
+                      "test": "present"
+                    },
+                    "children": [
+                      {
+                        "kind": "compose"
+                      },
+                      {
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "bot_worker",
+                            "kind": "flag",
+                            "description": "This session is a worker that a bot started, itself or through its routine or another worker, and its opening holds its rules."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "compose"
+                          },
+                          {
+                            "kind": "text",
+                            "id": "session.chat-presentation",
+                            "source": "content/agents/chat/presentation.md",
+                            "bindings": [
+                              {
+                                "name": "open_tell",
+                                "node": {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "agent_tools",
+                                      "kind": "flag",
+                                      "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.chat-open-tell-tools",
+                                      "source": "content/agents/chat/open-tell-tools.md"
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "session.chat-open-tell-cli",
+                                      "source": "content/agents/chat/open-tell-cli.md"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "name": "artifact",
+                                "node": {
+                                  "kind": "when",
+                                  "condition": {
+                                    "field": {
+                                      "name": "artifacts_enabled",
+                                      "kind": "flag",
+                                      "description": "Offer artifacts in chat presentation and ask guidance when the session launched with artifacts_enabled on."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.chat-presentation-artifact",
+                                      "source": "content/agents/chat/presentation-artifact.md"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "name": "surface",
+                                "node": {
+                                  "kind": "when",
+                                  "condition": {
+                                    "field": {
+                                      "name": "modules_enabled",
+                                      "kind": "flag",
+                                      "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "session.chat-presentation-surface",
+                                      "source": "content/agents/chat/presentation-surface.md"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
                     "name": "asks_enabled",
                     "kind": "flag",
                     "description": "Include ask guidance when the session launched with asks."
@@ -972,82 +1093,191 @@
                                 "kind": "compose"
                               },
                               {
-                                "kind": "text",
-                                "id": "ask.rules",
-                                "source": "content/agents/ask/rules.md",
-                                "bindings": [
+                                "kind": "choose",
+                                "condition": {
+                                  "field": {
+                                    "name": "chat_session",
+                                    "kind": "flag",
+                                    "description": "The session runs in a chat tile rather than a terminal."
+                                  },
+                                  "test": "enabled"
+                                },
+                                "children": [
                                   {
-                                    "name": "visuals",
-                                    "node": {
-                                      "kind": "text",
-                                      "id": "ask.visuals",
-                                      "source": "content/agents/ask/visuals.md",
-                                      "bindings": [
-                                        {
-                                          "name": "artifact",
-                                          "node": {
-                                            "kind": "when",
-                                            "condition": {
-                                              "field": {
-                                                "name": "artifacts_enabled",
-                                                "kind": "flag",
-                                                "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
-                                              },
-                                              "test": "enabled"
-                                            },
-                                            "children": [
-                                              {
-                                                "kind": "text",
-                                                "id": "ask.visuals-artifact",
-                                                "source": "content/agents/ask/visuals-artifact.md"
+                                    "kind": "text",
+                                    "id": "ask.rules-chat",
+                                    "source": "content/agents/ask/rules.md",
+                                    "bindings": [
+                                      {
+                                        "name": "visuals",
+                                        "node": {
+                                          "kind": "text",
+                                          "id": "ask.visuals-chat",
+                                          "source": "content/agents/ask/visuals-chat.md",
+                                          "bindings": [
+                                            {
+                                              "name": "artifact",
+                                              "node": {
+                                                "kind": "when",
+                                                "condition": {
+                                                  "field": {
+                                                    "name": "artifacts_enabled",
+                                                    "kind": "flag",
+                                                    "description": "Offer artifacts in chat presentation and ask guidance when the session launched with artifacts_enabled on."
+                                                  },
+                                                  "test": "enabled"
+                                                },
+                                                "children": [
+                                                  {
+                                                    "kind": "text",
+                                                    "id": "ask.visuals-chat-artifact",
+                                                    "source": "content/agents/ask/visuals-chat-artifact.md"
+                                                  }
+                                                ]
                                               }
-                                            ]
-                                          }
-                                        },
-                                        {
-                                          "name": "module",
-                                          "node": {
-                                            "kind": "when",
-                                            "condition": {
-                                              "field": {
-                                                "name": "modules_enabled",
-                                                "kind": "flag",
-                                                "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
-                                              },
-                                              "test": "enabled"
                                             },
-                                            "children": [
-                                              {
-                                                "kind": "text",
-                                                "id": "ask.visuals-module",
-                                                "source": "content/agents/ask/visuals-module.md"
+                                            {
+                                              "name": "module",
+                                              "node": {
+                                                "kind": "when",
+                                                "condition": {
+                                                  "field": {
+                                                    "name": "modules_enabled",
+                                                    "kind": "flag",
+                                                    "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
+                                                  },
+                                                  "test": "enabled"
+                                                },
+                                                "children": [
+                                                  {
+                                                    "kind": "text",
+                                                    "id": "ask.visuals-module",
+                                                    "source": "content/agents/ask/visuals-module.md"
+                                                  }
+                                                ]
                                               }
-                                            ]
-                                          }
-                                        },
-                                        {
-                                          "name": "surface",
-                                          "node": {
-                                            "kind": "when",
-                                            "condition": {
-                                              "field": {
-                                                "name": "modules_enabled",
-                                                "kind": "flag",
-                                                "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
-                                              },
-                                              "test": "enabled"
                                             },
-                                            "children": [
-                                              {
-                                                "kind": "text",
-                                                "id": "ask.visuals-surface",
-                                                "source": "content/agents/ask/visuals-surface.md"
+                                            {
+                                              "name": "surface",
+                                              "node": {
+                                                "kind": "when",
+                                                "condition": {
+                                                  "field": {
+                                                    "name": "modules_enabled",
+                                                    "kind": "flag",
+                                                    "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
+                                                  },
+                                                  "test": "enabled"
+                                                },
+                                                "children": [
+                                                  {
+                                                    "kind": "text",
+                                                    "id": "ask.visuals-chat-surface",
+                                                    "source": "content/agents/ask/visuals-chat-surface.md"
+                                                  }
+                                                ]
                                               }
-                                            ]
-                                          }
+                                            },
+                                            {
+                                              "name": "commands",
+                                              "node": {
+                                                "kind": "text",
+                                                "id": "ask.visuals-commands",
+                                                "source": "content/agents/ask/visuals-commands.md"
+                                              }
+                                            }
+                                          ]
                                         }
-                                      ]
-                                    }
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "kind": "text",
+                                    "id": "ask.rules",
+                                    "source": "content/agents/ask/rules.md",
+                                    "bindings": [
+                                      {
+                                        "name": "visuals",
+                                        "node": {
+                                          "kind": "text",
+                                          "id": "ask.visuals",
+                                          "source": "content/agents/ask/visuals.md",
+                                          "bindings": [
+                                            {
+                                              "name": "artifact",
+                                              "node": {
+                                                "kind": "when",
+                                                "condition": {
+                                                  "field": {
+                                                    "name": "artifacts_enabled",
+                                                    "kind": "flag",
+                                                    "description": "Offer artifacts in chat presentation and ask guidance when the session launched with artifacts_enabled on."
+                                                  },
+                                                  "test": "enabled"
+                                                },
+                                                "children": [
+                                                  {
+                                                    "kind": "text",
+                                                    "id": "ask.visuals-artifact",
+                                                    "source": "content/agents/ask/visuals-artifact.md"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "name": "module",
+                                              "node": {
+                                                "kind": "when",
+                                                "condition": {
+                                                  "field": {
+                                                    "name": "modules_enabled",
+                                                    "kind": "flag",
+                                                    "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
+                                                  },
+                                                  "test": "enabled"
+                                                },
+                                                "children": [
+                                                  {
+                                                    "kind": "text",
+                                                    "id": "ask.visuals-module",
+                                                    "source": "content/agents/ask/visuals-module.md"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "name": "surface",
+                                              "node": {
+                                                "kind": "when",
+                                                "condition": {
+                                                  "field": {
+                                                    "name": "modules_enabled",
+                                                    "kind": "flag",
+                                                    "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
+                                                  },
+                                                  "test": "enabled"
+                                                },
+                                                "children": [
+                                                  {
+                                                    "kind": "text",
+                                                    "id": "ask.visuals-surface",
+                                                    "source": "content/agents/ask/visuals-surface.md"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "name": "commands",
+                                              "node": {
+                                                "kind": "text",
+                                                "id": "ask.visuals-commands",
+                                                "source": "content/agents/ask/visuals-commands.md"
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    ]
                                   }
                                 ]
                               }
@@ -10054,7 +10284,7 @@
                           "field": {
                             "name": "artifacts_enabled",
                             "kind": "flag",
-                            "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
+                            "description": "Offer artifacts in chat presentation and ask guidance when the session launched with artifacts_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -10075,7 +10305,7 @@
                           "field": {
                             "name": "modules_enabled",
                             "kind": "flag",
-                            "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
+                            "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -10096,7 +10326,7 @@
                           "field": {
                             "name": "modules_enabled",
                             "kind": "flag",
-                            "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
+                            "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -10107,6 +10337,14 @@
                             "source": "content/agents/ask/visuals-surface.md"
                           }
                         ]
+                      }
+                    },
+                    {
+                      "name": "commands",
+                      "node": {
+                        "kind": "text",
+                        "id": "ask.visuals-commands",
+                        "source": "content/agents/ask/visuals-commands.md"
                       }
                     }
                   ]
@@ -10177,7 +10415,7 @@
                           "field": {
                             "name": "artifacts_enabled",
                             "kind": "flag",
-                            "description": "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on."
+                            "description": "Offer artifacts in chat presentation and ask guidance when the session launched with artifacts_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -10198,7 +10436,7 @@
                           "field": {
                             "name": "modules_enabled",
                             "kind": "flag",
-                            "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
+                            "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -10219,7 +10457,7 @@
                           "field": {
                             "name": "modules_enabled",
                             "kind": "flag",
-                            "description": "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on."
+                            "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -10230,6 +10468,14 @@
                             "source": "content/agents/ask/visuals-surface.md"
                           }
                         ]
+                      }
+                    },
+                    {
+                      "name": "commands",
+                      "node": {
+                        "kind": "text",
+                        "id": "ask.visuals-commands",
+                        "source": "content/agents/ask/visuals-commands.md"
                       }
                     }
                   ]
@@ -14165,5 +14411,5 @@
       ]
     }
   ],
-  "definitions_hash": "74fe454c96626223e6b6ab0c45300246387be94cb41f72ed130ae0aeaca916c7"
+  "definitions_hash": "c69ff2d9a4382d442f7d6fe012a166382ef9c42a62e2e739b70923ff78e16ee6"
 }

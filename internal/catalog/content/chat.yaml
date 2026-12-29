@@ -5,8 +5,9 @@ groups:
     summary: "put a chat card in your own chat"
     map:
       setting: modules_enabled
+      chat_only: true
       rows:
-        - {need: "Put a card in your chat", tools: [chat_place], cli_note: "A card is a module's screen. Only an agent in an attn chat can place one."}
+        - {need: "Put a card in your chat", tools: [chat_place], cli_note: "A card is a module's screen."}
     doc: |
       Acts on your own chat, so only an agent in an attn chat can run it.
     sections:

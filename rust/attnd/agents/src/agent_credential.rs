@@ -157,6 +157,7 @@ fn write_agent_key(fs: &Fs, dir: &str, path: &str) -> std::result::Result<AgentK
 /// Who calls attn's tools.
 pub struct ToolCaller {
     pub who: String,
+    pub is_chat: bool,
     pub from: CalledFrom,
 }
 
@@ -210,7 +211,7 @@ impl Daemon {
     async fn agent_tools_for(&self, kind: &str, name: &str) -> Option<AgentTools> {
         let key = self.agent_key().await.ok()?;
         let url = format!("http://127.0.0.1:{}/mcp", self.ws_port);
-        Some(self.described_tools(url, key.sign(Subject { kind, name })))
+        Some(self.described_tools(url, key.sign(Subject { kind, name }), kind == CHAT))
     }
 
     pub async fn agent_tools_served(&self) -> bool {
@@ -257,6 +258,7 @@ impl Daemon {
             }
             return Ok(ToolCaller {
                 who: format!("chat {name}"),
+                is_chat: true,
                 from: CalledFrom::Caller(self.session_caller(name).await),
             });
         }
@@ -274,6 +276,7 @@ impl Daemon {
             };
             return Ok(ToolCaller {
                 who: format!("terminal {name}"),
+                is_chat: false,
                 from: CalledFrom::Caller(caller),
             });
         }
@@ -291,6 +294,7 @@ impl Daemon {
         };
         Ok(ToolCaller {
             who: known.who,
+            is_chat: false,
             from,
         })
     }

@@ -56,10 +56,11 @@ fn every_character_the_app_draws_is_in_a_font_it_bundles() {
         fonts.iter().any(|font| font.charmap().map(c).is_some()) || label_emoji.contains(c)
     };
     let mut found = Vec::new();
+    let manifest_dir = std::path::PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    );
     for crate_dir in ["", "../attn-ui"] {
-        let src = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(crate_dir)
-            .join("src");
+        let src = manifest_dir.join(crate_dir).join("src");
         drawn_characters(&src, &mut found);
     }
     let missing: Vec<String> = found

@@ -18,10 +18,12 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::oneshot;
 
-const CORPUS: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../internal/sdkparity/corpus"
-);
+fn corpus_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("../../internal/sdkparity/corpus")
+}
 
 const HOST: [(&str, &str); 4] = [
     ("PATH", "/usr/bin:/bin"),
@@ -58,12 +60,12 @@ struct Started {
 }
 
 fn corpus(file: &str) -> String {
-    fs::read_to_string(Path::new(CORPUS).join(file)).expect(file)
+    fs::read_to_string(corpus_dir().join(file)).expect(file)
 }
 
 /// The options that the port does not take, which the classification leaves out or plans.
 fn not_taken() -> Vec<String> {
-    let files = fs::read_dir(Path::new(CORPUS).join("classification")).expect("the classification");
+    let files = fs::read_dir(corpus_dir().join("classification")).expect("the classification");
     let mut names = Vec::new();
     for file in files {
         let text = fs::read_to_string(file.expect("a file").path()).expect("a family's lines");

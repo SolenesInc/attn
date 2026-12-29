@@ -384,10 +384,11 @@ mod tests {
 
     #[test]
     fn every_scheme_file_is_a_scheme_attn_first_then_by_id() {
-        let dir = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../internal/colors/schemes"
-        );
+        let dir = std::path::PathBuf::from(
+            std::env::var_os("CARGO_MANIFEST_DIR")
+                .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+        )
+        .join("../../../internal/colors/schemes");
         let mut files: Vec<String> = std::fs::read_dir(dir)
             .unwrap()
             .filter_map(|e| {

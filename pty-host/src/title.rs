@@ -167,8 +167,11 @@ mod tests {
 
     #[test]
     fn recorded_prompt_title_timelines() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../internal/pty/testdata/shell-titles");
+        let root = std::path::PathBuf::from(
+            std::env::var_os("CARGO_MANIFEST_DIR")
+                .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+        )
+        .join("../internal/pty/testdata/shell-titles");
         for entry in std::fs::read_dir(root).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_none_or(|extension| extension != "json") {

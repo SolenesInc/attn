@@ -6,10 +6,7 @@ over long ones, and a sketch wherever it says more than the sentences it
 replaces. Pick the smallest view that makes the key point clear, and
 skip the preamble.
 
-A seed, a markdown file and an ask to the user render markdown and Mermaid, and
-an ask also shows local screenshots. A reply in the terminal conversation shows
-plain text, so draw pictures there as text and use Mermaid only in a seed, a
-markdown file or an ask.
+Chat replies, seeds, markdown files, and asks render Markdown and Mermaid. Chat replies and asks also show local screenshots with `![alt](path)`. Terminal conversations render plain text, so draw text sketches there instead of Mermaid.
 
 - Show logic or an algorithm as pseudocode:
 
@@ -50,7 +47,7 @@ src/
 └── transport/      # sends API requests
 ```
 
-- In a seed, a markdown file or an ask, show component interaction, control flow, or data flow with Mermaid. In a reply in the terminal, draw the same as labeled arrows or a text sequence:
+- Show component interaction, control flow, or data flow with Mermaid where Mermaid renders (for phones, use commas instead of `;` in labels), or as labeled arrows or a text sequence in a terminal reply:
 
 ```mermaid
 sequenceDiagram

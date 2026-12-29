@@ -116,8 +116,9 @@ pub(super) fn group(state: &State, t: &Tokens) -> Block {
             SettingItem::item(format!("{KEY}.1password"), "Using 1Password").subtitle_keyed(
                 format!("{KEY}.1password.steps"),
                 "Add its extension, restart attn, then in 1Password open Settings, Browser, Add \
-                 Browser and choose attn. 1Password connects only to a copy of attn signed with \
-                 a Developer ID.",
+                 Browser and choose attn. A released attn is in /Applications, and one built \
+                 from source is in the Applications folder in your home folder. 1Password \
+                 accepts an attn signed with an Apple certificate.",
                 t,
             ),
         )

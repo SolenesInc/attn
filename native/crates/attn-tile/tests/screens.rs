@@ -2591,8 +2591,10 @@ return {
 
 #[test]
 fn reference_modules_check_and_run_their_frames_keys_and_drags_with_no_strike() {
-    let root =
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../examples/modules");
+    let root = std::path::PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("../../../examples/modules");
     for name in ["board", "motion", "game", "paint"] {
         let dir = root.join(name);
         let script_name = format!("{name}.luau");
