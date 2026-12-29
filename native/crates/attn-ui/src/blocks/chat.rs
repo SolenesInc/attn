@@ -1631,6 +1631,7 @@ pub fn chat_field(
         })
         .w_full()
         .wrap_anywhere()
+        .reveal_caret_on_focus(true)
         .color(t.text_primary)
         .placeholder(placeholder.into(), t.text_muted)
         .caret(t.text_primary, crate::kit(t).selection())
@@ -1692,10 +1693,8 @@ pub fn chat_composer_card(
         .children(acts);
     let away = panel.is_some();
     let edge = if away { t.focus } else { t.border };
-    let field = rune::auto_grow(field, 1, COMPOSER_LINES)
-        .scroll(rune::ScrollSpec::stick_bottom())
-        .scroll_bar_styled(crate::scroll_bar(t))
-        .pr(crate::scroll_bar::BAR);
+    let field = rune::auto_grow(field, 1, COMPOSER_LINES).scroll(rune::ScrollSpec::stick_bottom());
+    let field = door::reach(field, Space::S12).scroll_bar_styled(crate::scroll_bar(t));
     let written = door::gap(
         door::inset(col().w_full().shrink(), Space::S12, Space::S12),
         Space::S8,
