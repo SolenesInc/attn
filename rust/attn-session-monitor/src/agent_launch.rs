@@ -86,18 +86,33 @@ mod tests {
 
     use super::*;
 
+    fn assert_kept(sent: &Value, read: &Value, at: &str) {
+        match (sent, read) {
+            (Value::Object(sent), Value::Object(read)) => {
+                for (name, sent) in sent {
+                    let read = read.get(name).unwrap_or(&Value::Null);
+                    assert_kept(sent, read, &format!("{at}/{name}"));
+                }
+            }
+            (Value::Array(sent), Value::Array(read)) if sent.len() == read.len() => {
+                for (index, (sent, read)) in sent.iter().zip(read).enumerate() {
+                    assert_kept(sent, read, &format!("{at}/{index}"));
+                }
+            }
+            _ => assert_eq!(read, sent, "{at}"),
+        }
+    }
+
     #[test]
-    fn a_launch_crosses_between_the_go_and_the_rust_daemon() {
+    fn a_machine_reads_everything_that_its_home_says_in_a_launch() {
         let launches: HashMap<String, Value> =
             serde_json::from_str(include_str!("../testdata/agent_launch.json")).unwrap();
         let read = |name: &str| {
             let launch = decode_agent_launch(Some(&launches[name].to_string()));
             launch.unwrap().unwrap()
         };
-        assert_eq!(
-            serde_json::to_value(read("full")).unwrap(),
-            launches["full"]
-        );
+        let full = serde_json::to_value(read("full")).unwrap();
+        assert_kept(&launches["full"], &full, "");
         let empty = read("empty");
         assert_eq!(
             serde_json::to_value(&empty).unwrap(),

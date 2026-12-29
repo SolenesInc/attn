@@ -95,29 +95,30 @@
  },
  "full": {
   "Context": {
-   "SelfReportPullRequests": false,
+   "SelfReportPullRequests": true,
    "Garden": true,
    "GardenBeds": "attn",
-   "Asks": false,
-   "Vent": false,
-   "ToolVents": false,
+   "Asks": true,
+   "Vent": true,
+   "ToolVents": true,
    "Settings": [
     "garden_enabled"
    ],
-   "Chat": false,
-   "Crew": "",
+   "Chat": true,
+   "Crew": "ada",
    "Bot": {
     "ID": "b-1",
-    "Name": "",
-    "Folder": "",
-    "Instructions": "",
-    "Cleared": false,
-    "InBotChat": false
+    "Name": "Ada",
+    "Folder": "/bots/ada",
+    "Instructions": "Watch the shop.",
+    "Skills": "- restock: order what ran out",
+    "Cleared": true,
+    "InBotChat": true
    },
    "BotWorker": true,
-   "AgentTools": false,
-   "IntentMap": "",
-   "ClaudeCodePeerTools": false
+   "AgentTools": true,
+   "IntentMap": "map",
+   "ClaudeCodePeerTools": true
   },
   "AwarenessDirs": [
    "/crew/ada"
@@ -127,7 +128,7 @@
   "PreviousLifetime": "terminal",
   "Profile": "p-1",
   "Owner": "plug",
-  "Kind": "terminal",
+  "Kind": "chat",
   "Monitor": {
    "Known": true,
    "Agent": "claude",
@@ -275,6 +276,7 @@
     "git@github.com:o/r.git"
    ]
   },
-  "KeepsFailedStart": true
+  "KeepsFailedStart": true,
+  "PermissionMode": "plan"
  }
 }
