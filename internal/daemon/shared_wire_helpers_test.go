@@ -932,7 +932,7 @@ type maintenanceGitGate struct {
 	armed, blocked, released string
 }
 
-func newMaintenanceGitGate(t *testing.T, command string) *maintenanceGitGate {
+func newMaintenanceGitGate(t *testing.T, commandEnd string) *maintenanceGitGate {
 	t.Helper()
 	realGit, err := exec.LookPath("git")
 	if err != nil {
@@ -954,10 +954,12 @@ func newMaintenanceGitGate(t *testing.T, command string) *maintenanceGitGate {
 		t.Fatal(err)
 	}
 	script := "#!/bin/sh\n" +
-		"if [ \"$*\" = '" + command + "' ] && mv '" + gate.armed + "' '" + gate.armed + ".taken' 2>/dev/null; then\n" +
-		"  pwd -P > '" + gate.blocked + "'\n" +
-		"  read ignored < '" + gate.released + "'\n" +
-		"fi\n" +
+		"case \"$*\" in *'" + commandEnd + "')\n" +
+		"  if mv '" + gate.armed + "' '" + gate.armed + ".taken' 2>/dev/null; then\n" +
+		"    pwd -P > '" + gate.blocked + "'\n" +
+		"    read ignored < '" + gate.released + "'\n" +
+		"  fi ;;\n" +
+		"esac\n" +
 		"exec '" + realGit + "' \"$@\"\n"
 	if err := fakeagent.WriteExecutable(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)

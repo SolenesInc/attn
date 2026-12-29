@@ -23,7 +23,7 @@ func TestProfileDeletionAccountsForDelegationsStillPreparingTheirCheckout(t *tes
 			}
 			path := filepath.Join(root, "pending-checkout")
 			base := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
-			gate := newMaintenanceGitGate(t, "worktree add -b pending "+path+" "+base)
+			gate := newMaintenanceGitGate(t, " -b pending "+path+" "+base)
 			w := newWorld(t, fakeagent.Codex)
 			app, cli := w.App(), w.Client()
 			side := createProfile(app, "Side")
