@@ -9,8 +9,6 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 ## [2026-12-30]
 
 ### Changed
-
-### Changed
 - **Every home can route delegations across machines.** The experimental
   **Delegation routing** setting (`delegation_routing_enabled`) is gone. Because
   `delegation.routing` defaults to `here`, delegations stay on their agent's
