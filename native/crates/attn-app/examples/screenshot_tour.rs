@@ -10389,7 +10389,7 @@ fn bot_routine_runs(dark: bool) {
         world.daemon.emit(built_in_screen(
             "bots",
             "page",
-            built_in_files!("bots": "page.luau", "routines.luau", "when.luau", "diff.luau"),
+            built_in_files!("bots": "page.luau", "worker.luau", "worker_list.luau", "routines.luau", "when.luau", "diff.luau"),
         ));
         world.settle_until("the page draws", |world| {
             world.screen().find(Target::key("tab.routines")).is_some()
