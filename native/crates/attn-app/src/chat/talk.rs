@@ -24,6 +24,7 @@ use rune_kit::{Placement, ScrollBar};
 use serde_json::Value;
 
 use super::composer_md::Chip;
+use super::failure::LimitPeriod;
 use super::place::{self, Away, Sent, Start};
 use super::{Tile, Tiles, composer_md, files, restore};
 use crate::State;
@@ -124,6 +125,8 @@ pub(crate) struct Talk {
     awaiting_uploads: VecDeque<Message>,
     pending_sends: PendingMutations<Message>,
     attempt: Option<Attempt>,
+    /// The limit whose warning the person closed. Until it resets, a message goes without another.
+    closed_limit: Option<LimitPeriod>,
     stops: Vec<String>,
     /// The sends from another place, until the chat went on there or gave the words back.
     moves: Vec<String>,
@@ -153,6 +156,7 @@ impl Default for Talk {
             awaiting_uploads: VecDeque::new(),
             pending_sends: PendingMutations::new(0, 1),
             attempt: None,
+            closed_limit: None,
             stops: Vec::new(),
             moves: Vec::new(),
             writing: false,
@@ -716,7 +720,6 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
 enum Send {
     Now,
     Queue,
-    Anyway,
 }
 
 enum BareCommand {
@@ -766,8 +769,18 @@ fn clear_draft(state: &mut State, session: &str, tx: &mut Tx) {
     }
 }
 
-pub(super) fn send_anyway(state: &mut State, session: &str, tx: &mut Tx) {
-    say(state, session, Send::Anyway, tx);
+pub(super) fn close_limit(state: &mut State, session: &str, limit: LimitPeriod, tx: &mut Tx) {
+    let talk = talk_of(state, session);
+    talk.attempt = None;
+    talk.closed_limit = Some(limit);
+    changed(state);
+    focus_composer(state, session, tx);
+    state.tick(tx);
+}
+
+pub(super) fn closed_limit(state: &State, session: &str, limit: &LimitPeriod) -> bool {
+    let talk = state.window.desk.chats.talks.get(session);
+    talk.is_some_and(|talk| talk.closed_limit.as_ref() == Some(limit))
 }
 
 fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
@@ -805,21 +818,9 @@ fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
     let after_turn = match send {
         Send::Now => false,
         Send::Queue => true,
-        Send::Anyway => {
-            let Some(attempt) = limited_draft(state, session) else {
-                return;
-            };
-            if !attempt.current(state, session)
-                || super::failure::reached(state, &attempt.pick).is_none()
-            {
-                return;
-            }
-            attempt.after_turn
-        }
     };
     let mut message = Message {
         after_turn: after_turn && from.is_none(),
-        send_anyway: matches!(send, Send::Anyway),
         from: from.clone(),
         ..composed
     };
@@ -842,14 +843,16 @@ fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
         state.window.notify(said.to_owned(), tx);
         return;
     }
-    if !message.send_anyway
-        && !message.changes_the_model()
+    if !message.changes_the_model()
         && (!refuses || !message.pictures.is_empty())
         && let Some(pick) = picked(state, session)
-        && super::failure::reached(state, &pick).is_some()
+        && let Some((c, limit)) = super::failure::reached(state, &pick)
     {
-        attempted(state, session, pick, message.after_turn, false);
-        return;
+        if !closed_limit(state, session, &LimitPeriod::of(&pick.0, c, limit)) {
+            attempted(state, session, pick, message.after_turn, false);
+            return;
+        }
+        message.send_anyway = true;
     }
     let talk = talk_of(state, session);
     let words = message.words();
@@ -2865,6 +2868,8 @@ fn composer_keys(
             let is_working = chat.zip(tile).is_some_and(|(chat, tile)| tile.works(chat));
             if is_working {
                 stop(state, session, tx);
+            } else if let Some(limit) = super::failure::closable_limit(state, session) {
+                close_limit(state, session, limit, tx);
             } else if !super::tree::close(state, (pane, session), tx)
                 && !place::escaped(state, (pane, session), again, tx)
             {

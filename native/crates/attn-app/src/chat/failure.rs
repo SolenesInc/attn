@@ -2,7 +2,7 @@ use attn_client::{Chat, Facts, Row, RowKind};
 use attn_protocol::{ChatConnection, ChatLimit};
 use attn_ui::Tokens;
 use attn_ui::blocks::{LaunchCard, chat_failure_bar, chat_failure_card};
-use attn_ui::system::{Button, Look, Size};
+use attn_ui::system::{Button, IconSize, Look, Size, icon_button};
 use rune::{El, Tx};
 use serde_json::Value;
 
@@ -30,8 +30,6 @@ enum Step {
     Install,
     Retry,
     Send,
-    ContinueAnyway,
-    SendAnyway,
 }
 
 impl Step {
@@ -45,7 +43,6 @@ impl Step {
             Step::Install => "Install",
             Step::Retry => "Retry",
             Step::Send => "Send",
-            Step::SendAnyway | Step::ContinueAnyway => "Send anyway",
         }
     }
 
@@ -59,14 +56,12 @@ impl Step {
             Step::Install => "install",
             Step::Retry => "retry",
             Step::Send => "send",
-            Step::SendAnyway | Step::ContinueAnyway => "send_anyway",
         }
     }
 
     fn take(self, state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
         match self {
-            Step::Retry | Step::Send | Step::ContinueAnyway => talk::retry(state, session, tx),
-            Step::SendAnyway => talk::send_anyway(state, session, tx),
+            Step::Retry | Step::Send => talk::retry(state, session, tx),
             Step::Compact => talk::compact(state, session, tx),
             Step::ChooseModel => {
                 crate::settings::open_route_picker(
@@ -102,6 +97,24 @@ impl Step {
     }
 }
 
+/// One period of a plan's limit. The next period is another one.
+#[derive(Clone, Hash, PartialEq, Eq)]
+pub(super) struct LimitPeriod {
+    harness: Harness,
+    connection: String,
+    resets_at: i64,
+}
+
+impl LimitPeriod {
+    pub(super) fn of(harness: &Harness, c: &ChatConnection, limit: &ChatLimit) -> LimitPeriod {
+        LimitPeriod {
+            harness: harness.clone(),
+            connection: c.id.clone(),
+            resets_at: limit.resets_at,
+        }
+    }
+}
+
 /// Why a run of a chat failed and what the person can do about it, worked out from the failure,
 /// the chat's model and the connections as they are now.
 #[derive(Clone, Hash)]
@@ -117,6 +130,8 @@ pub(crate) struct Failure {
     steps: Vec<Step>,
     /// Whether the key of Continue takes the first step. At another place of the chat it sends.
     keyed: bool,
+    /// The limit that the person can close the warning of.
+    closes: Option<LimitPeriod>,
 }
 
 struct Told<'a> {
@@ -428,10 +443,11 @@ fn worded(
         folds,
         steps,
         keyed: !talk::is_away(state, session) && talk::attempted_pick(state, session).is_none(),
+        closes: None,
     };
     if let Some((harness, id)) = pick {
         if (another || failure.steps.contains(&Step::Retry))
-            && let Some(mut warning) = continue_warning(state, &harness, current)
+            && let Some(mut warning) = continue_warning(state, session, &harness, current)
         {
             warning.details = failure.details;
             warning.keyed = failure.keyed;
@@ -471,7 +487,7 @@ fn at_limit(
     harness: &Harness,
     c: &ChatConnection,
     limit: &ChatLimit,
-    action: Step,
+    holds_a_message: bool,
 ) -> Failure {
     let mut name = limit.name.chars();
     let period = match (limit.name.as_str(), name.next()) {
@@ -481,7 +497,7 @@ fn at_limit(
     };
     let at = crate::calendar::clock_or_weekday(limit.resets_at * 1000, state.window.now_ms);
     let mut note = Vec::new();
-    if action == Step::SendAnyway {
+    if holds_a_message {
         note.push("Your message is not sent.".to_owned());
     }
     if let Some(console) = &c.console
@@ -503,13 +519,15 @@ fn at_limit(
         note: (!note.is_empty()).then(|| note.join(" ")),
         details: None,
         folds: true,
-        steps: vec![Step::ChooseModel, action],
+        steps: vec![Step::ChooseModel],
         keyed: true,
+        closes: Some(LimitPeriod::of(harness, c, limit)),
     }
 }
 
 fn continue_warning(
     state: &State,
+    session: &str,
     harness: &Harness,
     connection: Option<(&ChatConnection, &str)>,
 ) -> Option<Failure> {
@@ -518,13 +536,14 @@ fn continue_warning(
         return None;
     }
     let limit = providers::limit(c, provider, state.window.now_ms)?;
-    Some(at_limit(state, harness, c, limit, Step::ContinueAnyway))
+    let is_closed = talk::closed_limit(state, session, &LimitPeriod::of(harness, c, limit));
+    (!is_closed).then(|| at_limit(state, harness, c, limit, false))
 }
 
 pub(super) fn warning(state: &State, session: &str) -> Option<Failure> {
     if let Some(pick) = talk::attempted_pick(state, session) {
         let (c, limit) = reached(state, pick)?;
-        return Some(at_limit(state, &pick.0, c, limit, Step::SendAnyway));
+        return Some(at_limit(state, &pick.0, c, limit, true));
     }
     if !talk::was_stopped(state.facts.chats.get(session)?)
         || talk::is_away(state, session)
@@ -533,7 +552,12 @@ pub(super) fn warning(state: &State, session: &str) -> Option<Failure> {
         return None;
     }
     let (harness, model) = talk::picked(state, session)?;
-    continue_warning(state, &harness, connection_for(state, &harness, &model))
+    let connection = connection_for(state, &harness, &model);
+    continue_warning(state, session, &harness, connection)
+}
+
+pub(super) fn closable_limit(state: &State, session: &str) -> Option<LimitPeriod> {
+    warning(state, session)?.closes
 }
 
 /// Takes the first step of the failure that the chat stands on. False when it stands on none.
@@ -623,6 +647,20 @@ impl Failure {
         Some(El::from(toggle).key(format!("{under}.details")))
     }
 
+    fn close(&self, session: &str, under: &str, t: &Tokens) -> Option<El> {
+        let (session, limit) = (session.to_owned(), self.closes.clone()?);
+        let close = icon_button(
+            format!("{under}.dismiss"),
+            "Dismiss",
+            &rune_kit::glyphs::CLOSE,
+            IconSize::Small,
+        )
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            talk::close_limit(state, &session, limit.clone(), tx)
+        });
+        Some(close.build(t).into())
+    }
+
     fn error(&self, under: &str, open: bool) -> Option<(String, String)> {
         let details = self.details.clone().filter(|_| open)?;
         Some((format!("{under}.error"), details))
@@ -638,12 +676,14 @@ impl Failure {
                 .flatten(),
         );
         let error = self.error(&key, open);
+        let close = self.close(at.1, &key, t);
         chat_failure_card(
             key,
             self.sentence.clone(),
             self.note.clone(),
             error,
             steps,
+            close,
             t,
         )
     }
@@ -656,6 +696,7 @@ impl Failure {
             self.note.clone(),
             (self.details(at.1, &key, open, t), self.error(&key, open)),
             self.steps(at, &key, t),
+            self.close(at.1, &key, t),
             t,
         )
     }

@@ -1282,6 +1282,7 @@ pub fn chat_failure_bar(
     note: Option<String>,
     (details, error): (Option<El>, Option<(String, String)>),
     steps: Vec<El>,
+    close: Option<El>,
     t: &Tokens,
 ) -> El {
     let key = key.into();
@@ -1307,7 +1308,12 @@ pub fn chat_failure_bar(
     .child(icon(&crate::icon::FAILED, IconSize::Small, t.error))
     .child(message);
     let line = door::gaps(
-        row().w_full().flex_wrap().items_center(),
+        row()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0)
+            .flex_wrap()
+            .items_center(),
         Space::S8,
         Space::S8,
     )
@@ -1334,7 +1340,11 @@ pub fn chat_failure_bar(
         ),
         Space::S8,
     )
-    .child(line)
+    .child(
+        door::gap(row().w_full().items_start(), Space::S8)
+            .child(line)
+            .children(close),
+    )
     .children(error.map(|(key, error)| error_box(key, error, t)));
     door::corner(bar, Radius::Card)
 }
@@ -1347,6 +1357,7 @@ pub fn chat_failure_card(
     note: Option<String>,
     error: Option<(String, String)>,
     steps: Vec<El>,
+    close: Option<El>,
     t: &Tokens,
 ) -> El {
     let key = key.into();
@@ -1374,9 +1385,16 @@ pub fn chat_failure_card(
         Space::S12,
     )
     .child(
-        words(heading, Type::Heading, t.text_primary)
-            .key(format!("{key}.title"))
-            .wrap(),
+        door::gap(row().w_full().items_start(), Space::S8)
+            .child(
+                words(heading, Type::Heading, t.text_primary)
+                    .key(format!("{key}.title"))
+                    .wrap()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0),
+            )
+            .children(close),
     )
     .children(note.map(|note| failure_note(&key, note, t)))
     .children(error.map(|(key, error)| error_box(key, error, t)))

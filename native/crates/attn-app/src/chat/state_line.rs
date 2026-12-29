@@ -217,6 +217,7 @@ pub(super) fn offline_bar(pane: &str, chat: &Chat, facts: &Facts, t: &Tokens) ->
         None,
         (None, None),
         Vec::new(),
+        None,
         t,
     ))
 }

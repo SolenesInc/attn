@@ -209,6 +209,12 @@ fn failure(s: &Chats, cx: &mut Cx<Chats>) -> El {
             button("Retry", &format!("{under}.retry"), Look::Plain),
         ],
     };
+    let dismiss = |key: &str| -> El {
+        let glyph = &rune_kit::glyphs::CLOSE;
+        icon_button(key, "Dismiss", glyph, IconSize::Small)
+            .build(&t)
+            .into()
+    };
     let details = (!s.cut).then(|| {
         let label = if s.details { "Hide details" } else { "Details" };
         button(label, "failure.bar.details", Look::Quiet)
@@ -219,6 +225,7 @@ fn failure(s: &Chats, cx: &mut Cx<Chats>) -> El {
         None,
         (details, s.details.then(|| error("failure.bar.error"))),
         steps("failure.bar"),
+        Some(dismiss("failure.bar.dismiss")),
         &t,
     );
     let tray = chat_queue_tray(
@@ -238,6 +245,7 @@ fn failure(s: &Chats, cx: &mut Cx<Chats>) -> El {
             None,
             Some(error("failure.error")),
             steps("failure"),
+            Some(dismiss("failure.dismiss")),
             &t,
         )
     });

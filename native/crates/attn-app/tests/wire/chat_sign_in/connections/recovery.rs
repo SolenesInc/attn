@@ -142,7 +142,7 @@ fn a_key_without_go_is_not_a_rejected_key() {
     let mut world = stopped_on(daemon, "key_refused", "opencode-go/glm");
     assert_eq!(title(&world), "This model is not available");
     assert!(!shows(&world, &format!("{END}.replace_key")));
-    assert!(!shows(&world, &format!("{END}.send_anyway")));
+    assert!(!shows(&world, &format!("{END}.dismiss")));
     press_chord(&mut world, "mod+enter");
     assert!(shows(&world, FILTER));
     assert!(sent(&world, "chat_continue").is_empty());
@@ -193,7 +193,7 @@ fn a_new_model_shows_its_own_payer_until_the_failed_run_is_answered() {
     }
 }
 
-const ANYWAY: &str = "tile.c.chat.failure.send_anyway";
+const DISMISS: &str = "tile.c.chat.failure.dismiss";
 const GO: &str = "opencode-go/glm";
 const BALANCE: &str = "opencode/glm";
 
@@ -223,24 +223,33 @@ fn a_stopped_run_at_the_go_limit_needs_a_choice_instead_of_continue_until_reset(
     assert!(shows(&world, "tile.c.chat.failure.choose_model"));
     let note = named(&world, "tile.c.chat.failure.note").unwrap();
     assert!(note.starts_with("If Use balance is on in OpenCode Console"));
-    click(&mut world, ANYWAY);
-    assert_eq!(sent(&world, "chat_continue").len(), 1);
-    assert!(sent(&world, "chat_send").is_empty());
-    assert_eq!(composed(&world), "A separate question");
     draft_saves(&mut world);
     assert!(world.runtime_rests_for(Duration::from_secs(599)));
     world.advance(Duration::from_secs(600));
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     assert!(shows(&world, "tile.c.chat.continue"));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn closing_the_limit_warning_of_a_stopped_run_brings_continue_back() {
+    let mut world = interrupted_on(GO);
+    click(&mut world, COMPOSER);
+    world.gesture(|app| app.type_text("A separate question"));
+    world.settle();
+    click(&mut world, DISMISS);
+    assert!(!shows(&world, DISMISS));
+    assert!(sent(&world, "chat_continue").is_empty());
     click(&mut world, "tile.c.chat.continue");
-    assert_eq!(sent(&world, "chat_continue").len(), 2);
+    assert_eq!(sent(&world, "chat_continue").len(), 1);
+    assert!(sent(&world, "chat_send").is_empty());
+    assert_eq!(composed(&world), "A separate question");
 }
 
 #[test]
 fn a_stopped_run_on_the_balance_model_ignores_the_go_limit() {
     let mut world = interrupted_on(BALANCE);
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     assert!(shows(&world, "tile.c.chat.continue"));
     press_chord(&mut world, "mod+enter");
     assert_eq!(sent(&world, "chat_continue").len(), 1);
@@ -256,7 +265,7 @@ fn a_failure_at_a_known_limit_needs_a_choice_before_continuing_until_the_reset()
     let mut world = stopped_on(daemon, "rate_limited", GO);
     let request = world.daemon.sent_of("harness_models").pop().unwrap();
     assert!(!shows(&world, &format!("{END}.retry")));
-    assert!(shows(&world, &format!("{END}.send_anyway")));
+    assert!(shows(&world, &format!("{END}.dismiss")));
     offers(&world.daemon, FIRST_MODELS);
     world.daemon.reply_to(&request, offering(FIRST_MODELS));
     world.settle();
@@ -271,9 +280,6 @@ fn a_failure_at_a_known_limit_needs_a_choice_before_continuing_until_the_reset()
     assert!(shows(&world, FILTER));
     assert!(sent(&world, "chat_continue").is_empty());
     press(&mut world, Key::Escape);
-    click(&mut world, &format!("{END}.send_anyway"));
-    assert_eq!(sent(&world, "chat_continue").len(), 1);
-    assert!(sent(&world, "chat_send").is_empty());
     changed(&mut world);
     assert!(
         sent(&world, "harness_models")
@@ -284,7 +290,7 @@ fn a_failure_at_a_known_limit_needs_a_choice_before_continuing_until_the_reset()
     );
     assert!(world.runtime_rests_for(Duration::from_secs(599)));
     world.advance(Duration::from_secs(600));
-    assert!(!shows(&world, &format!("{END}.send_anyway")));
+    assert!(!shows(&world, &format!("{END}.dismiss")));
     assert!(shows(&world, &format!("{END}.retry")));
     assert!(world.runtime_is_at_rest());
 }
@@ -300,21 +306,23 @@ fn a_pick_at_the_go_limit_does_not_spend_by_continuing_or_touch_the_draft() {
     world.settle();
     let rows = failed("no_credit", BALANCE);
     emit(&mut world, 2, true, timeline(rows, at(GO)));
-    assert!(shows(&world, &format!("{END}.send_anyway")));
+    assert!(shows(&world, &format!("{END}.dismiss")));
     assert!(!shows(&world, &format!("{END}.send")));
-    click(&mut world, &format!("{END}.send_anyway"));
+    click(&mut world, &format!("{END}.dismiss"));
+    assert!(sent(&world, "chat_continue").is_empty());
+    click(&mut world, &format!("{END}.send"));
     assert_eq!(composed(&world), "next");
     assert!(sent(&world, "chat_send").is_empty());
     assert_eq!(sent(&world, "chat_continue").len(), 1);
 }
 
 #[test]
-fn send_anyway_takes_the_edited_draft_once_and_the_next_message_asks_again() {
+fn closing_the_limit_warning_lets_enter_send_until_the_next_limit() {
     let mut world = limited(GO, 600);
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     send_words(&mut world, "first");
     assert!(sent(&world, "chat_send").is_empty());
-    assert!(shows(&world, ANYWAY));
+    assert!(shows(&world, DISMISS));
     assert_eq!(composed(&world), "first");
     let note = named(&world, "tile.c.chat.failure.note").unwrap();
     assert!(
@@ -323,24 +331,44 @@ fn send_anyway_takes_the_edited_draft_once_and_the_next_message_asks_again() {
     );
     world.gesture(|app| app.type_text(" draft"));
     world.settle();
-    click(&mut world, ANYWAY);
-    assert!(!shows(&world, ANYWAY));
+    click(&mut world, DISMISS);
+    assert!(!shows(&world, DISMISS));
+    assert!(sent(&world, "chat_send").is_empty());
+    assert_eq!(composed(&world), "first draft");
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+    press(&mut world, Key::Enter);
     assert_eq!(composed(&world), "");
-    send_words(&mut world, "--- ");
-    changed(&mut world);
-    assert!(shows(&world, ANYWAY));
-    let first = sent(&world, "chat_send");
-    assert_eq!(first.len(), 1);
-    assert_eq!(first[0]["text"], "first draft");
-    assert_eq!(first[0]["send_anyway"], true);
-    click(&mut world, ANYWAY);
+    send_words(&mut world, "second");
+    assert!(!shows(&world, DISMISS));
     let both = sent(&world, "chat_send");
-    assert_eq!(both[1]["text"], "---");
+    assert_eq!(both.len(), 2);
+    assert_eq!(both[0]["text"], "first draft");
+    assert_eq!(both[0]["send_anyway"], true);
+    assert_eq!(both[1]["text"], "second");
     assert_eq!(both[1]["send_anyway"], true);
+    world.advance(std::time::Duration::from_secs(601));
+    at_limit(&world.daemon, 1200);
+    changed(&mut world);
+    send_words(&mut world, "third");
+    assert!(shows(&world, DISMISS));
+    assert_eq!(sent(&world, "chat_send").len(), 2);
 }
 
 #[test]
-fn send_anyway_stays_with_its_queued_picture_through_a_disconnect() {
+fn escape_closes_the_limit_warning_and_keeps_the_draft() {
+    let mut world = limited(GO, 600);
+    send_words(&mut world, "wait");
+    assert!(shows(&world, DISMISS));
+    press(&mut world, Key::Escape);
+    assert!(!shows(&world, DISMISS));
+    assert_eq!(composed(&world), "wait");
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+    press(&mut world, Key::Enter);
+    assert_eq!(sent(&world, "chat_send").len(), 1);
+}
+
+#[test]
+fn a_queued_picture_sent_past_the_limit_goes_through_a_disconnect() {
     use crate::wire::chat_pictures as pictures;
     let mut world = limited(GO, 600);
     world.daemon.on("chat_send", |_| ());
@@ -353,8 +381,9 @@ fn send_anyway_stays_with_its_queued_picture_through_a_disconnect() {
     world.gesture(|app| app.type_text("afterwards"));
     world.settle();
     press_chord(&mut world, "mod+enter");
-    assert!(shows(&world, ANYWAY));
-    click(&mut world, ANYWAY);
+    assert!(shows(&world, DISMISS));
+    click(&mut world, DISMISS);
+    press_chord(&mut world, "mod+enter");
     assert!(sent(&world, "chat_send").is_empty());
     let put = world.daemon.sent_of("attachment_put").remove(0);
     world.daemon.reply_to(&put, pictures::taken(&put));
@@ -390,7 +419,7 @@ fn refuse_limit(world: &mut World) {
 }
 
 #[test]
-fn a_limit_the_daemon_knew_first_returns_the_whole_draft_before_offering_send_anyway() {
+fn a_limit_the_daemon_knew_first_returns_the_whole_draft_before_warning() {
     let daemon = attnx();
     offers(&daemon, FIRST_MODELS);
     daemon.on("chat_send", |_| ());
@@ -403,8 +432,9 @@ fn a_limit_the_daemon_knew_first_returns_the_whole_draft_before_offering_send_an
     refuse_limit(&mut world);
     assert_eq!(composed(&world), "one\n\ntwo\n\ntyping");
     assert_eq!(sent(&world, "chat_send").len(), 1);
-    assert!(shows(&world, ANYWAY));
-    click(&mut world, ANYWAY);
+    assert!(shows(&world, DISMISS));
+    click(&mut world, DISMISS);
+    press(&mut world, Key::Enter);
     let sends = sent(&world, "chat_send");
     assert_eq!(sends.len(), 2);
     assert_eq!(sends[1]["text"], "one\n\ntwo\n\ntyping");
@@ -425,11 +455,11 @@ fn a_limited_draft_waits_for_enter_on_the_other_model_and_never_approves_the_nex
     press(&mut world, Key::Enter);
     assert_eq!(models_picked(&world), [json!(BALANCE)]);
     emit(&mut world, 2, true, timeline(rows(), at(BALANCE)));
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     assert!(sent(&world, "chat_send").is_empty());
     assert_eq!(composed(&world), "wait");
     emit(&mut world, 3, true, timeline(rows(), at(GO)));
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     emit(&mut world, 4, true, timeline(rows(), at(BALANCE)));
     press(&mut world, Key::Enter);
     let sends = sent(&world, "chat_send");
@@ -443,7 +473,7 @@ fn a_command_that_changes_the_model_goes_through_at_the_go_limit() {
     for command in ["/model opencode/glm", "/effort low"] {
         let mut world = limited(GO, 600);
         send_words(&mut world, command);
-        assert!(!shows(&world, ANYWAY), "{command}");
+        assert!(!shows(&world, DISMISS), "{command}");
         let sends = sent(&world, "chat_send");
         assert_eq!(sends.len(), 1, "{command}");
         assert_eq!(sends[0]["text"], command);
@@ -452,18 +482,18 @@ fn a_command_that_changes_the_model_goes_through_at_the_go_limit() {
 }
 
 #[test]
-fn emptying_a_limited_draft_retires_send_anyway() {
+fn emptying_a_limited_draft_retires_its_warning() {
     let mut world = limited(GO, 600);
     send_words(&mut world, "x");
-    assert!(shows(&world, ANYWAY));
+    assert!(shows(&world, DISMISS));
     press(&mut world, Key::Backspace);
     assert_eq!(composed(&world), "");
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     world.gesture(|app| app.type_text("new words"));
     world.settle();
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     press(&mut world, Key::Enter);
-    assert!(shows(&world, ANYWAY));
+    assert!(shows(&world, DISMISS));
     assert_eq!(composed(&world), "new words");
     assert!(sent(&world, "chat_send").is_empty());
 }
@@ -475,16 +505,17 @@ fn a_warned_follow_up_can_still_be_sent_while_the_run_goes_on_answering() {
     working["status"] = json!("working");
     emit(&mut world, 2, true, timeline(rows(), working.clone()));
     send_words(&mut world, "also check the tests");
-    assert!(shows(&world, ANYWAY));
+    assert!(shows(&world, DISMISS));
     let mut later = rows();
     later.as_array_mut().unwrap().push(json!({
         "_tag":"assistant", "id":"a2", "entry":5, "text":"Next I run the tests."
     }));
     emit(&mut world, 3, true, timeline(later, working));
     assert_eq!(composed(&world), "also check the tests");
-    assert!(shows(&world, ANYWAY));
+    assert!(shows(&world, DISMISS));
     assert!(sent(&world, "chat_send").is_empty());
-    click(&mut world, ANYWAY);
+    click(&mut world, DISMISS);
+    press(&mut world, Key::Enter);
     let sends = sent(&world, "chat_send");
     assert_eq!(sends.len(), 1);
     assert_eq!(sends[0]["text"], "also check the tests");
@@ -501,24 +532,24 @@ fn a_prompt_from_history_needs_its_own_attempt_at_the_limit() {
     }));
     emit(&mut world, 2, true, timeline(history, at(GO)));
     send_words(&mut world, "different draft");
-    assert!(shows(&world, ANYWAY));
+    assert!(shows(&world, DISMISS));
     press_chord(&mut world, "ctrl+r");
     press(&mut world, Key::Enter);
     assert_eq!(composed(&world), "Check the fix");
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     press_chord(&mut world, "mod+a");
     press(&mut world, Key::Backspace);
     press(&mut world, Key::Up);
     press(&mut world, Key::Enter);
-    assert!(shows(&world, ANYWAY));
+    assert!(shows(&world, DISMISS));
     press(&mut world, Key::Up);
     assert_eq!(composed(&world), "Fix the bug");
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     assert!(sent(&world, "chat_send").is_empty());
 }
 
 #[test]
-fn a_draft_waiting_at_a_limit_never_offers_to_send_another_chats_words() {
+fn closing_the_limit_warning_of_one_chat_sends_only_that_chats_words() {
     let daemon = attnx();
     offers(&daemon, FIRST_MODELS);
     at_limit(&daemon, 600);
@@ -526,13 +557,14 @@ fn a_draft_waiting_at_a_limit_never_offers_to_send_another_chats_words() {
     world.gesture(|app| app.resize((1800.0, 900.0)));
     world.settle();
     press(&mut world, Key::Enter);
-    assert!(shows(&world, "tile.d.chat.failure.send_anyway"));
+    assert!(shows(&world, "tile.d.chat.failure.dismiss"));
     click(&mut world, COMPOSER);
     world.gesture(|app| app.type_text("here"));
     world.settle();
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     assert!(sent(&world, "chat_send").is_empty());
-    click(&mut world, "tile.d.chat.failure.send_anyway");
+    click(&mut world, "tile.d.chat.failure.dismiss");
+    press(&mut world, Key::Enter);
     let sends = sent(&world, "chat_send");
     assert_eq!(sends.len(), 1);
     assert_eq!(sends[0]["session_id"], OTHER);
@@ -544,19 +576,19 @@ fn a_draft_waiting_at_a_limit_never_offers_to_send_another_chats_words() {
 fn losing_go_clears_the_draft_warning_until_the_next_attempt() {
     let mut world = limited(GO, 600);
     send_words(&mut world, "save this");
-    assert!(shows(&world, ANYWAY));
+    assert!(shows(&world, DISMISS));
     connected(
         &world.daemon,
         FIRST_MODELS,
         ["ChatGPT", "Anthropic key", "OpenCode"],
     );
     changed(&mut world);
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     assert!(chip(&world).contains("not on this key"));
     offers(&world.daemon, FIRST_MODELS);
     at_limit(&world.daemon, 600);
     changed(&mut world);
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     assert_eq!(composed(&world), "save this");
     assert!(sent(&world, "chat_send").is_empty());
 }
@@ -583,7 +615,7 @@ fn a_draft_at_its_limit_names_the_day_and_wakes_once_without_sending() {
     world.advance(Duration::from_secs(86400));
     assert!(world.runtime_is_at_rest());
     press(&mut world, Key::Escape);
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     assert_eq!(composed(&world), "save this");
     assert!(sent(&world, "chat_send").is_empty());
     press(&mut world, Key::Enter);
@@ -593,7 +625,7 @@ fn a_draft_at_its_limit_names_the_day_and_wakes_once_without_sending() {
 }
 
 #[test]
-fn a_late_limit_read_cannot_offer_send_anyway_for_a_replacement_draft() {
+fn a_late_limit_read_does_not_warn_of_a_replacement_draft() {
     let daemon = attnx();
     offers(&daemon, FIRST_MODELS);
     daemon.on("chat_send", |_| ());
@@ -609,29 +641,24 @@ fn a_late_limit_read_cannot_offer_send_anyway_for_a_replacement_draft() {
     world.settle();
     world.daemon.reply_to(&check, limited_account(600));
     world.settle();
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     assert_eq!(composed(&world), "new words");
     press(&mut world, Key::Enter);
-    assert!(shows(&world, ANYWAY));
+    assert!(shows(&world, DISMISS));
     assert_eq!(sent(&world, "chat_send").len(), 1);
 }
 
 #[test]
-fn a_refused_send_anyway_returns_words_without_permission_to_send_them() {
+fn a_message_refused_past_the_limit_comes_back_to_the_composer() {
     let mut world = limited(GO, 600);
     world.daemon.on("chat_send", |_| ());
     send_words(&mut world, "please wait");
-    click(&mut world, ANYWAY);
+    click(&mut world, DISMISS);
+    press(&mut world, Key::Enter);
     refuse_send(&mut world, "storage_failed");
     assert_eq!(composed(&world), "please wait");
-    assert!(!shows(&world, ANYWAY));
-    press(&mut world, Key::Enter);
-    assert!(shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     assert_eq!(sent(&world, "chat_send").len(), 1);
-    world.reconnect();
-    world.settle();
-    assert!(!shows(&world, ANYWAY));
-    assert_eq!(composed(&world), "please wait");
 }
 
 #[test]
@@ -677,17 +704,17 @@ fn a_draft_and_an_edit_of_an_earlier_message_each_need_their_own_limit_warning()
     state["branches"] = json!(1);
     emit(&mut world, 2, true, timeline(rows(), state));
     send_words(&mut world, "the draft");
-    assert!(shows(&world, ANYWAY));
+    assert!(shows(&world, DISMISS));
     click(&mut world, "tile.c.chat.edit.1");
     assert_eq!(composed(&world), "Fix the bug");
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     press(&mut world, Key::Enter);
-    assert!(shows(&world, ANYWAY));
+    assert!(shows(&world, DISMISS));
     press_chord(&mut world, "mod+enter");
     assert!(shows(&world, FILTER));
     press(&mut world, Key::Escape);
     press(&mut world, Key::Escape);
     assert_eq!(composed(&world), "the draft");
-    assert!(!shows(&world, ANYWAY));
+    assert!(!shows(&world, DISMISS));
     assert!(sent(&world, "chat_send").is_empty());
 }
