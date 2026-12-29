@@ -166,22 +166,21 @@ fn connection_for<'a>(
     state: &'a State,
     ran_by: &Harness,
     model: &str,
-) -> Option<&'a ChatConnection> {
+) -> Option<(&'a ChatConnection, &'a str)> {
     let connections = providers::connections(state, ran_by);
     if connections.is_empty() || model.is_empty() {
         return None;
     }
     let models = talk::models(state, &ran_by.host, &ran_by.agent);
-    if let Some(known) = models.iter().find(|known| known.id == model) {
-        return providers::serving(connections, &known.provider);
-    }
-    connections.iter().find(|c| {
-        c.serves.iter().any(|prefix| {
+    let provider = match models.iter().find(|known| known.id == model) {
+        Some(known) => &known.provider,
+        None => connections.iter().flat_map(|c| &c.serves).find(|prefix| {
             model
-                .strip_prefix(prefix)
+                .strip_prefix(prefix.as_str())
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        })
-    })
+        })?,
+    };
+    Some((providers::serving(connections, provider)?, provider))
 }
 
 fn failed_provider(state: &State, session: &str) -> Option<(String, String)> {
@@ -189,7 +188,7 @@ fn failed_provider(state: &State, session: &str) -> Option<(String, String)> {
     let harness = failed_with(&state.facts, session).unwrap_or(picked);
     let ran = failed_end(&state.facts, session).map(|end| said(end.value(), "model"));
     let model = ran.filter(|id| !id.is_empty()).unwrap_or(&model);
-    let connection = connection_for(state, &harness, model)?;
+    let (connection, _) = connection_for(state, &harness, model)?;
     Some((harness.agent, connection.id.clone()))
 }
 
@@ -277,12 +276,16 @@ fn worded(
             .unwrap_or_default()
     };
     let chosen = picked("model");
-    let connected_to = |model: &str| connection_for(state, &ran_by, model);
     let left_the_harness = !["", ran.as_str()].contains(&picked("harness"));
-    let connection = connected_to(match told.model {
-        "" if !left_the_harness => chosen,
-        model => model,
-    });
+    let another = left_the_harness || !told.model.is_empty() && chosen != told.model;
+    let failed_model = if another { told.model } else { chosen };
+    let failed = connection_for(state, &ran_by, failed_model);
+    let connection = failed.map(|(c, _)| c);
+    let pick = stands.then(|| talk::picked(state, session)).flatten();
+    let current = match &pick {
+        Some((harness, model)) if another => connection_for(state, harness, model),
+        _ => failed,
+    };
     let new_key = stands
         && told.kind == "key_refused"
         && connection.is_some_and(|c| {
@@ -295,10 +298,9 @@ fn worded(
         });
     let left = left_the_harness
         || match told.kind {
-            "signed_out" | "key_refused" | "no_credit" => {
-                let now = connected_to(chosen).map(|connection| &connection.id);
-                now.is_some() && connection.is_some_and(|before| Some(&before.id) != now)
-            }
+            "signed_out" | "key_refused" | "no_credit" => connection
+                .zip(current)
+                .is_some_and(|(before, (now, _))| before.id != now.id),
             "model_not_offered" => !chosen.is_empty() && chosen != told.model,
             _ => ![chosen, told.model].contains(&"") && chosen != told.model,
         };
@@ -427,21 +429,21 @@ fn worded(
         steps,
         keyed: !talk::is_away(state, session) && talk::attempted_pick(state, session).is_none(),
     };
-    if stands
-        && let Some(pick) = talk::picked(state, session)
-        && let Some(Availability::Answer(c, model, payer)) =
-            providers::availability(state, &pick.0, &pick.1)
-    {
-        let another = left_the_harness || !told.model.is_empty() && chosen != told.model;
-        if let Some(limit) = providers::limit(c, &model.provider, now_ms)
-            && (another || failure.steps.contains(&Step::Retry))
+    if let Some((harness, id)) = pick {
+        if (another || failure.steps.contains(&Step::Retry))
+            && let Some((c, provider)) = current
+            && c.state == "connected"
+            && let Some(limit) = providers::limit(c, provider, now_ms)
         {
-            let mut warning = at_limit(state, &pick.0, c, limit, Step::ContinueAnyway);
+            let mut warning = at_limit(state, &harness, c, limit, Step::ContinueAnyway);
             warning.details = failure.details;
             warning.keyed = failure.keyed;
             return Some(warning);
         }
-        if another {
+        if another
+            && let Some(Availability::Answer(_, model, payer)) =
+                providers::availability(state, &harness, &id)
+        {
             failure.sentence = format!("{} answers next", route::display_name(model));
             failure.note = Some(match model.price.as_ref().filter(|_| payer.per_token) {
                 Some(price) => format!("{} · {} per million", payer.label, providers::price(price)),

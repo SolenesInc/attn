@@ -201,9 +201,15 @@ const BALANCE: &str = "opencode/glm";
 fn a_failure_at_a_known_limit_needs_a_choice_before_continuing_until_the_reset() {
     use std::time::Duration;
     let daemon = attnx();
-    offers(&daemon, FIRST_MODELS);
+    daemon.on("harness_models", |_| ());
     at_limit(&daemon, 600);
     let mut world = stopped_on(daemon, "rate_limited", GO);
+    let request = world.daemon.sent_of("harness_models").pop().unwrap();
+    assert!(!shows(&world, &format!("{END}.retry")));
+    assert!(shows(&world, &format!("{END}.send_anyway")));
+    offers(&world.daemon, FIRST_MODELS);
+    world.daemon.reply_to(&request, offering(FIRST_MODELS));
+    world.settle();
     assert!(title(&world).starts_with("Five-hour limit reached until "));
     let note = named(&world, &format!("{END}.note")).unwrap();
     assert!(
