@@ -30,7 +30,7 @@ Guidance about one feature lives under that feature: [garden.md](garden.md), [as
   - OpenCode receives the launch instructions as a message when attn creates its conversation. Resuming or reloading that conversation does not send them again.
   - A plugin harness receives launch instructions only when its adapter declares `launch_instructions`, and receives attn's tools only when its adapter declares `agent_tools`.
 - **Subagents:** a subagent of a Claude Code agent that has attn's tools receives the map, but not the rest of the launch instructions. A forked subagent already has its parent's prompt, so attn adds nothing to it.
-- **Crew and bots:** a crew member's launch instructions begin with who the member is and what its member home holds. A bot's own chat receives rules about its workers instead of the rules about delegation. A bot's worker receives none of the shared rules about asking the user, trusting other agents, and delegation, because its opening message holds its own rules.
+- **Crew and bots:** a crew member's launch instructions begin with who the member is and what its member home holds. A bot has rules of its own for asking the user and for starting workers, one set in its own chat and one in its routines' chats, in place of the shared ones. A bot's worker receives none of the shared rules about asking the user, trusting other agents, and delegation, because its opening message holds its own rules.
 - **Instances:** only production and `dev` replace the retired `attn` skill. Any other named instance leaves the skills folders alone unless its daemon runs with `ATTN_AUTOMATION=1`, `ATTN_HARNESS_SKILL_SYNC=1`, and `ATTN_TOOL_HOME` set.
 
 ## Traps

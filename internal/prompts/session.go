@@ -127,7 +127,7 @@ var session = Recipient{
 			Compose(
 				When(Present(botName), Compose(
 					Use("session.bot-tools", "content/bots/bot-tools.md",
-						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)), Bind("card", When(Enabled(botChat), Use("session.bot-ask-card", "content/bot-chats/bot-ask-card.md"))),
+						Bind("name", Input(botName)), Bind("id", Input(botID)), Bind("folder", Input(botFolder)), Bind("card", Choose(Enabled(botChat), Use("session.bot-ask-card", "content/bot-chats/bot-ask-card.md"), Use("session.bot-routine-ask-card", "content/bot-routines/ask-card.md"))),
 						Bind("what_shows", Choose(Enabled(botChat), Use("session.bot-shows-sent", "content/bot-chats/bot-shows-sent.md"), Use("session.bot-shows-all", "content/bot-routines/bot-shows-all.md")))),
 					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/bots/bot-instructions-cleared.md")),
 					Choose(Present(botInstructions),
@@ -146,7 +146,7 @@ var session = Recipient{
 						When(Present(gardenBeds), profileBeds),
 					))),
 				cliTeaching(queueGuidance, "turn", "agent"),
-				When(Enabled(asksEnabled), Compose(Choose(Enabled(botChat), Compose(), exceptBotWorker(askRules)), cliTeaching(askCLI, "ask"))),
+				When(Enabled(asksEnabled), Compose(Choose(Present(botName), Compose(), exceptBotWorker(askRules)), cliTeaching(askCLI, "ask"))),
 				When(Enabled(ventEnabled), cliTeaching(ventGuidance, "vent")),
 				When(Enabled(selfReportPullRequests), cliTeaching(pullRequestGuidance, "pr")),
 			)),

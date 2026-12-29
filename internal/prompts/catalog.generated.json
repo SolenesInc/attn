@@ -71,7 +71,7 @@
                           {
                             "name": "card",
                             "node": {
-                              "kind": "when",
+                              "kind": "choose",
                               "condition": {
                                 "field": {
                                   "name": "bot_chat",
@@ -85,6 +85,11 @@
                                   "kind": "text",
                                   "id": "session.bot-ask-card",
                                   "source": "content/bot-chats/bot-ask-card.md"
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "session.bot-routine-ask-card",
+                                  "source": "content/bot-routines/ask-card.md"
                                 }
                               ]
                             }
@@ -941,11 +946,12 @@
                         "kind": "choose",
                         "condition": {
                           "field": {
-                            "name": "bot_chat",
-                            "kind": "flag",
-                            "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                            "name": "bot_name",
+                            "kind": "text",
+                            "description": "The bot whose bot chat this session is, by its name.",
+                            "trim_space": true
                           },
-                          "test": "enabled"
+                          "test": "present"
                         },
                         "children": [
                           {
@@ -14120,5 +14126,5 @@
       ]
     }
   ],
-  "definitions_hash": "aa7ea56e211cc0442ca2bc6278cad31351516496f4cf24f976c62057c0e1e188"
+  "definitions_hash": "57769aedf009bf575a6a392055f4f1ceb5fee5e3e08daf5bb6ec3a74459a3457"
 }

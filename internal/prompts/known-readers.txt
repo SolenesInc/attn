@@ -33,11 +33,6 @@ bot-routine agents/agent-tools.md
 bot-routine agents/ask/cli.md
 bot-routine agents/ask/example-question.md
 bot-routine agents/ask/example.md
-bot-routine agents/ask/rules.md
-bot-routine agents/ask/visuals-artifact.md
-bot-routine agents/ask/visuals-module.md
-bot-routine agents/ask/visuals-surface.md
-bot-routine agents/ask/visuals.md
 bot-routine agents/garden-cli.md
 bot-routine agents/garden.md
 bot-routine agents/references/artifacts.md

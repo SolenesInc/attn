@@ -28,7 +28,7 @@ func standingText(t *testing.T, form string, b protocol.Bot) string {
 
 func routineStandingText(t *testing.T, b protocol.Bot) string {
 	t.Helper()
-	return standingTextWith(t, "bots/bot-tools", b, "", "bot-routines/bot-shows-all")
+	return standingTextWith(t, "bots/bot-tools", b, approvedText(t, "bot-routines/ask-card"), "bot-routines/bot-shows-all")
 }
 
 func standingTextWith(t *testing.T, form string, b protocol.Bot, card, shows string) string {
@@ -86,37 +86,6 @@ func TestARoutineRunOfABotWithNoInstructionsReadsNothingAboutAnInterview(t *test
 	read := r.HeadlessTask().Instructions
 	if !strings.Contains(read, routineStandingText(t, r.bot)) || strings.Contains(read, "Start without instructions") {
 		t.Fatalf("a routine run of a bot with no instructions reads %q, want the bot's standing text and nothing about an interview", read)
-	}
-}
-
-func TestOnlyABotsOwnChatReadsItsOwnRulesForAsksAndSeedsInPlaceOfAttnsRulesForEveryAgent(t *testing.T) {
-	r := newRoutineWorld(t)
-	setSetting(t, r.app, "asks_enabled", "true")
-	linked, bySlug := approvedText(t, "everyone/link-rule"), approvedText(t, "agents/garden/mention-terminal")
-	reads := func(who, read string, own bool) {
-		t.Helper()
-		if strings.Count(read, linked) != 1 || strings.Contains(read, bySlug) {
-			t.Errorf("%s runs in a chat and reads %q, want the rule for links %q once and not %q", who, read, linked, bySlug)
-		}
-		for _, rules := range []struct{ own, everyAgent string }{
-			{approvedText(t, "bot-chats/bot-ask-card"), "## Asking the user"},
-			{strings.ReplaceAll(approvedText(t, "bot-chats/bot-seeds-agents-bots"), "{{link_rule}}", linked), "## The garden"},
-		} {
-			if strings.Contains(read, rules.own) != own || strings.Contains(read, rules.everyAgent) == own {
-				t.Errorf("%s reads %q, want the bot's own rules %q: %v, and attn's %q: %v", who, read, rules.own, own, rules.everyAgent, !own)
-			}
-		}
-	}
-	reads("a bot in its own chat", botReads(t, r.world, r.app, fakeagent.Claude, string(r.bot.SessionID), "words-1", ""), true)
-	r.hourly("Rent check", "Check the rent.")
-	r.run("Rent check")
-	run := r.HeadlessTask()
-	run.Answer("")
-	reads("a routine run", run.Instructions, false)
-	reads("a chat that is no bot's", botReads(t, r.world, r.app, fakeagent.Claude, chatAtRest(t, r.world, r.app, fakeagent.Claude), "words-2", ""), false)
-	terminal, _ := flagValue(r.Launched(r.Spawn(r.app, fakeagent.Claude, r.Path("shell"))).Argv, "--append-system-prompt")
-	if !strings.Contains(terminal, bySlug) || strings.Contains(terminal, linked) {
-		t.Errorf("a terminal session reads %q, want the rule for slugs %q and not the rule for links", terminal, bySlug)
 	}
 }
 

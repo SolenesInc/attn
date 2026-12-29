@@ -1,0 +1,3 @@
+
+- Use `ask` for every question, also one that needs a written answer. The question appears as a card under this routine's name in your chat with the user, who cannot see this run. Include what you found, and your recommended choice if you have one. The answer arrives in this run, not in that chat, so never repeat the question with `routine_report`. This section holds your "Asking the user" rules.
+- Write the card in plain language, for someone who has not followed your work. When you ask about something you produced, include the thing itself, not a description of it: the full text of an email or a post and who gets it, a picture as `![alt](path)`, a video or document as a link, a web page as the link from `artifact_publish`.

@@ -21,8 +21,8 @@ macro_rules! text {
     };
 }
 
-/// The rules on asking, on other agents and on starting agents, which every agent but a bot's worker shares, each up to
-/// the first word that attn fills in.
+/// The rules on asking, on other agents and on starting agents that all agents share but bots and their workers, each up
+/// to the first word that attn fills in.
 fn shared_rules() -> [&'static str; 4] {
     [
         text!("agents/ask/rules.md"),
@@ -111,12 +111,6 @@ fn an_agent_that_is_no_bots_worker_reads_the_shared_rules_in_full() {
     let [_, _] = a_bot_and_its_routine(&w, &app, &cli);
     let [of_bot, of_routine] = [(); 2].map(|()| w.next_chat_instructions());
     let [ask, visuals, trust, boundary] = shared_rules();
-    for shared in [ask, visuals] {
-        assert!(
-            of_routine.contains(shared),
-            "the routine reads\n{of_routine}"
-        );
-    }
     for instructions in [of_bot, of_routine] {
         assert!(!instructions.contains(trust), "a bot reads\n{instructions}");
     }
@@ -134,6 +128,57 @@ fn an_agent_that_is_no_bots_worker_reads_the_shared_rules_in_full() {
             assert!(
                 instructions.contains(shared),
                 "an agent reads\n{instructions}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_bots_chat_its_routine_and_other_agents_each_read_their_own_rules_for_asks_and_seeds() {
+    let mut w = World::new(&[CLAUDE, CODEX]);
+    let (app, cli) = (w.app(), w.client());
+    let [_, _] = a_bot_and_its_routine(&w, &app, &cli);
+    let [of_bot, of_routine] = [(); 2].map(|()| w.next_chat_instructions());
+    w.codex_chat(&app);
+    let of_chat = w.next_chat_instructions();
+    let terminal = w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
+    let of_terminal = w.launched(&terminal).instructions();
+
+    let [ask, visuals, _, _] = shared_rules();
+    let garden = text!("agents/garden.md").split("{{").next().unwrap().trim();
+    let links = text!("everyone/link-rule.md").trim();
+    let slugs = text!("agents/garden/mention-terminal.md").trim();
+    let chat_card = text!("bot-chats/bot-ask-card.md").trim();
+    let routine_card = text!("bot-routines/ask-card.md").trim();
+    let chat_seeds = text!("bot-chats/bot-seeds-agents-bots.md").replace("{{link_rule}}", links);
+    let chat_seeds = chat_seeds.trim();
+
+    let texts = [
+        ask,
+        visuals,
+        garden,
+        links,
+        slugs,
+        chat_card,
+        routine_card,
+        chat_seeds,
+    ];
+    for (who, read, own) in [
+        ("a bot's chat", of_bot, vec![chat_card, chat_seeds, links]),
+        ("a routine", of_routine, vec![routine_card, garden, links]),
+        (
+            "a chat of no bot",
+            of_chat,
+            vec![ask, visuals, garden, links],
+        ),
+        ("a terminal", of_terminal, vec![ask, visuals, garden, slugs]),
+    ] {
+        for text in texts {
+            let times = usize::from(own.contains(&text));
+            assert_eq!(
+                read.matches(text).count(),
+                times,
+                "{who} reads {text:?} in\n{read}"
             );
         }
     }
