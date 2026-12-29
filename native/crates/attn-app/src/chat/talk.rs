@@ -2041,11 +2041,11 @@ fn field(
             super::pictures::open(state, &pressed, id, tx);
             true
         })
-        .on_input_change(move |state: &mut State, _: &mut Tx| {
+        .on_input_change(move |state: &mut State, tx: &mut Tx| {
             let talk = talk_of(state, &typed);
             talk.history_nav = None;
             talk.slash_index = 0;
-            composer_md::apply_live_markdown(&mut talk.draft);
+            composer_md::apply_live_markdown(&mut talk.draft, tx.input_cause());
             let (pictures, files) = (&talk.pictures, &talk.files);
             composer_md::keep_chips(&mut talk.draft, |id| {
                 pictures.iter().any(|at| at.held.picture.id == id)

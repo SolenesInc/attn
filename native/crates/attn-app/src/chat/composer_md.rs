@@ -1,5 +1,5 @@
 use pulldown_cmark::{Event, Parser, Tag};
-use rune::{Block, Mark, MarkRange, TextEdit};
+use rune::{Block, InputCause, Mark, MarkRange, TextEdit};
 
 pub(super) fn new_draft() -> TextEdit {
     TextEdit::new("")
@@ -278,13 +278,36 @@ fn standalone_block(marker: &str) -> Option<Block> {
     }
 }
 
-fn replace_marker(edit: &mut TextEdit, start: usize, block: Block) {
-    edit.set_selection(start, edit.focus);
+fn typed_block(
+    edit: &TextEdit,
+    line: std::ops::Range<usize>,
+) -> Option<(std::ops::Range<usize>, Block)> {
+    let from = (edit.last_edit()?.at as usize).max(line.start);
+    let space = from + edit.text.get(from..edit.focus)?.find(' ')?;
+    let marker = &edit.text[line.start..space];
+    let block = match marker {
+        "-" | "*" | "+" => Block::Bullet(0),
+        "1." | "1)" => Block::Numbered(0),
+        ">" => Block::Quote,
+        "#" => Block::Heading(1),
+        "##" => Block::Heading(2),
+        "###" => Block::Heading(3),
+        "####" => Block::Heading(4),
+        "#####" => Block::Heading(5),
+        "######" => Block::Heading(6),
+        _ if space + 1 == line.end => standalone_block(marker)?,
+        _ => return None,
+    };
+    Some((line.start..space + 1, block))
+}
+
+fn replace_marker(edit: &mut TextEdit, marker: std::ops::Range<usize>, block: Block) {
     if block == Block::Rule {
+        edit.set_selection(marker.start, marker.end);
         edit.insert_rule();
     } else {
         edit.undo_group(|edit| {
-            edit.insert("");
+            cut(edit, marker);
             edit.set_block(block);
         });
     }
@@ -301,7 +324,7 @@ pub(super) fn enter_block(edit: &mut TextEdit) -> bool {
     let Some(block) = standalone_block(&edit.text[range.clone()]) else {
         return false;
     };
-    replace_marker(edit, range.start, block);
+    replace_marker(edit, range, block);
     true
 }
 
@@ -342,7 +365,7 @@ pub(super) fn handle_shift_enter(edit: &mut TextEdit) -> bool {
     }
 }
 
-pub(super) fn apply_live_markdown(edit: &mut TextEdit) -> bool {
+pub(super) fn apply_live_markdown(edit: &mut TextEdit, cause: Option<InputCause>) -> bool {
     if edit.anchor != edit.focus || edit.is_composing() {
         return false;
     }
@@ -352,25 +375,11 @@ pub(super) fn apply_live_markdown(edit: &mut TextEdit) -> bool {
     let block = edit.active_block();
 
     if block == Block::Paragraph
-        && let Some(marker) = edit.text[range.start..focus].strip_suffix(' ')
+        && matches!(cause, Some(InputCause::Typed | InputCause::ImeCommit))
+        && let Some((marker, target)) = typed_block(edit, range.clone())
     {
-        let target = match marker {
-            "-" | "*" | "+" => Some(Block::Bullet(0)),
-            "1." | "1)" => Some(Block::Numbered(0)),
-            ">" => Some(Block::Quote),
-            "#" => Some(Block::Heading(1)),
-            "##" => Some(Block::Heading(2)),
-            "###" => Some(Block::Heading(3)),
-            "####" => Some(Block::Heading(4)),
-            "#####" => Some(Block::Heading(5)),
-            "######" => Some(Block::Heading(6)),
-            _ if focus == range.end => standalone_block(marker),
-            _ => None,
-        };
-        if let Some(next_block) = target {
-            replace_marker(edit, range.start, next_block);
-            return true;
-        }
+        replace_marker(edit, marker, target);
+        return true;
     }
 
     if block == Block::Code || focus <= range.start {
