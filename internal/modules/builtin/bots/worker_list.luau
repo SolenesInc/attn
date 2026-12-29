@@ -161,8 +161,8 @@ local function time_label(group: Group): string
 	elseif day(at) == day(now - DAY_S) then
 		return "Yesterday"
 	end
-	local format = if os.date("%Y", at) == os.date("%Y", now) then "%d %b" else "%d %b %Y"
-	return (string.gsub(os.date(format, at), "^0", ""))
+	local format = if os.date("%Y", at) == os.date("%Y", now) then "%b %d" else "%b %d, %Y"
+	return (string.gsub(os.date(format, at), " 0", " "))
 end
 
 local function oldest_ask(worker: shared.Worker): (string?, any?)

@@ -342,7 +342,7 @@ local function when_controls(open: Form): { any }
 	elseif open.kind == "once" then
 		return {
 			ui.row({ gap = 8, align = "center" }, {
-				ui.field({ key = "routine.date", label = "Date", placeholder = "Sat 20 Dec", grow = 1 }),
+				ui.field({ key = "routine.date", label = "Date", placeholder = "Sat, Dec 20", grow = 1 }),
 				time_field(),
 				zone,
 			}),

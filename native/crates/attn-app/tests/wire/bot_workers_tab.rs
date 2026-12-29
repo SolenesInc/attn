@@ -318,9 +318,9 @@ fn the_tab_lists_who_needs_you_then_who_works_then_the_rest_and_folds_those_that
         "Working, Dinner on Friday, Calling the restaurant, 2 h",
         "Earlier",
         "Done, Tap letter draft, letter-draft.md, not sent, Yesterday",
-        "Failed, Passport, The page asks for your login, 7 Nov",
-        "Done, Monday invoices, 2 workers, 7 sorted, 2 Nov",
-        "Done, Gift ideas, Eight ideas, 2 Oct",
+        "Failed, Passport, The page asks for your login, Nov 7",
+        "Done, Monday invoices, 2 workers, 7 sorted, Nov 2",
+        "Done, Gift ideas, Eight ideas, Oct 2",
     ];
     assert_eq!(list(&iris), folded);
     let hopping = hopping_dots(&iris);

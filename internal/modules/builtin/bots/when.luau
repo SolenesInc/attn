@@ -48,7 +48,7 @@ local function local_day(now: string): number
 end
 
 local function day_words(day: number): string
-	local words = string.gsub(os.date("!%a %d %b", day), " 0", " ")
+	local words = string.gsub(os.date("!%a, %b %d", day), " 0", " ")
 	return words
 end
 
@@ -57,17 +57,28 @@ local function day_of(text: string, today: number): number?
 	if year then
 		return instant(tonumber(year) :: number, tonumber(month) :: number, tonumber(day) :: number)
 	end
-	local date, name, named_year = string.match(text, "^%s*%a*,?%s*(%d%d?)%s+(%a%a%a)%a*%s*(%d*)%s*$")
-	local number = name and table.find(MONTHS, string.lower(name))
-	if not number then
+	local date: number?, number: number?, named_year: number? = nil, nil, nil
+	for word in string.gmatch((string.gsub(text, ",", " ")), "%S+") do
+		local named_month = string.match(word, "^%a+$") and table.find(MONTHS, string.lower(string.sub(word, 1, 3)))
+		if named_month and not number then
+			number = named_month
+		elseif string.match(word, "^%d%d?$") and not date then
+			date = tonumber(word)
+		elseif string.match(word, "^%d%d%d%d$") and not named_year then
+			named_year = tonumber(word)
+		elseif named_month or not string.match(word, "^%a+$") then
+			return nil
+		end
+	end
+	if not date or not number then
 		return nil
 	end
-	if named_year ~= "" then
-		return instant(tonumber(named_year) :: number, number, tonumber(date) :: number)
+	if named_year then
+		return instant(named_year, number, date)
 	end
 	local this_year = os.date("!*t", today).year
-	local next_one = instant(this_year, number, tonumber(date) :: number)
-	return if next_one >= today then next_one else instant(this_year + 1, number, tonumber(date) :: number)
+	local next_one = instant(this_year, number, date)
+	return if next_one >= today then next_one else instant(this_year + 1, number, date)
 end
 
 local function date_words(iso: string, today: number): string
@@ -76,7 +87,7 @@ local function date_words(iso: string, today: number): string
 		return iso
 	end
 	local words = day_words(day)
-	return if day_of(words, today) == day then words else words .. os.date("! %Y", day)
+	return if day_of(words, today) == day then words else words .. os.date("!, %Y", day)
 end
 
 local function days_field(days: { [number]: boolean }): string

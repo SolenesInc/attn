@@ -384,7 +384,7 @@ fn the_form_makes_a_routine_with_each_kind_of_when_and_keeps_its_fields_when_ref
     let home = Home::default();
     let mut world = open_routines(&home);
     type Choose = fn(&mut World);
-    let kinds: [(&str, Choose, Value); 5] = [
+    let kinds: [(&str, Choose, Value); 6] = [
         (
             "every",
             |world| {
@@ -413,11 +413,19 @@ fn the_form_makes_a_routine_with_each_kind_of_when_and_keeps_its_fields_when_ref
         (
             "once",
             |world| {
-                assert_eq!(typed(world, "routine.date").as_deref(), Some("Fri 13 Nov"));
+                assert_eq!(typed(world, "routine.date").as_deref(), Some("Fri, Nov 13"));
                 fill(world, "routine.date", "Sat 2 Jan");
                 fill(world, "routine.time", "9:00");
             },
             json!({"at": "2027-01-02T09:00"}),
+        ),
+        (
+            "once",
+            |world| {
+                fill(world, "routine.date", "Fri, Jan 7, 2028");
+                fill(world, "routine.time", "9:00");
+            },
+            json!({"at": "2028-01-07T09:00"}),
         ),
         (
             "cron",
@@ -530,7 +538,7 @@ fn an_edit_opens_as_the_routine_is_and_is_refused_once_the_routine_moved_on() {
         ..routine(
             2,
             "Call the dentist",
-            "Once on Sat 19 Dec 2026 at 09:00",
+            "Once on Sat, Dec 19, 2026 at 09:00",
             "",
         )
     });
@@ -556,7 +564,7 @@ fn an_edit_opens_as_the_routine_is_and_is_refused_once_the_routine_moved_on() {
     };
     assert_eq!(
         opened(&mut world, 2),
-        ["Call the dentist", "09:00", "Sat 19 Dec", ""]
+        ["Call the dentist", "09:00", "Sat, Dec 19", ""]
     );
     click(&mut world, "routines.back");
     assert_eq!(
@@ -677,17 +685,17 @@ fn one_routine_shows_its_runs_and_is_run_switched_and_removed() {
         [
             ("Today 08:30".into(), "1 needs you".into(), "green"),
             (
-                "Wed 11 Nov 08:30".into(),
+                "Wed, Nov 11 08:30".into(),
                 "Nothing to report".into(),
                 "grey"
             ),
             (
-                "Tue 10 Nov 08:30".into(),
+                "Tue, Nov 10 08:30".into(),
                 "The Gmail sign-in expired".into(),
                 "red"
             ),
             (
-                "Mon 9 Nov 08:30".into(),
+                "Mon, Nov 9 08:30".into(),
                 "Your inbox holds nothing new.".into(),
                 "grey"
             ),
