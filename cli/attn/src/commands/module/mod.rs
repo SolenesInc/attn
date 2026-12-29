@@ -434,38 +434,30 @@ fn shown_module(shown: &ModuleShowResult) -> String {
     out
 }
 
-fn callers_phrase(allow: &[String], nobody: &str) -> String {
-    if allow.is_empty() {
-        return nobody.into();
-    }
-    let callers = allow.iter().map(|caller| match caller.as_str() {
-        "person" => "a person",
-        "agent" => "an agent",
-        other => other,
-    });
-    callers.collect::<Vec<_>>().join(" or ")
-}
-
-fn where_kept(data: &ModuleData) -> String {
-    let kept = if data.saved {
+fn where_kept(data: &ModuleData) -> &'static str {
+    if data.saved {
         "saved across home restarts"
     } else {
         "cleared on home restart"
-    };
-    let who = callers_phrase(&data.allow, "only the module's programs");
-    format!("{kept}; {who} can write it")
+    }
 }
 
 fn shown_command(command: &ModuleCommand) -> String {
-    let who = callers_phrase(&command.allow, "nobody");
     let program = command
         .program
         .as_ref()
-        .map_or_default(|program| format!(", handled by {program}"));
-    let mut out = format!(
-        "  {}: {}{program}; {who} can run it\n",
-        command.name, command.effect
-    );
+        .map(|program| format!("handled by {program}"));
+    let facts: Vec<String> = command
+        .read_only
+        .then(|| "read_only".to_owned())
+        .into_iter()
+        .chain(program)
+        .collect();
+    let mut out = format!("  {}", command.name);
+    if !facts.is_empty() {
+        let _ = write!(out, ": {}", facts.join(", "));
+    }
+    out.push('\n');
     if let Some(args) = &command.args {
         let args = serde_json::to_string(args).unwrap_or_default();
         let _ = writeln!(out, "    args: {args}");

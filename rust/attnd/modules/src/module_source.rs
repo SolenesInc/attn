@@ -23,10 +23,10 @@ use attn_modules::modules::{
 use attn_modules::{modules, surface};
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_protocol::{
-    AttachmentOwner, ModuleCaller, ModuleData, ModuleListResult, ModuleListing,
-    ModulePersonCommand, ModuleProblem, ModuleProgram, ModuleRemoveResult, ModuleRemovedEvent,
-    ModuleResult, ModuleScreen, ModuleScreenProgram, ModuleScreenShown, ModuleSource,
-    ModuleUndoResult, ModuleVersion, ModuleVersionMaker,
+    AttachmentOwner, ModuleData, ModuleListResult, ModuleListing, ModulePersonCommand,
+    ModuleProblem, ModuleProgram, ModuleRemoveResult, ModuleRemovedEvent, ModuleResult,
+    ModuleScreen, ModuleScreenProgram, ModuleScreenShown, ModuleSource, ModuleUndoResult,
+    ModuleVersion, ModuleVersionMaker,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::{filepath, quote};
@@ -150,21 +150,16 @@ struct ModuleShown {
 
 #[derive(Serialize)]
 struct CommandShown {
-    allow: Vec<ModuleCaller>,
     #[serde(skip_serializing_if = "Option::is_none")]
     args: Option<Box<RawValue>>,
-    effect: &'static str,
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     program: Option<String>,
+    read_only: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     result: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     title: Option<String>,
-}
-
-fn callers(allowed: &[modules::Caller]) -> Vec<ModuleCaller> {
-    allowed.iter().map(|caller| caller.text().into()).collect()
 }
 
 fn starter_module(name: &str) -> Files {
@@ -543,7 +538,6 @@ impl Daemon {
         let data = manifest.data.iter().map(|data| ModuleData {
             name: data.name.clone(),
             saved: data.saved,
-            allow: callers(&data.allow),
         });
         shown.data = data.collect();
         let programs = manifest.programs.iter().map(|program| ModuleProgram {
@@ -556,11 +550,10 @@ impl Daemon {
         });
         shown.programs = programs.collect();
         let commands = manifest.commands.iter().map(|command| CommandShown {
-            allow: callers(&command.allow),
             args: command.args.as_ref().and_then(|args| raw(&args.declared())),
-            effect: command.effect.text(),
             name: command.name.clone(),
             program: filled(&command.program),
+            read_only: command.read_only,
             result: command.result.as_ref().and_then(|of| raw(&of.declared())),
             title: filled(&command.title),
         });

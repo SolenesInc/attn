@@ -4,7 +4,7 @@ use attn_foundation::command::{Caller, HandlerError, ModuleRunArgs, Then, refuse
 use attn_garden::layouttree::{TILE_KIND_MODULE, tile_leaves};
 use attn_markdown::json::Value;
 use attn_modules::catalog;
-use attn_modules::modules::{Command, Effect, Program, Source, When, codes, decode_value};
+use attn_modules::modules::{Command, Program, Source, When, codes, decode_value};
 use attn_protocol::{ModuleRunTile, RunModuleCommandMessage};
 use attn_rt::gojson::Raw;
 use attn_rt::golang::{compact_json_unescaped, quote};
@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use tokio_util::sync::CancellationToken;
 
-use crate::module_programs::{caller_kind, join_callers};
+use crate::module_programs::is_person;
 use crate::prelude::*;
 use attnd_base::agents::agent_script::refuse_unless_it_reads;
 use attnd_base::modules::module_commands::{ModuleCall, argument_object};
@@ -51,7 +51,7 @@ impl CommandRun {
     }
 
     fn is_recorded(&self) -> bool {
-        self.command.effect != Effect::Read
+        !self.command.read_only
     }
 
     async fn answer(&self, ctx: &CancelCtx) -> Result<RunResult, HandlerError> {
@@ -217,21 +217,11 @@ impl Daemon {
             let message = format!("{module} declares no command {name} that a program runs");
             return Err(refuse(codes::NOT_DECLARED, message).into());
         };
-        let kind = caller_kind(caller);
-        if !declared.allow.contains(&kind) {
-            let message = format!(
-                "command {name} of {module} is run by {}, not by the {}",
-                join_callers(&declared.allow),
-                kind.text()
-            );
-            return Err(refuse(codes::NOT_ALLOWED, message).into());
-        }
-        let effect = declared.effect.text();
-        refuse_unless_it_reads(
-            caller,
-            &catalog::Effect(effect.into()),
-            &format!("command {name} of {module}"),
-        )?;
+        let effect = match declared.read_only {
+            true => catalog::Effect::READ,
+            false => catalog::Effect::ACT,
+        };
+        refuse_unless_it_reads(caller, &effect, &format!("command {name} of {module}"))?;
         let run_id = match call.run_id.is_empty() {
             true => uuid::Uuid::new_v4().to_string(),
             false => call.run_id.clone(),
@@ -273,10 +263,11 @@ impl Daemon {
             )?;
             return earlier.answer(ctx).await;
         }
-        if let Err(err) = self
-            .hand_over_run(ctx, &source, &run, &call, kind.text())
-            .await
-        {
+        let by = match is_person(caller) {
+            true => "person",
+            false => "agent",
+        };
+        if let Err(err) = self.hand_over_run(ctx, &source, &run, &call, by).await {
             self.settle_command_run(&run, Some(err));
         }
         run.answer(ctx).await
@@ -323,8 +314,8 @@ impl Daemon {
         let program = ProgramKey::on(profile, module, of_program, &machine);
         let decl = source.manifest.program_named(of_program);
         let decl = decl.cloned().unwrap_or_default();
-        let started = if program.is_at_home() {
-            if self.takes_calls(&program, &decl).is_none() {
+        let takes_calls = if program.is_at_home() {
+            if !self.takes_calls(&program, &decl) {
                 let next = self.start_after_ending(ctx, &program, source, &decl);
                 next.await.map_err(|err| err.to_string())?;
             }
@@ -333,15 +324,9 @@ impl Daemon {
             let started = self.started_for_outpost(ctx, &program).await;
             started.map_err(|err| err.to_string())?
         };
-        let Some(started) = started else {
+        if !takes_calls {
             let message = format!(
                 "program {of_program} of {module}, which runs command {name}, is not running"
-            );
-            return Err(refuse(codes::NOT_RUNNING, message).into());
-        };
-        if !started.manifest.labels(of_program).cover(declared) {
-            let message = format!(
-                "program {of_program} of {module} still runs an older version of command {name}: try again in a moment"
             );
             return Err(refuse(codes::NOT_RUNNING, message).into());
         }
@@ -423,14 +408,13 @@ impl Daemon {
         })
     }
 
-    /// The version that the program started from, when it takes calls.
-    fn takes_calls(&self, key: &ProgramKey, program: &Program) -> Option<Arc<Source>> {
+    fn takes_calls(&self, key: &ProgramKey, program: &Program) -> bool {
         let state = self.modules.programs.state.lock();
         if program.when == Some(When::OnCall) {
-            return state.on_call.get(key).map(|o| o.lock().source.clone());
+            return state.on_call.contains_key(key);
         }
-        let p = state.processes.get(key).filter(|p| !p.is_stopped())?;
-        Some(p.source())
+        let process = state.processes.get(key);
+        process.is_some_and(|process| !process.is_stopped())
     }
 
     /// Records how a claimed run ended and answers everyone waiting on it.

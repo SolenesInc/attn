@@ -16,76 +16,48 @@ run   = ["python3", "board.py"]
 when  = "always"
 
 [command.add]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "board"
 
 [command.move]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "board"
 
 [command.done]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "board"
 
 [command.rename]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "board"
 
 [command.due]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "board"
 
 [command.delete]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "board"
 
 [command.note]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "board"
 
 [command.subtask]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "board"
 
 [command.tick]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "board"
 
 [command.open]
-effect  = "read"
-allow   = ["person"]
 program = "board"
+read_only = true
 
 [command.close]
-effect  = "read"
-allow   = ["person"]
 program = "board"
+read_only = true
 
 [command.left]
-effect  = "record"
-allow   = ["person"]
 program = "board"
 
 [command.right]
-effect  = "record"
-allow   = ["person"]
 program = "board"
 
 [command.up]
-effect  = "record"
-allow   = ["person"]
 program = "board"
 
 [command.down]
-effect  = "record"
-allow   = ["person"]
 program = "board"

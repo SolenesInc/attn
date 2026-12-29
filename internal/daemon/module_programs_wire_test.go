@@ -52,7 +52,6 @@ title = "Feed"
 
 [data.notes]
 saved = true
-allow = ["person", "agent"]
 
 [program.adapter]
 run  = ["./adapter"]
@@ -485,82 +484,6 @@ func programFiles(t *testing.T, cli *client.Client) string {
 	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox","files"]`)})
 	files, _ := got.Value.(string)
 	return files
-}
-
-func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-	newFeedModule(t, w, cli)
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"})
-	put := func(session protocol.SessionID, path, value string) error {
-		var out protocol.ModuleDataChangeResult
-		return cli.RunCommand("module data put", session, command.ModuleDataPutArgs{Module: "feed", Path: json.RawMessage(path), Value: value}, &out)
-	}
-	mark := len(app.Log())
-	if err := put("", `["inbox","chats","12"]`, `{"title": "Ada", "messages": {"880": "hi"}}`); err != nil {
-		t.Fatal(err)
-	}
-	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/chats/12"
-	})
-
-	mark = len(app.Log())
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
-	pid := awaitAdapterPID(app, mark)
-	for _, raw := range app.Log()[mark:] {
-		if strings.Contains(string(raw), protocol.EventModuleDataChanged) && strings.Contains(string(raw), "chats") {
-			t.Fatalf("the program's one put sent the whole inbox to the app: %s", raw)
-		}
-	}
-	if got := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox","chats"]`)}); fmt.Sprint(got.Value) != "map[12:map[messages:map[880:hi] title:Ada]]" {
-		t.Fatalf(`module data get feed ["inbox","chats"] = %v, want the chat the person put`, got.Value)
-	}
-	if got := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox","pid"]`)}); pidOf(app, got.Value) != pid {
-		t.Fatalf(`module data get feed ["inbox","pid"] = %v, want the program's pid %d`, got.Value, pid)
-	}
-
-	if code, message := docRefusal(put("s1", `["inbox","chats","13"]`, `"x"`)); code != "not_allowed" || !strings.Contains(message, "agent") {
-		t.Fatalf("an agent writing inbox, which only the person may write = %s %q, want not_allowed naming the agent", code, message)
-	}
-	if code, _ := docRefusal(put("", `["outbox","x"]`, `1`)); code != "not_declared" {
-		t.Fatalf("a put to undeclared data = %s, want not_declared", code)
-	}
-	mark = len(app.Log())
-	if err := put("s1", `["notes","today"]`, `"call Ada"`); err != nil {
-		t.Fatalf("an agent writing notes, which names agents: %v", err)
-	}
-	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "notes/today" && m.Changes[0].Value == "call Ada"
-	})
-
-	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"})
-	w.restart()
-	app, cli = w.App(), w.Client()
-	if connected := awaitLoadedModule(app, 0, "feed", 1); fmt.Sprint(connected.Data) != "map[notes:map[today:call Ada]]" {
-		t.Fatalf("after a restart the app received %v, want the saved notes alone and no inbox, which is not saved", connected.Data)
-	}
-	if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["notes","today"]`)}); got.Value != "call Ada" {
-		t.Fatalf(`module data get feed ["notes","today"] after a restart = %v, want the saved value`, got.Value)
-	}
-	folder := protocol.Deref(asPerson[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "feed"}).Module.Folder)
-	saved, err := os.ReadFile(filepath.Join(filepath.Dir(folder), ".data", "feed", "notes.json"))
-	if err != nil || !strings.Contains(string(saved), `"today": "call Ada"`) {
-		t.Fatalf("the saved notes file holds %q (%v), want the notes as JSON a person reads", saved, err)
-	}
-
-	mark = len(app.Log())
-	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(feedManifest, "[data.notes]\nsaved = true\nallow = [\"person\", \"agent\"]\n", "", 1)})
-	asPerson[protocol.ModulePushResult](t, cli, "module push", command.ModulePushArgs{Folder: folder})
-	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "notes" && m.Changes[0].Value == nil
-	})
-	mark = len(app.Log())
-	asPerson[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "feed"})
-	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "notes" && fmt.Sprint(m.Changes[0].Value) == "map[today:call Ada]"
-	})
 }
 
 func TestModuleDataReadWhileAProgramPutsIntoItIsWhole(t *testing.T) {

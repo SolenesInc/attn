@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -26,88 +25,6 @@ func tasksModuleFiles(t *testing.T) map[string]string {
 		files[name] = string(content)
 	}
 	return files
-}
-
-func TestModulesLetAScreenChangeItsModulesDataAsThePerson(t *testing.T) {
-	requireModuleChecker(t)
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-	folder := newModuleFolder(t, cli, "tasks")
-	writeModuleFiles(t, folder, tasksModuleFiles(t))
-	mark := len(app.Log())
-	runFolder(t, cli, "tasks")
-	profile := awaitModuleSource(app, mark, "tasks", 1).ProfileID
-	change := func(path []string, value any) (protocol.ChangeModuleDataResultEvent, protocol.ModuleDataChangedEvent) {
-		t.Helper()
-		mark := len(app.Log())
-		id := strings.Join(path, "/")
-		app.Send(protocol.ChangeModuleDataMessage{Cmd: protocol.CmdChangeModuleData, ProfileID: profile, Module: "tasks", Path: path, Value: value, RequestID: &id})
-		result := testworld.AwaitSince(app, mark, protocol.EventChangeModuleDataResult, func(m protocol.ChangeModuleDataResultEvent) bool {
-			return protocol.Deref(m.RequestID) == id
-		})
-		if !result.Success {
-			return result, protocol.ModuleDataChangedEvent{}
-		}
-		return result, testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-			return m.Module == "tasks" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == id
-		})
-	}
-
-	if done, heard := change([]string{"done", "water"}, map[string]any{"at": "2026-12-20T09:05:00Z"}); !done.Success || done.Result == nil || !done.Result.Changed || fmt.Sprint(heard.Changes[0].Value) != "map[at:2026-12-20T09:05:00Z]" {
-		t.Fatalf("the person completing a task from a screen, where done's allow names only the person = %+v (%s), heard %+v; want it changed and sent", done, protocol.Deref(done.Error), heard)
-	}
-	if undone, heard := change([]string{"done", "water"}, nil); !undone.Success || undone.Result == nil || !undone.Result.Changed || heard.Changes[0].Value != nil {
-		t.Fatalf("the person removing what a screen put = %+v (%s), heard %+v; want it removed and sent", undone, protocol.Deref(undone.Error), heard)
-	}
-	if refused, _ := change([]string{"later", "water"}, true); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "declares no data") {
-		t.Fatalf("a screen writing data its module does not declare = %+v, want refused naming it", refused)
-	}
-
-	shown := runModule[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "tasks"})
-	if len(shown.Data) != 2 || shown.Data[0].Name != "done" || !shown.Data[0].Saved || !slices.Equal(shown.Data[0].Allow, []protocol.ModuleCaller{protocol.ModuleCallerPerson}) ||
-		shown.Data[1].Name != "todo" || !shown.Data[1].Saved || !slices.Equal(shown.Data[1].Allow, []protocol.ModuleCaller{protocol.ModuleCallerPerson, protocol.ModuleCallerAgent}) {
-		t.Fatalf("module show tasks data = %+v, want done(saved, person) and todo(saved, person+agent)", shown.Data)
-	}
-
-	for _, rawPath := range []string{`["todo","-100123"]`, `["todo","a.b/c"]`} {
-		asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{
-			Module: "tasks", Path: json.RawMessage(rawPath), Value: `{"title":"check"}`,
-		})
-		got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{
-			Module: "tasks", Path: json.RawMessage(rawPath),
-		})
-		if fmt.Sprint(got.Value) != "map[title:check]" {
-			t.Fatalf("get %s = %v, want map[title:check]", rawPath, got.Value)
-		}
-		asPerson[protocol.ModuleDataChangeResult](t, cli, "module data remove", command.ModuleDataRemoveArgs{
-			Module: "tasks", Path: json.RawMessage(rawPath),
-		})
-		after := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{
-			Module: "tasks", Path: json.RawMessage(rawPath),
-		})
-		if after.Value != nil {
-			t.Fatalf("get %s after remove = %v, want nil", rawPath, after.Value)
-		}
-	}
-
-	for _, bad := range []string{`"todo/milk"`, `[]`, `["todo",""]`, `["todo",1]`} {
-		if code, _ := refusedModule(t, cli, "module data get", command.ModuleDataGetArgs{Module: "tasks", Path: json.RawMessage(bad)}); code != "bad_path" {
-			t.Errorf("module data get with bad path %s = %q, want bad_path", bad, code)
-		}
-		if code, _ := refusedModule(t, cli, "module data put", command.ModuleDataPutArgs{Module: "tasks", Path: json.RawMessage(bad), Value: `1`}); code != "bad_path" {
-			t.Errorf("module data put with bad path %s = %q, want bad_path", bad, code)
-		}
-		if code, _ := refusedModule(t, cli, "module data remove", command.ModuleDataRemoveArgs{Module: "tasks", Path: json.RawMessage(bad)}); code != "bad_path" {
-			t.Errorf("module data remove with bad path %s = %q, want bad_path", bad, code)
-		}
-	}
-
-	profile = createProfile(app, "Other").ID
-	if refused, _ := change([]string{"done", "milk"}, true); refused.Success || protocol.Deref(refused.Error) == "" {
-		t.Fatalf("a screen writing to a profile that its app does not show = %+v, want its request refused", refused)
-	}
 }
 
 func TestModulesCannotTakeTheNameOfAttnsOwnData(t *testing.T) {

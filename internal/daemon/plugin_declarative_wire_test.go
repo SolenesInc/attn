@@ -590,10 +590,8 @@ func TestDeclarativePluginManagesModulesOverridesAndGating(t *testing.T) {
 title = "Acme Status v1"
 
 [data.status]
-allow = ["person", "agent"]
 
 [data.temp]
-allow = ["person", "agent"]
 
 [screen.status]
 surface = "status"
@@ -603,10 +601,8 @@ place = "tile"
 title = "Acme Status v2"
 
 [data.status]
-allow = ["person", "agent"]
 
 [data.notes]
-allow = ["person", "agent"]
 
 [screen.status]
 surface = "status"

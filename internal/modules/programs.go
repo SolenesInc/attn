@@ -4,10 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 )
 
 func (s *Store) startsFile(profile, name string) string {
@@ -15,59 +13,15 @@ func (s *Store) startsFile(profile, name string) string {
 }
 
 type Start struct {
-	Hash     string `json:"hash"`
-	Commands Labels `json:"commands"`
-}
-
-func (st *Start) UnmarshalJSON(raw []byte) error {
-	var hashAlone string
-	if json.Unmarshal(raw, &hashAlone) == nil {
-		*st = Start{Hash: hashAlone}
-		return nil
-	}
-	type start Start
-	return json.Unmarshal(raw, (*start)(st))
-}
-
-type Label struct {
-	Effect Effect   `json:"effect"`
-	Allow  []Caller `json:"allow"`
-}
-
-type Labels map[string]Label
-
-var unknownCommand = Label{Effect: EffectAct, Allow: []Caller{CallerPerson}}
-
-func (l Labels) Cover(command Command) bool {
-	label, known := l[command.Name]
-	if !known {
-		label = unknownCommand
-	}
-	return command.Effect == label.Effect &&
-		!slices.ContainsFunc(command.Allow, func(c Caller) bool { return !slices.Contains(label.Allow, c) })
-}
-
-func (m Manifest) Labels(program string) Labels {
-	labels := Labels{}
-	for _, command := range m.Commands {
-		if command.Program == program {
-			labels[command.Name] = Label{Effect: command.Effect, Allow: command.Allow}
-		}
-	}
-	return labels
+	Hash string `json:"hash"`
 }
 
 func (s Source) StartOf(program Program) Start {
-	return Start{Hash: s.ProgramHash(program), Commands: s.Manifest.Labels(program.Name)}
+	return Start{Hash: s.ProgramHash(program)}
 }
 
 func (s Source) Keeps(program Program, start Start) bool {
-	if start.Hash != s.ProgramHash(program) {
-		return false
-	}
-	return !slices.ContainsFunc(s.Manifest.Commands, func(c Command) bool {
-		return c.Program == program.Name && !start.Commands.Cover(c)
-	})
+	return start.Hash == s.ProgramHash(program)
 }
 
 // Starts is each program the person started, as they started it. It runs while the running version
@@ -90,28 +44,7 @@ func (s *Store) starts(profile, name string) (map[string]Start, error) {
 	if err := json.Unmarshal(content, &starts); err != nil {
 		return nil, err
 	}
-	return starts, s.labelStarts(profile, name, starts)
-}
-
-func (s *Store) labelStarts(profile, name string, starts map[string]Start) error {
-	unlabeled := func(st Start) bool { return st.Commands == nil }
-	if !slices.ContainsFunc(slices.Collect(maps.Values(starts)), unlabeled) {
-		return nil
-	}
-	source, err := s.running(profile, name)
-	if err != nil {
-		return nil
-	}
-	labeled := false
-	for _, program := range source.Manifest.Programs {
-		if start, ok := starts[program.Name]; ok && unlabeled(start) && start.Hash == source.ProgramHash(program) {
-			starts[program.Name], labeled = source.StartOf(program), true
-		}
-	}
-	if !labeled {
-		return nil
-	}
-	return s.writeStarts(profile, name, starts)
+	return starts, nil
 }
 
 func (s *Store) writeStarts(profile, name string, starts map[string]Start) error {

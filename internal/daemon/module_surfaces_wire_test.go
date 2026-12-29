@@ -61,8 +61,6 @@ run  = ["./board"]
 when = "always"
 
 [command.frame]
-effect  = "record"
-allow   = ["person"]
 program = "board"
 `
 

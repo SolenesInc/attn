@@ -495,7 +495,7 @@ declare store: {
 	list: (...any) -> List,
 	read: Read,
 	-- Writes a value to this module's data at (...parts): store.put("todo", key, value).
-	-- Waits for the home and requires "person" in the [data] allow list.
+	-- Waits for the home. Refused for data that a program draws a surface from.
 	put: (...any) -> Outcome,
 	-- Removes the value at (...parts) in this module's own data, on put's terms:
 	-- store.remove("todo", key).
@@ -606,8 +606,7 @@ declare attn: {
 	-- In a screen the person does not see, a command that opens or moves something in their window is
 	-- refused, and so are session.follow, pr.newSession and bot.cancel. Every other command makes its
 	-- change and leaves the window as it is.
-	-- Any other name runs the module's own [command.<name>] with args as given, when allow
-	-- includes "person".
+	-- Any other name runs the module's own [command.<name>] with args as given.
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes

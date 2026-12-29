@@ -184,7 +184,9 @@ fn a_command_that_runs_keeps_out_a_second_one_until_the_app_stops_it() {
     let first = start(&cli, made.id);
     let pid = told_pid(&w);
 
-    let refusal = cli.refusal("automation run", json!({"id": made.id}));
+    let refusal = cli
+        .refusal("automation run", json!({"id": made.id}))
+        .message;
     assert!(refusal.contains("attn automation stop"), "{refusal}");
     w.advance(Duration::from_secs(3 * 60));
     assert_eq!(runs(&cli, made.id).len(), 1, "a due time started a second");
@@ -208,7 +210,9 @@ fn a_command_that_runs_keeps_out_a_second_one_until_the_app_stops_it() {
     assert_eq!((&run.id, &*run.state), (&first.id, "cancelled"));
     assert!(!lives(&pid), "the stopped command lives on");
     assert!(output(&cli, made.id).contains("[attn: stopped on request]"));
-    let refusal = cli.refusal("automation stop", json!({"id": made.id}));
+    let refusal = cli
+        .refusal("automation stop", json!({"id": made.id}))
+        .message;
     assert!(refusal.contains("runs no command now"), "{refusal}");
 }
 

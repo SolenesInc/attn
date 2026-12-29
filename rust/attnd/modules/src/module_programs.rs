@@ -22,8 +22,7 @@ use attn_machine::supervise::{
 use attn_machine::{procreap, supervise};
 use attn_modules::modules;
 use attn_modules::modules::{
-    Caller, Change, Manifest, Program, RESERVED_NAME, Source, Start, When, codes, decode_value,
-    format_path,
+    Change, Manifest, Program, RESERVED_NAME, Source, Start, When, codes, decode_value, format_path,
 };
 use attn_protocol::{
     ModuleFilesResult, ModuleProgramListing, ModuleProgramSetMessage, ModuleProgramSetResultEvent,
@@ -961,29 +960,25 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         key: &ProgramKey,
-    ) -> Result<Option<Arc<Source>>, CtxError> {
+    ) -> Result<bool, CtxError> {
         let programs = &self.modules.programs;
         let snapshot = programs.sup.snapshot(&key.child()).await;
         if snapshot.is_some_and(|snapshot| snapshot.phase == Phase::Parked) {
-            return Ok(None);
+            return Ok(false);
         }
-        let called_before = {
-            let state = programs.state.lock();
-            state.on_call.get(key).map(|o| o.lock().source.clone())
-        };
-        if called_before.is_some() {
-            return Ok(called_before);
+        if programs.state.lock().on_call.contains_key(key) {
+            return Ok(true);
         }
         let of = ModuleKey::new(&key.profile, &key.module);
         let _turn = ctx.wait(self.modules.folders.queue(&of).turn()).await?;
         let Some((source, started)) = self.started_programs(&key.profile, &key.module).await else {
-            return Ok(None);
+            return Ok(false);
         };
         let program = started.iter().find(|program| program.name == key.program);
-        Ok(program.map(|program| {
+        if let Some(program) = program {
             self.run_on_call(key, &source, program);
-            source.clone()
-        }))
+        }
+        Ok(program.is_some())
     }
 
     /// Gives the run the process that answers it, and starts one when none runs. A process that is about to end takes no
@@ -1780,18 +1775,6 @@ fn stop_on_call(state: &mut State, child: &str) -> Vec<Arc<ProgramProcess>> {
 
 pub fn is_person(caller: &command::Caller) -> bool {
     caller.session.is_empty()
-}
-
-pub fn caller_kind(caller: &command::Caller) -> Caller {
-    match is_person(caller) {
-        true => Caller::Person,
-        false => Caller::Agent,
-    }
-}
-
-pub fn join_callers(callers: &[Caller]) -> String {
-    let names: Vec<&str> = callers.iter().map(|caller| caller.text()).collect();
-    names.join(" and ")
 }
 
 fn state_of_phase(phase: Phase) -> &'static str {

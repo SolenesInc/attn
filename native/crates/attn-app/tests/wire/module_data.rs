@@ -409,7 +409,7 @@ return {
                 "event": "change_module_data_result",
                 "request_id": request["request_id"],
                 "success": false,
-                "error": "inbox data locked does not allow person"
+                "error": "inbox's data locked is a surface, which changes only through its program's surface lines"
             })];
         }
         vec![json!({
@@ -434,7 +434,7 @@ return {
     world.gesture(|app| app.click(Target::key("put-locked")));
     world.settle_until("locked data returns refused with reason", |world| {
         inbox_says(world, "said").as_deref()
-            == Some("locked:refused:inbox data locked does not allow person")
+            == Some("locked:refused:inbox's data locked is a surface, which changes only through its program's surface lines")
     });
 
     let sent = world.daemon.sent_of("change_module_data");

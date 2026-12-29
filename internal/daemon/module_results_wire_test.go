@@ -48,29 +48,22 @@ run  = ["./adapter"]
 when = "always"
 
 [command.unread]
-effect  = "read"
-allow   = ["person", "agent"]
 program = "adapter"
+read_only = true
 args    = { "text?" = "string", "limit?" = "integer" }
 result  = { id = "string", count = "integer" }
 
 [command.note]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "adapter"
 args    = { text = "string" }
 result  = { id = "string", count = "integer" }
 
 [command.send]
-effect  = "act"
-allow   = ["person", "agent"]
 program = "adapter"
 args    = { text = "string", "to?" = ["string"] }
 result  = { id = "string", count = "integer" }
 
 [command.archive]
-effect  = "act"
-allow   = ["person"]
 program = "adapter"
 `
 
@@ -358,47 +351,5 @@ func TestAnAgentThatOnlyRecordsRunsNoCommandThatActs(t *testing.T) {
 	}
 	if text, failed := m.agent.script(t, "attn_record", `module_run({module: "mail", command: "unread"})`); failed || strings.Contains(text, "changed:") {
 		t.Errorf("a read through attn_record answered %q, want it to run and list no change", text)
-	}
-}
-
-func TestAStartedProgramRunsACommandAsItsNewVersionDeclaresIt(t *testing.T) {
-	for _, when := range []string{"always", "on-call"} {
-		t.Run(when, func(t *testing.T) {
-			manifest := strings.Replace(mailManifest, `when = "always"`, fmt.Sprintf("when = %q", when), 1)
-			m := newMailWorld(t, manifest)
-			run := command.ModuleRunArgs{Command: "archive", Args: `{"text": "hi"}`}
-			if _, refused := m.fromAgent(t, "attn_do", run); refused == "" {
-				t.Fatal("an agent ran archive, which names only the person")
-			}
-			head, archive, _ := strings.Cut(manifest, "[command.archive]")
-			archive = strings.Replace(archive, `["person"]`, `["person", "agent"]`, 1)
-			writeModuleFiles(t, m.folder, map[string]string{"module.toml": head + "[command.archive]" + archive})
-			runFolder(t, m.cli, "mail")
-			if ran, refused := m.fromAgent(t, "attn_do", run); refused != "" || ran.Outcome != protocol.ModuleCommandOutcomeOk {
-				t.Fatalf("archive once a version allows agents = %+v %s, want ok", ran, refused)
-			}
-		})
-	}
-}
-
-func TestAProgramStartedBeforeAttnKeptItsCommandsRunsOn(t *testing.T) {
-	m := newMailWorld(t, mailManifest)
-	saved := filepath.Join(filepath.Dir(m.folder), ".programs", "mail.json")
-	content, err := os.ReadFile(saved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var starts map[string]struct{ Hash string }
-	if err := json.Unmarshal(content, &starts); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(saved, fmt.Appendf(nil, "{\"adapter\": %q}", starts["adapter"].Hash), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	m.restart()
-	m.app, m.cli = m.App(), m.Client()
-	awaitConnectedProgramStarted(m.app, "mail", "adapter")
-	if ran := m.fromScreen(protocol.RunModuleCommandMessage{Command: "send", Args: protocol.RecordUnknown{"text": "hi"}}); !ran.Success {
-		t.Fatalf("a send to a program started before the update: %s", protocol.Deref(ran.Error))
 	}
 }

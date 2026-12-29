@@ -56,7 +56,7 @@ location:
         "draft": false, "head_sha": "a".repeat(40),
     });
     let run = json!({"id": id, "request_id": "review-42", "input": review, "wait": true});
-    let held = w.client().refusal("automation run", run);
+    let held = w.client().refusal("automation run", run).message;
     assert!(held.contains("not authenticated"), "{held}");
     w.restart_crashing_at(REPORTED);
     w.client()

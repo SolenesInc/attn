@@ -12,6 +12,4 @@ run   = ["./board"]
 when  = "always"
 
 [command.add]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "board"

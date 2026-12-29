@@ -13048,26 +13048,18 @@ const ModuleAtEnd ModuleAt = "end"
 const ModuleAtMiddle ModuleAt = "middle"
 const ModuleAtStart ModuleAt = "start"
 
-type ModuleCaller string
-
-const ModuleCallerAgent ModuleCaller = "agent"
-const ModuleCallerPerson ModuleCaller = "person"
-
 type ModuleCommand struct {
-	// Allow corresponds to the JSON schema field "allow".
-	Allow []ModuleCaller `json:"allow"`
-
 	// Args corresponds to the JSON schema field "args".
 	Args RecordUnknown `json:"args,omitempty,omitzero"`
-
-	// Effect corresponds to the JSON schema field "effect".
-	Effect ModuleEffect `json:"effect"`
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
 	// Program corresponds to the JSON schema field "program".
 	Program *string `json:"program,omitempty,omitzero"`
+
+	// ReadOnly corresponds to the JSON schema field "read_only".
+	ReadOnly bool `json:"read_only"`
 
 	// Result corresponds to the JSON schema field "result".
 	Result interface{} `json:"result,omitempty,omitzero"`
@@ -13103,9 +13095,6 @@ type ModuleCommandRunResult struct {
 }
 
 type ModuleData struct {
-	// Allow corresponds to the JSON schema field "allow".
-	Allow []ModuleCaller `json:"allow"`
-
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
@@ -13156,12 +13145,6 @@ type ModuleDataResult struct {
 	// Value corresponds to the JSON schema field "value".
 	Value interface{} `json:"value,omitempty,omitzero"`
 }
-
-type ModuleEffect string
-
-const ModuleEffectAct ModuleEffect = "act"
-const ModuleEffectRead ModuleEffect = "read"
-const ModuleEffectRecord ModuleEffect = "record"
 
 type ModuleFile struct {
 	// Content corresponds to the JSON schema field "content".
@@ -22680,7 +22663,7 @@ type TileMethod struct {
 	Command *string `json:"command,omitempty,omitzero"`
 
 	// Effect corresponds to the JSON schema field "effect".
-	Effect ModuleEffect `json:"effect"`
+	Effect TileMethodEffect `json:"effect"`
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
@@ -22691,6 +22674,12 @@ type TileMethod struct {
 	// Summary corresponds to the JSON schema field "summary".
 	Summary *string `json:"summary,omitempty,omitzero"`
 }
+
+type TileMethodEffect string
+
+const TileMethodEffectAct TileMethodEffect = "act"
+const TileMethodEffectRead TileMethodEffect = "read"
+const TileMethodEffectRecord TileMethodEffect = "record"
 
 type TilePoint struct {
 	// X corresponds to the JSON schema field "x".

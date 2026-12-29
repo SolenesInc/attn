@@ -6,7 +6,7 @@ A module program is a process declared under `[program.<name>]` that writes modu
 
 - New programs start by themselves, except in a plugin's version. Stopped ones stay stopped across pushes and restarts. Start with `attn module start <module> [<program>]`, stop with `attn module stop`. Check state and stderr log paths with `attn module programs`.
 - Each program runs in a fresh copy of the running version's files. At the home, store durable state (caches, sessions, pictures its screens draw) in the folder named by `ATTN_MODULE_FILES`; a user-run setup script can locate that folder with `attn module files <module>`. On an outpost that folder starts empty and lasts only for that process.
-- A push, folder save, or undo starts new programs and restarts a started one if `[program.<name>]`, another file, or `effect` changes, `allow` gains a caller, or a new command is not `person` `act`. Luau or data edits restart no program unless `run` or a non-Luau file mentions `luau` (then `.luau` and `.luaurc` count).
+- A push, folder save, or undo starts new programs and restarts a started one when `[program.<name>]` or any non-Luau file besides `module.toml` changes. Other `module.toml` edits never restart a program. `.luau` and `.luaurc` edits restart none unless `run` or another non-Luau file mentions `luau`.
 - `when`: `"always"` restarts on crash at the home (stopping in `crashed` if it crashes repeatedly). `when`: `"on-call"` spawns only while a command run is open and closes stdin when idle (never running two instances at once on one machine). `every`: `"1m"` runs periodically, only at the home, and cannot handle `[command]` entries.
 - With `every` and `when = "shown"`, a run whose time comes while no tile or sidebar shows the module starts as soon as one does, and a run already going finishes.
 - On stop, attn closes stdin and terminates the process 3 seconds later; stdout lines written before exit still apply.
@@ -32,9 +32,9 @@ Write one JSON object per line to stdout (a line over 16 MiB terminates the prog
 - `{"event": "<name>", "value"?: ..., "tile"?: "<id>"}` — says that an event happened (see Events).
 - `{"run": "<run id>", "outcome": "ok" | "refused" | "unknown", "result"?: ..., "reason"?: "..."}` — answers a command run (`result` on `ok`, of the type the command declares; `reason` on `refused` or `unknown`).
 
-For each command run, attn writes `{"run": "<run id>", "command": "<name>", "args": {...}, "tile"?: {"id": "...", "subject"?: ...}}` to stdin; `tile` is the module's tile whose screen ran it or that `attn tile call` named; a run from `attn module run` has none. Its `id` is opaque: `attn tile` commands take it, and it changes when the tile moves to another desktop. Answer each run once (in any order); unanswered runs end `unknown` if the program exits. attn saves `record` and `act` runs and never sends a `run` id twice, so use it as an idempotency key. A repeat for that command waits or replays. Any other command or module is refused. Once a `read` ends, its id runs again.
+For each command run, attn writes `{"run": "<run id>", "command": "<name>", "args": {...}, "tile"?: {"id": "...", "subject"?: ...}}` to stdin; `tile` is the module's tile whose screen ran it or that `attn tile call` named; a run from `attn module run` has none. Its `id` is opaque: `attn tile` commands take it, and it changes when the tile moves to another desktop. Answer each run once (in any order); unanswered runs end `unknown` if the program exits. Unless a command sets `read_only = true`, attn saves the run and never sends a `run` id twice, so use it as an idempotency key. A repeat for that command waits or replays. Any other command or module is refused. Once a `read_only` run ends, its id runs again.
 
-Agents and users can also read and write the same data directly with `attn module data get`, `attn module data put`, and `attn module data remove` (taking a JSON array of path parts, where `allow` permits the caller) and run commands with `attn module run`.
+Agents and users can also read and write module data directly with `attn module data get`, `attn module data put`, and `attn module data remove` (taking a JSON array of path parts; surface data changes only through its program) and run commands with `attn module run`.
 
 ## Command arguments and results
 
@@ -43,15 +43,14 @@ Every `[command.<name>]` requires a `program`. `args` maps names to types, and `
 ```toml
 [command.search]
 program = "worker"
-effect = "read"
-allow = ["agent"]
+read_only = true
 args = { text = "string", "limit?" = "integer" }
 result = [{ id = "string" }]
 ```
 
 - attn refuses mismatched `args` with the field name before calling the program. Without `args`, a command takes any object.
 - A mismatched `result` on `ok` ends the run `unknown` with the field name and no result. attn drops any undeclared `result`.
-- A `read` may change only what the module's own screens show, such as the selected row, because agents run a `read` without asking the user. Any other change, such as to the user's files, makes the command a `record` or an `act`.
+- Set `read_only = true` only when the command changes nothing outside what the module's own screens show, such as the selected row, because agents can run it in `attn_record` without asking the user. Leave it off for any other change, such as to the user's files.
 
 ## Events
 
@@ -62,4 +61,4 @@ Declare each event, with the type of its `value` if it has one:
 value = { path = "string" }
 ```
 
-`attn tile wait <tile> selected` waits for it and prints the value. With `tile`, a run's tile `id`, the event is about that tile alone; without it, about every tile of the profile that shows the module. attn saves no event, so give the current value a `read` command too.
+`attn tile wait <tile> selected` waits for it and prints the value. With `tile`, a run's tile `id`, the event is about that tile alone; without it, about every tile of the profile that shows the module. attn saves no event, so give the current value a `read_only` command too.

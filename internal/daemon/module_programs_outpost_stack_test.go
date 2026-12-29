@@ -67,32 +67,22 @@ run  = ["./worker"]
 when = "always"
 
 [command.who]
-effect  = "act"
-allow   = ["person"]
 program = "worker"
 result  = "integer"
 
 [command.hold]
-effect  = "act"
-allow   = ["person"]
 program = "worker"
 result  = "integer"
 
 [command.ask]
-effect  = "act"
-allow   = ["person"]
 program = "worker"
 result  = "integer"
 
 [command.leave]
-effect  = "act"
-allow   = ["person"]
 program = "worker"
 result  = "integer"
 
 [command.flood]
-effect  = "act"
-allow   = ["person"]
 program = "worker"
 result  = "integer"
 `

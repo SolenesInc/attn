@@ -7,7 +7,6 @@ place  = "tile"
 
 [data.todo]
 saved = true
-allow = ["person", "agent"]
 
 [data.done]
 saved = true

@@ -12,6 +12,7 @@ use attn_foundation::command::{
 use attn_foundation::setting::TILE_CALLS_ENABLED;
 use attn_garden::layouttree::{TILE_KIND_MODULE, tile_leaves};
 use attn_garden::profiles::{PANE_KIND_CHAT, Profile, desktop_label};
+use attn_modules::catalog::Effect;
 use attn_modules::modules;
 use attn_modules::modules::{Screen, Source};
 use attn_network::json::Raw;
@@ -118,13 +119,17 @@ pub fn declared_type(declared: &modules::Type) -> Value {
 }
 
 fn module_method(declared: &modules::Command) -> TileMethod {
+    let effect = match declared.read_only {
+        true => Effect::READ,
+        false => Effect::ACT,
+    };
     let args = match declared.args.as_ref().map(declared_type) {
         Some(Value::Object(args)) if !args.is_empty() => Some(args.into_iter().collect()),
         _ => None,
     };
     TileMethod {
         name: declared.name.clone(),
-        effect: declared.effect.text().into(),
+        effect: effect.as_str().into(),
         args,
         result: declared.result.as_ref().map(declared_type),
         ..TileMethod::default()
@@ -301,13 +306,8 @@ impl Daemon {
             return Ok((rules.file_types(), methods));
         }
         let (source, screen) = self.tile_module(caller, tile).await?;
-        let by = match caller.session.is_empty() {
-            true => modules::Caller::Person,
-            false => modules::Caller::Agent,
-        };
         let commands = source.manifest.commands.iter();
-        let runs = commands
-            .filter(|declared| !declared.program.is_empty() && declared.allow.contains(&by));
+        let runs = commands.filter(|declared| !declared.program.is_empty());
         Ok((screen.opens, runs.map(module_method).collect()))
     }
 

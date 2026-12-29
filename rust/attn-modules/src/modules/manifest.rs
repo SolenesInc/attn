@@ -58,17 +58,6 @@ words!(
     }
 );
 
-words!(Effect {
-    Read = "read",
-    Record = "record",
-    Act = "act",
-});
-
-words!(Caller {
-    Person = "person",
-    Agent = "agent",
-});
-
 words!(
     /// When a program runs: kept running, for each call of its commands, or, for one that runs every so often, only
     /// while a screen of its module is shown.
@@ -113,7 +102,6 @@ impl Screen {
 pub struct DataName {
     pub name: String,
     pub saved: bool,
-    pub allow: Vec<Caller>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -128,8 +116,7 @@ pub struct Program {
 pub struct Command {
     pub name: String,
     pub title: String,
-    pub effect: Effect,
-    pub allow: Vec<Caller>,
+    pub read_only: bool,
     pub program: String,
     pub args: Option<Type>,
     pub result: Option<Type>,
@@ -165,10 +152,7 @@ impl Manifest {
 
     pub fn commands_for_person(&self) -> Vec<&Command> {
         let offered = |command: &&Command| {
-            !command.title.is_empty()
-                && !command.program.is_empty()
-                && command.allow.contains(&Caller::Person)
-                && command.runs_without_args()
+            !command.title.is_empty() && !command.program.is_empty() && command.runs_without_args()
         };
         self.commands.iter().filter(offered).collect()
     }
@@ -263,7 +247,6 @@ struct RawScreen {
 #[derive(Default)]
 struct RawData {
     saved: bool,
-    allow: Option<Vec<String>>,
 }
 
 #[derive(Default)]
@@ -276,8 +259,7 @@ struct RawProgram {
 #[derive(Default)]
 struct RawCommand {
     title: String,
-    effect: String,
-    allow: Vec<String>,
+    read_only: bool,
     program: String,
     args: Option<Toml>,
     result: Option<Toml>,
@@ -338,12 +320,9 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 data,
                 &mut raw.data,
                 "modules.rawData",
-                &["saved", "allow"],
-                |decoder, held, name, data| {
-                    match name {
-                        "saved" => held.saved = decoder.bool(data)?,
-                        _ => held.allow = Some(decoder.strings(data)?),
-                    }
+                &["saved"],
+                |decoder, held, _, data| {
+                    held.saved = decoder.bool(data)?;
                     Ok(())
                 },
             )?,
@@ -367,13 +346,12 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 data,
                 &mut raw.command,
                 "modules.rawCommand",
-                &["title", "effect", "allow", "program", "args", "result"],
+                &["title", "program", "read_only", "args", "result"],
                 |decoder, command, name, data| {
                     match name {
                         "title" => command.title = decoder.string(data)?,
-                        "effect" => command.effect = decoder.string(data)?,
-                        "allow" => command.allow = decoder.strings(data)?,
                         "program" => command.program = decoder.string(data)?,
+                        "read_only" => command.read_only = decoder.bool(data)?,
                         "args" => command.args = Some(data.copy()),
                         _ => command.result = Some(data.copy()),
                     }
@@ -555,16 +533,9 @@ fn parse_data(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec<Str
     for (key, data) in &raw.data {
         let at = format!("data.{key}");
         problems.extend(bad_key(&at, key));
-        let mut allow = vec![Caller::Person];
-        if let Some(written) = &data.allow {
-            let (callers, bad) = parse_callers(&at, written);
-            allow = callers;
-            problems.extend(bad);
-        }
         manifest.data.push(DataName {
             name: key.clone(),
             saved: data.saved,
-            allow,
         });
     }
 }
@@ -623,20 +594,6 @@ fn parse_commands(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec
     for (key, command) in &raw.command {
         let at = format!("command.{key}");
         problems.extend(bad_key(&at, key));
-        let effect = Effect::named(command.effect.trim());
-        if effect.is_none() {
-            problems.push(format!(
-                "{at}: effect {} is not read, record or act",
-                quote(&command.effect)
-            ));
-        }
-        if command.allow.is_empty() {
-            problems.push(format!(
-                "{at}: allow is required, such as allow = [\"person\"]"
-            ));
-        }
-        let (allow, bad) = parse_callers(&at, &command.allow);
-        problems.extend(bad);
         let program = command.program.trim().to_owned();
         let declared = raw.program.get(&program);
         if !program.is_empty() && declared.is_none_or(|program| program.run.is_none()) {
@@ -660,8 +617,7 @@ fn parse_commands(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec
         manifest.commands.push(Command {
             name: key.clone(),
             title: command.title.trim().to_owned(),
-            effect: effect.unwrap_or(Effect::Act),
-            allow,
+            read_only: command.read_only,
             program,
             args,
             result,
@@ -727,20 +683,6 @@ fn parse_opens(at: &str, place: Option<Place>, raw: &[String]) -> (Vec<String>, 
         }
     }
     (file_types, problems)
-}
-
-fn parse_callers(at: &str, raw: &[String]) -> (Vec<Caller>, Vec<String>) {
-    let (mut callers, mut problems) = (Vec::new(), Vec::new());
-    for allow in raw {
-        match Caller::named(allow.trim()) {
-            Some(caller) => callers.push(caller),
-            None => problems.push(format!(
-                "{at}: allow {} is not person or agent",
-                quote(allow)
-            )),
-        }
-    }
-    (callers, problems)
 }
 
 fn bad_key(at: &str, key: &str) -> Option<String> {
