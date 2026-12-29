@@ -1,0 +1,619 @@
+app
+W=$(folder)
+PORT=$(./attn instance resolve --field wsPort 2> /dev/null)
+DATA=$(./attn instance resolve --field dataDir 2> /dev/null)
+on_linux() { [ "$(uname -s)" = Linux ] || _fail "this app loads pages itself, so do this by hand"; }
+cat > "$W/as-agent" <<'S'
+bash "$1" > "$1.said" 2>&1
+echo $? > "$1.now"
+mv "$1.now" "$1.code"
+S
+cat > "$W/tools.sh" <<'S'
+curl -s -H "Authorization: Bearer $ATTN_AGENT_CREDENTIAL" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "http://127.0.0.1:$ATTN_WS_PORT/mcp" -d "$(jq -nc --arg name "$1" --arg script "$2" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: $name, arguments: {script: $script}}}')" | jq -r '.result.content[].text'
+S
+cat > "$W/pages.mjs" <<'S'
+import { spawn } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { setTimeout as pause } from 'node:timers/promises';
+const [program, folder, port, home, version, script] = process.argv.slice(2);
+const runtime = readFileSync(script, 'utf8');
+const browser = spawn(program, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${folder}/profile`, 'about:blank'], { stdio: 'inherit' });
+process.on('SIGTERM', () => { browser.kill(); process.exit(0); });
+const patiently = async (ask) => {
+  for (;;) {
+    try { return await ask(); } catch { await pause(50); }
+  }
+};
+const [debugging, path] = await patiently(() => {
+  const lines = readFileSync(`${folder}/profile/DevToolsActivePort`, 'utf8').trim().split('\n');
+  if (lines.length < 2) throw new Error('not yet');
+  return lines;
+});
+const engine = new WebSocket(`ws://127.0.0.1:${debugging}${path}`);
+await new Promise((opened) => engine.addEventListener('open', opened));
+const answers = new Map();
+engine.addEventListener('message', ({ data }) => {
+  const { id, result, error } = JSON.parse(data);
+  if (!id) return;
+  const { answered, failed } = answers.get(id);
+  answers.delete(id);
+  if (error) failed(new Error(error.message));
+  else answered(result);
+});
+let asked = 0;
+const call = (method, params = {}, sessionId) => new Promise((answered, failed) => {
+  asked += 1;
+  answers.set(asked, { answered, failed });
+  engine.send(JSON.stringify({ id: asked, method, params, sessionId }));
+});
+const trees = new Map();
+const pages = new Map();
+const parts = (value) => (value && typeof value === 'object' ? [value, ...Object.values(value).flatMap(parts)] : []);
+const hear = (message) => {
+  for (const { id, tree_json: tree } of parts(message)) {
+    if (tree !== undefined) trees.set(id, parts(tree ? JSON.parse(tree) : null).filter(({ tile_kind: kind }) => kind === 'browser'));
+  }
+  for (const [name, { desktop, tile }] of pages) {
+    if (!trees.get(desktop)?.some(({ tile_id: id }) => id === tile)) pages.delete(name);
+  }
+};
+const attach = async (url) => {
+  const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
+  const { errorText } = await call('Page.navigate', { url }, sessionId);
+  if (errorText) throw new Error(`${url} did not load: ${errorText}`);
+  return sessionId;
+};
+const pageOf = (desktop, tile) => {
+  const name = `${desktop} ${tile}`;
+  if (!pages.has(name)) {
+    const { tile_params: url } = trees.get(desktop).find(({ tile_id: id }) => id === tile);
+    pages.set(name, { desktop, tile, session: attach(url) });
+  }
+  return pages.get(name).session;
+};
+const execute = async (session, action, params) => {
+  const { frameTree } = await call('Page.getFrameTree', {}, session);
+  const { executionContextId: contextId } = await call('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'attn-browser-control' }, session);
+  const expression = `(async () => { if (!window.__attnBrowser) { ${runtime} } return JSON.stringify(await window.__attnBrowser.execute(${JSON.stringify(action)}, ${JSON.stringify(params)}) ?? null); })()`;
+  const { result, exceptionDetails } = await call('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true, userGesture: true }, session);
+  if (exceptionDetails) throw new Error(exceptionDetails.exception.description.split('\n')[0].replace(/^Error: /, ''));
+  return result.value;
+};
+const acts = {
+  navigate: async (session, { text }) => { await call('Page.navigate', { url: text }, session); return '{"success":true}'; },
+  reload: async (session) => { await call('Page.reload', {}, session); return '{"success":true}'; },
+  screenshot: async (session) => (await call('Page.captureScreenshot', {}, session)).data,
+  print_page: async (session) => (await call('Page.printToPDF', {}, session)).data,
+  get_all_cookies: async (session) => JSON.stringify((await call('Network.getCookies', {}, session)).cookies),
+  wait_for: async (session, params) => {
+    const end = Date.now() + (params.timeout ?? 5000);
+    let last = 'no answer';
+    while (Date.now() < end) {
+      const { ready, value, why } = JSON.parse(await execute(session, 'wait_for', params).catch((why) => JSON.stringify({ why: why.message })));
+      if (ready) return JSON.stringify(value);
+      last = why ?? 'the page does not hold it';
+      await pause(50);
+    }
+    const { result } = await call('Runtime.evaluate', { expression: 'document.URL + " " + document.readyState + " " + Math.round(performance.now())' }, session);
+    throw new Error(`the element did not come: ${last}, at ${result.value}`);
+  },
+};
+const daemon = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+const token = (name) => readFileSync(`${home}/${name}`, 'utf8').trim();
+daemon.addEventListener('open', () => daemon.send(JSON.stringify({ cmd: 'client_hello', client_kind: 'native-app', version: `protocol-${version}`, capabilities: ['browser_host'], client_token: token('client-token'), browser_host_token: token('browser-host-token') })));
+daemon.addEventListener('message', async ({ data }) => {
+  const message = JSON.parse(data);
+  hear(message);
+  if (message.event === 'initial_state') writeFileSync(`${folder}/ready`, '');
+  if (message.event !== 'browser_control_request') return;
+  const { action, request_id: request, desktop_id: desktop, tile_id: tile, params, selector, text } = message;
+  let answer;
+  try {
+    const session = await pageOf(desktop, tile);
+    const given = { ...(selector && { selector }), ...(text !== undefined && { text }), ...JSON.parse(params ?? '{}') };
+    answer = { success: true, data: await (acts[action]?.(session, given) ?? execute(session, action, given)) };
+  } catch (why) {
+    answer = { success: false, error: why.message };
+  }
+  daemon.send(JSON.stringify({ cmd: 'browser_control_result', request_id: request, ...answer }));
+});
+S
+mkdir "$W/site"
+cat > "$W/site/page.html" <<'S'
+<!doctype html><title>Drive page</title>
+<h1>Drive heading</h1>
+<input aria-label="Search"><button>Go</button><a href="other.html">Other</a>
+<p id="moved">Not moved</p>
+<div style="height: 4000px"></div>
+<script>
+const heading = document.querySelector('h1');
+const field = document.querySelector('input');
+document.cookie = 'driven=yes; path=/';
+document.querySelector('button').addEventListener('click', () => { heading.textContent = 'Clicked ' + field.value; });
+field.addEventListener('keydown', ({ key }) => { heading.textContent = 'Pressed ' + key; });
+addEventListener('scroll', () => { document.querySelector('#moved').textContent = 'Moved ' + scrollY; });
+</script>
+S
+echo '<!doctype html><title>Other page</title><h1>Other heading</h1>' > "$W/site/other.html"
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "run $RUN", "actions": [{"type": "capture", "name": "file", "pattern": "run (\\\\S+)"}, {"type": "exec", "cmd": "bash", "args": ["$W/as-agent", "{{file}}"]}]}
+]}
+J
+_state_is window '.current_desktop | endswith("desktop_1")' || key desktop.select1
+state window '.current_desktop | endswith("desktop_1")'
+A=$(agent web-a "$W")
+runs() {
+  local file
+  file=$(mktemp "$RUN/script.XXXX")
+  cat > "$file"
+  say "$1" "run $file"
+  there "$file.code"
+  OUT=$(cat "$file.said")
+  CODE=$(cat "$file.code")
+}
+as_agent() {
+  local id=$1
+  shift
+  runs "$id" <<< "\"\$ATTN_WRAPPER_PATH\" $(printf '%q ' "$@")"
+}
+web() { as_agent "$A" browser "$@"; }
+chromium() {
+  local found
+  for found in "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell "$(command -v chromium)" "$(command -v google-chrome)"; do
+    if [ -x "$found" ]; then
+      echo "$found"
+      return
+    fi
+  done
+  _fail "this check needs Chromium, such as the one that Playwright keeps"
+}
+PROFILE=$(session "$A" .profile_id)
+FIRST=$(desktop_of "$A")
+asks() { run wsctl request --event profile_action_result --json "$(jq -nc --arg cmd "$1" --argjson more "$2" '{cmd: $cmd, request_id: "drive"} + $more')"; }
+does() {
+  asks "$@"
+  prints '"success": true'
+}
+tiles() { wsctl list 2> /dev/null | jq -c '.desktops[] | .id as $desktop | .tree_json // "" | select(. != "") | fromjson | .. | objects | select(.tile_kind? == "browser") | {desktop_id: $desktop, tile_id, url: .tile_params, tabs, tab_shown}'; }
+addresses() { echo "[$(tiles | jq -r --arg desktop "$1" 'select(.desktop_id == $desktop) | .url' | paste -sd ' ')]"; }
+leaves() { wsctl list 2> /dev/null | jq -r --arg desktop "$1" '.desktops[] | select(.id == $desktop) | .tree_json | fromjson | .. | objects | .pane_id // .tile_id // empty' | paste -sd ' '; }
+session_pane() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].panes[] | select(.session_id == $id) | .pane_id'; }
+at() { becomes "[$2]" addresses "$1"; }
+shut() {
+  local each
+  tiles | while read -r each; do
+    asks desktop_remove_leaf "$(jq -c '{desktop_id, leaf_id: .tile_id}' <<< "$each")" < /dev/null
+  done
+}
+leave() {
+  local pid
+  for pid in $(cat "$F"/*.pid 2> /dev/null); do kill "$pid" 2> /dev/null || true; done
+  shut
+  [ -z "${B:-}" ] || wsctl rm-session --id "$B" > /dev/null 2>&1
+}
+begin() {
+  F=$(folder)
+  trap leave EXIT
+  touch "$F/served"
+  python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$W/site" > "$F/served" 2>&1 &
+  echo $! > "$F/site.pid"
+  _until grep -q "port [0-9]" "$F/served" || _fail "the pages are not served" "$(cat "$F/served")"
+  HOST=127.0.0.1:$(grep -oE -m 1 "port [0-9]+" "$F/served" | cut -d ' ' -f 2)
+  SITE=http://$HOST
+}
+loads_pages() {
+  begin
+  [ "$(uname -s)" = Linux ] || return 0
+  node "$W/pages.mjs" "$(chromium)" "$F" "$PORT" "$DATA" "$(./attn version --json 2> /dev/null | jq -r .protocolVersion)" native/crates/attn-app/src/browser/runtime.js > "$F/log" 2>&1 &
+  echo $! > "$F/pages.pid"
+  _until test -e "$F/ready" || _fail "the pages do not load" "$(cat "$F/log")"
+}
+opens() {
+  web open "$1"
+  exits 0
+  prints "opened $1"
+}
+waits_for() {
+  attn browser wait --session "$A" --using css --value "$1" --state visible
+  exits 0
+}
+is_on() { becomes "\"$SITE/$1\"" ./attn browser command get_url --session "$A"; }
+has_tabs() {
+  local shown=$1
+  shift
+  does desktop_update_tile "$(printf '%s\n' "$@" | jq -sc --arg desktop "$FIRST" --argjson shown "$shown" '{desktop_id: $desktop, tile_id: "tile-browser", tile_tabs: ., tile_tab_shown: $shown}')"
+}
+goes_to() {
+  press "sidebar.session.$1"
+  onscreen "$1"
+}
+second_desktop() {
+  B=$(agent web-b "$W")
+  goes_to "$B"
+  key desktop.send2
+  becomes desktop_2 desktop_of "$B"
+  goes_to "$B"
+  SECOND=$(desktop_of "$B")
+}
+refused() {
+  exits 1
+  prints "$1"
+}
+
+drive "attn says why a browser command cannot run, and opens nothing but a web page"
+  begin
+  web snapshot
+  refused "no browser tile is open for that session"
+  web open file:///etc/hosts
+  refused "only http and https urls are supported"
+  web open http://
+  refused "url host is required"
+  web find --using css
+  refused "--using and --value are required"
+  web click
+  refused "--selector <css> or --element <id> is required"
+  web command submit
+  refused 'unsupported action "submit"'
+  web wait --using css --value h1 --timeout 120001
+  refused "timeout cannot exceed 120000 milliseconds"
+  web command get_title --params '[]'
+  refused "--params must be a JSON object"
+  at "$FIRST" ""
+  opens "$SITE/page.html"
+  at "$FIRST" "$SITE/page.html"
+
+drive "On Linux, attn browser open places the tile, and every other command says that no app loads its page"
+  on_linux
+  begin
+  opens "$SITE/page.html"
+  at "$FIRST" "$SITE/page.html"
+  web snapshot
+  refused "no in-app browser host is connected"
+
+drive "An agent's page opens beside the agent, and the user stays where they are"
+  begin
+  second_desktop
+  PANE=$(bridge state '{"of": "window"}' | jq -r .keyboard.pane)
+  opens "$SITE/page.html"
+  shows "sidebar.tile.$FIRST.tile-browser"
+  named "sidebar.tile.$FIRST.tile-browser" "Open $HOST"
+  onscreen "$B"
+  state window ".current_desktop == \"$SECOND\" and .keyboard.pane == \"$PANE\""
+  becomes "$(session_pane "$A") tile-browser" leaves "$FIRST"
+  press "sidebar.tile.$FIRST.tile-browser"
+  state window ".current_desktop == \"$FIRST\" and .keyboard.pane == \"tile-browser\""
+
+drive "An agent reads a page's address, title, text, controls and cookies"
+  loads_pages
+  opens "$SITE/page.html"
+  waits_for h1
+  web snapshot
+  exits 0
+  SEEN=$(tail -n 1 <<< "$OUT")
+  jq -e --arg url "$SITE/page.html" '.url == $url and .title == "Drive page" and (.text | startswith("Drive heading")) and ([.elements[] | "\(.tag) \(.name)"] == ["input Search", "button Go", "a Other"])' <<< "$SEEN" || _fail "the snapshot does not fit the page" "$SEEN"
+  web command get_title
+  prints '"Drive page"'
+  web cookies
+  tail -n 1 <<< "$OUT" | jq -e 'any(.[]; .name == "driven" and .value == "yes")' || _fail "the cookie is not listed" "$OUT"
+
+drive "An agent finds a field and a button, replaces the text, clicks, presses a key, and scrolls, and the page handles each action"
+  loads_pages
+  opens "$SITE/page.html"
+  waits_for h1
+  web find --using label --value Search
+  exits 0
+  FIELD=$(id_in 'attn-element-[0-9]+')
+  web find --using role --value button --name Go
+  exits 0
+  BUTTON=$(id_in 'attn-element-[0-9]+')
+  web type --selector input --text first
+  exits 0
+  web type --element "$FIELD" --text second
+  exits 0
+  web click --element "$BUTTON"
+  exits 0
+  web snapshot
+  prints "Clicked second\\n"
+  prints "Not moved"
+  web type --selector input --text third
+  web press --text Enter
+  exits 0
+  web scroll --y 200
+  exits 0
+  web wait --using text --value "Moved 200" --state visible
+  exits 0
+  web snapshot
+  prints "Pressed Enter\\n"
+  web find --using css --value nothing
+  refused "no such element"
+
+drive "Links, back, and forward move between pages, and reload loads the page again"
+  loads_pages
+  loads() { grep -c "GET /$1" "$F/served"; }
+  opens "$SITE/page.html"
+  waits_for a
+  web click --selector a
+  exits 0
+  is_on other.html
+  web back
+  is_on page.html
+  web forward
+  is_on other.html
+  BEFORE=$(loads other.html)
+  web reload
+  exits 0
+  becomes "$((BEFORE + 1))" loads other.html
+
+drive "A screenshot and a PDF of the page are files that only the user can read"
+  loads_pages
+  opens "$SITE/page.html"
+  waits_for h1
+  echo old > "$W/attn-browser.png"
+  chmod 644 "$W/attn-browser.png"
+  web screenshot
+  exits 0
+  prints "$W/attn-browser.png"
+  web pdf "$F/page.pdf"
+  exits 0
+  prints "$F/page.pdf"
+  run file "$W/attn-browser.png" "$F/page.pdf"
+  prints "PNG image data"
+  prints "PDF document"
+  [ "$(find "$W/attn-browser.png" "$F/page.pdf" -perm 600 | wc -l | tr -d ' ')" = 2 ] || _fail "others can read them" "$(ls -l "$W/attn-browser.png" "$F/page.pdf")"
+
+drive "Each desktop has its own browser tile, a second open reuses that tile, and --session picks a session's tile"
+  loads_pages
+  second_desktop
+  heading() { ./attn browser snapshot "$@" 2> /dev/null | jq -r '"[" + .title + "]"'; }
+  opens "$SITE/other.html"
+  opens "$SITE/page.html"
+  at "$FIRST" "$SITE/page.html"
+  becomes "[Drive page]" heading --session "$A"
+  attn browser open "$SITE/other.html"
+  exits 0
+  at "$SECOND" "$SITE/other.html"
+  at "$FIRST" "$SITE/page.html"
+  becomes "[Other page]" heading --session "$B"
+  becomes "[Other page]" heading
+  [ "$(heading --session "$A")" = "[Drive page]" ] || _fail "the first page moved"
+  as_agent "$B" browser command get_title
+  prints '"Other page"'
+
+drive "With tile calls on, --tile names the browser tile of another desktop"
+  loads_pages
+  second_desktop
+  attn browser open "$SITE/other.html" --session "$B"
+  exits 0
+  setting tile_calls_enabled false
+  web snapshot --tile tile-browser
+  exits 1
+  prints "tile_calls_enabled"
+  setting tile_calls_enabled true
+  opens "$SITE/page.html"
+  NAME=$(./attn tile ls --json 2> /dev/null | jq -r --arg desktop "$SECOND" '.tiles[] | select(.kind == "browser" and .desktop_id == $desktop) | .tile')
+  web wait --tile "$NAME" --using text --value "Other heading" --state visible
+  exits 0
+  web command get_title --tile "$NAME"
+  prints '"Other page"'
+  waits_for input
+  web command get_title
+  prints '"Drive page"'
+  web snapshot --tile "$(session_pane "$B")"
+  refused "is a terminal tile, not a browser"
+
+drive "A browser tile moved to a desktop that already has a browser tile becomes a second tile that only --tile reaches"
+  loads_pages
+  second_desktop
+  setting tile_calls_enabled true
+  attn browser open "$SITE/other.html" --session "$B"
+  exits 0
+  opens "$SITE/page.html"
+  does desktop_move_leaf "{\"source_desktop_id\": \"$FIRST\", \"leaf_id\": \"tile-browser\", \"target_desktop_id\": \"$SECOND\", \"edge\": \"right\"}"
+  at "$FIRST" ""
+  at "$SECOND" "$SITE/other.html $SITE/page.html"
+  as_agent "$B" browser wait --using css --value h1
+  exits 0
+  as_agent "$B" browser command get_title
+  prints '"Other page"'
+  MOVED=$(tiles | jq -r 'select(.tile_id != "tile-browser") | .tile_id')
+  as_agent "$B" browser wait --tile "$MOVED" --using css --value input
+  exits 0
+  as_agent "$B" browser command get_title --tile "$MOVED"
+  prints '"Drive page"'
+  does desktop_remove_leaf "{\"desktop_id\": \"$SECOND\", \"leaf_id\": \"tile-browser\"}"
+  as_agent "$B" browser snapshot
+  refused "no browser tile is open for that session"
+  at "$SECOND" "$SITE/page.html"
+
+drive "An agent's script opens, reads, and clicks a page, but has no browser_wait and cannot wait longer than 15 seconds"
+  loads_pages
+  uses() { runs "$A" <<< "bash $W/tools.sh $1 $(printf '%q' "$2")"; }
+  uses attn_do "return browser_open({url: \"$SITE/page.html\"})"
+  at "$FIRST" "$SITE/page.html"
+  waits_for h1
+  uses attn_record "return browser_snapshot({})"
+  prints "Drive heading"
+  uses attn_record 'return browser_click({selector: "button"})'
+  prints "browser_click refused"
+  uses attn_do 'return browser_click({selector: "button"})'
+  uses attn_record "return browser_snapshot({})"
+  prints "Clicked"
+  uses attn_do 'return browser_wait({using: "css", value: "h1"})'
+  prints "browser_wait is not defined"
+  uses attn_do 'return browser_command({action: "wait_for", params: "{\"using\": \"css\", \"value\": \"h1\", \"timeout\": 15001}"})'
+  prints "timeout is at most 15000 ms"
+
+drive "An agent's page opens in the agent's own profile"
+  begin
+  asks profile_create '{"name": "Browser side"}'
+  SIDE=$(id_in 'profile-[0-9a-f-]{36}')
+  leaves_profile() {
+    WSCTL_PROFILE=$SIDE leave
+    WSCTL_PROFILE=$SIDE wsctl rm-session --id "$FAR"
+    becomes '"success": true' wsctl request --event profile_action_result --json "$(jq -nc --arg id "$SIDE" '{cmd: "profile_delete", request_id: "drive", profile_id: $id, expected_revision: 1}')"
+  }
+  trap leaves_profile EXIT
+  OUT=$(wsctl add-session --label web-far --cwd "$W" --agent claude --profile "$SIDE" 2>&1)
+  FAR=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  WSCTL_PROFILE=$SIDE as_agent "$FAR" browser open "$SITE/other.html"
+  exits 0
+  WSCTL_PROFILE=$SIDE at "$SIDE/desktop_1" "$SITE/other.html"
+  WSCTL_PROFILE=$PROFILE run tiles
+  lacks "$SITE"
+
+drive "An address typed in the tile opens, and a file address is refused with the reason"
+  begin
+  opens "$SITE/page.html"
+  FIELD=tile.tile-browser.address.$FIRST
+  press "sidebar.tile.$FIRST.tile-browser"
+  press "$FIELD"
+  key mod+a
+  text "$HOST/other.html"
+  key enter
+  at "$FIRST" "$SITE/other.html"
+  reads "$FIELD" "$SITE/other.html"
+  press "$FIELD"
+  key mod+a
+  text "file:///etc/hosts"
+  key enter
+  state window '.notice == "Could not open file:///etc/hosts: only http and https browser URLs are supported"'
+  at "$FIRST" "$SITE/other.html"
+
+drive "On Linux, where no page loads, words typed in the address field become a Google search"
+  on_linux
+  begin
+  opens "$SITE/page.html"
+  press "sidebar.tile.$FIRST.tile-browser"
+  press "tile.tile-browser.address.$FIRST"
+  key mod+a
+  text "drive made up words"
+  key enter
+  at "$FIRST" "https://www.google.com/search?q=drive%20made%20up%20words"
+
+drive "The address field finds a favorite by name and fills in its site"
+  begin
+  opens "$SITE/page.html"
+  setting browser.favorites "[{\"url\": \"$SITE/other.html\", \"name\": \"Reading list\", \"title\": \"Other page\"}]"
+  FIELD=tile.tile-browser.address.$FIRST
+  press "sidebar.tile.$FIRST.tile-browser"
+  press "$FIELD"
+  key mod+a
+  text "$SITE/page.html"
+  key enter
+  reads "$FIELD" "$SITE/page.html"
+  press "$FIELD"
+  key mod+a
+  text "reading"
+  key down
+  reads "$FIELD" "$SITE/other.html"
+  key escape
+  reads "$FIELD" "$SITE/page.html"
+  key mod+a
+  text 1
+  reads "$FIELD" "$HOST"
+  key mod+a
+  text "reading"
+  key down
+  key enter
+  at "$FIRST" "$SITE/other.html"
+
+drive "The browser tile closes from the sidebar, from its header and with the close key"
+  begin
+  for by in sidebar header key; do
+    opens "$SITE/page.html"
+    shows "sidebar.tile.$FIRST.tile-browser"
+    case $by in
+      sidebar)
+        hover "sidebar.tile.$FIRST.tile-browser"
+        press "sidebar.tile.$FIRST.tile-browser.close"
+        ;;
+      header)
+        press "sidebar.tile.$FIRST.tile-browser"
+        press tile.tile-browser.close
+        ;;
+      key)
+        press "sidebar.tile.$FIRST.tile-browser"
+        state window '.keyboard.pane == "tile-browser"'
+        key session.close
+        ;;
+    esac
+    at "$FIRST" ""
+    shows "sidebar.session.$A"
+  done
+
+drive "A popped-out browser tile is still the one that its desktop's agents act on"
+  loads_pages
+  opens "$SITE/page.html"
+  press "sidebar.tile.$FIRST.tile-browser"
+  press tile.tile-browser.popout
+  hides tile.tile-browser
+  run bridge native_windows
+  prints '"tile-window-'
+  opens "$SITE/other.html"
+  is_on other.html
+  at "$FIRST" "$SITE/other.html"
+  run bridge native_windows
+  prints '"tile-window-'
+  hides tile.tile-browser
+
+drive "On Linux, where the app keeps the tabs it was given, the sidebar lists the tabs, switches to a tab, and folds the tabs into a count"
+  on_linux
+  begin
+  opens "$SITE/page.html"
+  ROW=sidebar.tile.$FIRST.tile-browser
+  has_tabs 2 "{\"id\": \"kept\", \"url\": \"$SITE/page.html?kept\", \"title\": \"Drive page\", \"name\": \"Mine\", \"pinned\": true}" "{\"id\": \"mail\", \"url\": \"$SITE/page.html?mail\", \"title\": \"(3) Inbox\"}" "{\"id\": \"last\", \"url\": \"$SITE/other.html\", \"title\": \"Other page\"}"
+  unfold "$ROW.fold"
+  named "$ROW.tab.kept" "Show pinned tab Mine"
+  named "$ROW.tab.mail" "Show tab (3) Inbox"
+  reads "$ROW.tab.last" shown
+  press "$ROW.tab.mail"
+  reads "$ROW.tab.mail" shown
+  reads "$ROW.tab.last" ""
+  at "$FIRST" "$SITE/page.html?mail"
+  restart_daemon
+  relaunch
+  reads "$ROW.tab.mail" shown
+  press "$ROW"
+  reads "tile.tile-browser.address.$FIRST" "$SITE/page.html?mail"
+  above "$ROW.tab.kept" "$ROW.tab.mail"
+  above "$ROW.tab.mail" "$ROW.tab.last"
+  press "$ROW.fold"
+  hides "$ROW.tab.mail"
+  reads "$ROW" "3 tabs, one with a count"
+  relaunch
+  reads "$ROW" "3 tabs, one with a count"
+  press "$ROW.fold"
+  shows "$ROW.tab.mail"
+
+drive "On Linux, attn browser open keeps a pinned tab's page, uses an unpinned tab when one exists, and adds a new tab when every tab is pinned"
+  on_linux
+  begin
+  opens "$SITE/page.html"
+  shown_tabs() { tiles | jq -c '[(.tabs | map(.url | split("?")[1])), .tab_shown]'; }
+  has_tabs 0 "{\"id\": \"kept\", \"url\": \"$SITE/page.html?kept\", \"pinned\": true}" "{\"id\": \"free\", \"url\": \"$SITE/page.html?free\"}"
+  opens "$SITE/page.html?new"
+  becomes '[["kept","new"],1]' shown_tabs
+  has_tabs 0 "{\"id\": \"kept\", \"url\": \"$SITE/page.html?kept\", \"pinned\": true}"
+  opens "$SITE/page.html?added"
+  becomes '[["kept","added"],1]' shown_tabs
+
+drive "On Linux, the browser tile says that this app shows no pages, and the app's own ways to open a browser tile are off"
+  on_linux
+  begin
+  opens "$SITE/page.html"
+  press "sidebar.tile.$FIRST.tile-browser"
+  named tile.tile-browser.unavailable.why "Browser tiles are not available in this app on this platform yet."
+  is tile.tile-browser.back disabled
+  shut
+  at "$FIRST" ""
+  goes_to "$A"
+  key browser.openTile
+  key ui.commandPalette
+  text "browser"
+  shows palette.row.command:feature-browser_chromium_enabled
+  hides palette.row.command:browser-tile
+  key escape
+  hides palette
+  at "$FIRST" ""

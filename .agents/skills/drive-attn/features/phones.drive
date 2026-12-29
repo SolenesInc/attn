@@ -1,0 +1,1187 @@
+opened() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1400, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
+app
+opened
+[ -d mobile/core/node_modules ] || _fail "the test phone runs the phone app's own code, whose packages are missing; run: pnpm --dir mobile/core install"
+W=$(cd "$(folder)" && pwd -P)
+N=$RANDOM
+PROFILE=$(bridge state '{"of": "profiles"}' | jq -r .selected)
+PROFILE_NAME=$(./attn list 2> /dev/null | jq -r --arg id "$PROFILE" '.profiles[] | select(.id == $id) | .name')
+P=settings.phones.$PROFILE
+cat > "$W/cloud.ts" <<'J'
+import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import { fromBase64Url, toBase32, toBase64Url } from 'ATTN/mobile/core/src/bytes'
+import { pairWithHome, runLink } from 'ATTN/mobile/core/src/link'
+import * as nobleCrypto from 'ATTN/mobile/core/src/test/nobleCrypto'
+import { phoneKeysFromSecrets, randomPhoneKeySecrets, relayToken, signChallenge } from 'ATTN/mobile/core/src/phoneKeys'
+import { sha256 } from '@noble/hashes/sha2.js'
+
+const required = createRequire(process.env.ATTN_ROOT + '/app/package.json')
+const { WebSocketServer } = required('ws')
+const { PNG } = required('pngjs')
+const homes = new Map<string, any>()
+const phones = new Map<string, any>()
+const sleepers = new Set<() => void>()
+let nextConn = 0
+const wake = () => sleepers.forEach((again) => again())
+
+const frame = (type: number, conn: number, payload: Uint8Array = new Uint8Array()) => {
+  const out = Buffer.alloc(6 + payload.length)
+  out.writeUInt8(1, 0)
+  out.writeUInt8(type, 1)
+  out.writeUInt32BE(conn, 2)
+  out.set(payload, 6)
+  return out
+}
+const signedBy = (pub: Uint8Array, message: Buffer, sig: Uint8Array) =>
+  verify(null, message, createPublicKey({ format: 'jwk', key: { kty: 'OKP', crv: 'Ed25519', x: toBase64Url(pub) } }), sig)
+const open = (home: any) => home.pairings.filter((pairing: any) => Date.now() < pairing.until).map((pairing: any) => pairing.token_hash)
+const refusal = (home: any, phone: any) =>
+  home.devices.includes(phone.pub) || (open(home).length > 0 && (phone.token === undefined || open(home).includes(phone.token)))
+    ? ''
+    : "device is not on the home's allowlist and no pairing window is open"
+
+const greet = (socket: any, who: string, pub: Uint8Array, id: string, ready: (extra: Buffer) => void) => {
+  const nonce = randomBytes(32)
+  socket.send(frame(1, 0, nonce))
+  socket.once('message', (data: Buffer) => {
+    const sig = data.subarray(6, 70)
+    if (signedBy(pub, Buffer.concat([Buffer.from(`attn-cloud/v1 auth ${who}\n${id}\n`), nonce]), sig)) ready(data.subarray(70))
+    else socket.close(4401, 'authentication failed')
+  })
+}
+
+const note = (push: any) => {
+  const sealed = Buffer.from(push.ciphertext, 'base64url')
+  for (const phone of phones.values()) {
+    const key = phone.pushKeys.get(sealed.subarray(0, 8).toString('base64url'))
+    if (!key || toBase64Url(phone.keys.signPub) !== push.device) continue
+    return nobleCrypto.open(key, sealed.subarray(8, 20), new Uint8Array(), sealed.subarray(20)).then((plain) => {
+      phone.pushes.push({ silent: push.silent ?? false, ...JSON.parse(Buffer.from(plain).toString()) })
+      wake()
+    })
+  }
+}
+
+const fromHome = (home: any, data: Buffer) => {
+  const [type, conn, payload] = [data.readUInt8(1), data.readUInt32BE(2), data.subarray(6)]
+  const phone = home.phones.get(conn)
+  if (type === 5) phone ? phone.socket.send(frame(5, conn, payload)) : home.socket.send(frame(6, conn))
+  if (type === 6 && phone) {
+    home.phones.delete(conn)
+    phone.socket.close(4000, 'closed by home')
+  }
+  if (type === 7) {
+    const list = JSON.parse(payload.toString())
+    home.devices = list.devices
+    home.pairings = list.pairings ?? []
+    for (const [id, phone] of home.phones) {
+      if (!refusal(home, phone)) continue
+      home.phones.delete(id)
+      phone.socket.close(4403, refusal(home, phone))
+      home.socket.send(frame(6, id))
+    }
+    home.socket.send(frame(7, 0))
+  }
+  if (type === 10) void note(JSON.parse(payload.toString()))
+}
+
+const serveHome = (home: any, socket: any) =>
+  greet(socket, 'home', home.pub, home.id, () => {
+    home.socket = socket
+    socket.send(frame(3, 0))
+    for (const [conn, phone] of home.phones) {
+      socket.send(frame(4, conn, fromBase64Url(phone.pub)))
+      phone.socket.send(frame(8, conn, Uint8Array.of(1)))
+    }
+    socket.on('message', (data: Buffer, isBinary: boolean) => (isBinary ? fromHome(home, data) : socket.send('pong')))
+    socket.on('close', () => {
+      if (home.socket !== socket) return
+      home.socket = undefined
+      for (const [conn, phone] of home.phones) phone.socket.send(frame(8, conn, Uint8Array.of(0)))
+      wake()
+    })
+    wake()
+  })
+
+const serveDevice = (home: any, socket: any, pub: string) =>
+  greet(socket, 'device', fromBase64Url(pub), home.id, (token) => {
+    const phone = { socket, pub, token: token.length ? toBase64Url(sha256(token)) : 'none' }
+    if (refusal(home, phone)) return socket.close(4403, refusal(home, phone))
+    const conn = ++nextConn
+    home.phones.set(conn, phone)
+    socket.send(frame(3, conn))
+    home.socket?.send(frame(4, conn, fromBase64Url(pub)))
+    socket.send(frame(8, conn, Uint8Array.of(home.socket ? 1 : 0)))
+    socket.on('message', (data: Buffer, isBinary: boolean) =>
+      isBinary ? home.socket?.send(frame(5, conn, data.subarray(6))) : socket.send('pong'),
+    )
+    socket.on('close', () => {
+      if (home.phones.delete(conn)) home.socket?.send(frame(6, conn))
+    })
+  })
+
+const eccPerBlock = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28]
+const eccBlocks = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49]
+const maskAt = [
+  (x: number, y: number) => (x + y) % 2,
+  (_: number, y: number) => y % 2,
+  (x: number) => x % 3,
+  (x: number, y: number) => (x + y) % 3,
+  (x: number, y: number) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2,
+  (x: number, y: number) => ((x * y) % 2) + ((x * y) % 3),
+  (x: number, y: number) => (((x * y) % 2) + ((x * y) % 3)) % 2,
+  (x: number, y: number) => (((x + y) % 2) + ((x * y) % 3)) % 2,
+]
+const modulesOf = (path: string, [left, top, side]: Array<number>, width: number) => {
+  const png = PNG.sync.read(readFileSync(path))
+  const scale = png.width / width
+  const dark = (x: number, y: number) => {
+    const at = (Math.floor(top! * scale + y) * png.width + Math.floor(left! * scale + x)) * 4
+    return png.data[at]! + png.data[at + 1]! + png.data[at + 2]! < 384
+  }
+  const pixels = side! * scale
+  for (let version = 40; version > 0; version--) {
+    const size = 17 + 4 * version
+    const step = pixels / (size + 4)
+    const at = (x: number, y: number) => dark((x + 2.5) * step, (y + 2.5) * step)
+    const timed = Array.from({ length: size - 16 }, (_, i) => at(i + 8, 6) === (i % 2 === 0) && at(6, i + 8) === (i % 2 === 0))
+    if (timed.every(Boolean)) return { version, size, at }
+  }
+  throw new Error('the picture holds no QR code')
+}
+const readQr = (path: string, rect: Array<number>, width: number) => {
+  const { version, size, at } = modulesOf(path, rect, width)
+  const count = version === 1 ? 0 : Math.floor(version / 7) + 2
+  const step = version === 32 ? 26 : Math.ceil((version * 4 + 4) / (count * 2 - 2)) * 2
+  const centers = count === 0 ? [] : [6, ...Array.from({ length: count - 1 }, (_, i) => size - 7 - i * step).reverse()]
+  const near = (value: number, to: number) => Math.abs(value - to) <= 2
+  const taken = (x: number, y: number) =>
+    x === 6 || y === 6 || (x < 9 && (y < 9 || y >= size - 8)) || (y < 9 && x >= size - 8) ||
+    (version >= 7 && ((x >= size - 11 && y < 6) || (y >= size - 11 && x < 6))) ||
+    centers.some((cx) => centers.some((cy) => near(x, cx) && near(y, cy) &&
+      !((cx === 6 && cy === 6) || (cx === 6 && cy === size - 7) || (cx === size - 7 && cy === 6))))
+  const mask = maskAt[(Number(at(2, 8)) << 2 | Number(at(3, 8)) << 1 | Number(at(4, 8))) ^ 0b101]!
+  const bits: Array<number> = []
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5
+    for (let i = 0; i < size; i++)
+      for (const x of [right, right - 1]) {
+        const y = ((right + 1) & 2) === 0 ? size - 1 - i : i
+        if (!taken(x, y)) bits.push(Number(at(x, y)) ^ Number(mask(x, y) === 0))
+      }
+  }
+  const bytes = Array.from({ length: bits.length >> 3 }, (_, i) => parseInt(bits.slice(i * 8, i * 8 + 8).join(''), 2))
+  const [blocks, ecc] = [eccBlocks[version]!, eccPerBlock[version]!]
+  const short = Math.floor(bytes.length / blocks) - ecc
+  const shorts = blocks - (bytes.length % blocks)
+  const data = Array.from({ length: blocks }, (_, b) =>
+    Array.from({ length: short + (b < shorts ? 0 : 1) }, (_, i) => bytes[i < short ? i * blocks + b : short * blocks + b - shorts]!),
+  ).flat()
+  const stream = data.map((byte) => byte.toString(2).padStart(8, '0')).join('')
+  const start = version < 10 ? 12 : 20
+  const length = parseInt(stream.slice(4, start), 2)
+  return Buffer.from(Array.from({ length }, (_, i) => parseInt(stream.slice(start + i * 8, start + i * 8 + 8), 2))).toString()
+}
+
+const target = (code: any) => ({
+  cloud: code.cloud,
+  homeId: code.home_id,
+  homeNoisePub: code.home_noise_pub,
+  homeName: code.home_name,
+  profileId: code.profile_id,
+})
+const secret = (code: any) => ({ pairingId: code.pairing_id, secret: fromBase64Url(code.secret) })
+const said = (phone: any) => ({
+  id: phone.keys.id,
+  online: phone.online,
+  closed: phone.closed,
+  api: phone.api,
+  home: phone.home,
+  profile: phone.profile,
+  sessions: phone.sessions,
+  crew: phone.crew,
+  asks: phone.asks,
+  seeds: phone.seeds,
+  drafts: phone.drafts,
+  prefs: phone.prefs,
+  pushes: phone.pushes,
+})
+const heard = (phone: any) => (event: any) => {
+  if (event._tag === 'Welcomed') {
+    Object.assign(phone, { online: true, closed: '', api: event.api, home: event.homeName, profile: event.profileName, prefs: event.pushPrefs })
+    if (event.pushKey) phone.pushKeys.set(event.pushKey.id, fromBase64Url(event.pushKey.key))
+  }
+  if (event._tag === 'Sessions') Object.assign(phone, { sessions: event.sessions, crew: event.crewBetweenSessions })
+  if (event._tag === 'Asks') phone.asks = event.asks
+  if (event._tag === 'Garden') phone.seeds = event.seeds
+  if (event._tag === 'ChatDrafts') for (const draft of event.drafts) phone.drafts[draft.session_id] = draft
+  if (event._tag === 'ChatDraftChanged') phone.drafts[event.draft.session_id] = event.draft
+  if (event._tag === 'PushPrefs') phone.prefs = event.pushPrefs
+  if (event._tag === 'HomeOffline' || event._tag === 'Lost') phone.online = false
+  if (event._tag === 'Closed') Object.assign(phone, { online: false, closed: event.reason })
+  wake()
+}
+const verbs: Record<string, (asked: any) => Promise<unknown> | unknown> = {
+  homes: () => [...homes.values()].filter((home) => home.socket).length,
+  cut: () => [...homes.values()].forEach((home) => home.socket?.terminate()),
+  pair: async ({ name, code }) => {
+    const { signSecret, noiseSecret } = randomPhoneKeySecrets()
+    const known = phones.get(name)
+    const keys = known?.keys ?? phoneKeysFromSecrets(signSecret, noiseSecret, name)
+    await pairWithHome(nobleCrypto, target(code), keys, secret(code))
+    known?.link.close()
+    const phone: any = { keys, online: false, closed: '', pushes: [], sessions: [], crew: [], asks: [], seeds: [], drafts: {}, pushKeys: new Map() }
+    phones.set(name, phone)
+    phone.link = runLink(nobleCrypto, target(code), keys, heard(phone))
+    return keys.id
+  },
+  knock: ({ name, code }) => {
+    const { signSecret, noiseSecret } = randomPhoneKeySecrets()
+    const keys = phoneKeysFromSecrets(signSecret, noiseSecret, name)
+    const socket = new WebSocket(`${code.cloud.replace('http', 'ws')}/v1/homes/${code.home_id}/device?device_sign_pub=${toBase64Url(keys.signPub)}`)
+    socket.binaryType = 'arraybuffer'
+    const phone: any = { keys, online: false, closed: '', pushes: [], pushKeys: new Map(), link: { close: () => socket.close() } }
+    phones.set(name, phone)
+    socket.onmessage = ({ data }) => {
+      const got = Buffer.from(data as ArrayBuffer)
+      if (got[1] === 1)
+        socket.send(frame(2, 0, Buffer.concat([signChallenge(keys, code.home_id, got.subarray(6)), relayToken(fromBase64Url(code.secret))])))
+      if (got[1] === 3) phone.online = true
+      wake()
+    }
+    socket.onclose = ({ code }) => {
+      Object.assign(phone, { online: false, closed: `${code}` })
+      wake()
+    }
+  },
+  request: ({ name, command }) => phones.get(name).link.request(command),
+  leave: ({ name }) => {
+    phones.get(name)?.link.close()
+    phones.delete(name)
+  },
+  scan: ({ path, rect, width }) => JSON.parse(readQr(path, rect, width)),
+  state: ({ name }) => said(phones.get(name)),
+}
+
+const answer = (response: any, status: number, body: unknown) => {
+  response.writeHead(status, { 'content-type': 'application/json' })
+  response.end(JSON.stringify(body ?? null))
+}
+const server = createServer(async (request, response) => {
+  let body = ''
+  for await (const chunk of request) body += chunk
+  const path = new URL(request.url!, 'http://cloud').pathname
+  try {
+    if (path === '/v1/version') return answer(response, 200, { commit: 'drive', envelope_version: 1, push_silent: true })
+    if (path === '/v1/homes') {
+      const pub = fromBase64Url(JSON.parse(body).home_sign_pub)
+      const id = toBase32(createHash('sha256').update(pub).digest().subarray(0, 16))
+      if (!homes.has(id)) homes.set(id, { id, pub, devices: [], pairings: [], phones: new Map() })
+      return answer(response, 200, { home_id: id })
+    }
+    if (path.endsWith('/push-token')) return answer(response, 200, {})
+    if (path !== '/drive') return answer(response, 404, { error: { code: 'not_found', message: path } })
+    const asked = JSON.parse(body)
+    answer(response, 200, await verbs[asked.do]!(asked))
+  } catch (error) {
+    answer(response, 500, { failed: String((error as Error).message ?? error) })
+  }
+})
+const sockets = new WebSocketServer({ noServer: true })
+server.on('upgrade', (request, socket, head) => {
+  const url = new URL(request.url!, 'http://cloud')
+  const home = homes.get(url.pathname.split('/')[3]!)
+  if (!home) return socket.end('HTTP/1.1 404 Not Found\r\n\r\n')
+  sockets.handleUpgrade(request, socket, head, (opened: any) =>
+    url.pathname.endsWith('/home') ? serveHome(home, opened) : serveDevice(home, opened, url.searchParams.get('device_sign_pub')!),
+  )
+})
+server.listen(Number(process.env.CLOUD_PORT ?? 0), '127.0.0.1', () => writeFileSync(process.argv[2]!, String((server.address() as any).port)))
+J
+cat > "$W/bundle.cjs" <<'J'
+const { realpathSync } = require('node:fs')
+const { createRequire } = require('node:module')
+const [root, from, to] = process.argv.slice(2)
+const { build } = createRequire(realpathSync(`${root}/mobile/core/node_modules/vite/package.json`))('rolldown')
+build({
+  input: from,
+  platform: 'node',
+  resolve: { alias: { ATTN: root }, modules: [`${root}/mobile/core/node_modules`] },
+  transform: { define: {} },
+  output: { file: to, format: 'esm' },
+  logLevel: 'warn',
+})
+J
+node "$W/bundle.cjs" "$PWD" "$W/cloud.ts" "$W/cloud.mjs" || _fail "the stand-in for Attn Cloud does not build"
+ATTN_ROOT=$PWD node "$W/cloud.mjs" "$W/port" > "$W/cloud.log" 2>&1 &
+CLOUD_PID=$!
+there "$W/port"
+CLOUD=http://127.0.0.1:$(cat "$W/port")
+
+cloud() {
+  OUT=$(curl -s --max-time 30 "$CLOUD/drive" -d "$1") || return 1
+  jq -e '(objects | has("failed")) // false | not' <<< "$OUT" > /dev/null
+}
+revoke() { wsctl request --event phone_pairing_revoke_result --json "$(jq -nc --arg device "$1" --arg profile "${2:-$PROFILE}" '{cmd: "phone_pairing_revoke", request_id: "drive", device_id: $device, profile_id: $profile}')" > /dev/null 2>&1 < /dev/null; }
+leave_cloud() {
+  local device profile
+  while read -r device profile; do revoke "$device" "$profile"; done < "$W/paired"
+  _restore "$SETTINGS"
+  _restore "$RUN/settings-of-setup"
+  (APP=; restart_daemon ATTN_HEADLESS_TASKS=off)
+  kill "$CLOUD_PID"
+}
+: > "$W/paired"
+trap 'leave_cloud; _end' EXIT
+restart_home() { restart_daemon ATTN_HEADLESS_TASKS=off "ATTN_CLOUD_URL=$CLOUD"; }
+restart_home
+setting phone_access_enabled true
+setting phone_hold_at_computer false
+setting phone_push.roles all
+setting phone_push.asks_always on
+
+phones_page() {
+  _state_is settings '.open and .activeSection == "phones"' && return
+  if _state_is settings .open; then press settings.nav.phones; else page phones; fi
+}
+shut() {
+  _state_is settings '.open' || return 0
+  key escape
+  state settings '.open | not'
+}
+show_code() {
+  phones_page
+  WITHIN=30 named settings.phones.link "Connected to Attn Cloud at $CLOUD"
+  press "$P.pair"
+  shows "$P.code.qr"
+}
+scan() {
+  local rect
+  bridge at_rest > /dev/null
+  rect=$(bridge find "$(_target "$P.code.qr")" | jq -c .rect)
+  bridge shot "{\"path\": \"$W/code.png\"}" > /dev/null
+  cloud "$(jq -nc --arg path "$W/code.png" --argjson rect "$rect" '{do: "scan", path: $path, rect: $rect, width: 1400}')" || _fail "the picture of the code cannot be read" "$OUT"
+  echo "$OUT"
+}
+pair() {
+  cloud "$(jq -nc --arg name "$1" --argjson code "$2" '{do: "pair", name: $name, code: $code}')" || _fail "$1 does not pair" "$OUT"
+  DEVICE=$(jq -r . <<< "$OUT")
+  echo "$DEVICE ${3:-$PROFILE}" >> "$W/paired"
+  phone "$1" .online
+}
+new_phone() {
+  show_code
+  pair "$1" "$(scan)"
+}
+_phone_is() { cloud "{\"do\": \"state\", \"name\": \"$1\"}" && jq -e "$2" <<< "$OUT" > /dev/null; }
+phone() { _until _phone_is "$1" "$2" || _fail "the phone \"$1\" never has: $2" "$OUT"; }
+sends() {
+  cloud "$(jq -nc --arg name "$1" --argjson command "$2" '{do: "request", name: $name, command: $command}')" || _fail "the home does not answer: $2" "$OUT"
+}
+taken() { sends "$@" && lacks '"error"'; }
+pushed() { phone "$PHONE" "[.pushes[] | select($1)] | length > 0"; }
+
+asker() {
+  H=$W/$1$N
+  mkdir -p "$H"
+  cat > "$H/.attn-mock-agent.json" <<'J'
+{"version": 1, "turns": [
+  {"includes": "🙋", "actions": [{"type": "reply", "text": "Read the reply."}]},
+  {"includes": "unread items", "actions": [{"type": "exec", "cmd": "sh", "args": ["-c", "$ATTN_WRAPPER_PATH agent inbox; [ ! -e needs-user ] || $ATTN_WRAPPER_PATH turn open"]}]},
+  {"includes": "run ", "actions": [
+    {"type": "capture", "name": "command", "pattern": "run (.*)"},
+    {"type": "exec", "cmd": "sh", "args": ["-c", "{{command}}"], "allowFailure": true}
+  ]}
+]}
+J
+  A=$(agent "$1$N" "$H")
+}
+tells() {
+  local id=$1
+  shift
+  rm -f "$W/said" "$W/code"
+  say "$id" "run ($*) > $W/said 2>&1; echo \$? > $W/code"
+  _until test -s "$W/code" || _fail "the agent never ran: $*"
+  OUT=$(cat "$W/said")
+  CODE=$(cat "$W/code")
+}
+as() { tells "$1" "\$ATTN_WRAPPER_PATH ${*:2}"; }
+last_prompt() { cat "$1"/.attn-mock-agent/*.jsonl 2> /dev/null | jq -rs '[.[] | .message | select(.role? == "user") | .content | if type == "array" then map(.text? // empty) | join("\n") else . end] | last'; }
+hears() { WITHIN=${WITHIN:-15} becomes "$1" last_prompt "$H"; }
+leave() {
+  local id session
+  while read -r id session; do ./attn ask close "$id" --session "$session" > /dev/null 2>&1 < /dev/null || :; done < "$W/opened"
+  while read -r id; do ./attn seed wither "$id" -m "The check is done" > /dev/null 2>&1 < /dev/null || :; done < "$W/planted"
+  : > "$W/opened"
+  : > "$W/planted"
+}
+opened_ask() {
+  exits 0
+  ASK=$(id_in 'a-[a-z0-9]{6}')
+  echo "$ASK $A" >> "$W/opened"
+  trap leave EXIT
+}
+ask() {
+  printf '%b\n' "$1" > "$H/ask.md"
+  attn ask --file "$H/ask.md" --session "$A" "${@:2}"
+  opened_ask
+}
+tell() {
+  printf '%b\n' "$1" > "$H/tell.md"
+  attn tell --file "$H/tell.md" --session "$A" "${@:2}"
+  opened_ask
+}
+plant() {
+  attn seed plant "$@"
+  exits 0
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  echo "$SEED" >> "$W/planted"
+  trap leave EXIT
+}
+stops() { tells "$1" true; }
+notified() { phone "$PHONE" "any(.pushes[]; .id == \"$1\"${2:+ and $2})"; }
+unnotified() { phone "$PHONE" "any(.pushes[]; .id == \"$1\") | not"; }
+withdrawn() { phone "$PHONE" "any(.pushes[]; .type == \"clear\" and (.ids | index(\"$1\")))"; }
+daemon_says() { becomes "$1" ./attn debug daemon-log --tail 400 --grep "phone push"; }
+suppressed() { daemon_says "suppressed $1 $2 for phone $PHONE_DEVICE reason=$3"; }
+YES_NO=':::question\nShip it?\n- [ ] Yes\n- [ ] No\n:::'
+: > "$W/opened"
+: > "$W/planted"
+asker phone-a
+PHONE=desk$N
+new_phone "$PHONE"
+PHONE_DEVICE=$DEVICE
+ROW=settings.phone.$PROFILE.$DEVICE
+shut
+cat > "$W/chat.mjs" <<J
+#!/usr/bin/env node
+import { spawn } from 'node:child_process'
+import readline from 'node:readline'
+const serve = "import { serve } from '$PWD/app/scripts/real-app-harness/mockAcpAgent.mjs'; serve({ models: [{ value: 'lark', name: 'Lark' }] })"
+const agent = spawn('node', ['--input-type=module', '-e', serve], { stdio: ['pipe', 'pipe', 'inherit'] })
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n')
+const waiting = new Map()
+readline.createInterface({ input: agent.stdout }).on('line', (line) => process.stdout.write(line + '\n'))
+readline.createInterface({ input: process.stdin }).on('line', async (line) => {
+  const { id, method, params, result } = JSON.parse(line)
+  if (waiting.has(id)) return waiting.get(id)(result.outcome.optionId ?? result.outcome.outcome)
+  const [verb, command] = (method === 'session/prompt' ? params.prompt.at(-1).text : '').split(/ (.*)/s)
+  if (verb !== 'ask') return agent.stdin.write(line + '\n')
+  const update = (update) => send({ method: 'session/update', params: { sessionId: params.sessionId, update } })
+  const toolCall = { toolCallId: 'call-' + Date.now(), title: command, kind: 'execute', rawInput: { command } }
+  update({ sessionUpdate: 'tool_call', status: 'pending', ...toolCall })
+  const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }]
+  send({ id: toolCall.toolCallId, method: 'session/request_permission', params: { sessionId: params.sessionId, toolCall, options } })
+  const answer = await new Promise((answered) => waiting.set(toolCall.toolCallId, answered))
+  update({ sessionUpdate: 'tool_call_update', toolCallId: toolCall.toolCallId, status: answer === 'yes' ? 'completed' : 'failed' })
+  update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answered ' + answer } })
+  send({ id, result: { stopReason: 'end_turn' } })
+}).on('close', () => agent.stdin.end())
+J
+chmod +x "$W/chat.mjs"
+setting agy_chat_executable "$W/chat.mjs"
+setting chat_agents_enabled true
+chat() {
+  OUT=$(wsctl add-session --label "$1$N" --cwd "$W" --agent agy --chat 2>&1) || _fail "$1 did not start" "$OUT"
+  CHAT=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  closes "$CHAT"
+  phone "$PHONE" "any(.sessions[]; .id == \"$CHAT\" and .kind == \"chat\")"
+  wsctl request --event chat_result --json "{\"cmd\": \"chat_permission_mode\", \"request_id\": \"drive\", \"session_id\": \"$CHAT\", \"mode\": \"accept_edits\"}" > /dev/null
+}
+types_to_chat() { taken "$PHONE" "$(jq -nc --arg id "$CHAT" --arg text "$1" '{cmd: "submit_prompt", session_id: $id, text: $text}')"; }
+rows() { wsctl chat-rows --session "$CHAT" --out "$W/rows.json" > /dev/null && jq -r "$1" "$W/rows.json"; }
+answers() { rows '.rows[] | select(._tag == "assistant") | .text'; }
+
+HANDSET=${HANDSET:-}
+APP_ID=codes.attn.mobile
+eval "run$(declare -f _check)"
+_check() {
+  if [ -z "$HANDSET" ] && [[ $1 == "In the phone app, "* ]]; then
+    printf '  – %s  (not run: HANDSET names no Android emulator)\n' "$1"
+    return
+  fi
+  run_check "$@"
+}
+handset() { "${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb" -s "$HANDSET" "$@" < /dev/null; }
+_look() { OUT=$(handset exec-out uiautomator dump /dev/tty 2> /dev/null | sed 's/<node/\n<node/g' | grep '^<node'); }
+_node() { grep -E " (text|content-desc|resource-id)=\"$1\"" <<< "$OUT" | grep -v 'bounds="\[0,0\]\[0,0\]"' | tail -1; }
+_on_handset() { _look && [ -n "$(_node "$1")" ]; }
+_off_handset() { _look && [ -z "$(_node "$1")" ]; }
+_read_screen() { grep -oE ' (text|content-desc)="[^"]+"' <<< "$OUT" | sort -u; }
+app_shows() { WITHIN=${WITHIN:-30} _until _on_handset "$1" || _fail "the phone app never shows: $1" "$(_read_screen)"; }
+app_hides() { WITHIN=${WITHIN:-30} _until _off_handset "$1" || _fail "the phone app still shows: $1" "$(_read_screen)"; }
+scrolls_to() {
+  local swipes=0
+  until _on_handset "$1"; do
+    [ "$((swipes += 1))" -le 12 ] || _fail "the phone app never shows: $1" "$(_read_screen)"
+    [ "$swipes" -lt 3 ] || handset shell input swipe 540 1500 540 900 200
+  done
+}
+tap() {
+  local x y right bottom
+  scrolls_to "$1"
+  read -r x y right bottom <<< "$(_node "$1" | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')"
+  handset shell input tap $(((x + right) / 2)) $(((y + bottom) / 2))
+}
+_keyboard_up() { [[ "$(handset shell dumpsys window InputMethod)" == *isVisible=true* ]]; }
+back() { handset shell input keyevent BACK; }
+hide_keyboard() { ! _keyboard_up || back; }
+_field() { _look && grep -q 'class="android.widget.EditText".* focused="true"' <<< "$OUT" && FIELD=$(grep 'class="android.widget.EditText"' <<< "$OUT" | grep 'focused="true"' | sed -E 's/.* text=["'"'"'](.*)["'"'"'] resource-id=.*/\1/' | sed 's/&quot;/"/g; s/&apos;/'"'"'/g; s/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g'); }
+_field_is() { _field && [ "$FIELD" = "$1" ]; }
+enters() {
+  local text=$2 typed= tries=0 part before
+  tap "$1"
+  _until _field || _fail "the phone app does not take typing into $1"
+  before=$FIELD
+  while [ "$typed" != "$text" ]; do
+    part=${text:${#typed}:30}
+    handset shell "input text '${part// /%s}'"
+    if WITHIN=8 _until _field_is "$typed$part"; then
+      typed+=$part
+      continue
+    fi
+    [ "$((tries += 1))" -le 8 ] || _fail "the phone app takes other words than were typed into $1: $typed$part" "$FIELD"
+    handset shell input keycombination CTRL_LEFT A
+    handset shell input keyevent DEL
+    _until _field_is "$before" || _fail "the phone app does not clear $1" "$FIELD"
+    typed=
+  done
+  hide_keyboard
+}
+_on_tabs() {
+  handset shell am start -n "$APP_ID/.MainActivity" > /dev/null
+  _look && [ -n "$(_node Pairings)" ] && return
+  [ -z "$(_read_screen)" ] || back
+  return 1
+}
+tab() {
+  WITHIN=60 _until _on_tabs || _fail "the phone app does not come to its tabs" "$(_read_screen)"
+  tap "$1"
+}
+pair_app() {
+  show_code
+  tab Pairings
+  enters "Pairing code" "$(scan | jq -c .)"
+  tap Pair
+  _until _app_paired || _fail "the phone app does not pair" "$(_look; _read_screen)"
+  echo "$APP_DEVICE $PROFILE" >> "$W/paired"
+  shut
+}
+_app_paired() {
+  _bridge tree && APP_DEVICE=$(jq -er --arg rows "settings.phone.$PROFILE." --arg known "$ROW" 'first(.. | objects | .key? // empty | select(startswith($rows) and (startswith($known) | not) and endswith(".seen"))) | split(".")[-2]' <<< "$OUT")
+}
+if [ -n "$HANDSET" ]; then
+  [[ $HANDSET == emulator-* ]] || _fail "HANDSET is $HANDSET, and these checks clear the phone app's pairings, so they run on an emulator only"
+  [ "$(handset get-state 2> /dev/null)" = device ] || _fail "there is no emulator $HANDSET; see: adb devices"
+  handset shell pm path "$APP_ID" | grep -q package: || _fail "the phone app is not installed on $HANDSET; phones.md says how to build it"
+  handset reverse "tcp:${CLOUD##*:}" "tcp:${CLOUD##*:}" > /dev/null
+  handset shell pm clear "$APP_ID" > /dev/null
+  handset shell pm grant "$APP_ID" android.permission.POST_NOTIFICATIONS
+  handset shell settings put global hide_error_dialogs 1
+  pair_app
+fi
+
+drive "Phone access is off until the user turns it on, and off again it disconnects every phone and leaves Attn Cloud"
+  setting phone_access_enabled ""
+  becomes 0 eval 'cloud "{\"do\": \"homes\"}"; echo "$OUT"'
+  phone "$PHONE" '.online | not'
+  phones_page
+  named settings.phones.link "Phone access is off, so this home holds no connection to Attn Cloud."
+  is "$P.pair" disabled
+  press settings.feature.phone_access_enabled
+  becomes true ./attn settings get phone_access_enabled
+  WITHIN=30 named settings.phones.link "Connected to Attn Cloud at $CLOUD"
+  WITHIN=60 phone "$PHONE" .online
+  shut
+
+drive "The code on screen pairs the phone that reads it with the profile on screen, and pairs no second phone"
+  show_code
+  named "$P.code.qr" "Pairing code for $PROFILE_NAME"
+  named "$P.pair" "Show a new pairing code"
+  CODE_READ=$(scan)
+  pair "first$N" "$CODE_READ"
+  phone "first$N" ".profile == \"$PROFILE_NAME\" and .api == 52"
+  hides "$P.code.qr"
+  named "$P.pair" "Pair a phone"
+  holds "settings.phone.$PROFILE.$DEVICE" "first$N"
+  named "settings.phone.$PROFILE.$DEVICE.seen" "Connected now"
+  cloud "$(jq -nc --argjson code "$CODE_READ" '{do: "pair", name: "second", code: $code}')" && _fail "a used code pairs a second phone" "$OUT"
+  prints "this pairing code no longer works"
+  revoke "$DEVICE"
+  shut
+
+drive "A pairing code ends when the user cancels it, shows a new one, leaves Phones, closes Settings or quits attn"
+  held() {
+    show_code
+    CODE_READ=$(scan)
+    cloud "$(jq -nc --arg name "$1" --argjson code "$CODE_READ" '{do: "knock", name: $name, code: $code}')"
+    phone "$1" .online
+  }
+  held cancel
+  press "$P.code.cancel"
+  phone cancel '.closed == "4403"'
+  named "$P.pair" "Pair a phone"
+  held again
+  press "$P.pair"
+  phone again '.closed == "4403"'
+  held elsewhere
+  press settings.nav.experimental
+  phone elsewhere '.closed == "4403"'
+  held closed
+  shut
+  phone closed '.closed == "4403"'
+  held quit
+  ./attn instance stop-app
+  phone quit '.closed == "4403"'
+  relaunch
+  phone "$PHONE" .online
+
+drive "Revoke in Settings disconnects the phone, and Forget on the phone takes it off the list in Settings"
+  new_phone "revoked$N"
+  R=settings.phone.$PROFILE.$DEVICE
+  press "$R.revoke"
+  hides "$R"
+  phone "revoked$N" '.closed != ""'
+  new_phone "forgot$N"
+  R=settings.phone.$PROFILE.$DEVICE
+  shows "$R"
+  taken "forgot$N" '{"cmd": "pairing_revoke"}'
+  hides "$R"
+  shows "$ROW"
+  shut
+
+drive "A paired phone comes back by itself after the connection to Attn Cloud drops and after the daemon restarts"
+  cloud '{"do": "cut"}'
+  phone "$PHONE" '.online | not'
+  WITHIN=60 phone "$PHONE" .online
+  restart_home
+  WITHIN=60 phone "$PHONE" .online
+  phones_page
+  named "$ROW.seen" "Connected now"
+  shut
+
+drive "A phone sees the agents of the one profile it paired with, and leaves when the user deletes that profile"
+  profile_does() { run wsctl request --event profile_action_result --json "$(jq -nc --arg cmd "$1" --argjson more "$2" '{cmd: $cmd, request_id: "drive"} + $more')"; }
+  delete() {
+    [ -z "${SIDE_AGENT:-}" ] || WSCTL_PROFILE=$THERE wsctl rm-session --id "$SIDE_AGENT"
+    profile_does profile_delete "{\"profile_id\": \"$THERE\", \"expected_revision\": $(./attn list 2> /dev/null | jq --arg id "$THERE" '.profiles[] | select(.id == $id) | .revision')}"
+    echo "$OUT"
+  }
+  HERE=$PROFILE
+  profile_does profile_create "{\"name\": \"Side $N\"}"
+  prints '"success": true'
+  THERE=$(jq -r .profile.id <<< "${OUT#*]}")
+  trap 'delete' EXIT
+  key profile.switch
+  press "profile-switcher.choose.$THERE"
+  state profiles ".selected == \"$THERE\""
+  PROFILE=$THERE
+  P=settings.phones.$THERE
+  show_code
+  hides "settings.phones.$HERE.pair"
+  pair "side$N" "$(scan)" "$THERE"
+  shut
+  SIDE_AGENT=$(WSCTL_PROFILE=$THERE agent side-agent "$W")
+  phone "side$N" '[.sessions[].title] == ["side-agent"]'
+  phone "$PHONE" "[.sessions[].title] | index(\"phone-a$N\")"
+  phone "$PHONE" '[.sessions[].title] | index("side-agent") | not'
+  becomes '"success": true' delete
+  trap - EXIT
+  phone "side$N" '.closed != ""'
+  state profiles ".selected == \"$HERE\""
+
+drive "An agent appears on the phone as it starts, shows what it is doing, and leaves when it closes"
+  asker comes
+  B=$A
+  phone "$PHONE" ".sessions[] | select(.id == \"$B\") | .title == \"comes$N\" and .agent_name == \"Claude Code\" and .state != \"working\""
+  say "$B" "run while [ ! -e $W/enough ]; do sleep 0.1; done"
+  phone "$PHONE" ".sessions[] | select(.id == \"$B\") | .state == \"working\""
+  touch "$W/enough"
+  phone "$PHONE" ".sessions[] | select(.id == \"$B\") | .state != \"working\""
+  wsctl rm-session --id "$B"
+  phone "$PHONE" "any(.sessions[]; .id == \"$B\") | not"
+
+drive "An answer from the phone reaches the agent as the user's message, with picks, an own answer, a number, words and a note"
+  ask ':::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\n:::\n:::question\nWhich region?\n- [ ] North\n- [ ] South\n:::\n:::question-int\nHow many workers?\n:::\n:::question-text\nWhich day?\n:::\n:::question-text\nWho watches it?\n:::'
+  phone "$PHONE" ".asks[] | select(.id == \"$ASK\") | [.parts[].question.key] == [\"q1\", \"q2\", \"q3\", \"q4\", \"q5\"]"
+  taken "$PHONE" "{\"cmd\": \"ask_answer\", \"ask_id\": \"$ASK\", \"note\": \"Tell Sam.\", \"answers\": [{\"key\": \"q1\", \"picked\": [\"Redis\"]}, {\"key\": \"q2\", \"picked\": [], \"other\": \"West\"}, {\"key\": \"q3\", \"picked\": [], \"text\": \"4\"}, {\"key\": \"q4\", \"picked\": [], \"text\": \"Friday\"}]}"
+  hears "🙋 The user answered the ask"
+  prints "Answer: Redis"
+  prints "Their own answer: West"
+  prints "Answer: 4"
+  prints "> Friday"
+  prints "$(printf 'Who watches it?\n\nUnanswered.')"
+  prints "> Tell Sam."
+  phone "$PHONE" ".asks[] | select(.id == \"$ASK\") | .reply.answers[0].picked == [\"Redis\"]"
+  sends "$PHONE" "{\"cmd\": \"ask_answer\", \"ask_id\": \"$ASK\", \"answers\": []}"
+  prints '"gone":true'
+
+drive "The user dismisses what an agent told them from the phone, and the agent hears nothing"
+  tell 'The release is out.'
+  phone "$PHONE" ".asks[] | select(.id == \"$ASK\") | .reply == null"
+  taken "$PHONE" "{\"cmd\": \"ask_dismiss\", \"ask_id\": \"$ASK\"}"
+  phone "$PHONE" ".asks[] | select(.id == \"$ASK\") | .reply.dismissed"
+  ask "$YES_NO"
+  taken "$PHONE" "{\"cmd\": \"ask_answer\", \"ask_id\": \"$ASK\", \"answers\": [{\"key\": \"q1\", \"picked\": [\"Yes\"]}]}"
+  hears "Ship it?"
+  run cat "$H"/.attn-mock-agent/*.jsonl
+  prints "Ship it?"
+  lacks "The release is out."
+
+drive "The phone shows an ask whose agent is gone as one that nobody hears, and an amended ask as changed"
+  asker goes
+  B=$A
+  plant "Ask from the gone $N"
+  as "$B" seed tend "$SEED"
+  exits 0
+  printf '%b\n' "$YES_NO" > "$H/ask.md"
+  as "$B" ask --file ask.md --seed "$SEED"
+  exits 0
+  ASK=$(id_in 'a-[a-z0-9]{6}')
+  phone "$PHONE" ".asks[] | select(.id == \"$ASK\") | .stranded != true"
+  echo "Only on weekdays." > "$H/more.md"
+  as "$B" ask amend "$ASK" --file more.md
+  exits 0
+  phone "$PHONE" ".asks[] | select(.id == \"$ASK\") | .parts | last | .amended_at and (.markdown | contains(\"Only on weekdays.\"))"
+  setting garden.tender_resume off
+  wsctl rm-session --id "$B"
+  phone "$PHONE" ".asks[] | select(.id == \"$ASK\") | .stranded"
+
+drive "The user notes, parks and replants a seed from the phone, and the garden records it as theirs"
+  plant "Prune the hedge $N"
+  phone "$PHONE" ".seeds[] | select(.id == \"$SEED\") | .status == \"planted\""
+  taken "$PHONE" "{\"cmd\": \"seed_note\", \"seed_id\": \"$SEED\", \"body\": \"Use the long shears\"}"
+  taken "$PHONE" "{\"cmd\": \"seed_move\", \"seed_id\": \"$SEED\", \"verb\": \"park\", \"text\": \"Rain today\"}"
+  phone "$PHONE" ".seeds[] | select(.id == \"$SEED\") | .status == \"parked\""
+  attn seed notes "$SEED"
+  prints "Use the long shears"
+  prints "Rain today"
+  prints "user"
+  taken "$PHONE" "{\"cmd\": \"seed_move\", \"seed_id\": \"$SEED\", \"verb\": \"replant\", \"text\": \"Dry again\"}"
+  phone "$PHONE" ".seeds[] | select(.id == \"$SEED\") | .status == \"planted\""
+  sends "$PHONE" "{\"cmd\": \"seed_move\", \"seed_id\": \"$SEED\", \"verb\": \"harvest\", \"text\": \"\"}"
+  prints '"error"'
+  attn seed harvest "$SEED" -m "Trimmed"
+  phone "$PHONE" ".seeds[] | select(.id == \"$SEED\") | .status == \"harvested\" and .reason == \"Trimmed\""
+
+drive "The phone lists the seeds that wait, and the user wakes one and cancels another there"
+  waits() {
+    plant "$1 $N"
+    as "$A" seed tend "$SEED"
+    exits 0
+    as "$A" seed wait "$SEED" -m "look-$1" --in 3h --stay
+    exits 0
+    phone "$PHONE" ".seeds[] | select(.id == \"$SEED\") | .wait.note == \"look-$1\" and .wait.ended == null"
+  }
+  waits stove
+  STOVE=$SEED
+  taken "$PHONE" "{\"cmd\": \"seed_wait_end\", \"seed_id\": \"$STOVE\", \"action\": \"cancel\"}"
+  phone "$PHONE" ".seeds[] | select(.id == \"$STOVE\") | .wait.ended.cause == \"canceled\""
+  waits oven
+  taken "$PHONE" "{\"cmd\": \"seed_wait_end\", \"seed_id\": \"$SEED\", \"action\": \"wake_now\"}"
+  phone "$PHONE" ".seeds[] | select(.id == \"$SEED\") | .wait.ended.cause == \"wake_now\""
+  journal() { cat "$H"/.attn-mock-agent/*.jsonl; }
+  becomes "woke the wait on seed $SEED" journal
+  lacks "wait on seed $STOVE"
+
+drive "A crew member between sessions stands on the phone, and starts from there"
+  attn crew create "Keel$N" --agent claude
+  exits 0
+  trap 'attn handoff -m "Resting." --session "$MEMBER"; ./attn crew retire "Keel$N"' EXIT
+  attn crew set "Keel$N" --cwd "$W"
+  phone "$PHONE" "any(.crew[]; .crew_member_name == \"Keel$N\")"
+  CREW_ID=$(jq -r ".crew[] | select(.crew_member_name == \"Keel$N\") | .crew_member" <<< "$OUT")
+  taken "$PHONE" "{\"cmd\": \"crew_start\", \"crew_member\": \"$CREW_ID\"}"
+  phone "$PHONE" "any(.sessions[]; .crew_member_name == \"Keel$N\") and (any(.crew[]; .crew_member_name == \"Keel$N\") | not)"
+  MEMBER=$(jq -r ".sessions[] | select(.crew_member_name == \"Keel$N\") | .id" <<< "$OUT")
+  attn crew list
+  prints "Keel$N"
+
+drive "Words sent from the phone reach the agent as a prompt"
+  sends "$PHONE" "{\"cmd\": \"submit_prompt\", \"session_id\": \"$A\", \"text\": \"run echo from the phone > $W/typed\"}"
+  lacks '"error"'
+  there "$W/typed"
+
+drive "The phone lists and opens notes of the profile's Notebook, and nothing hidden or outside it"
+  mkdir -p "$W/notes/plans"
+  setting notebook.root "$W/notes"
+  printf '# Harbour plan\n' > "$W/notes/plans/harbour.md"
+  echo secret > "$W/notes/.hidden.md"
+  echo outside > "$W/outside.md"
+  sends "$PHONE" '{"cmd": "notebook_folder", "folder": ""}'
+  prints '"path":"plans"'
+  lacks hidden
+  becomes '"title":"Harbour plan"' eval 'sends "$PHONE" "{\"cmd\": \"notebook_notes\", \"words\": \"harbour\"}"; echo "$OUT"'
+  opens() { sends "$PHONE" "{\"cmd\": \"file_open\", \"shown_by\": {\"notebook\": \"\"}, \"target\": \"$1\"}"; }
+  opens plans/harbour.md
+  prints '"event":"file_opened"'
+  opens .hidden.md
+  prints '"event":"file_error"'
+  opens ../outside.md
+  prints '"event":"file_error"'
+
+drive "The phone lists the files that an agent opened, opens only those, and a comment on one reaches the agent"
+  printf '# Tide table\n\nHigh at noon.\n' > "$H/tides.md"
+  echo private > "$H/unlisted.md"
+  as "$A" open tides.md
+  exits 0
+  close_tides() {
+    local id tile
+    wsctl list 2> /dev/null | jq -r '.desktops[] | .id as $on | .tree_json // "" | select(. != "") | fromjson | .. | objects | select(.tile_id and ((.tile_params // "") | contains("tides.md"))) | "\($on) \(.tile_id)"' > "$W/tiles"
+    while read -r id tile; do wsctl request --event profile_action_result --json "{\"cmd\": \"desktop_remove_leaf\", \"request_id\": \"drive\", \"desktop_id\": \"$id\", \"leaf_id\": \"$tile\"}" > /dev/null < /dev/null; done < "$W/tiles"
+  }
+  trap close_tides EXIT
+  becomes "tides.md" eval 'sends "$PHONE" "{\"cmd\": \"session_files\", \"session_id\": \"$A\"}"; echo "$OUT"'
+  lacks unlisted.md
+  opens() { sends "$PHONE" "{\"cmd\": \"file_open\", \"shown_by\": {\"session_id\": \"$A\"}, \"target\": \"$1\"}"; }
+  opens "$H/tides.md"
+  prints '"event":"file_opened"'
+  opens "$H/unlisted.md"
+  prints '"event":"file_error"'
+  taken "$PHONE" "{\"cmd\": \"file_comment\", \"id\": \"comment-$N\", \"shown_by\": {\"session_id\": \"$A\"}, \"target\": \"$H/tides.md\", \"text\": \"Noon or midnight?\"}"
+  hears "Noon or midnight?"
+
+drive "The phone is notified of an ask, of what an agent tells and of an agent that waits, and each notification goes once it is dealt with"
+  asker rings
+  ask "$YES_NO"
+  notified "a:$ASK" '.kind == "ask" and .title == "rings'"$N"'" and .text == "Ship it?" and .inline_reply and [.ask.choices[].label] == ["Yes", "No"]'
+  taken "$PHONE" "{\"cmd\": \"ask_answer\", \"ask_id\": \"$ASK\", \"answers\": [{\"key\": \"q1\", \"picked\": [\"No\"]}]}"
+  withdrawn "a:$ASK"
+  tell 'The release is out.'
+  notified "a:$ASK" '.kind == "ask" and .text == "The release is out." and .ask.question_count == 0 and .inline_reply'
+  taken "$PHONE" "{\"cmd\": \"ask_dismiss\", \"ask_id\": \"$ASK\"}"
+  withdrawn "a:$ASK"
+  asker waits
+  stops "$A"
+  notified "s:$A" '.kind == "waiting"'
+  say "$A" "run true"
+  withdrawn "s:$A"
+
+drive "A stop that another agent's message caused rings nobody, unless the agent opened its turn for the user"
+  asker finishes
+  TOLD=$A
+  asker messages
+  as "$A" agent msg "$TOLD" "'finish the boxes'"
+  exits 0
+  sees "$TOLD" "finish the boxes"
+  settle "$TOLD"
+  ask "$YES_NO"
+  notified "a:$ASK"
+  unnotified "s:$TOLD"
+  touch "$W/finishes$N/needs-user"
+  as "$A" agent msg "$TOLD" "'close the last box'"
+  exits 0
+  notified "s:$TOLD" '.kind == "waiting"'
+  phone "$PHONE" "[.pushes[] | select(.id == \"s:$TOLD\")] | length == 1"
+
+drive "An amended ask rings no second time, takes back the notification that could answer it, and a snoozed agent rings nobody"
+  asker amends
+  ask "$YES_NO"
+  notified "a:$ASK"
+  AMENDED=$ASK
+  echo "Only on weekdays." > "$H/more.md"
+  attn ask amend "$ASK" --file "$H/more.md" --session "$A"
+  exits 0
+  withdrawn "a:$AMENDED"
+  tell 'The release is out.'
+  notified "a:$ASK"
+  phone "$PHONE" "[.pushes[] | select(.id == \"a:$AMENDED\")] | length == 1"
+  attn ask close "$ASK" --session "$A"
+  stops "$A"
+  wsctl send --json "{\"cmd\": \"snooze_turn\", \"session_id\": \"$A\", \"until\": \"$(date -u -d '+1 hour' +%FT%TZ 2> /dev/null || date -u -v+1H +%FT%TZ)\"}" > /dev/null
+  becomes true eval 'session "$A" ".turn_snoozed_until != null"'
+  ask "$YES_NO"
+  SNOOZED=$ASK
+  phone "$PHONE" "any(.asks[]; .id == \"$SNOOZED\")"
+  asker awake
+  ask "$YES_NO"
+  notified "a:$ASK"
+  unnotified "a:$SNOOZED"
+
+drive "Pause in Settings silences one phone, and its level decides whether it hears everything, only what needs the user, or nothing"
+  asker levels
+  phones_page
+  is "$ROW.default.all" checked
+  press "$ROW.pause"
+  named "$ROW.seen" "Connected now · Paused"
+  ask "$YES_NO"
+  PAUSED=$ASK
+  suppressed ask "$A" paused
+  press "$ROW.pause"
+  named "$ROW.seen" "Connected now"
+  phone "$PHONE" '.prefs.paused != true'
+  press "$ROW.default.attention"
+  phone "$PHONE" '.prefs.default_level == "attention"'
+  stops "$A"
+  suppressed waiting "$A" default=attention
+  ask "$YES_NO"
+  notified "a:$ASK"
+  unnotified "s:$A"
+  unnotified "a:$PAUSED"
+  press "$ROW.default.none"
+  phone "$PHONE" '.prefs.default_level == "none"'
+  ask "$YES_NO"
+  suppressed ask "$A" default=none
+  press "$ROW.default.all"
+  phone "$PHONE" '.prefs.default_level == "all"'
+  shut
+
+drive "The roles that the user picks in Settings notify, asks from the others still do, and turning that off silences them too"
+  setting phone_push.roles all
+  asker roles
+  phones_page
+  press settings.choice.phone_push.roles.roles
+  press settings.switch.phone_push.roles.other
+  phone "$PHONE" '.prefs.rules.notify == "roles" and (.prefs.rules.roles | index("builder")) and (.prefs.rules.roles | index("other") | not)'
+  stops "$A"
+  suppressed waiting "$A" profile_roles
+  ask "$YES_NO"
+  notified "a:$ASK"
+  press settings.switch.phone_push.asks_always
+  becomes off ./attn settings get phone_push.asks_always
+  ask "$YES_NO"
+  suppressed ask "$A" profile_roles
+  UNHEARD=$ASK
+  press settings.switch.phone_push.roles.other
+  phone "$PHONE" '.prefs.rules.roles | index("other")'
+  ask "$YES_NO"
+  notified "a:$ASK"
+  unnotified "a:$UNHEARD"
+  shut
+  taken "$PHONE" '{"cmd": "push_prefs_set", "rules": {"notify": "none", "roles": [], "asks_always": true}}'
+  becomes none ./attn settings get phone_push.roles
+  becomes on ./attn settings get phone_push.asks_always
+
+drive "An agent's own bell wins over the phone's level and the roles, from its menu, the shell and the phone"
+  setting phone_push.roles none
+  asker bells
+  bell_menu() {
+    hover "sidebar.session.$A"
+    press "sidebar.session.$A.actions"
+    press session.menu.phones
+    press "session.menu.phones.$1"
+  }
+  bell_is() { phone "$PHONE" ".sessions[] | select(.id == \"$A\") | .push_bell | $1"; }
+  bell_menu all
+  bell_is '.level == "all" and .scope == "session"'
+  stops "$A"
+  notified "s:$A"
+  bell_menu mute-1h
+  bell_is '.level == "none" and (.until | . != null)'
+  ask "$YES_NO"
+  MUTED=$ASK
+  suppressed ask "$A" bell_session=none
+  bell_menu reset
+  bell_is '. == null'
+  attn session bell "$A" attention --until 1h
+  exits 0
+  bell_is '.level == "attention"'
+  taken "$PHONE" "{\"cmd\": \"push_bell_set\", \"session_id\": \"$A\", \"level\": \"none\", \"scope\": \"phone\"}"
+  bell_is '.level == "none" and .scope == "phone"'
+  taken "$PHONE" "{\"cmd\": \"push_bell_clear\", \"session_id\": \"$A\", \"scope\": \"phone\"}"
+  bell_is '.level == "attention"'
+  attn session bell "$A" --clear
+  bell_is '. == null'
+  ask "$YES_NO"
+  notified "a:$ASK"
+  unnotified "a:$MUTED"
+
+drive "While the user is at the computer the phone stays silent, and it rings once they lock the screen or turn holding off"
+  setting phone_hold_at_computer true
+  ./attn instance stop-app
+  APP=
+  restart_home
+  WITHIN=60 phone "$PHONE" .online
+  mkfifo "$W/presence"
+  wsctl presence < "$W/presence" > /dev/null 2>&1 &
+  exec 7> "$W/presence"
+  at_computer() {
+    echo "{\"visible\": true, \"system_idle_seconds\": 0, \"screen_locked\": $1}" >&7
+    becomes "presence: $2" ./attn activity
+  }
+  held() {
+    ask "$YES_NO"
+    daemon_says "held ask $ASK while you are at the computer"
+    unnotified "a:$ASK"
+  }
+  becomes "presence: away" ./attn activity
+  asker holds
+  at_computer false present
+  held
+  at_computer true away
+  notified "a:$ASK"
+  at_computer false present
+  held
+  attn settings set phone_hold_at_computer false
+  notified "a:$ASK"
+  attn settings set phone_hold_at_computer true
+  held
+  WITHDRAWN=$ASK
+  attn ask close "$ASK" --session "$A"
+  held
+  at_computer true away
+  notified "a:$ASK"
+  unnotified "a:$WITHDRAWN"
+  exec 7>&-
+  relaunch
+
+drive "The user talks to a chat from the phone and answers the call it waits on, and a command too long to show can only be refused"
+  chat approves
+  types_to_chat "good morning"
+  becomes "you said: good morning" answers
+  types_to_chat "ask git push origin main"
+  notified "s:$CHAT" '.kind == "needs_approval" and .text == "git push origin main" and .approval.partial != true'
+  CALL=$(jq -r "[.pushes[] | select(.id == \"s:$CHAT\" and .approval)] | last | .approval.call" <<< "$OUT")
+  taken "$PHONE" "{\"cmd\": \"chat_approve\", \"session_id\": \"$CHAT\", \"call\": \"$CALL\", \"choice\": \"now\"}"
+  becomes "answered yes" answers
+  sends "$PHONE" "{\"cmd\": \"chat_approve\", \"session_id\": \"$CHAT\", \"call\": \"$CALL\", \"choice\": \"refuse\"}"
+  prints '"error"'
+  types_to_chat "$(printf 'ask git status\nrm -rf build')"
+  notified "s:$CHAT" '.approval.partial and (.text | endswith("open attn to read all of it."))'
+  CALL=$(jq -r "[.pushes[] | select(.id == \"s:$CHAT\" and .approval)] | last | .approval.call" <<< "$OUT")
+  taken "$PHONE" "{\"cmd\": \"chat_approve\", \"session_id\": \"$CHAT\", \"call\": \"$CALL\", \"choice\": \"refuse\", \"words\": \"Not on a Friday\"}"
+  becomes "answered no" answers
+
+drive "A chat's unsent message is one on the phone and the computer"
+  chat drafts
+  press "sidebar.session.$CHAT"
+  onscreen "$CHAT"
+  T=tile.$(bridge state '{"of": "desktops"}' | jq -r --arg id "$CHAT" '.[].panes[] | select(.session_id == $id) | .pane_id').chat
+  taken "$PHONE" "{\"cmd\": \"chat_draft_save\", \"session_id\": \"$CHAT\", \"generation\": 1, \"text\": \"Begun on the phone\", \"pictures\": []}"
+  reads "$T.composer" "Begun on the phone*"
+  press "$T.composer"
+  key end
+  text ", ended at the desk"
+  phone "$PHONE" ".drafts[\"$CHAT\"].text == \"Begun on the phone, ended at the desk\""
+  key enter
+  becomes "you said: Begun on the phone, ended at the desk" answers
+  phone "$PHONE" ".drafts[\"$CHAT\"].text == \"\""
+
+drive "In the phone app, the user answers questions of each kind, and an answer that is out of range cannot be sent"
+  ask 'Two things.\n\n:::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\n:::\n:::question-int\nHow many workers?\nMin: 1\nMax: 5\n:::\n:::question-text\nWhich key?\nWhen: q1 = Redis\n:::\n:::question-file\nWhich picture?\n:::' --subject "Answer$N"
+  tab Queue
+  tap "Answer$N"
+  app_shows "Postgres"
+  _off_handset "Which key\?" || _fail "a question shows before its condition holds"
+  tap Redis
+  scrolls_to ask-file-elsewhere
+  enters "Which key\?" "primary"
+  enters "How many workers\?" 9
+  app_shows ask-question-q2-error
+  tap "How many workers\?"
+  handset shell input keyevent DEL
+  hide_keyboard
+  enters "How many workers\?" 3
+  enters Note "Tell Sam"
+  tap ask-send
+  hears "($ASK)"
+  prints "Answer: Redis"
+  prints "Answer: 3"
+  prints "> primary"
+  prints "> Tell Sam"
+
+drive "In the phone app, one tap answers an ask with one choice to make, and one press dismisses what an agent told the user"
+  ask "$YES_NO"
+  tab Queue
+  tap "Ship it\?"
+  tap No
+  hears "($ASK)"
+  prints "Answer: No"
+  tell "The release $N is out."
+  tab Queue
+  tap "The release $N is out."
+  tap ask-dismiss
+  phone "$PHONE" ".asks[] | select(.id == \"$ASK\") | .reply.dismissed"
+
+drive "In the phone app, the user prompts an agent, and its bell mutes it for this phone"
+  tab Queue
+  tap "phone-a$N"
+  enters "Reply to the agent" "run touch $W/typed-in-app"
+  tap Send
+  there "$W/typed-in-app"
+  tap session-bell-button
+  tap Muted
+  app_shows "Notifications: Muted"
+  ask "$YES_NO"
+  daemon_says "suppressed ask $A for phone $APP_DEVICE reason=bell_phone=none"
+  tap "Reset to default"
+  app_shows "Notifications: Default"
+
+drive "In the phone app, the user talks to a chat, stops it, and allows the call it waits on"
+  chat in-app
+  tab Queue
+  tap "in-app$N"
+  enters "Message.*" "hold tight"
+  tap Send
+  becomes "holding tight" answers
+  tap Stop
+  app_shows "Stop this turn\?"
+  tap Stop
+  becomes "Stopped" eval '_look; echo "$OUT"'
+  enters Message "ask git push origin main"
+  tap Send
+  tap Now
+  becomes "answered yes" answers
+
+drive "In the phone app, the user reads a seed, adds a note to it and parks it"
+  plant "Prune the hedge $N" --body "Use the **long** shears."
+  tab Garden
+  tap "Prune the hedge $N"
+  app_shows ".*Use the long shears.*"
+  enters Note "Rain today"
+  tap note-send
+  becomes "Rain today" ./attn seed notes "$SEED"
+  tap Park
+  enters ".*" "Dry tomorrow"
+  tap move-confirm
+  becomes parked ./attn seed show "$SEED"
+
+drive "In the phone app, the user finds a note of the Notebook by its name and reads it"
+  mkdir -p "$W/notes/plans"
+  setting notebook.root "$W/notes"
+  printf '# Harbour plan\n\nHigh tide at noon.\n' > "$W/notes/plans/harbour.md"
+  tab Notebook
+  enters "Search notes by name" harbour
+  tap "Harbour plan.*"
+  app_shows ".*High tide at noon.*"
+
+drive "In the phone app, a crew member between sessions starts from its row"
+  attn crew create "Keel$N" --agent claude
+  exits 0
+  trap 'attn handoff -m "Resting." --session "$MEMBER"; ./attn crew retire "Keel$N"' EXIT
+  attn crew set "Keel$N" --cwd "$W"
+  tab Queue
+  tap ".*Keel$N.*"
+  _in_session() { MEMBER=$(./attn crew list --all --json 2> /dev/null | jq -er --arg name "Keel$N" '.[] | select(.name == $name) | .binding_session // empty'); }
+  _until _in_session || _fail "the member never starts"
+
+drive "In the phone app, the user picks the roles that notify and pauses the phone, and Settings shows both"
+  setting phone_push.roles all
+  tab Pairings
+  tap Notifications
+  tap None
+  becomes none ./attn settings get phone_push.roles
+  tab Pairings
+  tap Pause
+  phones_page
+  named "settings.phone.$PROFILE.$APP_DEVICE.seen" "* · Paused"
+  shut
+  tap Resume
+
+drive "In the phone app, a home that is away is offline and takes nothing, and Forget there warns first"
+  tab Queue
+  setting phone_access_enabled ""
+  app_shows ".*offline.*"
+  tab Pairings
+  tap Forget
+  app_shows "Forget anyway"
+  tap Keep
+  attn settings set phone_access_enabled true
+  app_shows ".*online.*"
+  tap Forget
+  phones_page
+  hides "settings.phone.$PROFILE.$APP_DEVICE"
+  shut
