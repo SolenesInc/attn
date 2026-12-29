@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Typing a list marker before existing chat text fails to start the list",
+  "at": "2026-12-29T15:28:22.679Z",
+  "severity": "p2",
+  "source": "human",
+  "location": {
+    "path": "native/crates/attn-app/src/chat/composer_md.rs",
+    "line": 327
+  },
+  "culprit": "cdd4c22cb2bc5f3447d2b9b3f286df6057fb9f94"
+}
