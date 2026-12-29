@@ -82,7 +82,8 @@ load_recipe() {
   target_dir=""
   depinfo=""
   local vt="third_party/ghostty-vt/$(vt_platform)"
-  local app_manifest=(native/{Cargo.toml,Cargo.lock,clippy.toml,.cargo})
+  local app_manifest
+  app_manifest=(native/{Cargo.toml,Cargo.lock,clippy.toml,.cargo})
   local app_workspace=("${app_manifest[@]}" native/crates native/vendor/luau0-src native/cli/protocol)
   case "$recipe" in
     attn)
