@@ -18,6 +18,7 @@ import {
   TellChat,
 } from './chat/ChatScreen'
 import { AnswerCard, FeedCard, FindSeeds, OpenUnlisted, RunCard, ShowPicture } from './chat/Card'
+import { LoadMessageImage, ReadMessageGallery } from './chat/MessageImages'
 import { LoadPicture } from './chat/Pictures'
 import { KeepChatDraft, RestChatDraft, SaveChatDraft } from './chatDrafts'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
@@ -315,7 +316,7 @@ export const AppNoDeps = Native.component({
                       )
                       .on('layout', ({ layout }) => RootMessage.MeasuredTabs({ height: layout.height }))
                       .children(TabBar(h, { props: { tab: rootOf(stack) } })),
-                fullscreen ? null : DiagramRenderers(h, { key: 'diagrams' }),
+                DiagramRenderers(h, { key: 'diagrams' }),
               ),
           )
       },
@@ -365,6 +366,8 @@ export const appLayers = Layer.mergeAll(
   AnswerCard.layer,
   FeedCard.layer,
   LoadPicture.layer,
+  LoadMessageImage.layer,
+  ReadMessageGallery.layer,
   LoadArtifact.layer,
   ListNotebookFolder.layer,
   FindNotes.layer,

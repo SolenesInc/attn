@@ -467,6 +467,11 @@ export type Call =
   | ({ readonly kind: 'confirm'; readonly question: Confirm } & Pending<boolean>)
   | ({ readonly kind: 'readFile'; readonly path: string; readonly atMost: number } & Pending<string>)
   | ({
+      readonly kind: 'readFileBytes'
+      readonly path: string
+      readonly atMost: number
+    } & Pending<Uint8Array>)
+  | ({
       readonly kind: 'showFile'
       readonly how: 'play' | 'open'
       readonly path: string
@@ -673,6 +678,8 @@ const makeWorld = (options: Options) =>
           ).pipe(Effect.andThen(Effect.never)),
         ),
       readFile: (path, atMost) => pending((answer) => ({ kind: 'readFile', path, atMost, ...answer })),
+      readFileBytes: (path, atMost) =>
+        pending((answer) => ({ kind: 'readFileBytes', path, atMost, ...answer })),
       showFile: (how, { path, mediaType }) =>
         pending((answer) => ({ kind: 'showFile', how, path, mediaType, ...answer })),
       shareFile: ({ path, mediaType }) =>
@@ -1147,6 +1154,7 @@ const describeCall = (call: Call) => {
     case 'copy':
       return { kind: call.kind, text: call.text }
     case 'readFile':
+    case 'readFileBytes':
       return { kind: call.kind, path: call.path }
     case 'showFile':
       return { kind: call.kind, how: call.how, path: call.path, mediaType: call.mediaType }

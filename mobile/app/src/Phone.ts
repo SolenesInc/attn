@@ -395,6 +395,7 @@ export class Phone extends Context.Service<
      */
     readonly openFile: (pairingId: string, link: FileLink) => Stream.Stream<FileNews>
     readonly readFile: (path: string, atMost: number) => Effect.Effect<string, PhoneError>
+    readonly readFileBytes: (path: string, atMost: number) => Effect.Effect<Uint8Array, PhoneError>
     /** Answers false when nothing on this phone shows the file. */
     readonly showFile: (
       how: 'play' | 'open',
@@ -748,6 +749,11 @@ export class Phone extends Context.Service<
         readFile: (path, atMost) =>
           Effect.tryPromise({
             try: async () => new TextDecoder().decode(await native.files().read(path, atMost)),
+            catch: phoneError,
+          }),
+        readFileBytes: (path, atMost) =>
+          Effect.tryPromise({
+            try: () => native.files().read(path, atMost),
             catch: phoneError,
           }),
         showFile: (how, { path, mediaType }) =>

@@ -256,7 +256,7 @@ describe('files that an ask links, on the phone', () => {
             {
               _tag: 'assistant',
               id: 'm-2',
-              text: `Read \`/home/v/.attn/file-cache/files/p-1/${hash}/budget.pdf\`. Here is [the run](out/run.mp4) and ![the graph](graph.png).`,
+              text: `Read \`/home/v/.attn/file-cache/files/p-1/${hash}/budget.pdf\`. Here is [the run](out/run.mp4) and ![the graph](graph.svg).`,
             },
           ],
           older: { more: false, reading: false },
@@ -273,7 +273,7 @@ describe('files that an ask links, on the phone', () => {
         assert.deepStrictEqual(w.openedLinks().at(-1)!.link, { target: 'out/run.mp4', shownBy })
         yield* w.press(role('button', '‹ Back'))
         yield* w.press(role('link', 'the graph'))
-        assert.deepStrictEqual(w.openedLinks().at(-1)!.link, { target: 'graph.png', shownBy })
+        assert.deepStrictEqual(w.openedLinks().at(-1)!.link, { target: 'graph.svg', shownBy })
       }),
     ),
   )

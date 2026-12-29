@@ -1,3 +1,4 @@
+import type * as Mount from '@effect/ui/Mount'
 import type * as View from '@effect/ui/View'
 import { Image, Pressable } from '@effect/ui-native/kit'
 import type * as Native from '@effect/ui-native/Native'
@@ -25,7 +26,7 @@ import { diagramPage, webView } from './WebView'
 export type Place = { readonly machine: string; readonly path: string }
 
 export type ImageShown =
-  | { readonly status: 'loading' }
+  | { readonly status: 'loading'; readonly mount?: Mount.Issued<AppMessage, never, unknown, any> }
   | {
       readonly status: 'loaded'
       readonly key: string
@@ -33,7 +34,7 @@ export type ImageShown =
       readonly width: number
       readonly height: number
     }
-  | { readonly status: 'failed'; readonly message: string }
+  | { readonly status: 'failed'; readonly message: string; readonly retry?: AppMessage }
   | { readonly status: 'link' }
 
 export type NumberedCommand = { readonly block: CommandBlock; readonly run: AppMessage | null }
@@ -356,7 +357,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     const shown = context.image(src)
     switch (shown.status) {
       case 'loaded':
-        return Pressable(h, { onPress: AppMessage.PressedImage({ src }) })
+        return Pressable(h, { onPress: AppMessage.PressedImage({ src, key: shown.key }) })
           .key(key)
           .prop('accessibilityRole', 'imagebutton')
           .prop('accessibilityLabel', `Open ${alt || 'the image'} full screen`)
@@ -374,11 +375,13 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
                 AppMessage.LoadedImageView({ key: shown.key, width: source.width, height: source.height }),
               ),
           )
-      case 'loading':
-        return h.text
+      case 'loading': {
+        const placeholder = h.text
           .key(key)
           .style({ ...body, color: palette.muted })
           .children(alt ? `Loading ${alt}…` : 'Loading image…')
+        return shown.mount ? placeholder.onMount(shown.mount) : placeholder
+      }
       case 'link': {
         const label = alt || src
         return h.text
@@ -389,13 +392,29 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
           .on('press', () => context.press(src))
           .children(label)
       }
-      case 'failed':
-        return h.text
-          .key(key)
+      case 'failed': {
+        const errorText = h.text
           .prop('accessibilityRole', 'image')
           .prop('accessibilityLabel', alt)
           .style({ ...body, color: palette.error })
           .children(shown.message)
+        if (shown.retry === undefined) return errorText.key(key)
+        return h.view
+          .key(key)
+          .style({ gap: 4 })
+          .children(
+            errorText,
+            Pressable(h, { onPress: shown.retry, props: { hitSlop: 12, pressedStyle: { opacity: 0.6 } } })
+              .prop('accessibilityRole', 'button')
+              .prop('accessibilityLabel', 'Try again')
+              .style({ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' })
+              .children(
+                h.text
+                  .style({ fontSize: 13, fontWeight: '600', color: palette.accent })
+                  .children('Try again'),
+              ),
+          )
+      }
     }
   }
 

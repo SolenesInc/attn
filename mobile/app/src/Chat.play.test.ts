@@ -1,15 +1,30 @@
 import { deflateRawSync } from 'node:zlib'
 import { Locator, TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { fromBase64 } from 'attn-phone-core/bytes'
 import type { DraftCopy } from 'attn-phone-core/chat/draft'
 import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
 import { treeOf, type TreePlace } from 'attn-phone-core/chat/tree'
+import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
+import { homeFilesApi } from 'attn-phone-core/link'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
-import { now, nth, minutesAgo, personal, phone, role, session, testId, type World, galleryIn } from './world'
+import {
+  now,
+  nth,
+  minutesAgo,
+  personal,
+  phone,
+  role,
+  session,
+  testId,
+  type World,
+  galleryIn,
+  htmlIn,
+} from './world'
 
 const ordinary: QueueSession = {
   ...session('s-1', 'Fix the gap', 'waiting', minutesAgo(4)),
@@ -2099,5 +2114,358 @@ describe('a chat as a tree', () => {
         }),
       chatOf([...first, ...third]),
     ),
+  )
+})
+
+describe('inline visuals in an assistant reply', () => {
+  const openedWithFiles = <E>(body: (w: World) => Effect.Effect<void, E, any>, api = homeFilesApi) =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).welcome(api)
+        yield* w.home(personal).sessions([ordinary])
+        yield* w.press(Locator.text(ordinary.title))
+        yield* body(w)
+      }),
+    )
+
+  const savedPicture = (name: string, path: string, mediaType: string, bytes: number) => ({
+    name,
+    kind: HomeGatewayFileKind.Picture,
+    mediaType,
+    bytes,
+    copyMadeAt: null,
+    path,
+    uri: `file:///cache/${path}`,
+    keptUntil: now + 7 * 24 * 60 * 60_000,
+  })
+
+  const openLinkFor = (w: World, entryId: string, target: string) => {
+    const found = w
+      .openedLinks()
+      .findLast(
+        (opened) => opened.open && opened.link.target === target && opened.link.shownBy.entry_id === entryId,
+      )
+    if (found === undefined)
+      throw new Error(
+        `no open link for ${entryId}/${target}; links: ${JSON.stringify(
+          w.openedLinks().map(({ link, open }) => ({ link, open })),
+        )}`,
+      )
+    return found
+  }
+
+  const deliverFile = (
+    w: World,
+    entryId: string,
+    target: string,
+    news: Parameters<ReturnType<World['openedLinks']>[number]['tell']>[0],
+  ) =>
+    Effect.andThen(
+      Effect.sync(() => openLinkFor(w, entryId, target).tell(news)),
+      w.settle,
+    )
+
+  it.effect(
+    'renders a Mermaid diagram through Owner once settled, opens it in zoom on press, and avoids re-rendering',
+    () =>
+      openedWithFiles((w) =>
+        Effect.gen(function* () {
+          const diagram = 'graph TD\n  A-->B'
+          const svg = '<svg viewBox="0 0 120 60" data-chat-diagram="1"></svg>'
+          const markdown = `Flow:\n\n\`\`\`mermaid\n${diagram}\n\`\`\``
+          yield* shows(
+            w,
+            chatOf([asked('u', 'Draw it'), said('m-1', markdown, { streaming: true })], {
+              state: { status: 'working', since: now },
+            }),
+          )
+          yield* w.expect(testId('diagram-renderer')).toBeAbsent()
+
+          const settledView = chatOf([asked('u', 'Draw it'), said('m-1', markdown), settled('t-1')])
+          yield* w.showChat(settledView)
+          assert.strictEqual((yield* w.all(testId('diagram-renderer'))).length, 1)
+          yield* w.fire(testId('diagram-renderer'), 'message', { data: JSON.stringify({ svg }) })
+          yield* w.expect(testId('diagram-renderer')).toBeAbsent()
+          assert.include(yield* htmlIn(w, testId('ask-diagram')), svg)
+
+          yield* w.showChat({ ...settledView })
+          yield* w.expect(testId('diagram-renderer')).toBeAbsent()
+
+          yield* w.press(testId('ask-diagram'))
+          assert.include(yield* htmlIn(w, testId('zoom')), svg)
+          yield* w.press(button('Done'))
+          yield* w.expect(testId('zoom')).toBeAbsent()
+        }),
+      ),
+  )
+
+  it.effect(
+    'loads local raster images via openFile, closes each stream, preserves message identity, and opens data URLs in zoom',
+    () =>
+      openedWithFiles((w) =>
+        Effect.gen(function* () {
+          const pngOneBase64 = 'cG5nLW9uZQ=='
+          const pngTwoBase64 = 'cG5nLXR3bw=='
+          const gifBase64 =
+            'R0lGODlhAQABAIAAAAAAAP///yH5BAAKAAAALAAAAAABAAEAAAICRAEAIfkEAAoAAAAsAAAAAAEAAQAAAgJMAQA7'
+          const pngOneBytes = fromBase64(pngOneBase64)
+          const pngTwoBytes = fromBase64(pngTwoBase64)
+          const gifBytes = fromBase64(gifBase64)
+
+          const firstMessage = 'First:\n\n![before](shot.png)\n\n![motion](clip.gif)'
+          yield* shows(
+            w,
+            chatOf([asked('u-1', 'Show first'), said('m-1', firstMessage, { streaming: true })], {
+              state: { status: 'working', since: now },
+            }),
+          )
+          assert.isEmpty(w.openedLinks())
+
+          const rows = [
+            asked('u-1', 'Show first'),
+            said('m-1', firstMessage),
+            settled('t-1'),
+            asked('u-2', 'Show second'),
+            said('m-2', 'Second:\n\n![after](shot.png)'),
+            settled('t-2'),
+          ]
+          yield* w.showChat(chatOf(rows))
+          assert.deepStrictEqual(
+            w.openedLinks().map(({ pairingId, link }) => ({ pairingId, ...link })),
+            [
+              {
+                pairingId: personal.id,
+                target: 'shot.png',
+                shownBy: { session_id: 's-1', entry_id: 'm-1' },
+              },
+              {
+                pairingId: personal.id,
+                target: 'clip.gif',
+                shownBy: { session_id: 's-1', entry_id: 'm-1' },
+              },
+              {
+                pairingId: personal.id,
+                target: 'shot.png',
+                shownBy: { session_id: 's-1', entry_id: 'm-2' },
+              },
+            ],
+          )
+
+          const firstShot = savedPicture('shot.png', 'm1/shot.png', 'image/png', pngOneBytes.length)
+          const firstClip = savedPicture('clip.gif', 'm1/clip.gif', 'image/gif', gifBytes.length)
+          const secondShot = savedPicture('shot.png', 'm2/shot.png', 'image/png', pngTwoBytes.length)
+          yield* deliverFile(w, 'm-1', 'shot.png', { _tag: 'Receiving', file: firstShot, received: 0 })
+          assert.isTrue(openLinkFor(w, 'm-1', 'shot.png').open)
+          yield* w.expect(role('image', 'before')).toBeAbsent()
+          yield* deliverFile(w, 'm-1', 'shot.png', { _tag: 'Saved', file: firstShot })
+          yield* deliverFile(w, 'm-1', 'clip.gif', { _tag: 'Receiving', file: firstClip, received: 0 })
+          yield* deliverFile(w, 'm-1', 'clip.gif', { _tag: 'Saved', file: firstClip })
+          yield* deliverFile(w, 'm-2', 'shot.png', { _tag: 'Receiving', file: secondShot, received: 0 })
+          yield* deliverFile(w, 'm-2', 'shot.png', { _tag: 'Saved', file: secondShot })
+
+          assert.deepStrictEqual(
+            w.openedLinks().map(({ open }) => open),
+            [false, false, false],
+          )
+          assert.strictEqual(yield* w.prop(role('image', 'before'), 'source'), firstShot.uri)
+          assert.strictEqual(yield* w.prop(role('image', 'motion'), 'source'), firstClip.uri)
+          assert.strictEqual(yield* w.prop(role('image', 'after'), 'source'), secondShot.uri)
+          assert.isEmpty(w.pending())
+
+          yield* w.fire(role('image', 'before'), 'load', {
+            source: { uri: firstShot.uri, width: 640, height: 320 },
+          })
+          assert.strictEqual(yield* w.prop(role('image', 'before'), 'aspectRatio'), 2)
+
+          yield* w.showChat(chatOf(rows))
+          assert.lengthOf(w.openedLinks(), 3)
+
+          yield* w.press(role('imagebutton', 'Open motion full screen'))
+          yield* w.refuse(
+            w.take('readFileBytes', ({ path }) => path === firstShot.path),
+            'cached image evicted',
+          )
+          yield* w.answer(
+            w.take('readFileBytes', ({ path }) => path === firstClip.path),
+            gifBytes,
+          )
+          assert.deepStrictEqual(yield* galleryIn(w), {
+            pictures: [{ url: `data:image/gif;base64,${gifBase64}`, name: 'motion' }],
+            at: 0,
+          })
+          yield* w.press(button('Done'))
+          yield* w.expect(testId('zoom')).toBeAbsent()
+
+          yield* w.press(role('imagebutton', 'Open motion full screen'))
+          yield* w.answer(
+            w.take('readFileBytes', ({ path }) => path === firstShot.path),
+            pngOneBytes,
+          )
+          yield* w.answer(
+            w.take('readFileBytes', ({ path }) => path === firstClip.path),
+            gifBytes,
+          )
+          assert.deepStrictEqual(yield* galleryIn(w), {
+            pictures: [
+              { url: `data:image/png;base64,${pngOneBase64}`, name: 'before' },
+              { url: `data:image/gif;base64,${gifBase64}`, name: 'motion' },
+            ],
+            at: 1,
+          })
+          yield* w.press(button('Done'))
+          yield* w.expect(testId('zoom')).toBeAbsent()
+
+          yield* w.press(role('imagebutton', 'Open after full screen'))
+          yield* w.refuse(
+            w.take('readFileBytes', ({ path }) => path === secondShot.path),
+            'Could not read cached image',
+          )
+          yield* w.expect(testId('zoom')).toBeAbsent()
+          yield* sees(w, 'Could not read cached image')
+
+          yield* w.press(role('imagebutton', 'Open after full screen'))
+          yield* w.answer(
+            w.take('readFileBytes', ({ path }) => path === secondShot.path),
+            pngTwoBytes,
+          )
+          assert.deepStrictEqual(yield* galleryIn(w), {
+            pictures: [{ url: `data:image/png;base64,${pngTwoBase64}`, name: 'after' }],
+            at: 0,
+          })
+        }),
+      ),
+  )
+
+  it.effect('never calls openFile for remote, data:, non-raster, or off-screen images', () =>
+    openedWithFiles((w) =>
+      Effect.gen(function* () {
+        const older = [
+          asked('u-old', 'Earlier'),
+          said('m-old', '![archived](old.png)'),
+          settled('t-old'),
+          ...Array.from({ length: 100 }, (_, index) => asked(`u-${index}`, `History message ${index}`)),
+        ]
+        const latest = said(
+          'm-now',
+          [
+            '![remote](https://example.com/pic.png)',
+            '![plain http](http://example.com/pic.jpg)',
+            '![inline](data:image/png;base64,abc)',
+            '![vector](diagram.svg)',
+          ].join('\n\n'),
+        )
+        const length = 6000
+        const scrolledTo = (y: number) =>
+          w.fire(feed, 'scroll', {
+            x: 0,
+            y,
+            width: 390,
+            height: 500,
+            contentWidth: 390,
+            contentHeight: length,
+          })
+        yield* w.showChat(chatOf([...older, latest, settled('t-now')]))
+        yield* w.fire(feed, 'layout', { layout: { x: 0, y: 0, width: 390, height: 500 } })
+        yield* w.fire(feed, 'contentSizeChange', { width: 390, height: length })
+        yield* scrolledTo(length - 500)
+        assert.isEmpty(w.openedLinks())
+        yield* w.expect(role('link', 'remote')).toExist()
+        yield* w.expect(role('link', 'plain http')).toExist()
+        yield* w.expect(role('link', 'vector')).toExist()
+        yield* sees(w, 'This image opens on your computer.')
+
+        yield* scrolledTo(3000)
+        yield* scrolledTo(0)
+        assert.deepStrictEqual(
+          w.openedLinks().map(({ link }) => link),
+          [{ target: 'old.png', shownBy: { session_id: 's-1', entry_id: 'm-old' } }],
+        )
+      }),
+    ),
+  )
+
+  it.effect('keeps local raster images as links on homes before homeFilesApi', () =>
+    openedWithFiles(
+      (w) =>
+        Effect.gen(function* () {
+          yield* shows(w, chatOf([asked('u-1', 'Show'), said('m-1', '![before](shot.png)'), settled('t-1')]))
+          assert.isEmpty(w.openedLinks())
+          yield* w.expect(role('link', 'before')).toExist()
+        }),
+      homeFilesApi - 1,
+    ),
+  )
+
+  it.effect(
+    'shows an error when loading fails, aborts non-picture files on Receiving, and separates manual retry from reconnect retry',
+    () =>
+      openedWithFiles((w) =>
+        Effect.gen(function* () {
+          const view = chatOf([
+            asked('u-1', 'Show them'),
+            said('m-1', '![gone](gone.png)\n\n![flaky](flaky.png)\n\n![raw](scan.tiff)'),
+            settled('t-1'),
+          ])
+          yield* shows(w, view)
+
+          const tiffLink = openLinkFor(w, 'm-1', 'scan.tiff')
+          yield* deliverFile(w, 'm-1', 'scan.tiff', {
+            _tag: 'Receiving',
+            file: {
+              ...savedPicture('scan.tiff', 'm1/scan.tiff', 'image/tiff', 12_000_000),
+              kind: HomeGatewayFileKind.Other,
+            },
+            received: 0,
+          })
+          assert.isFalse(tiffLink.open)
+          yield* sees(w, 'This image opens on your computer.')
+          yield* w.expect(button('Try again')).toBeAbsent()
+
+          yield* deliverFile(w, 'm-1', 'gone.png', {
+            _tag: 'Failed',
+            message: 'ai-sandbox is unreachable',
+            refused: true,
+          })
+          yield* deliverFile(w, 'm-1', 'flaky.png', {
+            _tag: 'Failed',
+            message: 'Mac went offline',
+            refused: false,
+          })
+          assert.deepStrictEqual(
+            w.openedLinks().map(({ open }) => open),
+            [false, false, false],
+          )
+          yield* sees(w, 'ai-sandbox is unreachable')
+          yield* sees(w, 'Mac went offline')
+          assert.lengthOf(yield* w.all(button('Try again')), 2)
+
+          yield* w.showChat({ ...view, status: { _tag: 'Offline', reason: 'gone' } })
+          yield* w.showChat(view)
+          assert.deepStrictEqual(
+            w
+              .openedLinks()
+              .slice(3)
+              .map(({ link }) => link.target),
+            ['flaky.png'],
+          )
+          const savedFlaky = savedPicture('flaky.png', 'm1/flaky.png', 'image/png', 4)
+          yield* deliverFile(w, 'm-1', 'flaky.png', { _tag: 'Saved', file: savedFlaky })
+          assert.strictEqual(yield* w.prop(role('image', 'flaky'), 'source'), savedFlaky.uri)
+          assert.lengthOf(yield* w.all(button('Try again')), 1)
+
+          yield* w.press(button('Try again'))
+          assert.deepStrictEqual(
+            w
+              .openedLinks()
+              .slice(4)
+              .map(({ link }) => link.target),
+            ['gone.png'],
+          )
+          const savedGone = savedPicture('gone.png', 'm1/gone.png', 'image/png', 6)
+          yield* deliverFile(w, 'm-1', 'gone.png', { _tag: 'Saved', file: savedGone })
+          assert.strictEqual(yield* w.prop(role('image', 'gone'), 'source'), savedGone.uri)
+          yield* w.expect(button('Try again')).toBeAbsent()
+        }),
+      ),
   )
 })

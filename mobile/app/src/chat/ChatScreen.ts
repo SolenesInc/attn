@@ -26,7 +26,7 @@ import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/r
 import type { ChatAssistantRow, ChatReasoningRow, ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
-import { homePushBellApi, homeTreeApi } from 'attn-phone-core/link'
+import { homeFilesApi, homePushBellApi, homeTreeApi } from 'attn-phone-core/link'
 import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import {
@@ -58,7 +58,7 @@ import {
 } from '../model'
 import { composerKey, emptyChatDraft, fieldWords } from '../chatDrafts'
 import { Owner, hideKeyboard, pageIn, placeFilesCommand, replyFailure, saysSomething } from '../Owner'
-import { ZoomView, carries, zoomAfter, zoomWidths } from '../Page'
+import { ZoomView, carries, diagramShown, zoomAfter, zoomWidths } from '../Page'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
 import { navigationOf } from '../routes'
@@ -81,6 +81,15 @@ import {
   withMeasure,
 } from './Permission'
 import {
+  MessageImageState,
+  ReadMessageGallery,
+  failedMessageImages,
+  loadMessageImages,
+  messageGalleryRequest,
+  messageImagesAfter,
+  type MessageImageStates,
+} from './MessageImages'
+import {
   PictureState,
   SaidWithChips,
   failedToLoad,
@@ -91,7 +100,7 @@ import {
 } from './Pictures'
 import { PlacePanel, panelHeight, standingAt, viewAt } from './Place'
 import { askOfCard } from './Card'
-import { ItemView, Retry, fullKey, leastHeight, litFor, type Revoke, type Shown } from './Rows'
+import { ItemView, Retry, fullKey, leastHeight, litFor, parsedRow, type Revoke, type Shown } from './Rows'
 import { Sheet, SheetOver, sheetAfter, sheetOf } from './Sheets'
 import { TreeButton, TreeOver } from './Tree'
 
@@ -376,6 +385,7 @@ const ChatLocal = Schema.Struct({
   copying: Schema.NullOr(Schema.String),
   copied: Schema.NullOr(Schema.String),
   pictures: Schema.Record(Schema.String, PictureState),
+  messageImages: Schema.Record(Schema.String, MessageImageState),
   zoom: Schema.NullOr(Zoom),
   zoomWidth: Schema.NullOr(Schema.Finite),
   toast: Schema.NullOr(Schema.String),
@@ -898,6 +908,26 @@ const idsInRow = (row: ChatAssistantRow | ChatReasoningRow): MentionedIds => {
   return ids
 }
 
+const mermaidDiagrams = new WeakMap<ChatView, ReadonlyArray<string>>()
+
+const mermaidDiagramsIn = (view: ChatView): ReadonlyArray<string> => {
+  const known = mermaidDiagrams.get(view)
+  if (known) return known
+  const diagrams = new Set<string>()
+  for (const shown of [
+    view.rows,
+    view.looked?.rows ?? [],
+    ...Array.from(view.unfolded.values(), (work) => work.rows),
+  ])
+    for (const row of shown) {
+      if (row._tag !== 'assistant' || row.streaming === true || !row.text.includes('mermaid')) continue
+      for (const diagram of parsedRow(row).diagrams) diagrams.add(diagram)
+    }
+  const result = [...diagrams]
+  mermaidDiagrams.set(view, result)
+  return result
+}
+
 const idsInRows = ({ rows, looked, unfolded }: ChatView): MentionedIds => {
   const seeds = new Set<string>()
   const sessions = new Set<string>()
@@ -990,7 +1020,7 @@ export const ChatScreen = Native.component({
       owner: Owner,
       report: ({ view }, { pairingId }) => ({
         markdowns: [],
-        diagrams: [],
+        diagrams: view === null ? [] : mermaidDiagramsIn(view),
         mentioned: view === null ? [] : mentionedIn(pairingId, idsInRows(view)),
         ages: false,
       }),
@@ -1011,6 +1041,7 @@ export const ChatScreen = Native.component({
     copying: null,
     copied: null,
     pictures: {},
+    messageImages: {},
     zoom: null,
     zoomWidth: null,
     toast: null,
@@ -1158,6 +1189,8 @@ export const ChatScreen = Native.component({
         const soughtAsk = soughtCard(view, model.seekingAsk)
         const failed = cameLive ? failedToLoad(model.pictures, Object.keys(model.pictures)) : []
         const loading = loadPictures(model.pictures, props, failed)
+        const failedImages = cameLive ? failedMessageImages(model.messageImages) : []
+        const loadingImages = loadMessageImages(model.messageImages, props, failedImages)
         const shown = $.evolve({
           view,
           permission,
@@ -1165,6 +1198,7 @@ export const ChatScreen = Native.component({
           ...(stopOver ? { stop: null } : {}),
           inboxOpen: model.inboxOpen && (view.state?.inbox ?? []).length > 0,
           ...(failed.length > 0 ? { pictures: loading.pictures } : {}),
+          ...(failedImages.length > 0 ? { messageImages: loadingImages.images } : {}),
           asked: unasked.length === 0 ? asked : new Set([...asked, ...unasked]),
           ...(follows || arrived || wentOn ? toEnd(model) : {}),
           ...(toast === undefined ? {} : { toast }),
@@ -1175,6 +1209,7 @@ export const ChatScreen = Native.component({
           ...(seeking === null ? readFolds(shownView, opened) : sought.run),
           ...readRules(unasked),
           ...loading.run,
+          ...loadingImages.run,
           ...run,
           ...(toast === undefined ? [] : [WaitBeforeCopyToastEnds.make()]),
           ...(wanted === looksAt ? [] : [tell({ ask: 'look', place: wanted })]),
@@ -1481,6 +1516,14 @@ export const ChatScreen = Native.component({
         const gallery = galleryOf(model.pictures, message.ids, message.id)
         return gallery ? $.evolve({ zoom: gallery }) : model
       }
+      case 'PressedImage': {
+        const gallery = messageGalleryRequest(seen, model.messageImages, message.key, parsedRow)
+        return gallery ? $.run(ReadMessageGallery.make(gallery)) : model
+      }
+      case 'OpenedMessageGallery':
+        return $.evolve({ zoom: { kind: 'gallery', pictures: message.pictures, at: message.at } })
+      case 'FailedMessageGallery':
+        return $.evolve({ toast: message.message }).run(WaitBeforeCopyToastEnds.make())
       case 'PressedHideKeyboard':
         return $.run(hideKeyboard)
       default: {
@@ -1492,6 +1535,11 @@ export const ChatScreen = Native.component({
         if (zoom) return $.evolve(zoom)
         const loaded = picturesAfter(model.pictures, props, message)
         if (loaded) return $.evolve({ pictures: loaded.pictures }).run(...loaded.run)
+        const loadedImages = messageImagesAfter(model.messageImages, props, message)
+        if (loadedImages)
+          return loadedImages.images === model.messageImages && loadedImages.run.length === 0
+            ? model
+            : $.evolve({ messageImages: loadedImages.images }).run(...loadedImages.run)
         const go = navigationOf(message)
         return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : model
       }
@@ -1551,6 +1599,7 @@ export const ChatScreen = Native.component({
         ...(session.bot === null ? {} : { bot: session.title }),
       },
       palette,
+      diagram: diagramShown(owner),
       mention: mentionsShown(owner, open.pairingId),
       mentions: wordsShown(owner, open.pairingId),
       files: sessionFilesOf(owner, open),
@@ -1562,6 +1611,8 @@ export const ChatScreen = Native.component({
       long: local.long,
       copied: local.copied,
       pictures: local.pictures as PictureStates,
+      messageImages: local.messageImages as MessageImageStates,
+      loadsMessageImages: home.api >= homeFilesApi,
       held: local.held,
       revokes: local.revokes as Readonly<Record<string, Revoke>>,
       questions: new Set(

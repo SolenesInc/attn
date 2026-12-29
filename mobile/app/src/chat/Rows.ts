@@ -4,9 +4,11 @@ import type { ChatItem } from 'attn-phone-core/chat/items'
 import { foldKey, isCompaction } from 'attn-phone-core/chat/items'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type {
+  ChatAssistantRow,
   ChatCallRow,
   ChatEndRow,
   ChatNoticeRow,
+  ChatReasoningRow,
   ChatState,
   ChatUserRow,
 } from 'attn-phone-core/chat/rows.generated'
@@ -41,6 +43,7 @@ import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
 import { Fade, Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
+import { messageImageShown, type MessageImageStates } from './MessageImages'
 import { SaidWithChips, SentPictures, sentSize, type PictureStates } from './Pictures'
 import { Departure, EditButton, Versions } from './Place'
 
@@ -50,6 +53,7 @@ export type Shown = {
   readonly open: OpenSession
   readonly agent: Agent
   readonly palette: ChatPalette
+  readonly diagram: MarkdownContext['diagram']
   readonly mention: ShowMention
   readonly mentions: MentionIndex
   readonly files: ListedFiles | undefined
@@ -61,6 +65,8 @@ export type Shown = {
   readonly long: ReadonlySet<string>
   readonly copied: string | null
   readonly pictures: PictureStates
+  readonly messageImages: MessageImageStates
+  readonly loadsMessageImages: boolean
   readonly held: Readonly<Record<string, ReadonlyArray<HeldRule>>>
   readonly revokes: Readonly<Record<string, Revoke>>
   /** The bot's questions that the home tells of, which the phone draws to answer in place. */
@@ -83,7 +89,7 @@ const parsedText = (row: ChatRow, text: string): Parsed => {
   return parsed
 }
 
-const parsedRow = (row: ChatRow & { readonly text: string }): Parsed => parsedText(row, row.text)
+export const parsedRow = (row: ChatRow & { readonly text: string }): Parsed => parsedText(row, row.text)
 
 const answerHeadings = [
   { fontSize: 20, lineHeight: 26 },
@@ -106,11 +112,20 @@ const lookOf = (palette: ChatPalette, size: 'answer' | 'work'): MarkdownLook => 
 })
 
 const contextOf = (
-  { palette, open, mention, mentions, files }: Shown,
-  entryId: string,
+  { palette, diagram, messageImages, loadsMessageImages, open, mention, mentions, files }: Shown,
+  row: ChatAssistantRow | ChatReasoningRow,
   size: 'answer' | 'work',
 ): MarkdownContext => ({
-  ...plainContext(palette, () => ({ status: 'loading' }), mention, pressLink({ ...open, entryId })),
+  ...plainContext(palette, diagram, mention, pressLink({ ...open, entryId: row.id })),
+  ...(row._tag === 'assistant'
+    ? {
+        image: (src) =>
+          messageImageShown(messageImages, row.id, src, {
+            canLoad: loadsMessageImages,
+            streaming: row.streaming === true,
+          }),
+      }
+    : {}),
   mentions,
   ...(files === undefined
     ? {}
@@ -528,7 +543,7 @@ const Step = (h: H, shown: Shown, item: Extract<ChatItem, { readonly kind: 'step
     case 'assistant':
       return h.view
         .style({ paddingBottom: 8 })
-        .children(ParsedMarkdown(h, contextOf(shown, row.id, 'work'), parsedRow(row)))
+        .children(ParsedMarkdown(h, contextOf(shown, row, 'work'), parsedRow(row)))
     case 'notice':
       return isCompaction(row)
         ? Compaction(h, palette, row, true)
@@ -555,7 +570,7 @@ const Step = (h: H, shown: Shown, item: Extract<ChatItem, { readonly kind: 'step
         item.open && row.text.trim() !== ''
           ? h.view
               .style({ paddingLeft: 24, paddingBottom: 8 })
-              .children(ParsedMarkdown(h, contextOf(shown, row.id, 'work'), parsedRow(row)))
+              .children(ParsedMarkdown(h, contextOf(shown, row, 'work'), parsedRow(row)))
           : null,
       )
     }
@@ -788,7 +803,7 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
         .prop('testID', 'chat-answer')
         .style({ paddingTop: 10 })
         .children(
-          ParsedMarkdown(h, contextOf(shown, item.row.id, 'answer'), parsedRow(item.row)),
+          ParsedMarkdown(h, contextOf(shown, item.row, 'answer'), parsedRow(item.row)),
           ...linkedSurfaces(item.row.text, parsedRow(item.row)).map((surfaceId) =>
             h.view
               .key(`surface/${surfaceId}`)
