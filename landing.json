@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "3bb84d70f0a6208865eef11b9f6808dc2154b47f",
+  "head": "a5e7eb3298993048126aec6513502a0655bad4d8",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 74.865,
+    "ranOn": "a5e7eb3298993048126aec6513502a0655bad4d8"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges",
+    "owner": "s-w8716m"
+  },
+  "recordings": []
+}
