@@ -68,7 +68,7 @@ local function closing_message_read(all: { Worker }): boolean
 	local bot = from_attn.read.value("sessions", subject.session) or {}
 	local settled_at = shared.comparable(bot.turn_settled_at)
 	for _, worker in all do
-		if not worker.done or (worker.awaited_until and settled_at < worker.awaited_until) then
+		if worker.busy or (worker.awaited_until and settled_at < worker.awaited_until) then
 			return false
 		end
 	end
@@ -82,7 +82,7 @@ end
 local function dots(all: { Worker }): any
 	local strip = {}
 	for i, worker in all do
-		strip[i] = ui.dot({ key = "line.dot." .. worker.id, state = worker.state })
+		strip[i] = ui.dot({ key = "line.dot." .. worker.id, state = worker.state or "idle" })
 	end
 	return ui.row({ gap = 3, align = "center", wrap = true, shrink = true }, strip)
 end
@@ -166,7 +166,7 @@ end
 
 local function row(worker: Worker): any
 	return pressable(worker, "line.worker." .. worker.id, 6, {
-		ui.row({ h = 17, align = "center" }, { ui.dot({ state = worker.state }) }),
+		ui.row({ h = 17, align = "center" }, { ui.dot({ state = worker.state or "idle" }) }),
 		ui.text(worker.title, { size = 13, color = "text", w = 190, truncate = true }),
 		ui.col({ grow = 1, shrink = true, minW = 0, pt = 1 }, {
 			quiet(worker.says),
@@ -178,7 +178,7 @@ end
 local function lone(worker: Worker, key: string): any
 	return box({
 		pressable(worker, key, 8, {
-			ui.row({ h = 18, align = "center" }, { ui.dot({ state = worker.state }) }),
+			ui.row({ h = 18, align = "center" }, { ui.dot({ state = worker.state or "idle" }) }),
 			ui.col({ grow = 1, shrink = true, minW = 0 }, {
 				ui.row({ gap = 10, align = "center" }, {
 					name(worker.title),
@@ -215,7 +215,7 @@ local function several(all: { Worker }, title: string): any
 		}),
 	}
 	for _, worker in all do
-		if open or NEEDS_SOMEBODY[worker.state] then
+		if open or NEEDS_SOMEBODY[worker.state or "idle"] then
 			table.insert(rows, row(worker))
 		end
 	end

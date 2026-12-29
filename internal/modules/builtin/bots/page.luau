@@ -179,6 +179,9 @@ local function save_instructions(submitted_text: string?)
 end
 
 local function switch_tab(next_tab: string)
+	if tab == "workers" and next_tab ~= tab then
+		worker_list.closed()
+	end
 	tab = next_tab
 	if next_tab == "instructions" then
 		attn.focus("instructions")

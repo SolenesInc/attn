@@ -6,18 +6,42 @@ local attn = require("@attn/attn")
 
 local AT_WORK = { launching = true, working = true, pending_approval = true }
 
+-- A finished worker has the first eight fields only. Thousands of them stay in memory, and one field more doubles a table.
 export type Worker = {
 	id: string,
 	agent: string,
 	title: string,
 	says: string,
-	state: string,
-	asks: boolean,
-	done: boolean,
+	part_of: string?,
 	failed: boolean,
 	created_at: string,
 	closed_at: string,
+	busy: boolean?,
+	asks: boolean?,
+	state: string?,
 }
+
+local at_work = from_attn.list("sessions", {
+	order = function(session: any): { any }?
+		return if AT_WORK[session.state] then { "at_work" } else nil
+	end,
+})
+local asking = from_attn.list("open_asks", {
+	order = function(): { any }?
+		return { "asking" }
+	end,
+})
+
+-- The agents that work or ask, which make a worker busy also after its seed is closed.
+local function busy_agents(): { [string]: boolean }
+	local busy = {}
+	for _, list in { at_work, asking } do
+		for _, agent in list:keys() do
+			busy[agent] = true
+		end
+	end
+	return busy
+end
 
 local function comparable(at: string?): string
 	return (string.gsub(at or "", "Z$", ""))
@@ -31,25 +55,48 @@ local function is_closed(seed: any): boolean
 	return seed.status == "harvested" or seed.status == "withered"
 end
 
--- A worker is over once its seed is closed, and also once it was closed itself before that with nothing that wakes it.
-local function of(seed: any): Worker
-	local read = from_attn.read.value
-	local state = read("sessions", seed.agent, "state")
-	local asks = read("open_asks", seed.agent) ~= nil
-	local stopped = not is_closed(seed) and not state and read("waits", seed.id) == nil
-	local done = (is_closed(seed) or stopped) and not AT_WORK[state] and not asks
+-- What a finished worker keeps of its line: more than a row shows, in a list that holds hundreds.
+local LINE_BYTES = 200
+
+local function short(line: string): string
+	if #line <= LINE_BYTES then
+		return line
+	end
+	local last = LINE_BYTES
+	while bit32.band(string.byte(line, last + 1), 0xC0) == 0x80 do
+		last -= 1
+	end
+	return string.sub(line, 1, last) .. "…"
+end
+
+local function at_rest(seed: any): Worker
 	return {
 		id = seed.id,
 		agent = seed.agent,
 		title = seed.title,
-		says = first_line(if done then seed.reason or seed.pulse else seed.pulse),
-		state = if done then "idle" elseif asks then "waiting_input" else state or "idle",
-		asks = asks,
-		done = done,
-		failed = done and seed.status ~= "harvested",
+		says = short(first_line(seed.reason or seed.pulse)),
+		part_of = seed.part_of,
+		failed = seed.status ~= "harvested",
 		created_at = comparable(seed.created_at),
 		closed_at = comparable(seed.closed_at or seed.created_at),
 	}
+end
+
+-- A worker is over once its seed is closed, and also once it was closed itself before that with nothing that wakes it.
+local function of(seed: any): Worker
+	local worker = at_rest(seed)
+	local read = from_attn.read.value
+	local state = read("sessions", seed.agent, "state")
+	local asks = read("open_asks", seed.agent) ~= nil
+	local stopped = not is_closed(seed) and not state and read("waits", seed.id) == nil
+	if not (is_closed(seed) or stopped) or AT_WORK[state] or asks then
+		worker.failed = false
+		worker.says = first_line(seed.pulse)
+		worker.busy = true
+		worker.asks = asks
+		worker.state = if asks then "waiting_input" else state or "idle"
+	end
+	return worker
 end
 
 -- The highest seed above this one that is in seeds, up to the seed up_to. A seed under one of the same agent is a step
@@ -80,7 +127,7 @@ local LABELS = { working = "Working", asks = "Needs you", done = "Done", failed 
 export type Kind = "working" | "asks" | "done" | "failed"
 
 local function kind_of(worker: Worker): Kind
-	if worker.done then
+	if not worker.busy then
 		return if worker.failed then "failed" else "done"
 	end
 	return if worker.asks then "asks" else "working"
@@ -107,22 +154,24 @@ local function group_kind(all: { Worker }): Kind
 	for _, worker in all do
 		if worker.asks then
 			return "asks"
-		elseif not worker.done then
+		elseif worker.busy then
 			kind = "working"
 		end
 	end
 	return kind
 end
 
-local function count(all: { Worker }): string
-	local done = 0
+local function count(all: { Worker }, in_all: number): string
+	local done = in_all
 	for _, worker in all do
-		done += if worker.done then 1 else 0
+		done -= if worker.busy then 1 else 0
 	end
-	return if done < #all then done .. " of " .. #all .. " done" else #all .. " workers"
+	return if done < in_all then done .. " of " .. in_all .. " done" else in_all .. " workers"
 end
 
 return {
+	at_rest = at_rest,
+	busy_agents = busy_agents,
 	comparable = comparable,
 	count = count,
 	group_kind = group_kind,

@@ -1,10 +1,12 @@
 //! The Workers tab of a bot's details.
 
+use std::cmp::Reverse;
 use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
-    Ask, AutomationState, AutomationStatesMessage, GardenSearchHit, GardenSearchResultMessage,
-    InitialStateMessage, Profile, Seed, SeedEdge, Session,
+    Ask, AsksUpdatedMessage, AutomationState, AutomationStatesMessage, GardenSearchHit,
+    GardenSearchResultMessage, GardenSeedsChangedMessage, InitialStateMessage, Profile, Seed,
+    SeedEdge, Session, SessionStateChangedMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
@@ -84,20 +86,35 @@ impl Worker {
     }
 }
 
-fn found(workers: &[Worker], request: &Value) -> Vec<Seed> {
-    if let Some(ids) = request["ids"].as_array() {
+fn found(workers: &[Worker], request: &Value) -> (Vec<Seed>, usize) {
+    let ids = request["ids"].as_array();
+    let requests: Vec<Seed> = (ids.into_iter().flatten())
+        .filter_map(|id| id.as_str())
+        .filter_map(|id| Some((id, id.strip_prefix("s-request")?)))
+        .map(|(id, n)| Seed {
+            id: id.into(),
+            title: format!("Request {n}"),
+            ..Seed::default()
+        })
+        .collect();
+    if !requests.is_empty() {
+        let total = requests.len();
+        return (requests, total);
+    }
+    if ids.is_some_and(|ids| ids.contains(&json!("s-flats"))) {
         let request = Seed {
             id: "s-flats".into(),
             title: "Flats to compare".into(),
             ..Seed::default()
         };
-        return Vec::from_iter(ids.contains(&json!("s-flats")).then_some(request));
+        return (vec![request], 1);
     }
     let above = request["worker_of"].as_str().unwrap_or_default();
     let is = request["is"][0].as_str().unwrap_or_default();
     let terms = request["terms"].as_array().cloned().unwrap_or_default();
     let mut seeds: Vec<Seed> = (workers.iter())
-        .filter(|worker| above == "iris" || above == ROUTINE_CHAT && worker.of_the_routine)
+        .filter(|worker| above != "w-rent" && (above != ROUTINE_CHAT || worker.of_the_routine))
+        .filter(|worker| ids.is_none_or(|ids| ids.contains(&json!(worker.seed.id))))
         .map(|worker| worker.seed.clone())
         .filter(|seed| match is {
             "closed" => seed.status != "growing",
@@ -110,13 +127,22 @@ fn found(workers: &[Worker], request: &Value) -> Vec<Seed> {
             (terms.iter()).all(|term| text.contains(term.as_str().unwrap_or_default()))
         })
         .collect();
-    seeds.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-    seeds
+    let place = |seed: &Seed| (Reverse(seed.created_at.clone()), seed.id.clone());
+    seeds.sort_by_key(place);
+    let total = seeds.len();
+    if let Some(last) = request["after"].as_str() {
+        let last = workers.iter().find(|worker| worker.seed.id == last);
+        let last = place(&last.expect("a seed of the garden").seed);
+        seeds.retain(|seed| place(seed) > last);
+    }
+    seeds.truncate(request["limit"].as_u64().unwrap() as usize);
+    (seeds, total)
 }
 
-fn answer(request: &Value, seeds: Result<Vec<Seed>, &str>) -> Value {
-    let error = seeds.as_ref().err().map(|why| (*why).to_owned());
-    let hits: Vec<GardenSearchHit> = (seeds.unwrap_or_default().into_iter())
+fn answer(request: &Value, found: Result<(Vec<Seed>, usize), &str>) -> Value {
+    let error = found.as_ref().err().map(|why| (*why).to_owned());
+    let (seeds, total) = found.unwrap_or_default();
+    let hits: Vec<GardenSearchHit> = (seeds.into_iter())
         .map(|seed| GardenSearchHit {
             seed,
             ..GardenSearchHit::default()
@@ -126,14 +152,34 @@ fn answer(request: &Value, seeds: Result<Vec<Seed>, &str>) -> Value {
         request_id: request["request_id"].as_str().unwrap_or_default().into(),
         success: error.is_none(),
         error,
-        total: hits.len() as i64,
+        total: total as i64,
         hits,
         ..GardenSearchResultMessage::new()
     })
 }
 
+fn routines(all: &[(i64, &str, &str)]) -> AutomationStatesMessage {
+    let state = |&(id, name, chat): &(i64, &str, &str)| AutomationState {
+        id,
+        name: name.into(),
+        bot: Some("iris".into()),
+        session: Some(chat.into()),
+        ..AutomationState::default()
+    };
+    AutomationStatesMessage {
+        profile_id: "work".into(),
+        automations: all.iter().map(state).collect(),
+        ..AutomationStatesMessage::new()
+    }
+}
+
+fn routine_named(name: &str) -> AutomationStatesMessage {
+    routines(&[(7, name, ROUTINE_CHAT)])
+}
+
 struct Iris {
     world: World,
+    workers: Arc<Mutex<Vec<Worker>>>,
     refuses: Arc<Mutex<Option<&'static str>>>,
 }
 
@@ -170,24 +216,16 @@ impl Iris {
         );
         let daemon = Daemon::scripted().state(state);
         daemon.on("automation_states_get", |_| {
-            message(AutomationStatesMessage {
-                profile_id: "work".into(),
-                automations: vec![AutomationState {
-                    id: 7,
-                    name: "Monday invoices".into(),
-                    bot: Some("iris".into()),
-                    session: Some(ROUTINE_CHAT.into()),
-                    ..AutomationState::default()
-                }],
-                ..AutomationStatesMessage::new()
-            })
+            message(routine_named("Monday invoices"))
         });
         let refuses: Arc<Mutex<Option<&'static str>>> = Arc::default();
         let refusing = refuses.clone();
+        let workers = Arc::new(Mutex::new(workers));
+        let garden = workers.clone();
         daemon.on("garden_search", move |request| {
             let seeds = match *refusing.lock().unwrap() {
                 Some(why) => Err(why),
-                None => Ok(found(&workers, request)),
+                None => Ok(found(&garden.lock().unwrap(), request)),
             };
             vec![answer(request, seeds)]
         });
@@ -195,13 +233,125 @@ impl Iris {
         world.daemon.emit(the_bots_module());
         world.open_desktop();
         deliver_empty_chat(&mut world, BOT_CHAT);
-        Iris { world, refuses }
+        Iris {
+            world,
+            workers,
+            refuses,
+        }
     }
 
     fn press(&mut self, key: &str) {
         (self.world).gesture(|app| app.click(Target::key(key.to_owned())));
         self.world.settle();
     }
+
+    /// The garden has this worker now, in place of the one with its id.
+    fn becomes(&mut self, worker: Worker) {
+        let mut workers = self.workers.lock().unwrap();
+        let place = (workers.iter()).position(|other| other.seed.id == worker.seed.id);
+        let before = place.and_then(|place| workers.swap_remove(place).session);
+        let ended = before.map(|session| Session {
+            state: "idle".into(),
+            ..session
+        });
+        if let Some(session) = worker.session.clone().or(ended) {
+            self.world.daemon.emit(SessionStateChangedMessage {
+                session,
+                ..SessionStateChangedMessage::new()
+            });
+        }
+        let seed = worker.seed.clone();
+        workers.push(worker);
+        drop(workers);
+        self.world.daemon.emit(GardenSeedsChangedMessage {
+            profile_id: "work".into(),
+            order: vec![seed.id.clone()],
+            total: 1,
+            seeds: vec![seed],
+            ..GardenSeedsChangedMessage::new()
+        });
+        self.world.settle();
+    }
+
+    fn scroll(&mut self, by: f32) {
+        let list = Target::key("workers.list");
+        let [x, y, w, h] = self.world.screen().bounds(list).unwrap();
+        (self.world).gesture(|app| app.runtime.wheel(x + w / 2.0, y + h / 2.0, by));
+        self.world.settle();
+    }
+
+    /// Scrolls down as long as a row comes in sight that was not, and gives each line once for each time it is there.
+    fn scroll_to_the_end(&mut self) -> Vec<String> {
+        let mut lines = list(self);
+        loop {
+            self.scroll(-400.0);
+            let seen = list(self);
+            let last = lines.last().unwrap();
+            let next = seen.iter().position(|line| line == last);
+            let next = next.unwrap_or_else(|| panic!("{last:?} left the list: {seen:?}")) + 1;
+            if next == seen.len() {
+                return lines;
+            }
+            lines.extend_from_slice(&seen[next..]);
+        }
+    }
+
+    fn scroll_until(&mut self, row: &Target) {
+        self.scroll_to_the_top();
+        while self.world.screen().find(row.clone()).is_none() {
+            self.scroll(-400.0);
+        }
+    }
+
+    fn scroll_to_the_top(&mut self) {
+        self.scroll(1_000_000.0);
+    }
+
+    fn searches(&self) -> usize {
+        self.world.daemon.sent_of("garden_search").len()
+    }
+}
+
+/// The nth finished job, counted from the newest.
+fn job(n: usize) -> Worker {
+    let (day, hour) = (n / 12, 22 - 2 * (n % 12));
+    let at = format!(
+        "2026-{:02}-{:02}T{hour:02}:00:00Z",
+        10 - day / 28,
+        28 - day % 28
+    );
+    worker(
+        &format!("job{n:03}"),
+        &format!("Job {n:03}"),
+        "done",
+        "Ready",
+        &at,
+    )
+}
+
+fn at_work(mut worker: Worker) -> Worker {
+    let session = worker.session.take().unwrap_or_else(|| Session {
+        id: worker.seed.last_execution_id.clone().unwrap(),
+        label: worker.seed.title.clone(),
+        agent: "claude".into(),
+        kind: "terminal".into(),
+        profile_id: "work".into(),
+        worker_of: Some("iris".into()),
+        hidden: Some(true),
+        ..Session::default()
+    });
+    worker.session = Some(Session {
+        state: "working".into(),
+        ..session
+    });
+    worker.seed.status = "growing".into();
+    worker.seed.pulse = Some("At it".into());
+    worker
+}
+
+fn titles(lines: &[String]) -> Vec<&str> {
+    let titles = lines.iter().filter_map(|line| line.split(", ").nth(1));
+    titles.collect()
 }
 
 fn page() -> Value {
@@ -483,4 +633,252 @@ fn four_hundred_workers_at_rest_paint_no_frame() {
     let before = painted(&mut iris.world);
     iris.world.advance(std::time::Duration::from_secs(10));
     assert_eq!(painted(&mut iris.world), before);
+}
+#[test]
+fn scrolling_to_the_end_shows_each_of_450_workers_once_while_one_starts_and_others_finish_or_open_again()
+ {
+    let mut workers: Vec<Worker> = (0..450).map(job).collect();
+    for n in [30, 430] {
+        workers[n] = at_work(job(n));
+    }
+    let mut iris = Iris::with(workers, vec![]);
+    assert!(list(&iris).len() < 40, "the older ones wait");
+    for _ in 0..12 {
+        iris.scroll(-400.0);
+    }
+
+    let row = Target::key("worker.s-job060");
+    iris.scroll_until(&row);
+    let place = |iris: &Iris| iris.world.screen().bounds(row.clone()).unwrap()[1];
+    let before = place(&iris);
+    iris.becomes(at_work(worker(
+        "new",
+        "Job new",
+        "working",
+        "",
+        "2026-11-12T08:59:00Z",
+    )));
+    for n in [30, 430] {
+        iris.becomes(job(n));
+    }
+    for n in [10, 440] {
+        iris.becomes(at_work(job(n)));
+    }
+    assert_eq!(
+        place(&iris),
+        before,
+        "the row that is read stays in its place"
+    );
+
+    iris.scroll_to_the_top();
+    let lines = iris.scroll_to_the_end();
+    let mut seen = titles(&lines);
+    seen.sort_unstable();
+    let mut all: Vec<String> = (0..450).map(|n| format!("Job {n:03}")).collect();
+    all.push("Job new".into());
+    assert_eq!(seen, all);
+}
+
+#[test]
+fn a_finished_worker_from_an_older_page_moves_up_at_once_when_it_works_again_and_when_it_asks() {
+    let mut iris = Iris::with((0..300).map(job).collect(), vec![]);
+    iris.scroll_to_the_end();
+    iris.scroll_to_the_top();
+    let session = |state: &str| Session {
+        state: state.into(),
+        ..at_work(job(250)).session.unwrap()
+    };
+    let is = |iris: &mut Iris, state: &str| {
+        iris.world.daemon.emit(SessionStateChangedMessage {
+            session: session(state),
+            ..SessionStateChangedMessage::new()
+        });
+        iris.world.settle();
+        list(iris)[..2].to_vec()
+    };
+    let working = is(&mut iris, "working");
+    assert_eq!(working[0], "Working");
+    assert!(working[1].starts_with("Working, Job 250"), "{working:?}");
+
+    iris.world.daemon.emit(AsksUpdatedMessage {
+        profile_id: "work".into(),
+        asks: vec![Ask {
+            id: "a-job".into(),
+            session_id: "w-job250".into(),
+            subject: "Which one?".into(),
+            created_at: "2026-11-12T08:57:00Z".into(),
+            ..Ask::default()
+        }],
+        ..AsksUpdatedMessage::new()
+    });
+    let asking = is(&mut iris, "waiting_input");
+    assert_eq!(asking[0], "Needs you");
+    assert!(
+        asking[1].starts_with("Needs you, Job 250, Which one?"),
+        "{asking:?}"
+    );
+}
+
+#[test]
+fn a_worker_that_works_while_its_page_is_read_is_done_once_its_agent_stops() {
+    let mut workers: Vec<Worker> = (0..300).map(job).collect();
+    let working = at_work(job(250)).session;
+    workers[250].session = working.clone();
+    let mut iris = Iris::with(workers, vec![]);
+    iris.scroll_to_the_end();
+    iris.scroll_to_the_top();
+    assert!(list(&iris)[1].starts_with("Working, Job 250"));
+
+    let stopped = Session {
+        state: "idle".into(),
+        ..working.unwrap()
+    };
+    iris.world.daemon.emit(SessionStateChangedMessage {
+        session: stopped,
+        ..SessionStateChangedMessage::new()
+    });
+    iris.world.settle();
+    let lines = list(&iris);
+    assert_eq!(lines[0], "Earlier", "{lines:?}");
+    assert!(lines[1].starts_with("Done, Job 000"), "{lines:?}");
+}
+
+#[test]
+fn the_reading_place_stays_when_a_routine_runs_for_the_first_time() {
+    let mut iris = Iris::with((0..300).map(job).collect(), vec![]);
+    iris.scroll_to_the_end();
+    let before = list(&iris);
+    (iris.world.daemon).emit(routines(&[
+        (7, "Monday invoices", ROUTINE_CHAT),
+        (8, "Rent check", "w-rent"),
+    ]));
+    iris.world.settle();
+    assert_eq!(list(&iris), before);
+}
+
+#[test]
+fn older_workers_fold_into_the_requests_that_sent_them() {
+    let sent = |n: usize| job(n).part_of(&format!("s-request{:03}", n / 2));
+    let mut iris = Iris::with((0..300).map(sent).collect(), vec![]);
+    iris.scroll(-1_000_000.0);
+    iris.scroll_to_the_top();
+    let all = iris.scroll_to_the_end();
+    let rows: Vec<String> = (all.iter())
+        .filter_map(|line| line.strip_prefix("Done, "))
+        .map(|line| line.split(", ").take(2).collect::<Vec<_>>().join(", "))
+        .collect();
+    let requests: Vec<String> = (0..150)
+        .map(|n| format!("Request {n:03}, 2 workers"))
+        .collect();
+    assert_eq!(rows, requests);
+}
+
+#[test]
+fn a_search_that_loaded_older_workers_moves_none_into_a_routine_once_it_is_cleared() {
+    let mut workers: Vec<Worker> = (0..250).map(job).collect();
+    workers.extend((250..260).map(|n| job(n).of_the_routine()));
+    let mut iris = Iris::with(workers, vec![]);
+    iris.press("workers.search");
+    iris.world.gesture(|app| app.type_text("j"));
+    iris.world.settle();
+    assert_eq!(titles(&iris.scroll_to_the_end()).len(), 260);
+
+    iris.press("workers.search");
+    iris.world.gesture(|app| app.press("backspace"));
+    iris.world.settle();
+    iris.scroll_to_the_top();
+    let all = iris.scroll_to_the_end();
+    assert_eq!(titles(&all).len(), 251);
+    assert!(all.last().unwrap().contains("Monday invoices, 10 workers"));
+}
+
+#[test]
+fn a_routine_says_how_many_workers_it_started_while_its_older_ones_are_not_read() {
+    let mut workers: Vec<Worker> = (0..60).map(job).collect();
+    workers.extend((60..310).map(|n| job(n).of_the_routine()));
+    let mut iris = Iris::with(workers, vec![]);
+    let line = |iris: &Iris| {
+        let lines = list(iris);
+        lines
+            .into_iter()
+            .find(|line| line.contains("Monday invoices"))
+    };
+    while line(&iris).is_none() {
+        iris.scroll(-400.0);
+    }
+    let said = line(&iris).unwrap();
+    assert!(said.contains("Monday invoices, 250 workers"), "{said}");
+
+    (iris.world.daemon).emit(routine_named("Friday invoices"));
+    iris.world.settle();
+    let lines = iris.scroll_to_the_end();
+    let named = |name: &str| lines.iter().filter(|line| line.contains(name)).count();
+    assert_eq!((named("Monday"), named("Friday")), (0, 1), "{lines:?}");
+}
+
+#[test]
+fn a_list_at_its_limit_loads_no_more_and_keeps_working() {
+    let mut workers: Vec<Worker> = (0..900).map(job).collect();
+    workers[5] = at_work(job(5));
+    let mut iris = Iris::with(workers, vec![]);
+    let lines = iris.scroll_to_the_end();
+    assert!(
+        (500..=600).contains(&titles(&lines).len()),
+        "{}",
+        lines.len()
+    );
+    let asked = iris.searches();
+    iris.scroll(400.0);
+    iris.scroll(-400.0);
+    assert_eq!(iris.searches(), asked);
+
+    iris.scroll_to_the_top();
+    iris.becomes(at_work(worker(
+        "new",
+        "Job new",
+        "working",
+        "",
+        "2026-11-12T08:59:00Z",
+    )));
+    assert!(list(&iris)[1].starts_with("Working, Job new"));
+    iris.press("worker.s-job005");
+    assert_eq!(iris.world.daemon.sent_of("desktop_show_session").len(), 1);
+    iris.becomes(worker(
+        "new",
+        "Job new",
+        "done",
+        "Ready",
+        "2026-11-12T08:59:00Z",
+    ));
+    let lines = list(&iris);
+    assert_eq!(lines[2], "Earlier", "{lines:?}");
+    assert!(lines[3].starts_with("Done, Job new"), "{lines:?}");
+
+    iris.press("workers.search");
+    (iris.world).gesture(|app| app.type_text("job 890"));
+    iris.world.settle_until("the old worker is found", |world| {
+        world
+            .screen()
+            .find(Target::key("worker.s-job890"))
+            .is_some()
+    });
+}
+
+#[test]
+fn the_closed_tab_asks_the_garden_for_nothing_and_reads_all_anew_once_it_opens_again() {
+    let mut iris = Iris::with((0..300).map(job).collect(), vec![]);
+    iris.scroll_to_the_end();
+    iris.press("tab.routines");
+    let asked = iris.searches();
+    iris.becomes(at_work(job(5)));
+    let mut renamed = job(250);
+    renamed.seed.title = "Job 250 again".into();
+    iris.becomes(renamed);
+    assert_eq!(iris.searches(), asked);
+
+    iris.press("tab.workers");
+    assert!(list(&iris)[1].starts_with("Working, Job 005"));
+    let all = iris.scroll_to_the_end();
+    assert_eq!(titles(&all).len(), 300);
+    assert!(titles(&all).contains(&"Job 250 again"));
 }

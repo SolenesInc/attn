@@ -24,6 +24,8 @@ const WORKERS: &str = include_str!("../../../../../internal/modules/builtin/bots
 const WORKER: &str = include_str!("../../../../../internal/modules/builtin/bots/worker.luau");
 const WORKER_LIST: &str =
     include_str!("../../../../../internal/modules/builtin/bots/worker_list.luau");
+const WORKER_PAGES: &str =
+    include_str!("../../../../../internal/modules/builtin/bots/worker_pages.luau");
 const DIFF: &str = include_str!("../../../../../internal/modules/builtin/bots/diff.luau");
 const ROUTINES: &str = include_str!("../../../../../internal/modules/builtin/bots/routines.luau");
 const WHEN: &str = include_str!("../../../../../internal/modules/builtin/bots/when.luau");
@@ -42,6 +44,7 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
             ("workers.luau".to_owned(), WORKERS.to_owned()),
             ("worker.luau".to_owned(), WORKER.to_owned()),
             ("worker_list.luau".to_owned(), WORKER_LIST.to_owned()),
+            ("worker_pages.luau".to_owned(), WORKER_PAGES.to_owned()),
             ("diff.luau".to_owned(), DIFF.to_owned()),
             ("routines.luau".to_owned(), ROUTINES.to_owned()),
             ("when.luau".to_owned(), WHEN.to_owned()),

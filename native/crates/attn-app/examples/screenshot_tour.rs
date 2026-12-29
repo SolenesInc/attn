@@ -9766,7 +9766,7 @@ impl IrisChat {
         let mut bots = built_in_screen(
             "bots",
             "workers",
-            built_in_files!("bots": "workers.luau", "worker.luau", "worker_list.luau", "question.luau", "page.luau", "routines.luau", "when.luau"),
+            built_in_files!("bots": "workers.luau", "worker.luau", "worker_list.luau", "worker_pages.luau", "question.luau", "page.luau", "routines.luau", "when.luau"),
         );
         bots.screens.push(ModuleScreen {
             name: "page".into(),
@@ -10447,7 +10447,7 @@ fn bot_routine_runs(dark: bool) {
         world.daemon.emit(built_in_screen(
             "bots",
             "page",
-            built_in_files!("bots": "page.luau", "worker.luau", "worker_list.luau", "routines.luau", "when.luau", "diff.luau"),
+            built_in_files!("bots": "page.luau", "worker.luau", "worker_list.luau", "worker_pages.luau", "routines.luau", "when.luau", "diff.luau"),
         ));
         world.settle_until("the page draws", |world| {
             world.screen().find(Target::key("tab.routines")).is_some()
