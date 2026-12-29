@@ -741,7 +741,7 @@ SH
 cat > "$work/kiln-bin/kiln" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-printf 'kiln %s | CWD=%s | KILN=%s | SECT=%s | SYNC=%s\n' "$*" "$(pwd -P)" "${KILN:-}" "${KILN_MAC_LINK_SECTCREATE:-}" "${ATTN_NOTEBOOK_SYNC_PROGRAM:-}" >> "$KILN_TEST_LOG"
+printf 'kiln %s | CWD=%s | KILN=%s | COLOR=%s | SECT=%s | SYNC=%s\n' "$*" "$(pwd -P)" "${KILN:-}" "${CARGO_TERM_COLOR:-}" "${KILN_MAC_LINK_SECTCREATE:-}" "${ATTN_NOTEBOOK_SYNC_PROGRAM:-}" >> "$KILN_TEST_LOG"
 [[ "$1" == cargo ]] || exit 2
 shift
 target_dir="" profile="debug" cross="" bin_name=""
@@ -765,10 +765,18 @@ case "${KILN_TEST_MODE:-ready}" in
     exit 101
     ;;
   ready)
-    printf '        Kept result of the same build on lynx\n' >&2
+    if [[ "${CARGO_TERM_COLOR:-}" == always ]]; then
+      printf '\033[1;32m        Kept\033[0m result of the same build on \033[1mlynx\033[0m\n' >&2
+    else
+      printf '        Kept result of the same build on lynx\n' >&2
+    fi
     ;;
   compiled)
-    printf '    Building on oma\n' >&2
+    if [[ "${CARGO_TERM_COLOR:-}" == always ]]; then
+      printf '\033[1;32m    Building\033[0m on \033[1moma\033[0m\n' >&2
+    else
+      printf '    Building on oma\n' >&2
+    fi
     ;;
 esac
 out_dir="$target_dir/$profile"
@@ -864,6 +872,101 @@ grep -q "CWD=$(cd "$work/repo/rust/attnd" && pwd -P) |" "$KILN_TEST_LOG" || { ec
 printf 'fn main() { println!("kiln public"); }\n' > "$work/repo/rust/attnd/src/main.rs"
 KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" ATTN_RUST_ATTND_PROFILE=public bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd >/dev/null 2> "$work/kiln.log"
 [[ "$(kiln_calls)" == 0 ]] || { echo 'public profile attnd unexpectedly asked kiln' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+
+# Terminal color preservation through kiln: PTY stderr sets CARGO_TERM_COLOR=always for kiln
+# (preserving ANSI output and parsing worker names from colored lines), while non-TTY and
+# explicit opt-outs (CARGO_TERM_COLOR=never, NO_COLOR=1, TERM=dumb) stay colorless.
+run_with_pty_stderr() {
+  local out_file="$1" err_file="$2"
+  shift 2
+  python3 - "$out_file" "$err_file" "$@" <<'PY'
+import errno, os, pty, select, subprocess, sys
+out_path, err_path, *cmd = sys.argv[1:]
+master, slave = pty.openpty()
+with open(out_path, "wb") as out_f:
+    proc = subprocess.Popen(cmd, stdout=out_f, stderr=slave)
+os.close(slave)
+chunks = []
+while True:
+    r, _, _ = select.select([master], [], [], 0.05)
+    if master in r:
+        try:
+            data = os.read(master, 4096)
+        except OSError as e:
+            if e.errno == errno.EIO:
+                break
+            raise
+        if not data:
+            break
+        chunks.append(data)
+    elif proc.poll() is not None:
+        while select.select([master], [], [], 0)[0]:
+            try:
+                data = os.read(master, 4096)
+            except OSError as e:
+                if e.errno == errno.EIO:
+                    break
+                raise
+            if not data:
+                break
+            chunks.append(data)
+        break
+os.close(master)
+rc = proc.wait()
+with open(err_path, "wb") as err_f:
+    err_f.write(b"".join(chunks))
+sys.exit(rc)
+PY
+}
+
+say 'kiln pty unset'
+: > "$KILN_TEST_LOG"
+run_with_pty_stderr "$work/kiln-color.out" "$work/kiln-color.err" \
+  env -u CARGO_TERM_COLOR -u NO_COLOR TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+  bash "$work/second/scripts/lib/rust-build-store.sh" provide attn || { cat "$work/kiln-color.err"; exit 1; }
+grep -q 'COLOR=always |' "$KILN_TEST_LOG" || { echo 'PTY stderr with unset CARGO_TERM_COLOR did not pass CARGO_TERM_COLOR=always to kiln' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+grep -q $'\033\\[' "$work/kiln-color.err" || { echo 'PTY stderr did not preserve ANSI escape codes from kiln' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+grep -q "rust-build-store: attn for $triple was ready on kiln (lynx) in [0-9]* s" "$work/kiln-color.err" || { echo 'rust-build-store did not parse worker from ANSI-colored Kept output' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+
+say 'kiln pty auto'
+: > "$KILN_TEST_LOG"
+run_with_pty_stderr "$work/kiln-color.out" "$work/kiln-color.err" \
+  env -u NO_COLOR CARGO_TERM_COLOR=auto TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=compiled PATH="$work/kiln-bin:$PATH" \
+  bash "$work/second/scripts/lib/rust-build-store.sh" provide attn || { cat "$work/kiln-color.err"; exit 1; }
+grep -q 'COLOR=always |' "$KILN_TEST_LOG" || { echo 'PTY stderr with CARGO_TERM_COLOR=auto did not pass CARGO_TERM_COLOR=always to kiln' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+grep -q $'\033\\[' "$work/kiln-color.err" || { echo 'PTY stderr with CARGO_TERM_COLOR=auto did not preserve ANSI escape codes' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+grep -q "rust-build-store: attn for $triple was compiled on kiln (oma) in [0-9]* s" "$work/kiln-color.err" || { echo 'rust-build-store did not parse worker from ANSI-colored Building output' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+
+say 'kiln non-tty'
+: > "$KILN_TEST_LOG"
+env -u CARGO_TERM_COLOR -u NO_COLOR TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+  bash "$work/second/scripts/lib/rust-build-store.sh" provide attn > "$work/kiln-color.out" 2> "$work/kiln-color.err" || { cat "$work/kiln-color.err"; exit 1; }
+grep -q 'COLOR= |' "$KILN_TEST_LOG" || { echo 'non-TTY stderr unexpectedly forced CARGO_TERM_COLOR' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+! grep -q $'\033\\[' "$work/kiln-color.err" || { echo 'non-TTY stderr unexpectedly emitted ANSI escape codes' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+
+say 'kiln pty never'
+: > "$KILN_TEST_LOG"
+run_with_pty_stderr "$work/kiln-color.out" "$work/kiln-color.err" \
+  env -u NO_COLOR CARGO_TERM_COLOR=never TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+  bash "$work/second/scripts/lib/rust-build-store.sh" provide attn || { cat "$work/kiln-color.err"; exit 1; }
+grep -q 'COLOR=never |' "$KILN_TEST_LOG" || { echo 'CARGO_TERM_COLOR=never was overridden on PTY stderr' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+! grep -q $'\033\\[' "$work/kiln-color.err" || { echo 'CARGO_TERM_COLOR=never emitted ANSI escape codes' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+
+say 'kiln pty no-color'
+: > "$KILN_TEST_LOG"
+run_with_pty_stderr "$work/kiln-color.out" "$work/kiln-color.err" \
+  env -u CARGO_TERM_COLOR NO_COLOR=1 TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+  bash "$work/second/scripts/lib/rust-build-store.sh" provide attn || { cat "$work/kiln-color.err"; exit 1; }
+grep -q 'COLOR= |' "$KILN_TEST_LOG" || { echo 'NO_COLOR=1 did not prevent CARGO_TERM_COLOR=always' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+! grep -q $'\033\\[' "$work/kiln-color.err" || { echo 'NO_COLOR=1 emitted ANSI escape codes' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+
+say 'kiln pty dumb'
+: > "$KILN_TEST_LOG"
+run_with_pty_stderr "$work/kiln-color.out" "$work/kiln-color.err" \
+  env -u CARGO_TERM_COLOR -u NO_COLOR TERM=dumb KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+  bash "$work/second/scripts/lib/rust-build-store.sh" provide attn || { cat "$work/kiln-color.err"; exit 1; }
+grep -q 'COLOR= |' "$KILN_TEST_LOG" || { echo 'TERM=dumb did not prevent CARGO_TERM_COLOR=always' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+! grep -q $'\033\\[' "$work/kiln-color.err" || { echo 'TERM=dumb emitted ANSI escape codes' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
 
 # Verify native/kiln.toml and pty-host/kiln.toml [[fetch]] entries match ghostty-vt-native.lock (url, sha256, target together per block).
 lock_key="$(sed -n 's/^key=//p' "$root/ghostty-vt-native.lock")"

@@ -811,6 +811,11 @@ SH
   local args=(cargo build --locked --target-dir "$kiln_target" ${cargo_args[@]+"${cargo_args[@]}"})
   [[ -z "$cross_target" ]] || args+=(--target "$triple")
 
+  local kiln_color_env=()
+  if [[ "${CARGO_TERM_COLOR:-auto}" == auto && -t 2 && -z "${NO_COLOR:-}" && "${TERM:-}" != dumb ]]; then
+    kiln_color_env=("CARGO_TERM_COLOR=always")
+  fi
+
   local status=0
   set +e
   (
@@ -819,6 +824,7 @@ SH
       ATTN_REAL_CARGO="$real_cargo" \
       KILN_CARGO="$kiln_sentinel" \
       ${kiln_mode_env[@]+"${kiln_mode_env[@]}"} \
+      ${kiln_color_env[@]+"${kiln_color_env[@]}"} \
       ${build_env[@]+"${build_env[@]}"} \
       "$kiln_bin" "${args[@]}"
   ) 5>&- 2>&1 | tee "$kiln_log" >&2
