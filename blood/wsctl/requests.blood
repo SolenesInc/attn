@@ -4,7 +4,6 @@ priv const SEED_READ_TIMEOUT_NS: u64 = 10_000_000_000
 priv const SEED_RESUME_TIMEOUT_NS: u64 = 30_000_000_000
 priv const REFRESH_TIMEOUT_NS: u64 = 60_000_000_000
 priv const REQUEST_TIMEOUT_NS: i64 = 30_000_000_000
-priv const HELLO_ALLOWANCE_NS: u64 = 3_000_000_000
 
 pub fn wsctl.seed_continuation(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
     let seed = seed_of("seed-continuation", args)?

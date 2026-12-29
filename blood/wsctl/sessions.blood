@@ -1,7 +1,6 @@
 namespace wsctl
 
 priv const SETTLE: std.time.Duration = std.time.Duration { ns: 150_000_000 }
-priv const SEND_TIMEOUT_NS: u64 = 3_000_000_000
 priv const SCREEN_TIMEOUT_NS: u64 = 5_000_000_000
 priv const SPAWN_TIMEOUT_NS: u64 = 30_000_000_000
 
@@ -30,7 +29,7 @@ pub fn wsctl.add_session(daemon: Daemon, args: [str]) needs { Wire, std.sys.Fs }
     let id = given_or(flags, "id") { new_session_id() }
     let spawn = spawn_command(flags, id, cwd)?
     let owner = Daemon { profile: flags.text("profile"), ..daemon.clone() }
-    let conn = Connection.open(owner, OpenOptions { deadline: deadline_in(SPAWN_TIMEOUT_NS + SEND_TIMEOUT_NS) })?
+    let conn = Connection.open(owner, OpenOptions { deadline: deadline_in(SPAWN_TIMEOUT_NS + HELLO_ALLOWANCE_NS) })?
     defer conn.close()
     let profile = if owner.profile.is_empty() { text_of(conn.initial, "selected_profile_id") } else { owner.profile }
     push_text(mut spawn, "profile_id", profile)
@@ -68,7 +67,7 @@ pub fn wsctl.kill_session(daemon: Daemon, args: [str]) needs { Wire } fails { Fa
 pub fn wsctl.screen(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, FlagError } {
     let flags = Flags.parse("screen", args, [text_flag("id", "session or terminal id (required)")])?
     let id = required(flags, "id")?
-    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(SCREEN_TIMEOUT_NS + SEND_TIMEOUT_NS) })?
+    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(SCREEN_TIMEOUT_NS + HELLO_ALLOWANCE_NS) })?
     defer conn.close()
     let terminal = terminal_of(conn.initial, id)?
     let get = command("get_screen_snapshot")
@@ -92,7 +91,7 @@ pub fn wsctl.input(daemon: Daemon, args: [str]) needs { Wire } fails { Failure, 
     let id = required(flags, "id")?
     let data = typed_data(flags)
     if data.is_empty() { fail failure("--text or --enter is required") }
-    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(SEND_TIMEOUT_NS) })?
+    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(HELLO_ALLOWANCE_NS) })?
     defer conn.close()
     conn.send(pty_input(terminal_of(conn.initial, id)?, data))?
     std.sys.Clock.sleep(SETTLE)
@@ -128,13 +127,13 @@ pub fn wsctl.attach(daemon: Daemon, args: [str]) needs { Wire } fails { Failure,
 }
 
 pub fn wsctl.list(daemon: Daemon) needs { Wire } fails { Failure } {
-    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(SEND_TIMEOUT_NS) })?
+    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(HELLO_ALLOWANCE_NS) })?
     defer conn.close()
     say(go_json_pretty(picked(conn.initial, ["sessions", "terminal_bindings", "desktops"])))
 }
 
 pub fn wsctl.send_alone(daemon: Daemon, message: std.json.Value) needs { Wire } fails { Failure } {
-    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(SEND_TIMEOUT_NS) })?
+    let conn = Connection.open(daemon, OpenOptions { deadline: deadline_in(HELLO_ALLOWANCE_NS) })?
     defer conn.close()
     conn.send(message)?
     std.sys.Clock.sleep(SETTLE)

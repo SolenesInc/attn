@@ -2,6 +2,7 @@ namespace wsctl
 
 pub const wsctl.NEVER: u64 = std.u64.MAX
 pub const wsctl.SECOND_NS: u64 = 1_000_000_000
+pub const wsctl.HELLO_ALLOWANCE_NS: u64 = 20_000_000_000
 
 priv const BUFFERED_LOOK_NS: u64 = 1_000_000
 priv const CLOSE_TIMEOUT_MS: u64 = 5_000
