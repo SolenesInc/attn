@@ -1,0 +1,1183 @@
+opened() { bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1600, "height": 1000}}' > /dev/null; }
+app
+opened
+W=$(folder)
+N=g$RANDOM
+cat > "$W/as-agent" <<'S'
+eval "\"\$ATTN_WRAPPER_PATH\" $(cat "$1.args")" > "$1.said" 2>&1
+echo $? > "$1.now"
+mv "$1.now" "$1.code"
+S
+fixture() {
+  cat > "$1/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 100, "resumable": $2, "turns": [
+  {"includes": "run ", "actions": [{"type": "capture", "name": "file", "pattern": "run (\\\\S+)"}, {"type": "exec", "cmd": "bash", "args": ["$W/as-agent", "{{file}}"]}]}
+]}
+J
+}
+fixture "$W" false
+A=$(agent "a-$N" "$W")
+B=$(agent "b-$N" "$W")
+short() { ./attn agent list 2> /dev/null | awk -v name="$1-$N" '$2 == name {print $1}'; }
+as_agent() {
+  local id=$1 file
+  shift
+  file=$(mktemp "$RUN/verb.XXXX")
+  printf '%q ' "$@" > "$file.args"
+  say "$id" "run $file"
+  there "$file.code"
+  OUT=$(cat "$file.said")
+  CODE=$(cat "$file.code")
+}
+plant() {
+  attn seed plant "$@"
+  exits 0
+  id_in 's-[a-z0-9]{6}'
+}
+plot() {
+  echo "$1" > "$RUN/plot.json"
+  attn seed plot -f "$RUN/plot.json"
+}
+id_of() { ./attn seed show "$1" --json 2> /dev/null | jq -er .seed.id || _fail "no seed is named $1"; }
+seed() { ./attn seed show "$1" --json 2> /dev/null | jq -r ".seed | $2"; }
+tended() {
+  as_agent "$1" seed tend "$2"
+  exits 0
+}
+_enabled() { _there "$1" && ! _has_state "$1" disabled; }
+_there() { _bridge find "$(_target "$1")" && [ "$OUT" != null ]; }
+arrives() { _until _there "$1" || _fail "not found: $1" "$OUT"; }
+_opened() { _there garden.body || _there garden.board; }
+frame() {
+  _opened || key board.open
+  _until _opened || _fail "the garden does not open"
+  if [ "$1" = dock ]; then
+    ! _there garden.frame || key board.open
+    hides garden.frame
+    shows garden.body
+  else
+    _there garden.frame || key board.open
+    shows garden.frame
+    press "garden.view.$1"
+    is_pressed "garden.view.$1"
+  fi
+}
+is_pressed() { reads "$1" pressed; }
+root() {
+  frame "$1"
+  case $1 in
+    dock) press garden.dock.bed.all ;;
+    *) press garden.bed.all ;;
+  esac
+  [ "$1" != board ] || return 0
+  press garden.search.field
+  key mod+a
+  key backspace
+  reads garden.search.field ""
+  case $1 in
+    dock) _name_is garden.dock.lens All || press garden.dock.lens ;;
+    *) press garden.lens.all ;;
+  esac
+}
+page_of() {
+  root "${2:-dock}"
+  press garden.search.field
+  text "$1"
+  arrives "garden.row.$1"
+  press "garden.row.$1"
+  shows garden.head.title
+}
+shut() {
+  key escape
+  hides garden.body
+  hides garden.board
+}
+pane_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].panes[]? | select(.session_id == $id) | .pane_id'; }
+beds() { ./attn seed bed ls --json 2> /dev/null | jq -r --arg tag "$N" "(.beds // [])[] | select(.name | contains(\$tag)) | $1"; }
+finish() {
+  local id
+  for id in $(beds .id); do ./attn seed bed rm "$id" > /dev/null 2>&1; done
+  for _ in 1 2 3 4; do
+    for id in $(./attn seed ls --json 2> /dev/null | jq -r --arg tag "$N" '.seeds[] | select((.title | contains($tag)) and .status != "harvested" and .status != "withered") | .id'); do
+      ./attn seed wither "$id" -m "The check is done" --force > /dev/null 2>&1 || :
+    done
+  done
+  _end
+}
+trap finish EXIT
+
+drive "Planting a seed prints its id, its slug, and its checks, and names the open seeds that look like it"
+  attn seed plant "Quokka ledger $N" -m "Count the quokkas" --check "Every quokka is counted" --check "C7=Nobody is counted twice"
+  exits 0
+  S=$(id_in 's-[a-z0-9]{6}')
+  prints "$S  quokka-ledger-$N  Quokka ledger $N"
+  grep -qE "^ +C[0-9]+  Every quokka is counted$" <<< "$OUT" || _fail "attn did not number the check" "$OUT"
+  prints "C7  Nobody is counted twice"
+  attn seed plant "Quokka ledger again $N"
+  exits 0
+  prints "similar open seeds"
+  prints "$S  quokka-ledger-$N"
+  [ "$(seed "$S" .body)" = "Count the quokkas" ] || _fail "the body was not kept" "$(seed "$S" .body)"
+  [ "$(seed "$S" .status)" = planted ] || _fail "the seed is not planted" "$(seed "$S" .status)"
+
+drive "A plot is planted with its children in order, and a plot with a field that attn does not know plants nothing"
+  plot "{\"title\": \"Orchard $N\", \"children\": [{\"title\": \"Dig $N\"}, {\"title\": \"Water $N\", \"after\": [\"dig-$N\"]}]}"
+  exits 0
+  PLOT=$(id_of "orchard-$N")
+  DIG=$(id_of "dig-$N")
+  WATER=$(id_of "water-$N")
+  attn seed ready --plot "$PLOT"
+  prints "$DIG"
+  lacks "$WATER"
+  attn seed show "$PLOT"
+  prints "waits for $DIG"
+  plot "{\"title\": \"Broken $N\", \"children\": [{\"title\": \"First $N\"}, {\"title\": \"Second $N\", \"blocks\": [\"first-$N\"]}]}"
+  exits 1
+  prints 'has "blocks", which plot payloads do not take'
+  prints 'add "after"'
+  attn seed search "$N"
+  prints "Orchard $N"
+  lacks "Broken $N"
+  lacks "First $N"
+
+drive "A plot can be planted inside another plot, and the outer plot's log says that it joined"
+  OUTER=$(plant "Outer field $N")
+  FROM=$(plant "Origin $N")
+  plot "{\"title\": \"Inner field $N\", \"part_of\": \"outer-field-$N\", \"discovered_from\": \"origin-$N\", \"children\": [{\"title\": \"Inner step $N\"}]}"
+  exits 0
+  INNER=$(id_of "inner-field-$N")
+  attn seed show "$INNER"
+  grep -qE "^part-of +$OUTER " <<< "$OUT" || _fail "it is not part of the outer plot" "$OUT"
+  grep -qE "^discovered-from +$FROM " <<< "$OUT" || _fail "it does not say where it came from" "$OUT"
+  attn seed notes "$OUTER" --limit 1
+  prints "$INNER joined this plot"
+  attn seed unlink "$INNER" discovered-from "$FROM"
+  attn seed show "$INNER"
+  prints "$OUTER"
+  lacks "discovered-from"
+
+drive "A slug names its seed, and attn refuses a slug that two seeds share and lists both"
+  ONE=$(plant "Twin $N")
+  attn seed show "twin-$N"
+  prints "$ONE"
+  TWO=$(plant "Twin $N")
+  attn seed show "twin-$N"
+  exits 1
+  prints "names 2 seeds in this profile"
+  prints "$ONE  planted"
+  prints "$TWO  planted"
+
+drive "Search finds seeds by whole and partial words, puts full matches first, and still finds closed seeds"
+  FULL=$(plant "Marmalade$N kettle" -m "The zebrawood handle is loose in $N")
+  PART=$(plant "Marmalade$N jar")
+  attn seed search "marmalade$N kettle"
+  prints "1 seed carries every word, "
+  [[ "$OUT" == *"$FULL"*"$PART"* ]] || _fail "the full match is not first" "$OUT"
+  attn seed search "zebraw $N"
+  prints "$FULL"
+  prints "The zebrawood handle is loose in $N"
+  attn seed harvest "$FULL" -m "Fixed the handle"
+  attn seed search "marmalade$N kettle"
+  prints "$FULL"
+  prints "harvested"
+
+drive "attn never replaces a whole body blindly, saves an exported body only if nobody else changed it, and rolls back to any version"
+  S=$(plant "Draft $N" -m "Count the garden")
+  attn seed edit "$S" -m "Count every way in"
+  exits 1
+  prints "export first"
+  attn seed export "$S" --out "$W/draft.md"
+  exits 0
+  sed -i.old 's/^Count the garden/Count every way in/' "$W/draft.md"
+  run eval "./attn seed edit $S -m - --note 'a drive edit' < $W/draft.md"
+  exits 0
+  prints "body v2, 16 → 18 bytes"
+  [ "$(seed "$S" .body)" = "Count every way in" ] || _fail "the edit was not kept" "$(seed "$S" .body)"
+  attn seed notes "$S" --kind edit
+  prints "body v2: 16 → 18 bytes — a drive edit"
+  run eval "./attn seed edit $S -m - < $W/draft.md"
+  exits 1
+  prints "body changed before it could be saved"
+  attn seed edit "$S" --old "every way in" --new "each door"
+  exits 0
+  [ "$(seed "$S" .body)" = "Count each door" ] || _fail "the exact edit was not kept" "$(seed "$S" .body)"
+  attn seed rollback "$S" 1
+  prints "back to v1 as v4"
+  [ "$(seed "$S" .body)" = "Count the garden" ] || _fail "the rollback did not restore v1" "$(seed "$S" .body)"
+  attn seed rollback "$S" 9
+  exits 1
+  prints "available versions: v1 through v4"
+
+drive "An agent reads one section or one decision of a plot, and each child shows the outline of its plot"
+  plot "{\"title\": \"Outline $N\", \"body\": \"## Decisions\\n\\n- D1. Use copper.\\n- D2. Paint it green.\\n\\n## Findings\\n\\nThe pipe leaks.\", \"children\": [{\"title\": \"Pipe $N\"}]}"
+  PLOT=$(id_of "outline-$N")
+  attn seed show "pipe-$N"
+  prints "outline of $PLOT"
+  grep -qE "Decisions.*D1, D2" <<< "$OUT" || _fail "the outline does not name the decisions" "$OUT"
+  prints "Findings"
+  lacks "The pipe leaks."
+  attn seed show "$PLOT" --section D2
+  prints "Paint it green."
+  lacks "Use copper."
+  attn seed show "$PLOT" --section find
+  prints "The pipe leaks."
+  lacks "copper"
+  attn seed show "$PLOT" --section Budget
+  exits 1
+  prints "Decisions D1, D2 · Findings"
+
+drive "A bookmark returns only what was saved after it, on the seed and on every seed below it"
+  plot "{\"title\": \"Tower $N\", \"children\": [{\"title\": \"Floor $N\"}]}"
+  PLOT=$(id_of "tower-$N")
+  FLOOR=$(id_of "floor-$N")
+  attn seed note "$FLOOR" -m "before the bookmark"
+  attn seed show "$PLOT"
+  SINCE=$(id_in 'since [0-9]+' | grep -oE '[0-9]+')
+  attn seed show "$PLOT" --since "$SINCE"
+  prints "nothing new"
+  attn seed note "$FLOOR" -m "after the bookmark"
+  attn seed show "$PLOT" --since "$SINCE"
+  prints "1 new entry"
+  prints "$FLOOR"
+  prints "after the bookmark"
+  lacks "before the bookmark"
+
+drive "Each move is logged with its reason, and a second harvest keeps the first reason"
+  S=$(plant "Moves $N")
+  attn seed park "$S" -m "later"
+  prints "is parked"
+  attn seed replant "$S"
+  prints "is planted"
+  attn seed harvest "$S"
+  exits 1
+  prints "records what got done"
+  attn seed harvest "$S" -m "first receipt"
+  prints "is harvested — first receipt"
+  attn seed harvest "$S" -m "second receipt"
+  exits 0
+  prints "already harvested"
+  prints "rang nobody"
+  [ "$(seed "$S" .reason)" = "first receipt" ] || _fail "the second harvest replaced the reason" "$(seed "$S" .reason)"
+  attn seed notes "$S"
+  prints "second receipt"
+  prints "harvested: first receipt"
+  prints "replanted"
+  prints "parked: later"
+
+drive "A plot stays open until its children are closed, even when the close is forced"
+  plot "{\"title\": \"Shed $N\", \"children\": [{\"title\": \"Roof $N\"}, {\"title\": \"Door $N\"}]}"
+  PLOT=$(id_of "shed-$N")
+  ROOF=$(id_of "roof-$N")
+  DOOR=$(id_of "door-$N")
+  for move in "harvest -m done --force" "wither --force"; do
+    attn seed ${move%% *} "$PLOT" ${move#* }
+    exits 1
+    prints "$ROOF"
+    prints "$DOOR"
+    prints "a plot closes after them"
+    [ "$(seed "$PLOT" .status)" = planted ] || _fail "the plot moved" "$(seed "$PLOT" .status)"
+  done
+  attn seed harvest "$ROOF" -m "roofed"
+  lacks "no open child seeds left"
+  attn seed show "$PLOT"
+  prints "and 1 harvested"
+  attn seed harvest "$DOOR" -m "hung"
+  prints "$PLOT (shed-$N) has no open child seeds left and stays open"
+  attn seed harvest "$PLOT" -m "built"
+  exits 0
+  prints "is harvested"
+
+drive "A plain shell cannot claim or watch a seed, and an agent's claim keeps everyone else from moving the seed without --force"
+  S=$(plant "Claim $N")
+  attn seed tend "$S"
+  exits 1
+  prints "the user never claims a seed"
+  attn seed watch "$S"
+  exits 1
+  prints "watching is for a live attn session"
+  as_agent "$A" seed tend "$S" -m "mine"
+  exits 0
+  prints "is growing, tended by $(short a)"
+  for verb in tend park "harvest -m done"; do
+    as_agent "$B" seed ${verb%% *} "$S" $([ "$verb" = "${verb#* }" ] || echo "${verb#* }")
+    exits 1
+    prints "is being tended by"
+  done
+  attn seed park "$S"
+  exits 1
+  prints "is being tended by"
+  [ "$(seed "$S" .status)" = growing ] || _fail "somebody else moved it" "$(seed "$S" .status)"
+  as_agent "$B" seed park "$S" -m "taken over" --force
+  exits 0
+  attn seed show "$S"
+  prints "tender    -"
+  attn seed notes "$S"
+  prints "$B forced"
+
+drive "An agent that watches a plot hears of a move or a ringing note on a child, and never of a plain note"
+  plot "{\"title\": \"Barn $N\", \"children\": [{\"title\": \"Loft $N\"}, {\"title\": \"Stall $N\", \"after\": [\"loft-$N\"]}]}"
+  PLOT=$(id_of "barn-$N")
+  LOFT=$(id_of "loft-$N")
+  STALL=$(id_of "stall-$N")
+  as_agent "$B" seed watch "$PLOT"
+  prints "watching $PLOT and its descendants"
+  attn seed note "$STALL" -m "a plain note"
+  lacks "rang"
+  attn seed note "$LOFT" -m "a ringing note" --ring
+  prints "rang $B"
+  sees "$B" "You have unread items in your attn inbox"
+  settle "$B"
+  attn seed note "$LOFT" -m "a second ringing note" --ring
+  as_agent "$B" agent inbox
+  prints "$LOFT moved: note.added"
+  lacks "$STALL"
+  [ "$(grep -c "$LOFT moved" <<< "$OUT")" = 1 ] || _fail "the two notes did not join one update" "$OUT"
+  SINCE=$(id_in 'since: [0-9]+' | grep -oE '[0-9]+')
+  attn seed show "$LOFT" --since "$SINCE"
+  prints "a ringing note"
+  prints "a second ringing note"
+  as_agent "$B" agent inbox
+  prints "inbox empty"
+  attn seed harvest "$LOFT" -m "cleared"
+  prints "this unblocked 1 seed(s)"
+  prints "$STALL"
+  as_agent "$B" agent inbox
+  prints "$LOFT moved: harvested"
+  prints "$STALL moved: unblocked"
+  as_agent "$B" seed unwatch "$PLOT"
+  attn seed note "$STALL" -m "nobody listens" --ring
+  prints "rang nobody"
+
+drive "The agent that tends a plot hears of its children without watching, once for each change, and stops hearing after it lets go"
+  plot "{\"title\": \"Fleet $N\", \"children\": [{\"title\": \"Boat $N\"}]}"
+  PLOT=$(id_of "fleet-$N")
+  BOAT=$(id_of "boat-$N")
+  tended "$A" "$PLOT"
+  attn seed note "$BOAT" -m "cast off" --ring
+  prints "rang $A"
+  as_agent "$A" seed watch "$PLOT"
+  attn seed note "$BOAT" -m "hoist the sail" --ring
+  as_agent "$A" agent inbox
+  [ "$(grep -c "$BOAT moved" <<< "$OUT")" = 1 ] || _fail "the agent did not hear once" "$OUT"
+  as_agent "$A" seed unwatch "$PLOT"
+  as_agent "$A" seed park "$PLOT"
+  attn seed note "$BOAT" -m "back in port" --ring
+  prints "rang nobody"
+
+drive "A seed armed to harvest on merge is harvested when its pull request merges, and an agent can clear that condition"
+  curl -sf "$ATTN_MOCK_GH_URL/__control" > /dev/null || _fail "the mock GitHub does not answer; start it with: pnpm --dir app run real-app:mock-github ensure"
+  fresh_github() { for verb in stop ensure; do pnpm --dir app run real-app:mock-github "$verb" > /dev/null || :; done; }
+  trap fresh_github EXIT
+  NUMBER=$((RANDOM + 1000))
+  URL="https://$ATTN_MOCK_GH_HOST/northwind/atlas/pull/$NUMBER"
+  pull_request() { curl -sf -X POST "$ATTN_MOCK_GH_URL/__control/seed" -H 'content-type: application/json' -d "{\"prs\": [{\"repo\": \"northwind/atlas\", \"number\": $NUMBER, \"title\": \"Garden drive\", \"state\": \"$1\", \"merged\": $2}]}" > /dev/null || _fail "the mock GitHub took no pull request"; }
+  pull_request open false
+  OWN=$(plant "Own arming $N")
+  URLS=$(plant "Url arming $N")
+  as_agent "$A" seed harvest "$OWN" --when-merged
+  exits 1
+  prints "has no open pull request; pass the url"
+  as_agent "$A" pr record "$URL"
+  trap 'as_agent "$A" pr forget "$URL"; fresh_github' EXIT
+  as_agent "$A" seed harvest "$OWN" --when-merged
+  prints "harvests when northwind/atlas#$NUMBER merges"
+  as_agent "$A" seed harvest "$URLS" --when-merged "$URL" -m "verified before the merge"
+  exits 0
+  attn seed show "$URLS"
+  prints "harvests when"
+  as_agent "$A" seed harvest "$OWN" --when-merged --clear
+  prints "harvest-on-merge cleared"
+  as_agent "$A" seed harvest "$OWN" --when-merged --clear
+  exits 1
+  prints "has no harvest condition"
+  pull_request closed true
+  WITHIN=60 becomes "harvested" seed "$URLS" .status
+  [ "$(seed "$URLS" .reason)" = "verified before the merge" ] || _fail "it kept no reason" "$(seed "$URLS" .reason)"
+  [ "$(seed "$OWN" .status)" = planted ] || _fail "the cleared seed moved" "$(seed "$OWN" .status)"
+
+drive "A seed's tender keeps its session open for a wait that ends when another seed closes, and a wait can be cleared"
+  S=$(plant "Waiter $N")
+  FIRST=$(plant "Awaited $N")
+  as_agent "$A" seed wait "$S" -m "Look again" --in 1h --stay
+  exits 1
+  prints "nobody tends $S"
+  tended "$A" "$S"
+  as_agent "$A" seed wait "$S" -m "Look again" --in 1h
+  exits 1
+  prints "attn could not wake the tender"
+  as_agent "$A" seed wait "$S" -m "Look again" --in 1h --stay --seed-closes "$FIRST"
+  exits 0
+  attn seed ls --waiting
+  prints "$FIRST closes"
+  attn seed harvest "$FIRST" -m "ripe"
+  sees "$A" "You have unread items in your attn inbox"
+  as_agent "$A" agent inbox
+  prints "which the wait on seed $S waited for"
+  attn seed show "$S"
+  prints "wait ended"
+  as_agent "$A" seed wait "$S" -m "Look again" --in 1h --stay
+  attn seed wait "$S" --clear
+  exits 0
+  attn seed ls --waiting
+  lacks "$S"
+
+drive "A wait closes its tender's session, and waking it resumes the same conversation with the note"
+  F=$(folder)
+  fixture "$F" true
+  T=$(agent "waits-$N" "$F")
+  S=$(plant "Sleeper $N")
+  tended "$T" "$S"
+  as_agent "$T" seed wait "$S" -m "Wake up and look at the oven" --in 1h
+  exits 0
+  _until eval '! wsctl list 2> /dev/null | jq -e --arg id "$T" "any(.sessions[]; .id == \$id)" > /dev/null' || _fail "the session did not close"
+  attn seed ls --waiting
+  prints "$S"
+  attn seed wait "$S" --wake-now
+  becomes "$T" wsctl list
+  sees "$T" "Wake up and look at the oven"
+
+drive "A check goes from open to reported to a verdict, and a new report clears the verdict"
+  S=$(plant "Proof $N" --check "C1=It opens" --check "C2=It closes")
+  verdict() { [ "$(seed "$S" ".checks[] | select(.id == \"$1\") | .state")" = "$2" ] || _fail "$1 is not $2" "$(seed "$S" .checks)"; }
+  verdict C1 open
+  attn seed check add "$S" C1 -m "again"
+  exits 1
+  prints "leave the id out and attn picks the next free one, C3"
+  attn seed check edit "$S" C2 -m "It shuts"
+  attn seed show "$S"
+  prints "It shuts"
+  echo proof > "$W/proof-$N.txt"
+  attn seed check report "$S" C1 -m "seen it open"$'\n\n'"opened it twice" --evidence "$W/proof-$N.txt" --evidence https://example.invalid/run
+  exits 0
+  prints "attached proof-$N.txt"
+  verdict C1 reported
+  attn seed show "$S"
+  prints "seen it open"
+  prints "proof-$N.txt, https://example.invalid/run"
+  attn seed check confirm "$S" C1
+  verdict C1 confirmed
+  attn seed check uncheck "$S" C1
+  verdict C1 reported
+  attn seed check reject "$S" C1 -m "needs a picture"
+  verdict C1 rejected
+  attn seed check report "$S" C1 -m "seen it again"
+  verdict C1 reported
+  attn seed check reopen "$S" C1
+  verdict C1 open
+  attn seed check report "$S" C2 -m "$(printf 'x%.0s' {1..450})" --commit nope --evidence "$W/missing.txt"
+  exits 2
+  prints "3 problems"
+  prints "max_check_summary_chars=400"
+  prints "missing.txt: no file at that path"
+  prints '"nope" is not a commit'
+  verdict C2 open
+
+drive "Evidence replaces only the file that the same check copied, and a report says when its file has changed since then"
+  S=$(plant "Evidence $N" --check "C1=First" --check "C2=Second")
+  P=$W/log-$N.txt
+  shown() { tr -s ' \n' ' ' <<< "$OUT"; }
+  echo one > "$P"
+  attn seed check report "$S" C1 -m "one" --evidence "$P"
+  echo two > "$P"
+  attn seed check report "$S" C1 -m "two" --evidence "$P"
+  prints "replacing the earlier file"
+  echo three > "$P"
+  attn seed check report "$S" C2 -m "three" --evidence "$P"
+  exits 1
+  prints "already holds log-$N.txt with other contents; nothing was reported"
+  KEPT=$(id_in "/[^ ]*/seeds/$S/log-$N.txt")
+  [ "$(cat "$KEPT")" = two ] || _fail "the seed's file changed" "$(cat "$KEPT")"
+  attn seed check report "$S" C2 -m "the same file" --evidence "$KEPT"
+  exits 0
+  attn seed show "$S"
+  lacks "changed since this report"
+  attn seed attach "$S" --path "$P" --copy
+  prints "replaced the seed's earlier log-$N.txt"
+  attn seed show "$S"
+  [ "$(grep -c "changed since this report" <<< "$OUT")" = 2 ] || _fail "the two reports do not both say it" "$OUT"
+
+drive "A seed keeps the files that you give it, and gives them back without writing over yours"
+  S=$(plant "Files $N")
+  echo first > "$W/kept-$N.txt"
+  attn seed attach "$S" --path "$W/kept-$N.txt"
+  exits 1
+  prints "needs --move or --copy"
+  attn seed attach "$S" --path "$W/kept-$N.txt" --copy
+  prints "markdown target kept-$N.txt"
+  there "$W/kept-$N.txt"
+  attn seed show "$S"
+  prints "kept-$N.txt  6 bytes"
+  attn seed detach "$S" --path "kept-$N.txt" --to "$W/kept-$N.txt"
+  exits 1
+  prints "already exists"
+  attn seed detach "$S" --path "kept-$N.txt" --to "$W/back-$N.txt"
+  exits 0
+  [ "$(cat "$W/back-$N.txt")" = first ] || _fail "the file came back changed"
+  attn seed attach "$S" --path "$W/back-$N.txt" --move
+  exits 0
+  gone "$W/back-$N.txt"
+  attn seed attach "$S" --url https://example.invalid/plan -m "The plan"
+  attn seed show "$S"
+  prints "back-$N.txt"
+  lacks "kept-$N.txt"
+  prints "https://example.invalid/plan"
+
+drive "The user's authorization is typed into the tender's session, and clearing it is typed too"
+  S=$(plant "Permit $N")
+  attn seed authorization "$S" "You may land $N."
+  exits 0
+  lacks "Typed into"
+  tended "$A" "$S"
+  attn seed authorization "$S" "You may also release $N."
+  prints "Typed into a-$N"
+  sees "$A" "You may also release $N."
+  settle "$A"
+  attn seed authorization "$S"
+  prints "You may also release $N."
+  attn seed authorization "$S" --clear
+  sees "$A" "\"Permit $N\" was removed"
+  attn seed authorization "$S"
+  lacks "You may also release"
+
+drive "attn seed prime prints the garden's rules, attn seed guide prints how to write a seed, and attn ticket points to attn seed"
+  attn seed prime
+  exits 0
+  prints "attn keeps work as seeds in your profile's garden."
+  attn seed guide
+  exits 0
+  prints "WRITING A BODY"
+  attn ticket
+  exits 2
+  prints "attn seed --help"
+
+drive "The garden key opens the garden in the frame it had last and then switches between the drawer and fullscreen, and Escape closes it"
+  frame list
+  frame dock
+  shut
+  key board.open
+  shows garden.body
+  hides garden.frame
+  key board.open
+  shows garden.frame
+  key escape
+  hides garden.frame
+  key board.open
+  shows garden.frame
+  key board.open
+  hides garden.frame
+  shows garden.body
+  press garden.frame-button
+  shows garden.frame
+  press garden.frame-button
+  hides garden.frame
+  press garden.close
+  hides garden.body
+
+drive "The title bar button and the palette open the garden, and the palette moves it to fullscreen and back"
+  frame dock
+  shut
+  press titlebar.garden
+  shows garden.body
+  press titlebar.garden
+  hides garden.body
+  pick "open the garden" garden-frame
+  shows garden.body
+  pick "open the garden fullscreen" garden-frame
+  shows garden.frame
+  pick "move the garden to the sidebar" garden-frame
+  hides garden.frame
+  shows garden.body
+  shut
+
+drive "A fullscreen board is still a fullscreen board after the app starts again"
+  frame board
+  shut
+  relaunch
+  key board.open
+  shows garden.frame
+  shows garden.board
+  frame list
+  frame dock
+  shut
+
+drive "Search finds a seed by its words, its id, and its state, and names an unknown filter after is:"
+  READY=$(plant "Findable $N")
+  PARKED=$(plant "Findable too $N")
+  attn seed park "$PARKED" -m "later"
+  root dock
+  press garden.search.field
+  text "$N findable"
+  arrives "garden.row.$READY"
+  arrives "garden.row.$PARKED"
+  text " is:parked"
+  hides "garden.row.$READY"
+  shows "garden.row.$PARKED"
+  key mod+a
+  text "$READY"
+  arrives "garden.row.$READY"
+  hides "garden.row.$PARKED"
+  key enter
+  named garden.head.title "Findable $N"
+  root dock
+  press garden.search.field
+  text "is:"
+  press garden.search.is.parked
+  arrives "garden.row.$PARKED"
+  hides "garden.row.$READY"
+  text "is:nonsense "
+  named garden.search.unknown "no filter called is:nonsense"
+  root dock
+  shut
+
+drive "Now lists only the seeds somebody works on, and Triage lists a quiet seed once it is parked"
+  IDLE=$(plant "Idle $N")
+  BUSY=$(plant "Busy $N")
+  tended "$A" "$BUSY"
+  root dock
+  shows "garden.row.$IDLE"
+  press garden.dock.lens
+  named garden.dock.lens Now
+  shows "garden.row.$BUSY"
+  hides "garden.row.$IDLE"
+  press garden.dock.lens
+  shows "garden.row.$IDLE"
+  attn seed harvest "$BUSY" -m "done" --force
+  frame list
+  press garden.lens.triage
+  hides "garden.row.$IDLE"
+  attn seed park "$IDLE" -m "later"
+  shows "garden.row.$IDLE"
+  root dock
+  shut
+
+drive "Pressing a plot opens its page with its children, and the trail climbs back"
+  plot "{\"title\": \"Walk $N\", \"children\": [{\"title\": \"Step $N\"}]}"
+  PLOT=$(id_of "walk-$N")
+  STEP=$(id_of "step-$N")
+  root list
+  root dock
+  press "garden.row.$PLOT"
+  named garden.head.title "Walk $N"
+  press "garden.row.$STEP"
+  named garden.head.title "Step $N"
+  shut
+  key board.open
+  named garden.head.title "Step $N"
+  press garden.trail.1
+  named garden.head.title "Walk $N"
+  press garden.frame-button
+  shows garden.columns
+  shows "garden.row.$PLOT"
+  shows "garden.row.$STEP"
+  press garden.frame-button
+  key left
+  hides garden.head.title
+  shut
+
+drive "On the board, a card's menu moves the seed, and a harvest asks for its reason"
+  S=$(plant "Card $N")
+  root board
+  shows "garden.board.card.$S"
+  press "garden.board.card.$S"
+  press garden.board.menu.park
+  text "put down $N"
+  key enter
+  becomes parked seed "$S" .status
+  hides garden.board.compose
+  holds garden.board.column.parked "Card $N"
+  attn seed notes "$S" --limit 1
+  prints "parked: put down $N"
+  press "garden.board.card.$S"
+  press garden.board.menu.harvest
+  key enter
+  named garden.board.error "* records what got done"
+  text "picked $N"
+  key enter
+  becomes harvested seed "$S" .status
+  [ "$(seed "$S" .reason)" = "picked $N" ] || _fail "the reason was not kept" "$(seed "$S" .reason)"
+  hides "garden.board.card.$S"
+  press garden.board.closed.reveal
+  shows "garden.board.card.$S"
+  press "garden.board.card.$S"
+  press garden.board.menu.replant
+  key enter
+  becomes planted seed "$S" .status
+  hides garden.board.compose
+  holds garden.board.column.ready "Card $N"
+  press garden.board.closed.reveal
+  key escape
+  hides garden.board
+
+drive "The board opens a plot, and climbs back with the trail"
+  plot "{\"title\": \"Deck $N\", \"children\": [{\"title\": \"Plank $N\"}]}"
+  PLOT=$(id_of "deck-$N")
+  PLANK=$(id_of "plank-$N")
+  root board
+  hides "garden.board.card.$PLANK"
+  press "garden.board.drill.$PLOT"
+  shows "garden.board.card.$PLANK"
+  press garden.board.trail.0
+  shows "garden.board.card.$PLOT"
+  hides "garden.board.card.$PLANK"
+  shut
+
+drive "The state menu on a seed's page moves the seed, and a refused move explains why and keeps the typed reason"
+  S=$(plant "Turn $N")
+  tended "$B" "$S"
+  page_of "$S"
+  press garden.head.state
+  press garden.state-menu.park
+  holds garden.page "takes it from b-$N"
+  text "over to me $N"
+  key enter
+  becomes parked seed "$S" .status
+  hides garden.state.park.field
+  named garden.head.state parked
+  is garden.head.state focused
+  plot "{\"title\": \"Fence $N\", \"children\": [{\"title\": \"Post $N\"}]}"
+  PLOT=$(id_of "fence-$N")
+  page_of "$PLOT"
+  press garden.head.state
+  press garden.state-menu.harvest
+  text "all built $N"
+  key enter
+  named garden.state.harvest.error "*$(id_of "post-$N")*"
+  reads garden.state.harvest.field "all built $N"
+  [ "$(seed "$PLOT" .status)" = planted ] || _fail "the plot moved" "$(seed "$PLOT" .status)"
+  key escape
+  hides garden.state.harvest.field
+  root dock
+  shut
+
+drive "The user judges a check on the seed's page: confirm, take back, reject with a reason, and reopen"
+  S=$(plant "Judge $N" --check "C1=It rings")
+  attn seed check report "$S" C1 -m "heard it"
+  page_of "$S"
+  becomes_check() {
+    becomes "$1" seed "$S" '.checks[0].state'
+    named garden.check.C1.box "$2 C1"
+    _until _enabled garden.check.C1.reopen || _fail "the app still saves the verdict"
+  }
+  press garden.check.C1.box
+  becomes_check confirmed Uncheck
+  press garden.check.C1.box
+  becomes_check reported Confirm
+  press garden.check.C1.reject-start
+  is garden.check.C1.field focused
+  text "ring it twice"
+  key enter
+  becomes_check rejected Uncheck
+  attn seed notes "$S" --limit 1
+  prints "ring it twice"
+  press garden.check.C1.uncheck
+  becomes_check reported Confirm
+  press garden.check.C1.reopen
+  becomes open seed "$S" '.checks[0].state'
+  root dock
+  shut
+
+drive "The user sets and clears the authorization on the seed's page"
+  S=$(plant "Allow $N")
+  tended "$A" "$S"
+  page_of "$S"
+  shows garden.authorization.empty
+  press garden.authorization.edit
+  text "You may land $N."
+  key shift+enter
+  text "Ask before a release."
+  key enter
+  becomes "Ask before a release." seed "$S" .authorization
+  becomes "You may land $N." seed "$S" .authorization
+  sees "$A" "You may land $N."
+  hides garden.authorization.field
+  press garden.authorization.edit
+  text "never sent"
+  key escape
+  hides garden.authorization.field
+  press garden.authorization.clear
+  shows garden.authorization.empty
+  attn seed authorization "$S"
+  lacks "You may land"
+  lacks "never sent"
+  root dock
+  shut
+
+drive "A seed's page opens its files: a picture in the gallery, and markdown and text in tiles"
+  S=$(plant "Papers $N" --check "C1=It is written")
+  echo "# Paper $N" > "$W/paper-$N.md"
+  echo "plain $N" > "$W/plain-$N.txt"
+  bridge shot "{\"path\": \"$W/picture-$N.png\"}" > /dev/null
+  for name in "paper-$N.md" "plain-$N.txt" "picture-$N.png"; do attn seed attach "$S" --path "$W/$name" --copy; done
+  attn seed check report "$S" C1 -m "written" --evidence "paper-$N.md"
+  page_of "$S"
+  press "garden.file.picture-$N.png.open"
+  shows gallery
+  named gallery.caption.0 "* picture-$N.png"
+  key escape
+  hides gallery
+  tile_of() { state desktops "any(.[]; .tree_json | contains(\"$1\"))"; }
+  drops() {
+    key terminal.close
+    state desktops "all(.[]; .tree_json | contains(\"$1\") | not)"
+  }
+  shows garden.body
+  press "garden.file.paper-$N.md.open"
+  tile_of "paper-$N.md"
+  drops "paper-$N.md"
+  page_of "$S"
+  press garden.check.C1.evidence.0
+  tile_of "paper-$N.md"
+  drops "paper-$N.md"
+  page_of "$S"
+  press "garden.file.plain-$N.txt.open"
+  tile_of "plain-$N.txt"
+  drops "plain-$N.txt"
+  root dock
+  shut
+
+drive "A waiting seed says what it waits for, and Wake now and Cancel wait end the wait in the app"
+  S=$(plant "Pause $N")
+  tended "$A" "$S"
+  as_agent "$A" seed wait "$S" -m "Check the oven $N" --in 1h --stay
+  root dock
+  shows "garden.wait.wake.$S"
+  named "garden.row.$S.subtitle" "Check the oven $N"
+  press "garden.wait.wake.$S"
+  sees "$A" "You have unread items in your attn inbox"
+  as_agent "$A" agent inbox
+  prints "The user woke the wait on seed $S"
+  prints "Check the oven $N"
+  hides "garden.wait.wake.$S"
+  as_agent "$A" seed wait "$S" -m "Check the oven again" --in 1h --stay
+  root board
+  holds "garden.board.card.$S" waiting
+  press "garden.board.wait.cancel.$S"
+  press garden.wait.cancel.keep
+  hides garden.wait.cancel-dialog
+  shows "garden.board.wait.cancel.$S"
+  frame list
+  page_of "$S"
+  press "garden.head.wait.cancel.$S"
+  press garden.wait.cancel.yes
+  hides "garden.head.wait.cancel.$S"
+  attn seed show "$S"
+  prints "woke nobody"
+  root dock
+  shut
+
+drive "The chip on an agent's tile names its seed and state, shows the latest note, and opens the seed beside the agent"
+  C=$(agent "c-$N" "$W")
+  S=$(plant "Chip $N")
+  tended "$C" "$S"
+  press "sidebar.session.$C"
+  onscreen "$C"
+  CHIP=tile.$(pane_of "$C").seed
+  named "$CHIP" "Chip $N, Growing. Open seed"
+  attn seed note "$S" -m "halfway there $N"
+  hover "$CHIP"
+  holds "$CHIP.popover" "halfway there $N"
+  pick "show c-$N's seeds" show-tended-seeds
+  shows "$CHIP.popover"
+  key escape
+  hides "$CHIP.popover"
+  press "$CHIP"
+  shows "seed-tile.tile-seed-$S.head.title"
+  state desktops "any(.[]; .active_pane_id == \"tile-seed-$S\")"
+  as_agent "$C" seed park "$S"
+  hides "$CHIP"
+  press "seed-tile.tile-seed-$S.head.title"
+  key terminal.close
+  hides "seed-tile.tile-seed-$S.head.title"
+
+drive "attn open puts a seed in a tile beside the agent, where you can open a child seed, climb back, and open the garden"
+  plot "{\"title\": \"Ladder $N\", \"children\": [{\"title\": \"Rung $N\"}]}"
+  PLOT=$(id_of "ladder-$N")
+  RUNG=$(id_of "rung-$N")
+  press "sidebar.session.$A"
+  onscreen "$A"
+  as_agent "$A" open "$PLOT"
+  prints "opened $PLOT"
+  TILE=seed-tile.tile-seed-$PLOT
+  named "$TILE.head.title" "Ladder $N"
+  press "$TILE.plot.$RUNG"
+  named "$TILE.head.title" "Rung $N"
+  key escape
+  named "$TILE.head.title" "Ladder $N"
+  press "$TILE.open-garden"
+  shows garden.body
+  named garden.head.title "Ladder $N"
+  shut
+  press "$TILE.head.title"
+  key terminal.close
+  hides "$TILE.head.title"
+  page_of "$RUNG"
+  press garden.open-tile
+  hides garden.body
+  shows "seed-tile.tile-seed-$RUNG.head.title"
+  press "seed-tile.tile-seed-$RUNG.head.title"
+  key terminal.close
+  hides "seed-tile.tile-seed-$RUNG.head.title"
+
+drive "A seed's id or slug in a terminal shows the seed on hover and opens it with a click while the shortcut key is held"
+  S=$(plant "Pointer $N" -m "Point at me")
+  T=$(shell "shell-$N" "$W")
+  press "sidebar.session.$T"
+  onscreen "$T"
+  SCREEN=terminal.$(wsctl list 2> /dev/null | jq -r --arg id "$T" '.desktops[].panes[] | select(.session_id == $id) | .runtime_id')
+  wsctl input --id "$T" --text "clear; echo $S pointer-$N s-zzzzzz" --enter
+  spot_at() {
+    local cell
+    cell=$(bridge state "{\"of\": \"terminal-view:${SCREEN#terminal.}\"}" | jq -c .caret)
+    bridge find "$(_target "$SCREEN")" | jq -c --argjson cell "$cell" --argjson column "$1" '{at: [($column + 0.5) * $cell[2] / .rect[2], 0.5 * $cell[3] / .rect[3]], timeout_ms: 5000}'
+  }
+  state "terminal-view:${SCREEN#terminal.}" '[.overlays[] | select(.kind == "Underline") | .cols[0]] == [0, 9]'
+  for column in 3 12; do
+    _bridge hover "$(_target "$SCREEN" "$(spot_at "$column")")"
+    shows "$SCREEN.seed-card"
+    holds "$SCREEN.seed-card" "Pointer $N"
+    _bridge hover "$(_target "$SCREEN" '{"at": [0.5, 0.5]}')"
+    hides "$SCREEN.seed-card"
+  done
+  _bridge hold '{"mods": "mod"}'
+  _bridge press "$(_target "$SCREEN" "$(spot_at 3)")"
+  _bridge hold '{"mods": ""}'
+  named "seed-tile.tile-seed-$S.head.title" "Pointer $N"
+  press "seed-tile.tile-seed-$S.head.title"
+  key terminal.close
+  hides "seed-tile.tile-seed-$S.head.title"
+
+drive "With vim keys on, j scrolls a seed's tile, ]] and [[ step through its headings, and / finds words in it"
+  setting vim_mode_enabled true
+  BODY=$(for part in Plan Setup; do
+    printf '## %s %s\n\n' "$part" "$N"
+    for line in $(seq 30); do printf 'Line %s of %s.\n\n' "$line" "$part"; done
+    printf 'A needle in %s.\n\n' "$part"
+  done)
+  S=$(plant "Long read $N" -m "$BODY")
+  TILE=seed-tile.tile-seed-$S
+  top_of() { bridge find "$(_target "$1")" | jq '.rect[1] | round'; }
+  _reached() { [ "$(top_of "$1")" = "$2" ]; }
+  reaches() { WITHIN=5 _until _reached "$1" "$2" || _fail "$1 is not at $2" "$(top_of "$1")"; }
+  press "sidebar.session.$A"
+  onscreen "$A"
+  as_agent "$A" open "$S"
+  exits 0
+  press "$TILE.head.title"
+  FIRST=$(top_of "$TILE.head.title")
+  VIEW=$(top_of "$TILE.viewport")
+  key j
+  reaches "$TILE.head.title" $((FIRST - 24))
+  key g
+  key g
+  reaches "$TILE.head.title" "$FIRST"
+  key "]"
+  key "]"
+  reaches "$TILE.authorization.heading" "$VIEW"
+  key "]"
+  key "]"
+  reaches "plan-$N" "$VIEW"
+  key "]"
+  key "]"
+  reaches "setup-$N" "$VIEW"
+  key "["
+  key "["
+  reaches "plan-$N" "$VIEW"
+  key /
+  text needle
+  named "$TILE.viewport.find.count" "?/2"
+  key escape
+  hides "$TILE.viewport.find"
+  shows "$TILE.head.title"
+  setting vim_mode_enabled false
+  key terminal.find
+  shows "$TILE.viewport.find"
+  key escape
+  hides "$TILE.viewport.find"
+  key terminal.close
+  hides "$TILE.head.title"
+
+drive "With vim keys on, j and k move between rows in the fullscreen garden, l focuses the open seed to scroll it, and h returns to its row"
+  setting vim_mode_enabled true
+  BELOW=$(plant "Lower $N")
+  ABOVE=$(plant "Upper $N" -m "$(seq 200 | sed 's/$/ lines\n/')")
+  root list
+  press "garden.row.$ABOVE"
+  named garden.head.title "Upper $N"
+  FROM=$(bridge find "$(_target garden.head.title)" | jq '.rect[1] | round')
+  key l
+  is garden.reader focused
+  key j
+  becomes "true" eval "bridge find '$(_target garden.head.title)' | jq '.rect[1] < $FROM'"
+  key h
+  is "garden.row.$ABOVE" focused
+  key j
+  is "garden.row.$BELOW" focused
+  key k
+  is "garden.row.$ABOVE" focused
+  key /
+  is garden.search.field focused
+  root dock
+  shut
+
+drive "A root seed planted anywhere in a bed's repository goes into that bed, and any other seed goes into none"
+  REPO=$W/orchard-$N
+  mkdir -p "$REPO/deep/down"
+  git -C "$REPO" init -q -b main
+  git -C "$REPO" -c user.name=Drive -c user.email=drive@example.invalid commit -q --allow-empty -m "First"
+  git -C "$REPO" worktree add -q "$REPO-tree"
+  attn seed bed add "Rose $N" -m "Roses" --repo "$REPO"
+  exits 0
+  from() { (cd "$1" && "$OLDPWD/attn" seed plant "$2" 2> /dev/null) | grep -oE -m 1 's-[a-z0-9]{6}'; }
+  DEEP=$(from "$REPO/deep/down" "Deep $N")
+  TREE=$(from "$REPO-tree" "Tree $N")
+  ELSEWHERE=$(from "$W" "Elsewhere $N")
+  attn seed ls --bed "rose-$N"
+  prints "$DEEP"
+  prints "$TREE"
+  lacks "$ELSEWHERE"
+  attn seed plant "Chosen $N" --bed "rose-$N"
+  prints "Chosen $N"
+  attn seed ls --bed "rose-$N"
+  prints "Chosen $N"
+  attn seed bed rm "rose-$N"
+  exits 0
+  [ "$(seed "$DEEP" .status)" = planted ] || _fail "the seed went with its bed" "$(seed "$DEEP" .status)"
+  attn seed ls --bed unassigned
+  prints "$DEEP"
+
+drive "The user makes a bed in the garden, puts a seed in it with b, and sees only that bed's seeds"
+  S=$(plant "Bedded $N")
+  OTHER=$(plant "Unbedded $N")
+  root list
+  press garden.beds.add
+  text "Tulip $N"
+  press garden.bed-form.save
+  hides garden.bed-form
+  BED=$(beds "select(.name == \"Tulip $N\") | .id")
+  shows "garden.bed.$BED"
+  press "garden.row.$S"
+  named garden.head.title "Bedded $N"
+  key b
+  press "garden.bed-picker.item.$BED"
+  hides garden.bed-picker
+  named garden.head.bed "Bed: Tulip $N.*"
+  becomes "$S" ./attn seed ls --bed "tulip-$N"
+  press "garden.bed.$BED"
+  shows "garden.row.$S"
+  hides "garden.row.$OTHER"
+  press garden.bed.all
+  shows "garden.row.$OTHER"
+  press garden.search.field
+  text "bed:tulip-$N "
+  arrives "garden.row.$S"
+  hides "garden.row.$OTHER"
+  root dock
+  shut
+
+drive "A pulse is one line on a seed, shown on its row, its card, and its page until somebody clears it"
+  S=$(plant "Pulse $N")
+  attn seed pulse "$S" -m "Waiting for rain $N"
+  exits 0
+  root dock
+  named "garden.row.$S.subtitle" "Waiting for rain $N"
+  root board
+  named "garden.board.pulse.$S" "Waiting for rain $N"
+  frame dock
+  page_of "$S"
+  holds garden.head.pulse "Waiting for rain $N"
+  attn seed pulse "$S" --clear
+  hides garden.head.pulse
+  root dock
+  shut
+
+drive "Wait until… in the snooze menu asks the agent to set a wait with that deadline"
+  setting queue_mode_enabled true
+  press "queue-turn.$A"
+  onscreen "$A"
+  key session.snooze
+  press snooze.menu.wait
+  key enter
+  sees "$A" "The user asked you to wait until"
+
+drive "When every seed in a bed is quiet, the Now lens offers to show all open seeds"
+  attn seed bed add "Hush $N"
+  exits 0
+  S=$(plant "Quiet $N" --bed "hush-$N")
+  root list
+  press "garden.bed.$(beds "select(.name == \"Hush $N\") | .id")"
+  shows "garden.row.$S"
+  press garden.lens.now
+  hides "garden.row.$S"
+  press garden.empty.show-all
+  shows "garden.row.$S"
+  is garden.lens.all checked
+  root dock
+  shut
+
+drive "With attn docs on, the user edits a seed's body on its page, and the page keeps the editor after attn docs are turned off"
+  setting attn_docs_enabled true
+  S=$(plant "Prose $N" -m "First words $N")
+  page_of "$S"
+  editor() { bridge tree | jq -r 'first(.. | objects | .key? // empty | select(test("^garden.plan.editor.block.*input$")))'; }
+  _until eval '[ -n "$(editor)" ]' || _fail "the body has no editor"
+  press "$(editor)"
+  key end
+  text " and more"
+  becomes "First words $N and more" ./attn seed show "$S"
+  setting attn_docs_enabled false
+  press garden.head.title
+  shut
+  page_of "$S"
+  reads "$(editor)" "First words $N and more"
+  root dock
+  shut
+
+drive "With Waiting seeds off, a wait that ends leaves its closed agent closed, and an agent cannot close itself into a new wait"
+  F=$(folder)
+  fixture "$F" true
+  T=$(agent "stays-$N" "$F")
+  S=$(plant "Napper $N")
+  FIRST=$(plant "Alarm $N")
+  tended "$T" "$S"
+  as_agent "$T" seed wait "$S" -m "Look at the alarm" --in 1h --seed-closes "$FIRST"
+  exits 0
+  open_still() { wsctl list 2> /dev/null | jq -e --arg id "$T" 'any(.sessions[]; .id == $id)' > /dev/null; }
+  _until eval '! open_still' || _fail "the session did not close"
+  setting garden.tender_resume on
+  page agents
+  holds settings.wait.cases "Resumes Its deadline came"
+  _bridge press "$(_target settings.choice.garden.tender_resume '{"at": [0.75, 0.5], "timeout_ms": 5000}')" || _fail "press Off" "$OUT"
+  holds settings.wait.cases "Waits Its deadline came"
+  becomes off ./attn settings get garden.tender_resume
+  key escape
+  C=$(agent "awake-$N" "$W")
+  OTHER=$(plant "Third $N")
+  tended "$C" "$OTHER"
+  as_agent "$C" seed wait "$OTHER" -m "Look again" --in 1h
+  exits 1
+  prints "garden.tender_resume=off resumes no closed tender"
+  attn seed ls --waiting
+  prints "wake at risk: garden.tender_resume=off resumes no closed tender"
+  OPEN=$(plant "Second $N")
+  tended "$B" "$OPEN"
+  as_agent "$B" seed wait "$OPEN" -m "Look at the clock" --in 1h --seed-closes "$FIRST" --stay
+  exits 0
+  attn seed harvest "$FIRST" -m "rang"
+  sees "$B" "You have unread items in your attn inbox"
+  ! open_still || _fail "the session came back"
+
+drive "The palette opens the seed that an agent was delegated"
+  S=$(plant "Errand $N" -m "Buy bread")
+  as_agent "$A" delegate --name "stake-$N" --cwd "$W" --seed "$S" --agent claude --model default
+  exits 0
+  _until eval '[ -n "$(short stake)" ]' || _fail "no agent started"
+  T=$(wsctl list 2> /dev/null | jq -r --arg label "stake-$N" '.sessions[] | select(.label == $label) | .id')
+  closes "$T"
+  press "sidebar.session.$T"
+  onscreen "$T"
+  pick "stake-$N stake" open-stake
+  shows "seed-tile.tile-seed-$S.head.title"
+  named "seed-tile.tile-seed-$S.head.title" "Errand $N"
+  press "seed-tile.tile-seed-$S.head.title"
+  key terminal.close
+  hides "seed-tile.tile-seed-$S.head.title"

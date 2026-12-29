@@ -1,0 +1,758 @@
+opened() { bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1600, "height": 1000}}' > /dev/null; }
+app
+opened
+W=$(folder)
+TAG=$RANDOM
+N=$TAG
+cat > "$W/as-agent" <<'S'
+eval "\"\$ATTN_WRAPPER_PATH\" $(cat "$1.args")" > "$1.said" 2>&1
+echo $? > "$1.now"
+mv "$1.now" "$1.code"
+S
+fixture() {
+  cat > "$1/.attn-mock-agent.json" <<J
+{"version": 1, "minimumWorkingMs": 100, "resumable": true, "banner": "${2:-Mock}", "turns": [
+  {"includes": "run ", "actions": [{"type": "capture", "name": "file", "pattern": "run (\\\\S+)"}, {"type": "exec", "cmd": "bash", "args": ["$W/as-agent", "{{file}}"]}]},
+  {"includes": "write memory to ", "actions": [{"type": "capture", "name": "file", "pattern": "memory to (\\\\S+)"}, {"type": "exec", "cmd": "bash", "args": ["-c", "echo off=\$CLAUDE_CODE_DISABLE_AUTO_MEMORY > \$0", "{{file}}"]}]}
+]}
+J
+}
+fixture "$W"
+A=$(agent "caller-$TAG" "$W")
+as_agent() {
+  local id=$1 file
+  shift
+  file=$(mktemp "$RUN/verb.XXXX")
+  printf '%q ' "$@" > "$file.args"
+  say "$id" "run $file"
+  there "$file.code"
+  OUT=$(cat "$file.said")
+  CODE=$(cat "$file.code")
+}
+_there() { _bridge find "$(_target "$1")" && [ "$OUT" != null ]; }
+_inbox_has() { as_agent "$1" agent inbox && _has "$2"; }
+hears() {
+  sees "$1" "You have unread items in your attn inbox"
+  finds "$1" "$2"
+}
+finds() { _until _inbox_has "$1" "$2" || _fail "$1 never hears: $2" "$OUT"; }
+opens_with() { becomes "$2" ./attn session transcript "$1"; }
+crew() { ./attn crew list --all --json 2> /dev/null | jq -r --arg name "$1" ".[] | select(.name == \$name) | $2"; }
+live() { crew "$1" '.binding_session // empty'; }
+member() {
+  N=$TAG-$BASHPID
+  trap retire_all EXIT
+  attn crew create "$1$N" --agent claude
+  exits 0
+  attn crew set "$1$N" --cwd "${2:-$W}"
+  exits 0
+}
+start() {
+  attn crew start "$1"
+  exits 0
+  SESSION=$(live "$1")
+  settle "$SESSION"
+}
+rest() {
+  attn handoff -m "${2:-Resting.}" --session "$(live "$1")"
+  exits 0
+  _until eval '[ -z "$(live "'"$1"'")" ]' || _fail "$1 is still in session"
+}
+retire_all() {
+  local name id
+  crew_names | while read -r name; do
+    ./attn crew retire "$name" > /dev/null 2>&1 < /dev/null || :
+    ./attn handoff -m "Done." --session "$(live "$name")" > /dev/null 2>&1 < /dev/null || :
+  done
+  for id in $(./attn seed ls --json 2> /dev/null | jq -r --arg tag "$TAG" '.seeds[]? | select((.title | contains($tag)) and (.status | IN("harvested", "withered") | not)) | .id'); do
+    ./attn seed wither "$id" -m "The check is done" --force > /dev/null 2>&1 || :
+  done
+}
+crew_names() { ./attn crew list --json 2> /dev/null | jq -r --arg tag "$TAG" '.[] | select(.chief != true and (.name | contains($tag))) | .name'; }
+chief() { ./attn crew list --json 2> /dev/null | jq -r ".[] | select(.chief) | $1"; }
+chief_works() {
+  [ -z "$(chief '.binding_session // empty')" ] || _fail "the Chief is in session, so another check left it running" "$(chief .)"
+  attn crew set chief --cwd "$W" --agent claude
+  exits 0
+}
+chief_rests() {
+  local session
+  session=$(chief '.binding_session // empty')
+  if [ -n "$session" ]; then
+    settle "$session"
+    as_agent "$session" agent inbox
+    ./attn handoff -m "Done." --session "$session" > /dev/null 2>&1 || :
+  fi
+  ./attn crew set chief --cwd "" > /dev/null 2>&1 || :
+}
+asks_daemon() {
+  run wsctl request --event profile_action_result --json "$(jq -nc --arg cmd "$1" --argjson more "$2" '{cmd: $cmd, request_id: "drive"} + $more')"
+  prints '"success": true'
+}
+manage() {
+  pick "manage crew" manage-crew
+  shows crew.close-page
+  press "crew.roster.$(crew "$1" .id)"
+  named crew.heading "$1"
+}
+leave() {
+  key escape
+  hides crew.close-page
+}
+goes_to() {
+  key profile.switch
+  press "profile-switcher.row.$1"
+  state profiles ".selected == \"$1\""
+}
+leave_profile() {
+  ./attn handoff -m "Done." --session "$(of_there '.binding_session // empty')" > /dev/null 2>&1 || :
+  _until eval '[ -z "$(of_there ".binding_session // empty")" ]' || :
+  [ "$(bridge state '{"of": "profiles"}' | jq -r .selected)" = "$HERE" ] || goes_to "$HERE"
+  asks_daemon profile_delete "{\"profile_id\": \"$THERE\", \"expected_revision\": $(./attn list 2> /dev/null | jq --arg id "$THERE" '.profiles[] | select(.id == $id) | .revision')}"
+}
+close_seed() {
+  press "seed-tile.tile-seed-$1.head.title"
+  key terminal.close
+  hides "seed-tile.tile-seed-$1.head.title"
+  attn seed wither "$1" -m "The check is done" --force
+}
+pill() { echo "sidebar.crew.$(crew "$1" .id)"; }
+finish() {
+  retire_all
+  _end
+}
+trap finish EXIT
+
+drive "A new member has an empty charter in a home named after it, starts between sessions, and no other member can take its name"
+  trap retire_all EXIT
+  attn crew create "Keel$N" --agent claude
+  exits 0
+  prints "Keel$N joined profile"
+  HOME_DIR=$(crew "Keel$N" .home_dir)
+  [ "$(basename "$HOME_DIR")" = "keel$N" ] || _fail "the home has another name" "$HOME_DIR"
+  [ -f "$HOME_DIR/CHARTER.md" ] && [ ! -s "$HOME_DIR/CHARTER.md" ] || _fail "the charter is not an empty file"
+  attn crew list
+  grep -qE "Keel$N +between sessions +claude" <<< "$OUT" || _fail "the roster has no such member" "$OUT"
+  attn crew create "KEEL$N" --agent claude
+  exits 1
+  prints "Keel$N already exists"
+  attn crew create "Bare$N"
+  prints "--agent"
+  [ "$CODE" != 0 ] || _fail "a member without a harness was created"
+
+drive "Launch settings are saved for the member's next session, and an empty value goes back to the default"
+  member Fern
+  attn crew set "Fern$N" --effort high --awareness-dir "$W" --launch-desktop 1
+  exits 0
+  prints "effort high"
+  prints "awareness dirs: $W"
+  attn crew set "Fern$N" --effort "" --awareness-dir "" --launch-desktop own
+  prints "awareness dirs: -"
+  lacks "effort high"
+  attn crew set "Fern$N" --agent nothing-here
+  exits 1
+
+drive "Starting a member opens one session that is told to read its charter, and starting it again returns the same session"
+  member Fern
+  echo "Fern counts the maps." > "$(crew "Fern$N" .home_dir)/CHARTER.md"
+  press "sidebar.session.$A"
+  onscreen "$A"
+  start "Fern$N"
+  onscreen "$A"
+  attn crew list
+  grep -qE "Fern$N +in session" <<< "$OUT" || _fail "the member is not in session" "$OUT"
+  opens_with "$SESSION" "This is a new session"
+  sees "$SESSION" "crew member: this session is Fern$N today"
+  attn crew start "Fern$N"
+  prints "already in session"
+  prints "nothing was launched"
+  [ "$(live "Fern$N")" = "$SESSION" ] || _fail "a second session started"
+  as_agent "$SESSION" crew prime
+  prints "You are **Fern$N**"
+  prints "Read \`$(crew "Fern$N" .home_dir)/CHARTER.md\` first"
+  attn crew prime
+  exits 1
+  prints "this session is not a crew member's"
+
+drive "Filing a letter closes the session, and the next session opens from that letter"
+  member Fern
+  start "Fern$N"
+  attn handoff --retry --session "$SESSION"
+  exits 1
+  prints "has filed no letter yet"
+  FIRST=$SESSION
+  run eval 'printf "Count the maps of atlas." | ./attn handoff -m - --session "$FIRST" --json'
+  exits 0
+  prints '"outcome": "closed"'
+  LETTER=$(sed -n '/^{/,$p' <<< "$OUT" | jq -r .path)
+  [ "$(cat "$LETTER")" = "Count the maps of atlas." ] || _fail "the letter is another text" "$(cat "$LETTER")"
+  there "$LETTER.json"
+  attn crew list
+  grep -qE "Fern$N +between sessions" <<< "$OUT" || _fail "the member is still in session" "$OUT"
+  start "Fern$N"
+  [ "$SESSION" != "$FIRST" ] || _fail "the closed session came back"
+  as_agent "$SESSION" crew prime
+  prints "Count the maps of atlas."
+
+drive "Only a letter closes a member's session: closing it as an agent or as a tile is refused, and asking it to close asks for the letter"
+  member Fern
+  start "Fern$N"
+  attn crew close "Fern$N"
+  exits 0
+  hears "$SESSION" "asking you to close"
+  as_agent "$SESSION" agent close --self -m "Not needed."
+  exits 1
+  prints "is protected from closing"
+  press "sidebar.crew.$(crew "Fern$N" .id)"
+  onscreen "$SESSION"
+  key terminal.close
+  named notice.text "Could not close that tile: Fern$N is protected from closing; ask Fern$N to close first"
+  [ "$(live "Fern$N")" = "$SESSION" ] || _fail "the session closed without its letter"
+  rest "Fern$N" "Resting."
+  attn crew close "Fern$N"
+  exits 0
+  prints "between sessions"
+
+drive "A message to a member reaches its running session, and replies from that session carry the member's name"
+  member Fern
+  start "Fern$N"
+  as_agent "$A" agent msg "Fern$N" "hello from the caller"
+  exits 0
+  hears "$SESSION" "hello from the caller"
+  as_agent "$SESSION" agent msg "$A" "hello from the member"
+  exits 0
+  finds "$A" "from Fern$N, another agent"
+
+drive "A message to a member between sessions starts a session that is told who wrote, and the session reads the message in its inbox"
+  member Fern
+  as_agent "$A" agent msg "Fern$N" "start for this"
+  exits 0
+  prints "started Fern$N in session"
+  SESSION=$(live "Fern$N")
+  opens_with "$SESSION" "attn started this session to deliver these items"
+  prints "A message from caller-$TAG"
+  lacks "start for this"
+  as_agent "$SESSION" agent inbox
+  prints "start for this"
+
+drive "Mail that a member did not read before filing its letter starts its next session"
+  member Fern
+  start "Fern$N"
+  FIRST=$SESSION
+  as_agent "$A" agent msg "Fern$N" "not read yet"
+  attn handoff -m "Resting." --session "$FIRST"
+  exits 0
+  _until eval '[ -n "$(live "Fern$N")" ] && [ "$(live "Fern$N")" != "$FIRST" ]' || _fail "no session started for the message"
+  SESSION=$(live "Fern$N")
+  opens_with "$SESSION" "attn started this session to deliver these items"
+  hears "$SESSION" "not read yet"
+
+drive "Resuming a member's closed session makes that session the member again, except while another session is the member"
+  member Fern
+  start "Fern$N"
+  FIRST=$SESSION
+  say "$FIRST" "remember the maps"
+  sees "$FIRST" "remember the maps"
+  settle "$FIRST"
+  rest "Fern$N"
+  start "Fern$N"
+  attn session reopen "$FIRST"
+  exits 1
+  prints "comes back only while Fern$N is between sessions"
+  rest "Fern$N"
+  attn session reopen "$FIRST"
+  exits 0
+  _until eval '[ "$(live "Fern$N")" = "$FIRST" ]' || _fail "the old session is not the member" "$(live "Fern$N")"
+
+drive "Applying new settings on the same harness reloads the session in place"
+  member Fern
+  start "Fern$N"
+  attn crew set "Fern$N" --effort high
+  attn crew apply "Fern$N"
+  exits 0
+  prints "in place on claude with its saved settings"
+  [ "$(live "Fern$N")" = "$SESSION" ] || _fail "another session started"
+  hears "$SESSION" "This session reloaded with your saved launch settings"
+
+drive "Applying another harness asks for a letter, and the next session starts on that harness from the letter"
+  member Fern
+  start "Fern$N"
+  FIRST=$SESSION
+  attn crew set "Fern$N" --agent codex
+  attn crew apply "Fern$N"
+  exits 0
+  hears "$FIRST" "Your launch settings now specify codex"
+  attn handoff -m "Go on with codex." --session "$FIRST"
+  exits 0
+  _until eval '[ -n "$(live "Fern$N")" ] && [ "$(live "Fern$N")" != "$FIRST" ]' || _fail "no session followed the letter"
+  SESSION=$(live "Fern$N")
+  [ "$(session "$SESSION" .agent)" = codex ] || _fail "the next session runs on another harness" "$(session "$SESSION" .agent)"
+  settle "$SESSION"
+  as_agent "$SESSION" crew prime
+  prints "Go on with codex."
+
+drive "Another harness can be chosen for one session only"
+  member Fern
+  attn crew start "Fern$N" --agent codex
+  exits 0
+  [ "$(session "$(live "Fern$N")" .agent)" = codex ] || _fail "the session runs on another harness"
+  [ "$(crew "Fern$N" .agent)" = claude ] || _fail "the choice was saved" "$(crew "Fern$N" .agent)"
+
+drive "Claude Code's own memory is off in a member's session, and stays on in other agents' sessions"
+  member Fern
+  start "Fern$N"
+  for id in "$SESSION" "$A"; do
+    say "$id" "write memory to $W/memory-$id"
+    _until test -s "$W/memory-$id" || _fail "no answer from $id"
+  done
+  [ "$(cat "$W/memory-$SESSION")" = "off=1" ] || _fail "the member's memory is on" "$(cat "$W/memory-$SESSION")"
+  [ "$(cat "$W/memory-$A")" = "off=" ] || _fail "the other agent's memory is off" "$(cat "$W/memory-$A")"
+
+drive "A member stays in session when its conversation is cleared"
+  member Fern
+  start "Fern$N"
+  FIRST=$SESSION
+  say "$SESSION" "/clear"
+  _until eval '[ -n "$(live "Fern$N")" ] && [ "$(live "Fern$N")" != "$FIRST" ]' || _fail "the conversation was not cleared"
+  SESSION=$(live "Fern$N")
+  settle "$SESSION"
+  as_agent "$SESSION" crew prime
+  prints "You are **Fern$N**"
+  attn crew start "Fern$N"
+  prints "already in session"
+
+drive "A member reloads by name, only for those allowed, and only while it is in session"
+  member Fern
+  start "Fern$N"
+  as_agent "$A" agent reload "Fern$N"
+  exits 1
+  prints "delegation-chain rule"
+  fixture "$W" "Mock after the reload"
+  attn agent reload "Fern$N" --source-session "$SESSION"
+  exits 0
+  sees "$SESSION" "Mock after the reload"
+  fixture "$W"
+  [ "$(live "Fern$N")" = "$SESSION" ] || _fail "another session started"
+  rest "Fern$N"
+  as_agent "$A" agent reload "Fern$N"
+  exits 1
+  prints "reload does not start sessions for members"
+
+drive "A retired member drops its seeds and refuses messages, and restoring brings it back with its mail"
+  member Keel
+  start "Keel$N"
+  as_agent "$SESSION" seed plant "Retire $N"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  as_agent "$SESSION" seed tend "$SEED"
+  exits 0
+  attn crew retire "Keel$N"
+  exits 0
+  prints "released seeds: $SEED"
+  attn seed show "$SEED"
+  prints "Keel$N was retired, so attn released their claim."
+  as_agent "$A" agent msg "Keel$N" "are you there"
+  exits 1
+  prints "Keel$N is retired"
+  as_agent "$SESSION" seed tend "$SEED"
+  exits 1
+  attn handoff -m "Leaving." --session "$SESSION"
+  exits 0
+  attn crew list
+  lacks "Keel$N"
+  attn crew list --all
+  grep -qE "Keel$N +retired" <<< "$OUT" || _fail "the roster does not call it retired" "$OUT"
+  attn crew start "Keel$N"
+  exits 1
+  attn crew restore "Keel$N"
+  prints "Keel$N is back"
+  attn crew list
+  prints "Keel$N"
+  attn seed wither "$SEED" -m "The check is done"
+
+drive "A renamed member keeps its key, answers to its new name only, and moves its Notebook home to the new name"
+  member Fern
+  KEY=member:$(crew "Fern$N" .id)
+  OLD=$(crew "Fern$N" .home_dir)
+  attn crew rename "Fern$N" chief
+  exits 1
+  prints "reserved"
+  attn crew rename "Fern$N" "Moss$N"
+  exits 0
+  gone "$OLD"
+  there "$(dirname "$OLD")/moss$N/CHARTER.md"
+  attn crew start "Fern$N"
+  exits 1
+  attn crew start "$KEY"
+  exits 0
+  prints "Moss$N is in session"
+  attn crew rename "Moss$N" "Reed$N"
+  exits 0
+  there "$(dirname "$OLD")/moss$N/CHARTER.md"
+  rest "Reed$N"
+  start "Reed$N"
+  there "$(dirname "$OLD")/reed$N/CHARTER.md"
+
+drive "A home that was moved by hand is found again with --home, and move-home brings it into the Notebook"
+  member Fern
+  OLD=$(crew "Fern$N" .home_dir)
+  TIDIED=$(dirname "$(dirname "$OLD")")/tidied-$N
+  mkdir "$TIDIED"
+  mv "$OLD" "$TIDIED/old-fern"
+  attn crew start "Fern$N"
+  exits 1
+  prints "unavailable"
+  attn crew set "Fern$N" --home "$W"
+  exits 1
+  prints "has no CHARTER.md"
+  attn crew set "Fern$N" --home "$TIDIED/old-fern"
+  exits 0
+  there "$TIDIED/fern$N/CHARTER.md"
+  start "Fern$N"
+  attn crew move-home "Fern$N"
+  exits 1
+  prints "close its session first"
+  rest "Fern$N"
+  attn crew move-home "Fern$N"
+  exits 0
+  there "$OLD/CHARTER.md"
+  gone "$TIDIED/fern$N"
+  attn crew move-home "Fern$N"
+  exits 1
+  prints "already in its profile's Notebook"
+  rmdir "$TIDIED"
+
+drive "The member's icon is an emoji, a built-in icon, or a drawing without its scripts"
+  member Fern
+  attn crew set "Fern$N" --icon 🦉
+  [ "$(crew "Fern$N" .icon)" = 🦉 ] || _fail "the icon is not the owl"
+  attn crew set "Fern$N" --icon owl
+  exits 1
+  prints "bug"
+  echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><script>alert(1)</script><path d="M0 0h8v8z"/></svg>' > "$W/mark.svg"
+  attn crew set "Fern$N" --icon-svg "$W/mark.svg"
+  exits 0
+  SVG=$(crew "Fern$N" .icon_svg)
+  [[ "$SVG" == *"<path"* && "$SVG" != *script* ]] || _fail "the drawing is not clean" "$SVG"
+  [ "$(crew "Fern$N" '.icon // ""')" = "" ] || _fail "the owl is still there"
+
+drive "Every profile has one Chief, which cannot be retired"
+  ./attn crew list --json 2> /dev/null | jq -e '[.[] | select(.chief)] | length == 1' > /dev/null || _fail "the profile has not one Chief"
+  attn crew retire chief
+  exits 1
+  prints "can't be retired"
+
+drive "Onboarding is pending until it is done, and can start again"
+  WAS=$(./attn onboarding --json 2> /dev/null | jq -r .pending)
+  attn onboarding again
+  attn onboarding
+  prints "onboarding is pending"
+  attn onboarding done
+  attn onboarding
+  prints "has no onboarding pending"
+  [ "$WAS" != true ] || attn onboarding again
+
+drive "The palette and the sidebar open Manage crew, and Escape returns keyboard focus to where it was"
+  member Fern
+  press "sidebar.session.$A"
+  onscreen "$A"
+  manage "Fern$N"
+  named crew.presence "Between sessions"
+  press titlebar.garden
+  press "sidebar.session.$A"
+  shows crew.close-page
+  hides garden.chrome
+  for tab in charter handoffs seeds launch; do
+    press "crew.tab.$tab"
+    is "crew.tab.$tab" checked
+  done
+  key escape
+  hides crew.close-page
+  types "$A" "back at the prompt"
+  sees "$A" "back at the prompt"
+  press sidebar.rule.crew.manage
+  shows crew.close-page
+  press crew.close-page
+  hides crew.close-page
+
+drive "Manage crew renames a member, and Escape in the field keeps the old name"
+  member Fern
+  manage "Fern$N"
+  press crew.rename
+  key mod+a
+  text "Lost$N"
+  key escape
+  named crew.heading "Fern$N"
+  press crew.rename
+  key mod+a
+  text "Moss$N"
+  key enter
+  named crew.heading "Moss$N"
+  becomes "Moss$N" ./attn crew list
+  leave
+
+drive "Manage crew saves the harness, the model and the effort of the next session"
+  member Fern
+  manage "Fern$N"
+  press "settings.route.crew.$(crew "Fern$N" .id)"
+  press settings.route-picker.source.codex
+  press settings.route-picker.model.0
+  _until eval '[ "$(crew "Fern$N" .agent)" = codex ] && [ "$(crew "Fern$N" .model)" = mock-agent-1 ]' || _fail "the harness and the model were not saved" "$(crew "Fern$N" .)"
+  _there settings.route-picker || press "settings.route.crew.$(crew "Fern$N" .id)"
+  press settings.route-picker.effort.2
+  _until eval '[ "$(crew "Fern$N" .effort)" = high ]' || _fail "the effort was not saved" "$(crew "Fern$N" .effort)"
+  ! _there settings.route-picker || key escape
+  hides settings.route-picker
+  named crew.launch.status Saved
+  leave
+
+drive "Manage crew starts a member, applies changed settings to its session, and asks it to close"
+  member Fern
+  manage "Fern$N"
+  press crew.start
+  hides crew.close-page
+  _until eval '[ -n "$(live "Fern$N")" ]' || _fail "no session started"
+  SESSION=$(live "Fern$N")
+  onscreen "$SESSION"
+  settle "$SESSION"
+  attn crew set "Fern$N" --effort high
+  manage "Fern$N"
+  named crew.presence "In session"
+  press crew.apply
+  holds crew.apply.outcome "claude"
+  settle "$SESSION"
+  hears "$SESSION" "This session reloaded with your saved launch settings"
+  press crew.close
+  finds "$SESSION" "asking you to close"
+  rest "Fern$N"
+  named crew.presence "Between sessions"
+  leave
+
+drive "The charter saves while the user types, and if the file changed on disk, Manage crew asks which version to keep"
+  member Fern
+  CHARTER=$(crew "Fern$N" .home_dir)/CHARTER.md
+  manage "Fern$N"
+  press crew.tab.charter
+  press crew.charter.editor
+  text "Keep the notes short."
+  _until grep -q "Keep the notes short." "$CHARTER" || _fail "the charter was not saved" "$(cat "$CHARTER")"
+  named crew.charter.status Saved
+  echo "Written in the shell." > "$CHARTER"
+  press crew.charter.editor
+  text " And clear."
+  press crew.charter.use-file
+  hides crew.charter.use-file
+  reads crew.charter.editor "Written in the shell.*"
+  echo "Written again." > "$CHARTER"
+  press crew.charter.editor
+  key mod+a
+  text "Mine."
+  press crew.charter.keep-mine
+  _until grep -q "Mine." "$CHARTER" || _fail "the user's version was not saved" "$(cat "$CHARTER")"
+  leave
+
+drive "Handoffs lists the letters newest first, and a seed named in a letter opens in a tile that leads back to the member"
+  member Fern
+  attn seed plant "Lettered $N"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  start "Fern$N"
+  rest "Fern$N" "The first letter."
+  start "Fern$N"
+  rest "Fern$N" "The second letter is about $SEED today."
+  manage "Fern$N"
+  press crew.tab.handoffs
+  holds crew.handoff.letter "The second letter"
+  press crew.handoff.1
+  holds crew.handoff.letter "The first letter."
+  press crew.handoff.0
+  press "attn-seed:$SEED"
+  hides crew.close-page
+  named "seed-tile.tile-seed-$SEED.head.title" "Lettered $N"
+  press "tile.tile-seed-$SEED.crew-back"
+  named crew.heading "Fern$N"
+  is crew.tab.handoffs checked
+  leave
+  close_seed "$SEED"
+
+drive "Assigning a seed to a member starts it, and Seeds lists what the member tends and what it planted"
+  member Fern
+  attn seed plant "Tended $N"
+  TENDED=$(id_in 's-[a-z0-9]{6}')
+  attn seed tend "$TENDED" --for "Fern$N"
+  exits 0
+  prints "tended by Fern$N"
+  _until eval '[ -n "$(live "Fern$N")" ]' || _fail "the seed started no session"
+  SESSION=$(live "Fern$N")
+  settle "$SESSION"
+  as_agent "$SESSION" seed plant "Planted $N"
+  PLANTED=$(id_in 's-[a-z0-9]{6}')
+  manage "Fern$N"
+  press crew.tab.seeds
+  shows "crew.seed.$TENDED"
+  hides "crew.seed.$PLANTED"
+  press crew.seeds.planted
+  shows "crew.seed.$PLANTED"
+  hides "crew.seed.$TENDED"
+  press "crew.seed.$PLANTED"
+  hides crew.close-page
+  state desktops "any(.[]; .id == \"$(desktop_of "$SESSION")\" and (.tree_json | contains(\"tile-seed-$PLANTED\")))"
+  named "seed-tile.tile-seed-$PLANTED.head.title" "Planted $N"
+  close_seed "$PLANTED"
+  attn seed wither "$TENDED" -m "The check is done" --force
+
+drive "When a profile has more than five members, Manage crew lets you filter them by name"
+  trap retire_all EXIT
+  for name in Ash Birch Cedar Dahlia Elm Fir; do
+    attn crew create "$name$N" --agent claude
+    exits 0
+  done
+  manage "Ash$N"
+  press crew.find
+  text "ced"
+  shows "crew.roster.$(crew "Cedar$N" .id)"
+  hides "crew.roster.$(crew "Ash$N" .id)"
+  key mod+a
+  key backspace
+  shows "crew.roster.$(crew "Ash$N" .id)"
+  leave
+
+drive "A member between sessions in the sidebar starts with two presses, and Escape between them starts nothing"
+  member Fern
+  PILL=$(pill "Fern$N")
+  shows "$PILL"
+  press "$PILL"
+  shows "$PILL.confirm"
+  key escape
+  hides "$PILL.confirm"
+  [ -z "$(live "Fern$N")" ] || _fail "one press started the member"
+  press "$PILL"
+  press "$PILL.confirm"
+  _until eval '[ -n "$(live "Fern$N")" ]' || _fail "no session started"
+  onscreen "$(live "Fern$N")"
+  shows "$PILL"
+
+drive "The menu of a member in the sidebar opens Manage crew on it, in session or not"
+  member Fern
+  PILL=$(pill "Fern$N")
+  hover "$PILL"
+  press "$PILL.actions"
+  press crew-member-menu.details
+  named crew.heading "Fern$N"
+  leave
+  start "Fern$N"
+  hover "$PILL"
+  press "$PILL.actions"
+  press session.menu.member-details
+  named crew.heading "Fern$N"
+  leave
+
+drive "Manage crew sets the member's icon to an emoji, a built-in icon, and back to the crew sun"
+  member Fern
+  manage "Fern$N"
+  press crew.icon.emoji-field
+  text "🦉"
+  key enter
+  shows crew.icon.emoji
+  [ "$(crew "Fern$N" .icon)" = 🦉 ] || _fail "the emoji was not saved"
+  press crew.icon.emoji-field
+  key mod+a
+  text "owl"
+  key enter
+  shows crew.icon.error
+  press crew.icon.bug
+  _until eval '[ "$(crew "Fern$N" .icon)" = bug ]' || _fail "the icon was not saved"
+  WITHIN=15 is crew.icon.bug checked
+  press crew.icon.default
+  _until eval '[ "$(crew "Fern$N" ".icon // \"\"")" = "" ]' || _fail "the icon is still there"
+  WITHIN=15 is crew.icon.default checked
+  leave
+
+drive "A seed can be sent to the Chief from the shell and from its page, and the Chief becomes its tender and reads the note"
+  trap chief_rests EXIT
+  chief_works
+  NAME=$(chief .name)
+  attn seed plant "To chief $N"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  attn seed send-to-chief "$SEED" -m "Decide where this goes."
+  exits 0
+  _until eval '[ -n "$(live "$NAME")" ]' || _fail "the Chief did not start"
+  SESSION=$(live "$NAME")
+  settle "$SESSION"
+  hears "$SESSION" "The user sent you seed \`$SEED\` to decide"
+  attn seed show "$SEED"
+  grep -qE "tender +$NAME" <<< "$OUT" || _fail "the Chief does not tend it" "$OUT"
+  prints "Decide where this goes."
+  attn seed plant "Second to chief $N"
+  OTHER=$(id_in 's-[a-z0-9]{6}')
+  press "sidebar.session.$A"
+  onscreen "$A"
+  as_agent "$A" open "$OTHER"
+  exits 0
+  TILE=seed-tile.tile-seed-$OTHER
+  press "$TILE.chief.open"
+  is "$TILE.chief.field" focused
+  text "Look at this one too."
+  key mod+enter
+  hides "$TILE.chief.form"
+  becomes "Look at this one too." ./attn seed show "$OTHER"
+  grep -qE "tender +$NAME" <<< "$OUT" || _fail "the Chief does not tend it" "$OUT"
+  close_seed "$OTHER"
+  attn seed wither "$SEED" -m "The check is done" --force
+
+drive "The palette starts the Chief and asks it to close, and its menu opens its setup and its charter"
+  trap chief_rests EXIT
+  chief_works
+  NAME=$(chief .name)
+  hover chief-slot
+  press chief-slot.actions
+  press crew-member-menu.route
+  shows chief-setup
+  key escape
+  hides chief-setup
+  hover chief-slot
+  press chief-slot.actions
+  press crew-member-menu.details
+  named crew.heading "$NAME"
+  is crew.tab.charter checked
+  leave
+  pick "start chief" chief-start
+  _until eval '[ -n "$(live "$NAME")" ]' || _fail "the Chief did not start"
+  SESSION=$(live "$NAME")
+  onscreen "$SESSION"
+  settle "$SESSION"
+  pick "ask chief to close" chief-close
+  hears "$SESSION" "asking you to close"
+  [ "$(live "$NAME")" = "$SESSION" ] || _fail "the Chief closed without its letter"
+
+drive "The setup of a new profile's Chief opens by itself, and picking a harness and a model starts the Chief"
+  HERE=$(bridge state '{"of": "profiles"}' | jq -r .selected)
+  asks_daemon profile_create "{\"name\": \"Crew $N\"}"
+  THERE=$(jq -r .profile.id <<< "${OUT#*]}")
+  trap leave_profile EXIT
+  of_there() { ./attn crew list --profile "$THERE" --json 2> /dev/null | jq -r ".[0] | $1"; }
+  goes_to "$THERE"
+  WITHIN=15 _until _there chief-setup || _fail "the setup did not open"
+  reads chief-setup.primary unavailable
+  press chief-setup.harness.claude
+  WITHIN=15 _until _there chief-setup.model.mock-agent-1 || _fail "the setup shows no model"
+  press chief-setup.model.mock-agent-1
+  press chief-setup.primary
+  hides chief-setup
+  _until eval '[ -n "$(of_there ".binding_session // empty")" ]' || _fail "the Chief did not start" "$(of_there .)"
+  [ "$(of_there .agent)/$(of_there .model)" = claude/mock-agent-1 ] || _fail "the Chief runs on something else" "$(of_there .)"
+  onscreen "$(of_there .binding_session)"
+
+drive "The Chief and the crew wait in the attention queue only while the setting is on"
+  setting queue_mode_enabled true
+  setting queue_crew_enabled false
+  member Fern
+  start "Fern$N"
+  hides "queue-turn.$SESSION"
+  pick "crew queue" toggle-crew-queue
+  becomes true ./attn settings get queue_crew_enabled
+  say "$SESSION" "what is open"
+  shows "queue-turn.$SESSION"
+  page hygiene
+  press settings.switch.queue_crew_enabled
+  becomes false ./attn settings get queue_crew_enabled
+  key escape
+  hides "queue-turn.$SESSION"

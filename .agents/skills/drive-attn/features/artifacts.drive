@@ -95,7 +95,7 @@ J
 A=$(agent art-a "$W")
 opened() {
   state connection '. == "Connected"'
-  if _bridge find "$(_target whats-new-dialog)"; then
+  if _bridge find "$(_target whats-new-dialog)" && [ "$OUT" != null ]; then
     key escape
     hides whats-new-dialog
   fi

@@ -1,0 +1,635 @@
+app
+opened() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1700, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
+opened
+W=$(cd "$(folder)" && pwd -P)
+N=$RANDOM
+MOCK=mock.github.local
+setting projects_directory "$W/projects"
+setting chat_agents_enabled false
+[ -e "$ATTN_TOOL_HOME/.claude.json" ] || echo '{}' > "$ATTN_TOOL_HOME/.claude.json"
+work() {
+  HERE=$W/projects/$1
+  mkdir -p "$HERE"
+  cat > "$HERE/.attn-mock-agent.json" <<J
+{"version": 1, "resumable": true, "minimumWorkingMs": 200, "turns": [
+  {"includes": "please do ", "actions": [
+    {"type": "capture", "name": "command", "pattern": "please do ([^\\\\n]*)"},
+    {"type": "exec", "cmd": "sh", "args": ["-c", "{{command}}"], "allowFailure": true}
+  ]},
+  {"includes": "Water", "actions": [{"type": "reply", "text": "Which plants first?"}]}
+]}
+J
+}
+as() {
+  local id=$1
+  shift
+  rm -f "$W/said" "$W/code"
+  say "$id" "please do \"\$ATTN_WRAPPER_PATH\" ${*@Q} > $W/said 2>&1; echo \$? > $W/code"
+  WITHIN=60 _until test -s "$W/code" || _fail "the agent never ran: $*"
+  OUT=$(cat "$W/said")
+  CODE=$(cat "$W/code")
+}
+result() { sed '/^\[attn /d' <<< "$OUT" | jq -r "$1"; }
+_all_started() { [ "$(runs "$1" 'map(select(.state == "pending" and .command == null)) | length')" = 0 ]; }
+over() {
+  set +e
+  local id session
+  for id in $IDS; do
+    ./attn automation disable "$id" > /dev/null 2>&1
+    WITHIN=20 _until _all_started "$id"
+    for session in $(runs "$id" '.[].session_id // empty' | sort -u); do wsctl rm-session --id "$session" > /dev/null 2>&1; done
+    ./attn automation delete "$id" > /dev/null 2>&1
+  done
+  [ -z "$QUICK" ] || restart_daemon
+}
+IDS=
+QUICK=
+written() { printf '%s\n' "api_version: attn.dev/automations/v1alpha1" "$@" > "$W/definition.yaml"; }
+applies() {
+  written "$@"
+  attn automation apply --file "$W/definition.yaml"
+  exits 0
+  ID=$(result .id)
+  [[ " $IDS " == *" $ID "* ]] || IDS="$IDS $ID"
+  trap over EXIT
+}
+waters() { applies "name: $1" "trigger: {type: manual}" "prompt: Water the plants." "launch: {driver: claude, model: default}" "location: {type: directory, path: $HERE}" "${@:2}"; }
+quick() {
+  QUICK=1
+  trap over EXIT
+  restart_daemon ATTN_AUTOMATION_SCHEDULE_INTERVAL=1s "$@"
+}
+every() { printf 'trigger: {type: scheduled, schedule: {cron: "@every %s", time_zone: UTC}, continuity: %s, catch_up: skip%s}' "$1" "$2" "${3:+, guard: \"$3\"}"; }
+AGENT=("prompt: Water the plants." "launch: {driver: claude, model: default}")
+runs() { ./attn automation runs "$1" --json 2> /dev/null | jq -r "$2"; }
+listed() { ./attn automation list --json 2> /dev/null | jq -r --argjson id "$ID" ".[] | select(.id == \$id) | $1"; }
+_shows_runs() { runs "$ID" "if $1 then \"yes\" else \"no\" end" | grep -qx yes; }
+has_runs() { WITHIN=${WITHIN:-30} _until _shows_runs "$1" || _fail "the runs are not: $1" "$(runs "$ID" 'map({id, state, session_id, seed_id, last_error, occurrence_key})')"; }
+_is_later() { [[ "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$(last_run created_at)" ]]; }
+later() { _until _is_later || _fail "the clock stands still"; }
+last_run() { runs "$ID" ".[0].$1"; }
+_words_to() { grep -rlF --include='*.jsonl' "\"cwd\":\"$1\"" "$1/.attn-mock-agent" "$ATTN_TOOL_HOME/.claude/projects" 2> /dev/null | xargs -r cat | jq -rs '[.[] | (.message // .payload) | select(.role? == "user") | .content | if type == "array" then map(.text? // empty) | join("\n") else . end] | join("\n---\n")'; }
+_heard() { WORDS=$(_words_to "$1" 2> /dev/null) && [[ "$WORDS" == *"$2"* ]]; }
+heard() { _until _heard "$1" "$2" || _fail "the agent in $1 never reads: $2" "$WORDS"; }
+_is_live() { wsctl list 2> /dev/null | jq -e --arg id "$1" 'any(.sessions[]; .id == $id)' > /dev/null; }
+_is_closed() { ! _is_live "$1"; }
+seed() { ./attn seed show "$1" --json 2> /dev/null | jq -r ".seed | $2"; }
+_in_strange() { S=$(wsctl list 2> /dev/null | jq -er --arg cwd "$W/strange" 'first(.sessions[] | select(.directory == $cwd) | .id)'); }
+drawer() {
+  if _state_is automations .present; then
+    press titlebar.automations
+    hides automations.sheet
+  fi
+  press titlebar.automations
+  shows automations.sheet
+}
+
+refuses() {
+  local why=$1
+  written "name: Refused $N" "${@:2}"
+  attn automation validate --file "$W/definition.yaml"
+  exits 1
+  prints "$why"
+  attn automation apply --file "$W/definition.yaml"
+  exits 1
+  prints "$why"
+}
+atlas() {
+  work "$1"
+  CLONE=$HERE
+  REPO=drive$RANDOM/atlas
+  git init -q -b main "$CLONE"
+  git -C "$CLONE" config user.name Ada
+  git -C "$CLONE" config user.email ada@example.com
+  git -C "$CLONE" remote add origin "https://$MOCK/$REPO.git"
+  git -C "$CLONE" add -f .attn-mock-agent.json
+  git -C "$CLONE" commit -q -m first
+  run node app/scripts/real-app-harness/mock-github-cli.mjs ensure
+  exits 0
+  say "$(agent "trust$N" "$CLONE")" "please do touch $W/trusted"
+  there "$W/trusted"
+  rm "$W/trusted"
+  PLACE="location: {type: repository_worktree, repository_sources: {default: {type: managed_cache}, overrides: {$MOCK/$REPO: {type: local_clone, path: $CLONE}}}}"
+}
+requested() {
+  local number prs=
+  for number in "$@"; do prs="$prs{\"repo\": \"$REPO\", \"number\": $number, \"title\": \"Sort map $number\", \"author\": \"dana-park\", \"roles\": [\"review-requested\"], \"headRef\": \"sort-$number\", \"headSHA\": \"$(git -C "$CLONE" rev-parse HEAD)\"},"; done
+  run curl -sS --fail -H 'content-type: application/json' "$ATTN_MOCK_GH_URL/__control/seed" -d "{\"prs\": [${prs%,}]}"
+  exits 0
+  run wsctl refresh-prs
+  exits 0
+}
+closed() {
+  wsctl rm-session --id "$1"
+  _until _is_closed "$1" || _fail "$1 is still open"
+}
+segment() { _bridge press "{\"target\": {\"role\": \"radio-button\", \"name\": \"$1\"}, \"timeout_ms\": 5000}" || _fail "press the segment $1" "$OUT"; }
+fill() {
+  press "automations.form.$1"
+  key mod+a
+  text "$2"
+}
+_guard_is() { [ "$(listed "$1")" = true ]; }
+guard_is() { WITHIN=30 _until _guard_is "$1" || _fail "the guard's check is not: $1" "$(listed .guard_check)"; }
+
+drive "A person applies a definition and runs it: an agent opens on the automation's own desktop with the prompt and a new seed, and the user's view stays the same"
+  work shelf
+  VIEW=$(bridge state '{"of": "window"}' | jq -r '[.view, .current_desktop] | join(" ")')
+  written "name: Shelf $N" "trigger: {type: manual}" "${AGENT[@]}" "location: {type: directory, path: $HERE}"
+  attn automation validate --file "$W/definition.yaml"
+  prints '"valid": true'
+  waters "Shelf $N"
+  prints '"enabled": true'
+  attn automation run "$ID"
+  exits 0
+  S=$(result .session_id)
+  heard "$HERE" "Water the plants."
+  heard "$HERE" "$(result .seed_id)"
+  sees "$S" "Which plants first?"
+  [ "$(wsctl list 2> /dev/null | jq -r --arg id "$S" '.desktops[] | select(any(.panes[]; .session_id == $id)) | .name')" = "Shelf $N" ] || _fail "the agent is on another desktop"
+  [ "$(bridge state '{"of": "window"}' | jq -r '[.view, .current_desktop] | join(" ")')" = "$VIEW" ] || _fail "the user's view moved"
+  attn automation show "$ID"
+  prints "# Launch desktop: Shelf $N"
+
+drive "An agent starts a run with input for the run's agent, and repeating the same request id returns the same run"
+  work desk
+  DESK=$HERE
+  work input
+  waters "Input $N"
+  A=$(agent "clerk$N" "$DESK")
+  echo '{"topic": "ferns"}' > "$DESK/input.json"
+  as "$A" automation run "$ID" --request-id "ask-$N" --input-file "$DESK/input.json" --json
+  exits 0
+  RUN=$(result .id)
+  has_runs 'length == 1 and .[0].state == "delivered"'
+  _until _heard "$HERE" "structured occurrence input is at" || _fail "the agent never reads where its input is" "$WORDS"
+  INPUT=$(grep -oE 'input is at [^ ]+\.json' <<< "$WORDS" | head -1 | cut -d' ' -f4)
+  [ "$(jq -r .topic "$INPUT")" = ferns ] || _fail "the input is not in $INPUT" "$(cat "$INPUT")"
+  as "$A" automation run "$ID" --request-id "ask-$N" --input-file "$DESK/input.json" --json
+  [ "$(result .id)" = "$RUN" ] || _fail "the second request started another run"
+  as "$A" automation run "$ID" --request-id "again-$N" --json
+  [ "$(result .id)" != "$RUN" ]
+  has_runs 'length == 2'
+
+drive "A definition that attn cannot run is refused with the reason, and nothing is saved"
+  work refused
+  HERE_FOLDER="location: {type: directory, path: $HERE}"
+  refuses "field colour not found" "trigger: {type: manual}" "${AGENT[@]}" "$HERE_FOLDER" "colour: green"
+  refuses "enabled is managed outside the spec" "enabled: true" "trigger: {type: manual}" "${AGENT[@]}" "$HERE_FOLDER"
+  refuses "launch.executable" "trigger: {type: manual}" "prompt: Water." "launch: {driver: codex, executable: /bin/true}" "$HERE_FOLDER"
+  refuses "location" "trigger: {type: manual}" "${AGENT[@]}" "location: {type: directory, path: projects/refused}"
+  refuses "requires repository_worktree location" "trigger: {type: github_review_requested, repositories: {mode: all_accessible}}" "${AGENT[@]}" "$HERE_FOLDER"
+  refuses "1999-12-21T09:00 has passed. It is now " "trigger: {type: scheduled, schedule: {at: '1999-12-21T09:00', time_zone: UTC}, continuity: fresh, catch_up: skip}" "${AGENT[@]}" "$HERE_FOLDER"
+  refuses "prompt" "trigger: {type: manual}" "command: {run: date}" "prompt: Water." "$HERE_FOLDER"
+  attn automation list
+  lacks "Refused $N"
+
+drive "An automation turned off, from the shell or with its switch in the drawer, starts no run until it is turned on again"
+  work switch
+  waters "Switch $N"
+  attn automation disable "$ID"
+  prints '"enabled": false'
+  attn automation run "$ID"
+  exits 1
+  prints "automation $ID is disabled"
+  drawer
+  state automations "any(.definitions[]; .id == $ID and (.enabled | not))"
+  press "automations.toggle.$ID"
+  becomes true listed .enabled
+  press "automations.toggle.$ID"
+  becomes false listed .enabled
+  attn automation enable "$ID"
+  prints '"enabled": true'
+  state automations "any(.definitions[]; .id == $ID and .enabled)"
+  attn automation run "$ID"
+  exits 0
+
+drive "The drawer opens from the title bar or the palette to start a run, and a run's row opens its agent or resumes the agent on its conversation after it was closed"
+  work drawer
+  waters "Drawer $N"
+  drawer
+  key escape
+  hides automations.sheet
+  pick "automations" automations
+  shows automations.sheet
+  press "automations.select.$ID"
+  press "automations.run-now.$ID"
+  has_runs 'length == 1 and .[0].state == "delivered"'
+  RUN=$(last_run id)
+  S=$(last_run session_id)
+  press "automations.run-open.$RUN"
+  onscreen "$S"
+  settle "$S"
+  shows "sidebar.session.$S"
+  closed "$S"
+  hides "sidebar.session.$S"
+  state automations .present
+  press "automations.run-open.$RUN"
+  WITHIN=30 _until _is_live "$S" || _fail "the agent stays closed"
+  onscreen "$S"
+  sees "$S" "Which plants first?"
+
+drive "A run for a pull request, from the drawer or the shell, works in a worktree at the pull request's head, and cleaning up keeps the worktrees that are dirty or in use"
+  atlas atlas
+  git -C "$CLONE" switch -qc head
+  git -C "$CLONE" commit -q --allow-empty -m head
+  requested 7 8
+  git -C "$CLONE" switch -q main
+  applies "name: Atlas $N" "trigger: {type: manual}" "${AGENT[@]}" "$PLACE"
+  attn automation run "$ID"
+  exits 1
+  prints "--pr-url"
+  drawer
+  press "automations.select.$ID"
+  press "automations.run-now.$ID"
+  shows "automations.pr.$ID"
+  press "automations.pr-run.$ID"
+  named "automations.pr-error.$ID" "Enter a pull request URL."
+  press "automations.pr-url.$ID"
+  text "https://$MOCK/$REPO/pull/7"
+  press "automations.pr-run.$ID"
+  has_runs 'length == 1 and .[0].state == "delivered"'
+  S=$(last_run session_id)
+  FIRST=$(last_run id)
+  TREE=$(session "$S" .directory)
+  [ "$(git -C "$TREE" rev-parse --show-toplevel)" = "$TREE" ] && [ "$TREE" != "$CLONE" ] || _fail "$TREE is not a worktree of its own"
+  [ "$(git -C "$TREE" rev-parse HEAD)" = "$(git -C "$CLONE" rev-parse head)" ] || _fail "the worktree is not at the pull request's head"
+  heard "$TREE" "- Pull request: #7"
+  attn automation run "$ID" --pr-url "https://$MOCK/$REPO/pull/8" --json
+  exits 0
+  SECOND=$(result .id)
+  T=$(result .session_id)
+  DIRTY=$(session "$T" .directory)
+  settle "$T"
+  settle "$S"
+  attn automation cleanup "$ID" --json
+  [ "$(result '.kept_active | length')" = 2 ] || _fail "a worktree in use is cleaned up" "$OUT"
+  echo note > "$DIRTY/note.txt"
+  closed "$S"
+  closed "$T"
+  attn automation cleanup "$ID" --json
+  [ "$(result '[.cleaned[], .kept_dirty[]] | join(" ")')" = "$FIRST $SECOND" ] || _fail "the clean worktree is not the one that goes" "$OUT"
+  gone "$TREE"
+  there "$DIRTY/note.txt"
+
+drive "A review request that arrives after the automation was made starts one agent for that pull request, and that agent also takes the next request while earlier requests start none"
+  atlas review
+  requested 7
+  applies "name: Review $N" "trigger: {type: github_review_requested, repositories: {mode: all_accessible, include: [$MOCK/$REPO]}}" "${AGENT[@]}" "$PLACE"
+  requested 7
+  requested 7 8
+  has_runs 'length == 1 and .[0].state == "delivered"'
+  S=$(last_run session_id)
+  heard "$(session "$S" .directory)" "- Pull request: #8"
+  requested 7
+  requested 7 8
+  has_runs 'length == 2 and all(.state == "delivered") and (map(.session_id) | unique) == ["'"$S"'"]'
+
+drive "A schedule that keeps one agent sends it every run, resumes it when it closes itself, and starts a new agent on the same seed after the prompt changes"
+  quick
+  work schedule
+  LINES=("$(every 4s singleton)" "location: {type: directory, path: $HERE}")
+  applies "name: Rounds $N" "${AGENT[@]}" "${LINES[@]}"
+  has_runs 'length >= 2 and all(.state == "delivered") and (map(.session_id) | unique | length) == 1'
+  S=$(last_run session_id)
+  SEED=$(last_run seed_id)
+  attn agent inbox --session "$S"
+  prints "$SEED moved: work.ready"
+  attn seed show "$SEED"
+  prints "Accepted automation occurrence"
+  applies "id: $ID" "name: Morning rounds $N" "${AGENT[@]}" "${LINES[@]}"
+  BEFORE=$(runs "$ID" length)
+  has_runs "length > $BEFORE + 1 and (map(.session_id) | unique | length) == 1"
+  attn automation run "$ID" --json
+  [ "$(result .session_id)" != "$S" ] || _fail "a run by hand reaches the schedule's agent"
+  say "$S" "please do \"\$ATTN_WRAPPER_PATH\" seed harvest $SEED -m 'All watered'; \"\$ATTN_WRAPPER_PATH\" agent close --self -m 'All watered'"
+  attn session show "$S"
+  WITHIN=30 becomes "by itself" ./attn session show "$S"
+  WITHIN=30 _until _is_live "$S" || _fail "the next run does not reopen the agent"
+  has_runs '.[0].session_id == "'"$S"'"'
+  [ "$(seed "$SEED" .status)" != harvested ] || _fail "the seed stays harvested"
+  applies "id: $ID" "name: Morning rounds $N" "prompt: Water the ferns." "launch: {driver: claude, model: default}" "${LINES[@]}"
+  has_runs '.[0].session_id != "'"$S"'" and .[0].state == "delivered"'
+  [ "$(last_run seed_id)" = "$SEED" ] || _fail "the new agent has another seed"
+  _is_live "$S" || _fail "the previous agent was closed"
+  [ "$(runs "$ID" 'map(select(.session_id == "'"$S"'")) | all(.automation.superseded)')" = true ] || _fail "the earlier runs are not marked as superseded" "$(runs "$ID" .)"
+
+drive "A schedule with a guard starts an agent only when the guard succeeds and prints something new, and the drawer says how the last check went"
+  quick
+  work guard
+  echo red > "$HERE/state.txt"
+  LINES=("name: Guard $N" "${AGENT[@]}" "location: {type: directory, path: $HERE}")
+  applies "${LINES[@]}" "$(every 2s singleton "cat state.txt")"
+  has_runs 'length == 1 and .[0].state == "delivered"'
+  guard_is '.guard_check.outcome == "unchanged" and .guard_check.checks_since_run >= 2'
+  has_runs 'length == 1'
+  drawer
+  holds "automations.guard.$ID" "unchanged"
+  _until _heard "$HERE" "structured occurrence input is at" || _fail "the agent never reads where its input is" "$WORDS"
+  [ "$(jq -r .guard_output "$(grep -oE 'input is at [^ ]+\.json' <<< "$WORDS" | head -1 | cut -d' ' -f4)")" = red ] || _fail "the agent's input has no guard output" "$WORDS"
+  : > "$HERE/state.txt"
+  guard_is '.guard_check.outcome == "empty"'
+  echo red > "$HERE/state.txt"
+  has_runs 'length == 2 and (map(.session_id) | unique | length) == 1'
+  attn automation run "$ID" --json
+  exits 0
+  applies "id: $ID" "${LINES[@]}" "$(every 2s singleton "echo broken >&2; exit 17")"
+  guard_is '.guard_check.outcome == "failed" and (.guard_check.detail | contains("exit 17: broken"))'
+  shows "automations.failure.$ID"
+  holds "automations.guard-error.$ID" "exit 17: broken"
+  has_runs 'length == 3'
+
+drive "A one-time automation runs at its scheduled time and is removed afterwards, a turned-off one is also removed without running, and a finished run stays readable"
+  quick
+  work once
+  AT=$(date -u -d '+75 seconds' +%Y-%m-%dT%H:%M)
+  ONCE="trigger: {type: scheduled, schedule: {at: '$AT', time_zone: UTC}, continuity: fresh, catch_up: skip}"
+  applies "name: Off once $N" "$ONCE" "${AGENT[@]}" "location: {type: directory, path: $HERE}"
+  OFF=$ID
+  attn automation disable "$OFF"
+  applies "name: Once $N" "$ONCE" "${AGENT[@]}" "location: {type: directory, path: $HERE}"
+  drawer
+  holds "automations.row.$ID" "Once"
+  _is_gone() { ./attn automation list 2> /dev/null | jq -e "all(.id != $ID and .id != $OFF)" > /dev/null; }
+  WITHIN=120 _until _is_gone || _fail "the automations stay" "$(./attn automation list)"
+  hides "automations.row.$ID"
+  has_runs 'length == 1 and .[0].state == "delivered"'
+  [ "$(runs "$OFF" length)" = 0 ] || _fail "the automation that was off ran"
+
+drive "A shell command runs without an agent, one run at a time, and the person reads its output and stops it from the shell or the drawer"
+  work command
+  SESSIONS=$(wsctl list 2> /dev/null | jq '.sessions | length')
+  LINES=("name: Command $N" "trigger: {type: manual}" "location: {type: directory, path: $HERE}")
+  applies "${LINES[@]}" "command: {run: \"echo begun; sleep 60; echo done\"}"
+  attn automation run "$ID" --json
+  exits 0
+  RUN=$(result .id)
+  becomes begun ./attn automation output "$ID"
+  attn automation run "$ID"
+  exits 1
+  prints "only one runs at a time"
+  attn automation stop "$ID"
+  exits 0
+  has_runs 'length == 1 and .[0].state == "cancelled"'
+  attn automation output "$ID" --run "$RUN"
+  prints "[attn: stopped on request]"
+  lacks done
+  attn automation stop "$ID"
+  exits 1
+  prints "runs no command now"
+  later
+  drawer
+  press "automations.select.$ID"
+  press "automations.run-now.$ID"
+  has_runs 'length == 2 and .[0].state == "pending"'
+  RUN=$(last_run id)
+  press "automations.run-open.$RUN"
+  holds "automations.run-output.$RUN" begun
+  press "automations.stop.$ID"
+  has_runs '.[0].state == "cancelled"'
+  [ "$(wsctl list 2> /dev/null | jq '.sessions | length')" = "$SESSIONS" ] || _fail "the command opened a session"
+  [ "$(last_run 'seed_id // "none"')" = none ] || _fail "the command planted a seed"
+
+drive "A shell command that fails or passes its time limit shows its exit code and last lines in the drawer, where the person runs it again"
+  work broken
+  LINES=("name: Broken $N" "trigger: {type: manual}" "location: {type: directory, path: $HERE}")
+  applies "${LINES[@]}" "command: {run: \"echo oops; exit 3\"}"
+  attn automation run "$ID"
+  has_runs 'length == 1 and .[0].state == "failed" and .[0].command.exit_code == 3'
+  drawer
+  shows "automations.failure.$ID"
+  holds "automations.last-lines.$ID" oops
+  FAILED=$(last_run id)
+  press "automations.select.$ID"
+  holds "automations.run.$FAILED" "exit 3"
+  named "automations.run-now.$ID" "Run again"
+  applies "id: $ID" "${LINES[@]}" "command: {run: \"echo mended\"}"
+  later
+  press "automations.run-now.$ID"
+  has_runs 'length == 2 and .[0].state == "delivered" and .[0].command.exit_code == 0'
+  hides "automations.failure.$ID"
+  applies "id: $ID" "${LINES[@]}" "command: {run: \"sleep 60\", time_limit: 1s}"
+  later
+  attn automation run "$ID"
+  has_runs '.[0].state == "failed" and (.[0].last_error | contains("ended at its time limit of 1s"))'
+  holds "automations.last-error.$ID" "time limit of 1s"
+
+drive "Reverting undoes the newest change to an automation (an edit, a removal, or its creation), and a second revert restores an edit"
+  work revert
+  waters "Revert $N"
+  LINES=("id: $ID" "name: Revert $N" "trigger: {type: manual}" "launch: {driver: claude, model: default}" "location: {type: directory, path: $HERE}")
+  applies "${LINES[@]}" "prompt: Prune the roses."
+  attn automation revert "$ID"
+  prints '"removed": false'
+  attn automation show "$ID"
+  prints "Water the plants."
+  attn automation revert "$ID"
+  attn automation show "$ID"
+  prints "Prune the roses."
+  attn automation delete "$ID"
+  [ -z "$(listed .id)" ] || _fail "the automation is still listed"
+  attn automation revert "$ID"
+  exits 0
+  [ "$(listed .id)" = "$ID" ] || _fail "the automation does not come back"
+  waters "Made by mistake $N"
+  attn automation revert "$ID"
+  prints '"removed": true'
+  [ -z "$(listed .id)" ] || _fail "the automation is still listed"
+
+drive "The form edits an automation, says when it changed elsewhere, and deletes it after a second press"
+  work form
+  waters "Form $N"
+  drawer
+  press "automations.edit.$ID"
+  fill name "Garden $N"
+  press automations.form.save
+  hides automations.form
+  attn automation show "$ID"
+  prints "name: Garden $N"
+  prints "prompt: Water the plants."
+  press "automations.edit.$ID"
+  shows automations.form.name
+  applies "id: $ID" "name: Orchard $N" "trigger: {type: manual}" "${AGENT[@]}" "location: {type: directory, path: $HERE}"
+  press automations.form.save
+  shows automations.form.stale
+  press automations.form.reload
+  reads automations.form.name "Orchard $N"
+  press automations.form.delete
+  named automations.form.delete "Confirm delete*"
+  press automations.form.name
+  named automations.form.delete "Delete*"
+  [ "$(listed .id)" = "$ID" ]
+  press automations.form.delete
+  press automations.form.delete
+  hides automations.form
+  [ -z "$(listed .id)" ] || _fail "the automation is still listed"
+
+drive "The form makes an automation with the harness and model that the person picks, and its run starts with them"
+  work picked
+  drawer
+  press automations.new
+  fill name "Picked $N"
+  fill directory "$HERE"
+  fill prompt "Water the plants."
+  press settings.route.automation
+  press settings.route-picker.source.claude
+  shows settings.route-picker.model.0
+  press settings.route-picker.model.0
+  hides settings.route-picker
+  press automations.form.save
+  hides automations.form
+  ID=$(./attn automation list 2> /dev/null | jq -r --arg name "Picked $N" '.[] | select(.name == $name) | .id')
+  IDS=$ID
+  trap over EXIT
+  attn automation show "$ID"
+  prints "driver: claude"
+  prints "model: mock-agent-1"
+  attn automation run "$ID" --json
+  exits 0
+  S=$(result .session_id)
+  [ "$(session "$S" .agent) $(session "$S" .directory)" = "claude $HERE" ] || _fail "the run is elsewhere" "$(session "$S" .)"
+  heard "$HERE" "Water the plants."
+
+drive "The form makes a scheduled shell command with a guard, and shows when it next runs in the chosen time zone"
+  work made
+  drawer
+  press automations.new
+  fill name "Made $N"
+  segment "Shell command"
+  fill command "echo watered"
+  fill directory "$HERE"
+  press automations.form.trigger-scheduled
+  segment Cron
+  fill cron "30 9 * * 1"
+  fill time-zone stockh
+  press automations.form.time-zones-option-Europe/Stockholm
+  holds automations.form.next-runs "09:30"
+  state automations '.form.preview.times[0] | test("[+]0[12]:00$")'
+  fill guard "cat state.txt"
+  segment Once
+  hides automations.form.cron
+  shows automations.form.schedule-once-date
+  segment Cron
+  press automations.form.save
+  hides automations.form
+  ID=$(./attn automation list 2> /dev/null | jq -r --arg name "Made $N" '.[] | select(.name == $name) | .id')
+  IDS=$ID
+  trap over EXIT
+  attn automation show "$ID"
+  prints "cron: 30 9 * * 1"
+  prints "time_zone: Europe/Stockholm"
+  prints "guard: cat state.txt"
+  prints "run: echo watered"
+
+drive "Runs that do not join the queue wait in the automations queue with the agents they delegate to, are told to close themselves, and move when the setting changes"
+  work apart
+  LINES=("name: Apart $N" "trigger: {type: manual}" "${AGENT[@]}" "location: {type: directory, path: $HERE}")
+  applies "${LINES[@]}" "join_queue: false"
+  attn automation run "$ID" --json
+  exits 0
+  S=$(result .session_id)
+  heard "$HERE" "This run is in the automations queue"
+  as "$S" delegate --brief "Water the ferns" --cwd "$HERE" --agent claude --model default --name "helper$N"
+  exits 0
+  D=$(wsctl list 2> /dev/null | jq -r --arg name "helper$N" '.sessions[] | select(.label == $name) | .id')
+  closes "$D"
+  [ "$(session "$S" .automations_queue) $(session "$D" .automations_queue)" = "true true" ] || _fail "the run and its delegate are not both in the automations queue"
+  shows sidebar.automations.section
+  applies "id: $ID" "${LINES[@]}" "join_queue: true"
+  _joined() { [ "$(session "$S" '.automations_queue // false') $(session "$D" '.automations_queue // false')" = "false false" ]; }
+  _until _joined || _fail "the run and its delegate stay in the automations queue"
+
+drive "An automation for a crew member sends its prompt to that member, who starts to read it, and fails once the member is retired"
+  work member
+  attn crew create "Wren$N" --agent claude --json
+  exits 0
+  attn crew set "Wren$N" --cwd "$HERE"
+  exits 0
+  applies "name: Member $N" "trigger: {type: manual}" "member: Wren$N" "prompt: Water the plants."
+  attn automation run "$ID" --json
+  exits 0
+  [ "$(result '[.state, .member.name, (.session_id // "none"), (.seed_id // "none")] | join(" ")')" = "delivered Wren$N none none" ] || _fail "the run is not a message" "$OUT"
+  _bound() { S=$(./attn crew list --json 2> /dev/null | jq -er --arg name "Wren$N" '.. | objects | select(.name? == $name) | .binding_session // empty'); }
+  WITHIN=60 _until _bound || _fail "the member never starts" "$(./attn crew list --json)"
+  closes "$S"
+  attn agent inbox --session "$S"
+  prints "The automation \"Member $N\", which the user set up, ran and sent you this message:"
+  prints "Water the plants."
+  attn handoff -m "All watered" --session "$S"
+  exits 0
+  _until _is_closed "$S" || _fail "the member stays"
+  attn crew retire "Wren$N"
+  exits 0
+  attn automation run "$ID"
+  exits 1
+  prints "Wren$N is retired, so the message was not delivered"
+  has_runs '.[0].state == "failed"'
+
+drive "A run in a folder that the user never trusted fails before its agent starts, until the person trusts the folder from the drawer, and moving the automation changes where the next run works"
+  work garden
+  GARDEN=$HERE
+  cp -r "$GARDEN" "$W/strange"
+  HERE=$W/strange
+  waters "Strange $N"
+  attn automation run "$ID"
+  exits 1
+  prints "is outside the projects folder and the Notebook"
+  has_runs 'length == 1 and .[0].state == "failed"'
+  wsctl list 2> /dev/null | jq -e --arg here "$HERE" 'all(.sessions[]; .directory != $here)' > /dev/null || _fail "an agent started in the folder"
+  drawer
+  named "automations.fix.$ID" "Trust folder in Claude Code"
+  press "automations.fix.$ID"
+  _until _in_strange || _fail "no session opens in the folder"
+  closes "$S"
+  onscreen "$S"
+  say "$S" "please do touch $W/talked"
+  there "$W/talked"
+  later
+  attn automation run "$ID" --json
+  exits 0
+  [ "$(session "$(result .session_id)" .directory)" = "$HERE" ]
+  drawer
+  shows "automations.row.$ID"
+  hides "automations.fix.$ID"
+  attn automation set "$ID" --path "location.path=$GARDEN"
+  exits 0
+  later
+  attn automation run "$ID" --json
+  exits 0
+  [ "$(session "$(result .session_id)" .directory)" = "$GARDEN" ] || _fail "the run still works in the folder from before"
+
+drive "A Codex run whose program ends before its first turn fails with what the program printed, and its seed is withered"
+  work quits
+  printf '#!/bin/sh\ncase "$1" in app-server | --version) exec "%s" "$@" ;; esac\necho "thread/start failed: no such model"\nexit 1\n' "$PWD/app/scripts/real-app-harness/mockAgent.mjs" > "$W/codex"
+  chmod +x "$W/codex"
+  setting codex_terminal_executable "$W/codex"
+  applies "name: Quits $N" "trigger: {type: manual}" "prompt: Water the plants." "launch: {driver: codex, model: mock-agent-1}" "location: {type: directory, path: $HERE}"
+  attn automation run "$ID"
+  has_runs '.[0].state == "failed" and (.[0].last_error | contains("before its first turn") and contains("no such model"))'
+  drawer
+  shows "automations.failure.$ID"
+  [ "$(seed "$(last_run seed_id)" .status)" = withered ] || _fail "the seed is not withered"
+
+drive "A schedule that starts a new agent for each run opens one at every scheduled time, and starts none while the schedule is off"
+  quick
+  work fresh
+  LINES=("$(every 3s fresh)" "${AGENT[@]}" "location: {type: directory, path: $HERE}")
+  applies "name: Quiet $N" "${LINES[@]}"
+  QUIET=$ID
+  attn automation disable "$QUIET"
+  applies "name: Fresh $N" "${LINES[@]}"
+  has_runs 'length >= 2 and all(.state == "delivered") and (map(.session_id) | unique | length) == length'
+  attn automation disable "$ID"
+  [ "$(runs "$QUIET" length)" = 0 ] || _fail "the schedule that is off ran"
+
+drive "Finished runs beyond the number that attn keeps are removed"
+  quick ATTN_AUTOMATION_RETENTION_KEEP=1 ATTN_AUTOMATION_RETENTION_MIN_AGE=3s ATTN_AUTOMATION_RETENTION_SWEEP_INTERVAL=1s
+  work kept
+  applies "name: Kept $N" "trigger: {type: manual}" "command: {run: date}" "location: {type: directory, path: $HERE}"
+  for turn in 1 2 3; do
+    [ $turn = 1 ] || later
+    attn automation run "$ID"
+    has_runs '.[0].state == "delivered"'
+  done
+  RUN=$(last_run id)
+  has_runs 'length == 1 and .[0].id == "'"$RUN"'"'
