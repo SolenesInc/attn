@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-conclusion="${1:?usage: release-health.sh <conclusion> <tag> <run-url>}"
-tag="${2:?usage: release-health.sh <conclusion> <tag> <run-url>}"
-run_url="${3:?usage: release-health.sh <conclusion> <tag> <run-url>}"
+conclusion="${1:?usage: release-health.sh <conclusion> <tag> <commit> <run-url>}"
+tag="${2:?usage: release-health.sh <conclusion> <tag> <commit> <run-url>}"
+sha="${3:?usage: release-health.sh <conclusion> <tag> <commit> <run-url>}"
+run_url="${4:?usage: release-health.sh <conclusion> <tag> <commit> <run-url>}"
 
 if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "release health: invalid release tag '$tag'" >&2
@@ -13,12 +14,6 @@ fi
 for tool in gh jq; do
   command -v "$tool" >/dev/null || { echo "release health: missing $tool" >&2; exit 2; }
 done
-
-sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)"
-if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-  echo "release health: $tag returned invalid commit SHA '$sha'" >&2
-  exit 1
-fi
 
 title="Release health: $tag"
 issues="$(
@@ -70,12 +65,14 @@ The release workflow did not complete for \`$tag\`.
 
 $release_state
 
-Fix the failing release step, then rerun the same immutable tag:
+Start its failed jobs again when nothing in the repository is wrong:
 
 \`\`\`bash
-gh api --method POST repos/$GITHUB_REPOSITORY/dispatches \\
-  -f event_type=release -F 'client_payload[tag]=$tag'
+gh run rerun ${run_url##*/} --repo $GITHUB_REPOSITORY --failed
 \`\`\`
+
+Otherwise land the fix on \`main\` and release the same version again with
+\`scripts/release.sh $tag\`. docs/internal/making-a-release.md says more.
 
 This issue stays open until a release run for the tag succeeds. Consecutive
 failures update this receipt without adding comments; recovery closes it.

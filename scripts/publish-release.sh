@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-tag="${1:?usage: publish-release.sh <vX.Y.Z>}"
+tag="${1:?usage: publish-release.sh <vX.Y.Z> <commit>}"
+sha="${2:?usage: publish-release.sh <vX.Y.Z> <commit>}"
 if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "publish release: invalid tag '$tag'" >&2
   exit 2
@@ -15,6 +16,14 @@ command -v gh >/dev/null || {
 release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$tag\") | .id")"
 if ! [[ "$release_id" =~ ^[0-9]+$ ]]; then
   echo "publish release: invalid release id '$release_id' for $tag" >&2
+  exit 1
+fi
+
+tagged="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .object.sha")"
+if [ -z "$tagged" ]; then
+  gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" >/dev/null
+elif [ "$tagged" != "$sha" ]; then
+  echo "publish release: $tag already names $tagged, not $sha" >&2
   exit 1
 fi
 

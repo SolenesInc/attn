@@ -1,10 +1,9 @@
 name: Release Linux programs
 run-name: ${{ inputs.tag || format('{0} Linux candidate', inputs.version) }}
 
-# Makes the attnd, attn and attn-pty-host of a public release for both Linux architectures. It takes the programs that
-# Release Preflight built in the accepted CI run of the same commit, and compiles them when that run has no matching
-# ones. Release calls it with a tag and uploads the programs to that tag's draft release. A dispatch rehearses it: the
-# same programs as workflow artifacts, with no tag and no release.
+# Makes the attnd, attn and attn-pty-host of a public release for both Linux architectures. Release calls it with a tag
+# and uploads the programs to that tag's draft release. A rehearsal and a dispatch keep the same programs as workflow
+# artifacts.
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -16,21 +15,8 @@ on:
         description: The version to stamp, X.Y.Z
         required: true
         type: string
-      ref:
-        description: The commit to build
-        required: true
-        type: string
-      preflight_run:
-        description: The accepted CI run of the commit
-        required: true
-        type: string
-      preflight_attempt:
-        description: The accepted attempt of that run
-        required: true
-        type: string
       tag:
-        description: The release tag whose draft gets the programs
-        required: true
+        description: The release tag whose draft gets the programs; empty keeps them as workflow artifacts
         type: string
   workflow_dispatch:
     inputs:
@@ -38,25 +24,11 @@ on:
         description: The version to stamp, X.Y.Z
         required: true
         type: string
-      ref:
-        description: The full SHA of the commit to build
-        required: true
-        type: string
-      preflight_run:
-        description: The run whose preflight programs to take, of CI or of Release Preflight
-        required: true
-        type: string
-      preflight_attempt:
-        description: The attempt of that run
-        required: true
-        default: '1'
-        type: string
 
 jobs:
   programs:
     name: Linux ${{ matrix.arch }} programs
     permissions:
-      actions: read
       contents: write
     runs-on: ${{ matrix.runs_on }}
     strategy:
@@ -69,10 +41,7 @@ jobs:
             runs_on: ubuntu-24.04-arm
     env:
       VERSION: ${{ inputs.version }}
-      RELEASE_SHA: ${{ inputs.ref }}
       RELEASE_TAG: ${{ inputs.tag }}
-      PREFLIGHT_RUN: ${{ inputs.preflight_run }}
-      PREFLIGHT_ATTEMPT: ${{ inputs.preflight_attempt }}
       PROGRAMS: /tmp/release-linux
       ATTND: /tmp/release-linux/attnd-linux-${{ matrix.arch }}
       ATTN: /tmp/release-linux/attn-linux-${{ matrix.arch }}
@@ -87,52 +56,25 @@ jobs:
             echo "Invalid version: $VERSION"
             exit 1
           fi
-          if ! [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid release SHA: $RELEASE_SHA"
-            exit 1
-          fi
-          if ! [[ "$PREFLIGHT_RUN $PREFLIGHT_ATTEMPT" =~ ^[0-9]+\ [0-9]+$ ]]; then
-            echo "Invalid preflight run or attempt: $PREFLIGHT_RUN, $PREFLIGHT_ATTEMPT"
-            exit 1
-          fi
           if [ -n "$RELEASE_TAG" ] && [ "$RELEASE_TAG" != "v$VERSION" ]; then
             echo "Tag $RELEASE_TAG does not name version $VERSION"
             exit 1
           fi
 
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.RELEASE_SHA }}
 
-      - name: Set up Go
+      - name: Set up Go and Zig
         uses: ./.github/actions/setup-toolchains
         with:
           go: 'true'
-
-      - name: Take the programs of the preflight
-        id: preflight
-        run: |
-          if scripts/linux-bundle.sh take ${{ matrix.arch }} "$PROGRAMS" "$RELEASE_SHA" "$PREFLIGHT_RUN" "$PREFLIGHT_ATTEMPT"; then
-            make stamp-attnd VERSION="$VERSION" CHANNEL=release BUILT="$ATTND" DAEMON_OUTPUT="$ATTND"
-            echo "taken=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice title=Linux ${{ matrix.arch }} compiles here::This release takes no programs from the preflight. The step's log says why."
-          fi
-
-      - name: Set up Zig
-        if: steps.preflight.outputs.taken != 'true'
-        uses: ./.github/actions/setup-toolchains
-        with:
           zig: 'true'
 
       - name: Set up Rust
-        if: steps.preflight.outputs.taken != 'true'
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: '1.100.0'
 
       - name: Build the programs
-        if: steps.preflight.outputs.taken != 'true'
         run: |
           make build-linux-${{ matrix.arch }} VERSION="$VERSION" CHANNEL=release OUTPUT="$ATTN" DAEMON_OUTPUT="$ATTND"
           cp dist/pty-host/linux_${{ matrix.arch }}/attn-pty-host "$PTY_HOST"
@@ -161,7 +103,12 @@ jobs:
 
       - name: Upload the programs to the draft release
         if: inputs.tag != ''
-        run: gh release upload "$RELEASE_TAG" "$ATTND" "$ATTN" "$PTY_HOST" "$PROGRAMS/SHA256SUMS-linux-${{ matrix.arch }}" --clobber
+        run: |
+          if [ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" != true ]; then
+            echo "::error::$RELEASE_TAG is already public."
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" "$ATTND" "$ATTN" "$PTY_HOST" "$PROGRAMS/SHA256SUMS-linux-${{ matrix.arch }}" --clobber
 
       - name: Upload the candidate
         if: inputs.tag == ''

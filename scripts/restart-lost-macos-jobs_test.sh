@@ -38,6 +38,10 @@ failed='{"name":"Rust / macos-15","conclusion":"failure","runner_name":"GitHub A
 timed_out='{"name":"Rust / macos-15","conclusion":"cancelled","runner_name":"GitHub Actions 2","labels":["macos-15"]}'
 gate='{"name":"Full macOS run","conclusion":"failure","runner_name":"GitHub Actions 3","labels":["ubuntu-24.04"]}'
 
+linux_failed='{"name":"Linux / Native / ubuntu-24.04 (app)","conclusion":"failure","runner_name":"GitHub Actions 4","labels":["ubuntu-24.04"]}'
+blacksmith_lost='{"name":"macOS / Native / macos-15 (all)","conclusion":"cancelled","runner_name":"","labels":["blacksmith-6vcpu-macos-15"]}'
+publish='{"name":"Publish","conclusion":"failure","runner_name":"GitHub Actions 5","labels":["ubuntu-24.04"]}'
+
 created() { jq -nr --argjson minutes "$1" 'now - $minutes * 60 | floor | todate'; }
 
 expect() {
@@ -59,5 +63,7 @@ expect 'lost jobs stay lost after six hours' '' 365 "$lost,$gate"
 expect 'a failed job never starts again' '' 30 "$failed,$gate"
 expect 'a failed job beside a lost one never starts again' '' 30 "$lost,$failed,$gate"
 expect 'a job cancelled while it ran never starts again' '' 30 "$lost,$timed_out,$gate"
+expect 'the lost jobs of a release start again' "$restart" 30 "$passed,$blacksmith_lost,$publish"
+expect 'a release with a failed Linux job never starts again' '' 30 "$lost,$linux_failed,$publish"
 
 echo "restart-lost-macos-jobs: ok"

@@ -5,8 +5,12 @@ env:
   ATTN_TEST_HISTORY_DIR: /tmp/attn-test-history
 
 on:
-  push:
-    branches: ['release/v*']
+  workflow_call:
+    inputs:
+      runner:
+        description: The label of the machines that run the macOS jobs
+        required: true
+        type: string
   pull_request:
   schedule:
     - cron: '17 3 * * *'
@@ -14,21 +18,17 @@ on:
 
 concurrency:
   group: >-
-    ci-macos-${{ github.event.pull_request.number
-    || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    && format('full-{0}', github.run_id))
-    || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    ci-macos-${{ github.event.pull_request.number || format('full-{0}', github.run_id) }}
+  cancel-in-progress: true
 
 jobs:
   changes:
     name: Changes
-    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release/v')
     permissions:
       contents: read
     runs-on: ubuntu-24.04
     outputs:
-      full: ${{ steps.full.outputs.macos }}
+      full: ${{ github.event_name != 'pull_request' }}
       carried: ${{ steps.select.outputs.carried }}
       cli: ${{ steps.select.outputs.cli }}
       native_macos: ${{ steps.select.outputs.native_macos }}
@@ -41,15 +41,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Decide whether every macOS job runs
-        id: full
-        env:
-          FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')) }}
-        run: echo "macos=$FULL" | tee -a "$GITHUB_OUTPUT"
-
       - name: Compute inputs keys
         id: keys
-        if: steps.full.outputs.macos != 'true'
+        if: github.event_name == 'pull_request'
         run: |
           if keys="$(scripts/ci-pass-records keys)"; then
             tr ' ' '=' <<<"$keys" >> "$GITHUB_OUTPUT"
@@ -111,7 +105,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     # 2026-12-26: attnd took 15 min in the job Daemons (2), which built it for itself (run 51980815711).
     timeout-minutes: 60
     steps:
@@ -137,6 +131,7 @@ jobs:
     uses: ./.github/workflows/pty-upgrade.yml
     with:
       os: macos-15
+      runner: ${{ inputs.runner }}
 
   native:
     name: Native
@@ -148,6 +143,7 @@ jobs:
     uses: ./.github/workflows/native.yml
     with:
       os: macos-15
+      runner: ${{ inputs.runner }}
 
   rust:
     name: Rust
@@ -159,6 +155,7 @@ jobs:
     uses: ./.github/workflows/rust.yml
     with:
       os: macos-15
+      runner: ${{ inputs.runner }}
       part: crates
 
   rust-daemon:
@@ -171,6 +168,7 @@ jobs:
     uses: ./.github/workflows/rust.yml
     with:
       os: macos-15
+      runner: ${{ inputs.runner }}
       part: daemon
 
   attn-cli:
@@ -182,6 +180,7 @@ jobs:
     uses: ./.github/workflows/attn-cli.yml
     with:
       os: macos-15
+      runner: ${{ inputs.runner }}
 
   app-acceptance-macos:
     name: App acceptance macOS (native)
@@ -190,7 +189,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     # 2026-12-26: 9 min while attnd was the Go one (run 51903896642); attnd's own cold build took 846s on Linux.
     timeout-minutes: 120
     env:
@@ -308,7 +307,7 @@ jobs:
   native-release-preflight:
     name: Native release preflight
     needs: changes
-    if: needs.changes.outputs.native_release != 'carried'
+    if: needs.changes.outputs.native_release != 'carried' && github.workflow != 'Release'
     permissions:
       actions: read
       contents: read
@@ -354,7 +353,7 @@ jobs:
   full-macos:
     name: Full macOS run
     needs: [changes, daemon-build, pty-compatibility, native, rust, rust-daemon, attn-cli, app-acceptance-macos, native-release-preflight]
-    if: always() && needs.changes.outputs.full == 'true'
+    if: always() && needs.changes.outputs.full == 'true' && github.workflow != 'Release'
     permissions: {}
     runs-on: ubuntu-24.04
     steps:
@@ -365,7 +364,7 @@ jobs:
 
   pr-gate:
     name: macOS PR gate
-    if: always() && github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/v')
+    if: always() && github.event_name == 'pull_request'
     needs: [changes, daemon-build, pty-compatibility, native, rust, rust-daemon, attn-cli, app-acceptance-macos, native-release-preflight, full-macos]
     permissions: {}
     runs-on: ubuntu-24.04

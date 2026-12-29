@@ -5,8 +5,9 @@ env:
   ATTN_TEST_HISTORY_DIR: /tmp/attn-test-history
 
 on:
+  workflow_call:
   push:
-    branches: [main, 'release/v*']
+    branches: [main]
   pull_request:
   schedule:
     - cron: '47 2 * * *'
@@ -15,22 +16,20 @@ on:
 concurrency:
   group: >-
     ci-${{ github.event.pull_request.number
-    || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    && format('full-{0}', github.run_id))
-    || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    || (github.event_name == 'push' && github.ref)
+    || format('full-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   changes:
     name: Changes
-    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release/v')
     permissions:
       contents: read
     runs-on: ubuntu-24.04
     # At most 0.6 min in a job that passed, 2026-12-28 (run 52248542511).
     timeout-minutes: 10
     outputs:
-      full: ${{ steps.full.outputs.full }}
+      full: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
       carried: ${{ steps.select.outputs.carried }}
       cli: ${{ steps.select.outputs.cli }}
       generated: ${{ steps.select.outputs.generated }}
@@ -58,15 +57,9 @@ jobs:
           scripts/check-agent-docs
           scripts/check-cloud-relay-privacy
 
-      - name: Decide whether every group runs
-        id: full
-        env:
-          FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')) }}
-        run: echo "full=$FULL" | tee -a "$GITHUB_OUTPUT"
-
       - name: Compute inputs keys
         id: keys
-        if: steps.full.outputs.full != 'true'
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
         run: |
           if keys="$(scripts/ci-pass-records keys)"; then
             tr ' ' '=' <<<"$keys" >> "$GITHUB_OUTPUT"
@@ -148,29 +141,6 @@ jobs:
         id: select
         run: scripts/ci-pass-records carried "$RUNNER_TEMP/ci-pass-records" >> "$GITHUB_OUTPUT"
 
-  release-candidate:
-    name: Release candidate
-    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/v')
-    permissions:
-      contents: read
-      pull-requests: read
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Set up Go
-        uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
-
-      - name: Validate the release candidate
-        run: >-
-          ./scripts/candidate-gate.sh origin/main origin/reviewed
-          "${{ github.event.pull_request.head.sha }}"
-          "${{ github.head_ref }}"
-
   script-tests:
     name: Script tests
     needs: changes
@@ -234,12 +204,12 @@ jobs:
 
       - name: Check migration history
         env:
-          MIGRATION_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || github.sha }}
+          MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: make check-migrations
 
       - name: Regenerate and diff
         env:
-          HOME_GATEWAY_COMPAT_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || github.sha }}
+          HOME_GATEWAY_COMPAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: make check-types check-schema check-home-gateway-compat
 
       - name: Check, lint and test the Blood tools
@@ -307,7 +277,7 @@ jobs:
 
       - name: Check prompt catalog, scenarios and readers
         env:
-          PROMPT_READERS_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || github.sha }}
+          PROMPT_READERS_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         run: make check-prompts
 
   # The one debug attnd of the run, for every Linux job that drives attnd. Release Preflight builds the release ones.
@@ -718,57 +688,19 @@ jobs:
       shards: '[1, 2]'
       app-tree: ${{ github.event_name == 'pull_request' && 'build' || 'run' }}
 
-  app-acceptance:
-    name: App acceptance
-    needs: [changes, app-acceptance-native]
-    # !cancelled() so a red matrix still reaches the gate instead of skipping.
-    if: >-
-      !cancelled() && needs.changes.result == 'success'
-    permissions:
-      actions: read
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - name: Gate app acceptance
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          NATIVE_RESULT: ${{ needs.changes.outputs.app_acceptance == 'carried' && 'carried' || needs.app-acceptance-native.result }}
-        run: |
-          if [[ "$NATIVE_RESULT" =~ ^(success|carried)$ ]]; then
-            echo "app acceptance: for $HEAD_SHA the native Linux serial matrix is $NATIVE_RESULT"
-            exit 0
-          fi
-          if [[ "$EVENT_NAME/$GITHUB_REF" =~ ^push/refs/heads/(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            ./scripts/workflow-job-gate.sh \
-              app-acceptance.yml "$HEAD_SHA" workflow_dispatch main 'App acceptance'
-            echo "app acceptance: manual receipt covers $HEAD_SHA"
-            exit 0
-          fi
-          echo "app acceptance: for $HEAD_SHA the native matrix is $NATIVE_RESULT; its Matrix job says why" >&2
-          exit 1
-
   release-preflight:
     name: Release preflight
     needs: changes
-    if: needs.changes.outputs.release_preflight != 'carried' && (needs.changes.outputs.full == 'true' || github.event_name == 'pull_request')
+    if: needs.changes.outputs.release_preflight != 'carried' && github.event_name != 'push' && github.workflow != 'Release'
     permissions:
       contents: read
     uses: ./.github/workflows/release-preflight.yml
-    with:
-      attnd_profile: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')) && 'public' || 'release' }}
 
   pr-gate:
     name: PR gate
     if: always() && github.event_name == 'pull_request'
     needs:
       - changes
-      - release-candidate
       - generated-types
       - script-tests
       - go-lint
@@ -783,7 +715,6 @@ jobs:
       - attn-cli
       - app-build
       - app-acceptance-native
-      - app-acceptance
       - release-preflight
     permissions:
       contents: read
@@ -802,7 +733,7 @@ jobs:
 
   acceptance:
     name: Acceptance
-    if: always() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')))
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs:
       - changes
       - generated-types
@@ -819,7 +750,6 @@ jobs:
       - attn-cli
       - app-build
       - app-acceptance-native
-      - app-acceptance
       - release-preflight
     permissions:
       actions: read
@@ -847,11 +777,11 @@ jobs:
       - name: Aggregate exact-SHA acceptance
         env:
           CARRIED_JSON: ${{ needs.changes.outputs.carried }}
-        run: ./scripts/ci-acceptance.sh ${{ needs.changes.outputs.full != 'true' && 'release-preflight' || '' }}
+        run: ./scripts/ci-acceptance.sh release-preflight
 
       - name: Choose the pass records to write
         id: passed
-        if: "!cancelled() && github.ref == 'refs/heads/main'"
+        if: '!cancelled()'
         run: scripts/ci-pass-records passed | tr ' ' '=' >> "$GITHUB_OUTPUT"
 
       - name: Record cli's pass

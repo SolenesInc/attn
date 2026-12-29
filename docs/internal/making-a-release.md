@@ -1,116 +1,101 @@
 # Making a release
 
+A release is one run of the workflow `Release` on a branch of its own. The run
+checks one commit, builds it, and publishes it when every check has passed.
+`main` stays open the whole time.
+
+```mermaid
+flowchart LR
+  A["scripts/release.sh<br/>writes the notes"] --> B["Branch release/vX.Y.Z"]
+  A --> M["Notes and version<br/>land on main"]
+  B --> L["Linux checks"] --> P["Publish:<br/>tag, then public"]
+  B --> T["Mac checks"] --> P
+  B --> S["Signed Mac app"] --> P
+  B --> X["Linux programs"] --> P
+```
+
 ## Cut a release
 
-Run from a clean, up-to-date `main`, **inside attn in the profile that holds
-attn's seeds** (so `scripts/compile-changelog.sh` can read seed titles and notes
-via `Attn-Seed:` trailers):
+You need push access to the repository, and `git`, `gh`, `go`, `claude` and
+`land`. Run the command **inside attn, in the profile that holds attn's seeds**,
+because it reads the seeds that the commits name to write the notes:
 
 ```sh
 ./scripts/release.sh vX.Y.Z
 ```
 
-- If `release.sh` stops because `reviewed` is behind, run
-  `.agents/skills/review-main` or wait for review automation.
-- `release.sh` picks the newest commit of `main` that is in `reviewed` and has
-  green `Acceptance`. It adds one commit with the changelog, the version and the
-  manifest, pushes that commit as `release/vX.Y.Z`, and opens a PR.
-- The release ships the head of that PR. Work that lands on `main` after the
-  pick ships with the next release and needs no review for this one.
-- The changelog covers the commits after the previous pick. Dated sections that
-  someone wrote by hand since the last release are folded into the new one.
-- To reword the changelog, push to the release branch. CI then starts again.
-- Do not press **Update branch** on the PR. A release branch that holds any
-  other change is refused.
-- Wait until `Acceptance` and `Full macOS run` are green on the PR's head. They
-  come from the push of the release branch. The PR's own run checks only the
-  shape of the candidate. If automated acceptance cannot cover the commit,
-  record the manual receipt printed in the release PR and rerun CI's push run.
-- **Merge the PR with a merge commit.** The merge is the approval, and it brings
-  the changelog and the version to `main`. `main` asks for a linear history, so
-  a repository admin has to merge. A squash or a rebase leaves the checked
-  commit off `main`, and the release is refused.
-- After the merge, the workflow `Release merged candidate` tags the PR's head
-  and starts the publication. If you merge before CI finishes, it tags when CI
-  is green.
-- **Hotfix:** fix forward on `main`, then release a patch version.
-- Update What's New (`native/crates/attn-app/src/whats_new/`) for milestones.
+For a milestone, first land What's New (`native/crates/attn-app/src/whats_new/`).
 
-## Manual dispatches and recovery
+1. The command takes the newest reviewed commit of `main`, and prints what it
+   brings and leaves out. Add `--dry-run` to see only that. The branch `reviewed`
+   marks how far the review of `main` has come. To move it, run the
+   `review-main` skill.
+2. It writes the notes and shows them. Answer `e` to edit them, `y` to start.
+   An agent, which cannot answer, passes `--yes`.
+3. It starts the run, then lands the notes and the version on `main`. If that
+   landing fails, the release goes on. Fix what `land` reported in the worktree
+   that the command names, and run `land` there.
 
-- **Signed, notarized macOS build without releasing** (signing secrets live only
-  in GitHub Actions):
+Then follow the run with `gh run list --workflow release.yml`, which gives its
+id, and `gh run watch <run id>`. If it fails, GitHub gets an issue
+`Release health: vX.Y.Z`, which closes when a later run of the version succeeds.
 
-  ```sh
-  gh workflow run release-macos-app.yml -f version=0.16.0
-  ```
+Two options change what the command does:
 
-- **Retry a failed publish** (runs every gate on the tag again):
+- **Release another commit** with `--commit <ref>`, such as a commit that nobody
+  has reviewed yet, or a branch with one fix on top of the last release. The
+  commit must be from after this process landed, because the run uses the
+  workflows of the commit it releases.
+- **Run the Mac checks on Blacksmith** with `--mac blacksmith`, when GitHub has
+  no Macs to give. Blacksmith bills the organization by the minute. The signed
+  app still builds on GitHub, which holds the signing keys.
+
+## Repair a failed run
+
+- **No machine picked up a Mac job.** Wait. The workflow
+  `Restart lost macOS jobs` starts such jobs again for six hours when no other
+  job failed. To move the release to Blacksmith instead, start the same branch
+  again. The new run replaces the old one and keeps the notes:
 
   ```sh
-  gh api --method POST repos/SolenesInc/attn/dispatches \
-    -f event_type=release -F 'client_payload[tag]=<tag>'
+  gh workflow run release.yml --ref release/vX.Y.Z -f mac=blacksmith
   ```
-
-- **Fix a broken candidate:** land the fix on `main`, and wait until it is in
-  `reviewed` with green `Acceptance`. Close the release PR if it is open, delete
-  its branch, and run `release.sh` again with the same version. The new pick
-  contains the fix and everything that landed before the fix. Do not
-  cherry-pick the fix onto the release branch, because the release is then
-  refused. If you had already merged the PR, `reviewed` must contain that merge
-  first.
-
-- **The PR conflicts with `main`:** this happens when `CHANGELOG.md` changed on
-  `main` after the pick. Do not use GitHub's **Resolve conflicts**, because it
-  merges `main` into the release branch. Once the checks are green, a
-  repository admin resolves it in the merge commit instead. Keep the release's
-  section, and put the entries that landed after the pick in a dated section
-  above it:
+- **A job failed, and the code is fine.** Start the failed jobs again. The jobs
+  that passed count:
 
   ```sh
-  git fetch origin
-  git switch --detach origin/main
-  git merge --no-ff origin/release/vX.Y.Z
-  git add CHANGELOG.md && git commit --no-edit
-  git push --no-verify origin HEAD:main
+  gh run rerun <run id> --failed
   ```
 
-- **The tag is refused:** GitHub can refuse to let a workflow tag a commit whose
-  workflow files differ from `main`. The log of `Release merged candidate` then
-  prints the two commands that create the tag and start the release. Run them
-  only from that log, because it prints them after every gate has passed.
-
-- **Lost macOS job:** a macOS job that no runner picked up needs no fix. The
-  workflow `Restart lost macOS jobs` starts it again, within the limits in the
-  `sheriff` skill's Gotchas. If the job is still lost after that, rerun it
-  yourself.
-
-- **Rehearse the Linux programs without releasing.** Give it a commit and a
-  run whose preflight built that commit with the `public` profile. The
-  programs end as workflow artifacts:
+- **Only `Publish` failed, because GitHub refused the run's token.** Publish with
+  your own login. `<commit>` is the head of the release branch:
 
   ```sh
-  gh workflow run release-preflight.yml -f attnd_profile=public
-  gh workflow run release-linux.yml -f version=0.16.0 -f ref=<sha> \
-    -f preflight_run=<run id> -f preflight_attempt=1
+  GITHUB_REPOSITORY=SolenesInc/attn ./scripts/publish-release.sh vX.Y.Z <commit>
   ```
 
-## Where the Linux programs of a release come from
+- **The code is wrong.** Land the fix on `main`, then run `release.sh` again with
+  the same version and `--commit` with the fix, or wait until `reviewed`
+  contains it. The new run replaces the old one, and the notes gain the fix.
+- **The version is public already.** Release the fix as the next patch version.
 
-- On the push of a release branch, CI's Release Preflight builds attnd and attn
-  for both architectures with the Cargo profile `public` defined in
-  `rust/Cargo.toml` and `cli/Cargo.toml`. It checks attnd, attn, and
-  attn-pty-host, and uploads them with a `bundle.json` for seven days.
-- `release-linux.yml` takes the bundle of the CI run and attempt that
-  `scripts/release-tag-gate.sh` accepted, writes the release's identity into a
-  copy of attnd and runs the checks again.
-- `scripts/linux-bundle.sh` refuses a bundle that is missing, expired, damaged,
-  or built from another commit, a changed tree or other settings. The release
-  then compiles the programs with the same profile, which is much slower
-  than taking a bundle. The run shows a notice, and the step's log says why.
-- In the Mac app, attn uses the `public` profile, while attnd keeps `release`.
-  The `public` profile of attnd takes too long to build on GitHub's `macos-15`
-  runner.
+## Rehearse without releasing
+
+`./scripts/release.sh vX.Y.Z --rehearse` does everything on the branch
+`rehearsal/vX.Y.Z`, but creates no tag or release and lands nothing. The builds
+stay on the run as artifacts. Delete the branch afterwards.
+
+To build only one part, start its workflow with a version. Both keep what they
+build as artifacts:
+
+```sh
+gh workflow run release-macos-app.yml -f version=0.16.0
+gh workflow run release-linux.yml -f version=0.16.0
+```
+
+In the Mac app, attn has the Cargo profile `public`, while attnd keeps
+`release`, because `public` takes too long to build on GitHub's `macos-15`
+machine.
 
 ## The Chromium engine in a release
 

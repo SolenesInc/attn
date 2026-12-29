@@ -7,8 +7,7 @@ set -euo pipefail
 # write the user-facing section per the style rules below (one draft per part
 # when they are too many for one prompt, then merged), inserts it at the
 # top of CHANGELOG.md with a marker naming the commits it covers, and deletes
-# changelog.d. The result is left staged for review: read the section, fix the
-# copy where it misses, then commit and open a PR. See docs/internal/making-a-release.md.
+# changelog.d. The result is left staged; scripts/release.sh shows it and commits it.
 #
 # usage: compile-changelog.sh [--dry-run]
 #   --dry-run  print the prompts that would be sent and exit without changes
@@ -208,5 +207,3 @@ git add CHANGELOG.md
 
 echo
 echo "compiled the commits since the last release into CHANGELOG.md section [${TODAY}]"
-echo "next: review the section (git diff --cached), fix copy where it misses,"
-echo "commit, and open a PR"

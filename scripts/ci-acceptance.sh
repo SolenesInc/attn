@@ -47,7 +47,7 @@ if ! jq -e "length > 0 and all(.[]; $never_started_on_macos)" <<<"$finished" >/d
 fi
 
 jobs="$(jq -r '[.[].name] | join(", ")' <<<"$finished")"
-message="No runner picked up $jobs, so $GITHUB_SHA has no macOS coverage from them. The nightly run and the release commit's run run every macOS job."
+message="No runner picked up $jobs, so $GITHUB_SHA has no macOS coverage from them. The nightly run and a release run every macOS job."
 echo "::warning title=macOS coverage missing::$message"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   printf '### macOS coverage missing\n\n%s\n' "$message" >>"$GITHUB_STEP_SUMMARY"

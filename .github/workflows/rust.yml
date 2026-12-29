@@ -10,6 +10,9 @@ on:
       os:
         required: true
         type: string
+      runner:
+        description: The label of the machine, when it is not GitHub's own for os
+        type: string
       part:
         description: crates, or daemon for the jobs that drive attnd, or all
         default: all
@@ -29,7 +32,7 @@ jobs:
   crates:
     name: Crates (${{ matrix.do }}) / ${{ inputs.os }}
     if: inputs.part != 'daemon'
-    runs-on: ${{ inputs.os }}
+    runs-on: ${{ inputs.runner || inputs.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -112,7 +115,7 @@ jobs:
   drivers:
     name: Drivers / ${{ inputs.os }}
     if: inputs.os == 'ubuntu-24.04' && inputs.part != 'crates'
-    runs-on: ${{ inputs.os }}
+    runs-on: ${{ inputs.runner || inputs.os }}
     # 2026-12-26: 8 to 10 min as steps of the crates job, 5 of them attnd (runs 51984105245, 51986834866).
     timeout-minutes: 60
     steps:
@@ -159,7 +162,7 @@ jobs:
   daemons:
     name: Daemons (${{ matrix.part }}) / ${{ inputs.os }}
     if: inputs.os == 'macos-15' && inputs.part != 'crates'
-    runs-on: ${{ inputs.os }}
+    runs-on: ${{ inputs.runner || inputs.os }}
     strategy:
       fail-fast: false
       matrix:

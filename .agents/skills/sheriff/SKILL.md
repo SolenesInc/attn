@@ -53,8 +53,10 @@ and recorded.
 
 **Outcome**: an exact verdict on `origin/main` across all three CI tracks (Linux
 push, Linux full and macOS), with current failures and recovered runs ready for
-triage. macOS runs on `main` every night and on dispatch, never for a push, so
-its verdict is usually about an older commit than `origin/main`.
+triage. macOS runs every night and on dispatch, never for a push, so its
+verdict is usually about an older commit than `origin/main`. A release checks
+its own commit in a run of its own, on its branch. Whoever releases follows that
+run, not you.
 
 ```bash
 scripts/ci-main-red.sh
@@ -92,8 +94,7 @@ git rev-parse origin/main
   `main` is green. Wrap up in [Step 6](#6-wrap-up-when-the-pass-is-settled)
   when there are no current or recovered failures to triage.
 - Pass records and carried groups live in `.github/ci-inputs.yml` and
-  `.github/workflows/ci*.yml` (nightly and dispatch runs, and pushes of a
-  release branch, run every job).
+  `.github/workflows/ci*.yml` (nightly and dispatch run every job).
 
 ### 2. Decide which failures need action
 
@@ -149,7 +150,7 @@ gathered through fast reads without reproducing bugs or burning context.
 - Fetch failed job logs from the API (works mid-run):
   `gh api --allow-escape-sequences repos/{owner}/{repo}/actions/jobs/<job-id>/logs`.
   Drill past aggregate jobs (`Acceptance`, `macOS acceptance`,
-  `Full macOS run`, `App acceptance`, and `App acceptance (native) / Matrix`).
+  `Full macOS run`, and `App acceptance (native) / Matrix`).
   For App acceptance failures, note the evidence artifact
   (`app-acceptance-evidence-<attempt>-shard-<n>` or
   `app-acceptance-macos-native-evidence-<attempt>`).
@@ -200,8 +201,8 @@ self-contained for a reader with no context.
   diagnosis-only checks. Never paste Builder landing rules into a Pathfinder
   brief.
 - **Escalate** (a culprit that adds a database migration when the fix forward
-  is not small, a runner or service outage, an owner who rejects a
-  premise-attack redesign, or no clear path): never revert a merged
+  is not small, a runner or service outage, an owner who
+  rejects a premise-attack redesign, or no clear path): never revert a merged
   database migration ([Database migrations](../../../docs/internal/db-migrations.md)).
   Record findings on the matching Branch health issue, or on the repair seed
   when there is no issue. Call `turn_open()` ([Asking the user](#asking-the-user)).
@@ -320,18 +321,15 @@ Write every question for a reader with **no context on the run, test, or seed**:
 ## Gotchas
 
 - An unacquired macOS job (`cancelled`, `runner_id` 0, no steps) turns
-  `Full macOS run` red. In a nightly run or a push of a release branch where no
-  other macOS job failed, the workflow `Restart lost macOS jobs` starts it again
-  until six hours after the run was created. Leave such a run alone until then,
-  and escalate a runner outage if the job is still lost. In any other run,
-  escalate it at once.
+  `Full macOS run` red. In a nightly run where no other job failed, the workflow `Restart lost macOS jobs` starts it again until six
+  hours after the run was created. Leave such a run alone until then, and
+  escalate a runner outage if the job is still lost. In any other run, escalate
+  it at once.
 - `Acceptance` and `macOS acceptance` also fail in a run that someone cancelled
   by hand. That is no failure of `main`: `scripts/ci-main-red.sh` reads only
   the jobs that started before the cancel.
 - Waiting push runs replaced by a newer push conclude `cancelled` with no jobs,
   so a red run covers every commit since the last green run.
-- A red run on a `release/v*` branch says nothing about `main`. Whoever makes
-  the release follows [Making a release](../../../docs/internal/making-a-release.md).
 - You own tests still red on `main` and route unowned recovered failures.
   [land-on-main](../land-on-main/SKILL.md) explains how each affects landings.
 - Before approving a test-only repair while a live author or plot Orchestrator

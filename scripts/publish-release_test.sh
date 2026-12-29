@@ -27,6 +27,13 @@ if [[ "$1 $2 $3 $4" == "api repos/example/attn/releases --paginate --jq" ]]; the
 JSON
   exit 0
 fi
+if [[ "$1 $2" == api\ repos/example/attn/git/matching-refs/tags/* ]]; then
+  jq -r "$4" "$FAKE_TAGS"
+  exit 0
+fi
+if [[ "$1 $2 $3 $4" == "api --method POST repos/example/attn/git/refs" ]]; then
+  exit 0
+fi
 if [[ "$1 $2" == "api --method" && "$3" == "PATCH" && "$4" == repos/*/releases/* ]]; then
   case "${4##*/}" in
     124) tag=v1.2.4 ;;
@@ -65,28 +72,49 @@ export FAKE_RELEASE_STATE="$work/releases"
 export FAKE_LATEST_TAG="$work/latest"
 export FAKE_OLDER_STARTED="$work/older-started"
 export FAKE_OLDER_CONTINUE="$work/older-continue"
+export FAKE_TAGS="$work/tags.json"
+sha=1111111111111111111111111111111111111111
+other_sha=2222222222222222222222222222222222222222
 mkdir -p "$FAKE_RELEASE_STATE"
+printf '[{"ref":"refs/tags/v1.2.90","object":{"sha":"%s"}}]' "$other_sha" >"$FAKE_TAGS"
 
-"$script" v1.2.9 >"$work/numeric-older.out"
-"$script" v1.2.10 >"$work/numeric-newer.out"
+"$script" v1.2.9 "$sha" >"$work/numeric-older.out"
+"$script" v1.2.10 "$sha" >"$work/numeric-newer.out"
 [[ "$(<"$FAKE_LATEST_TAG")" == "v1.2.10" ]]
 
 rm -f "$FAKE_RELEASE_STATE"/*
 mkfifo "$FAKE_OLDER_STARTED" "$FAKE_OLDER_CONTINUE"
 
 : >"$FAKE_GH_LOG"
-"$script" v1.2.4 >"$work/older.out" &
+"$script" v1.2.4 "$sha" >"$work/older.out" &
 older_pid=$!
 read -r _ <"$FAKE_OLDER_STARTED"
-"$script" v1.2.5 >"$work/newer.out"
+"$script" v1.2.5 "$sha" >"$work/newer.out"
 printf 'continue\n' >"$FAKE_OLDER_CONTINUE"
 wait "$older_pid"
 [[ "$(<"$FAKE_LATEST_TAG")" == "v1.2.5" ]]
 grep -Fq 'api --method PATCH repos/example/attn/releases/124 -F draft=false -f make_latest=legacy' "$FAKE_GH_LOG"
 grep -Fq 'api --method PATCH repos/example/attn/releases/125 -F draft=false -f make_latest=legacy' "$FAKE_GH_LOG"
 
-if "$script" unsafe-tag >"$work/invalid.out" 2>&1; then
+if "$script" unsafe-tag "$sha" >"$work/invalid.out" 2>&1; then
   echo "invalid release tag was published" >&2
+  exit 1
+fi
+
+grep -Fq "api --method POST repos/example/attn/git/refs -f ref=refs/tags/v1.2.5 -f sha=$sha" "$FAKE_GH_LOG"
+
+: >"$FAKE_GH_LOG"
+printf '[{"ref":"refs/tags/v1.2.9","object":{"sha":"%s"}}]' "$sha" >"$FAKE_TAGS"
+"$script" v1.2.9 "$sha" >"$work/tagged.out"
+grep -Fq 'releases/129 -F draft=false' "$FAKE_GH_LOG"
+if grep -Fq 'git/refs -f' "$FAKE_GH_LOG"; then
+  echo "publishing again created the tag again" >&2
+  exit 1
+fi
+
+: >"$FAKE_GH_LOG"
+if "$script" v1.2.9 "$other_sha" >"$work/moved.out" 2>&1 || grep -Fq 'method P' "$FAKE_GH_LOG"; then
+  echo "a tag of another commit was published" >&2
   exit 1
 fi
 
