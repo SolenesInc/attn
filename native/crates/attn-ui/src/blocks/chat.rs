@@ -1641,6 +1641,10 @@ pub fn chat_field(
         )
 }
 
+pub fn chat_writing_area(field: El) -> El {
+    rune::auto_grow(field, 1, COMPOSER_LINES)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionTone {
     Primary,
@@ -1693,15 +1697,14 @@ pub fn chat_composer_card(
         .children(acts);
     let away = panel.is_some();
     let edge = if away { t.focus } else { t.border };
-    let field = rune::auto_grow(field, 1, COMPOSER_LINES).scroll(rune::ScrollSpec::stick_bottom());
-    let field = door::reach(field, Space::S12).scroll_bar_styled(crate::scroll_bar(t));
+    let inset = |part| door::sides(part, Space::S12, Space::S12);
     let written = door::gap(
-        door::inset(col().w_full().shrink(), Space::S12, Space::S12),
+        door::inset(col().w_full().shrink(), Space::S0, Space::S12),
         Space::S8,
     )
-    .children(pictures)
-    .child(field)
-    .child(toolbar);
+    .children(pictures.map(inset))
+    .child(inset(field).scroll_bar_styled(crate::scroll_bar(t)))
+    .child(inset(toolbar));
     let written = match away {
         true => written.border_sides([1.0, 0.0, 0.0, 0.0], t.border),
         false => written,

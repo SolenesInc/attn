@@ -10,7 +10,7 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{
     ActionTone, Block, Chipped, Popover, Waiting, WaitingAs, chat_command_drawer, chat_command_row,
     chat_composer_card, chat_dock, chat_field, chat_icon_action, chat_queue_tray,
-    chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
+    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_writing_area,
 };
 use attn_ui::glyph;
 use attn_ui::icon;
@@ -2027,8 +2027,9 @@ fn field(
         "Message the chat".to_owned()
     };
     let commands = commands_named(chat, &talk.draft);
-    chat_field(&talk.draft, commands, placeholder.clone(), t)
-        .key(composer_key(&pane))
+    let input = composer_key(&pane);
+    let field = chat_field(&talk.draft, commands, placeholder.clone(), t)
+        .key(input.clone())
         .label("Message")
         .description(placeholder)
         .return_inserts_newline(true)
@@ -2084,7 +2085,35 @@ fn field(
         })
         .on_input_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             composer_keys(state, (&pane, &keyed), ev, tx)
-        })
+        });
+    let scroll = format!("{input}.scroll");
+    let session = session.to_owned();
+    chat_writing_area(field).key(scroll.clone()).on_layout_tx(
+        move |state: &mut State, [_, top, _, height], tx| {
+            tx.live_only();
+            if tx.focused() != Some(input.as_str()) {
+                return;
+            }
+            let draft = &talk_of(state, &session).draft;
+            let scroll = scroll.clone();
+            tx.text_caret_geometry(
+                &input,
+                draft.focus,
+                draft.affinity,
+                move |_: &mut State, caret, tx| {
+                    tx.live_only();
+                    if let Some(caret) = caret {
+                        let [_, y, _, line] = caret.rect;
+                        if y < top {
+                            crate::scroll::by(&scroll, y - top, tx);
+                        } else if y + line > top + height {
+                            crate::scroll::by(&scroll, y + line - top - height, tx);
+                        }
+                    }
+                },
+            );
+        },
+    )
 }
 
 fn chord(spec: &str) -> rune::Chord {
