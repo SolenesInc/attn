@@ -3,7 +3,7 @@
 attn runs Claude Code, Codex, and other coding agents as they are, with your own account, settings, and conversations. Each agent runs its harness in a terminal tile or a chat tile that attn draws. Pick a harness for each agent, set its program and models, and add more harnesses with plugins.
 
 - **People:**
-  - `session.new` opens the launcher with its harness list, and `session.newTerminal` opens the launcher on a shell. Running bare `attn` in a folder where no agent works starts the default harness there, or opens the launcher on that folder when no default is set.
+  - `session.new` opens the launcher with its harness list, and `session.newTerminal` opens the launcher on a shell. Running bare `attn` in a folder with no agent starts the default harness, or opens the launcher when none is set.
   - **Settings:** Agents and models sets the default agent, programs, defaults, caps, auto-approve, prices, "Waiting seeds" ([garden.md](garden.md)), and "Ring on my own PR comments" ([pull-requests.md](pull-requests.md)). Models sets tiers, Plugins manages plugins, and `chat_agents_enabled` adds Chat and Approvals.
   - **Chat tile:** composer, timeline, waiting-call cards, model and permission chips, pasted or dropped files and pictures. The palette offers "Compact this chat".
   - **Sidebar:** each agent row shows its harness logo, which you can hide or show from the palette.
@@ -25,7 +25,7 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - **Codex conversation:** a Codex conversation opens in a chat or a terminal, not both. attn refuses a second open and names the session holding it.
 - **Idle chat:** a Claude Code or Attnx chat stops its program after 15 idle minutes, and the next message resumes it.
 - **States:** [agent-state.md](agent-state.md) describes how each harness reports what its agent does.
-- **Slash commands:** typing `/` at the start of a word opens the harness's slash commands. Claude Code, Codex, and Pi mark which commands are skills.
+- **Slash commands:** `/` lists `/compact`, `/effort`, and `/model` beside harness commands. Bare `/effort` and `/model` open pickers; arguments switch directly. OpenCode and no-effort models omit `/effort`. Claude Code, Codex, Pi, and Attnx mark skills.
 - **Background tasks:** a Claude chat's commands and subagents, and an Attnx chat's commands, show over the composer after the turn ends. The agent reads working meanwhile, unless attn judges it waits on the user.
 - **Failed run:** the card says what is wrong, such as "Account is out of credit", with a button per next step. Out of sight, a bar over the composer says it. At the newest message, `⌘↩` takes the first step. The sidebar shows the chat as failed until it goes on, even after `/compact`. A stopped run ends on a line with Continue, or Send anyway at a limit.
 - **Live line:** press it or `mod+alt+c` to show folded calls and heading-only thoughts. Prose stays, as do calls that wait, run in the background, hold other calls, made a rule or were refused or cancelled.
@@ -33,7 +33,7 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - **Stash and prompt history:** chats in a profile share a stash that survives closing a chat. Prompt history keeps text alone.
 - **Drafts:** a popped-out chat keeps its composer. Edits on two devices show both versions ([phones.md](phones.md)). At quit, pending uploads return as unsent drafts. Closing a chat drops its draft.
 - **Files:** a file goes to the agent's machine, and the agent gets its path there. A folder goes only to an agent on the app's machine. If a file or picture cannot be brought, the message returns without that attachment. Removing a file does not stop its transfer.
-- **Branch files:** ignored files always stay. attn skips copying a new folder that is too large and counts that folder in the change list. Closing the chat drops attn's copies.
+- **Branch files:** ignored files always stay. attn skips copying an oversize new folder and counts it in the change list. Closing the chat drops attn's copies.
 - **Keyboard:** composer keys have no action id. With `vim_mode_enabled`, `j`, `k`, `gg`, and `G` walk the timeline and `i` enters the composer.
 - **Narrow tile:** under 720 points, the branch tree covers the chat and closes when you pick a message.
 - **Outposts:** when targeting an outpost, the launcher does not say a harness is missing or being checked. A plugin agent starts only under the home's planned plugin, and is refused if another plugin claims that harness there.
@@ -50,20 +50,20 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - While attn checks for a harness on the machine, the launcher and Settings mark it "checking", and it can still be picked.
 - A chat from `wsctl add-session --chat` starts on YOLO, which draws no cards. Pick Accept edits first.
 - A card takes keys only while the composer lacks focus. When the card is not wholly in sight, the first `Return` scrolls to it, and the next answers.
-- Sending a message while a call waits refuses that call. If a file is still transferring, the message is not sent and a notice says so.
+- Sending a message while a call waits refuses that call. While a file transfers, sending shows a notice instead.
 - Finished calls fold into one row, so read them with `wsctl chat-rows`.
-- The mock agents offer no slash commands.
+- Mock agents add no commands or skills, leaving only attn's built-ins.
 - The mock Claude never says what became of a steer. A steer arriving right after a turn ends leaves the chat stuck working, so wait for each answer before sending more.
 - A plugin that never connects shows "starting" for 60 seconds before attn restarts it. Updating or reloading that plugin is refused after the same wait, while a plugin that exits is refused at once.
 - `attn plugin uninstall` and `disable` refuse while the plugin drives a session, calling it a "delegated run" even when it is not.
-- A plugin's folder keeps the `bun install` lock file, so copy any plugin with a `file:` dependency to a new folder per install.
+- A plugin folder keeps its `bun install` lock file, so copy any `file:` plugin to a new folder per install.
 - Close Settings before opening the palette, because the palette's field lacks keyboard focus while Settings is open.
 - Known fault: on Home reached from an empty desktop, `session.new` and "New" do nothing until the daemon next sends something.
 - Known fault: opening Plugins before the app connects keeps the old list. Open the section again.
 
 ## By hand
 
-Run real harnesses from a wrapper in `$ATTN_TOOL_HOME/bin` so they never read your sign-in, and point `<harness>_chat_executable` or `<harness>_terminal_executable` at that wrapper. For accounts, see [Sign in to real accounts](../SKILL.md#sign-in-to-real-accounts).
+Wrap real harnesses in `$ATTN_TOOL_HOME/bin` so they never read your sign-in, and point `<harness>_chat_executable` or `<harness>_terminal_executable` at the wrapper. For accounts, see [Sign in to real accounts](../SKILL.md#sign-in-to-real-accounts).
 
 - **Long draft.** In a short tile, scroll a long list back to edit its first item. Check the last item and Send stay reachable.
 - **A chat on Claude Code:** enable `chat_agents_enabled` and run `wsctl add-session --cwd <folder> --agent claude --chat --place`. The instance runs `mockClaudeChat.mjs`: `model` returns model and effort, `hold <name>` holds the turn until stopped, `noted <s> <words>` answers later rings, and anything else echoes.
@@ -85,5 +85,5 @@ Run real harnesses from a wrapper in `$ATTN_TOOL_HOME/bin` so they never read yo
   - **A failed run:** all messages fail on the key `sk-refused`, `noCredit` on any.
   - **Go limit:** answer the usage request with 200 and `usage.rolling`, `.weekly`, and `.monthly`, each `{"status":"rate-limited","percent":100,"resetsAt":"<future>"}` at a limit. Then save the key again.
 - **A chat on an outpost** ([outposts.md](outposts.md)): set `claude_chat_executable` on the outpost to a mock with its `claude.accounts.json` at the same relative path. Send a picture over 255 KiB. Then send a file of several hundred megabytes: the queue tray shows "Sending" with a percentage, "Take back" returns the message, and the reply's path has the file's `sha256sum`. Cut the bridge: `wsctl chat --courier` ends naming the outpost, and resuming after reconnect gets only the gap.
-- **Browse in Plugins:** clicking Browse in Plugins opens the system file dialog.
-- **A bare `attn` on macOS:** this command opens the app through macOS and takes focus, so run it in a VM.
+- **Browse in Plugins:** opens the system file dialog.
+- **Bare `attn` on macOS:** opens the app through macOS and takes focus, so run it in a VM.

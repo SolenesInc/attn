@@ -719,11 +719,86 @@ enum Send {
     Anyway,
 }
 
+enum BareCommand {
+    Model,
+    Effort,
+}
+
+fn bare_command(from: &Option<Start>, message: &Message) -> Option<BareCommand> {
+    if from.is_some() || !message.pictures.is_empty() || !message.files.is_empty() {
+        return None;
+    }
+    match message.text.trim() {
+        "/model" => Some(BareCommand::Model),
+        "/effort" => Some(BareCommand::Effort),
+        _ => None,
+    }
+}
+
+fn can_open_effort_picker(state: &State, target: &RouteTarget) -> bool {
+    let Some((value, rules)) = (target.read)(state, &target.id) else {
+        return false;
+    };
+    let view = crate::settings::route_view(state, &value, &rules);
+    match view.effort_mode {
+        crate::settings::EffortMode::Hidden | crate::settings::EffortMode::Unsupported => false,
+        crate::settings::EffortMode::Levels | crate::settings::EffortMode::Pending => true,
+        crate::settings::EffortMode::Free => {
+            view.harness.is_some_and(|h| h.discovery)
+                && (view.discovered.catalog.is_none()
+                    || (value.model.is_empty() && view.default_model.is_none()))
+        }
+    }
+}
+
+fn clear_draft(state: &mut State, session: &str, tx: &mut Tx) {
+    let talk = talk_of(state, session);
+    talk.forget_typing();
+    talk.draft.clear();
+    talk.files = talk.attached_files();
+    let left: Vec<String> = std::mem::take(&mut talk.pictures)
+        .into_iter()
+        .map(|at| at.held.picture.id)
+        .collect();
+    changed(state);
+    for id in left {
+        let_go(state, session, &id, tx);
+    }
+}
+
 pub(super) fn send_anyway(state: &mut State, session: &str, tx: &mut Tx) {
     say(state, session, Send::Anyway, tx);
 }
 
 fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
+    let from = talk_of(state, session).start();
+    let composed = talk_of(state, session).composed();
+    if let Some(command) = bare_command(&from, &composed)
+        && state
+            .facts
+            .chats
+            .get(session)
+            .is_some_and(|chat| super::state_line::names_a_model(chat))
+        && let Some(pane) = pane_of(state, session)
+    {
+        clear_draft(state, session, tx);
+        let target = model_target(session);
+        match command {
+            BareCommand::Model => {
+                crate::settings::open_route_picker(state, target, composer_key(&pane), tx);
+            }
+            BareCommand::Effort if can_open_effort_picker(state, &target) => {
+                crate::settings::open_route_picker_effort(state, target, composer_key(&pane), tx);
+            }
+            BareCommand::Effort => {
+                state
+                    .window
+                    .notify("Effort is not configurable for this model.".to_owned(), tx);
+            }
+        }
+        state.tick(tx);
+        return;
+    }
     if set_up(state, session, tx) {
         return;
     }
@@ -742,12 +817,11 @@ fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
             attempt.after_turn
         }
     };
-    let from = talk_of(state, session).start();
     let mut message = Message {
         after_turn: after_turn && from.is_none(),
         send_anyway: matches!(send, Send::Anyway),
         from: from.clone(),
-        ..talk_of(state, session).composed()
+        ..composed
     };
     if message.says_nothing() {
         return;

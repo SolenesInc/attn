@@ -3525,6 +3525,487 @@ fn a_command_completes_and_is_highlighted_inside_a_prompt() {
 }
 
 #[test]
+fn bare_effort_and_model_slash_commands_open_pickers_clear_synced_draft_and_send_arguments_directly()
+ {
+    use super::drafts::Drafts;
+    use super::settings::harness_catalogs::{chat_harness, model, picker_open};
+    use attn_protocol::{
+        ChatConnection, ChatPayer, ChatProvider, ChatProvidersResultMessage, HarnessModel,
+        HarnessModelsResultMessage,
+    };
+
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
+    let mut attnx = chat_harness("attnx", "Attnx");
+    attnx.chat.as_mut().unwrap().options.discovery = true;
+    let models = vec![
+        HarnessModel {
+            provider: "openai".into(),
+            default_effort: Some("medium".into()),
+            ..model(
+                "attnx",
+                "openai/gpt-6.1-terra",
+                "GPT-6.1 Terra",
+                Some("standard"),
+                &["low", "medium", "high", "xhigh"],
+            )
+        },
+        HarnessModel {
+            provider: "openai".into(),
+            ..model(
+                "attnx",
+                "openai/gpt-6.1-mini",
+                "GPT-6.1 Mini",
+                Some("light"),
+                &[],
+            )
+        },
+    ];
+    let daemon = Daemon::scripted().harnesses(vec![attnx]);
+    held.keep(&daemon);
+    daemon.on("harness_models", move |_| {
+        message(HarnessModelsResultMessage {
+            success: true,
+            models: models.clone(),
+            ..HarnessModelsResultMessage::new()
+        })
+    });
+    daemon.on("chat_providers", |_| {
+        message(ChatProvidersResultMessage {
+            host: String::new(),
+            agent: "attnx".into(),
+            success: true,
+            provider: Some(ChatProvider {
+                id: "attnx".into(),
+                name: "Attnx".into(),
+                kind: "attnx".into(),
+                status: "ready".into(),
+                connections: Some(vec![ChatConnection {
+                    id: "openai".into(),
+                    name: "OpenAI".into(),
+                    state: "connected".into(),
+                    serves: vec!["openai".into()],
+                    payer: Some("OpenAI".into()),
+                    payers: Some(vec![ChatPayer {
+                        serves: "openai".into(),
+                        name: "Your OpenAI".into(),
+                        label: "OpenAI".into(),
+                        short: "key".into(),
+                        per_token: true,
+                        detail: None,
+                    }]),
+                    ..ChatConnection::default()
+                }]),
+                ..ChatProvider::default()
+            }),
+            ..ChatProvidersResultMessage::new()
+        })
+    });
+    daemon.on("chat_send", |_| talked());
+    daemon.on("chat_model", |_| talked());
+
+    let session = Session {
+        agent: "attnx".into(),
+        ..chat_session(None)
+    };
+    let drafts = Some(held.all());
+    let daemon = with_chat(daemon, session, |state| InitialStateMessage {
+        drafts,
+        ..state
+    });
+    let mut world = World::start_with_data_dir(daemon, data.path().to_owned());
+    world.resize((1400.0, 900.0));
+    world.open_desktop();
+
+    let state = json!({
+        "status": "idle",
+        "model": {"harness": "attnx", "model": "openai/gpt-6.1-terra", "effort": "high"},
+        "commands": [
+            {"name": "compact", "kind": "command", "description": "Compact the conversation context"},
+            {"name": "effort", "kind": "command", "description": "Change reasoning effort", "hint": "[low|medium|high|xhigh]"},
+            {"name": "model", "kind": "command", "description": "Switch model", "hint": "[id]"},
+            {"name": "verify-harness", "kind": "skill", "description": "Check harness changes"},
+        ],
+    });
+    emit(&mut world, 1, true, timeline(rows(), state));
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    world.gesture(|app| app.type_text("/"));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.commands"))
+            .is_some(),
+        "typing / opens the slash drawer"
+    );
+    let kinds: Vec<_> = (0..4)
+        .map(|i| {
+            let row = Target::key(format!("tile.c.chat.commands.item.{i}"));
+            world
+                .screen()
+                .find(row)
+                .expect("a row for each builtin and skill")
+                .description
+                .clone()
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            Some("Command".to_owned()),
+            Some("Command".to_owned()),
+            Some("Command".to_owned()),
+            Some("Skill".to_owned()),
+        ],
+        "builtins show as Command and attnx skills show as Skill"
+    );
+    for expected in [
+        "/compact",
+        "/effort",
+        "[low|medium|high|xhigh]",
+        "/model",
+        "/verify-harness",
+    ] {
+        assert!(says(&world, expected), "drawer missing {expected}");
+    }
+
+    world.gesture(|app| app.type_text("ef"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert_eq!(composed(&world), "/effort ");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.commands"))
+            .is_none(),
+        "completing /ef closes the slash drawer without opening an argument drawer"
+    );
+    assert!(
+        !picker_open(&world),
+        "first Enter after /ef completes only and does not open the picker yet"
+    );
+    draft_saves(&mut world);
+    assert_eq!(
+        held.get("chat", SESSION)
+            .and_then(|d| d.chat)
+            .map(|c| c.text),
+        Some("/effort ".to_owned()),
+        "completed /effort draft syncs before the second Enter"
+    );
+
+    press(&mut world, Key::Enter);
+    assert!(
+        held.get("chat", SESSION).and_then(|d| d.chat).is_none(),
+        "bare /effort clears the synchronized draft immediately"
+    );
+    assert!(
+        sent(&world, "chat_send").is_empty(),
+        "bare /effort does not send chat_send"
+    );
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("settings.route-picker.filter")
+    );
+    let active_effort = world
+        .screen()
+        .active_option()
+        .expect("effort picker highlights the current effort");
+    assert_eq!(
+        active_effort.key.as_deref(),
+        Some("settings.route-picker.effort.2"),
+        "effort picker centers on the current effort (high)"
+    );
+    assert_eq!(active_effort.name.as_deref(), Some("high"));
+
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Enter);
+    assert!(!picker_open(&world));
+    assert_eq!(composed(&world), "", "bare /effort clears the draft");
+    assert_eq!(
+        sent(&world, "chat_model"),
+        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "", "effort": "xhigh"})]
+    );
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+    assert!(world.runtime_is_at_rest());
+
+    world.gesture(|app| app.type_text("/effort high"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert!(
+        !picker_open(&world),
+        "/effort high must not open the picker"
+    );
+    assert_eq!(
+        sent(&world, "chat_send"),
+        [json!({"cmd": "chat_send", "session_id": SESSION, "text": "/effort high"})]
+    );
+
+    change(
+        &mut world,
+        2,
+        json!([
+            ["s", ["state", "model"], {"harness": "attnx", "model": "openai/gpt-6.1-mini"}],
+            ["s", ["state", "commands"], [
+                {"name": "compact", "kind": "command", "description": "Compact the conversation context"},
+                {"name": "model", "kind": "command", "description": "Switch model", "hint": "[id]"},
+            ]]
+        ]),
+    );
+    world.gesture(|app| app.type_text("/effort "));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        composed(&world),
+        "",
+        "bare /effort on an unsupported model still clears the draft"
+    );
+    assert!(
+        !picker_open(&world),
+        "bare /effort on an unsupported model does not open the picker"
+    );
+    assert_eq!(
+        sent(&world, "chat_send").len(),
+        1,
+        "bare /effort on an unsupported model does not send chat_send"
+    );
+    let screen = world.screen().to_string();
+    assert!(
+        screen.contains("Effort is not configurable"),
+        "expected unsupported-effort notification on screen:\n{screen}"
+    );
+    world.advance(Duration::from_secs(7));
+    assert!(world.runtime_is_at_rest());
+
+    world.gesture(|app| app.type_text("/model "));
+    world.settle();
+    draft_saves(&mut world);
+    assert_eq!(
+        held.get("chat", SESSION)
+            .and_then(|d| d.chat)
+            .map(|c| c.text),
+        Some("/model ".to_owned()),
+        "/model draft syncs before Enter"
+    );
+    press(&mut world, Key::Enter);
+    assert!(picker_open(&world), "bare /model opens the model picker");
+    assert!(
+        held.get("chat", SESSION).and_then(|d| d.chat).is_none(),
+        "bare /model clears the synchronized draft immediately"
+    );
+    assert_eq!(
+        sent(&world, "chat_send").len(),
+        1,
+        "bare /model does not send chat_send"
+    );
+    let active_model = world
+        .screen()
+        .active_option()
+        .and_then(|n| n.key)
+        .unwrap_or_default();
+    assert!(
+        active_model.starts_with("settings.route-picker.model."),
+        "bare /model lands on the model column, got {active_model:?}"
+    );
+    press(&mut world, Key::Escape);
+    assert!(!picker_open(&world));
+    assert_eq!(composed(&world), "", "bare /model clears the draft");
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn bare_model_opens_picker_before_sign_in_and_bare_effort_with_picture_or_go_back_falls_through() {
+    use super::chat_pictures::{paste, png, taken};
+    use super::settings::harness_catalogs::{chat_harness, model, picker_open};
+    use attn_protocol::{
+        ChatProvider, ChatProvidersResultMessage, HarnessModel, HarnessModelsResultMessage,
+    };
+
+    let codex_daemon = || {
+        let mut codex = chat_harness("codex", "Codex");
+        codex.chat.as_mut().unwrap().options.discovery = true;
+        Daemon::scripted().harnesses(vec![codex])
+    };
+    let codex_session = || Session {
+        agent: "codex".into(),
+        ..chat_session(None)
+    };
+
+    {
+        let daemon = codex_daemon();
+        daemon.on("chat_providers", |_| {
+            message(ChatProvidersResultMessage {
+                host: String::new(),
+                agent: "codex".into(),
+                success: true,
+                provider: Some(ChatProvider {
+                    id: "codex".into(),
+                    name: "Codex".into(),
+                    kind: "codex".into(),
+                    status: "signed_out".into(),
+                    sign_in: vec!["terminal".into()],
+                    ..ChatProvider::default()
+                }),
+                ..ChatProvidersResultMessage::new()
+            })
+        });
+        daemon.on("chat_send", |_| talked());
+        let mut world = start_as(daemon, codex_session());
+        emit(
+            &mut world,
+            1,
+            true,
+            timeline(
+                rows(),
+                json!({"status": "idle", "model": {"harness": "codex", "model": "gpt-6.2-sol"}}),
+            ),
+        );
+
+        world.gesture(|app| app.click(Target::key(COMPOSER)));
+        world.settle();
+        world.gesture(|app| app.type_text("/model "));
+        world.settle();
+        press(&mut world, Key::Enter);
+
+        assert!(
+            picker_open(&world),
+            "bare /model opens the model picker even before sign-in"
+        );
+        assert!(
+            sent(&world, "chat_send").is_empty(),
+            "bare /model before sign-in does not send chat_send"
+        );
+        press(&mut world, Key::Escape);
+        assert!(!picker_open(&world));
+        assert_eq!(
+            composed(&world),
+            "",
+            "bare /model before sign-in clears the draft"
+        );
+
+        world.gesture(|app| app.type_text("/effort "));
+        world.settle();
+        press(&mut world, Key::Enter);
+        assert!(
+            picker_open(&world),
+            "bare /effort while catalog is unready opens the picker instead of falsely reporting unsupported"
+        );
+        assert!(
+            !world
+                .screen()
+                .to_string()
+                .contains("Effort is not configurable"),
+            "unready catalog must not show unsupported-effort notice"
+        );
+        assert!(
+            sent(&world, "chat_send").is_empty(),
+            "bare /effort before sign-in does not send chat_send"
+        );
+        press(&mut world, Key::Escape);
+        assert!(!picker_open(&world));
+        assert_eq!(composed(&world), "");
+    }
+
+    {
+        let daemon = codex_daemon();
+        let models = vec![HarnessModel {
+            ..model(
+                "codex",
+                "gpt-6.2-sol",
+                "GPT-6.2 Sol",
+                None,
+                &["low", "high"],
+            )
+        }];
+        daemon.on("harness_models", move |_| {
+            message(HarnessModelsResultMessage {
+                success: true,
+                models: models.clone(),
+                ..HarnessModelsResultMessage::new()
+            })
+        });
+        daemon.on("attachment_put", taken);
+        daemon.on("attachment_get", |_| Vec::<Value>::new());
+        daemon.on_page("chat_tree", |_| {
+            json!({"places": [
+                {"entry": 1, "after": 0, "said": "Fix the bug", "goes_on": true},
+                {"entry": 4, "after": 1, "said": "Follow up", "goes_on": true},
+            ]})
+        });
+        daemon.on_page("chat_rows", |_| {
+            json!({"rows": [
+                {"_tag": "user", "id": "u1", "entry": 1, "text": "Fix the bug"},
+                {"_tag": "assistant", "id": "a1", "entry": 2, "text": "Fixed it."},
+            ]})
+        });
+        daemon.on_page("chat_point_files", |_| {
+            json!({"changes": 0, "added": 0, "removed": 0, "left_out": 0, "files": [], "commits": 0})
+        });
+        daemon.answer_in_turn(
+            "chat_send",
+            [
+                Answer::Reply(refused("/effort takes no pictures")),
+                Answer::Reply(refused("/effort goes on only from where the chat is")),
+            ],
+        );
+
+        let mut world = start_as(daemon, codex_session());
+        emit(
+            &mut world,
+            1,
+            true,
+            timeline(
+                rows(),
+                json!({
+                    "status": "idle",
+                    "place": 4,
+                    "branches": 2,
+                    "model": {"harness": "codex", "model": "gpt-6.2-sol", "effort": "low"},
+                }),
+            ),
+        );
+
+        world.gesture(|app| app.click(Target::key(COMPOSER)));
+        world.settle();
+        world.gesture(|app| app.type_text("/effort "));
+        world.settle();
+        let picture = paste(&mut world, &png(40, 30));
+        press(&mut world, Key::Enter);
+
+        assert!(
+            !picker_open(&world),
+            "bare /effort with a picture must not open the picker"
+        );
+        let sends = sent(&world, "chat_send");
+        assert_eq!(sends.len(), 1);
+        assert_eq!(sends[0]["text"], json!("/effort [Picture 1]"));
+        assert_eq!(sends[0]["pictures"], json!([picture]));
+
+        world.gesture(|app| app.press("mod+a"));
+        press(&mut world, Key::Backspace);
+        world.gesture(|app| app.click(Target::key("tile.c.chat.tree.open")));
+        world.settle();
+        world.gesture(|app| app.click(Target::key("tile.c.chat.tree.1")));
+        world.settle();
+        world.gesture(|app| app.click(Target::key(COMPOSER)));
+        world.settle();
+        world.gesture(|app| app.type_text("/effort "));
+        world.settle();
+        press(&mut world, Key::Enter);
+
+        assert!(
+            !picker_open(&world),
+            "bare /effort while branching must not open the picker"
+        );
+        let sends = sent(&world, "chat_send");
+        assert_eq!(sends.len(), 2);
+        assert_eq!(sends[1]["place"], json!(1));
+        assert_eq!(sends[1]["text"], json!("/effort"));
+    }
+}
+
+#[test]
 fn undo_goes_back_past_words_the_composer_made_bold() {
     let mut world = opened(Daemon::scripted());
     world.gesture(|app| app.click(Target::key(COMPOSER)));
