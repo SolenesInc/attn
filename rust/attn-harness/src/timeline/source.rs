@@ -442,9 +442,24 @@ impl View {
             steer: working && input.turn == TurnUse::Steer,
         });
         state.inbox = some(queued.collect());
+        let call_of = |task_id: &str| {
+            self.window
+                .iter()
+                .rev()
+                .find_map(|entry| match &*entry.data {
+                    Data::Call(call)
+                        if entry.id == task_id
+                            || (!call.task.is_empty() && call.task == task_id) =>
+                    {
+                        Some(entry.id.clone())
+                    }
+                    _ => None,
+                })
+        };
         let seen = self.background.iter().filter(|_| !self.desired.bot);
         let tasks = seen.map(|task| ChatBackgroundTask {
             id: task.id.clone(),
+            call: call_of(&task.id),
             kind: task.kind.to_string(),
             description: optional(&task.description),
             since: nonzero(task.started),

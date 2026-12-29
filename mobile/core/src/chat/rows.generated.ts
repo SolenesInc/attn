@@ -285,6 +285,7 @@ export interface ChatState {
 }
 
 export interface ChatBackgroundTask {
+    readonly call?:        string;
     readonly description?: string;
     readonly id:           string;
     readonly kind:         BackgroundKind;

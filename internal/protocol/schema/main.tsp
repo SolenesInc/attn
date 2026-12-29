@@ -14051,6 +14051,8 @@ enum ChatBackgroundKind { command, agent, other }
 // Work the chat's agent runs beside its turns. It can go on after a run ends.
 model ChatBackgroundTask {
   id: string;
+  // The call row that started the task, when it is in the chat's window.
+  call?: string;
   kind: ChatBackgroundKind;
   // What the agent said the task does.
   description?: string;

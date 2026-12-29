@@ -849,7 +849,7 @@
       "[\"turn\",\"chat\",true,1,51,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=51 | journal_offset=26882",
+      "chat chat: position=51 | journal_offset=26882 | background=[{\"id\":\"c/<agent1>/call_15549564271540075790\",\"kind\":\"command\",\"description\":\"Background sleep command\",\"started\":<time>}]",
       "new table=entry | chat=chat | seq=12 | id=m/<agent1>/26882 | kind=assistant | data.at=<time> | data.text=Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes | changed=51"
     ],
     "died": [
@@ -947,7 +947,7 @@
       "[\"turn\",\"chat\",true,1,57,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=58 | journal_offset=27814 | out_seq=11",
+      "chat chat: position=58 | journal_offset=27814 | out_seq=11 | background=",
       "entry chat 11: data.ended=<time> | data.status=failed | changed=57"
     ],
     "died": [

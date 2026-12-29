@@ -46,10 +46,14 @@ fn background(
     let title = ("Running in the background".to_owned(), t.state_working);
     let line = match running {
         [] => return None,
-        [only] if !beside_live_line => {
+        [only] => {
             let mut only = task(only);
             let since = only.since.take();
-            return Some(chat_background_line(key, title, since, Some(only), None, t));
+            let said = match beside_live_line {
+                true => ("1 in the background".to_owned(), t.text_secondary),
+                false => title,
+            };
+            return Some(chat_background_line(key, said, since, Some(only), None, t));
         }
         _ if beside_live_line => {
             let said = (format!("{count} in the background"), t.text_secondary);

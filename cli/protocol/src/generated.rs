@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "48dabd3f6372";
+pub const PROTOCOL_VERSION: &str = "2bfb0cb9b53e";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4463,6 +4463,8 @@ pub type ChatBackgroundKind = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatBackgroundTask {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub call: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub id: String,
     pub kind: ChatBackgroundKind,
@@ -4470,7 +4472,7 @@ pub struct ChatBackgroundTask {
     pub since: Option<i64>,
 }
 
-read_object!(ChatBackgroundTask requires [1, 2] reads [0 "description" description plain, 1 "id" id required, 2 "kind" kind required, 3 "since" since plain]);
+read_object!(ChatBackgroundTask requires [2, 3] reads [0 "call" call plain, 1 "description" description plain, 2 "id" id required, 3 "kind" kind required, 4 "since" since plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatCallApproval {
     #[serde(skip_serializing_if = "Option::is_none")]

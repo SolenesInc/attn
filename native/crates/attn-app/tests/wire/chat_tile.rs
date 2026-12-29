@@ -444,6 +444,7 @@ fn a_working_chat_folds_its_calls_into_one_line_that_shows_the_latest_and_opens_
 #[test]
 fn a_chat_names_what_it_runs_in_the_background_until_it_ends_and_lists_it_by_key_or_press() {
     const LINE: &str = "tile.c.chat.background";
+    const LIVE_CALLS: &str = "tile.c.chat.live_calls";
     let ran = |id: &str, said: &str| json!({"id": id, "kind": "command", "description": said, "since": attn_testkit::WALL_START_MS});
     let mut world = start(Daemon::scripted());
     let mut state = idle();
@@ -490,9 +491,72 @@ fn a_chat_names_what_it_runs_in_the_background_until_it_ends_and_lists_it_by_key
     world.settle();
     assert!(says(&world, "Run the unit tests, since"));
 
+    let linked = json!({
+        "id": "task-1",
+        "call": "c1",
+        "kind": "command",
+        "description": "Run the unit tests",
+        "since": attn_testkit::WALL_START_MS
+    });
     change(
         &mut world,
         3,
+        json!([
+            ["s", ["rows", 3], {
+                "_tag": "call", "id": "c1", "entry": 10, "kind": "execute", "name": "execute",
+                "summary": "Run the unit tests", "subject": "cargo test", "status": "running"
+            }],
+            ["s", ["rows", 4], {
+                "_tag": "reasoning", "id": "r1", "entry": 11,
+                "text": "Checking status while tests run"
+            }],
+            ["s", ["state", "background"], [linked]]
+        ]),
+    );
+    assert!(
+        world.screen().find(Target::key(LINE)).is_none(),
+        "one command while working shows inline with no list to open: {}",
+        world.screen()
+    );
+    for words in [
+        "Working for",
+        "1 in the background",
+        "since",
+        "Run the unit tests",
+    ] {
+        assert!(says(&world, words), "no {words}: {}", world.screen());
+    }
+    assert!(
+        !world.screen().get(Target::key(LIVE_CALLS)).is("button"),
+        "a backgrounded call linked by call id is not also folded into live_calls: {}",
+        world.screen()
+    );
+    assert!(
+        world.screen().find(Target::key(row("c1"))).is_some(),
+        "the backgrounded call stays visible in the timeline: {}",
+        world.screen()
+    );
+
+    change(
+        &mut world,
+        4,
+        json!([
+            ["s", ["rows", 5], {
+                "_tag": "call", "id": "c2", "entry": 12, "kind": "read", "name": "read",
+                "summary": "Read status.rs", "subject": "status.rs", "status": "running"
+            }]
+        ]),
+    );
+    let live_calls_words = crate::wire::drawn_words(&world, LIVE_CALLS).unwrap_or_default();
+    assert!(
+        live_calls_words.contains("1 call") && !live_calls_words.contains("2 calls"),
+        "only the foreground call counts in live_calls: {live_calls_words}"
+    );
+    assert!(says(&world, "Run the unit tests"));
+
+    change(
+        &mut world,
+        5,
         json!([
             ["s", ["state", "status"], "idle"],
             [
@@ -511,7 +575,7 @@ fn a_chat_names_what_it_runs_in_the_background_until_it_ends_and_lists_it_by_key
         assert!(says(&world, words), "no {words}: {}", world.screen());
     }
 
-    change(&mut world, 4, json!([["d", ["state", "background"]]]));
+    change(&mut world, 6, json!([["d", ["state", "background"]]]));
     assert!(
         !says(&world, "Running in the background"),
         "{}",

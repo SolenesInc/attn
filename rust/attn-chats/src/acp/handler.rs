@@ -315,6 +315,7 @@ impl Handler {
             fx.waits.clear();
             approval::drop_all(&mut fx).await;
             fx.failed()?;
+            fx.st.set_background(Vec::new());
         } else {
             approval::answer(&mut fx).await;
             fx.failed()?;
@@ -327,6 +328,8 @@ impl Handler {
                 && fx.st.holds().is_empty()
                 && !fx.h.tail.has_active_background(&fx.h.agent);
             fx.st.idle(idle);
+            let background = fx.h.tail.background_tasks(&fx.h.agent, fx.h.turn.open);
+            fx.st.set_background(background);
         }
         let running = fx.h.turn.open || fx.waiting(&[METHOD_SESSION_PROMPT]).is_some();
         let (exited, stored) = (fx.exited, std::mem::take(&mut fx.stored));

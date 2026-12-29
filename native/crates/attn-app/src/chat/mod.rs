@@ -202,7 +202,7 @@ impl LiveCalls {
             ..LiveCalls::default()
         };
         for row in chat.shown().skip(live.from) {
-            if row.kind() != Some(RowKind::Call) {
+            if row.kind() != Some(RowKind::Call) || in_background(chat, row) {
                 continue;
             }
             let status = |row: &Row| field_str(row.value(), "status").map(str::to_owned);
@@ -234,8 +234,15 @@ fn live_from(chat: &Chat) -> usize {
         .map_or(0, |(i, _)| i + 1)
 }
 
-fn folds_into_live_line(row: &Row) -> bool {
+fn in_background(chat: &Chat, row: &Row) -> bool {
+    state_line::background_tasks(chat)
+        .iter()
+        .any(|task| field_str(task, "call") == Some(row.id()))
+}
+
+fn folds_into_live_line(chat: &Chat, row: &Row) -> bool {
     row.kind() == Some(RowKind::Call)
+        && !in_background(chat, row)
         && !row.waits()
         && !row.holds_rows()
         && !approval::made_rules(row.value())
@@ -456,7 +463,9 @@ impl Tile {
         let before_newest_start = failed_run::rows_before_newest_start(chat);
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
         for (i, row) in chat.shown().enumerate() {
-            if row.kind().is_none() || i >= live.from && !live.open && folds_into_live_line(row) {
+            if row.kind().is_none()
+                || i >= live.from && !live.open && folds_into_live_line(chat, row)
+            {
                 continue;
             }
             if field_str(row.value(), "ask").is_some_and(|ask| self.answers_shown.contains(ask)) {

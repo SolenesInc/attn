@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, Call, CallStatus, Change, Data, End, Entry, Notice, NoticeEvent, Outcome, SlashCommand,
-    SlashCommands,
+    Add, BackgroundKind, BackgroundTask, Call, CallStatus, Change, Data, End, Entry, Notice,
+    NoticeEvent, Outcome, SlashCommand, SlashCommands, ToolKind,
 };
 
 use super::compaction::compaction_id;
@@ -16,9 +16,13 @@ pub struct Tail {
     loaded: bool,
     seen: i64,
     last: i64,
+    order: i64,
+    last_end: i64,
+    moved_on: i64,
     newest: Option<Entry>,
     saying: Option<Entry>,
     calls: BTreeMap<String, Call>,
+    call_order: HashMap<String, i64>,
     compaction: Option<Compaction>,
     commands: Vec<SlashCommand>,
 }
@@ -122,18 +126,31 @@ impl Tail {
         let harness = chat.h.id();
         self.commands = commands_of(chat.log(), harness).await?;
         self.calls.clear();
+        self.call_order.clear();
+        self.last_end = chat.log().last_end().await?;
+        self.order = self.last_end;
+        self.moved_on = 0;
         if opts.load_running_calls && !agent.is_empty() {
             let calls = chat.log().entries_with_prefix(&call_id(agent, "")).await?;
             for entry in calls.entries {
                 if let Data::Call(call) = &*entry.data
                     && running(call)
                 {
+                    self.call_order.insert(entry.id.clone(), entry.seq);
                     self.calls.insert(entry.id, (**call).clone());
                 }
             }
         }
+        let oldest_running = self
+            .call_order
+            .values()
+            .copied()
+            .filter(|&at| at > self.last_end)
+            .min();
         let mut run: Vec<Entry> = Vec::new();
         let mut ended = false;
+        let mut watching_more = false;
+        let mut scan_moved = false;
         let mut before = 0;
         loop {
             let page = chat.log().page(before, PAGE_SIZE).await?;
@@ -145,7 +162,26 @@ impl Tail {
                     continue;
                 }
                 if ended {
-                    if !watching.loads_on(entry) {
+                    if scan_moved {
+                        match &*entry.data {
+                            Data::End(_) => {
+                                self.last_end = self.last_end.max(entry.seq);
+                                scan_moved = false;
+                            }
+                            Data::Assistant(_) | Data::Reasoning(_) => {
+                                self.moved_on = self.moved_on.max(entry.seq);
+                                scan_moved = false;
+                            }
+                            _ if oldest_running.is_some_and(|at| entry.seq <= at) => {
+                                scan_moved = false;
+                            }
+                            _ => {}
+                        }
+                    }
+                    if watching_more {
+                        watching_more = watching.loads_on(entry);
+                    }
+                    if !watching_more && !scan_moved {
                         return Ok(());
                     }
                     continue;
@@ -153,7 +189,11 @@ impl Tail {
                 run.push(entry.clone());
                 if let Data::User(_) | Data::Attn(_) | Data::End(_) = &*entry.data {
                     self.observe_all(harness, agent, &run, turn, opts, watching);
-                    if !run.iter().all(|entry| watching.loads_on(entry)) {
+                    watching_more = run.iter().all(|entry| watching.loads_on(entry));
+                    scan_moved = !matches!(&*entry.data, Data::End(_))
+                        && self.moved_on == 0
+                        && oldest_running.is_some_and(|at| at < entry.seq);
+                    if !watching_more && !scan_moved {
                         return Ok(());
                     }
                     ended = true;
@@ -199,10 +239,14 @@ impl Tail {
             if opts.track_all_calls {
                 if entry.id.starts_with("c/") {
                     self.put_call(&entry.id, (**call).clone());
+                    self.call_order.insert(entry.id.clone(), entry.seq);
                 }
             } else if !agent.is_empty() && entry.id.starts_with(&call_id(agent, "")) {
                 match running(call) {
-                    true => self.put_call(&entry.id, (**call).clone()),
+                    true => {
+                        self.put_call(&entry.id, (**call).clone());
+                        self.call_order.insert(entry.id.clone(), entry.seq);
+                    }
                     false => self.delete_call(&entry.id),
                 }
             }
@@ -213,6 +257,17 @@ impl Tail {
         let advanced = entry.seq > self.last;
         if advanced {
             self.last = entry.seq;
+            self.order = self.order.max(entry.seq);
+            match &*entry.data {
+                Data::Assistant(_) | Data::Reasoning(_) => {
+                    self.moved_on = self.moved_on.max(entry.seq);
+                }
+                Data::End(_) => {
+                    self.last_end = self.last_end.max(entry.seq);
+                    self.moved_on = 0;
+                }
+                _ => {}
+            }
             self.newest = Some(entry.clone());
             turn.observe(entry, opts.open_on_output);
             if let Data::Notice(notice) = &*entry.data {
@@ -246,6 +301,27 @@ impl Tail {
     }
 
     pub fn set_newest(&mut self, entry: Entry) {
+        let at = match entry.seq > 0 {
+            true => entry.seq,
+            false => {
+                self.order += 1;
+                self.order
+            }
+        };
+        self.order = self.order.max(at);
+        match &*entry.data {
+            Data::Call(_) => {
+                self.call_order.entry(entry.id.clone()).or_insert(at);
+            }
+            Data::Assistant(_) | Data::Reasoning(_) => {
+                self.moved_on = self.moved_on.max(at);
+            }
+            Data::End(_) => {
+                self.last_end = self.last_end.max(at);
+                self.moved_on = 0;
+            }
+            _ => {}
+        }
         self.newest = Some(entry);
     }
 
@@ -282,6 +358,7 @@ impl Tail {
         let Data::Call(call) = &*entry.data else {
             return Ok(None);
         };
+        self.call_order.insert(entry.id, entry.seq);
         self.put_call(id, (**call).clone());
         Ok(Some((**call).clone()))
     }
@@ -292,6 +369,7 @@ impl Tail {
 
     pub fn delete_call(&mut self, id: &str) {
         self.calls.remove(id);
+        self.call_order.remove(id);
     }
 
     /// The running calls of the agent, by their ids in order.
@@ -306,6 +384,42 @@ impl Tail {
             .any(|(_, call)| !call.task.is_empty())
     }
 
+    pub fn background_tasks(&self, agent: &str, turn_open: bool) -> Vec<BackgroundTask> {
+        let mut tasks: Vec<BackgroundTask> = self
+            .running_calls(agent)
+            .filter(|(id, call)| {
+                if call.waits() {
+                    return false;
+                }
+                if !call.task.is_empty() {
+                    return true;
+                }
+                turn_open
+                    && self
+                        .call_order
+                        .get(*id)
+                        .is_some_and(|&at| at > self.last_end && at < self.moved_on)
+            })
+            .map(|(id, call)| BackgroundTask {
+                id: id.clone(),
+                kind: if call.tool == ToolKind::EXECUTE {
+                    BackgroundKind::COMMAND
+                } else if call.tool == ToolKind::AGENT {
+                    BackgroundKind::AGENT
+                } else {
+                    BackgroundKind::OTHER
+                },
+                description: match call.title.is_empty() {
+                    true => call.subject.clone(),
+                    false => call.title.clone(),
+                },
+                started: call.started,
+            })
+            .collect();
+        tasks.sort_by(|a, b| a.started.cmp(&b.started).then_with(|| a.id.cmp(&b.id)));
+        tasks
+    }
+
     pub fn unreturned(&self, agent: &str) -> Vec<String> {
         self.running_calls(agent)
             .map(|(id, _)| id.clone())
@@ -314,6 +428,7 @@ impl Tail {
 
     pub fn forget_returned(&mut self) {
         self.calls.retain(|_, call| running(call));
+        self.call_order.retain(|id, _| self.calls.contains_key(id));
     }
 
     pub fn set_commands(

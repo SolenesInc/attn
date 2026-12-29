@@ -2173,7 +2173,7 @@ pub(super) fn run_scoped(
             true
         }
         crate::keymap::ScopedCommand::ChatBackground
-            if !super::state_line::background_tasks(chat).is_empty() =>
+            if super::state_line::background_tasks(chat).len() > 1 =>
         {
             super::toggle_background(state, session);
             true

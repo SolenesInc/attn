@@ -648,7 +648,7 @@
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call-1\",\"status\":\"",
     "rows": [
-      "chat chat: position=54 | journal_offset=7189",
+      "chat chat: position=54 | journal_offset=7189 | background=[{\"id\":\"c/<agent1>/call-1\",\"kind\":\"other\",\"description\":\"Add a note\",\"started\":<time>}]",
       "entry chat 8: data.task=task-1 | data.title=Add a note | changed=54"
     ],
     "at": [
@@ -699,7 +699,7 @@
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call-1\",\"status\":\"",
     "rows": [
-      "chat chat: position=58 | journal_offset=7755",
+      "chat chat: position=58 | journal_offset=7755 | background=",
       "entry chat 8: data.ended=<time> | data.output.text=added | data.status=done | changed=58"
     ],
     "at": [

@@ -472,7 +472,7 @@
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\"",
     "rows": [
-      "chat chat: position=51 | journal_offset=26882",
+      "chat chat: position=51 | journal_offset=26882 | background=[{\"id\":\"c/<agent1>/call_15549564271540075790\",\"kind\":\"command\",\"description\":\"Background sleep command\",\"started\":<time>}]",
       "new table=entry | chat=chat | seq=12 | id=m/<agent1>/26882 | kind=assistant | data.at=<time> | data.text=Started `sleep 20; echo finished` in the background (task `task-8`). I will be notified when it completes | changed=51"
     ],
     "at": [
@@ -521,7 +521,7 @@
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"<uuid1>\",\"update\":{\"sessionUpdate\":\"tool_call_update\",\"toolCallId\":\"call_155495642715400",
     "rows": [
-      "chat chat: position=57 | journal_offset=27689",
+      "chat chat: position=57 | journal_offset=27689 | background=",
       "entry chat 11: data.ended=<time> | data.status=failed | changed=57"
     ],
     "at": [

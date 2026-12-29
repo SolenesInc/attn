@@ -3516,6 +3516,9 @@ const ChatBackgroundKindCommand ChatBackgroundKind = "command"
 const ChatBackgroundKindOther ChatBackgroundKind = "other"
 
 type ChatBackgroundTask struct {
+	// Call corresponds to the JSON schema field "call".
+	Call *string `json:"call,omitempty,omitzero"`
+
 	// Description corresponds to the JSON schema field "description".
 	Description *string `json:"description,omitempty,omitzero"`
 
