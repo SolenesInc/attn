@@ -64,7 +64,8 @@ fn block_words(block: Block) -> Option<(&'static str, Option<u8>)> {
         Block::Numbered(depth) => ("numbered", Some(depth)),
         Block::Quote => ("quote", None),
         Block::Code => ("code", None),
-        Block::Paragraph | Block::Rule => return None,
+        Block::Rule => ("rule", None),
+        Block::Paragraph => return None,
     })
 }
 
@@ -76,6 +77,7 @@ fn block_of(kind: &str, level: Option<i64>) -> Block {
         "numbered" => Block::Numbered(level.unwrap_or(0)),
         "quote" => Block::Quote,
         "code" => Block::Code,
+        "rule" => Block::Rule,
         _ => Block::Paragraph,
     }
 }

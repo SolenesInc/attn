@@ -2594,14 +2594,14 @@ fn composer_keys(
         Key::Down => return step_history(state, session, false),
         Key::Enter => {
             let draft = &mut talk_of(state, session).draft;
-            if composer_md::enter_code_fence(draft) {
+            if composer_md::enter_block(draft) {
                 changed(state);
                 return true;
             }
             if draft.active_block() == rune::Block::Code {
                 return false;
             }
-            if draft.active_block() != rune::Block::Paragraph && draft.text.trim().is_empty() {
+            if draft.active_block() != rune::Block::Paragraph && !composer_md::has_message(draft) {
                 draft.set_block(rune::Block::Paragraph);
                 changed(state);
                 return true;
@@ -2639,7 +2639,7 @@ fn composer_actions(
 ) -> Vec<El> {
     let waits = tile.is_some_and(super::approval::waits);
     let works = tile.map_or(working(chat), |tile| tile.works(chat));
-    let has_message = !talk.draft.text.trim().is_empty();
+    let has_message = composer_md::has_message(&talk.draft);
     let act = |glyph: &'static rune::Icon,
                label: &'static str,
                key: &str,

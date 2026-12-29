@@ -7475,6 +7475,7 @@ enum ChatDraftBlockKind {
   numbered: "numbered",
   quote: "quote",
   code: "code",
+  rule: "rule",
 }
 
 // A line that is not a plain paragraph. level is a heading's level or a list

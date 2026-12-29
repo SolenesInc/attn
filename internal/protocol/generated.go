@@ -3805,6 +3805,7 @@ const ChatDraftBlockKindCode ChatDraftBlockKind = "code"
 const ChatDraftBlockKindHeading ChatDraftBlockKind = "heading"
 const ChatDraftBlockKindNumbered ChatDraftBlockKind = "numbered"
 const ChatDraftBlockKindQuote ChatDraftBlockKind = "quote"
+const ChatDraftBlockKindRule ChatDraftBlockKind = "rule"
 
 type ChatDraftFile struct {
 	// ID corresponds to the JSON schema field "id".

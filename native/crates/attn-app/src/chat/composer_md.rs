@@ -23,6 +23,7 @@ pub(super) fn new_draft() -> TextEdit {
             Block::Numbered(0),
             Block::Quote,
             Block::Code,
+            Block::Rule,
         ])
 }
 
@@ -123,6 +124,10 @@ pub(super) fn keep_chips(edit: &mut TextEdit, held: impl Fn(&str) -> bool) {
     edit.set_marks(marks);
 }
 
+pub(super) fn has_message(edit: &TextEdit) -> bool {
+    !edit.text.trim().is_empty() || edit.blocks().contains(&Block::Rule)
+}
+
 pub(super) fn holds_only_pictures(edit: &TextEdit, picture: impl Fn(&str) -> bool) -> bool {
     let mut from = 0;
     for (range, id) in edit.pills() {
@@ -131,7 +136,7 @@ pub(super) fn holds_only_pictures(edit: &TextEdit, picture: impl Fn(&str) -> boo
         }
         from = range.end;
     }
-    edit.text[from..].trim().is_empty()
+    edit.text[from..].trim().is_empty() && !edit.blocks().contains(&Block::Rule)
 }
 
 /// A draft's text and chips, put together from messages.
@@ -265,21 +270,38 @@ pub(super) fn words_alone(text: &str, names: &[String]) -> String {
     out.trim().to_owned()
 }
 
-pub(super) fn enter_code_fence(edit: &mut TextEdit) -> bool {
-    if edit.anchor != edit.focus || edit.is_composing() {
+fn standalone_block(marker: &str) -> Option<Block> {
+    match marker {
+        "```" => Some(Block::Code),
+        "---" | "***" | "___" => Some(Block::Rule),
+        _ => None,
+    }
+}
+
+fn replace_marker(edit: &mut TextEdit, start: usize, block: Block) {
+    edit.set_selection(start, edit.focus);
+    if block == Block::Rule {
+        edit.insert_rule();
+    } else {
+        edit.undo_group(|edit| {
+            edit.insert("");
+            edit.set_block(block);
+        });
+    }
+}
+
+pub(super) fn enter_block(edit: &mut TextEdit) -> bool {
+    if edit.anchor != edit.focus || edit.is_composing() || edit.active_block() != Block::Paragraph {
         return false;
     }
-    let line_idx = edit.line_of_byte(edit.focus);
-    if edit.active_block() != Block::Paragraph {
+    let range = edit.line_range(edit.line_of_byte(edit.focus));
+    if edit.focus != range.end {
         return false;
     }
-    let range = edit.line_range(line_idx);
-    if edit.focus != range.end || &edit.text[range.clone()] != "```" {
+    let Some(block) = standalone_block(&edit.text[range.clone()]) else {
         return false;
-    }
-    edit.set_selection(range.start, range.end);
-    edit.insert("");
-    edit.set_block(Block::Code);
+    };
+    replace_marker(edit, range.start, block);
     true
 }
 
@@ -311,7 +333,9 @@ pub(super) fn handle_shift_enter(edit: &mut TextEdit) -> bool {
             true
         }
         Block::Paragraph => {
-            edit.insert("\n");
+            if !enter_block(edit) {
+                edit.insert("\n");
+            }
             true
         }
         Block::Code | Block::Rule => false,
@@ -327,26 +351,24 @@ pub(super) fn apply_live_markdown(edit: &mut TextEdit) -> bool {
     let range = edit.line_range(line_idx);
     let block = edit.active_block();
 
-    if block == Block::Paragraph {
-        let target = match &edit.text[range.start..focus] {
-            "- " | "* " | "+ " => Some(Block::Bullet(0)),
-            "1. " | "1) " => Some(Block::Numbered(0)),
-            "> " => Some(Block::Quote),
-            "# " => Some(Block::Heading(1)),
-            "## " => Some(Block::Heading(2)),
-            "### " => Some(Block::Heading(3)),
-            "#### " => Some(Block::Heading(4)),
-            "##### " => Some(Block::Heading(5)),
-            "###### " => Some(Block::Heading(6)),
-            "``` " if focus == range.end => Some(Block::Code),
+    if block == Block::Paragraph
+        && let Some(marker) = edit.text[range.start..focus].strip_suffix(' ')
+    {
+        let target = match marker {
+            "-" | "*" | "+" => Some(Block::Bullet(0)),
+            "1." | "1)" => Some(Block::Numbered(0)),
+            ">" => Some(Block::Quote),
+            "#" => Some(Block::Heading(1)),
+            "##" => Some(Block::Heading(2)),
+            "###" => Some(Block::Heading(3)),
+            "####" => Some(Block::Heading(4)),
+            "#####" => Some(Block::Heading(5)),
+            "######" => Some(Block::Heading(6)),
+            _ if focus == range.end => standalone_block(marker),
             _ => None,
         };
         if let Some(next_block) = target {
-            edit.set_selection(range.start, focus);
-            edit.undo_group(|edit| {
-                edit.insert("");
-                edit.set_block(next_block);
-            });
+            replace_marker(edit, range.start, next_block);
             return true;
         }
     }
@@ -433,7 +455,7 @@ fn match_inline_closing(before: &str) -> Option<(usize, usize, Mark)> {
 
 /// The draft as Markdown, with each of `chips` as the name a message gives it.
 pub(super) fn to_markdown(edit: &TextEdit, chips: &[Chip]) -> String {
-    if edit.text.trim().is_empty() {
+    if !has_message(edit) {
         return String::new();
     }
     if edit.is_plain() {
@@ -518,6 +540,9 @@ pub(super) fn to_markdown(edit: &TextEdit, chips: &[Chip]) -> String {
             }
             Block::Rule => {
                 ordered_counts.fill(0);
+                if out.last().is_some_and(|line| !line.is_empty()) {
+                    out.push(String::new());
+                }
                 "---".to_owned()
             }
             Block::Code => unreachable!(),
