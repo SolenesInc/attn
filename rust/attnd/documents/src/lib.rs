@@ -2,6 +2,7 @@ mod annotation_payload;
 mod annotations;
 mod attn_doc_commands;
 mod attndoc_files;
+pub mod attnsync;
 mod block_docs;
 mod commands_doc;
 mod commands_journal;

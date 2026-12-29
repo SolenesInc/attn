@@ -794,7 +794,7 @@ fn install_panics(dir: &str) {
     unsafe {
         libc::prctl(libc::PR_SET_DUMPABLE, 0);
     }
-    panics::install(dir.as_ref());
+    panics::install(dir.as_ref(), |_| false);
 }
 
 /// The handler panics before it returns its future. The panic stops the process, so that is a process of its own.

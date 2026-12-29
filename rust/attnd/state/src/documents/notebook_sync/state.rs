@@ -13,6 +13,9 @@ pub struct NotebookState {
         deserialize_with = "zero_if_null"
     )]
     pub home_device: String,
+    /// The Go index as attnsync found it when it took over from the Go engine. None if the Go engine synced last.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub go_index: Option<String>,
     /// None in a file from before a home synced more than one folder.
     pub folders: Option<BTreeMap<String, FolderState>>,
 }
@@ -24,6 +27,12 @@ pub struct FolderState {
     pub root: String,
     #[serde(deserialize_with = "zero_if_null")]
     pub epoch: String,
+    /// The daemon that was the home when the Go engine synced last, until attnsync has been in sync once.
+    #[serde(
+        skip_serializing_if = "String::is_empty",
+        deserialize_with = "zero_if_null"
+    )]
+    pub go_home: String,
     /// Where the files went that were in the folder before its first sync.
     #[serde(deserialize_with = "zero_if_null")]
     pub previous_root: String,

@@ -85,5 +85,6 @@ pub trait HomeInterface {
     async fn run_release_check_loop(&self);
     fn update_settings(&self) -> [(&'static Setting, String); 7];
     async fn launch_vent_intent(&self, session: &str) -> VentLaunch;
+    async fn vent_own_fault(&self, profile: &str, text: &str);
     async fn job_owners(&self, job: &Job) -> JobOwners;
 }

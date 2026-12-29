@@ -335,6 +335,9 @@ func TestNoProgramOfADaemonHoldsItsLockOrTheConnectionsOfItsNotebookSync(t *test
 	if runtime.GOOS != "linux" {
 		t.Skip("only Linux names what a process has open in /proc")
 	}
+	if testworld.NotebookEngine() == testworld.Attnsync {
+		t.Skip("attnsync runs inside the daemon, so there is no program to look at")
+	}
 	n := newSyncedNotebook(t)
 	home := n.pair.Home
 	shell := home.Spawn(n.pair.App, fakeagent.Harness(protocol.SessionAgentShell), home.Path("shell"))

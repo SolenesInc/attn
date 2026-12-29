@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fsnotify/fsnotify"
+
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -117,6 +119,34 @@ func awaitNotebookWritesCopied(t *testing.T, pair *testworld.OutpostPair) {
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 }
 
+// awaitTrashed waits until a machine keeps this version of the file. Another version of it can have the plain name.
+func awaitTrashed(t *testing.T, dir, prefix, content string) {
+	t.Helper()
+	trash := filepath.Join(dir, "notebook-trash")
+	changes, err := fsnotify.NewWatcher()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer changes.Close()
+	if err := changes.Add(trash); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		kept, err := filepath.Glob(filepath.Join(trash, prefix+"*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(kept, func(path string) bool { return fileHolds(path, content, false) }) {
+			return
+		}
+		select {
+		case <-changes.Events:
+		case err := <-changes.Errors:
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestNotebookSyncKeepsBothMachinesFilesAndMovesAsideAnUnknownOutpost(t *testing.T) {
 	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
@@ -173,10 +203,7 @@ func TestNotebookSyncKeepsBothMachinesFilesAndMovesAsideAnUnknownOutpost(t *test
 			t.Fatal(err)
 		}
 		direction.await(filepath.Join(direction.to, name), "", true)
-		data, err := os.ReadFile(filepath.Join(direction.receiverDir, "notebook-trash", name))
-		if err != nil || string(data) != "edited" {
-			t.Fatalf("received deletion trash: %q, %v", data, err)
-		}
+		awaitTrashed(t, direction.receiverDir, direction.prefix, "edited")
 		t.Logf("%s create, edit and delete arrived; receiver kept edited content in notebook-trash", direction.prefix)
 	}
 

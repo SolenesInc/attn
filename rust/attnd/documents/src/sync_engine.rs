@@ -21,7 +21,9 @@ use tokio_util::sync::CancellationToken;
 use crate::prelude::*;
 use crate::sync_program;
 use attnd_macros::methods;
-use attnd_state::documents::sync_engine::{FolderStatus, Known, News, Outgoing, SyncEngine};
+use attnd_state::documents::sync_engine::{
+    Attnsync, FolderStatus, Known, News, Outgoing, Runs, SyncEngine,
+};
 
 const PROTOCOL: u32 = 1;
 
@@ -193,24 +195,39 @@ impl Known {
             Answer::Done { request, error } => self.settle(request, error),
             Answer::Ended { stream, error } => self.settle(stream, error),
             Answer::Report(report) => {
-                {
-                    let mut news = self.news.lock();
-                    if let Some(reported) = report.status {
-                        let status = reported.into_iter();
-                        let status = status.map(|one| ((one.folder, one.peer), one.status));
-                        news.status = Some(status.collect());
-                    }
-                    for (folder, paths) in report.conflicts {
-                        news.conflicts.entry(folder).or_default().extend(paths);
-                    }
-                    news.missed |= report.missed;
-                }
-                self.has_news.notify_one();
+                let status = report.status.map(|reported| {
+                    let status = reported.into_iter();
+                    let status = status.map(|one| ((one.folder, one.peer), one.status));
+                    status.collect()
+                });
+                let conflicts = report.conflicts.into_iter();
+                self.take_news(News {
+                    status,
+                    conflicts: conflicts
+                        .map(|(folder, paths)| (folder, paths.into_iter().collect()))
+                        .collect(),
+                    missed: report.missed,
+                });
             }
         }
     }
 
-    fn end(&self, reason: String) {
+    /// Adds to what nobody has heard yet.
+    pub fn take_news(&self, more: News) {
+        {
+            let mut news = self.news.lock();
+            if more.status.is_some() {
+                news.status = more.status;
+            }
+            for (folder, paths) in more.conflicts {
+                news.conflicts.entry(folder).or_default().extend(paths);
+            }
+            news.missed |= more.missed;
+        }
+        self.has_news.notify_one();
+    }
+
+    pub fn end(&self, reason: String) {
         let answers = {
             let mut waiting = self.waiting.lock();
             waiting.ended = Some(reason.clone());
@@ -289,7 +306,7 @@ impl SyncEngine {
         let gone = CancellationToken::new();
         let engine = Arc::new(SyncEngine {
             known: known.clone(),
-            requests,
+            runs: Runs::Program(requests),
             ctx,
             gone: gone.clone(),
         });
@@ -303,8 +320,10 @@ impl SyncEngine {
     }
 
     fn ask(&self, request: &Request, hands_over: Option<Arc<OwnedFd>>) {
-        let line = encoded(request);
-        let _ = self.requests.send(Outgoing { line, hands_over });
+        if let Runs::Program(requests) = &self.runs {
+            let line = encoded(request);
+            let _ = requests.send(Outgoing { line, hands_over });
+        }
     }
 
     /// Returns once the engine works with these peers and folders, and no others.
@@ -323,8 +342,11 @@ impl SyncEngine {
         &self,
         ctx: &CancelCtx,
         peer: &str,
-        mut stream: impl AsyncRead + AsyncWrite + Unpin,
+        mut stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
     ) -> Result<(), String> {
+        if let Runs::Attnsync(of) = &self.runs {
+            return self.serve_attnsync(of, ctx, peer, stream).await;
+        }
         let (number, ended) = self.known.expect().ok_or_else(|| self.why_ended())?;
         let (mut ours, theirs) =
             match UnixStream::pair().and_then(|(ours, theirs)| Ok((ours, theirs.into_std()?))) {
@@ -359,6 +381,13 @@ impl SyncEngine {
         match why.is_empty() {
             true => Ok(()),
             false => Err(why),
+        }
+    }
+
+    pub fn attnsync(&self) -> Option<&Attnsync> {
+        match &self.runs {
+            Runs::Attnsync(of) => Some(of),
+            Runs::Program(_) => None,
         }
     }
 

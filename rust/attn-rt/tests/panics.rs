@@ -16,7 +16,7 @@ fn child() {
     let (Ok(mode), Ok(dir)) = (std::env::var(MODE), std::env::var(DIR)) else {
         return;
     };
-    panics::install(Path::new(&dir));
+    panics::install(Path::new(&dir), |_| false);
     let runtime = tokio::runtime::Builder::new_multi_thread().build().unwrap();
     runtime.block_on(async {
         match mode.as_str() {

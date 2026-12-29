@@ -37,6 +37,9 @@ impl Daemon {
                 match conn.call(ctx, BRIDGE_CALL, &message, &Route::new()).await {
                     Ok(_) => {
                         self.set_notebook_folders_rejection(ctx, conn, "").await;
+                        let peer = conn.peer().daemon_id.clone();
+                        sync.known.lock().taken.insert(peer, folders.clone());
+                        sync.changed.send_replace(());
                         if sent.replace(folders).is_none() {
                             told();
                         }

@@ -98,9 +98,10 @@ impl Daemon {
                     conflicts.is_some_and(|copies| copies.contains(&rel)),
                 )
             };
-            let path = filepath::join(&[&root, &rel]);
+            let (path, takes_folders) =
+                (filepath::join(&[&root, &rel]), engine.attnsync().is_some());
             let there = files::outside(move |fs| match fs.symlink_metadata(&path) {
-                Ok(info) => Ok(info.is_file()),
+                Ok(info) => Ok(info.is_file() || takes_folders),
                 Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
                 Err(err) => Err(PathError::new("lstat", &path, err)),
             });

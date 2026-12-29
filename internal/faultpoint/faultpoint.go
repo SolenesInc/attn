@@ -10,6 +10,7 @@ const EnvSocket = "ATTN_FAULT_SOCK"
 const (
 	DatabaseCommits       = "database-commits"
 	SessionDirectoryReads = "session-directory-reads"
+	NotebookEngineClock   = "notebook-engine-clock"
 )
 
 type faults struct {

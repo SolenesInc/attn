@@ -195,7 +195,39 @@ impl Daemon {
         kind: &str,
         text: &str,
     ) -> Result<ShownVent, HandlerError> {
-        let mut vent = self.record_vent(session, kind, text).await?;
+        let vent = self.record_vent(session, kind, text).await?;
+        Ok(shown(self.share_vent(vent).await))
+    }
+
+    /// Tells the maintainers of a fault that the daemon found in itself. The text must name nothing of the user.
+    pub async fn vent_own_fault(&self, profile: &str, text: &str) {
+        if !self.enrollment_status().is_home() || !self.analytics_enabled() {
+            return;
+        }
+        let id = shortid::new("v-");
+        let vent = Vent {
+            profile_id: profile.into(),
+            kind: KIND_ATTN.into(),
+            text: text.into(),
+            turn: id.clone(),
+            context: VentContext {
+                session_label: "attn".into(),
+                build: self.analytics_build(),
+                ..VentContext::default()
+            },
+            created_at: Some(self.clock.wall()),
+            id,
+            ..Vent::default()
+        };
+        match self.store.add_vent(vent.clone(), changed(&vent.id)).await {
+            Ok(()) => {
+                self.share_vent(vent).await;
+            }
+            Err(err) => self.logf(&format!("vent of the daemon: {err}")),
+        }
+    }
+
+    async fn share_vent(&self, mut vent: Vent) -> Vent {
         if vent.kind == KIND_ATTN
             && self.analytics_sharing()
             && self.on(&setting::ANALYTICS_SHARE_VENTS)
@@ -208,7 +240,7 @@ impl Daemon {
             }
         }
         self.announce_committed().await;
-        Ok(shown(vent))
+        vent
     }
 
     async fn queue_vent_record(&self, vent: &Vent, facts: Vec<Event>) -> Result<(), String> {

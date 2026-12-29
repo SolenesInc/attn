@@ -39,7 +39,10 @@ pub fn run_daemon() -> i32 {
         errprintln!("{err}");
         return 1;
     }
-    attn_rt::panics::install(config::data_dir().as_ref());
+    attn_rt::panics::install(
+        config::data_dir().as_ref(),
+        attnd_documents::attnsync::catches,
+    );
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(cores.min(MAX_WORKER_THREADS))

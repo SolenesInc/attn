@@ -29,6 +29,7 @@ regex-automata = { version = "0.4", default-features = false, features = ["dfa-o
 regex-syntax = "0.8"
 reqwest = { version = "0.13", default-features = false, features = ["gzip", "http2", "rustls", "socks", "stream"] }
 rusqlite = { version = "0.44", features = ["backup", "bundled", "functions", "hooks", "serialize"] }
+serde = { version = "1", default-features = false, features = ["alloc"] }
 serde_core = { version = "1", default-features = false, features = ["alloc"] }
 serde_json = { version = "1", features = ["float_roundtrip", "raw_value", "unbounded_depth"] }
 simd-adler32 = "0.3"
@@ -41,6 +42,7 @@ zeroize = { version = "1", default-features = false, features = ["derive"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 fastrand = "2"
+mio = "1"
 rustix = { version = "1", features = ["fs", "net", "process"] }
 tokio = { version = "1", default-features = false, features = ["tracing"] }
 tracing = "0.1"

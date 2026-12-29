@@ -14,6 +14,7 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::documents::notebook_sync::state::{FolderReport, NotebookState};
 use attnd_state::documents::notebook_sync::{Known, Run};
+use attnd_state::documents::sync_engine::Stands;
 
 pub const IN_SYNC: &str = "in_sync";
 
@@ -55,6 +56,7 @@ fn readable_size(bytes: i64) -> String {
 pub fn remaining_work(info: &OutpostNotebook) -> String {
     match (info.need_bytes, info.need_items) {
         (Some(bytes), Some(items)) => format!("{} and {items} items left", readable_size(bytes)),
+        (None, Some(items)) => format!("{items} items left"),
         _ => "remaining work has not been reported yet".into(),
     }
 }
@@ -94,11 +96,11 @@ impl Known {
 
     fn folder_state(&self, run: &Run, id: &str, peer: &str, name: &str) -> OutpostNotebook {
         let absent = FolderReport::default();
-        let remote = run
+        let reported = run
             .reports
             .get(peer)
             .and_then(|report| report.folders.get(id));
-        let remote = remote.unwrap_or(&absent);
+        let remote = reported.unwrap_or(&absent);
         let conflicts = run.conflicts.get(id).map_or(0, |copies| copies.len());
         let mut info = OutpostNotebook {
             conflicts: Some(conflicts as i64),
@@ -112,7 +114,9 @@ impl Known {
         let local = run.status(id, peer);
         let needed =
             local.need_items + local.need_deletes + remote.need_items + remote.need_deletes;
-        let know_each_other = local.scan_complete
+        let stands = local.stands;
+        let know_each_other = stands.is_none()
+            && local.scan_complete
             && remote.scan_complete
             && remote.peer_sequence >= local.local_sequence
             && local.peer_sequence >= remote.local_sequence;
@@ -120,11 +124,21 @@ impl Known {
             info.need_bytes = Some(local.need_bytes + remote.need_bytes);
             info.need_items = Some(needed);
         }
+        if let Some(Stands::Syncing { left }) = stands {
+            info.need_items = Some(left);
+        }
+        let is_in_sync = match stands {
+            Some(stands) => stands == Stands::InSync && reported.is_some(),
+            None => know_each_other && needed == 0,
+        };
+        if is_in_sync {
+            (info.need_bytes, info.need_items) = (Some(0), Some(0));
+        }
         if !local.error.is_empty() {
             (info.state, info.error) = (ERROR.into(), Some(format!("home: {}", local.error)));
         } else if !remote.error.is_empty() {
             (info.state, info.error) = (ERROR.into(), Some(format!("{name}: {}", remote.error)));
-        } else if know_each_other && needed == 0 {
+        } else if is_in_sync {
             info.state = IN_SYNC.into();
         } else if self.has_completed(id, peer) {
             info.state = SYNCING.into();
@@ -144,7 +158,7 @@ impl Known {
             return first_sync();
         };
         let (mut state, mut conflicts) = (IN_SYNC.to_owned(), 0);
-        let mut left = Some((0, 0));
+        let (mut bytes, mut items) = (Some(0), Some(0));
         let (mut errors, mut previous) = (Vec::new(), Vec::new());
         for id in run.folders.keys().chain(run.failed.keys()) {
             let folder = self.folder_state(run, id, peer, name);
@@ -158,18 +172,16 @@ impl Known {
             if run.failed.contains_key(id) {
                 continue;
             }
-            left = match (left, folder.need_bytes, folder.need_items) {
-                (Some((bytes, items)), Some(more), Some(few)) => Some((bytes + more, items + few)),
-                _ => None,
-            };
+            bytes = bytes.zip(folder.need_bytes).map(|(all, more)| all + more);
+            items = items.zip(folder.need_items).map(|(all, more)| all + more);
             conflicts += folder.conflicts.unwrap_or_default();
             previous.extend(folder.previous_root);
         }
         OutpostNotebook {
             state,
             conflicts: Some(conflicts),
-            need_bytes: left.map(|(bytes, _)| bytes),
-            need_items: left.map(|(_, items)| items),
+            need_bytes: bytes,
+            need_items: items,
             error: (!errors.is_empty()).then(|| errors.join("; ")),
             previous_root: (!previous.is_empty()).then(|| previous.join(", ")),
         }

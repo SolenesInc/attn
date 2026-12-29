@@ -2,7 +2,7 @@ use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::future::poll_fn;
 use std::io;
-use std::panic::{self, AssertUnwindSafe};
+use std::panic::{self, AssertUnwindSafe, PanicHookInfo};
 use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::task::Poll;
@@ -71,8 +71,8 @@ pub(crate) fn carrying<T>(job: Option<String>, work: impl FnOnce() -> T) -> T {
 }
 
 /// Makes a panic that `catch` does not catch stop the process, also inside a task, after writing down the job it stopped
-/// in the data folder.
-pub fn install(dir: &Path) {
+/// in the data folder. One that `is_caught` knows to be caught elsewhere is only reported.
+pub fn install(dir: &Path, is_caught: fn(&PanicHookInfo) -> bool) {
     let record = dir.join(RECORD);
     let report = panic::take_hook();
     panic::set_hook(Box::new(move |info| {
@@ -80,6 +80,9 @@ pub fn install(dir: &Path) {
             return;
         }
         report(info);
+        if is_caught(info) {
+            return;
+        }
         if let Some(job) = running_job() {
             let error = format!("jobs: handler panic: {}", message(info.payload()));
             if let Err(err) = write(&record, &PanickedJob { job, error }) {

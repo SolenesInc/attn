@@ -128,6 +128,7 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 		"ATTN_HARNESS_NOTEBOOK_ROOT=" + w.Notebook,
 		"ATTN_HARNESS_NOTEBOOK_WATCH_DELAY=20ms",
 		"ATTN_HARNESS_NOTEBOOK_PROGRESS_INTERVAL=20ms",
+		notebookEngineEnv + "=" + NotebookEngine(),
 		"ATTN_CLIENT_TOKEN=",
 		"SSH_AUTH_SOCK=",
 		"ATTN_HEADLESS_TASKS=off",
@@ -251,6 +252,21 @@ func (w *World) appHello() protocol.ClientHelloMessage {
 		AppChannel:   protocol.Ptr(AppChannel),
 		AppPid:       protocol.Ptr(os.Getpid()),
 	}
+}
+
+// notebookEngineEnv chooses what syncs the Notebook of every daemon in the run: Attnsync, or the Go engine when empty.
+const notebookEngineEnv = "ATTN_HARNESS_NOTEBOOK_ENGINE"
+
+const (
+	Attnsync = "attnsync"
+	GoSync   = ""
+)
+
+func NotebookEngine() string { return os.Getenv(notebookEngineEnv) }
+
+// SyncNotebookWith chooses the engine of this world, whatever the run chose.
+func (w *World) SyncNotebookWith(engine string) {
+	w.Vars = append(w.Vars, notebookEngineEnv+"="+engine)
 }
 
 const (

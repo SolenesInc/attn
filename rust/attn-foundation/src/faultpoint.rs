@@ -12,9 +12,14 @@ use attn_rt::golang::text::os_error;
 pub const ENV_SOCKET: &str = "ATTN_FAULT_SOCK";
 
 pub const DATABASE_COMMITS: &str = "database-commits";
+pub const NOTEBOOK_ENGINE_CLOCK: &str = "notebook-engine-clock";
 pub const SESSION_DIRECTORY_READS: &str = "session-directory-reads";
 
-const NAMES: [&str; 2] = [DATABASE_COMMITS, SESSION_DIRECTORY_READS];
+const NAMES: [&str; 3] = [
+    DATABASE_COMMITS,
+    NOTEBOOK_ENGINE_CLOCK,
+    SESSION_DIRECTORY_READS,
+];
 
 static PROCESS: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
 

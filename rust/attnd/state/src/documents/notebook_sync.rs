@@ -1,10 +1,10 @@
 pub mod state;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use attn_protocol::OutpostNotebook;
+use attn_protocol::{NotebookSyncFolder, OutpostNotebook};
 use attn_rt::clock::FuncTimer;
 use parking_lot::Mutex;
 use tokio::sync::{Notify, watch};
@@ -47,8 +47,12 @@ pub struct Known {
     pub folders: Option<Vec<NotebookFolder>>,
     pub run: Option<Run>,
     pub error: String,
+    /// The list of folders that each outpost has taken in.
+    pub taken: HashMap<String, Vec<NotebookSyncFolder>>,
     /// The outposts that refused the list of folders, and why.
     pub rejections: HashMap<String, String>,
+    /// The faults of the engine that this daemon has told of: the folder, and the kind.
+    pub told: HashSet<(String, String)>,
     pub reporting: Weak<BridgeSession>,
     pub home_verdict: OutpostNotebook,
     pub shown: (String, String),

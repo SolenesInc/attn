@@ -1,8 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::fd::OwnedFd;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::time::SystemTime;
 
+use attn_foundation::faultpoint;
 use attn_rt::CancelCtx;
+use attnsync_clock::{Clock, Instant, RealClock};
+use attnsync_disk::RealDisk;
+use attnsync_engine::{Engine, FolderSpec};
 use parking_lot::Mutex;
 use serde::Deserialize;
 use tokio::sync::{Notify, mpsc, oneshot};
@@ -18,6 +23,29 @@ pub struct FolderStatus {
     pub need_deletes: i64,
     pub need_bytes: i64,
     pub error: String,
+    /// Said by an engine that needs no counters to say it.
+    #[serde(skip)]
+    pub stands: Option<Stands>,
+    #[serde(skip)]
+    pub faults: Vec<Fault>,
+}
+
+/// Something that the engine should not have let happen. It says nothing of what the folder holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fault {
+    pub kind: &'static str,
+    pub what: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stands {
+    /// The folder is read for the first time.
+    Opening,
+    Away,
+    Syncing {
+        left: i64,
+    },
+    InSync,
 }
 
 /// How each folder and peer stand.
@@ -55,12 +83,60 @@ pub struct Known {
     pub has_news: Notify,
 }
 
-/// The engine, for as long as its program runs.
+/// The time of the attnsync engine. A test breaks it to have the engine panic.
+#[derive(Clone, Copy, Debug)]
+pub struct EngineClock;
+
+impl EngineClock {
+    fn real(self) -> RealClock {
+        assert!(
+            !faultpoint::on(faultpoint::NOTEBOOK_ENGINE_CLOCK),
+            "the clock of the Notebook engine is broken"
+        );
+        RealClock
+    }
+}
+
+impl Clock for EngineClock {
+    fn now(&self) -> SystemTime {
+        self.real().now()
+    }
+
+    fn instant(&self) -> Instant {
+        self.real().instant()
+    }
+
+    fn sleep_until(&self, deadline: Instant) -> impl Future<Output = ()> + Send {
+        let clock = self.real();
+        async move { clock.sleep_until(deadline).await }
+    }
+}
+
+/// The engine that runs inside the daemon.
+pub struct Attnsync {
+    pub engine: Engine<RealDisk, EngineClock>,
+    /// By the id that the home and its outposts know the folder by. The engine works with these until it ends.
+    pub folders: BTreeMap<String, FolderSpec>,
+    pub peers: Mutex<Vec<String>>,
+    /// Ends the tasks of the engine.
+    pub stops: CancellationToken,
+    /// Has the news told again although nothing happened in the engine.
+    pub look_again: Notify,
+    /// The panic of a call into the engine. The engine ends with it, as it does with one of its own tasks.
+    pub failed: OnceLock<String>,
+}
+
+pub enum Runs {
+    Program(mpsc::UnboundedSender<Outgoing>),
+    Attnsync(Attnsync),
+}
+
+/// The engine, for as long as it runs.
 pub struct SyncEngine {
     pub known: Arc<Known>,
-    pub requests: mpsc::UnboundedSender<Outgoing>,
+    pub runs: Runs,
     /// Ends when the engine is told to stop, or ends by itself.
     pub ctx: CancelCtx,
-    /// Ends once the program is gone.
+    /// Ends once nothing of the engine runs any more.
     pub gone: CancellationToken,
 }
