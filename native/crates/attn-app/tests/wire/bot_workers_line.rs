@@ -1,7 +1,7 @@
 use attn_protocol::{
-    GardenPlotReadMessage, GardenSeedsUpdatedMessage, InitialStateMessage, Profile, Seed,
-    SeedAnswer, SeedEdge, SeedResult, SeedWaitView, Session, SessionStateChangedMessage,
-    SessionUnregisteredMessage,
+    Ask, AsksUpdatedMessage, GardenPlotReadMessage, GardenSeedsUpdatedMessage, InitialStateMessage,
+    Profile, Seed, SeedAnswer, SeedEdge, SeedResult, SeedWaitView, Session,
+    SessionStateChangedMessage, SessionUnregisteredMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
@@ -139,7 +139,15 @@ fn eight(states: [&str; 8]) -> (Vec<Seed>, Vec<Session>) {
         let mut part = part(&id, title, &agent, &format!("At step {n}"));
         part.created_at = format!("2026-12-28T10:00:0{n}Z");
         seeds.push(part);
-        workers.push(worker(&agent, state, &id));
+        let over = match state {
+            "done" => Some("harvested"),
+            "failed" => Some("withered"),
+            _ => None,
+        };
+        if let (Some(status), Some(part)) = (over, seeds.last_mut()) {
+            part.status = status.into();
+        }
+        workers.push(worker(&agent, over.map_or(state, |_| "idle"), &id));
     }
     (seeds, workers)
 }
@@ -206,11 +214,11 @@ fn the_line_of_a_worker_that_attn_closes_shrinks_after_each_closing_message() {
         ..SessionUnregisteredMessage::new()
     });
     world.settle();
-    assert_eq!(head(&world).as_deref(), Some("Guide to Lisbon"));
+    assert_eq!(head(&world).as_deref(), Some("Done, Guide to Lisbon"));
     comes_back_and_finishes_again(&mut world, &done, || worker("w1", "launching", "s-guide"));
 }
 
-const CAME_OF_IT: &str = "Guide to Lisbon, guide.md: three days on foot";
+const CAME_OF_IT: &str = "Done, Guide to Lisbon, guide.md: three days on foot";
 
 /// A worker that harvested its seed while its bot was in another run, up to when the user read the closing message.
 fn finished_lone_worker() -> (World, Seed) {
@@ -223,13 +231,13 @@ fn finished_lone_worker() -> (World, Seed) {
             line("s-guide", "Guide to Lisbon"),
         ],
     );
-    shows(&mut world, "Guide to Lisbon, Reading about trams");
+    shows(&mut world, "Working, Guide to Lisbon, Reading about trams");
     let pulsed = Seed {
         pulse: Some("Writing guide.md".into()),
         ..guide
     };
     world.daemon.emit(garden(std::slice::from_ref(&pulsed)));
-    shows(&mut world, "Guide to Lisbon, Writing guide.md");
+    shows(&mut world, "Working, Guide to Lisbon, Writing guide.md");
 
     let done = harvested(
         pulsed,
@@ -240,7 +248,7 @@ fn finished_lone_worker() -> (World, Seed) {
     let asked = plots_asked(&world);
     world.daemon.emit(garden(&[]));
     plot_is_read(&mut world, asked, &done, untold());
-    shows(&mut world, "Guide to Lisbon, Writing guide.md");
+    shows(&mut world, "Working, Guide to Lisbon, Writing guide.md");
     worker_is(&mut world, worker("w1", "idle", "s-guide"));
     shows(&mut world, CAME_OF_IT);
     reads_the_closing_message(&mut world, &done, "2026-12-28T10:3");
@@ -272,9 +280,13 @@ fn reads_the_closing_message(world: &mut World, done: &Seed, minutes: &str) {
     plot_is_read(world, asked, done, told);
     stays(world, CAME_OF_IT, "the closing message is not read");
     bot_is(world, settled_at(&at(3)));
-    shows(world, "Guide to Lisbon");
+    shows(world, "Done, Guide to Lisbon");
     bot_is(world, owed(&at(3)));
-    stays(world, "Guide to Lisbon", "a later message changes nothing");
+    stays(
+        world,
+        "Done, Guide to Lisbon",
+        "a later message changes nothing",
+    );
 }
 
 fn comes_back_and_finishes_again(world: &mut World, done: &Seed, back: impl Fn() -> Session) {
@@ -282,7 +294,7 @@ fn comes_back_and_finishes_again(world: &mut World, done: &Seed, back: impl Fn()
     worker_is(world, back());
     let asked = plots_asked(world);
     worker_is(world, worker("w1", "working", "s-guide"));
-    shows(world, "Guide to Lisbon, Writing guide.md");
+    shows(world, "Working, Guide to Lisbon, Writing guide.md");
     plot_is_read(world, asked, done, untold());
     worker_is(world, worker("w1", "idle", "s-guide"));
     shows(world, CAME_OF_IT);
@@ -384,19 +396,30 @@ fn a_closed_line_shows_who_needs_somebody_and_the_keyboard_opens_the_rows_and_a_
             line("s-jobs", "Eight small jobs"),
         ],
     );
+    world.daemon.emit(AsksUpdatedMessage {
+        profile_id: "work".into(),
+        asks: vec![Ask {
+            id: "a-backups".into(),
+            session_id: "w4".into(),
+            subject: "Delete the backups?".into(),
+            created_at: "2026-12-28T10:00:00Z".into(),
+            ..Ask::default()
+        }],
+        ..AsksUpdatedMessage::new()
+    });
     world.settle_until("the line shows the request", |world| {
-        head(world).as_deref() == Some("Eight small jobs, 8 workers, Show workers")
+        head(world).as_deref() == Some("Working, Eight small jobs, 0 of 8 done, Show workers")
     });
     assert_eq!(
         find(&world, "line.worker.s-part4").as_deref(),
-        Some("Delete 2023 backups, At step 4")
+        Some("Needs you, Delete 2023 backups, At step 4")
     );
     assert_eq!(find(&world, "line.worker.s-part0"), None);
 
     tab_to(&mut world, "line.head");
     world.gesture(|app| app.press("space"));
     world.settle_until("the rows show", |world| {
-        find(world, "line.worker.s-part0").as_deref() == Some("Packing list, At step 0")
+        find(world, "line.worker.s-part0").as_deref() == Some("Working, Packing list, At step 0")
     });
     tab_to(&mut world, "line.worker.s-part0");
     world.gesture(|app| app.press("space"));
@@ -496,11 +519,14 @@ fn the_line_of_two_workers_stays_full_until_the_bot_told_of_both() {
     bot_is(&mut world, settled_at("2026-12-28T10:07:00Z"));
     stays(
         &mut world,
-        "Two small jobs, 2 workers, Show workers",
+        "Working, Two small jobs, 1 of 2 done, Show workers",
         "one worker is still out",
     );
 
-    reading = harvested(reading, "It is reading.md.", "2026-12-28T10:10:00Z");
+    reading = Seed {
+        status: "withered".into(),
+        ..harvested(reading, "The library is closed.", "2026-12-28T10:10:00Z")
+    };
     worker_is(&mut world, worker("w-read", "idle", "s-read"));
     world
         .daemon
@@ -514,7 +540,7 @@ fn the_line_of_two_workers_stays_full_until_the_bot_told_of_both() {
     bot_is(&mut world, settled_at("2026-12-28T10:11:00Z"));
     stays(
         &mut world,
-        "Two small jobs, 2 workers, Show workers",
+        "Failed, Two small jobs, 1 of 2 failed, Show workers",
         "the bot hid the turn that read the last result",
     );
 
@@ -525,7 +551,7 @@ fn the_line_of_two_workers_stays_full_until_the_bot_told_of_both() {
         vec![told("s-pack", first), told("s-read", second)],
     );
     bot_is(&mut world, settled_at("2026-12-28T10:13:00Z"));
-    shows(&mut world, "2 workers");
+    shows(&mut world, "Failed, 1 of 2 failed");
 }
 
 #[test]
@@ -566,7 +592,7 @@ fn the_line_shrinks_though_a_worker_had_help_and_left_a_step_of_its_own_open() {
     bot_is(&mut world, settled_at("2026-12-28T10:07:00Z"));
     stays(
         &mut world,
-        "Sort the letters, 2 workers, Show workers",
+        "Done, Sort the letters, 2 workers, Show workers",
         "the bot has not told what the worker reported",
     );
     reads(
@@ -574,7 +600,7 @@ fn the_line_shrinks_though_a_worker_had_help_and_left_a_step_of_its_own_open() {
         result("s-jobs", Some(BOT_CHAT), Some("2026-12-28T10:08:00Z")),
     );
     bot_is(&mut world, settled_at("2026-12-28T10:09:00Z"));
-    shows(&mut world, "2 workers");
+    shows(&mut world, "Done, 2 workers");
 }
 
 #[test]
@@ -608,16 +634,16 @@ fn the_line_shrinks_at_once_when_its_worker_is_closed_unfinished_and_is_full_aga
             ..SessionUnregisteredMessage::new()
         });
     };
-    let full = "Guide to Lisbon, Reading about trams";
+    let waits = "Idle, Guide to Lisbon, Reading about trams";
     closes(&mut world);
-    stays(&mut world, full, "a wait opens the worker again");
+    stays(&mut world, waits, "a wait opens the worker again");
     for left in [unfinished, parked] {
         world.daemon.emit(garden(std::slice::from_ref(&left)));
-        shows(&mut world, "Guide to Lisbon");
+        shows(&mut world, "Failed, Guide to Lisbon");
         worker_is(&mut world, worker("w1", "launching", "s-guide"));
-        shows(&mut world, full);
+        shows(&mut world, "Working, Guide to Lisbon, Reading about trams");
         closes(&mut world);
-        shows(&mut world, "Guide to Lisbon");
+        shows(&mut world, "Failed, Guide to Lisbon");
     }
 }
 
@@ -644,7 +670,7 @@ fn the_line_waits_for_no_message_about_a_result_that_is_not_the_bots_to_tell() {
             ..SeedResult::default()
         };
         plot_is_read(&mut world, 0, &done, result);
-        shows(&mut world, "Guide to Lisbon");
+        shows(&mut world, "Done, Guide to Lisbon");
     }
 }
 
@@ -660,7 +686,7 @@ fn the_line_is_right_after_the_daemon_starts_again_and_after_the_app_does() {
         vec![worker("w1", "working", "s-guide")],
         &rows,
     );
-    shows(&mut world, "Guide to Lisbon, Reading about trams");
+    shows(&mut world, "Working, Guide to Lisbon, Reading about trams");
 
     let after = Seed {
         pulse: Some("Writing guide.md".into()),
@@ -670,10 +696,10 @@ fn the_line_is_right_after_the_daemon_starts_again_and_after_the_app_does() {
     (world.daemon).answer_hello_with(home_of(std::slice::from_ref(&after), working()));
     world.reconnect();
     world.daemon.emit(the_bots_module());
-    shows(&mut world, "Guide to Lisbon, Writing guide.md");
+    shows(&mut world, "Working, Guide to Lisbon, Writing guide.md");
 
     let mut later = chat_of(std::slice::from_ref(&after), working(), &rows);
-    shows(&mut later, "Guide to Lisbon, Writing guide.md");
+    shows(&mut later, "Working, Guide to Lisbon, Writing guide.md");
 
     let done = harvested(
         after,
@@ -688,12 +714,95 @@ fn the_line_is_right_after_the_daemon_starts_again_and_after_the_app_does() {
     plot_is_read(&mut closed, 0, &done, told);
     shows(&mut closed, CAME_OF_IT);
     bot_is(&mut closed, settled_at("2026-12-28T10:33:00Z"));
-    shows(&mut closed, "Guide to Lisbon");
+    shows(&mut closed, "Done, Guide to Lisbon");
+}
+
+#[test]
+fn a_group_has_one_mark_that_moves_only_while_one_works_and_counts_who_is_over() {
+    let (work, done, asks, rests) = ("working", "done", "pending_approval", "idle");
+    let one_asks = Some("Needs you, Delete 2023 backups, At step 4");
+    for (states, says, row_of_the_fifth, moves) in [
+        (
+            [work, work, done, done, work, work, done, work],
+            "Working, Eight small jobs, 3 of 8 done, Show workers",
+            None,
+            true,
+        ),
+        (
+            [work, work, done, done, asks, work, done, work],
+            "Working, Eight small jobs, 3 of 8 done, Show workers",
+            one_asks,
+            true,
+        ),
+        (
+            [done, done, done, done, asks, done, done, done],
+            "Needs you, Eight small jobs, 7 of 8 done, Show workers",
+            one_asks,
+            false,
+        ),
+        (
+            [done, done, done, done, asks, done, rests, done],
+            "Needs you, Eight small jobs, 6 of 8 done, Show workers",
+            one_asks,
+            false,
+        ),
+        (
+            [done, done, done, done, done, done, rests, done],
+            "Idle, Eight small jobs, 7 of 8 done, Show workers",
+            None,
+            false,
+        ),
+        (
+            [work, work, done, done, "failed", work, done, work],
+            "Working, Eight small jobs, 4 of 8 done, Show workers",
+            None,
+            true,
+        ),
+        (
+            [done, done, done, done, "failed", done, done, done],
+            "Failed, Eight small jobs, 1 of 8 failed, Show workers",
+            None,
+            false,
+        ),
+    ] {
+        let (seeds, workers) = eight(states);
+        let mut world = chat_of(
+            &seeds,
+            workers,
+            &[
+                said("a1", "I've started all eight.", 1),
+                line("s-jobs", "Eight small jobs"),
+            ],
+        );
+        shows(&mut world, says);
+        assert_eq!(
+            find(&world, "line.worker.s-part4").as_deref(),
+            row_of_the_fifth
+        );
+        if says.starts_with("Needs you") {
+            let mark = world.screen().bounds(Target::key("asks"));
+            let [_, _, width, height] = mark.expect("the question mark draws");
+            assert_eq!(width, height, "the question mark is round");
+        }
+        world.advance(std::time::Duration::from_secs(1));
+        let painted = world.runtime().paint_count();
+        world.advance(std::time::Duration::from_secs(2));
+        assert_eq!(world.runtime().paint_count() > painted, moves, "{states:?}");
+    }
 }
 
 #[test]
 fn eight_workers_at_rest_paint_no_frame() {
-    let (seeds, workers) = eight(["working"; 8]);
+    let (seeds, workers) = eight([
+        "done",
+        "done",
+        "failed",
+        "done",
+        "pending_approval",
+        "done",
+        "done",
+        "done",
+    ]);
     let mut world = chat_of(
         &seeds,
         workers,

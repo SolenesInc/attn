@@ -447,6 +447,31 @@ fn invoices() -> [Worker; 2] {
     ]
 }
 
+#[test]
+fn a_finished_request_says_how_many_failed_and_a_routine_keeps_the_mark_of_its_newest_run() {
+    let at = "2026-11-01T09:00:00Z";
+    let part = |id, title, state, says| worker(id, title, state, says, at).part_of("s-flats");
+    let [mut old, new] = invoices();
+    old.seed.status = "withered".into();
+    let iris = Iris::with(
+        vec![
+            part("mill", "Mill Lane 12", "failed", "No answer").ended("2026-11-10T12:00:00Z"),
+            part("birch", "Birch Street 4", "done", "Sunny").ended("2026-11-09T12:00:00Z"),
+            old,
+            new,
+        ],
+        vec![],
+    );
+    assert_eq!(
+        list(&iris),
+        [
+            "Earlier",
+            "Failed, Flats to compare, 1 of 2 failed, Nov 10",
+            "Done, Monday invoices, 2 workers, 7 sorted, Nov 2",
+        ]
+    );
+}
+
 fn hopping_dots(iris: &Iris) -> usize {
     let elements = iris.world.runtime().elements();
     let keys = elements.iter().filter_map(|element| element.key.as_deref());
@@ -585,6 +610,29 @@ fn a_press_opens_the_question_or_the_worker_beside_the_chat() {
 }
 
 #[test]
+fn a_worker_that_waits_for_a_permission_needs_you_and_a_press_opens_it() {
+    let at = "2026-11-12T08:00:00Z";
+    let waits = |id: &str, title: &str| worker(id, title, "pending_approval", "Runs a command", at);
+    let [reads, finished] = flats();
+    let lease = waits("lease", "Oak Road 7").part_of("s-flats");
+    let mut iris = Iris::with(
+        vec![waits("tap", "Tap letter"), reads, finished, lease],
+        vec![],
+    );
+    assert_eq!(
+        list(&iris),
+        [
+            "Needs you",
+            "Needs you, Flats to compare, 1 of 3 done, 12 min",
+            "Needs you, Tap letter, Runs a command, 1 h",
+        ]
+    );
+    iris.press("worker.s-tap");
+    let shown = iris.world.daemon.sent_of("desktop_show_session");
+    assert_eq!(shown[0]["session_id"], "w-tap");
+}
+
+#[test]
 fn the_details_open_on_the_workers_while_one_is_busy() {
     let opens_on_workers = |workers: Vec<Worker>| {
         let mut iris = Iris::closed(workers, vec![], &[]);
@@ -625,8 +673,16 @@ fn four_hundred_workers_at_rest_paint_no_frame() {
             ),
         ]
     });
-    let mut iris = Iris::with(many.collect(), vec![]);
-    assert!(list(&iris).len() > 5);
+    let rests = worker(
+        "rests",
+        "Rent",
+        "idle",
+        "Waits for Friday",
+        "2026-12-28T10:00:00Z",
+    );
+    let mut iris = Iris::with(many.chain([rests]).collect(), vec![]);
+    assert!(list(&iris)[1].starts_with("Idle, Rent, Waits for Friday"));
+    assert_eq!(hopping_dots(&iris), 0);
     iris.world.advance(std::time::Duration::from_secs(1));
     let painted =
         |world: &mut World| (world.runtime().stats.commits, world.runtime().paint_count());

@@ -7,7 +7,6 @@ local shared = require("./worker")
 
 local subject = attn.subject() or {}
 local NEVER = "9999"
-local NEEDS_SOMEBODY = { waiting_input = true, pending_approval = true }
 
 type Answer = { question: string, answer: string, by: string?, reason: string? }
 
@@ -76,15 +75,25 @@ local function closing_message_read(all: { Worker }): boolean
 end
 
 local function count(all: { Worker }): string
-	return #all .. " workers"
+	return shared.count(all, #all, false)
 end
 
-local function dots(all: { Worker }): any
-	local strip = {}
-	for i, worker in all do
-		strip[i] = ui.dot({ key = "line.dot." .. worker.id, state = worker.state or "idle" })
+-- A worker that asks has a row of its own under the line, so the line shows that others work.
+local function kind_of_all(all: { Worker }): shared.Kind
+	if #all == 1 then
+		return shared.kind_of(all[1])
 	end
-	return ui.row({ gap = 3, align = "center", wrap = true, shrink = true }, strip)
+	return shared.group_kind(all, { "working", "asks", "rests" })
+end
+
+local function spoken(kind: shared.Kind, ...: string): string
+	local parts = { shared.label(kind) }
+	for _, part in { ... } do
+		if part ~= "" then
+			table.insert(parts, part)
+		end
+	end
+	return table.concat(parts, ", ")
 end
 
 local function toggle()
@@ -130,7 +139,7 @@ local function pressable(worker: Worker, key: string, py: number, children: { an
 		ui.row({
 			key = key,
 			role = "button",
-			label = worker.title .. if worker.says ~= "" then ", " .. worker.says else "",
+			label = spoken(shared.kind_of(worker), worker.title, worker.says),
 			focusable = true,
 			grow = 1,
 			shrink = true,
@@ -166,10 +175,10 @@ end
 
 local function row(worker: Worker): any
 	return pressable(worker, "line.worker." .. worker.id, 6, {
-		ui.row({ h = 17, align = "center" }, { ui.dot({ state = worker.state or "idle" }) }),
+		ui.row({ h = 17, align = "center" }, { shared.mark(shared.kind_of(worker), true) }),
 		ui.text(worker.title, { size = 13, color = "text", w = 190, truncate = true }),
 		ui.col({ grow = 1, shrink = true, minW = 0, pt = 1 }, {
-			quiet(worker.says),
+			quiet(worker.says, { truncate = true }),
 			table.unpack(answered(worker)),
 		}),
 	})
@@ -178,7 +187,7 @@ end
 local function lone(worker: Worker, key: string): any
 	return box({
 		pressable(worker, key, 8, {
-			ui.row({ h = 18, align = "center" }, { ui.dot({ state = worker.state or "idle" }) }),
+			ui.row({ h = 18, align = "center" }, { shared.mark(shared.kind_of(worker)) }),
 			ui.col({ grow = 1, shrink = true, minW = 0 }, {
 				ui.row({ gap = 10, align = "center" }, {
 					name(worker.title),
@@ -191,11 +200,12 @@ local function lone(worker: Worker, key: string): any
 end
 
 local function several(all: { Worker }, title: string): any
+	local kind = kind_of_all(all)
 	local rows = {
 		ui.row({
 			key = "line.head",
 			role = "button",
-			label = title .. ", " .. count(all) .. ", " .. if open then "Hide workers" else "Show workers",
+			label = spoken(kind, title, count(all), if open then "Hide workers" else "Show workers"),
 			expanded = open,
 			focusable = true,
 			gap = 10,
@@ -204,7 +214,7 @@ local function several(all: { Worker }, title: string): any
 			align = "center",
 			onPress = toggle,
 		}, {
-			dots(all),
+			shared.mark(kind),
 			name(title),
 			quiet(count(all), { noWrap = true }),
 			ui.spacer(),
@@ -215,7 +225,7 @@ local function several(all: { Worker }, title: string): any
 		}),
 	}
 	for _, worker in all do
-		if open or NEEDS_SOMEBODY[worker.state or "idle"] then
+		if open or worker.asks then
 			table.insert(rows, row(worker))
 		end
 	end
@@ -223,18 +233,19 @@ local function several(all: { Worker }, title: string): any
 end
 
 local function shrunk(all: { Worker }): any
+	local kind = kind_of_all(all)
 	local says = if #all == 1 then all[1].title else count(all)
 	return ui.row({
 		key = "line.head",
 		role = "button",
-		label = says,
+		label = spoken(kind, says),
 		expanded = open,
 		focusable = true,
 		gap = 8,
 		align = "center",
 		onPress = toggle,
 	}, {
-		dots(all),
+		shared.mark(kind),
 		quiet(says, { truncate = true, shrink = true, minW = 0 }),
 		ui.icon("chevron-down", { size = "small", color = "text-3", rotate = if open then 0 else -90 }),
 	})

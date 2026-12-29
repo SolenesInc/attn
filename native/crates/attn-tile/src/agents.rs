@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use attn_ui::blocks::{
-    AgentFace, AgentLead, AgentRow, AgentState, SettlingLine, agent_tint, asks_marker, chain_mark,
-    run_mark, settling_line,
+    AgentFace, AgentLead, AgentRow, AgentState, SettlingLine, agent_tint, asks_button, asks_marker,
+    bot_asks_button, bot_asks_marker, chain_mark, run_mark, settling_line,
 };
 use attn_ui::system::{self, BusyDots, DotSize, ListRow};
 use attn_ui::{Glyph, Tokens};
@@ -148,20 +148,13 @@ fn ask_mark<S: 'static>(doors: SharedDoors) -> HostNode {
             return Ok(el());
         }
         let key = doors.borrow().part(args.string("key").unwrap_or("asks"));
-        let t = match args.flag("bot") {
-            true => Tokens {
-                accent: t.state_waiting,
-                ..t
-            },
-            false => t,
-        };
-        if args.press_later("onPress").is_none() {
-            return Ok(asks_marker(key, count, &t));
-        }
-        Ok(pressable::<S>(
-            attn_ui::blocks::asks_button(key, count, &t),
-            args,
-        ))
+        let presses = args.press_later("onPress").is_some();
+        Ok(match (args.flag("bot"), presses) {
+            (false, false) => asks_marker(key, count, &t),
+            (true, false) => bot_asks_marker(key, count, &t),
+            (false, true) => pressable::<S>(asks_button(key, count, &t), args),
+            (true, true) => pressable::<S>(bot_asks_button(key, count, &t), args),
+        })
     })
     .props(|n| matches!(n, "count" | "bot" | "onPress"))
 }

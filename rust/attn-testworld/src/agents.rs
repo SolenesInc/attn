@@ -54,6 +54,7 @@ struct State {
     chat_opens: VecDeque<ChatRead>,
     chat_turns: Vec<ChatTurn>,
     claude_goes_over_to: Option<String>,
+    model_answers: Vec<(String, String)>,
     finished: bool,
     failures: Vec<String>,
 }
@@ -251,6 +252,12 @@ impl Agents {
             .change(|state| state.claude_goes_over_to = Some(model.into()));
     }
 
+    /// What the model answers from then on when a prompt has the words.
+    pub fn model_answers(&self, words: &str, answer: &str) {
+        self.state
+            .change(|state| state.model_answers.push((words.into(), answer.into())));
+    }
+
     fn await_chat_read(&self, what: &str, matches: impl Fn(&ChatRead) -> bool) -> String {
         self.state.wait(
             |state| format!("{what}; read so far: {:?}", state.chat_reads),
@@ -444,10 +451,15 @@ fn answer(
         }
         "headless" => {
             let turn: ChatTurn = serde_json::from_value(params).map_err(|err| err.to_string())?;
-            let answer = format!("done: {}", turn.prompt);
-            let goes_over_to = state.change(|state| {
+            let (answer, goes_over_to) = state.change(|state| {
+                let mut answers = state.model_answers.iter();
+                let answer = answers.find(|(words, _)| turn.prompt.contains(words));
+                let answer = match answer {
+                    Some((_, answer)) => answer.clone(),
+                    None => format!("done: {}", turn.prompt),
+                };
                 state.chat_turns.push(turn);
-                state.claude_goes_over_to.take()
+                (answer, state.claude_goes_over_to.take())
             });
             return Ok(json!({"text": answer, "goes_over_to": goes_over_to.unwrap_or_default()}));
         }

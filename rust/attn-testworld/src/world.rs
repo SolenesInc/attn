@@ -513,6 +513,11 @@ impl World {
         self.agents.claude_goes_over_to(model);
     }
 
+    /// What the model answers from then on when a prompt has the words, in a chat or to a call that the daemon makes.
+    pub fn model_answers(&self, words: &str, answer: &str) {
+        self.agents.model_answers(words, answer);
+    }
+
     pub fn await_refused_open(&self) {
         self.agents.await_refused_open();
     }

@@ -53,7 +53,7 @@ mod type_role;
 mod unread;
 mod word_look;
 
-pub use ask::{AskChip, ask_mark};
+pub use ask::{AskChip, ask_mark, bot_ask_mark};
 pub use attachment::{drop_overlay, file_chip, file_kind, file_size, image_tile, tile_number};
 pub use attndoc::{
     ATTNDOC_WIDE_MEASURE, attndoc_block_gutter, attndoc_block_gutter_add,

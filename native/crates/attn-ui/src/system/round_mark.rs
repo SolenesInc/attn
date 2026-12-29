@@ -12,6 +12,15 @@ pub enum MarkSize {
     Regular,
 }
 
+impl MarkSize {
+    pub fn side(self) -> f32 {
+        match self {
+            MarkSize::Small => 13.0,
+            MarkSize::Regular => 18.0,
+        }
+    }
+}
+
 /// The words of a [`MarkSize::Small`], as large as its circle holds.
 const SMALL_WORDS: f32 = 9.5;
 
@@ -19,11 +28,17 @@ const SMALL_WORDS: f32 = 9.5;
 /// that widens for a longer number. White where white reads on the fill, else the theme's dark ink.
 /// A screen reader skips it: what it stands on says it.
 pub fn round_mark(said: impl Into<String>, size: MarkSize, fill: Color, t: &Tokens) -> El {
+    circle(said, size, fill, t).a11y_hidden()
+}
+
+/// [`round_mark`] that a screen reader can hear, once it has a label.
+pub(super) fn circle(said: impl Into<String>, size: MarkSize, fill: Color, t: &Tokens) -> El {
     let ink = first_that_reads(fill, [rgb([255; 3]), t.on_accent, t.shadow]);
     let said = words(said.into(), Type::Control, ink).single_line();
-    let (side, inset, said) = match size {
-        MarkSize::Small => (13.0, Space::S2, door::control_words_at(said, SMALL_WORDS)),
-        MarkSize::Regular => (18.0, Space::S4, said),
+    let side = size.side();
+    let (inset, said) = match size {
+        MarkSize::Small => (Space::S2, door::control_words_at(said, SMALL_WORDS)),
+        MarkSize::Regular => (Space::S4, said),
     };
     let mark = row()
         .min_w(side)
@@ -31,7 +46,6 @@ pub fn round_mark(said: impl Into<String>, size: MarkSize, fill: Color, t: &Toke
         .justify_center()
         .items_center()
         .fill(fill)
-        .a11y_hidden()
         .child(said);
     door::corner(door::sides(mark, inset, inset), Radius::Round)
 }

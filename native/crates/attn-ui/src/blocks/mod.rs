@@ -85,8 +85,8 @@ mod window;
 pub use actions::Actions;
 pub use agent::{AgentFace, AgentLead, AgentState, SESSION_EMOJIS, agent_title};
 pub use agent_row::{
-    AgentRow, agent_identity, agent_tint, asks_button, asks_marker, chain_mark, priority_flag,
-    row_control, run_mark,
+    AgentRow, agent_identity, agent_tint, asks_button, asks_marker, bot_asks_button,
+    bot_asks_marker, chain_mark, priority_flag, row_control, run_mark,
 };
 pub use arming::{Armed, Arming};
 pub use banner::{Banner, BannerTone};

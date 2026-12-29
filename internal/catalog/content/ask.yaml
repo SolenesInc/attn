@@ -170,7 +170,7 @@ commands:
     effect: act
     tool: true
     doc: |
-      Answers a worker's question for the user. The worker is told that the bot answered. The user sees the answer and the reason under that worker, in the line with the dots in the bot's chat.
+      Answers a worker's question for the user. The worker is told that the bot answered. The user sees the answer and the reason under that worker, in the line of workers in the bot's chat.
     args:
       - {name: ask, type: text, required: true, cli: pos}
       - {name: answer, type: markdown, required: true, cli: "--answer"}

@@ -11,7 +11,7 @@ local SECTIONS = {
 	{ id = "working", label = "Working" },
 	{ id = "earlier", label = "Earlier" },
 }
-local SECTION_OF = { asks = "needs", working = "working", done = "earlier", failed = "earlier" }
+local SECTION_OF = { asks = "needs", working = "working", rests = "working", done = "earlier", failed = "earlier" }
 local DAY_S = 86400
 
 type Group = {
@@ -64,7 +64,7 @@ end
 
 -- The newest start while one of them is not done, else the newest end.
 local function time_of(workers: { shared.Worker }): string
-	local done = shared.group_kind(workers) == "done"
+	local done = shared.is_over(shared.group_kind(workers))
 	local newest = ""
 	for _, worker in workers do
 		local at = if done then worker.closed_at else worker.created_at
@@ -205,13 +205,13 @@ local function spoken(...: string): string
 	return table.concat(parts, ", ")
 end
 
-local function row(key: string, kind: shared.Kind, title: { any }, line: string, time: string, press: any): any
+local function row(key: string, mark: any, title: { any }, line: string, time: string, press: any): any
 	local props = { key = key, role = "button", focusable = true, gap = 8, px = 16, py = 6, align = "start", hover = "elevated" }
 	for prop, value in press do
 		props[prop] = value
 	end
 	return ui.row(props, {
-		shared.mark(kind),
+		mark,
 		ui.col({ grow = 1, shrink = true, minW = 0, gap = 1 }, {
 			ui.row({ gap = 8, align = "center" }, title),
 			if line ~= "" then quiet(line, { truncate = true }) else nil,
@@ -226,7 +226,7 @@ end
 
 local function lone(worker: shared.Worker, bot: any): any
 	local kind, line, time = shared.kind_of(worker), says(worker), time_label(at_of(worker), not worker.busy)
-	return row("worker." .. worker.id, kind, { name(worker.title) }, line, time, {
+	return row("worker." .. worker.id, shared.mark(kind), { name(worker.title) }, line, time, {
 		label = spoken(shared.label(kind), worker.title, line, time),
 		onPress = function()
 			open(worker, bot)
@@ -240,15 +240,16 @@ local function kind_of(entry: any): shared.Kind
 	end
 	local group: Group = entry
 	local kind = shared.group_kind(group.workers)
-	return if kind == "done" and group.of_a_routine then shared.kind_of(group.workers[1]) else kind
+	return if group.of_a_routine and shared.is_over(kind) then shared.kind_of(group.workers[1]) else kind
 end
 
 local function several(group: Group): any
 	local is_open = unfolded[group.key] == true
-	local kind, count = kind_of(group), shared.count(group.workers, group.in_all)
-	local time = time_label(group.at, shared.group_kind(group.workers) == "done")
+	local kind = kind_of(group)
+	local count = shared.count(group.workers, group.in_all, group.of_a_routine)
+	local time = time_label(group.at, shared.is_over(kind))
 	local line = if group.of_a_routine then says(group.workers[1]) else ""
-	return row("workers." .. group.key, kind, {
+	return row("workers." .. group.key, shared.mark(kind), {
 		name(group.title),
 		quiet(count, { noWrap = true }),
 		ui.icon("chevron-down", { size = "small", color = "text-3", rotate = if is_open then 180 else 0 }),

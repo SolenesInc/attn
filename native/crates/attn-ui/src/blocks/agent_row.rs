@@ -291,19 +291,34 @@ pub fn priority_flag(row_key: &str, t: &Tokens) -> El {
         .label("Priority")
 }
 
+fn said_mark(key: impl Into<String>, count: usize, mark: El) -> El {
+    let said = format!("{count} open {}", if count == 1 { "ask" } else { "asks" });
+    mark.key(key.into()).role("img").label(said)
+}
+
 /// How many asks an agent has open, `count` of them, keyed `key`.
 pub fn asks_marker(key: impl Into<String>, count: usize, t: &Tokens) -> El {
-    let said = format!("{count} open {}", if count == 1 { "ask" } else { "asks" });
-    system::ask_mark(count, t)
-        .key(key.into())
-        .role("img")
-        .label(said)
+    said_mark(key, count, system::ask_mark(count, t))
+}
+
+/// [`asks_marker`] for the questions of a bot, its workers or its routines.
+pub fn bot_asks_marker(key: impl Into<String>, count: usize, t: &Tokens) -> El {
+    said_mark(key, count, system::bot_ask_mark(count, t))
 }
 
 /// [`asks_marker`] as a button, for a line that opens the asks from it.
 pub fn asks_button(key: impl Into<String>, count: usize, t: &Tokens) -> El {
-    let mark = asks_marker(key, count, t).role("button").focusable(true);
-    focus::ring(layers::pressable(mark, t.accent, t), t)
+    pressed(asks_marker(key, count, t), t.accent, t)
+}
+
+/// [`bot_asks_marker`] as a button.
+pub fn bot_asks_button(key: impl Into<String>, count: usize, t: &Tokens) -> El {
+    pressed(bot_asks_marker(key, count, t), t.state_waiting, t)
+}
+
+fn pressed(mark: El, ink: Color, t: &Tokens) -> El {
+    let mark = mark.role("button").focusable(true);
+    focus::ring(layers::pressable(mark, ink, t), t)
 }
 
 /// The automation run the agent of `row_key` works on: `said` in full, with `definition` and the

@@ -10029,8 +10029,12 @@ fn bot_worker(n: usize, state: &str, request: Option<&str>) -> (Seed, Session) {
     let (title, pulse, reason) = SMALL_JOBS[n];
     let id = format!("s-job{n}");
     let agent = format!("w{n}");
-    let finished = state == "finished";
-    let status = if finished { "harvested" } else { "growing" };
+    let finished = ["finished", "failed"].contains(&state);
+    let status = match state {
+        "finished" => "harvested",
+        "failed" => "withered",
+        _ => "growing",
+    };
     let mut seed = Seed {
         pulse: Some(pulse.into()),
         reason: finished.then(|| reason.into()),
@@ -10039,6 +10043,9 @@ fn bot_worker(n: usize, state: &str, request: Option<&str>) -> (Seed, Session) {
         state_changed_at: "2026-12-28T10:20:00Z".into(),
         ..seed(&id, title, status, request)
     };
+    if state == "failed" {
+        seed.reason = Some("The backups folder could not be opened.".into());
+    }
     if state == "waiting_input" {
         seed.pulse = Some("Asked whether it may delete backups/2023".into());
     }
@@ -10122,7 +10129,7 @@ impl IrisChat {
         if self.read {
             sessions.clear();
         }
-        let told = (seeds.iter()).filter(|seed| self.read && seed.status == "harvested");
+        let told = (seeds.iter()).filter(|seed| self.read && seed.status != "growing");
         let results: Vec<SeedResult> = told
             .map(|seed| SeedResult {
                 seed_id: seed.id.clone(),
@@ -10428,6 +10435,53 @@ fn bot_workers(dark: bool) {
             ..iris_starts_eight_jobs().working(eight(some_done))
         },
     );
+    let narrow = |name: &str, states: [&str; 8]| {
+        let asks = states.contains(&"waiting_input").then(|| {
+            let prompt = "May I permanently delete backups/2023?";
+            asks_about_the_backups("w4", prompt, ["Delete them", "Keep them"])
+        });
+        let chat = IrisChat {
+            asks: asks.into_iter().collect(),
+            ..iris_starts_eight_jobs().working(eight(states))
+        };
+        let mut world = chat.open_sized(dark, (760.0, 530.0));
+        snap(&mut world, name, dark);
+        click(&mut world, Target::key("line.head"));
+        snap(&mut world, &format!("{name}-open"), dark);
+    };
+    let but_the_fifth = |others: [&'static str; 8], fifth: &'static str| {
+        let mut states = others;
+        states[4] = fifth;
+        states
+    };
+    narrow("bot-group-at-work", some_done);
+    narrow("bot-group-one-waits", one_asks);
+    narrow(
+        "bot-group-only-one-waits",
+        but_the_fifth([done; 8], "waiting_input"),
+    );
+    narrow("bot-group-one-failed", but_the_fifth(some_done, "failed"));
+    narrow(
+        "bot-group-over-one-failed",
+        but_the_fifth([done; 8], "failed"),
+    );
+    narrow("bot-group-one-rests", but_the_fifth([done; 8], "idle"));
+    narrow("bot-group-all-done", [done; 8]);
+    let mut world = (iris_drafts_a_letter().working(one(work))).open_sized(dark, (760.0, 530.0));
+    snap(&mut world, "bot-lone-at-work", dark);
+    let over = || {
+        let states = but_the_fifth([done; 8], "failed");
+        iris_starts_eight_jobs().working(eight(states)).read()
+    };
+    let mut world = over().says(EIGHT_DONE).open_sized(dark, (760.0, 530.0));
+    snap(&mut world, "bot-group-failed-afterwards", dark);
+    let chat = over().with_details();
+    let workers = chat.workers.iter().map(|(seed, _)| seed.clone()).collect();
+    let mut world = chat.open(dark);
+    let request = seed("s-jobs", "Eight small jobs", "growing", None);
+    serves_workers(&world, workers, request);
+    click(&mut world, Target::key("tile.details:tab.workers"));
+    snap(&mut world, "bot-group-failed-in-the-tab", dark);
     shot(
         "bot-workers-afterwards",
         iris_starts_eight_jobs()
@@ -10595,13 +10649,20 @@ fn iris_with_many_workers(dark: bool) -> World {
         ..iris_chat().with_details()
     };
     let world = chat.open(dark);
+    let request = seed("s-flats", "Flats to compare", "growing", None);
+    let workers = all.into_iter().map(|(seed, _)| seed);
+    serves_workers(&world, workers.collect(), request);
+    world
+}
+
+fn serves_workers(world: &World, workers: Vec<Seed>, request_of_them: Seed) {
     world.daemon.on("garden_search", move |request| {
         let closed = request["is"][0] == "closed";
         let found: Vec<Seed> = match request.get("ids") {
-            Some(_) => vec![seed("s-flats", "Flats to compare", "growing", None)],
-            None => (all.iter())
-                .map(|(seed, _)| seed.clone())
+            Some(_) => vec![request_of_them.clone()],
+            None => (workers.iter())
                 .filter(|seed| (seed.status != "growing") == closed)
+                .cloned()
                 .collect(),
         };
         let hit = |seed| GardenSearchHit {
@@ -10617,7 +10678,6 @@ fn iris_with_many_workers(dark: bool) -> World {
             ..GardenSearchResultMessage::new()
         })]
     });
-    world
 }
 
 fn asks_about_the_backups(by: &str, prompt: &str, choices: [&str; 2]) -> Ask {

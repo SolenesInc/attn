@@ -87,7 +87,7 @@ local function of(seed: any): Worker
 	local worker = at_rest(seed)
 	local read = from_attn.read.value
 	local state = read("sessions", seed.agent, "state")
-	local asks = read("open_asks", seed.agent) ~= nil
+	local asks = read("open_asks", seed.agent) ~= nil or state == "pending_approval"
 	local stopped = not is_closed(seed) and not state and read("waits", seed.id) == nil
 	if not (is_closed(seed) or stopped) or AT_WORK[state] or asks then
 		worker.failed = false
@@ -122,20 +122,25 @@ local function open(worker: Worker, bot_session: string)
 	end
 end
 
-local LABELS = { working = "Working", asks = "Needs you", done = "Done", failed = "Failed" }
+local LABELS = { working = "Working", rests = "Idle", asks = "Needs you", done = "Done", failed = "Failed" }
 
-export type Kind = "working" | "asks" | "done" | "failed"
+-- One that rests waits for a date or for its bot, so it is not over.
+export type Kind = "working" | "rests" | "asks" | "done" | "failed"
 
 local function kind_of(worker: Worker): Kind
 	if not worker.busy then
 		return if worker.failed then "failed" else "done"
+	elseif worker.asks then
+		return "asks"
 	end
-	return if worker.asks then "asks" else "working"
+	return if AT_WORK[worker.state or ""] then "working" else "rests"
 end
 
 local function drawn(kind: Kind, still: boolean): any
 	if kind == "working" then
 		return if still then ui.dot({ state = "working" }) else ui.busyDots({ key = "busy" })
+	elseif kind == "rests" then
+		return ui.dot({ state = "idle" })
 	elseif kind == "asks" then
 		return if still then ui.dot({ state = "waiting_input" }) else ui.askMark({ count = 1, bot = true })
 	elseif kind == "done" then
@@ -149,24 +154,37 @@ local function mark(kind: Kind, still: boolean?): any
 	return ui.row({ role = "img", label = LABELS[kind], w = 20, h = 20, center = true }, { drawn(kind, still == true) })
 end
 
-local function group_kind(all: { Worker }): Kind
-	local kind: Kind = "done"
+-- The first of the kinds that one of them has. Only "failed" and "done" say that all are over.
+local function group_kind(all: { Worker }, kinds: { Kind }?): Kind
+	local found = {}
 	for _, worker in all do
-		if worker.asks then
-			return "asks"
-		elseif worker.busy then
-			kind = "working"
+		found[kind_of(worker)] = true
+	end
+	for _, kind in kinds or { "asks", "working", "rests" } :: { Kind } do
+		if found[kind] then
+			return kind
 		end
 	end
-	return kind
+	return if found.failed then "failed" else "done"
 end
 
-local function count(all: { Worker }, in_all: number): string
-	local done = in_all
+local function is_over(kind: Kind): boolean
+	return kind == "failed" or kind == "done"
+end
+
+-- The runs of a routine share one row for good, so it does not count the failed ones.
+local function count(all: { Worker }, in_all: number, of_a_routine: boolean): string
+	local done, failed = in_all, 0
 	for _, worker in all do
 		done -= if worker.busy then 1 else 0
+		failed += if worker.failed then 1 else 0
 	end
-	return if done < in_all then done .. " of " .. in_all .. " done" else in_all .. " workers"
+	if done < in_all then
+		return done .. " of " .. in_all .. " done"
+	elseif failed > 0 and not of_a_routine then
+		return failed .. " of " .. in_all .. " failed"
+	end
+	return in_all .. " workers"
 end
 
 return {
@@ -176,6 +194,7 @@ return {
 	count = count,
 	group_kind = group_kind,
 	is_closed = is_closed,
+	is_over = is_over,
 	kind_of = kind_of,
 	label = function(kind: Kind): string
 		return LABELS[kind]
