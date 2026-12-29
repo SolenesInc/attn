@@ -4,7 +4,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { CommandBlock, CommandRun, Part, PhoneAsk, Question } from 'attn-phone-core/asks/ask'
 import { toBase64 } from 'attn-phone-core/bytes'
-import { homeArtifactsApi, homeAskDismissApi, homeAttachmentsApi } from 'attn-phone-core/link'
+import { homeArtifactsApi, homeAskDismissApi, homeAttachmentsApi, homeSlugsApi } from 'attn-phone-core/link'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
@@ -216,40 +216,48 @@ describe('asks on the phone', () => {
   it.effect('opens a mentioned seed and returns to the unfinished ask', () =>
     phone({ pairings: [personal] }, (w) =>
       Effect.gen(function* () {
-        yield* w.home(personal).welcome(9)
+        yield* w.home(personal).welcome(homeSlugsApi)
         yield* w.online(personal)
         const linked = ask(
           'a-linked',
           1,
           [
-            { markdown: '# Cache plan\n\nRead `old-work`.', question: null },
+            { markdown: '# Cache plan\n\nRead `old-work` and say what below.', question: null },
             { markdown: null, question: choiceQuestion },
           ],
           'Review old-work',
         )
-        const mentions = [{ text: 'old-work', seed_id: 's-abcdef' }]
-        const mentioned = (found: typeof mentions) =>
+        const slugLookup = (found: ReadonlyArray<{ id: string; slug: string; status: string }>) =>
           w.replyTo(
-            w.home(personal).request('ask_seed_mentions', (command) => command['ask_id'] === linked.id),
-            { event: 'ask_seed_mentions_result', mentions: found },
+            w.home(personal).request('seed_lookup', (command) => Array.isArray(command['slugs'])),
+            { event: 'seed_lookup_result', seeds: found },
           )
+        yield* w.home(personal).garden([])
         yield* arrive(w, personal, [linked])
+        assert.strictEqual(w.sent('seed_lookup').length, 0)
         yield* openFirstAsk(w)
-        yield* mentioned(mentions)
+        yield* slugLookup([{ id: 's-abcdef', slug: 'old-work', status: 'withered' }])
+        assert.deepStrictEqual(
+          w.sent('seed_lookup').map(({ command }) => command['slugs']),
+          [['old-work']],
+        )
+        assert.strictEqual(w.sent('ask_seed_mentions').length, 0)
         yield* w.expect(Locator.inside(testId('ask-screen'), role('header'))).toHaveCount(1)
+        yield* w.expect(role('link', 'old-work')).toHaveCount(2)
+        yield* w.expect(role('link', 'what')).toBeAbsent()
         yield* w.type(textbox('Note'), 'Keep my draft')
-        yield* w.press(role('button', 'old-work'))
+        yield* w.press(nth(role('link', 'old-work'), 0))
         yield* w.replyTo(
           w.home(personal).request('seed_get', (command) => command['seed_id'] === 's-abcdef'),
           { event: 'seed_error', message: 'Unavailable' },
         )
         yield* w.press(role('button', '‹ Ask'))
         assert.strictEqual(yield* w.prop(textbox('Note'), 'value'), 'Keep my draft')
-        yield* w.expect(role('button', 'old-work')).toExist()
-        assert.strictEqual(w.sent('ask_seed_mentions').length, 1)
+        yield* w.expect(role('link', 'old-work')).toHaveCount(2)
+        assert.strictEqual(w.sent('seed_lookup').length, 1)
         yield* w.home(personal).garden([])
-        yield* mentioned([])
-        yield* w.expect(role('button', 'old-work')).toBeAbsent()
+        yield* slugLookup([])
+        yield* w.expect(role('link', 'old-work')).toBeAbsent()
       }),
     ),
   )

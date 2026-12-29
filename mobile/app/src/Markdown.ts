@@ -68,7 +68,6 @@ export type MarkdownContext = {
   readonly diagram: (code: string) => DiagramState
   readonly mention: ShowMention
   readonly mentions: MentionIndex | null
-  readonly openMention: ((seedId: string) => AppMessage) | null
   readonly files: ReadonlyMap<string, Place>
   readonly press: (href: string) => AppMessage
   /** The listed files that a tap on their written paths opens. */
@@ -109,7 +108,6 @@ export const plainContext = (
   diagram,
   mention,
   mentions: null,
-  openMention: null,
   files: new Map(),
   press,
   commands: null,
@@ -225,19 +223,12 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     context.paths === undefined ? null : fileNamed(context.paths.listed, code)
 
   const mentionText = (text: string, font: MentionFont): ReadonlyArray<Inline> => {
-    const { mention, mentions, openMention } = context
+    const { mention, mentions } = context
     if (!mentions) return pathText(text)
     return mentions.split(text).flatMap((piece) => {
       if (typeof piece === 'string') return pathText(piece)
       const shown = mention(piece.mention)
-      if (shown.status === 'known') return MentionWords(h, shown, font, piece.text, [piece.text])
-      if (shown.status === 'absent' || !openMention) return piece.text
-      return h.text
-        .prop('accessibilityRole', 'button')
-        .prop('accessibilityLabel', piece.text)
-        .style({ color: palette.accent, textDecorationLine: 'underline' })
-        .on('press', () => openMention(piece.mention.id))
-        .children(piece.text)
+      return shown.status === 'known' ? MentionWords(h, shown, font, piece.text, [piece.text]) : piece.text
     })
   }
 

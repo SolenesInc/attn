@@ -622,11 +622,6 @@ describe('forgetting a pairing', () => {
       w.take('fetchImage', (call) => call.pairingId === pairing.id && loadsAskImage('shot.png', askId)(call)),
       'data:image/png;base64,c2hvdA==',
     )
-  const mentioned = (w: World, pairing: Pairing, askId: string) =>
-    w.replyTo(
-      w.home(pairing).request('ask_seed_mentions', (command) => command['ask_id'] === askId),
-      { event: 'ask_seed_mentions_result', mentions: [] },
-    )
   const openSeed = (w: World, pairing: Pairing, seed: GardenSeed) =>
     Effect.gen(function* () {
       yield* w.press(role('button', seed.title))
@@ -694,13 +689,11 @@ describe('forgetting a pairing', () => {
           yield* backToQueue(w)
 
           yield* w.press(nth(testId('ask-entry'), 0))
-          yield* mentioned(w, personal, 'a-1')
           yield* w.type(textbox('Note'), 'personal ask note')
           yield* w.press(testId('ask-send'))
           yield* w.refuse(w.home(personal).request('ask_answer'), 'personal offline')
           yield* w.press(role('button', '‹ Queue'))
           yield* w.press(nth(testId('ask-entry'), 1))
-          yield* mentioned(w, work, 'a-2')
           yield* w.type(textbox('Note'), 'work ask note')
           yield* w.press(testId('ask-send'))
           yield* w.refuse(w.home(work).request('ask_answer'), 'work offline')
@@ -729,7 +722,6 @@ describe('forgetting a pairing', () => {
           yield* w.expect(Locator.text('Alder gone')).toExist()
           assert.strictEqual(yield* cancelWaitShown(w), 1)
           yield* w.press(nth(testId('ask-entry'), 0))
-          yield* mentioned(w, work, 'a-2')
           assert.strictEqual(yield* noteOf(w), 'work ask note')
           yield* w.expect(Locator.text('Not sent: work offline')).toExist()
           yield* w.press(role('button', '‹ Queue'))
@@ -767,7 +759,6 @@ describe('forgetting a pairing', () => {
           assert.strictEqual(yield* cancelWaitShown(w), 1)
           yield* w.expect(role('button', 'Wake now')).toExist()
           yield* w.press(nth(testId('ask-entry'), 0))
-          yield* mentioned(w, again, 'a-1')
           assert.strictEqual(yield* noteOf(w), '')
           yield* w.expect(Locator.text('Not sent: personal offline')).toBeAbsent()
           yield* w.press(role('button', '‹ Queue'))

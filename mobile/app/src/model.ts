@@ -126,8 +126,6 @@ export type MoveDraft = typeof MoveDraft.Type
 export const Copied = Schema.Struct({ text: Schema.String, failure: Schema.NullOr(Schema.String) })
 export type Copied = typeof Copied.Type
 
-export const SeedMention = Schema.Struct({ text: Schema.String, seed_id: Schema.String })
-
 export const Composer = Schema.Struct({ text: Schema.String, sending: Schema.Boolean, note: Schema.String })
 export type Composer = typeof Composer.Type
 
@@ -264,6 +262,7 @@ export const SeedVisuals = Schema.Struct({
   markdowns: Schema.Array(Schema.String),
   diagrams: Schema.Array(Schema.String),
   mentioned: Schema.Array(Mentioned),
+  asks: Schema.optionalKey(Schema.Array(Schema.Struct({ pairingId: Schema.String, askId: Schema.String }))),
   /** Whether the screen says how long ago things happened, which the clock keeps true. */
   ages: Schema.Boolean,
   /** Whether the person carries a surface's node, so that the page under it must not scroll with the finger. */
@@ -452,7 +451,6 @@ export const OwnerModel = Schema.Struct({
   surfaceRuns: Schema.Finite,
   seedNotes: Schema.Record(Schema.String, NoteDraft),
   seedChanges: Schema.Record(Schema.String, Schema.Finite),
-  gardenChanges: Schema.Record(Schema.String, Schema.Finite),
   seedVisuals: Schema.Array(SeedVisuals),
   lookedUp: Schema.Record(Schema.String, LookedUp),
   slugs: Schema.Record(Schema.String, SlugLookedUp),
@@ -813,18 +811,6 @@ const screenCases = {
   PressedShowFile: {},
   PressedShareFile: {},
   PressedRunCommand: { ...Asked, index: Schema.Finite },
-  SucceededGetAskSeedMentions: {
-    pairingId: Schema.String,
-    askId: Schema.String,
-    version: Schema.Finite,
-    mentions: Schema.Array(SeedMention),
-  },
-  FailedGetAskSeedMentions: {
-    pairingId: Schema.String,
-    askId: Schema.String,
-    version: Schema.Finite,
-    message: Schema.String,
-  },
   SucceededGetSeed: { ...Seeded, detail: SeedDetail },
   FailedGetSeed: { ...Seeded, message: Schema.String },
   PressedReloadSeed: {},

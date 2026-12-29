@@ -31,8 +31,6 @@ import {
   plainInline,
   redundantTitle,
 } from 'attn-phone-core/asks/markdown'
-import { createSeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
-import { homeAskMentionsApi } from 'attn-phone-core/link'
 import type { Pairing } from 'attn-phone-core/pairing'
 import { Effect, Schema } from 'effect'
 import {
@@ -44,26 +42,9 @@ import {
   type MarkdownContext,
   type NumberCommand,
 } from './Markdown'
-import { mentionedIn, mentionsShown } from './mentions'
-import {
-  AppMessage,
-  Copied,
-  SeedMention,
-  Zoom,
-  isOwnerMessage,
-  type GalleryPicture,
-  type OwnerModel,
-} from './model'
-import {
-  Owner,
-  answeringOf,
-  askMarkdowns,
-  askRowOf,
-  draftOf,
-  imageKey,
-  replyFailure,
-  unsentIn,
-} from './Owner'
+import { mentionsShown, wordsShown } from './mentions'
+import { AppMessage, Copied, Zoom, isOwnerMessage, type GalleryPicture, type OwnerModel } from './model'
+import { Owner, answeringOf, askMarkdowns, askRowOf, draftOf, imageKey, unsentIn } from './Owner'
 import {
   Page,
   PushNotes,
@@ -842,7 +823,9 @@ export const AskScreen = (
   const asksFor = ask.seedTitle ?? ask.routine
   const asked = { pairingId: row.pairing.id, askId: ask.id }
   const first = shows !== 'questions' && !ask.tooLarge && ask.parts[0]?.markdown
-  const omit = first ? redundantTitle(ask.subject, first, context.mentions) : null
+  const omit = first
+    ? redundantTitle(ask.subject, first, context.mentions, (m) => context.mention(m).status === 'known')
+    : null
   const numbering = numberedCommands(row)
   const active = activeQuestions(
     ask,
@@ -1104,7 +1087,6 @@ const askFiles = (row: AskRow) => {
 export const askContext = (
   owner: OwnerModel,
   copied: Copied | null,
-  mentions: ReadonlyArray<typeof SeedMention.Type>,
   palette: Palette,
   row: AskRow,
 ): MarkdownContext => ({
@@ -1112,8 +1094,7 @@ export const askContext = (
   image: (src) => imageShown(owner, { pairingId: row.pairing.id, askId: row.ask.id }, src),
   diagram: diagramShown(owner),
   mention: mentionsShown(owner, row.pairing.id),
-  mentions: createSeedMentionIndex(mentions),
-  openMention: (seedId) => AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId }),
+  mentions: wordsShown(owner, row.pairing.id),
   ...askFiles(row),
   commands: {
     place: (address) =>
@@ -1141,54 +1122,6 @@ export class CopyText extends Command.Service<CopyText>()('attn/CopyText', {
   )
 }
 
-export class GetAskSeedMentions extends Command.Service<GetAskSeedMentions>()('attn/GetAskSeedMentions', {
-  args: { pairingId: Schema.String, askId: Schema.String, version: Schema.Finite },
-  success: AppMessage,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const phone = yield* Phone
-      return ({ pairingId, askId, version }) =>
-        phone.request(pairingId, { cmd: 'ask_seed_mentions', ask_id: askId }).pipe(
-          Effect.match({
-            onSuccess: (reply) =>
-              reply.event !== 'ask_seed_mentions_result'
-                ? AppMessage.FailedGetAskSeedMentions({
-                    pairingId,
-                    askId,
-                    version,
-                    message: replyFailure(reply.event),
-                  })
-                : reply.error
-                  ? AppMessage.FailedGetAskSeedMentions({ pairingId, askId, version, message: reply.error })
-                  : AppMessage.SucceededGetAskSeedMentions({
-                      pairingId,
-                      askId,
-                      version,
-                      mentions: reply.mentions,
-                    }),
-            onFailure: ({ message }) =>
-              AppMessage.FailedGetAskSeedMentions({ pairingId, askId, version, message }),
-          }),
-        )
-    }),
-  )
-}
-
-const Mentions = Schema.Struct({
-  version: Schema.Finite,
-  list: Schema.Array(SeedMention),
-  error: Schema.String,
-})
-type Mentions = typeof Mentions.Type
-
-const refreshMentions = (owner: OwnerModel, asked: Asked, mentions: Mentions) => {
-  const home = owner.homes.find((entry) => entry.pairing.id === asked.pairingId)
-  if (!home || home.api < homeAskMentionsApi || home.status !== 'online') return null
-  const version = mentions.version + 1
-  return { mentions: { version, list: [], error: '' }, fetch: GetAskSeedMentions.make({ ...asked, version }) }
-}
-
 export const Ask = Native.component({
   name: 'Ask',
   props: Schema.Struct({
@@ -1203,8 +1136,6 @@ export const Ask = Native.component({
     copied: Schema.NullOr(Copied),
     zoom: Schema.NullOr(Zoom),
     zoomWidth: Schema.NullOr(Schema.Finite),
-    mentions: Mentions,
-    seenGarden: Schema.NullOr(Schema.Finite),
     sending: Schema.Boolean,
   }),
   message: AppMessage,
@@ -1212,14 +1143,11 @@ export const Ask = Native.component({
     owner: {
       owner: Owner,
       onChange: () => AppMessage.ChangedOwner(),
-      report: ({ mentions }, { pairingId }) => ({
+      report: (_, { pairingId, askId }) => ({
         markdowns: [],
         diagrams: [],
-        mentioned: mentionedIn(pairingId, {
-          seeds: mentions.list.map(({ seed_id }) => seed_id),
-          sessions: [],
-          slugs: [],
-        }),
+        mentioned: [],
+        asks: [{ pairingId, askId }],
         ages: false,
       }),
     },
@@ -1233,8 +1161,6 @@ export const Ask = Native.component({
       copied: null,
       zoom: null,
       zoomWidth: null,
-      mentions: { version: 0, list: [], error: '' },
-      seenGarden: null,
       sending: false,
     }).run(mounted),
   update: ($, message) => {
@@ -1255,42 +1181,18 @@ export const Ask = Native.component({
         const artifact = artifactLink(message.url)
         return artifact ? $.run(openArtifact({ ...asked, ...artifact })) : $.send(Owner, message)
       }
-      case 'Mounted': {
-        const refreshed = refreshMentions(owner, asked, $.model.mentions)
-        const seen = $.evolve({
-          seenGarden: owner.gardenChanges[asked.pairingId] ?? 0,
+      case 'Mounted':
+        return $.evolve({
           sending: answeringOf(owner, key)?.status === 'sending',
-          ...(refreshed ? { mentions: refreshed.mentions } : {}),
         })
-        return refreshed ? seen.run(refreshed.fetch) : seen
-      }
       case 'ChangedOwner': {
-        const garden = owner.gardenChanges[asked.pairingId] ?? 0
         const status = answeringOf(owner, key)?.status
         const answered = $.model.sending && status === undefined
-        const refreshed =
-          $.model.seenGarden !== null && garden !== $.model.seenGarden
-            ? refreshMentions(owner, asked, $.model.mentions)
-            : null
-        if (garden === $.model.seenGarden && $.model.sending === (status === 'sending') && !answered)
-          return $.model
+        if ($.model.sending === (status === 'sending') && !answered) return $.model
         return $.evolve({
-          seenGarden: garden,
           sending: status === 'sending',
-          ...(refreshed ? { mentions: refreshed.mentions } : {}),
-        }).run(
-          ...(refreshed ? [refreshed.fetch] : []),
-          ...(answered && asked.place === 'page' ? [showRoot(AppRoute.Queue())] : []),
-        )
+        }).run(...(answered && asked.place === 'page' ? [showRoot(AppRoute.Queue())] : []))
       }
-      case 'SucceededGetAskSeedMentions':
-        return message.version === $.model.mentions.version
-          ? $.evolve({ mentions: { version: message.version, list: message.mentions, error: '' } })
-          : $.model
-      case 'FailedGetAskSeedMentions':
-        return message.version === $.model.mentions.version
-          ? $.evolve({ mentions: { version: message.version, list: [], error: message.message } })
-          : $.model
       case 'PressedImage': {
         const gallery = galleryOf(owner, asked, message.src)
         return gallery ? $.evolve({ zoom: gallery }) : $.model
@@ -1337,13 +1239,13 @@ export const Ask = Native.component({
       h,
       palette,
       row
-        ? askContext(owner, model.copied, model.mentions.list, palette, row)
+        ? askContext(owner, model.copied, palette, row)
         : plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId)),
       {
         row,
         draft: draftOf(owner, key),
         sending: answering?.status === 'sending',
-        error: answering?.status === 'failed' ? answering.message : model.mentions.error,
+        error: answering?.status === 'failed' ? answering.message : '',
         attachError: owner.askAttachNotes[key] ?? '',
         followsOpen: model.followsOpen,
         ownWords: model.ownWords,

@@ -36,7 +36,6 @@ export const pongDeadlineMs = 10_000
 const homePingApi = 2
 export const homeTerminalApi = 4
 export const homeGardenApi = 6
-export const homeAskMentionsApi = 9
 export const homeForgetApi = 13
 export const homePushBellApi = 16
 export const homePushReconcileApi = 17
@@ -497,7 +496,6 @@ const openSocket = (
       case 'chat_draft_save_result':
       case 'ask_answer_result':
       case 'ask_dismiss_result':
-      case 'ask_seed_mentions_result':
       case 'ask_command_open_result':
       case 'ask_image_chunk':
       case 'ask_image_error':

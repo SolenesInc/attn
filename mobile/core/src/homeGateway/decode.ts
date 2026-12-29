@@ -31,7 +31,6 @@ import {
   type HomeGatewayAskImageError,
   type HomeGatewayChatPictureChunk,
   type HomeGatewayChatPictureError,
-  type HomeGatewayAskSeedMentionsResult,
   type HomeGatewayAttachmentDiscardResult,
   type HomeGatewayAttachmentPutResult,
   type HomeGatewayChatDraftChanged,
@@ -98,7 +97,6 @@ export type HomeGatewayEvent =
   | HomeGatewayAskImageError
   | HomeGatewayChatPictureChunk
   | HomeGatewayChatPictureError
-  | HomeGatewayAskSeedMentionsResult
   | HomeGatewayChatDraftChanged
   | HomeGatewayChatDrafts
   | HomeGatewayChatDraftSaveResult
@@ -348,8 +346,6 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayAskAnswerResult(frame)
     case 'ask_dismiss_result':
       return Convert.toHomeGatewayAskDismissResult(frame)
-    case 'ask_seed_mentions_result':
-      return Convert.toHomeGatewayAskSeedMentionsResult(frame)
     case 'ask_command_open_result':
       return Convert.toHomeGatewayAskCommandOpenResult(frame)
     case 'ask_image_chunk':

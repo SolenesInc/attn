@@ -62,7 +62,7 @@ import {
   type LinkEvent,
   type Reply,
 } from 'attn-phone-core/link'
-import { addressedIds, type MentionedIds } from 'attn-phone-core/mentions'
+import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
 import { cardSurface } from 'attn-phone-core/moduleCards'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
 import {
@@ -1091,7 +1091,6 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     waitRequests: withoutPrefix(model.waitRequests, waitKey(pairingId, '')),
     seedNotes: withoutPrefix(model.seedNotes, seedKey(pairingId, '')),
     seedChanges: withoutPrefix(model.seedChanges, seedKey(pairingId, '')),
-    gardenChanges: withKey(model.gardenChanges, pairingId, null),
     composers: withoutPrefix(model.composers, composerKey({ pairingId, sessionId: '' })),
     chatDrafts: withoutPrefix(model.chatDrafts, composerKey({ pairingId, sessionId: '' })),
     commentDrafts: withoutPrefix(model.commentDrafts, commentsOn(pairingId)),
@@ -1454,10 +1453,22 @@ const requestsStillWaiting = (
 
 const askIds = new WeakMap<PhoneAsk, MentionedIds>()
 
+const askText = (ask: PhoneAsk): string =>
+  [
+    ask.subject,
+    ask.re?.answer ?? '',
+    ...ask.parts.flatMap((part) => [
+      part.markdown ?? '',
+      part.question?.prompt ?? '',
+      part.question?.context ?? '',
+      ...(part.question?.choices.flatMap((choice) => [choice.label, choice.description ?? '']) ?? []),
+    ]),
+  ].join('\n')
+
 const idsInAsk = (ask: PhoneAsk): MentionedIds => {
   const known = askIds.get(ask)
   if (known) return known
-  const ids = addressedIds(JSON.stringify(ask))
+  const ids = writtenIds(askText(ask), false)
   askIds.set(ask, ids)
   return ids
 }
@@ -1477,9 +1488,14 @@ const lookUpMentions = (model: OwnerModel): Out => {
   for (const home of model.homes) {
     if (home.status !== 'online' || home.api < homeMentionsApi) continue
     const pairingId = home.pairing.id
+    const shownAsks = new Set(
+      model.seedVisuals.flatMap((shown) =>
+        (shown.asks ?? []).filter((ask) => ask.pairingId === pairingId).map((ask) => ask.askId),
+      ),
+    )
     const mentioned = [
       ...model.seedVisuals.flatMap((shown) => shown.mentioned.filter((ids) => ids.pairingId === pairingId)),
-      ...home.asks.map(idsInAsk),
+      ...home.asks.filter((ask) => shownAsks.has(ask.id)).map(idsInAsk),
     ]
     const ask = (kind: 'seeds' | 'sessions', held: ReadonlyArray<{ readonly id: string }>) => {
       const known = new Set(held.map(({ id }) => id))
@@ -1542,7 +1558,6 @@ const receiveGarden = (
   ...model,
   homes: updateHome(model.homes, pairingId, (home) => ({ ...home, garden: seeds })),
   waitRequests: requestsStillWaiting(model.waitRequests, pairingId, seeds),
-  gardenChanges: bump(model.gardenChanges, pairingId),
   slugs: slugsToAskAgain(model.slugs, pairingId),
 })
 
@@ -1791,7 +1806,6 @@ export const initialModel: OwnerModel = {
   surfaceRuns: 0,
   seedNotes: {},
   seedChanges: {},
-  gardenChanges: {},
   seedVisuals: [],
   lookedUp: {},
   slugs: {},
@@ -2076,7 +2090,6 @@ export const Owner = Native.component({
     ChangedSeed: ($, { pairingId, seedId }) =>
       $.evolve({
         seedChanges: (changes) => bump(changes, seedKey(pairingId, seedId)),
-        gardenChanges: (changes) => bump(changes, pairingId),
       }),
     WentOffline: ($, { pairingId }) =>
       $.evolve({

@@ -2,6 +2,7 @@ import { Locator, TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
+import { homeSlugsApi } from 'attn-phone-core/link'
 import { Effect } from 'effect'
 import {
   layOutViewsAround,
@@ -74,24 +75,22 @@ const swipeBack = (w: World, on: Locator.Locator, dx: number, vx = 0) =>
 const onIPhone = <E>(body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>) =>
   phone({ pairings: [personal], platform: 'ios' }, (w) =>
     Effect.gen(function* () {
-      yield* w.home(personal).welcome(9)
+      yield* w.home(personal).welcome(homeSlugsApi)
       yield* w.online(personal)
       yield* body(w)
     }),
   )
 
-const mentioned = (w: World) =>
-  w.replyTo(w.home(personal).request('ask_seed_mentions'), {
-    event: 'ask_seed_mentions_result',
-    mentions: [{ text: 'old-work', seed_id: 's-abcdef' }],
-  })
-
 const openLinkedAsk = (w: World) =>
   Effect.gen(function* () {
+    yield* w.home(personal).garden([])
     yield* w.home(personal).asks([linked])
     yield* w.answer(w.take('fetchImage', loadsAskImage('shots/board.png')), board)
     yield* w.press(testId('ask-entry'))
-    yield* mentioned(w)
+    yield* w.replyTo(
+      w.home(personal).request('seed_lookup', (command) => Array.isArray(command['slugs'])),
+      { event: 'seed_lookup_result', seeds: [{ id: 's-abcdef', slug: 'old-work', status: 'withered' }] },
+    )
   })
 
 describe('an edge swipe on the iPhone goes back as ‹ does', () => {
@@ -101,7 +100,7 @@ describe('an edge swipe on the iPhone goes back as ‹ does', () => {
       onIPhone((w) =>
         Effect.gen(function* () {
           yield* openLinkedAsk(w)
-          yield* w.press(role('button', 'old-work'))
+          yield* w.press(nth(role('link', 'old-work'), 0))
           yield* w.replyTo(
             w.home(personal).request('seed_get', (command) => command['seed_id'] === 's-abcdef'),
             {
@@ -188,7 +187,7 @@ describe('an edge swipe on the iPhone goes back as ‹ does', () => {
   it.effect('takes no swipe on a full-screen view on Android', () =>
     phone({ pairings: [personal], platform: 'android' }, (w) =>
       Effect.gen(function* () {
-        yield* w.home(personal).welcome(9)
+        yield* w.home(personal).welcome(homeSlugsApi)
         yield* w.online(personal)
         yield* openLinkedAsk(w)
         yield* w.press(role('imagebutton', 'Open the board full screen'))
@@ -362,7 +361,7 @@ describe('the keyboard', () => {
         w.device.showKeyboard(300)
         yield* w.settle
         assert.isTrue(yield* w.keyboardOpen)
-        yield* w.press(role('button', 'old-work'))
+        yield* w.press(nth(role('link', 'old-work'), 0))
         assert.isFalse(yield* w.keyboardOpen)
       }),
     ),
@@ -374,7 +373,7 @@ describe('a leaving screen', () => {
     onIPhone((w) =>
       Effect.gen(function* () {
         yield* openLinkedAsk(w)
-        yield* w.press(role('button', 'old-work'))
+        yield* w.press(nth(role('link', 'old-work'), 0))
         yield* w.replyTo(
           w.home(personal).request('seed_get', (command) => command['seed_id'] === 's-abcdef'),
           { event: 'seed_error', message: 'Unavailable' },

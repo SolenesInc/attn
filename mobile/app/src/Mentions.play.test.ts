@@ -319,7 +319,11 @@ const namingAsk: PhoneAsk = {
   sessionId: 's1',
   subject: 'Which way?',
   parts: [
-    { markdown: 'Read old-work first, or `s-abcdef`, then `old-work`.', question: null, amendedAt: null },
+    {
+      markdown: 'Read old-work first, or `s-abcdef`, then `old-work`; say what below.',
+      question: null,
+      amendedAt: null,
+    },
   ],
   createdAt: now - 60_000,
   seedSlug: 'cache-store',
@@ -340,21 +344,38 @@ const namingAsk: PhoneAsk = {
 it.effect('marks the seeds that an ask names, and one its garden no longer lists', () =>
   phone({ pairings: [personal] }, (w) =>
     Effect.gen(function* () {
-      yield* w.home(personal).welcome(37)
+      yield* w.home(personal).welcome(41)
       yield* w.home(personal).sessions([])
       yield* w.home(personal).garden([])
       yield* w.home(personal).asks([namingAsk])
+      assert.strictEqual(w.sent('seed_lookup').length, 0)
       yield* w.press(Locator.text('Which way?'))
-      yield* w.replyTo(w.home(personal).request('ask_seed_mentions'), {
-        event: 'ask_seed_mentions_result',
-        mentions: [
-          { text: 'old-work', seed_id: 's-abcdef' },
-          { text: 's-abcdef', seed_id: 's-abcdef' },
-        ],
+      yield* w.replyTo(
+        w
+          .home(personal)
+          .request('seed_lookup', (command) => Array.isArray(command['ids']) && command['ids'].length > 0),
+        { event: 'seed_lookup_result', seeds: [{ id: 's-abcdef', status: 'withered' }] },
+      )
+      const bySlug = new Map([
+        ['old-work', { id: 's-abcdef', slug: 'old-work', status: 'withered' }],
+        ['what', { id: 's-what01', slug: 'what', status: 'harvested' }],
+      ])
+      const slugRequest = w
+        .home(personal)
+        .request('seed_lookup', (command) => Array.isArray(command['slugs']))
+      const asked = (slugRequest.command['slugs'] ?? []) as ReadonlyArray<string>
+      yield* w.replyTo(slugRequest, {
+        event: 'seed_lookup_result',
+        seeds: asked.flatMap((slug) => {
+          const hit = bySlug.get(slug)
+          return hit ? [hit] : []
+        }),
       })
-      yield* answerSeeds(w, [{ id: 's-abcdef', status: 'withered' }])
+      assert.deepStrictEqual(slugsAsked(w), [['old-work']])
+      assert.strictEqual(w.sent('ask_seed_mentions').length, 0)
       yield* w.expect(marked('old-work', 'Withered')).toHaveCount(2)
       yield* w.expect(marked('s-abcdef', 'Withered')).toExist()
+      yield* w.expect(link('what')).toBeAbsent()
       yield* w.expect(role('link')).toHaveCount(3)
     }),
   ),
@@ -363,7 +384,7 @@ it.effect('marks the seeds that an ask names, and one its garden no longer lists
 it.effect('keeps the subject of an ask when only it names a seed in backticks', () =>
   phone({ pairings: [personal] }, (w) =>
     Effect.gen(function* () {
-      yield* w.home(personal).welcome(37)
+      yield* w.home(personal).welcome(41)
       yield* w.home(personal).sessions([])
       yield* w.home(personal).garden([seed('s-4n8r2k', 'Fix the rounding', { status: 'growing' })])
       yield* w.home(personal).asks([
@@ -374,10 +395,7 @@ it.effect('keeps the subject of an ask when only it names a seed in backticks', 
         },
       ])
       yield* w.press(Locator.text('Ship s-4n8r2k today?'))
-      yield* w.replyTo(w.home(personal).request('ask_seed_mentions'), {
-        event: 'ask_seed_mentions_result',
-        mentions: [{ text: 's-4n8r2k', seed_id: 's-4n8r2k' }],
-      })
+      assert.strictEqual(w.sent('ask_seed_mentions').length, 0)
       yield* w.expect(marked('s-4n8r2k', 'Growing')).toExist()
     }),
   ),

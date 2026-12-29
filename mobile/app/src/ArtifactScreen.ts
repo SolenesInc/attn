@@ -382,7 +382,19 @@ export const Artifact = Native.component({
     zoomWidth: Schema.NullOr(Schema.Finite),
   }),
   message: AppMessage,
-  reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
+  reads: {
+    owner: {
+      owner: Owner,
+      onChange: () => AppMessage.ChangedOwner(),
+      report: ({ panel }, { pairingId, askId }) => ({
+        markdowns: [],
+        diagrams: [],
+        mentioned: [],
+        asks: panel === 'answer' && askId !== undefined ? [{ pairingId, askId }] : [],
+        ages: false,
+      }),
+    },
+  },
 }).make({
   init: ($) =>
     $.set({
@@ -709,7 +721,7 @@ export const Artifact = Native.component({
                         AskScreen(
                           h,
                           palette,
-                          askContext(owner, null, [], palette, ask.row),
+                          askContext(owner, null, palette, ask.row),
                           ask.open,
                           owner.now,
                           waitedFor,

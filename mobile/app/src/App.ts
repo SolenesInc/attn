@@ -23,7 +23,7 @@ import { AnswerCard, FeedCard, FindSeeds, OpenUnlisted, RunCard, ShowPicture } f
 import { LoadMessageImage, ReadMessageGallery } from './chat/MessageImages'
 import { LoadPicture } from './chat/Pictures'
 import { KeepChatDraft, RestChatDraft, SaveChatDraft } from './chatDrafts'
-import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
+import { Ask, CopyText } from './AskScreen'
 import { FileScreen, ReadFile, ShareFile, ShowFile } from './FileScreen'
 import { Garden, GetSeed, MoveSeed, Seed, ToggleSeedTodo } from './GardenScreen'
 import { AppMessage, isOwnerMessage } from './model'
@@ -360,7 +360,6 @@ export const appLayers = Layer.mergeAll(
   RevokeRule.layer,
   SendAnswer.layer,
   DismissAsk.layer,
-  GetAskSeedMentions.layer,
   LoadImage.layer,
   RunSurfaceAction.layer,
   RunCard.layer,
