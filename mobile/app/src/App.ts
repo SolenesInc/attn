@@ -200,7 +200,8 @@ const ScreenOf = (
     Approvals: ({ params }) => Approvals(s, { props: params }),
     AskCommand: ({ params }) => AskCommand(s, { props: params }),
     File: ({ params, search }) => FileScreen(s, { props: { ...params, ...search } }),
-    Artifact: ({ params, search }) => Artifact(s, { props: { ...params, state: search.state ?? '' } }),
+    Artifact: ({ params, search }) =>
+      Artifact(s, { props: { ...params, ...search, state: search.state ?? '' } }),
   })
 }
 

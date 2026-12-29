@@ -1,7 +1,9 @@
 import { deflateRawSync } from 'node:zlib'
 import { Locator, TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { fromBase64 } from 'attn-phone-core/bytes'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import type { DraftCopy } from 'attn-phone-core/chat/draft'
 import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
@@ -12,6 +14,7 @@ import { homeFilesApi } from 'attn-phone-core/link'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
+import { answeredScript } from './artifactPage'
 import {
   now,
   nth,
@@ -21,6 +24,7 @@ import {
   role,
   session,
   testId,
+  textbox,
   type World,
   galleryIn,
   htmlIn,
@@ -2465,6 +2469,160 @@ describe('inline visuals in an assistant reply', () => {
           yield* deliverFile(w, 'm-1', 'gone.png', { _tag: 'Saved', file: savedGone })
           assert.strictEqual(yield* w.prop(role('image', 'gone'), 'source'), savedGone.uri)
           yield* w.expect(button('Try again')).toBeAbsent()
+        }),
+      ),
+  )
+})
+
+describe('artifact links in a chat', () => {
+  const policy = "default-src data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; base-uri 'none'"
+  const artifactId = 'art-m0qake'
+
+  const serveArtifact = (
+    w: World,
+    html: string,
+    { version, width = null }: { readonly version: number; readonly width?: number | null },
+  ) =>
+    Effect.gen(function* () {
+      const bytes = new TextEncoder().encode(html)
+      yield* w.replyTo(
+        w.home(personal).request('artifact_get', (command) => command['offset'] === 0),
+        {
+          event: 'artifact_chunk',
+          artifact_id: artifactId,
+          version,
+          offset: 0,
+          size: bytes.length,
+          sha256: bytesToHex(sha256(bytes)),
+          ...(width === null ? {} : { width }),
+          policy,
+          data_base64: toBase64(bytes),
+        },
+      )
+    })
+
+  const artifactPageOf = (w: World) =>
+    Effect.map(
+      w.prop(testId('artifact'), 'page'),
+      (shown) => shown as { readonly html: string; readonly baseUrl: string },
+    )
+
+  const nonceOf = (html: string) => /"nonce":"([0-9a-f]+)"/.exec(html)?.[1] ?? ''
+
+  it.effect(
+    'opens artifact links with or without a state without an askId, keeps comments working, refuses proposals, returns to the same chat, and leaves other links alone',
+    () =>
+      opened((w) =>
+        Effect.gen(function* () {
+          const reply = [
+            `Compare [the prototype](attn://artifact/${artifactId}) and [layout B](attn://artifact/${artifactId}#b).`,
+            'Read [the guide](https://example.com/guide).',
+          ].join('\n\n')
+          yield* shows(w, chatOf([asked('u-1', 'Show the layouts'), said('m-1', reply), settled('t-1')]))
+
+          yield* w.press(role('link', 'the prototype'))
+          yield* w.expect(Locator.text('Loading the artifact…')).toExist()
+          yield* w.expect(role('tab', 'Queue')).toBeAbsent()
+          yield* serveArtifact(
+            w,
+            '<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body><p>Grid prototype</p></body></html>',
+            { version: 1, width: 1200 },
+          )
+          assert.deepStrictEqual(
+            w.sent('artifact_get').map(({ command }) => command),
+            [{ cmd: 'artifact_get', artifact_id: artifactId, offset: 0 }],
+          )
+          const plain = yield* artifactPageOf(w)
+          assert.strictEqual(plain.baseUrl, `https://${artifactId}/`)
+          assert.include(plain.html, `<meta http-equiv="Content-Security-Policy" content="${policy}">`)
+          assert.include(plain.html, '<meta name="viewport" content="width=1200">')
+          assert.notInclude(plain.html, 'history.replaceState')
+          assert.include(plain.html, '<p>Grid prototype</p>')
+          yield* w.expect(Locator.text('Version 1')).toExist()
+          yield* w.expect(button('Answer')).toBeAbsent()
+          yield* w.expect(testId('artifact-answer')).toBeAbsent()
+          yield* w.expect(testId('artifact-proposal')).toBeAbsent()
+          assert.deepStrictEqual(w.artifactWatches(), [`open ${artifactId}`])
+
+          yield* w.press(button('Right arrow'))
+          assert.match(w.injected().at(-1) ?? '', /"key":"ArrowRight","code":"ArrowRight"/)
+
+          const nonce = nonceOf(plain.html)
+          yield* w.artifactPage(JSON.stringify({ nonce, answer: { id: 1, question: 'q1', choice: 'Grid' } }))
+          assert.strictEqual(w.injected().at(-1), answeredScript(1, 'this page was not opened from an ask'))
+          yield* w.expect(testId('artifact-proposal')).toBeAbsent()
+          yield* w.expect(testId('artifact-answer')).toBeAbsent()
+
+          yield* w
+            .home(personal)
+            .artifactChanged(artifactId, { version: 1, withdrawn: false, receiver: true })
+          yield* w.press(button('Comment'))
+          yield* w.artifactPage(
+            JSON.stringify({
+              nonce,
+              pick: {
+                text: 'Grid prototype',
+                path: 'body > p',
+                box: { x: 10, y: 20, width: 120, height: 24 },
+                window: { width: 390, height: 760 },
+              },
+            }),
+          )
+          yield* w.type(textbox('Comment'), 'wider gap')
+          yield* w.press(button('Send 1 comment'))
+          const commentSent = w.home(personal).request('artifact_comment')
+          assert.deepStrictEqual(commentSent.command, {
+            cmd: 'artifact_comment',
+            artifact_id: artifactId,
+            window: { width: 390, height: 760 },
+            comments: [
+              {
+                version: 1,
+                text: 'Grid prototype',
+                path: 'body > p',
+                box: { x: 10, y: 20, width: 120, height: 24 },
+                words: 'wider gap',
+              },
+            ],
+          })
+          yield* w.replyTo(commentSent, { event: 'artifact_comment_result', artifact_id: artifactId })
+          assert.deepStrictEqual(yield* w.texts(testId('comments-sent')), ['Sent 1 comment.'])
+
+          yield* w.press(button('Done'))
+          assert.deepStrictEqual(w.artifactWatches(), [`open ${artifactId}`, `close ${artifactId}`])
+          yield* w.expect(testId('artifact-screen')).toBeAbsent()
+          yield* w.expect(testId('chat')).toExist()
+          yield* w.expect(role('link', 'the prototype')).toExist()
+          assert.deepStrictEqual(
+            w.chats().map(({ sessionId, open }) => [sessionId, open]),
+            [['s-1', true]],
+          )
+
+          yield* w.press(role('link', 'layout B'))
+          yield* serveArtifact(w, '<!doctype html><p>Layout B</p>', { version: 1 })
+          const stateful = yield* artifactPageOf(w)
+          assert.include(stateful.html, `history.replaceState(null,'','#'+"b")`)
+          assert.include(stateful.html, '<p>Layout B</p>')
+          yield* w.expect(button('Answer')).toBeAbsent()
+
+          yield* w.home(personal).artifactChanged(artifactId, { version: 2, withdrawn: false })
+          yield* w.press(button('New version 2'))
+          yield* serveArtifact(w, '<!doctype html><p>Layout B v2</p>', { version: 2 })
+          const updated = yield* artifactPageOf(w)
+          assert.include(updated.html, `history.replaceState(null,'','#'+"b")`)
+          assert.include(updated.html, '<p>Layout B v2</p>')
+          yield* w.expect(Locator.text('Version 2')).toExist()
+
+          yield* w.press(button('Done'))
+          yield* w.expect(testId('artifact-screen')).toBeAbsent()
+          yield* w.expect(testId('chat')).toExist()
+
+          const requestsBeforeLink = w.sent('artifact_get').length
+          yield* w.press(role('link', 'the guide'))
+          yield* w.expect(testId('artifact-screen')).toBeAbsent()
+          yield* w.expect(testId('chat')).toExist()
+          assert.strictEqual(w.sent('artifact_get').length, requestsBeforeLink)
+          assert.deepInclude(w.device.log(), { _tag: 'OpenURL', url: 'https://example.com/guide' })
         }),
       ),
   )

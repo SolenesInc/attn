@@ -49,9 +49,9 @@ export const AppRoute = Route.union({
   Surface: Route.make('/surface/:pairingId/:surfaceId', {
     params: { pairingId: Schema.String, surfaceId: Schema.String },
   }),
-  Artifact: Route.make('/artifact/:pairingId/:askId/:artifactId', {
-    params: { pairingId: Schema.String, askId: Schema.String, artifactId: Schema.String },
-    search: { state: Schema.optional(Schema.String) },
+  Artifact: Route.make('/artifact/:pairingId/:artifactId', {
+    params: { pairingId: Schema.String, artifactId: Schema.String },
+    search: { askId: Schema.optional(Schema.String), state: Schema.optional(Schema.String) },
   }),
 })
 export type AppRoute = typeof AppRoute.Type
@@ -68,14 +68,25 @@ export const askInChat = (pairingId: string, sessionId: string, ask: string) =>
 export const back = Router.Back.make().pipe(Command.asNoop)
 
 export const openArtifact = ({
+  pairingId,
+  askId,
+  artifactId,
   state,
-  ...params
 }: {
   readonly pairingId: string
-  readonly askId: string
+  readonly askId?: string
   readonly artifactId: string
   readonly state: string
-}) => open(AppRoute.Artifact({ params, search: state === '' ? {} : { state } }))
+}) =>
+  open(
+    AppRoute.Artifact({
+      params: { pairingId, artifactId },
+      search: {
+        ...(askId === undefined ? {} : { askId }),
+        ...(state === '' ? {} : { state }),
+      },
+    }),
+  )
 
 export class ShowRoot extends Command.Service<ShowRoot>()('attn/ShowRoot', {
   args: { root: AppRoute, top: Schema.NullOr(AppRoute) },

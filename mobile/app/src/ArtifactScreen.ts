@@ -322,11 +322,42 @@ const pickedLabel = (pick: Pick) => (pick.text.trim() === '' ? `On ${pick.path}`
 
 const sentLabel = (count: number) => (count === 1 ? 'Sent 1 comment.' : `Sent ${count} comments.`)
 
+const answerableAsk = (
+  owner: OwnerModel,
+  pairingId: string,
+  askId: string | undefined,
+  offered: typeof Offered.Type | null,
+) => {
+  if (askId === undefined) return null
+  const row = askRowOf(owner, pairingId, askId)
+  if (
+    row === undefined ||
+    row.ask.reply !== null ||
+    row.ask.tooLarge !== null ||
+    questionsOf(row.ask).length === 0
+  )
+    return null
+  const key = askKey(pairingId, askId)
+  const answering = answeringOf(owner, key)
+  const draft = draftOf(owner, key)
+  const open: OpenAsk = {
+    row,
+    draft,
+    sending: answering?.status === 'sending',
+    error: answering?.status === 'failed' ? answering.message : '',
+    followsOpen: false,
+    ownWords: false,
+    unsent: unsentIn(owner, pairingId, row.ask),
+    offered,
+  }
+  return { row, draft, open }
+}
+
 export const Artifact = Native.component({
   name: 'Artifact',
   props: Schema.Struct({
     pairingId: Schema.String,
-    askId: Schema.String,
+    askId: Schema.optional(Schema.String),
     artifactId: Schema.String,
     state: Schema.String,
   }),
@@ -395,22 +426,26 @@ export const Artifact = Native.component({
           : $.evolve({ fetching: true, failure: '' }).run(
               load($.props, $.model.shown === null ? null : $.model.latest),
             )
-      case 'LoadedArtifact':
-        return $.evolve({
+      case 'LoadedArtifact': {
+        const loaded = $.evolve({
           shown: { version: message.version, html: message.html, nonce: message.nonce },
           offered: null,
           fetching: false,
           failure: '',
           latest: (latest) => Math.max(latest, message.version),
-        }).send(
-          Owner,
-          AppMessage.ShowedArtifactVersion({
-            pairingId: $.props.pairingId,
-            askId: $.props.askId,
-            artifactId: $.props.artifactId,
-            version: message.version,
-          }),
-        )
+        })
+        return $.props.askId === undefined
+          ? loaded
+          : loaded.send(
+              Owner,
+              AppMessage.ShowedArtifactVersion({
+                pairingId: $.props.pairingId,
+                askId: $.props.askId,
+                artifactId: $.props.artifactId,
+                version: message.version,
+              }),
+            )
+      }
       case 'FailedArtifact':
         return $.evolve({ fetching: false, failure: message.message })
       case 'FailedArtifactView':
@@ -432,15 +467,16 @@ export const Artifact = Native.component({
       case 'PressedArtifactKey':
         return $.run(RunInArtifact.make({ script: keyScript(message.key) }))
       case 'PressedAnswerSheet':
+        if ($.props.askId === undefined) return $.model
         return $.model.panel === 'comments'
           ? leaveComments({ panel: 'answer' })
           : $.evolve({ panel: $.model.panel === 'answer' ? 'none' : 'answer' })
       case 'PressedProposal': {
         const offered = $.model.offered
-        if (offered === null) return $.model
+        const { pairingId, askId } = $.props
+        if (offered === null || askId === undefined) return $.model
         const opened =
           $.model.panel === 'comments' ? leaveComments({ panel: 'answer' }) : $.evolve({ panel: 'answer' })
-        const { pairingId, askId } = $.props
         const answer =
           draftOf($.reads.owner, askKey(pairingId, askId)).answers[offered.question] ??
           emptyAnswer(offered.question)
@@ -474,7 +510,10 @@ export const Artifact = Native.component({
               : typeof text === 'string' && choice === undefined
                 ? ({ kind: 'text', value: text } as const)
                 : null
-          const row = askRowOf($.reads.owner, $.props.pairingId, $.props.askId)
+          const row =
+            $.props.askId === undefined
+              ? undefined
+              : askRowOf($.reads.owner, $.props.pairingId, $.props.askId)
           const refusal =
             proposed === null || typeof question !== 'string'
               ? malformed
@@ -545,33 +584,16 @@ export const Artifact = Native.component({
     const owner = h.reads.owner
     const palette = paletteOf(owner)
     const { pairingId, askId, artifactId } = h.props
-    const row = askRowOf(owner, pairingId, askId)
-    const key = askKey(pairingId, askId)
-    const answering = answeringOf(owner, key)
-    const answerable =
-      row !== undefined &&
-      row.ask.reply === null &&
-      row.ask.tooLarge === null &&
-      questionsOf(row.ask).length > 0
+    const ask = answerableAsk(owner, pairingId, askId, model.offered)
     const shown = model.shown
     const newer = shown !== null && model.latest > shown.version
     const retry = model.withdrawn
       ? null
       : QuietButton(h, palette, 'Retry', AppMessage.PressedRetryArtifact(), model.fetching)
-    const open: OpenAsk = {
-      row,
-      draft: draftOf(owner, key),
-      sending: answering?.status === 'sending',
-      error: answering?.status === 'failed' ? answering.message : '',
-      followsOpen: false,
-      ownWords: false,
-      unsent: row ? unsentIn(owner, pairingId, row.ask) : [],
-      offered: answerable ? model.offered : null,
-    }
     const versioned = model.batch.some((comment) => comment.version !== model.batch[0]?.version)
     const sendable = gathered(model).length
-    const offered = answerable ? model.offered : null
-    const drafted = offered === null ? undefined : draftOf(owner, key).answers[offered.question]
+    const offered = ask === null ? null : model.offered
+    const drafted = offered === null || ask === null ? undefined : ask.draft.answers[offered.question]
     const chip =
       offered === null ||
       model.panel === 'answer' ||
@@ -652,7 +674,7 @@ export const Artifact = Native.component({
                 : h.view
                     .style({ position: 'absolute', left: 16, right: 16, bottom: 16, alignItems: 'center' })
                     .children(ProposalPill(h, palette, `Proposed answer: ${chip} ›`)),
-              model.panel === 'answer' && answerable
+              model.panel === 'answer' && ask !== null
                 ? Sheet(h, palette, 'artifact-answer', '75%').children(
                     h.scroll
                       .prop('testID', 'artifact-answer-questions')
@@ -664,8 +686,8 @@ export const Artifact = Native.component({
                         AskScreen(
                           h,
                           palette,
-                          askContext(owner, null, [], palette, row),
-                          open,
+                          askContext(owner, null, [], palette, ask.row),
+                          ask.open,
                           owner.now,
                           waitedFor,
                           'questions',
@@ -678,7 +700,7 @@ export const Artifact = Native.component({
                         borderTopWidth: 1,
                         borderColor: palette.line,
                       })
-                      .children(AskSend(h, palette, open)),
+                      .children(AskSend(h, palette, ask.open)),
                   )
                 : null,
               model.panel === 'comments' && model.receiver
@@ -776,7 +798,7 @@ export const Artifact = Native.component({
                     shown === null,
                   ).prop('accessibilityLabel', artifactKeyLabels[pressed].name),
                 ),
-                answerable
+                ask !== null
                   ? BarButton(
                       h,
                       palette,

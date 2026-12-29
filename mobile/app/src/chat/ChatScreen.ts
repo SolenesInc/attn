@@ -40,6 +40,7 @@ import {
   type QueueSession,
 } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
+import { artifactLink } from '../artifactPage'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
 import { BotTop, HeaderButton, QuestionSign } from '../Bots'
@@ -61,7 +62,7 @@ import { Owner, hideKeyboard, pageIn, placeFilesCommand, replyFailure, saysSomet
 import { ZoomView, carries, diagramShown, zoomAfter, zoomWidths } from '../Page'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
-import { navigationOf } from '../routes'
+import { navigationOf, openArtifact } from '../routes'
 import { Title, chatDark, chatLight, readable, type ChatPalette, type H } from '../ui'
 import { days } from './Clocks'
 import { Composer, StopDialog, draftNote, showCaret, showStart } from './Composer'
@@ -1524,6 +1525,10 @@ export const ChatScreen = Native.component({
         return $.evolve({ zoom: { kind: 'gallery', pictures: message.pictures, at: message.at } })
       case 'FailedMessageGallery':
         return $.evolve({ toast: message.message }).run(WaitBeforeCopyToastEnds.make())
+      case 'PressedLink': {
+        const artifact = artifactLink(message.url)
+        return artifact ? $.run(openArtifact({ pairingId, ...artifact })) : $.send(Owner, message)
+      }
       case 'PressedHideKeyboard':
         return $.run(hideKeyboard)
       default: {
