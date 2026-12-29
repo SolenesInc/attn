@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "d7c76a31235e9c5b94583c4c607eaea7135a3441",
+  "head": "835ea377063561b40bf65c2f60f5363498dee9ed",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 164.853,
+    "ranOn": "08c143c0c33af7c58cd4a0d9fc8a3cdb00df192f"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves",
+    "owner": "s-mw29ha"
+  },
+  "recordings": [
+    {
+      "sha256": "d28082f612906e3aa0747f5547aec72a4a9a212605b1d629d030cc9f409403bf",
+      "ext": "png",
+      "bytes": 394940
+    },
+    {
+      "sha256": "111ddf1eaf36ac25c49998a83f316b45b93a204d63e64a16084fa98959d39d90",
+      "ext": "png",
+      "bytes": 326813
+    },
+    {
+      "sha256": "5ae2ab27ef087d7a7e802349063a1aaacffdf2020c70d62422c067ca6b5537a5",
+      "ext": "png",
+      "bytes": 227765
+    }
+  ]
+}
