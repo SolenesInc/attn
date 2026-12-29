@@ -14,6 +14,7 @@ use attn_terminals::pty::{self, Machine};
 use attn_terminals::ptybackend;
 use attn_test_programs::write_program;
 use serde::Deserialize;
+use tokio::process::Command;
 
 type Answers = BTreeMap<String, String>;
 
@@ -160,12 +161,17 @@ async fn terminals_are_launched_as_go_launches_them() {
     });
 }
 
+const FIRST_START: &str = "first-start";
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_login_shells_environment_is_read_as_go_reads_it() {
     for (body, want) in &Go::read().0["login_shell_env"] {
         let dir = tempfile::tempdir().unwrap();
         let shell = dir.path().join("shell");
-        write_program(&shell, format!("#!/bin/sh\n{body}\n"), 0o755);
+        let script = format!("#!/bin/sh\n[ \"$1\" = {FIRST_START} ] && exit\n{body}\n");
+        write_program(&shell, script, 0o755);
+        let first = Command::new(&shell).arg(FIRST_START).status();
+        assert!(first.await.unwrap().success());
         let env = read_login_shell_env(
             &CancelCtx::background(),
             shell.to_str().unwrap(),
