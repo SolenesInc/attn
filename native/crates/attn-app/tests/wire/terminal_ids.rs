@@ -710,6 +710,40 @@ fn a_seed_id_inside_a_path_in_a_terminal_of_a_home_elsewhere_opens_the_seed_on_a
     rests(&mut world);
 }
 
+#[test]
+fn a_seed_id_inside_a_late_row_of_a_wrapped_url_opens_the_url_not_the_seed() {
+    let mut world = start(vec![], vec![mapped()], vec![]);
+    let cols = usize::from(world.terminal_size("r1").0);
+    let head = "https://accounts.google.com/o/oauth2/v2/auth?token=";
+    let before_state = cols * 7 + 4;
+    let mid = format!("&state={SEED}&tail=");
+    let url = format!(
+        "{head}{}{mid}{}",
+        "a".repeat(before_state - head.len()),
+        "b".repeat(cols * 2)
+    );
+    write(&mut world, 1, &format!("{url}\r\nbare {SEED}\r\n"));
+
+    opens(&mut world, 12, 7);
+    assert_eq!(world.opened_links(), [url.as_str()]);
+    assert!(
+        world.daemon.sent_of("open_seed").is_empty(),
+        "a link wins over a seed id inside its wrapped rows"
+    );
+
+    let bare_row = world
+        .terminal_text("r1")
+        .iter()
+        .position(|line| line == &format!("bare {SEED}"))
+        .expect("bare seed row is on screen") as u16;
+    world.advance(Duration::from_secs(1));
+    opens(&mut world, 7, bare_row);
+    let opened = world.daemon.sent_of("open_seed");
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0]["seed_id"], json!(SEED));
+    rests(&mut world);
+}
+
 fn on_closed_card() -> World {
     let mut world = start(vec![], vec![mapped()], vec![mapper()]);
     write(&mut world, 1, &format!("from {MAPPER_SHORT}"));

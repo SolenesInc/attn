@@ -277,6 +277,10 @@ void attn_term_scroll_to_row(AttnTerm *t, size_t row) {
   ghostty_terminal_scroll_viewport(t->terminal, behavior);
 }
 
+static bool attn_term_wide_spacer(GhosttyCellWide wide) {
+  return wide == GHOSTTY_CELL_WIDE_SPACER_TAIL || wide == GHOSTTY_CELL_WIDE_SPACER_HEAD;
+}
+
 /* The text of cells [start, end) of row `row` counted from the top of the scrollback, as code
    points: an empty cell is a space and a wide character's spacer is left out. Returns how many
    code points the row needs, which is more than `cap` when `out` was too small. */
@@ -292,7 +296,7 @@ size_t attn_term_row_text(AttnTerm *t, uint32_t row, uint16_t start, uint16_t en
     ghostty_grid_ref_cell(&ref, &cell);
     GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
     ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &wide);
-    if (wide == GHOSTTY_CELL_WIDE_SPACER_TAIL) continue;
+    if (attn_term_wide_spacer(wide)) continue;
     uint32_t cluster[16];
     size_t len = 0;
     if (ghostty_grid_ref_graphemes(&ref, cluster, 16, &len) != GHOSTTY_SUCCESS) len = 0;
@@ -320,7 +324,7 @@ size_t attn_term_screen_row_cells(AttnTerm *t, uint32_t row, uint16_t cols, uint
     ghostty_grid_ref_cell(&ref, &cell);
     GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
     ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &wide);
-    if (wide == GHOSTTY_CELL_WIDE_SPACER_TAIL) continue;
+    if (attn_term_wide_spacer(wide)) continue;
     uint32_t cluster[16];
     size_t len = 0;
     if (ghostty_grid_ref_graphemes(&ref, cluster, 16, &len) != GHOSTTY_SUCCESS) len = 0;
@@ -376,7 +380,7 @@ size_t attn_term_row_looks(AttnTerm *t, uint32_t row, uint16_t start, uint16_t e
     out[n] = (AttnLook){
         .flags = style.flags,
         .colored = color.r != fg.r || color.g != fg.g || color.b != fg.b,
-        .spacer = wide == GHOSTTY_CELL_WIDE_SPACER_TAIL,
+        .spacer = attn_term_wide_spacer(wide),
     };
   }
   return n;

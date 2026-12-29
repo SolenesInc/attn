@@ -1,9 +1,11 @@
 //! The links in a terminal's output: an OSC 8 hyperlink, a URL, or a path to a file that exists, on
 //! the line under the pointer, joined across the rows it wraps over.
 
-/// The rows a line may wrap over before the hover stops joining them: a path longer than this
-/// would be hundreds of characters.
-pub const MAX_WRAP_JOIN_ROWS: u32 = 6;
+/// The rows a line may wrap over before the hover stops joining them: real OAuth PKCE URLs
+/// run 400–800 characters (10–16 rows in 50–74 column terminals) and browser URLs reach 2–8 KB,
+/// so 64 rows (~3.2–5.1 KB at 50–80 columns) clears healthy URLs while bounding pathological
+/// lines with no line breaks.
+pub const MAX_WRAP_JOIN_ROWS: u32 = 64;
 
 const SCHEMES: &[&str] = &[
     "https://",
@@ -580,10 +582,11 @@ mod tests {
             );
         }
         assert_eq!(joined(0, 2, |r| r > 0, &["ab", "cd"]).0, "ab        cd");
-        assert_eq!(
-            extent(11, 12, |r| r > 0),
-            (11 - (MAX_WRAP_JOIN_ROWS - 1), 11)
-        );
+        assert_eq!(extent(11, 12, |r| r > 0), (0, 11));
+        assert_eq!(extent(0, 12, |r| r > 0), (0, 11));
+        let cap = MAX_WRAP_JOIN_ROWS;
+        assert_eq!(extent(cap + 5, cap + 6, |r| r > 0), (6, cap + 5));
+        assert_eq!(extent(5, cap + 10, |r| r > 0), (0, cap - 1));
         assert_eq!(extent(0, 1, |_| true), (0, 0));
     }
 

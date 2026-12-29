@@ -272,3 +272,34 @@ fn a_restored_screen_brings_back_the_blocks_the_daemon_kept() {
     );
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn copying_a_block_unwraps_soft_wrapped_output_and_keeps_indentation_and_hard_breaks() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    let cols = usize::from(world.terminal_size("r1").0);
+    let indented = format!("  {} tail", "p".repeat(cols - 3));
+    let url = format!(
+        "https://accounts.google.com/o/oauth2/v2/auth?x={}",
+        "q".repeat(cols * 2)
+    );
+    let body = format!("{url}\r\n{indented}\r\n  done\r\n");
+    let expected_output = format!("{url}\n{indented}\n  done");
+    output(&world, 1, &ran("auth login", &body));
+    world.settle();
+
+    right_click(&mut world, 1, 1);
+    pick(&mut world, "copy-output");
+    assert_eq!(
+        copied(&mut world).as_deref(),
+        Some(expected_output.as_str())
+    );
+
+    right_click(&mut world, 1, 1);
+    pick(&mut world, "copy");
+    assert_eq!(
+        copied(&mut world).as_deref(),
+        Some(format!("auth login\n{expected_output}").as_str())
+    );
+    assert!(world.runtime_is_at_rest());
+}

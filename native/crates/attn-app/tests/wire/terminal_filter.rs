@@ -154,6 +154,51 @@ fn find_and_the_filter_take_each_others_place() {
     assert!(world.runtime_is_at_rest());
 }
 
+#[test]
+fn filtering_wrapped_block_output_scrolls_to_the_matching_continuation_or_following_row() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    let (cols, rows) = world.terminal_size("r1");
+    let needle_offset = u32::from(rows) + 2;
+    let wrapped = format!(
+        "{}needle",
+        "a".repeat(usize::from(cols) * needle_offset as usize)
+    );
+    let mut body = format!("{wrapped}\r\n");
+    for n in 1..=60 {
+        body.push_str(&format!("item-{n}\r\n"));
+    }
+    output(&world, 1, &ran("dump", &body));
+    world.settle();
+
+    right_click(&mut world, 1, rows - 3);
+    pick(&mut world, "filter-block");
+
+    world.gesture(|app| app.type_text("needle"));
+    assert_eq!(count(&world), "1 line");
+    assert_eq!(listed(&world, needle_offset + 65), [needle_offset]);
+    world.gesture(|app| {
+        app.click(Target::key(format!(
+            "terminal.r1.filter.line.{needle_offset}"
+        )))
+    });
+    assert_eq!(world.terminal_text("r1")[0], "needle");
+
+    world.gesture(|app| app.click(Target::key("terminal.r1.filter.field")));
+    world.gesture(|app| app.press("mod+a"));
+    world.gesture(|app| app.type_text("item-20"));
+    assert_eq!(count(&world), "1 line");
+    let item_offset = needle_offset + 20;
+    assert_eq!(listed(&world, needle_offset + 65), [item_offset]);
+    world.gesture(|app| {
+        app.click(Target::key(format!(
+            "terminal.r1.filter.line.{item_offset}"
+        )))
+    });
+    assert_eq!(world.terminal_text("r1")[0], "item-20");
+    assert!(world.runtime_is_at_rest());
+}
+
 /// The find key: ⌘F on macOS, Ctrl+Shift+F elsewhere.
 fn find_key() -> &'static str {
     if mac() { "mod+f" } else { "mod+shift+f" }

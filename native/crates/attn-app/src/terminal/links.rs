@@ -346,18 +346,18 @@ pub(super) fn screen_cell(
     Some((term.vt.view_top() + u32::from(row), col))
 }
 
-fn line_at(term: &mut Term, (row, col): (u32, u16)) -> Option<(Line, usize, u32)> {
+fn line_at(term: &mut Term, (row, col): (u32, u16)) -> Option<(Line, usize)> {
     let (cols, rows) = term.vt.size();
-    let top = term.vt.view_top();
+    let total = term.vt.history() + u32::from(rows);
     let vt = &mut term.vt;
-    let (first, last) = links::extent(row - top, u32::from(rows), |r| vt.row_continues(top + r));
-    let line = Line::over(first, last, cols, |r| vt.link_row(top + r));
-    let index = line.index(row - top, col)?;
-    Some((line, index, top))
+    let (first, last) = links::extent(row, total, |r| vt.row_continues(r));
+    let line = Line::over(first, last, cols, |r| vt.link_row(r));
+    let index = line.index(row, col)?;
+    Some((line, index))
 }
 
 fn find(term: &mut Term, cell: (u32, u16), home: Option<&str>) -> Option<Found> {
-    let (line, index, top) = line_at(term, cell)?;
+    let (line, index) = line_at(term, cell)?;
     let away = term.place.away.is_some();
     let cwd = term.place.cwd.as_deref();
     let local = |path: &str| links::resolve(path, cwd, home).filter(|p| Path::new(p).exists());
@@ -374,20 +374,20 @@ fn find(term: &mut Term, cell: (u32, u16), home: Option<&str>) -> Option<Found> 
             }
         };
         match relative.map(named) {
-            None => return Some(found(&line, top, link)),
+            None => return Some(found(&line, link)),
             Some(Some(path)) => {
                 link.target = Target::Path {
                     path,
                     line: None,
                     column: None,
                 };
-                return Some(found(&line, top, link));
+                return Some(found(&line, link));
             }
             Some(None) => {}
         }
     }
     if let Some(link) = links::url_at(&line, index) {
-        return Some(found(&line, top, link));
+        return Some(found(&line, link));
     }
     if away {
         return path_elsewhere(term, cell, names_a_file);
@@ -402,16 +402,12 @@ fn find(term: &mut Term, cell: (u32, u16), home: Option<&str>) -> Option<Found> 
             *path = local(path)?;
             Some(link)
         })
-        .map(|link| found(&line, top, link))
+        .map(|link| found(&line, link))
 }
 
-fn found(line: &Line, top: u32, link: links::Link) -> Found {
+fn found(line: &Line, link: links::Link) -> Found {
     Found {
-        rows: line
-            .rows(link.span)
-            .into_iter()
-            .map(|(r, start, end)| (top + r, start, end))
-            .collect(),
+        rows: line.rows(link.span),
         target: link.target,
         seen: true,
     }
@@ -428,7 +424,7 @@ fn path_elsewhere(
     names: impl Fn(&str) -> bool,
 ) -> Option<Found> {
     term.place.away.as_ref()?;
-    let (line, index, top) = line_at(term, cell)?;
+    let (line, index) = line_at(term, cell)?;
     let fragment = links::fragment_at(&line, index)?;
     let candidates = links::path_candidates(&line, fragment);
     let innermost = candidates.iter().map(|c| c.span.start).max()?;
@@ -441,7 +437,7 @@ fn path_elsewhere(
     }
     Some(Found {
         seen: false,
-        ..found(&line, top, link)
+        ..found(&line, link)
     })
 }
 

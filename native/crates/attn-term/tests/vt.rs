@@ -70,3 +70,72 @@ fn clipboard_writes_are_read_whole_from_split_chunks_with_either_terminator() {
         assert_eq!(got, *want, "{chunks:?}");
     }
 }
+
+#[test]
+fn wide_character_wrap_spacers_are_omitted_while_typed_spaces_and_cell_indices_stay() {
+    type Case<'a> = (&'a str, &'a str, &'a str, [&'a str; 8], [&'a str; 8]);
+    let cases: &[Case] = &[
+        (
+            "abcdefg界hi",
+            "abcdefg",
+            "界hi    ",
+            ["a", "b", "c", "d", "e", "f", "g", ""],
+            ["界", "", "h", "i", " ", " ", " ", " "],
+        ),
+        (
+            "abcdefg hi",
+            "abcdefg ",
+            "hi      ",
+            ["a", "b", "c", "d", "e", "f", "g", " "],
+            ["h", "i", " ", " ", " ", " ", " ", " "],
+        ),
+        (
+            "abcdef 界hi",
+            "abcdef ",
+            "界hi    ",
+            ["a", "b", "c", "d", "e", "f", " ", ""],
+            ["界", "", "h", "i", " ", " ", " ", " "],
+        ),
+        (
+            "abcdefghij",
+            "abcdefgh",
+            "ij      ",
+            ["a", "b", "c", "d", "e", "f", "g", "h"],
+            ["i", "j", " ", " ", " ", " ", " ", " "],
+        ),
+    ];
+    for (input, row0, row1, cells0, cells1) in cases {
+        let mut vt = Vt::new(8, 3);
+        vt.write(input.as_bytes());
+        assert!(vt.row_continues(1), "{input:?} wraps onto row 1");
+        let text0 = vt.row_text(0, 0..8);
+        let text1 = vt.row_text(1, 0..8);
+        assert_eq!(text0, *row0, "row_text(0) for {input:?}");
+        assert_eq!(text1, *row1, "row_text(1) for {input:?}");
+        let joined = attn_term::selection::join_wrapped_lines([
+            (text0, vt.row_continues(0)),
+            (text1, vt.row_continues(1)),
+        ]);
+        assert_eq!(
+            joined.iter().map(|l| l.trim_end()).collect::<Vec<_>>(),
+            [*input],
+            "joined row_text for {input:?}"
+        );
+
+        assert_eq!(
+            vt.link_row(0).cells,
+            *cells0,
+            "link_row(0) cells for {input:?}"
+        );
+        assert_eq!(
+            vt.link_row(1).cells,
+            *cells1,
+            "link_row(1) cells for {input:?}"
+        );
+
+        let looks0: String = vt.row_looks(0, 0..8).into_iter().map(|(t, _)| t).collect();
+        let looks1: String = vt.row_looks(1, 0..8).into_iter().map(|(t, _)| t).collect();
+        assert_eq!(looks0, *row0, "row_looks(0) for {input:?}");
+        assert_eq!(looks1, *row1, "row_looks(1) for {input:?}");
+    }
+}

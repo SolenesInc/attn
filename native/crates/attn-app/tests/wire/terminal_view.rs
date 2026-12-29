@@ -405,3 +405,118 @@ fn a_selection_stays_on_its_text_when_the_oldest_history_is_dropped() {
     );
     assert!(world.runtime_is_at_rest());
 }
+
+fn triple_click(world: &mut World, col: u16, row: u16) {
+    let at = cell(world, col, row);
+    world.gesture(|app| {
+        app.click_at(at);
+        app.click_at(at);
+        app.click_at(at);
+    });
+}
+
+#[test]
+fn dragging_or_triple_clicking_a_wrapped_line_copies_it_unwrapped_while_hard_breaks_stay() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    let (cols, rows) = world.terminal_size("r1");
+    let cols_u = usize::from(cols);
+    let url_head = "https://accounts.google.com/o/oauth2/v2/auth?token=";
+    let url = format!("{url_head}{}", "x".repeat(cols_u * 2 + 12 - url_head.len()));
+    let prose = format!("{} afterwrap", "w".repeat(cols_u - 1));
+    let wide = format!("{}界hi", "g".repeat(cols_u - 1));
+    let spaced_wide = format!("{} 界hi", "s".repeat(cols_u - 2));
+    output(
+        &world,
+        1,
+        format!("{url}\r\n{prose}\r\nhard one\r\nhard two\r\n{wide}\r\n{spaced_wide}\r\n")
+            .as_bytes(),
+    );
+    world.settle();
+
+    drag(&mut world, (0, 0), (11, 2));
+    assert_eq!(copied(&mut world).as_deref(), Some(url.as_str()));
+
+    drag(&mut world, (0, 3), (8, 4));
+    assert_eq!(copied(&mut world).as_deref(), Some(prose.as_str()));
+
+    drag(&mut world, (0, 5), (7, 6));
+    assert_eq!(copied(&mut world).as_deref(), Some("hard one\nhard two"));
+
+    drag(&mut world, (0, 7), (3, 8));
+    assert_eq!(
+        copied(&mut world).as_deref(),
+        Some(wide.as_str()),
+        "structural wide-character wrap spacer injects no space"
+    );
+    world.clipboard.set_text("sentinel");
+    world.gesture(|app| app.press(copy_command_key()));
+    assert_eq!(
+        copied(&mut world).as_deref(),
+        Some(wide.as_str()),
+        "styled markdown copy omits the structural wide-character wrap spacer"
+    );
+
+    drag(&mut world, (0, 9), (3, 10));
+    assert_eq!(
+        copied(&mut world).as_deref(),
+        Some(spaced_wide.as_str()),
+        "typed space before a wrapped wide character is preserved"
+    );
+    world.clipboard.set_text("sentinel");
+    world.gesture(|app| app.press(copy_command_key()));
+    assert_eq!(
+        copied(&mut world).as_deref(),
+        Some(spaced_wide.as_str()),
+        "styled markdown copy preserves a typed space before a wrapped wide character"
+    );
+
+    let full_url_washes = [
+        (0, [0, u64::from(cols)]),
+        (1, [0, u64::from(cols)]),
+        (2, [0, u64::from(cols)]),
+    ];
+    for row in [0u16, 1, 2] {
+        world.advance(std::time::Duration::from_secs(1));
+        world.clipboard.set_text("sentinel");
+        triple_click(&mut world, 5, row);
+        assert_eq!(
+            copied(&mut world).as_deref(),
+            Some(url.as_str()),
+            "triple-click row {row}"
+        );
+        assert_eq!(
+            washes(&mut world),
+            full_url_washes,
+            "triple-click washes row {row}"
+        );
+    }
+
+    world.advance(std::time::Duration::from_secs(1));
+    world.clipboard.set_text("sentinel");
+    triple_click(&mut world, 3, 4);
+    assert_eq!(copied(&mut world).as_deref(), Some(prose.as_str()));
+    assert_eq!(
+        washes(&mut world),
+        [(3, [0, u64::from(cols)]), (4, [0, u64::from(cols)])]
+    );
+
+    let pad: String = (0..rows - 10).map(|n| format!("pad-{n}\r\n")).collect();
+    output(&world, 2, pad.as_bytes());
+    world.settle();
+    assert_eq!(
+        world.terminal_text("r1")[0],
+        &url[cols_u * 2..],
+        "first two url rows scrolled into history"
+    );
+    world.advance(std::time::Duration::from_secs(1));
+    world.clipboard.set_text("sentinel");
+    triple_click(&mut world, 3, 0);
+    assert_eq!(
+        copied(&mut world).as_deref(),
+        Some(url.as_str()),
+        "triple-click on the last visible row copies the rows scrolled into history too"
+    );
+    assert_eq!(washes(&mut world), [(0, [0, u64::from(cols)])]);
+    assert!(world.runtime_is_at_rest());
+}

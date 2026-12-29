@@ -545,3 +545,146 @@ fn with_the_home_on_another_machine_a_markdown_link_in_a_terminal_on_this_one_op
     world.advance(Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn a_long_wrapped_url_underlines_every_row_and_opens_whole_from_any_row() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    let (cols, rows) = world.terminal_size("r1");
+    assert!(rows >= 15, "viewport holds the 11-row wrapped url: {rows}");
+    let prefix = "https://accounts.google.com/o/oauth2/v2/auth?client_id=1071006060591&redirect_uri=http%3A%2F%2Flocalhost%3A51121%2Foauth&scope=";
+    let tail = "&state=ok1";
+    let target_len = usize::from(cols) * 10 + 10;
+    let pad = target_len - prefix.len() - tail.len();
+    let url = format!("{prefix}{}{tail}", "a".repeat(pad));
+    output(&world, 1, format!("Open:\r\n{url}\r\nDone\r\n").as_bytes());
+    world.settle();
+
+    let mut expected: Vec<(u64, [u64; 2])> =
+        (1u64..=10).map(|row| (row, [0, u64::from(cols)])).collect();
+    expected.push((11, [0, 10]));
+
+    click(&mut world, 5, 1);
+    click(&mut world, 5, 11);
+    assert_eq!(
+        opened(&mut world),
+        Vec::<String>::new(),
+        "a plain click opens nothing"
+    );
+
+    for row in [1u16, 6, 11] {
+        world.advance(Duration::from_secs(1));
+        hover(&mut world, 5, row);
+        assert_eq!(underlines(&mut world), expected, "hovering row {row}");
+        accelerator(&mut world, true);
+        assert_eq!(world.runtime().cursor(), Cursor::Pointer);
+        click(&mut world, 5, row);
+        assert_eq!(opened(&mut world), [url.as_str()], "clicking row {row}");
+        accelerator(&mut world, false);
+    }
+
+    let wide_prefix = "https://example.test/";
+    let wide_url = format!(
+        "{wide_prefix}{}界hi",
+        "z".repeat(usize::from(cols) - 1 - wide_prefix.len())
+    );
+    output(&world, 2, format!("{wide_url}\r\n").as_bytes());
+    world.settle();
+    world.advance(Duration::from_secs(1));
+    hover(&mut world, 5, 13);
+    assert_eq!(
+        underlines(&mut world),
+        [(13, [0, u64::from(cols)]), (14, [0, 4])],
+        "a wide character wrapping at the last column keeps the url unbroken"
+    );
+    accelerator(&mut world, true);
+    click(&mut world, 1, 14);
+    assert_eq!(opened(&mut world), [wide_url.as_str()]);
+    accelerator(&mut world, false);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_wrapped_url_partially_outside_the_viewport_underlines_visible_rows_and_opens_whole() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    let (cols, rows) = world.terminal_size("r1");
+    assert!(rows >= 12, "viewport tall enough to split the url: {rows}");
+    let prefix = "https://accounts.google.com/o/oauth2/v2/auth?code_challenge=";
+    let tail = "&state=done1";
+    let target_len = usize::from(cols) * 9 + 12;
+    let pad = target_len - prefix.len() - tail.len();
+    let url = format!("{prefix}{}{tail}", "b".repeat(pad));
+
+    let mut stream = String::new();
+    for n in 0..rows {
+        stream.push_str(&format!("before-{n}\r\n"));
+    }
+    stream.push_str(&url);
+    stream.push_str("\r\n");
+    for n in 0..(rows - 6) {
+        stream.push_str(&format!("after-{n}\r\n"));
+    }
+    output(&world, 1, stream.as_bytes());
+    world.settle();
+
+    assert_eq!(
+        world.terminal_text("r1")[4],
+        &url[usize::from(cols) * 9..],
+        "first 5 url rows scrolled above view_top, last 5 sit at viewport rows 0..5"
+    );
+    let visible_tail: Vec<(u64, [u64; 2])> = (0u64..4)
+        .map(|row| (row, [0, u64::from(cols)]))
+        .chain([(4, [0, 12])])
+        .collect();
+    for row in [0u16, 4] {
+        world.advance(Duration::from_secs(1));
+        hover(&mut world, 5, row);
+        assert_eq!(
+            underlines(&mut world),
+            visible_tail,
+            "prefix in scrollback, hover row {row}"
+        );
+        accelerator(&mut world, true);
+        click(&mut world, 5, row);
+        assert_eq!(
+            opened(&mut world),
+            [url.as_str()],
+            "prefix in scrollback, click row {row}"
+        );
+        accelerator(&mut world, false);
+    }
+
+    super::terminal_view::wheel(&mut world, f32::from(rows));
+    assert_eq!(
+        underlines(&mut world),
+        [],
+        "scrolling moves the hovered cell off the link"
+    );
+    let first_visible = rows - 5;
+    assert!(
+        world.terminal_text("r1")[usize::from(first_visible)].starts_with(prefix),
+        "scrolled back so first 5 url rows sit at the bottom and tail extends below the viewport"
+    );
+    let visible_head: Vec<(u64, [u64; 2])> = (u64::from(first_visible)..u64::from(rows))
+        .map(|row| (row, [0, u64::from(cols)]))
+        .collect();
+    for row in [first_visible, rows - 1] {
+        world.advance(Duration::from_secs(1));
+        hover(&mut world, 5, row);
+        assert_eq!(
+            underlines(&mut world),
+            visible_head,
+            "tail below viewport, hover row {row}"
+        );
+        accelerator(&mut world, true);
+        click(&mut world, 5, row);
+        assert_eq!(
+            opened(&mut world),
+            [url.as_str()],
+            "tail below viewport, click row {row}"
+        );
+        accelerator(&mut world, false);
+    }
+    assert!(world.runtime_is_at_rest());
+}

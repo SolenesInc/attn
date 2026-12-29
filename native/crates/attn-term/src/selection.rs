@@ -70,6 +70,20 @@ pub fn word_at(cells: &[String], col: u16) -> Option<(u16, u16)> {
     Some((start as u16, end as u16))
 }
 
+/// Joins consecutive visual rows where `wrapped` is true into logical lines. The first
+/// yielded row always starts a new line even if `wrapped` is true, so a selection starting
+/// mid-wrapped-line keeps its text.
+pub fn join_wrapped_lines(rows: impl IntoIterator<Item = (String, bool)>) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for (text, wrapped) in rows {
+        match lines.last_mut() {
+            Some(last) if wrapped => last.push_str(&text),
+            _ => lines.push(text),
+        }
+    }
+    lines
+}
+
 /// Lines copied out of a terminal, cleaned: trailing blanks go, and the indent every line shares
 /// goes too; when the first line starts further left than the rest, the indent the rest share goes
 /// from them.
@@ -229,6 +243,70 @@ mod tests {
         ];
         for (input, want) in cases {
             assert_eq!(clean_lines(&lines(input)), lines(want), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn join_wrapped_lines_unwraps_soft_wraps_while_preserving_spaces_hard_breaks_and_indent() {
+        type Case<'a> = (&'a str, &'a [(&'a str, bool)], &'a [&'a str], &'a [&'a str]);
+        let cases: &[Case] = &[
+            ("empty", &[], &[], &[]),
+            (
+                "soft-wrapped url",
+                &[
+                    ("https://accounts.google.com/", false),
+                    ("o/oauth2/v2/auth?a=1&", true),
+                    ("b=2   ", true),
+                ],
+                &["https://accounts.google.com/o/oauth2/v2/auth?a=1&b=2   "],
+                &["https://accounts.google.com/o/oauth2/v2/auth?a=1&b=2"],
+            ),
+            (
+                "spaces preserved at wrap boundary",
+                &[
+                    ("hello ", false),
+                    ("world", true),
+                    ("second", false),
+                    (" line  ", true),
+                ],
+                &["hello world", "second line  "],
+                &["hello world", "second line"],
+            ),
+            (
+                "hard line breaks stay separate",
+                &[("alpha  ", false), ("beta  ", false)],
+                &["alpha  ", "beta  "],
+                &["alpha", "beta"],
+            ),
+            (
+                "mid-wrapped-line selection start",
+                &[("middle/", true), ("tail  ", true), ("next", false)],
+                &["middle/tail  ", "next"],
+                &["middle/tail", "next"],
+            ),
+            (
+                "shared indent stripped after joining wrapped lines",
+                &[
+                    ("    first ", false),
+                    ("continued  ", true),
+                    ("    second  ", false),
+                ],
+                &["    first continued  ", "    second  "],
+                &["first continued", "second"],
+            ),
+        ];
+        for (name, input, joined_want, cleaned_want) in cases {
+            let joined = join_wrapped_lines(
+                input
+                    .iter()
+                    .map(|(text, wrapped)| ((*text).to_owned(), *wrapped)),
+            );
+            assert_eq!(joined, lines(joined_want), "{name} (joined)");
+            assert_eq!(
+                clean_lines(&joined),
+                lines(cleaned_want),
+                "{name} (cleaned)"
+            );
         }
     }
 

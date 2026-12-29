@@ -570,8 +570,8 @@ impl Vt {
         LinkRow { cells, uris }
     }
 
-    /// Each cell of screen row `row`: its text, an empty cell as a space and the tail of a wide
-    /// character as nothing.
+    /// Each cell of screen row `row`: its text, an empty cell as a space and a wide character's
+    /// spacer as nothing.
     pub fn row_cells(&mut self, row: u32) -> Vec<String> {
         let cols = self.size().0;
         let mut lens = vec![0u8; usize::from(cols)];

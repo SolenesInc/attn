@@ -1,5 +1,6 @@
+use attn_term::links::extent;
 use attn_term::markdown::{Line, styled_markdown};
-use attn_term::selection::{Anchor, Point, Selection, clean_lines, word_at};
+use attn_term::selection::{Anchor, Point, Selection, clean_lines, join_wrapped_lines, word_at};
 use attn_term::{Mark, Overlay, OverlayKind, Vt};
 use attn_ui::colors::TerminalColors;
 
@@ -94,7 +95,17 @@ impl Terminals {
                 let (start, end) = word_at(&term.vt.link_row(row).cells, col)?;
                 Selection::at(row, start, end)
             }
-            3 => Selection::at(row, 0, cols),
+            3 => {
+                let total = term.vt.history() + u32::from(term.vt.size().1);
+                let (first, last) = extent(row, total, |r| term.vt.row_continues(r));
+                Selection {
+                    start: Point { row: first, col: 0 },
+                    end: Point {
+                        row: last,
+                        col: cols,
+                    },
+                }
+            }
             _ => {
                 let annotating = alt && term.marking.is_some();
                 let on_mark = term
@@ -375,9 +386,10 @@ pub(super) fn selection_cell(
 
 fn text_of(term: &mut Term, selection: Selection) -> String {
     let cols = term.vt.size().0;
-    let lines: Vec<String> = selection
-        .rows(cols)
-        .map(|(row, span)| term.vt.row_text(row, span))
-        .collect();
+    let lines = join_wrapped_lines(
+        selection
+            .rows(cols)
+            .map(|(row, span)| (term.vt.row_text(row, span), term.vt.row_continues(row))),
+    );
     clean_lines(&lines).join("\n")
 }

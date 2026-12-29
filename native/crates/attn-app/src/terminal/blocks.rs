@@ -1,6 +1,6 @@
 use attn_protocol::AttachBlock;
 use attn_term::blocks::{Block, Blocks};
-use attn_term::selection::{Point, Selection};
+use attn_term::selection::{Point, Selection, join_wrapped_lines};
 use attn_term::{Mark, Overlay, OverlayKind, Vt};
 use attn_ui::colors::TerminalColors;
 
@@ -143,6 +143,20 @@ impl Terminals {
         term.view.block.filter(|b| term.blocks.block(*b).is_some())
     }
 
+    pub(super) fn block_output_rows(&mut self, id: &str, block: u64) -> Option<Vec<String>> {
+        let term = self.panes.get_mut(id)?;
+        let rows = term.blocks.block(block)?.rows()?;
+        let cols = term.vt.size().0;
+        let total = term.vt.history() + u32::from(term.vt.size().1);
+        let mut lines: Vec<String> = (rows.output..rows.end.min(total))
+            .map(|row| term.vt.row_text(row, 0..cols).trim_end().to_owned())
+            .collect();
+        while lines.last().is_some_and(String::is_empty) {
+            lines.pop();
+        }
+        Some(lines)
+    }
+
     pub(crate) fn block_text(&mut self, id: &str, block: u64, part: Part) -> Option<String> {
         let term = self.panes.get_mut(id)?;
         let found = term.blocks.block(block)?;
@@ -152,9 +166,13 @@ impl Terminals {
             let rows = rows?;
             let cols = term.vt.size().0;
             let total = term.vt.history() + u32::from(term.vt.size().1);
-            let mut lines: Vec<String> = (rows.output..rows.end.min(total))
-                .map(|row| term.vt.row_text(row, 0..cols).trim_end().to_owned())
-                .collect();
+            let mut lines: Vec<String> = join_wrapped_lines(
+                (rows.output..rows.end.min(total))
+                    .map(|row| (term.vt.row_text(row, 0..cols), term.vt.row_continues(row))),
+            )
+            .into_iter()
+            .map(|line| line.trim_end().to_owned())
+            .collect();
             while lines.last().is_some_and(String::is_empty) {
                 lines.pop();
             }

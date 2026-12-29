@@ -3,7 +3,6 @@ use std::ops::Range;
 use rune::{TextEdit, Tx};
 
 use super::Terminals;
-use super::blocks::Part;
 
 #[derive(Default)]
 pub(crate) struct Filtering {
@@ -152,7 +151,7 @@ impl Terminals {
             return;
         };
         let output = (!query.is_empty())
-            .then(|| self.block_text(id, block, Part::Output))
+            .then(|| self.block_output_rows(id, block))
             .flatten()
             .unwrap_or_default();
         if let Some(filtering) = self.filters.get_mut(id) {
@@ -166,18 +165,18 @@ pub(crate) fn filter_field_key(id: &str) -> String {
     format!("terminal.{id}.filter.field")
 }
 
-fn filter_lines(output: &str, query: &str, case: bool) -> Vec<Filtered> {
+fn filter_lines(output: &[String], query: &str, case: bool) -> Vec<Filtered> {
     if query.is_empty() {
         return Vec::new();
     }
     output
-        .split('\n')
+        .iter()
         .enumerate()
         .filter_map(|(offset, line)| {
             let matches = matches_in(line, query, case);
             (!matches.is_empty()).then(|| Filtered {
                 offset: offset as u32,
-                text: line.to_owned(),
+                text: line.clone(),
                 matches,
             })
         })
