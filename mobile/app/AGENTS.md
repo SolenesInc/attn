@@ -86,7 +86,7 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   `dblclick` listener (`web/terminal/terminal.ts`); a listener on the terminal
   element alone never fires.
 - `patches/` adds `beside` to the kit's `StackSlide.slide`, which stands a wide
-  window's list at the left of what it opens, and works around four Effect UI
+  window's list at the left of what it opens, and works around five Effect UI
   preview bugs (drop each once upstream ships it). Three are invisible to the
   test host: `RCTVirtualText` zero-rect hits on inline links, missing `text`
   prop echo preventing iOS multiline growth, and unblurred removed inputs
@@ -94,7 +94,9 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   followed end when the content or the viewport changes size; it now leaves only
   when a person scrolls up, which `Chat.play.test.ts` covers. On Android a view
   command runs before the layout of its own frame, so every scroll to the end
-  waits a frame.
+  waits a frame. The fifth is a page of the stack that is replaced before its
+  slide begins: nothing moves, `animationEnd` never fires, and every covered
+  page stays drawn. It now goes at once, which `Bots.play.test.ts` covers.
 - On Android, a button that starts disabled and draws no background has no native
   view, and loses its name and role when it is enabled. Give it
   `accessible`, as `src/chat/Composer.ts` does.

@@ -293,6 +293,24 @@ describe('the chat of a bot', () => {
     ),
   )
 
+  it.effect('is the only page left over the queue when a notification brought it there', () =>
+    atHome(52, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions([bot('iris', 'Iris')])
+        yield* layOutViewsAround(w, testId('bot-entry'))
+        yield* w.tap({
+          homeId: personal.homeId,
+          profileId: personal.profileId,
+          sessionId: '',
+          askId: 'a-1',
+          call: '',
+        })
+        yield* w.home(personal).asks([question('a-1', 'worker', { bot: 'b-iris' })])
+        assert.deepStrictEqual(w.play.root.all(role('header', 'Pay the rent?')), [])
+      }),
+    ),
+  )
+
   it.effect('is left by one press on Back, also when the home tells news while it slides in', () =>
     atHome(52, (w) =>
       Effect.gen(function* () {
