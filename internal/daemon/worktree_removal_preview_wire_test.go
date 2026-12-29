@@ -378,15 +378,16 @@ func TestTheSweepKeepsAWorktreeAProcessWorksInButNotOneOnlyGitsFileWatcherWatche
 	}
 
 	refreshWorktrees(t, cli)
-	kept := sweepAwaitState(app, busy, func(wt protocol.Worktree) bool { return protocol.Deref(wt.SweepStatus) == "kept_unsaveable" })
+	kept := sweepAwaitState(app, busy, func(wt protocol.Worktree) bool { return protocol.Deref(wt.SweepStatus) == "kept_in_use" })
 	if want := fmt.Sprintf("sleep (pid %d) works inside it", worker.Process.Pid); !strings.Contains(protocol.Deref(kept.SweepReason), want) {
 		t.Errorf("the sweep kept the busy worktree saying %q; want %q", protocol.Deref(kept.SweepReason), want)
 	}
-	if _, err := os.Stat(busy); err != nil {
-		t.Errorf("the sweep removed the worktree sleep works in: %v", err)
-	}
 	if swept := sweepAwaitSwept(app, watched); swept.Action != "removed" {
 		t.Errorf("the sweep recorded %s (%s) for the worktree only git's file watcher was in; want it removed", swept.Action, protocol.Deref(swept.Reason))
+	}
+	w.awaitJobsSettled()
+	if _, err := os.Stat(busy); err != nil {
+		t.Errorf("the sweep removed the worktree sleep works in: %v", err)
 	}
 	if _, err := os.Stat(watched); !os.IsNotExist(err) {
 		t.Errorf("the watched worktree is still on disk: %v", err)
