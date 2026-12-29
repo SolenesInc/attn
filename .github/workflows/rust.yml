@@ -159,8 +159,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
-    # 2026-12-26: 68 min for part 2, 15 of them attnd, 13 attn-module-check and 34 the tests, one batch after another
+        # In two parts on 2026-12-29 the jobs took 21 to 29 min, 15 to 20 of them the tests (runs 52563312283, 52591632820).
+        part: [1, 2, 3]
+    # 2026-12-26: 68 min for part 2 of 2, 15 of them attnd, 13 attn-module-check and 34 the tests, one batch after another
     # (run 51980815711). A job that finds no attnd compiles its own.
     timeout-minutes: 90
     steps:
@@ -169,7 +170,7 @@ jobs:
       - name: Take the build of an earlier night
         uses: ./.github/actions/take-nightly-build
         with:
-          job: rust-daemons-${{ matrix.part }}
+          job: rust-daemons-1
 
       - uses: ./.github/actions/setup-rust-daemon
 
@@ -194,7 +195,7 @@ jobs:
           bun-version: ${{ steps.bun.outputs.version }}
 
       - name: The Go tests that the Rust attnd passes
-        run: scripts/rust-target-tests.sh --part ${{ matrix.part }}/2 -v
+        run: scripts/rust-target-tests.sh --part ${{ matrix.part }}/3 -v
 
       - name: The tests of the daemon in rust/attn-testworld
         if: "!cancelled() && matrix.part == 1"
@@ -207,7 +208,8 @@ jobs:
           name: rust-daemons-${{ inputs.os }}-${{ matrix.part }}
 
       - name: Keep the build for the next night
-        if: "!cancelled()"
+        # Every part compiles the same programs.
+        if: "!cancelled() && matrix.part == 1"
         uses: ./.github/actions/keep-nightly-build
         with:
-          job: rust-daemons-${{ matrix.part }}
+          job: rust-daemons-1
