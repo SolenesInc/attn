@@ -430,12 +430,17 @@ impl Harness {
             .map(|session| session.profile_id)
             .unwrap_or_default();
         let host = self.host().clone();
+        let h_cmds = self.clone();
         let builtin_commands = move |id: &str, model: &str| {
             let Some(def) = chatdef::of(id) else {
                 return Vec::new();
             };
             let efforts = if def.efforts == EffortSource::None {
                 ModelEfforts::Unavailable
+            } else if id == h_cmds.id()
+                && let Some(efforts) = h_cmds.connections().and_then(|c| c.model_efforts(model))
+            {
+                efforts
             } else {
                 host.chat_model_efforts(&profile, id, model)
             };

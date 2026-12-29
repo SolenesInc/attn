@@ -259,9 +259,12 @@ impl Daemon {
 
     /// The effort levels of the model (or the harness's default model when `id` is empty) in what the harness last listed.
     pub fn known_model_efforts(&self, scope: &ModelScope, id: &str) -> ModelEfforts {
+        let executable = self.setting(&executable_setting(&scope.harness, &scope.kind));
         let known = self.plugins.models().0.lock();
-        let listed = known.stored.iter();
-        let listed = listed.filter(|(key, _)| scope.shares_catalog(&key.scope));
+        let listed = known
+            .stored
+            .iter()
+            .filter(|(key, _)| scope.shares_catalog(&key.scope) && key.executable == executable);
         let mut models = listed.flat_map(|(_, found)| found.catalog.iter().flat_map(|c| &c.models));
         let matched = match id.is_empty() {
             true => models.find(|model| model.default == Some(true)),

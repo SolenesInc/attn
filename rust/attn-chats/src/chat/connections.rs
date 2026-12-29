@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
 use attn_harness::Error;
+use attn_harness::chat_commands::ModelEfforts;
 use attn_harness::chatlog::{Desired, Failure, FailureKind};
 use attn_harness::harness::{CHOOSE_MODEL, Models, NOT_SENT, Voice};
 use attn_protocol::{ChatConnection, ChatLimit, HarnessModel};
@@ -38,6 +39,18 @@ impl Connections {
 
     pub fn compact_at(&self, model: &str) -> Option<i64> {
         self.0.lock().compact_at.get(model).copied()
+    }
+
+    pub fn model_efforts(&self, model: &str) -> Option<ModelEfforts> {
+        let snapshot = self.read()?;
+        let matched = match model.is_empty() {
+            true => snapshot.models.iter().find(|m| m.default == Some(true)),
+            false => snapshot.models.iter().find(|m| m.id == model),
+        }?;
+        Some(ModelEfforts::from_catalog(
+            &matched.effort_support,
+            &matched.effort_levels,
+        ))
     }
 
     pub fn clear(&self) {

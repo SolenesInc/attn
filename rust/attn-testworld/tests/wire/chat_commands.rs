@@ -143,6 +143,17 @@ fn chat_state_commands_reflect_harness_capabilities_and_deduplicate_builtins() {
             ("model".into(), "[id]".into()),
         ]
     );
+    app.set("attnx.opencode_key", "sk-opencode-refreshed");
+    w.await_attnx_refreshed_with("OPENCODE_API_KEY=sk-opencode-refreshed");
+    w.settle();
+    assert_eq!(
+        command_summaries(&app.chat_state(&attnx)),
+        vec![
+            ("compact".into(), "".into()),
+            ("effort".into(), "[low|medium|high]".into()),
+            ("model".into(), "[id]".into()),
+        ]
+    );
 }
 
 #[test]
