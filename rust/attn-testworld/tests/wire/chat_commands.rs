@@ -1,6 +1,6 @@
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{ChatSlashCommand, ChatState};
-use attn_testworld::{AGY, App, CLAUDE, CODEX, OPENCODE, World};
+use attn_testworld::{AGY, App, CLAUDE, CODEX, OPENCODE, PI, World};
 
 const OPUS: &str = "claude-opus-fake";
 const SONNET: &str = "claude-sonnet-fake";
@@ -407,4 +407,57 @@ fn cleared_effort_does_not_fall_back_to_applied_and_unverified_levels_are_refuse
             .and_then(|m| m.effort.as_deref()),
         None
     );
+}
+
+#[test]
+fn pi_acp_projects_slash_commands_and_clears_them_on_harness_switch() {
+    let mut w = World::new(&[PI, CODEX]);
+    let app = w.app();
+    let chat = w.pi_chat(&app);
+    app.say_to_chat(&chat, "hello");
+    let mut screen = app.watch_chat(&chat);
+    let got = screen.await_state(|st| {
+        st.commands
+            .as_deref()
+            .is_some_and(|cmds| cmds.iter().any(|c| c.name == "autocompact"))
+    });
+    let commands = got.commands.as_deref().unwrap_or_default();
+    assert!(
+        commands.iter().any(|c| {
+            c.name == "autocompact"
+                && c.kind.as_deref() == Some("command")
+                && c.hint.as_deref().is_some_and(|h| !h.is_empty())
+        }),
+        "Pi ACP commands = {commands:?}, want autocompact as Pi's own command with hint"
+    );
+    let compacts: Vec<_> = commands.iter().filter(|c| c.name == "compact").collect();
+    assert_eq!(
+        compacts.len(),
+        1,
+        "Pi ACP commands contain {} compact entries, want 1: {commands:?}",
+        compacts.len()
+    );
+    assert!(
+        compacts[0].hint.as_deref().unwrap_or_default().is_empty(),
+        "compact command on Pi = {:?}, want attn builtin without harness hint",
+        compacts[0]
+    );
+    screen.await_state(|st| st.status == "idle");
+
+    app.pick_for_chat(&chat, CODEX, "gpt-6.2-astra");
+    let cleared = screen.await_state(|st| {
+        st.model.as_ref().is_some_and(|m| m.harness == CODEX)
+            && !st
+                .commands
+                .as_deref()
+                .is_some_and(|cmds| cmds.iter().any(|c| c.name == "autocompact"))
+    });
+    let names: Vec<_> = cleared
+        .commands
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect();
+    assert_eq!(names, ["compact", "effort", "model"]);
 }
