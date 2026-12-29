@@ -68,6 +68,13 @@ func awaitRunState(t *testing.T, w *world, app *testworld.Peer, runID string, do
 	}
 }
 
+func awaitRunReported(app *testworld.Peer, reported func() bool) {
+	app.T.Helper()
+	for !reported() {
+		testworld.Await[protocol.TasksChangedMessage](app, protocol.EventTasksChanged, nil)
+	}
+}
+
 func TestACodexAutomationWaitsForItsOpeningNoteThenIsDeliveredOrFailsWithItsStartupScreen(t *testing.T) {
 	w, app := codexAutomationWorld(t)
 	arrived, release := w.CodexServer().HoldNextInjectReply()
@@ -85,10 +92,13 @@ func TestACodexAutomationWaitsForItsOpeningNoteThenIsDeliveredOrFailsWithItsStar
 	if failed.State != "failed" || !strings.Contains(failure, "exited with code 1 before its first turn") || !strings.Contains(failure, "thread/start failed during TUI bootstrap") || !strings.Contains(failure, "disk I/O") {
 		t.Fatalf("after Codex exited at bootstrap the run is %s with %q, want failed with the startup screen naming the write error", failed.State, failure)
 	}
-	seed, err := w.Client().SeedShow("", protocol.Deref(failed.SeedID))
-	if err != nil || seed.Seed.Status != "withered" {
-		t.Fatalf("the failed run's seed = %+v (%v), want it withered", seed, err)
-	}
+	awaitRunReported(app, func() bool {
+		seed, err := w.Client().SeedShow("", protocol.Deref(failed.SeedID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return seed.Seed.Status == "withered"
+	})
 
 	arrived, release = w.CodexServer().HoldNextInjectReply()
 	app.Send(protocol.AutomationRunMessage{Cmd: protocol.CmdAutomationRun, DefinitionID: 1, RequestID: "slow-note"})

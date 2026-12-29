@@ -179,7 +179,7 @@ func TestAReviewCheckoutStopsAfterDiskFullUntilAnotherReviewIsRequested(t *testi
 	if !strings.Contains(protocol.Deref(failed.LastError), "No space left on device") {
 		t.Errorf("the failed checkout reports %q, want its disk-full error", protocol.Deref(failed.LastError))
 	}
-	if notes := automationSeedNotesMentioning(t, r.cli, protocol.Deref(failed.SeedID), "No space left on device"); notes != 1 {
+	if notes := r.awaitSeedNotesMentioning(protocol.Deref(failed.SeedID), "No space left on device"); notes != 1 {
 		t.Errorf("the failed checkout has %d failure notes, want one", notes)
 	}
 	for range 3 {
@@ -291,8 +291,9 @@ func TestAContinuationNotesItsOccurrenceOnceAndLeavesTheThreadOpenWhenItFails(t 
 	applyAutomation(t, r.cli, automationEditSpec(1, strings.Replace(automationReviewSpec("review", "github_review_requested", automationReviewOverride(r.clone)), "Review this pull request.", "Review this pull request for security.", 1)))
 	r.refresh()
 	r.awaitRuns(1, func(runs []protocol.AutomationRunSummary) bool {
-		return automationRunState(runs, orphaned.ID) == "failed" && automationSeedNotesMentioning(t, r.cli, seed, "(automation run "+orphaned.ID+")") > 0
+		return automationRunState(runs, orphaned.ID) == "failed"
 	})
+	r.awaitSeedNotesMentioning(seed, "(automation run "+orphaned.ID+")")
 	r.refresh()
 
 	shown, err := r.cli.SeedShow("", seed)
@@ -546,6 +547,15 @@ func automationRunState(runs []protocol.AutomationRunSummary, id string) string 
 		}
 	}
 	return ""
+}
+
+func (r *automationReviewWorld) awaitSeedNotesMentioning(seed, text string) (notes int) {
+	r.t.Helper()
+	awaitRunReported(r.app, func() bool {
+		notes = automationSeedNotesMentioning(r.t, r.cli, seed, text)
+		return notes > 0
+	})
+	return notes
 }
 
 func automationSeedNotesMentioning(t *testing.T, cli *client.Client, seed, text string) int {

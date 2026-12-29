@@ -53,7 +53,7 @@ func TestAReviewCheckoutRetriesUntilItsFailureSaves(t *testing.T) {
 	if attempts.Load() != 2 {
 		t.Fatalf("checkout attempts = %d, want the first and one retry after storage recovered", attempts.Load())
 	}
-	if notes := automationSeedNotesMentioning(t, r.cli, protocol.Deref(failed.SeedID), "database or disk is full"); notes != 1 {
+	if notes := r.awaitSeedNotesMentioning(protocol.Deref(failed.SeedID), "database or disk is full"); notes != 1 {
 		t.Fatalf("failure notes = %d, want one", notes)
 	}
 	r.w.restart()
