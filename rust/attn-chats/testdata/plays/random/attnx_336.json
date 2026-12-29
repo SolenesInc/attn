@@ -121,6 +121,7 @@
     ],
     "rows": [
       "chat chat: position=13 | journal_host=<host>/<agent2> | journal_offset=252 | out_seq=2 | journal_state.session=<agent2> | applied.agent=<agent2> | journal_state.refused= | journal_ended=",
+      "new table=entry | chat=chat | seq=4 | id=unread/end/input-1 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=dismissed | data.text= | changed=10",
       "new table=input | chat=chat | id=input-3 | seq=3 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=stored | ring_settled=1"
     ],
     "at": [
@@ -139,8 +140,8 @@
     ],
     "rows": [
       "chat chat: position=15 | agent_session=<agent2> | journal_offset=896 | out_seq=3 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-3\",\"text\":\"go on\"}] | agent_config=",
-      "new table=entry | chat=chat | seq=4 | id=cmds/<agent2>/680 | kind=notice | data.at=<time> | data.commands.harness=attnx | data.commands.items=[{\"description\":\"Review a change\",\"kind\":\"skill\",\"name\":\"review\"}] | data.event=commands | data.text= | changed=14",
-      "new table=entry | chat=chat | seq=5 | id=u/input-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-3 | data.text=go on | changed=14",
+      "new table=entry | chat=chat | seq=5 | id=cmds/<agent2>/680 | kind=notice | data.at=<time> | data.commands.harness=attnx | data.commands.items=[{\"description\":\"Review a change\",\"kind\":\"skill\",\"name\":\"review\"}] | data.event=commands | data.text= | changed=14",
+      "new table=entry | chat=chat | seq=6 | id=u/input-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-3 | data.text=go on | changed=14",
       "input chat input-3: state=sent"
     ],
     "at": [
@@ -175,7 +176,7 @@
     ],
     "rows": [
       "chat chat: position=18 | journal_offset=2023 | agent_config.after=2",
-      "new table=entry | chat=chat | seq=6 | id=c/<agent2>/2/call0 | kind=call | data.input.script=\"1\" | data.name=mcp__attn__attn_do | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=attn_do | data.tool=other | changed=18"
+      "new table=entry | chat=chat | seq=7 | id=c/<agent2>/2/call0 | kind=call | data.input.script=\"1\" | data.name=mcp__attn__attn_do | data.output.text= | data.server=attn | data.started=<time> | data.status=running | data.title=attn_do | data.tool=other | changed=18"
     ],
     "at": [
       18,
@@ -194,7 +195,7 @@
     "did": "write {\"id\":\"2/call0\",\"item\":{\"arguments\":{\"script\":\"1\"},\"end\":\"done\",\"images\":0,\"kind\":\"call\",\"status\":\"done\",\"text\":\"it ran\",\"tool\":\"mcp__attn__attn_do\"},\"typ",
     "rows": [
       "chat chat: position=19 | journal_offset=2250 | agent_config.after=3",
-      "entry chat 6: data.ended=<time> | data.output.text=it ran | data.status=done | changed=19"
+      "entry chat 7: data.ended=<time> | data.output.text=it ran | data.status=done | changed=19"
     ],
     "at": [
       19,
@@ -225,7 +226,7 @@
     ],
     "rows": [
       "chat chat: position=22 | journal_offset=2671 | agent_config.after=4 | journal_state.ended=4 | journal_ended=<host>/<agent2> | journal_state.running=",
-      "new table=entry | chat=chat | seq=7 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=21"
+      "new table=entry | chat=chat | seq=8 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=21"
     ],
     "at": [
       22,
@@ -237,7 +238,7 @@
     "gives": "\"card/card-2\"",
     "rows": [
       "chat chat: position=23",
-      "new table=entry | chat=chat | seq=8 | id=card/card-2 | kind=card | data.at=<time> | data.module=notes | data.screen=row | data.subject.n=0 | data.text=Card 0 | changed=23"
+      "new table=entry | chat=chat | seq=9 | id=card/card-2 | kind=card | data.at=<time> | data.module=notes | data.screen=row | data.subject.n=0 | data.text=Card 0 | changed=23"
     ],
     "at": [
       23,
@@ -251,7 +252,7 @@
     ],
     "rows": [
       "chat chat: position=24 | stopped_at=<time>",
-      "new table=entry | chat=chat | seq=9 | id=stop/stop-4 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-4 | data.text= | changed=24",
+      "new table=entry | chat=chat | seq=10 | id=stop/stop-4 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-4 | data.text= | changed=24",
       "input chat input-4: state=withdrawn"
     ],
     "at": [
@@ -302,7 +303,7 @@
   },
   {
     "did": "{\"do\":\"page\",\"forward\":true,\"limit\":4,\"text\":\"the\"}",
-    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:9:0\"}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:10:0\"}",
     "at": [
       24,
       2671
@@ -368,6 +369,7 @@
       "gone entry chat 7",
       "gone entry chat 8",
       "gone entry chat 9",
+      "gone entry chat 10",
       "gone input chat input-1",
       "gone input chat input-2",
       "gone input chat input-3",

@@ -88,7 +88,7 @@ use beside::{Beside, GOT_MESSAGE, STOPPED};
 use conn::{AgentWatch, cannot_be_told};
 use idle::CompactTimer;
 use model::from_model;
-use resume::{failure_it_stands_on, last_run, open_compaction, run_open};
+use resume::{failure_it_stands_on, last_run, open_compaction, run_open, unread_words};
 use turn::handed;
 
 /// How long a chat's agent runs on with nothing to do before it stops. Receipt (2026-12-20): an idle Claude chat's Claude
@@ -1885,6 +1885,42 @@ impl Chat {
             self.commit(ctx, batch).await?;
         }
         self.report_started().await
+    }
+
+    /// Sends what no agent read of the newest run ahead of the person's words, once. Words that say the same replace it.
+    async fn send_unread_first(
+        &self,
+        next: &api::Input,
+        turn: TurnUse,
+        batch: &mut Batch,
+    ) -> Result<(), Error> {
+        let Some((end, mut unread)) = unread_words(&self.log).await? else {
+            return Ok(());
+        };
+        let caught_up = (self.log.head().await?.owed).is_some_and(|owed| owed < end.seq);
+        let sent = format!("unread/{}", end.id);
+        if caught_up || self.log.entry(&sent).await?.is_some() {
+            return Ok(());
+        }
+        unread
+            .retain(|input| input.text != next.text || input.pictures.len() > next.pictures.len());
+        for input in &mut unread {
+            input.turn = turn;
+        }
+        let notice = Notice {
+            event: NoticeEvent::DISMISSED,
+            author: Some(self.h.person().await),
+            at: self.now(),
+            ..Notice::default()
+        };
+        batch.entries.push(Change::Add(Add {
+            id: sent,
+            data: Data::Notice(notice),
+        }));
+        if !unread.is_empty() {
+            batch.inputs.push(InputChange::TakeFirst(unread));
+        }
+        Ok(())
     }
 
     async fn resume(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {

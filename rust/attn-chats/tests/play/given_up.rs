@@ -1545,16 +1545,7 @@ pub async fn on_two_starts_that_a_message_waits_for_each(stage: &mut Stage) {
     }
     std::fs::remove_file(&play.stage.host).unwrap();
     std::os::unix::fs::symlink(&host, &play.stage.host).unwrap();
-    play.continues().await;
-    play.until("the message never went out again", |play| {
-        play.attnx.works() && !texts_of(&play.stage.programs).is_empty()
-    })
-    .await;
-    play.attnx.end("answered");
-    play.until("the message never ended", |play| play.rows("end") == 3)
-        .await;
-    assert_eq!(texts_of(&play.stage.programs), ["the second"]);
-    assert_eq!(play.stored(), 0);
+    sends_again(&mut play, &["the first", "the second"]).await;
 }
 
 /// No host comes up, and each daemon dies while it waits for one.

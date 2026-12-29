@@ -66,9 +66,9 @@ in `native/crates/attn-app/src/chat/failure.rs`.
   after a `/compact`, which answers nothing. A client shows it and never
   works it out from the chat's rows.
 - Messages that wait behind a failed run go out with the next message.
-  Dismissing the failure sends nothing. After a failed start, only
-  `chat_continue` sends again what that start was for, ahead of what waits, but
-  no ring: the inbox gets it back and rings again.
+  Dismissing the failure sends nothing. When no agent read what a run was for,
+  the person's next message or `chat_continue` sends it again, ahead of what
+  waits, but no ring: the inbox gets it back and rings again.
 - While a harness asks its model again on its own, the mapper shows a notice
   and does not end the run.
 
