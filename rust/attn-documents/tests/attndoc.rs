@@ -195,10 +195,10 @@ fn answer(v: &Vector) -> Answer {
 
 #[test]
 fn every_edit_is_as_go_makes_it() {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../internal/attndoc/testdata/edit-vectors.json"
-    );
+    let path = std::path::PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("../../internal/attndoc/testdata/edit-vectors.json");
     let vectors: Vec<Vector> = {
         #[allow(clippy::disallowed_methods)]
         let text = std::fs::read_to_string(path).expect("Go's vectors are there");

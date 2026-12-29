@@ -3,10 +3,9 @@ use attn_term::{PromptStep, Vt};
 use serde_json::Value;
 
 fn corpus(name: &str) -> Value {
-    let path = format!(
-        "{}/../../../internal/pty/testdata/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    );
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+    let path = format!("{manifest_dir}/../../../internal/pty/testdata/{name}");
     serde_json::from_str(&std::fs::read_to_string(&path).expect("the corpus is checked in"))
         .expect("the corpus is JSON")
 }

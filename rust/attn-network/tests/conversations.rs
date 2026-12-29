@@ -308,7 +308,11 @@ impl World {
         }
         fs::write(dir.path().join("answers/hover"), r#"{"contents":"func A"}"#).unwrap();
         let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
-        let script = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/language_server.sh");
+        let script = format!(
+            "{}/testdata/language_server.sh",
+            std::env::var("CARGO_MANIFEST_DIR")
+                .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string())
+        );
         let mut definition = json!({
             "command": ["/bin/sh", script, at("log"), at("answers")], "extensions": [".go"],
         });
@@ -536,7 +540,11 @@ async fn a_server_that_asks_much_before_it_reads_the_answers_is_still_answered()
         my $asked = '{"jsonrpc":"2.0","id":"' . ("x" x 10_000) . $_ . '","method":"window/workDoneProgress/create"}';
         print "Content-Length: ", length($asked), "\r\n\r\n", $asked;
     }"#;
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/language_server.sh");
+    let script = format!(
+        "{}/testdata/language_server.sh",
+        std::env::var("CARGO_MANIFEST_DIR")
+            .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string())
+    );
     let served = format!(
         "perl -e '{}'; exec /bin/sh '{script}' ../log ../answers",
         asks.replace('\'', "'\\''")

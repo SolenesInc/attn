@@ -551,10 +551,10 @@ return {
 }
 
 fn bots_screen(entry: &str, subject: &Value, changes: &Value) -> View {
-    let folder = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../internal/modules/builtin/bots"
-    );
+    let folder = std::path::PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("../../../internal/modules/builtin/bots");
     let scripts = std::fs::read_dir(folder)
         .unwrap()
         .map(|file| file.unwrap().path());

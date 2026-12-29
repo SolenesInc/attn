@@ -32,8 +32,14 @@ fn records() -> bool {
     std::env::var_os("ATTN_PLAY_RECORD").is_some()
 }
 
+fn manifest_dir() -> PathBuf {
+    PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+}
+
 fn values(name: &str) -> PathBuf {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/plays");
+    let dir = manifest_dir().join("testdata/plays");
     dir.join(format!("{name}.json"))
 }
 
@@ -735,17 +741,14 @@ random_sessions! {
 /// With ATTN_HARNESS_TABLE_WRITE set, it writes the table instead of comparing.
 #[tokio::test]
 async fn the_guide_shows_what_each_harness_can_do() {
-    let page = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../docs/guide/reference/harnesses.md"
-    );
-    let guide = std::fs::read_to_string(page).unwrap();
+    let page = manifest_dir().join("../../docs/guide/reference/harnesses.md");
+    let guide = std::fs::read_to_string(&page).unwrap();
     let (before, rest) = guide.split_once(harness_table::BEGIN).unwrap();
     let (shown, after) = rest.split_once(harness_table::END).unwrap();
     let table = harness_table::table().await;
     if std::env::var_os("ATTN_HARNESS_TABLE_WRITE").is_some() {
         std::fs::write(
-            page,
+            &page,
             [
                 before,
                 harness_table::BEGIN,

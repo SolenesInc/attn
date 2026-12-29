@@ -5,15 +5,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::PathBuf;
 
 use attn_claude_sdk::claudesdk::*;
 use serde::Deserialize;
 
-const CORPUS: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../internal/sdkparity/corpus"
-);
+fn corpus_dir() -> PathBuf {
+    PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("../../internal/sdkparity/corpus")
+}
 
 #[derive(Deserialize)]
 struct Manifest {
@@ -47,12 +49,11 @@ fn matches(pattern: &str, id: &str) -> bool {
 
 /// Each manifest row's class. An exact line beats a glob, as in sdkparity.Classify.
 fn classes() -> BTreeMap<String, Class> {
-    let manifest = fs::read(Path::new(CORPUS).join("manifest.json")).expect("the manifest");
+    let manifest = fs::read(corpus_dir().join("manifest.json")).expect("the manifest");
     let manifest: Manifest = serde_json::from_slice(&manifest).expect("the manifest is JSON");
     let mut exact = BTreeMap::new();
     let mut globs = Vec::new();
-    for file in fs::read_dir(Path::new(CORPUS).join("classification")).expect("the classification")
-    {
+    for file in fs::read_dir(corpus_dir().join("classification")).expect("the classification") {
         let path = file.expect("a classification file").path();
         let family = path.file_stem().expect("a family").to_string_lossy();
         for line in fs::read_to_string(&path).expect("a family's lines").lines() {

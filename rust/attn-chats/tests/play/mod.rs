@@ -470,12 +470,13 @@ fn pty_host() -> &'static str {
         if let Ok(path) = std::env::var("ATTN_TEST_PTY_HOST") {
             return path;
         }
-        let script = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../scripts/lib/rust-build-store.sh"
-        );
+        let script = PathBuf::from(
+            std::env::var_os("CARGO_MANIFEST_DIR")
+                .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+        )
+        .join("../../scripts/lib/rust-build-store.sh");
         let mut build = std::process::Command::new("bash");
-        build.args([script, "provide", "attn-pty-host"]);
+        build.arg(&script).args(["provide", "attn-pty-host"]);
         for (name, _) in std::env::vars().filter(|(name, _)| name.starts_with("CARGO_PKG_")) {
             build.env_remove(name);
         }

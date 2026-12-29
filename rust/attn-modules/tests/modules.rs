@@ -15,8 +15,12 @@ use attn_rt::files::Fs;
 use serde_json::{Map, Value, json};
 use sha2::Digest as _;
 
+fn manifest_dir() -> String {
+    std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string())
+}
+
 fn values(name: &str) -> Value {
-    let path = format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR"));
+    let path = format!("{}/testdata/{name}", manifest_dir());
     attn_rt::files::here(|fs| {
         serde_json::from_slice(&fs.read(&path).expect("the values Go printed")).expect("JSON")
     })
@@ -302,10 +306,7 @@ fn a_call_that_reads_no_folder_answers_while_the_store_is_held() {
 
 #[test]
 fn every_built_in_module_is_embedded_whole_and_parses() {
-    let folder = format!(
-        "{}/../../internal/modules/builtin",
-        env!("CARGO_MANIFEST_DIR")
-    );
+    let folder = format!("{}/../../internal/modules/builtin", manifest_dir());
     attn_rt::files::here(|fs| {
         let listed = fs.read_dir(&folder).expect("the built-ins");
         let names: Vec<String> = listed
@@ -377,7 +378,7 @@ fn values_are_checked_against_types_as_go_does() {
 fn the_shared_cases_of_tree_apply_hold() {
     let path = format!(
         "{}/../../internal/modules/testdata/tree_apply.json",
-        env!("CARGO_MANIFEST_DIR")
+        manifest_dir()
     );
     let printed: Value = attn_rt::files::here(|fs| {
         serde_json::from_slice(&fs.read(&path).expect("the cases")).expect("JSON")

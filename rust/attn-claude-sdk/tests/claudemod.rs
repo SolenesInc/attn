@@ -33,6 +33,9 @@ fn install_writes_every_file_of_the_mod_go_embeds() {
     let installed = tempfile::tempdir().unwrap();
     let dir = installed.path().to_str().unwrap();
     attn_rt::files::here(|fs| claudemod::install(fs, dir)).unwrap();
-    let embedded = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../internal/claudemod/mod");
+    let embedded = std::path::PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("../../internal/claudemod/mod");
     assert_eq!(read(installed.path()), read(&embedded));
 }

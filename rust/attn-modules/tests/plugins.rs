@@ -23,7 +23,9 @@ use serde_json::{Value, json};
 
 #[allow(clippy::disallowed_methods)]
 fn values(name: &str) -> Value {
-    let path = format!("{}/testdata/{name}", env!("CARGO_MANIFEST_DIR"));
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+    let path = format!("{manifest_dir}/testdata/{name}");
     files::here(|fs| {
         serde_json::from_slice(&fs.read(&path).expect("the values Go printed")).expect("JSON")
     })

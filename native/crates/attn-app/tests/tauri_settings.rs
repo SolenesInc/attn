@@ -6,7 +6,12 @@ use std::path::{Path, PathBuf};
 use attn_app::tauri_settings::{Import, TAURI_SETTINGS, import};
 use rune::prefs::Prefs;
 
-const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/tauri-web-data");
+fn fixture() -> PathBuf {
+    PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("tests/fixtures/tauri-web-data")
+}
 
 const FIXTURE_VALUES: [(&str, &str); 12] = [
     ("attn:terminal-diagnostics", "0"),
@@ -52,7 +57,7 @@ fn database(web_data: &Path) -> PathBuf {
 fn the_first_launch_imports_every_tauri_setting_once_and_leaves_the_store_untouched() {
     let dir = tempfile::tempdir().unwrap();
     let web_data = dir.path().join("WebKit/com.attn.manager.fixture");
-    copy_tree(Path::new(FIXTURE), &web_data);
+    copy_tree(&fixture(), &web_data);
     let store_before = fs::read(database(&web_data)).unwrap();
     let prefs_file = dir.path().join("prefs.json");
 
@@ -88,7 +93,7 @@ fn an_instance_the_tauri_app_never_ran_imports_nothing_and_is_not_asked_again() 
         import(&web_data, &mut Prefs::at(&prefs_file)),
         Ok(Import::NoTauriStore)
     );
-    copy_tree(Path::new(FIXTURE), &web_data);
+    copy_tree(&fixture(), &web_data);
     assert_eq!(
         import(&web_data, &mut Prefs::at(&prefs_file)),
         Ok(Import::AlreadyDone)

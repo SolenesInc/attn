@@ -725,7 +725,7 @@ mod tests {
     use super::*;
     use serde::Deserialize;
     use std::collections::BTreeMap;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     #[derive(Deserialize)]
     struct Case {
@@ -776,10 +776,12 @@ mod tests {
 
     #[test]
     fn matches_the_go_corpus() {
-        let corpus = std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../testdata/instance.jsonl"),
-        )
-        .unwrap();
+        let manifest_dir = PathBuf::from(
+            std::env::var_os("CARGO_MANIFEST_DIR")
+                .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+        );
+        let corpus =
+            std::fs::read_to_string(manifest_dir.join("../testdata/instance.jsonl")).unwrap();
         let cases: Vec<Case> = corpus
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())

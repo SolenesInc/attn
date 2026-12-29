@@ -4,7 +4,9 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 fn read_json(path: &str) -> Value {
-    let text = std::fs::read_to_string(format!("{}/{path}", env!("CARGO_MANIFEST_DIR")))
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+    let text = std::fs::read_to_string(format!("{manifest_dir}/{path}"))
         .expect("the file is in the crate");
     serde_json::from_str(&text).expect("the fixture is JSON")
 }
