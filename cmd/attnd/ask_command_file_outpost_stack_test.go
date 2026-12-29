@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -46,9 +47,13 @@ Did it record?
 func TestAFileABlockMakesOnAnOutpostReachesTheAskingAgentWithTheSameBytes(t *testing.T) {
 	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithoutAgentKit())
+	for _, stack := range []*testworld.Stack{home, outpost} {
+		stack.Vars = append(stack.Vars, "SHELL=/bin/bash")
+	}
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	enableAsks(t, pair.App)
+	home.FireTimers(daemon.BracketedPasteGraceTimer)
 	asker := home.Spawn(pair.App, fakeagent.Claude, home.Path("shop"))
 	agent := home.Launched(asker)
 	work, err := filepath.EvalSymlinks(t.TempDir())
