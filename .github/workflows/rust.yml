@@ -140,6 +140,10 @@ jobs:
         if: '!cancelled()'
         run: scripts/testworld.sh
 
+      - name: Notebook sync and home moves with attnsync
+        if: '!cancelled()'
+        run: scripts/test-attnsync.sh -v
+
       - name: Upload test receipts
         if: always()
         uses: ./.github/actions/upload-test-receipts
@@ -200,6 +204,10 @@ jobs:
       - name: The tests of the daemon in rust/attn-testworld
         if: "!cancelled() && matrix.part == 1"
         run: scripts/testworld.sh
+
+      - name: Notebook sync and home moves with attnsync
+        if: "!cancelled() && matrix.part == 1"
+        run: scripts/test-attnsync.sh -v
 
       - name: Upload test receipts
         if: always()
