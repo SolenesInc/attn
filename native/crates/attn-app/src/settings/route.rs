@@ -2698,7 +2698,7 @@ fn keyed(o: &Open, key: &KeyEvent) -> Step {
 
 /// The picker's width, as the a3 prototype draws it: three columns beside each other.
 const PICKER_WIDTH: f32 = 660.0;
-/// "OpenCode Go" beside "At its limit" or "Subscribe" fits whole; at 866 it was cut beside "14% used".
+/// "OpenCode Go" beside "100% used" or "Subscribe" fits whole; at 866 it was cut beside "14% used".
 const WITH_PROVIDERS: f32 = 890.0;
 const WITH_ICONS: f32 = 759.0;
 const PROVIDERS_WIDTH: f32 = WITH_PROVIDERS - PICKER_WIDTH;

@@ -872,7 +872,7 @@ fn a_go_limit_resets_by_one_wake_without_a_push_and_never_charges_the_balance_mo
     press_chord(&mut world, "mod+shift+m");
     assert_eq!(
         named(&world, "settings.route-picker.provider.opencode-go.status").as_deref(),
-        Some("At its limit")
+        Some("100% used")
     );
     assert!(world.runtime_rests_for(Duration::from_secs(599)));
     world.advance(Duration::from_secs(600));
@@ -890,14 +890,33 @@ fn a_go_limit_resets_by_one_wake_without_a_push_and_never_charges_the_balance_mo
 }
 
 #[test]
-fn a_limit_tomorrow_says_the_day() {
-    let mut world = limited("opencode-go/glm", 86400);
+fn the_picker_shows_the_used_up_period_as_usage_and_leaves_the_limit_to_the_card() {
+    let mut world = limited("opencode-go/glm", 600);
+    world.daemon.on("chat_providers", |_| {
+        let mut reply = limited_account(86400);
+        let limits = &mut reply["provider"]["connections"][2]["limits"];
+        let mut week = limits[0].clone();
+        week["name"] = json!("weekly");
+        limits[0]["percent"] = json!(30);
+        limits.as_array_mut().unwrap().push(week);
+        reply
+    });
+    changed(&mut world);
     press_chord(&mut world, "mod+shift+m");
-    let detail = named(&world, "settings.route-picker.group.opencode-go.detail").unwrap();
-    assert!(
-        detail.contains("at its limit until ") && detail.contains('/'),
-        "{detail}"
+    let said = |part: &str| named(&world, &format!("settings.route-picker.{part}"));
+    assert_eq!(
+        said("provider.opencode-go.status").as_deref(),
+        Some("100% used")
     );
+    assert_eq!(
+        said("group.opencode-go.detail").as_deref(),
+        Some("100% of the week used")
+    );
+    press(&mut world, Key::Escape);
+    send_words(&mut world, "hold");
+    let screen = world.screen().to_string();
+    assert!(screen.contains("Weekly limit reached until"), "{screen}");
+    assert!(sent(&world, "chat_send").is_empty());
 }
 
 const FIRST_MODELS: &[&str] = &["a", "anthropic/claude", "opencode-go/glm", "opencode/glm"];

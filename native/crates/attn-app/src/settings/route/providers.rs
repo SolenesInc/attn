@@ -71,6 +71,11 @@ pub(super) fn limits<'a>(
         .filter(move |l| l.resets_at * 1000 > now && l.serves.iter().any(|s| s == provider))
 }
 
+/// The limit that is reached, else the first.
+fn fullest<'a>(c: &'a ChatConnection, provider: &str, now: i64) -> Option<&'a ChatLimit> {
+    limit(c, provider, now).or_else(|| limits(c, provider, now).next())
+}
+
 pub(super) fn used(l: &ChatLimit) -> String {
     let period = match l.name.as_str() {
         "weekly" => "the week".into(),
@@ -113,9 +118,8 @@ pub(crate) fn status(c: &ChatConnection, now: i64) -> (String, bool) {
         ("ended", _) => ("Ended".into(), true),
         ("refused", _) => ("Refused".into(), true),
         ("unsubscribed", _) => ("Subscribe".into(), false),
-        ("connected", Some(payer)) => match limits(c, &payer.serves, now).next() {
-            Some(_) if limit(c, &payer.serves, now).is_some() => ("At its limit".into(), true),
-            Some(first) => (format!("{}% used", first.percent), false),
+        ("connected", Some(payer)) => match fullest(c, &payer.serves, now) {
+            Some(l) => (format!("{}% used", l.percent), false),
             None => (payer.short.clone(), false),
         },
         _ => ("Connect".into(), false),
@@ -137,12 +141,7 @@ pub(super) fn heading(c: &ChatConnection, provider: &str, now: i64) -> Option<(S
     let p = payer(c, provider)?;
     let detail = if p.per_token {
         "$ in / out per million".into()
-    } else if let Some(l) = limit(c, provider, now) {
-        format!(
-            "at its limit until {}",
-            crate::calendar::clock_or_day(l.resets_at * 1000, now)
-        )
-    } else if let Some(l) = limits(c, provider, now).next() {
+    } else if let Some(l) = fullest(c, provider, now) {
         format!("{} used", used(l))
     } else {
         "included".into()
