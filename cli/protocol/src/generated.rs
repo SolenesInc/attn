@@ -6,7 +6,9 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "976f52195e86";
+pub const PROTOCOL_VERSION: &str = "89ddbbc855cd";
+pub const MODULE_API_OLDEST: i64 = 1;
+pub const MODULE_API_NEWEST: i64 = 1;
 
 pub trait ResponseField {
     const FIELD: &'static str;

@@ -749,3 +749,352 @@ fn the_store_does_what_gos_does() {
         }
     });
 }
+
+#[test]
+fn module_api_target_syntax_and_range() {
+    let files = |manifest: &str| {
+        Files::from([
+            ("module.toml".to_owned(), manifest.as_bytes().to_vec()),
+            ("main.luau".to_owned(), b"return {}".to_vec()),
+        ])
+    };
+    let head = "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"main.luau\"\nplace = \"tile\"\n";
+
+    let omitted = modules::parse_manifest("board", &files(head)).expect("omitted api parses");
+    assert_eq!(omitted.api, modules::BASELINE_API);
+    assert_eq!(omitted.api_line, 0);
+
+    let baseline = modules::parse_manifest("board", &files(&format!("api = 1\n{head}")))
+        .expect("api = 1 parses");
+    assert_eq!(baseline.api, 1);
+    assert_eq!(baseline.api_line, 1);
+
+    let newer = modules::parse_manifest(
+        "board",
+        &files("name = \"board\"\ntitle = \"Board\"\napi = 2\n[screen.a]\nscript = \"main.luau\"\nplace = \"tile\"\n"),
+    )
+    .expect("api = 2 parses syntactically");
+    assert_eq!(newer.api, 2);
+    assert_eq!(newer.api_line, 3);
+
+    for (bad, want) in [
+        ("api = 0\n", "api must be 1 or higher, not 0"),
+        ("api = -1\n", "api must be 1 or higher, not -1"),
+    ] {
+        let err = modules::parse_manifest("board", &files(&format!("{bad}{head}")))
+            .expect_err("non-positive api must fail");
+        let refusal = err.refusal().expect("refusal");
+        assert_eq!(refusal.code, modules::codes::BAD_MANIFEST);
+        assert_eq!(refusal.problems[0].file, "module.toml");
+        assert_eq!(refusal.problems[0].line, 1);
+        assert_eq!(refusal.problems[0].text, want);
+    }
+
+    let wrong_type = modules::parse_manifest("board", &files(&format!("api = \"1\"\n{head}")))
+        .expect_err("string api must fail");
+    assert_eq!(
+        wrong_type.refusal().expect("refusal").code,
+        modules::codes::BAD_MANIFEST
+    );
+
+    assert_eq!(
+        modules::ApiRange::new(1, 1).check(1),
+        modules::ApiFit::Supported
+    );
+    assert_eq!(
+        modules::ApiRange::new(1, 1).check(2),
+        modules::ApiFit::TooNew
+    );
+    assert_eq!(
+        modules::ApiRange::new(1, 2).check(1),
+        modules::ApiFit::Supported
+    );
+    assert_eq!(
+        modules::ApiRange::new(1, 2).check(2),
+        modules::ApiFit::Supported
+    );
+    assert_eq!(
+        modules::ApiRange::new(2, 4).check(1),
+        modules::ApiFit::TooOld
+    );
+    assert_eq!(
+        modules::ApiRange::new(2, 4).check(2),
+        modules::ApiFit::Supported
+    );
+    assert_eq!(
+        modules::ApiRange::new(2, 4).check(5),
+        modules::ApiFit::TooNew
+    );
+}
+
+#[test]
+fn module_api_store_checks_additive_too_new_and_retired() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().to_str().expect("path").to_owned();
+    let now = UNIX_EPOCH + Duration::from_secs(1_798_099_200);
+    let profile = "p1";
+    let maker = Maker {
+        kind: MakerKind::Person,
+        session: String::new(),
+    };
+    let manifest_with = |api_line: &str| {
+        format!(
+            "name = \"notes\"\ntitle = \"Notes\"\n{api_line}[data.items]\nsaved = true\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+        )
+    };
+    let copy_of = |api_line: &str, body: &str| Copy {
+        files: Files::from([
+            (
+                "module.toml".to_owned(),
+                manifest_with(api_line).into_bytes(),
+            ),
+            ("a.luau".to_owned(), body.as_bytes().to_vec()),
+        ]),
+        executables: Default::default(),
+        pulled: None,
+    };
+
+    attn_rt::files::here(|fs| {
+        let store1 = Store::with_supported_api(&root, modules::ApiRange::new(1, 1));
+        let checked = AtomicBool::new(false);
+        let check = |_: &str, _: &Manifest| {
+            checked.store(true, Ordering::SeqCst);
+            Ok(Vec::new())
+        };
+
+        let (pushed, res) = store1.push(
+            fs,
+            profile,
+            "notes",
+            &copy_of("", "return 1"),
+            maker.clone(),
+            &check,
+            now,
+        );
+        res.expect("unmarked module accepted under 1..=1");
+        assert_eq!(pushed.module.running, 1);
+        assert!(checked.swap(false, Ordering::SeqCst));
+
+        let mut tree = Tree::default();
+        tree.0.insert(
+            "items".into(),
+            modules::decode_value(br#"{"kept":"yes"}"#).expect("json"),
+        );
+        let running = store1.running(fs, profile, "notes").expect("v1 runs");
+        assert_eq!(running.manifest.api, 1);
+        store1
+            .save(fs, profile, "notes", &tree, &["items".into()])
+            .expect("save data");
+
+        let (_, res) = store1.push(
+            fs,
+            profile,
+            "notes",
+            &copy_of("api = 2\n", "broken syntax"),
+            maker.clone(),
+            &check,
+            now,
+        );
+        let err = res.expect_err("api = 2 refused under 1..=1");
+        let refusal = err.refusal().expect("refusal");
+        assert_eq!(refusal.code, modules::codes::UNSUPPORTED_API);
+        assert_eq!(
+            refusal.problems[0].text,
+            "Notes needs module API 2, but this attn supports 1: update attn on the home's machine."
+        );
+        assert!(
+            !checked.load(Ordering::SeqCst),
+            "checker must not run on rejected api"
+        );
+        assert_eq!(
+            store1
+                .running(fs, profile, "notes")
+                .expect("v1 stays")
+                .version,
+            1
+        );
+
+        let folder = store1.folder(profile, "notes");
+        fs.write(
+            &format!("{folder}/module.toml"),
+            manifest_with("api = 2\n").as_bytes(),
+            0o644,
+        )
+        .expect("edit manifest");
+        let (taken, res) = store1.take(fs, profile, "notes", maker.clone(), &check, now);
+        assert!(!taken.ran);
+        assert_eq!(
+            res.expect_err("take refuses api = 2")
+                .refusal()
+                .expect("refusal")
+                .code,
+            modules::codes::UNSUPPORTED_API
+        );
+        assert!(
+            !checked.load(Ordering::SeqCst),
+            "checker must not run on take"
+        );
+        assert!(!store1.problems(profile, "notes").is_empty());
+        assert_eq!(
+            store1
+                .running(fs, profile, "notes")
+                .expect("v1 stays")
+                .version,
+            1
+        );
+
+        let store12 = Store::with_supported_api(&root, modules::ApiRange::new(1, 2));
+        assert_eq!(
+            store12
+                .running(fs, profile, "notes")
+                .expect("v1 still runs under 1..=2")
+                .version,
+            1
+        );
+        let (pushed2, res) = store12.push(
+            fs,
+            profile,
+            "notes",
+            &copy_of("api = 2\n", "return 2"),
+            maker.clone(),
+            &check,
+            now,
+        );
+        res.expect("api = 2 accepted under 1..=2");
+        assert_eq!(pushed2.kept, 2);
+        assert_eq!(pushed2.module.running, 3);
+        assert!(checked.swap(false, Ordering::SeqCst));
+
+        let store24 = Store::with_supported_api(&root, modules::ApiRange::new(2, 4));
+        assert_eq!(
+            store24
+                .running(fs, profile, "notes")
+                .expect("v3 runs under 2..=4")
+                .version,
+            3
+        );
+        let (_, res) = store24.undo(fs, profile, "notes", Some(1), &check, now);
+        assert_eq!(
+            res.expect_err("undo to retired v1 refused")
+                .refusal()
+                .expect("refusal")
+                .code,
+            modules::codes::UNSUPPORTED_API
+        );
+        assert_eq!(
+            store24
+                .running(fs, profile, "notes")
+                .expect("v3 stays after refused undo")
+                .version,
+            3
+        );
+
+        let (_, res) = store12.push(
+            fs,
+            profile,
+            "legacy",
+            &Copy {
+                files: Files::from([
+                    (
+                        "module.toml".to_owned(),
+                        "name = \"legacy\"\ntitle = \"Legacy\"\n[data.items]\nsaved = true\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+                            .as_bytes()
+                            .to_vec(),
+                    ),
+                    ("a.luau".to_owned(), b"return 1".to_vec()),
+                ]),
+                executables: Default::default(),
+                pulled: None,
+            },
+            maker.clone(),
+            &check,
+            now,
+        );
+        res.expect("legacy v1 pushed under 1..=2");
+        store12
+            .save(fs, profile, "legacy", &tree, &["items".into()])
+            .expect("save legacy data");
+
+        let err = store24
+            .running(fs, profile, "legacy")
+            .expect_err("legacy v1 refused under 2..=4");
+        let refusal = err.refusal().expect("refusal");
+        assert_eq!(refusal.code, modules::codes::UNSUPPORTED_API);
+        assert_eq!(
+            refusal.problems[0].text,
+            "Legacy needs module API 1 (no api line means 1), but this attn supports 2 to 4: update Legacy."
+        );
+        let active_names: Vec<String> = store24
+            .sources(fs, profile)
+            .expect("sources")
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
+        assert!(active_names.contains(&"notes".to_owned()));
+        assert!(!active_names.contains(&"legacy".to_owned()));
+
+        let (_, res) = store24.push(
+            fs,
+            profile,
+            "legacy",
+            &Copy {
+                files: Files::from([
+                    (
+                        "module.toml".to_owned(),
+                        "name = \"legacy\"\ntitle = \"Legacy\"\napi = 2\n[data.items]\nsaved = true\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+                            .as_bytes()
+                            .to_vec(),
+                    ),
+                    ("a.luau".to_owned(), b"return 2".to_vec()),
+                ]),
+                executables: Default::default(),
+                pulled: None,
+            },
+            maker.clone(),
+            &check,
+            now,
+        );
+        res.expect("legacy recovered at api = 2");
+        let recovered = store24.running(fs, profile, "legacy").expect("legacy runs");
+        let loaded = store24
+            .load_saved(fs, profile, &recovered.manifest)
+            .expect("load saved");
+        assert_eq!(
+            loaded.0.get("items").map(|v| v.to_string()).as_deref(),
+            Some(r#"{"kept":"yes"}"#)
+        );
+
+        store24.set_plugin_modules(BTreeMap::from([(
+            "plug".to_owned(),
+            modules::PluginModule {
+                plugin: "acme".into(),
+                files: Files::from([
+                    (
+                        "module.toml".to_owned(),
+                        "name = \"plug\"\ntitle = \"Plug\"\napi = 1\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+                            .as_bytes()
+                            .to_vec(),
+                    ),
+                    ("a.luau".to_owned(), b"return 1".to_vec()),
+                ]),
+                executables: Default::default(),
+            },
+        )]));
+        let err = store24
+            .running(fs, profile, "plug")
+            .expect_err("retired plugin module refused");
+        let refusal = err.refusal().expect("refusal");
+        assert_eq!(refusal.code, modules::codes::UNSUPPORTED_API);
+        assert_eq!(
+            refusal.problems[0].text,
+            "Plug needs module API 1, but this attn supports 2 to 4: update Plug."
+        );
+        assert!(
+            !store24
+                .sources(fs, profile)
+                .expect("sources")
+                .iter()
+                .any(|s| s.name == "plug")
+        );
+    });
+}

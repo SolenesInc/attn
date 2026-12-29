@@ -32,7 +32,13 @@ pub(super) fn notices(
     .collect()
 }
 
-fn folder(state: &State, module: &str, name: &str, beside: &Holder, t: &Tokens) -> Option<Block> {
+pub(super) fn folder(
+    state: &State,
+    module: &str,
+    name: &str,
+    beside: &Holder,
+    t: &Tokens,
+) -> Option<Block> {
     let (first, others) = (state.facts.module_folders.get(module)?.problems).split_first()?;
     let said = match others.len() {
         0 => first.text.clone(),
@@ -96,6 +102,9 @@ fn close(key: &str, place: &TileKey, t: &Tokens) -> El {
 /// The button that opens the module's file a notice is about, when that file is known.
 fn open(state: &State, module: &str, key: &str, at: At, beside: &Holder, t: &Tokens) -> Option<El> {
     let (file, folder) = at.file.zip(state.facts.module_folders.get(module))?;
+    if folder.path.is_empty() {
+        return None;
+    }
     let label = match at.line {
         Some(line) => format!("{file}:{line}"),
         None => file.clone(),

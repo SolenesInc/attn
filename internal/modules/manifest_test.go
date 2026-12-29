@@ -90,6 +90,11 @@ program = "send"
 			"screen.a: at is for a title-bar screen, not a shelf one", "screen.a: opens is only for a tile or sidebar screen"}},
 		{"a spot off the title bar or not one of its three", head + "[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\nat = \"start\"\n[screen.b]\nscript = \"board.luau\"\nplace = \"title-bar\"\nat = \"left\"\n", []string{
 			"screen.a: at is for a title-bar screen, not a tile one", `screen.b: at "left" is not start, middle or end`}},
+		{"baseline api target", head + "api = 1\n", nil},
+		{"newer api target parses syntactically", head + "api = 2\n", nil},
+		{"zero api target", head + "api = 0\n", []string{"api"}},
+		{"negative api target", head + "api = -1\n", []string{"api"}},
+		{"non-integer api target", head + "api = \"1\"\n", []string{"incompatible types"}},
 	}
 
 	files := modules.Files{"board.luau": []byte("return {}"), "b.lua": []byte("")}

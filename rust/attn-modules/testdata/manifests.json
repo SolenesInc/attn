@@ -91,12 +91,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\ncolour = \"red\"\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"colour\" (valid: name, title, screen, data, program, command, event)",
+    "message": "module.toml: unknown key \"colour\" (valid: name, title, api, screen, data, program, command, event)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"colour\" (valid: name, title, screen, data, program, command, event)"
+      "text": "unknown key \"colour\" (valid: name, title, api, screen, data, program, command, event)"
      }
     ]
    }
@@ -105,12 +105,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[extra]\na = 1\n[extra.more]\nb = 2\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"extra\" (valid: name, title, screen, data, program, command, event); module.toml: unknown key \"a\" in [extra]; module.toml: unknown key \"more\" in [extra]; module.toml: unknown key \"b\" in [extra.more]",
+    "message": "module.toml: unknown key \"extra\" (valid: name, title, api, screen, data, program, command, event); module.toml: unknown key \"a\" in [extra]; module.toml: unknown key \"more\" in [extra]; module.toml: unknown key \"b\" in [extra.more]",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"extra\" (valid: name, title, screen, data, program, command, event)"
+      "text": "unknown key \"extra\" (valid: name, title, api, screen, data, program, command, event)"
      },
      {
       "file": "module.toml",
@@ -134,12 +134,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[[rows]]\na = 1\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"rows\" (valid: name, title, screen, data, program, command, event); module.toml: unknown key \"a\" in [rows]",
+    "message": "module.toml: unknown key \"rows\" (valid: name, title, api, screen, data, program, command, event); module.toml: unknown key \"a\" in [rows]",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"rows\" (valid: name, title, screen, data, program, command, event)"
+      "text": "unknown key \"rows\" (valid: name, title, api, screen, data, program, command, event)"
      },
      {
       "file": "module.toml",
@@ -1121,12 +1121,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\ntitle2 = 1979-05-27T07:32:00Z\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"title2\" (valid: name, title, screen, data, program, command, event)",
+    "message": "module.toml: unknown key \"title2\" (valid: name, title, api, screen, data, program, command, event)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"title2\" (valid: name, title, screen, data, program, command, event)"
+      "text": "unknown key \"title2\" (valid: name, title, api, screen, data, program, command, event)"
      }
     ]
    }

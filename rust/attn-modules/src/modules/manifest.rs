@@ -16,6 +16,51 @@ use crate::toml_read::{self, Data as Toml, Decoder, Failed};
 
 pub const MANIFEST_NAME: &str = "module.toml";
 
+pub const BASELINE_API: i64 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ApiRange {
+    pub oldest: i64,
+    pub newest: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApiFit {
+    Supported,
+    TooOld,
+    TooNew,
+}
+
+impl ApiRange {
+    pub const BASELINE: ApiRange = ApiRange {
+        oldest: BASELINE_API,
+        newest: BASELINE_API,
+    };
+
+    pub const fn new(oldest: i64, newest: i64) -> ApiRange {
+        assert!(oldest >= BASELINE_API && oldest <= newest);
+        ApiRange { oldest, newest }
+    }
+
+    pub const fn check(self, target: i64) -> ApiFit {
+        if target < self.oldest {
+            ApiFit::TooOld
+        } else if target > self.newest {
+            ApiFit::TooNew
+        } else {
+            ApiFit::Supported
+        }
+    }
+
+    pub fn label(self) -> String {
+        if self.oldest == self.newest {
+            format!("{}", self.oldest)
+        } else {
+            format!("{} to {}", self.oldest, self.newest)
+        }
+    }
+}
+
 macro_rules! words {
     ($(#[$doc:meta])* $name:ident { $($variant:ident = $word:literal,)+ }) => {
         $(#[$doc])*
@@ -68,15 +113,33 @@ words!(
     }
 );
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Manifest {
     pub name: String,
     pub title: String,
+    pub api: i64,
+    pub api_line: i64,
     pub screens: Vec<Screen>,
     pub data: Vec<DataName>,
     pub programs: Vec<Program>,
     pub commands: Vec<Command>,
     pub events: Vec<Event>,
+}
+
+impl Default for Manifest {
+    fn default() -> Manifest {
+        Manifest {
+            name: String::new(),
+            title: String::new(),
+            api: BASELINE_API,
+            api_line: 0,
+            screens: Vec::new(),
+            data: Vec::new(),
+            programs: Vec::new(),
+            commands: Vec::new(),
+            events: Vec::new(),
+        }
+    }
 }
 
 /// Draws in a place with its Luau script, or draws the surface its module keeps under the data name `surface`.
@@ -165,6 +228,38 @@ impl Manifest {
         self.events.iter().find(|event| event.name == name)
     }
 
+    pub fn check_api(&self, supported: ApiRange) -> Result<(), Refusal> {
+        let module = &self.title;
+        let text = match supported.check(self.api) {
+            ApiFit::Supported => return Ok(()),
+            ApiFit::TooNew => format!(
+                "{module} needs module API {}, but this attn supports {}: update attn on the home's machine.",
+                self.api,
+                supported.label()
+            ),
+            ApiFit::TooOld if self.api_line == 0 => format!(
+                "{module} needs module API 1 (no api line means 1), but this attn supports {}: update {module}.",
+                supported.label()
+            ),
+            ApiFit::TooOld => format!(
+                "{module} needs module API {}, but this attn supports {}: update {module}.",
+                self.api,
+                supported.label()
+            ),
+        };
+        let problem = Problem {
+            file: MANIFEST_NAME.into(),
+            line: self.api_line,
+            text,
+        };
+        Err(super::problem::refused_for(
+            codes::UNSUPPORTED_API,
+            "",
+            "; ",
+            vec![problem],
+        ))
+    }
+
     pub(crate) fn refuse_commands_that_no_program_runs(&self) -> Result<(), Refusal> {
         let problems: Vec<String> = self
             .commands
@@ -227,6 +322,7 @@ pub const RESERVED_NAME: &str = "attn";
 struct RawManifest {
     name: String,
     title: String,
+    api: Option<(i64, usize)>,
     screen: BTreeMap<String, RawScreen>,
     data: BTreeMap<String, RawData>,
     program: BTreeMap<String, RawProgram>,
@@ -291,12 +387,13 @@ fn entries<T: Default>(
 fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<RawManifest, Failed> {
     let mut raw = RawManifest::default();
     let names = [
-        "name", "title", "screen", "data", "program", "command", "event",
+        "name", "title", "api", "screen", "data", "program", "command", "event",
     ];
     decoder.table_fields(root, &names, &mut |decoder, name, data| {
         match name {
             "name" => raw.name = decoder.string(data)?,
             "title" => raw.title = decoder.string(data)?,
+            "api" => raw.api = Some((decoder.integer(data)?, decoder.line())),
             "screen" => entries(
                 decoder,
                 data,
@@ -426,14 +523,30 @@ pub fn parse_manifest(name: &str, files: &Files) -> Result<Manifest, Error> {
     if manifest.title.is_empty() {
         problems.push("title is required".into());
     }
+    let mut placed_problems = Vec::new();
+    if let Some((api, line)) = raw.api {
+        let line = i64::try_from(line).unwrap_or_default();
+        if api < BASELINE_API {
+            placed_problems.push(Problem {
+                file: MANIFEST_NAME.into(),
+                line,
+                text: format!("api must be 1 or higher, not {api}"),
+            });
+        } else {
+            manifest.api = api;
+            manifest.api_line = line;
+        }
+    }
     parse_screens(&raw, files, &mut manifest, &mut problems);
     parse_data(&raw, &mut manifest, &mut problems);
     parse_programs(&raw, &mut manifest, &mut problems);
     parse_commands(&raw, &mut manifest, &mut problems);
     parse_events(&raw, &mut manifest, &mut problems);
-    match problems.is_empty() {
+    let mut all_problems = in_manifest(problems);
+    all_problems.extend(placed_problems);
+    match all_problems.is_empty() {
         true => Ok(manifest),
-        false => Err(bad_manifest(in_manifest(problems)).into()),
+        false => Err(bad_manifest(all_problems).into()),
     }
 }
 
@@ -698,6 +811,7 @@ pub mod codes {
     pub const NOT_FOUND: &str = "not_found";
     pub const BAD_NAME: &str = "bad_name";
     pub const BAD_MANIFEST: &str = "bad_manifest";
+    pub const UNSUPPORTED_API: &str = "unsupported_api";
     pub const BAD_SCRIPT: &str = "bad_script";
     pub const BAD_FOLDER: &str = "bad_folder";
     pub const EXISTS: &str = "exists";

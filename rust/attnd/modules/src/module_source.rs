@@ -183,13 +183,33 @@ fn module_listing(store: &Store, fs: &Fs, profile: &str, module: Module) -> Modu
     if module.runs() {
         match store.running(fs, profile, &module.name) {
             Ok(source) => title = Some(source.manifest.title),
-            Err(err) => problems.push(ModuleProblem {
-                text: format!(
-                    "version {}, which runs, does not load: {err}",
-                    module.running
-                ),
-                ..Default::default()
-            }),
+            Err(err) => {
+                let already_shown = err.refusal().is_some_and(|refusal| {
+                    !refusal.problems.is_empty()
+                        && wire_problems(&refusal.problems).iter().all(|added| {
+                            problems.iter().any(|existing| {
+                                existing.file == added.file
+                                    && existing.line == added.line
+                                    && existing.text == added.text
+                            })
+                        })
+                });
+                if !already_shown {
+                    let which = if module.running > 0 {
+                        format!("version {}", module.running)
+                    } else if module.built_in {
+                        "built-in version".into()
+                    } else if !module.plugin.is_empty() {
+                        format!("plugin {}", module.plugin)
+                    } else {
+                        format!("version {}", module.running)
+                    };
+                    problems.push(ModuleProblem {
+                        text: format!("{which} does not load: {err}"),
+                        ..Default::default()
+                    });
+                }
+            }
         }
     }
     let versions = module.versions.into_iter().map(|version| {
@@ -498,8 +518,10 @@ impl Daemon {
             let module = store.get(fs, &of, &a.module)?;
             let runs = module.runs();
             let listing = module_listing(store, fs, &of, module);
-            let source = runs.then(|| store.running(fs, &of, &a.module));
-            Ok::<_, Error>((listing, source.transpose()?))
+            let source = runs
+                .then(|| store.running(fs, &of, &a.module).ok())
+                .flatten();
+            Ok::<_, Error>((listing, source))
         });
         let (module, source) = read.await.map_err(refused_module)?;
         let mut shown = ModuleShown {
@@ -726,12 +748,32 @@ impl Daemon {
             return;
         }
         let of = profile.clone();
-        let listed = self.modules.on_disk(move |store, fs| store.list(fs, &of));
+        let listed = self.modules.on_disk(move |store, fs| {
+            let modules = store.list(fs, &of)?;
+            Ok::<_, Error>(
+                modules
+                    .into_iter()
+                    .map(|module| module_listing(store, fs, &of, module))
+                    .collect::<Vec<_>>(),
+            )
+        });
         match listed.await {
             Ok(listed) => {
-                for module in listed.iter().filter(|module| !module.folder.is_empty()) {
-                    let key = ModuleKey::new(&profile, &module.name);
-                    self.send_while_on(client, &profile, &self.module_folder_event(&key));
+                for listing in listed
+                    .into_iter()
+                    .filter(|listing| listing.folder.is_some() || !listing.problems.is_empty())
+                {
+                    self.send_while_on(
+                        client,
+                        &profile,
+                        &attn_protocol::ModuleFolderEvent {
+                            profile_id: profile.clone(),
+                            module: listing.name,
+                            folder: listing.folder.unwrap_or_default(),
+                            problems: listing.problems,
+                            ..Default::default()
+                        },
+                    );
                 }
             }
             Err(err) => failed(err),
@@ -823,14 +865,34 @@ impl Daemon {
             }
         }
         for name in active {
-            let Ok(source) = self.running_module(&profile, name).await else {
-                continue;
-            };
-            self.send_while_on(client, &profile, &module_source_event(&profile, &source));
-            self.send_module_data(client, &profile, &source.manifest)
-                .await;
-            let programs = self.module_programs_event(&profile, &source).await;
-            self.send_while_on(client, &profile, &programs);
+            match self.running_module(&profile, name).await {
+                Ok(source) => {
+                    self.send_while_on(client, &profile, &module_source_event(&profile, &source));
+                    self.send_module_data(client, &profile, &source.manifest)
+                        .await;
+                    let programs = self.module_programs_event(&profile, &source).await;
+                    self.send_while_on(client, &profile, &programs);
+                }
+                Err(_) => {
+                    self.send_while_on(client, &profile, &module_removed(&profile, name));
+                    let key = ModuleKey::new(&profile, name);
+                    if let Ok(listing) = self.module_result(&key).await
+                        && (listing.folder.is_some() || !listing.problems.is_empty())
+                    {
+                        self.send_while_on(
+                            client,
+                            &profile,
+                            &attn_protocol::ModuleFolderEvent {
+                                profile_id: profile.clone(),
+                                module: listing.name,
+                                folder: listing.folder.unwrap_or_default(),
+                                problems: listing.problems,
+                                ..Default::default()
+                            },
+                        );
+                    }
+                }
+            }
         }
     }
 

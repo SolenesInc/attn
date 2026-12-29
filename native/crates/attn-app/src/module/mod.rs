@@ -577,6 +577,12 @@ pub(crate) fn sidebar(state: &State, t: &Tokens) -> Option<El> {
     Some(crate::sidebar::frame(state, t, column))
 }
 
+fn tile_module(params: &str) -> Option<String> {
+    let named: serde_json::Value = serde_json::from_str(params).ok()?;
+    let module = named.get("module")?.as_str()?.trim();
+    (!module.is_empty()).then(|| module.to_owned())
+}
+
 fn tile_screen(facts: &Facts, params: &str) -> Result<Screen, String> {
     if !enabled(facts) {
         return Err(format!("Module screens show while {ENABLED} is on"));
@@ -741,17 +747,35 @@ fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Token
             let body = programs::keys(body, key.clone());
             file_drop::taken(state, body, key, &screen, t)
         }
-        Err(why) => col()
-            .key(body_key(leaf))
-            .w_full()
-            .grow(1.0)
-            .fill(ground)
-            .center()
-            .child(attn_ui::system::words(
-                why,
-                attn_ui::system::Type::Small,
-                t.text_muted,
-            )),
+        Err(why) => {
+            let tile = Holder {
+                desktop: key.desktop.clone(),
+                pane: leaf.to_owned(),
+            };
+            if enabled(&state.facts)
+                && let Some(module) = tile_module(params)
+                && let Some(notice) = problems::folder(state, &module, leaf, &tile, t)
+            {
+                return col()
+                    .key(body_key(leaf))
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .fill(ground)
+                    .children(above(vec![notice], t));
+            }
+            col()
+                .key(body_key(leaf))
+                .w_full()
+                .grow(1.0)
+                .fill(ground)
+                .center()
+                .child(attn_ui::system::words(
+                    why,
+                    attn_ui::system::Type::Small,
+                    t.text_muted,
+                ))
+        }
     }
 }
 

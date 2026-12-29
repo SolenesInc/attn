@@ -5,6 +5,9 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace Protocol;
 
+const MODULE_API_OLDEST = 1;
+const MODULE_API_NEWEST = 1;
+
 scalar SessionID extends string;
 scalar TerminalID extends string;
 // session:<id> or member:<key>.

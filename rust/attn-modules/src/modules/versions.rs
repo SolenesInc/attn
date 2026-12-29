@@ -423,10 +423,14 @@ impl Store {
         check: Check<'_>,
         now: SystemTime,
     ) -> (Taken, Result<(), Error>) {
-        if let Some(manifest) = self.undo_runs(fs, profile, name, to)
-            && let Err(err) = self.may_run(fs, profile, &manifest)
-        {
-            return (Taken::default(), Err(err));
+        match self.undo_runs(fs, profile, name, to) {
+            Ok(Some(manifest)) => {
+                if let Err(err) = self.may_run(fs, profile, &manifest) {
+                    return (Taken::default(), Err(err));
+                }
+            }
+            Ok(None) => {}
+            Err(err) => return (Taken::default(), Err(err)),
         }
         let (taken, written, result) = match self.write_back(fs, profile, name, to, now) {
             Ok(written) => written,
@@ -452,15 +456,32 @@ impl Store {
     }
 
     /// The manifest of the version an undo runs at once, when it runs one that reads.
-    fn undo_runs(&self, fs: &Fs, profile: &str, name: &str, to: Option<i64>) -> Option<Manifest> {
+    fn undo_runs(
+        &self,
+        fs: &Fs,
+        profile: &str,
+        name: &str,
+        to: Option<i64>,
+    ) -> Result<Option<Manifest>, Error> {
         let state = self.state();
-        let mut history = self.history(fs, profile, name).ok()?;
-        let written = undone(&state, name, &mut history, to).ok()?;
+        let Ok(mut history) = self.history(fs, profile, name) else {
+            return Ok(None);
+        };
+        let Ok(written) = undone(&state, name, &mut history, to) else {
+            return Ok(None);
+        };
         if written.not_run {
-            return None;
+            return Ok(None);
         }
-        let held = self.version_contents(fs, &state, profile, name, &history, written.number);
-        parse_manifest(name, &held.ok()?.files).ok()
+        let Ok(held) = self.version_contents(fs, &state, profile, name, &history, written.number)
+        else {
+            return Ok(None);
+        };
+        let Ok(manifest) = parse_manifest(name, &held.files) else {
+            return Ok(None);
+        };
+        manifest.check_api(self.supported_api())?;
+        Ok(Some(manifest))
     }
 
     fn write_back(

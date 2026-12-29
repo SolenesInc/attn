@@ -18,6 +18,8 @@ import (
 
 const ManifestName = "module.toml"
 
+const BaselineAPI = 1
+
 type Place string
 
 const (
@@ -51,6 +53,7 @@ const (
 type Manifest struct {
 	Name     string
 	Title    string
+	API      int
 	Screens  []Screen
 	Data     []Data
 	Programs []Program
@@ -99,6 +102,7 @@ type Event struct {
 type rawManifest struct {
 	Name    string                `toml:"name"`
 	Title   string                `toml:"title"`
+	API     *int                  `toml:"api"`
 	Screen  map[string]rawScreen  `toml:"screen"`
 	Data    map[string]rawData    `toml:"data"`
 	Program map[string]rawProgram `toml:"program"`
@@ -163,7 +167,14 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		}
 		problems = append(problems, fmt.Sprintf("%s is not a key module.toml takes", key))
 	}
-	m := Manifest{Name: strings.TrimSpace(raw.Name), Title: strings.TrimSpace(raw.Title)}
+	m := Manifest{Name: strings.TrimSpace(raw.Name), Title: strings.TrimSpace(raw.Title), API: BaselineAPI}
+	if raw.API != nil {
+		if *raw.API < BaselineAPI {
+			problems = append(problems, fmt.Sprintf("api must be 1 or higher, not %d", *raw.API))
+		} else {
+			m.API = *raw.API
+		}
+	}
 	switch {
 	case m.Name == "":
 		problems = append(problems, "name is required")

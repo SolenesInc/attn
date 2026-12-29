@@ -263,6 +263,10 @@ impl Decoder {
         self.fields.get(path).map(Vec::as_slice)
     }
 
+    pub fn line(&self) -> usize {
+        self.line
+    }
+
     fn refuse(&self, what: String) -> Failed {
         let key = quote(&key_text(&self.context));
         match (self.context.is_empty(), self.line) {
