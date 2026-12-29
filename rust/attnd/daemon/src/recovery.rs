@@ -713,7 +713,9 @@ impl Daemon {
         if self.session_teardown_in_flight(id) || self.sessions.lifecycles().launch_active(id) {
             return Settling::Unchanged;
         }
-        match self.store.session(id).await {
+        let session = self.store.session(id).await;
+        pausepoint::at(pausepoints::RECOVERED_TERMINAL_READ).await;
+        match session {
             Some(session) if self.resume_monitor(&session, live).await => Settling::StateUpdated,
             _ => Settling::Unchanged,
         }

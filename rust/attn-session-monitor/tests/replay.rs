@@ -744,6 +744,7 @@ impl Replayer {
                 reviewer_in_loop: yes(&terminal["ReviewerInLoop"]),
                 last_busy_at: self.at(&terminal["LastBusyAt"]),
                 last_movement: self.at(&terminal["LastMovement"]),
+                ..TerminalEvidence::default()
             },
             conversation: ConversationEvidence {
                 last_harness_event: self.seen(&conversation["LastHarnessEvent"]),

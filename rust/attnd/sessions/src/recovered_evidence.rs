@@ -84,6 +84,14 @@ fn recovered_harness_edge(session: &Session, info: &SessionInfo) -> Option<(Seed
     let replied = session.conversation_started.unwrap_or_default();
     let verdict = classifier_verdict(&session.state, concluded_at).filter(|_| replied);
     let edge = move |e: &mut Evidence| {
+        let event = e.conversation.last_harness_event.as_ref();
+        let newest = e
+            .conversation
+            .turn_since
+            .max(event.map(|event| event.observed_at));
+        if newest > Some(concluded_at) {
+            return;
+        }
         e.conversation.last_harness_event = Some(Observation {
             source: Source::HarnessEvent,
             claim,
@@ -146,7 +154,9 @@ impl Daemon {
             return;
         };
         if let Some(since) = state_since(session) {
-            let turn_since = |e: &mut Evidence| e.conversation.turn_since = Some(since);
+            let turn_since = |e: &mut Evidence| {
+                e.conversation.turn_since = e.conversation.turn_since.max(Some(since));
+            };
             monitor.update_evidence(|_| false, turn_since).await;
         }
         let mut seeds: Vec<Seed> = Vec::new();
@@ -160,9 +170,7 @@ impl Daemon {
             if signal.at == UNIX_EPOCH {
                 signal.at = self.clock.wall();
             }
-            if let Some(evidence) = pty_evidence(&signal)
-                && !monitor.holds_pty(&signal)
-            {
+            if let Some(evidence) = pty_evidence(&signal) {
                 seeds.push(Box::new(evidence));
                 at = Some(signal.at);
             }

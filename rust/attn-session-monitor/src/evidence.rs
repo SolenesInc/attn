@@ -74,7 +74,7 @@ impl Monitor {
             |_, _| false,
             |e, locked| {
                 mutate(e, locked);
-                e.terminal.last_movement = Some(at);
+                e.terminal.last_movement = e.terminal.last_movement.max(Some(at));
             },
         )
         .await
@@ -162,10 +162,6 @@ impl Monitor {
             },
         )
         .await
-    }
-
-    pub fn holds_pty(self: &Arc<Self>, obs: &pty::Observation) -> bool {
-        holds_pty_evidence(&self.evidence(), obs)
     }
 
     pub async fn restart(self: &Arc<Self>, launch: Launch, fresh: Evidence) {
@@ -624,6 +620,9 @@ pub fn pty_evidence(obs: &pty::Observation) -> Option<impl FnOnce(&mut Evidence)
         .contains(&obs.source.as_str())
         .then(|| obs.clone())?;
     Some(move |e: &mut Evidence| {
+        if holds_pty_evidence(e, &obs) {
+            return;
+        }
         if reported_by_server(e) {
             e.clear_program_status();
         }
@@ -634,7 +633,20 @@ pub fn pty_evidence(obs: &pty::Observation) -> Option<impl FnOnce(&mut Evidence)
     })
 }
 
+/// Whether a newer report than this one is recorded. A host reads a state and then sends it, so an older one can arrive
+/// last. It sends a heartbeat after a program status that it read later, so the two have no common order.
+fn overtaken(e: &Evidence, obs: &pty::Observation) -> bool {
+    let newest = match obs.source == pty::SOURCE_PROGRAM_STATUS || reported_by_server(e) {
+        true => e.terminal.last_program_status_at,
+        false => e.terminal.heartbeat.as_ref().map(|last| last.observed_at),
+    };
+    Some(obs.at) < newest
+}
+
 fn holds_pty_evidence(e: &Evidence, obs: &pty::Observation) -> bool {
+    if overtaken(e, obs) {
+        return true;
+    }
     if reported_by_server(e) {
         return false;
     }
@@ -681,6 +693,7 @@ fn holds_program_status(e: &Evidence, obs: &pty::Observation, source: Source) ->
 }
 
 fn record_program_status(e: &mut Evidence, obs: &pty::Observation, source: Source) {
+    e.terminal.last_program_status_at = Some(obs.at);
     let claim = program_status_claim(&obs.claim);
     let status = claim.and_then(|claim| observed(source, claim, &obs.detail, obs.at));
     let of_a_turn = |status: &Observation| {

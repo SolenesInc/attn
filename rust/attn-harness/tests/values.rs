@@ -179,6 +179,7 @@ fn session_states(go: &mut Go) {
             reviewer_in_loop: asked.reviewer,
             last_busy_at: asked.busy.map(instant),
             last_movement: asked.moved.map(instant),
+            ..TerminalEvidence::default()
         };
         let mut conversation = ConversationEvidence {
             last_harness_event: seen(asked.event),

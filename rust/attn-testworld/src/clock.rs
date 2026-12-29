@@ -32,7 +32,7 @@ struct State {
     steps: Vec<Value>,
     stepped: SignedDuration,
     holds: Vec<Hold>,
-    received: HashSet<Receipt>,
+    received: HashMap<Receipt, usize>,
 }
 
 struct Process {
@@ -154,11 +154,23 @@ impl Clock {
         let until = (pid, format!("app-dropped:{address}"));
         self.state.change(|state| {
             let on_clock = state.processes.values().any(|process| process.pid == pid);
-            if on_clock && !state.received.contains(&until) {
+            if on_clock && !state.received.contains_key(&until) {
                 let what = format!("the daemon dropping the app connection from {address}");
                 state.holds.push(Hold::until(what, until));
             }
         });
+    }
+
+    /// Acts, and returns once the process has sent the receipt again.
+    pub fn await_receipt_of(&self, pid: u32, receipt: &str, act: impl FnOnce()) {
+        let receipt = (pid, receipt.to_string());
+        let received = |state: &State| state.received.get(&receipt).copied().unwrap_or_default();
+        let before = self.state.change(|state| received(state));
+        act();
+        self.state.wait(
+            |_| format!("the receipt {receipt:?}"),
+            |state| (received(state) > before).then_some(()),
+        );
     }
 
     /// Has each settle wait while the process holds no poll of the Claude mod.
@@ -248,7 +260,7 @@ impl State {
         self.armed.retain(|(process, _), _| *process != id);
         let on_clock: HashSet<u32> = self.processes.values().map(|other| other.pid).collect();
         self.holds.retain(|hold| on_clock.contains(&hold.until.0));
-        self.received.retain(|(pid, _)| on_clock.contains(pid));
+        self.received.retain(|(pid, _), _| on_clock.contains(pid));
     }
 
     fn hear(&mut self, id: u64, line: &str) {
@@ -278,7 +290,7 @@ impl State {
                 let receipt = (process.pid, tag.to_string());
                 self.holds.iter_mut().for_each(|hold| hold.hear(&receipt));
                 (self.holds).retain(|hold| !hold.let_go || hold.again_from.is_some());
-                self.received.insert(receipt);
+                *self.received.entry(receipt).or_default() += 1;
             }
             _ => panic!("a process on the clock sent {line:?}"),
         }

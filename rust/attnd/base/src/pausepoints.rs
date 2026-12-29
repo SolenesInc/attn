@@ -363,6 +363,8 @@ pub const CLASSIFIER_VERDICT_REACHED: &str = "classifier-verdict-reached";
 
 pub const CLASSIFIER_VERDICT_APPLIED: &str = "classifier-verdict-applied";
 
+pub const RECOVERED_TERMINAL_READ: &str = "recovered-terminal-read";
+
 pub const PROGRAM_SETTLED_RECORDED: &str = "program-settled-recorded";
 
 pub const ENSURE_FOUND_NO_LISTENER: &str = "ensure-found-no-listener";

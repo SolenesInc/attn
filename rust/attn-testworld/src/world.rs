@@ -407,6 +407,21 @@ impl World {
         terminal
     }
 
+    /// Has the host of a fake terminal tell the daemon what the terminal's program said of itself at that time.
+    pub fn tell_program_status(&self, terminal: &str, claim: &str, at: Timestamp) {
+        self.tell_signal(terminal, ("program_status", claim), at);
+    }
+
+    /// Has the host of a fake terminal tell the daemon what the terminal's title or shell marks showed at that time.
+    pub fn tell_heartbeat(&self, terminal: &str, claim: &str, at: Timestamp) {
+        self.tell_signal(terminal, ("heartbeat", claim), at);
+    }
+
+    fn tell_signal(&self, terminal: &str, signal: (&str, &str), at: Timestamp) {
+        let terminals = self.terminals.as_ref().expect("fake terminals");
+        terminals.tell_signal(self.pid(), terminal, signal, at);
+    }
+
     /// The next start of a stand-in agent in the session's terminal, ready for input. A Claude takes input once the daemon
     /// holds its mod's poll. The poll shows only on the clock's socket, as the receipts `claude-mod-waiting:` and
     /// `claude-mod-away:`, so this waits for it there.

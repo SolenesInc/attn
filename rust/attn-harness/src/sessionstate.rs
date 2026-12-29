@@ -55,6 +55,8 @@ pub struct TerminalEvidence {
     pub reviewer_in_loop: bool,
     pub last_busy_at: Option<SystemTime>,
     pub last_movement: Option<SystemTime>,
+    /// When the newest program status was read, also one that cleared the status.
+    pub last_program_status_at: Option<SystemTime>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

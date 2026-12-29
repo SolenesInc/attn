@@ -21,12 +21,14 @@ use crate::watched::Watched;
 /// Terminals that run nothing. The fake PTY host relays what the daemon asks its PTY host to this end, which answers it.
 pub struct Terminals {
     state: Arc<Watched<State>>,
+    clock: Clock,
     _door: Door,
 }
 
 #[derive(Default)]
 struct State {
     hosted: BTreeMap<String, Hosted>,
+    watching: Vec<Watching>,
     lifelines: HashMap<String, UnixStream>,
     unanswered: Vec<String>,
 }
@@ -37,6 +39,22 @@ struct Hosted {
     committed: bool,
     typed: Vec<u8>,
     attached: Option<UnixStream>,
+    signal: Option<Signal>,
+}
+
+/// A connection over which a daemon hears of every terminal of a host.
+struct Watching {
+    host: String,
+    daemon_pid: u32,
+    request: String,
+    conn: UnixStream,
+}
+
+/// What a terminal showed of its program's state, and when the host read it.
+struct Signal {
+    source: String,
+    claim: String,
+    at: Timestamp,
 }
 
 /// How the daemon started the host.
@@ -70,15 +88,51 @@ struct Request {
 impl Terminals {
     pub fn listen(socket: &Path, snapshot_format: &str, clock: &Clock) -> Terminals {
         let state = Arc::new(Watched::<State>::default());
-        let (serving, format, clock) = (state.clone(), snapshot_format.to_string(), clock.clone());
+        let (serving, format) = (state.clone(), snapshot_format.to_string());
+        let on_clock = clock.clone();
         Terminals {
             state,
-            _door: Door::open(socket, move |conn| serve(&serving, &format, &clock, conn)),
+            clock: clock.clone(),
+            _door: Door::open(socket, move |conn| {
+                serve(&serving, &format, &on_clock, conn)
+            }),
         }
     }
 
     pub fn holds(&self, terminal: &str) -> bool {
         (self.state).change(|state| state.hosted.contains_key(terminal))
+    }
+
+    /// Has the host tell the daemon of a signal, and returns once the daemon has taken it. A host can tell of a signal
+    /// again after a later one.
+    pub fn tell_signal(
+        &self,
+        daemon: u32,
+        terminal: &str,
+        (source, claim): (&str, &str),
+        at: Timestamp,
+    ) {
+        let event = json!({
+            "type": "evt", "event": "state_changed", "session_id": terminal, "state": claim,
+            "state_source": source, "state_observed_at": at.to_string(),
+        });
+        let (conn, request) = self.state.wait(
+            |_| format!("daemon {daemon} to watch the host of terminal {terminal}"),
+            |state| {
+                let hosted = state.hosted.get_mut(terminal).expect("a fake terminal");
+                let mut watching = state.watching.iter();
+                let watching =
+                    watching.find(|it| it.daemon_pid == daemon && it.host == hosted.host)?;
+                if hosted.signal.as_ref().is_none_or(|last| last.at < at) {
+                    let (source, claim) = (source.to_string(), claim.to_string());
+                    hosted.signal = Some(Signal { source, claim, at });
+                }
+                Some((watching.conn.try_clone().unwrap(), watching.request.clone()))
+            },
+        );
+        self.clock.await_receipt_of(daemon, &request, || {
+            send_line(&conn, event).unwrap();
+        });
     }
 
     /// Ends every host that the daemon started, once the daemon has stopped.
@@ -156,6 +210,12 @@ fn serve(state: &Arc<Watched<State>>, format: &str, clock: &Clock, conn: UnixStr
             match request.method.as_str() {
                 "input" => state.echo(caller.terminal(&request)),
                 "shutdown" => state.end(&caller.host),
+                "watch_all" => state.watching.push(Watching {
+                    host: caller.host.socket_path.clone(),
+                    daemon_pid,
+                    request: request.id.clone(),
+                    conn: caller.conn.try_clone().unwrap(),
+                }),
                 _ => {}
             }
         });
@@ -282,6 +342,7 @@ impl State {
                     committed: false,
                     typed: Vec::new(),
                     attached: None,
+                    signal: None,
                 };
                 self.hosted.insert(named.into(), hosted);
                 let started = json!({"host_pid": host.pid, "child_pid": 0, "attempt_index": 0});
@@ -297,12 +358,20 @@ impl State {
                 done
             }
             "info" => {
-                let params = &self.hosted.get(named).ok_or_else(not_found)?.params;
-                json!({
+                let hosted = self.hosted.get(named).ok_or_else(not_found)?;
+                let params = &hosted.params;
+                let mut info = json!({
                     "title": "", "running": true, "agent": params["agent"], "cwd": params["cwd"],
                     "cols": params["cols"], "rows": params["rows"], "worker_pid": host.pid,
                     "child_pid": 0, "last_seq": 0, "state": "",
-                })
+                });
+                if let Some(signal) = &hosted.signal {
+                    info["state"] = signal.claim.clone().into();
+                    info["last_signal_claim"] = signal.claim.clone().into();
+                    info["last_signal_source"] = signal.source.clone().into();
+                    info["last_signal_at"] = signal.at.to_string().into();
+                }
+                info
             }
             "health" if self.hosted.contains_key(named) => json!({"ok": true, "running": true}),
             "health" => return Err(not_found()),
