@@ -22,8 +22,8 @@ pub enum buildahead.Decision {
     Wait { why: Why },
 }
 
-pub const buildahead.QUIET_CORES: f64 = 1.0
-pub const buildahead.BUSY_CORES: f64 = 2.0
+pub const buildahead.QUIET_CORES: f64 = 0.5
+pub const buildahead.BUSY_CORES: f64 = 1.0
 pub const buildahead.QUIET_SECONDS: f64 = 60.0
 priv const GB_PER_JOB: f64 = 1.2
 priv const GB_LEFT_TO_OTHERS: f64 = 2.0

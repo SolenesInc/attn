@@ -50,9 +50,9 @@ test "a machine that turns busy ends the build, which starts again only after it
     let machine = quiet_machine()
     machine.free_memory_gb = 2.0
     assert decide(machine, .New, true, 0.0) == .GoOn
-    machine.others_cores = 1.5
+    machine.others_cores = 0.8
     assert decide(machine, .New, true, 0.0) == .GoOn
-    machine.others_cores = 4.0
+    machine.others_cores = 1.0
     assert decide(machine, .New, true, 0.0) == .Stop { why: .OthersWork }
     let quiet = quiet_machine()
     assert decide(quiet, .New, false, 5.0) == .Wait { why: .OthersWork }

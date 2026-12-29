@@ -3,7 +3,7 @@
 `buildahead`, the builder, fills the build store of a spare Linux machine with
 the release programs of the newest main, so that `make` on another machine can
 copy them instead of compiling. It starts a build only while other programs use
-less than one core and enough memory and disk space are free. It stops within
+less than half a core and enough memory and disk space are free. It stops within
 seconds when others need the CPU, or when memory or disk space runs short.
 `buildahead --help` lists its options.
 
