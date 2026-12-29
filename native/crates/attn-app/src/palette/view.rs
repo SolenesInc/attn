@@ -337,20 +337,39 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
                 .build(t)
                 .a11y_value(word)
         }
-        Look::Tile { icon, word, slot } => row
-            .title(r.label.clone())
-            .lead(
+        Look::Tile {
+            icon,
+            word,
+            detail,
+            slot,
+        } => {
+            row = row.title(r.label.clone()).lead(
                 Stack::tight()
                     .key(format!("{key}.icon"))
                     .a11y_hidden()
                     .child(glyph(*icon, IconSize::Small, t.text_tertiary)),
-            )
-            .tag(column(
-                KIND_W,
-                Some(tag(format!("{key}.kind"), *word, Tone::Neutral, t).into()),
-            ))
-            .aside(chip(slot.clone(), "slot"))
-            .build(t),
+            );
+            if let Some(detail) = detail {
+                row = row.tag(
+                    words(detail.clone(), Type::Small, t.text_tertiary)
+                        .key(format!("{key}.detail"))
+                        .single_line()
+                        .truncate()
+                        .shrink(),
+                );
+            }
+            let built = row
+                .tag(column(
+                    KIND_W,
+                    Some(tag(format!("{key}.kind"), *word, Tone::Neutral, t).into()),
+                ))
+                .aside(chip(slot.clone(), "slot"))
+                .build(t);
+            match detail {
+                Some(detail) => built.description(detail.clone()),
+                None => built,
+            }
+        }
         Look::Choice { detail, chosen } => {
             let row = match chosen {
                 Some(true) => row.checked(true).lead(

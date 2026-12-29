@@ -1,16 +1,19 @@
 use std::collections::{HashMap, HashSet};
 
+use attn_client::TileKey;
 use attn_protocol::go_values::SESSION_SHORT_ID_PREFIX;
 use attn_protocol::{Session, session_id};
 
 use super::{Look, Pick, Row, Status};
+use crate::browser::Tab;
 use crate::sidebar::AgentState;
 use crate::sidebar::model::{self, AgentRow, Line, TileRow};
 use crate::sidebar::queue::{self, Bands};
 use crate::sidebar::tab_folds::TabFolds;
 use crate::{Action, State};
 
-pub(crate) fn rows(state: &State, query: &str) -> Vec<Row> {
+/// Every agent and tile that `query` finds, with a row for each tab of a browser when `each_tab`.
+pub(crate) fn rows(state: &State, query: &str, each_tab: bool) -> Vec<Row> {
     let facts = &state.facts;
     let now_ms = state.window.now_ms;
     let terms: Vec<String> = query
@@ -37,6 +40,7 @@ pub(crate) fn rows(state: &State, query: &str) -> Vec<Row> {
     let mut list = List {
         state,
         terms: &terms,
+        each_tab,
         head: head.as_deref(),
         seen: HashSet::new(),
         rows: Vec::new(),
@@ -159,6 +163,7 @@ pub(crate) fn run_rows(state: &State) -> Vec<Row> {
     let mut list = List {
         state,
         terms: &[],
+        each_tab: false,
         head: None,
         seen: HashSet::new(),
         rows: Vec::new(),
@@ -200,6 +205,7 @@ const SHORTEST_ID_QUERY: usize = 4;
 struct List<'a> {
     state: &'a State,
     terms: &'a [String],
+    each_tab: bool,
     head: Option<&'a str>,
     seen: HashSet<String>,
     rows: Vec<Row>,
@@ -301,29 +307,65 @@ impl List<'_> {
     }
 
     fn tile(&mut self, tile: &TileRow) {
+        if self.each_tab && tile.kind == crate::browser::KIND {
+            let page = TileKey {
+                desktop: tile.desktop.clone(),
+                tile: tile.id.clone(),
+            };
+            let tabs = crate::browser::pages_in(self.state, &page);
+            if !tabs.is_empty() {
+                return self.tabs(tile, &page, &tabs);
+            }
+        }
         if !self.matches(&[&tile.title, tile.word()]) {
             return;
         }
-        let state = self.state;
-        let slot_of = state
-            .facts
-            .desktops
-            .iter()
-            .find(|d| d.id == tile.desktop)
-            .map_or_else(|| "—".to_owned(), |d| slot(state, d.shortcut_slot));
         self.rows.push(Row {
             key: format!("tile:{}:{}", tile.desktop, tile.id),
             label: tile.title.clone(),
-            look: Look::Tile {
-                icon: tile.icon(),
-                word: tile.word(),
-                slot: slot_of,
-            },
+            look: self.tile_look(tile, None),
             pick: Some(Pick::Open(Action::OpenTile {
                 desktop: tile.desktop.clone(),
                 tile: tile.id.clone(),
             })),
         });
+    }
+
+    fn tabs(&mut self, tile: &TileRow, page: &TileKey, tabs: &[Tab]) {
+        for (index, tab) in tabs.iter().enumerate() {
+            if !self.matches(&[&tab.name, &tab.title, &tab.url, tile.word()]) {
+                continue;
+            }
+            let site = model::web_site(&tab.url);
+            let mut said = [&tab.name, tab.title.trim(), &site]
+                .into_iter()
+                .filter(|said| !said.is_empty())
+                .map(str::to_owned);
+            let row = format!("tile:{}:{}", tile.desktop, tile.id);
+            self.rows.push(Row {
+                key: match tabs.len() {
+                    1 => row,
+                    _ => format!("{row}:{}", tab.id),
+                },
+                label: said.next().unwrap_or_else(|| tab.url.clone()),
+                look: self.tile_look(tile, said.next()),
+                pick: Some(Pick::Tab {
+                    page: page.clone(),
+                    id: tab.id.clone(),
+                    index,
+                }),
+            });
+        }
+    }
+
+    fn tile_look(&self, tile: &TileRow, detail: Option<String>) -> Look {
+        let desktop = (self.state.facts.desktops.iter()).find(|d| d.id == tile.desktop);
+        Look::Tile {
+            icon: tile.icon(),
+            word: tile.word(),
+            detail,
+            slot: desktop.map_or_else(|| "—".to_owned(), |d| slot(self.state, d.shortcut_slot)),
+        }
     }
 }
 

@@ -5944,3 +5944,90 @@ fn an_unconfirmed_download_waits_for_a_settled_save_or_discards_without_notifyin
     assert_eq!(notice(&world), None);
     rest(&mut world);
 }
+
+fn finds(world: &mut World, words: &str) -> Vec<(String, Option<String>)> {
+    if world.screen().find(Target::key("palette.field")).is_none() {
+        press(world, Action::UiActionMenu);
+    }
+    world.gesture(|app| {
+        app.press("mod+a");
+        app.type_text(words);
+    });
+    let rows = world.screen().all(Target::role("list-box-option"));
+    (rows.into_iter())
+        .filter(|row| (row.key.as_deref()).is_some_and(|key| key.starts_with("palette.row.tile:")))
+        .map(|row| (row.name.unwrap_or_default(), row.description))
+        .collect()
+}
+
+fn row_saying(name: &str, detail: &str) -> Vec<(String, Option<String>)> {
+    vec![(name.to_owned(), Some(detail.to_owned()))]
+}
+
+const CHAT: &str = "https://chat.example/client/T1";
+const CHAT_TITLE: &str = "general (Channel) - Acme - Slack";
+
+/// A browser tile with a page of plans shown, a pinned chat renamed to an emoji and a mail behind.
+fn plans_chat_and_mail() -> Value {
+    let mut browser = browser_with_tabs(&[CHAT, START, MAIL], 1);
+    browser["tabs"][0]["name"] = json!("💬");
+    browser["tabs"][0]["title"] = json!(CHAT_TITLE);
+    browser["tabs"][0]["pinned"] = json!(true);
+    browser["tabs"][1]["title"] = json!("Plans");
+    browser["tabs"][2]["title"] = json!("Inbox - me@mail.example - Mail");
+    browser
+}
+
+#[test]
+fn the_palette_finds_a_tab_behind_the_shown_one_by_name_title_or_address_and_shows_it() {
+    let (mut world, engine) = start_on(daemon(row(vec![pane("a"), plans_chat_and_mail()])));
+    engine_tells(&mut world);
+    let chat = row_saying("💬", CHAT_TITLE);
+    for words in ["💬", "general acme", "chat.example/client"] {
+        assert_eq!(finds(&mut world, words), chat, "{words}");
+    }
+    let mail_site = MAIL.split('/').nth(2).unwrap();
+    let mail = row_saying("Inbox - me@mail.example - Mail", mail_site);
+    assert_eq!(finds(&mut world, "inbox"), mail);
+    assert_eq!(finds(&mut world, "web").len(), 3, "each tab of the tile");
+    assert_eq!(finds(&mut world, "no such page"), vec![]);
+
+    engine.take();
+    finds(&mut world, "inbox");
+    key(&mut world, Key::Enter, Mods::default());
+    assert_eq!(tab_asks(engine.take()), vec![Asked::SelectTab(2)]);
+    assert!(world.screen().find(Target::key("palette.field")).is_none());
+    rest(&mut world);
+}
+
+#[test]
+fn the_palette_finds_a_tab_on_a_desktop_whose_page_is_not_loaded_and_goes_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let there = two_desktops(pane("a"), vec![plans_chat_and_mail()]);
+    let mut world = launched_with(&dir.path().join("prefs.json"), there);
+    assert_eq!(finds(&mut world, "slack"), row_saying("💬", CHAT_TITLE));
+    key(&mut world, Key::Enter, Mods::default());
+    let stored = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
+    assert_eq!(
+        (&stored["desktop_id"], &stored["tile_tab_shown"]),
+        (&json!(SECOND_DESKTOP), &json!(0))
+    );
+    let shown = world.daemon.sent_of("desktop_show_leaf").pop().unwrap();
+    assert_eq!(
+        (&shown["desktop_id"], &shown["leaf_id"]),
+        (&json!(SECOND_DESKTOP), &json!(TILE))
+    );
+}
+
+#[test]
+fn the_palette_finds_the_only_tab_of_a_browser_by_its_own_name_and_its_pages_title() {
+    let mut mail = browser_at(MAIL);
+    let title = "Inbox of everything";
+    mail["tabs"] =
+        json!([{"id": "tab-0", "url": MAIL, "title": title, "name": "📬", "pinned": true}]);
+    mail["tab_shown"] = json!(0);
+    let (mut world, _engine) = start_on(daemon(row(vec![pane("a"), mail])));
+    for words in ["📬", "everything"] {
+        assert_eq!(finds(&mut world, words), row_saying("📬", title), "{words}");
+    }
+}

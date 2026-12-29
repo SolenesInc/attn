@@ -186,6 +186,8 @@ pub(crate) enum Look {
     Tile {
         icon: &'static rune::Icon,
         word: &'static str,
+        /// What else tells a browser's tab apart, such as its page's title beside its own name.
+        detail: Option<String>,
         slot: String,
     },
     Member {
@@ -201,8 +203,17 @@ pub(crate) enum Look {
 }
 
 enum Pick {
-    Command { id: String, action: Action },
+    Command {
+        id: String,
+        action: Action,
+    },
     Open(Action),
+    /// A tab of a browser tile, by its id and its place in the tile.
+    Tab {
+        page: attn_client::TileKey,
+        id: String,
+        index: usize,
+    },
     Snooze(Choice),
     MoveToDesktop(Option<String>),
     Route(Option<String>),
@@ -636,13 +647,14 @@ pub(crate) fn listing(state: &State) -> Listing {
     let query = &search.query.text;
     match face(query) {
         Face::Agents => {
-            let rows = agents::rows(state, query);
+            let searched = !query.trim().is_empty();
+            let rows = agents::rows(state, query, searched);
             let selectable = |rows: &[Row]| rows.iter().filter(|r| r.selectable()).count();
             let shown = selectable(&rows);
-            let all = if query.trim().is_empty() {
-                shown
+            let all = if searched {
+                selectable(&agents::rows(state, "", searched))
             } else {
-                selectable(&agents::rows(state, ""))
+                shown
             };
             let count = format!("{shown} of {all}");
             Listing {
@@ -875,6 +887,12 @@ fn pick(state: &mut State, row: Row, tx: &mut Tx) {
             route(state, picked.session, routing, tx);
             return;
         }
+        Some(Pick::Tab { page, id, index }) => {
+            state.window.search.tile = None;
+            leave_for_action(state);
+            crate::browser::show_stored_tab(state, page, &id, index, tx);
+            return;
+        }
         Some(Pick::Command {
             id,
             action: Action::RouteDelegations { session },
@@ -956,7 +974,7 @@ pub(crate) fn peek_rows(state: &State) -> (Vec<Row>, usize) {
                 .any(|s| s.id == id && crate::sidebar::queue::in_automations_queue(s))
         })
     };
-    let rows: Vec<Row> = agents::rows(state, "")
+    let rows: Vec<Row> = agents::rows(state, "", false)
         .into_iter()
         .filter(|row| !run(row))
         .collect();

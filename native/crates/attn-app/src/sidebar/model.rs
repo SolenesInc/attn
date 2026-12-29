@@ -202,7 +202,7 @@ fn icon_of(mark: Option<Mark>) -> &'static rune::Icon {
     mark.map_or(&attn_ui::icon::NOTEBOOK, Mark::icon)
 }
 
-fn web_site(url: &str) -> String {
+pub(crate) fn web_site(url: &str) -> String {
     url.split_once("://")
         .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or(rest))
         .filter(|host| !host.is_empty())

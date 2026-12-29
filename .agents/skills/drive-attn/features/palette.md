@@ -1,6 +1,6 @@
 # Palette
 
-The palette lets you search and run commands, or jump to agents and tiles, from the keyboard, like the VS Code command palette. The palette has two lists. The agent list holds the bots first while bots are on, then the chief and crew, then agents owed an attention turn in queue order, then all other agents, and finally tiles. The command list holds everything attn can do, along with each command's shortcut, and learns which commands the user picks.
+The palette lets you search and run commands, or jump to agents and tiles, from the keyboard, like the VS Code command palette. The palette has two lists. The agent list holds the bots first while bots are on, then the chief and crew, then agents owed an attention turn in queue order, then all other agents, and finally tiles. A search lists each tab of a browser tile on its own ([browser.md](browser.md)). The command list holds everything attn can do, along with each command's shortcut, and learns which commands the user picks.
 
 - **People:**
   - `ui.actionMenu` opens the agent list, as do the waiting pill in the attention queue bar and `sidebar.agentList` whenever the attention queue sidebar is not showing. Pressing Enter jumps to the highlighted row, or starts a session if that row is a crew member between sessions.

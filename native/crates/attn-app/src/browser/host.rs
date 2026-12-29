@@ -386,6 +386,18 @@ impl Tab {
     }
 }
 
+impl From<attn_client::layout::StoredTab> for Tab {
+    fn from(tab: attn_client::layout::StoredTab) -> Tab {
+        Tab {
+            id: tab.id,
+            title: tab.title,
+            url: tab.url,
+            name: tab.name,
+            pinned: tab.pinned,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Proposal {
     pub question: String,

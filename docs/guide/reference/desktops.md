@@ -145,6 +145,11 @@ and attn remembers your choice on this machine. While the list is hidden, the ro
 shows how many tabs there are, and a dot when any of their titles starts with a
 count.
 
+To go to a tab on any desktop of the profile, press Cmd+K and type part of its
+name, its page's title or its address. While a page has the keyboard, Cmd+K is the
+page's own, as in Slack, so click outside the page first. A renamed tab shows its
+page's title beside its name.
+
 To keep a page, such as your mail, pin its tab: click the pin on the tab, or in
 the tile's header while there is one tab, or press Cmd+Option+Shift+P. While you
 see a pinned tab, a link from a session, a document or an agent opens in another

@@ -1466,18 +1466,25 @@ fn stored_tabs(state: &State, page: &TileKey) -> Option<Tabs> {
         return None;
     };
     let tabs = Tabs {
-        tabs: (tabs.into_iter())
-            .map(|tab| Tab {
-                id: tab.id,
-                title: tab.title,
-                url: tab.url,
-                name: tab.name,
-                pinned: tab.pinned,
-            })
-            .collect(),
+        tabs: tabs.into_iter().map(Tab::from).collect(),
         shown: tab_shown,
     };
     tabs.listed().then_some(tabs)
+}
+
+/// The web pages a browser tile holds: as its engine has them while they are open, else as stored.
+pub(crate) fn pages_in(state: &State, page: &TileKey) -> Vec<Tab> {
+    let held = match host::open_tabs(&PageId::Tile(page.clone())) {
+        Some(open) => open.tabs,
+        None => match leaf_of(state, page).map(|leaf| leaf.kind) {
+            Some(LeafKind::Tile { tabs, params, .. }) if tabs.is_empty() => {
+                vec![Tab::at(&params.unwrap_or_default())]
+            }
+            Some(LeafKind::Tile { tabs, .. }) => tabs.into_iter().map(Tab::from).collect(),
+            _ => Vec::new(),
+        },
+    };
+    held.into_iter().filter(|tab| !tab.is_empty()).collect()
 }
 
 pub(crate) fn show_stored_tab(
