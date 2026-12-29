@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "6cb79d4abd9f4e54d6018b1b9059bc852b2dc4f5",
+  "head": "f2e45808ee4bcd2124bf310d64ae1eb1f01fd2dd",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 335.183,
+    "ranOn": "a9efc53f960999be1ace287facd4113eef5c5267"
+  },
+  "fixesBugs": [
+    "aad4079"
+  ],
+  "noMediaReason": "nothing on screen changes: the phone shows no screen yet that reads by pages",
+  "recordings": []
+}
