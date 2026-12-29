@@ -149,7 +149,17 @@ func TestABotThatCannotStartReadsTheMessageOnceItDoesAndTheWriterIsToldWhy(t *te
 	if why := p.exchange(asked).Messages[0].Error; protocol.Deref(why) == "" {
 		t.Error("the unread message has no error, want why its reader could not start")
 	}
-	told.Answer(noWords)
+	told.Answer("I can't say yet.")
+	p.settle()
+	var shown []string
+	for _, row := range p.rows(p.iris.SessionID) {
+		if row.Text != "" {
+			shown = append(shown, row.Text)
+		}
+	}
+	if want := []string{"What can we pay?", "I asked Ledger.", "Asked Ledger", "I can't say yet."}; !slices.Equal(shown, want) {
+		t.Errorf("Iris's chat shows %q, want %q", shown, want)
+	}
 	p.say(p.bot.SessionID, "Are you there?")
 	p.HeadlessTask().Answer("I am.")
 	p.reads(p.iris, asked, "wanted", costQuestion).Answer(noWords)

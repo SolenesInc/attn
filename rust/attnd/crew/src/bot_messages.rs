@@ -413,6 +413,7 @@ impl Daemon {
         if !chat.inputs_with_prefix(&told).await?.is_empty() {
             return Ok(());
         }
+        self.place_exchange_line(&writer, message).await?;
         let text = render_text(
             "bot-message",
             "not-started",
