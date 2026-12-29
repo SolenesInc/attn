@@ -24,6 +24,7 @@ use super::{
     AssistantWindow, Availability, ConversationRef, Events, Executable, Exited, Health, ID, Kind,
     Lifetime, OneShot, SessionID, TerminalID, Turn,
 };
+use crate::chat_commands::ModelEfforts;
 use crate::{Error, RawJson};
 
 /// The daemon, as an adapter sees it.
@@ -111,6 +112,11 @@ pub trait Host: Send + Sync {
         id: &'a str,
     ) -> BoxFuture<'a, String> {
         Box::pin(ready(id.into()))
+    }
+
+    /// The effort levels a harness last listed for the model (or its default when `id` is empty) in `profile`.
+    fn chat_model_efforts(&self, _profile: &str, _harness: &str, _id: &str) -> ModelEfforts {
+        ModelEfforts::Unknown
     }
 
     fn machines(&self) -> BoxFuture<'_, Result<Vec<Machine>, Error>>;

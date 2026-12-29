@@ -1,6 +1,7 @@
 //! What attn knows about agent programs, their state and their chats.
 
 pub mod attention;
+pub mod chat_commands;
 pub mod chatlog;
 pub mod harness;
 pub mod headless;

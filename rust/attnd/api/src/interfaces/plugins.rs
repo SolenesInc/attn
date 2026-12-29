@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use attn_adapters::plugin::jsonrpc_peer::CallError;
 use attn_adapters::plugin::rpc::Connection;
+use attn_harness::chat_commands::ModelEfforts;
 use attn_harness::harness::McpServer;
 use attn_protocol::HarnessCatalogMessage;
 use attn_rt::CancelCtx;
@@ -40,6 +41,7 @@ pub trait PluginsInterface {
         profile: &str,
     );
     fn known_model_name(&self, scope: &ModelScope, id: &str) -> String;
+    fn known_model_efforts(&self, scope: &ModelScope, id: &str) -> ModelEfforts;
     async fn tell_models_changed(self: &Arc<Self>, harness: &str, kind: &str);
     async fn models_of_harness(
         self: &Arc<Self>,

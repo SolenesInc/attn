@@ -329,6 +329,7 @@ fn screen(chat: &Chat) -> Source {
                 modes: vec!["accept_edits".into(), "auto".into()],
             })
         })),
+        builtin_commands: None,
     };
     timeline::source(chat.clone(), "c", harnesses)
 }

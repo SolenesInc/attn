@@ -97,7 +97,12 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 				if err != nil {
 					models = ClaudeModels
 				}
-				answer = map[string]any{"models": models, "claude_code_version": ClaudeVersion, "account": claudeAccount(cfg)}
+				answer = map[string]any{
+					"models":              models,
+					"claude_code_version": ClaudeVersion,
+					"account":             claudeAccount(cfg),
+					"commands":            claudeInitCommands,
+				}
 				if len(c.mcpServers) > 0 {
 					answer["mcp_servers_applied"] = true
 				}
@@ -176,6 +181,13 @@ type chatClaude struct {
 
 // claudeWaiting is the method of the ACPRead each user message a stand-in claude keeps while its turn runs makes.
 const claudeWaiting = "claude waiting"
+
+var claudeInitCommands = []map[string]any{
+	{"name": "compact", "builtin": true, "argumentHint": "<optional custom summarization instructions>", "description": "Free up context by summarizing the conversation so far"},
+	{"name": "clear", "builtin": true, "argumentHint": "[name]", "description": "Start a new session with empty context"},
+	{"name": "effort", "builtin": true, "argumentHint": "<low|medium|high|max>", "description": "Set the model's effort level"},
+	{"name": "model", "builtin": true, "argumentHint": "<model>", "description": "Set the AI model for Claude Code"},
+}
 
 type queuedUser struct {
 	prompt   string

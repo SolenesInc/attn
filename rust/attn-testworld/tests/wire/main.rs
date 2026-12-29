@@ -6,6 +6,7 @@ mod bot_branches;
 mod bot_worker_rules;
 mod bot_worker_search;
 mod browser_names;
+mod chat_commands;
 mod chat_model;
 mod chat_processes;
 mod command_automations;

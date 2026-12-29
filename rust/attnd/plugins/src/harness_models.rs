@@ -5,6 +5,7 @@ use std::time::Duration;
 use attn_foundation::delegationprefs::validate_selection;
 use attn_foundation::modeltiers::{DEEP, LIGHT, STANDARD};
 use attn_foundation::{modeltiers, setting};
+use attn_harness::chat_commands::ModelEfforts;
 use attn_harness::harness::{Adapter, Health, Installation, Kind, executable_stamp};
 use attn_protocol::{
     DelegationSelection, HarnessModel, HarnessModelsChangedMessage, HarnessModelsMessage,
@@ -254,6 +255,21 @@ impl Daemon {
         let mut models = listed.flat_map(|(_, found)| found.catalog.iter().flat_map(|c| &c.models));
         let named = models.find(|model| model.id == id && !model.name.is_empty());
         named.map_or_else(|| id.into(), |model| model.name.clone())
+    }
+
+    /// The effort levels of the model (or the harness's default model when `id` is empty) in what the harness last listed.
+    pub fn known_model_efforts(&self, scope: &ModelScope, id: &str) -> ModelEfforts {
+        let known = self.plugins.models().0.lock();
+        let listed = known.stored.iter();
+        let listed = listed.filter(|(key, _)| scope.shares_catalog(&key.scope));
+        let mut models = listed.flat_map(|(_, found)| found.catalog.iter().flat_map(|c| &c.models));
+        let matched = match id.is_empty() {
+            true => models.find(|model| model.default == Some(true)),
+            false => models.find(|model| model.id == id),
+        };
+        matched.map_or(ModelEfforts::Unknown, |model| {
+            ModelEfforts::from_catalog(&model.effort_support, &model.effort_levels)
+        })
     }
 
     pub fn invalidate_harness_models(&self, harness: &str) {

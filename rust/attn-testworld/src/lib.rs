@@ -29,7 +29,7 @@ mod world;
 pub use agents::{CLAUDE, ChatTurn, PLUG, Run, Transcript};
 pub use app::App;
 pub use chat_screen::ChatScreen;
-pub use chats::{CODEX, FailingChatLog, FileBeingRewritten, Gate, PI};
+pub use chats::{AGY, CODEX, FailingChatLog, FileBeingRewritten, Gate, OPENCODE, PI};
 pub use client::Client;
 pub use faults::Fault;
 pub use modules::{FailingModuleData, can_be_run};

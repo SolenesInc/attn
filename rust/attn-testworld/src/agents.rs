@@ -214,6 +214,11 @@ impl Agents {
         })
     }
 
+    /// How many turns the stand-in Claude chats have taken.
+    pub fn chat_turns(&self) -> usize {
+        self.state.change(|state| state.chat_turns.len())
+    }
+
     pub fn await_attnx_with(&self, method: &str, variable: &str) {
         self.await_chat_read(&format!("{method} with {variable}"), |read| {
             read.method == method && read.env.iter().any(|set| set == variable)

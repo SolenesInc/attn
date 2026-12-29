@@ -6,10 +6,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use attn_foundation::launchmodel::LaunchModel;
+use attn_harness::chat_commands::{EffortAvailability, builtin_chat_commands};
 use attn_harness::chatlog::{
     self, Add, Applied, Approval, ApprovalState, Assistant, Attn, Author, Batch, Call, CallInput,
     Change, Chat, Data, Desired, End, FILE_NAME, Failure, FailureKind, Log, Notice, NoticeEvent,
-    Outcome, Reasoning, Removed, ToolKind, User, migrations,
+    Outcome, Reasoning, Removed, SlashCommand, SlashCommands, ToolKind, User, migrations,
 };
 use attn_harness::timeline::{Harnesses, Query, read_rows, source};
 use attn_protocol::{ChatFromKind, SessionPlacePicture};
@@ -613,4 +614,222 @@ async fn a_page_of_a_bots_own_chat_reads_on_past_work_to_what_was_said() {
     let rows = timeline["rows"].as_array().unwrap().clone();
     assert_eq!(drawn(rows), "last, turn", "the window of a long run");
     assert_eq!(timeline["state"]["bot"], true);
+}
+
+#[tokio::test]
+async fn timeline_projects_builtin_commands_deduplicates_and_stays_quiet_while_idle() {
+    let (_folder, log) = new_log();
+    let chat = log.chat("cmds");
+    chat.commit(Batch {
+        desired: Some(Desired {
+            harness: "alpha".into(),
+            model: LaunchModel::recorded("alpha-pro"),
+            ..Desired::default()
+        }),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+
+    let pro_levels = vec!["low".to_string(), "high".to_string()];
+    let harnesses = Harnesses {
+        builtin_commands: Some(Arc::new(move |harness, model| match (harness, model) {
+            ("alpha", "alpha-pro") => {
+                builtin_chat_commands(true, EffortAvailability::Levels(&pro_levels))
+            }
+            ("alpha", "alpha-lite") => builtin_chat_commands(true, EffortAvailability::Unavailable),
+            ("beta", _) => builtin_chat_commands(true, EffortAvailability::Unknown),
+            _ => builtin_chat_commands(false, EffortAvailability::Unavailable),
+        })),
+        ..Harnesses::default()
+    };
+
+    let mut watching = source(chat.clone(), "cmds", harnesses);
+    let initial = watching(CancelCtx::background()).await.unwrap();
+    let initial: Value = serde_json::from_slice(&initial.bytes).unwrap();
+    let names_and_hints = |commands: &Value| -> Vec<(String, String)> {
+        commands
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| {
+                (
+                    c["name"].as_str().unwrap().to_string(),
+                    c["hint"].as_str().unwrap_or_default().to_string(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(
+        names_and_hints(&initial[0]["timeline"]["state"]["commands"]),
+        vec![
+            ("compact".into(), "".into()),
+            ("effort".into(), "[low|high]".into()),
+            ("model".into(), "[id]".into()),
+        ]
+    );
+
+    let harness_cmd = |name: &str, hint: &str| SlashCommand {
+        name: name.into(),
+        kind: "command".into(),
+        description: format!("{name} from harness"),
+        hint: hint.into(),
+    };
+    chat.commit(Batch {
+        entries: vec![Change::Add(Add {
+            id: "cmds/1".into(),
+            data: Data::Notice(Notice {
+                event: NoticeEvent::COMMANDS,
+                commands: Some(SlashCommands {
+                    harness: "alpha".into(),
+                    items: vec![
+                        harness_cmd("compact", "<instructions>"),
+                        harness_cmd("clear", "[name]"),
+                        harness_cmd("effort", "<harness-levels>"),
+                        harness_cmd("model", "<harness-model>"),
+                    ],
+                }),
+                at: 2,
+                ..Notice::default()
+            }),
+        })],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+
+    let find_commands_op = |frame: &Value| -> Option<Value> {
+        frame[0]["ops"].as_array().unwrap().iter().find_map(|op| {
+            let arr = op.as_array()?;
+            let path = arr.get(1)?.as_array()?;
+            if path.len() == 2 && path[0] == "state" && path[1] == "commands" {
+                arr.get(2).cloned()
+            } else {
+                None
+            }
+        })
+    };
+
+    let after_harness = watching(CancelCtx::background()).await.unwrap();
+    assert!(!after_harness.fresh);
+    let ops: Value = serde_json::from_slice(&after_harness.bytes).unwrap();
+    let cmds = find_commands_op(&ops)
+        .unwrap_or_else(|| panic!("expected state.commands diff when harness adds /clear: {ops}"));
+    assert_eq!(
+        names_and_hints(&cmds),
+        vec![
+            ("compact".into(), "".into()),
+            ("effort".into(), "[low|high]".into()),
+            ("model".into(), "[id]".into()),
+            ("clear".into(), "[name]".into()),
+        ]
+    );
+
+    chat.commit(Batch {
+        entries: vec![Change::Add(Add {
+            id: "u/1".into(),
+            data: Data::User(User {
+                text: "hello".into(),
+                at: 3,
+                ..User::default()
+            }),
+        })],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let unrelated = watching(CancelCtx::background()).await.unwrap();
+    let unrelated_ops: Value = serde_json::from_slice(&unrelated.bytes).unwrap();
+    assert!(
+        find_commands_op(&unrelated_ops).is_none(),
+        "idle/unrelated update emitted unexpected commands diff: {unrelated_ops}"
+    );
+
+    chat.commit(Batch {
+        desired: Some(Desired {
+            harness: "alpha".into(),
+            model: LaunchModel::recorded("alpha-lite"),
+            ..Desired::default()
+        }),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let lite = watching(CancelCtx::background()).await.unwrap();
+    let lite_ops: Value = serde_json::from_slice(&lite.bytes).unwrap();
+    let lite_cmds = find_commands_op(&lite_ops).unwrap_or_else(|| {
+        panic!("expected state.commands diff when effort becomes unavailable: {lite_ops}")
+    });
+    assert_eq!(
+        names_and_hints(&lite_cmds),
+        vec![
+            ("compact".into(), "".into()),
+            ("model".into(), "[id]".into()),
+            ("clear".into(), "[name]".into()),
+        ]
+    );
+
+    chat.commit(Batch {
+        desired: Some(Desired {
+            harness: "beta".into(),
+            model: LaunchModel::recorded("beta-1"),
+            ..Desired::default()
+        }),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let switched = watching(CancelCtx::background()).await.unwrap();
+    let switched_ops: Value = serde_json::from_slice(&switched.bytes).unwrap();
+    let switched_cmds = find_commands_op(&switched_ops).unwrap_or_else(|| {
+        panic!("expected state.commands diff on harness switch: {switched_ops}")
+    });
+    assert_eq!(
+        names_and_hints(&switched_cmds),
+        vec![
+            ("compact".into(), "".into()),
+            ("effort".into(), "[level]".into()),
+            ("model".into(), "[id]".into()),
+        ]
+    );
+
+    chat.commit(Batch {
+        desired: Some(Desired {
+            harness: "alpha".into(),
+            model: LaunchModel::recorded("alpha-lite"),
+            effort: String::new(),
+            ..Desired::default()
+        }),
+        applied: Some(Applied {
+            harness: "alpha".into(),
+            model: "alpha-pro".into(),
+            effort: "high".into(),
+            ..Applied::default()
+        }),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let cleared = watching(CancelCtx::background()).await.unwrap();
+    let cleared_ops: Value = serde_json::from_slice(&cleared.bytes).unwrap();
+    let ops = cleared_ops[0]["ops"].as_array().unwrap();
+    let has_model_alpha_lite = ops.iter().any(|op| {
+        op.as_array().is_some_and(|arr| {
+            arr.get(1) == Some(&serde_json::json!(["state", "model", "model"]))
+                && arr.get(2) == Some(&serde_json::json!("alpha-lite"))
+        })
+    });
+    assert!(
+        has_model_alpha_lite,
+        "expected state.model.model=alpha-lite: {cleared_ops}"
+    );
+    let sets_effort = ops.iter().any(|op| {
+        op.as_array()
+            .and_then(|arr| arr.get(1))
+            .is_some_and(|path| path == &serde_json::json!(["state", "model", "effort"]))
+    });
+    assert!(
+        !sets_effort,
+        "cleared effort must not fall back to stale applied.effort: {cleared_ops}"
+    );
 }

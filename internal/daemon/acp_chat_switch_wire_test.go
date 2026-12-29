@@ -438,19 +438,43 @@ func TestACPChatProjectsSlashCommandsAndClearsThemOnHarnessSwitch(t *testing.T) 
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Pi, "hello")
 	screen := watchChat(t, app, session, "screen-cmds", nil)
-	got := screen.awaitState(func(st protocol.ChatState) bool { return len(st.Commands) > 0 })
+	got := screen.awaitState(func(st protocol.ChatState) bool {
+		return slices.ContainsFunc(st.Commands, func(c protocol.ChatSlashCommand) bool {
+			return c.Name == "autocompact"
+		})
+	})
 	if !slices.ContainsFunc(got.Commands, func(c protocol.ChatSlashCommand) bool {
-		return c.Name == "compact" && protocol.Deref(c.Kind) == protocol.ChatSlashCommandKindCommand && protocol.Deref(c.Hint) != ""
+		return c.Name == "autocompact" && protocol.Deref(c.Kind) == protocol.ChatSlashCommandKindCommand && protocol.Deref(c.Hint) != ""
 	}) {
-		t.Fatalf("Pi ACP commands = %+v, want compact as Pi's own command, with hint", got.Commands)
+		t.Fatalf("Pi ACP commands = %+v, want autocompact as Pi's own command, with hint", got.Commands)
+	}
+	var compactCount int
+	for _, c := range got.Commands {
+		if c.Name == "compact" {
+			compactCount++
+			if protocol.Deref(c.Hint) != "" {
+				t.Fatalf("compact command on Pi = %+v, want attn builtin without harness hint", c)
+			}
+		}
+	}
+	if compactCount != 1 {
+		t.Fatalf("Pi ACP commands contain %d compact entries, want 1: %+v", compactCount, got.Commands)
 	}
 	idleRows(t, app, session, 0)
 
 	switchTo(t, app, session, "model-codex", fakeagent.Codex, "gpt-6.2-astra")
 	cleared := screen.awaitState(func(st protocol.ChatState) bool {
-		return st.Model != nil && st.Model.Harness == string(fakeagent.Codex) && len(st.Commands) == 0
+		return st.Model != nil && st.Model.Harness == string(fakeagent.Codex) &&
+			!slices.ContainsFunc(st.Commands, func(c protocol.ChatSlashCommand) bool {
+				return c.Name == "autocompact"
+			})
 	})
-	if len(cleared.Commands) != 0 {
-		t.Fatalf("commands after switch to Codex = %+v, want empty", cleared.Commands)
+	var names []string
+	for _, c := range cleared.Commands {
+		names = append(names, c.Name)
+	}
+	want := []string{"compact", "effort", "model"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("commands after switch to Codex = %+v, want builtins %v", names, want)
 	}
 }

@@ -16,6 +16,7 @@ use super::{
     Options, Timeline, WINDOW_MAX, WINDOW_MIN, change, conversation, diff, nonzero, rows, start,
 };
 use crate::Error;
+use crate::chat_commands::is_builtin_command;
 use crate::chatlog::{
     self, Applied, BackgroundTask, Chat, CompactTrigger, Data, Desired, End, Entry, Input, Notice,
     NoticeEvent, Outcome, Read, SlashCommands, TreeAt, Usage,
@@ -31,12 +32,16 @@ pub type CompactThreshold = Arc<dyn Fn(&str, &str, i64) -> i64 + Send + Sync>;
 /// From a harness and the mode the person picked to the mode it runs in and those it has.
 pub type Permission = Arc<dyn Fn(&str, &str) -> Option<ChatPermission> + Send + Sync>;
 
+/// From a harness and its active model to attn's built-in chat slash commands.
+pub type BuiltinCommands = Arc<dyn Fn(&str, &str) -> Vec<ChatSlashCommand> + Send + Sync>;
+
 /// Answers what the timeline shows of a harness and its log does not hold.
 #[derive(Clone, Default)]
 pub struct Harnesses {
     pub compact_threshold: Option<CompactThreshold>,
     pub permission: Option<Permission>,
     pub writes_notes: Option<WritesNotes>,
+    pub builtin_commands: Option<BuiltinCommands>,
     /// Whether the state leaves out all that an app goes back in the chat with.
     pub hides_branches: bool,
 }
@@ -130,6 +135,7 @@ struct View {
     background: Vec<BackgroundTask>,
     tree: TreeAt,
     commands_harness: String,
+    harness_commands: Vec<ChatSlashCommand>,
     commands: Arc<[ChatSlashCommand]>,
 }
 
@@ -163,6 +169,7 @@ impl View {
         for entry in chat.marks(view.newest + 1).await?.entries {
             view.learn(&entry);
         }
+        view.refresh_commands();
         view.run = run_before(chat, view.newest + 1).await?;
         view.open_window(chat).await?;
         view.window_run = run_before(chat, view.before + 1).await?;
@@ -288,6 +295,22 @@ impl View {
         }
     }
 
+    fn active_model(&self) -> &str {
+        let applies =
+            self.applied.harness == self.desired.harness || self.desired.harness.is_empty();
+        let desired = match self.desired.harness.is_empty() {
+            true => "",
+            false => self.desired.model.id(),
+        };
+        if !desired.is_empty() {
+            desired
+        } else if applies {
+            &self.applied.model
+        } else {
+            ""
+        }
+    }
+
     /// Whether another harness than that runs the chat, when both are known.
     fn left(&self, harness: &str) -> bool {
         let active = self.active_harness();
@@ -305,7 +328,26 @@ impl View {
             description: optional(&command.description),
             hint: optional(&command.hint),
         });
-        self.commands = wire.collect();
+        self.harness_commands = wire.collect();
+    }
+
+    fn refresh_commands(&mut self) {
+        let merged = match &self.harnesses.builtin_commands {
+            Some(builtin) => {
+                let mut merged = builtin(self.active_harness(), self.active_model());
+                merged.extend(
+                    self.harness_commands
+                        .iter()
+                        .filter(|cmd| !is_builtin_command(&cmd.name))
+                        .cloned(),
+                );
+                merged
+            }
+            None => self.harness_commands.clone(),
+        };
+        if !same_commands(&self.commands, &merged) {
+            self.commands = merged.into();
+        }
     }
 
     /// Counts the newest entries of the window that belong to an open run that shows nothing yet.
@@ -328,7 +370,8 @@ impl View {
         self.background = read.background;
         self.tree = read.tree;
         if self.left(&self.commands_harness) {
-            self.apply_commands(&SlashCommands::default());
+            self.commands_harness.clear();
+            self.harness_commands.clear();
         }
         for entry in read.entries {
             if entry.seq <= self.newest {
@@ -347,6 +390,7 @@ impl View {
                 }
             }
         }
+        self.refresh_commands();
         let seen = self.window.len() - self.unseen();
         if seen > WINDOW_MAX {
             for entry in self.window.drain(..seen - WINDOW_MIN) {
@@ -469,6 +513,16 @@ impl View {
     }
 }
 
+fn same_commands(a: &[ChatSlashCommand], b: &[ChatSlashCommand]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(left, right)| {
+            left.name == right.name
+                && left.kind == right.kind
+                && left.description == right.description
+                && left.hint == right.hint
+        })
+}
+
 fn some<T>(list: Vec<T>) -> Option<Vec<T>> {
     (!list.is_empty()).then_some(list)
 }
@@ -505,16 +559,13 @@ pub fn current_model(desired: &Desired, applied: &Applied) -> Option<ChatModelSe
         false => (&desired.harness, desired.model.id(), &desired.effort[..]),
     };
     if applies {
-        model = if model.is_empty() {
-            &applied.model
-        } else {
-            model
-        };
-        effort = if effort.is_empty() {
-            &applied.effort
-        } else {
-            effort
-        };
+        let same_model = model.is_empty() || model == applied.model;
+        if model.is_empty() {
+            model = &applied.model;
+        }
+        if effort.is_empty() && same_model {
+            effort = &applied.effort;
+        }
     }
     (!harness.is_empty()).then(|| ChatModelSelection {
         harness: harness.clone(),

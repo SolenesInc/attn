@@ -12,6 +12,7 @@ use attn_foundation::machinename::Machine;
 use attn_foundation::setting::Setting;
 use attn_git::checkout;
 use attn_harness::Error;
+use attn_harness::chat_commands::ModelEfforts;
 use attn_harness::harness::{
     AgentTools, BinaryRun, BotTold, CallerEnv, ClientCommand, CronJob, EnqueueNow, Events,
     Executable, Exited, FileConversations, Health, Host, HostApprovalRules, HostNotifications,
@@ -220,6 +221,15 @@ impl Host for AdapterHost {
             };
             d.known_model_name(&scope, id)
         })
+    }
+
+    fn chat_model_efforts(&self, profile: &str, harness: &str, id: &str) -> ModelEfforts {
+        let scope = ModelScope {
+            profile: profile.into(),
+            harness: harness.into(),
+            kind: Kind::Chat.as_str().into(),
+        };
+        self.d().known_model_efforts(&scope, id)
     }
 
     fn machines(&self) -> BoxFuture<'_, Result<Vec<Machine>, Error>> {

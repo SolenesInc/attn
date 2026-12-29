@@ -405,6 +405,15 @@ impl World {
         fs::write(self.data().join("bin/claude-models.json"), written).unwrap();
     }
 
+    /// Has each Claude that starts from now on list these model entries verbatim.
+    pub fn claude_lists_json(&self, models: &Value) {
+        fs::write(
+            self.data().join("bin/claude-models.json"),
+            models.to_string(),
+        )
+        .unwrap();
+    }
+
     /// The terminal that shows the session, as an app that connects now sees it.
     pub fn terminal(&self, session: &str) -> String {
         let mut sessions = self.client().query().into_iter();
@@ -479,6 +488,10 @@ impl World {
 
     pub fn chat_prompts(&self) -> usize {
         self.agents.chat_prompts()
+    }
+
+    pub fn chat_turns(&self) -> usize {
+        self.agents.chat_turns()
     }
 
     /// The turn that a Claude in a chat took with the words.

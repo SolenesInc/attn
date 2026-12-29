@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use attn_adapters::chatdef::{self, Definition};
+use attn_adapters::chatdef::{self, Definition, EffortSource};
 use attn_foundation::setting::{self, CHAT_AGENTS_ENABLED, YOUR_NAME};
+use attn_harness::chat_commands::{ModelEfforts, builtin_chat_commands};
 use attn_harness::chatlog::{
     self, Author, Batch, CannotGoBack, CannotGoOn, CompactTrigger, Failure, FailureKind,
     InputChange,
@@ -421,10 +422,30 @@ impl Harness {
                 modes: modes.map(str::to_string).collect(),
             })
         };
+        let profile = self
+            .host()
+            .sessions()
+            .get(session)
+            .await
+            .map(|session| session.profile_id)
+            .unwrap_or_default();
+        let host = self.host().clone();
+        let builtin_commands = move |id: &str, model: &str| {
+            let Some(def) = chatdef::of(id) else {
+                return Vec::new();
+            };
+            let efforts = if def.efforts == EffortSource::None {
+                ModelEfforts::Unavailable
+            } else {
+                host.chat_model_efforts(&profile, id, model)
+            };
+            builtin_chat_commands(def.models, efforts.as_availability())
+        };
         let harnesses = Harnesses {
             compact_threshold: Some(Arc::new(compact_threshold)),
             permission: Some(Arc::new(permission)),
             writes_notes: Some(Arc::new(|id| Some(chatdef::of(id)?.answers_beside))),
+            builtin_commands: Some(Arc::new(builtin_commands)),
             hides_branches: !chat.keeps_branches().await,
         };
         Ok(timeline::source(chat.log.clone(), session, harnesses))

@@ -20,7 +20,9 @@ use serde_json::{Value, json};
 use crate::watched::HANG_GUARD;
 use crate::{App, CLAUDE, World};
 
+pub const AGY: &str = "agy";
 pub const CODEX: &str = "codex";
+pub const OPENCODE: &str = "opencode";
 pub const PI: &str = "pi";
 const ATTNX: &str = "attnx";
 const GO_MODEL: &str = "opencode-go/deepseek-v4.1-flash";
@@ -146,6 +148,16 @@ impl World {
     /// A chat on the stand-in Codex that waits for its first words.
     pub fn codex_chat(&self, app: &App) -> String {
         self.chat_on(CODEX, "", app)
+    }
+
+    /// A chat on the stand-in Agy that waits for its first words.
+    pub fn agy_chat(&self, app: &App) -> String {
+        self.chat_on(AGY, "", app)
+    }
+
+    /// A chat on the stand-in OpenCode that waits for its first words.
+    pub fn opencode_chat(&self, app: &App) -> String {
+        self.chat_on(OPENCODE, "", app)
     }
 
     /// A chat on the stand-in Pi that waits for its first words.
@@ -329,12 +341,25 @@ impl App {
 
     /// The daemon's answer to words that it may refuse.
     pub fn try_say_from(&self, chat: &str, place: Option<i64>, words: &str) -> ChatResultMessage {
-        self.try_chat(|request_id| ChatSendMessage {
-            request_id,
-            session_id: chat.into(),
-            text: words.into(),
-            place,
-            ..ChatSendMessage::new()
+        self.try_say_with(chat, words, |m| m.place = place)
+    }
+
+    /// The daemon's answer to a customized chat_send message.
+    pub fn try_say_with(
+        &self,
+        chat: &str,
+        words: &str,
+        with: impl FnOnce(&mut ChatSendMessage),
+    ) -> ChatResultMessage {
+        self.try_chat(|request_id| {
+            let mut m = ChatSendMessage {
+                request_id,
+                session_id: chat.into(),
+                text: words.into(),
+                ..ChatSendMessage::new()
+            };
+            with(&mut m);
+            m
         })
     }
 
