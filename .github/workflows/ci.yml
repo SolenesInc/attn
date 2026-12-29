@@ -800,6 +800,7 @@ jobs:
     name: SDK parity matrix
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     permissions:
+      actions: read
       contents: read
     runs-on: ubuntu-24.04
     # A tripwire. Computed from the step times in the log of 2026-12-26 (run
@@ -823,6 +824,12 @@ jobs:
         with:
           toolchain: '1.100.0'
 
+      # 2026-12-29: 211 crates took 4.6 of the job's 21 min, and 7 of them are this repository's (run 52496692677).
+      - name: Take the build of an earlier night
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: sdk-parity
+
       # Lets the matrix bring loopback up in its own network namespace, which
       # holds every CLI it runs.
       - name: Allow unprivileged user namespaces their capabilities
@@ -838,6 +845,12 @@ jobs:
           name: sdk-parity-matrix-${{ github.run_attempt }}
           path: ${{ runner.temp }}/sdk-parity-matrix
           if-no-files-found: warn
+
+      - name: Keep the build for the next night
+        if: "!cancelled()"
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: sdk-parity
 
   pr-gate:
     name: PR gate

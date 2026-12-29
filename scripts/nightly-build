@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What a Mac job of the nightly run compiled, kept in that run for the same job of the next night.
+# What a job of the nightly run compiled, kept in that run for the same job of the next night.
 #   scripts/nightly-build take JOB   puts the newest build that a run on main kept for JOB in its place
 #   scripts/nightly-build pack JOB   packs this job's build, and prints name= and file= for GITHUB_OUTPUT
 # It holds Go's build cache and the crates of other repositories. Those of this one change every day.
