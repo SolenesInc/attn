@@ -420,6 +420,7 @@ func TestRemovingASeedsWorktreeNotesItOnTheSeed(t *testing.T) {
 	if swept := sweepAwaitSwept(app, finished.Directory); swept.Action != "removed" {
 		t.Errorf("the sweep recorded %s for the harvested seed's worktree; want it removed", swept.Action)
 	}
+	w.awaitJobsSettled()
 	log, err := cli.WorktreeSweepLog(shop, 10)
 	if err != nil || len(log.Entries) != 2 || log.Entries[1].Path != open.Directory || log.Entries[1].Action != "deleted" {
 		t.Errorf("the sweep log = %+v, %v; want the sweep's removal on top of the deletion by hand", log, err)
