@@ -145,7 +145,7 @@ func TestEveryTileCommandReadsATileOfAnotherProfileAsNotFound(t *testing.T) {
 		t.Error("tile ls lists a tile of another profile")
 	}
 	kept := m.AppOn(other.ID).Initial.Desktops[0]
-	if len(desktopTree(t, kept).tiles()) != 1 {
+	if _, stays := desktopTree(t, kept).tiles()["tile-theirs"]; !stays {
 		t.Errorf("the other profile's desktop holds %v, want its tile still there", desktopTree(t, kept).tiles())
 	}
 }
