@@ -1117,6 +1117,15 @@ fn article(
             ),
         ));
     }
+    if let Some(routine) = routine.filter(|_| !brief && !at.in_panel()) {
+        blocks.push(Block::custom(
+            "asks.routine.block",
+            words(routine.to_owned(), Type::Small, t.text_secondary)
+                .key("asks.routine")
+                .single_line()
+                .truncate(),
+        ));
+    }
     if let Some(subject) = opening.subject.filter(|_| !brief) {
         let (subject, _, marked) = prose.line(subject);
         blocks.push(Block::custom(

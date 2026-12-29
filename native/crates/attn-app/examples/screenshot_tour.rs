@@ -9651,10 +9651,10 @@ impl IrisChat {
     }
 
     fn open(self, dark: bool) -> World {
-        self.open_sized(dark, 1100.0)
+        self.open_sized(dark, (1100.0, 640.0))
     }
 
-    fn open_sized(self, dark: bool, width: f32) -> World {
+    fn open_sized(self, dark: bool, size: (f32, f32)) -> World {
         let mut state = initial(dark, pane("c"), vec![]);
         let (mut seeds, mut sessions): (Vec<Seed>, Vec<Session>) = self.workers.into_iter().unzip();
         if self.read {
@@ -9743,11 +9743,7 @@ impl IrisChat {
         for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
             settings.insert(on.into(), "true".into());
         }
-        let size = if self.details {
-            (1500.0, 800.0)
-        } else {
-            (width, 640.0)
-        };
+        let size = if self.details { (1500.0, 800.0) } else { size };
         let daemon = scripted().state(state);
         if let Some(name) = self.routine {
             daemon.on("automation_states_get", move |_| {
@@ -10224,6 +10220,68 @@ fn bot_question_card(dark: bool) {
     );
 }
 
+fn bot_question_card_with_two_questions(dark: bool) {
+    let shown = |by: &str, routine: Option<&'static str>, answered: bool, name: &str| {
+        let mut asked = asks_about_the_backups(
+            by,
+            "May I permanently delete backups/2023?",
+            ["Keep them", "Delete them"],
+        );
+        let next = asks_about_the_backups(
+            by,
+            "And how many backups shall I keep from now on?",
+            ["The last three", "The last ten"],
+        );
+        asked.parts.extend(next.parts.into_iter().map(|mut part| {
+            if let Some(question) = &mut part.question {
+                question.key = "q2".into();
+            }
+            part
+        }));
+        let answer = |key: &str, picked: &str| attn_protocol::AskAnswer {
+            key: key.into(),
+            picked: vec![picked.into()],
+            ..attn_protocol::AskAnswer::default()
+        };
+        asked.reply = answered.then(|| attn_protocol::AskReply {
+            answers: vec![answer("q1", "Delete them"), answer("q2", "The last three")],
+            answered_at: "2026-12-28T10:20:00Z".into(),
+            ..attn_protocol::AskReply::default()
+        });
+        let chat = IrisChat::default()
+            .hears("Which backups are old enough to clear out?")
+            .card(
+                "question",
+                json!({"ask": "a-backups"}),
+                "Asked you: Delete the 2023 backups?",
+            );
+        let chat = IrisChat {
+            asks: vec![asked],
+            routine,
+            ..chat
+        };
+        snap(&mut chat.open_sized(dark, (1100.0, 820.0)), name, dark);
+    };
+    let short = Some("Monday tidy-up");
+    let long = Some(
+        "Monday tidy-up of the backups, the downloads and the old photos on the family computer in the hall upstairs, before breakfast",
+    );
+    shown(
+        "chat-tidy",
+        short,
+        false,
+        "bot-question-card-two-from-a-routine",
+    );
+    shown(
+        "chat-tidy",
+        long,
+        false,
+        "bot-question-card-two-from-a-long-name",
+    );
+    shown(IRIS_CHAT, None, false, "bot-question-card-two");
+    shown("chat-tidy", short, true, "bot-question-card-two-answered");
+}
+
 fn bot_question_header(dark: bool) {
     let backups = asks_about_the_backups(
         "w4",
@@ -10270,7 +10328,7 @@ fn bot_question_header(dark: bool) {
     let two = || chat(&[&backups, &dinner]);
     snap(&mut one().open(dark), "bot-question-header-one", dark);
     snap(&mut two().open(dark), "bot-question-header-two", dark);
-    let mut narrow = two().open_sized(dark, 560.0);
+    let mut narrow = two().open_sized(dark, (560.0, 640.0));
     snap(&mut narrow, "bot-question-header-narrow", dark);
     let mut pressed = two().open(dark);
     click(&mut pressed, Target::key("tile.c.ask"));
@@ -14218,6 +14276,9 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, false));
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, true));
         scene("bot_question_card", || bot_question_card(dark));
+        scene("bot_question_card_with_two_questions", || {
+            bot_question_card_with_two_questions(dark)
+        });
         scene("bot_question_header", || bot_question_header(dark));
         scene("bot_workers", || bot_workers(dark));
         scene("bot_routine_runs", || bot_routine_runs(dark));

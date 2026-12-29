@@ -9,7 +9,7 @@ use attn_protocol::{
 use attn_testkit::{Answer, Daemon, Target, World, message};
 use serde_json::{Value, json};
 
-use super::asks::{ask, click, has, name, question, update_asks};
+use super::asks::{ask, click, has, name, open_sheet, picked, question, replied, update_asks};
 use super::bots::{bot, bot_desktop, bot_session, routine_chat, the_bots_module, with_bots};
 use super::sidebar::session;
 
@@ -320,4 +320,46 @@ fn the_card_of_a_routines_question_names_the_routine_and_follows_its_name() {
 
     update(&mut world, None);
     assert_eq!(lines(&world), [own.clone(), None, own, None]);
+}
+
+#[test]
+fn a_larger_card_of_a_routines_question_has_the_routines_name_above_its_title_in_the_chat_only() {
+    let two = |id: &str, session: &str| {
+        let mut ask = asked(id, session, "Rent for January", 10);
+        ask.parts
+            .push(question("q2", "one", "Which account?", &["Joint", "Mine"]));
+        ask
+    };
+    let (routines, bots) = (two("a-routine", "s-rent"), two("a-bot", "s-ledger"));
+    let mut world = start(Daemon::scripted(), vec![routines.clone(), bots.clone()]);
+    let rows = vec![card(&routines, 1), card(&bots, 2)];
+    deliver(&mut world, rows, None);
+    let opening = |world: &World, ask: &Ask| -> Vec<String> {
+        (world
+            .screen()
+            .descendants(Target::key(row_of(ask)))
+            .into_iter())
+        .filter(|node| {
+            let key = node.key.as_deref().unwrap_or_default();
+            key.ends_with("asks.routine") || key.ends_with("asks.subject")
+        })
+        .filter_map(|node| node.name)
+        .collect()
+    };
+    let title = "Rent for January".to_owned();
+    world.settle_until("the cards draw", |world| !opening(world, &bots).is_empty());
+    let named = ["Rent check".to_owned(), title.clone()];
+    assert_eq!(opening(&world, &routines), named);
+    assert_eq!(opening(&world, &bots), [title]);
+
+    let answers = vec![picked("q1", &["Yes"]), picked("q2", &["Joint"])];
+    let answered = replied(routines.clone(), answers, None);
+    update_asks(&mut world, vec![answered, bots]);
+    assert_eq!(opening(&world, &routines), named);
+
+    update_asks(&mut world, vec![routines]);
+    open_sheet(&mut world);
+    world.settle();
+    assert_eq!(name(&world, "asks.subject"), "Rent for January");
+    assert!(!has(&world, "asks.routine"));
 }
