@@ -550,7 +550,7 @@ return {
     assert_eq!(view.take_asks(), None);
 }
 
-fn bots_details(subject: &Value) -> View {
+fn bots_screen(entry: &str, subject: &Value, changes: &Value) -> View {
     let folder = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../internal/modules/builtin/bots"
@@ -571,10 +571,19 @@ fn bots_details(subject: &Value) -> View {
         (390.0, 700.0),
     ));
     let files = json!(files).to_string();
-    view.set_module("bots", "page.luau", &files, &subject.to_string())
+    view.set_module("bots", entry, &files, &subject.to_string())
         .unwrap();
-    view.feed(
-        &json!({ "module": "attn", "reset": true, "changes": [
+    feed(&mut view, "attn", true, changes);
+    view.shown(true);
+    frames(&mut view);
+    view
+}
+
+fn bots_details(subject: &Value) -> View {
+    bots_screen(
+        "page.luau",
+        subject,
+        &json!([
             { "path": ["attn", "bots", "b-iris"], "value": {
                 "id": "b-iris", "name": "Iris", "session_id": "iris", "folder": "~/iris",
                 "description": "Keeps the week in order", "instructions": "Ask before you spend money.",
@@ -583,13 +592,8 @@ fn bots_details(subject: &Value) -> View {
                 "id": 7, "name": "Monday tidy-up", "when": "Mondays at 08:00", "prompt": "Sort the invoices.",
                 "bot": "b-iris", "enabled": false, "removed": false, "revision": 1, "runs": [], "session": "tidy",
             } },
-        ] })
-        .to_string(),
+        ]),
     )
-    .unwrap();
-    view.shown(true);
-    frames(&mut view);
-    view
 }
 
 fn finds(view: &mut View, seeds: &Value) {
@@ -645,4 +649,71 @@ fn a_bots_details_open_on_the_tab_they_are_asked_for() {
     let mut view = bots_details(&json!({ "bot": "b-iris", "tab": "workers" }));
     finds(&mut view, &json!([]));
     assert!(says(&view, "No workers yet."));
+}
+
+#[test]
+fn the_line_of_two_bots_opens_in_place_hops_while_the_other_bot_works_and_shows_its_question() {
+    let asked = json!({
+        "id": "bm-1", "from": "b-iris", "text": "What can a home cost?", "answer_wanted": true,
+        "sent_at": "2026-12-28T10:41:00Z",
+    });
+    let exchange = |messages: Value, ask: Option<&str>| {
+        json!({ "path": ["attn", "bot_exchanges", "bm-1"], "value": {
+            "id": "bm-1", "from": "b-iris", "from_name": "Iris", "to": "b-ledger", "to_name": "Ledger",
+            "messages": messages, "ask": ask,
+        } })
+    };
+    let ledger_is =
+        |state: &str| json!({ "path": ["attn", "sessions", "ledger", "state"], "value": state });
+    let bot = |id: &str, name: &str, session: &str| json!({ "path": ["attn", "bots", id], "value": { "id": id, "name": name, "session_id": session } });
+    let mut view = bots_screen(
+        "exchange.luau",
+        &json!({ "exchange": "bm-1", "session": "iris" }),
+        &json!([
+            bot("b-iris", "Iris", "iris"),
+            bot("b-ledger", "Ledger", "ledger"),
+            { "path": ["attn", "sessions", "ledger"], "value": { "id": "ledger", "state": "working" } },
+            exchange(json!([asked]), None),
+        ]),
+    );
+    view.set_fits(true);
+    frames(&mut view);
+    assert!(says(&view, "Asked Ledger, busy, What can a home cost?"));
+    assert!(view.frame().wake_after.is_some(), "the dots hop");
+    feed(&mut view, "attn", false, &json!([ledger_is("idle")]));
+    frames(&mut view);
+    assert!(says(&view, "Asked Ledger, What can a home cost?"));
+    assert!(view.frame().wake_after.is_none(), "Ledger stopped");
+
+    let question = json!({ "path": ["attn", "asks", "a-1"], "value": { "subject": "Move 5 000 kr?", "session": "ledger" } });
+    feed(
+        &mut view,
+        "attn",
+        false,
+        &json!([question, exchange(json!([asked]), Some("a-1"))]),
+    );
+    assert!(says(&view, "Ledger asks you, Move 5 000 kr?"));
+    tap(&mut view, "exchange.question");
+    let ask = self::asked(&mut view);
+    assert_eq!(
+        (&ask["command"], &ask["args"]),
+        (&json!("asks.show"), &json!({ "id": "a-1" }))
+    );
+
+    let answer = json!({
+        "id": "bm-2", "from": "b-ledger", "text": "18 000 kr at most.\nWith electricity.", "answer_wanted": false,
+        "sent_at": "2026-12-28T10:42:00Z",
+    });
+    feed(
+        &mut view,
+        "attn",
+        false,
+        &json!([exchange(json!([asked, answer]), None)]),
+    );
+    assert!(says(&view, "Ledger answered, 18 000 kr at most."));
+    assert!(!says(&view, "With electricity."));
+    let folded = view.frame().height;
+    tap(&mut view, "exchange.head");
+    assert!(says(&view, "What can a home cost?") && says(&view, "With electricity."));
+    assert!(view.frame().height > folded);
 }

@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -510,4 +511,35 @@ func TestAnExchangeNamesTheAskOfItsReaderWhileItIsOpen(t *testing.T) {
 	if got := p.exchange(asked).Ask; got != nil {
 		t.Errorf("the exchange still names the closed ask %q", *got)
 	}
+}
+
+func TestAPhoneHearsTheAnswerOfAnExchangeWhoseLineItShows(t *testing.T) {
+	p := newRoutineWorld(t).withIris()
+	setSetting(t, p.app, "phone_access_enabled", "true")
+	asked := p.writes(p.iris, p.bot, costQuestion, nil)
+	reading := p.reads(p.iris, asked, "wanted", costQuestion)
+	profile := testworld.AwaitSessionFromConnect(p.App(), string(p.iris.SessionID), func(protocol.Session) bool { return true }).ProfileID
+	phone := cardPhone{testPhone: connectPhone(t, p.world, "phone", profile), held: map[string]map[string]any{}}
+	phone.welcomed()
+	phone.watches("bots", map[string]any{"exchange": asked, "session": string(p.iris.SessionID)})
+	says := func(want ...string) {
+		t.Helper()
+		for {
+			var said []string
+			messages, _ := phone.at("attn", "bot_exchanges", asked, "messages").([]any)
+			for _, message := range messages {
+				said = append(said, message.(map[string]any)["text"].(string))
+			}
+			if slices.Equal(said, want) {
+				return
+			}
+			phone.hears(fmt.Sprintf("the messages %q", want))
+		}
+	}
+	says(costQuestion)
+	answer := p.writes(p.bot, p.iris, "18 000 kr at most.", map[string]any{"re": asked})
+	says(costQuestion, "18 000 kr at most.")
+	reading.Answer(noWords)
+	p.reads(p.bot, answer, "not needed", "18 000 kr at most.").Answer(noWords)
+	p.settle()
 }

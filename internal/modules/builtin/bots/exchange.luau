@@ -138,7 +138,25 @@ local function has_answered(all: { Side }): string
 	return answered .. " of " .. #all .. " have answered"
 end
 
-local function pictures(all: { Side }): any
+local function is_busy(side: Side): boolean
+	local session = session_of(side.other)
+	return side.is_mine
+		and side.last.answer_wanted
+		and not side.ask
+		and session ~= nil
+		and from_attn.read.value("sessions", session, "state") == "working"
+end
+
+local function any_busy(all: { Side }): boolean
+	for _, side in all do
+		if is_busy(side) then
+			return true
+		end
+	end
+	return false
+end
+
+local function pictures(all: { Side }, busy: boolean): any
 	local drawn = {}
 	local edge = if #all > 1 then 1.5 else 0
 	for i, side in all do
@@ -149,7 +167,7 @@ local function pictures(all: { Side }): any
 			radius = 7,
 			fill = if #all > 1 then "elevated" else nil,
 		}, {
-			ui.monogram({ name = side.other_name, size = "small" }),
+			ui.monogram({ name = side.other_name, size = "small", busy = busy and i == #all, on = "elevated" }),
 		})
 	end
 	return ui.row({ align = "center" }, drawn)
@@ -222,11 +240,12 @@ return {
 		local title = if #all > 1 then "Asked " .. #all .. " bots" else title_of(all[1])
 		local text = if #all > 1 then has_answered(all) else says(all[1])
 		local asks = first_asked(all)
+		local busy = any_busy(all)
 		return ui.col({ key = "exchange", radius = 9, fill = "elevated", border = "border" }, {
 			ui.row({
 				key = "exchange.head",
 				role = "button",
-				label = title .. ", " .. text,
+				label = title .. (if busy then ", busy, " else ", ") .. text,
 				expanded = open,
 				focusable = true,
 				gap = 10,
@@ -238,7 +257,7 @@ return {
 					open = not open
 				end,
 			}, {
-				pictures(all),
+				pictures(all, busy),
 				ui.text(title, { size = 14, weight = "semibold", color = "text", noWrap = true }),
 				ui.text(if open then "" else text, { size = 13, color = "text-3", truncate = true, grow = 1, shrink = true, minW = 0 }),
 				if asks then question(asks) else nil,

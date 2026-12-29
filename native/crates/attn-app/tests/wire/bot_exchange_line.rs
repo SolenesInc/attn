@@ -1,6 +1,8 @@
+use std::time::Duration;
+
 use attn_protocol::{
     Ask, AsksUpdatedMessage, BotExchange, BotExchangeMessage, BotExchangesMessage,
-    BotsUpdatedMessage, InitialStateMessage, Profile,
+    BotsUpdatedMessage, InitialStateMessage, Profile, SessionsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
@@ -315,4 +317,84 @@ fn several_bots_asked_in_one_turn_share_a_line_that_counts_the_answers() {
     shows(&mut world, "Asked 3 bots, 0 of 3 have answered");
     read(&mut world, three(Some("Nothing."), Some("Lunch at 13.")));
     shows(&mut world, "Asked 3 bots, 2 of 3 have answered");
+}
+
+fn line_moves(world: &mut World) -> bool {
+    let look = |world: &mut World| world.pixels_when("exchange.head", |_| true).rgba().to_vec();
+    let before = look(world);
+    (0..10).any(|_| {
+        world.play(Duration::from_millis(100));
+        look(world) != before
+    })
+}
+
+#[test]
+fn only_a_line_that_waits_for_a_bot_at_work_moves() {
+    let mut world = iris_chat();
+    let ledger_is = |world: &mut World, state: &str| {
+        world.daemon.emit(SessionsUpdatedMessage {
+            sessions: Some(vec![
+                bot_session(IRIS, "iris", "Iris", "idle"),
+                bot_session(LEDGER, "ledger", "Ledger", state),
+            ]),
+            ..SessionsUpdatedMessage::new()
+        });
+        world.settle();
+    };
+    let asked = asks("bm-1", "iris", COST);
+    let answer = message("bm-2", "ledger", "18 000 kr at most.");
+    let waits = exchange("iris", "ledger", vec![asked.clone()]);
+    read(&mut world, vec![waits.clone()]);
+    shows(&mut world, "Asked Ledger, What can a home cost?");
+    assert!(!line_moves(&mut world), "Ledger does not work yet");
+    assert!(world.runtime_is_at_rest());
+    ledger_is(&mut world, "working");
+    shows(&mut world, "Asked Ledger, busy, What can a home cost?");
+    assert!(line_moves(&mut world), "Ledger works on it");
+    for (label, done) in [
+        (
+            "Ledger answered, 18 000 kr at most.",
+            exchange("iris", "ledger", vec![asked, answer]),
+        ),
+        (
+            "Told Ledger, We signed.",
+            exchange(
+                "iris",
+                "ledger",
+                vec![message("bm-1", "iris", "We signed.")],
+            ),
+        ),
+        (
+            "Ledger asked, What can a home cost?",
+            exchange("ledger", "iris", vec![asks("bm-1", "ledger", COST)]),
+        ),
+    ] {
+        read(&mut world, vec![done]);
+        shows(&mut world, label);
+        assert!(!line_moves(&mut world), "nothing waits: {label}");
+        read(&mut world, vec![waits.clone()]);
+        assert!(line_moves(&mut world), "Ledger works on it");
+    }
+    let group = |id: &str, to: &str, answer: Option<&str>| {
+        let mut messages = vec![asks(id, "iris", COST)];
+        messages.extend(answer.map(|answer| message("bm-9", to, answer)));
+        BotExchange {
+            group: Some("bm-1".into()),
+            ..exchange("iris", to, messages)
+        }
+    };
+    let two = |ledger| vec![group("bm-1", "ledger", ledger), group("bm-2", "fern", None)];
+    read(&mut world, two(None));
+    shows(&mut world, "Asked 2 bots, busy, 0 of 2 have answered");
+    assert!(line_moves(&mut world), "Ledger works, Fern does not");
+    read(&mut world, two(Some("Nothing.")));
+    shows(&mut world, "Asked 2 bots, 1 of 2 have answered");
+    assert!(
+        !line_moves(&mut world),
+        "Ledger answered, Fern does not work"
+    );
+    read(&mut world, two(None));
+    ledger_is(&mut world, "idle");
+    assert!(!line_moves(&mut world), "Ledger stopped");
+    assert!(world.runtime_is_at_rest());
 }

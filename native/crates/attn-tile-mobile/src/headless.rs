@@ -40,7 +40,7 @@ impl<S: 'static> LayerHost<S> {
         EmbedFrame {
             drew: true,
             animating,
-            wake_after_secs: None,
+            wake_after_secs: self.rt.wake_deadline(),
             cpu_us: 0,
         }
     }
