@@ -193,7 +193,6 @@ func TestASignedInPiChatOffersPisModelsAndEffortsAndRunsItsNextTurnOnThePick(t *
 	if !models.Success || sol < 0 || !slices.Equal(models.Models[sol].EffortLevels, []string{"low", "medium", "high", "xhigh", "max"}) {
 		t.Fatalf("Pi's models answered %+v; want openai/gpt-6.2-sol among them with pi's thinking levels", models)
 	}
-	w.DropACPReads(acpSetConfig)
 
 	requireTalked(t, "pick Sol at low", pickModel(t, app, session, "model-1", "openai/gpt-6.2-sol", "low"))
 	sending := sendToChat(t, app, session, "words-1", "model")

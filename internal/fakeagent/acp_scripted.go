@@ -148,6 +148,10 @@ const ACPOwnWorkEnded = "own-work/ended"
 // offers. It opens in a scratch folder of attn's, and no chat does.
 const ACPModelsAsked = "session/new for its models"
 
+// ACPModelTried is the method of the ACPRead a set_config_option makes in such a session, where attn switches from model
+// to model to read the efforts of each.
+const ACPModelTried = "session/set_config_option for its models"
+
 const acpProbeFolder = "attn-acp-probe-"
 
 func (p acpSessionParams) asksForModels() bool {
@@ -429,6 +433,8 @@ type scriptedACP struct {
 	unplaced bool
 	// costless leaves the cost out of each usage_update.
 	costless bool
+	// probed: attn opened the session only to read which models the agent offers.
+	probed bool
 }
 
 type acpLine struct {
@@ -700,7 +706,8 @@ func (a *scriptedACP) handle(l acpLine) {
 		a.session(l, session)
 		var asked acpSessionParams
 		_ = json.Unmarshal(l.Params, &asked)
-		if !asked.asksForModels() {
+		a.probed = asked.asksForModels()
+		if !a.probed {
 			waitACPGate(acpSessionNewGate)
 		}
 		a.namesModelBeforeItOpens(session)
@@ -1289,9 +1296,12 @@ func (a *scriptedACP) setConfigOption(l acpLine) {
 		Value    string `json:"value"`
 	}
 	_ = json.Unmarshal(l.Params, &p)
-	if p.ConfigID == "mode" {
+	switch {
+	case a.probed:
+		a.tell(ACPRead{Method: ACPModelTried, Text: p.ConfigID + "=" + p.Value})
+	case p.ConfigID == "mode":
 		a.tell(ACPRead{Method: ACPModeSet, Text: p.Value})
-	} else {
+	default:
 		a.tell(ACPRead{Method: "session/set_config_option", Text: p.ConfigID + "=" + p.Value})
 	}
 	a.mu.Lock()

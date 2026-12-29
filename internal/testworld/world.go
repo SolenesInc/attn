@@ -485,8 +485,7 @@ func (w *World) AwaitClaudeWaiting() string {
 	return w.kit.AwaitClaudeWaiting()
 }
 
-// DropACPReads forgets the reads of method the world's scripted ACP agents read so far, such as a catalog probe's
-// model switches.
+// DropACPReads forgets the reads of method the world's scripted ACP agents read so far.
 func (w *World) DropACPReads(method string) { w.kit.DropACPReads(method) }
 
 // ACPReadCount is how many times the scripted ACP agents of the world read method so far.

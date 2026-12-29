@@ -246,8 +246,7 @@ func (k *Kit) AwaitClaudeWaiting() string {
 	return k.AwaitACPRead(claudeWaiting).Text
 }
 
-// DropACPReads forgets the reads of method the scripted ACP agents read so far, such as a catalog probe's model
-// switches, so AwaitACPRead waits for the next.
+// DropACPReads forgets the reads of method the scripted ACP agents read so far, so AwaitACPRead waits for the next.
 func (k *Kit) DropACPReads(method string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
