@@ -147,8 +147,8 @@ Don't work around any of these to reach the feature. If the feature file
 doesn't say what the feature needs, fix the file.
 
 After you fix drive-attn's scripts, drive the affected features again to
-prove the fix. When all driving is done, run `clean.sh <name>` for each
-instance you started.
+prove the fix. Let the run finish before you report. If cleanup fails, follow
+[Cleanup](../drive-attn/SKILL.md#cleanup).
 
 ### 5. Sort the findings
 
@@ -187,9 +187,9 @@ stake open, because closing the stake closes every ask on it. Each time the
 user answers, act on that answer: fix the map and land the fix, or report the
 bug, and note what you did. Harvest the stake once no ask on it is open.
 
-Use the `attn` on your `PATH` only for your stake, seeds and asks. Run it in a
-shell without drive-attn's prefix, because the prefix points `attn` at the
-instance, and the instance doesn't have your stake.
+Use the `attn` on your `PATH` only for your stake, seeds and asks. Run it
+outside drive-attn's instance shell. The test instance has no access to your
+stake.
 
 ## Install
 

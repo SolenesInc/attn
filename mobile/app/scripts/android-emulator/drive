@@ -20,9 +20,12 @@ and saves a screenshot after each step.
         off the screen; nothing asserts it
 
 Run `pnpm run prebuild` first, with ANDROID_HOME set. The build is for the
-device's ABI. To start an emulator without a window:
+device's ABI. To run on a temporary Linux emulator, from the repository root
+with the drive-attn prerequisites (see .agents/skills/drive-attn/SKILL.md):
 
-  emulator -avd NAME -no-window -no-audio -no-boot-anim -port 5588 &
+  .agents/skills/drive-attn/scripts/run.sh tilecheck --emulator NAME '
+    mobile/app/scripts/android-emulator/drive --serial "$ANDROID_SERIAL" tile
+  '
 
 Screenshots, the UI dumps and logcat go to --out (default: a new directory
 under $TMPDIR).

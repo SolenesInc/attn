@@ -60,7 +60,7 @@ delegate to, in the automations queue, which the user visits with ⌘⇧J.
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`, and use the Linux chords: `mod+alt+k` for the command palette and `mod+alt+j` for the oldest automation turn.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. On Linux, use the chords: `mod+alt+k` for the command palette and `mod+alt+j` for the oldest automation turn.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-automations.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Make a run folder with `R=$(mktemp -d /tmp/drive-attn-automation-run.XXXX) && echo "export R=$R" >> $DRIVE_ENV`, and save this fixture as `$R/.attn-mock-agent.json`:
 
@@ -240,7 +240,7 @@ EOF
 ## Gotchas
 
 - A run that messages a crew member reads `delivered` once the message reaches the mailbox, before any session reads it (verify via the member's inbox); `member.session_id` names the member's current session, not necessarily the one that read the message.
-- A mail-started session needs the shared PTY host (`make build-pty-host` before `write-env.sh` per [../SKILL.md](../SKILL.md)), or starting the member fails with `the shared terminal host is unavailable` while the run still reads `delivered`.
+- A mail-started session needs the shared PTY host (`make build-pty-host` before `run.sh` per [../SKILL.md](../SKILL.md)), or starting the member fails with `the shared terminal host is unavailable` while the run still reads `delivered`.
 - `location.path` must be an existing absolute folder (`~` and relative paths are refused).
 - The run's agent reads its fixture from `location.path`; for a review request that is the worktree, so commit `.attn-mock-agent.json` in the test repository or the delivered run stays silent.
 - A run needs the user only while it owes a turn (stopped and unsnoozed); ⌘⇧J skips working and snoozed runs.

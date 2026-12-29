@@ -202,6 +202,8 @@ jobs:
         with:
           go: 'true'
           node: 'true'
+      - name: Start the systemd user manager for drive-attn
+        run: sudo systemctl start "user@$(id -u).service"
       - run: make test-scripts
       - name: Harness names in the daemon, the apps, the CLI and the PTY host
         run: make lint-harness

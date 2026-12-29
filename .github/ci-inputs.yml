@@ -120,6 +120,7 @@ mobile:
   - 'docs/**'
   - '.oxlintrc.json'
 script_tests:
+  - '!.agents/skills/drive-attn/scripts/**'
   - 'blood/**'
   - 'workspace.blood'
   - 'package.lock'
