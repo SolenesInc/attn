@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Long chat drafts draw over the composer toolbar and past the window",
+  "at": "2026-12-29T15:28:12.333Z",
+  "severity": "p1",
+  "source": "human",
+  "location": {
+    "path": "native/crates/attn-ui/src/blocks/chat.rs",
+    "line": 1631
+  },
+  "culprit": "cdd4c22cb2bc5f3447d2b9b3f286df6057fb9f94"
+}
