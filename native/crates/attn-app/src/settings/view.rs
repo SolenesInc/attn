@@ -217,6 +217,7 @@ fn pills(state: &State, section: Section, t: &Tokens) -> Vec<El> {
         Section::Hygiene => hygiene::pills(state, t),
         Section::Plugins => plugins::pills(state, t),
         Section::Costs => vec![costs::stretch(state, t)],
+        Section::EventBus => bus::pills(state, t),
         _ => Vec::new(),
     }
 }

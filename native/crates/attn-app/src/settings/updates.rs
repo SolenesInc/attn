@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{StartUpdateMessage, UpdateRun};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Block, Facts, Notice};
+use attn_ui::blocks::{Actions, Block, Notice, SettingGroup, SettingItem};
 use attn_ui::system::{Button, Look, Said};
 use rune::Tx;
 
@@ -76,12 +76,10 @@ fn start(state: &mut State, tx: &mut Tx) {
     );
 }
 
-fn machines(run: &UpdateRun, viewer: &str, t: &Tokens) -> Vec<Block> {
-    if update_run::home_says(run).is_none() {
-        return Vec::new();
-    }
+fn machines(run: &UpdateRun, viewer: &str, t: &Tokens) -> Option<Block> {
+    update_run::home_says(run)?;
     let ended = matches!(run.phase.as_str(), "done" | "failed");
-    let mut facts = Facts::new("settings.updates.machines");
+    let mut group = SettingGroup::new("settings.updates.machines", "Machines");
     let mut actions = Actions::new("settings.updates.machine-actions");
     let mut any_action = false;
     let home_name = run
@@ -134,17 +132,19 @@ fn machines(run: &UpdateRun, viewer: &str, t: &Tokens) -> Vec<Block> {
                 .key(key),
             );
         }
-        facts = facts.fact(
+        group = group.row(SettingItem::fact(
             format!("settings.updates.machine.{}", row.id),
             label,
             status,
-        );
+        ));
     }
-    let mut blocks = vec![facts.build(t)];
     if any_action {
-        blocks.push(actions.build());
+        group = group.row(SettingItem::block(
+            "settings.updates.machine-actions.row",
+            actions.build(),
+        ));
     }
-    blocks
+    Some(group.build(t))
 }
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
@@ -152,28 +152,22 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let get = |key: &str| settings.get(key).map(String::as_str).unwrap_or_default();
     let kind = get("update_install_kind");
     let commit: String = get("update_current_commit").chars().take(9).collect();
-    let mut page = vec![
-        Facts::new("settings.updates")
-            .fact(
-                "settings.updates.install",
-                "Installed as",
-                install_label(kind),
-            )
-            .code(
-                "settings.updates.build",
-                "Build",
-                format!("{} ({commit})", get("update_current_version")),
-            )
-            .fact(
-                "settings.updates.available",
-                "Available",
-                availability(settings),
-            )
-            .build(t),
-    ];
-    if let Some(run) = update_run::current(state) {
-        page.extend(machines(run, &state.facts.machine.id, t));
-    }
+    let mut this_machine = SettingGroup::new("settings.updates", "This machine")
+        .row(SettingItem::fact(
+            "settings.updates.install",
+            "Installed as",
+            install_label(kind),
+        ))
+        .row(SettingItem::code(
+            "settings.updates.build",
+            "Build",
+            format!("{} ({commit})", get("update_current_version")),
+        ))
+        .row(SettingItem::fact(
+            "settings.updates.available",
+            "Available",
+            availability(settings),
+        ));
     if updatable(settings) {
         let running = running(state);
         let label = match settings.get("update_available_version") {
@@ -181,21 +175,25 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             Some(version) if !version.is_empty() => format!("Update to {version}"),
             _ => "Update attn".to_owned(),
         };
-        page.push(
-            Actions::new("settings.updates.actions")
-                .push(
-                    Button::new(label)
-                        .look(Look::Primary)
-                        .disabled(running)
-                        .on_press(start)
-                        .build(t)
-                        .key("settings.updates.start"),
-                )
-                .build(),
+        this_machine = this_machine.control(
+            Button::new(label)
+                .look(Look::Primary)
+                .disabled(running)
+                .on_press(start)
+                .build(t)
+                .key("settings.updates.start"),
         );
-        if let Some(why) = &state.window.settings.updates.error {
-            page.push(Notice::error("settings.updates.error", why.clone()).build(t));
-        }
+    }
+    let mut page = vec![this_machine.build(t)];
+    if updatable(settings)
+        && let Some(why) = &state.window.settings.updates.error
+    {
+        page.push(Notice::error("settings.updates.error", why.clone()).build(t));
+    }
+    if let Some(run) = update_run::current(state)
+        && let Some(block) = machines(run, &state.facts.machine.id, t)
+    {
+        page.push(block);
     }
     page
 }

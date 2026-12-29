@@ -342,3 +342,27 @@ the forget, and the home refuses those records until then. **Clear the local
 record** deletes the outbox on the home and each outpost, and dismissed vents. An
 outpost that is unreachable clears when it reconnects, and the home refuses what
 it held.
+
+## Event bus
+
+**Settings → Event bus** (and `attn bus status` in a terminal) inspects the
+daemon's durable event log: event count, size on disk, sequence range, oldest
+event age, and retention window (30 days by default, overridable with
+`ATTN_BUS_RETENTION`).
+
+- **Producers:** lists each fact class writing to the log with its event count,
+  share, distinct subjects, and hourly rates over the recent and baseline
+  windows. Far fewer subjects than events shows repeated updates on the same
+  entities, which can point to a noisy producer republishing the same state.
+  Quiet producers (under 0.5% of the log) stay collapsed until you expand them.
+- **Consumers:** lists each durable consumer's cursor, lag, and oldest unread
+  event age. The lowest enabled consumer holds the **Retention floor**, so
+  trimming stops at its cursor. If a consumer pins the log past the alarm window
+  (`ATTN_BUS_PIN_ALARM_AGE`), Attn marks it **Pinning** with the pinned size and
+  raises a warning notification. When no durable consumers are registered, every
+  subscriber is ephemeral and nothing pins retention.
+- **Disable and enable:** **Disable** (or `attn bus disable <consumer>`) stops
+  delivery and releases retention, letting the log trim past that consumer's
+  cursor. **Enable** (or `attn bus enable <consumer>`) resumes from the saved
+  cursor if those events are still in the log. Run `attn bus trim` to run a
+  retention pass immediately instead of waiting for the hourly tick.

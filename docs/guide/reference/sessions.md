@@ -437,6 +437,17 @@ Activity updates run only while you are using Attn (`activity.intervals`, from
   background runs, from 10,000 to 2,000,000 tokens. Leave it empty to use the
   default of 128,000 tokens.
 
+## Task runner
+
+**Settings → Task runner** shows the durable background jobs for this profile,
+most recent first, such as generating session titles, writing activity lines,
+and converting documents. Periodic maintenance jobs are not listed here.
+
+Each row shows the task's state and attempt count, plus the next scheduled
+attempt, last error, and expandable **Diagnostic output** when present. When a
+task exhausts its retries, Attn raises a notification. Select **Retry** on any
+`failed` or `dead` task in **Settings → Task runner** to run it again.
+
 ## Details
 
 <details>

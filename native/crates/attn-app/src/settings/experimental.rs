@@ -1,6 +1,6 @@
 use attn_protocol::go_values::{FEATURES, Feature};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Section, SettingRow};
+use attn_ui::blocks::{Block, SettingGroup, SettingItem};
 
 use super::controls::{feature_note, feature_switch};
 use crate::{State, setting};
@@ -28,21 +28,20 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 .iter()
                 .filter(|f| setting::on(&state.facts.settings, f.key))
                 .count();
-            Section::new(format!("settings.feature-group.{group}"), group)
+            SettingGroup::new(format!("settings.feature-group.{group}"), group)
                 .aside(format!("{on} of {} on", features.len()))
-                .push_all(features.into_iter().map(|feature| flag(state, feature, t)))
+                .rows(features.into_iter().map(|feature| flag(state, feature, t)))
                 .build(t)
         })
         .collect()
 }
 
-fn flag(state: &State, feature: &Feature, t: &Tokens) -> Block {
-    SettingRow::new(
+fn flag(state: &State, feature: &Feature, t: &Tokens) -> SettingItem {
+    SettingItem::new(
         format!("settings.flag.{}", feature.key),
         feature.name,
-        feature.summary,
         feature_switch(state, feature.key, attn_ui::system::Beside::Nothing, t),
     )
+    .copy(feature.summary)
     .note(feature_note(state, feature.key, t))
-    .build(t)
 }

@@ -2,8 +2,8 @@ use std::collections::HashSet;
 
 use attn_protocol::{Task, TaskListMessage, TaskListResultMessage, TaskRetryMessage};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Disclosure, Inline, List, Notice, Prose, Status};
-use attn_ui::system::{Button, ListRow, Reveal, Size, Tone, Type, tag, words};
+use attn_ui::blocks::{Block, Disclosure, Inline, Notice, SettingGroup, SettingItem, Status};
+use attn_ui::system::{Button, Size, Tone, Type, tag, words};
 use rune::{El, Tx};
 
 use super::Section;
@@ -99,24 +99,23 @@ pub(super) fn page(state: &State, now_ms: i64, t: &Tokens) -> Vec<Block> {
                 .build(t),
         ];
     }
+    let mut group = SettingGroup::new("settings.tasks.group", "Tasks");
     if tasks.list.is_empty() {
-        return vec![if tasks.loading {
-            Status::new("settings.tasks.empty", "Loading tasks…", true).build(t)
-        } else {
-            Prose::empty("settings.tasks.empty", "No background tasks.").build(t)
-        }];
-    }
-    vec![
-        tasks
-            .list
-            .iter()
-            .map(|task| row_of(tasks, task, now_ms, t))
-            .fold(
-                List::new("settings.tasks", "Background tasks"),
-                |list, (row, under)| list.row_with(row, under),
+        group = group.row(if tasks.loading {
+            SettingItem::block(
+                "settings.tasks.empty.row",
+                Status::new("settings.tasks.empty", "Loading tasks…", true).build(t),
             )
-            .build(t),
-    ]
+        } else {
+            SettingItem::empty("settings.tasks.empty", "No background tasks.")
+        });
+        return vec![group.build(t)];
+    }
+    group = group.list_keyed("settings.tasks", "Background tasks");
+    for task in &tasks.list {
+        group = group.row(row_of(tasks, task, now_ms, t));
+    }
+    vec![group.build(t)]
 }
 
 fn tone_of(state: &str) -> Tone {
@@ -127,7 +126,7 @@ fn tone_of(state: &str) -> Tone {
     }
 }
 
-fn row_of(tasks: &Tasks, task: &Task, now_ms: i64, t: &Tokens) -> (ListRow, Vec<Block>) {
+fn row_of(tasks: &Tasks, task: &Task, now_ms: i64, t: &Tokens) -> SettingItem {
     let key = format!("settings.task.{}", task.id);
     let subject = format!("{}:{}", task.kind, task.subject);
     let retrying = tasks.retrying.contains(&task.id);
@@ -144,9 +143,7 @@ fn row_of(tasks: &Tasks, task: &Task, now_ms: i64, t: &Tokens) -> (ListRow, Vec<
     .collect::<Vec<_>>()
     .join(" · ");
     let id = task.id.clone();
-    let row = ListRow::new(key.clone(), subject.clone())
-        .still()
-        .wrap()
+    let mut item = SettingItem::item(key.clone(), subject.clone())
         .title_el(
             words(subject, Type::Mono, t.text_primary)
                 .wrap_anywhere()
@@ -162,31 +159,24 @@ fn row_of(tasks: &Tasks, task: &Task, now_ms: i64, t: &Tokens) -> (ListRow, Vec<
                     t,
                 )))
                 .child(words(tries, Type::Small, t.text_tertiary).wrap()),
-        )
-        .controls(
-            can_retry.then(|| {
-                Button::new(if retrying { "Retrying…" } else { "Retry" })
-                    .size(Size::Compact)
-                    .disabled(retrying)
-                    .on_press(move |state: &mut State, tx: &mut Tx| retry(state, id.clone(), tx))
-                    .build(t)
-                    .key(format!("{key}.retry"))
-                    .label("Retry")
-                    .into()
-            }),
-            Reveal::Always,
         );
-    let error = task
-        .last_error
-        .as_deref()
-        .filter(|e| !e.is_empty())
-        .map(|e| Notice::error(format!("{key}.error"), e.to_owned()).build(t));
-    let diagnostic = task
-        .last_diagnostic
-        .as_deref()
-        .filter(|d| !d.is_empty())
-        .map(|d| {
-            let id = task.id.clone();
+    if can_retry {
+        item = item.actions([Button::new(if retrying { "Retrying…" } else { "Retry" })
+            .size(Size::Compact)
+            .disabled(retrying)
+            .on_press(move |state: &mut State, tx: &mut Tx| retry(state, id.clone(), tx))
+            .build(t)
+            .key(format!("{key}.retry"))
+            .label("Retry")
+            .into()]);
+    }
+    let mut under = Vec::new();
+    if let Some(error) = task.last_error.as_deref().filter(|e| !e.is_empty()) {
+        under.push(Notice::error(format!("{key}.error"), error.to_owned()).build(t));
+    }
+    if let Some(diagnostic) = task.last_diagnostic.as_deref().filter(|d| !d.is_empty()) {
+        let id = task.id.clone();
+        under.push(
             Disclosure::new(
                 format!("{key}.diagnostics"),
                 "Diagnostic output",
@@ -201,14 +191,15 @@ fn row_of(tasks: &Tasks, task: &Task, now_ms: i64, t: &Tokens) -> (ListRow, Vec<
             .region("Diagnostic output")
             .push(Block::custom(
                 format!("{key}.diagnostic.block"),
-                words(d.to_owned(), Type::Mono, t.text_secondary)
+                words(diagnostic.to_owned(), Type::Mono, t.text_secondary)
                     .key(format!("{key}.diagnostic"))
-                    .label(d.to_owned())
+                    .label(diagnostic.to_owned())
                     .wrap_anywhere(),
             ))
-            .build(t)
-        });
-    (row, error.into_iter().chain(diagnostic).collect())
+            .build(t),
+        );
+    }
+    item.under_blocks(under)
 }
 
 fn next_attempt(at: &str, now_ms: i64) -> Option<String> {

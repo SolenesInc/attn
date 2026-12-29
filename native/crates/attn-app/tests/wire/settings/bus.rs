@@ -7,7 +7,7 @@ use attn_protocol::{
 use attn_testkit::{Daemon, Request, Target, World, message};
 use serde_json::Value;
 
-use super::{accepting, click, open};
+use super::{accepting, click, open, rest};
 
 fn producer(name: &str, events: i64, share: f64, surging: bool) -> BusProducerStatus {
     BusProducerStatus {
@@ -107,6 +107,7 @@ fn the_bus_is_read_once_on_arrival_then_again_only_every_thirty_seconds() {
     click(&mut world, "settings.nav.general");
     world.advance(Duration::from_secs(60));
     assert_eq!(reads(&world), 2);
+    rest(&mut world);
 }
 
 #[test]

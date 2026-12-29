@@ -58,7 +58,7 @@ var (
 	})
 	ChatAgentsEnabled = feature("chat_agents_enabled", "Run harnesses in attn chats: true or false. Experimental and in progress; off by default.", Info{
 		Name:    "Chat agents",
-		Summary: "Run harnesses in attn chats. In progress: it runs the Claude Code installed on each machine in a chat through attn's port of the Claude Agent SDK, and Codex, agy, OpenCode and Pi over ACP, with each chat's model and effort picked in the chat, reads a chat's transcript, usage and edited files as it does for any session, and paces how fast a chat's changes reach a screen that falls behind.",
+		Summary: "Run Claude Code, Codex, OpenCode, agy, and Pi in chats.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,
@@ -67,7 +67,7 @@ var (
 	})
 	AttnxChatEnabled = feature("attnx_chat_enabled", "Run Attnx, attn's own coding agent, in attn chats: true or false. Needs chat_agents_enabled, Attnx on the machine, which attn downloads in Settings → Chat and then keeps at the newest release, and a sign-in with ChatGPT there, or a key in attnx.openai_key, attnx.anthropic_key or attnx.opencode_key. Experimental and in progress; off by default.", Info{
 		Name:    "Attnx chats",
-		Summary: "Run Attnx, attn's own coding agent, in attn chats on your ChatGPT account, or on your own OpenAI, Anthropic or OpenCode API key. Attnx keeps each step of a chat on disk, so a chat goes on after a crash without doing a step twice. Needs Chat agents, Attnx, which attn downloads in Settings → Chat and then keeps at the newest release, and a sign-in with ChatGPT there, or a key in attnx.openai_key, attnx.anthropic_key or attnx.opencode_key.",
+		Summary: "Run Attnx in chats with ChatGPT or an API key. Needs Chat agents.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,
@@ -116,7 +116,7 @@ var (
 	})
 	ModulesEnabled = feature("modules_enabled", "Let a profile's modules run: folders declared by module.toml that add screens, data, commands and programs, made and changed with attn module: true or false. Agents, scripts and modules' programs draw surfaces, trees of attn's own parts described as data, with attn surface or as a module's screen. The phone draws a surface that an ask or a chat links. Home is a desktop of tiles that modules draw, at the top of the desktops. Agents can call tiles with attn tile, and files open in the module screen that declares their type or in the opener chosen in file_openers. On the Mac, the built-in Video module plays MP4, MOV and M4V recordings beside an ask, in a tile and across the window, from a link or with attn open. A module command with a title is in the palette and can have a shortcut, and a screen can let the person drag files out. Experimental and in progress; off by default.", Info{
 		Name:    "Modules",
-		Summary: "Run modules and surfaces in your profile, and turn Home into a desktop of tiles that modules draw. Make and change modules, folders that add screens, data, commands and programs, with attn module. Modules open files by type and add palette commands with shortcuts, and the built-in Video module plays MP4, MOV and M4V recordings on the Mac. Agents, scripts and modules draw surfaces, such as forms, tables and boards, and agents call tiles with attn tile.",
+		Summary: "Run modules, surfaces, file openers, and the Video module, and draw Home with module tiles.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,
@@ -125,7 +125,7 @@ var (
 	})
 	BotsEnabled = feature("bots_enabled", "Let you make bots: permanent agents you message at any time, each with its own chat, instructions and folder, made and changed with attn bot. Needs chat_agents_enabled and modules_enabled: true or false. Experimental and in progress; off by default.", Info{
 		Name:    "Bots",
-		Summary: "Make bots, permanent agents you message at any time, each with one chat, its instructions and a folder in the Notebook, from the sidebar or with attn bot. In progress: the desktop app shows bots in the sidebar with their chat and page. Needs Chat agents and Modules.",
+		Summary: "Permanent agents you message anytime from the sidebar. Needs Chat agents and Modules.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,

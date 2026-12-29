@@ -6,8 +6,8 @@ use attn_ui::Tokens;
 use rune::{El, Tx};
 
 use attn_ui::blocks::{
-    Actions, Block, Facts, Inline, Notice, Prose, Section, Stack, Status, Table, TableColumns,
-    TableRow,
+    Actions, Block, Facts, Inline, Notice, Prose, SettingGroup, SettingItem, Stack, Status, Table,
+    TableColumns, TableRow,
 };
 use attn_ui::system::{self, Look, Said, Size, Tone, Type, tag, words};
 
@@ -106,6 +106,22 @@ fn switch(state: &mut State, consumer: String, enabled: bool, tx: &mut Tx) {
     );
 }
 
+pub(super) fn pills(state: &State, t: &Tokens) -> Vec<El> {
+    let bus = &state.window.settings.bus;
+    if bus.status.is_none() {
+        return Vec::new();
+    }
+    vec![
+        system::Button::new(if bus.loading { "Reading…" } else { "Refresh" })
+            .disabled(bus.loading)
+            .on_press(read)
+            .build(t)
+            .key("settings.bus.refresh")
+            .label("Refresh")
+            .into(),
+    ]
+}
+
 pub(super) fn page(state: &State, now_ms: i64, t: &Tokens) -> Vec<Block> {
     let bus = &state.window.settings.bus;
     let Some(status) = &bus.status else {
@@ -162,29 +178,15 @@ pub(super) fn page(state: &State, now_ms: i64, t: &Tokens) -> Vec<Block> {
     page.push(summary(status, now_ms, t));
     page.push(producers(bus, status, t));
     page.push(consumers(bus, status, now_ms, t));
-    page.push(
-        Actions::new("settings.bus.actions")
-            .push(
-                system::Button::new(if bus.loading { "Reading…" } else { "Refresh" })
-                    .disabled(bus.loading)
-                    .on_press(read)
-                    .build(t)
-                    .key("settings.bus.refresh")
-                    .label("Refresh"),
+    if !status.delivering {
+        page.push(
+            Prose::hint(
+                "settings.bus.delivery",
+                "No durable delivery loops running.",
             )
-            .build(),
-    );
-    page.push(
-        Prose::hint(
-            "settings.bus.delivery",
-            if status.delivering {
-                "Read from the daemon that owns delivery, so a consumer that is registered but not running is visible."
-            } else {
-                "Read from the daemon, which is running no durable delivery loops right now, so there is nothing to report as running or stalled."
-            },
-        )
-        .build(t),
-    );
+            .build(t),
+        );
+    }
     page
 }
 
@@ -219,12 +221,19 @@ fn summary(status: &BusStatusResultMessage, now_ms: i64, t: &Tokens) -> Block {
 /// characters of Mono at about 7.1 points each in the tour, 92 points, and room to spare.
 const NUMBER_W: f32 = 96.0;
 
+/// The width of the share column: "100.0%", 6 characters of Mono at about 7.1 points each in the
+/// tour, 43 points (and its "SHARE" header at ~38 points), with room to spare.
+const SHARE_W: f32 = 64.0;
+
+/// The width of an hourly rate column: ungrouped surge rates up to 7 digits ("1000000", 50 points
+/// in Mono at ~7.1 points each; "18433" in the crowded tour is 36 points) and headers like "24h/h",
+/// with room to spare.
+const RATE_W: f32 = 72.0;
+
 fn producers(bus: &Bus, status: &BusStatusResultMessage, t: &Tokens) -> Block {
     let recent = span(status.recent_window_seconds).unwrap_or_default();
     let baseline = span(status.baseline_window_seconds).unwrap_or_default();
-    let section = Section::new("settings.bus.producers.part", "Producers").description(format!(
-        "Rates are events per hour over the last {recent} and {baseline}. Far fewer subjects than events means a producer republishing the same entity rather than describing change."
-    ));
+    let mut group = SettingGroup::new("settings.bus.producers.part", "Producers");
     let (loud, quiet): (Vec<&BusProducerStatus>, Vec<&BusProducerStatus>) = status
         .producers
         .iter()
@@ -234,21 +243,18 @@ fn producers(bus: &Bus, status: &BusStatusResultMessage, t: &Tokens) -> Block {
     } else {
         loud
     };
-    let section = if shown.is_empty() {
-        section.push(
-            Prose::empty(
-                "settings.bus.no-producers",
-                "Nothing has been published yet.",
-            )
-            .build(t),
-        )
+    if shown.is_empty() {
+        group = group.row(SettingItem::empty(
+            "settings.bus.no-producers",
+            "Nothing has been published yet.",
+        ));
     } else {
         let mut columns = TableColumns::new("Fact").identifiers();
         let events = columns.fixed_end("Events", NUMBER_W);
-        let share = columns.fixed_end("Share", NUMBER_W);
+        let share = columns.fixed_end("Share", SHARE_W);
         let subjects = columns.fixed_end("Subjects", NUMBER_W);
-        let now = columns.fixed_end(format!("{recent}/h"), NUMBER_W);
-        let usual = columns.fixed_end(format!("{baseline}/h"), NUMBER_W);
+        let now = columns.fixed_end(format!("{recent}/h"), RATE_W);
+        let usual = columns.fixed_end(format!("{baseline}/h"), RATE_W);
         let rows = shown.into_iter().map(|p| {
             let row = TableRow::<State>::still(
                 format!("settings.bus.producer.{}", p.name),
@@ -270,15 +276,16 @@ fn producers(bus: &Bus, status: &BusStatusResultMessage, t: &Tokens) -> Block {
                 .cell(now, rate(p.recent_per_hour))
                 .cell(usual, rate(p.baseline_per_hour))
         });
-        section.push(
+        group = group.row(SettingItem::block(
+            "settings.bus.producers.row",
             Table::new("settings.bus.producers", columns)
                 .compact()
                 .named("Producers")
                 .rows(rows)
                 .build(t),
-        )
-    };
-    let toggle = (!quiet.is_empty()).then(|| {
+        ));
+    }
+    if !quiet.is_empty() {
         let events: i64 = quiet.iter().map(|p| p.events).sum();
         let share: f64 = quiet.iter().map(|p| p.share).sum();
         let n = quiet.len();
@@ -292,35 +299,34 @@ fn producers(bus: &Bus, status: &BusStatusResultMessage, t: &Tokens) -> Block {
                 share * 100.0
             )
         };
-        Actions::new("settings.bus.quiet")
-            .push(
-                system::Button::new(label)
-                    .look(Look::Quiet)
-                    .on_press(|state: &mut State| {
-                        let bus = &mut state.window.settings.bus;
-                        bus.show_quiet = !bus.show_quiet;
-                    })
-                    .build(t)
-                    .key("settings.bus.toggle-quiet"),
-            )
-            .build()
-    });
-    section.push_all(toggle).build(t)
+        group = group.row(SettingItem::block(
+            "settings.bus.quiet.row",
+            Actions::new("settings.bus.quiet")
+                .push(
+                    system::Button::new(label)
+                        .look(Look::Quiet)
+                        .on_press(|state: &mut State| {
+                            let bus = &mut state.window.settings.bus;
+                            bus.show_quiet = !bus.show_quiet;
+                        })
+                        .build(t)
+                        .key("settings.bus.toggle-quiet"),
+                )
+                .build(),
+        ));
+    }
+    group.build(t)
 }
 
 fn consumers(bus: &Bus, status: &BusStatusResultMessage, now_ms: i64, t: &Tokens) -> Block {
-    let section = Section::new("settings.bus.consumers.part", "Consumers").description(
-        "Disabling stops delivery and releases retention. Enabling resumes from the saved cursor if it remains in the log.",
-    );
+    let group = SettingGroup::new("settings.bus.consumers.part", "Consumers")
+        .description("Disabling stops delivery and releases retention.");
     if status.consumers.is_empty() {
-        return section
-            .push(
-                Prose::empty(
-                    "settings.bus.no-consumers",
-                    "No durable consumers are registered. Every subscriber on this bus is ephemeral, so nothing holds a cursor and nothing pins retention.",
-                )
-                .build(t),
-            )
+        return group
+            .row(SettingItem::empty(
+                "settings.bus.no-consumers",
+                "No durable consumers registered.",
+            ))
             .build(t);
     }
     let mut columns = TableColumns::new("Consumer").identifiers();
@@ -368,14 +374,15 @@ fn consumers(bus: &Bus, status: &BusStatusResultMessage, now_ms: i64, t: &Tokens
             .control(action, switch)
             .off(!c.enabled)
     });
-    section
-        .push(
+    group
+        .row(SettingItem::block(
+            "settings.bus.consumers.row",
             Table::new("settings.bus.consumers", columns)
                 .compact()
                 .named("Consumers")
                 .rows(rows)
                 .build(t),
-        )
+        ))
         .build(t)
 }
 

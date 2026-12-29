@@ -9,6 +9,9 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 ## [2026-12-29]
 
 ### Changed
+- **Settings has one layout and far less text.** Every page groups its controls
+  into cards with short labels, and the longer explanations now live in the Attn
+  guide.
 - **Automatic worktree cleanup now removes idle worktrees on every machine,
   merged or not.** Attn removes a worktree after 7 idle days by default, or
   after 3 when free disk space is under 12 GB. Change the idle days in Settings

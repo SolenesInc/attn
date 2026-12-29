@@ -7359,6 +7359,42 @@ fn settings_smallest_page(
     );
 }
 
+fn populated_tasks(daemon: &Daemon) {
+    daemon.on("task_list", |r: &Request| {
+        let task = |id: &str, state: &str, error: Option<&str>| attn_protocol::Task {
+            id: id.into(),
+            kind: "session_activity".into(),
+            subject: format!("engineering-observability-staging-builder-session-{id}"),
+            state: state.into(),
+            attempts: 12,
+            next_attempt_at: "2026-11-20T09:00:00Z".into(),
+            created_at: "2026-11-20T08:00:00Z".into(),
+            updated_at: "2026-11-20T08:30:00Z".into(),
+            last_error: error.map(str::to_owned),
+            last_diagnostic: error.map(|_| {
+                "stderr: authentication failed for https://api.example.com/v1/sessions: token expired"
+                    .to_owned()
+            }),
+        };
+        message(attn_protocol::TaskListResultMessage {
+            request_id: r["request_id"].as_str().unwrap_or_default().into(),
+            success: true,
+            tasks: Some(vec![
+                task(
+                    "1",
+                    "dead",
+                    Some(
+                        "The agent process exited with status 2 after the provider refused its credentials three times in a row.",
+                    ),
+                ),
+                task("2", "running", None),
+                task("3", "queued", None),
+            ]),
+            ..attn_protocol::TaskListResultMessage::new()
+        })
+    });
+}
+
 fn settings_smallest_pages(dark: bool) {
     settings_smallest_page(
         dark,
@@ -7432,32 +7468,7 @@ fn settings_smallest_pages(dark: bool) {
         "task runner",
         &[],
         |_| {},
-        |daemon| {
-            daemon.on("task_list", |r: &Request| {
-                let task = |id: &str, state: &str, error: Option<&str>| attn_protocol::Task {
-                    id: id.into(),
-                    kind: "session_activity".into(),
-                    subject: format!("engineering-observability-staging-builder-session-{id}"),
-                    state: state.into(),
-                    attempts: 12,
-                    next_attempt_at: "2026-11-20T09:00:00Z".into(),
-                    created_at: "2026-11-20T08:00:00Z".into(),
-                    updated_at: "2026-11-20T08:30:00Z".into(),
-                    last_error: error.map(str::to_owned),
-                    last_diagnostic: error.map(|_| "stderr: authentication failed for https://api.example.com/v1/sessions: token expired".to_owned()),
-                };
-                message(attn_protocol::TaskListResultMessage {
-                    request_id: r["request_id"].as_str().unwrap_or_default().into(),
-                    success: true,
-                    tasks: Some(vec![
-                        task("1", "dead", Some("The agent process exited with status 2 after the provider refused its credentials three times in a row.")),
-                        task("2", "running", None),
-                        task("3", "queued", None),
-                    ]),
-                    ..attn_protocol::TaskListResultMessage::new()
-                })
-            });
-        },
+        populated_tasks,
     );
     settings_smallest_page(
         dark,
@@ -7492,42 +7503,53 @@ fn settings_smallest_pages(dark: bool) {
             });
         },
     );
-    settings_smallest_page(
-        dark,
-        "phones",
-        "phones",
-        &[],
-        |_| {},
-        |daemon| {
-            daemon.on("phones_get", |_: &Request| {
-                let phone =
-                    |device: &str, name: &str, connected: bool| attn_protocol::PhonePairing {
-                        device_id: device.into(),
-                        profile_id: PROFILE.into(),
-                        name: name.into(),
-                        created_at: "2026-11-02T10:00:00Z".into(),
-                        last_seen_at: "2026-11-18T21:10:00Z".into(),
-                        connected,
-                        ..attn_protocol::PhonePairing::default()
-                    };
-                message(PhonesUpdatedMessage {
-                    link: PhoneLink {
-                        state: "connected".into(),
-                        ..PhoneLink::default()
-                    },
-                    pairings: vec![
-                        phone(
-                            "d1",
-                            "Alexandra Konstantinopoulou’s iPhone 17 Pro Max",
-                            false,
-                        ),
-                        phone("d2", "iPad", true),
-                    ],
-                    ..PhonesUpdatedMessage::new()
-                })
-            });
-        },
-    );
+    {
+        let mut phones = settings_world(
+            dark,
+            "phones",
+            "phones",
+            &[("uiScale", "1.5"), ("phone_access_enabled", "true")],
+            |_| {},
+            |daemon| {
+                daemon.on("phones_get", |_: &Request| {
+                    let phone =
+                        |device: &str, name: &str, connected: bool| attn_protocol::PhonePairing {
+                            device_id: device.into(),
+                            profile_id: PROFILE.into(),
+                            name: name.into(),
+                            created_at: "2026-11-02T10:00:00Z".into(),
+                            last_seen_at: "2026-11-18T21:10:00Z".into(),
+                            connected,
+                            ..attn_protocol::PhonePairing::default()
+                        };
+                    message(PhonesUpdatedMessage {
+                        link: PhoneLink {
+                            state: "connected".into(),
+                            ..PhoneLink::default()
+                        },
+                        pairings: vec![
+                            phone(
+                                "d1",
+                                "Alexandra Konstantinopoulou’s iPhone 17 Pro Max",
+                                false,
+                            ),
+                            phone("d2", "iPad", true),
+                        ],
+                        ..PhonesUpdatedMessage::new()
+                    })
+                });
+            },
+        );
+        phones.resize((800.0, 600.0));
+        snap(&mut phones, "settings-smallest-phones", dark);
+        let first_phone = format!("settings.phone.{PROFILE}.d1");
+        phones.gesture(|app| {
+            app.update(|_, tx| tx.scroll_center_in_instant("settings.body", &first_phone))
+        });
+        snap(&mut phones, "settings-smallest-phones-paired", dark);
+        phones.gesture(|app| app.update(|_, tx| tx.scroll_to_bottom_instant("settings.body")));
+        snap(&mut phones, "settings-smallest-phones-bottom", dark);
+    }
     settings_smallest_page(dark, "plugins", "plugins", &[], |_| {}, failing_plugin);
     settings_smallest_page(
         dark,
@@ -15548,7 +15570,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
             snap(&mut world, "settings-backgroundAgents-compaction", dark);
         });
         scene("settings_section", || {
-            settings_section(dark, "backgroundTasks", "task runner", &[], |_| {})
+            settings_section(dark, "backgroundTasks", "task runner", &[], populated_tasks)
         });
         scene("settings_connectivity", || settings_connectivity(dark));
         scene("settings_models", || settings_models(dark));

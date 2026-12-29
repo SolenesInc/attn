@@ -1,8 +1,8 @@
 use attn_protocol::{GetAnalyticsStatusResultMessage, Seed, Vent};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    Actions, Block, Facts, Group, Inline, Inspector, List, Notice, Prose, Section, SettingRow,
-    Stack, inspector,
+    Actions, Block, Facts, Group, Inline, Inspector, List, Notice, Prose, SettingGroup,
+    SettingItem, Stack, inspector,
 };
 use attn_ui::keycap;
 use attn_ui::system::{
@@ -731,9 +731,9 @@ fn machine_row(
     copy: Option<(String, bool)>,
     control: El,
     t: &Tokens,
-) -> Block {
+) -> SettingItem {
     let key = format!("settings.analytics.machine.{key}");
-    let copy = copy.map(|(said, warns)| {
+    let note = copy.map(|(said, warns)| {
         words(
             said,
             Type::Small,
@@ -742,7 +742,7 @@ fn machine_row(
         .key(format!("{key}.copy"))
         .wrap()
     });
-    SettingRow::new(key, title, "", control).note(copy).build(t)
+    SettingItem::new(key, title, control).note(note)
 }
 
 fn confirming(yes: &'static str, on_yes: fn(&mut State, &mut Tx), t: &Tokens) -> El {
@@ -789,7 +789,6 @@ fn setting_switch(state: &State, key: &'static str, label: &'static str, t: &Tok
 fn machine(state: &State, page: &Analytics, sharing: bool, t: &Tokens) -> Block {
     let status = page.status.as_ref();
     let send_vents = crate::setting::on(&state.facts.settings, SEND_VENTS);
-    let tool_vents = crate::setting::on(&state.facts.settings, TOOL_VENTS);
     let offering_delete = page.confirm == Some(Confirm::DeleteServerCopy);
     let share_copy = if offering_delete {
         Some((
@@ -868,48 +867,50 @@ fn machine(state: &State, page: &Analytics, sharing: bool, t: &Tokens) -> Block 
     } else {
         asking("Clear…", Confirm::Clear, t).key("settings.analytics.clear")
     };
-    Section::new("settings.analytics.machine", "Machine settings")
-        .push(machine_row(
+    let mut group =
+        SettingGroup::new("settings.analytics.machine", "Machine settings").row(machine_row(
             "share",
             "Share with attn's maintainers",
             share_copy,
             share_control,
             t,
-        ))
-        .push_all((sharing || send_vents).then(|| {
-            machine_row(
-                "send-vents",
-                "Send vents",
-                Some((
-                    if send_vents {
-                        "New attn vents are sent with their text."
-                    } else {
-                        "Vents stay here unless you send one."
-                    }
-                    .to_owned(),
-                    false,
-                )),
-                setting_switch(state, SEND_VENTS, "Send vents", t),
-                t,
-            )
-        }))
-        .push(machine_row(
+        ));
+    if sharing || send_vents {
+        group = group.row(machine_row(
+            "send-vents",
+            "Send vents",
+            Some((
+                if send_vents {
+                    "New attn vents are sent with their text."
+                } else {
+                    "Vents stay here unless you send one."
+                }
+                .to_owned(),
+                false,
+            )),
+            setting_switch(state, SEND_VENTS, "Send vents", t),
+            t,
+        ));
+    }
+    group
+        .row(machine_row(
             "tool-vents",
             "Tool vents",
             Some((
-                if tool_vents {
-                    "New sessions also vent about their other tools: skills, other CLIs, harness permissions. These never leave this machine."
-                } else {
-                    "Agents vent only about attn. Turn on to also hear about their other tools (skills, other CLIs, harness permissions), kept on this machine."
-                }
-                .to_owned(),
+                "Also record vents about other tools (local only).".to_owned(),
                 false,
             )),
             setting_switch(state, TOOL_VENTS, "Tool vents", t),
             t,
         ))
-        .push(machine_row("kept", "Kept for 7 days", Some((kept, false)), el(), t))
-        .push(machine_row(
+        .row(machine_row(
+            "kept",
+            "Kept for 7 days",
+            Some((kept, false)),
+            el(),
+            t,
+        ))
+        .row(machine_row(
             "forget",
             "Forget this install",
             Some((
@@ -919,7 +920,13 @@ fn machine(state: &State, page: &Analytics, sharing: bool, t: &Tokens) -> Block 
             forget,
             t,
         ))
-        .push(machine_row("clear", "Clear the local record", Some((clear_copy, false)), clear, t))
+        .row(machine_row(
+            "clear",
+            "Clear the local record",
+            Some((clear_copy, false)),
+            clear,
+            t,
+        ))
         .build(t)
 }
 

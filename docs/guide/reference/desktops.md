@@ -58,7 +58,7 @@ Home has island tiles: each tile is rounded, edged with a fine line and set
 apart on the sidebar's background, with no line between the tiles and the
 sidebar or the title bar.
 While Home is a desktop, your other desktops have flush tiles, edge to edge, until
-you choose islands for them under **Tile look** in Settings → General, or with
+you choose islands for them under **Tile look** in **Settings → Appearance**, or with
 "Tile look: islands" in the command palette; "Tile look: flush" puts them back.
 Island tiles show which tile is active by brightening its edge and dimming the
 others, so the tile focus style applies only to flush tiles.

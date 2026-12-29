@@ -2,7 +2,7 @@ use attn_protocol::{Task, TaskListResultMessage, TaskRetryResultMessage, TasksCh
 use attn_testkit::{Request, Target, World, message};
 use serde_json::Value;
 
-use super::{accepting, click, open};
+use super::{accepting, click, open, rest};
 
 const AT: &str = "2026-05-16T16:00:00Z";
 
@@ -81,6 +81,7 @@ fn a_dead_tasks_cause_shows_and_its_diagnostic_output_waits_behind_an_expander()
         Some("stderr: authentication failed")
     );
     assert_eq!(reads(&world), 1);
+    rest(&mut world);
 }
 
 #[test]
@@ -142,4 +143,5 @@ fn retry_asks_the_daemon_once_and_waits_for_its_answer() {
             .get(Target::key("settings.task.1.retry"))
             .is("disabled")
     );
+    rest(&mut world);
 }
