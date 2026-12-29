@@ -522,6 +522,7 @@ export const AskScreen = (
     open.draft.note === '' &&
     Object.values(open.draft.answers).every(({ other }) => other === '')
   const subjectSize = shows === 'card' ? 17 : 22
+  const asksFor = ask.seedTitle ?? ask.routine
   const asked = { pairingId: row.pairing.id, askId: ask.id }
   const first = shows !== 'questions' && !ask.tooLarge && ask.parts[0]?.markdown
   const omit = first ? redundantTitle(ask.subject, first, context.mentions) : null
@@ -594,7 +595,7 @@ export const AskScreen = (
     .prop('testID', 'ask-screen')
     .style({ gap: 14, paddingTop: 4 })
     .children(
-      shows === 'card' && ask.seedTitle ? Muted(h, palette, ask.seedTitle) : null,
+      shows === 'card' && asksFor ? Muted(h, palette, asksFor).prop('numberOfLines', 1) : null,
       ask.re && shows !== 'questions'
         ? Follows(h, palette, context, ask.re, open.followsOpen, now, age)
         : null,

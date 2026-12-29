@@ -415,6 +415,7 @@ export interface HomeGatewayAsk {
     parts:            PartElement[];
     re?:              Re;
     reply?:           Reply;
+    routine?:         string;
     runs_at?:         RunsAt;
     seed_slug?:       string;
     seed_title?:      string;
@@ -716,6 +717,7 @@ export interface Ask {
     parts:            PartElement[];
     re?:              Re;
     reply?:           Reply;
+    routine?:         string;
     runs_at?:         RunsAt;
     seed_slug?:       string;
     seed_title?:      string;
@@ -5009,6 +5011,7 @@ const typeMap: any = {
         { json: "parts", js: "parts", typ: a(r("PartElement")) },
         { json: "re", js: "re", typ: u(undefined, r("Re")) },
         { json: "reply", js: "reply", typ: u(undefined, r("Reply")) },
+        { json: "routine", js: "routine", typ: u(undefined, "") },
         { json: "runs_at", js: "runs_at", typ: u(undefined, r("RunsAt")) },
         { json: "seed_slug", js: "seed_slug", typ: u(undefined, "") },
         { json: "seed_title", js: "seed_title", typ: u(undefined, "") },
@@ -5207,6 +5210,7 @@ const typeMap: any = {
         { json: "parts", js: "parts", typ: a(r("PartElement")) },
         { json: "re", js: "re", typ: u(undefined, r("Re")) },
         { json: "reply", js: "reply", typ: u(undefined, r("Reply")) },
+        { json: "routine", js: "routine", typ: u(undefined, "") },
         { json: "runs_at", js: "runs_at", typ: u(undefined, r("RunsAt")) },
         { json: "seed_slug", js: "seed_slug", typ: u(undefined, "") },
         { json: "seed_title", js: "seed_title", typ: u(undefined, "") },

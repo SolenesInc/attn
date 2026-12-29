@@ -1091,13 +1091,15 @@ const startsStillBetweenSessions = (
 const askRowsOf = (home: Home): ReadonlyArray<AskRow> =>
   home.asks.map((ask) => {
     const chat = chatWithCard(home, ask)
-    const asker = (ask.sessionId === null ? undefined : sessionOf(home, ask.sessionId))?.title
+    const asker = sessionOf(home, ask.sessionId)?.title
     return {
       key: askKey(home.pairing.id, ask.id),
       ask,
       pairing: home.pairing,
       from:
-        chat === undefined ? askFrom(ask, asker) : [ask.seedTitle, chat.title].filter(Boolean).join(' · '),
+        chat === undefined
+          ? askFrom(ask, asker)
+          : [ask.seedTitle ?? ask.routine, chat.title].filter(Boolean).join(' · '),
       botChat: chat?.id ?? null,
       live: home.status === 'online',
       toChief: ask.stranded && hasChief(home),

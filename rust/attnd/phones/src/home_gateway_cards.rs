@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::home_gateway::{Sent, TILE_SCREENS_API};
+use crate::home_gateway::{BOT_DETAILS_API, Sent};
 use crate::home_gateway_card_data::{CardData, HeldData};
 use crate::prelude::*;
 use attnd_base::asks::reading::some_text;
@@ -109,7 +109,7 @@ fn card_source(source: &Source, api: i64) -> HomeGatewayCardSource {
     let screens = source.manifest.screens.iter();
     let screens = screens.filter(|screen| match screen.place {
         Place::Chat => true,
-        Place::Tile => api >= TILE_SCREENS_API,
+        Place::Tile => api >= BOT_DETAILS_API,
         _ => false,
     });
     HomeGatewayCardSource {

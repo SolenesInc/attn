@@ -439,6 +439,9 @@
       "reply": {
         "$ref": "HomeGatewayAskReply.json"
       },
+      "routine": {
+        "type": "string"
+      },
       "runs_at": {
         "$ref": "HomeGatewayAskPlace.json"
       },

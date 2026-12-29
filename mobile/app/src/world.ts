@@ -380,6 +380,7 @@ const gatewayAsk = (ask: PhoneAsk): HomeGatewayAsk => ({
   ...(ask.seedTitle === null ? {} : { seed_title: ask.seedTitle }),
   ...(ask.crewMember === null ? {} : { crew_member: ask.crewMember }),
   ...(ask.bot === null ? {} : { bot: ask.bot }),
+  ...(ask.routine === undefined ? {} : { routine: ask.routine }),
   ...(ask.chief ? { chief: true } : {}),
   ...(ask.stranded ? { stranded: true } : {}),
   ...(ask.re === null

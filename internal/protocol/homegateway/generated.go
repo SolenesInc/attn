@@ -258,6 +258,9 @@ type HomeGatewayAsk struct {
 	// Reply corresponds to the JSON schema field "reply".
 	Reply *HomeGatewayAskReply `json:"reply,omitempty,omitzero"`
 
+	// Routine corresponds to the JSON schema field "routine".
+	Routine *string `json:"routine,omitempty,omitzero"`
+
 	// RunsAt corresponds to the JSON schema field "runs_at".
 	RunsAt *HomeGatewayAskPlace `json:"runs_at,omitempty,omitzero"`
 

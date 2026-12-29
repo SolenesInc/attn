@@ -19,7 +19,7 @@ use attn_rt::golang::text::os_error;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 
-use crate::home_gateway::{ASK_CONDITIONAL_API, BOTS_API, Sent};
+use crate::home_gateway::{ASK_CONDITIONAL_API, BOT_DETAILS_API, BOTS_API, Sent};
 use crate::prelude::*;
 use attnd_base::asks::ASK_GONE;
 use attnd_base::phones::home_gateway_commands::{
@@ -66,6 +66,7 @@ fn ask_frame(
     wire: Ask,
     machines: &HashMap<String, String>,
     bot: Option<String>,
+    routine: Option<String>,
     api: i64,
 ) -> Result<Vec<u8>, String> {
     let of = |ask| {
@@ -76,6 +77,7 @@ fn ask_frame(
     };
     let ask = HomeGatewayAsk {
         bot,
+        routine,
         ..gateway_ask(wire, machines, api)
     };
     let frame = of(ask.clone())?;
@@ -100,6 +102,7 @@ fn too_large_ask(full: HomeGatewayAsk, size: usize) -> HomeGatewayAsk {
         crew_member: full.crew_member,
         stranded: full.stranded,
         bot: full.bot,
+        routine: full.routine,
         too_large_bytes: Some(size as i64),
         max_frame_bytes: Some(MAX_MESSAGE_BYTES as i64),
         reply: full.reply.map(|reply| HomeGatewayAskReply {
@@ -331,11 +334,18 @@ impl Daemon {
                 continue;
             }
             let id = shown.wire.id.clone();
+            let asker = &shown.stored.session_id;
             let bot = match conn.api() >= BOTS_API {
-                true => self.bot_that_asks(&shown.stored.session_id).await,
+                true => self.bot_that_asks(asker).await,
                 false => None,
             };
-            frames.insert(id.clone(), ask_frame(shown.wire, &names, bot, conn.api())?);
+            let routine = match bot.is_some() && conn.api() >= BOT_DETAILS_API {
+                true => self.routine_chat_of_session(asker).await,
+                false => None,
+            };
+            let routine = routine.map(|chat| chat.name);
+            let frame = ask_frame(shown.wire, &names, bot, routine, conn.api())?;
+            frames.insert(id.clone(), frame);
             ids.push(id);
         }
         let mut changed = sent.ask_ids.as_ref() != Some(&ids);

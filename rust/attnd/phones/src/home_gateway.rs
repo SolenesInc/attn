@@ -85,7 +85,7 @@ const BOT_ROWS_API: i64 = 50;
 
 pub const BOTS_API: i64 = 52;
 
-pub const TILE_SCREENS_API: i64 = 53;
+pub const BOT_DETAILS_API: i64 = 53;
 
 const SESSION_RENAMED: &str = "session.renamed";
 
@@ -816,7 +816,7 @@ impl Daemon {
                 false => self.bot_of_worker(&session.id).await.map(|bot| bot.id),
             };
             let works_for_bot = runs_routine || worker_of.is_some();
-            if works_for_bot && api < TILE_SCREENS_API {
+            if works_for_bot && api < BOT_DETAILS_API {
                 continue;
             }
             self.decorate_session_with_monitor_state(&mut session);

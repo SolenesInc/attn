@@ -592,6 +592,11 @@ func TestARoutinesQuestionIsACardInTheBotsChatAndItsAnswerGoesToTheRoutine(t *te
 	chat, asked := r.routineAsks(rent)
 	r.awaitOwed("after the routine asked", askedFirst)
 	phone.expect("ask", "What first?")
+	viewer := connectPhone(t, r.world, "viewer", r.app.SelectedProfile())
+	viewer.welcomed()
+	if shown := viewer.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool { return len(asks) == 1 })[0]; protocol.Deref(shown.Bot) != r.bot.ID || protocol.Deref(shown.Routine) != "Rent check" {
+		t.Errorf("the phone has the question as that of the bot %q and the routine %q, want %s and Rent check", protocol.Deref(shown.Bot), protocol.Deref(shown.Routine), r.bot.ID)
+	}
 	want := []string{"bots/change  Made the routine Rent check", "bots/question " + asked.ID + " Asked you: What first?"}
 	if cards := cardsOf(t, r.app, r.bot.SessionID); !slices.Equal(cards, want) {
 		t.Errorf("the bot's chat has the cards %q, want %q", cards, want)

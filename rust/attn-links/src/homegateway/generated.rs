@@ -332,6 +332,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub reply: Option<HomeGatewayAskReply>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        pub routine: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         pub runs_at: Option<HomeGatewayAskPlace>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub seed_slug: Option<String>,

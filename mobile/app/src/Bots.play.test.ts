@@ -267,6 +267,24 @@ describe('the chat of a bot', () => {
     ),
   )
 
+  it.effect('names the routine that asks above its question', () =>
+    inIris((w) =>
+      Effect.gen(function* () {
+        const cleanup = question('a-1', 'tidy', { bot: 'b-iris', routine: 'Monday tidy-up' })
+        for (const parts of [
+          [choice],
+          [choice, { ...choice, question: { ...choice.question!, key: 'q2' } }],
+        ]) {
+          yield* w.home(personal).asks([{ ...cleanup, parts }])
+          yield* w.showChat(chatOf([asks('a-1')]))
+          assert.match((yield* w.texts(testId('chat-question')))[0]!, /^Monday tidy-up/)
+        }
+        yield* w.press(role('button', 'Back'))
+        assert.include((yield* w.texts(testId('ask-entry')))[0], 'Monday tidy-up · Iris')
+      }),
+    ),
+  )
+
   it.effect('opens at the card from the question in the queue, and from its notification', () =>
     atHome(52, (w) =>
       Effect.gen(function* () {
@@ -438,13 +456,11 @@ describe('the details of a bot', () => {
     Effect.map(w.prop(screen, 'moduleSubject'), (text) => JSON.parse(String(text)))
   const pageArrives = (w: World) =>
     Effect.gen(function* () {
-      yield* w
-        .home(personal)
-        .moduleChanged({
-          module: 'attn',
-          reset: true,
-          changes: [{ path: ['attn', 'bots', 'b-iris'], value: {} }],
-        })
+      yield* w.home(personal).moduleChanged({
+        module: 'attn',
+        reset: true,
+        changes: [{ path: ['attn', 'bots', 'b-iris'], value: {} }],
+      })
       yield* w.home(personal).moduleChanged({
         module: 'bots',
         reset: true,

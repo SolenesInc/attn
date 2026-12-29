@@ -887,6 +887,9 @@ model HomeGatewayAsk {
   // Since api 52: the bot that asks, in its own chat, in a routine's, or for one
   // of its workers. The ask is answered in that bot's chat.
   bot?: string;
+  // Since api 53: the name of the bot's routine whose own chat asks; absent on
+  // every other ask.
+  routine?: string;
 }
 
 model HomeGatewayAskFile {
