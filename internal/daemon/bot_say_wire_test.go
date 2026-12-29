@@ -269,6 +269,7 @@ func TestWhatABotSendsInWorkThatAttnOpensNoRunForArrivesAloneMarksTheBotAndRings
 	phone.expectLoud("waiting", "The build is done.")
 	b.awaitLastLine("The build is done.")
 	endWork()
+	b.world.AwaitACPRead(fakeagent.ACPOwnWorkEnded)
 	b.requireTexts("after the bot's own work", []string{answer, "The build is done."})
 
 	settleFromApp(b.app, marked)

@@ -141,6 +141,9 @@ const (
 // ACPStopped is the read the fake ACP agent reports when its input closes or it is told to terminate.
 const ACPStopped = "stopped"
 
+// ACPOwnWorkEnded is the read the fake ACP agent reports once the own script has written its last words.
+const ACPOwnWorkEnded = "own-work/ended"
+
 // ACPModelsAsked is the method of the ACPRead a session/new makes that attn sends only to read which models the agent
 // offers. It opens in a scratch folder of attn's, and no chat does.
 const ACPModelsAsked = "session/new for its models"
@@ -1024,6 +1027,7 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		}
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "own-work", "status": "completed"})
 		a.say(session, "my work ended")
+		a.tell(ACPRead{Method: ACPOwnWorkEnded})
 	case "call":
 		n, _ := strconv.Atoi(arg)
 		for i := range n {
