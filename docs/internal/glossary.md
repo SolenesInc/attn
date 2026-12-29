@@ -450,9 +450,14 @@ bot                     a permanent agent the user can message at any time;
 ├─ instructions (1)     the text that says how the bot works; like a system
 │                       prompt. The user or the bot writes it, and attn gives
 │                       it to the bot
-├─ bot version (0..n)   one saved copy of their description or instructions;
-│                       like a revision. Each of the two counts its own
-│                       versions, and a revert saves a new one
+├─ skill (0..n)         the recipe for a task that comes back, as a folder of
+│                       files in their bot folder. The user or the bot writes
+│                       it, and only the bot uses it; the format is that of a
+│                       coding agent's skill (SKILL.md)
+├─ bot version (0..n)   one saved copy of their description, their
+│                       instructions or one skill; like a revision. Each text
+│                       and each skill counts its own versions, and a revert
+│                       saves a new one
 ├─ bot chat (1)         their one chat with the user; like a direct message.
 │                       It closes only when the bot is removed
 ├─ routine (0..n)       an automation the bot runs on a schedule or once at a
@@ -460,8 +465,8 @@ bot                     a permanent agent the user can message at any time;
 │  └─ routine chat (at most 1)  the chat where the bot runs the routine, apart
 │                       from the bot chat; like a background job's log
 ├─ bot page (1)         the tile with their bot profile, instructions,
-│                       routines and workers, opened beside the bot chat; like
-│                       a contact card
+│                       skills, routines and workers, opened beside the bot
+│                       chat; like a contact card
 └─ bot folder (1)       the folder in the profile where the bot works; like a
                         working directory. It stays when the bot is removed
 ```

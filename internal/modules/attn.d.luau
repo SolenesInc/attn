@@ -82,7 +82,7 @@ export type Bot = {
 	instructions_version: number,
 	description_version: number,
 	skills_version: number, -- goes up with each change of a skill
-	skills: { BotSkill }?, -- while a shown screen's subject names the bot and has no what: its skills, by title
+	skills: { BotSkill }?, -- while a shown tile's subject names the bot and neither what nor routine: its skills, by title
 	skill_changes: { [string]: BotSkillChange }?, -- key: skill/version. The change that a shown screen's subject names with bot, skill and version, while attn keeps it
 	versions: { BotVersion }?, -- while a shown screen's subject names the bot: the newest 10 versions of each text, newest first
 	folder: string,
@@ -677,7 +677,8 @@ declare attn: {
 	subject: () -> any?,
 	drawing: () -> string, -- stable name for this drawing across versions, such as "sidebar"
 	text: (key: string) -> string, -- the text of the ui.field or ui.editor keyed key, or ""; a render that reads it draws again as it changes
-	-- Replaces the text of the ui.field or ui.editor keyed key (all selected) and returns whether it changed.
+	-- Replaces the text of the ui.field (all selected) or ui.editor (caret at the start) keyed key, and
+	-- returns whether it changed.
 	-- If a handler's first wait is attn.run or a data write, setText skips the field when the person
 	-- typed since the handler started. Elsewhere, as in a timer, it always replaces the text.
 	-- Raises an error while a screen draws. To keep a draft on refusal, omit clears and call

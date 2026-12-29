@@ -122,6 +122,10 @@ local function label(text: string)
 	return ui.text(text, { size = 12, color = "text-2" })
 end
 
+local function boxed(shown: any)
+	return ui.col({ px = 10, py = 8, radius = 6, fill = "input", border = "border" }, { shown })
+end
+
 local function rule(key: string)
 	return ui.box({ key = key, h = 1, fill = "border-subtle" })
 end
@@ -329,10 +333,9 @@ local function draw_file(bot: any, skill: any, file: any): { any }
 		table.insert(parts, actions(bot, form))
 		return parts
 	end
-	table.insert(
-		parts,
+	local text =
 		ui.editor({ key = "file.shown.text", label = file.path, language = language, readOnly = true, text = file.text })
-	)
+	table.insert(parts, if language then text else boxed(text))
 	table.insert(parts, change_buttons(bot, skill, file))
 	table.insert(parts, refusal("skill.refused", refused))
 	return parts
@@ -350,13 +353,11 @@ local function draw_skill(bot: any, skill: any): { any }
 		ui.text(skill.title, { key = "skill.shown.name", size = 14, weight = "semibold", truncate = true }),
 		ui.col({ gap = 6 }, {
 			label("When to use it"),
-			ui.col({ px = 10, py = 8, radius = 6, fill = "input", border = "border" }, {
-				ui.text(skill.description, { key = "skill.shown.when", size = 14, wrap = true }),
-			}),
+			boxed(ui.text(skill.description, { key = "skill.shown.when", size = 14, wrap = true })),
 		}),
 		ui.col({ gap = 6 }, {
 			label("Steps"),
-			ui.editor({ key = "skill.shown.steps", label = "Steps", readOnly = true, text = skill.steps }),
+			boxed(ui.editor({ key = "skill.shown.steps", label = "Steps", readOnly = true, text = skill.steps })),
 		}),
 	}
 	if #skill.files > 0 then

@@ -44,19 +44,20 @@ impl HostEditor for Editor {
     fn put(&self, text: &TextEdit) -> Rc<dyn HostEditor> {
         let mut editor = self.with_text(&text.text);
         editor.focused = self.focused;
-        select_as(&mut editor, text);
+        caret_where_it_begins(&mut editor, text);
         Rc::new(editor)
     }
 }
 
-fn select_as(editor: &mut Editor, edit: &TextEdit) {
-    let (anchor, caret) = (editor.doc.pos(edit.anchor), editor.doc.pos(edit.focus));
-    editor.doc.select(anchor, caret);
+/// A script's text comes selected, which in a long one is a key press from losing it.
+fn caret_where_it_begins(editor: &mut Editor, put: &TextEdit) {
+    let caret = editor.doc.pos(put.anchor.min(put.focus));
+    editor.doc.select(caret, caret);
 }
 
 fn start(text: &TextEdit, language: Language) -> Rc<dyn HostEditor> {
     let mut editor = Editor::alone(&text.text, language);
-    select_as(&mut editor, text);
+    caret_where_it_begins(&mut editor, text);
     Rc::new(editor)
 }
 

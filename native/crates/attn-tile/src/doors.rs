@@ -432,7 +432,8 @@ impl Doors {
 /// that read it draws again when the size changes; `attn.focus(key)` hands the keyboard to the
 /// screen's part keyed `key`, and `attn.scrollIntoView(key)` scrolls that part into view inside the
 /// screen's own drawing, each once the handler's change is drawn; `attn.setText(key, text)` puts
-/// `text` in the screen's `ui.field` or `ui.editor` keyed `key`, all of it selected, so typing replaces it, and
+/// `text` in the screen's `ui.field` or `ui.editor` keyed `key`, in a field all of it selected, so
+/// typing replaces it, and in an editor with the caret at its start, and
 /// after the handler waited on `attn.run` or a store write only if the person has not typed in that
 /// field since the handler ran; `attn.text(key)` is the text of that field; `attn.subject()` is what the
 /// screen was opened for, or nil; `attn.drawing()` names the drawing, the same across versions;

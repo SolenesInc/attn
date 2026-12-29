@@ -12,21 +12,23 @@ use attn_protocol::{
     AutomationDefinitionsResultMessage, AutomationProvenance, AutomationRunSummary,
     AutomationRunsResultMessage, AutomationSchedulePreviewResultMessage, AutomationState,
     AutomationStateRun, AutomationStatesMessage, Bot, BotExchange, BotExchangeMessage,
-    BotExchangesMessage, BrowseDirectoryResultMessage, BusConsumerStatus, BusStatusResultMessage,
-    CalloutShowRequestMessage, CalloutStep, CrewCharterDocument, CrewCharterGetResultMessage,
-    CrewHandoffsGetResultMessage, CrewMember, DelegationChoice, DelegationFallback,
-    DelegationPreferences, DelegationPreferencesResultMessage, DelegationRole, DelegationSelection,
-    Desktop, DesktopPane, DesktopTileContentMessage, DirectoryEntry, DraftSaveResultMessage,
-    FileActivity, FsIndexResultMessage, GardenBed, GardenPlotReadMessage, GardenSearchHit,
-    GardenSearchRange, GardenSearchResultMessage, GetCommandUsageResultMessage,
-    GetRepoInfoResultMessage, Harness, HarnessModel, HarnessModelsResultMessage,
-    InitialStateMessage, InstallCodexUpdateResultMessage, LaunchDesktopResultMessage,
-    LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity, MachineDisk, MachineReading,
-    MachineVitals, MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
-    NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView, PhoneLink,
-    PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
-    RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
-    RepoInfo, RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
+    BotExchangesMessage, BotSkillChange, BotSkillChangeMessage, BotSkillFile, BotSkillFileChange,
+    BotSkillShown, BotSkillsMessage, BotVersionsMessage, BrowseDirectoryResultMessage,
+    BusConsumerStatus, BusStatusResultMessage, CalloutShowRequestMessage, CalloutStep,
+    CrewCharterDocument, CrewCharterGetResultMessage, CrewHandoffsGetResultMessage, CrewMember,
+    DelegationChoice, DelegationFallback, DelegationPreferences,
+    DelegationPreferencesResultMessage, DelegationRole, DelegationSelection, Desktop, DesktopPane,
+    DesktopTileContentMessage, DirectoryEntry, DraftSaveResultMessage, FileActivity,
+    FsIndexResultMessage, GardenBed, GardenPlotReadMessage, GardenSearchHit, GardenSearchRange,
+    GardenSearchResultMessage, GetCommandUsageResultMessage, GetRepoInfoResultMessage, Harness,
+    HarnessModel, HarnessModelsResultMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
+    LaunchDesktopResultMessage, LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity,
+    MachineDisk, MachineReading, MachineVitals, MachinesReadResultMessage, ModuleScreen,
+    ModuleSourceEvent, Notification, NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR,
+    PartyView, PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage,
+    RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
+    RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
+    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
     ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
     ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
     ReviewRow, ReviewStop, Seed, SeedAnswer, SeedCheck, SeedContinuation, SeedDocument,
@@ -10234,11 +10236,12 @@ impl IrisChat {
             });
         }
         let mut world = World::start_sized(daemon, size);
+        answer_for_skills(&world.daemon);
         world.open_desktop();
         let mut bots = built_in_screen(
             "bots",
             "workers",
-            built_in_files!("bots": "workers.luau", "worker.luau", "worker_list.luau", "worker_pages.luau", "question.luau", "page.luau", "routines.luau", "when.luau"),
+            built_in_files!("bots": "workers.luau", "worker.luau", "worker_list.luau", "worker_pages.luau", "question.luau", "page.luau", "routines.luau", "when.luau", "skills.luau", "change.luau", "diff.luau"),
         );
         bots.screens.push(ModuleScreen {
             name: "page".into(),
@@ -10249,6 +10252,11 @@ impl IrisChat {
         bots.screens.push(ModuleScreen {
             name: "question".into(),
             script: Some("question.luau".into()),
+            ..bots.screens[0].clone()
+        });
+        bots.screens.push(ModuleScreen {
+            name: "change".into(),
+            script: Some("change.luau".into()),
             ..bots.screens[0].clone()
         });
         world.daemon.emit(bots);
@@ -10277,6 +10285,155 @@ impl IrisChat {
         world.settle();
         world
     }
+}
+
+const FLAT_STEPS: &str = "1. Look up the **monthly fee** and the year it was built.\n2. Measure the walk to school.\n3. Read the last yearly report for **planned repairs**.\n\n## How to answer\n\nThree lines, no more:\n\n- the price\n- what is good\n- what is bad";
+
+const CHECK_FEE: &str = r#"import csv
+import sys
+
+LIMIT = 60  # kronor per square metre
+
+
+def fee_per_metre(row):
+    return float(row["fee"]) / float(row["area"])
+
+
+with open(sys.argv[1]) as flats:
+    for row in csv.DictReader(flats):
+        fee = fee_per_metre(row)
+        verdict = "high" if fee > LIMIT else "fine"
+        print(f"{row['address']}: {fee:.0f} ({verdict})")
+"#;
+
+fn irises_skills() -> Vec<BotSkillShown> {
+    let file = |path: &str, text: &str| BotSkillFile {
+        path: path.into(),
+        full_path: format!("/home/ana/bots/iris/skills/compare-a-flat/{path}"),
+        size: text.len() as i64,
+        text: Some(text.into()),
+    };
+    vec![
+        BotSkillShown {
+            skill: "compare-a-flat".into(),
+            title: "Compare a flat".into(),
+            description: "When the user sends a flat that is for sale".into(),
+            steps: FLAT_STEPS.into(),
+            version: 2,
+            files: vec![
+                file(
+                    "questions-for-the-seller.md",
+                    "Why do you sell?\n\n- When were the pipes changed?\n",
+                ),
+                file("scripts/check-fee.py", CHECK_FEE),
+            ],
+        },
+        BotSkillShown {
+            skill: "letter-to-the-landlord".into(),
+            title: "Letter to the landlord".into(),
+            description: "When something in the flat is broken".into(),
+            steps: "- Write to Mr Berg, short and friendly.".into(),
+            version: 1,
+            files: Vec::new(),
+        },
+    ]
+}
+
+fn answer_for_skills(daemon: &Daemon) {
+    daemon.on("bot_versions_get", |request| {
+        message(BotVersionsMessage {
+            bot: request["bot"].as_str().unwrap().into(),
+            ..BotVersionsMessage::new()
+        })
+    });
+    daemon.on("bot_skills_get", |request| {
+        message(BotSkillsMessage {
+            bot: request["bot"].as_str().unwrap().into(),
+            skills: irises_skills(),
+            ..BotSkillsMessage::new()
+        })
+    });
+    daemon.on("bot_skill_change_get", |request| {
+        let version = request["version"].as_i64().unwrap();
+        let file = |path: &str, before: Option<&str>, after: &str| BotSkillFileChange {
+            path: path.into(),
+            before: before.map(str::to_owned),
+            after: Some(after.into()),
+        };
+        let first =
+            format!("Compare a flat · When the user sends a flat that is for sale\n{FLAT_STEPS}");
+        let files = match version {
+            1 => vec![file("SKILL.md", None, &first)],
+            _ => vec![
+                file(
+                    "SKILL.md",
+                    Some(&first),
+                    &first.replace("Measure the walk to school.", "Run `scripts/check-fee.py`."),
+                ),
+                file("scripts/check-fee.py", None, CHECK_FEE),
+            ],
+        };
+        message(BotSkillChangeMessage {
+            bot: request["bot"].as_str().unwrap().into(),
+            skill: request["skill"].as_str().unwrap().into(),
+            version,
+            change: Some(BotSkillChange {
+                skill: "compare-a-flat".into(),
+                version,
+                saved_at: "2026-11-12T08:58:00Z".into(),
+                newest: true,
+                files,
+                ..BotSkillChange::default()
+            }),
+            ..BotSkillChangeMessage::new()
+        })
+    });
+}
+
+fn bot_skills(dark: bool) {
+    let changed = |change: &str, version: i64, text: &str| {
+        let subject = json!({"bot": "iris", "what": "skill", "skill": "compare-a-flat", "name": "Compare a flat", "change": change, "version": version});
+        IrisChat::default()
+            .hears("Perfect. Remember how to do this for every flat I send.")
+            .says("Noted. Send me a flat and I'll compare it this way.")
+            .card("change", subject, text)
+            .with_details()
+            .open(dark)
+    };
+    let shows = |world: &mut World, key: &str| {
+        world.settle_until("the page shows it", |world| {
+            world.screen().find(Target::key(key)).is_some()
+        });
+    };
+    let mut world = changed("changed", 2, "Changed the skill Compare a flat");
+    world.settle_until("the card draws", |world| {
+        let revert = Target::role("button").name("Revert");
+        world.screen().find(revert).is_some()
+    });
+    snap(&mut world, "bot-skills-card-files", dark);
+    let mut world = changed("made", 1, "Made the skill Compare a flat");
+    click(&mut world, Target::key("tile.details:tab.skills"));
+    shows(&mut world, "tile.details:skills.list");
+    snap(&mut world, "bot-skills-list", dark);
+    click(
+        &mut world,
+        Target::key("tile.details:skill.compare-a-flat.open"),
+    );
+    snap(&mut world, "bot-skills-one", dark);
+    click(
+        &mut world,
+        Target::key("tile.details:file.scripts/check-fee.py.open"),
+    );
+    snap(&mut world, "bot-skills-file", dark);
+    click(&mut world, Target::key("tile.details:skill.edit"));
+    snap(&mut world, "bot-skills-file-edit", dark);
+    click(&mut world, Target::key("tile.details:skill.cancel"));
+    click(&mut world, Target::key("tile.details:file.back"));
+    click(&mut world, Target::key("tile.details:skill.edit"));
+    snap(&mut world, "bot-skills-edit", dark);
+    click(&mut world, Target::key("tile.details:skill.cancel"));
+    click(&mut world, Target::key("tile.details:tab.instructions"));
+    snap(&mut world, "bot-skills-instructions", dark);
 }
 
 fn iris_chat() -> IrisChat {
@@ -11328,7 +11485,7 @@ fn bot_routine_runs(dark: bool) {
         world.daemon.emit(built_in_screen(
             "bots",
             "page",
-            built_in_files!("bots": "page.luau", "worker.luau", "worker_list.luau", "worker_pages.luau", "routines.luau", "when.luau", "diff.luau"),
+            built_in_files!("bots": "page.luau", "skills.luau", "worker_list.luau", "worker_pages.luau", "worker.luau", "routines.luau", "when.luau", "diff.luau"),
         ));
         world.settle_until("the page draws", |world| {
             world.screen().find(Target::key("tab.routines")).is_some()
@@ -15543,6 +15700,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("bot_exchange", || bot_exchange(dark));
         scene("bot_routine_runs", || bot_routine_runs(dark));
         scene("bot_details", || bot_details(dark));
+        scene("bot_skills", || bot_skills(dark));
         scene("sidebar_automations", || sidebar_automations(dark));
         scene("tile_headers", || tile_headers(dark, false));
         scene("agent_sublines", || agent_sublines(dark));

@@ -115,8 +115,8 @@ fn a_module_fills_and_focuses_its_editor_and_tab_and_escape_leave_it() {
     world.settle();
     assert_eq!(
         says(&world, "editors.holds").as_deref(),
-        Some("holds [f]"),
-        "typing replaces what the script put there, and the screen's own key does not hear it"
+        Some("holds [fPut **here**]"),
+        "typing keeps what the script put there, and the screen's own key does not hear it"
     );
 
     world.gesture(|app| app.press("tab"));
