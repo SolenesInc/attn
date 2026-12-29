@@ -177,7 +177,7 @@ fn missing<T>(group: &str, name: &str) -> T {
 }
 
 fn ui_color(ui: &Value, name: &str) -> Option<Color> {
-    rune::color::hex(ui.get(name)?.as_str()?)
+    from_hex(ui.get(name)?.as_str()?)
 }
 
 macro_rules! tokens {
@@ -275,6 +275,10 @@ pub fn rgb([r, g, b]: Rgb) -> Color {
     c(&to_hex([r, g, b]))
 }
 
+pub fn from_hex(value: &str) -> Option<Color> {
+    rune::color::hex(value)
+}
+
 /// `#rrggbb`, as the daemon takes a terminal color.
 pub fn to_hex([r, g, b]: Rgb) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
@@ -320,7 +324,7 @@ pub fn seed_state(status: &str, t: &Tokens) -> Color {
 }
 
 fn c(value: &str) -> Color {
-    rune::color::hex(value).unwrap_or_else(|| panic!("token {value:?} is not a hex color"))
+    from_hex(value).unwrap_or_else(|| panic!("token {value:?} is not a hex color"))
 }
 
 /// `moving`, taken toward `toward` only as far as it needs to stand `floor` from `against`: a

@@ -144,12 +144,8 @@ fn pack(c: Color) -> u32 {
 const UNKNOWN_INK: u32 = 0xff00_ffff;
 
 fn named(name: &str, l: &List) -> u32 {
-    if let Some(hex) = name.strip_prefix('#') {
-        return match (u32::from_str_radix(hex, 16), hex.len()) {
-            (Ok(v), 6) => v << 8 | 0xff,
-            (Ok(v), 8) => v,
-            _ => UNKNOWN_INK,
-        };
+    if name.starts_with('#') {
+        return attn_ui::colors::from_hex(name).map_or(UNKNOWN_INK, pack);
     }
     l.inks.packed(name, l.dark, pack).unwrap_or(UNKNOWN_INK)
 }

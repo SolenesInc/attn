@@ -2348,6 +2348,50 @@ return {
 }
 
 #[test]
+fn a_hex_color_on_a_canvas_is_the_one_a_box_shows() {
+    const SCRIPT: &str = r##"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local cv = attn.canvas("ink")
+cv:rect(0, 0, 100, 60, "#336699")
+cv:rect(100, 0, 100, 60, "#33669980")
+return {
+	render = function()
+		return ui.col({ grow = 1, w = "full", h = "full", fill = "#000000" }, {
+			ui.canvas({ key = "ink", w = 200, h = 60 }),
+			ui.row({}, {
+				ui.box({ w = 100, h = 60, fill = "#336699" }),
+				ui.box({ w = 100, h = 60, fill = "#33669980" }),
+			}),
+		})
+	end,
+}
+"##;
+    let mut window = Window::screen("swatches", SCRIPT);
+    window.frames(3);
+    assert!(problems(&mut window).is_empty(), "the screen draws");
+    let canvas = (window.rt.elements().into_iter())
+        .find(|e| e.path.ends_with(&part_key("swatches", "ink")))
+        .expect("the canvas is drawn");
+    let pixels = window.rt.capture_subtree_pixels("root").expect("capture");
+    let (rgba, (width, _)) = (pixels.rgba(), pixels.size());
+    let [left, top, ..] = canvas.rect;
+    let scale = width as f32 / world::CELL.0;
+    let at = |x: f32, y: f32| {
+        let (x, y) = ((left + x) * scale, (top + y) * scale);
+        let at = (y as usize * width as usize + x as usize) * 4;
+        [rgba[at], rgba[at + 1], rgba[at + 2]]
+    };
+    for (x, hex) in [(50.0, "#336699"), (150.0, "#33669980")] {
+        let (drawn, shown) = (at(x, 30.0), at(x, 90.0));
+        assert!(
+            drawn.iter().zip(shown).all(|(a, b)| a.abs_diff(b) <= 2),
+            "{hex} is {drawn:?} on the canvas and {shown:?} in a box"
+        );
+    }
+}
+
+#[test]
 fn module_screen_canvas_uses_unprefixed_key_and_rejects_view_draw_prop() {
     const GOOD: &str = r##"
 local ui = require("@rune/ui")
