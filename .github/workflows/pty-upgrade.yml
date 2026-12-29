@@ -76,10 +76,8 @@ jobs:
       - name: Provide the PTY host test variants
         run: echo "ATTN_TEST_PTY_HOST_VARIANTS=$(bash scripts/lib/rust-build-store.sh provide-variants pty-host/test-variants)" >> "$GITHUB_ENV"
       - name: PTY host fmt, clippy, and test
-        run: |
-          cargo fmt --manifest-path pty-host/Cargo.toml -- --check
-          cargo clippy --manifest-path pty-host/Cargo.toml --all-targets -- -D warnings
-          cargo test --manifest-path pty-host/Cargo.toml
+        run: make check-pty-host
+
       - name: Install listener discovery tool
         if: runner.os == 'Linux'
         run: command -v lsof >/dev/null || (sudo apt-get update && sudo apt-get install -y lsof)
@@ -93,15 +91,9 @@ jobs:
       - name: Allow the private PID namespace that shared host tests create
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Verify updates from the latest release and host generations
-        run: bash scripts/test-pty-upgrade.sh
-      - name: Verify shared host protocol and lifecycle
-        run: ATTN_TEST_PTY_HOST="$PWD/dist/pty-host/attn-pty-host" ./scripts/test-go.sh --packages -race ./internal/ptybackend -run '^TestSharedHost_' -count=1
-      - name: Verify shared host output and resize order on the daemon wire
-        run: ATTN_TEST_PTY_HOST="$PWD/dist/pty-host/attn-pty-host" ./scripts/test-go.sh --packages ./internal/daemon -run '^(TestAClientAttachingMidFloodContinuesFromItsSnapshotWithoutAGapOrARepeat|TestAPtyResizeIsEchoedOnceInStreamOrderKeepingTheCellSizeWhenPixelsAreUnusable|TestAProgramReadsThePixelGeometryOfItsLastResize|TestAPasteAProgramIsNotReadingLeavesOtherPanesResponsiveAndArrivesWhole|TestInputBeyondTheQueueLimitIsRefusedNamingTheLimit|TestEmptyInputLeavesTheTerminalTakingInput|TestAnnotationsTheAgentsTerminalWillNotTakeKeepTheDraft|TestADeliveryAProgramIsNotReadingFailsAndNeverArrivesLater|TestAQuickCaptureTheAgentsTerminalWillNotTakeStaysUnread|TestInputDuringADeliveryIsAnsweredWhileTheDeliveryWaitsForItsTerminal|TestATypedShellThatReadsPastesHoldsItsLinesAtTheFirstPromptAsOnePasteThatNeverRuns|TestATypedShellThatIgnoresPastesGetsItsLinesAtTheFirstPromptQuotedSoTheyNeverRun)$' -count=1
-      - name: Verify shared host stack tests on macOS
-        if: runner.os == 'macOS'
-        run: ATTN_TEST_PTY_HOST="$PWD/dist/pty-host/attn-pty-host" ./scripts/test-go.sh --packages -race ./cmd/attnd -run '^(TestAProgramInAShellTile|TestRestartNowLetsARunningTurnFinish|TestASharedCodexTerminalOpenedAfterADaemonRestart)' -count=1
+      - name: Verify updates, the shared host's protocol and lifecycle, and its output on the daemon wire
+        run: make test-pty-upgrade
+
       - name: Save Go build cache
         if: >-
           always() && steps.go-cache.outcome == 'success' &&

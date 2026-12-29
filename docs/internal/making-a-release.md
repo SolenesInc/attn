@@ -9,7 +9,7 @@ flowchart LR
   A["scripts/release.sh<br/>writes the notes"] --> B["Branch release/vX.Y.Z"]
   A --> M["Notes and version<br/>land on main"]
   B --> L["Linux checks"] --> P["Publish:<br/>tag, then public"]
-  B --> T["Mac checks"] --> P
+  B --> T["Mac tests, where you choose"] --> P
   B --> S["Signed Mac app"] --> P
   B --> X["Linux programs"] --> P
 ```
@@ -40,22 +40,49 @@ Then follow the run with `gh run list --workflow release.yml`, which gives its
 id, and `gh run watch <run id>`. If it fails, GitHub gets an issue
 `Release health: vX.Y.Z`, which closes when a later run of the version succeeds.
 
-Two options change what the command does:
+**To release another commit**, pass `--commit <ref>`, such as a commit that
+nobody has reviewed yet, or a branch with one fix on top of the last release.
+The run uses the workflows of the commit it releases, so the commit needs this
+version of `release.yml`.
 
-- **Release another commit** with `--commit <ref>`, such as a commit that nobody
-  has reviewed yet, or a branch with one fix on top of the last release. The
-  commit must be from after this process landed, because the run uses the
-  workflows of the commit it releases.
-- **Run the Mac checks on Blacksmith** with `--mac blacksmith`, when GitHub has
-  no Macs to give. Blacksmith bills the organization by the minute. The signed
-  app still builds on GitHub, which holds the signing keys.
+## Choose where the Mac tests run
+
+| `--mac` | Where | Choose it when |
+|---|---|---|
+| `github` | GitHub's Macs, free | always, unless they are short |
+| `blacksmith` | Blacksmith's Macs, billed by the minute | GitHub has no Macs, and the release is worth the money |
+| `local` | the Mac you run the command on, with `make mac-checks` | neither of them can, and you want to know that the Mac works |
+| `skip` | nowhere | you accept a release that no Mac has tested |
+
+In all four, GitHub runs the Linux tests and builds the programs. It also builds
+the signed app, on one of its Macs, because only GitHub holds the signing keys.
+
+With `local`, the tests run on your Mac while GitHub does the rest. The command
+publishes with your login once both are done, so keep it running. It
+needs what building attn needs, and `bash` 5, `bun`, `fish`, `neovim`, `openssl@3`
+and `pnpm`. The tests of the app come first. For a minute, test windows show at the edge of
+the screen, take the focus and type. Until they are done, leave the keyboard and
+the mouse alone and the screen unlocked, and allow the terminal under
+Accessibility if macOS asks. The rest takes a bit over an hour on an M-series
+MacBook Air. The command keeps the Mac awake as long as its lid is open.
+
+It leaves out one test of CI, `native-quick-capture`: that one replaces your
+clipboard, and it needs the shortcut that your own attn holds.
+
+**To stop waiting for Macs in a release that is running**, publish what it has
+built. The command waits until everything but the Mac tests has passed:
+
+```sh
+./scripts/release.sh vX.Y.Z --finish --mac local   # test on this Mac first
+./scripts/release.sh vX.Y.Z --finish --mac skip    # no Mac tests
+```
 
 ## Repair a failed run
 
 - **No machine picked up a Mac job.** Wait. The workflow
   `Restart lost macOS jobs` starts such jobs again for six hours when no other
-  job failed. To move the release to Blacksmith instead, start the same branch
-  again. The new run replaces the old one and keeps the notes:
+  job failed. Or finish the release without them, as above. Or start the same
+  branch again on Blacksmith, which replaces the run and keeps the notes:
 
   ```sh
   gh workflow run release.yml --ref release/vX.Y.Z -f mac=blacksmith
@@ -66,6 +93,10 @@ Two options change what the command does:
   ```sh
   gh run rerun <run id> --failed
   ```
+
+  A release with `--mac local` still needs your Mac to publish it: run
+  `release.sh vX.Y.Z --finish --mac local`, or `--mac skip` if the Mac tests
+  passed already.
 
 - **Only `Publish` failed, because GitHub refused the run's token.** Publish with
   your own login. `<commit>` is the head of the release branch:

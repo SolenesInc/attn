@@ -9,8 +9,20 @@ mkdir -p "$work/bin" "$work/tmp"
 cat >"$work/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-[ "$1 $2" = 'workflow run' ] || { echo "unexpected gh command: $*" >&2; exit 2; }
-printf '%s\n' "$*" >>"$FAKE_RUNS"
+case "$1 $2" in
+  'workflow run') printf '%s\n' "$*" >>"$FAKE_RUNS" ;;
+  'run list')
+    commit="$(git ls-remote origin "refs/heads/$6" | cut -f1)"
+    [ -z "$commit" ] || echo "77 $commit"
+    ;;
+  'run view') echo "$FAKE_RUN_STATUS" ;;
+  'repo view') echo example/attn ;;
+  'run cancel' | 'release view' | 'api repos/example/attn/git/matching-refs/tags/'*) ;;
+  'api --paginate') printf '%s' "$FAKE_READY" ;;
+  'api repos/example/attn/releases') echo 5 ;;
+  'api --method') printf '%s\n' "$*" >>"$FAKE_PUBLISHED" ;;
+  *) echo "unexpected gh command: $*" >&2; exit 2 ;;
+esac
 EOF
 cat >"$work/bin/attn" <<'EOF'
 #!/usr/bin/env bash
@@ -30,9 +42,14 @@ set -euo pipefail
 [ -z "${FAKE_LAND_FAILS:-}" ] || { echo 'the gate failed' >&2; exit 1; }
 git push --quiet origin HEAD:main
 EOF
+cat >"$work/bin/uname" <<'EOF'
+#!/usr/bin/env bash
+echo "$FAKE_SYSTEM"
+EOF
 chmod +x "$work/bin/"*
 export PATH="$work/bin:$PATH" TMPDIR="$work/tmp"
-export FAKE_RUNS="$work/runs" FAKE_CLAUDE_INPUT="$work/claude-input"
+export FAKE_RUNS="$work/runs" FAKE_CLAUDE_INPUT="$work/claude-input" FAKE_PUBLISHED="$work/published" FAKE_MAC_TESTS="$work/mac-tests"
+export FAKE_SYSTEM=Linux FAKE_READY='' FAKE_RUN_STATUS=in_progress
 
 origin="$work/origin.git"
 repo="$work/repo"
@@ -44,6 +61,8 @@ for path in go.mod go.sum cmd/release-train scripts/compile-changelog.sh; do
   mkdir -p "$repo/$(dirname "$path")"
   cp -R "$root/$path" "$repo/$path"
 done
+
+printf 'mac-checks:\n\tgit rev-parse HEAD >"$$FAKE_MAC_TESTS"\n\t[ -z "$$FAKE_MAC_TESTS_FAIL" ]\n\t[ -z "$$FAKE_REPLACED_BY" ] || git push -q --force origin "$$FAKE_REPLACED_BY:refs/heads/release/v0.3.0"\n' >"$repo/Makefile"
 
 commit() {
   git -C "$repo" add -A
@@ -88,7 +107,10 @@ leaves_nothing() {
 : >"$FAKE_RUNS"
 
 refuses 'must look like v1.2.3' 0.2.0 --yes
-refuses '--mac takes github or blacksmith' v0.2.0 --mac cloud --yes
+refuses '--mac takes github, blacksmith, local or skip' v0.2.0 --mac cloud --yes
+refuses 'needs a Mac' v0.2.0 --mac local --yes
+refuses '--finish needs --mac local or --mac skip' v0.2.0 --finish
+refuses 'no run of v0.2.0 is there to finish' v0.2.0 --finish --mac skip
 refuses 'pass --yes' v0.2.0
 refuses 'names no commit' v0.2.0 --commit nowhere --yes
 on_origin tag v0.1.1 "$older"
@@ -145,5 +167,34 @@ starts v0.2.2 --yes
 [ "$(on_origin show main:VERSION)" = 0.2.2 ] || fail 'releasing again after a failed landing did not land'
 grep -Fq 'One more thing works.' "$FAKE_CLAUDE_INPUT" || fail 'the notes leave out what an author wrote'
 [ -z "$(on_origin ls-tree -r --name-only main changelog.d)" ] || fail 'main keeps notes that are released'
+
+published() {
+  grep -Fq "git/refs -f ref=refs/tags/$1 -f sha=$(on_origin rev-parse "release/$1")" "$FAKE_PUBLISHED" || fail "$1 has no tag"
+  grep -Fq 'releases/5 -F draft=false' "$FAKE_PUBLISHED" || fail "$1 is not public"
+  : >"$FAKE_PUBLISHED"
+}
+publishes_nothing() { [ ! -s "$FAKE_PUBLISHED" ] || fail "$1 published: $(cat "$FAKE_PUBLISHED")"; }
+publishes_nothing 'a release that GitHub publishes'
+
+export FAKE_SYSTEM=Darwin
+git -C "$repo" pull -q --ff-only origin main
+commit 'feat: work for a Mac at home' >/dev/null
+git -C "$repo" push -q origin main main:reviewed
+FAKE_READY=$'1 success\n' starts v0.3.0 --yes --mac local
+started 'workflow run release.yml --ref release/v0.3.0 -f mac=local'
+[ "$(cat "$FAKE_MAC_TESTS")" = "$(on_origin rev-parse release/v0.3.0)" ] || fail 'the Mac tested another commit than the release'
+published v0.3.0
+
+: >"$FAKE_RUNS"
+FAKE_READY=$'1 success\n' FAKE_MAC_TESTS_FAIL=1 refuses 'did not pass, so v0.3.0 is not public' v0.3.0 --finish --mac local
+FAKE_READY=$'1 success\n2 failure\n' refuses 'failed outside the Mac tests' v0.3.0 --finish --mac skip
+FAKE_RUN_STATUS=completed refuses 'ended before' v0.3.0 --finish --mac skip
+tested="$(on_origin rev-parse release/v0.3.0)"
+FAKE_READY=$'1 success\n' FAKE_REPLACED_BY="$newest" refuses 'another release of v0.3.0 replaced this one' v0.3.0 --finish --mac local
+git -C "$repo" push -q --force origin "$tested:refs/heads/release/v0.3.0"
+publishes_nothing 'a release that cannot be finished'
+FAKE_READY=$'1 failure\n2 success\n' starts v0.3.0 --finish --mac skip
+started ''
+published v0.3.0
 
 echo "release: OK"

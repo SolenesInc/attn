@@ -12,11 +12,11 @@ on:
   workflow_dispatch:
     inputs:
       mac:
-        description: Where the Mac tests run
+        description: Where the Mac tests run. After local, scripts/release.sh publishes from the Mac that ran them
         required: true
         default: github
         type: choice
-        options: [github, blacksmith]
+        options: [github, blacksmith, local, skip]
 
 concurrency:
   group: release-${{ github.ref }}
@@ -74,6 +74,7 @@ jobs:
 
   macos-tests:
     name: macOS
+    if: inputs.mac == 'github' || inputs.mac == 'blacksmith'
     needs: prepare
     permissions:
       actions: read
@@ -104,25 +105,39 @@ jobs:
       version: ${{ needs.prepare.outputs.version }}
       tag: ${{ needs.prepare.outputs.draft }}
 
+  ready:
+    name: Everything but the Mac tests
+    needs: [linux-tests, macos-app, linux-programs]
+    permissions: {}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "$GITHUB_REF_NAME can go out as soon as somebody vouches for the Mac."
+
   publish:
     name: Publish
     if: "!cancelled()"
-    needs: [prepare, linux-tests, macos-tests, macos-app, linux-programs]
+    needs: [prepare, ready, macos-tests]
     permissions:
       contents: write
     runs-on: ubuntu-24.04
     steps:
       - name: Require every check and every build
         env:
-          NEEDS_JSON: ${{ toJSON(needs) }}
+          READY: ${{ needs.ready.result }}
+          MAC: ${{ inputs.mac }}
+          MAC_TESTS: ${{ needs.macos-tests.result }}
         run: |
-          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS_JSON"
-          jq -e 'all(.[]; .result == "success")' <<<"$NEEDS_JSON" >/dev/null
+          echo "Everything but the Mac tests: $READY. Mac tests, $MAC: $MAC_TESTS"
+          [ "$READY" = success ]
+          case "$MAC" in
+            local | skip) ;;
+            *) [ "$MAC_TESTS" = success ] ;;
+          esac
 
       - uses: actions/checkout@v4
 
       - name: Publish the release
-        if: needs.prepare.outputs.draft != ''
+        if: needs.prepare.outputs.draft != '' && inputs.mac != 'local'
         env:
           TAG: ${{ needs.prepare.outputs.draft }}
         run: ./scripts/publish-release.sh "$TAG" "$GITHUB_SHA"
