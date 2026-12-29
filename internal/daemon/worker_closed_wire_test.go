@@ -147,12 +147,14 @@ func TestAWorkerThatComesBackReadsThatItsQuestionClosedWithIt(t *testing.T) {
 
 func TestTheBotOfAWorkerThatTheUserClosesBeforeItsFirstTurnHearsOnlyOfTheClose(t *testing.T) {
 	b := newWorkerWorld(t)
-	launched := b.NextLaunch()
+	boot := b.HoldNextBoot()
 	started, err := b.cli.StartDelegation(delegateFrom(string(b.bot.SessionID), b.cwd, "Migrate the first table", fakeagent.Claude))
 	if err != nil {
 		t.Fatal(err)
 	}
-	launched()
+	boot.Await()
+	defer boot.Release()
+	b.awaitTimer("delegation-first-turn")
 	if closed := closeFromApp(b.app, string(started.SessionID)); closed.Error != nil {
 		t.Fatalf("closing the worker: %s", protocol.Deref(closed.Error))
 	}
