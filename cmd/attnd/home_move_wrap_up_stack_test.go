@@ -75,7 +75,7 @@ func newWrapUpHome(t *testing.T, dialsHome bool) *wrapUpHome {
 	h.run = string(protocol.Deref(started.SessionID))
 	h.worker = home.Launched(h.run)
 	h.worker.Prompted()
-	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
+	awaitNotebookWritesCopied(t, pair)
 	return h
 }
 

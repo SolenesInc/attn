@@ -109,6 +109,14 @@ func awaitOutpostFile(t *testing.T, pair *testworld.OutpostPair, path, content s
 	testworld.Await(pair.App, protocol.EventOutpostsUpdated, func(_ protocol.OutpostsUpdatedMessage) bool { return fileHolds(path, content, absent) })
 }
 
+func awaitNotebookWritesCopied(t *testing.T, pair *testworld.OutpostPair) {
+	t.Helper()
+	writeNotebookFile(t, pair.Home, "last-write.md", "written last")
+	copied := outpostCopyPlacement(pair.Outpost, "notebook", notebookPath(pair.Home))
+	awaitOutpostFile(t, pair, filepath.Join(copied, "last-write.md"), "written last", false)
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+}
+
 func TestNotebookSyncKeepsBothMachinesFilesAndMovesAsideAnUnknownOutpost(t *testing.T) {
 	t.Parallel()
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
