@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "8bf28eeedf1012423ca664b62d61e4ec5a6b9bc5",
+  "head": "1d24e486b7cf187a5c03f33e5cdfeed61c94acfb",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 9.871,
+    "ranOn": "1d24e486b7cf187a5c03f33e5cdfeed61c94acfb"
+  },
+  "noMediaReason": "a nightly CI job starts from last night's build; nothing a person sees changes",
+  "recordings": []
+}
