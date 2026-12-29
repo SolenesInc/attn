@@ -601,6 +601,7 @@ func TestASweepRemovalCutOffByACrashNotesItsSeedAndLogsItOnce(t *testing.T) {
 	if _, err := os.Stat(open.Directory); !os.IsNotExist(err) {
 		t.Errorf("the worktree is back on disk after the settle: %v", err)
 	}
+	s.AwaitJobsSettled()
 	notes, err := s.Client().SeedNotes("", open.SeedID, client.SeedNotesQuery{Limit: 50})
 	if err != nil {
 		t.Fatal(err)
