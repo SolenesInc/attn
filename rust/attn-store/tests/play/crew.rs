@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_documents::bot::{Bot, Line, Maker, Mention, Version};
+use attn_documents::bot::{Bot, Maker, Version};
 use attn_foundation::who::MemberKey;
-use attn_protocol::{BotLineMention, Session};
+use attn_protocol::Session;
 use attn_rt::docstore::{self, Change, Write, Written};
 use attn_rt::golang::{self};
 use attn_store::{
@@ -109,7 +109,7 @@ pub(super) fn bot(bot: Bot) -> Value {
         "description": bot.description, "description_version": bot.description_version,
         "instructions": bot.instructions, "instructions_version": bot.instructions_version,
         "folder": bot.folder, "session_id": bot.session_id,
-        "last_line": {"text": bot.last_line.text, "mentions": bot.last_line.mentions},
+        "last_line": bot.last_line,
     })
 }
 
@@ -460,17 +460,7 @@ async fn bot_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
                 .map(saved_bot)
         }
         "SetBotLastLine" => {
-            let session = given.text();
-            let line: Value = given.take();
-            let mentions: Option<Vec<BotLineMention>> =
-                serde_json::from_value(line["Mentions"].clone()).unwrap();
-            let named = mentions.unwrap_or_default().into_iter();
-            let line = Line {
-                text: text(&line, "Text"),
-                mentions: named
-                    .map(|BotLineMention { at, kind, id }| Mention { at, kind, id })
-                    .collect(),
-            };
+            let (session, line) = (given.text(), given.text());
             let set = store.set_bot_row(&session, &line, "", 0, given.facts());
             set.await.and_then(told)
         }

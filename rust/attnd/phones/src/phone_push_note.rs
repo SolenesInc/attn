@@ -265,7 +265,7 @@ impl Pushing {
             }
             said = d.bot_last_said(id).await;
             if session.state == IDLE
-                && (said.line.text.is_empty() || said.asks || d.said_earlier(id, &said).await)
+                && (said.line.is_empty() || said.asks || d.said_earlier(id, &said).await)
             {
                 return None;
             }
@@ -600,7 +600,7 @@ impl Daemon {
 
     async fn chat_reply_line(self: &Arc<Self>, ctx: &CancelCtx, session: &str) -> String {
         if self.policy_of(session).bot {
-            return self.bot_last_said(session).await.line.text;
+            return self.bot_last_said(session).await.line;
         }
         self.last_assistant(ctx, session)
             .await

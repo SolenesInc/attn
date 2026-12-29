@@ -4936,10 +4936,7 @@
        "id": "b-3",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "alpha",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-3"
@@ -4951,10 +4948,7 @@
        "id": "b-1",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -4974,10 +4968,7 @@
        "id": "b-2",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "s-2"
@@ -5002,10 +4993,7 @@
        "id": "b-3",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "alpha",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-3"
@@ -5017,10 +5005,7 @@
        "id": "b-1",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -5032,10 +5017,7 @@
        "id": "b-2",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "s-2"
@@ -5055,10 +5037,7 @@
        "id": "b-2",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "s-2"
@@ -5079,10 +5058,7 @@
        "id": "",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "",
        "profile_id": "",
        "session_id": ""
@@ -5101,7 +5077,6 @@
       "instructions_version": 0,
       "last_line": "",
       "last_line_at": "",
-      "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "session_id": "s-1",
@@ -5115,7 +5090,6 @@
       "instructions_version": 0,
       "last_line": "",
       "last_line_at": "",
-      "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-work",
       "session_id": "s-2",
@@ -5129,7 +5103,6 @@
       "instructions_version": 0,
       "last_line": "",
       "last_line_at": "",
-      "last_line_mentions": "[]",
       "name": "alpha",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "session_id": "s-3",
@@ -5367,10 +5340,7 @@
        "id": "b-1",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -5398,10 +5368,7 @@
        "id": "b-1",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -5457,10 +5424,7 @@
        "id": "b-1",
        "instructions": "look <&>",
        "instructions_version": 1,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -5510,10 +5474,7 @@
        "id": "b-1",
        "instructions": "look <&>",
        "instructions_version": 1,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -5545,10 +5506,7 @@
        "id": "b-1",
        "instructions": " ",
        "instructions_version": 2,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -5598,10 +5556,7 @@
        "id": "b-1",
        "instructions": "again",
        "instructions_version": 3,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -5660,10 +5615,7 @@
        "id": "b-1",
        "instructions": "again",
        "instructions_version": 3,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Ranger",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -5765,10 +5717,7 @@
        "id": "b-1",
        "instructions": "again",
        "instructions_version": 3,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Ranger",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -5800,10 +5749,7 @@
        "id": "b-1",
        "instructions": "again",
        "instructions_version": 3,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Ranger",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -5835,10 +5781,7 @@
        "id": "b-1",
        "instructions": " ",
        "instructions_version": 4,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Ranger",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -5947,10 +5890,7 @@
        "id": "b-2",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Other",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-2"
@@ -5962,10 +5902,7 @@
        "id": "b-1",
        "instructions": " ",
        "instructions_version": 4,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Ranger",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6160,7 +6097,6 @@
       "instructions_version": 0,
       "last_line": "",
       "last_line_at": "",
-      "last_line_mentions": "[]",
       "name": "Other",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "session_id": "s-2",
@@ -6174,7 +6110,6 @@
       "instructions_version": 4,
       "last_line": "",
       "last_line_at": "",
-      "last_line_mentions": "[]",
       "name": "Ranger",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "session_id": "s-1",
@@ -6389,10 +6324,7 @@
        "id": "b-1",
        "instructions": "do 0",
        "instructions_version": 1,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6428,10 +6360,7 @@
        "id": "b-1",
        "instructions": "do 1",
        "instructions_version": 2,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6467,10 +6396,7 @@
        "id": "b-1",
        "instructions": "do 2",
        "instructions_version": 3,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6506,10 +6432,7 @@
        "id": "b-1",
        "instructions": "do 3",
        "instructions_version": 4,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6545,10 +6468,7 @@
        "id": "b-1",
        "instructions": "do 4",
        "instructions_version": 5,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6584,10 +6504,7 @@
        "id": "b-1",
        "instructions": "do 5",
        "instructions_version": 6,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6623,10 +6540,7 @@
        "id": "b-1",
        "instructions": "do 6",
        "instructions_version": 7,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6662,10 +6576,7 @@
        "id": "b-1",
        "instructions": "do 7",
        "instructions_version": 8,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6701,10 +6612,7 @@
        "id": "b-1",
        "instructions": "do 8",
        "instructions_version": 9,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6740,10 +6648,7 @@
        "id": "b-1",
        "instructions": "do 9",
        "instructions_version": 10,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6779,10 +6684,7 @@
        "id": "b-1",
        "instructions": "do 10",
        "instructions_version": 11,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6818,10 +6720,7 @@
        "id": "b-1",
        "instructions": "do 11",
        "instructions_version": 12,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -6959,10 +6858,7 @@
        "id": "b-1",
        "instructions": "do 10",
        "instructions_version": 13,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -7011,10 +6907,7 @@
        "id": "b-1",
        "instructions": "do 11",
        "instructions_version": 14,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -7141,10 +7034,7 @@
        "id": "b-1",
        "instructions": "do 11",
        "instructions_version": 14,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -7264,7 +7154,6 @@
       "instructions_version": 14,
       "last_line": "",
       "last_line_at": "",
-      "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "session_id": "s-1",
@@ -7404,10 +7293,7 @@
        "id": "b-1",
        "instructions": "",
        "instructions_version": 5,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "s-1"
@@ -7436,10 +7322,7 @@
        "id": "b-1",
        "instructions": "",
        "instructions_version": 5,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "s-1"
@@ -7469,7 +7352,6 @@
       "instructions_version": 5,
       "last_line": "",
       "last_line_at": "",
-      "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-work",
       "session_id": "s-1",
@@ -7521,21 +7403,7 @@
      "op": "SetBotLastLine",
      "args": [
       "s-1",
-      {
-       "Mentions": [
-        {
-         "at": 2,
-         "id": "s-<1>",
-         "kind": "seed"
-        },
-        {
-         "at": 7,
-         "id": "b-2",
-         "kind": "bot"
-        }
-       ],
-       "Text": "a <line>"
-      },
+      "a <line>",
       {
        "name": "bot.changed",
        "payload": "{\"text\":\"a <b>\"}",
@@ -7548,21 +7416,7 @@
      "op": "SetBotLastLine",
      "args": [
       "s-1",
-      {
-       "Mentions": [
-        {
-         "at": 2,
-         "id": "s-<1>",
-         "kind": "seed"
-        },
-        {
-         "at": 7,
-         "id": "b-2",
-         "kind": "bot"
-        }
-       ],
-       "Text": "a <line>"
-      },
+      "a <line>",
       {
        "name": "bot.changed",
        "payload": "{\"text\":\"a <b>\"}",
@@ -7584,21 +7438,7 @@
        "id": "b-1",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [
-         {
-          "at": 2,
-          "id": "s-<1>",
-          "kind": "seed"
-         },
-         {
-          "at": 7,
-          "id": "b-2",
-          "kind": "bot"
-         }
-        ],
-        "text": "a <line>"
-       },
+       "last_line": "a <line>",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -7609,10 +7449,7 @@
      "op": "SetBotLastLine",
      "args": [
       "s-1",
-      {
-       "Mentions": null,
-       "Text": "a <line>"
-      },
+      "b <line>",
       {
        "name": "bot.changed",
        "payload": "{\"text\":\"a <b>\"}",
@@ -7625,10 +7462,7 @@
      "op": "SetBotLastLine",
      "args": [
       "s-1",
-      {
-       "Mentions": null,
-       "Text": "a <line>"
-      },
+      "b <line>",
       {
        "name": "bot.changed",
        "payload": "{\"text\":\"a <b>\"}",
@@ -7641,10 +7475,7 @@
      "op": "SetBotLastLine",
      "args": [
       "nothing",
-      {
-       "Mentions": null,
-       "Text": "x"
-      },
+      "x",
       {
        "name": "bot.changed",
        "payload": "{\"text\":\"a <b>\"}",
@@ -7666,10 +7497,7 @@
        "id": "b-1",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": "a <line>"
-       },
+       "last_line": "b <line>",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "s-1"
@@ -7686,9 +7514,8 @@
       "folder": "/bots/b-1",
       "id": "b-1",
       "instructions_version": 0,
-      "last_line": "a <line>",
+      "last_line": "b <line>",
       "last_line_at": "",
-      "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "session_id": "s-1",
@@ -7792,7 +7619,7 @@
    }
   },
   {
-   "name": "a bot whose chat is closed, and a line whose names lack a part",
+   "name": "a bot whose chat is closed",
    "seeds": [
     {
      "file": "home",
@@ -7800,7 +7627,7 @@
     },
     {
      "file": "home",
-     "sql": "INSERT INTO bots (id, profile_id, name, folder, session_id, created_at, last_line, last_line_mentions) VALUES ('b-1', 'profile-work', 'Scout', '/f', 's-1', '2025-01-01T00:00:00Z', 'x', '[{\"id\":\"s-2\"},{\"at\":null,\"kind\":\"bot\",\"more\":1}]')"
+     "sql": "INSERT INTO bots (id, profile_id, name, folder, session_id, created_at, last_line) VALUES ('b-1', 'profile-work', 'Scout', '/f', 's-1', '2025-01-01T00:00:00Z', 'x')"
     }
    ],
    "calls": [
@@ -7817,21 +7644,7 @@
        "id": "b-1",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [
-         {
-          "at": 0,
-          "id": "s-2",
-          "kind": ""
-         },
-         {
-          "at": 0,
-          "id": "",
-          "kind": "bot"
-         }
-        ],
-        "text": "x"
-       },
+       "last_line": "x",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "s-1"
@@ -7860,21 +7673,7 @@
        "id": "b-1",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [
-         {
-          "at": 0,
-          "id": "s-2",
-          "kind": ""
-         },
-         {
-          "at": 0,
-          "id": "",
-          "kind": "bot"
-         }
-        ],
-        "text": "x"
-       },
+       "last_line": "x",
        "name": "Ranger",
        "profile_id": "profile-work",
        "session_id": "s-1"
@@ -7924,10 +7723,7 @@
      "op": "SetBotLastLine",
      "args": [
       "s-1",
-      {
-       "Mentions": null,
-       "Text": "x"
-      },
+      "y",
       {
        "name": "bot.changed",
        "payload": "{\"text\":\"a <b>\"}",
@@ -7949,10 +7745,7 @@
        "id": "b-1",
        "instructions": "",
        "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": "x"
-       },
+       "last_line": "y",
        "name": "Ranger",
        "profile_id": "profile-work",
        "session_id": "s-1"
@@ -7969,9 +7762,8 @@
       "folder": "/f",
       "id": "b-1",
       "instructions_version": 0,
-      "last_line": "x",
+      "last_line": "y",
       "last_line_at": "",
-      "last_line_mentions": "[]",
       "name": "Ranger",
       "profile_id": "profile-work",
       "session_id": "s-1",
@@ -8013,77 +7805,6 @@
      }
     ]
    }
-  },
-  {
-   "name": "a bot whose line names are not JSON",
-   "seeds": [
-    {
-     "file": "home",
-     "sql": "INSERT INTO bots (id, profile_id, name, folder, session_id, created_at, last_line_mentions) VALUES ('b-1', 'profile-work', 'Scout', '/f', 's-1', '2025-01-01T00:00:00Z', 'nonsense')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO bots (id, profile_id, name, folder, session_id, created_at, last_line_mentions) VALUES ('b-2', 'profile-work', 'Two', '/g', 's-2', '2025-01-01T00:00:00Z', 'null')"
-    }
-   ],
-   "calls": [
-    {
-     "op": "Bots",
-     "args": [
-      "profile-work"
-     ],
-     "answer": {
-      "error": "read what the last line of the bot b-1 names: invalid character 'o' in literal null (expecting 'u')"
-     }
-    },
-    {
-     "op": "BotOfSession",
-     "args": [
-      "s-1"
-     ],
-     "answer": {
-      "error": "read what the last line of the bot b-1 names: invalid character 'o' in literal null (expecting 'u')"
-     }
-    },
-    {
-     "op": "BotOfSession",
-     "args": [
-      "s-2"
-     ],
-     "answer": [
-      {
-       "description": "",
-       "description_version": 0,
-       "folder": "/g",
-       "id": "b-2",
-       "instructions": "",
-       "instructions_version": 0,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
-       "name": "Two",
-       "profile_id": "profile-work",
-       "session_id": "s-2"
-      },
-      true
-     ]
-    },
-    {
-     "op": "SetBot",
-     "args": [
-      "b-1",
-      {
-       "By": "user",
-       "Name": "x"
-      }
-     ],
-     "answer": {
-      "error": "read what the last line of the bot b-1 names: invalid character 'o' in literal null (expecting 'u')"
-     }
-    }
-   ],
-   "rows": {}
   },
   {
    "name": "conversations of a server are adopted",

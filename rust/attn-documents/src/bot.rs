@@ -7,10 +7,9 @@ use attn_rt::files::Fs;
 use attn_rt::golang::text::{PathError, equal_fold, is_digit, is_letter, to_lower};
 use attn_rt::golang::{filepath, quote};
 use attn_rt::random;
-use serde::Serialize;
 pub use unread::{Unread, unread_change};
 
-use crate::attndoc::{self, PlainLink};
+use crate::attndoc;
 
 pub const FOLDERS_DIR: &str = "bots";
 
@@ -28,25 +27,10 @@ pub struct Bot {
     pub instructions_version: i64,
     pub folder: String,
     pub session_id: String,
-    pub last_line: Line,
+    pub last_line: String,
     /// Empty without a last line.
     pub last_line_at: String,
     pub unread: i64,
-}
-
-/// One plain line with the seeds, agents and bots it names, in the line's order.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Line {
-    pub text: String,
-    pub mentions: Vec<Mention>,
-}
-
-/// A thing that a line names by words starting at byte `at` of its text. The kind is seed, session or bot.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-pub struct Mention {
-    pub at: i64,
-    pub kind: String,
-    pub id: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,25 +165,11 @@ pub fn reserve_folder(fs: &Fs, parent: &str, name: &str) -> Result<String, PathE
     }
 }
 
-/// The first line that says something.
-pub fn first_line(message: &str) -> Line {
+/// The first line that says something, as plain text.
+pub fn first_line(message: &str) -> String {
     message
         .split('\n')
-        .map(|line| attndoc::plain_text_links(&attndoc::import_markdown(line)))
-        .find(|(text, _)| !text.is_empty())
-        .map(|(text, links)| Line {
-            text,
-            mentions: links.iter().filter_map(named).collect(),
-        })
+        .map(|line| attndoc::plain_text(&attndoc::import_markdown(line)))
+        .find(|text| !text.is_empty())
         .unwrap_or_default()
-}
-
-fn named(link: &PlainLink) -> Option<Mention> {
-    let (kind, id) = link.href.strip_prefix("attn://")?.split_once('/')?;
-    let is_id = !id.is_empty() && id.bytes().all(|b| b == b'-' || b.is_ascii_alphanumeric());
-    (matches!(kind, "seed" | "session" | "bot") && is_id).then(|| Mention {
-        at: link.at as i64,
-        kind: kind.to_owned(),
-        id: id.to_owned(),
-    })
 }

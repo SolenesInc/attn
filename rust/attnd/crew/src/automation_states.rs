@@ -163,7 +163,7 @@ impl Daemon {
                 }
             };
             let line = match run.line.is_empty() {
-                true => first_line(&run.last_error).text,
+                true => first_line(&run.last_error),
                 false => run.line.clone(),
             };
             state.runs.push(AutomationStateRun {

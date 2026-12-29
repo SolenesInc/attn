@@ -2109,10 +2109,4 @@ fn same_bot(a: &Bot, b: &Bot) -> bool {
         && a.last_line == b.last_line
         && a.last_line_at == b.last_line_at
         && a.unread == b.unread
-        && named_in_line(a).eq(named_in_line(b))
-}
-
-fn named_in_line(bot: &Bot) -> impl Iterator<Item = (i64, &str, &str)> {
-    let named = bot.last_line_mentions.iter().flatten();
-    named.map(|m| (m.at, m.kind.as_str(), m.id.as_str()))
 }

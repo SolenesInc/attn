@@ -381,7 +381,7 @@ impl Daemon {
             });
         }
         Ok(MonitorLastAssistantResult {
-            first_line: Some(attn_documents::bot::first_line(&reply).text),
+            first_line: Some(attn_documents::bot::first_line(&reply)),
             text: last_runes(&reply, LAST_MESSAGE_MAX_CHARS).into(),
         })
     }

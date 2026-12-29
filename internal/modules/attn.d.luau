@@ -73,8 +73,6 @@ export type Crew = {
 	session: string?, -- the member's session while it is in session
 }
 
-export type BotLineMention = { at: number, kind: string, id: string } -- at: where the name starts in last_line, in bytes from 0; kind: "seed", "session" or "bot"
-
 export type Bot = {
 	id: string,
 	profile_id: string,
@@ -87,7 +85,6 @@ export type Bot = {
 	folder: string,
 	session_id: string,
 	last_line: string?, -- the first line of the bot's last reply as plain text
-	last_line_mentions: { BotLineMention }?, -- the seeds, agents and bots that line names
 	last_line_at: string?, -- when the bot sent the message that last_line shows, such as 2026-12-28T19:09:00Z; absent without a last_line
 	unread: number?, -- how many of the bot's messages, open questions and failed routine runs came since the person last saw its chat or settled its turn; absent when there are none
 	index: number, -- sorts bots in the order attn's sidebar uses

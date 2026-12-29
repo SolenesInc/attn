@@ -182,7 +182,7 @@ impl Daemon {
                 let rested = view.is_some_and(|view| view.state.state == STATE_IDLE);
                 subject["not_started"] = true.into();
                 subject[STARTED_THE_WAIT] = rested.into();
-                let line = format!("did not start: {}", bot::first_line(&why).text);
+                let line = format!("did not start: {}", bot::first_line(&why));
                 subject["error"] = why.into();
                 (UNSTARTED_RUN_CARDS, line)
             }

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use attn_documents::bot;
-use attn_documents::bot::{Bot, Line};
+use attn_documents::bot::Bot;
 use attn_foundation::statemarker;
 use attn_harness::chatlog::{CARD_ENTRY, Chat, Data, Entry, Kind, Outcome};
 use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
@@ -61,10 +61,7 @@ fn said_by(last: Option<&Entry>) -> BotSaid {
     };
     match &*last.data {
         Data::Card(card) => BotSaid {
-            line: Line {
-                text: card.text.clone(),
-                ..Line::default()
-            },
+            line: card.text.clone(),
             asks: is_card(last, BOT_ASK_CARDS),
             rings_as: last.id.clone(),
             in_run: !card.run.is_empty(),
@@ -151,7 +148,7 @@ impl Daemon {
             return;
         }
         let said = self.keep_bot_row(&bot).await;
-        if !said.line.text.is_empty() || state != STATE_IDLE {
+        if !said.line.is_empty() || state != STATE_IDLE {
             self.settle_seen_bot_chats().await;
             return;
         }

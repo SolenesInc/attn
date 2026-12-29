@@ -1,15 +1,13 @@
 use std::sync::Arc;
 
 use attn_documents::bot;
-use attn_documents::bot::{Bot, FOLDERS_DIR, INSTRUCTIONS, Line, Version, unread_change};
+use attn_documents::bot::{Bot, FOLDERS_DIR, INSTRUCTIONS, Version, unread_change};
 use attn_foundation::command::{HandlerError, refuse};
 use attn_foundation::protocol::SESSION_KIND_CHAT;
 use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, parse_bool};
 use attn_harness::chatlog::{Data, End};
 use attn_harness::harness::BotTold;
-use attn_protocol::{
-    Bot as WireBot, BotLineMention, ChatModelMessage, SessionID, SpawnSessionMessage,
-};
+use attn_protocol::{Bot as WireBot, ChatModelMessage, SessionID, SpawnSessionMessage};
 use attn_rt::bus::Event;
 use attn_rt::golang::filepath;
 use attn_rt::{CancelCtx, files};
@@ -59,16 +57,6 @@ pub(super) struct ChangedBot {
     pub model: String,
     pub effort: String,
     pub from: SessionID,
-}
-
-fn mentions_wire(line: &Line) -> Option<Vec<BotLineMention>> {
-    let named = line.mentions.iter().map(|named| BotLineMention {
-        at: named.at,
-        kind: named.kind.clone(),
-        id: named.id.clone(),
-    });
-    let named: Vec<BotLineMention> = named.collect();
-    (!named.is_empty()).then_some(named)
 }
 
 fn bad_name(err: impl ToString) -> HandlerError {
@@ -355,8 +343,7 @@ impl Daemon {
             instructions_version: bot.instructions_version,
             folder: self.bot_folder(bot).await,
             session_id: bot.session_id.clone(),
-            last_line: filled(&bot.last_line.text),
-            last_line_mentions: mentions_wire(&bot.last_line),
+            last_line: filled(&bot.last_line),
             last_line_at: filled(&bot.last_line_at),
             unread: Some(bot.unread).filter(|unread| *unread > 0),
             start_error: None,

@@ -1860,7 +1860,7 @@ impl Store {
         let id = id.to_string();
         let due = self.0.clock.now();
         let message = message.to_string();
-        let first_line = bot::first_line(&message).text;
+        let first_line = bot::first_line(&message);
         self.0
             .locked(move |files| {
                 let tx = files.begin()?;

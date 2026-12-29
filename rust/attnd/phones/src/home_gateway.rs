@@ -872,7 +872,7 @@ impl Daemon {
                 && let Some(bot) = &bot
             {
                 out.description = some_text(&bot.description);
-                out.last_line = some_text(&bot.last_line.text);
+                out.last_line = some_text(&bot.last_line);
                 out.running = running.remove(&bot.id);
             }
             if api >= MENTIONS_API {

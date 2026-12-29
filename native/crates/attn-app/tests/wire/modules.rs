@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 
 use attn_app::{Action, Keymap};
 use attn_protocol::{
-    AutomationProvenance, Bot, BotLineMention, BotVersionsMessage, CrewMember, GardenBed,
-    GardenPlotReadMessage, GardenSeedsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage,
-    ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, PR, PhonePairing,
-    PhonesUpdatedMessage, Seed, SeedAnswer, SeedEdge, SeedResult, Session, SettingsUpdatedMessage,
+    AutomationProvenance, Bot, BotVersionsMessage, CrewMember, GardenBed, GardenPlotReadMessage,
+    GardenSeedsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage, ModuleScreen,
+    ModuleSourceEvent, NotificationsUpdatedMessage, PR, PhonePairing, PhonesUpdatedMessage, Seed,
+    SeedAnswer, SeedEdge, SeedResult, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
@@ -665,11 +665,6 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         folder: "/notebook/bots/ledger".into(),
         session_id: "c".into(),
         last_line: Some("Ready.".into()),
-        last_line_mentions: Some(vec![BotLineMention {
-            at: 0,
-            kind: "seed".into(),
-            id: "s-7k3f9m".into(),
-        }]),
         last_line_at: Some("2026-12-28T19:09:00Z".into()),
         unread: Some(2),
     }]);

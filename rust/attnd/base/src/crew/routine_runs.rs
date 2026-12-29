@@ -23,18 +23,18 @@ pub struct EndedRun {
 impl EndedRun {
     pub fn line(&self, home: &Zone) -> String {
         if self.outcome == Outcome::ANSWERED {
-            return bot::first_line(&self.report).text;
+            return bot::first_line(&self.report);
         }
         if self.outcome == Outcome::NO_REPLY {
             return match self.words == OLD_NOTHING_TO_REPORT {
                 true => String::new(),
-                false => bot::first_line(&self.words).text,
+                false => bot::first_line(&self.words),
             };
         }
         if !could_not_finish(&self.outcome) {
             return String::new();
         }
-        let message = bot::first_line(&self.end.why()).text;
+        let message = bot::first_line(&self.end.why());
         let reset = self.limit_reset(home);
         match (message.is_empty(), reset) {
             (true, Some(reset)) => reset,

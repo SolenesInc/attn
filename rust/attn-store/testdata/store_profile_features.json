@@ -8777,10 +8777,7 @@
        "id": "b-mine",
        "instructions": "new",
        "instructions_version": 2,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "here"
@@ -8800,10 +8797,7 @@
        "id": "b-work",
        "instructions": "new",
        "instructions_version": 2,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "there"
@@ -8823,10 +8817,7 @@
        "id": "b-work",
        "instructions": "new",
        "instructions_version": 2,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "there"
@@ -9008,10 +8999,7 @@
        "id": "b-work",
        "instructions": "given",
        "instructions_version": 3,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "there"
@@ -9103,10 +9091,7 @@
        "id": "b-mine",
        "instructions": "old",
        "instructions_version": 3,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "here"
@@ -9152,10 +9137,7 @@
        "id": "b-mine",
        "instructions": "old",
        "instructions_version": 3,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "here"
@@ -9175,10 +9157,7 @@
        "id": "b-work",
        "instructions": "given",
        "instructions_version": 3,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "there"
@@ -9198,10 +9177,7 @@
        "id": "b-work",
        "instructions": "given",
        "instructions_version": 3,
-       "last_line": {
-        "mentions": [],
-        "text": ""
-       },
+       "last_line": "",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "there"
@@ -9384,7 +9360,6 @@
        "instructions_version": 3,
        "last_line": "",
        "last_line_at": "",
-       "last_line_mentions": "[]",
        "name": "Scout",
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "session_id": "here",
@@ -9398,7 +9373,6 @@
        "instructions_version": 3,
        "last_line": "",
        "last_line_at": "",
-       "last_line_mentions": "[]",
        "name": "Scout",
        "profile_id": "profile-work",
        "session_id": "there",
@@ -9505,7 +9479,6 @@
       "instructions_version": 3,
       "last_line": "",
       "last_line_at": "",
-      "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "session_id": "here",
@@ -9519,7 +9492,6 @@
       "instructions_version": 3,
       "last_line": "",
       "last_line_at": "",
-      "last_line_mentions": "[]",
       "name": "Scout",
       "profile_id": "profile-work",
       "session_id": "there",

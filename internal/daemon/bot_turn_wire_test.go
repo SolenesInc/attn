@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -153,42 +152,6 @@ func TestNoAttentionCheckJudgesABotChatThatRestsWithNoTurn(t *testing.T) {
 	}
 }
 
-func TestABotsLastLineKeepsWhereItNamesEachSeedAgentAndBot(t *testing.T) {
-	r, _ := askingBot(t)
-	const heron, crane = "9d4e2c1a-7b3f-4e5d-8a6b-1c2d3e4f5a6b", "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b"
-	says := func(request, reply string) {
-		t.Helper()
-		requireTalked(t, request, talkToChat(r.app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: r.bot.SessionID, Text: "what now?"}))
-		r.HeadlessTask().Answer(reply)
-	}
-	awaitNamed := func(line string, names ...protocol.BotLineMention) {
-		t.Helper()
-		testworld.Await(r.app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
-			return len(m.Bots) == 1 && protocol.Deref(m.Bots[0].LastLine) == line && slices.Equal(m.Bots[0].LastLineMentions, names)
-		})
-	}
-	at := func(line, name string, kind protocol.BotLineMentionKind, id string) protocol.BotLineMention {
-		return protocol.BotLineMention{At: strings.LastIndex(line, name), Kind: kind, ID: id}
-	}
-
-	const several = "The plan: I sent Heron to fix the login timeout fix, and Ledger knows."
-	says("several", "The plan: I sent [Heron](attn://session/"+heron+") to fix the [**login** **timeout** fix](attn://seed/s-7k3f9m), and [Ledger](attn://bot/b-4m2k8p) [knows](https://example.com).\nThe rest.")
-	awaitNamed(several,
-		at(several, "Heron", protocol.BotLineMentionKindSession, heron),
-		at(several, "login", protocol.BotLineMentionKindSeed, "s-7k3f9m"),
-		at(several, "Ledger", protocol.BotLineMentionKindBot, "b-4m2k8p"))
-
-	const accented = "Räksmörgås 🦐 är klar, säger Häger"
-	says("accented", "- Räksmörgås 🦐 är klar, säger [Häger](attn://session/"+heron+")")
-	awaitNamed(accented, at(accented, "Häger", protocol.BotLineMentionKindSession, heron))
-
-	says("another address", "Räksmörgås 🦐 är klar, säger [Häger](attn://session/"+crane+")")
-	awaitNamed(accented, at(accented, "Häger", protocol.BotLineMentionKindSession, crane))
-
-	r.asks("")
-	awaitNamed(askedFirst)
-}
-
 func TestABotsLastLineIsItsReplysFirstLineAsPlainText(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -197,6 +160,7 @@ func TestABotsLastLineIsItsReplysFirstLineAsPlainText(t *testing.T) {
 	testworld.AwaitSession(app, string(made.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	for i, c := range []struct{ reply, line string }{
 		{"**Done**: ran `round()` on [the plan](https://example.com/plan)\nThe rest.", "Done: ran round() on the plan"},
+		{"I sent [Häger](attn://session/9d4e2c1a-7b3f-4e5d-8a6b-1c2d3e4f5a6b) to the [**login** fix](attn://seed/s-7k3f9m)", "I sent Häger to the login fix"},
 		{"\n# Rent paid\n\nThe receipt is in your folder.", "Rent paid"},
 		{"- Paid the rent\n- Paid the water", "Paid the rent"},
 	} {

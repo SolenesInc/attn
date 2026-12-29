@@ -398,13 +398,6 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
             if let Some(unread) = b.unread {
                 fields.insert("unread".to_owned(), Data::Integer(unread));
             }
-            if let Some(mentions) = b.last_line_mentions.as_ref().filter(|m| !m.is_empty()) {
-                let mentions = serde_json::json!(mentions);
-                fields.insert(
-                    "last_line_mentions".to_owned(),
-                    crate::scripts::data_of(&mentions),
-                );
-            }
             if let Some(versions) = facts.bot_versions.get(&b.id) {
                 let versions = serde_json::json!(versions);
                 fields.insert("versions".to_owned(), crate::scripts::data_of(&versions));

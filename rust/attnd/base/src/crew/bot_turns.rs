@@ -1,12 +1,10 @@
 use std::time::SystemTime;
 
-use attn_documents::bot::Line;
-
 /// What a bot's chat said last: the line that is news, and the one that its row shows.
 #[derive(Default)]
 pub struct BotSaid {
-    pub line: Line,
-    pub row: Line,
+    pub line: String,
+    pub row: String,
     pub row_at: Option<SystemTime>,
     /// It is a card that asks something.
     pub asks: bool,
