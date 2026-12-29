@@ -144,14 +144,10 @@ pub fn words_of_user(written: &str, words: &str) -> Option<String> {
     Some(found.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
-fn day(at: &str) -> &str {
-    at.get(..10).unwrap_or(at)
-}
-
-fn said(version: &FactVersion) -> String {
+fn said(version: &FactVersion, day_of: impl Fn(&str) -> String) -> String {
     match &version.quote {
-        Some(quote) => format!("the user said “{}” on {}", quote.words, day(&quote.at)),
-        None => format!("the user wrote this on {}", day(&version.saved_at)),
+        Some(quote) => format!("the user said “{}” on {}", quote.words, day_of(&quote.at)),
+        None => format!("the user wrote this on {}", day_of(&version.saved_at)),
     }
 }
 
@@ -166,16 +162,21 @@ fn text_before(versions: &[FactVersion]) -> Option<&FactVersion> {
     Some(at)
 }
 
-/// A fact in one line, as the bot's agent reads it. None for a removed one.
-pub fn fact_line(versions: &[FactVersion]) -> Option<String> {
+/// A fact in one line, as the bot's agent reads it, with the days that `day_of` gives. None for a removed one.
+pub fn fact_line(versions: &[FactVersion], day_of: impl Fn(&str) -> String) -> Option<String> {
     let newest = versions.first().filter(|newest| !newest.removed)?;
-    let mut line = format!("{}. {} ({}", newest.fact, newest.text, said(newest));
+    let mut line = format!(
+        "{}. {} ({}",
+        newest.fact,
+        newest.text,
+        said(newest, &day_of)
+    );
     if let Some(before) = text_before(versions) {
         line += &format!("; before: {}", before.text);
     }
     line += ")";
     if let Some(doubt) = &newest.doubt {
-        let (words, at) = (&doubt.words, day(&doubt.at));
+        let (words, at) = (&doubt.words, day_of(&doubt.at));
         line += &format!(" Not sure: later the user said “{words}” on {at}.");
     }
     Some(line)

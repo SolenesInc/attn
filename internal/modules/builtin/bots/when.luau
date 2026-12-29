@@ -31,9 +31,9 @@ local function instant(year: number, month: number, day: number): number
 	return os.time({ year = year, month = month, day = day, hour = 0, min = 0, sec = 0 })
 end
 
-local function local_day(now: string): number
+local function here(now: string)
 	local year, month, day, hour, minute, second = string.match(now, "^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
-	local here = os.date(
+	return os.date(
 		"*t",
 		os.time({
 			year = tonumber(year) :: number,
@@ -44,7 +44,11 @@ local function local_day(now: string): number
 			sec = tonumber(second),
 		})
 	)
-	return instant(here.year, here.month, here.day)
+end
+
+local function local_day(now: string): number
+	local today = here(now)
+	return instant(today.year, today.month, today.day)
 end
 
 local function day_words(day: number): string
@@ -222,6 +226,7 @@ end
 return {
 	EVERY = EVERY,
 	fresh = fresh,
+	here = here,
 	read = read,
 	schedule = schedule,
 	run_words = run_words,

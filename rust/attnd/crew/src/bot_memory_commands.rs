@@ -17,6 +17,7 @@ use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
 use crate::bot_commands::answers_request;
 use crate::bot_memory::{FactEdit, MemoryRead};
 use crate::prelude::*;
+use crate::routines::home_zone;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -202,7 +203,9 @@ impl Daemon {
         let memory = self.memory_of_bot(&bot).await?;
         let running = self.bot_running(&caller.session).await;
         if running.is_some_and(|running| running.id == bot.id) {
-            let lines: Vec<_> = memory.values().filter_map(|of| fact_line(of)).collect();
+            let zone = home_zone().await;
+            let line = |of: &Vec<FactVersion>| fact_line(of, |at| zone.day(at));
+            let lines: Vec<_> = memory.values().filter_map(line).collect();
             self.record_memory_read(&bot, &caller.session, MemoryRead::Asked, &lines)
                 .await;
         }

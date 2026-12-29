@@ -7,6 +7,8 @@ use attn_protocol::{
     BotMemoryChangeResult, BotMemoryGetMessage, BotMemoryListResult, BotMemoryMessage,
 };
 use attn_testworld::{App, CLAUDE, CODEX, Client, World, queried_session};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -113,9 +115,12 @@ fn a_bot<'a>(w: &'a World, app: &'a App, cli: &'a Client) -> (Flats<'a>, String)
     (flats, routine)
 }
 
-/// The day on which the world's clock stands.
-fn today(w: &World) -> String {
-    w.now().to_string()[..10].to_owned()
+/// A time zone where it is another day than in UTC.
+fn zone_of_another_day() -> &'static str {
+    match TimeZone::UTC.to_datetime(Timestamp::now()).hour() {
+        ..10 => "Pacific/Pago_Pago",
+        _ => "Pacific/Kiritimati",
+    }
 }
 
 #[test]
@@ -242,7 +247,8 @@ fn the_user_reverts_edits_and_settles_what_a_bot_remembers() {
 #[test]
 fn a_conversation_gets_all_that_the_bot_remembers_at_its_start_and_after_a_compaction_and_what_others_change()
  {
-    let mut w = World::new(&[CODEX]);
+    let zone = zone_of_another_day();
+    let mut w = World::with_env(&[CODEX], &[("TZ", zone)]);
     let (app, cli) = (w.app(), w.client());
     let (flats, routine) = a_bot(&w, &app, &cli);
     let nothing_yet = flats.hears(RENT);
@@ -252,7 +258,7 @@ fn a_conversation_gets_all_that_the_bot_remembers_at_its_start_and_after_a_compa
     let own_change = flats.hears("Thanks.");
     assert!(!own_change.contains("memory"), "{own_change}");
 
-    let day = today(&w);
+    let day = w.now().in_tz(zone).unwrap().date();
     let line = format!(
         "1. The rent limit is 3 500 a month (the user said “The most I can pay is 3 500 a month” on {day})"
     );

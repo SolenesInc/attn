@@ -189,6 +189,15 @@ impl Zone {
         format!("{weekday}, {month} {} {}", civil.day, self.clock(at(unix)))
     }
 
+    /// The day of an instant in RFC 3339, as 2006-01-02. A text that is none stays as it is.
+    pub fn day(&self, instant: &str) -> String {
+        let Some(at) = attn_rt::golang::parse_rfc3339(instant) else {
+            return instant.into();
+        };
+        let civil = self.civil(unix(at));
+        format!("{:04}-{:02}-{:02}", civil.year, civil.month, civil.day)
+    }
+
     /// Go's 15:04.
     pub fn clock(&self, at: SystemTime) -> String {
         let civil = self.civil(unix(at));

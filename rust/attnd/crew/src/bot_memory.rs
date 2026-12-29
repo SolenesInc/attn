@@ -19,6 +19,7 @@ use crate::bots::{BOT_CHANGE_SCREEN, NOT_NEWEST};
 use crate::prelude::*;
 use crate::routine_cards::BotCard;
 use crate::routine_runs::said_time;
+use crate::routines::home_zone;
 use attnd_base::crew::crew_paths::path_within;
 use attnd_base::daemon::facts::BOT_CHANGED;
 use attnd_macros::methods;
@@ -331,11 +332,13 @@ impl Daemon {
         let is_news = |version: &FactVersion| {
             had.is_some_and(|had| version.change > had && version.made_in != session)
         };
+        let zone = home_zone().await;
+        let line = |of: &Vec<FactVersion>| fact_line(of, |at| zone.day(at));
         let lines: Vec<String> = match had {
-            None => memory.values().filter_map(|of| fact_line(of)).collect(),
+            None => memory.values().filter_map(line).collect(),
             Some(_) => (memory.iter())
                 .filter(|(_, versions)| versions.iter().any(is_news))
-                .map(|(fact, of)| fact_line(of).unwrap_or(format!("{fact}. Removed.")))
+                .map(|(fact, of)| line(of).unwrap_or(format!("{fact}. Removed.")))
                 .collect(),
         };
         if lines.is_empty() {

@@ -1,6 +1,7 @@
 --!strict
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
+local whens = require("./when")
 
 type Form = { fact: number?, version: number?, saving: boolean, refused: string? }
 
@@ -103,8 +104,8 @@ end
 local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
 
 local function day_of(at: string): string
-	local month, day = string.match(at, "^%d+-(%d+)-(%d+)")
-	return if month and day then tonumber(day) .. " " .. MONTHS[tonumber(month) :: number] else ""
+	local day = whens.here(at)
+	return day.day .. " " .. MONTHS[day.month]
 end
 
 local function refusal(key: string, text: string?)
