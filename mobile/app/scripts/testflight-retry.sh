@@ -35,4 +35,4 @@ if ((TRY >= MAX_TRIES)); then
 fi
 
 echo "try ${TRY} of ${MAX_TRIES} was dropped: ${why}" >&2
-gh workflow run testflight.yml --ref main -f "try=$((TRY + 1))" >&2
+gh workflow run testflight.yml --ref "${GITHUB_REF_NAME}" -f "try=$((TRY + 1))" >&2
