@@ -2,11 +2,11 @@ use std::collections::BTreeMap;
 
 use attn_app::{Action, Keymap};
 use attn_protocol::{
-    AutomationProvenance, Bot, BotSkillChange, BotSkillChangeMessage, BotSkillsMessage,
-    BotVersionsMessage, CrewMember, GardenBed, GardenPlotReadMessage, GardenSeedsUpdatedMessage,
-    HarnessCatalogMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
-    NotificationsUpdatedMessage, PR, PhonePairing, PhonesUpdatedMessage, Seed, SeedAnswer,
-    SeedEdge, SeedResult, Session, SettingsUpdatedMessage,
+    AutomationProvenance, Bot, BotMemoryMessage, BotSkillChange, BotSkillChangeMessage,
+    BotSkillsMessage, BotVersionsMessage, CrewMember, GardenBed, GardenPlotReadMessage,
+    GardenSeedsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage, ModuleScreen,
+    ModuleSourceEvent, NotificationsUpdatedMessage, PR, PhonePairing, PhonesUpdatedMessage, Seed,
+    SeedAnswer, SeedEdge, SeedResult, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
@@ -760,6 +760,10 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
     world.daemon.emit(BotSkillsMessage {
         bot: "ledger".into(),
         ..BotSkillsMessage::new()
+    });
+    world.daemon.emit(BotMemoryMessage {
+        bot: "ledger".into(),
+        ..BotMemoryMessage::new()
     });
     world.daemon.emit(BotSkillChangeMessage {
         bot: "ledger".into(),

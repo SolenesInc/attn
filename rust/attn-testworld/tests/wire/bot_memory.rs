@@ -58,6 +58,24 @@ impl Flats<'_> {
         }
     }
 
+    /// The user answers a question in their own words, and the agent that waits for it reads them.
+    fn answers(&self, ask: &str, question: &str, words: &str) {
+        let answer = AskAnswerMessage {
+            ask_id: ask.into(),
+            answers: vec![AskAnswer {
+                key: question.into(),
+                other: Some(words.into()),
+                ..AskAnswer::default()
+            }],
+            request_id: question.into(),
+            ..AskAnswerMessage::default()
+        };
+        let given = |given: &AskAnswerResultMessage| given.request_id == question;
+        let given: AskAnswerResultMessage = self.app.request(&answer, "ask_answer_result", given);
+        assert!(given.success, "{given:?}");
+        self.w.await_chat_prompt(words);
+    }
+
     fn shown(&self) -> Vec<BotFact> {
         let get = BotMemoryGetMessage {
             bot: self.bot.clone(),
@@ -310,20 +328,7 @@ fn a_bot_remembers_what_the_user_answered_to_its_workers_question_and_not_what_t
         now.asks.iter().any(|shown| shown.id == ask)
     });
 
-    let answer = AskAnswerMessage {
-        ask_id: ask.into(),
-        answers: vec![AskAnswer {
-            key: "rooms".into(),
-            other: Some("Three, and a study if it costs nothing more".into()),
-            ..AskAnswer::default()
-        }],
-        request_id: "rooms".into(),
-        ..AskAnswerMessage::default()
-    };
-    let given = |given: &AskAnswerResultMessage| given.request_id == "rooms";
-    let given: AskAnswerResultMessage = app.request(&answer, "ask_answer_result", given);
-    assert!(given.success, "{given:?}");
-    w.await_chat_prompt("and a study if it costs nothing more");
+    flats.answers(ask, "rooms", "Three, and a study if it costs nothing more");
 
     let fact = |quote: &str| json!({"text": "The flat needs three bedrooms", "quote": quote});
     let workers = fact("two or three bedrooms");
@@ -331,6 +336,30 @@ fn a_bot_remembers_what_the_user_answered_to_its_workers_question_and_not_what_t
     assert_eq!(refused.code, "quote_not_found");
     let saved = flats.changes("bot memory save", fact("Three, and a study"));
     assert_eq!((saved.fact, saved.version), (1, 1));
+}
+
+#[test]
+fn a_bot_remembers_what_the_user_answered_to_its_question_and_not_what_it_asked() {
+    let mut w = World::new(&[CODEX]);
+    let (app, cli) = (w.app(), w.client());
+    let (flats, _) = a_bot(&w, &app, &cli);
+    let markdown = ":::question area\nIs Solna the area to look in?\n- [ ] Yes\n- [ ] No\n:::\n";
+    let asked: Value = cli.run_as(
+        &flats.chat,
+        "ask",
+        json!({"markdown": markdown, "base_dir": "/"}),
+    );
+    flats.answers(
+        asked["id"].as_str().unwrap(),
+        "area",
+        "Only near the school",
+    );
+
+    let fact = |quote: &str| json!({"text": "The flat is near the school", "quote": quote});
+    let refused = cli.refusal_as(&flats.chat, "bot memory save", fact("Solna the area"));
+    assert_eq!(refused.code, "quote_not_found");
+    let saved = flats.changes("bot memory save", fact("near the school"));
+    assert_eq!(saved.fact, 1);
 }
 
 #[test]
