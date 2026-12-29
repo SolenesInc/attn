@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/testworld"
@@ -114,4 +115,21 @@ func TestAPhoneListsABotsChatWithItsUnreadMessagesAndTheTimeOfTheLast(t *testing
 	phone.send(homegateway.HomeGatewayCourierClose{Cmd: "courier_close", Courier: "open-chat"})
 	r.talk("and in March?", "None renew.")
 	r.awaitUnread("after a reply once the chat was left", 1, "None renew.")
+}
+
+func TestAMessageThatTheUserSawStaysSeenWhenTheyLeaveTheChatAtOnce(t *testing.T) {
+	r, _ := askingBot(t)
+	phone, _ := welcomedPhone(t, r.world, r.app.SelectedProfile())
+	chat := string(r.bot.SessionID)
+	phone.watchCourier(chat, "open-chat", nil)
+	phone.readChat(homegateway.HomeGatewayChatRows{SessionID: chat})
+	kept := r.PauseAt(pausepoint.BotRowKept)
+	r.talk("hello", "Two renew this month.")
+	kept.Await()
+	phone.send(homegateway.HomeGatewayCourierClose{Cmd: "courier_close", Courier: "open-chat"})
+	phone.readChat(homegateway.HomeGatewayChatRows{SessionID: chat})
+	kept.Release()
+	r.awaitSettled("after a reply that the user saw", "Two renew this month.")
+	r.talk("and next month?", "Three renew.")
+	r.awaitUnread("after a reply once the chat was left", 1, "Three renew.")
 }

@@ -275,6 +275,8 @@ pub const DELEGATION_SPAWNING: &str = "delegation-spawning";
 
 pub const DELEGATION_FAILING: &str = "delegation-failing";
 
+pub const BOT_ROW_KEPT: &str = "bot-row-kept";
+
 pub const DELEGATION_FAILED: &str = "delegation-failed";
 
 pub const DELEGATION_CLAIM_RESTORED: &str = "delegation-claim-restored";

@@ -9,7 +9,7 @@ use attn_harness::chatlog::{CARD_ENTRY, Chat, Data, Entry, Kind, Outcome};
 use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
 use attn_protocol::{Ask, SessionID};
 use attn_rt::bus::Event;
-use attn_rt::golang;
+use attn_rt::{golang, pausepoint};
 use attn_session_monitor::{Policy, View};
 use serde_json::json;
 
@@ -19,6 +19,7 @@ use crate::routine_cards::{BotCard, ROUTINE_RUN_CARDS, UNSTARTED_RUN_CARDS};
 use crate::routine_runs::said_time;
 use attnd_base::crew::bot_turns::BotSaid;
 use attnd_base::daemon::facts::{ASK_CLOSED, BOT_CHANGED, SESSION_STATE_CHANGED};
+use attnd_base::pausepoints::BOT_ROW_KEPT;
 use attnd_macros::methods;
 use attnd_state::crew::CountedChat;
 use attnd_state::daemon::Daemon;
@@ -147,9 +148,13 @@ impl Daemon {
             self.show_open_question(&bot).await;
             return;
         }
+        let seen = self.bot_chat_seen(session);
         let said = self.keep_bot_row(&bot).await;
         if !said.line.is_empty() || state != STATE_IDLE {
-            self.settle_seen_bot_chats().await;
+            pausepoint::at(BOT_ROW_KEPT).await;
+            if seen {
+                self.settle_seen_chat(session).await;
+            }
             return;
         }
         let live = self.session_runtime_view(session).await;
@@ -497,16 +502,19 @@ impl Daemon {
     pub async fn settle_seen_bot_chats(self: &Arc<Self>) {
         let seen: Vec<SessionID> = self.seen_chats().into_iter().collect();
         for session in seen {
-            if !self.policy_of(&session).bot {
-                continue;
+            if self.policy_of(&session).bot {
+                self.settle_seen_chat(&session).await;
             }
-            let view = self.session_runtime_view(&session).await;
-            if !view.is_some_and(|view| view.state.state == STATE_IDLE && turn_owed(&view)) {
-                continue;
-            }
-            if let Err(err) = self.monitor_command(&session, "settle", None, "").await {
-                self.logf(&format!("bots: settle the seen chat {session}: {err}"));
-            }
+        }
+    }
+
+    async fn settle_seen_chat(self: &Arc<Self>, session: &str) {
+        let view = self.session_runtime_view(session).await;
+        if !view.is_some_and(|view| view.state.state == STATE_IDLE && turn_owed(&view)) {
+            return;
+        }
+        if let Err(err) = self.monitor_command(session, "settle", None, "").await {
+            self.logf(&format!("bots: settle the seen chat {session}: {err}"));
         }
     }
 }

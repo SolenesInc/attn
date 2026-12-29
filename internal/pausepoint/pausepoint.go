@@ -132,6 +132,7 @@ const (
 	PtyExitHandled                 = "pty-exit-handled"
 	DelegationLaunchRecovering     = "delegation-launch-recovering"
 	DelegationFailing              = "delegation-failing"
+	BotRowKept                     = "bot-row-kept"
 	CodexServerExitHandled         = "codex-server-exit-handled"
 	CodexInitialRestartRead        = "codex-initial-restart-read"
 	CodexTurnStarting              = "codex-turn-starting"
