@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use attn_client::{Row, RowKind};
@@ -10,7 +11,7 @@ use attn_ui::blocks::{
 };
 use attn_ui::system::{Button, Look, Part, Said, Size, Type, words};
 use attn_ui::{GlyphButton, Tokens, glyph};
-use pulldown_cmark::{Event, Parser, TagEnd};
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use rune::{El, Tx, col, memo};
 use rune_kit::Markdown;
 use serde_json::Value;
@@ -93,17 +94,11 @@ pub(super) fn build(
         Some(unfolded) if unfolded.reading() => Unfolding::Reading,
         _ => Unfolding::Read,
     };
-    let streaming_thought = item.row.kind() == Some(RowKind::Reasoning)
-        && match item.row.value().get("streaming").and_then(Value::as_bool) {
-            Some(streaming) => streaming,
-            None => {
-                i + 1 == tile.items.len()
-                    && tile.chat.as_deref().is_some_and(|chat| {
-                        super::talk::working(chat)
-                            && (chat.rows().last()).is_some_and(|last| last.id() == item.row.id())
-                    })
-            }
-        };
+    let streaming_thought = item.within.is_none()
+        && tile
+            .chat
+            .as_deref()
+            .is_some_and(|chat| super::is_streaming_thought(chat, &item.row));
     let tall = tile.tall.contains(&item.key);
     let shown_whole = tile.shown_whole.contains(&item.key);
     let standing = place::standing(tile, &item.row);
@@ -550,8 +545,13 @@ pub(super) fn compaction(row: &Row) -> Option<Compaction> {
 
 fn reasoning(ctx: &RowCtx<'_>, value: &Value, t: &Tokens) -> El {
     let (open, streaming, folded_in) = (ctx.open, ctx.streaming_thought, ctx.folded_in);
-    let thought = text(value, "text").trim();
-    if !folded_in && !streaming && !thought.is_empty() {
+    let raw_thought = text(value, "text");
+    let thought = raw_thought.trim();
+    if !folded_in
+        && !streaming
+        && !thought.is_empty()
+        && !is_heading_only_thought(raw_thought, false)
+    {
         return match open {
             true => note_markdown(ctx, thought, false, t.text_secondary, t),
             false => thought_said(first_block(thought), t),
@@ -568,6 +568,151 @@ fn reasoning(ctx: &RowCtx<'_>, value: &Value, t: &Tokens) -> El {
     let show_body = (open || streaming) && !thought.is_empty();
     let body = show_body.then(|| note_markdown(ctx, thought, streaming, t.text_secondary, t));
     thought_row(open, streaming, lead, preview, body, t)
+}
+
+const THOUGHT_OPTIONS: Options = Options::ENABLE_TABLES
+    .union(Options::ENABLE_STRIKETHROUGH)
+    .union(Options::ENABLE_TASKLISTS);
+
+enum NormalizedThought<'a> {
+    Empty,
+    BareDelimiter,
+    Markdown(Cow<'a, str>),
+}
+
+fn normalize_thought(text: &str, streaming: bool) -> NormalizedThought<'_> {
+    if text.trim().is_empty() {
+        return NormalizedThought::Empty;
+    }
+    let trimmed = text.trim_end();
+    if !streaming {
+        return NormalizedThought::Markdown(Cow::Borrowed(trimmed));
+    }
+    let (prefix, last_line) = match trimmed.rsplit_once('\n') {
+        Some((prefix, last)) => (Some(prefix), last),
+        None => (None, trimmed),
+    };
+    let line = last_line.trim_end();
+    let leading_spaces = line.len() - line.trim_start_matches(' ').len();
+    if leading_spaces >= 4 || line.starts_with('\t') {
+        return NormalizedThought::Markdown(Cow::Borrowed(trimmed));
+    }
+    let stripped = &line[leading_spaces..];
+    for (delim, ch) in [("**", '*'), ("__", '_')] {
+        if stripped == delim {
+            return match prefix.filter(|p| !p.trim().is_empty()) {
+                Some(prev) => NormalizedThought::Markdown(Cow::Borrowed(prev.trim_end())),
+                None => NormalizedThought::BareDelimiter,
+            };
+        }
+        if let Some(rest) = stripped.strip_prefix(delim)
+            && !rest.contains(delim)
+            && !rest.starts_with(char::is_whitespace)
+        {
+            let close = if rest.ends_with(ch) && rest.chars().filter(|&c| c == ch).count() % 2 == 1
+            {
+                &delim[..1]
+            } else {
+                delim
+            };
+            let mut owned = String::with_capacity(trimmed.len() + close.len());
+            if let Some(prev) = prefix {
+                owned.push_str(prev);
+                owned.push('\n');
+            }
+            owned.push_str(line);
+            owned.push_str(close);
+            return NormalizedThought::Markdown(Cow::Owned(owned));
+        }
+    }
+    NormalizedThought::Markdown(Cow::Borrowed(trimmed))
+}
+
+pub(super) fn is_heading_only_thought(text: &str, streaming: bool) -> bool {
+    let src = match normalize_thought(text, streaming) {
+        NormalizedThought::Empty => return false,
+        NormalizedThought::BareDelimiter => return true,
+        NormalizedThought::Markdown(src) => src,
+    };
+    let mut heading_depth = 0usize;
+    let mut strong_depth = 0usize;
+    let mut saw_content = false;
+    for event in Parser::new_ext(&src, THOUGHT_OPTIONS) {
+        match event {
+            Event::Start(Tag::Heading { .. }) => heading_depth += 1,
+            Event::End(TagEnd::Heading(_)) => heading_depth = heading_depth.saturating_sub(1),
+            Event::Start(Tag::Strong) => strong_depth += 1,
+            Event::End(TagEnd::Strong) => strong_depth = strong_depth.saturating_sub(1),
+            Event::Start(Tag::Paragraph)
+            | Event::End(TagEnd::Paragraph)
+            | Event::SoftBreak
+            | Event::HardBreak => {}
+            Event::Start(Tag::Emphasis | Tag::Strikethrough | Tag::Link { .. })
+                if heading_depth > 0 || strong_depth > 0 => {}
+            Event::End(TagEnd::Emphasis | TagEnd::Strikethrough | TagEnd::Link)
+                if heading_depth > 0 || strong_depth > 0 => {}
+            Event::Text(said) | Event::InlineHtml(said) => {
+                if !said.trim().is_empty() {
+                    if heading_depth == 0 && strong_depth == 0 {
+                        return false;
+                    }
+                    saw_content = true;
+                }
+            }
+            Event::Code(_) => {
+                if heading_depth == 0 && strong_depth == 0 {
+                    return false;
+                }
+                saw_content = true;
+            }
+            _ => return false,
+        }
+    }
+    saw_content
+}
+
+pub(super) fn live_thought(row: &Row, streaming: bool) -> Option<Said> {
+    live_thought_text(text(row.value(), "text"), streaming)
+}
+
+fn live_thought_text(thought: &str, streaming: bool) -> Option<Said> {
+    match normalize_thought(thought, streaming) {
+        NormalizedThought::Empty | NormalizedThought::BareDelimiter => None,
+        NormalizedThought::Markdown(src) => last_block(&src),
+    }
+}
+
+fn last_block(thought: &str) -> Option<Said> {
+    let mut current: Vec<Part> = Vec::new();
+    let mut last: Vec<Part> = Vec::new();
+    let flush = |current: &mut Vec<Part>, last: &mut Vec<Part>| {
+        if current.iter().any(|part| match part {
+            Part::Text(said) => !said.trim().is_empty(),
+            Part::Code(code) => !code.trim().is_empty(),
+        }) {
+            *last = std::mem::take(current);
+        } else {
+            current.clear();
+        }
+    };
+    for event in Parser::new_ext(thought, THOUGHT_OPTIONS) {
+        match event {
+            Event::Code(code) => current.push(Part::Code(code.into_string())),
+            Event::Text(said) | Event::Html(said) | Event::InlineHtml(said) => {
+                current.push(Part::Text(said.replace('\n', " ")));
+            }
+            Event::SoftBreak | Event::HardBreak => {
+                if !current.is_empty() {
+                    current.push(Part::Text(" ".to_owned()));
+                }
+            }
+            Event::Start(tag) if is_inline(tag.to_end()) => {}
+            Event::End(tag) if is_inline(tag) => {}
+            _ => flush(&mut current, &mut last),
+        }
+    }
+    flush(&mut current, &mut last);
+    (!last.is_empty()).then(|| Said::parts(last))
 }
 
 fn first_block(thought: &str) -> Said {
@@ -604,7 +749,7 @@ fn first_block(thought: &str) -> Said {
 fn is_inline(tag: TagEnd) -> bool {
     matches!(
         tag,
-        TagEnd::Strong | TagEnd::Emphasis | TagEnd::Link | TagEnd::Image
+        TagEnd::Strong | TagEnd::Emphasis | TagEnd::Strikethrough | TagEnd::Link | TagEnd::Image
     )
 }
 
@@ -1223,4 +1368,130 @@ fn did(value: &Value) -> Vec<String> {
         ));
     }
     did
+}
+
+#[cfg(test)]
+mod tests {
+    use attn_ui::system::{Part, Said};
+
+    use super::{is_heading_only_thought, live_thought_text};
+
+    #[test]
+    fn is_heading_only_thought_classifies_stubs_and_prose() {
+        let cases = [
+            ("**Checking process IDs**", false, true),
+            ("__Checking process IDs__", false, true),
+            (
+                "**Verifying race-condition behavior**\n\n**Guarding helper termination**",
+                false,
+                true,
+            ),
+            ("**Checking `parse_line` bounds**", false, true),
+            ("**Checking Vec<String> bounds**", false, true),
+            ("# Checking parser", false, true),
+            ("## Checking `parse_line`\n\n**Running tests**", false, true),
+            ("**Checking parser", true, true),
+            ("**Checking parser ", true, true),
+            ("**Checking parser*", true, true),
+            ("**Checking *fast*", true, true),
+            ("__Checking parser", true, true),
+            ("**", true, true),
+            ("__", true, true),
+            ("**", false, false),
+            ("__", false, false),
+            ("**First heading**\n\n**Second heading", true, true),
+            ("**First heading**\n\n**", true, true),
+            ("**Checking `parse_line`", true, true),
+            ("Some prose.\n\n**Second", true, false),
+            ("**Heading** followed by prose", true, false),
+            ("The loop stops early in `parse_line`.", false, false),
+            (
+                "**Confirming callers**\n\nThe fix is to drop the `pop`.",
+                false,
+                false,
+            ),
+            ("- **First**\n- **Second**", false, false),
+            ("> **Quoted**", false, false),
+            ("```\n**code**\n```", false, false),
+            ("    **literal**", false, false),
+            ("    **literal", true, false),
+            ("\t**literal**", false, false),
+            ("[**docs**](https://example.com)", false, false),
+            ("*__italic bold__*", false, false),
+            ("~~**struck**~~", false, false),
+            (
+                "| **A** | **B** |\n|---|---|\n| **C** | **D** |",
+                false,
+                false,
+            ),
+            ("---", false, false),
+            ("***", false, false),
+            ("#", false, false),
+            ("", false, false),
+            ("   \n\n  ", true, false),
+        ];
+        for (input, streaming, want) in cases {
+            assert_eq!(
+                is_heading_only_thought(input, streaming),
+                want,
+                "input={input:?} streaming={streaming}"
+            );
+        }
+    }
+
+    #[test]
+    fn live_thought_extracts_newest_heading() {
+        let text = |s: &str| Some(Said::parts([Part::Text(s.to_owned())]));
+        let cases = [
+            (
+                "**Checking process IDs**",
+                false,
+                text("Checking process IDs"),
+            ),
+            (
+                "**Verifying race-condition behavior**\n\n**Guarding helper termination**",
+                false,
+                text("Guarding helper termination"),
+            ),
+            (
+                "**Checking `parse_line` bounds**",
+                false,
+                Some(Said::parts([
+                    Part::Text("Checking ".to_owned()),
+                    Part::Code("parse_line".to_owned()),
+                    Part::Text(" bounds".to_owned()),
+                ])),
+            ),
+            (
+                "# Checking `parse_line`",
+                false,
+                Some(Said::parts([
+                    Part::Text("Checking ".to_owned()),
+                    Part::Code("parse_line".to_owned()),
+                ])),
+            ),
+            ("**Checking parser", true, text("Checking parser")),
+            ("**Checking parser*", true, text("Checking parser")),
+            (
+                "**First**\n\n**Second `foo`",
+                true,
+                Some(Said::parts([
+                    Part::Text("Second ".to_owned()),
+                    Part::Code("foo".to_owned()),
+                ])),
+            ),
+            ("**First**\n\n**", true, text("First")),
+            ("**", true, None),
+            ("__", true, None),
+            ("", false, None),
+            ("   ", true, None),
+        ];
+        for (input, streaming, want) in cases {
+            assert_eq!(
+                live_thought_text(input, streaming),
+                want,
+                "input={input:?} streaming={streaming}"
+            );
+        }
+    }
 }

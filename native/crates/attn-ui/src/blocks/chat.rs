@@ -342,7 +342,8 @@ pub fn chat_live_card(sections: Vec<El>, t: &Tokens) -> El {
 }
 
 /// The live card's line while a chat works, compacts or waits: its status and, once it made
-/// calls, the current one, how many there are and how many failed.
+/// calls or folded thoughts, the latest thought pulse, the current call, how many there are and
+/// how many failed.
 pub fn chat_live_line(
     key: impl Into<String>,
     said: String,
@@ -363,16 +364,47 @@ pub fn chat_live_line(
     let Some(calls) = calls else {
         return live_section(head, None, None, t);
     };
-    let count = match calls.count {
-        1 => "1 call".to_owned(),
-        n => format!("{n} calls"),
+    let plural =
+        |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let count = match (calls.count, calls.thoughts) {
+        (0, 0) => None,
+        (n, 0) => Some(plural(n, "call", "calls")),
+        (0, m) => Some(plural(m, "thought", "thoughts")),
+        (n, m) => Some(format!(
+            "{} · {}",
+            plural(n, "call", "calls"),
+            plural(m, "thought", "thoughts")
+        )),
     };
     let head =
         head.children((calls.failed > 0).then(|| {
             words(format!("{} failed", calls.failed), Type::Small, t.error).single_line()
         }))
-        .child(words(count, Type::Small, activity_ink(t)).single_line());
-    live_section(head, Some(calls.current), Some(calls.open), t)
+        .children(count.map(|count| {
+            words(count, Type::Small, activity_ink(t))
+                .single_line()
+                .truncate()
+                .shrink()
+                .min_w(0.0)
+        }));
+    let thought = calls.thought.filter(|said| !said.is_empty()).map(|said| {
+        door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+            .min_h(CALL_LINE)
+            .child(icon(&crate::icon::BRAIN, IconSize::Small, t.text_tertiary))
+            .child(
+                words(said, Type::Small, t.text_secondary)
+                    .single_line()
+                    .truncate()
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+    });
+    live_section(
+        head,
+        thought.into_iter().chain(calls.current),
+        Some(calls.open),
+        t,
+    )
 }
 
 /// What stands before a live line's words.
@@ -388,7 +420,9 @@ pub enum LiveMark {
 pub struct LiveCalls {
     pub count: usize,
     pub failed: usize,
-    pub current: El,
+    pub thoughts: usize,
+    pub thought: Option<Said>,
+    pub current: Option<El>,
     pub open: bool,
 }
 
@@ -475,7 +509,12 @@ fn live_head_of(mark: Option<El>, label: El) -> El {
         .child(label.grow(1.0).min_w(0.0))
 }
 
-fn live_section(head: El, below: Option<El>, open: Option<bool>, t: &Tokens) -> El {
+fn live_section(
+    head: El,
+    below: impl IntoIterator<Item = El>,
+    open: Option<bool>,
+    t: &Tokens,
+) -> El {
     let chevron = open.map(|open| {
         icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(if open {
             0.0

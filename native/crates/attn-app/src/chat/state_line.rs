@@ -151,10 +151,17 @@ fn live_line(
         Some("compacting") => (busy("Compacting"), t.state_working, LiveMark::None),
         _ => return None,
     };
-    let calls = tile.live.current.as_ref().map(|current| LiveCalls {
+    let has_live = tile.live.current.is_some() || tile.live.thoughts > 0;
+    let calls = has_live.then(|| LiveCalls {
         count: tile.live.count,
         failed: tile.live.failed,
-        current: super::rows::current_call(current, t),
+        thoughts: tile.live.thoughts,
+        thought: tile.live.latest_thought.clone(),
+        current: tile
+            .live
+            .current
+            .as_deref()
+            .map(|current| super::rows::current_call(current, t)),
         open: tile.live.open,
     });
     let presses = calls.is_some();
@@ -170,17 +177,20 @@ fn live_line(
     if !presses {
         return Some(line);
     }
+    let label = match (tile.live.count > 0, tile.live.open) {
+        (true, true) => "Hide calls",
+        (true, false) => "Show calls",
+        (false, true) => "Hide thoughts",
+        (false, false) => "Show thoughts",
+    };
     let session = session.to_owned();
     Some(
-        line.label(match tile.live.open {
-            true => "Hide calls",
-            false => "Show calls",
-        })
-        .description(crate::keymap::scoped_label(
-            crate::keymap::ScopedCommand::ChatCalls,
-            attn_ui::platform(),
-        ))
-        .on_press(move |state: &mut State| super::toggle_live_calls(state, &session)),
+        line.label(label)
+            .description(crate::keymap::scoped_label(
+                crate::keymap::ScopedCommand::ChatCalls,
+                attn_ui::platform(),
+            ))
+            .on_press(move |state: &mut State| super::toggle_live_calls(state, &session)),
     )
 }
 

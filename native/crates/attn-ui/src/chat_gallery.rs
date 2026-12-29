@@ -31,6 +31,8 @@ pub struct Chats {
     pub details: bool,
     pub step: Step,
     pub focused: bool,
+    pub thoughts_only: bool,
+    pub open: bool,
 }
 
 /// Which step the setup's story shows.
@@ -65,6 +67,11 @@ impl Width {
 
 pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
     ("Blocks/Chat", &["chat.stage"], &["Cut"]),
+    (
+        "Blocks/Chat live",
+        &["live.stage"],
+        &["Thoughts only", "Open"],
+    ),
     (
         "Blocks/Chat failure",
         &["failure.stage"],
@@ -143,7 +150,21 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
             s.long = true;
             s.details = true;
         });
-    playground.story(setup).story(failure).story(
+    let live = Story::new("Blocks/Chat live", Chats::default, live_thought_card)
+        .variant("Rest", |_| {})
+        .variant("Thoughts only", |s| s.thoughts_only = true)
+        .variant("Open", |s| s.open = true)
+        .variant("Long", |s| s.long = true)
+        .variant("Narrow", |s| s.width = Width::Narrow)
+        .variant("Narrow long", |s| {
+            s.width = Width::Narrow;
+            s.long = true;
+        })
+        .variant("Smallest long", |s| {
+            s.width = Width::Smallest;
+            s.long = true;
+        });
+    playground.story(setup).story(failure).story(live).story(
         Story::new("Blocks/Chat", Chats::default, chat)
             .variant("Rest", |_| {})
             .variant("Long", |s| s.long = true)
@@ -224,6 +245,71 @@ fn failure(s: &Chats, cx: &mut Cx<Chats>) -> El {
         .fill(t.bg_tile)
         .children(card)
         .child(chat_dock("failure.dock", vec![bar, tray], &t));
+    row().items_start().child(stage)
+}
+
+fn live_thought_card(s: &Chats, cx: &mut Cx<Chats>) -> El {
+    let t = scheme_for(None).colors(cx.system_dark()).ui;
+    let thought = if s.long {
+        Said::parts([
+            Part::Text("Verifying ".to_owned()),
+            Part::Code("drive_attn::helper_ownership".to_owned()),
+            Part::Text(" cleanup across isolated cgroups and process groups".to_owned()),
+        ])
+    } else {
+        Said::from("Checking process IDs")
+    };
+    let calls = if s.thoughts_only {
+        LiveCalls {
+            count: 0,
+            failed: 0,
+            thoughts: 3,
+            thought: Some(thought),
+            current: None,
+            open: s.open,
+        }
+    } else {
+        LiveCalls {
+            count: 26,
+            failed: 1,
+            thoughts: 11,
+            thought: Some(thought),
+            current: Some(
+                CallLine {
+                    kind: &crate::icon::TERMINAL,
+                    verb: None,
+                    what: Some(CallWhat::Said(if s.long {
+                        LONG_SUBJECT.to_owned()
+                    } else {
+                        "Inspect drive-attn env exports and PIDs on ai-sandbox".to_owned()
+                    })),
+                    summary: None,
+                    added: None,
+                    removed: None,
+                    repeat: None,
+                    took: Some("190ms".to_owned()),
+                    mark: CallMark::Done,
+                    opens: None,
+                }
+                .build(&t),
+            ),
+            open: s.open,
+        }
+    };
+    let line = chat_live_line(
+        "live.status",
+        "Working for 70m 54s".to_owned(),
+        t.state_working,
+        LiveMark::Still,
+        Some(calls),
+        &t,
+    )
+    .key("live.card");
+    let stage = col()
+        .key("live.stage")
+        .w(s.width.points())
+        .fill(t.bg_tile)
+        .child(chat_live_card(vec![line], &t));
     row().items_start().child(stage)
 }
 
@@ -559,19 +645,23 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         Some(LiveCalls {
             count: 12,
             failed: 1,
-            current: CallLine {
-                kind: &crate::icon::TERMINAL,
-                verb: None,
-                what: Some(CallWhat::Said(subject("Run the parser's tests"))),
-                summary: None,
-                added: None,
-                removed: None,
-                repeat: None,
-                took: None,
-                mark: CallMark::Done,
-                opens: None,
-            }
-            .build(&t),
+            thoughts: 0,
+            thought: None,
+            current: Some(
+                CallLine {
+                    kind: &crate::icon::TERMINAL,
+                    verb: None,
+                    what: Some(CallWhat::Said(subject("Run the parser's tests"))),
+                    summary: None,
+                    added: None,
+                    removed: None,
+                    repeat: None,
+                    took: None,
+                    mark: CallMark::Done,
+                    opens: None,
+                }
+                .build(&t),
+            ),
             open: false,
         }),
         &t,

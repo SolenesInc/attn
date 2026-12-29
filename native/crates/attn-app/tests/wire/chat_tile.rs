@@ -442,6 +442,233 @@ fn a_working_chat_folds_its_calls_into_one_line_that_shows_the_latest_and_opens_
 }
 
 #[test]
+fn a_working_chat_folds_heading_only_thoughts_into_the_live_line_until_opened_while_prose_stays_visible()
+ {
+    fn ran(id: &str, entry: i64, said: &str, command: &str, status: &str) -> Value {
+        json!({"_tag": "call", "id": id, "entry": entry, "kind": "execute", "name": "Bash",
+               "subject": command, "summary": said, "status": status, "ms": 40})
+    }
+    const LINE: &str = "tile.c.chat.live_calls";
+    let mut world = start(Daemon::scripted());
+    let mut state = idle();
+    state["status"] = json!("working");
+    state["stopTarget"] = json!({"conversation": "c1", "entry": 5});
+
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            json!([
+                {"_tag": "user", "id": "u0", "entry": 1, "text": "Prior request"},
+                {"_tag": "reasoning", "id": "r0", "entry": 2, "text": "**Prior heading stub**"},
+                {"_tag": "assistant", "id": "a0", "entry": 3, "text": "Prior answer."},
+                {"_tag": "user", "id": "u1", "entry": 5, "text": "Fix the cleanup race"},
+                {"_tag": "reasoning", "id": "t1", "entry": 6, "text": "**", "streaming": true},
+            ]),
+            state,
+        ),
+    );
+    assert_eq!(
+        shown(&world),
+        ["u0", "r0", "a0", "u1"],
+        "prior turn stays untouched while current run stub folds: {}",
+        world.screen()
+    );
+    assert!(says(&world, "Prior heading stub"));
+    assert_eq!(
+        world.screen().get(Target::key(LINE)).name.as_deref(),
+        Some("Show thoughts")
+    );
+    assert!(says(&world, "1 thought"), "{}", world.screen());
+
+    change(
+        &mut world,
+        2,
+        json!([["s", ["rows", 4, "text"], "**Verifying race-condition"]]),
+    );
+    assert_eq!(
+        shown(&world),
+        ["u0", "r0", "a0", "u1"],
+        "streaming stub must not flash in timeline"
+    );
+    assert!(
+        says(&world, "Verifying race-condition"),
+        "{}",
+        world.screen()
+    );
+
+    change(
+        &mut world,
+        3,
+        json!([[
+            "s",
+            ["rows", 4, "text"],
+            "**Verifying race-condition behavior**\n\n**Guarding helper"
+        ]]),
+    );
+    assert_eq!(
+        shown(&world),
+        ["u0", "r0", "a0", "u1"],
+        "multi-heading streaming stub stays folded"
+    );
+    assert!(says(&world, "Guarding helper"), "{}", world.screen());
+    assert!(!says(&world, "Verifying race-condition behavior"));
+
+    change(
+        &mut world,
+        4,
+        json!([
+            [
+                "s",
+                ["rows", 4, "text"],
+                "**Verifying race-condition behavior**\n\n**Guarding helper termination**"
+            ],
+            ["s", ["rows", 4, "streaming"], false]
+        ]),
+    );
+    assert_eq!(shown(&world), ["u0", "r0", "a0", "u1"]);
+    assert!(
+        says(&world, "Guarding helper termination"),
+        "{}",
+        world.screen()
+    );
+
+    world.gesture(|app| app.click(Target::key(LINE)));
+    world.settle();
+    assert!(world.screen().get(Target::key(LINE)).is("expanded"));
+    assert_eq!(
+        world.screen().get(Target::key(LINE)).name.as_deref(),
+        Some("Hide thoughts")
+    );
+    assert_eq!(shown(&world), ["u0", "r0", "a0", "u1", "t1"]);
+    assert!(
+        says(&world, "Verifying race-condition behavior …"),
+        "expanded stub renders as a compact thought row: {}",
+        world.screen()
+    );
+
+    press_chord(&mut world, "mod+alt+c");
+    assert!(!world.screen().get(Target::key(LINE)).is("expanded"));
+    assert_eq!(shown(&world), ["u0", "r0", "a0", "u1"]);
+
+    change(
+        &mut world,
+        5,
+        json!([
+            ["s", ["rows", 5], ran("c0", 7, "List repo root", "ls", "done")],
+            ["s", ["rows", 6], {"_tag": "assistant", "id": "a1", "entry": 8, "text": "I found a stale result. Checking both paths."}]
+        ]),
+    );
+    assert_eq!(
+        shown(&world),
+        ["u0", "r0", "a0", "u1", "c0", "a1"],
+        "heading-only stub before commentary stays folded while calls keep the commentary boundary"
+    );
+    assert_eq!(
+        world.screen().get(Target::key(LINE)).name.as_deref(),
+        Some("Show thoughts")
+    );
+    assert!(says(&world, "1 thought"));
+    assert!(says(&world, "Guarding helper termination"));
+
+    world.gesture(|app| app.click(Target::key(LINE)));
+    world.settle();
+    assert_eq!(shown(&world), ["u0", "r0", "a0", "u1", "t1", "c0", "a1"]);
+    assert_eq!(
+        world.screen().get(Target::key(LINE)).name.as_deref(),
+        Some("Hide thoughts")
+    );
+    press_chord(&mut world, "mod+alt+c");
+    assert_eq!(shown(&world), ["u0", "r0", "a0", "u1", "c0", "a1"]);
+
+    change(
+        &mut world,
+        6,
+        json!([
+            ["s", ["rows", 7], ran("c1", 9, "Inspect env exports", "env", "done")],
+            ["s", ["rows", 8], {"_tag": "reasoning", "id": "t2", "entry": 10, "text": "**Checking process IDs**"}],
+            ["s", ["rows", 9], ran("c2", 11, "Check port contention", "lsof -i", "failed")],
+            ["s", ["rows", 10], ran("c3", 12, "Inspect PIDs on ai-sandbox", "ps aux", "running")]
+        ]),
+    );
+    assert_eq!(shown(&world), ["u0", "r0", "a0", "u1", "c0", "a1"]);
+    assert_eq!(
+        world.screen().get(Target::key(LINE)).name.as_deref(),
+        Some("Show calls")
+    );
+    for words in [
+        "3 calls · 2 thoughts",
+        "1 failed",
+        "Checking process IDs",
+        "Inspect PIDs on ai-sandbox",
+    ] {
+        assert!(says(&world, words), "no {words}: {}", world.screen());
+    }
+
+    press_chord(&mut world, "mod+alt+c");
+    assert_eq!(
+        shown(&world),
+        [
+            "u0", "r0", "a0", "u1", "t1", "c0", "a1", "c1", "t2", "c2", "c3"
+        ]
+    );
+    assert_eq!(
+        world.screen().get(Target::key(LINE)).name.as_deref(),
+        Some("Hide calls")
+    );
+    world.gesture(|app| app.click(Target::key(LINE)));
+    world.settle();
+    assert_eq!(shown(&world), ["u0", "r0", "a0", "u1", "c0", "a1"]);
+
+    change(
+        &mut world,
+        7,
+        json!([[
+            "s",
+            ["rows", 11],
+            {"_tag": "reasoning", "id": "t3", "entry": 13, "text": "The loop stops early in `parse_line`."}
+        ]]),
+    );
+    assert_eq!(
+        shown(&world),
+        ["u0", "r0", "a0", "u1", "c0", "a1", "t3"],
+        "prose thought stays visible in the timeline"
+    );
+    assert!(says(&world, "The loop stops early in parse_line."));
+    assert!(
+        !says(&world, "Checking process IDs"),
+        "a visible prose thought clears the stale stub pulse: {}",
+        world.screen()
+    );
+    assert!(says(&world, "3 calls · 2 thoughts"));
+
+    change(
+        &mut world,
+        8,
+        json!([[
+            "s",
+            ["rows", 12],
+            {"_tag": "reasoning", "id": "t4", "entry": 14, "text": "**Confirming final checks**"}
+        ]]),
+    );
+    assert_eq!(shown(&world), ["u0", "r0", "a0", "u1", "c0", "a1", "t3"]);
+    assert!(says(&world, "3 calls · 3 thoughts"));
+    assert!(says(&world, "Confirming final checks"));
+
+    change(
+        &mut world,
+        9,
+        json!([
+            ["s", ["rows", 10, "status"], "done"],
+            ["s", ["state", "status"], "idle"]
+        ]),
+    );
+    assert!(world.screen().find(Target::key(LINE)).is_none());
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn a_chat_names_what_it_runs_in_the_background_until_it_ends_and_lists_it_by_key_or_press() {
     const LINE: &str = "tile.c.chat.background";
     const LIVE_CALLS: &str = "tile.c.chat.live_calls";

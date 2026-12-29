@@ -12116,6 +12116,51 @@ fn chat_live_calls(dark: bool) {
     snap(&mut world, "chat-live-calls-open", dark);
 }
 
+fn chat_live_thoughts(dark: bool) {
+    let ran = |id: &str, entry: i64, says: &str, command: &str, status: &str, ms: i64| {
+        let mut call = chat_call(id, "execute", "Bash", command, status);
+        call["entry"] = json!(entry);
+        call["summary"] = json!(says);
+        call["ms"] = json!(ms);
+        call
+    };
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Implement run ownership in drive-attn so killing a test run stops only the helpers it spawned, and verify on macOS and Linux."},
+        {"_tag": "reasoning", "id": "t0", "entry": 2, "text": "**Finishing two.py**"},
+        {"_tag": "assistant", "id": "a1", "entry": 3, "text": "The interruption test passed with a real Android emulator, Xvfb, and attn daemon. A second run stayed usable. The review also found a macOS cleanup edge case I am hardening now."},
+        {"_tag": "assistant", "id": "a2", "entry": 4, "text": "Hardened macOS `kill -KILL` cleanup for helpers that ignore `SIGTERM`, and verified the Ubuntu 24.04 runner cleans up isolated cgroups without inherited `XDG_RUNTIME_DIR`."},
+        {"_tag": "assistant", "id": "a3", "entry": 5, "text": "Shellcheck, script tests, and Go harness checks all passed. Checking Android emulator port contention on `ai-sandbox` next because the isolated `two.py` check failed."},
+        {"_tag": "reasoning", "id": "t1", "entry": 6, "text": "**Verifying race-condition behavior**\n\n**Guarding helper termination**"},
+        ran("c1", 7, "Inspect instance normalization and drive-attn diff", "git diff -- .agents/skills/drive-attn/scripts/run.sh", "done", 340),
+        {"_tag": "reasoning", "id": "t2", "entry": 8, "text": "**Ensuring Linux output test**\n\n**Checking Mac watcher cleanup**"},
+        {"_tag": "reasoning", "id": "t3", "entry": 9, "text": "**Testing modified scripts**"},
+        ran("c2", 10, "Run shellcheck, drive-attn tests, and Go harness checks", "shellcheck .agents/skills/drive-attn/scripts/*.sh", "done", 14),
+        {"_tag": "reasoning", "id": "t4", "entry": 11, "text": "**Checking shell quoting paths**\n\n**Verifying write-env quoting**"},
+        {"_tag": "reasoning", "id": "t5", "entry": 12, "text": "**Running pre/post checks**"},
+        {"_tag": "reasoning", "id": "t6", "entry": 13, "text": "**Checking script links**\n\n**Testing TERM cancellation**"},
+        ran("c3", 14, "Check test output tail and worktree status", "git status -sb", "done", 890),
+        {"_tag": "reasoning", "id": "t7", "entry": 15, "text": "**Reviewing cleanup test**\n\n**Evaluating CI test selection**"},
+        {"_tag": "reasoning", "id": "t8", "entry": 16, "text": "**Running the attention test**\n\n**Checking CI script paths**"},
+        ran("c4", 17, "Verify CI pass-records keys for modified scripts", "rg -n 'drive-attn' .github/", "done", 410),
+        {"_tag": "reasoning", "id": "t9", "entry": 18, "text": "**Checking Android port contention**"},
+        ran("c5", 19, "Check ADB and emulator sockets on ai-sandbox", "ssh ai-sandbox 'ss -tlnp | grep 555'", "failed", 210),
+        {"_tag": "reasoning", "id": "t10", "entry": 20, "text": "**Checking process IDs**"},
+        ran("c6", 21, "Inspect drive-attn env exports and PIDs on ai-sandbox", "ssh ai-sandbox 'ps -eo pid,ppid,cmd | grep drive-attn'", "running", 190),
+    ]);
+    let mut state = chat_state("working");
+    state["since"] = json!(attn_testkit::WALL_START_MS - 4_254_000);
+    state["stopTarget"] = json!({"conversation": "c1", "entry": 1});
+    state["model"] = json!({"harness": "attnx", "model": "openai/gpt-6.3-astra", "effort": "high"});
+    state["context"] = json!(68_800);
+    state["contextWindow"] = json!(272_000);
+    let mut world = chat_beside_answering(dark, chat_timeline(rows, state), json!([]), |daemon| {
+        attnx_answers(daemon, true)
+    });
+    snap(&mut world, "chat-live-thoughts", dark);
+    click(&mut world, Target::key("tile.c.chat.live_calls"));
+    snap(&mut world, "chat-live-thoughts-open", dark);
+}
+
 fn chat_background(dark: bool) {
     let jobs = [
         ("Run the two failing home-move tests on unmodified main", 27),
@@ -15458,6 +15503,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_tile", || chat_tile(dark));
         scene("chat_tile_working", || chat_tile_working(dark));
         scene("chat_live_calls", || chat_live_calls(dark));
+        scene("chat_live_thoughts", || chat_live_thoughts(dark));
         scene("chat_background", || chat_background(dark));
         scene("chat_compaction_claude", || chat_compaction_claude(dark));
         scene("chat_compacting_codex", || chat_compacting_codex(dark));

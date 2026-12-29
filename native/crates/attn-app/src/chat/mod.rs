@@ -7,7 +7,7 @@ use std::sync::Arc;
 use attn_client::{Chat, Live, Row, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{RowGap, UserRun, chat_scroll_to_end, chat_unread};
-use attn_ui::system::{Type, words};
+use attn_ui::system::{Said, Type, words};
 use rune::{El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, row};
 use rune_kit::ScrollBar;
 use serde_json::Value;
@@ -179,41 +179,80 @@ struct Tile {
     lit: Option<question::Lit>,
 }
 
-/// The calls a working chat made since its last message. They stay out of the list while the live
-/// line is closed.
+/// The calls and heading-only thoughts a working chat made since its last message or run start.
+/// They stay out of the list while the live line is closed.
 #[derive(Default)]
 struct LiveCalls {
     open: bool,
-    /// The index of the first row after that message.
     from: usize,
+    thoughts_from: usize,
     count: usize,
     failed: usize,
+    thoughts: usize,
+    latest_thought: Option<Said>,
     current: Option<Arc<Row>>,
 }
 
 impl LiveCalls {
     fn of(chat: &Chat, works: bool, open: bool) -> LiveCalls {
+        let shown_len = chat.shown().count();
+        let (from, thoughts_from) = match works {
+            true => {
+                let calls_from = live_from(chat);
+                (calls_from, live_thoughts_from(chat, calls_from))
+            }
+            false => (shown_len, shown_len),
+        };
         let mut live = LiveCalls {
             open,
-            from: match works {
-                true => live_from(chat),
-                false => chat.shown().count(),
-            },
+            from,
+            thoughts_from,
             ..LiveCalls::default()
         };
-        for row in chat.shown().skip(live.from) {
-            if row.kind() != Some(RowKind::Call) || in_background(chat, row) {
-                continue;
-            }
-            let status = |row: &Row| field_str(row.value(), "status").map(str::to_owned);
-            let runs = |row: &Row| status(row).as_deref() == Some("running");
-            live.count += 1;
-            live.failed += usize::from(status(row).as_deref() == Some("failed"));
-            if runs(row) || !live.current.as_deref().is_some_and(runs) {
-                live.current = Some(row.clone());
+        let mut prev_stub: Option<&Arc<Row>> = None;
+        let mut last_stub: Option<&Arc<Row>> = None;
+        for (i, row) in chat.shown().enumerate() {
+            match row.kind() {
+                Some(RowKind::Call) if i >= live.from && !in_background(chat, row) => {
+                    let status = |row: &Row| field_str(row.value(), "status").map(str::to_owned);
+                    let runs = |row: &Row| status(row).as_deref() == Some("running");
+                    live.count += 1;
+                    live.failed += usize::from(status(row).as_deref() == Some("failed"));
+                    if runs(row) || !live.current.as_deref().is_some_and(runs) {
+                        live.current = Some(row.clone());
+                    }
+                }
+                Some(RowKind::Reasoning) if i >= live.thoughts_from => {
+                    if folds_into_live_line(chat, row) {
+                        live.thoughts += 1;
+                        prev_stub = last_stub;
+                        last_stub = Some(row);
+                    } else if !field_str(row.value(), "text")
+                        .unwrap_or_default()
+                        .trim()
+                        .is_empty()
+                    {
+                        prev_stub = None;
+                        last_stub = None;
+                    }
+                }
+                _ => {}
             }
         }
+        live.latest_thought = last_stub
+            .and_then(|row| rows::live_thought(row, is_streaming_thought(chat, row)))
+            .or_else(|| {
+                prev_stub.and_then(|row| rows::live_thought(row, is_streaming_thought(chat, row)))
+            });
         live
+    }
+
+    fn folds_at(&self, i: usize, chat: &Chat, row: &Row) -> bool {
+        match row.kind() {
+            Some(RowKind::Call) => i >= self.from && folds_into_live_line(chat, row),
+            Some(RowKind::Reasoning) => i >= self.thoughts_from && folds_into_live_line(chat, row),
+            _ => false,
+        }
     }
 }
 
@@ -240,13 +279,57 @@ fn in_background(chat: &Chat, row: &Row) -> bool {
         .any(|task| field_str(task, "call") == Some(row.id()))
 }
 
+fn live_thoughts_from(chat: &Chat, calls_from: usize) -> usize {
+    if chat.looked().is_some() {
+        return chat.shown().count();
+    }
+    let Some(run_entry) = chat
+        .state()
+        .and_then(|state| state.pointer("/stopTarget/entry")?.as_i64())
+        .filter(|&entry| entry > 0)
+    else {
+        return calls_from;
+    };
+    chat.shown()
+        .position(|row| {
+            row.value()
+                .get("entry")
+                .or_else(|| row.value().get("from"))
+                .and_then(Value::as_i64)
+                .is_some_and(|entry| entry >= run_entry)
+        })
+        .unwrap_or_else(|| chat.shown().count())
+}
+
+pub(super) fn is_streaming_thought(chat: &Chat, row: &Row) -> bool {
+    if row.kind() != Some(RowKind::Reasoning) {
+        return false;
+    }
+    match row.value().get("streaming").and_then(Value::as_bool) {
+        Some(streaming) => streaming,
+        None => {
+            chat.looked().is_none()
+                && talk::working(chat)
+                && chat.rows().last().is_some_and(|last| last.id() == row.id())
+        }
+    }
+}
+
 fn folds_into_live_line(chat: &Chat, row: &Row) -> bool {
-    row.kind() == Some(RowKind::Call)
-        && !in_background(chat, row)
-        && !row.waits()
-        && !row.holds_rows()
-        && !approval::made_rules(row.value())
-        && approval::held_back(row.value()).is_none()
+    match row.kind() {
+        Some(RowKind::Call) => {
+            !in_background(chat, row)
+                && !row.waits()
+                && !row.holds_rows()
+                && !approval::made_rules(row.value())
+                && approval::held_back(row.value()).is_none()
+        }
+        Some(RowKind::Reasoning) => rows::is_heading_only_thought(
+            field_str(row.value(), "text").unwrap_or_default(),
+            is_streaming_thought(chat, row),
+        ),
+        _ => false,
+    }
 }
 
 fn live_key(session: &str) -> String {
@@ -463,9 +546,7 @@ impl Tile {
         let before_newest_start = failed_run::rows_before_newest_start(chat);
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
         for (i, row) in chat.shown().enumerate() {
-            if row.kind().is_none()
-                || i >= live.from && !live.open && folds_into_live_line(chat, row)
-            {
+            if row.kind().is_none() || !live.open && live.folds_at(i, chat, row) {
                 continue;
             }
             if field_str(row.value(), "ask").is_some_and(|ask| self.answers_shown.contains(ask)) {
