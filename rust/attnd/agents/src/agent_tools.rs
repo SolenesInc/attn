@@ -25,6 +25,7 @@ use tokio::sync::oneshot;
 
 use crate::agent_credential::{CalledFrom, ToolCaller};
 use crate::prelude::*;
+use crate::react::REACT;
 use crate::say::SAY;
 use attnd_base::agents::agent_script::{ScriptTool, cut_end, script_answer};
 use attnd_base::agents::agent_tools::{
@@ -109,7 +110,7 @@ impl Audience {
 }
 
 /// What a bot has in its own chat with the user and not in the chats of its routines.
-const OWN_CHAT_TOOLS: [&str; 2] = [SAY, "bot_msg"];
+const OWN_CHAT_TOOLS: [&str; 3] = [SAY, REACT, "bot_msg"];
 
 static BOT_TOOLS: LazyLock<Vec<AgentTool>> = LazyLock::new(|| {
     let tools = DEFINITIONS.tools.iter();
@@ -416,7 +417,7 @@ impl Daemon {
         keys.iter().filter(on).cloned().collect()
     }
 
-    /// The tools that this agent is offered and not every agent is. A routine's chat has nobody to write to with say.
+    /// The tools that this agent is offered and not every agent is. A routine's chat has nobody to write to with say or to react to.
     async fn launch_tools(&self, session: &str) -> Vec<AgentTool> {
         let Some(bot) = self.bot_running(session).await else {
             return Vec::new();

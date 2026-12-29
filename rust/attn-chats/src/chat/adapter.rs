@@ -326,6 +326,18 @@ impl ChatPart for Chats {
             .to_the_end(|chats| async move { chats.send(&ctx, &session, text).await })
     }
 
+    fn react<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        emoji: String,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        let (ctx, session) = (ctx.clone(), session.to_string());
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.react(&ctx, &session, emoji).await })
+    }
+
     fn place<'a>(
         &'a self,
         ctx: &'a CancelCtx,

@@ -96,6 +96,28 @@ const lines = (shown: Shown, ...opened: ReadonlyArray<string>) =>
     .filter((item) => item.kind !== 'turnEnd')
     .map(named)
 
+describe('a reaction of a bot', () => {
+  const reacted = (chosen: Shown) =>
+    chatItems(chosen, new Set()).flatMap((item) =>
+      (item.kind === 'user' || item.kind === 'card') && item.reaction !== undefined
+        ? [`${item.key} ${item.reaction}`]
+        : [],
+    )
+  const answer = { ...user('answer'), ask: 'a-1', reaction: '👍' } as ChatRow
+  const question = { ...card('question'), subject: { ask: 'a-1' } } as ChatRow
+  const state: ChatState = { status: 'idle', bot: true }
+
+  it('stands on the message, and on the card of the question that the message answers', () => {
+    const thanks = { ...user('thanks'), reaction: '❤️' } as ChatRow
+    const rows = [user('u'), question, turn('t1'), answer, turn('t2'), thanks, turn('t3')]
+    expect(reacted(chat(rows, { state }))).toEqual(['question 👍', 'thanks ❤️'])
+  })
+
+  it('stands on the answer while no card of its question is there', () => {
+    expect(reacted(chat([answer, turn('t')], { state }))).toEqual(['answer 👍'])
+  })
+})
+
 describe('the turns of a chat', () => {
   const cases: ReadonlyArray<
     readonly [string, ReadonlyArray<ChatRow>, ReadonlyArray<string>, ReadonlyArray<string>]

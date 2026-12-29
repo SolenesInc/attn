@@ -1681,6 +1681,18 @@ impl Chat {
         Ok(true)
     }
 
+    async fn react(&self, ctx: &CancelCtx, emoji: String) -> Result<(), Error> {
+        if let Err(err) = self.hear(ctx).await {
+            self.logf(&format!("read its agent's output before a reaction: {err}"));
+        }
+        let batch = Batch {
+            entries: vec![Change::React(emoji)],
+            ..Batch::default()
+        };
+        self.log.commit(batch).await?;
+        Ok(())
+    }
+
     /// Commits the batch unless who asked for it has stopped waiting, or the daemon stops. What the batch says can come
     /// from work that was given up with it.
     async fn commit(&self, ctx: &CancelCtx, batch: Batch) -> Result<Head, Error> {

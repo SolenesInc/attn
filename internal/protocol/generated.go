@@ -5251,6 +5251,9 @@ type ChatUserRow struct {
 	// Pictures corresponds to the JSON schema field "pictures".
 	Pictures []ChatPicture `json:"pictures,omitempty,omitzero"`
 
+	// Reaction corresponds to the JSON schema field "reaction".
+	Reaction *string `json:"reaction,omitempty,omitzero"`
+
 	// Restored corresponds to the JSON schema field "restored".
 	Restored *ChatRestored `json:"restored,omitempty,omitzero"`
 
@@ -15902,6 +15905,15 @@ type RateLimitedMessage struct {
 
 	// RateLimitResource corresponds to the JSON schema field "rate_limit_resource".
 	RateLimitResource string `json:"rate_limit_resource"`
+}
+
+type ReactOutcome string
+
+const ReactOutcomeReacted ReactOutcome = "reacted"
+
+type ReactResult struct {
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome ReactOutcome `json:"outcome"`
 }
 
 type ReadSecretMessage struct {

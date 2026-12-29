@@ -361,6 +361,8 @@ struct Item {
     combined_ms: Option<f64>,
     gap: RowGap,
     user_run: UserRun,
+    /// The emoji that the bot put on the answer that the card shows.
+    reaction: Option<String>,
 }
 
 impl Item {
@@ -374,6 +376,7 @@ impl Item {
             combined_ms: row.value().get("ms").and_then(Value::as_f64),
             gap: RowGap::None,
             user_run: UserRun::default(),
+            reaction: None,
         }
     }
 
@@ -552,11 +555,14 @@ impl Tile {
             .collect();
         let mut revisions = self.revisions;
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
+        let mut reactions: HashMap<&str, &str> = HashMap::new();
         for (i, row) in chat.shown().enumerate() {
             if row.kind().is_none() || !live.open && live.folds_at(i, chat, row) {
                 continue;
             }
-            if field_str(row.value(), "ask").is_some_and(|ask| self.answers_shown.contains(ask)) {
+            let answers = field_str(row.value(), "ask");
+            if let Some(ask) = answers.filter(|ask| self.answers_shown.contains(*ask)) {
+                reactions.extend(field_str(row.value(), "reaction").map(|emoji| (ask, emoji)));
                 continue;
             }
             let id = row.id();
@@ -577,6 +583,8 @@ impl Tile {
             };
         }
         for item in &mut raw {
+            let reaction = cards::ask_of(&item.row).and_then(|ask| reactions.get(ask));
+            item.reaction = reaction.map(|emoji| (*emoji).to_owned());
             item.revision = match held.get(item.key.as_str()) {
                 Some(old)
                     if Arc::ptr_eq(&old.row, &item.row)
@@ -585,6 +593,7 @@ impl Tile {
                             == item.combined_ms.map(f64::to_bits)
                         && old.gap == item.gap
                         && old.user_run == item.user_run
+                        && old.reaction == item.reaction
                         && old.within == item.within =>
                 {
                     old.revision

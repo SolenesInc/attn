@@ -21,6 +21,7 @@ import {
   wayTo,
   wordsIn,
   type ChatItem,
+  askOfCard,
 } from 'attn-phone-core/chat/items'
 import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/rules'
 import type { ChatAssistantRow, ChatReasoningRow, ChatState } from 'attn-phone-core/chat/rows.generated'
@@ -108,7 +109,6 @@ import {
   type PictureStates,
 } from './Pictures'
 import { PlacePanel, panelHeight, standingAt, viewAt } from './Place'
-import { askOfCard } from './Card'
 import { ItemView, Retry, fullKey, leastHeight, litFor, parsedRow, type Revoke, type Shown } from './Rows'
 import { Sheet, SheetOver, sheetAfter, sheetOf } from './Sheets'
 import { TreeButton, TreeOver } from './Tree'

@@ -5,8 +5,8 @@ use super::super::go_back::Side;
 use super::super::{
     Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Data, Desired, End,
     Ending, Head, Hold, Input, InputChange, InputState, Kind, Mark as JournalMark, NEWEST,
-    NotRunning, Notice, NoticeEvent, Outcome, PersonWrote, Result, Wait, applied_in_session,
-    conflict, optional_text, replace, sent_alone_end,
+    NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote, Result, Wait,
+    applied_in_session, conflict, optional_text, replace, sent_alone_end,
 };
 use super::{
     Held, InputPlace, InputRow, Kept, Mark, Parked, Placed, Said, SessionRef, Stored, lines_of,
@@ -253,6 +253,7 @@ impl Kept {
                 self.set(id, data);
                 Ok(())
             }
+            Change::React(emoji) => self.react(emoji).await,
             Change::Note(notice) => self.note(notice).await,
         }
     }
@@ -278,6 +279,20 @@ impl Kept {
             id: sent_alone_end(key),
             data: Data::End(end),
         })
+    }
+
+    async fn react(&mut self, emoji: String) -> Result<()> {
+        let run = self.timeline.run(&self.live(), NEWEST);
+        let mut newest_first = run.iter().rev();
+        let newest = newest_first.find(|(_, placed)| placed.kind == Kind::User);
+        let id = newest.map(|(_, placed)| placed.id.to_string());
+        let id = id.ok_or(NoMessage)?;
+        let mut data = self.load_data(&id).await?;
+        if let Data::User(said) = &mut data {
+            said.reaction = emoji;
+        }
+        self.set(id, data);
+        Ok(())
     }
 
     async fn note(&mut self, notice: Notice) -> Result<()> {

@@ -151,7 +151,8 @@ impl Daemon {
         }
         let seen = self.bot_chat_seen(session);
         let said = self.keep_bot_row(&bot).await;
-        if !said.line.is_empty() || state != STATE_IDLE {
+        let has_reply = !said.line.is_empty() && !self.only_reacted(&view, session, &said).await;
+        if has_reply || state != STATE_IDLE {
             pausepoint::at(BOT_ROW_KEPT).await;
             if seen {
                 self.settle_seen_chat(session).await;
@@ -173,6 +174,25 @@ impl Daemon {
                 "bots: settle the chat of {name}, which has no reply: {err}"
             ));
         }
+    }
+
+    /// Whether the bot answered with an emoji alone since the turn was last settled, and said nothing new.
+    async fn only_reacted(&self, view: &View, session: &str, said: &BotSaid) -> bool {
+        let settled = view.turn.settled_at;
+        if said.at > settled {
+            return false;
+        }
+        let Ok(log) = self.open_chat_log().await else {
+            return false;
+        };
+        let since = settled.map_or(i64::MIN, millis_of);
+        let reacted = log.chat(session).only_reacted_since(since).await;
+        reacted.unwrap_or_else(|err| {
+            self.logf(&format!(
+                "bots: read whether the chat {session} only reacted: {err}"
+            ));
+            false
+        })
     }
 
     /// Shows the ask of the bot, of its worker or of its routine in the bot's own chat.

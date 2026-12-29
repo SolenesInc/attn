@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "ed3c15f08581";
+pub const PROTOCOL_VERSION: &str = "f8864f403b59";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -6505,6 +6505,8 @@ pub struct ChatUserRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pictures: Option<Vec<ChatPicture>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub reaction: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub restored: Option<ChatRestored>,
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6522,6 +6524,7 @@ impl Default for ChatUserRow {
             id: Default::default(),
             note: Default::default(),
             pictures: Default::default(),
+            reaction: Default::default(),
             restored: Default::default(),
             text: Default::default(),
             versions: Default::default(),
@@ -6529,7 +6532,7 @@ impl Default for ChatUserRow {
     }
 }
 
-read_object!(ChatUserRow requires [0, 4, 5, 9] reads [0 "_tag" _tag required, 1 "ask" ask plain, 2 "at" at plain, 3 "author" author plain, 4 "entry" entry required, 5 "id" id required, 6 "note" note plain, 7 "pictures" pictures many_or_none, 8 "restored" restored plain, 9 "text" text required, 10 "versions" versions many_or_none]);
+read_object!(ChatUserRow requires [0, 4, 5, 10] reads [0 "_tag" _tag required, 1 "ask" ask plain, 2 "at" at plain, 3 "author" author plain, 4 "entry" entry required, 5 "id" id required, 6 "note" note plain, 7 "pictures" pictures many_or_none, 8 "reaction" reaction plain, 9 "restored" restored plain, 10 "text" text required, 11 "versions" versions many_or_none]);
 
 impl ChatUserRow {
     #[must_use]
@@ -21114,6 +21117,13 @@ impl RateLimitedMessage {
         Self::default()
     }
 }
+pub type ReactOutcome = String;
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ReactResult {
+    pub outcome: ReactOutcome,
+}
+
+read_object!(ReactResult requires [0] reads [0 "outcome" outcome required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ReadSecretMessage {
     pub cmd: String,

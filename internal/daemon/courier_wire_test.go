@@ -24,6 +24,7 @@ type chatRow struct {
 	Kind   string `json:"kind"`
 	Text   string `json:"text"`
 	Ask    string `json:"ask"`
+	React  string `json:"reaction"`
 	Event  string `json:"event"`
 	Author struct {
 		ID string `json:"id"`

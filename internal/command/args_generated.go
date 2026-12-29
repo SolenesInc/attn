@@ -300,6 +300,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"pr unwatch":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, sessionTarget: true},
 		"pr status":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, sessionTarget: true},
 		"presence":                {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"react":                   {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"review start":            {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"review check":            {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"review answer":           {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_question": "Answer a question that is still open on the document."}},
@@ -1175,6 +1176,10 @@ type PresenceArgs struct {
 	SessionID   bool `json:"session_id,omitempty"`
 	SeedIds     bool `json:"seed_ids,omitempty"`
 	SessionOnly bool `json:"session_only,omitempty"`
+}
+
+type ReactToolArgs struct {
+	Emoji string `json:"emoji,omitempty"`
 }
 
 type ReviewStartArgs struct {

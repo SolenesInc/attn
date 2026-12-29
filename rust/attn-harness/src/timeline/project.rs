@@ -220,6 +220,7 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     versions: some_of(&entry.versions),
                     restored,
                     note: start.and_then(|start| optional(&start.note)),
+                    reaction: optional(&said.reaction),
                     ..ChatUserRow::default()
                 });
                 placed.message = true;

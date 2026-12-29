@@ -243,7 +243,7 @@
   "SCOPE_B=b|CONV_A= c ": "server-env:CONV_A@b:c ONLY,SCOPE_A,CONV_A,SCOPE_B"
  },
  "harness.words": {
-  "": "attn has no way to compact a x session; close without --compact\nsession s has no chat: its harness keeps no timeline attn can watch\nshell fish gives attn no command marks\ncommand exited 3\ntranscript unavailable\n/d/programs/codex/chat/bin/x\n[\"attn_record\",\"skill\",\"ask\",\"tell\",\"say\",\"ask_answer\",\"ask_pass\",\"bot_msg\"]"
+  "": "attn has no way to compact a x session; close without --compact\nsession s has no chat: its harness keeps no timeline attn can watch\nshell fish gives attn no command marks\ncommand exited 3\ntranscript unavailable\n/d/programs/codex/chat/bin/x\n[\"attn_record\",\"skill\",\"ask\",\"tell\",\"say\",\"react\",\"ask_answer\",\"ask_pass\",\"bot_msg\"]"
  },
  "headless.environment": {
   "": "EXTRA=0|PATH=/bin",

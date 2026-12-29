@@ -115,6 +115,23 @@ describe('a module’s card in a chat', () => {
     ),
   )
 
+  it.effect('carries the emoji that the bot put on the answer to its question', () =>
+    inChat(
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.expect(testId('chat-reaction')).toExist()
+          yield* sees(w, '👍')
+          yield* w.expect(testId('chat-card')).toExist()
+        }),
+      {
+        cards: [
+          row({ subject: { ask: 'a-1' } }),
+          { _tag: 'user', id: 'yes', entry: 2, ask: 'a-1', text: 'The larch', reaction: '👍' },
+        ],
+      },
+    ),
+  )
+
   it.effect('keeps its text for a screen its module lacks and for a question that is gone', () =>
     inChat(
       (w) =>

@@ -146,6 +146,7 @@ var CommandRuns = map[string]Locator{
 	"pr unwatch":              LocatorHome,
 	"pr status":               LocatorHome,
 	"presence":                LocatorHere,
+	"react":                   LocatorHome,
 	"review start":            LocatorHere,
 	"review check":            LocatorHere,
 	"review answer":           LocatorHome,

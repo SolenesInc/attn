@@ -1,7 +1,7 @@
 import { Animation, Pressable } from '@effect/ui-native/kit'
 import { linkedSurfaces, parseMarkdown, type Parsed } from 'attn-phone-core/asks/markdown'
 import type { ChatItem } from 'attn-phone-core/chat/items'
-import { foldKey, isCompaction } from 'attn-phone-core/chat/items'
+import { askOfCard, foldKey, isCompaction } from 'attn-phone-core/chat/items'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type {
   ChatAssistantRow,
@@ -10,7 +10,6 @@ import type {
   ChatNoticeRow,
   ChatReasoningRow,
   ChatState,
-  ChatUserRow,
 } from 'attn-phone-core/chat/rows.generated'
 import { answerOf, patternWords } from 'attn-phone-core/chat/rules'
 import {
@@ -39,7 +38,7 @@ import { ParsedMarkdown, plainContext, pressLink, type MarkdownContext, type Mar
 import { Ask } from '../AskScreen'
 import { Surface } from '../Surface'
 import { HoppingDots } from '../Bots'
-import { Card, askOfCard, cardSpace } from './Card'
+import { Card, cardSpace } from './Card'
 import type { ShowMention } from '../mentions'
 import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
@@ -172,7 +171,31 @@ export const longMessage = 352
 // At most 52 characters fit a line on a 402 pt phone, so a guess from 60 stays below the real height.
 const charactersPerLine = 60
 
-const Message = (h: H, shown: Shown, row: ChatUserRow) => {
+/** The emoji that a bot put on a message or on the card of its question. */
+const Reaction = (h: H, palette: ChatPalette, emoji: string) =>
+  h.view
+    .prop('testID', 'chat-reaction')
+    .prop('pointerEvents', 'none')
+    .style({
+      padding: 2,
+      borderRadius: 16,
+      backgroundColor: palette.page,
+    })
+    .children(
+      h.view
+        .style({
+          height: 26,
+          paddingHorizontal: 7,
+          borderRadius: 13,
+          borderWidth: 1,
+          borderColor: palette.line,
+          alignItems: 'center',
+          justifyContent: 'center',
+        })
+        .children(h.text.style({ fontSize: 14, lineHeight: 20, color: palette.text }).children(emoji)),
+    )
+
+const Message = (h: H, shown: Shown, { row, reaction }: Extract<ChatItem, { readonly kind: 'user' }>) => {
   const { palette, tree } = shown
   const long = shown.long.has(row.id)
   const full = shown.opened.has(fullKey(row.id))
@@ -242,6 +265,9 @@ const Message = (h: H, shown: Shown, row: ChatUserRow) => {
               )
           : null,
       ),
+    reaction === undefined
+      ? null
+      : h.view.style({ marginTop: -8, marginRight: 6 }).children(Reaction(h, palette, reaction)),
     h.view
       .style({ flexDirection: 'row', alignItems: 'center', height: tree ? 44 : 36, marginRight: -2 })
       .children(
@@ -723,7 +749,11 @@ const Nested = <E>(h: H, palette: ChatPalette, depth: number, closes: number, el
 
 const linesAtLeast = (text: string) => Math.max(1, Math.floor(text.length / charactersPerLine))
 
-const leastMessage = ({ text, pictures = [] }: ChatUserRow) =>
+const leastMessage = ({
+  row: { text, pictures = [] },
+  reaction,
+}: Extract<ChatItem, { readonly kind: 'user' }>) =>
+  (reaction === undefined ? 0 : 22) +
   (text === '' ? 0 : Math.min(longMessage, 23 * linesAtLeast(text))) +
   (pictures.length === 0 ? 0 : Math.max(...pictures.map((picture) => sentSize(picture).height)) + 8) +
   64
@@ -758,7 +788,7 @@ export const leastHeight = (item: ChatItem): number => {
     case 'day':
       return 47
     case 'user':
-      return leastMessage(item.row)
+      return leastMessage(item)
     case 'handed':
       return 40 + (item.open ? 20 * linesAtLeast(item.row.text) + 26 : 0)
     case 'notice':
@@ -809,7 +839,7 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
         })
         .children(dayName(item.at, shown.now))
     case 'user':
-      return Message(h, shown, item.row)
+      return Message(h, shown, item)
     case 'handed':
       return Handed(h, palette, item)
     case 'notice':
@@ -836,6 +866,11 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
               onEmit: () => AppMessage.TookCardKeyboard(),
             }),
         shown.lit !== null && askId === shown.lit.ask ? CardLight(h, palette, shown.lit) : null,
+        item.reaction === undefined
+          ? null
+          : h.view
+              .style({ position: 'absolute', right: 6, bottom: 4 })
+              .children(Reaction(h, palette, item.reaction)),
       )
     }
     case 'working':

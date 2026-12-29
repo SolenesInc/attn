@@ -168,6 +168,11 @@ pub(crate) fn hang(e: El, by: Space) -> El {
     e.ml(-by.pt()).mr(-by.pt())
 }
 
+/// `e` laid over the lower edge of what stands above it, by `up`, and in from the right by `end`.
+pub(crate) fn over_lower_edge(e: El, up: Space, end: Space) -> El {
+    e.mt(-up.pt()).pr(end.pt())
+}
+
 pub(crate) fn corner(e: El, radius: Radius) -> El {
     e.radius(radius.pt())
 }

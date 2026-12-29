@@ -374,6 +374,9 @@ pub enum Change {
         key: String,
         said: Assistant,
     },
+    /// Puts the bot's emoji on the newest message that the person wrote in the open run, in place of the one it has. It is
+    /// refused with NoMessage when the open run has none.
+    React(String),
     /// Puts a notice on the open run, in place of the one of the same event that the run has. It is refused with NotRunning
     /// when no run is open. A hidden notice needs a run that attn's input started, and is refused with PersonWrote once the
     /// person wrote in the run.
@@ -516,6 +519,7 @@ pub fn is_storage_failure(err: &Error) -> bool {
 }
 
 errors! {
+    NoMessage = "chatlog: the person wrote no message in the open run";
     NotRunning = "chatlog: what the batch is for no longer runs";
     PersonWrote = "chatlog: the person wrote in the open run";
     Removed = "chatlog: the chat's log is removed";

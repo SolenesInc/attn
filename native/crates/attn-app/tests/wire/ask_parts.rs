@@ -352,6 +352,24 @@ fn a_chat_shows_the_answer_in_the_card_of_its_ask_and_as_a_message_where_no_card
 }
 
 #[test]
+fn a_bots_reaction_to_an_answer_shows_on_the_card_of_its_ask() {
+    let rows = |answer: Value| timeline(json!([card_for("a-warn"), answer]), idle());
+    let mut world = open_chat(
+        vec![answered()],
+        vec![],
+        json!([card_for("a-warn"), answer_row()]),
+    );
+    world.settle_until("the card draws the answer", |world| has(world, &pill(1)));
+    assert!(!says(&world, "👍"));
+
+    let mut answer = answer_row();
+    answer["reaction"] = json!("👍");
+    emit(&mut world, 2, true, rows(answer));
+    world.settle_until("the reaction shows", |world| says(world, "👍"));
+    assert!(checked(&world, &pill(1)) && !says(&world, "The user answered"));
+}
+
+#[test]
 fn a_chat_with_no_card_for_an_ask_shows_its_answer_as_a_message() {
     let mut world = open_chat(vec![answered()], vec![], json!([answer_row()]));
     world.settle();

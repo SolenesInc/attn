@@ -314,12 +314,6 @@ const Row = Schema.declare((input): input is ChatCardRow => typeof input === 'ob
 
 export const cardSpace = 26
 
-/** The question that a card of a bot's chat asks. */
-export const askOfCard = ({ subject }: ChatCardRow): string | undefined => {
-  const ask = typeof subject === 'object' && subject !== null && 'ask' in subject ? subject.ask : undefined
-  return typeof ask === 'string' ? ask : undefined
-}
-
 /** A module's card in a chat. It shows the row's text line while its module does not run or draws nothing. */
 export const Card = Native.component({
   name: 'Card',

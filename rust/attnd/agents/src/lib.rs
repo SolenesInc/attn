@@ -26,6 +26,7 @@ mod inbox_from;
 mod inbox_paste;
 mod inbox_start_cause;
 mod prelude;
+mod react;
 mod returned_input;
 mod say;
 mod tender_resume;
@@ -77,6 +78,7 @@ pub fn register(f: &mut Features) {
     courier::register(f);
     external_mcp::register(f);
     inbox_delivery::register(f);
+    react::register(f);
     say::register(f);
     ws_session_message::register(f);
 }

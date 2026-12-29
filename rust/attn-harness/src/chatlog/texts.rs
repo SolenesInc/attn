@@ -10,6 +10,7 @@ pub struct Texts {
     pub bots_own: bool,
     outcome: Outcome,
     card: bool,
+    reacted: bool,
     newest: Option<Entry>,
     sent: Option<Entry>,
 }
@@ -42,6 +43,7 @@ impl Texts {
     pub fn hear(&mut self, entry: &Entry) {
         match &*entry.data {
             Data::End(end) => self.outcome.clone_from(&end.outcome),
+            Data::User(said) => self.reacted |= !said.reaction.is_empty(),
             Data::Card(card) => self.card |= card.by_agent && !card.run.is_empty(),
             Data::Assistant(said) if has_words(&said.text) => {
                 keep_newer(&mut self.newest, entry);
@@ -60,6 +62,7 @@ impl Texts {
             self.outcome.clone_from(&part.outcome);
         }
         self.card |= part.card;
+        self.reacted |= part.reacted;
         if let Some(newest) = &part.newest {
             keep_newer(&mut self.newest, newest);
         }
@@ -70,7 +73,9 @@ impl Texts {
 
     /// The newest text of the run that is a message.
     pub fn newest(&self) -> Option<&Entry> {
-        let sent_nothing = self.outcome == Outcome::ANSWERED && self.sent.is_none() && !self.card;
+        let answered_without_words = self.card || self.reacted;
+        let sent_nothing =
+            self.outcome == Outcome::ANSWERED && self.sent.is_none() && !answered_without_words;
         if self.outcome == Outcome::NO_REPLY {
             None
         } else if self.bots_own && !sent_nothing {
@@ -118,10 +123,19 @@ impl Chat {
         let side = self.side;
         let told = async move |kept: &mut Kept| {
             let run = kept.last_end(side, before);
-            let told = [Kind::Assistant, Kind::Card];
+            let told = [Kind::Assistant, Kind::Card, Kind::User];
             kept.between(side, run, before, &told).await
         };
         self.read(told).await
+    }
+
+    /// Whether the newest run ended after that time, in milliseconds, and answered the person with an emoji alone.
+    pub async fn only_reacted_since(&self, at: i64) -> Result<bool, Error> {
+        let Some(end) = self.first(self.last_end().await? - 1, Kind::End).await? else {
+            return Ok(false);
+        };
+        let texts = self.texts_before(end.seq).await?;
+        Ok(ended_at(&end) > at && texts.reacted && texts.sent.is_none() && !texts.card)
     }
 
     /// What the open run tells of its texts.

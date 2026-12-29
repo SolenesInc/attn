@@ -28,11 +28,11 @@ export type WorkingThought = {
 
 export type ChatItem = { readonly key: string } & (
   | { readonly kind: 'day'; readonly at: number }
-  | { readonly kind: 'user'; readonly row: ChatUserRow }
+  | { readonly kind: 'user'; readonly row: ChatUserRow; readonly reaction?: string }
   | { readonly kind: 'handed'; readonly row: ChatAttnRow; readonly open: boolean }
   | { readonly kind: 'notice'; readonly row: ChatNoticeRow }
   | { readonly kind: 'compaction'; readonly row: ChatNoticeRow; readonly inTurn: boolean }
-  | { readonly kind: 'card'; readonly row: ChatCardRow }
+  | { readonly kind: 'card'; readonly row: ChatCardRow; readonly reaction?: string }
   | { readonly kind: 'working'; readonly thought?: WorkingThought }
   | { readonly kind: 'worked'; readonly ms?: number; readonly open: boolean }
   | {
@@ -383,6 +383,31 @@ const replyComes = (shown: Shown): boolean =>
 export const foldKey = (item: Extract<ChatItem, { readonly kind: 'worked' }>): string =>
   item.key.slice(0, -'/worked'.length)
 
+/** The question that a card of a bot's chat asks. */
+export const askOfCard = ({ subject }: ChatCardRow): string | undefined => {
+  const ask = typeof subject === 'object' && subject !== null && 'ask' in subject ? subject.ask : undefined
+  return typeof ask === 'string' ? ask : undefined
+}
+
+/** Puts the emoji of each reaction on its message, or on the card of the question that the message answers. */
+const withReactions = (items: ReadonlyArray<ChatItem>): ReadonlyArray<ChatItem> => {
+  const reacted = items.flatMap((item) =>
+    item.kind === 'user' && item.row.reaction !== undefined ? [item.row] : [],
+  )
+  if (reacted.length === 0) return items
+  const cards = new Set(items.flatMap((item) => (item.kind === 'card' ? [askOfCard(item.row)] : [])))
+  const onCard = (row: ChatUserRow) => row.ask !== undefined && cards.has(row.ask)
+  const ofAsk = new Map<string | undefined, string | undefined>(
+    reacted.filter(onCard).map(({ ask, reaction }) => [ask, reaction]),
+  )
+  return items.map((item) => {
+    if (item.kind !== 'user' && item.kind !== 'card') return item
+    const { reaction } = item.kind === 'card' ? { reaction: ofAsk.get(askOfCard(item.row)) } : item.row
+    if (reaction === undefined || (item.kind === 'user' && onCard(item.row))) return item
+    return { ...item, reaction }
+  })
+}
+
 export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyArray<ChatItem> => {
   const items: Array<ChatItem> = []
   let day: number | undefined
@@ -407,7 +432,7 @@ export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyAr
     (runs.length === 0 || runs.at(-1)!.boundary)
   )
     items.push({ kind: 'working', key: 'live/working' }, { kind: 'turnEnd', key: 'live/turnEnd' })
-  return items
+  return withReactions(items)
 }
 
 export type Way = {

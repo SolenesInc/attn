@@ -1,0 +1,13 @@
+commands:
+  - name: react
+    summary: react to the user's newest message with an emoji
+    bots_only: true
+    runs: home
+    grant: own
+    effect: record
+    tool: true
+    doc: |
+      React to the user's newest message, or to the card they just answered, with one emoji. Use it where an emoji beats a sentence: 👍 after a plain "yes" or "ok", or a choice on your card; ❤️ after a plain "thanks"; 🎉 for good news or 😂 for something funny, when it needs nothing from you. These are examples; pick whichever fits. If work follows, do it and send the result with `say`. Never react in place of an answer to a question or a request, or just to seem friendly.
+    args:
+      - {name: emoji, type: text, required: true, cli: pos, doc: "one emoji, such as 👍, ❤️, 🎉 or 😂"}
+    result: ReactResult

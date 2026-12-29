@@ -546,6 +546,10 @@ impl Harness {
         self.asked(session).await?.send(ctx, text).await
     }
 
+    pub async fn react(&self, ctx: &CancelCtx, session: &str, emoji: String) -> Result<(), Error> {
+        self.asked(session).await?.react(ctx, emoji).await
+    }
+
     pub async fn place(&self, ctx: &CancelCtx, session: &str, card: Card) -> Result<String, Error> {
         self.held_chat(session).await?.place(ctx, card).await
     }

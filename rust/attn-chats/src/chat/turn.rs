@@ -78,6 +78,7 @@ pub(super) fn handed(input: &Input, held: bool, at: i64) -> Add {
             at,
             pictures: input.pictures.clone(),
             branch: input.branch.clone(),
+            reaction: String::new(),
         }),
     };
     let id = [HANDED_ENTRY, &input.id].concat();

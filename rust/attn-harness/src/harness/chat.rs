@@ -169,6 +169,14 @@ pub trait ChatPart: Send + Sync {
         text: String,
     ) -> BoxFuture<'a, Result<bool, Error>>;
 
+    /// Puts the emoji of the chat's bot on the newest message that the person wrote in the open run.
+    fn react<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        emoji: String,
+    ) -> BoxFuture<'a, Result<(), Error>>;
+
     /// Gives the card's id.
     fn place<'a>(
         &'a self,

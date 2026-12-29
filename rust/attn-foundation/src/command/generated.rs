@@ -293,6 +293,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "pr unwatch", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: true, fixes: &[] },
     Spec { name: "pr watch", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: true, fixes: &[("bad_mode", "Pass {mode} green, codex or formal-review."), ("reviewer_without_formal_review", "Pass {reviewer} together with {mode} formal-review, or leave it out.")] },
     Spec { name: "presence", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: true, external: false, caller: "", session_target: false, fixes: &[] },
+    Spec { name: "react", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "review answer", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_question", "Answer a question that is still open on the document.")] },
     Spec { name: "review check", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: true, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "review start", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: true, external: false, caller: "", session_target: false, fixes: &[] },
@@ -1735,6 +1736,13 @@ pub struct PresenceArgs {
     pub seed_ids: bool,
     #[serde(deserialize_with = "zero_if_null")]
     pub session_only: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReactToolArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub emoji: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

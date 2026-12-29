@@ -168,6 +168,9 @@ pub struct User {
     pub pictures: Vec<ChatPicture>,
     #[serde(skip_serializing_if = "is_default")]
     pub branch: Option<BranchStart>,
+    /// The emoji that the chat's bot put on it.
+    #[serde(skip_serializing_if = "is_default")]
+    pub reaction: String,
 }
 
 /// What attn handed the agent, which no person wrote.

@@ -235,6 +235,7 @@ export interface ChatUserRow {
     readonly id:        string;
     readonly note?:     string;
     readonly pictures?: ChatPicture[];
+    readonly reaction?: string;
     readonly restored?: Restored;
     readonly text:      string;
     readonly versions?: number[];

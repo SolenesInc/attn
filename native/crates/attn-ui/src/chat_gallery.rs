@@ -447,6 +447,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 },
                 None,
                 (None, None),
+                None,
                 &t,
             )
             .key("chat.person"),
@@ -462,6 +463,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 },
                 None,
                 (None, None),
+                Some("👍"),
                 &t,
             )
             .key("chat.person.joined"),
@@ -901,6 +903,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         UserRun::default(),
         None,
         (Some(went), Some(under)),
+        None,
         &t,
     );
     let place = |i: usize, said: &str, depth, lines, shown: bool| {

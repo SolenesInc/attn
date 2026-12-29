@@ -4,10 +4,10 @@ use std::rc::Rc;
 use attn_client::{Row, RowKind};
 use attn_ui::blocks::{
     CHAT_MEASURE, CallLine, CallMark, CallWhat, DiffSign, Kept, RowGap, USER_FOLD_HEIGHT,
-    call_detail, call_diff_card, call_read_card, call_shell_card, call_tool_card, chat_answer,
-    chat_card_row, chat_compaction, chat_from_line, chat_given, chat_measure, chat_notice,
-    chat_reply_dots, chat_row, folded_body, person_said, spaced_row, thought_row, thought_said,
-    within_work, work_line, work_rail,
+    call_detail, call_diff_card, call_read_card, call_shell_card, call_tool_card, card_reaction,
+    chat_answer, chat_card_row, chat_compaction, chat_from_line, chat_given, chat_measure,
+    chat_notice, chat_reply_dots, chat_row, folded_body, person_said, spaced_row, thought_row,
+    thought_said, within_work, work_line, work_rail,
 };
 use attn_ui::system::{Button, Look, Part, Said, Size, Type, words};
 use attn_ui::{GlyphButton, Tokens, glyph};
@@ -74,15 +74,10 @@ pub(super) fn build(
     if item.row.kind() == Some(RowKind::Card) {
         let selected = tile.row() == Some(item.key.as_str());
         let card = super::cards::card(state, pane, session, (i, &item.row), t);
-        return spaced_row(
-            chat_measure(chat_card_row(
-                card,
-                tile.light(session, &item.key, t),
-                selected,
-                t,
-            )),
-            item.gap,
-        );
+        let light = tile.light(session, &item.key, t);
+        let reaction = item.reaction.as_ref().map(|emoji| card_reaction(emoji, t));
+        let card = chat_card_row(card, light, reaction, selected, t);
+        return spaced_row(chat_measure(card), item.gap);
     }
     let open = tile.is_open(&item.key, &item.row);
     let selected = tile.row() == Some(item.key.as_str());
@@ -393,7 +388,16 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             let at = (ctx.pane, ctx.session);
             let above = (ctx.standing).and_then(|standing| place::went(at, standing, t));
             let under = ctx.standing.map(|standing| place::under(at, standing, t));
-            person_said(pictures, body, ctx.user_run, toggle, (above, under), t)
+            let reaction = value.get("reaction").and_then(Value::as_str);
+            person_said(
+                pictures,
+                body,
+                ctx.user_run,
+                toggle,
+                (above, under),
+                reaction,
+                t,
+            )
         }
         Some(RowKind::Attn) => handed(ctx, value, t),
         Some(RowKind::Assistant) => {

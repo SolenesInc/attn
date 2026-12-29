@@ -119,13 +119,37 @@ pub fn chat_pictures(tiles: Vec<El>) -> El {
         .children(tiles)
 }
 
-/// A person's message, with what goes `above` and `under` it.
+/// The height of the mark that holds an emoji, as react-2-proposed.png on s-nb7wj8 draws it.
+const REACTION: f32 = 24.0;
+
+/// The emoji that a bot put on what stands above it, over its lower right corner.
+fn reaction_mark(emoji: &str, up: Space, end: Space, t: &Tokens) -> El {
+    let face = door::inset(
+        row().items_center().justify_center().h(REACTION),
+        Space::S6,
+        Space::S0,
+    )
+    .fill(t.bg_panel)
+    .border(1.0, t.border)
+    .child(words(emoji.to_owned(), Type::Body, t.text_primary).single_line());
+    let ring = door::inset(row().fill(t.bg_tile), Space::S2, Space::S2);
+    let mark = door::corner(ring, Radius::Round).child(door::corner(face, Radius::Round));
+    door::over_lower_edge(row().w_full().justify_end().child(mark), up, end)
+}
+
+/// The emoji that a bot put on the answer of the card it stands over.
+pub fn card_reaction(emoji: &str, t: &Tokens) -> El {
+    reaction_mark(emoji, Space::S12, Space::S12, t)
+}
+
+/// A person's message, with what goes `above` and `under` it, and the emoji that a bot put on it.
 pub fn person_said(
     pictures: Option<El>,
     body: Option<El>,
     run: UserRun,
     fold: Option<El>,
     (above, under): (Option<El>, Option<El>),
+    reaction: Option<&str>,
     t: &Tokens,
 ) -> El {
     let outer = Radius::Panel.pt();
@@ -154,6 +178,7 @@ pub fn person_said(
         .hover_group()
         .children(above)
         .child(bubble)
+        .children(reaction.map(|emoji| reaction_mark(emoji, Space::S8, Space::S6, t)))
         .children(under)
 }
 
@@ -1210,9 +1235,17 @@ fn chat_ground(inner: El, selected: bool, t: &Tokens) -> El {
 }
 
 /// A card's row, whose card has the edges of the messages and of the composer. The ground of a
-/// selected one shows around the card, and `light` lies over its border.
-pub fn chat_card_row(card: El, light: Option<El>, selected: bool, t: &Tokens) -> El {
+/// selected one shows around the card, `light` lies over its border, and `reaction` over
+/// its corner.
+pub fn chat_card_row(
+    card: El,
+    light: Option<El>,
+    reaction: Option<El>,
+    selected: bool,
+    t: &Tokens,
+) -> El {
     let card = col().w_full().child(card).children(light);
+    let card = col().w_full().child(card).children(reaction);
     let ground = chat_ground(card, selected, t);
     col().w_full().child(door::hang(ground, Space::S8))
 }

@@ -11034,6 +11034,12 @@ model RoutineReportResult {
   outcome: RoutineReportOutcome;
 }
 
+enum ReactOutcome { reacted }
+
+model ReactResult {
+  outcome: ReactOutcome;
+}
+
 enum SayOutcome { sent }
 
 model SayResult {
@@ -13823,6 +13829,8 @@ model ChatUserRow {
   restored?: ChatRestored;
   // What the agent was told, before this message, of the turns that it left.
   note?: string;
+  // The emoji that the chat's bot put on this message.
+  reaction?: string;
   // When it was written, ms since the epoch.
   at?: safeint;
 }
