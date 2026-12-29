@@ -19,6 +19,7 @@ mod background;
 mod brout;
 mod bus;
 mod chat;
+mod costs;
 mod delegation;
 mod desktop;
 mod file_openers;
@@ -367,6 +368,7 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
         ("session defaults", "Agents and models"),
         ("sessions", "Agents and models"),
         ("configuration", "Agents and models"),
+        ("notices", "Costs"),
     ] {
         retype(&mut world, "settings.search.field", query);
         assert!(

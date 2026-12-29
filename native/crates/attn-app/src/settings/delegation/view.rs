@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use attn_protocol::{DelegationChoice, DelegationPreferences, DelegationRole, DelegationSelection};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    Actions, Block, Column, Empty, Field, Inline, Notice, Prose, Section, SettingRow, Status,
+    Actions, Block, Column, Empty, Field, Inline, Notice, SettingGroup, SettingItem, Status,
     SubRow, Table, TableColumns, TableRow,
 };
 use attn_ui::system::{self, Control, IconSize, Look, Size, TextInput, Tone, Type};
@@ -20,8 +20,7 @@ use crate::settings::sections::Section as Page;
 /// wider, an open role's "Instructions" label runs into the note beside it.
 const RUNS_ON: f32 = 324.0;
 const NOT_SAID: &str = "No condition yet. The agent cannot pick this.";
-const DESCRIPTION_HINT: &str =
-    "Prose, as long as it needs to be. The first line is what the table shows.";
+const DESCRIPTION_HINT: &str = "First line shows in the table.";
 
 macro_rules! stroke {
     () => {
@@ -135,24 +134,20 @@ fn plural(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
-fn lead_text(enabled: bool) -> &'static str {
+fn toggle_copy(enabled: bool) -> &'static str {
     if enabled {
-        "Roles guide agents that delegate. Each role has a model; an agent reads this table and picks the row that fits the work."
+        "Route delegated agents by role."
     } else {
-        "Off. Agents that delegate pick harness and model on their own. Turn on to route them through this table."
+        "Off. Agents pick harness and model themselves."
     }
 }
 
-pub(in crate::settings) fn pill(state: &State, t: &Tokens) -> Option<El> {
-    if state.window.settings.section != Page::Delegation {
-        return None;
-    }
-    let on = page_state(state).preferences.as_ref()?.enabled;
-    Some(El::from(system::switch(
+fn toggle_card(enabled: bool, t: &Tokens) -> Block {
+    let switch = El::from(system::switch(
         "settings.delegation.switch",
         "Delegation preferences",
-        on,
-        system::Beside::State,
+        enabled,
+        system::Beside::Nothing,
         false,
         t,
         |state: &mut State, tx: &mut Tx| {
@@ -162,7 +157,17 @@ pub(in crate::settings) fn pill(state: &State, t: &Tokens) -> Option<El> {
             next.enabled = !next.enabled;
             commit(state, next, tx);
         },
-    )))
+    ));
+    SettingGroup::untitled("settings.delegation.card", "Delegation preferences")
+        .row(
+            SettingItem::new(
+                "settings.delegation.toggle",
+                "Delegation preferences",
+                switch,
+            )
+            .copy(toggle_copy(enabled)),
+        )
+        .build(t)
 }
 
 pub(super) fn route_through(state: &State, selection: &DelegationSelection) -> (Route, Rules) {
@@ -245,11 +250,7 @@ pub(in crate::settings) fn page(state: &State, t: &Tokens) -> Vec<Block> {
         .iter()
         .map(|t| table::label(table::view(expanded, t)))
         .collect();
-    let mut out = vec![
-        Prose::lead("settings.delegation.lead", lead_text(preferences.enabled))
-            .quiet(!preferences.enabled)
-            .build(t),
-    ];
+    let mut out = vec![toggle_card(preferences.enabled, t)];
     if !d.error.is_empty() {
         out.push(Notice::error("settings.delegation.error", d.error.clone()).build(t));
     }
@@ -771,7 +772,7 @@ fn fallback_row(state: &State, d: &Delegation, runs_on: Column, t: &Tokens) -> T
         true,
         t,
     ))
-    .subtitle("When no role fits the work. Agents use this instead of choosing a model themselves.")
+    .subtitle("Used when no role fits.")
     .more("Anything else details")
     .open(open);
     if let Some(chip) = model_chip(state, Slot::Fallback, "Model for anything else", t) {
@@ -848,7 +849,7 @@ fn empty(can_adopt: bool, t: &Tokens) -> Empty {
     Empty::new(
         "settings.delegation.empty",
         "No roles yet",
-        "Start with Attn's maintained roles, then pick a model for each. Attn keeps their instructions current; the model choices stay yours.",
+        "Start with Attn's roles, then pick a model for each.",
         [
             El::from(
                 system::Button::new("Add Attn roles")
@@ -988,15 +989,26 @@ fn adoption_panel(
     t: &Tokens,
 ) -> Block {
     let open = page_state(state).adoption_open.as_deref();
-    Section::new("settings.delegation.adoption", "Adopt maintained roles")
-        .description("Some Attn roles look like roles you already have. Choose whether to add them beside your custom rows or replace one. Replacing keeps that row's model choices and on/off state.")
-        .push_all(missing.iter().zip(names).map(|(template, name)| {
+    SettingGroup::new("settings.delegation.adoption", "Adopt maintained roles")
+        .description("Add beside existing roles or replace one (keeps its models and state).")
+        .rows(missing.iter().zip(names).map(|(template, name)| {
             let template = table::template_key(template);
-            let select = adoption_select(preferences, adoption, &template, name, open == Some(template.as_str()))
-                .trigger(crate::settings::select_kit(t));
-            SettingRow::new(format!("settings.delegation.adoption.{template}"), name.clone(), "", select).build(t)
+            let select = adoption_select(
+                preferences,
+                adoption,
+                &template,
+                name,
+                open == Some(template.as_str()),
+            )
+            .trigger(crate::settings::select_kit(t));
+            SettingItem::new(
+                format!("settings.delegation.adoption.{template}"),
+                name.clone(),
+                select,
+            )
         }))
-        .push(
+        .row(SettingItem::block(
+            "settings.delegation.adoption.actions.row",
             Actions::new("settings.delegation.adoption.actions")
                 .push(
                     button("Cancel", Look::Plain, t, |state: &mut State, _: &mut Tx| {
@@ -1014,7 +1026,7 @@ fn adoption_panel(
                         .key("settings.delegation.adoption.confirm"),
                 )
                 .build(),
-        )
+        ))
         .build(t)
 }
 

@@ -4705,6 +4705,32 @@ fn settings_costs(dark: bool) {
     snap(&mut world, "settings-costs", dark);
 }
 
+fn settings_skills(dark: bool) {
+    let mut world = settings_world(
+        dark,
+        "skills",
+        "skills",
+        &[("attn_stack_enabled", "true")],
+        |_| {},
+        |daemon| {
+            daemon.on("delegation_preferences_get", |_: &Request| {
+                message(attn_protocol::DelegationPreferencesResultMessage {
+                    success: true,
+                    preferences: Some(attn_protocol::DelegationPreferences {
+                        workflow_skill_enabled: true,
+                        ..attn_protocol::DelegationPreferences::default()
+                    }),
+                    templates: Some(Vec::new()),
+                    expanded_roles: Some(Vec::new()),
+                    workflow_skill_paths: Some(Vec::new()),
+                    ..attn_protocol::DelegationPreferencesResultMessage::new()
+                })
+            });
+        },
+    );
+    snap(&mut world, "settings-skills", dark);
+}
+
 fn settings_analytics(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), seeds());
     if let Some(settings) = state.settings.as_mut() {
@@ -15293,6 +15319,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("settings_brout", || settings_brout(dark));
         scene("settings_analytics", || settings_analytics(dark));
         scene("settings_costs", || settings_costs(dark));
+        scene("settings_skills", || settings_skills(dark));
         scene("settings_analytics_populated", || {
             settings_analytics_populated(dark, false)
         });

@@ -1,6 +1,8 @@
 use attn_protocol::go_values::ATTN_STACK;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Inline, Refusal, SettingRow, Table, TableColumns, TableRow};
+use attn_ui::blocks::{
+    Block, Inline, Refusal, SettingGroup, SettingItem, Table, TableColumns, TableRow,
+};
 use attn_ui::system::{self, Beside, Look, Tone, Type, tag, words};
 use rune::{El, Tx};
 
@@ -69,31 +71,30 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     };
     let failed = refusal
         .map(|reason| Refusal::new("settings.refusal.attn-workflow", reason.to_owned()).build(t));
+    let live = on(state);
     vec![
-        SettingRow::new(
-            "settings.skills.workflow",
-            "attn-workflow",
-            "attn's processes and roles. Attn roles and the Attn Stack both use it.",
-            control,
-        )
-        .note(failed)
-        .nest(attn_stack(state, t))
-        .build(t),
+        SettingGroup::untitled("settings.block.skills", "Skills")
+            .row(
+                SettingItem::new("settings.skills.workflow", "attn-workflow", control)
+                    .copy("Processes for Attn roles and the Attn Stack.")
+                    .under(failed),
+            )
+            .row(attn_stack(state, live, t))
+            .row(SettingItem::block(
+                "settings.skills.table.row",
+                skills(live, t),
+            ))
+            .build(t),
     ]
 }
 
-fn attn_stack(state: &State, t: &Tokens) -> Block {
+fn attn_stack(state: &State, live: bool, t: &Tokens) -> SettingItem {
     let locked = locked(state);
-    let live = on(state);
     let switch = El::from(system::switch(
         format!("settings.feature.{KEY}"),
         controls::feature(KEY).name,
         live,
-        if locked {
-            Beside::Nothing
-        } else {
-            Beside::State
-        },
+        Beside::Nothing,
         locked,
         t,
         toggle,
@@ -111,18 +112,10 @@ fn attn_stack(state: &State, t: &Tokens) -> Block {
         switch
     };
     let note = controls::refusal_beside(state, KEY, format!("settings.feature.{KEY}"), t)
-        .or_else(|| left_behind(state, t))
-        .or_else(|| live.then(|| small("Type /a- in Claude Code or $a- in Codex.", t)));
-    SettingRow::new(
-        "settings.skills.attn-stack",
-        "Attn Stack",
-        "Skills you type by name, such as /a-discuss.",
-        control,
-    )
-    .note(note)
-    .recessed()
-    .nest(skills(live, t))
-    .build(t)
+        .or_else(|| left_behind(state, t));
+    SettingItem::new("settings.skills.attn-stack", "Attn Stack", control)
+        .copy("/a- in Claude Code, $a- in Codex. Turning it off removes them.")
+        .under(note)
 }
 
 fn skills(live: bool, t: &Tokens) -> Block {

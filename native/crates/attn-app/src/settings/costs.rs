@@ -3,7 +3,7 @@ use attn_protocol::{
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    Block, Facts, Notice, Prose, Section, Status, Table, TableColumns, TableRow,
+    Block, Facts, Notice, SettingGroup, SettingItem, Status, Table, TableColumns, TableRow,
 };
 use attn_ui::system::{self, Segment, Segmented};
 use rune::{El, Tx};
@@ -135,18 +135,16 @@ fn stretch_words(days: i64) -> String {
 }
 
 fn tasks(costs: &ModelCosts, t: &Tokens) -> Block {
-    let section = Section::new("settings.costs.tasks.part", "attn's model calls").description(
-        "What attn spent on its own model calls, outside any agent session. * marks a cost that leaves out calls with no price.",
-    );
+    let mut group = SettingGroup::new("settings.costs.tasks.part", "attn's model calls");
+    if costs.tasks.iter().any(|task| task.has_unpriced_usage) {
+        group = group.aside("* excludes unpriced calls");
+    }
     if costs.tasks.is_empty() {
-        return section
-            .push(
-                Prose::empty(
-                    "settings.costs.tasks.empty",
-                    format!("No model calls in {}.", stretch_words(costs.days)),
-                )
-                .build(t),
-            )
+        return group
+            .row(SettingItem::empty(
+                "settings.costs.tasks.empty",
+                format!("No model calls in {}.", stretch_words(costs.days)),
+            ))
             .build(t);
     }
     let mut columns = TableColumns::new("Task");
@@ -159,36 +157,38 @@ fn tasks(costs: &ModelCosts, t: &Tokens) -> Block {
             .cell(tokens, count(task.tokens_in + task.tokens_out))
             .cell(cost, priced(task.cost_usd, task.has_unpriced_usage))
     });
-    section
-        .push(
+    group
+        .row(SettingItem::block(
+            "settings.costs.tasks.row",
             Table::new("settings.costs.tasks", columns)
                 .compact()
                 .named("attn's model calls")
                 .rows(rows)
                 .build(t),
-        )
+        ))
         .build(t)
 }
 
 fn notice_runs(runs: &NoticeRunCost, days: i64, t: &Tokens) -> Block {
-    let section = Section::new(
+    let mut group = SettingGroup::new(
         "settings.costs.notice-runs.part",
         "Runs the supervisor's notices started",
     )
-    .description("An agent may have needed these runs anyway, so they are not added to the supervisor's own calls.");
+    .description("Counted separately from supervisor calls.");
+    if runs.runs > 0 && runs.has_unpriced_usage {
+        group = group.aside("* excludes unpriced usage");
+    }
     if runs.runs == 0 {
-        return section
-            .push(
-                Prose::empty(
-                    "settings.costs.notice-runs.empty",
-                    format!("No notice started a run in {}.", stretch_words(days)),
-                )
-                .build(t),
-            )
+        return group
+            .row(SettingItem::empty(
+                "settings.costs.notice-runs.empty",
+                format!("No notice started a run in {}.", stretch_words(days)),
+            ))
             .build(t);
     }
-    section
-        .push(
+    group
+        .row(SettingItem::block(
+            "settings.costs.notice-runs.row",
             Facts::new("settings.costs.notice-runs")
                 .tiles()
                 .code("settings.costs.notice-runs.runs", "Runs", count(runs.runs))
@@ -208,7 +208,7 @@ fn notice_runs(runs: &NoticeRunCost, days: i64, t: &Tokens) -> Block {
                     priced(runs.cost_usd, runs.has_unpriced_usage),
                 )
                 .build(t),
-        )
+        ))
         .build(t)
 }
 

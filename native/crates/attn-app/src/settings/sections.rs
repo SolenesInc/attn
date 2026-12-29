@@ -167,14 +167,14 @@ pub(crate) const GROUPS: &[Group] = &[
             item(
                 Section::Skills,
                 "Skills",
-                "What attn writes into your harnesses' skill folders (~/.claude/skills, ~/.agents/skills). Everything that depends on something else sits under it.",
-                "skills attn-workflow attn stack slash commands install a- discuss align plan prototype debug correct reframe sharpen reflect catchup ketchup video",
+                "",
+                "skills skill harnesses writes attn-workflow attn stack slash commands install a- discuss align plan prototype debug correct reframe sharpen reflect catchup ketchup video claude agents folders",
             ),
             item(
                 Section::Costs,
                 "Costs",
-                "What attn's own model calls cost, outside any agent session, and apart from them the runs the attention supervisor's notices started.",
-                "costs cost spend spending money dollars usd price tokens model calls classifier session titles activity instructions attention supervisor paired senders notice runs",
+                "",
+                "costs cost spend spending money dollars usd price tokens model calls classifier session titles activity instructions attention supervisor paired senders notice notices runs agent",
             ),
         ],
     },

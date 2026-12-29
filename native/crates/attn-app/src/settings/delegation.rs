@@ -10,7 +10,7 @@ use rune::Tx;
 use super::harnesses;
 use super::sections::Section;
 use crate::State;
-pub(super) use view::{overlay, page, pill};
+pub(super) use view::{overlay, page};
 
 #[derive(Default)]
 pub(crate) struct Delegation {

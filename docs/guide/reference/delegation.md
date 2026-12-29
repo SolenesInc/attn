@@ -359,6 +359,13 @@ roles or set a role's model.
 [Building with roles](../tutorials/building-with-roles.md) walks through a whole
 change with them.
 
+### Skills and the Attn Stack
+
+**Settings → Skills** manages the skills Attn writes into your harnesses' skill folders (`~/.claude/skills`, `~/.agents/skills`):
+
+- **`attn-workflow`**: holds Attn's processes and roles. Both Attn's bundled roles and the Attn Stack require it. Install it from **Settings → Skills** or with `attn workflow install`.
+- **Attn Stack** (`attn_stack_enabled`, off by default): installs the `a-*` skills you type directly by name: `/a-*` in Claude Code (such as `/a-discuss`) and `$a-*` in Codex (such as `$a-discuss`). Requires `attn-workflow` first. Turning it off removes those skills from your harnesses' skill folders.
+
 ## Watching pull requests
 
 An agent that opened or reviews a pull request runs `attn pr watch <url>` to
