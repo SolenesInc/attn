@@ -267,12 +267,14 @@ impl Provider {
         if !self.answers_with(account, set) {
             if signed {
                 connection.state = "ended".into();
+                connection.payer = self.sign_in_name.map(String::from);
             }
             connection.message = Some(self.needs(account));
             return connection;
         }
         if !signed && facts.refused(self.id) {
             connection.state = "refused".into();
+            connection.payer = Some(self.payer(sold, signed, &facts.plan).label);
             connection.message = Some(format!(
                 "{} refused the key. Replace it in Settings → Chat.",
                 self.name

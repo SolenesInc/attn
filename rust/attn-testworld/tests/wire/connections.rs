@@ -119,6 +119,12 @@ fn attnx_names_each_keys_start_and_one_opencode_key_connects_go_only_with_a_subs
     );
 }
 
+fn payer(app: &App, provider: &str) -> Option<String> {
+    let connections = connections(app);
+    let connection = connections.iter().find(|c| c.id == provider).unwrap();
+    connection.payer.clone()
+}
+
 fn since(app: &App, provider: &str, state: &str) -> Option<Timestamp> {
     let connections = connections(app);
     let connection = connections.iter().find(|c| c.id == provider).unwrap();
@@ -204,9 +210,12 @@ fn attnx_dates_a_run_refusal_but_forgets_both_key_times_on_restart() {
     let app = enable_attnx(&mut world);
     app.set(OPEN_AI, "sk-refused");
     app.set(OPEN_CODE, "subscribed");
+    let paid = payer(&app, "openai");
+    assert_eq!(paid.as_deref(), Some("ChatGPT (API)"));
     world.advance(Duration::from_mins(1));
     refused_run(&world, &app, || {});
     assert_eq!(since(&app, "openai", "refused"), Some(world.now()));
+    assert_eq!(payer(&app, "openai"), paid);
     world.restart();
     let app = world.app();
     world.settle();

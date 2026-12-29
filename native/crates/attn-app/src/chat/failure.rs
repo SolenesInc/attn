@@ -187,12 +187,8 @@ fn connection_for<'a>(
     }
     let models = talk::models(state, &ran_by.host, &ran_by.agent);
     let provider = match models.iter().find(|known| known.id == model) {
-        Some(known) => &known.provider,
-        None => connections.iter().flat_map(|c| &c.serves).find(|prefix| {
-            model
-                .strip_prefix(prefix.as_str())
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        })?,
+        Some(known) => known.provider.as_str(),
+        None => providers::provider_in(connections, model)?,
     };
     Some((providers::serving(connections, provider)?, provider))
 }

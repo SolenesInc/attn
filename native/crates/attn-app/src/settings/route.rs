@@ -1156,7 +1156,7 @@ impl Open<'_> {
             &self.value.model,
         ) {
             Some(Availability::Connect(c)) if c.state == "unsubscribed" => c.message.clone(),
-            Some(Availability::Gone) => Some(format!(
+            Some(Availability::Gone(_)) => Some(format!(
                 "{} is no longer offered. Choose another model.",
                 view(state, &self.value, self.rules).model_label
             )),
@@ -1668,9 +1668,8 @@ fn chip_words(state: &State, value: &Route, rules: &Rules, target: &str) -> Chip
     } else if matches!(payment, Some(Availability::Choose)) {
         model = Some("Choose a model".into());
     }
-    let (mut payer, warning) = payment
-        .as_ref()
-        .map_or_else(|| (String::new(), false), |p| p.words(state.window.now_ms));
+    let names_provider = payment.is_some();
+    let mut payer = (payment.as_ref()).map_or_else(String::new, Availability::provider_name);
     let mut offer_start = None;
     if let Some(Availability::Answer(_, m, home)) = payment {
         if start {
@@ -1696,7 +1695,7 @@ fn chip_words(state: &State, value: &Route, rules: &Rules, target: &str) -> Chip
             effort: effort.filter(|_| !ask),
             kind: value.kind.filter(|_| rules.switches_kind),
             setup: row.and_then(|r| r.setup),
-            missing: view.missing || warning,
+            missing: view.missing && !names_provider,
             open: picker(state).is_some_and(|p| p.target.id == target),
         },
     }

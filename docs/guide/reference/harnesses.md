@@ -40,9 +40,12 @@ For how delegations choose a harness (including delegating from a shell), see [D
 ## Models and connections in a chat
 
 The model button under the composer shows the model and effort. For Attnx,
-it also says who pays. In a new Attnx chat without a model, Enter opens
-the picker. Your words stay in the composer. Connecting a provider or
-choosing a model never sends them. Press Enter in the composer to send.
+it also says who pays. The button never says what is wrong with a provider:
+a card in the chat does, or Enter opens the picker.
+
+In a new Attnx chat without a model, Enter opens the picker. Your words
+stay in the composer. Connecting a provider or choosing a model never sends
+them. Press Enter in the composer to send.
 
 **⌘⇧M** (**Ctrl+Shift+M** on Linux) opens the picker. Arrow keys move
 between agents, providers, models, and efforts. Enter picks the model

@@ -39,6 +39,17 @@ pub(crate) fn serving<'a>(
         .find(|c| c.serves.iter().any(|s| s == provider))
 }
 
+/// The provider that a model's id names, for a model that is on no list.
+pub(crate) fn provider_in<'a>(connections: &'a [ChatConnection], model: &str) -> Option<&'a str> {
+    let mut serves = connections.iter().flat_map(|c| &c.serves);
+    let provider = serves.find(|prefix| {
+        model
+            .strip_prefix(prefix.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    });
+    provider.map(String::as_str)
+}
+
 pub(crate) fn payer<'a>(c: &'a ChatConnection, provider: &str) -> Option<&'a ChatPayer> {
     c.payers.as_ref()?.iter().find(|p| p.serves == provider)
 }
@@ -197,37 +208,19 @@ pub(super) fn choice_group<'a>(o: &'a Open, choice: &'a Choice) -> &'a str {
 pub(crate) enum Availability<'a> {
     Choose,
     Checking,
-    Gone,
+    Gone(Option<&'a ChatConnection>),
     Connect(&'a ChatConnection),
     Answer(&'a ChatConnection, &'a HarnessModel, &'a ChatPayer),
 }
 
 impl Availability<'_> {
-    pub(crate) fn words(&self, now: i64) -> (String, bool) {
+    /// Who answers for the model and pays, also while it cannot answer: the chat's card and the picker say why.
+    pub(crate) fn provider_name(&self) -> String {
         match self {
-            Self::Choose => (String::new(), false),
-            Self::Checking => ("checking models…".into(), false),
-            Self::Gone => ("no longer offered".into(), true),
-            Self::Connect(c) => {
-                let problem = match c.state.as_str() {
-                    "refused" => "key refused",
-                    "ended" => "sign-in ended",
-                    "unsubscribed" => "not on this key",
-                    _ => "not connected",
-                };
-                let has_paid = ["refused", "ended"].contains(&c.state.as_str());
-                let signed_in = c.sign_in_name.as_ref().filter(|_| has_paid);
-                (
-                    format!("{} · {problem}", signed_in.unwrap_or(&c.name)),
-                    true,
-                )
-            }
-            Self::Answer(c, m, payer) => {
-                if limit(c, &m.provider, now).is_some() {
-                    return (format!("{} · at its limit", payer.label), true);
-                }
-                (payer.label.clone(), false)
-            }
+            Self::Choose | Self::Gone(None) => String::new(),
+            Self::Checking => "checking models…".into(),
+            Self::Connect(c) | Self::Gone(Some(c)) => c.payer.as_ref().unwrap_or(&c.name).clone(),
+            Self::Answer(_, _, payer) => payer.label.clone(),
         }
     }
 }
@@ -256,19 +249,21 @@ pub(crate) fn availability<'a>(
         return Some(Availability::Checking);
     };
     let Some(model) = catalog.models.iter().find(|m| m.id == id) else {
-        return Some(Availability::Gone);
+        return Some(Availability::Gone(
+            provider_in(connections, id).and_then(|provider| serving(connections, provider)),
+        ));
     };
     let Some(c) = serving(connections, &model.provider) else {
-        return Some(Availability::Gone);
+        return Some(Availability::Gone(None));
     };
     if c.state != "connected" {
         return Some(Availability::Connect(c));
     }
     let Some(payer) = payer(c, &model.provider) else {
-        return Some(Availability::Gone);
+        return Some(Availability::Gone(Some(c)));
     };
     Some(if model.access == "unsupported" {
-        Availability::Gone
+        Availability::Gone(Some(c))
     } else {
         Availability::Answer(c, model, payer)
     })
