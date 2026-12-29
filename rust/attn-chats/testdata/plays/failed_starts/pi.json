@@ -159,9 +159,6 @@
   },
   {
     "did": "nothing more",
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "at": [
       10,
       324
