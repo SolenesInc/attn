@@ -3,10 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toBase64Url } from './bytes'
 import {
   FileRefused,
+  broughtFilesIn,
   broughtName,
   fetchFile,
   fileChunkBytes,
   fileChunkWindow,
+  formatBroughtFile,
   isFileLink,
   withBroughtNames,
 } from './files'
@@ -189,9 +191,22 @@ describe('links', () => {
   const hash = '0f'.repeat(32)
   it('shows a brought file by its name, in a path and in the words of a message', () => {
     const brought = `/home/v/.attn/file-cache/files/p-1/${hash}/my report.pdf`
+    const withTicks = `/home/v/.attn/file-cache/files/p-1/${hash}/my\`report.pdf`
     expect(broughtName(brought)).toBe('my report.pdf')
     expect(broughtName('/work/report.pdf')).toBeNull()
     expect(broughtName(`/home/v/.attn/file-cache/files/p-1/short/report.pdf`)).toBeNull()
     expect(withBroughtNames(`Read \`${brought}\` and \`main.go\``)).toBe('Read my report.pdf and `main.go`')
+    expect(formatBroughtFile(brought)).toBe(`\`${brought}\``)
+    expect(formatBroughtFile(withTicks)).toBe(`\`\`${withTicks}\`\``)
+    expect(broughtFilesIn(`Read ${formatBroughtFile(withTicks)}`)).toEqual([
+      { name: 'my`report.pdf', path: withTicks, start: 5, end: 5 + formatBroughtFile(withTicks).length },
+    ])
+    expect(withBroughtNames(`\`\`\`\n\`${brought}\`\n\`\`\``)).toBe(`\`\`\`\n\`${brought}\`\n\`\`\``)
+    expect(withBroughtNames(`    \`${brought}\``)).toBe(`    \`${brought}\``)
+    expect(withBroughtNames(`Check \`myFn\n\n\`${brought}\``)).toBe('Check `myFn\n\nmy report.pdf')
+    expect(withBroughtNames(`Use \\\` and \`${brought}\``)).toBe('Use \\` and my report.pdf')
+    expect(withBroughtNames(`\`\`\`\r\ncode\r\n\`\`\`\r\n\r\n\`${brought}\``)).toBe(
+      '```\r\ncode\r\n```\r\n\r\nmy report.pdf',
+    )
   })
 })

@@ -54,6 +54,7 @@ export const homeNotebookApi = 47
 export const homeCommentsApi = 48
 export const homeSessionFilesApi = 49
 export const homeShareApi = 51
+export const homeAttachmentsApi = 54
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -511,6 +512,9 @@ const openSocket = (
       case 'share_file_result':
       case 'share_send_result':
       case 'share_discard_result':
+      case 'attachment_put_result':
+      case 'attachment_discard_result':
+      case 'chat_file_bring_result':
       case 'artifact_chunk':
       case 'artifact_error':
       case 'artifact_comment_result':

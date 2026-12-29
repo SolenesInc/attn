@@ -1,3 +1,5 @@
+import type { Nodes } from 'mdast'
+import { fromMarkdown } from 'mdast-util-from-markdown'
 import { BROUGHT_FILES_FOLDER } from './goValues.generated'
 import type { HomeGatewayFileOpened, HomeGatewayFileShownBy } from './homeGateway/generated'
 import type { Link } from './link'
@@ -88,8 +90,59 @@ export const broughtName = (path: string): string | null => {
   return name && deeper.length === 0 && /^[0-9a-f]{64}$/i.test(version!) ? name : null
 }
 
+export type BroughtFile = {
+  readonly name: string
+  readonly path: string
+  readonly start: number
+  readonly end: number
+}
+
+export const formatBroughtFile = (path: string): string => {
+  let maxRun = 0
+  let run = 0
+  for (let i = 0; i < path.length; i++) {
+    if (path[i] === '`') {
+      run++
+      if (run > maxRun) maxRun = run
+    } else {
+      run = 0
+    }
+  }
+  const delim = '`'.repeat(maxRun + 1)
+  return path.startsWith('`') || path.endsWith('`') || (path.startsWith(' ') && path.endsWith(' '))
+    ? `${delim} ${path} ${delim}`
+    : `${delim}${path}${delim}`
+}
+
+const walk = (node: Nodes, visit: (node: Nodes) => void) => {
+  visit(node)
+  if ('children' in node) for (const child of node.children) walk(child, visit)
+}
+
+export const broughtFilesIn = (text: string): ReadonlyArray<BroughtFile> => {
+  if (!text.includes(BROUGHT_FILES_FOLDER)) return []
+  const found: Array<BroughtFile> = []
+  walk(fromMarkdown(text), (node) => {
+    if (node.type !== 'inlineCode') return
+    const start = node.position?.start.offset
+    const end = node.position?.end.offset
+    if (start === undefined || end === undefined) return
+    const path = node.value.trim()
+    const name = broughtName(path)
+    if (name !== null) found.push({ name, path, start, end })
+  })
+  return found
+}
+
 /** A message as its writer saw it: a file they dropped on the chat stands there by its name. */
-export const withBroughtNames = (text: string): string =>
-  text.includes(BROUGHT_FILES_FOLDER)
-    ? text.replace(/(`+)([^`]+)\1/g, (code, _, path: string) => broughtName(path.trim()) ?? code)
-    : text
+export const withBroughtNames = (text: string): string => {
+  const files = broughtFilesIn(text)
+  if (files.length === 0) return text
+  let out = ''
+  let from = 0
+  for (const file of files) {
+    out += text.slice(from, file.start) + file.name
+    from = file.end
+  }
+  return out + text.slice(from)
+}

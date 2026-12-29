@@ -51,6 +51,22 @@ export const Proposal = Schema.Struct({
 })
 export type Proposal = typeof Proposal.Type
 
+export const AskAttachmentStatus = Schema.Literals(['uploading', 'ready', 'failed'])
+export type AskAttachmentStatus = typeof AskAttachmentStatus.Type
+
+export const AskAttachment = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  size: Schema.Finite,
+  mediaType: Schema.String,
+  isImage: Schema.Boolean,
+  localUri: Schema.String,
+  status: AskAttachmentStatus,
+  progress: Schema.Finite,
+  error: Schema.NullOr(Schema.String),
+})
+export type AskAttachment = typeof AskAttachment.Type
+
 const Mine = Schema.Struct({
   picked: Schema.Array(Schema.String),
   other: Schema.String,
@@ -58,18 +74,23 @@ const Mine = Schema.Struct({
 })
 type Mine = typeof Mine.Type
 
-export const Answer = Schema.Struct({
+const AnswerBase = {
   key: Schema.String,
   picked: Schema.Array(Schema.String),
   other: Schema.String,
   text: Schema.String,
   took: Schema.optionalKey(Proposal),
   mine: Schema.optionalKey(Mine),
+}
+
+export const Answer = Schema.Struct({
+  ...AnswerBase,
+  attachments: Schema.Array(AskAttachment),
 })
 export type Answer = typeof Answer.Type
 
 export const RepliedAnswer = Schema.Struct({
-  ...Answer.fields,
+  ...AnswerBase,
   condition: Schema.String,
   files: Schema.Array(Schema.String),
 })
@@ -247,13 +268,20 @@ export const answersInOneTap = (ask: PhoneAsk): boolean => {
 export const Draft = Schema.Struct({
   answers: Schema.Record(Schema.String, Answer),
   note: Schema.String,
+  attachments: Schema.Array(AskAttachment),
   artifactsSeen: Schema.Record(Schema.String, Schema.Finite),
 })
 export type Draft = typeof Draft.Type
 
-export const emptyDraft: Draft = { answers: {}, note: '', artifactsSeen: {} }
+export const emptyDraft: Draft = { answers: {}, note: '', attachments: [], artifactsSeen: {} }
 
-export const emptyAnswer = (key: string): Answer => ({ key, picked: [], other: '', text: '' })
+export const emptyAnswer = (key: string): Answer => ({
+  key,
+  picked: [],
+  other: '',
+  text: '',
+  attachments: [],
+})
 
 export const holdsProposal = (answer: Answer, proposal: Proposal): boolean =>
   proposal.kind === 'choice'
@@ -261,7 +289,10 @@ export const holdsProposal = (answer: Answer, proposal: Proposal): boolean =>
     : answer.text.trim() === proposal.value.trim()
 
 export const blankAnswer = (answer: Answer): boolean =>
-  answer.picked.length === 0 && answer.other.trim() === '' && answer.text.trim() === ''
+  answer.picked.length === 0 &&
+  answer.other.trim() === '' &&
+  answer.text.trim() === '' &&
+  answer.attachments.length === 0
 
 export const takenProposal = (answer: Answer): Proposal | null =>
   answer.took !== undefined && holdsProposal(answer, answer.took) ? answer.took : null
@@ -417,6 +448,19 @@ export const recommendedAnswers = (ask: PhoneAsk, draft: Draft = emptyDraft): Re
   return out
 }
 
+const readyIds = (attachments: ReadonlyArray<AskAttachment>): ReadonlyArray<string> =>
+  attachments.filter((item) => item.status === 'ready').map((item) => item.id)
+
+export const activeAskAttachments = (ask: PhoneAsk, draft: Draft): ReadonlyArray<AskAttachment> => {
+  const active = activeQuestions(ask, draft.answers)
+  const ofQuestions = questionsOf(ask).flatMap((question) =>
+    active.has(question.key) && question.kind === 'file'
+      ? (draft.answers[question.key]?.attachments ?? [])
+      : [],
+  )
+  return [...ofQuestions, ...draft.attachments]
+}
+
 export const draftAnswers = (ask: PhoneAsk, draft: Draft): ReadonlyArray<HomeGatewayAskAnswer> => {
   const active = activeQuestions(ask, draft.answers)
   return questionsOf(ask).flatMap((question) => {
@@ -425,7 +469,8 @@ export const draftAnswers = (ask: PhoneAsk, draft: Draft): ReadonlyArray<HomeGat
     if (!answer) return []
     const other = answer.other.trim()
     const text = answer.text.trim()
-    if (answer.picked.length === 0 && !other && !text) return []
+    const attachments = question.kind === 'file' ? readyIds(answer.attachments) : []
+    if (answer.picked.length === 0 && !other && !text && attachments.length === 0) return []
     const taken = takenProposal(answer)
     return [
       {
@@ -433,11 +478,14 @@ export const draftAnswers = (ask: PhoneAsk, draft: Draft): ReadonlyArray<HomeGat
         picked: [...answer.picked],
         ...(other ? { other } : {}),
         ...(text ? { text } : {}),
+        ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
         ...(taken ? { artifact: { artifact_id: taken.artifactId, version: taken.version } } : {}),
       },
     ]
   })
 }
+
+export const draftNoteAttachments = (draft: Draft): ReadonlyArray<string> => readyIds(draft.attachments)
 
 export const draftArtifactsSeen = (draft: Draft): ReadonlyArray<HomeGatewayAskAnswerArtifact> =>
   Object.entries(draft.artifactsSeen)
@@ -450,11 +498,17 @@ export const draftSendable = (ask: PhoneAsk, draft: Draft): boolean => {
     if (!active.has(question.key) || question.kind !== 'number') continue
     if (validateNumber(question, draft.answers[question.key]?.text ?? '') !== null) return false
   }
-  return draftAnswers(ask, draft).length > 0 || draft.note.trim() !== ''
+  if (activeAskAttachments(ask, draft).some((item) => item.status !== 'ready')) return false
+  return (
+    draftAnswers(ask, draft).length > 0 || draft.note.trim() !== '' || draftNoteAttachments(draft).length > 0
+  )
 }
 
 export const draftDismisses = (ask: PhoneAsk, draft: Draft): boolean =>
-  ask.tooLarge === null && questionsOf(ask).length === 0 && draft.note.trim() === ''
+  ask.tooLarge === null &&
+  questionsOf(ask).length === 0 &&
+  draft.note.trim() === '' &&
+  draft.attachments.length === 0
 
 export const askKey = (pairingId: string, askId: string) => `${pairingId}/${askId}`
 

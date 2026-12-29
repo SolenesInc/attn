@@ -32,11 +32,14 @@ import {
   type HomeGatewayChatPictureChunk,
   type HomeGatewayChatPictureError,
   type HomeGatewayAskSeedMentionsResult,
+  type HomeGatewayAttachmentDiscardResult,
+  type HomeGatewayAttachmentPutResult,
   type HomeGatewayChatDraftChanged,
   type HomeGatewayChatDrafts,
   type HomeGatewayChatDraftSaveResult,
   type HomeGatewayAsks,
   type HomeGatewayChatApproveResult,
+  type HomeGatewayChatFileBringResult,
   type HomeGatewayChatResult,
   type HomeGatewayChatRowsResult,
   type HomeGatewayCourierEnded,
@@ -109,6 +112,9 @@ export type HomeGatewayEvent =
   | HomeGatewayShareDiscardResult
   | HomeGatewayShareFileResult
   | HomeGatewayShareSendResult
+  | HomeGatewayAttachmentPutResult
+  | HomeGatewayAttachmentDiscardResult
+  | HomeGatewayChatFileBringResult
   | HomeGatewayArtifactChunk
   | HomeGatewayArtifactError
   | HomeGatewayArtifactChanged
@@ -372,6 +378,12 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayShareSendResult(frame)
     case 'share_discard_result':
       return Convert.toHomeGatewayShareDiscardResult(frame)
+    case 'attachment_put_result':
+      return Convert.toHomeGatewayAttachmentPutResult(frame)
+    case 'attachment_discard_result':
+      return Convert.toHomeGatewayAttachmentDiscardResult(frame)
+    case 'chat_file_bring_result':
+      return Convert.toHomeGatewayChatFileBringResult(frame)
     case 'session_files_result':
       return Convert.toHomeGatewaySessionFilesResult(
         JSON.stringify({
