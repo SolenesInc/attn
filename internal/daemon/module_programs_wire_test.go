@@ -544,11 +544,14 @@ run  = ["./adapter"]
 when = "always"
 `
 
-func newPairModule(t *testing.T, cli *client.Client) string {
+func newPairModule(t *testing.T, app *testworld.Peer, cli *client.Client) string {
 	t.Helper()
 	folder := newModuleFolder(t, cli, "feed")
 	writeModuleFiles(t, folder, map[string]string{"module.toml": pairManifest, "adapter": pairAdapter})
+	mark := len(app.Log())
 	runFolder(t, cli, "feed")
+	awaitPut(app, mark, "one")
+	awaitPut(app, mark, "two")
 	return folder
 }
 
@@ -623,6 +626,7 @@ when = "always"
 	})
 	mark := len(app.Log())
 	runFolder(t, cli, "feed")
+	awaitPut(app, mark, "one")
 	pids := map[string]int{"timed": awaitPut(app, mark, "timed"), "always": awaitPut(app, mark, "always")}
 
 	changed := len(app.Log())
@@ -655,7 +659,7 @@ func TestModulesLeaveProgramsRunningWhenAScreenChangesAndRestartOnlyTheProgramWh
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
-	folder := newPairModule(t, cli)
+	folder := newPairModule(t, app, cli)
 	pids := map[string]int{}
 	for name, program := range pairPrograms(t, cli) {
 		pids[name] = protocol.Deref(program.Pid)
@@ -759,7 +763,7 @@ func TestModulesLetAnAgentStartAndStopEveryProgramOfAModuleAtOnce(t *testing.T) 
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
-	newPairModule(t, cli)
+	newPairModule(t, app, cli)
 	mark := len(app.Log())
 	runModule[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed"})
 	awaitProgramEnded(app, mark, "one")
@@ -805,7 +809,7 @@ func TestModulesStartANewProgramInTheVersionThatAddsItAndLeaveAStoppedOneStopped
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
 	setSetting(t, app, "modules_enabled", "true")
-	folder := newPairModule(t, cli)
+	folder := newPairModule(t, app, cli)
 	mark := len(app.Log())
 	runModule[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "one"})
 	awaitProgramEnded(app, mark, "one")
