@@ -19,12 +19,12 @@ codegen-units = 1
 panic = "unwind"
 strip = "debuginfo"
 
-# What a public release carries on Linux. 2026-12-27, amd64, attnd's crates at "s": 109 MB, 49 compressed, built in 682 s,
-# against 126, 49 and 262 s with thin LTO. While 16 agents wrote at once, "s" with thin LTO took 6% more CPU than opt-level
-# 3. With full LTO, 30 rounds showed no difference beyond that of a daemon against itself.
+# What a public release carries on Linux. 2026-12-29, on GitHub's 16 GiB machines, arm64: 127 MB, built with 7.3 GiB of
+# memory. Full LTO made 108 MB, no smaller compressed, and needed 26 GiB, so Linux killed the build. 2026-12-27, amd64,
+# while 16 agents wrote at once: "s" with thin LTO took 6% more CPU than opt-level 3, and with full LTO no more.
 [profile.public]
 inherits = "release"
-lto = "fat"
+lto = "thin"
 incremental = false
 strip = "symbols"
 
