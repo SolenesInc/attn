@@ -534,6 +534,24 @@ drive "Shift+Enter starts a line in the composer, and marked words go to the age
   key enter
   becomes $'you said: one\ntwo `code` ~~gone~~' rows '.rows[] | select(._tag == "assistant") | .text'
 
+drive "A list after prose continues across lines and a divider starts a new section"
+  chat lists "$W" agy
+  press "$T.composer"
+  text "Check"
+  key shift+enter
+  text "- one"
+  key shift+enter
+  text "two"
+  key shift+enter
+  key shift+enter
+  text "---"
+  key shift+enter
+  text "1. first"
+  key shift+enter
+  text "second"
+  key enter
+  becomes $'you said: Check\n- one\n- two\n\n---\n1. first\n2. second' rows '.rows[] | select(._tag == "assistant") | .text'
+
 drive "The composer keeps words that were not sent through a restart of the app"
   chat drafts "$W"
   tell "first"

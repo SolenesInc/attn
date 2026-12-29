@@ -5,7 +5,7 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - **People:**
   - `session.new` opens the launcher with its harness list, and `session.newTerminal` opens the launcher on a shell. Running bare `attn` in a folder where no agent works starts the default harness there, or opens the launcher on that folder when no default is set.
   - **Settings:** Agents and models sets the default agent, programs, defaults, caps, auto-approve, prices, "Waiting seeds" ([garden.md](garden.md)), and "Ring on my own PR comments" ([pull-requests.md](pull-requests.md)). Models sets tiers, Plugins manages plugins, and `chat_agents_enabled` adds Chat and Approvals.
-  - **Chat tile:** holds the composer, timeline, waiting-call cards, model chip, permission chip, and dropped or pasted files or pictures. While a chat tile is active, the palette offers "Compact this chat".
+  - **Chat tile:** composer, timeline, waiting-call cards, model and permission chips, pasted or dropped files and pictures. The palette offers "Compact this chat".
   - **Sidebar:** each agent row shows its harness logo, which you can hide or show from the palette.
   - **Terminal tile:** a notice over a terminal warns of a shared conversation.
 - **Agents:** agents run `attn plugin`, `attn connections` (never keys or account names), `attn settings`, `attn session transcript`, and `attn delegate` with a harness, in a chat if asked ([delegation.md](delegation.md)).
@@ -30,11 +30,11 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - **Failed run:** the card says what is wrong, such as "Account is out of credit", with a button per next step. While it is out of sight, a bar over the composer says the same. At the newest message, `⌘↩` takes the first step. The sidebar shows the chat as failed until it goes on, even after `/compact`. A stopped run ends on a line, with Continue.
 - **Live line:** while a chat works, the line over the composer stands in for its calls. A call stays in the timeline while it waits, or when it was refused, was cancelled, made a rule, or holds a subagent's calls.
 - **Rules:** a session rule counts in its chat alone, while an "Always" rule applies to the profile.
-- **Stash and prompt history:** the stash belongs to the profile, so a chat can take a message stashed by another chat, even a closed one. Prompt history keeps text alone.
-- **Drafts:** popping a chat out takes its composer along. A draft changed on two devices shows both versions ([phones.md](phones.md)). A message awaiting upload at quit returns to the composer unsent. Closing a chat drops its draft.
+- **Stash and prompt history:** chats in a profile share a stash that survives closing a chat. Prompt history keeps text alone.
+- **Drafts:** a popped-out chat keeps its composer. Edits on two devices show both versions ([phones.md](phones.md)). At quit, pending uploads return as unsent drafts. Closing a chat drops its draft.
 - **Files:** a file goes to the agent's machine, and the agent gets its path there. A folder goes only to an agent on the app's machine. If a file or picture cannot be brought, the message returns without that attachment. Removing a file does not stop its transfer.
 - **Branch files:** ignored files always stay. attn skips copying a new folder that is too large and counts that folder in the change list. Closing the chat drops attn's copies.
-- **Keyboard:** chat keys work in the composer and have no action id. With `vim_mode_enabled` on, `j`, `k`, `gg`, and `G` walk the timeline, and `i` enters the composer.
+- **Keyboard:** composer keys have no action id. With `vim_mode_enabled`, `j`, `k`, `gg`, and `G` walk the timeline and `i` enters the composer.
 - **Narrow tile:** under 720 points, the branch tree covers the chat and closes when you pick a message.
 - **Outposts:** when targeting an outpost, the launcher does not say a harness is missing or being checked. A plugin agent starts only under the home's planned plugin, and is refused if another plugin claims that harness there.
 - **Profiles:** harness settings and plugins apply to all profiles.
@@ -65,6 +65,7 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 
 Run real harnesses from a wrapper in `$ATTN_TOOL_HOME/bin` so they never read your sign-in, and point `<harness>_chat_executable` or `<harness>_terminal_executable` at that wrapper. For accounts, see [Sign in to real accounts](../SKILL.md#sign-in-to-real-accounts).
 
+- **Long draft.** In a short tile, scroll a long list back to edit its first item. Check the last item and Send stay reachable.
 - **A chat on Claude Code:** enable `chat_agents_enabled` and run `wsctl add-session --cwd <folder> --agent claude --chat --place`. The instance runs `mockClaudeChat.mjs`: `model` returns model and effort, `hold <name>` holds the turn until stopped, `noted <s> <words>` answers later rings, and anything else echoes.
   - For real Claude Code without an account, wrap the pinned CLI (`go run ./scripts/sdk-parity fetch`) with `CLAUDE_CONFIG_DIR` and `ANTHROPIC_CONFIG_DIR` in the tool home, a fake `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` at your server running `internal/fakeclaudeapi`, and `HTTPS_PROXY` at a proxy refusing all hosts.
   - With a test account, ask the chat to run `attn presence --session-id` in its shell. It prints the chat's id.

@@ -173,6 +173,23 @@ one forever from there.
 
 ## Chats
 
+### Writing a message
+
+Press Shift+Enter for a new line and Enter to send. The desktop composer
+grows up to eight lines, counting wrapped text. In a short tile it starts
+scrolling sooner. Scroll inside the draft to edit earlier lines.
+
+- **Lists.** At the start of a line, type `-`, `*` or `+` and a space for
+  bullets, or `1.` or `1)` and a space for numbers. You can do this in front
+  of words you already wrote. Shift+Enter continues the list. Press it on an
+  empty item to end the list.
+- **Headings and quotes.** Start a line with one to six `#` signs or a `>`,
+  then a space.
+- **Dividers.** Type `---`, `***` or `___` on its own line and press
+  Space, Shift+Enter or Enter. The cursor moves below the divider.
+
+### Chat settings
+
 Configure chat defaults and compaction in **Settings → Chat** (shown while **Chat agents**, `chat_agents_enabled`, is on):
 
 - **Autocompact idle Claude chats** (`chat_idle_compaction`): on by default.
