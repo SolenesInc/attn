@@ -56,6 +56,7 @@ impl MonogramSize {
     /// reaches past the picture's right side and below it, and the gap round it.
     fn busy_dots(self) -> (BusyDots, (f32, f32), (f32, f32), f32) {
         match self {
+            MonogramSize::Small => (BusyDots::TinyPill, BusyDots::TINY_PILL, (5.4, 3.6), 1.5),
             MonogramSize::Header => (BusyDots::SmallPill, BusyDots::SMALL_PILL, (8.0, 3.0), 2.0),
             _ => (BusyDots::Pill, BusyDots::PILL, (9.0, 8.0), 2.5),
         }

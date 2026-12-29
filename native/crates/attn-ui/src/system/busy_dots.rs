@@ -18,6 +18,8 @@ pub enum BusyDots {
     Pill,
     /// 3, in a smaller pill: over the corner of the picture in a tile's header.
     SmallPill,
+    /// 2.3, in the smallest pill: over the corner of the picture before a name.
+    TinyPill,
     /// 4.5: before the words that say what is busy.
     Small,
     /// 8: where a reply will come.
@@ -46,6 +48,7 @@ impl BusyDots {
     /// How wide and how high the pills are.
     pub(crate) const PILL: (f32, f32) = (27.0, 16.0);
     pub(crate) const SMALL_PILL: (f32, f32) = (21.0, 12.0);
+    pub(crate) const TINY_PILL: (f32, f32) = (15.0, 9.0);
 
     pub fn named(size: &str) -> Option<BusyDots> {
         Some(match size {
@@ -60,6 +63,7 @@ impl BusyDots {
         match self {
             BusyDots::Pill => (4.0, 2.5, const { &hop(2.5) }),
             BusyDots::SmallPill => (3.0, 2.0, const { &hop(2.0) }),
+            BusyDots::TinyPill => (2.3, 1.4, const { &hop(1.4) }),
             BusyDots::Small => (4.5, 3.0, const { &hop(3.0) }),
             BusyDots::Large => (8.0, 5.0, const { &hop(5.0) }),
         }
@@ -98,6 +102,7 @@ impl BusyDots {
         let mark = match self {
             BusyDots::Pill => in_pill(Self::PILL),
             BusyDots::SmallPill => in_pill(Self::SMALL_PILL),
+            BusyDots::TinyPill => in_pill(Self::TINY_PILL),
             BusyDots::Small | BusyDots::Large => self.drawn(t.text_secondary),
         };
         match label {
