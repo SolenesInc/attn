@@ -271,6 +271,20 @@ const orderAfterTheirs = (
   return result
 }
 
+const projectedWords = (
+  words: Words,
+  pending: ReadonlyArray<ChatPictureUpload>,
+  order: ReadonlyArray<string>,
+): Words => {
+  if (pending.length === 0) return words
+  const slots = orderedPictures(words.pictures, pending, order)
+  let projected: Words = { text: words.text, pictures: slots.map(slotAsPicture) }
+  for (const item of pending) {
+    projected = withoutPicture(projected, item.id)
+  }
+  return { text: projected.text, pictures: readyPicturesInOrder(words.pictures, pending, order) }
+}
+
 const wordsOf = ({ text, pictures }: Words): Words => ({ text, pictures })
 
 export const composedWords = ({
@@ -278,6 +292,29 @@ export const composedWords = ({
   pictures,
   files,
 }: Pick<ChatDraft, 'text' | 'pictures' | 'files'>): Words => wordsWithFiles({ text, pictures }, files)
+
+const syncedWords = (
+  draft: Pick<
+    ChatDraft,
+    'text' | 'pictures' | 'pendingPictures' | 'pictureOrder' | 'editPictureOrder' | 'files'
+  >,
+): Words => {
+  const { mainPending } = splitPendingPictures(draft)
+  const projected = projectedWords(
+    { text: draft.text, pictures: draft.pictures },
+    mainPending,
+    draft.pictureOrder,
+  )
+  return wordsWithFiles(projected, draft.files)
+}
+
+const persistedWords = (draft: ChatDraft): Words => {
+  const base = syncedWords(draft)
+  if (!draft.look?.edits?.changed) return base
+  const { editPending } = splitPendingPictures(draft)
+  const edited = projectedWords(writtenFor(draft.look), editPending, draft.editPictureOrder)
+  return together([base, edited])
+}
 
 const splitFiles = (
   draft: Pick<ChatDraft, 'files'>,
@@ -402,8 +439,7 @@ export const typedInto = (draft: ChatDraft, value: string): ChatDraft => {
 export const fieldWords = (draft: ChatDraft): Words => wordsOf(draft.look?.edits?.words ?? draft)
 
 const copyOf = (open: OpenSession, draft: ChatDraft): DraftCopy | null => {
-  const base = composedWords(draft)
-  const words = draft.look?.edits?.changed ? together([base, writtenFor(draft.look)]) : base
+  const words = persistedWords(draft)
   return draft.sending === null && homeHas(draft.kept, words)
     ? null
     : {
@@ -416,10 +452,9 @@ const copyOf = (open: OpenSession, draft: ChatDraft): DraftCopy | null => {
 
 const storageFollows = (open: OpenSession, before: ChatDraft, after: ChatDraft) => {
   const untouched =
-    sameWords(composedWords(before), composedWords(after)) &&
+    sameWords(persistedWords(before), persistedWords(after)) &&
     before.sending === after.sending &&
-    before.kept === after.kept &&
-    before.look === after.look
+    before.kept === after.kept
   const copy = untouched ? null : copyOf(open, after)
   return untouched || (copy === null && copyOf(open, before) === null)
     ? []
@@ -444,8 +479,8 @@ export const changedDraft = (
   const key = composerKey(open)
   const before = chatDrafts[key] ?? emptyChatDraft
   const changed = change(before)
-  const words = composedWords(changed)
-  const beforeWords = composedWords(before)
+  const words = syncedWords(changed)
+  const beforeWords = syncedWords(before)
   const { kept } = changed
   const unsaved = homeReached(homes, open.pairingId) && kept.saving === null && !homeHas(kept, words)
   const moves = unsaved && (going !== 'edited' || !sameWords(beforeWords, words))
@@ -517,15 +552,27 @@ const keptPhoneUploads = (draft: ChatDraft): ChatDraft['phoneUploads'] => {
 }
 
 const takes = (draft: ChatDraft, { take, kept }: ReturnType<typeof met>, theirs: Words): ChatDraft => {
-  const mine = composedWords(draft)
-  if (take === 'mine') return { ...draft, kept }
+  const mine = syncedWords(draft)
+  if (take === 'mine' || sameWords(mine, theirs)) return { ...draft, kept }
   if (take === 'theirs' || includes(theirs, mine)) {
     const split = splitFiles(draft, theirs)
     const { mainPending } = splitPendingPictures(draft)
+    const pictureOrder = orderAfterTheirs(draft.pictureOrder, split.pictures, mainPending)
+    const text =
+      mainPending.length === 0 || split.text.trim() === ''
+        ? split.text
+        : together([
+            {
+              text: '',
+              pictures: orderedPictures(split.pictures, mainPending, pictureOrder).map(slotAsPicture),
+            },
+            { text: split.text, pictures: split.pictures },
+          ]).text
     const next: ChatDraft = {
       ...draft,
       ...split,
-      pictureOrder: orderAfterTheirs(draft.pictureOrder, split.pictures, mainPending),
+      text,
+      pictureOrder,
       returned: 0,
       putAhead: null,
       kept,
@@ -556,7 +603,7 @@ export const metDrafts = (
     opens,
     (draft, { sessionId }) => {
       const { generation, words } = theirs.get(sessionId) ?? { generation: 0, words: noWords }
-      return takes(draft, met(draft.kept, composedWords(draft), generation, words), words)
+      return takes(draft, met(draft.kept, syncedWords(draft), generation, words), words)
     },
     'rested',
   )
@@ -568,7 +615,7 @@ export const heardDraft = (
   { sessionId, generation, words }: HomeChatDraft,
 ): Changed =>
   changedDraft(model, { pairingId, sessionId }, (draft) =>
-    takes(draft, heard(draft.kept, composedWords(draft), generation, words), words),
+    takes(draft, heard(draft.kept, syncedWords(draft), generation, words), words),
   )
 
 export const answeredSave = (

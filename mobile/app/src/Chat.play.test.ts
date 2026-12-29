@@ -3275,6 +3275,7 @@ describe('attaching photos and files in a chat', () => {
           yield* w.press(button('Done'))
 
           const partialSave = w.home(personal).request('chat_draft_save')
+          assert.strictEqual(partialSave.command['text'], 'Compare [Picture 1],  before, [Picture 2] after.')
           assert.deepStrictEqual(partialSave.command['pictures'], ['desk-0', afterUp.attachmentId])
           yield* w.replyTo(partialSave, {
             event: 'chat_draft_save_result',
@@ -3300,6 +3301,7 @@ describe('attaching photos and files in a chat', () => {
           yield* w.press(button('Done'))
 
           const orderedSave = w.home(personal).request('chat_draft_save')
+          assert.strictEqual(orderedSave.command['text'], words)
           assert.deepStrictEqual(orderedSave.command['pictures'], [
             'desk-0',
             retriedBefore.attachmentId,
@@ -3353,6 +3355,25 @@ describe('attaching photos and files in a chat', () => {
           assert.strictEqual(keptOnly.command['text'], 'Use [Picture 1] as before,  as after.')
           assert.deepStrictEqual(keptOnly.command['pictures'], [keepUp.attachmentId])
           yield* w.replyTo(keptOnly, { event: 'submit_result', delivered: true })
+          while (
+            w.pending().some((call) => call.kind === 'request' && call.command.cmd === 'chat_draft_save')
+          ) {
+            const clearSave = w.home(personal).request('chat_draft_save')
+            yield* w.replyTo(clearSave, {
+              event: 'chat_draft_save_result',
+              generation: clearSave.command['generation'],
+            })
+          }
+          yield* Effect.andThen(TestClock.adjust('400 millis'), TestHost.settle)
+          while (
+            w.pending().some((call) => call.kind === 'request' && call.command.cmd === 'chat_draft_save')
+          ) {
+            const settledClear = w.home(personal).request('chat_draft_save')
+            yield* w.replyTo(settledClear, {
+              event: 'chat_draft_save_result',
+              generation: settledClear.command['generation'],
+            })
+          }
 
           const editTree = treeOf([
             {
@@ -3393,18 +3414,12 @@ describe('attaching photos and files in a chat', () => {
           const mainSlow = w.uploads().find((up) => up.name === 'main-slow.jpg')!
           const mainFast = w.uploads().find((up) => up.name === 'main-fast.jpg')!
           yield* mainFast.finish({ mediaType: 'image/jpeg', width: 800, height: 600 })
-          for (let round = 0; round < 3; round++) {
-            while (
-              w.pending().some((call) => call.kind === 'request' && call.command.cmd === 'chat_draft_save')
-            ) {
-              const save = w.home(personal).request('chat_draft_save')
-              yield* w.replyTo(save, {
-                event: 'chat_draft_save_result',
-                generation: save.command['generation'],
-              })
-            }
-            yield* Effect.andThen(TestClock.adjust('400 millis'), TestHost.settle)
-          }
+          const mainFastSave = w.home(personal).request('chat_draft_save')
+          assert.deepStrictEqual(mainFastSave.command['pictures'], [mainFast.attachmentId])
+          yield* w.replyTo(mainFastSave, {
+            event: 'chat_draft_save_result',
+            generation: mainFastSave.command['generation'],
+          })
 
           yield* w.press(nth(button('Edit message'), 1))
           yield* w.showChat(atFirstView)
@@ -3565,5 +3580,241 @@ describe('attaching photos and files in a chat', () => {
           assert.strictEqual(w.discarded().length, afterRetryWelcome)
         }),
       ),
+  )
+
+  it.effect(
+    'projects pending picture references in synced and persisted partial drafts while preserving live text, reconnect reconciliation, edit persistence, and full restoration',
+    () =>
+      Effect.gen(function* () {
+        const liveText = 'Delete [Picture 1], keep [Picture 2], literal `[Picture 1]`.'
+        const expectedPartialText = 'Delete , keep [Picture 1], literal `[Picture 1]`.'
+        let readyId = ''
+        let syncedPartial: {
+          session_id: string
+          generation: number
+          text: string
+          pictures: Array<{ id: string; width: number; height: number }>
+        } | null = null
+        let persistedPartial: ReadonlyArray<DraftCopy> = []
+        let persistedEdit: ReadonlyArray<DraftCopy> = []
+        let editReadyId = ''
+
+        yield* openedAt(homeAttachmentsApi, (w) =>
+          Effect.gen(function* () {
+            yield* pickWith(w, 'photos', 'Photo Library', [
+              pickedPhoto('before.jpg', 'before.jpg', 2_400_000),
+              pickedPhoto('after.jpg', 'after.jpg', 25_000),
+            ])
+            const beforeUp = w.uploads().find((up) => up.name === 'before.jpg')!
+            const afterUp = w.uploads().find((up) => up.name === 'after.jpg')!
+            readyId = afterUp.attachmentId
+
+            yield* w.type(field, liveText)
+            yield* afterUp.finish({ mediaType: 'image/jpeg', width: 1200, height: 900 })
+
+            const partialSave = w.home(personal).request('chat_draft_save')
+            assert.strictEqual(partialSave.command['text'], expectedPartialText)
+            assert.deepStrictEqual(partialSave.command['pictures'], [readyId])
+            persistedPartial = w.drafts()
+            assert.lengthOf(persistedPartial, 1)
+            assert.strictEqual(persistedPartial[0]!.words.text, expectedPartialText)
+            assert.deepStrictEqual(
+              persistedPartial[0]!.words.pictures.map(({ id }) => id),
+              [readyId],
+            )
+            syncedPartial = {
+              session_id: ordinary.id,
+              generation: Number(partialSave.command['generation']),
+              text: String(partialSave.command['text']),
+              pictures: [{ id: readyId, width: 1200, height: 900 }],
+            }
+            yield* w.refuse(partialSave, 'dropped')
+
+            yield* beforeUp.fail('The photo could not be uploaded', true)
+            assert.strictEqual(yield* written(w), liveText)
+            yield* w.expect(button('Remove before.jpg')).toExist()
+            yield* w.expect(button('Remove picture 2')).toExist()
+
+            yield* w.home(personal).lost('dropped')
+            yield* w.home(personal).welcome(homeAttachmentsApi)
+            yield* w.home(personal).drafts(syncedPartial)
+            assert.strictEqual(yield* written(w), liveText)
+            yield* w.expect(button('Remove before.jpg')).toExist()
+            yield* w.expect(button('Remove picture 2')).toExist()
+
+            yield* w.home(personal).draft({ ...syncedPartial, generation: syncedPartial.generation + 1 })
+            assert.strictEqual(yield* written(w), liveText)
+
+            yield* w.press(button('Retry before.jpg'))
+            const retriedBefore = w.uploads().at(-1)!
+            yield* retriedBefore.finish({ mediaType: 'image/jpeg', width: 1200, height: 900 })
+            const fullSave = w.home(personal).request('chat_draft_save')
+            assert.strictEqual(fullSave.command['generation'], syncedPartial.generation + 2)
+            assert.strictEqual(fullSave.command['text'], liveText)
+            assert.deepStrictEqual(fullSave.command['pictures'], [retriedBefore.attachmentId, readyId])
+            yield* w.replyTo(fullSave, {
+              event: 'chat_draft_save_result',
+              generation: fullSave.command['generation'],
+            })
+            yield* w.press(button('Send'))
+            const fullSent = submitted(w)
+            assert.strictEqual(fullSent.command['text'], liveText)
+            assert.deepStrictEqual(fullSent.command['pictures'], [retriedBefore.attachmentId, readyId])
+            yield* w.replyTo(fullSent, { event: 'submit_result', delivered: true })
+            const clearSave = w.home(personal).request('chat_draft_save')
+            yield* w.replyTo(clearSave, {
+              event: 'chat_draft_save_result',
+              generation: clearSave.command['generation'],
+            })
+
+            yield* pickWith(w, 'photos', 'Photo Library', [
+              pickedPhoto('before-desk.jpg', 'before-desk.jpg', 2_400_000),
+              pickedPhoto('after-desk.jpg', 'after-desk.jpg', 25_000),
+            ])
+            const beforeDesk = w.uploads().find((up) => up.name === 'before-desk.jpg')!
+            const afterDesk = w.uploads().find((up) => up.name === 'after-desk.jpg')!
+            yield* afterDesk.finish({ mediaType: 'image/jpeg', width: 1200, height: 900 })
+            const deskPartialSave = w.home(personal).request('chat_draft_save')
+            const deskGen = Number(deskPartialSave.command['generation'])
+            yield* w.replyTo(deskPartialSave, {
+              event: 'chat_draft_save_result',
+              generation: deskGen,
+            })
+            yield* w.home(personal).draft({
+              session_id: ordinary.id,
+              generation: deskGen + 1,
+              text: 'Desktop says keep [Picture 1]!',
+              pictures: [{ id: afterDesk.attachmentId, width: 1200, height: 900 }],
+            })
+            assert.strictEqual(yield* written(w), 'Desktop says keep [Picture 2]!')
+            yield* beforeDesk.finish({ mediaType: 'image/jpeg', width: 1200, height: 900 })
+            const deskFullSave = w.home(personal).request('chat_draft_save')
+            assert.strictEqual(deskFullSave.command['generation'], deskGen + 2)
+            assert.strictEqual(deskFullSave.command['text'], 'Desktop says keep [Picture 2]!')
+            assert.deepStrictEqual(deskFullSave.command['pictures'], [
+              beforeDesk.attachmentId,
+              afterDesk.attachmentId,
+            ])
+            yield* w.replyTo(deskFullSave, {
+              event: 'chat_draft_save_result',
+              generation: deskGen + 2,
+            })
+            yield* w.press(button('Send'))
+            const deskSent = submitted(w)
+            assert.strictEqual(deskSent.command['text'], 'Desktop says keep [Picture 2]!')
+            assert.deepStrictEqual(deskSent.command['pictures'], [
+              beforeDesk.attachmentId,
+              afterDesk.attachmentId,
+            ])
+            yield* w.replyTo(deskSent, { event: 'submit_result', delivered: true })
+            const clearDeskSave = w.home(personal).request('chat_draft_save')
+            yield* w.replyTo(clearDeskSave, {
+              event: 'chat_draft_save_result',
+              generation: clearDeskSave.command['generation'],
+            })
+
+            const editTree = treeOf([
+              {
+                entry: 1,
+                after: 0,
+                said: 'First',
+                pictures: 0,
+                added: 0,
+                removed: 0,
+                goesOn: true,
+                whyNot: '',
+              },
+              {
+                entry: 2,
+                after: 1,
+                said: 'Second',
+                pictures: 0,
+                added: 0,
+                removed: 0,
+                goesOn: true,
+                whyNot: '',
+              },
+            ])
+            const firstRows = [asked('u1', 'First', { entry: 1 }), said('a1', 'Done.'), settled('t1')]
+            const secondRows = [asked('u2', 'Second', { entry: 2 }), said('a2', 'Done.'), settled('t2')]
+            const latestView = chatOf([...firstRows, ...secondRows], {
+              state: { status: 'idle', place: 2, branches: 1, writesNotes: true },
+              tree: editTree,
+            })
+            const atFirstView: ChatView = {
+              ...latestView,
+              looked: { place: 1, rows: firstRows, older: { more: false, reading: false } },
+            }
+            yield* w.showChat(latestView)
+            yield* w.press(nth(button('Edit message'), 1))
+            yield* w.showChat(atFirstView)
+            yield* pickWith(w, 'photos', 'Photo Library', [
+              pickedPhoto('edit-before.jpg', 'edit-before.jpg', 2_400_000),
+              pickedPhoto('edit-after.jpg', 'edit-after.jpg', 25_000),
+            ])
+            const editAfter = w.uploads().find((up) => up.name === 'edit-after.jpg')!
+            editReadyId = editAfter.attachmentId
+            yield* w.type(field, liveText)
+            yield* editAfter.finish({ mediaType: 'image/jpeg', width: 1200, height: 900 })
+            assert.strictEqual(yield* written(w), liveText)
+            persistedEdit = w.drafts()
+            assert.lengthOf(persistedEdit, 1)
+            assert.strictEqual(persistedEdit[0]!.words.text, expectedPartialText)
+            assert.deepStrictEqual(
+              persistedEdit[0]!.words.pictures.map(({ id }) => id),
+              [editReadyId],
+            )
+          }),
+        )
+
+        yield* phone({ pairings: [personal] }, (w) =>
+          Effect.gen(function* () {
+            yield* w.home(personal).welcome(homeAttachmentsApi)
+            yield* w.home(personal).drafts(syncedPartial!)
+            yield* w.home(personal).sessions([ordinary])
+            yield* w.press(Locator.text(ordinary.title))
+            yield* shows(w, chatOf([settled('t')]))
+            yield* w.press(button('Send'))
+            const sent = submitted(w)
+            assert.deepStrictEqual(sent.command['pictures'], [readyId])
+            assert.strictEqual(sent.command['text'], expectedPartialText)
+            assert.notInclude(String(sent.command['text']), 'Delete [Picture 1]')
+            assert.include(String(sent.command['text']), 'keep [Picture 1]')
+            yield* w.replyTo(sent, { event: 'submit_result', delivered: true })
+          }),
+        )
+
+        yield* phone({ pairings: [personal], drafts: persistedPartial }, (w) =>
+          Effect.gen(function* () {
+            yield* w.home(personal).welcome(homeAttachmentsApi)
+            yield* w.home(personal).drafts()
+            yield* w.home(personal).sessions([ordinary])
+            yield* w.press(Locator.text(ordinary.title))
+            yield* shows(w, chatOf([settled('t')]))
+            assert.strictEqual(yield* written(w), expectedPartialText)
+            yield* w.press(button('Send'))
+            const sent = submitted(w)
+            assert.strictEqual(sent.command['text'], expectedPartialText)
+            assert.deepStrictEqual(sent.command['pictures'], [readyId])
+            yield* w.replyTo(sent, { event: 'submit_result', delivered: true })
+          }),
+        )
+
+        yield* phone({ pairings: [personal], drafts: persistedEdit }, (w) =>
+          Effect.gen(function* () {
+            yield* w.home(personal).welcome(homeAttachmentsApi)
+            yield* w.home(personal).drafts()
+            yield* w.home(personal).sessions([ordinary])
+            yield* w.press(Locator.text(ordinary.title))
+            yield* shows(w, chatOf([settled('t')]))
+            assert.strictEqual(yield* written(w), expectedPartialText)
+            yield* w.press(button('Send'))
+            const sent = submitted(w)
+            assert.strictEqual(sent.command['text'], expectedPartialText)
+            assert.deepStrictEqual(sent.command['pictures'], [editReadyId])
+            yield* w.replyTo(sent, { event: 'submit_result', delivered: true })
+          }),
+        )
+      }),
   )
 })
