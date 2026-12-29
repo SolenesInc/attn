@@ -12989,6 +12989,7 @@
       "last_model_request_at": "2025-02-01T10:00:05Z",
       "last_seen": "2025-01-05T00:00:00Z",
       "main_repo": "/srv/main",
+      "model": "m",
       "priority": true,
       "profile_id": "profile-work",
       "repository": "app",
