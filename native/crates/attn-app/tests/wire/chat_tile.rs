@@ -3252,6 +3252,32 @@ fn undo_goes_back_past_words_the_composer_made_bold() {
 }
 
 #[test]
+fn list_markers_before_existing_words_after_prose_continue_the_list_on_shift_enter() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = opened(daemon);
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    for (marker, next) in [("- ", "- "), ("1. ", "2. ")] {
+        world.gesture(|app| app.type_text("Check"));
+        press_chord(&mut world, "shift+enter");
+        world.gesture(|app| app.type_text("**one**"));
+        for _ in "one".chars() {
+            press(&mut world, Key::Left);
+        }
+        world.gesture(|app| app.type_text(marker));
+        assert_eq!(composed(&world), "Check\none");
+        world.gesture(|app| app.press("end"));
+        press_chord(&mut world, "shift+enter");
+        world.gesture(|app| app.type_text("two"));
+        press(&mut world, Key::Enter);
+        assert_eq!(
+            sent(&world, "chat_send").last().unwrap()["text"],
+            format!("Check\n{marker}**one**\n{next}two")
+        );
+    }
+}
+
+#[test]
 fn rich_composer_auto_formats_markdown_and_serializes_clean_markdown_on_send() {
     let daemon = Daemon::scripted();
     daemon.on("chat_send", |_| talked());
@@ -3361,6 +3387,73 @@ fn caret(world: &World) -> (u64, u64) {
         .expect("the composer shows a caret");
     assert_eq!(anchor, focus, "nothing is selected");
     focus
+}
+
+fn assert_draft_caret_visible(world: &World) {
+    let screen = world.screen();
+    let bounds = |key| screen.bounds(Target::key(key)).unwrap();
+    let [left, top, width, _] = bounds("tile.c.chat.composer.card");
+    let [_, toolbar, _, _] = bounds("tile.c.chat.send");
+    let [x, y, _, h] = world.runtime().input_caret(COMPOSER).unwrap();
+    assert!(
+        (left..=left + width).contains(&x) && y >= top && y + h <= toolbar,
+        "draft caret ({x}, {y}..{}) outside the writing area ({left}..{}, {top}..{toolbar})",
+        y + h,
+        left + width,
+    );
+}
+
+#[test]
+fn a_long_draft_scrolls_to_the_typing_and_back_to_the_first_line() {
+    let mut world = opened(Daemon::scripted());
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    let card = "tile.c.chat.composer.card";
+    let empty = world.rect(card)[3];
+    world.clipboard.set_text(&"Check this\n".repeat(20));
+    world.gesture(|app| app.press("mod+v"));
+    let grown = world.rect(card)[3];
+    assert!(grown > empty);
+    world.gesture(|app| app.type_text("Last"));
+    assert_draft_caret_visible(&world);
+
+    let [x, y, _, h] = world.runtime().input_caret(COMPOSER).unwrap();
+    let field = |world: &World| world.screen().bounds(Target::key(COMPOSER)).unwrap();
+    let height = field(&world)[3];
+    world.gesture(|app| app.runtime.wheel(x, y + h / 2.0, height));
+    let [left, top, _, _] = field(&world);
+    world.gesture(|app| app.click_at((left, top + h / 2.0)));
+    assert_eq!(caret(&world), (0, 0));
+    assert_draft_caret_visible(&world);
+
+    world.gesture(|app| app.press("mod+end"));
+    assert_eq!(caret(&world), (20, 4));
+    world.resize((800.0, 250.0));
+    assert_draft_caret_visible(&world);
+    assert!(world.rect(VIEW)[3] > 0.0, "the draft hid the conversation");
+    let [_, y, _, h] = world.rect("tile.c.chat.send");
+    assert!(y + h <= 250.0, "the toolbar left the tile");
+
+    world.gesture(|app| {
+        app.press("mod+a");
+        app.press("backspace");
+    });
+    assert_eq!(world.rect(card)[3], empty);
+    draft_saves(&mut world);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_pasted_word_wider_than_the_chat_wraps_without_changing_the_message() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = opened(daemon);
+    let url = format!("https://example.com/{}", "folder".repeat(300));
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.clipboard.set_text(&url);
+    world.gesture(|app| app.press("mod+v"));
+    assert_draft_caret_visible(&world);
+    press(&mut world, Key::Enter);
+    assert_eq!(sent(&world, "chat_send")[0]["text"], url);
 }
 
 #[test]

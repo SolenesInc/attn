@@ -90,6 +90,27 @@ fn a_prompt_with_its_list_and_picture_comes_back_after_the_app_quits() {
 }
 
 #[test]
+fn a_divider_after_prose_survives_reopening_and_sends_without_turning_the_prose_into_a_heading() {
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
+    let mut world = launch(Daemon::scripted(), &held, data.path());
+    write(&mut world, "Before");
+    world.gesture(|app| app.press("shift+enter"));
+    write(&mut world, "---");
+    world.gesture(|app| app.press("shift+enter"));
+    write(&mut world, "- after");
+    assert_eq!(composed(&world), "Before\n\nafter");
+    draft_saves(&mut world);
+    let markdown = "Before\n\n---\n- after";
+    let chat = held.get("chat", SESSION).unwrap().chat.unwrap();
+    assert_eq!(chat.markdown.as_deref(), Some(markdown));
+    drop(world);
+
+    let mut world = launch(Daemon::scripted(), &held, data.path());
+    press_send(&mut world);
+    assert_eq!(sends(&world), [(markdown.to_owned(), vec![])]);
+}
+
+#[test]
 fn a_formatted_prompt_the_daemon_never_got_comes_back_formatted() {
     let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let mut world = launch(Daemon::scripted(), &held, data.path());
