@@ -285,7 +285,20 @@ fn typed_block(
     Some((line.start..space + 1, block))
 }
 
-fn replace_marker(edit: &mut TextEdit, marker: std::ops::Range<usize>, block: Block) {
+fn inside_code_fence(text: &str, line: usize) -> bool {
+    let before = &text[..line];
+    if !before.contains("```") && !before.contains("~~~") {
+        return false;
+    }
+    Parser::new(text).into_offset_iter().any(|(event, span)| {
+        matches!(event, Event::Start(Tag::CodeBlock(_))) && span.start < line && line < span.end
+    })
+}
+
+fn replace_marker(edit: &mut TextEdit, marker: std::ops::Range<usize>, block: Block) -> bool {
+    if inside_code_fence(&edit.text, marker.start) {
+        return false;
+    }
     if block == Block::Rule {
         edit.set_selection(marker.start, marker.end);
         edit.insert_rule();
@@ -295,6 +308,7 @@ fn replace_marker(edit: &mut TextEdit, marker: std::ops::Range<usize>, block: Bl
             edit.set_block(block);
         });
     }
+    true
 }
 
 pub(super) fn enter_block(edit: &mut TextEdit) -> bool {
@@ -308,8 +322,7 @@ pub(super) fn enter_block(edit: &mut TextEdit) -> bool {
     let Some(block) = standalone_block(&edit.text[range.clone()]) else {
         return false;
     };
-    replace_marker(edit, range, block);
-    true
+    replace_marker(edit, range, block)
 }
 
 pub(super) fn handle_shift_enter(edit: &mut TextEdit) -> bool {
@@ -343,11 +356,11 @@ pub(super) fn handle_shift_enter(edit: &mut TextEdit) -> bool {
             if a == b
                 && a == line_range.end
                 && standalone_block(&edit.text[line_range.clone()]) == Some(Block::Rule)
+                && replace_marker(edit, line_range, Block::Rule)
             {
-                replace_marker(edit, line_range, Block::Rule);
-            } else {
-                edit.insert("\n");
+                return true;
             }
+            edit.insert("\n");
             true
         }
         Block::Code | Block::Rule => false,
@@ -371,8 +384,7 @@ pub(super) fn apply_live_markdown(edit: &mut TextEdit, cause: Option<InputCause>
         && matches!(cause, Some(InputCause::Typed | InputCause::ImeCommit))
         && let Some((marker, target)) = typed_block(edit, range.clone())
     {
-        replace_marker(edit, marker, target);
-        return true;
+        return replace_marker(edit, marker, target);
     }
 
     if block == Block::Code || focus <= range.start {
@@ -391,7 +403,9 @@ fn apply_inline_delimiter(edit: &mut TextEdit, line_start: usize, focus: usize) 
         if inner_start >= inner_end {
             return false;
         }
-        if edit.text[inner_start..inner_end].trim().is_empty() {
+        if edit.text[inner_start..inner_end].trim().is_empty()
+            || inside_code_fence(&edit.text, line_start)
+        {
             return false;
         }
         let inner_len = inner_end - inner_start;
