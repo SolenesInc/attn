@@ -1,0 +1,7 @@
+Rust test binaries across the daemon, native app, CLI, and PTY host now locate their checked-in fixtures, corpora, and helper scripts from the running process's `CARGO_MANIFEST_DIR` environment variable instead of baking the build machine's checkout path into the binary.
+
+Previously, tests expanded `env!("CARGO_MANIFEST_DIR")` at compile time. Any test binary compiled in one checkout path—or in a shared remote build sandbox such as Kiln's canonical `/src` workspace—looked for fixtures under the compiler's path rather than the caller's checkout. Cargo and Kiln already pass `CARGO_MANIFEST_DIR` in the test environment at runtime, so reading it first makes compiled test binaries portable across worktrees and machines while keeping the compile-time path as a fallback for direct binary runs outside Cargo.
+
+The daemon's feature-registration test follows the same rule for the `attnd` binary it spawns. It checks `CARGO_BIN_EXE_attnd` in the environment first, then searches up to five parent directories of the test executable for a sibling `attnd` file (covering both Cargo's classic `target/<profile>/deps/` layout and the newer `target/<profile>/build/<crate>/<hash>/out/` layout while skipping the intermediate `build/attnd` directory), and falls back to `env!("CARGO_BIN_EXE_attnd")` so Cargo continues to compile `attnd` alongside the test.
+
+Build scripts (`build.rs`) and embedded compile-time assets are unchanged because they belong to the build itself.
