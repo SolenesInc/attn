@@ -424,6 +424,7 @@ func TestRemovingASeedsWorktreeNotesItOnTheSeed(t *testing.T) {
 	if err != nil || len(log.Entries) != 2 || log.Entries[1].Path != open.Directory || log.Entries[1].Action != "deleted" {
 		t.Errorf("the sweep log = %+v, %v; want the sweep's removal on top of the deletion by hand", log, err)
 	}
+	w.awaitJobsSettled()
 	for _, row := range []struct {
 		delegated *protocol.DelegateResult
 		branch    string
