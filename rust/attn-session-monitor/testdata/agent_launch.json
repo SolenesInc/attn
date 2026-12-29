@@ -18,6 +18,7 @@
     "Cleared": false,
     "InBotChat": false
    },
+   "BotWorker": false,
    "AgentTools": false,
    "IntentMap": "",
    "ClaudeCodePeerTools": false
@@ -113,6 +114,7 @@
     "Cleared": false,
     "InBotChat": false
    },
+   "BotWorker": true,
    "AgentTools": false,
    "IntentMap": "",
    "ClaudeCodePeerTools": false
