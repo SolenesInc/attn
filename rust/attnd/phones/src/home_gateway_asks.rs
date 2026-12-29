@@ -23,7 +23,7 @@ use crate::home_gateway::{ASK_CONDITIONAL_API, BOT_DETAILS_API, BOTS_API, Sent};
 use crate::prelude::*;
 use attnd_base::asks::ASK_GONE;
 use attnd_base::phones::home_gateway_commands::{
-    ask_answer_unread, ask_dismiss_unread, ask_image_unread, ask_seed_mentions_unread, frame_of,
+    ask_answer_unread, ask_dismiss_unread, ask_image_unread, frame_of,
 };
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -50,11 +50,6 @@ pub fn register(f: &mut Features) {
     f.gateway("ask_image", ask_image_unread, |d, conn, asked| async move {
         d.home_gateway_ask_image(&conn, asked).await
     });
-    f.gateway(
-        "ask_seed_mentions",
-        ask_seed_mentions_unread,
-        |d, conn, asked| async move { d.home_gateway_ask_seed_mentions(&conn, asked).await },
-    );
 }
 
 /// A stored time as it goes to a phone. One that does not read is the zero time.
@@ -443,38 +438,6 @@ impl Daemon {
             (result.error, result.gone) = refused(&err);
         }
         conn.send(&result).await
-    }
-
-    async fn home_gateway_ask_seed_mentions(
-        &self,
-        conn: &PhoneConn,
-        asked: HomeGatewayAskSeedMentions,
-    ) -> Result<(), String> {
-        let mut result = HomeGatewayAskSeedMentionsResult {
-            request_id: asked.request_id,
-            ..HomeGatewayAskSeedMentionsResult::new()
-        };
-        let mentions = self.ask_seed_mentions(&asked.ask_id, &conn.phone.profile_id);
-        match mentions.await {
-            Err(err) => result.error = Some(err.to_string()),
-            Ok(mentions) => {
-                let mentions = mentions.into_iter().map(|of| HomeGatewaySeedMention {
-                    text: of.text,
-                    seed_id: of.seed_id,
-                });
-                result.mentions = mentions.collect();
-            }
-        }
-        let frame = frame_of(&result)?;
-        if frame.len() > MAX_MESSAGE_BYTES {
-            let needed = frame.len();
-            result.mentions = Vec::new();
-            result.error = Some(format!(
-                "Seed mentions need {needed} bytes; the phone message limit is {MAX_MESSAGE_BYTES} bytes"
-            ));
-            return conn.send(&result).await;
-        }
-        conn.send_frame(&frame).await
     }
 
     async fn home_gateway_ask_image(

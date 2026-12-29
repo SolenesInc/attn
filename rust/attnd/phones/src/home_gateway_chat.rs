@@ -19,6 +19,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::home_gateway_asks::image_chunk;
+use crate::old_phones::chat_go_back;
 use crate::prelude::*;
 use attnd_api::agents::chat_watch::{ack_courier_of, close_courier_of};
 use attnd_base::agents::chat_page::PageAsked;
@@ -33,9 +34,6 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::phones::home_gateway::PhoneConn;
 use attnd_state::phones::home_gateway_chat::PhoneQueue;
-
-/// What a phone hears that goes back in a chat as attn did before its chats had branches.
-pub(crate) const GOES_BACK_AS_BEFORE: &str = "This chat keeps every branch now. Update attn on this device to go back to an earlier message.";
 
 pub fn register(f: &mut Features) {
     f.gateway(
@@ -82,11 +80,15 @@ pub fn register(f: &mut Features) {
         Ok(())
     });
     f.gateway("chat_rows", chat_rows_unread, |d, conn, asked| async move {
-        let HomeGatewayChatRows { request_id, .. } = asked;
-        if asked.aside.is_some() {
-            d.refuse_chat_page(&conn, request_id, GOES_BACK_AS_BEFORE.to_string());
+        if chat_go_back::has_retired_aside(&asked) {
+            d.refuse_chat_page(
+                &conn,
+                asked.request_id,
+                chat_go_back::retired_error().to_string(),
+            );
             return Ok(());
         }
+        let HomeGatewayChatRows { request_id, .. } = asked;
         let rows = ChatRowsMessage {
             session_id: asked.session_id,
             request_id: Some(request_id),
@@ -181,15 +183,6 @@ pub fn register(f: &mut Features) {
         },
     );
     f.gateway(
-        "chat_bring_back",
-        chat_result_unread,
-        |_, conn, asked| async move {
-            let HomeGatewayChatBringBack { request_id, .. } = asked;
-            conn.send(&chat_result(request_id, Err(GOES_BACK_AS_BEFORE)))
-                .await
-        },
-    );
-    f.gateway(
         "chat_note",
         chat_result_unread,
         |d, conn, asked| async move {
@@ -201,7 +194,7 @@ pub fn register(f: &mut Features) {
             } = asked;
             let Some(place) = place else {
                 return conn
-                    .send(&chat_result(request_id, Err(GOES_BACK_AS_BEFORE)))
+                    .send(&chat_result(request_id, Err(chat_go_back::retired_error())))
                     .await;
             };
             let note = ChatNoteMessage {
@@ -232,7 +225,7 @@ pub fn register(f: &mut Features) {
             } = asked;
             if place.or(restored).is_none() {
                 return conn
-                    .send(&chat_result(request_id, Err(GOES_BACK_AS_BEFORE)))
+                    .send(&chat_result(request_id, Err(chat_go_back::retired_error())))
                     .await;
             }
             let point = ChatPointFilesMessage {
@@ -320,7 +313,7 @@ fn phone_failure(failure: ChatFailure) -> HomeGatewayChatFailure {
     }
 }
 
-fn chat_result(
+pub(crate) fn chat_result(
     request_id: String,
     rules: Result<Vec<ApprovalRule>, impl Into<PartError>>,
 ) -> HomeGatewayChatResult {

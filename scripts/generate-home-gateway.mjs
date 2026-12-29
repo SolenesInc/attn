@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const source = 'internal/protocol/schema/home_gateway.tsp';
 const directory = 'internal/protocol/schema/tsp-output-home-gateway/json-schema';
-const annotations = new Set(['$schema', '$id', 'title', 'description', 'examples', '$comment']);
+const annotations = new Set(['$schema', '$id', 'title', 'description', 'examples', '$comment', 'deprecated']);
 
 function contract(value) {
   if (Array.isArray(value)) return value.map(contract);

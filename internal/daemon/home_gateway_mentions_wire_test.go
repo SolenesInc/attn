@@ -148,6 +148,34 @@ func TestAPhoneLooksUpTheNewestSeedOfEachSlug(t *testing.T) {
 	if want := map[string]string{"fix-total": newest, "old-export": other}; !maps.Equal(bySlug, want) {
 		t.Errorf("the seeds by slug are %v, want %v", bySlug, want)
 	}
+
+	plantSeedAs(t, cli, "mine", "What it is")
+	plantSeedAs(t, cli, "mine", "Settings")
+	asked, err := cli.AskOpen(
+		"mine",
+		"",
+		"Check "+other+", old-export, fix-total, settings, and say what below.\n\n:::question-text\nReady?\n:::\n",
+		"Review old-export",
+		w.Path("mine"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqID := uuid.NewString()
+	var oldPhoneMentions homegateway.HomeGatewayAskSeedMentionsResult
+	if err := json.Unmarshal(
+		phone.request(homegateway.HomeGatewayAskSeedMentions{Cmd: "ask_seed_mentions", RequestID: reqID, AskID: asked.ID}, reqID),
+		&oldPhoneMentions,
+	); err != nil || oldPhoneMentions.Event != "ask_seed_mentions_result" || oldPhoneMentions.Error != nil {
+		t.Fatalf("old-phone ask_seed_mentions = %+v (%v)", oldPhoneMentions, err)
+	}
+	wantOldPhone := []homegateway.HomeGatewaySeedMention{
+		{Text: "old-export", SeedID: other},
+		{Text: other, SeedID: other},
+	}
+	if !slices.Equal(oldPhoneMentions.Mentions, wantOldPhone) {
+		t.Errorf("old-phone ask_seed_mentions = %+v, want %+v (single-word and ambiguous slugs must stay out)", oldPhoneMentions.Mentions, wantOldPhone)
+	}
 }
 
 func TestAPhoneLearnsWhichSessionIsABotsChatFromAPI37(t *testing.T) {

@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { readHomeGatewayDeprecations } from './lib/home-gateway-deprecations.mjs';
 
 const snapshot = 'internal/protocol/homegateway/schema.json';
 const usage = 'usage: scripts/check-home-gateway-compat [<base-schema.json> <head-schema.json> <base-api> <head-api> [<base-oldest> <head-oldest>]]';
 const goVersionFile = 'internal/protocol/homegateway/version.go';
+const tspFile = process.env.HOME_GATEWAY_SCHEMA_TSP || 'internal/protocol/schema/home_gateway.tsp';
 const args = process.argv.slice(2);
 
 function git(...gitArgs) {
@@ -127,6 +129,21 @@ if (refused.length > 0) {
   for (const line of refused) console.error(`  ${line}`);
   console.error('Phones already installed decode the old shape. Add a message, an optional field or an enum member instead, in internal/protocol/schema/home_gateway.tsp, or raise HOME_GATEWAY_API_VERSION to break on purpose.');
   process.exit(1);
+}
+let deprecations;
+try {
+  deprecations = readHomeGatewayDeprecations(tspFile);
+} catch (err) {
+  console.error(`check-home-gateway-compat: ${err.message}`);
+  process.exit(1);
+}
+if (headOldest !== null) {
+  const expired = deprecations.all.filter(entry => entry.until < headOldest);
+  if (expired.length > 0) {
+    console.error(`check-home-gateway-compat: retired old-phone entries in ${tspFile} are past HOME_GATEWAY_OLDEST_API_VERSION (${headOldest}); delete them:`);
+    for (const entry of expired) console.error(`  ${entry.target} (until api ${entry.until}, line ${entry.line})`);
+    process.exit(1);
+  }
 }
 console.log(added.length === 0
   ? `check-home-gateway-compat: ${headPath} matches ${base.label}`

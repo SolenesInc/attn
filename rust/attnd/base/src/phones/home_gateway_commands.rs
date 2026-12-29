@@ -151,7 +151,6 @@ unread! {
     ask_command_open_unread: HomeGatewayAskCommandOpenResult { request_id: request, ask_id: ask };
     ask_dismiss_unread: HomeGatewayAskDismissResult { request_id: request, ask_id: ask };
     ask_image_unread: HomeGatewayAskImageError { request_id: request }, message;
-    ask_seed_mentions_unread: HomeGatewayAskSeedMentionsResult { request_id: request };
     attachment_discard_unread: HomeGatewayAttachmentDiscardResult { request_id: request };
     attachment_put_unread: HomeGatewayAttachmentPutResult { request_id: request };
     chat_approve_unread: HomeGatewayChatApproveResult { request_id: request };

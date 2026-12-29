@@ -73,4 +73,26 @@ grep -qF -- "HOME_GATEWAY_API_VERSION rose from 9 to 10" "$work/out.txt" || fail
 HOME_GATEWAY_COMPAT_BASE=HEAD "$check" >"$work/out.txt" 2>"$work/err.txt" || fail "custom-base: refused: $(cat "$work/err.txt")"
 grep -qF -- "HEAD:internal/protocol/homegateway/schema.json" "$work/out.txt" || fail "custom-base: did not use HOME_GATEWAY_COMPAT_BASE: $(cat "$work/out.txt")"
 
+cat <<'EOF' >"$work/expired.tsp"
+model HomeGatewayOld {
+  #deprecated "old phones only, until api 9; use new_field"
+  legacy?: string;
+}
+EOF
+status=0
+HOME_GATEWAY_SCHEMA_TSP="$work/expired.tsp" "$check" "$base" "$work/unchanged.json" 10 10 9 10 >"$work/out.txt" 2>"$work/err.txt" || status=$?
+[ "$status" = 1 ] || fail "expired-deprecated: exit $status, want 1; stderr: $(cat "$work/err.txt")"
+grep -qF -- "HomeGatewayOld.legacy (until api 9" "$work/err.txt" || fail "expired-deprecated: missing target: $(cat "$work/err.txt")"
+
+cat <<'EOF' >"$work/bad-note.tsp"
+#deprecated "old thing"
+model HomeGatewayBad {
+  x: string;
+}
+EOF
+status=0
+HOME_GATEWAY_SCHEMA_TSP="$work/bad-note.tsp" "$check" "$base" "$work/unchanged.json" 10 10 9 10 >"$work/out.txt" 2>"$work/err.txt" || status=$?
+[ "$status" = 1 ] || fail "bad-deprecated-note: exit $status, want 1; stderr: $(cat "$work/err.txt")"
+grep -qF -- 'must match "old phones only, until api <N>' "$work/err.txt" || fail "bad-deprecated-note: missing rule: $(cat "$work/err.txt")"
+
 echo "check-home-gateway-compat: all cases passed"

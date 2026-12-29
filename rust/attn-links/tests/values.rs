@@ -222,6 +222,7 @@ fn again<T: DeserializeOwned + serde::Serialize>(text: &str) -> String {
 }
 
 #[test]
+#[allow(deprecated)]
 fn a_phones_messages_are_read_and_written_as_in_go() {
     let mut messages = values().messages;
     macro_rules! same {

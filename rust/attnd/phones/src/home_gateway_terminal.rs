@@ -18,7 +18,7 @@ use base64::prelude::BASE64_STANDARD;
 use parking_lot::Mutex;
 use tokio::sync::mpsc;
 
-use crate::home_gateway_chat::GOES_BACK_AS_BEFORE;
+use crate::old_phones::chat_go_back;
 use crate::prelude::*;
 use attnd_base::pausepoints;
 use attnd_base::phones::home_gateway_commands::{
@@ -301,8 +301,8 @@ impl Daemon {
             return Err("there is no text to send".into());
         }
         if chat {
-            if asked.back_to.is_some() && asked.place.is_none() {
-                return Err(GOES_BACK_AS_BEFORE.to_string());
+            if chat_go_back::has_retired_back_to(asked) {
+                return Err(chat_go_back::retired_error().to_string());
             }
             let sent = ChatSendMessage {
                 request_id: asked.request_id.clone(),

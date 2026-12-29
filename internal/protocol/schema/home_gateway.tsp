@@ -6,6 +6,10 @@ using TypeSpec.JsonSchema;
 // change that is not a new message, a new optional field or a new enum member,
 // unless the change raises HOME_GATEWAY_API_VERSION and
 // HOME_GATEWAY_OLDEST_API_VERSION to the new version.
+// Retired messages and fields kept only for installed phones carry
+// `#deprecated "old phones only, until api <N>; <replacement>"`, which marks
+// their generated Rust types `#[deprecated]` and fails
+// scripts/check-home-gateway-compat once HOME_GATEWAY_OLDEST_API_VERSION passes N.
 // Clients decode an enum member they do not know as unknown.
 // Since api 13, a command the home cannot decode gets the error form of its own
 // answer, naming the field (terminal_error for a terminal command), and the
@@ -428,6 +432,7 @@ model HomeGatewayChatRows {
   work?: string;
   waiting?: boolean;
   // Api 42 to 45. The home refuses it.
+  #deprecated "old phones only, until api 45; use place"
   aside?: safeint;
   // Since api 46: the rows from the start of the chat to the end of this place;
   // from, to, limit and work then read within them.
@@ -474,6 +479,7 @@ model HomeGatewayChatContinue {
 }
 
 // Api 42 to 45. The home refuses it.
+#deprecated "old phones only, until api 45; use place"
 model HomeGatewayChatBringBack {
   cmd: "chat_bring_back";
   request_id: string;
@@ -489,6 +495,7 @@ model HomeGatewayChatNote {
   request_id: string;
   session_id: string;
   // Not read beside place.
+  #deprecated "old phones only, until api 45; use place"
   back_to: safeint;
   // Since api 46: the note is about the turns of the live branch that the
   // branch to this place does not have.
@@ -504,6 +511,7 @@ model HomeGatewayChatPointFiles {
   request_id: string;
   session_id: string;
   // Not read beside place or restored.
+  #deprecated "old phones only, until api 45; use place"
   back_to: safeint;
   // Since api 46: the place that submit_prompt would name.
   place?: safeint;
@@ -523,6 +531,7 @@ model HomeGatewayChatFileDiff {
   restored?: safeint;
   path: string;
 }
+#deprecated "old phones only, until api 45; chat_point_files answers with chat_rows_page"
 model HomeGatewayPointFiles {
   // How many files would change, be made or be removed.
   changes: int32;
@@ -577,6 +586,8 @@ model HomeGatewayChatResult {
   // chat_note's answer.
   note?: string;
   // chat_point_files'.
+  #deprecated "old phones only, until api 45; chat_point_files answers with chat_rows_page"
+  #suppress "deprecated" "old-phone compat"
   files?: HomeGatewayPointFiles;
 }
 
@@ -651,30 +662,38 @@ model HomeGatewaySessions {
 // No longer sent: the phone shows no module screens. This message and
 // HomeGatewayAttnData, with the types only they use, go with the next change that
 // raises HOME_GATEWAY_OLDEST_API_VERSION.
+#deprecated "old phones only, until api 36; phone shows no module screens"
 model HomeGatewayModuleSources {
   event: "module_sources";
+  #suppress "deprecated" "old-phone compat"
   modules: HomeGatewayModule[];
 }
 
+#deprecated "old phones only, until api 36; phone shows no module screens"
 model HomeGatewayModule {
   name: string;
   version: int32;
+  #suppress "deprecated" "old-phone compat"
   screens: HomeGatewayModuleScreen[];
   files: Record<string>;
   // Retired: no home sends this field. It stays because the Home Gateway API only grows.
+  #suppress "deprecated" "old-phone compat"
   local_data?: HomeGatewayModuleLocalData[];
 }
 
+#deprecated "old phones only, until api 44; module data lives at the home"
 enum HomeGatewayModuleDataIn {
   window,
   machine,
 }
 
+#deprecated "old phones only, until api 44; module data lives at the home"
 model HomeGatewayModuleLocalData {
   name: string;
   in: HomeGatewayModuleDataIn;
 }
 
+#deprecated "old phones only, until api 36; phone shows no module screens"
 model HomeGatewayModuleScreen {
   name: string;
   script: string;
@@ -682,6 +701,7 @@ model HomeGatewayModuleScreen {
 }
 
 // No longer sent, as HomeGatewayModuleSources says.
+#deprecated "old phones only, until api 36; phone shows no module screens"
 model HomeGatewayAttnData {
   event: "attn_data";
   changes: HomeGatewayDataChange[];
@@ -725,21 +745,25 @@ model HomeGatewayAskEvent {
   ask: HomeGatewayAsk;
 }
 
-// Since api 9: resolve an ask's seed mentions within the paired profile.
+// Api 9 to 54: replaced by seed_lookup.
+#deprecated "old phones only, until api 54; use seed_lookup"
 model HomeGatewayAskSeedMentions {
   cmd: "ask_seed_mentions";
   request_id: string;
   ask_id: string;
 }
 
+#deprecated "old phones only, until api 54; use seed_lookup"
 model HomeGatewaySeedMention {
   text: string;
   seed_id: string;
 }
 
+#deprecated "old phones only, until api 54; use seed_lookup"
 model HomeGatewayAskSeedMentionsResult {
   event: "ask_seed_mentions_result";
   request_id: string;
+  #suppress "deprecated" "old-phone compat"
   mentions: HomeGatewaySeedMention[];
   error?: string;
 }
@@ -880,6 +904,7 @@ model HomeGatewayAsk {
   commands?: HomeGatewayAskFile[];
   // Retired: no home sends it. It stays because this API only grows; drop it
   // when HOME_GATEWAY_API_VERSION next breaks older phones.
+  #deprecated "old phones only, until api 35; views were deleted"
   views?: string[];
   // Since api 10 (additive; absent on earlier api 10 homes): where a shell
   // command block that names no place runs.
@@ -1513,6 +1538,8 @@ model HomeGatewayCardSource {
   files: Record<string>;
   screens: HomeGatewayCardScreen[];
   // Retired: no home sends this field. It stays because the Home Gateway API only grows.
+  #deprecated "old phones only, until api 44; module data lives at the home"
+  #suppress "deprecated" "old-phone compat"
   local_data?: HomeGatewayModuleLocalData[];
 }
 
@@ -1550,6 +1577,7 @@ model HomeGatewayModuleRun {
   module: string;
   command: string;
   args: Record<unknown>;
+  #deprecated "old phones only, until api 41; module commands need no press"
   unprompted?: boolean;
   confirmed?: boolean;
 }
@@ -1695,6 +1723,7 @@ model SubmitPrompt {
   // order. The text may be empty beside them.
   pictures?: string[];
   // Api 42 to 45. The home refuses it without place.
+  #deprecated "old phones only, until api 45; use place"
   back_to?: safeint;
   // Since api 46: the place of a chat with branches that the text follows, 0 for
   // the start.

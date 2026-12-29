@@ -124,7 +124,7 @@ fn card_source(source: &Source, api: i64) -> HomeGatewayCardSource {
                 surface: some_text(&screen.surface),
             })
             .collect(),
-        local_data: Vec::new(),
+        ..HomeGatewayCardSource::default()
     }
 }
 

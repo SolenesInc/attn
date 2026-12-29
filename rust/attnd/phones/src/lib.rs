@@ -15,6 +15,7 @@ mod home_gateway_surfaces;
 mod home_gateway_terminal;
 mod home_gateway_watches;
 mod module_facts;
+mod old_phones;
 mod pairing;
 mod phone_push;
 mod phone_push_fit;
@@ -40,6 +41,7 @@ pub fn register(f: &mut Features) {
     home_gateway_garden::register(f);
     home_gateway_surfaces::register(f);
     home_gateway_terminal::register(f);
+    old_phones::register(f);
     pairing::register(f);
     phone_push::register(f);
     phone_push_rules::register(f);
