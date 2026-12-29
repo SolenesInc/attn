@@ -74,6 +74,7 @@ impl WsClient {
             attached: Mutex::default(),
             terminal_order: KeyedOrder::default(),
             arrangements: Mutex::default(),
+            told: Mutex::default(),
             presence: Mutex::default(),
             chats: ChatWatches::default(),
             gone: CancellationToken::new(),

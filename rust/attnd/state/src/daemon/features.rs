@@ -102,6 +102,8 @@ pub struct Snapshot {
     pub of_machine: bool,
     /// A client that an outpost relays gets the fields that are read for its profile behind RELAYED.
     pub of_relayed: bool,
+    /// A client that has it already as it is now is not sent it again.
+    pub only_news: bool,
     pub fields: ReadFields,
 }
 

@@ -66,6 +66,8 @@ pub struct WsClient {
     pub terminal_order: KeyedOrder<String>,
     pub chats: ChatWatches,
     pub arrangements: Mutex<Arrangements>,
+    /// The print of each snapshot `only_news` that the client was sent since its first screen.
+    pub told: Mutex<HashMap<&'static str, [u8; 32]>>,
     pub presence: Mutex<ClientPresence>,
     /// Cancelled once nothing more is read from the client.
     pub gone: CancellationToken,

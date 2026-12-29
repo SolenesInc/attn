@@ -130,7 +130,7 @@ impl Daemon {
         }))
     }
 
-    async fn send_snapshot(self: &Arc<Self>, event: &str) -> Result<(), String> {
+    async fn send_snapshot(self: &Arc<Self>, event: &'static str) -> Result<(), String> {
         let mut built: HashMap<String, String> = HashMap::new();
         #[expect(
             clippy::disallowed_methods,
@@ -151,9 +151,27 @@ impl Daemon {
                     message
                 }
             };
-            self.send_outbound(client, Outbound::Text(message));
+            match self.features.snapshot_is_only_news(event) {
+                true => self.send_news(client, event, message),
+                false => _ = self.send_outbound(client, Outbound::Text(message)),
+            }
         }
         Ok(())
+    }
+
+    fn send_news(&self, client: &Arc<WsClient>, event: &'static str, message: String) {
+        let print = Sha256::digest(message.as_bytes()).into();
+        let mut told = client.told.lock();
+        if told.get(event) != Some(&print) && self.send_outbound(client, Outbound::Text(message)) {
+            told.insert(event, print);
+        }
+    }
+
+    /// Whatever the client was told before may be newer or older than its first screen, so all of it is news again.
+    fn queue_first_screen(&self, client: &Arc<WsClient>, screen: String) -> bool {
+        let mut told = client.told.lock();
+        told.clear();
+        self.send_outbound(client, Outbound::Text(screen))
     }
 
     /// What a client shows of a profile beside its desktops, for one that changes to it.
@@ -368,7 +386,9 @@ impl Daemon {
                 let Some(arrangement) = arrangement else {
                     self.logf("initial state: the client starts on no profile");
                     self.select_profile(client, String::new()).await;
-                    break 'built (self.send_to_client(client, &state), sent, catalog);
+                    let encoded =
+                        serde_json::to_string(&state).expect("a map of JSON values encodes");
+                    break 'built (self.queue_first_screen(client, encoded), sent, catalog);
                 };
                 state.insert("selected_profile_id".into(), json!(selected));
                 state.insert("desktops".into(), arrangement.message["desktops"].clone());
@@ -381,7 +401,7 @@ impl Daemon {
                 }
                 if arrangement.cursor.seq > known.cursor.seq {
                     (known.cursor, known.shown) = (arrangement.cursor, arrangement.shown);
-                    let queued = self.send_outbound(client, Outbound::Text(encoded));
+                    let queued = self.queue_first_screen(client, encoded);
                     break 'built (queued, sent, catalog);
                 }
             }

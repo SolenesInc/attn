@@ -118,6 +118,11 @@ impl Features {
         !client.machine_link || told.is_none_or(|told| told.of_machine || told.also_without_profile)
     }
 
+    pub fn snapshot_is_only_news(&self, event: &str) -> bool {
+        let told = self.snapshots.get(event);
+        told.is_some_and(|told| told.only_news)
+    }
+
     /// None when the snapshot is not for a client that shows this profile.
     pub async fn snapshot_fields(
         &self,

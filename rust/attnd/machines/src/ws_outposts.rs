@@ -94,7 +94,7 @@ fn show(info: &mut OutpostInfo, view: DialView) {
 }
 
 pub fn register(f: &mut Features) {
-    f.snapshot_for_all(EVENT, |d| async move {
+    f.snapshot_of_news_for_all(EVENT, |d| async move {
         let message = d.outposts_message().await;
         pausepoint::at(OUTPOSTS_LIST_BUILT).await;
         fields_of(&message)

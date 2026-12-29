@@ -86,6 +86,20 @@ impl Features {
         self.add_snapshot(event, true, move |d, _| fields(d));
     }
 
+    /// As `snapshot_for_all`, and a client that has the fields already as they are now is not sent them again.
+    pub fn snapshot_of_news_for_all<F>(
+        &mut self,
+        event: &'static str,
+        fields: impl Fn(Arc<Daemon>) -> F + Send + Sync + 'static,
+    ) where
+        F: Future<Output = Result<Map<String, Value>, String>> + Send + 'static,
+    {
+        self.snapshot_for_all(event, fields);
+        if let Some(snapshot) = self.snapshots.get_mut(event) {
+            snapshot.only_news = true;
+        }
+    }
+
     fn add_snapshot<F>(
         &mut self,
         event: &'static str,
@@ -98,6 +112,7 @@ impl Features {
             also_without_profile,
             of_machine: false,
             of_relayed: false,
+            only_news: false,
             fields: Box::new(move |d, profile| Box::pin(fields(d, profile))),
         };
         once(&mut self.snapshots, event, snapshot);
