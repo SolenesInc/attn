@@ -86,8 +86,11 @@ pub(crate) fn keys<'a>(roots: &[&'a El]) -> std::collections::HashSet<&'a str> {
 pub(crate) fn values(inputs: &[Input], fields: &BTreeMap<String, Field>, picks: &Picks) -> Data {
     let held = inputs.iter().filter_map(|input| match input {
         Input::Field { key } => {
-            let text = fields.get(key).map(|field| field.edit.text.clone());
-            Some((key.clone(), Data::from(text.unwrap_or_default())))
+            let text = fields.get(key).map(Field::text);
+            Some((
+                key.clone(),
+                Data::from(text.unwrap_or_default().into_owned()),
+            ))
         }
         Input::Check { key, checked } => Some((key.clone(), Data::Bool(*checked))),
         Input::Choice(choice) => {

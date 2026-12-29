@@ -3,7 +3,7 @@ mod aside;
 mod block_docs;
 pub(crate) mod collab;
 pub(crate) mod convert;
-mod editor;
+pub(crate) mod editor;
 pub(crate) mod file_kind;
 mod finder;
 mod io;
@@ -1876,7 +1876,7 @@ pub(crate) fn reveal_mark(state: &mut State, tile: &str, mark_id: &str, tx: &mut
 }
 
 pub(crate) fn is_editor(key: &str) -> bool {
-    surface_of_editor(key).is_some()
+    surface_of_editor(key).is_some() || attn_tile::is_editor_part(key)
 }
 
 fn surface_of_editor(key: &str) -> Option<SurfaceId> {
@@ -1889,6 +1889,9 @@ fn surface_of_editor(key: &str) -> Option<SurfaceId> {
 }
 
 pub(crate) fn editor_of<'a>(state: &'a State, key: &str) -> Option<&'a editor::Editor> {
+    if attn_tile::is_editor_part(key) {
+        return crate::module::editor::editor(state, key);
+    }
     let id = surface_of_editor(key)?;
     match &state.notebook.surface(&id)?.open()?.draft {
         model::Draft::Note(editor) => Some(editor),
@@ -1897,6 +1900,9 @@ pub(crate) fn editor_of<'a>(state: &'a State, key: &str) -> Option<&'a editor::E
 }
 
 pub(crate) fn editor_of_mut<'a>(state: &'a mut State, key: &str) -> Option<&'a mut editor::Editor> {
+    if attn_tile::is_editor_part(key) {
+        return crate::module::editor::editor_mut(state, key);
+    }
     let id = surface_of_editor(key)?;
     match &mut state.notebook.surface_mut(&id)?.open_mut()?.draft {
         model::Draft::Note(editor) => Some(editor),
@@ -2000,6 +2006,9 @@ pub(crate) fn edited_editor(state: &mut State, key: &str, tx: &mut Tx) {
             editor.scroll_caret_into_box();
         }
     }
+    if attn_tile::is_editor_part(key) {
+        return crate::module::editor::edited(state, key, tx);
+    }
     let Some(id) = surface_of_editor(key) else {
         return;
     };
@@ -2017,6 +2026,9 @@ pub(crate) fn edited_editor(state: &mut State, key: &str, tx: &mut Tx) {
 }
 
 pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx) {
+    if let Some(document) = crate::module::editor::document(state, key) {
+        return crate::markdown::links::follow_pressed(state, &document, href, tx);
+    }
     let Some(id) = surface_of_editor(key) else {
         return;
     };
@@ -2189,6 +2201,9 @@ pub(crate) fn document_of_editor(
     state: &State,
     key: &str,
 ) -> Option<(crate::markdown::links::Document, bool)> {
+    if let Some(document) = crate::module::editor::document(state, key) {
+        return Some((document, false));
+    }
     let id = surface_of_editor(key)?;
     let surface = state.notebook.surface(&id)?;
     let open = surface.open()?;
@@ -2586,6 +2601,9 @@ pub(crate) struct EditorPlace {
 }
 
 pub(crate) fn place_of_editor(state: &State, key: &str) -> Option<EditorPlace> {
+    if attn_tile::is_editor_part(key) {
+        return Some(crate::module::editor::place());
+    }
     let surface = state.notebook.surface(&surface_of_editor(key)?)?;
     let open = surface.open()?;
     let root = io::root(state, surface);

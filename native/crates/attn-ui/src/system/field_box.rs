@@ -1,5 +1,6 @@
 use rune::El;
 
+use super::text_field::{Stands, kit_box, least_area};
 use super::{Control, Size, Space, TextArea, TextInput, Type, disabled, door, focus, layers};
 use crate::Tokens;
 
@@ -66,6 +67,42 @@ pub fn area_box(area: TextArea, state: FieldState, t: &Tokens) -> Control {
 /// The same box as [`area_box`] for code, such as shell lines, its value set in `Mono`.
 pub fn code_area_box(area: TextArea, state: FieldState, t: &Tokens) -> Control {
     several_lines(area, Type::Mono, state, t)
+}
+
+/// `text`, which draws its own words and caret, in the box of an [`area_box`]: `focused` while the
+/// person writes in it.
+pub fn written_box(text: El, focused: bool, t: &Tokens) -> Control {
+    let size = Size::Regular;
+    written(
+        door::inset(rune::col(), size.inset(), Space::S8),
+        text,
+        focused,
+        t,
+    )
+}
+
+/// The same box as [`written_box`] for code, whose lines run to its edges and keep their own inset.
+pub fn code_written_box(text: El, focused: bool, t: &Tokens) -> Control {
+    written(
+        door::inset(rune::col(), Space::S0, Space::S2),
+        text,
+        focused,
+        t,
+    )
+}
+
+fn written(inset: El, text: El, focused: bool, t: &Tokens) -> Control {
+    let k = super::kit(t);
+    let stands = if focused {
+        Stands::Focused
+    } else {
+        Stands::Ready
+    };
+    let field = inset.w_full().min_h(least_area(k)).child(text);
+    Control::new(
+        boxed(kit_box(k, field, stands), FieldState::Ready, t),
+        Size::Regular,
+    )
 }
 
 fn several_lines(area: TextArea, value: Type, state: FieldState, t: &Tokens) -> Control {

@@ -5171,3 +5171,65 @@ fn a_screen_where_nothing_can_fill_the_window_goes_on_and_its_author_is_warned()
         "{warnings:?}"
     );
 }
+
+const READ_ONLY: &str = r##"
+local ui = require("@rune/ui")
+local code = "def main():\n    return 3"
+return {
+	render = function()
+		return ui.col({ gap = 8 }, {
+			ui.editor({ key = "steps", readOnly = true, text = "# Lint\n\nRun **both** checks" }),
+			ui.editor({ key = "py", readOnly = true, language = "py", text = code }),
+			ui.editor({ key = "python", readOnly = true, language = "python", text = code }),
+			ui.editor({ key = "unheard-of", readOnly = true, language = "unheard-of", text = code }),
+			ui.editor({ key = "fence", readOnly = true, language = "md", text = "````\ninside" }),
+			ui.editor({ key = "written", label = "Steps", placeholder = "Step by step" }),
+		})
+	end,
+}
+"##;
+
+#[test]
+fn an_editor_that_is_read_only_draws_markdown_formatted_and_code_in_its_languages_colours() {
+    let mut window = Window::screen("reads", READ_ONLY);
+    window.frames(3);
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+    let elements = window.rt.elements();
+    let words = |said: &str| elements.iter().any(|e| e.text.as_deref() == Some(said));
+    assert!(words("Lint") && words("Run both checks"), "formatted");
+    assert!(words("````\ninside"), "a fence in the code ends nothing");
+    let mut pixels = |key: &str| {
+        let drawn = (window.rt).capture_subtree_pixels(&part_key("reads", key));
+        drawn.expect("the part is drawn").rgba().to_vec()
+    };
+    let py = pixels("py");
+    assert!(py == pixels("python"), "an extension and a name are one");
+    assert!(
+        py != pixels("unheard-of"),
+        "no colours for what attn does not know"
+    );
+}
+
+#[test]
+fn an_editor_says_which_of_text_and_read_only_it_misses_and_that_a_list_holds_none() {
+    for (props, said) in [
+        ("readOnly = true", "needs text"),
+        ("text = \"Lint\"", "attn.setText"),
+    ] {
+        let part = format!("ui.editor({{ key = \"steps\", {props} }})");
+        let problems = drawing(&part);
+        assert!(problems.iter().any(|p| p.contains(said)), "{problems:?}");
+    }
+    let in_a_row = ITEMS.replace(
+        r#"ui.text((if at.selected then "at " else "") .. "item " .. it.name, {})"#,
+        r#"ui.editor({ key = "steps" })"#,
+    );
+    let mut window = Window::screen("items", &in_a_row);
+    window.update(|world| world.scripts.apply(vec![item("ash", 1)]));
+    window.frames(3);
+    let problems = problems(&mut window);
+    assert!(
+        problems.iter().any(|p| p.contains("inside a list")),
+        "{problems:?}"
+    );
+}

@@ -548,6 +548,39 @@ fn unavailable_view(edit: &TextEdit, cx: &mut Cx<TextEdit>) -> El {
     ])
 }
 
+fn empty_fields_view(edit: &TextEdit, cx: &mut Cx<TextEdit>) -> El {
+    use attn_ui::system::{FieldState, area_box, written_box};
+    let t = attn_ui::colors::scheme_for(None)
+        .colors(cx.system_dark())
+        .ui;
+    let area = attn_ui::system::text_area(edit).on_edit(|edit: &mut TextEdit| edit);
+    rune::col().children([
+        El::from(area_box(area, FieldState::Ready, &t).key("area")),
+        El::from(written_box(rune::el(), false, &t).key("written")),
+    ])
+}
+
+#[test]
+fn an_editor_that_draws_its_own_words_stands_in_the_box_of_a_field_of_several_lines() {
+    let mut rt = App::new(AppSpec {
+        fonts: attn_ui::FONTS,
+        families: attn_ui::FAMILIES,
+        ..AppSpec::new(
+            "empty fields",
+            (300.0, 300.0),
+            TextEdit::default,
+            empty_fields_view,
+        )
+    })
+    .headless_runtime((300.0, 300.0), Env::new(true, SCALE));
+    rt.frame(0.0);
+    let mut drawn = |key: &str| {
+        let drawn = rt.capture_subtree_pixels(key).expect("it draws");
+        drawn.to_rgba().expect("pixels")
+    };
+    assert!(drawn("area") == drawn("written"));
+}
+
 #[test]
 fn an_unavailable_field_draws_at_half_strength_whatever_it_holds() {
     let mut rt = App::new(AppSpec {

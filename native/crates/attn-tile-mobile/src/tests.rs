@@ -717,3 +717,39 @@ fn the_line_of_two_bots_opens_in_place_hops_while_the_other_bot_works_and_shows_
     assert!(says(&view, "What can a home cost?") && says(&view, "With electricity."));
     assert!(view.frame().height > folded);
 }
+
+const STEPS: &str = r##"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local sent = "nothing"
+return {
+	render = function()
+		return ui.col({ gap = 8 }, {
+			ui.text(`holds [{attn.text("steps")}], sent [{sent}]`, { key = "said" }),
+			ui.editor({ key = "steps", label = "Steps", onSubmit = function(e) sent = e.text end }),
+			ui.editor({ key = "read", readOnly = true, text = "Run **both** checks" }),
+			ui.editor({ key = "code", readOnly = true, language = "py", text = "return 3" }),
+			ui.editor({ key = "plain", readOnly = true, language = "unheard-of", text = "return 3" }),
+		})
+	end,
+}
+"##;
+
+#[test]
+fn a_card_reads_markdown_and_code_formatted_and_writes_an_editor_as_a_field_of_lines() {
+    let mut view = card("steps", STEPS);
+    assert!(says(&view, "Run both checks"));
+    let pixels = |view: &mut View, key: &str| {
+        let part = attn_tile::part_key("phone", key);
+        let drawn = view.host.runtime_mut().capture_subtree_pixels(&part);
+        drawn.expect("the part is drawn").rgba().to_vec()
+    };
+    assert!(pixels(&mut view, "code") != pixels(&mut view, "plain"));
+
+    tap(&mut view, "steps.input");
+    view.typed("Lint", 4, 4);
+    view.key("Enter", true, false);
+    frames(&mut view);
+    assert_eq!(field(&view), Some(("Lint\n".to_owned(), 5, 5)));
+    assert!(says(&view, "holds [Lint\\n]"));
+}

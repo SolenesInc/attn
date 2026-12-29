@@ -60,7 +60,7 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
                 editor.enter_selected_block();
                 return true;
             }
-            Key::Tab if !m.cmd && !m.ctrl && !shift => {
+            Key::Tab if !m.cmd && !m.ctrl && !shift && editor.is_document() => {
                 editor.enter_selected_block();
                 return true;
             }
@@ -80,7 +80,9 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
     match &ev.key {
         Key::Text(t) if !m.cmd && !m.ctrl => editor.doc.replace(t, Kind::Typing, now),
         Key::Enter if !m.cmd => newline(editor, now),
-        Key::Tab if !m.cmd && !m.ctrl && !m.shift => editor.doc.replace("\t", Kind::Other, now),
+        Key::Tab if !m.cmd && !m.ctrl && !m.shift && editor.is_document() => {
+            editor.doc.replace("\t", Kind::Other, now)
+        }
         Key::Backspace if word => delete_word(editor, Word::Back, now),
         Key::Delete if word => delete_word(editor, Word::Forward, now),
         Key::Backspace => editor.doc.backspace(now),

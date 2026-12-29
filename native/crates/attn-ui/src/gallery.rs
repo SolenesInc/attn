@@ -7,11 +7,11 @@ use rune_kit::{
 use crate::blocks::{Banner, BannerTone};
 use crate::colors::scheme_for;
 use crate::system::{
-    Beside, Button as Action, Choice, ChoicePill, FieldState, IconSize, Look, Segment, Segmented,
-    SideScroll, Size, SliderLine, SliderLook, Space, TextInput, Tone, Trigger, TriggerLook, Type,
-    area_box, arrows, checks, choices, code_box, disclosure, door, expander, icon, icon_box,
-    icon_button, line_box, number_box, pills, press_area, side_scroll_bar, side_scrolled, slider,
-    stepper, switch, tag, words,
+    Beside, Button as Action, Choice, ChoicePill, FieldState, IconSize, Look, Reading, Segment,
+    Segmented, SideScroll, Size, SliderLine, SliderLook, Space, TextInput, Tone, Trigger,
+    TriggerLook, Type, area_box, arrows, checks, choices, code_box, disclosure, door, expander,
+    icon, icon_box, icon_button, line_box, number_box, pills, press_area, side_scroll_bar,
+    side_scrolled, slider, stepper, switch, tag, words, written_as, written_box,
 };
 use crate::{Tokens, kit};
 
@@ -570,7 +570,16 @@ fn field_boxes(s: &Library, cx: &mut Cx<Library>) -> El {
         .child(line_box(line, field, &t).key("field.line").into())
         .child(code_box(code, field, &t).key("field.code").into())
         .child(number_box(number, field, &t).key("field.number").into())
-        .child(area_box(area, field, &t).key("field.area").into());
+        .child(area_box(area, field, &t).key("field.area").into())
+        .child(
+            written_box(
+                written_as(rune::text("Look up the monthly fee"), Reading::Text),
+                false,
+                &t,
+            )
+            .key("field.written")
+            .into(),
+        );
     library_stage(&t, column)
 }
 

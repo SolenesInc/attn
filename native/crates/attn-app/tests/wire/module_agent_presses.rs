@@ -362,6 +362,7 @@ return {
 		end }, { ui.col({ grow = 1, minH = 0 }, {
 			ui.text("heard " .. heard, {}),
 			ui.field({ key = "takes.note", label = "Note" }),
+			ui.editor({ key = "takes.steps", label = "Steps" }),
 			ui.list({ key = "takes.agents", from = agents, rowHeight = 40 }),
 		}) })
 	end,
@@ -398,4 +399,6 @@ fn an_agents_press_leaves_the_person_the_keyboard_and_its_next_key_reaches_the_r
     assert!(said(&world).contains("heard fgr[row]"), "{}", said(&world));
     agent_presses_part(&mut world, "note", Target::role("text-input").name("Note"));
     typed(&mut world, "after the agent's press on the field");
+    agent_presses_part(&mut world, "steps", Target::key("takes.steps"));
+    typed(&mut world, "after the agent's press on the editor");
 }

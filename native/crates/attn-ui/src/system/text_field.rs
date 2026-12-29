@@ -269,24 +269,42 @@ impl Editor {
         if self.plain {
             return e;
         }
-        let m = field_metrics(k);
-        let invalid = self.invalid && !self.disabled;
-        let focused = self.focused && !self.disabled;
-        let e = k.hover_surface(
-            e.radius(m.radius).token_motion(k.motion.control),
-            k.c.bg_base,
-            k.c.hover,
-            false,
-            !self.disabled && !invalid && !focused,
-        );
-        if invalid {
-            e.outline(m.focus_width, m.focus_offset, k.c.danger.fg)
-        } else if focused {
-            e.outline(m.focus_width, m.focus_offset, k.c.border_focus)
-        } else {
-            k.elevate(e, k.elevation.input())
-        }
+        let stands = match (self.disabled, self.invalid, self.focused) {
+            (true, ..) => Stands::Disabled,
+            (false, true, _) => Stands::Invalid,
+            (false, false, true) => Stands::Focused,
+            (false, false, false) => Stands::Ready,
+        };
+        kit_box(k, e, stands)
     }
+}
+
+pub(super) enum Stands {
+    Ready,
+    Focused,
+    Invalid,
+    Disabled,
+}
+
+/// `e` in the kit's field box.
+pub(super) fn kit_box(k: &Kit, e: El, stands: Stands) -> El {
+    let m = field_metrics(k);
+    let e = k.hover_surface(
+        e.radius(m.radius).token_motion(k.motion.control),
+        k.c.bg_base,
+        k.c.hover,
+        false,
+        matches!(stands, Stands::Ready),
+    );
+    match stands {
+        Stands::Invalid => e.outline(m.focus_width, m.focus_offset, k.c.danger.fg),
+        Stands::Focused => e.outline(m.focus_width, m.focus_offset, k.c.border_focus),
+        Stands::Ready | Stands::Disabled => k.elevate(e, k.elevation.input()),
+    }
+}
+
+pub(super) fn least_area(k: &Kit) -> f32 {
+    k.metrics.text_area_min_height.unwrap_or(LEAST_AREA)
 }
 
 impl TextInput {
@@ -492,9 +510,7 @@ impl TextArea {
         let style = self.editor.style.unwrap_or(metrics.style);
         let line = style.line_px();
         let (x, y) = self.padding.unwrap_or((metrics.padding, metrics.padding));
-        let min_height = self
-            .min_height
-            .unwrap_or_else(|| k.metrics.text_area_min_height.unwrap_or(LEAST_AREA));
+        let min_height = self.min_height.unwrap_or_else(|| least_area(k));
         let least = self.least_height(line, y, min_height);
         let key = self.editor.key.clone();
         if let Some(after_keys) = self.editor.after_keys.take() {

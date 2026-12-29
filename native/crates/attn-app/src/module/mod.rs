@@ -21,6 +21,7 @@ use crate::setting;
 use crate::shell::Holder;
 
 mod app_data;
+pub(crate) mod editor;
 mod escape;
 mod file_drop;
 pub(crate) mod fill;

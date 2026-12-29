@@ -635,7 +635,7 @@ declare attn: {
 	viewOnly: () -> boolean, -- true where the screen may show things but change nothing, such as a bot's details on the phone
 	screenIdle: (seconds: number) -> boolean, -- true after that many seconds without a pointer move, drag, or key press in the screen. Read it in render, which re-runs only when the result changes
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
-	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list, ui.choice, ui.steps or ui.keys keyed key
+	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.editor, ui.list, ui.choice, ui.steps or ui.keys keyed key
 	-- Returns what the tile or chat card was opened for, or nil when opened for nothing. The
 	-- subject never changes for that tile or card. module.showScreen can pass any value.
 	-- For a file, the subject is { path } on the home or { path, machine } on an outpost. Both
@@ -648,15 +648,15 @@ declare attn: {
 	-- whole subject. If you pass only path without machine, attn looks for the file on the home.
 	subject: () -> any?,
 	drawing: () -> string, -- stable name for this drawing across versions, such as "sidebar"
-	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
-	-- Replaces the text of the ui.field keyed key (all selected) and returns whether it changed.
+	text: (key: string) -> string, -- the text of the ui.field or ui.editor keyed key, or ""; a render that reads it draws again as it changes
+	-- Replaces the text of the ui.field or ui.editor keyed key (all selected) and returns whether it changed.
 	-- If a handler's first wait is attn.run or a data write, setText skips the field when the person
 	-- typed since the handler started. Elsewhere, as in a timer, it always replaces the text.
 	-- Raises an error while a screen draws. To keep a draft on refusal, omit clears and call
 	-- setText(key, "") only when outcome == "ok".
 	setText: (key: string, text: string) -> boolean,
-	-- Adds text at the end of the ui.field keyed key, the caret after it and nothing selected, on
-	-- setText's terms, and returns whether it did.
+	-- Adds text at the end of the ui.field or ui.editor keyed key, the caret after it and nothing
+	-- selected, on setText's terms, and returns whether it did.
 	appendText: (key: string, text: string) -> boolean,
 	canvas: (key: string) -> Canvas, -- the drawing of the screen's ui.canvas part with that key (at most 16 canvases)
 	video: (key: string) -> Video, -- controls and reads the ui.video part with that key
@@ -725,6 +725,7 @@ declare ui: {
 	askMark: (props: Props) -> any, -- { key, count, bot, onPress }: how many asks an agent has open, nothing at 0. bot: true draws it in the pink of bots, for a question of a bot, its workers or its routines
 	refusal: (text: string, props: Props) -> any, -- { key }: why attn refused what a control holds, on the line under it
 	errorBox: (text: string, props: Props) -> any, -- { key }: an error as it came, its lines kept, in the box of attn's launch card; a long one scrolls
+	editor: (props: Props) -> any, -- { key, label, placeholder, language, onChange = fn({ text }), onSubmit = fn({ text }) }: the Notebook's editor over a text of any length, or { key, readOnly = true, text, language }, which draws text and takes no keyboard. Without language the text is markdown, formatted as the person writes. With one it is code in that language's colours, named as "python" or by its file extension, "py"; one attn does not know is plain monospaced text. Its text is kept and read as a ui.field's is. Return adds a line, Cmd/Ctrl+Return calls onSubmit, and Tab moves on. It grows with its text, so draw it in a column with scrollY = true. On a phone it is a ui.field of several lines
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, look, clears, failed, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n; look = "search" draws the one that filters a list, and failed = true, which that one does not take, marks a field whose text was refused
 	surface: (props: { from: string }) -> any, -- the surface this module keeps under its data name from
 	card: (props: Props?, children: { Child }?) -> any, -- { onPress }: its children on attn's raised card

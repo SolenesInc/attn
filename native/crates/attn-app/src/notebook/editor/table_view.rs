@@ -13,7 +13,7 @@ use rune::{El, Key, KeyEvent, KeyPlatform, TextEdit, Tx, col, el, row};
 
 use super::markdown::Style;
 use super::table::{self, TableEdit};
-use super::view::Access;
+use super::view::{Access, pressed};
 use super::{Editor, Kind, Pos};
 use crate::State;
 
@@ -39,7 +39,7 @@ pub(super) fn collapsed_raw_toggle(
     let btn = attn_ui::GlyphButton::new(&attn_ui::icon::CODE, "Edit table as markdown")
         .help("Edit table as markdown")
         .on_press(move |state: &mut State, tx: &mut Tx| {
-            if let Some(editor) = access(state, &key)
+            if let Some(editor) = pressed(state, &key, access, tx)
                 && let Some(line) = editor.doc.ids().iter().position(|&id| id == block_id)
             {
                 editor.open_table_raw(line, Pos::new(line, 0));
@@ -59,7 +59,7 @@ pub(super) fn raw_mode_bar(editor_key: &str, block_id: u64, access: Access, t: &
         .look(Look::Quiet)
         .on_press(move |state: &mut State, tx: &mut Tx| {
             let mut focus = None;
-            if let Some(editor) = access(state, &key)
+            if let Some(editor) = pressed(state, &key, access, tx)
                 && let Some(line) = editor.doc.ids().iter().position(|&id| id == block_id)
                 && editor.open_table_grid(line, 0, 0)
             {
@@ -181,7 +181,7 @@ pub(super) fn grid(editor_key: &str, te: &TableEdit, width: f32, access: Access,
                         .size(Size::Compact)
                         .look(Look::Quiet)
                         .on_press(move |state: &mut State, tx: &mut Tx| {
-                            if let Some(editor) = access(state, &key)
+                            if let Some(editor) = pressed(state, &key, access, tx)
                                 && let Some(lines) = editor.table_edit_lines()
                             {
                                 let start = lines.start;
@@ -368,7 +368,7 @@ fn inactive_cell(
     .label(cell_aria_label(r, c, value))
     .on_press(move |state: &mut State, tx: &mut Tx| {
         let mut focus = None;
-        if let Some(editor) = access(state, &key) {
+        if let Some(editor) = pressed(state, &key, access, tx) {
             let avail = editor.wide_width();
             if let Some(te) = editor.table_edit.as_mut() {
                 te.select_cell(r, c, avail);
@@ -390,7 +390,7 @@ fn ghost_row(editor_key: &str, block_id: u64, access: Access, t: &Tokens) -> El 
         .label("Add row")
         .on_press(move |state: &mut State, tx: &mut Tx| {
             let mut focus = None;
-            if let Some(editor) = access(state, &add_row_editor) {
+            if let Some(editor) = pressed(state, &add_row_editor, access, tx) {
                 editor.mutate_table(tx.clock(), |te, avail| {
                     let next = te.add_row(te.model.rows.len());
                     te.select_cell(next, 0, avail);
@@ -423,7 +423,7 @@ fn action_btn(
             .disabled(disabled)
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 let mut focus = None;
-                if let Some(editor) = access(state, &editor_key) {
+                if let Some(editor) = pressed(state, &editor_key, access, tx) {
                     mutate(editor, tx.clock());
                     focus = editor.active_table_cell_key(&editor_key);
                 }
@@ -543,10 +543,15 @@ fn cell_key(
         }
         return false;
     }
-    if super::margin::is_refine_key(ev) && super::margin::open_menu(state, editor_key, tx) {
+    let is_document = access(state, editor_key).is_some_and(|editor| editor.is_document());
+    if is_document
+        && super::margin::is_refine_key(ev)
+        && super::margin::open_menu(state, editor_key, tx)
+    {
         return true;
     }
-    if crate::notebook::agent::is_send_key(state, ev, tx)
+    if is_document
+        && crate::notebook::agent::is_send_key(state, ev, tx)
         && crate::notebook::agent::send_active(state, tx)
     {
         return true;

@@ -786,17 +786,16 @@ impl<S: 'static> Walk<'_, S> {
     fn field(&self, id: &str, value: String) -> FieldParts<S> {
         let key = format!("{}/{id}", self.place.from);
         let held = (self.place.doors.borrow().fields.get(&key).cloned()).unwrap_or_default();
-        let shown = if held.typed == 0 && !held.edit.focused && held.edit.text != value {
+        let shown = if held.typed == 0 && !held.focused() && held.text() != value {
             let mut doors = self.place.doors.borrow_mut();
             let mut chosen = rune::TextEdit::new(value.clone());
             chosen.anchor = 0;
             doors.texts.push((key.clone(), chosen));
-            let mut edit = rune::TextEdit::new(value);
-            edit.focused = held.edit.focused;
-            doors.fields.entry(key.clone()).or_default().edit = edit.clone();
+            let edit = rune::TextEdit::new(value);
+            (doors.fields.entry(key.clone()).or_default()).put(edit.clone());
             edit
         } else {
-            held.edit
+            held.edit()
         };
         let (tile, fields) = (self.place.tile.to_owned(), self.place.fields);
         let doors = self.place.doors.clone();
@@ -1487,7 +1486,7 @@ fn collect_values(
                     let fkey = format!("{from}/{id}");
                     let val = typed_fields
                         .get(&fkey)
-                        .map(|f| f.edit.text.clone())
+                        .map(|f| f.text().into_owned())
                         .or_else(|| {
                             props
                                 .and_then(|p| p.get("value"))

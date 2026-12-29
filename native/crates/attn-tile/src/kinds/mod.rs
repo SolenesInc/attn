@@ -14,7 +14,6 @@ use attn_ui::system::{
     tinted_pill, words,
 };
 use rune::{Color, DragPayload, El, KeyEvent, Tx};
-use rune_kit::markdown::Markdown;
 use rune_luau::{Data, HostNode, NodeArgs};
 
 use crate::choice::{self, Choice};
@@ -226,16 +225,8 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         .key(key),
         "md" => {
             let source = props.text("text").unwrap_or_default();
-            let doors = doors.clone();
-            let read = Markdown::new(source)
-                .dialect(attn_ui::markdown::DIALECT)
-                .streaming(true)
-                .input_transform(attn_ui::markdown::as_written(source))
-                .style(attn_ui::system::note_style(t.text_primary, &t))
-                .on_link(move |_: &mut S, url: &str| doors.borrow_mut().open_link(url));
-            attn_ui::system::dress(read, &t)
-                .build(attn_ui::kit(&t))
-                .key(key)
+            let style = attn_ui::system::note_style(t.text_primary, &t);
+            crate::editors::read::<S>(source, style, doors, &t).key(key)
         }
         "badge" => tinted_pill(
             key,

@@ -137,6 +137,7 @@ pub(crate) fn nodes<S: 'static>(
         fields,
         pastes,
         asks,
+        editors,
         parts: opened,
     } = hooks;
     let mut nodes = vec![
@@ -162,7 +163,8 @@ pub(crate) fn nodes<S: 'static>(
         drag_file::<S>(screen.clone(), doors.clone()),
         crate::asks::node(screen.clone(), doors.clone()),
         crate::places::node(screen.clone(), doors.clone()),
-        field::<S>(doors.clone(), fields, pastes),
+        field::<S>(doors.clone(), fields, pastes.clone()),
+        crate::editors::node::<S>(doors.clone(), fields, pastes, editors),
         name_card::<S>(doors.clone(), fields),
     ];
     nodes.extend(parts::nodes::<S>(doors, screen));
@@ -790,145 +792,7 @@ fn field<S: 'static>(
     pastes: Option<Paste<S>>,
 ) -> HostNode {
     attn_part("field", &[], move |args| {
-        let key = args
-            .string("key")
-            .ok_or("ui.field needs key = a name for the field, its own on the screen")?
-            .to_owned();
-        let answer = Input::Field { key: key.clone() };
-        let shown_as = doors.borrow().part(&key);
-        let name = doors.borrow().name.clone();
-        let focus_of = (name.clone(), key.clone());
-        let edit = (doors.borrow().fields.get(&key))
-            .map_or_else(rune::TextEdit::default, |f| f.edit.clone());
-        let t = doors.borrow().tokens(args.dark());
-        let label = args.string("label").unwrap_or(&key).to_owned();
-        let placeholder = args.string("placeholder").unwrap_or_default().to_owned();
-        let input_key = format!("{shown_as}.input");
-        let mut input = match args.number("lines") {
-            None => Editor::Line(
-                TextInput::new(&edit)
-                    .key(input_key)
-                    .label(label)
-                    .placeholder(placeholder),
-            ),
-            Some(lines) => Editor::Lines(
-                attn_ui::system::text_area(&edit)
-                    .key(input_key)
-                    .rows(lines as usize)
-                    .label(label)
-                    .placeholder(placeholder),
-            ),
-        };
-        if let Some(fields) = fields {
-            let (at, named) = (name.clone(), key.clone());
-            input = each!(input, e => e.on_edit(move |s: &mut S| fields(s).edit(&at, &named)));
-            let text = move |s: &mut S, name: &str, key: &str| {
-                vec![("text", Data::from(fields(s).edit(name, key).text.clone()))]
-            };
-            let on_change = args.press_later("onChange");
-            let (named, keyed, d) = (name.clone(), key.clone(), doors.clone());
-            input = each!(input, e => e.on_change(move |s: &mut S, tx: &mut Tx| {
-                let field = fields(s).field(&named, &keyed);
-                field.typed += 1;
-                let field = field.clone();
-                let event = vec![("text", Data::from(field.edit.text.clone()))];
-                d.borrow_mut().fields.insert(keyed.clone(), field);
-                if let Some(p) = &on_change {
-                    p.hear(s, tx, event);
-                }
-            }));
-            let keys = TileKeys {
-                at: Rc::from(shown_as.as_str()),
-                bound: Rc::new(bound(args.data("keys"))),
-                press: args.press_later("onKey"),
-                text: None,
-                paste: None,
-            };
-            let empty_only = bound(args.data("whenEmpty"));
-            let escape = FieldEscape {
-                at: Rc::from(shown_as.as_str()),
-                key: key.clone(),
-                handles_escape: keys.press.is_some() && keys.binds("escape"),
-                escape_when_empty: empty_only.iter().any(|name| name == "escape"),
-            };
-            let mut d = doors.borrow_mut();
-            match d.entry.as_mut() {
-                Some(entry) => {
-                    entry.fields.insert(key.clone());
-                    entry.escapes.push(escape);
-                }
-                None => d.field_keys.push(escape),
-            }
-            d.key_owners.insert(shown_as.clone());
-            drop(d);
-            if keys.press.is_some() {
-                let (name, key) = (name.clone(), key.clone());
-                input = each!(input, e => e.on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
-                    let Some(named) = keys.bound_name(k) else {
-                        return false;
-                    };
-                    if empty_only.contains(&named.to_lowercase())
-                        && !fields(s).edit(&name, &key).text.is_empty()
-                    {
-                        return false;
-                    }
-                    keys.run(s, named, k, tx);
-                    true
-                }));
-            }
-            let clears = args.flag("clears");
-            if let Some(p) = args.press_later("onSubmit") {
-                let d = doors.clone();
-                input = each!(input, e => e.on_submit(move |s: &mut S, tx: &mut Tx| {
-                    let event = text(s, &name, &key);
-                    if clears {
-                        let field = fields(s).field(&name, &key);
-                        field.edit.clear();
-                        d.borrow_mut().fields.insert(key.clone(), field.clone());
-                    }
-                    p.run(s, tx, event);
-                }));
-            }
-        }
-        let on_focus = args.press_later("onFocus");
-        input = each!(input, e => e.on_focus_change(move |s: &mut S, focused: bool, tx: &mut Tx| {
-            if let Some(fields) = fields {
-                fields(s).edit(&focus_of.0, &focus_of.1).focused = focused;
-            }
-            if let Some(p) = &on_focus {
-                p.hear(s, tx, vec![("focused", Data::Bool(focused))]);
-            }
-        }));
-        if let (Some(p), Some(pastes)) = (args.press_later("onPaste"), pastes.clone()) {
-            input = each!(input, e => e.on_input_paste(
-                move |s: &mut S, content: &rune::ClipboardContent, tx: &mut Tx| {
-                    let Some(image) = content.image().filter(|_| content.text().is_empty()) else {
-                        return false;
-                    };
-                    let event = pastes(s, image, tx);
-                    p.hear(s, tx, event);
-                    true
-                },
-            ));
-        }
-        let search = match args.string("look") {
-            None => false,
-            Some("search") => true,
-            Some(other) => return Err(format!("look is search, not {other}")),
-        };
-        if search && args.flag("failed") {
-            return Err("a field with look = \"search\" takes no failed".into());
-        }
-        let state = FieldState::failed_if(args.flag("failed"));
-        let field: El = match input {
-            Editor::Lines(_) if search => {
-                return Err("a field with look = \"search\" has one line: take out lines".into());
-            }
-            Editor::Line(line) if search => attn_ui::system::search_field(line, &t).into(),
-            Editor::Line(line) => attn_ui::system::line_box(line, state, &t).into(),
-            Editor::Lines(lines) => attn_ui::system::area_box(lines, state, &t).into(),
-        };
-        Ok(answer.mark(field.key(shown_as)))
+        written_field(args, args.number("lines"), &doors, fields, pastes.as_ref())
     })
     .props(|n| {
         matches!(
@@ -948,6 +812,146 @@ fn field<S: 'static>(
                 | "onKey"
         )
     })
+}
+
+/// The field that `args` describe, of one line or `lines` tall.
+pub(crate) fn written_field<S: 'static>(
+    args: &mut NodeArgs,
+    lines: Option<f64>,
+    doors: &SharedDoors,
+    fields: Option<FieldsOf<S>>,
+    pastes: Option<&Paste<S>>,
+) -> Result<El, String> {
+    let key = args
+        .string("key")
+        .ok_or("ui.field needs key = a name for the field, its own on the screen")?
+        .to_owned();
+    let answer = Input::Field { key: key.clone() };
+    let shown_as = doors.borrow().part(&key);
+    let name = doors.borrow().name.clone();
+    let focus_of = (name.clone(), key.clone());
+    let edit = (doors.borrow().fields.get(&key))
+        .map_or_else(rune::TextEdit::default, crate::fields::Field::edit);
+    let t = doors.borrow().tokens(args.dark());
+    let label = args.string("label").unwrap_or(&key).to_owned();
+    let placeholder = args.string("placeholder").unwrap_or_default().to_owned();
+    let input_key = format!("{shown_as}.input");
+    let mut input = match lines {
+        None => Editor::Line(
+            TextInput::new(&edit)
+                .key(input_key)
+                .label(label)
+                .placeholder(placeholder),
+        ),
+        Some(lines) => Editor::Lines(
+            attn_ui::system::text_area(&edit)
+                .key(input_key)
+                .rows(lines as usize)
+                .label(label)
+                .placeholder(placeholder),
+        ),
+    };
+    if let Some(fields) = fields {
+        let (at, named) = (name.clone(), key.clone());
+        input = each!(input, e => e.on_edit(move |s: &mut S| fields(s).edit(&at, &named)));
+        let text = move |s: &mut S, name: &str, key: &str| {
+            vec![("text", Data::from(fields(s).edit(name, key).text.clone()))]
+        };
+        let on_change = args.press_later("onChange");
+        let (named, keyed, d) = (name.clone(), key.clone(), doors.clone());
+        input = each!(input, e => e.on_change(move |s: &mut S, tx: &mut Tx| {
+            let field = fields(s).field(&named, &keyed);
+            field.typed += 1;
+            let field = field.clone();
+            let event = vec![("text", Data::from(field.text().into_owned()))];
+            d.borrow_mut().fields.insert(keyed.clone(), field);
+            if let Some(p) = &on_change {
+                p.hear(s, tx, event);
+            }
+        }));
+        let keys = TileKeys {
+            at: Rc::from(shown_as.as_str()),
+            bound: Rc::new(bound(args.data("keys"))),
+            press: args.press_later("onKey"),
+            text: None,
+            paste: None,
+        };
+        let empty_only = bound(args.data("whenEmpty"));
+        let escape = FieldEscape {
+            at: Rc::from(shown_as.as_str()),
+            key: key.clone(),
+            handles_escape: keys.press.is_some() && keys.binds("escape"),
+            escape_when_empty: empty_only.iter().any(|name| name == "escape"),
+        };
+        doors.borrow_mut().takes_text(escape);
+        if keys.press.is_some() {
+            let (name, key) = (name.clone(), key.clone());
+            input = each!(input, e => e.on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
+                let Some(named) = keys.bound_name(k) else {
+                    return false;
+                };
+                if empty_only.contains(&named.to_lowercase())
+                    && !fields(s).edit(&name, &key).text.is_empty()
+                {
+                    return false;
+                }
+                keys.run(s, named, k, tx);
+                true
+            }));
+        }
+        let clears = args.flag("clears");
+        if let Some(p) = args.press_later("onSubmit") {
+            let d = doors.clone();
+            input = each!(input, e => e.on_submit(move |s: &mut S, tx: &mut Tx| {
+                let event = text(s, &name, &key);
+                if clears {
+                    let field = fields(s).field(&name, &key);
+                    field.edit_mut().clear();
+                    d.borrow_mut().fields.insert(key.clone(), field.clone());
+                }
+                p.run(s, tx, event);
+            }));
+        }
+    }
+    let on_focus = args.press_later("onFocus");
+    input = each!(input, e => e.on_focus_change(move |s: &mut S, focused: bool, tx: &mut Tx| {
+        if let Some(fields) = fields {
+            fields(s).edit(&focus_of.0, &focus_of.1).focused = focused;
+        }
+        if let Some(p) = &on_focus {
+            p.hear(s, tx, vec![("focused", Data::Bool(focused))]);
+        }
+    }));
+    if let (Some(p), Some(pastes)) = (args.press_later("onPaste"), pastes.cloned()) {
+        input = each!(input, e => e.on_input_paste(
+            move |s: &mut S, content: &rune::ClipboardContent, tx: &mut Tx| {
+                let Some(image) = content.image().filter(|_| content.text().is_empty()) else {
+                    return false;
+                };
+                let event = pastes(s, image, tx);
+                p.hear(s, tx, event);
+                true
+            },
+        ));
+    }
+    let search = match args.string("look") {
+        None => false,
+        Some("search") => true,
+        Some(other) => return Err(format!("look is search, not {other}")),
+    };
+    if search && args.flag("failed") {
+        return Err("a field with look = \"search\" takes no failed".into());
+    }
+    let state = FieldState::failed_if(args.flag("failed"));
+    let field: El = match input {
+        Editor::Lines(_) if search => {
+            return Err("a field with look = \"search\" has one line: take out lines".into());
+        }
+        Editor::Line(line) if search => attn_ui::system::search_field(line, &t).into(),
+        Editor::Line(line) => attn_ui::system::line_box(line, state, &t).into(),
+        Editor::Lines(lines) => attn_ui::system::area_box(lines, state, &t).into(),
+    };
+    Ok(answer.mark(field.key(shown_as)))
 }
 
 /// A script's `ui.list({ from = store.list(...), onOpen = function(event), rowHeight = 28 })`: the
@@ -1063,7 +1067,7 @@ fn name_card<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> Hos
         let (key, shown_as) = (doors.borrow().part(&own), doors.borrow().part(&field));
         let screen = doors.borrow().name.clone();
         let kept = doors.borrow().fields.get(&field).cloned();
-        let edit = kept.unwrap_or_default().edit;
+        let edit = kept.unwrap_or_default().edit();
         let mut input = TextInput::new(&edit);
         if let Some(fields) = fields {
             let (edited, edited_field) = (screen.clone(), field.clone());
@@ -1179,6 +1183,20 @@ pub(crate) struct FieldEscape {
 }
 
 impl FieldEscape {
+    /// That of a field whose script never hears Escape.
+    pub(crate) fn none(shown_as: &str, key: &str) -> FieldEscape {
+        FieldEscape {
+            at: Rc::from(shown_as),
+            key: key.to_owned(),
+            handles_escape: false,
+            escape_when_empty: false,
+        }
+    }
+
+    pub(crate) fn key(&self) -> &str {
+        &self.key
+    }
+
     fn takes_escape(&self, empty: bool) -> bool {
         self.handles_escape && (!self.escape_when_empty || empty)
     }
@@ -1186,15 +1204,20 @@ impl FieldEscape {
 
 /// Where Escape goes in a screen whose `fields` and `keys` were drawn in that order, innermost
 /// first, with the keyboard where `tx` says. While the screen `fills` its window the script hears no
-/// Escape, so it cannot keep the person there.
+/// Escape, so it cannot keep the person there. What is open inside a field that `holds` one, such as
+/// a find bar, closes first.
 pub(crate) fn escape(
     fields: &[FieldEscape],
     keys: &[TileKeys],
     fills: bool,
     tx: &Tx,
     is_empty: impl Fn(&str) -> bool,
+    holds: impl Fn(&str) -> bool,
 ) -> Escape {
     let field = fields.iter().find(|field| tx.focus_within(&field.at));
+    if field.is_some_and(|field| holds(&field.key)) {
+        return Escape::Field;
+    }
     if !fills && field.is_some_and(|field| field.takes_escape(is_empty(&field.key))) {
         return Escape::Field;
     }

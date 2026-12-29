@@ -9,6 +9,7 @@ mod cards;
 mod choice;
 mod controls;
 mod doors;
+mod editors;
 mod fences;
 mod fields;
 mod files;
@@ -37,7 +38,8 @@ mod video;
 
 pub use asks::{AskPart, AsksOf};
 pub use cards::{CardShown, Opens, PartAt, PartCall, PartsOf};
-pub use fields::{Fields, FieldsOf, PastesOf};
+pub use editors::{EditorPart, EditorsOf, Heard, Language, is_editor_part};
+pub use fields::{Fields, FieldsOf, HostEditor, PastesOf};
 pub use host::{
     Called, Follow, Given, Outcome, Raised, Report, Scripts, Stats, drags, part_key, screen_names,
 };

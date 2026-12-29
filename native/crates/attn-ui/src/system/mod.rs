@@ -84,7 +84,8 @@ pub use dot::{DotShape, DotSize, RINGED_DOT, dot, ringed_dot, state_dot, struck_
 pub use drop_zone::drop_zone;
 pub use expander::{expander, opens_in_place};
 pub use field_box::{
-    FieldState, area_box, code_area_box, code_box, line_box, line_box_width, number_box,
+    FieldState, area_box, code_area_box, code_box, code_written_box, line_box, line_box_width,
+    number_box, written_box,
 };
 pub use focus::{RING_REACH, ring_scroll, ring_scroll_beside_bar};
 pub use group_head::GroupHead;

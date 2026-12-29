@@ -19,7 +19,7 @@ use rune_kit::syntax::Highlight;
 
 pub(crate) use doc::{Doc, Kind, Pos};
 pub(crate) use keys::{on_key, paste};
-pub(crate) use view::{press_outside, view};
+pub(crate) use view::{press_outside, pressed, view};
 
 use markdown::{BlockMarks, InlineMarks, LineKind, Marks, Shown};
 
@@ -46,6 +46,9 @@ pub(crate) struct Hanging {
 
 /// How far a code block's band reaches past its text on each side.
 pub(crate) const CODE_BAND_INSET: f32 = 16.0;
+
+/// How far a code block's band reaches above its text.
+pub(crate) const CODE_BAND_TOP: f32 = 6.0;
 
 pub(super) fn range_has_line(sorted: &[usize], lines: &std::ops::Range<usize>) -> bool {
     let idx = sorted.partition_point(|&l| l < lines.start);
@@ -87,6 +90,9 @@ pub(crate) struct Editor {
     pub(crate) find: Option<find::Find>,
     pub(crate) attribution: attribution::Attribution,
     pub(crate) margin: margin::Margin,
+    /// What the text is written in when no document stands behind it, as in a part of a module's
+    /// screen: there is nothing to comment on, review or share, and Tab leaves the editor.
+    alone: Option<attn_tile::Language>,
     kinds: (u64, Vec<LineKind>, Vec<u8>, Option<String>),
     code_highlights: RefCell<CodeHighlightCache>,
     sideways: sideways::Sideways,
@@ -173,14 +179,42 @@ impl AnnotationCache {
     }
 }
 
+fn kinds_of(
+    doc: &Doc,
+    alone: Option<attn_tile::Language>,
+) -> (u64, Vec<LineKind>, Vec<u8>, Option<String>) {
+    if let Some(attn_tile::Language::Code(_)) = alone {
+        let all = 0..doc.len();
+        let code = vec![LineKind::Code { lines: all.clone() }; all.len()];
+        return (doc.revision, code, vec![0; all.len()], None);
+    }
+    let parsed = markdown::kinds(doc.lines());
+    let depths = markdown::list_depths(doc.lines(), &parsed);
+    let title = crate::sidebar::model::document_title_lines(doc.lines().iter().map(String::as_str));
+    (doc.revision, parsed, depths, title)
+}
+
 impl Editor {
     pub(crate) fn new(text: &str) -> Editor {
-        let doc = Doc::new(text);
-        let parsed = markdown::kinds(doc.lines());
-        let depths = markdown::list_depths(doc.lines(), &parsed);
-        let title =
-            crate::sidebar::model::document_title_lines(doc.lines().iter().map(String::as_str));
-        let kinds = (doc.revision, parsed, depths, title);
+        Editor::over(Doc::new(text), None)
+    }
+
+    pub(crate) fn alone(text: &str, language: attn_tile::Language) -> Editor {
+        Editor::over(Doc::new(text), Some(language))
+    }
+
+    /// The same editor over another text, laid out as this one is.
+    pub(crate) fn with_text(&self, text: &str) -> Editor {
+        let mut editor = Editor::over(Doc::new(text), self.alone);
+        if let Some(fit) = self.fit() {
+            editor.fit_as(fit);
+            editor.laid_out = true;
+        }
+        editor
+    }
+
+    fn over(doc: Doc, alone: Option<attn_tile::Language>) -> Editor {
+        let kinds = kinds_of(&doc, alone);
         Editor {
             doc,
             focused: false,
@@ -203,6 +237,7 @@ impl Editor {
             find: None,
             attribution: attribution::Attribution::default(),
             margin: margin::Margin::default(),
+            alone,
             kinds,
             code_highlights: RefCell::new(CodeHighlightCache::default()),
             sideways: Default::default(),
@@ -217,6 +252,27 @@ impl Editor {
 
     pub(crate) fn text(&self) -> String {
         self.doc.text()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.doc.len() == 1 && self.doc.line(0).is_empty() && self.preedit.is_none()
+    }
+
+    pub(crate) fn is_document(&self) -> bool {
+        self.alone.is_none()
+    }
+
+    /// The language of a text that is code from its first line to its last.
+    pub(crate) fn code_language(&self) -> Option<Option<&'static str>> {
+        match self.alone {
+            Some(attn_tile::Language::Code(language)) => Some(language),
+            _ => None,
+        }
+    }
+
+    /// Whether what is selected shows: in a document also after the person left it.
+    fn shows_selection(&self) -> bool {
+        self.focused || self.is_document()
     }
 
     pub(crate) fn dir(&self) -> &str {
@@ -264,12 +320,7 @@ impl Editor {
 
     pub(crate) fn refresh(&mut self) {
         if self.kinds.0 != self.doc.revision {
-            let parsed = markdown::kinds(self.doc.lines());
-            let depths = markdown::list_depths(self.doc.lines(), &parsed);
-            let title = crate::sidebar::model::document_title_lines(
-                self.doc.lines().iter().map(String::as_str),
-            );
-            self.kinds = (self.doc.revision, parsed, depths, title);
+            self.kinds = kinds_of(&self.doc, self.alone);
             self.sideways.keep_only(&self.doc.ids());
             let edits = self.doc.take_edits();
             self.annotation_cache
@@ -897,11 +948,17 @@ impl Editor {
 
     fn code_spans(&self, i: usize, dark: bool) -> Vec<Span> {
         let block = self.code_block(i);
-        let body_start = block.start + 1;
+        let (body_start, lang) = match self.code_language() {
+            Some(language) => (block.start, language),
+            None => (
+                block.start + 1,
+                markdown::fence_lang(self.doc.line(block.start)),
+            ),
+        };
         if i < body_start {
             return Vec::new();
         }
-        let Some(lang) = markdown::fence_lang(self.doc.line(block.start)) else {
+        let Some(lang) = lang else {
             return Vec::new();
         };
         if !rune_kit::syntax::known(lang) {
@@ -1297,7 +1354,10 @@ impl Editor {
 
     pub(crate) fn blank_row_height(&self, i: usize) -> f32 {
         let Some(prev) = i.checked_sub(1) else {
-            return 16.0;
+            return match self.is_document() {
+                true => 16.0,
+                false => Reading::Text.written().line_px(),
+            };
         };
         match self.kinds()[prev] {
             LineKind::Text => {

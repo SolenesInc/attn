@@ -16,7 +16,7 @@ use rune::{
 };
 
 use super::markdown::{Alert, BULLET, LineKind, ListMarker, Shown, Style};
-use super::{CODE_BAND_INSET, Editor, Pos};
+use super::{CODE_BAND_INSET, CODE_BAND_TOP, Editor, Pos};
 use crate::State;
 
 /// How far left of a row the tick for an edit it does not draw stands: clear of the code band,
@@ -43,6 +43,20 @@ pub(crate) type ReviewInputs<'a> = (
     Option<(std::ops::Range<usize>, El)>,
     bool,
 );
+
+/// The editor that a press lands in, none for the press of an agent: the keyboard and the caret
+/// are the person's.
+pub(crate) fn pressed<'a>(
+    state: &'a mut State,
+    key: &str,
+    access: Access,
+    tx: &Tx,
+) -> Option<&'a mut Editor> {
+    match tx.input_tag() {
+        None => access(state, key),
+        Some(_) => None,
+    }
+}
 
 pub(crate) fn press_outside(state: &mut State, key: &str, access: Access, tx: &mut Tx) {
     let mine = tx.focused() == Some(key);
@@ -158,7 +172,7 @@ pub(crate) fn view(
     let rows = col()
         .key(format!("{key}.rows"))
         .w_full()
-        .max_w(WRITTEN_MEASURE)
+        .max_w(widest_text(editor))
         .self_center()
         .growth(GrowthSpec::default())
         .virtual_rows(
@@ -212,15 +226,20 @@ pub(crate) fn view(
                 _ => el(),
             },
         )
-        .virtual_rows_version(editor.doc.structure)
-        .on_visible_rows(move |state: &mut State, range| {
+        .virtual_rows_version(editor.doc.structure);
+    let rows = if editor.is_document() {
+        rows.on_visible_rows(move |state: &mut State, range| {
             if let Some(editor) = access(state, &key_for_visible) {
                 editor.visible_rows = range;
             }
             false
-        });
+        })
+    } else {
+        rows
+    };
     let reader = read_aloud.then(|| reader_text(editor, key, label, access));
     let key_for_keys = key.to_owned();
+    let is_document = editor.is_document();
     let key_for_focus = key.to_owned();
     let named = if read_aloud {
         col()
@@ -236,10 +255,13 @@ pub(crate) fn view(
                 && tx
                     .focused()
                     .is_some_and(|f| super::margin::holds(&key_for_focus, f));
-            if let Some(editor) = access(state, &key_for_focus)
-                && !focused
-                && (editor.focused || editor.dragging || editor.editing_block.is_some())
-            {
+            let Some(editor) = access(state, &key_for_focus) else {
+                return;
+            };
+            if focused && !editor.is_document() {
+                editor.focused = true;
+            }
+            if !focused && (editor.focused || editor.dragging || editor.editing_block.is_some()) {
                 editor.focused = false;
                 editor.dragging = false;
                 editor.drag_marks = None;
@@ -275,12 +297,14 @@ pub(crate) fn view(
             }
         })
         .on_key(move |state: &mut State, ev, tx: &mut Tx| {
-            if crate::notebook::review::is_next_key(state, ev, tx)
+            if is_document
+                && crate::notebook::review::is_next_key(state, ev, tx)
                 && crate::notebook::review::next_in(state, &key_for_keys, tx)
             {
                 return true;
             }
-            if crate::notebook::agent::is_send_key(state, ev, tx)
+            if is_document
+                && crate::notebook::agent::is_send_key(state, ev, tx)
                 && crate::notebook::agent::send_active(state, tx)
             {
                 return true;
@@ -300,7 +324,8 @@ pub(crate) fn view(
                 return false;
             };
             editor.focused = true;
-            if super::margin::is_refine_key(ev)
+            if is_document
+                && super::margin::is_refine_key(ev)
                 && crate::notebook::editor::margin::open_menu(state, &key_for_keys, tx)
             {
                 return true;
@@ -381,19 +406,21 @@ pub(crate) fn view(
         )
         .child(rows)
         .children(reader)
-        .children(if rail_shown {
+        .children(if rail_shown || !is_document {
             Vec::new()
         } else {
             super::margin::column(editor, key, now_ms, t)
         })
-        .children(super::margin::floating(
-            editor,
-            key,
-            scroll_key,
-            active_mark,
-            comment,
-            t,
-        ));
+        .children(if is_document {
+            super::margin::floating(editor, key, scroll_key, active_mark, comment, t)
+        } else {
+            Vec::new()
+        });
+    let textbox = if is_document {
+        textbox
+    } else {
+        textbox.no_focus_ring()
+    };
     row()
         .key(format!("{key}.page"))
         .w_full()
@@ -416,6 +443,15 @@ pub(crate) fn view(
         ))
 }
 
+/// A document keeps its lines to a measure that reads well; what stands alone runs across the room
+/// its screen gives it.
+fn widest_text(editor: &Editor) -> f32 {
+    match editor.is_document() {
+        true => WRITTEN_MEASURE,
+        false => f32::INFINITY,
+    }
+}
+
 fn fit_width(
     key: &str,
     read: Read,
@@ -425,7 +461,13 @@ fn fit_width(
     let key = key.to_owned();
     let widest_block = t.document_block();
     move |state, page_width| {
-        let width = page_width.min(WRITTEN_MEASURE);
+        let Some((widest_text, widest_block)) = read(state, &key).map(|e| match e.is_document() {
+            true => (widest_text(e), widest_block),
+            false => (widest_text(e), f32::INFINITY),
+        }) else {
+            return;
+        };
+        let width = page_width.min(widest_text);
         let margin = (page_width - width) / 2.0;
         let gutter = if margin >= WRITTEN_GUTTER {
             margin
@@ -612,7 +654,7 @@ fn list_decoration(
                 .cursor(rune::Cursor::Pointer)
                 .absolute(x, top)
                 .on_press(move |state: &mut State, tx: &mut Tx| {
-                    if let Some(editor) = access(state, &key)
+                    if let Some(editor) = pressed(state, &key, access, tx)
                         && editor.toggle_task_line(i, tx.clock())
                     {
                         crate::notebook::edited_editor(state, &key, tx);
@@ -709,7 +751,7 @@ fn line_row(
                     .children(hidden_mark(editor, i..i + 1, false, t))
                     .label("Edit divider")
                     .on_press(move |state: &mut State, tx: &mut Tx| {
-                        if let Some(editor) = access(state, &open_key) {
+                        if let Some(editor) = pressed(state, &open_key, access, tx) {
                             editor.enter_block(i, Pos::new(i, 0));
                             tx.focus(open_key.clone(), false);
                         }
@@ -855,7 +897,7 @@ fn line_row(
                 .children(drawn_mark(editor, marks, row_key, i..i + 1, t))
                 .children(selection_ring(selected, t))
                 .on_press(move |state: &mut State, tx: &mut Tx| {
-                    if let Some(editor) = access(state, &key) {
+                    if let Some(editor) = pressed(state, &key, access, tx) {
                         let end = editor.doc.line(i).len();
                         editor.enter_block(i, Pos::new(i, end));
                         tx.focus(key.clone(), false);
@@ -952,19 +994,21 @@ fn line_row(
                 )
                 .pin(Some(CODE_BAND_INSET), None, None, Some(2.0))
             });
-            let top = if is_open { 6.0 } else { 0.0 };
+            let top = if is_open { CODE_BAND_TOP } else { 0.0 };
             let bottom = match (is_close, &bar) {
                 (true, Some(_)) => 14.0,
                 (true, None) => 6.0,
                 (false, _) => 0.0,
             };
-            let band = code_band_edge(
-                el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)),
-                is_open,
-                is_close,
-                code_band(t),
-                t.border.alpha(0.3),
-            );
+            let band = editor.code_language().is_none().then(|| {
+                code_band_edge(
+                    el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)),
+                    is_open,
+                    is_close,
+                    code_band(t),
+                    t.border.alpha(0.3),
+                )
+            });
             let inner = col().child(text_row(
                 editor,
                 key,
@@ -999,14 +1043,14 @@ fn line_row(
                 });
             if is_wide_code {
                 let width = wide_block_width(editor);
-                let row_el = col().w_full().child(band).child(inner).children(bar);
+                let row_el = col().w_full().children(band).child(inner).children(bar);
                 let mark = hidden_mark_at(editor, i..i + 1, true, WIDE_MARK_OFFSET, t);
                 LineRow::shown(wide_wrap(width, row_el, mark), "")
             } else {
                 LineRow::shown(
                     col()
                         .w_full()
-                        .child(band)
+                        .children(band)
                         .child(inner)
                         .children(bar)
                         .children(hidden_mark(editor, i..i + 1, true, t)),
@@ -1245,7 +1289,7 @@ fn text_row(
             highlights.push(TextHighlight::new(m, find_color(t)));
         }
     }
-    if a != b && a.line <= i && i <= b.line {
+    if a != b && editor.shows_selection() && a.line <= i && i <= b.line {
         let from = if a.line == i {
             shown.to_display(a.col)
         } else {
@@ -1422,7 +1466,7 @@ fn text_row(
                     crate::notebook::follow_document_link(state, &doc_press, href, tx);
                     return;
                 }
-                if let Some(editor) = access(state, &editor_key) {
+                if let Some(editor) = pressed(state, &editor_key, access, tx) {
                     let col = link_starts
                         .iter()
                         .find_map(|(h, start)| (h == href).then_some(*start))
@@ -1560,7 +1604,7 @@ fn bind_row_drag(
 ) -> El {
     let key = key.to_owned();
     el.on_drag(move |state: &mut State, d, tx: &mut Tx| {
-        let Some(editor) = access(state, &key) else {
+        let Some(editor) = pressed(state, &key, access, tx) else {
             return;
         };
         if matches!(d.phase, Phase::Up) {
@@ -1673,7 +1717,7 @@ fn edit_block_button(
     GlyphButton::new(attn_ui::glyph::PENCIL, label)
         .help(label)
         .on_press(move |state: &mut State, tx: &mut Tx| {
-            if let Some(editor) = access(state, &key) {
+            if let Some(editor) = pressed(state, &key, access, tx) {
                 editor.enter_block(enter_line, Pos::new(enter_line, 0));
                 tx.focus(key.clone(), false);
             }
@@ -1769,7 +1813,7 @@ fn markdown_block(
                         crate::notebook::follow_document_link(state, &doc_press, href, tx);
                         return;
                     }
-                    if let Some(editor) = access(state, &edit_key) {
+                    if let Some(editor) = pressed(state, &edit_key, access, tx) {
                         editor.open_block_by_id(block_id);
                         if let Some(cell) = editor.active_table_cell_key(&edit_key) {
                             tx.focus_when_shown_and_reveal(cell, false);
@@ -1795,7 +1839,7 @@ fn markdown_block(
         .children(raw_toggle)
         .children(selection_ring(selected, t))
         .on_press(move |state: &mut State, tx: &mut Tx| {
-            if let Some(editor) = access(state, &key) {
+            if let Some(editor) = pressed(state, &key, access, tx) {
                 if table {
                     editor.open_block_at(enter_line, Pos::new(enter_line, 0));
                     if let Some(cell) = editor.active_table_cell_key(&key) {
@@ -2017,15 +2061,16 @@ fn mermaid_block(
         attn_ui::system::dress(read.style(style), t).build(attn_ui::kit(t))
     });
     let enter = (lines.start + 1).min(lines.end.saturating_sub(1));
-    let comment = comment_drawing_button(key, row_key, block_start, access, t);
+    let comment = (editor.is_document())
+        .then(|| comment_drawing_button(key, row_key, block_start, access, t));
     let key = key.to_owned();
     let rings = drawn_mark(editor, marks, row_key, lines.clone(), t)
         .into_iter()
         .chain(selection_ring(selected, t));
-    let inner = crate::markdown::diagram_comments::framed(diagram, rings, Some(comment))
+    let inner = crate::markdown::diagram_comments::framed(diagram, rings, comment)
         .label("Edit Mermaid diagram")
         .on_press(move |state: &mut State, tx: &mut Tx| {
-            if let Some(editor) = access(state, &key) {
+            if let Some(editor) = pressed(state, &key, access, tx) {
                 editor.enter_block(block_start, Pos::new(enter, 0));
                 tx.focus(key.clone(), false);
             }
@@ -2111,7 +2156,7 @@ fn image_row(
             .w_full()
             .child(content)
             .on_press(move |state: &mut State, tx: &mut Tx| {
-                if let Some(editor) = access(state, &key) {
+                if let Some(editor) = pressed(state, &key, access, tx) {
                     editor.enter_block(line, Pos::new(line, 0));
                     tx.focus(key.clone(), false);
                 }
@@ -2216,7 +2261,7 @@ fn front_matter_card(
     };
     let key = key.to_owned();
     let open = move |state: &mut State, tx: &mut Tx| {
-        if let Some(editor) = access(state, &key) {
+        if let Some(editor) = pressed(state, &key, access, tx) {
             editor.enter_block(0, Pos::new(1, 0));
             tx.focus(key.clone(), false);
         }

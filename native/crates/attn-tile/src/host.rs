@@ -14,8 +14,9 @@ use crate::asks::{AsksAt, AsksOf};
 use crate::cards::{CardShown, PartAt, Parts, PartsOf};
 use crate::controls::Controls;
 use crate::doors::{self, Done, Doors, Failure, Popover, SharedDoors};
+use crate::editors::{EditorsOf, Heard};
 use crate::fences::{self, Account, entered};
-use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
+use crate::fields::{Fields, FieldsOf, HostEditor, Paste, PastesOf};
 use crate::give_way::GivesWay;
 use crate::kinds;
 use crate::nodes::{self, Dragged, FieldEscape, TileKeys};
@@ -428,6 +429,7 @@ pub struct Scripts<S, K = String> {
     fields_of: Option<FieldsOf<S>>,
     pastes_of: Option<PastesOf<S, K>>,
     asks_of: Option<AsksOf<S, K>>,
+    editors_of: Option<EditorsOf>,
     places_of: Option<PlacesOf<S, K>>,
     parts_of: Option<PartsOf<S, K>>,
     shared: Rc<Shared>,
@@ -450,6 +452,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
             fields_of: None,
             pastes_of: None,
             asks_of: None,
+            editors_of: None,
             places_of: None,
             parts_of: None,
             shared: Rc::default(),
@@ -478,6 +481,12 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     /// what `of` says. Without it a field takes pasted text only.
     pub fn keep_pastes(&mut self, of: PastesOf<S, K>) {
         self.pastes_of = Some(of);
+    }
+
+    /// Draws the `ui.editor`s that the person writes in with the host's own editor. Without it, or
+    /// without [`Scripts::keep_fields`], such an editor is a `ui.field` of several lines.
+    pub fn draw_editors(&mut self, of: EditorsOf) {
+        self.editors_of = Some(of);
     }
 
     /// Draws an ask in module screens, `ui.ask`, as `of` does. An ask is the app's, so a screen
@@ -952,6 +961,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             fields: self.fields_of,
             pastes: self.paste_at(at),
             asks: self.asks_at(at),
+            editors: self.editors_of,
             parts: self.parts_at(at),
         }
     }
@@ -1242,10 +1252,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         waiting |= (tiles.iter()).any(|tile| tile.doors.borrow().videos.asks());
         for tile in &tiles {
             let texts = std::mem::take(&mut tile.doors.borrow_mut().texts);
-            for (key, mut edit) in texts {
-                let held = self.fields.edit(&tile.name.borrow(), &key);
-                edit.focused = held.focused;
-                *held = edit;
+            for (key, edit) in texts {
+                self.fields.field(&tile.name.borrow(), &key).put(edit);
                 follow.changed = true;
             }
         }
@@ -1539,8 +1547,66 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
         let name = tile.name.borrow();
         let fills = tile.doors.borrow().fills_window == Some(true);
-        nodes::escape(&tile.fields(), &tile.keys(tx), fills, tx, |field| {
-            self.fields.is_empty(&name, field)
+        nodes::escape(
+            &tile.fields(),
+            &tile.keys(tx),
+            fills,
+            tx,
+            |field| self.fields.is_empty(&name, field),
+            |field| self.fields.holds_escape(&name, field),
+        )
+    }
+
+    /// The host's editor of the `ui.editor` whose element `part` takes the keyboard.
+    pub fn editor(&self, part: &str) -> Option<&dyn HostEditor> {
+        let (name, drawn, _) = self.editor_drawn(part)?;
+        self.fields.editor(&name, &drawn.key)
+    }
+
+    /// The same, to change. Say so with [`Scripts::editor_changed`] afterwards.
+    pub fn editor_mut(&mut self, part: &str) -> Option<&mut dyn HostEditor> {
+        let (name, drawn, _) = self.editor_drawn(part)?;
+        self.fields.editor_mut(&name, &drawn.key)
+    }
+
+    /// The screen that drew the editor at `part`.
+    pub fn editors_screen(&self, part: &str) -> Option<K> {
+        (self.tiles.borrow().values())
+            .find(|tile| tile.doors.borrow().editors.contains_key(part))
+            .map(|tile| tile.key.borrow().clone())
+    }
+
+    /// Follows what the person did in the editor at `part`: the handler that hears of it, when they
+    /// changed its text and the script asks to hear.
+    pub fn editor_changed(&mut self, part: &str) -> Option<Heard> {
+        let (name, drawn, doors) = self.editor_drawn(part)?;
+        let field = self.fields.field(&name, &drawn.key);
+        if !field.heard_anew() {
+            return None;
+        }
+        let heard = drawn.on_change.map(|handler| Heard {
+            handler,
+            text: field.text().into_owned(),
+            submitted: false,
+        });
+        (doors.borrow_mut().fields).insert(drawn.key, field.clone());
+        heard
+    }
+
+    /// The handler that hears the text of the editor at `part` when the person submits it.
+    pub fn editor_submitted(&self, part: &str) -> Option<Heard> {
+        let (_, drawn, _) = self.editor_drawn(part)?;
+        Some(Heard {
+            handler: drawn.on_submit?,
+            text: self.editor(part)?.text(),
+            submitted: true,
+        })
+    }
+
+    fn editor_drawn(&self, part: &str) -> Option<(String, crate::editors::Drawn, SharedDoors)> {
+        self.tiles.borrow().values().find_map(|tile| {
+            let drawn = tile.doors.borrow().editors.get(part).cloned()?;
+            Some((tile.name.borrow().clone(), drawn, tile.doors.clone()))
         })
     }
 
@@ -1794,6 +1860,7 @@ pub(crate) struct Hooks<S> {
     pub(crate) fields: Option<FieldsOf<S>>,
     pub(crate) pastes: Option<Paste<S>>,
     pub(crate) asks: Option<AsksAt<S>>,
+    pub(crate) editors: Option<EditorsOf>,
     pub(crate) parts: Option<Parts<S>>,
 }
 
@@ -1803,6 +1870,7 @@ impl<S> Default for Hooks<S> {
             fields: None,
             pastes: None,
             asks: None,
+            editors: None,
             parts: None,
         }
     }
@@ -1941,7 +2009,7 @@ fn surface<S: 'static, K>(
         .hash(&mut h);
     let mut hash = h.finish();
     let focused = (typed.iter())
-        .find(|(_, field)| field.edit.focused)
+        .find(|(_, field)| field.focused())
         .map(|(key, _)| key.clone());
     let focus_moved = tile.focused_in_drawing.replace(focused.clone()) != focused;
     let host_moved = asks_moved || place_moved || given_moved;

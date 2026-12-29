@@ -65,7 +65,7 @@ pub(crate) struct Doors {
     pub(crate) keys: Vec<crate::nodes::TileKeys>,
     pub(crate) field_keys: Vec<crate::nodes::FieldEscape>,
     /// Keyed elements built this render that own their own keyboard handling (`ui.list`, `ui.field`,
-    /// `ui.keys`).
+    /// `ui.editor`, `ui.keys`).
     pub(crate) key_owners: BTreeSet<String>,
     pub(crate) popovers: Vec<Overlay>,
     /// The row or head of a `ui.list` being built, or none while `render` runs.
@@ -77,6 +77,9 @@ pub(crate) struct Doors {
     /// The `onChange` of each `ui.choice` drawn since the screen started, by its key, kept across
     /// renders as a part a render reuses runs no node.
     pub(crate) changes: BTreeMap<String, rune_luau::Press>,
+    /// Each `ui.editor` that the person writes in, by the key of the element that takes the
+    /// keyboard, kept across renders as a list row a render reuses runs no node.
+    pub(crate) editors: BTreeMap<String, crate::editors::Drawn>,
     /// Each `ui.drop` and `ui.desktopChip` drawn since the screen started, by key, kept across renders as a list row
     /// a render reuses runs no node.
     pub(crate) drops: BTreeMap<String, String>,
@@ -170,6 +173,7 @@ impl Doors {
         !tx.text_focused()
             && (tx.focused()).is_some_and(|key| {
                 !self.key_owners.contains(key)
+                    && !self.editors.contains_key(key)
                     && key != crate::host::rendered(&self.name)
                     && !(self.standing.values()).any(|controls| controls.hold(key))
             })
@@ -382,6 +386,19 @@ impl Doors {
         !submitted.is_empty()
     }
 
+    /// A field drew that takes the person's text, in the list's row or head being built or outside
+    /// one.
+    pub(crate) fn takes_text(&mut self, field: crate::nodes::FieldEscape) {
+        self.key_owners.insert(field.at.to_string());
+        match self.entry.as_mut() {
+            Some(entry) => {
+                entry.fields.insert(field.key().to_owned());
+                entry.escapes.push(field);
+            }
+            None => self.field_keys.push(field),
+        }
+    }
+
     pub(crate) fn warn(&mut self, warning: &str) {
         if self.warnings.len() < fences::WARNINGS && !self.warnings.iter().any(|w| w == warning) {
             self.warnings.push(warning.to_owned());
@@ -415,7 +432,7 @@ impl Doors {
 /// that read it draws again when the size changes; `attn.focus(key)` hands the keyboard to the
 /// screen's part keyed `key`, and `attn.scrollIntoView(key)` scrolls that part into view inside the
 /// screen's own drawing, each once the handler's change is drawn; `attn.setText(key, text)` puts
-/// `text` in the screen's `ui.field` keyed `key`, all of it selected, so typing replaces it, and
+/// `text` in the screen's `ui.field` or `ui.editor` keyed `key`, all of it selected, so typing replaces it, and
 /// after the handler waited on `attn.run` or a store write only if the person has not typed in that
 /// field since the handler ran; `attn.text(key)` is the text of that field; `attn.subject()` is what the
 /// screen was opened for, or nil; `attn.drawing()` names the drawing, the same across versions;
@@ -508,8 +525,8 @@ pub(crate) fn bind(
                     }
                     let edit = match append {
                         true => {
-                            let was = (d.fields.get(&key)).map_or("", |field| field.edit.text.as_str());
-                            rune::TextEdit::new(format!("{was}{text}"))
+                            let was = d.fields.get(&key).map(|field| field.text());
+                            rune::TextEdit::new(was.unwrap_or_default().into_owned() + &text)
                         }
                         false => {
                             let mut edit = rune::TextEdit::new(text);
@@ -517,7 +534,7 @@ pub(crate) fn bind(
                             edit
                         }
                     };
-                    d.fields.entry(key.clone()).or_default().edit = edit.clone();
+                    (d.fields.entry(key.clone()).or_default()).put(edit.clone());
                     d.texts.push((key, edit));
                     Ok(true)
                 })?,
@@ -540,7 +557,7 @@ pub(crate) fn bind(
         "text",
         host.lua().create_function(move |_, key: String| {
             let d = d.borrow();
-            Ok((d.fields.get(&key)).map_or_else(String::new, |field| field.edit.text.clone()))
+            Ok((d.fields.get(&key)).map_or_else(String::new, |field| field.text().into_owned()))
         })?,
     )?;
     let d = doors.clone();
