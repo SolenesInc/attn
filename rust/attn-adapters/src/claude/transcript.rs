@@ -74,10 +74,11 @@ static CLAUDE_SUGGESTION_CELLS: LazyLock<Option<Regex>> = LazyLock::new(|| {
     let inverse = r"\x1b\[(?:[0-9;]*;)?7m";
     let faint = r"\x1b\[(?:[0-9;]*;)?2m";
     let prompt = r"❯[ \x{a0}]";
-    Regex::new(&format!(
-        "{prompt}(?:{sgr})*{inverse}{cell}(?:{sgr})*{faint}"
-    ))
-    .ok()
+    let under_cursor = format!("{prompt}(?:{sgr})*{inverse}{cell}(?:{sgr})*{faint}");
+    let composer = r"❯\x{a0}";
+    let faint_alone = r"\x1b\[(?:0;)?2m";
+    let without_cursor = format!("{composer}(?:{sgr})*{faint_alone}");
+    Regex::new(&format!("{under_cursor}|{without_cursor}")).ok()
 });
 
 pub(super) fn shows_suggestion(cells: &[u8]) -> bool {

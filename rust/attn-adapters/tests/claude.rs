@@ -617,6 +617,28 @@ async fn a_screen_shows_what_go_sees_in_it() {
     }
 }
 
+#[tokio::test]
+async fn a_suggestion_is_told_from_a_draft_as_claude_code_2_1_358_draws_them() {
+    let adapter = ClaudeHarness::new(world(Clock::default()).await);
+    let reader = adapter.screen_reader().unwrap();
+    let earlier = "\x1b[0m\x1b[38;2;168;168;168m\x1b[48;2;50;50;50m❯ \x1b[0m\x1b[38;2;255;255;255m\x1b[48;2;50;50;50mrun the tests 3\x1b[0m\r\n";
+    let rule = "\x1b[0m\x1b[38;2;136;136;136m────────\x1b[0m\r\n";
+    for (composer, suggests) in [
+        ("❯\u{a0}\x1b[0m\x1b[2mrun the tests again\x1b[0m\r\n", true),
+        ("❯\u{a0}draft words\r\n", false),
+        ("❯\u{a0}\x1b[0m\x1b[38;5;2m/compact\x1b[0m\r\n", false),
+        ("❯\u{a0}\r\n", false),
+    ] {
+        let screen = format!("{earlier}{rule}{composer}{rule}");
+        let snapshot = GetScreenSnapshotResultMessage {
+            screen_snapshot: Some(BASE64_STANDARD.encode(&screen)),
+            ..GetScreenSnapshotResultMessage::default()
+        };
+        let shown = reader.shows_composer_suggestion(&snapshot);
+        assert_eq!(shown, suggests, "{composer:?}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn conversations_are_found_and_kept_as_go_does() {
     let world = world(Clock::default()).await;

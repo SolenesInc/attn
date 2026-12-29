@@ -82,8 +82,9 @@ the vision check and the model call spare. Rules for adding claims:
   or left unsubmitted; typing once the title or UserPromptSubmit arrives
   submits reliably `[2.1.319]`.
 - **Composer suggestions:** indistinguishable from a typed draft in plain text,
-  but dim with cursor on the first cell in cell styles (same as the empty
-  `Try "…"` placeholder) `[2.1.319]`. Enter alone leaves a suggestion unsent;
+  but dim in cell styles (same as the empty `Try "…"` placeholder): with an
+  inverse cursor on the first cell `[2.1.319]`, or dim from the first cell with
+  no cursor cell, focused or not `[2.1.358]`. Enter alone leaves a suggestion unsent;
   paste+Enter replaces a suggestion but appends to a typed draft `[2.1.318]`.
   Disable via `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` or
   `promptSuggestionEnabled: false` `[2.1.310]`.
