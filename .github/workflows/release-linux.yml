@@ -78,6 +78,7 @@ jobs:
       ATTN: /tmp/release-linux/attn-linux-${{ matrix.arch }}
       PTY_HOST: /tmp/release-linux/attn-pty-host-linux-${{ matrix.arch }}
       ATTN_RUST_ATTND_PROFILE: public
+      ATTN_RUST_CLI_PROFILE: public
 
     steps:
       - name: Check the inputs

@@ -14,7 +14,7 @@ mkdir -p "$work/bin" "$work/repo/scripts/lib" "$work/repo/cli/attn/src"
 cp "$root/scripts/rust-cli.sh" "$root/scripts/rust-zig-linker.sh" "$root/scripts/rust-zig-ar.sh" "$root/scripts/rust-mac-cc.sh" "$root/scripts/rust-mac-cxx.sh" "$root/scripts/rust-link-kit.sh" "$work/repo/scripts/"
 cp "$root/scripts/lib/rust-build-store.sh" "$root/scripts/lib/kiln.sh" "$root/scripts/lib/libghostty-vt.sh" "$root/scripts/lib/sha256.sh" "$root/scripts/lib/lock-fd.sh" "$root/scripts/lib/machine-cargo.sh" "$root/scripts/lib/rust-build-turn.sh" "$work/repo/scripts/lib/"
 cp "$root/rust-toolchain.toml" "$work/repo/"
-printf '[workspace]\nmembers = ["attn"]\nresolver = "2"\n' > "$work/repo/cli/Cargo.toml"
+printf '[workspace]\nmembers = ["attn"]\nresolver = "2"\n\n[profile.public]\ninherits = "release"\n' > "$work/repo/cli/Cargo.toml"
 printf '[package]\nname = "attn"\nversion = "0.0.0"\nedition = "2021"\n' > "$work/repo/cli/attn/Cargo.toml"
 printf 'pub fn greeting() -> &'"'"'static str { "%s" }\n' first > "$work/repo/cli/attn/src/lib.rs"
 printf 'fn main() { println!("{}", attn::greeting()); }\n' > "$work/repo/cli/attn/src/main.rs"
@@ -260,13 +260,15 @@ attn_as() { ATTN_RUST_CLI_PROFILE="$1" bash "$work/repo/scripts/lib/rust-build-s
 printf 'fn main() { println!("{}", if cfg!(debug_assertions) { "debug" } else { "release" }); }\n' > "$work/repo/cli/attn/src/main.rs"
 debug_attn="$(attn_as debug provide 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
 release_attn="$(env -u ATTN_RUST_CLI_PROFILE bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
-[[ "$("$debug_attn")" == debug && "$("$release_attn")" == release ]] || { echo 'the store gave a debug attn to one who asked for no form, or a release one to a test' >&2; exit 1; }
-[[ "$(attn_as debug entry)/attn" == "$debug_attn" && "$(attn_as release entry)/attn" == "$release_attn" ]] || { echo 'the two forms of attn share a store entry' >&2; exit 1; }
-if attn_as public provide > "$work/profile.out" 2> "$work/profile.log"; then
+public_attn="$(attn_as public provide 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
+[[ "$("$debug_attn")" == debug && "$("$release_attn")" == release && "$("$public_attn")" == release ]] || { echo 'the store gave a debug attn to one who asked for no form, or a release one to a test' >&2; exit 1; }
+[[ "$(attn_as debug entry)/attn" == "$debug_attn" && "$(attn_as release entry)/attn" == "$release_attn" && "$(attn_as public entry)/attn" == "$public_attn" ]] || { echo 'the forms of attn share a store entry' >&2; exit 1; }
+[[ "$public_attn" != "$release_attn" && "$public_attn" != "$debug_attn" ]] || { echo 'a public attn shares its store entry with one of another profile' >&2; exit 1; }
+if attn_as publik provide > "$work/profile.out" 2> "$work/profile.log"; then
   echo "the store took an unknown form of attn: $(cat "$work/profile.out")" >&2
   exit 1
 fi
-grep -q "is 'public'; it takes release or debug" "$work/profile.log" || { cat "$work/profile.log"; exit 1; }
+grep -q "is 'publik'; it takes release, public or debug" "$work/profile.log" || { cat "$work/profile.log"; exit 1; }
 
 provide_attn_at() { bash "$1/scripts/lib/rust-build-store.sh" provide attn; }
 ln -s "$work/second" "$work/linked"

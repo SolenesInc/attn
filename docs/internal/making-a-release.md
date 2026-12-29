@@ -53,9 +53,9 @@ via `Attn-Seed:` trailers):
 ## Where the Linux programs of a release come from
 
 - On the commit that prepares a release, CI's Release Preflight builds attnd
-  with the Cargo profile `public` (one codegen unit, full LTO, attnd's crates
-  at `opt-level = "s"`), checks the three programs and uploads them with a
-  `bundle.json`, for seven days.
+  and attn with the Cargo profile `public` defined in `rust/Cargo.toml` and
+  `cli/Cargo.toml`. It checks attnd, attn, and attn-pty-host, and uploads them
+  with a `bundle.json` for seven days.
 - `release-linux.yml` takes the bundle of the CI run and attempt that
   `scripts/release-tag-gate.sh` accepted, writes the release's identity into a
   copy of attnd and runs the checks again.
@@ -63,8 +63,9 @@ via `Attn-Seed:` trailers):
   or built from another commit, a changed tree or other settings. The release
   then compiles the programs with the same profile, which is much slower
   than taking a bundle. The run shows a notice, and the step's log says why.
-- The Mac app keeps the `release` profile. The `public` profile takes
-  too long to build on GitHub's `macos-15` runner.
+- In the Mac app, attn uses the `public` profile, while attnd keeps `release`.
+  The `public` profile of attnd takes too long to build on GitHub's `macos-15`
+  runner.
 
 ## The Chromium engine in a release
 

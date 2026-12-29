@@ -7,7 +7,7 @@ inputs:
     description: Where to put the binary.
     required: true
   profile:
-    description: The form of the build, release or debug. The Go tests take debug.
+    description: The form of the build, release, public or debug. The Go tests take debug.
     default: release
 outputs:
   channel:

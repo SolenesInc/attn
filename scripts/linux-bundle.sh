@@ -31,6 +31,10 @@ attnd_key() {
   bash "$root/scripts/lib/rust-build-store.sh" key rust-attnd --target "$triple"
 }
 
+attn_key() {
+  bash "$root/scripts/lib/rust-build-store.sh" key attn --target "$triple"
+}
+
 sums() {
   (cd "$1" && sha256sum "${programs[@]}")
 }
@@ -38,9 +42,9 @@ sums() {
 describe() {
   local identity
   identity="$("$dir/attnd-linux-$arch" --build-info-json)"
-  jq -n --argjson identity "$identity" --arg arch "$arch" --arg attnd_key "$(attnd_key)" --arg sums "$(sums "$dir")" \
+  jq -n --argjson identity "$identity" --arg arch "$arch" --arg attnd_key "$(attnd_key)" --arg attn_key "$(attn_key)" --arg sums "$(sums "$dir")" \
     --arg run "${GITHUB_RUN_ID:?}" --arg attempt "${GITHUB_RUN_ATTEMPT:?}" '{
-      arch: $arch, run: $run, attempt: $attempt, attnd_key: $attnd_key, sums: $sums,
+      arch: $arch, run: $run, attempt: $attempt, attnd_key: $attnd_key, attn_key: $attn_key, sums: $sums,
       commit: $identity.gitCommit, source_fingerprint: $identity.sourceFingerprint
     }' >"$dir/bundle.json"
   cat "$dir/bundle.json"
@@ -53,7 +57,7 @@ expect() {
 }
 
 take() {
-  local commit="${1:?$usage}" run="${2:?$usage}" accepted="${3:?$usage}" newest attempt id expired key
+  local commit="${1:?$usage}" run="${2:?$usage}" accepted="${3:?$usage}" newest attempt id expired key cli_key
   newest="$(gh api --paginate "repos/${GITHUB_REPOSITORY:?}/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[]
       | (.name | capture("^release-linux-'"$arch"'-attempt-(?<attempt>[0-9]+)$").attempt) as $attempt
       | select(($attempt | tonumber) <= '"$accepted"') | [$attempt, .id, .expired] | @tsv' | sort -n | tail -n 1)" ||
@@ -68,12 +72,14 @@ take() {
   unzip -q "$work/bundle.zip" -d "$work" || refuse "its archive is damaged"
 
   key="$(attnd_key)" || refuse "the build key of this checkout cannot be computed"
+  cli_key="$(attn_key)" || refuse "the build key of attn cannot be computed"
   expect arch "$arch" "architecture"
   expect run "$run" "run"
   expect attempt "$attempt" "attempt"
   expect commit "$commit" "commit"
   expect source_fingerprint "git:$commit" "source"
   expect attnd_key "$key" "build key of attnd"
+  expect attn_key "$cli_key" "build key of attn"
   [[ "$(jq -r .sums "$work/bundle.json")" == "$(sums "$work")" ]] || refuse "its programs do not match its checksums"
 
   mkdir -p "$dir"

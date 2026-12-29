@@ -7,13 +7,13 @@ on:
   workflow_call:
     inputs:
       attnd_profile:
-        description: The Cargo profile of attnd, release or public
+        description: The Cargo profile of attnd and attn, release or public
         required: true
         type: string
   workflow_dispatch:
     inputs:
       attnd_profile:
-        description: The Cargo profile of attnd. A public release takes the programs only when it is public.
+        description: The Cargo profile of attnd and attn. A public release takes the programs only when it is public.
         required: true
         default: release
         type: choice
@@ -41,6 +41,7 @@ jobs:
       ATTN: /tmp/release-linux/attn-linux-${{ matrix.arch }}
       PTY_HOST: /tmp/release-linux/attn-pty-host-linux-${{ matrix.arch }}
       ATTN_RUST_ATTND_PROFILE: ${{ inputs.attnd_profile }}
+      ATTN_RUST_CLI_PROFILE: ${{ inputs.attnd_profile }}
 
     steps:
       - uses: actions/checkout@v4

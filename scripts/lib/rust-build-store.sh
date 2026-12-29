@@ -92,8 +92,9 @@ load_recipe() {
       cargo_args=(--release)
       case "${ATTN_RUST_CLI_PROFILE:-release}" in
         release) ;;
+        public) profile=public cargo_args=(--profile public) ;;
         debug) profile=debug cargo_args=() ;;
-        *) die "ATTN_RUST_CLI_PROFILE is '$ATTN_RUST_CLI_PROFILE'; it takes release or debug" ;;
+        *) die "ATTN_RUST_CLI_PROFILE is '$ATTN_RUST_CLI_PROFILE'; it takes release, public or debug" ;;
       esac
       roots=(cli)
       ;;

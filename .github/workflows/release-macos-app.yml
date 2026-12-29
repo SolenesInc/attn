@@ -91,6 +91,7 @@ jobs:
       - name: Build the native app
         env:
           MACOS_CODESIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+          ATTN_RUST_CLI_PROFILE: public
         run: |
           make build-app VERSION="$VERSION" CHANNEL=release ${RELEASE_SOURCE_INPUT:+RELEASE_SOURCE="$RELEASE_SOURCE_INPUT"}
 

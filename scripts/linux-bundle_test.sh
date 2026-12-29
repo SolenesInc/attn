@@ -21,11 +21,11 @@ fi
 EOF
 chmod +x "$work/bin/gh"
 export PATH="$work/bin:$PATH" GITHUB_REPOSITORY=example/attn FAKE_UPLOADS="$work/uploads" RUNNER_TEMP="$work"
-export ATTN_RUST_ATTND_PROFILE=public
+export ATTN_RUST_ATTND_PROFILE=public ATTN_RUST_CLI_PROFILE=public
 commit=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 other=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 
-# preflight <dir> <commit> <source fingerprint> <attempt> [<profile>]
+# preflight <dir> <commit> <source fingerprint> <attempt> [<attnd profile>] [<cli profile>]
 preflight() {
   local dir="$work/$1"
   mkdir "$dir"
@@ -33,7 +33,7 @@ preflight() {
   printf 'attn of %s\n' "$1" >"$dir/attn-linux-amd64"
   printf 'attn-pty-host of %s\n' "$1" >"$dir/attn-pty-host-linux-amd64"
   chmod +x "$dir/attnd-linux-amd64"
-  ATTN_RUST_ATTND_PROFILE="${5:-public}" GITHUB_RUN_ID=42 GITHUB_RUN_ATTEMPT="$4" "$bundle" describe amd64 "$dir" >/dev/null
+  ATTN_RUST_ATTND_PROFILE="${5:-public}" ATTN_RUST_CLI_PROFILE="${6:-public}" GITHUB_RUN_ID=42 GITHUB_RUN_ATTEMPT="$4" "$bundle" describe amd64 "$dir" >/dev/null
 }
 # upload <id> <dir>: what upload-artifact and the artifact download make of the folder, which drops the file modes
 upload() { (cd "$work/$2" && chmod 644 ./* && zip -q "$FAKE_UPLOADS/$1.zip" -- *); }
@@ -95,6 +95,11 @@ preflight other-settings "$commit" "git:$commit" 1 release
 upload 5 other-settings
 offer 1:5:false
 expect_refused 1 'its build key of attnd is'
+
+preflight other-cli-settings "$commit" "git:$commit" 1 public release
+upload 9 other-cli-settings
+offer 1:9:false
+expect_refused 1 'its build key of attn is'
 
 cp -r "$work/first" "$work/other-attempt"
 upload 6 other-attempt
