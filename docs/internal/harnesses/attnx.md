@@ -145,7 +145,7 @@ the release binary in attn against a loopback OpenAI stand-in.
   two, even when Attnx gives them the same display name `[c7e4c39]`.
   attn marks models without a connection as unsupported. It never fills in a
   missing model or sends the words to a different one. A known Go limit
-  blocks only Go, until reset or a choice to send that message anyway.
+  blocks only Go, until reset or until the person closes the warning.
   Only a limit in force reads as 100%: if OpenCode rounds usage up to 100%
   but still says `ok`, attn shows 99%.
 - **What the balance paid:** an `opencode-go/` call can charge the balance.

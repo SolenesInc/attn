@@ -588,7 +588,7 @@ drive "The palette asks a chat to compact itself"
   pick "compact this chat" chat-compact
   says "you said: /compact"
 
-drive "An agent that does not start leaves a card, and Retry goes on once it can"
+drive "An agent that does not start leaves a card that can be dismissed, and the next message goes on once it can"
   chat fails "$W"
   cp "$MOCKS/mockClaudeChat.mjs" "$W/gone.mjs"
   setting claude_chat_executable "$W/gone.mjs"
@@ -599,13 +599,14 @@ drive "An agent that does not start leaves a card, and Retry goes on once it can
   shows "$F.card"
   press "$F.details"
   shows "$F.error"
-  attn settings set claude_chat_executable ""
-  press "$F.retry"
-  says "you said: hello"
+  press "$F.dismiss"
   hides "$F.card"
-  hides "$F.retry"
   press "$F.fold"
   shows "$F.error"
+  attn settings set claude_chat_executable ""
+  tell again
+  says "you said: again"
+  hides "$F.card"
 
 drive "An edited message begins a branch, and the one that was left stays and goes on"
   chat branches "$W"

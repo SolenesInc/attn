@@ -60,6 +60,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("change_module_data", &[(Locator::Home, "")]),
     ("chat_approve", &[(Locator::Session, "session_id")]),
     ("chat_continue", &[(Locator::Session, "session_id")]),
+    ("chat_dismiss_failure", &[(Locator::Session, "session_id")]),
     ("chat_file_diff", &[(Locator::Session, "session_id")]),
     ("chat_install", &[(Locator::Machine, "host")]),
     ("chat_link_path", &[(Locator::Session, "session_id")]),

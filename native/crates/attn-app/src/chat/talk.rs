@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use attn_client::{Chat, Row, RowKind};
 use attn_protocol::{
-    ChatContinueMessage, ChatModelMessage, ChatPicture, ChatSendMessage, ChatStopMessage,
+    ChatContinueMessage, ChatDismissFailureMessage, ChatModelMessage, ChatPicture, ChatSendMessage,
+    ChatStopMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
@@ -105,7 +106,6 @@ pub(super) struct Message {
 
 struct Attempt {
     pick: (Harness, String),
-    after_turn: bool,
     checking: bool,
 }
 
@@ -778,6 +778,21 @@ pub(super) fn close_limit(state: &mut State, session: &str, limit: LimitPeriod, 
     state.tick(tx);
 }
 
+pub(super) fn dismiss_failure(state: &mut State, session: &str, tx: &mut Tx) {
+    let of = session.to_owned();
+    state.act(
+        |request_id| ChatDismissFailureMessage {
+            request_id,
+            session_id: of,
+            ..ChatDismissFailureMessage::new()
+        },
+        Refused::Prefixed("Could not dismiss the failure"),
+        |_, _, _| {},
+        tx,
+    );
+    focus_composer(state, session, tx);
+}
+
 pub(super) fn closed_limit(state: &State, session: &str, limit: &LimitPeriod) -> bool {
     let talk = state.window.desk.chats.talks.get(session);
     talk.is_some_and(|talk| talk.closed_limit.as_ref() == Some(limit))
@@ -849,7 +864,7 @@ fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
         && let Some((c, limit)) = super::failure::reached(state, &pick)
     {
         if !closed_limit(state, session, &LimitPeriod::of(&pick.0, c, limit)) {
-            attempted(state, session, pick, message.after_turn, false);
+            attempted(state, session, pick, false);
             return;
         }
         message.send_anyway = true;
@@ -1095,20 +1110,8 @@ fn send_click(state: &mut State, session: &str, tx: &mut Tx) {
     send(state, session, tx);
 }
 
-/// Tries a failed run again. attn asks the agent anew instead of trusting what it last heard of it,
+/// Goes on with a run that stopped. attn asks the agent anew instead of trusting what it last heard of it,
 /// because the person may have put it right outside attn.
-pub(super) fn retry(state: &mut State, session: &str, tx: &mut Tx) {
-    if stop_guarded(state, session) {
-        return;
-    }
-    if crate::accounts::waits(state, session)
-        && let Some(harness) = crate::accounts::of_chat(&state.facts, session)
-    {
-        crate::accounts::list(state, harness, true, tx);
-    }
-    go_on(state, session, tx);
-}
-
 pub(super) fn continue_click(state: &mut State, session: &str, tx: &mut Tx) {
     if stop_guarded(state, session) {
         return;
@@ -1216,7 +1219,6 @@ fn answered(
     let Some(message) = talk.pending_sends.take_in_flight(request) else {
         return;
     };
-    let after_turn = message.after_turn;
     talk.moves.retain(|sent| sent != request);
     let queued = talk.pending_sends.take_queued();
     let uploading = std::mem::take(&mut talk.awaiting_uploads);
@@ -1243,23 +1245,13 @@ fn answered(
     if let Some(pick) = pick
         && super::active_chat_session(state).as_deref() == Some(session)
     {
-        attempted(state, session, pick, after_turn, true);
+        attempted(state, session, pick, true);
         follow_attempt(state, session, tx);
     }
 }
 
-fn attempted(
-    state: &mut State,
-    session: &str,
-    pick: (Harness, String),
-    after_turn: bool,
-    checking: bool,
-) {
-    talk_of(state, session).attempt = Some(Attempt {
-        pick,
-        after_turn,
-        checking,
-    });
+fn attempted(state: &mut State, session: &str, pick: (Harness, String), checking: bool) {
+    talk_of(state, session).attempt = Some(Attempt { pick, checking });
     changed(state);
 }
 
@@ -2860,7 +2852,9 @@ fn composer_keys(
             send(state, session, tx);
         }
         Key::Escape => {
-            if place::back_to_latest(state, (pane, session), tx) {
+            if place::back_to_latest(state, (pane, session), tx)
+                || super::failure::close_warning(state, session, tx)
+            {
                 return true;
             }
             let chat = state.facts.chats.get(session);
@@ -2868,9 +2862,8 @@ fn composer_keys(
             let is_working = chat.zip(tile).is_some_and(|(chat, tile)| tile.works(chat));
             if is_working {
                 stop(state, session, tx);
-            } else if let Some(limit) = super::failure::closable_limit(state, session) {
-                close_limit(state, session, limit, tx);
-            } else if !super::tree::close(state, (pane, session), tx)
+            } else if !super::failure::close_failure(state, session, tx)
+                && !super::tree::close(state, (pane, session), tx)
                 && !place::escaped(state, (pane, session), again, tx)
             {
                 super::read(state, pane);

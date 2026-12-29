@@ -179,6 +179,18 @@ impl ChatPart for Chats {
             .to_the_end(|chats| async move { chats.held_chat(&session).await?.resume(&ctx).await })
     }
 
+    fn dismiss_failure<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        let (ctx, session) = (ctx.clone(), session.to_string());
+        self.0.chats().to_the_end(|chats| async move {
+            let chat = chats.held_chat(&session).await?;
+            chat.dismiss_failure(&ctx).await
+        })
+    }
+
     fn user_acted<'a>(
         &'a self,
         _: &'a CancelCtx,

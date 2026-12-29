@@ -61,3 +61,23 @@ fn a_chat_that_was_compacted_after_it_failed_still_goes_on_with_retry() {
     app.continue_chat(&chat);
     app.await_state_after(&compacted, rests_well);
 }
+
+#[test]
+fn a_dismissed_failure_stays_closed_after_a_restart_and_the_next_message_goes_on() {
+    let (mut w, app, chat, answered) = an_answered_chat();
+    app.say_to_chat(&chat, "noCredit");
+    let failed = app.await_state_after(&answered, |session| session.failure.is_some());
+    app.dismiss_failure(&chat);
+    app.await_state_after(&failed, rests_well);
+    app.dismiss_failure(&chat);
+
+    w.restart();
+    let app = w.app();
+    w.settle();
+    let shown = queried_session(&w.client(), &chat);
+    assert!(rests_well(&shown), "after a restart: {shown:?}");
+
+    app.say_to_chat(&chat, "again");
+    let working = app.await_session(&chat, |session| session.state == STATE_WORKING);
+    app.await_state_after(&working, rests_well);
+}

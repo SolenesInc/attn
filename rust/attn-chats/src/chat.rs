@@ -1846,6 +1846,35 @@ impl Chat {
         })
     }
 
+    /// Closes the failure. A run that attn lost sight of is still open in the log, so attn reads its agent again.
+    async fn dismiss_failure(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
+        if self.mapper().working(ctx).await? {
+            if self.is_shown_as_failed().await {
+                self.serve(ctx).await?;
+            }
+            return Ok(());
+        }
+        if failure_it_stands_on(&self.log).await?.is_some() {
+            let notice = Notice {
+                event: NoticeEvent::DISMISSED,
+                author: Some(self.h.person().await),
+                at: self.now(),
+                ..Notice::default()
+            };
+            let last = last_run(&self.log, true).await?.end;
+            let ended = last.map(|ended| ended.id).unwrap_or_default();
+            let batch = Batch {
+                entries: vec![Change::Add(Add {
+                    id: format!("dismiss/{ended}"),
+                    data: Data::Notice(notice),
+                })],
+                ..Batch::default()
+            };
+            self.commit(ctx, batch).await?;
+        }
+        self.report_started().await
+    }
+
     async fn resume(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
         if self.mapper().working(ctx).await? {
             if !self.is_shown_as_failed().await && self.has_agent().await {

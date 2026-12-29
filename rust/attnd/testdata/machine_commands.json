@@ -442,6 +442,24 @@
    {}
   ]
  },
+ "chat_dismiss_failure": {
+  "Call": [
+   {
+    "cmd": "",
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "request_id": "a <b> & é\u2028",
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
  "chat_file_diff": {
   "Call": [
    {

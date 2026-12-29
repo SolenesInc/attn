@@ -200,14 +200,11 @@ fn failure(s: &Chats, cx: &mut Cx<Chats>) -> El {
     };
     let steps = |under: &str| match s.cut {
         true => Vec::new(),
-        false => vec![
-            button(
-                "Choose another model",
-                &format!("{under}.choose_model"),
-                Look::Primary,
-            ),
-            button("Retry", &format!("{under}.retry"), Look::Plain),
-        ],
+        false => vec![button(
+            "Choose another model",
+            &format!("{under}.choose_model"),
+            Look::Primary,
+        )],
     };
     let dismiss = |key: &str| -> El {
         let glyph = &rune_kit::glyphs::CLOSE;
@@ -422,7 +419,14 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 let why = "open /home/ana/agent-key: permission denied".to_owned();
                 spaced_row(
                     chat_row(
-                        chat_failed_start(key, sentence, Some(why), open, &t, |_: &mut Chats| {}),
+                        chat_failed_start(
+                            key,
+                            sentence,
+                            (Some(why), open),
+                            None,
+                            &t,
+                            |_: &mut Chats| {},
+                        ),
                         false,
                         &t,
                     ),

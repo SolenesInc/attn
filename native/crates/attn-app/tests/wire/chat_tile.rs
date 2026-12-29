@@ -1113,8 +1113,7 @@ fn a_subagent_s_row_says_what_its_calls_did_and_unfolds_them_beside_the_notices_
 }
 
 #[test]
-fn a_run_that_failed_ends_on_a_card_whose_retry_continues_the_newest_and_a_stopped_run_keeps_its_line()
- {
+fn the_newest_failed_run_ends_on_a_card_and_an_earlier_or_a_stopped_one_on_a_line() {
     let end = |id: &str, entry: i64, outcome: &str, failure: Value| json!({"_tag": "end", "id": id, "entry": entry, "outcome": outcome, "failure": failure});
     let exited = json!({"kind": "agent_exited", "text": "The agent stopped before it answered.", "steps": ["retry", "details"]});
     let said =
@@ -1124,57 +1123,32 @@ fn a_run_that_failed_ends_on_a_card_whose_retry_continues_the_newest_and_a_stopp
         ..chat_session(None)
     };
     let mut world = start_as(Daemon::scripted(), session);
+    let spent = failure(
+        "no_credit",
+        "The account has no credit left.",
+        "the first error",
+    );
     let rows = json!([
         said("u1", 1),
         json!({"_tag": "end", "id": "e2", "entry": 2, "outcome": "interrupted"}),
         said("u3", 3),
-        end(
-            "e4",
-            4,
-            "failed",
-            failure(
-                "no_credit",
-                "The account has no credit left.",
-                "the first error"
-            )
-        ),
+        end("e4", 4, "failed", spent),
         said("u5", 5),
         end("e6", 6, "cut_short", exited),
     ]);
     emit(&mut world, 1, true, timeline(rows, idle()));
 
-    let card = |world: &World, id: &str| {
-        world
-            .screen()
-            .find(Target::key(format!("tile.c.chat.failed.{id}.card")))
-    };
     let part = |world: &World, id: &str, part: &str| {
         let key = Target::key(format!("tile.c.chat.failed.{id}.{part}"));
         world.screen().find(key).and_then(|node| node.name)
     };
     assert!(says(&world, "Stopped before it answered"));
-    assert!(card(&world, "e2").is_none(), "{}", world.screen());
-    for (id, sentence, details) in [
-        ("e4", "Account is out of credit", Some("the first error")),
-        ("e6", "Agent stopped unexpectedly", None),
-    ] {
-        let drawn = card(&world, id).expect("a failed run draws its card");
-        assert_eq!(drawn.name.as_deref(), Some(sentence));
-        assert_eq!(part(&world, id, "title").as_deref(), Some(sentence));
-        assert_eq!(part(&world, id, "error").as_deref(), details);
-    }
-    let retries = |world: &World, id: &str| {
-        let within = Target::key(format!("tile.c.chat.failed.{id}.card"));
-        (world.screen().descendants(within).iter())
-            .any(|node| node.key.as_deref() == Some(&format!("tile.c.chat.failed.{id}.retry")))
-    };
-    assert!(!retries(&world, "e4") && retries(&world, "e6"));
-
-    world.gesture(|app| app.click(Target::key("tile.c.chat.failed.e6.retry")));
-    world.settle();
-    assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
-    press_chord(&mut world, "mod+enter");
-    assert_eq!(world.daemon.sent_of("chat_continue").len(), 2);
+    assert_eq!(part(&world, "e2", "card"), None);
+    assert_eq!(part(&world, "e4", "card"), None);
+    let earlier = part(&world, "e4", "fold");
+    assert_eq!(earlier.as_deref(), Some("Account is out of credit"));
+    let newest = part(&world, "e6", "card");
+    assert_eq!(newest.as_deref(), Some("Agent stopped unexpectedly"));
 
     let ops = json!([
         ["s", ["state", "status"], "working"],
@@ -1182,18 +1156,20 @@ fn a_run_that_failed_ends_on_a_card_whose_retry_continues_the_newest_and_a_stopp
     ]);
     let working = json!([{"_tag": "change", "ops": ops}]);
     emit(&mut world, 2, false, working);
-    assert!(
-        !retries(&world, "e6"),
-        "a chat at work has nothing to retry"
-    );
-    assert!(card(&world, "e6").is_some());
+    assert_eq!(part(&world, "e6", "card"), None);
+    let went_on = part(&world, "e6", "fold");
+    assert_eq!(went_on.as_deref(), Some("Agent stopped unexpectedly"));
 }
 
 #[test]
 fn a_start_that_a_signed_out_agent_refused_says_who_is_signed_out() {
-    let refused = json!({"_tag": "end", "id": "e2", "entry": 2, "outcome": "failed", "notStarted": true, "harness": "codex",
+    let refused = json!({"_tag": "end", "id": "e2", "entry": 2, "outcome": "failed", "notStarted": true, "harness": "opencode",
         "failure": failure("signed_out", "The agent is signed out.", "Authentication required")});
-    let mut world = start(Daemon::scripted());
+    let session = Session {
+        failure: Some("signed_out".into()),
+        ..chat_session(None)
+    };
+    let mut world = start_as(Daemon::scripted(), session);
     let rows = json!([{"_tag": "user", "id": "u1", "entry": 1, "text": "Go on"}, refused]);
     emit(&mut world, 1, true, timeline(rows, idle()));
 
@@ -1206,59 +1182,35 @@ fn a_start_that_a_signed_out_agent_refused_says_who_is_signed_out() {
 }
 
 #[test]
-fn failed_starts_stay_whole_until_a_start_works_and_then_fold_to_lines_that_open_to_their_errors() {
+fn failed_starts_that_the_chat_went_on_from_are_lines_that_open_to_their_errors() {
     let said =
         |id: &str, entry: i64| json!({"_tag": "user", "id": id, "entry": entry, "text": "Go on"});
     let failed = |id: &str, entry: i64, why: &str| {
-        json!({"_tag": "end", "id": id, "entry": entry, "outcome": "failed", "notStarted": true, "harness": "codex",
+        json!({"_tag": "end", "id": id, "entry": entry, "outcome": "failed", "notStarted": true, "harness": "opencode",
         "failure": failure("not_started", "The agent did not start.", why)})
     };
-    let continued = json!({"_tag": "notice", "id": "n5", "entry": 5, "event": "continued", "text": "Ana continued"});
-    let mut rows = vec![
+    let part = |id: &str, part: &str| Target::key(format!("tile.c.chat.failed.{id}.{part}"));
+    let session = Session {
+        failure: Some("not_started".into()),
+        ..chat_session(None)
+    };
+    let mut world = start_as(Daemon::scripted(), session);
+    let rows = json!([
         said("u1", 1),
         failed("e2", 2, "the first error"),
         said("u3", 3),
         failed("e4", 4, "the second error"),
-        continued,
-    ];
-    let part = |id: &str, part: &str| Target::key(format!("tile.c.chat.failed.{id}.{part}"));
-    let whole = |world: &World, id: &str| {
-        let screen = world.screen();
-        screen.find(part(id, "card")).is_some() && screen.find(part(id, "fold")).is_none()
-    };
-    let working = json!({"status": "working", "since": 0});
-    let mut world = start(Daemon::scripted());
-    emit(&mut world, 1, true, timeline(json!(rows), working.clone()));
-    assert!(
-        whole(&world, "e2") && whole(&world, "e4"),
-        "a Retry whose agent has not started yet folds nothing: {}",
-        world.screen()
-    );
-
-    rows.extend([said("u6", 6), failed("e7", 7, "the third error")]);
-    emit(&mut world, 2, true, timeline(json!(rows), idle()));
-    for id in ["e2", "e4", "e7"] {
-        assert!(whole(&world, id), "{id}: {}", world.screen());
-    }
-
-    rows.push(said("u8", 8));
-    emit(&mut world, 3, true, timeline(json!(rows), working));
-    assert!(whole(&world, "e7"), "{}", world.screen());
-
-    rows.push(json!({"_tag": "assistant", "id": "a9", "entry": 9, "text": "Done."}));
-    rows.extend([said("u10", 10), failed("e11", 11, "the fourth error")]);
-    emit(&mut world, 4, true, timeline(json!(rows), idle()));
-    for id in ["e2", "e4", "e7"] {
+        said("u5", 5),
+        failed("e6", 6, "the third error"),
+    ]);
+    emit(&mut world, 1, true, timeline(rows, idle()));
+    for id in ["e2", "e4"] {
         let line = world.screen().get(part(id, "fold"));
         assert_eq!(line.name.as_deref(), Some("Agent did not start"));
         assert!(line.is("collapsed") && world.screen().find(part(id, "card")).is_none());
         assert!(world.screen().find(part(id, "error")).is_none());
     }
-    assert!(
-        whole(&world, "e11"),
-        "a start that failed after it: {}",
-        world.screen()
-    );
+    assert!(world.screen().find(part("e6", "card")).is_some());
 
     let error = |world: &World| {
         world

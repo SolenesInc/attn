@@ -19,6 +19,7 @@ fn failed(kind: &str, model: &str) -> Value {
 
 fn stopped_on(daemon: Daemon, kind: &str, model: &str) -> World {
     daemon.on("chat_continue", |_| talked());
+    daemon.on("chat_dismiss_failure", |_| talked());
     let session = Session {
         agent: "attnx".into(),
         failure: Some(kind.into()),
@@ -36,6 +37,12 @@ fn stopped_on(daemon: Daemon, kind: &str, model: &str) -> World {
 
 fn title(world: &World) -> String {
     named(world, &format!("{END}.title")).unwrap_or_default()
+}
+
+/// The sentence of the line that is left of a failure that is over.
+fn line(world: &World) -> String {
+    assert!(!shows(world, &format!("{END}.card")));
+    named(world, &format!("{END}.fold")).unwrap_or_default()
 }
 
 fn since(daemon: &Daemon, id: &str, timestamp: Option<&str>) {
@@ -66,21 +73,18 @@ fn a_refused_key_needs_a_later_acceptance_on_the_connection_that_failed() {
         changed(&mut world);
         assert_eq!(title(&world), "Your API key was rejected");
         assert!(shows(&world, &format!("{END}.replace_key")));
-        assert!(!shows(&world, &format!("{END}.retry")));
     }
     since(&world.daemon, "anthropic", Some(LATER));
     changed(&mut world);
-    assert_eq!(title(&world), "Your new API key was accepted");
-    assert!(!shows(&world, &format!("{END}.replace_key")));
+    assert_eq!(line(&world), "Your API key was rejected");
     press_chord(&mut world, "mod+enter");
-    assert_eq!(sent(&world, "chat_continue").len(), 1);
+    assert!(sent(&world, "chat_continue").is_empty());
     assert!(sent(&world, "chat_send").is_empty());
     let mut again = failed("key_refused", "anthropic/claude");
     again[1]["at"] = json!(1700000000125_i64);
     again[1]["id"] = json!("again");
     emit(&mut world, 2, true, timeline(again, at("anthropic/claude")));
     assert!(shows(&world, "tile.c.chat.failed.again.replace_key"));
-    assert!(!shows(&world, "tile.c.chat.failed.again.retry"));
 }
 
 #[test]
@@ -89,7 +93,7 @@ fn after_a_restart_an_unknown_key_time_opens_the_replacement_field_without_sendi
     offers(&daemon, FIRST_MODELS);
     since(&daemon, "anthropic", Some(LATER));
     let mut world = stopped_on(daemon, "key_refused", "anthropic/claude");
-    assert_eq!(title(&world), "Your new API key was accepted");
+    assert_eq!(line(&world), "Your API key was rejected");
     since(&world.daemon, "anthropic", None);
     world.reconnect();
     world.settle();
@@ -109,7 +113,7 @@ fn after_a_restart_an_unknown_key_time_opens_the_replacement_field_without_sendi
         [(json!("attnx.anthropic_key"), json!("sk-ant-made-up"))]
     );
     assert!(!shows(&world, FILTER));
-    assert_eq!(title(&world), "Your new API key was accepted");
+    assert_eq!(line(&world), "Your API key was rejected");
     assert!(sent(&world, "chat_continue").is_empty());
     assert!(sent(&world, "chat_send").is_empty());
 }
@@ -142,55 +146,9 @@ fn a_key_without_go_is_not_a_rejected_key() {
     let mut world = stopped_on(daemon, "key_refused", "opencode-go/glm");
     assert_eq!(title(&world), "This model is not available");
     assert!(!shows(&world, &format!("{END}.replace_key")));
-    assert!(!shows(&world, &format!("{END}.dismiss")));
     press_chord(&mut world, "mod+enter");
     assert!(shows(&world, FILTER));
     assert!(sent(&world, "chat_continue").is_empty());
-}
-
-#[test]
-fn a_new_model_shows_its_own_payer_until_the_failed_run_is_answered() {
-    let daemon = attnx();
-    offers(&daemon, FIRST_MODELS);
-    let mut world = stopped_on(daemon, "no_credit", "anthropic/claude");
-    let mut rows = failed("no_credit", "anthropic/claude");
-    rows.as_array_mut().unwrap().push(json!({"_tag":"notice", "id":"n", "entry":3, "event":"model", "text":"Now on another model"}));
-    for (i, model, price) in [
-        (2, "opencode-go/glm", "OpenCode Go"),
-        (3, "opencode/glm", "OpenCode · $1.40 / $4.40 per million"),
-    ] {
-        emit(&mut world, i, true, timeline(rows.clone(), at(model)));
-        assert_eq!(title(&world), "Model glm answers next");
-        assert_eq!(
-            named(&world, &format!("{END}.note")).as_deref(),
-            Some(price)
-        );
-        assert!(shows(&world, &format!("{END}.send")));
-        assert!(shows(&world, &format!("{END}.choose_model")));
-    }
-    click(&mut world, COMPOSER);
-    world.gesture(|app| app.type_text("Not for that run"));
-    world.settle();
-    press_chord(&mut world, "mod+enter");
-    assert_eq!(sent(&world, "chat_continue").len(), 1);
-    assert!(sent(&world, "chat_send").is_empty());
-    assert_eq!(composed(&world), "Not for that run");
-    rows.as_array_mut().unwrap().extend([
-        json!({"_tag":"assistant", "id":"a", "entry":4, "text":"Here it is"}),
-        json!({"_tag":"turn", "id":"t", "entry":5}),
-    ]);
-    world.daemon.emit(SessionStateChangedMessage {
-        session: Session {
-            agent: "attnx".into(),
-            ..chat_session(None)
-        },
-        ..SessionStateChangedMessage::new()
-    });
-    emit(&mut world, 4, true, timeline(rows, at("opencode/glm")));
-    assert_eq!(title(&world), "Account is out of credit");
-    for button in ["send", "choose_model", "retry"] {
-        assert!(!shows(&world, &format!("{END}.{button}")));
-    }
 }
 
 const DISMISS: &str = "tile.c.chat.failure.dismiss";
@@ -257,46 +215,30 @@ fn a_stopped_run_on_the_balance_model_ignores_the_go_limit() {
 }
 
 #[test]
-fn a_failure_at_a_known_limit_needs_a_choice_before_continuing_until_the_reset() {
+fn a_run_that_failed_at_a_limit_offers_another_model_until_the_reset() {
     use std::time::Duration;
     let daemon = attnx();
-    daemon.on("harness_models", |_| ());
+    offers(&daemon, FIRST_MODELS);
     at_limit(&daemon, 600);
     let mut world = stopped_on(daemon, "rate_limited", GO);
-    let request = world.daemon.sent_of("harness_models").pop().unwrap();
-    assert!(!shows(&world, &format!("{END}.retry")));
-    assert!(shows(&world, &format!("{END}.dismiss")));
-    offers(&world.daemon, FIRST_MODELS);
-    world.daemon.reply_to(&request, offering(FIRST_MODELS));
-    world.settle();
+    let mut rows = failed("rate_limited", GO);
+    rows[1]["failure"]["limit"] = json!("Five-hour limit");
+    rows[1]["failure"]["resets_at"] = json!(attn_testkit::WALL_START_MS / 1000 + 600);
+    emit(&mut world, 2, true, timeline(rows, at(GO)));
     assert!(title(&world).starts_with("Five-hour limit reached until "));
-    let note = named(&world, &format!("{END}.note")).unwrap();
-    assert!(
-        note.starts_with("If Use balance is on in OpenCode Console"),
-        "{note}"
-    );
-    assert!(!shows(&world, &format!("{END}.retry")));
+    assert!(!shows(&world, &format!("{END}.note")));
     press_chord(&mut world, "mod+enter");
     assert!(shows(&world, FILTER));
     assert!(sent(&world, "chat_continue").is_empty());
     press(&mut world, Key::Escape);
-    changed(&mut world);
-    assert!(
-        sent(&world, "harness_models")
-            .last()
-            .unwrap()
-            .get("renew")
-            .is_none()
-    );
     assert!(world.runtime_rests_for(Duration::from_secs(599)));
     world.advance(Duration::from_secs(600));
-    assert!(!shows(&world, &format!("{END}.dismiss")));
-    assert!(shows(&world, &format!("{END}.retry")));
+    assert!(line(&world).starts_with("Five-hour limit reached until "));
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
-fn a_pick_at_the_go_limit_does_not_spend_by_continuing_or_touch_the_draft() {
+fn a_model_picked_after_a_failure_starts_nothing_and_the_draft_waits_for_enter() {
     let daemon = attnx();
     offers(&daemon, FIRST_MODELS);
     at_limit(&daemon, 600);
@@ -306,14 +248,12 @@ fn a_pick_at_the_go_limit_does_not_spend_by_continuing_or_touch_the_draft() {
     world.settle();
     let rows = failed("no_credit", BALANCE);
     emit(&mut world, 2, true, timeline(rows, at(GO)));
-    assert!(shows(&world, &format!("{END}.dismiss")));
-    assert!(!shows(&world, &format!("{END}.send")));
-    click(&mut world, &format!("{END}.dismiss"));
+    assert_eq!(line(&world), "Account is out of credit");
     assert!(sent(&world, "chat_continue").is_empty());
-    click(&mut world, &format!("{END}.send"));
+    press(&mut world, Key::Enter);
+    assert!(shows(&world, DISMISS));
     assert_eq!(composed(&world), "next");
     assert!(sent(&world, "chat_send").is_empty());
-    assert_eq!(sent(&world, "chat_continue").len(), 1);
 }
 
 #[test]
@@ -514,7 +454,9 @@ fn a_warned_follow_up_can_still_be_sent_while_the_run_goes_on_answering() {
     assert_eq!(composed(&world), "also check the tests");
     assert!(shows(&world, DISMISS));
     assert!(sent(&world, "chat_send").is_empty());
-    click(&mut world, DISMISS);
+    press(&mut world, Key::Escape);
+    assert!(!shows(&world, DISMISS));
+    assert!(sent(&world, "chat_stop").is_empty());
     press(&mut world, Key::Enter);
     let sends = sent(&world, "chat_send");
     assert_eq!(sends.len(), 1);
@@ -683,9 +625,7 @@ fn connect_and_replace_key_keep_the_paste_out_of_the_chat_when_a_refresh_accepts
             [(json!("attnx.anthropic_key"), json!("sk-ant-made-up"))]
         );
         assert_eq!(composed(&world), "");
-        if kind == "key_refused" {
-            assert_eq!(title(&world), "Your new API key was accepted");
-        }
+        line(&world);
         assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
         assert!(sent(&world, "chat_continue").is_empty());
     }

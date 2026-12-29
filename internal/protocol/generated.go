@@ -4032,6 +4032,17 @@ type ChatContinueMessage struct {
 	SessionID SessionID `json:"session_id"`
 }
 
+type ChatDismissFailureMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
 type ChatDraft struct {
 	// Blocks corresponds to the JSON schema field "blocks".
 	Blocks []ChatDraftBlock `json:"blocks,omitempty,omitzero"`

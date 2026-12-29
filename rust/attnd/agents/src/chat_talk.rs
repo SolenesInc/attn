@@ -18,9 +18,10 @@ use attn_modules::modules::RESERVED_NAME;
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResult, ChatApproveMessage, ChatContinueMessage,
-    ChatFileDiffMessage, ChatModelMessage, ChatModelSelection, ChatNoteMessage, ChatNoteResult,
-    ChatPermissionModeMessage, ChatPointFilesMessage, ChatSendMessage, ChatStopMessage,
-    ChatTreeMessage, ChatWatchMessage, Command, HarnessModel, SpawnSessionMessage,
+    ChatDismissFailureMessage, ChatFileDiffMessage, ChatModelMessage, ChatModelSelection,
+    ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage, ChatPointFilesMessage,
+    ChatSendMessage, ChatStopMessage, ChatTreeMessage, ChatWatchMessage, Command, HarnessModel,
+    SpawnSessionMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -77,6 +78,7 @@ macro_rules! to_chat {
 to_chat! {
     ChatApproveMessage;
     ChatContinueMessage;
+    ChatDismissFailureMessage;
     ChatFileDiffMessage, page;
     ChatModelMessage;
     ChatNoteMessage;
@@ -121,11 +123,13 @@ pub fn register(f: &mut Features) {
     app(f, Daemon::receive_chat_file_diff);
     app(f, Daemon::receive_to_chat::<ChatStopMessage>);
     app(f, Daemon::receive_to_chat::<ChatContinueMessage>);
+    app(f, Daemon::receive_to_chat::<ChatDismissFailureMessage>);
     app(f, Daemon::receive_to_chat::<ChatModelMessage>);
     app(f, Daemon::receive_to_chat::<ChatPermissionModeMessage>);
     f.commands.machine(false, Daemon::stop_chat);
     f.commands.machine(false, Daemon::approve_chat_call);
     f.commands.machine(false, Daemon::continue_chat);
+    f.commands.machine(false, Daemon::dismiss_chat_failure);
     f.commands.machine(false, Daemon::choose_chat_model);
     f.commands
         .machine(false, Daemon::choose_chat_permission_mode);
@@ -375,6 +379,16 @@ impl Daemon {
     ) -> Result<Nothing, PartError> {
         let chat = self.chat_of(&m.session_id).await?;
         chat.continue_run(&ctx, &m.session_id).await?;
+        Ok(Nothing {})
+    }
+
+    async fn dismiss_chat_failure(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ChatDismissFailureMessage,
+    ) -> Result<Nothing, PartError> {
+        let chat = self.chat_of(&m.session_id).await?;
+        chat.dismiss_failure(&ctx, &m.session_id).await?;
         Ok(Nothing {})
     }
 

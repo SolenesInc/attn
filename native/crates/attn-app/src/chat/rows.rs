@@ -197,7 +197,6 @@ pub(super) fn build(
                 made: made.as_ref(),
                 failed: failed.as_ref().map(|failed| (failed, error_open)),
                 standing: standing.as_ref(),
-                left_behind: item.left_behind,
                 reason: reason.as_ref(),
                 sent,
                 pictures: &state.pictures,
@@ -321,7 +320,6 @@ struct RowCtx<'a> {
     made: Option<&'a super::approval::Made>,
     failed: Option<(&'a Failure, bool)>,
     standing: Option<&'a Standing>,
-    left_behind: bool,
     reason: Option<&'a rune::TextEdit>,
     sent: Vec<attn_protocol::ChatPicture>,
     pictures: &'a crate::markdown::images::Pictures,
@@ -449,9 +447,8 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             None => chat_notice(text(value, "text"), t.text_tertiary),
         },
         Some(RowKind::End) => match ctx.failed {
-            Some(_) if ctx.left_behind => {
-                let at = (ctx.pane, ctx.session, ctx.key);
-                super::failed_run::line(at, ctx.row, ctx.open, t)
+            Some((failed, _)) if failed.is_over => {
+                failed.line((ctx.pane, ctx.session, ctx.key), ctx.open, t)
             }
             Some((failed, open)) => failed.card((ctx.pane, ctx.session), open, t),
             None => chat_notice("Stopped before it answered", t.warning),

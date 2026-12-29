@@ -29,8 +29,13 @@ fn click(world: &mut World, key: &str) {
     world.settle();
 }
 
-/// What the person can press on the card or the bar, in order.
+/// What the person can press on the card or the bar, in order, beside the button that every one has to close it.
 fn offers(world: &World, under: &str) -> Vec<String> {
+    assert!(
+        has(world, &format!("{under}.dismiss")),
+        "{}",
+        world.screen()
+    );
     let within = match under {
         CARD => format!("{CARD}.card"),
         bar => bar.to_owned(),
@@ -41,7 +46,19 @@ fn offers(world: &World, under: &str) -> Vec<String> {
                 && node.role == "button"
         })
         .filter_map(|node| node.name)
+        .filter(|name| name != "Dismiss")
         .collect()
+}
+
+/// The sentence of the line that is left of a failure that is over.
+fn line(world: &World) -> Option<String> {
+    assert!(!has(world, &format!("{CARD}.card")), "{}", world.screen());
+    assert!(!has(world, BAR), "{}", world.screen());
+    named(world, &format!("{CARD}.fold"))
+}
+
+fn dismissed(world: &World) -> usize {
+    world.daemon.sent_of("chat_dismiss_failure").len()
 }
 
 fn connection(id: &str, name: &str) -> ChatConnection {
@@ -100,6 +117,7 @@ fn with_north(status: &'static str, north: ChatConnection) -> Daemon {
         })
     });
     daemon.on("chat_continue", |_| talked());
+    daemon.on("chat_dismiss_failure", |_| talked());
     daemon.on("chat_send", |_| talked());
     daemon
 }
@@ -173,19 +191,19 @@ fn each_failure_says_what_is_wrong_and_offers_only_the_steps_that_help() {
             "ready",
             told("no_credit", json!({"model": "south/model-b"})),
             "Account is out of credit",
-            vec!["Choose another model", "Retry"],
+            vec!["Choose another model"],
         ),
         (
             "ready",
             told("rate_limited", json!({})),
             "Usage limit reached",
-            vec!["Choose another model", "Retry"],
+            vec!["Choose another model"],
         ),
         (
             "ready",
             told("rate_limited", json!({"limit": "Weekly limit"})),
             "Weekly limit reached",
-            vec!["Choose another model", "Retry"],
+            vec!["Choose another model"],
         ),
         (
             "ready",
@@ -194,13 +212,13 @@ fn each_failure_says_what_is_wrong_and_offers_only_the_steps_that_help() {
                 json!({"limit": "Weekly limit", "resets_at": now}),
             ),
             "Weekly limit reached until ",
-            vec!["Choose another model", "Retry"],
+            vec!["Choose another model"],
         ),
         (
             "ready",
             told("overloaded", json!({})),
             "The provider is unavailable right now",
-            vec!["Retry", "Choose another model"],
+            vec!["Choose another model"],
         ),
         (
             "ready",
@@ -218,37 +236,37 @@ fn each_failure_says_what_is_wrong_and_offers_only_the_steps_that_help() {
             "ready",
             told("agent_exited", json!({})),
             "Agent stopped unexpectedly",
-            vec!["Retry", "Hide details"],
+            vec!["Hide details"],
         ),
         (
             "ready",
             told("not_started", json!({})),
             "Agent did not start",
-            vec!["Retry", "Hide details"],
+            vec!["Hide details"],
         ),
         (
             "not_installed",
             told("not_started", json!({})),
             "Agent did not start",
-            vec!["Install", "Retry", "Hide details"],
+            vec!["Install", "Hide details"],
         ),
         (
             "ready",
             told("attn_failed", json!({})),
             "attn ran into a problem",
-            vec!["Retry", "Hide details"],
+            vec!["Hide details"],
         ),
         (
             "ready",
             told("storage_failed", json!({})),
             "attn could not read or save this chat",
-            vec!["Retry", "Hide details"],
+            vec!["Hide details"],
         ),
         (
             "ready",
             told("a_kind_from_later", json!({})),
             "Something went wrong",
-            vec!["Retry", "Hide details"],
+            vec!["Hide details"],
         ),
     ] {
         let kind = failure["kind"].as_str().unwrap().to_owned();
@@ -324,7 +342,7 @@ fn a_provider_that_did_not_answer_is_told_apart_by_its_connection_as_it_is_now()
             "signed_out",
             signed_in_as("connected"),
             "You are not signed in",
-            vec!["Retry"],
+            vec![],
         ),
         (
             "signed_out",
@@ -358,9 +376,9 @@ fn a_provider_that_did_not_answer_is_told_apart_by_its_connection_as_it_is_now()
     }
 
     for (status, steps) in [
-        ("signed_out", vec!["Sign in"]),
-        ("ready", vec!["Retry"]),
-        ("unconfirmed", vec!["Retry", "Sign in"]),
+        ("signed_out", Some("Sign in")),
+        ("unconfirmed", Some("Sign in")),
+        ("ready", None),
     ] {
         let daemon = with_opencode(Daemon::scripted());
         daemon.on("chat_providers", move |_| {
@@ -369,11 +387,14 @@ fn a_provider_that_did_not_answer_is_told_apart_by_its_connection_as_it_is_now()
         let mut world = start_as(daemon, failed_session("signed_out"));
         let rows = json!([said(), ended(told("signed_out", json!({})))]);
         emit(&mut world, 1, true, timeline(rows, on_north()));
-        assert_eq!(
-            named(&world, &format!("{CARD}.title")).as_deref(),
-            Some("You are not signed in")
-        );
-        assert_eq!(offers(&world, CARD), steps, "{status}");
+        let said = match steps {
+            Some(step) => {
+                assert_eq!(offers(&world, CARD), [step], "{status}");
+                named(&world, &format!("{CARD}.title"))
+            }
+            None => line(&world),
+        };
+        assert_eq!(said.as_deref(), Some("You are not signed in"), "{status}");
     }
 }
 
@@ -402,11 +423,10 @@ fn a_chat_with_no_model_says_to_choose_one() {
 
     emit(&mut world, 2, true, timeline(rows, on_north()));
     assert_eq!(
-        named(&world, &format!("{CARD}.title")).as_deref(),
+        line(&world).as_deref(),
         Some("Choose a model for this chat"),
         "the model picked since is not the one that failed"
     );
-    assert_eq!(offers(&world, CARD), ["Retry", "Choose another model"]);
 }
 
 #[test]
@@ -442,31 +462,14 @@ fn another_model_of_a_provider_that_is_signed_out_does_not_help_and_another_harn
     end["harness"] = json!("opencode");
     let rows = json!([said(), end]);
     let title = |world: &World| named(world, &format!("{CARD}.title"));
-    for (n, (state, steps)) in [
-        (on_north(), vec!["Sign in"]),
-        (on("north/model-c"), vec!["Sign in"]),
-        (
-            on("south/model-b"),
-            vec!["Send", "Choose another model", "Details"],
-        ),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        emit(
-            &mut world,
-            n as i64 + 1,
-            true,
-            timeline(rows.clone(), state),
-        );
-        let sentence = if n == 2 {
-            "south/model-b answers next"
-        } else {
-            "Your sign-in has ended"
-        };
-        assert_eq!(title(&world).as_deref(), Some(sentence));
-        assert_eq!(offers(&world, CARD), steps, "after {n} picks");
+    for (n, state) in [(1, on_north()), (2, on("north/model-c"))] {
+        emit(&mut world, n, true, timeline(rows.clone(), state));
+        assert_eq!(title(&world).as_deref(), Some("Your sign-in has ended"));
+        assert_eq!(offers(&world, CARD), ["Sign in"], "after {n} picks");
     }
+    let south = timeline(rows.clone(), on("south/model-b"));
+    emit(&mut world, 3, true, south);
+    assert_eq!(line(&world).as_deref(), Some("Your sign-in has ended"));
 
     let mut elsewhere = on("opus");
     elsewhere["model"]["harness"] = json!("claude");
@@ -478,8 +481,7 @@ fn another_model_of_a_provider_that_is_signed_out_does_not_help_and_another_harn
         ..SessionStateChangedMessage::new()
     });
     emit(&mut world, 4, true, timeline(rows, elsewhere));
-    assert_eq!(title(&world).as_deref(), Some("Your sign-in has ended"));
-    assert_eq!(offers(&world, CARD), ["Retry"]);
+    assert_eq!(line(&world).as_deref(), Some("Your sign-in has ended"));
 }
 
 #[test]
@@ -502,33 +504,29 @@ fn a_chat_attn_cannot_store_says_so_whatever_its_last_run_ended_with() {
             "{}",
             world.screen()
         );
-        assert_eq!(offers(&world, BAR), ["Retry"]);
+        assert!(offers(&world, BAR).is_empty());
         assert!(
-            !has(&world, &format!("{CARD}.retry")),
-            "one place has the way on: {}",
+            !has(&world, &format!("{CARD}.card")),
+            "one place tells of it: {}",
             world.screen()
         );
     }
 }
 
 #[test]
-fn a_chat_whose_agent_lost_its_conversation_goes_on_with_retry() {
+fn a_chat_whose_agent_lost_its_conversation_still_shows_why_it_failed() {
     let mut world = start_as(with_two_providers("ready"), failed_session("not_started"));
     let reset =
         json!({"_tag": "notice", "id": "n", "entry": 91, "event": "reset", "text": "Starts anew"});
     let rows = json!([said(), ended(told("not_started", json!({}))), reset]);
     emit(&mut world, 1, true, timeline(rows, on_north()));
-    assert_eq!(offers(&world, CARD), ["Retry", "Details"]);
+    assert_eq!(offers(&world, CARD), ["Details"]);
 }
 
 #[test]
 fn a_failure_out_of_sight_stands_above_the_composer_and_leaves_when_its_card_comes_back() {
     for (kind, sentence, steps) in [
-        (
-            "attn_failed",
-            "attn ran into a problem",
-            vec!["Details", "Retry"],
-        ),
+        ("attn_failed", "attn ran into a problem", vec!["Details"]),
         (
             "signed_out",
             "Your sign-in has ended",
@@ -577,39 +575,99 @@ fn a_failure_out_of_sight_stands_above_the_composer_and_leaves_when_its_card_com
 }
 
 #[test]
-fn a_model_picked_after_the_failure_leaves_its_card_and_the_run_that_goes_on_takes_its_buttons() {
+fn a_model_picked_after_the_failure_leaves_a_line_that_opens_to_its_error() {
     let mut world = start_as(with_two_providers("ready"), failed_session("no_credit"));
+    let end = ended(told("no_credit", json!({})));
+    let rows = |more: Option<Value>| {
+        let rows = [said(), end.clone()].into_iter().chain(more);
+        json!(rows.collect::<Vec<_>>())
+    };
+    emit(&mut world, 1, true, timeline(rows(None), on_north()));
+    assert_eq!(offers(&world, CARD), ["Choose another model"]);
+
     let picked =
         json!({"_tag": "notice", "id": "n", "entry": 91, "event": "model", "text": "Now on South"});
-    let mut rows = vec![said(), ended(told("no_credit", json!({}))), picked];
-    emit(
-        &mut world,
-        1,
-        true,
-        timeline(json!(rows), on("south/model-b")),
-    );
+    let after = timeline(rows(Some(picked)), on("south/model-b"));
+    emit(&mut world, 2, true, after);
+    assert_eq!(line(&world).as_deref(), Some("Account is out of credit"));
+    assert!(!has(&world, &format!("{CARD}.error")));
+    click(&mut world, &format!("{CARD}.fold"));
     assert_eq!(
-        offers(&world, CARD),
-        ["Send", "Choose another model", "Details"]
+        named(&world, &format!("{CARD}.error")).as_deref(),
+        Some("HTTP 400: the raw error")
     );
-    assert_eq!(
-        named(&world, &format!("{CARD}.title")).as_deref(),
-        Some("south/model-b answers next")
-    );
-
-    rows.push(json!({"_tag": "user", "id": "u2", "entry": 92, "text": "And now?"}));
-    emit(
-        &mut world,
-        2,
-        true,
-        timeline(json!(rows), json!({"status": "working", "since": 0})),
-    );
-    assert!(has(&world, &format!("{CARD}.card")));
-    assert!(offers(&world, CARD).is_empty(), "{}", world.screen());
+    assert!(world.daemon.sent_of("chat_continue").is_empty());
 }
 
 #[test]
-fn a_chat_that_was_compacted_after_it_grew_too_long_goes_on_with_retry() {
+fn a_dismissed_card_leaves_a_line_and_the_keyboard_in_the_composer() {
+    for press_it in [true, false] {
+        let mut world = start_as(with_two_providers("ready"), failed_session("agent_exited"));
+        let rows = json!([said(), ended(told("agent_exited", json!({})))]);
+        emit(&mut world, 1, true, timeline(rows, on_north()));
+        click(&mut world, "tile.c.chat.composer");
+        match press_it {
+            true => click(&mut world, &format!("{CARD}.dismiss")),
+            false => press(&mut world, Key::Escape),
+        }
+        assert_eq!(dismissed(&world), 1);
+        world.daemon.emit(SessionStateChangedMessage {
+            session: chat_session(None),
+            ..SessionStateChangedMessage::new()
+        });
+        world.settle();
+        assert_eq!(line(&world).as_deref(), Some("Agent stopped unexpectedly"));
+        let focused = world.screen().focused().and_then(|node| node.key);
+        assert_eq!(focused.as_deref(), Some("tile.c.chat.composer"));
+        assert!(world.daemon.sent_of("chat_continue").is_empty());
+        world.advance(Duration::from_secs(1));
+        assert!(world.runtime_is_at_rest());
+    }
+}
+
+#[test]
+fn the_line_of_a_fixed_failure_can_be_dismissed_while_the_chat_is_marked_as_failed() {
+    for press_it in [true, false] {
+        let mut world = start_as(with_two_providers("ready"), failed_session("rate_limited"));
+        let end = ended(told("rate_limited", json!({"resets_at": 1})));
+        emit(
+            &mut world,
+            1,
+            true,
+            timeline(json!([said(), end]), on_north()),
+        );
+        assert!(line(&world).is_some() && !has(&world, &format!("{CARD}.card")));
+        click(&mut world, "tile.c.chat.composer");
+        match press_it {
+            true => click(&mut world, &format!("{CARD}.dismiss")),
+            false => press(&mut world, Key::Escape),
+        }
+        assert_eq!(dismissed(&world), 1);
+        world.daemon.emit(SessionStateChangedMessage {
+            session: chat_session(None),
+            ..SessionStateChangedMessage::new()
+        });
+        world.settle();
+        assert!(line(&world).is_some() && !has(&world, &format!("{CARD}.dismiss")));
+    }
+}
+
+#[test]
+fn a_card_stands_in_the_middle_of_its_chat() {
+    let mut world = start_as(with_two_providers("ready"), failed_session("no_credit"));
+    world.gesture(|app| app.resize((1600.0, 900.0)));
+    let rows = json!([said(), ended(told("no_credit", json!({})))]);
+    emit(&mut world, 1, true, timeline(rows, on_north()));
+    let mut middle = |key: &str| {
+        let [x, _, w, _] = world.rect(key);
+        x + w / 2.0
+    };
+    let apart = middle(&format!("{CARD}.card")) - middle("tile.c.chat.composer.card");
+    assert!(apart.abs() < 1.0, "{apart}");
+}
+
+#[test]
+fn compacting_a_chat_that_grew_too_long_closes_its_card() {
     let mut world = start_as(with_two_providers("ready"), failed_session("context_full"));
     let mut rows = vec![ended(told("context_full", json!({"details": ""})))];
     emit(&mut world, 1, true, timeline(json!(rows), on_north()));
@@ -619,11 +677,14 @@ fn a_chat_that_was_compacted_after_it_grew_too_long_goes_on_with_retry() {
 
     rows.push(json!({"_tag": "notice", "id": "n", "entry": 91, "event": "compacted", "text": "Compacted"}));
     emit(&mut world, 2, true, timeline(json!(rows), on_north()));
-    assert_eq!(offers(&world, CARD), ["Retry"]);
+    assert_eq!(
+        line(&world).as_deref(),
+        Some("This chat is too long for the model")
+    );
 }
 
 #[test]
-fn a_chat_attn_cannot_store_shows_its_failure_and_what_waits_until_retry_sends_it() {
+fn a_chat_attn_cannot_store_shows_its_failure_and_what_waits_until_a_message_goes_on() {
     let mut world = start_as(with_two_providers("ready"), chat_session(None));
     let mut state = on_north();
     (state["status"], state["since"]) = (json!("working"), json!(0));
@@ -653,7 +714,7 @@ fn a_chat_attn_cannot_store_shows_its_failure_and_what_waits_until_retry_sends_i
         "no row tells of it, so the bar does: {}",
         world.screen()
     );
-    assert_eq!(offers(&world, BAR), ["Retry"]);
+    assert!(offers(&world, BAR).is_empty());
     let waiting = |world: &World| {
         let (screen, tray) = (world.screen(), Target::key("tile.c.chat.queue_tray"));
         if screen.find(tray.clone()).is_none() {
@@ -670,8 +731,11 @@ fn a_chat_attn_cannot_store_shows_its_failure_and_what_waits_until_retry_sends_i
     );
     assert!(tray.iter().any(|said| said == "Waiting"), "{tray:?}");
 
-    click(&mut world, &format!("{BAR}.retry"));
-    assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
+    click(&mut world, "tile.c.chat.composer");
+    world.gesture(|app| app.type_text("Again"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert_eq!(world.daemon.sent_of("chat_send").len(), 1);
 
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
@@ -748,44 +812,13 @@ fn the_first_step_of_a_failure_answers_the_keys_of_continue() {
         timeline(json!([ended(told("overloaded", json!({})))]), on_north()),
     );
     press_chord(&mut world, "mod+enter");
-    assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
-
-    world.daemon.emit(SessionStateChangedMessage {
-        session: failed_session("no_credit"),
-        ..SessionStateChangedMessage::new()
-    });
-    emit(
-        &mut world,
-        2,
-        true,
-        timeline(json!([ended(told("no_credit", json!({})))]), on_north()),
-    );
-    press_chord(&mut world, "mod+enter");
-    assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
+    assert!(world.daemon.sent_of("chat_continue").is_empty());
     assert!(
         has(&world, "settings.route-picker.filter"),
         "{}",
         world.screen()
     );
     press(&mut world, Key::Escape);
-}
-
-#[test]
-fn retry_tries_the_agent_again_though_attn_last_heard_that_it_is_not_installed() {
-    let mut world = start_as(
-        with_two_providers("not_installed"),
-        failed_session("not_started"),
-    );
-    let rows = json!([said(), ended(told("not_started", json!({})))]);
-    emit(&mut world, 1, true, timeline(rows, on_north()));
-    assert_eq!(offers(&world, CARD), ["Install", "Retry", "Details"]);
-    let asked = world.daemon.sent_of("chat_providers").len();
-
-    click(&mut world, &format!("{CARD}.retry"));
-    assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
-    let again = world.daemon.sent_of("chat_providers");
-    assert_eq!(again.len(), asked + 1);
-    assert_eq!(again[asked]["refresh"], true);
 }
 
 #[test]
@@ -805,7 +838,7 @@ fn a_chat_whose_agent_attn_could_not_end_shows_that_it_failed_and_does_not_look_
         named(&world, &format!("{BAR}.says")).as_deref(),
         Some("attn ran into a problem")
     );
-    assert_eq!(offers(&world, BAR), ["Retry"]);
+    assert!(offers(&world, BAR).is_empty());
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest(), "a failed chat stands still");
 }

@@ -48,6 +48,22 @@ fn a_chat_whose_log_cannot_be_written_shows_its_run_as_failed_until_it_works_aga
 }
 
 #[test]
+fn dismissing_the_failure_of_a_chat_that_can_be_written_again_brings_its_answer() {
+    let mut w = World::new(&[CODEX]);
+    let app = w.app();
+    let (chat, gate, working) = at_work(&w, &app);
+    let disk = w.fail_chat_log(&chat);
+    gate.open();
+    let failed = app.await_state_after(&working, rests_on_a_storage_failure);
+
+    disk.mend();
+    app.dismiss_failure(&chat);
+    app.await_state_after(&failed, rests_well);
+    let state = app.chat_state(&chat);
+    assert_eq!(state.status, "idle", "the chat still looks at work");
+}
+
+#[test]
 fn a_chat_whose_journal_cannot_be_read_shows_its_run_as_failed() {
     let mut w = World::new(&[CODEX]);
     let app = w.app();

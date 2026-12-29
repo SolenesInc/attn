@@ -250,6 +250,8 @@ stored_names! {
         HIDDEN = "hidden",
         /// A routine's run reported the text to its bot.
         REPORTED = "reported",
+        /// The person closed the failure that the chat stood on.
+        DISMISSED = "dismissed",
     }
 
     pub struct CompactTrigger {
@@ -458,6 +460,7 @@ impl Notice {
             || self.event == NoticeEvent::COMMANDS;
         self.event == NoticeEvent::HIDDEN
             || self.event == NoticeEvent::REPORTED
+            || self.event == NoticeEvent::DISMISSED
             || settles && self.author.is_none() && self.text.is_empty()
     }
 }

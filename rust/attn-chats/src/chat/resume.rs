@@ -48,7 +48,7 @@ async fn backward(
 
 struct NewestEnd {
     ended: Option<(Entry, End)>,
-    /// The person continued the chat after that end.
+    /// The person continued the chat after that end, or closed its failure.
     went_on: bool,
 }
 
@@ -82,7 +82,8 @@ async fn newest_end(
                 }
             }
             (Data::Notice(notice), None) => {
-                newest.went_on |= notice.event == NoticeEvent::CONTINUED;
+                newest.went_on |= notice.event == NoticeEvent::CONTINUED
+                    || notice.event == NoticeEvent::DISMISSED;
             }
             _ => {}
         }
@@ -92,7 +93,7 @@ async fn newest_end(
     Ok(newest)
 }
 
-/// The failure that the chat's newest run ended with, unless the chat went on after it.
+/// The failure that the chat's newest run ended with, unless the chat went on after it or the person closed it.
 pub(super) async fn failure_it_stands_on(log: &Log) -> Result<Option<FailureKind>, Error> {
     let newest = newest_end(log, true, |_| false).await?;
     let ended = newest.ended.filter(|_| !newest.went_on);

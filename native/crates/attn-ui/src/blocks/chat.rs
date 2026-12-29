@@ -197,8 +197,8 @@ pub fn chat_compaction(said: String, at: Option<String>, ink: rune::Color, t: &T
 pub fn chat_failed_start<S: 'static>(
     key: &str,
     sentence: &str,
-    error: Option<String>,
-    open: bool,
+    (error, open): (Option<String>, bool),
+    close: Option<El>,
     t: &Tokens,
     press: impl Fn(&mut S) + 'static,
 ) -> El {
@@ -208,22 +208,25 @@ pub fn chat_failed_start<S: 'static>(
             .shrink()
             .min_w(0.0),
     );
-    let line = door::gap(row().w_full().items_center().min_w(0.0), Space::S4)
-        .key(format!("{key}.fold"))
-        .role("button")
-        .label(sentence.to_owned())
-        .expanded(open)
-        .focusable(true)
-        .min_h(CALL_LINE)
-        .child(glyph(crate::glyph::TIMES, IconSize::Regular, t.error).a11y_hidden())
-        .child(said)
-        .child(
-            icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_muted).rotate(if open {
-                0.0
-            } else {
-                -std::f32::consts::FRAC_PI_2
-            }),
-        );
+    let line = door::gap(
+        row().grow(1.0).shrink().items_center().min_w(0.0),
+        Space::S4,
+    )
+    .key(format!("{key}.fold"))
+    .role("button")
+    .label(sentence.to_owned())
+    .expanded(open)
+    .focusable(true)
+    .min_h(CALL_LINE)
+    .child(glyph(crate::glyph::TIMES, IconSize::Regular, t.error).a11y_hidden())
+    .child(said)
+    .child(
+        icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_muted).rotate(if open {
+            0.0
+        } else {
+            -std::f32::consts::FRAC_PI_2
+        }),
+    );
     let line = focus::ring(door::corner(line, Radius::Control), t).on_press(press);
     let error = error.filter(|_| open).map(|error| {
         door::gap(row().w_full(), Space::S4)
@@ -234,6 +237,9 @@ pub fn chat_failed_start<S: 'static>(
                 t,
             )))
     });
+    let line = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+        .child(line)
+        .children(close);
     door::gap(col().w_full(), Space::S8)
         .child(line)
         .children(error)
@@ -1341,7 +1347,7 @@ pub fn chat_failure_bar(
         Space::S8,
     )
     .child(
-        door::gap(row().w_full().items_start(), Space::S8)
+        door::gap(row().w_full().items_center(), Space::S8)
             .child(line)
             .children(close),
     )
@@ -1377,6 +1383,7 @@ pub fn chat_failure_card(
                 .label(heading.clone())
                 .w_full()
                 .max_w(FAILURE_CARD_W)
+                .self_center()
                 .fill(t.bg_panel)
                 .border(1.0, t.border),
             Space::S16,
@@ -1385,7 +1392,7 @@ pub fn chat_failure_card(
         Space::S12,
     )
     .child(
-        door::gap(row().w_full().items_start(), Space::S8)
+        door::gap(row().w_full().items_center(), Space::S8)
             .child(
                 words(heading, Type::Heading, t.text_primary)
                     .key(format!("{key}.title"))

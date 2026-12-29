@@ -70,6 +70,13 @@ pub trait ChatPart: Send + Sync {
         session: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
+    /// Closes the failure that the chat stands on, which starts nothing.
+    fn dismiss_failure<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<(), Error>>;
+
     /// Ends what waits for the user's next act: the hold of their Stop, and a refused start.
     fn user_acted<'a>(
         &'a self,

@@ -14419,6 +14419,14 @@ model ChatContinueMessage {
   session_id: SessionID;
 }
 
+// Closes the failure that a chat stands on. Nothing runs: the next message goes on.
+@extension("x-on", #{ session: "session_id" })
+model ChatDismissFailureMessage {
+  cmd: "chat_dismiss_failure";
+  request_id: string;
+  session_id: SessionID;
+}
+
 // Switches a chat's model and effort for its next request: model as
 // harness_models names it, an id typed for a model the chat's agent takes
 // but does not list, or empty to keep the model the chat runs and change only
@@ -14446,7 +14454,8 @@ model ChatPermissionModeMessage {
   mode: ChatPermissionMode;
 }
 
-// Answers chat_send, chat_note, chat_stop, chat_approve, chat_continue, chat_model,
+// Answers chat_send, chat_note, chat_stop, chat_approve, chat_continue,
+// chat_dismiss_failure, chat_model,
 // chat_permission_mode, approval_rules and approval_rule_revoke.
 model ChatResultMessage {
   event: "chat_result";

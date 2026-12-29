@@ -10,8 +10,9 @@ use std::thread;
 
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
-    ChatContinueMessage, ChatModelMessage, ChatResultMessage, ChatSendMessage, ChatStopMessage,
-    ChatTree, ChatTreeMessage, ChatTreePlace, SetSettingMessage, SettingsUpdatedMessage,
+    ChatContinueMessage, ChatDismissFailureMessage, ChatModelMessage, ChatResultMessage,
+    ChatSendMessage, ChatStopMessage, ChatTree, ChatTreeMessage, ChatTreePlace, SetSettingMessage,
+    SettingsUpdatedMessage,
 };
 use rusqlite::Connection;
 use serde::Serialize;
@@ -312,6 +313,15 @@ impl App {
             request_id,
             session_id: chat.into(),
             ..ChatContinueMessage::new()
+        });
+    }
+
+    /// Closes the failure that the chat stands on.
+    pub fn dismiss_failure(&self, chat: &str) {
+        self.ask_chat("dismiss", |request_id| ChatDismissFailureMessage {
+            request_id,
+            session_id: chat.into(),
+            ..ChatDismissFailureMessage::new()
         });
     }
 

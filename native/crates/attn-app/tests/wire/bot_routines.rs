@@ -943,8 +943,7 @@ fn a_question_between_routine_cards_answers_with_one_press_and_leaves_them_their
 }
 
 #[test]
-fn a_message_whose_agent_did_not_start_shows_why_on_a_card_and_goes_out_again_also_after_a_card_came_below_it()
- {
+fn a_message_whose_agent_did_not_start_shows_why_on_a_card_also_after_a_card_came_below_it() {
     let home = Home::default();
     home.save(morning());
     let said = json!({"_tag": "user", "id": "u1", "entry": 1, "author": {"id": "ana", "name": "Ana"},
@@ -975,11 +974,8 @@ fn a_message_whose_agent_did_not_start_shows_why_on_a_card_and_goes_out_again_al
         "open /home/ana/agent-key: permission denied"
     );
 
-    click(&mut world, &format!("{failed}.retry"));
-    assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
-    world.gesture(|app| app.press("mod+enter"));
-    world.settle();
-    assert_eq!(world.daemon.sent_of("chat_continue").len(), 2);
+    click(&mut world, &format!("{failed}.dismiss"));
+    assert_eq!(world.daemon.sent_of("chat_dismiss_failure").len(), 1);
 }
 
 #[test]
@@ -1060,8 +1056,8 @@ fn a_routines_chat_whose_agent_did_not_start_names_the_bot() {
         true,
         &json!([{"_tag": "timeline", "timeline": {"conversation": "c2", "rows": [failed], "state": {"status": "idle"}}}]),
     );
-    let title = "tile.p-run.chat.failed.end/p1.title";
-    world.settle_until("the card draws", |world| has(world, title));
+    let title = "tile.p-run.chat.failed.end/p1.fold";
+    world.settle_until("the line draws", |world| has(world, title));
     assert_eq!(says(&world, title).as_deref(), Some("Agent did not start"));
 }
 

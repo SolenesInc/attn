@@ -83,25 +83,24 @@ it back. The line disappears once you send a message.
 
 ### When an Attnx run fails
 
-**Connect** and **Replace key** open the provider that the run used.
-After the provider accepts a new key, **Retry** continues the run.
-**Choose another model** lets you switch instead. The card then shows
-which model answers next, who pays, and the price if available.
-**Send** on the card continues the run and leaves your draft alone.
+A card in the chat says what went wrong. Its buttons fix the problem:
+**Connect** and **Replace key** open the provider that the run used, and
+**Choose another model** opens the picker. Nothing runs until you send a
+message.
+
+Once the problem is fixed, the card becomes a line. Press the line to see
+the error. The chat counts as failed until you send a message, or dismiss
+the card or line with **×** or Esc.
 
 ### When OpenCode Go reaches a limit
 
 If **Use balance** is on in OpenCode Console, OpenCode can charge your
-balance until the limit resets. When Attn knows about the limit, it shows
-the reset time and asks before sending. **Send anyway** applies once.
-On a failed run or a run you stopped, it continues that run and leaves
-your draft alone. If the warning says **Your message is not sent**,
-it sends the current draft, including any edits and attachments.
-The warning stays even if the chat answers an earlier message.
-
-After you choose another model or the limit resets, your draft still
-waits for Enter. When OpenCode charges your balance for a Go answer,
-Attn shows the cost after the answer.
+balance until the limit resets. When Attn knows about the limit, it keeps
+your message in the composer and shows the reset time. Choose another
+model, or dismiss the warning with **×** or Esc and send the message.
+Attn doesn't warn again in that chat until the next limit, unless you
+restart Attn or switch profiles. When OpenCode charges your balance for a Go
+answer, Attn shows the cost after the answer.
 
 ## Chat, approvals, and model tiers
 

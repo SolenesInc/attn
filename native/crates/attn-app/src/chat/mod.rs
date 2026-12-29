@@ -361,8 +361,6 @@ struct Item {
     combined_ms: Option<f64>,
     gap: RowGap,
     user_run: UserRun,
-    /// The row says that the agent did not start, and a later start worked.
-    left_behind: bool,
 }
 
 impl Item {
@@ -376,7 +374,6 @@ impl Item {
             combined_ms: row.value().get("ms").and_then(Value::as_f64),
             gap: RowGap::None,
             user_run: UserRun::default(),
-            left_behind: false,
         }
     }
 
@@ -386,7 +383,7 @@ impl Item {
     }
 
     fn opens(&self) -> bool {
-        self.left_behind || rows::opens(&self.row)
+        failure::ends_on_card(&self.row) || rows::opens(&self.row)
     }
 }
 
@@ -554,7 +551,6 @@ impl Tile {
             .map(|item| (item.key.as_str(), item))
             .collect();
         let mut revisions = self.revisions;
-        let before_newest_start = failed_run::rows_before_newest_start(chat);
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
         for (i, row) in chat.shown().enumerate() {
             if row.kind().is_none() || !live.open && live.folds_at(i, chat, row) {
@@ -564,10 +560,7 @@ impl Tile {
                 continue;
             }
             let id = row.id();
-            let item = Item {
-                left_behind: i < before_newest_start && failed_run::did_not_start(row),
-                ..Item::of(format!("chat.{session}.{id}"), row)
-            };
+            let item = Item::of(format!("chat.{session}.{id}"), row);
             self.lay_out(chat, item, &mut raw);
         }
         let len = raw.len();
@@ -592,7 +585,6 @@ impl Tile {
                             == item.combined_ms.map(f64::to_bits)
                         && old.gap == item.gap
                         && old.user_run == item.user_run
-                        && old.left_behind == item.left_behind
                         && old.within == item.within =>
                 {
                     old.revision
@@ -665,10 +657,9 @@ fn estimate(items: &[Item]) -> f32 {
 
 fn typical(item: &Item) -> f32 {
     match item.row.kind() {
-        _ if item.left_behind => 24.0,
         Some(RowKind::User) => 36.0,
         Some(RowKind::Assistant) => 45.0,
-        Some(RowKind::End) if failure::ends_on_card(&item.row) => failure::TYPICAL_CARD,
+        Some(RowKind::End) if failure::ends_on_card(&item.row) => 24.0,
         Some(RowKind::Attn | RowKind::Call | RowKind::Work | RowKind::Reasoning) => 24.0,
         _ => TYPICAL_LINE,
     }
@@ -1044,8 +1035,11 @@ pub(crate) fn body(
             state_line::live_card(of, chat, tile, (now_ms, still), t)
         })
         .flatten();
-    let nothing_said =
-        (tile.items.iter()).all(|item| item.left_behind || failed_run::continued(&item.row));
+    let failure = chip.and_then(|chip| chip.failure.as_ref());
+    let nothing_said = (tile.items.iter()).all(|item| {
+        failed_run::continued(&item.row)
+            || failure.is_none() && failed_run::did_not_start(&item.row)
+    });
     let at_rest = live_card.is_none() && !talk::working(chat) && chat.looked().is_none();
     let empty_bot = (nothing_said && at_rest)
         .then_some(bot)
@@ -1090,7 +1084,6 @@ pub(crate) fn body(
                     )
                 }))
         });
-    let failure = chip.and_then(|chip| chip.failure.as_ref());
     let failed_start = failure.and_then(|failure| failure.alone(chat, (pane, session), tiles, t));
     let unread = (chat.looked().filter(|looked| looked.failed())).map(|looked| {
         let (session, place) = (session.to_owned(), looked.place());

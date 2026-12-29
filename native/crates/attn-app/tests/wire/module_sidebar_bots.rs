@@ -16,7 +16,6 @@ use super::bots::{
     arrangement, bot, bot_desktop, bot_session, change_profile, deliver_empty_chat, routine_chat,
     with_bots,
 };
-use super::chat_tile::press_chord;
 use super::module_kept_data::every_module_of;
 use super::module_sidebar_actions::{MODULE_SCREEN, click, has, sent, started, started_sized};
 use super::modules::the_sessions_module;
@@ -338,7 +337,8 @@ fn reads(world: &World, name: &str) -> Option<String> {
 }
 
 #[test]
-fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_until_a_retry() {
+fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_until_it_is_dismissed()
+ {
     in_each_sidebar(bots, |world, place| {
         world.daemon.answer_in_turn("bot_new", [Answer::Hold]);
         press_the_plus(world);
@@ -400,26 +400,16 @@ fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_u
         let read = reads(world, "Quill").unwrap_or_default();
         assert!(read.contains("failed"), "{place}: {read}");
 
-        click(world, &part("retry"));
-        press_chord(world, "mod+enter");
-        let retried = sent(world, "chat_continue", &["session_id"]);
+        click(world, &part("dismiss"));
+        let dismissed = sent(world, "chat_dismiss_failure", &["session_id"]);
         let once = json!({ "session_id": "s-quill" });
-        assert_eq!(retried, json!([once, once]), "{place}");
-        let continued = json!({"_tag": "notice", "id": "continue/end/start", "entry": 2,
-            "event": "continued"});
+        assert_eq!(dismissed, json!([once]), "{place}");
         waiting.failure = None;
         world.daemon.emit(SessionStateChangedMessage {
             session: waiting.clone(),
             ..SessionStateChangedMessage::new()
         });
-        world.daemon.deliver(
-            "wire-client/s-quill",
-            2,
-            true,
-            &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": [end, continued], "state": {"status": "idle"}}}]),
-        );
         world.settle();
-        assert!(!has(world, &part("retry")), "{place}");
         assert!(!has(world, &part("card")), "{place}");
         assert_eq!(named(world, "fold"), "Agent did not start", "{place}");
         let opening = |world: &World| has(world, "tile.p-bot.bot.write_instructions");
@@ -449,9 +439,9 @@ fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_u
         let said = json!({"_tag": "user", "id": "u3", "entry": 3, "text": "Read my receipts"});
         world.daemon.deliver(
             "wire-client/s-quill",
-            3,
+            2,
             true,
-            &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": [end, continued, said], "state": {"status": "working", "since": 0}}}]),
+            &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": [end, said], "state": {"status": "working", "since": 0}}}]),
         );
         world.settle();
         assert!(!opening(world) && has(world, &part("fold")), "{place}");

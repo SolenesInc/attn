@@ -618,6 +618,7 @@ fn a_failure_stays_in_sight_at_another_place_and_its_key_sends_from_there() {
     holds(&mut world, 2, "c1", (rows, stands(8, "idle")));
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
+            agent: "codex".into(),
             state: "idle".into(),
             failure: Some("overloaded".into()),
             ..chat_session(None)
@@ -638,7 +639,8 @@ fn a_failure_stays_in_sight_at_another_place_and_its_key_sends_from_there() {
     assert!(world.daemon.sent_of("chat_continue").is_empty());
     assert_eq!(sends(&world)[0]["place"], json!(5));
 
-    click(&mut world, &format!("{BAR}.retry"));
-    assert_eq!(world.daemon.sent_of("chat_continue").len(), 1);
+    world.daemon.on("chat_dismiss_failure", |_| talked());
+    click(&mut world, &format!("{BAR}.dismiss"));
+    assert_eq!(world.daemon.sent_of("chat_dismiss_failure").len(), 1);
     draft_saves(&mut world);
 }

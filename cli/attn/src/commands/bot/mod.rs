@@ -93,10 +93,7 @@ fn summary(bot: &BotRecord) -> String {
     let _ = writeln!(out, "chat: {}", bot.session_id);
     let _ = writeln!(out, "folder: {}", bot.folder);
     if let Some(why) = &bot.start_error {
-        let _ = writeln!(
-            out,
-            "did not start: {why}\nto try again: message the bot, or press Retry in its chat"
-        );
+        let _ = writeln!(out, "did not start: {why}\nto try again: message the bot");
     }
     out
 }
