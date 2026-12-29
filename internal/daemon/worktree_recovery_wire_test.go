@@ -229,6 +229,7 @@ func TestTheAppSeesAPreviewReadEachOldWorktreeBeforeItsAnswer(t *testing.T) {
 	previewCommit(t, old, 20*24*time.Hour)
 	young := createWorktree(t, app, repo, "feat-young")
 	refreshWorktrees(t, cli)
+	w.awaitJobsSettled()
 	previewAge(t, old, 20*24*time.Hour)
 
 	id := uuid.NewString()

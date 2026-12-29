@@ -70,6 +70,7 @@ func TestAPreviewOfWorktreeRemovalAppliesOneRuleToTrackedWorktreesAndChangesNoth
 	w.Launched(session)
 	closeSession(t, cli, session, "done")
 	awaitClosed(app, session)
+	w.awaitJobsSettled()
 	for _, path := range []string{idle, busy, dirty, private, discovered, switched, stale, otherLock, reset, ownRef, landed, manual} {
 		previewAge(t, path, 20*24*time.Hour)
 	}
