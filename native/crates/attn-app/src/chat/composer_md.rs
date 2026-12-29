@@ -16,6 +16,9 @@ pub(super) fn new_draft() -> TextEdit {
             Block::Heading(1),
             Block::Heading(2),
             Block::Heading(3),
+            Block::Heading(4),
+            Block::Heading(5),
+            Block::Heading(6),
             Block::Bullet(0),
             Block::Numbered(0),
             Block::Quote,
@@ -324,22 +327,26 @@ pub(super) fn apply_live_markdown(edit: &mut TextEdit) -> bool {
     let range = edit.line_range(line_idx);
     let block = edit.active_block();
 
-    if block == Block::Paragraph && focus == range.end {
-        let line = &edit.text[range.clone()];
-        let target = match line {
-            "- " | "* " => Some(Block::Bullet(0)),
-            "1. " => Some(Block::Numbered(0)),
+    if block == Block::Paragraph {
+        let target = match &edit.text[range.start..focus] {
+            "- " | "* " | "+ " => Some(Block::Bullet(0)),
+            "1. " | "1) " => Some(Block::Numbered(0)),
             "> " => Some(Block::Quote),
             "# " => Some(Block::Heading(1)),
             "## " => Some(Block::Heading(2)),
             "### " => Some(Block::Heading(3)),
-            "``` " => Some(Block::Code),
+            "#### " => Some(Block::Heading(4)),
+            "##### " => Some(Block::Heading(5)),
+            "###### " => Some(Block::Heading(6)),
+            "``` " if focus == range.end => Some(Block::Code),
             _ => None,
         };
         if let Some(next_block) = target {
-            edit.set_selection(range.start, range.end);
-            edit.insert("");
-            edit.set_block(next_block);
+            edit.set_selection(range.start, focus);
+            edit.undo_group(|edit| {
+                edit.insert("");
+                edit.set_block(next_block);
+            });
             return true;
         }
     }
