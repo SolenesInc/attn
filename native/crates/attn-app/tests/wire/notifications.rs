@@ -1,10 +1,11 @@
 use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
-    InitialStateMessage, InstallCodexUpdateResultMessage, Notification, NotificationAction,
-    NotificationListResultMessage, NotificationsUpdatedMessage, SessionReopenResult,
-    SessionReopenResultMessage, TaskRetryResultMessage, Worktree, WorktreeKeepResultEvent,
-    WorktreeListResult, WorktreeListResultEvent,
+    DeleteWorktreeResultMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
+    Notification, NotificationAction, NotificationListResultMessage, NotificationsUpdatedMessage,
+    SavedWorktree, SessionReopenResult, SessionReopenResultMessage, TaskRetryResultMessage,
+    Worktree, WorktreeKeepResultEvent, WorktreeListResult, WorktreeListResultEvent,
+    WorktreeRecovery,
 };
 use attn_testkit::{Answer, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -468,40 +469,53 @@ const LOGIN: &str = "/projects/attn--login";
 const SEARCH: &str = "/projects/attn--search";
 const PINNED: &str = "/projects/attn--pinned";
 
-/// An app with the open cleanup warning of a machine whose cleanup is about to delete LOGIN and SEARCH and
-/// whose user kept PINNED before. The daemon remembers each keep, and refuses to keep the `refused` path.
-fn cleanup_warning(refused: Option<&'static str>) -> World {
-    let status = |kept: bool| Some(if kept { "pinned" } else { "leaving" }.to_owned());
-    let worktree = |path: &str, kept: bool| Worktree {
+fn sweep_status(kept: bool) -> Option<String> {
+    Some(if kept { "pinned" } else { "leaving" }.to_owned())
+}
+
+fn worktree(path: &str, kept: bool) -> Worktree {
+    Worktree {
         path: path.into(),
         main_repo: "/projects/attn".into(),
         pinned: Some(kept),
-        sweep_status: status(kept),
+        sweep_status: sweep_status(kept),
         ..Worktree::default()
-    };
+    }
+}
+
+fn cleanup_of(machine: &str) -> Notification {
+    let mut warning = acting(
+        notification(CLEANUP, "warning", "Worktree cleanup"),
+        &[("list_leaving_worktrees", "Show worktrees", machine)],
+    );
+    for action in warning.actions.iter_mut().flatten() {
+        action.due_at = Some(ago(-3 * 24 * 60));
+    }
+    warning
+}
+
+fn worktrees_listed(result: WorktreeListResult) -> serde_json::Value {
+    message(WorktreeListResultEvent {
+        success: true,
+        worktree_list_result: result,
+        ..WorktreeListResultEvent::new()
+    })
+}
+
+/// An app with the open cleanup warning of a machine whose cleanup is about to delete LOGIN and SEARCH and
+/// whose user kept PINNED before. The daemon remembers each keep, and refuses to keep the `refused` path.
+fn cleanup_warning(refused: Option<&'static str>) -> World {
     let held = Arc::new(Mutex::new(vec![
         worktree(LOGIN, false),
         worktree(SEARCH, false),
         worktree(PINNED, true),
     ]));
-    let mut warning = acting(
-        notification(CLEANUP, "warning", "Worktree cleanup on home"),
-        &[("list_leaving_worktrees", "Show worktrees", "home")],
-    );
-    for action in warning.actions.iter_mut().flatten() {
-        action.due_at = Some(ago(-3 * 24 * 60));
-    }
-    let mut world = start(vec![warning]);
+    let mut world = start(vec![cleanup_of("home")]);
     let listed = held.clone();
-    world.daemon.on("worktree_list", move |r| {
-        message(WorktreeListResultEvent {
-            request_id: r["request_id"].as_str().map(str::to_owned),
-            success: true,
-            worktree_list_result: WorktreeListResult {
-                worktrees: listed.lock().unwrap().clone(),
-                ..WorktreeListResult::default()
-            },
-            ..WorktreeListResultEvent::new()
+    world.daemon.on("worktree_list", move |_| {
+        worktrees_listed(WorktreeListResult {
+            worktrees: listed.lock().unwrap().clone(),
+            ..WorktreeListResult::default()
         })
     });
     world.daemon.on("worktree_keep", move |r| {
@@ -512,7 +526,7 @@ fn cleanup_warning(refused: Option<&'static str>) -> World {
         if done {
             let keep = r["keep"] == true;
             worktree.pinned = Some(keep);
-            worktree.sweep_status = status(keep);
+            worktree.sweep_status = sweep_status(keep);
         }
         message(WorktreeKeepResultEvent {
             request_id: r["request_id"].as_str().map(str::to_owned),
@@ -588,4 +602,101 @@ fn a_refused_keep_stays_listed_with_the_daemons_words_and_undo_leaves_it_alone()
         keeps(&world),
         [(LOGIN, true), (SEARCH, true), (LOGIN, false)].map(|(path, keep)| (path.to_owned(), keep))
     );
+}
+
+fn cleanup_on_an_outpost() -> World {
+    let mut state = one_desktop(vec![session("s1", "idle")]);
+    state.outposts = Some(vec![super::file_links::outpost()]);
+    let (world, _) = start_on(state, vec![cleanup_of("box")]);
+    world.daemon.on("worktree_list", |_| {
+        let unfinished = SavedWorktree {
+            path: SEARCH.into(),
+            main_repo: "/projects/attn".into(),
+            phase: "saving".into(),
+            recovery: Some(WorktreeRecovery {
+                actions: vec!["finish_removal".into()],
+                ..WorktreeRecovery::default()
+            }),
+            ..SavedWorktree::default()
+        };
+        let result = WorktreeListResult {
+            worktrees: vec![worktree(LOGIN, false)],
+            saved: Some(vec![unfinished]),
+            ..WorktreeListResult::default()
+        };
+        worktrees_listed(result)
+    });
+    world.daemon.on("worktree_keep", |_| ());
+    world.daemon.on("delete_worktree", |_| ());
+    world
+}
+
+fn show_the_outposts_worktrees(world: &mut World) {
+    open(world);
+    expand(world, CLEANUP);
+    click(world, &in_warning(&format!("leaving.{LOGIN}")));
+    assert!(has(world, "ledger.machine"));
+}
+
+#[test]
+fn keys_in_an_outposts_list_never_finish_a_removal_on_the_home() {
+    let mut world = cleanup_on_an_outpost();
+    show_the_outposts_worktrees(&mut world);
+    for key in [Key::Down, Key::Enter] {
+        world.gesture(|app| {
+            app.key(KeyEvent {
+                key,
+                mods: Mods::default(),
+            })
+        });
+    }
+    assert_eq!(
+        world.daemon.sent_of("delete_worktree"),
+        Vec::<Request>::new()
+    );
+    let kept = world.daemon.sent_of("worktree_keep");
+    assert_eq!(kept.len(), 1);
+    assert_eq!(
+        (&kept[0]["path"], &kept[0]["machine"]),
+        (&LOGIN.into(), &"box".into())
+    );
+
+    let unfinished = format!("saved:{SEARCH}");
+    assert_eq!(super::ledger::rows(&world), [LOGIN]);
+    assert_eq!(
+        name(&world, "ledger.counts"),
+        "1 worktree  ·  1 about to be deleted"
+    );
+
+    click(&mut world, "ledger.machine");
+    assert_eq!(super::ledger::rows(&world), [LOGIN, unfinished.as_str()]);
+    assert_eq!(
+        name(&world, &format!("ledger.row.{unfinished}.verb")),
+        "Finish removal"
+    );
+}
+
+#[test]
+fn what_the_home_says_of_its_worktree_never_shows_on_an_outposts_at_the_same_path() {
+    let mut world = cleanup_on_an_outpost();
+    super::ledger::open(&mut world);
+    click(&mut world, "ledger.tab.worktrees");
+    click(&mut world, "ledger.inspector.action.1");
+    let asked = world.daemon.sent_of("delete_worktree").pop().unwrap();
+    escape(&mut world);
+
+    show_the_outposts_worktrees(&mut world);
+    world.daemon.reply_to(
+        &asked,
+        DeleteWorktreeResultMessage {
+            path: LOGIN.into(),
+            success: false,
+            error: Some("api works here".into()),
+            reason_kind: Some("in_use".into()),
+            ..DeleteWorktreeResultMessage::new()
+        },
+    );
+    world.settle();
+
+    assert!(!has(&world, &format!("ledger.row.{LOGIN}.note")));
 }
