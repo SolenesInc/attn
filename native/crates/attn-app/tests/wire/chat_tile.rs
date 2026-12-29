@@ -3437,7 +3437,7 @@ fn caret(world: &World) -> (u64, u64) {
     focus
 }
 
-fn assert_draft_caret_visible(world: &World) {
+pub(super) fn assert_draft_caret_visible(world: &World) {
     let screen = world.screen();
     let bounds = |key| screen.bounds(Target::key(key)).unwrap();
     let [left, top, width, _] = bounds("tile.c.chat.composer.card");
