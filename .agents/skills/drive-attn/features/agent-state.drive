@@ -324,7 +324,7 @@ drive "attn activity reports whether the user is viewing Home or working elsewhe
 
 drive "An agent that reports nothing for 90 seconds during a turn shows as unknown until it reports again"
   WITHIN=100 in_state "$STUCK" "unknown (stuck)"
-  SILENT=$(($(date -d "$(session "$STUCK" .state_since)" +%s) - $(date -d "$SILENT_SINCE" +%s)))
+  SILENT=$(jq -n --arg from "$SILENT_SINCE" --arg to "$(session "$STUCK" .state_since)" 'def s: sub("\\.[0-9]+"; "") | fromdate; ($to | s) - ($from | s)')
   [ "$SILENT" -ge 89 ] || _fail "the agent became unknown after $SILENT seconds of silence"
   row_says "$STUCK" "Claude Code · Stuck — *"
   key session.goToDashboard

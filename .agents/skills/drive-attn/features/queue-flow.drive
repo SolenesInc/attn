@@ -653,7 +653,7 @@ J
   press settings.brout.test-all
   becomes "answered in" bridge tree
   key escape
-  sed -i 's/^routing.*/routing = ["nobody\/fake-latest"]/' "$W/models.toml"
+  sed -i.old 's/^routing.*/routing = ["nobody\/fake-latest"]/' "$W/models.toml"
   attn brout apply "$W/models.toml"
   exits 1
   attn brout test

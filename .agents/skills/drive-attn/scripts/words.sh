@@ -11,6 +11,7 @@ _begin() {
   APP=
   BAD=0
   RUN=$(mktemp -d "/tmp/drive-$1.XXXX") || exit 2
+  RUN=$(cd "$RUN" && pwd -P) || exit 2
   SETTINGS=$RUN/settings-of-setup
   : > "$RUN/sessions"
   : > "$SETTINGS"

@@ -88,7 +88,7 @@ plugin() {
   trap 'attn plugin remove sample-harness' EXIT
 }
 plugin_is() { ./attn plugin list 2> /dev/null | jq -c ".plugins[] | select(.name == \"sample-harness\") | $1"; }
-starts() { echo "starts: $(wc -l < "$S/starts")"; }
+starts() { echo "starts: $(($(wc -l < "$S/starts")))"; }
 picked() { bridge tree | jq -r '"picked: \([.. | objects | select((.key? // "") | startswith("new-session.agent.")) | select((.states // []) | index("checked")) | .key] | join(", "))."'; }
 rings() { ./attn agent peek "$1" 2> /dev/null | grep -c '^ *\[attn\] 📬' | sed 's/^/rings: /'; }
 go_to() {
@@ -131,7 +131,7 @@ says() { holds "$T" "$1"; }
 rows() { wsctl chat-rows --session "$CHAT" --out "$W/rows.json" > /dev/null && jq -r "$1" "$W/rows.json"; }
 answers() { rows '.rows[] | select(._tag == "assistant") | .text'; }
 row() { rows "[.rows[] | select(._tag == \"$1\" and .text == \"$2\")] | last | .$3"; }
-copies() { echo "copies: $(git -C "$1" for-each-ref refs/attn/chats | wc -l)"; }
+copies() { echo "copies: $(git -C "$1" for-each-ref refs/attn/chats | wc -l | tr -d ' ')"; }
 request() { run wsctl request --event chat_result --json "$(jq -nc --arg id "$CHAT" --argjson more "$1" '{request_id: "drive", session_id: $id} + $more')"; }
 edit() {
   hover "chat.$CHAT.$(row user "$1" id)"
@@ -746,7 +746,7 @@ drive "Pictures go to the agent where the words name them, and the stash carries
   text "after"
   key enter
   becomes "you said: before [Picture 1] after" answers
-  says "[1 images: image/png $(stat -c %s "$W/shot.png") bytes]"
+  says "[1 images: image/png $(($(wc -c < "$W/shot.png"))) bytes]"
 
 drive "A dropped file goes to the agent as its path"
   chat files-dropped "$W"
@@ -930,7 +930,7 @@ drive "Settings installs a plugin, sets its priority, and updates, reloads and r
   fill settings.plugin.sample-harness.priority 5
   becomes "priority 5." plugin_is '"priority \(.priority)."'
   becomes '"connected"' plugin_is .runtime_state
-  sed -i 's/"0.1.0"/"0.2.0"/' "$S/attn-plugin.toml" "$S/package.json"
+  sed -i.old 's/"0.1.0"/"0.2.0"/' "$S/attn-plugin.toml" "$S/package.json" && rm "$S/attn-plugin.toml.old" "$S/package.json.old"
   press settings.plugin.sample-harness.update
   becomes '"0.2.0"' plugin_is .version
   becomes "starts: 2" starts

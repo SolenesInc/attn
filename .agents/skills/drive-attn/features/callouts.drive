@@ -101,7 +101,7 @@ drive "A callout leaves keyboard focus in the terminal until the user focuses th
   go "$B"
   point garden "First" asks "Second"
   named callout.next "Next"
-  text "echo one-\$((40 + 1))"
+  text "printf 'one-%d\\n' 41"
   key enter
   sees "$B" one-41
   key right
@@ -110,7 +110,7 @@ drive "A callout leaves keyboard focus in the terminal until the user focuses th
   named callout.next "↵ Next"
   key session.details
   named callout.next "Next"
-  text "echo two-\$((40 + 2))"
+  text "printf 'two-%d\\n' 42"
   key enter
   sees "$B" two-42
   named callout.count "1 of 2"
@@ -120,7 +120,7 @@ drive "A callout leaves keyboard focus in the terminal until the user focuses th
   named callout.count "2 of 2"
   key escape
   hides callout
-  text "echo three-\$((40 + 3))"
+  text "printf 'three-%d\\n' 43"
   key enter
   sees "$B" three-43
 
@@ -163,7 +163,7 @@ drive "When the last step points at an agent, Go there switches to that agent on
   hides callout
   onscreen "$B"
   state window ".current_desktop == \"$D2\""
-  text "echo there-\$((40 + 4))"
+  text "printf 'there-%d\\n' 44"
   key enter
   sees "$B" there-44
 
@@ -188,7 +188,7 @@ drive "When two agents share a name, attn refuses a callout by name and lists th
   D=$(shell call-twin "$W")
   refused '"call-twin" names 2 live sessions' "agent:call-twin" "Which one"
   TWINS=$(./attn agent list 2> /dev/null | awk '$2 == "call-twin" {print $1}')
-  [ "$(wc -w <<< "$TWINS")" = 2 ] || _fail "the list does not have two agents named call-twin" "$TWINS"
+  [ $(($(wc -w <<< "$TWINS"))) = 2 ] || _fail "the list does not have two agents named call-twin" "$TWINS"
   for id in $TWINS; do prints "$id"; done
   for twin in "$C" "$D"; do
     point "agent:$twin" "This one"
@@ -228,7 +228,7 @@ drive "A multi-step callout hides while the palette is open, returns to the same
   press "sidebar.session.$B"
   onscreen "$B"
   named callout.next "Next"
-  text "echo tour-\$((40 + 5))"
+  text "printf 'tour-%d\\n' 45"
   key enter
   sees "$B" tour-45
   named callout.count "2 of 3"
