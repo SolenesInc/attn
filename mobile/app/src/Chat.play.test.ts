@@ -672,6 +672,160 @@ describe('a live chat', () => {
     ),
   )
 
+  it.effect('folds live heading-only reasoning stubs into the working pulse and expands them on press', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const first: ChatRow = {
+          _tag: 'reasoning',
+          id: 'r1',
+          streaming: false,
+          text: '**Ensuring Linux output test**\n\n**Testing modified scripts**',
+        }
+        const second: ChatRow = {
+          _tag: 'reasoning',
+          id: 'r2',
+          streaming: true,
+          text: '**Checking process IDs**\n\n**Inspecting sockets',
+        }
+        const rows = [asked('u', 'Check the scripts'), first, said('c1', 'Hardened macOS cleanup.'), second]
+        yield* shows(w, chatOf(rows, { state: { status: 'working', since: now } }))
+
+        const pulse = testId('chat-working-thought')
+        yield* w.expect(pulse).toExist()
+        yield* w.expect(Locator.inside(pulse, Locator.text('Inspecting sockets'))).toExist()
+        yield* w.expect(Locator.inside(pulse, Locator.text('2 thoughts'))).toExist()
+        yield* w.expect(testId('chat-reasoning')).toBeAbsent()
+        yield* sees(w, 'Hardened macOS cleanup.')
+
+        yield* w.press(pulse)
+        assert.lengthOf(yield* w.all(testId('chat-reasoning')), 2)
+        yield* sees(w, 'Ensuring Linux output test …')
+        yield* sees(w, 'Checking process IDs …')
+        yield* lacks(w, 'Testing modified scripts')
+        yield* lacks(w, 'Thought')
+
+        yield* w.press(fold(/Ensuring Linux output test/))
+        yield* sees(w, 'Testing modified scripts')
+
+        yield* w.press(pulse)
+        yield* w.expect(testId('chat-reasoning')).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect(
+    'keeps prose thoughts inline with a stripped preview and clears stale stub pulse when prose follows',
+    () =>
+      opened((w) =>
+        Effect.gen(function* () {
+          const stub: ChatRow = {
+            _tag: 'reasoning',
+            id: 'r1',
+            streaming: false,
+            text: '**Checking handler**',
+          }
+          const prose: ChatRow = {
+            _tag: 'reasoning',
+            id: 'r2',
+            streaming: false,
+            text: 'The layout looks right, but **Enter** on the focused button does nothing.\n\nChecking `flat_core`.',
+          }
+          const empty: ChatRow = { _tag: 'reasoning', id: 'r3', streaming: true, text: '' }
+          yield* shows(
+            w,
+            chatOf([asked('u', 'Debug Enter key'), stub, prose, empty], {
+              state: { status: 'working', since: now },
+            }),
+          )
+
+          const pulse = testId('chat-working-thought')
+          yield* w.expect(pulse).toExist()
+          yield* w.expect(Locator.inside(pulse, Locator.text('1 thought'))).toExist()
+          yield* lacks(w, 'Checking handler')
+
+          yield* sees(w, 'The layout looks right, but Enter on the focused button does nothing. …')
+          yield* sees(w, 'Thinking…')
+          yield* lacks(w, 'flat_core')
+
+          yield* w.press(fold(/The layout looks right/))
+          yield* sees(w, 'flat_core')
+
+          yield* w.press(pulse)
+          yield* sees(w, 'Checking handler')
+        }),
+      ),
+  )
+
+  it.effect(
+    'shows an execute call’s agent summary and opens to its command, while approval cards keep the raw command',
+    () =>
+      opened((w) =>
+        Effect.gen(function* () {
+          const shortExec = call('c-short', {
+            subject: 'git status',
+            summary: 'Check worktree status',
+            ms: 190,
+          })
+          const longExec = call('c-long', {
+            subject: 'pnpm test && ...',
+            summary: 'Run test suite',
+            command: { text: 'pnpm test &&\necho ok' },
+            output: { text: '12 passed' },
+            ms: 410,
+          })
+          const refusedExec = call('c-refused', {
+            subject: 'rm -rf tmp',
+            summary: 'Clean temp folder',
+            approval: { state: 'refused', choice: 'refuse' },
+          })
+          const waitingExec = call('c-wait', {
+            status: 'running',
+            subject: 'rm -rf build',
+            summary: 'Remove build output',
+            approval: {
+              state: 'waiting',
+              tool: 'Bash',
+              command: 'rm -rf build',
+              reason: 'Deletes files',
+            },
+            waiting: 1,
+          }) as ChatCallRow
+
+          yield* shows(
+            w,
+            chatOf([asked('u', 'Verify status'), shortExec, longExec, refusedExec, waitingExec], {
+              state: { status: 'working', since: now },
+              waiting: { calls: [waitingExec], known: true },
+            }),
+          )
+
+          yield* sees(w, 'Check worktree status')
+          yield* lacks(w, 'Ran')
+          yield* lacks(w, 'git status')
+          yield* w.press(fold(/Check worktree status/))
+          yield* sees(w, 'git status')
+
+          yield* sees(w, 'Run test suite')
+          yield* lacks(w, '12 passed')
+          yield* w.press(fold(/Run test suite/))
+          yield* sees(w, 'pnpm test &&\necho ok')
+          yield* sees(w, '12 passed')
+
+          yield* sees(w, 'Did not run')
+          yield* sees(w, 'Clean temp folder')
+          yield* lacks(w, 'rm -rf tmp')
+          yield* w.press(fold(/Clean temp folder/))
+          yield* sees(w, 'rm -rf tmp')
+
+          yield* w.expect(Locator.inside(testId('chat-waiting-call'), Locator.text('rm -rf build'))).toExist()
+          yield* w
+            .expect(Locator.inside(testId('chat-waiting-call'), Locator.text('Remove build output')))
+            .toBeAbsent()
+          yield* w.expect(Locator.inside(testId('permission'), Locator.text('rm -rf build'))).toExist()
+        }),
+      ),
+  )
+
   it.effect('leaves a terminal session on the screen it had', () =>
     opened(
       (w) =>

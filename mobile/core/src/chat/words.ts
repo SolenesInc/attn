@@ -1,3 +1,5 @@
+import type { Nodes, Paragraph } from 'mdast'
+import { fromMarkdown } from 'mdast-util-from-markdown'
 import type { ChatAttnRow, ChatCallRow, ChatEndRow, ChatWorkRow } from './rows.generated'
 
 export const cameFrom = ({ from }: ChatAttnRow): string => {
@@ -59,6 +61,161 @@ export const callVerb = (call: ChatCallRow): string => {
 
 export const callSubject = (call: ChatCallRow): string =>
   (call.server ? call.summary || call.subject : call.subject || call.summary) ?? ''
+
+const redundantVerbs = new Set([
+  'read',
+  'reading',
+  'edit',
+  'edited',
+  'editing',
+  'write',
+  'wrote',
+  'writing',
+  'run',
+  'ran',
+  'running',
+])
+
+const redundantSummary = (summary: string, name: string, subject: string): boolean => {
+  const lowerSummary = summary.toLowerCase()
+  const lowerSubject = subject.toLowerCase()
+  if (lowerSummary === lowerSubject) return true
+  if (lowerSummary === `${name.toLowerCase()} ${lowerSubject}`) return true
+  const space = lowerSummary.indexOf(' ')
+  if (space !== -1) {
+    const first = lowerSummary.slice(0, space)
+    const rest = lowerSummary.slice(space + 1).trim()
+    if (rest === lowerSubject && redundantVerbs.has(first)) return true
+  }
+  return false
+}
+
+export const callSaid = (call: ChatCallRow): string | undefined => {
+  if (call.kind !== 'execute' || call.server) return undefined
+  const subject = call.subject?.trim()
+  if (!subject) return undefined
+  const summary = call.summary?.trim()
+  if (!summary || redundantSummary(summary, call.name, subject)) return undefined
+  return summary
+}
+
+const countDelimiters = (
+  line: string,
+  delim: '**' | '__',
+): { readonly count: number; readonly lastIndex: number } => {
+  let count = 0
+  let lastIndex = -1
+  for (let i = 0; i < line.length;) {
+    if (line[i] === '\\') {
+      i += 2
+      continue
+    }
+    if (line[i] === '`') {
+      let ticks = 1
+      while (line[i + ticks] === '`') ticks++
+      const close = line.indexOf('`'.repeat(ticks), i + ticks)
+      i = close === -1 ? i + ticks : close + ticks
+      continue
+    }
+    if (line.startsWith(delim, i)) {
+      count++
+      lastIndex = i
+      i += 2
+      continue
+    }
+    i++
+  }
+  return { count, lastIndex }
+}
+
+const closeStreamingHeading = (
+  trimmed: string,
+): { readonly source: string; readonly openerOnly: boolean } => {
+  const breakAt = trimmed.lastIndexOf('\n')
+  const prefix = breakAt === -1 ? '' : trimmed.slice(0, breakAt + 1)
+  const tail = trimmed.slice(breakAt + 1)
+  const match = /^( {0,3})(\*\*|__)/.exec(tail)
+  if (!match) return { source: trimmed, openerOnly: false }
+  const delim = match[2] as '**' | '__'
+  const { count, lastIndex } = countDelimiters(tail, delim)
+  if (count % 2 === 0) return { source: trimmed, openerOnly: false }
+  const char = delim[0]!
+  const beforeLast = tail.slice(0, lastIndex)
+  let inner = tail.slice(lastIndex + 2).trimEnd()
+  if (
+    inner.length > 1 &&
+    inner.endsWith(char) &&
+    !inner.endsWith(`\\${char}`) &&
+    !(char === '*' && /(^|\s)\*[^*\s]/.test(inner.slice(0, -1)))
+  )
+    inner = inner.slice(0, -1).trimEnd()
+  if (inner === '') {
+    const remaining = (prefix + beforeLast).trimEnd()
+    return remaining === '' ? { source: '', openerOnly: true } : { source: remaining, openerOnly: false }
+  }
+  return { source: `${prefix}${beforeLast}${delim}${inner}${delim}`, openerOnly: false }
+}
+
+const isHeadingOnlyParagraph = (paragraph: Paragraph): boolean => {
+  let hasStrong = false
+  for (const child of paragraph.children) {
+    if (child.type === 'strong') hasStrong = true
+    else if (child.type === 'break') continue
+    else if (child.type === 'text' && child.value.trim() === '') continue
+    else return false
+  }
+  return hasStrong
+}
+
+export const isHeadingOnlyThought = (text: string, streaming = false): boolean => {
+  const trimmed = text.trim()
+  if (trimmed === '') return false
+  const normalized = streaming ? closeStreamingHeading(trimmed) : { source: trimmed, openerOnly: false }
+  if (normalized.openerOnly) return true
+  if (normalized.source === '') return false
+  const root = fromMarkdown(normalized.source)
+  if (root.children.length === 0) return false
+  return root.children.every((node) =>
+    node.type === 'heading' ? true : node.type === 'paragraph' && isHeadingOnlyParagraph(node),
+  )
+}
+
+const inlinePlain = (node: Nodes): string => {
+  if (node.type === 'break') return ' '
+  if (node.type === 'image' || node.type === 'imageReference') return node.alt ?? ''
+  if ('value' in node) return node.value.replace(/\r?\n/g, ' ')
+  if ('children' in node) return node.children.map(inlinePlain).join('')
+  return ''
+}
+
+const leafBlocks = (nodes: ReadonlyArray<Nodes>): ReadonlyArray<string> => {
+  const blocks: Array<string> = []
+  for (const node of nodes) {
+    if (node.type === 'blockquote' || node.type === 'list' || node.type === 'listItem') {
+      blocks.push(...leafBlocks(node.children))
+      continue
+    }
+    if (node.type === 'thematicBreak' || node.type === 'definition') continue
+    const plain = inlinePlain(node).replace(/\s+/g, ' ').trim()
+    if (plain !== '') blocks.push(plain)
+  }
+  return blocks
+}
+
+export const thoughtPreview = (
+  text: string,
+  mode: 'first' | 'latest' = 'first',
+  streaming = false,
+): string => {
+  const trimmed = text.trim()
+  if (trimmed === '') return ''
+  const normalized = streaming ? closeStreamingHeading(trimmed) : { source: trimmed, openerOnly: false }
+  if (normalized.openerOnly || normalized.source === '') return ''
+  const blocks = leafBlocks(fromMarkdown(normalized.source).children)
+  if (blocks.length === 0) return normalized.source.replace(/\s+/g, ' ').trim()
+  if (mode === 'latest') return blocks.at(-1)!
+  return blocks.length > 1 ? `${blocks[0]!} …` : blocks[0]!
+}
 
 export const waitingFor = (call: ChatCallRow): string =>
   call.server ? `Use ${call.server}` : (asked[call.kind] ?? `Use ${call.name}`)

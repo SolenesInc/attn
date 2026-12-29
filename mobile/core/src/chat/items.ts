@@ -14,9 +14,17 @@ import type {
   ChatWithdrawnInput,
   ChatWorkRow,
 } from './rows.generated'
-import { sameDay } from './words'
+import { isHeadingOnlyThought, sameDay } from './words'
 
 type StepRow = ChatAssistantRow | ChatReasoningRow | ChatCallRow | ChatNoticeRow
+
+export type WorkingThought = {
+  readonly key: string
+  readonly row?: ChatReasoningRow
+  readonly thinking: boolean
+  readonly count: number
+  readonly open: boolean
+}
 
 export type ChatItem = { readonly key: string } & (
   | { readonly kind: 'day'; readonly at: number }
@@ -25,7 +33,7 @@ export type ChatItem = { readonly key: string } & (
   | { readonly kind: 'notice'; readonly row: ChatNoticeRow }
   | { readonly kind: 'compaction'; readonly row: ChatNoticeRow; readonly inTurn: boolean }
   | { readonly kind: 'card'; readonly row: ChatCardRow }
-  | { readonly kind: 'working' }
+  | { readonly kind: 'working'; readonly thought?: WorkingThought }
   | { readonly kind: 'worked'; readonly ms?: number; readonly open: boolean }
   | {
       readonly kind: 'group'
@@ -153,12 +161,53 @@ const foldedItems = (
     return [...stepItems(unfolded?.rows ?? [], shown, opened, depth, false), ...reading]
   })
 
+const isThinking = (row: ChatReasoningRow, live: boolean, isLast: boolean): boolean =>
+  row.streaming ?? (live && isLast)
+
+const liveHeadingStubs = (
+  work: ReadonlyArray<StepRow | ChatWorkRow>,
+  active: boolean,
+  key: string,
+  opened: ReadonlySet<string>,
+): {
+  readonly thought: WorkingThought | undefined
+  readonly hidden: ReadonlySet<string> | undefined
+} => {
+  let stubs: Set<string> | undefined
+  let latest: { readonly row: ChatReasoningRow; readonly thinking: boolean } | undefined
+  for (let index = 0; index < work.length; index++) {
+    const row = work[index]!
+    if (row._tag !== 'reasoning') continue
+    const thinking = isThinking(row, active, index === work.length - 1)
+    if (isHeadingOnlyThought(row.text, thinking)) {
+      stubs ??= new Set()
+      stubs.add(row.id)
+      latest = { row, thinking }
+    } else if (row.text.trim() !== '') {
+      latest = undefined
+    }
+  }
+  if (stubs === undefined) return { thought: undefined, hidden: undefined }
+  const stubKey = `${key}/working/thoughts`
+  const open = opened.has(stubKey)
+  return {
+    thought: {
+      key: stubKey,
+      ...(latest === undefined ? { thinking: false } : { row: latest.row, thinking: latest.thinking }),
+      count: stubs.size,
+      open,
+    },
+    hidden: open ? undefined : stubs,
+  }
+}
+
 const stepItems = (
   rows: ReadonlyArray<ChatRow>,
   shown: Shown,
   opened: ReadonlySet<string>,
   depth: number,
   live: boolean,
+  hidden?: ReadonlySet<string>,
 ): ReadonlyArray<ChatItem> => {
   const items: Array<ChatItem> = []
   for (let index = 0; index < rows.length; index++) {
@@ -177,7 +226,8 @@ const stepItems = (
         break
       }
       case 'reasoning': {
-        const thinking = row.streaming ?? (live && index === rows.length - 1)
+        if (hidden?.has(row.id)) break
+        const thinking = isThinking(row, live, index === rows.length - 1)
         if (thinking || row.text.trim() !== '')
           items.push({ kind: 'step', key: row.id, row, open: opened.has(row.id), depth, thinking })
         break
@@ -233,7 +283,11 @@ const foldedRunItems = (
   const live = runsNow(run, shown, work.length > 0)
   const key = boundary?.id ?? unended
   const items: Array<ChatItem> = before.flatMap((row) => openingItems(row, shown, opened))
-  if (live) items.push({ kind: 'working', key: `${key}/working` })
+  const active = live && !answer
+  const { thought, hidden } = live
+    ? liveHeadingStubs(work, active, key, opened)
+    : { thought: undefined, hidden: undefined }
+  if (live) items.push({ kind: 'working', key: `${key}/working`, ...(thought ? { thought } : {}) })
   else if (work.length > 0)
     items.push({
       kind: 'worked',
@@ -241,7 +295,7 @@ const foldedRunItems = (
       open: opened.has(key),
       ...(boundary?.ms === undefined ? {} : { ms: boundary.ms }),
     })
-  if (live || opened.has(key)) items.push(...stepItems(work, shown, opened, 0, live && !answer))
+  if (live || opened.has(key)) items.push(...stepItems(work, shown, opened, 0, active, hidden))
   if (!live && work.length > 0 && opened.has(key)) items.push({ kind: 'workEnd', key: `${key}/workEnd` })
   for (const row of compactions) items.push({ kind: 'compaction', key: row.id, row, inTurn: true })
   if (answer)

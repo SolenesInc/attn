@@ -22,10 +22,10 @@ const handed = (id: string, kind: 'attn' | 'automation' = 'automation'): ChatRow
   text: id,
 })
 const says = (id: string): ChatRow => ({ _tag: 'assistant', id, text: id })
-const thinks = (id: string, streaming?: boolean): ChatRow => ({
+const thinks = (id: string, streaming?: boolean, text = id): ChatRow => ({
   _tag: 'reasoning',
   id,
-  text: id,
+  text,
   ...(streaming === undefined ? {} : { streaming }),
 })
 const call = (id: string, more: object = {}): ChatRow => ({
@@ -324,6 +324,68 @@ describe('a turn that runs', () => {
   it('shows an idle compaction as its one line', () => {
     const rows = [user('u'), says('a'), turn('t'), notice('n', 'compacting')]
     expect(lines(chat(rows, { status: 'compacting' }))).toEqual(['user u', 'answer a', 'compaction n'])
+  })
+
+  it('folds heading-only stubs into the working item while keeping commentary and calls inline', () => {
+    const first = thinks('r1', false, '**Checking process IDs**')
+    const second = thinks('r2', true, '**Inspecting sockets**\n\n**Guarding helper')
+    const rows = [user('u'), first, says('commentary'), call('c'), second]
+    const folded = chatItems(chat(rows, { status: 'working' }), new Set())
+    const workingItem = folded.find((item) => item.kind === 'working')
+    expect(workingItem).toEqual({
+      kind: 'working',
+      key: 'live/working',
+      thought: {
+        key: 'live/working/thoughts',
+        row: second,
+        thinking: true,
+        count: 2,
+        open: false,
+      },
+    })
+    expect(folded.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['commentary', 'c'])
+
+    const expanded = chatItems(chat(rows, { status: 'working' }), new Set(['live/working/thoughts']))
+    const expandedWorking = expanded.find((item) => item.kind === 'working')
+    expect(expandedWorking?.kind === 'working' && expandedWorking.thought?.open).toBe(true)
+    expect(expanded.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual([
+      'r1',
+      'commentary',
+      'c',
+      'r2',
+    ])
+  })
+
+  it('keeps prose thoughts inline and clears stale stub preview when prose follows while keeping count', () => {
+    const stub = thinks('r1', false, '**Checking files**')
+    const prose = thinks('r2', false, 'I found the bug in items.ts because folding skipped prose.')
+    const rows = [user('u'), stub, prose]
+    const items = chatItems(chat(rows, { status: 'working' }), new Set())
+    expect(items.find((item) => item.kind === 'working')).toEqual({
+      kind: 'working',
+      key: 'live/working',
+      thought: {
+        key: 'live/working/thoughts',
+        thinking: false,
+        count: 1,
+        open: false,
+      },
+    })
+    expect(items.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['r2'])
+  })
+
+  it('leaves working.thought absent when only prose thoughts exist, and keeps stubs inside settled work', () => {
+    const prose = thinks('r1', false, 'I am checking the layout math.')
+    const liveOnlyProse = chatItems(chat([user('u'), prose], { status: 'working' }), new Set())
+    expect(liveOnlyProse.find((item) => item.kind === 'working')).toEqual({
+      kind: 'working',
+      key: 'live/working',
+    })
+    expect(liveOnlyProse.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['r1'])
+
+    const stub = thinks('s1', false, '**Checking process IDs**')
+    const settled = chatItems(chat([user('u'), stub, says('a'), turn('t')]), new Set(['t']))
+    expect(settled.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['s1'])
   })
 })
 

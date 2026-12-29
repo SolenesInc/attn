@@ -15,13 +15,16 @@ import type {
 import { answerOf, patternWords } from 'attn-phone-core/chat/rules'
 import {
   answered,
+  callSaid,
   callSubject,
   callVerb,
   cameFrom,
   clockTime,
+  counted,
   dayName,
   endedWithout,
   heldBack,
+  thoughtPreview,
   took,
   waitingFor,
   workDone,
@@ -277,31 +280,57 @@ const Compaction = (h: H, palette: ChatPalette, row: ChatNoticeRow, inTurn: bool
     )
 }
 
-const WorkingLine = (h: H, { palette, state, waits }: Shown) => {
+const WorkingLine = (
+  h: H,
+  { palette, state, waits }: Shown,
+  { thought }: Extract<ChatItem, { readonly kind: 'working' }>,
+) => {
   const said = state?.status === 'compacting' ? 'Compacting' : 'Working'
+  const status = h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 }).children(
+    waits
+      ? h.text.style({ fontSize: 14, color: palette.approval }).children('Needs your OK')
+      : h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 6 }).children(
+          Spinner(h, palette, 12),
+          state?.since === undefined
+            ? h.text.style({ fontSize: 14, color: palette.muted }).children(said)
+            : Elapsed(h, {
+                key: `${said}/${state.since}`,
+                props: { said, since: state.since, color: palette.muted },
+              }),
+        ),
+  )
+  const preview = thought?.row ? thoughtPreview(thought.row.text, 'latest', thought.thinking) : ''
+  const countLabel = thought ? counted(thought.count, 'thought', 'thoughts') : ''
   return h.view
     .prop('testID', 'chat-working')
     .style({
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      minHeight: 40,
       marginBottom: 10,
       borderBottomWidth: 1,
       borderBottomColor: palette.line,
     })
     .children(
-      waits
-        ? h.text.style({ fontSize: 14, color: palette.approval }).children('Needs your OK')
-        : h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 6 }).children(
-            Spinner(h, palette, 12),
-            state?.since === undefined
-              ? h.text.style({ fontSize: 14, color: palette.muted }).children(said)
-              : Elapsed(h, {
-                  key: `${said}/${state.since}`,
-                  props: { said, since: state.since, color: palette.muted },
-                }),
-          ),
+      status,
+      thought === undefined
+        ? null
+        : Pressable(h, {
+            onPress: AppMessage.PressedChatFold({ key: thought.key }),
+            props: { pressedStyle },
+          })
+            .prop('testID', 'chat-working-thought')
+            .prop('accessibilityRole', 'button')
+            .prop('accessibilityState', { expanded: thought.open })
+            .style({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, paddingBottom: 4 })
+            .children(
+              Icon(h, 'reasoning', 16, palette.muted),
+              h.text
+                .prop('numberOfLines', 1)
+                .style({ flex: 1, fontSize: 13, color: palette.muted })
+                .children(preview !== '' ? preview : countLabel),
+              preview !== ''
+                ? h.text.style({ fontSize: 12, color: palette.muted, ...numbers }).children(countLabel)
+                : null,
+              Chevron(h, palette, thought.open),
+            ),
     )
 }
 
@@ -376,13 +405,18 @@ const Box = (h: H, palette: ChatPalette, texts: ReadonlyArray<{ text: string; co
         ),
     )
 
-const bodyOf = (palette: ChatPalette, call: ChatCallRow) => {
+const bodyOf = (palette: ChatPalette, call: ChatCallRow, said: string | undefined) => {
   const subject = callSubject(call)
-  const command = call.command && call.command.text !== subject ? call.command.text : undefined
+  const command =
+    said !== undefined
+      ? call.command?.text || call.subject
+      : call.command && call.command.text !== subject
+        ? call.command.text
+        : undefined
   const patch = call.diff?.patch.split('\n').map((line) => ({ text: line, color: patchColor(palette, line) }))
   const output = call.output?.text
   const parts = [
-    ...(command === undefined ? [] : [[{ text: command, color: palette.text }]]),
+    ...(command === undefined || command === '' ? [] : [[{ text: command, color: palette.text }]]),
     ...(patch === undefined ? [] : [patch]),
     ...(output === undefined || output === '' ? [] : [[{ text: output, color: palette.text }]]),
   ]
@@ -480,13 +514,16 @@ const lineLook = { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight
 const Call = (h: H, shown: Shown, call: ChatCallRow, open: boolean) => {
   const { palette } = shown
   if (call.approval?.state === 'waiting') return Held(h, shown, call)
-  const running = call.status === 'running' && !heldBack(call)
-  const body = open ? bodyOf(palette, call) : []
+  const refused = heldBack(call)
+  const running = call.status === 'running' && !refused
+  const said = callSaid(call)
+  const body = open ? bodyOf(palette, call, said) : []
   const opens =
     call.calls !== undefined ||
-    heldBack(call) ||
+    refused ||
+    said !== undefined ||
     Boolean(call.output?.text || call.diff || call.command?.text)
-  const trailing = heldBack(call)
+  const trailing = refused
     ? null
     : call.status === 'interrupted'
       ? 'Stopped'
@@ -502,15 +539,27 @@ const Call = (h: H, shown: Shown, call: ChatCallRow, open: boolean) => {
           .style({ width: 16, alignItems: 'center' })
           .children(Spinner(h, palette, 12))
       : Icon(h, callIcon(call), 16, palette.muted).key('icon'),
-    h.text
-      .key('verb')
-      .style({ fontSize: 14, color: running ? palette.working : palette.text })
-      .children(callVerb(call)),
-    h.text
-      .key('subject')
-      .prop('numberOfLines', 1)
-      .style({ ...monospace, flex: 1, fontSize: 13, color: palette.muted })
-      .children(callSubject(call)),
+    said === undefined || refused
+      ? h.text
+          .key('verb')
+          .style({ fontSize: 14, color: running ? palette.working : palette.text })
+          .children(callVerb(call))
+      : null,
+    said !== undefined
+      ? h.text
+          .key('said')
+          .prop('numberOfLines', 1)
+          .style({
+            flex: 1,
+            fontSize: 14,
+            color: refused ? palette.muted : running ? palette.working : palette.text,
+          })
+          .children(said)
+      : h.text
+          .key('subject')
+          .prop('numberOfLines', 1)
+          .style({ ...monospace, flex: 1, fontSize: 13, color: palette.muted })
+          .children(callSubject(call)),
     trailing === null
       ? null
       : h.text
@@ -553,21 +602,24 @@ const Step = (h: H, shown: Shown, item: Extract<ChatItem, { readonly kind: 'step
     case 'call':
       return Call(h, shown, row, item.open)
     case 'reasoning': {
+      const hasText = row.text.trim() !== ''
+      const preview = hasText ? thoughtPreview(row.text, 'first', item.thinking) : ''
       const said = h.text
-        .style({ fontSize: 14, color: item.thinking ? palette.working : palette.text })
-        .children(item.thinking ? 'Thinking…' : 'Thought')
+        .prop('numberOfLines', 1)
+        .style({ flex: 1, fontSize: 14, color: item.thinking ? palette.working : palette.muted })
+        .children(preview !== '' ? preview : item.thinking ? 'Thinking…' : 'Thought')
       const mark = item.thinking
         ? h.view.style({ width: 16, alignItems: 'center' }).children(Spinner(h, palette, 12))
         : Icon(h, 'reasoning', 16, palette.muted)
       return h.view.prop('testID', 'chat-reasoning').children(
-        row.text.trim() === ''
+        !hasText
           ? h.view.style(lineLook).children(mark, said)
           : Pressable(h, { onPress: AppMessage.PressedChatFold({ key: row.id }), props: { pressedStyle } })
               .prop('accessibilityRole', 'button')
               .prop('accessibilityState', { expanded: item.open })
               .style(lineLook)
               .children(mark, said, Chevron(h, palette, item.open)),
-        item.open && row.text.trim() !== ''
+        item.open && hasText
           ? h.view
               .style({ paddingLeft: 24, paddingBottom: 8 })
               .children(ParsedMarkdown(h, contextOf(shown, row, 'work'), parsedRow(row)))
@@ -701,7 +753,7 @@ export const leastHeight = (item: ChatItem): number => {
     case 'worked':
       return item.open ? 50 : 40
     case 'working':
-      return 50
+      return item.thought ? 90 : 50
     case 'group':
     case 'reading':
       return 36
@@ -770,7 +822,7 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
       )
     }
     case 'working':
-      return WorkingLine(h, shown)
+      return WorkingLine(h, shown, item)
     case 'worked':
       return h.view.style({ paddingBottom: item.open ? 10 : 0 }).children(Worked(h, palette, item))
     case 'workEnd':
