@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -144,6 +145,9 @@ func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 		attnxReleaseEnv + "=" + noAttnxRelease,
 		attnxProviderEnv + "http://127.0.0.1:1",
 		"ATTN_WORKTREE_SWEEP_NOTICE_DAYS=0",
+	}
+	if runtime.GOOS == "darwin" {
+		w.Vars = append(w.Vars, "ATTN_HARNESS_NOTEBOOK_RESCAN_INTERVAL=5s")
 	}
 	if w.kit != nil {
 		w.Vars = append(w.Vars, w.kit.Env()...)

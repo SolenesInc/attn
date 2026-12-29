@@ -50,6 +50,8 @@ pub struct EngineConfig {
     pub report_every_ms: u64,
     /// How long a folder rests before the engine looks at a change in it. 0 for the engine's own.
     pub watch_delay_s: f64,
+    /// About how often the engine scans each folder whole, which finds a change that the system did not report.
+    pub rescan_every_s: u64,
     #[serde(flatten)]
     pub shared: Shared,
 }

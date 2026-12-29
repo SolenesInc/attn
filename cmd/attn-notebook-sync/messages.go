@@ -17,6 +17,7 @@ type openRequest struct {
 	TrashDays     int     `json:"trash_days"`
 	ReportEveryMS int     `json:"report_every_ms"`
 	WatchDelayS   float64 `json:"watch_delay_s"`
+	RescanEveryS  int     `json:"rescan_every_s"`
 	shared
 }
 
