@@ -65,7 +65,7 @@ Measure with `go run ./scripts/sdk-parity timings --runs 20 <scenario>`. The sam
 - Only `SessionStart` and `Setup` hooks count in `startupHooksOpen`, each `hook_id` once. The other hook events the SDK declares do not. (`lifecycle/startup-hooks-open-by-event`)
 - Without `initializeTimeoutMs`, the 60,000 ms default does not count the time the CLI reports one of those hooks running. A project `SessionStart` hook that sleeps 65 s holds the real CLI's `initialize` answer for 65 s, between `system/hook_started` and `system/hook_response`, and `startup()` still resolves; the prompt follows the answer and the turn runs. (`lifecycle/startup-hook-time-uncounted`)
 
-`pin.json` `floor` is 2.1.349, the oldest CLI attn drives. On CLI 2.1.348 the reference does not end `interrupt/during-tool` or `attn-chat/interrupt-during-tool` within its tripwire. Find the floor with `sdk-parity floor --probe`. The probe tables are on seed s-71wbt5.
+`pin.json` `floor` is 2.1.349, the oldest CLI attn drives. On CLI 2.1.348 the reference does not end `interrupt/during-tool` or `attn-chat/interrupt-during-tool` within its tripwire (probe tables on seed s-71wbt5). `sdk-parity verify` checks the port against the SDK on `FLOOR` during an upgrade.
 
 ## A prewarmed spare parks until one claim binds it
 

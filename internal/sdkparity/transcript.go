@@ -301,3 +301,13 @@ func comparable(v any) string {
 	}
 	return string(data)
 }
+
+// NamesDifferOnlyInCase reports whether two entries in c.Files collide on a case-insensitive filesystem (such as
+// macOS APFS).
+func (c TranscriptCase) NamesDifferOnlyInCase() bool {
+	folded := map[string]bool{}
+	for name := range c.Files {
+		folded[strings.ToLower(name)] = true
+	}
+	return len(folded) < len(c.Files)
+}

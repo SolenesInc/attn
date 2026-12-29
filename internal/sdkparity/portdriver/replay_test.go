@@ -136,13 +136,30 @@ func replayThrough(t *testing.T, e corpus.Entry, drive func(standInRun) channels
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := sdkparity.Recording{Meta: e.Recording.Meta, Wire: sdkparity.MergeWire(spawns, wires)}
+	meta := e.Recording.Meta
+	meta.SDK = pinnedSDK(t)
+	got := sdkparity.Recording{Meta: meta, Wire: sdkparity.MergeWire(spawns, wires)}
 	for _, s := range spawns {
 		got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: s.Argv[1:], Env: sdkparity.EnvDelta(env, s.Env), Cwd: s.Cwd})
 	}
 	got.Yielded, got.Callbacks, got.Calls, got.Errors = out.yielded, out.callbacks, out.calls, out.errors
 	got = withoutSpawnHook(sdkparity.Portable(got, root))
 	sdkparity.Compare(t, withoutSpawnHook(*e.Recording), got, sdkparity.Replay)
+}
+
+func pinnedSDK(t testing.TB) string {
+	t.Helper()
+	data, err := corpus.FS.ReadFile("pin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pin struct {
+		SDK string `json:"sdk"`
+	}
+	if err := json.Unmarshal(data, &pin); err != nil {
+		t.Fatal(err)
+	}
+	return pin.SDK
 }
 
 func withoutSpawnHook(r sdkparity.Recording) sdkparity.Recording {

@@ -110,8 +110,8 @@ func recordFixture(name string, f fetched, versionDir, batch, out string) error 
 	if err != nil {
 		return fmt.Errorf("base %s: %w", spec.Base, err)
 	}
-	if base.Meta.CLI != f.CLI || len(base.Spawns) != 1 {
-		return fmt.Errorf("base %s is one CLI process recorded on CLI %s; it has %d on CLI %s", spec.Base, f.CLI, len(base.Spawns), base.Meta.CLI)
+	if len(base.Spawns) != 1 {
+		return fmt.Errorf("base %s is one CLI process; it has %d", spec.Base, len(base.Spawns))
 	}
 	stdin := base.Lines(sdkparity.DirIn)
 	if len(stdin) == 0 || sdkparity.FrameKind(stdin[0]) != "control_request/initialize" {

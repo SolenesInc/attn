@@ -383,7 +383,13 @@ async fn differs(case: &Case, work: &Path, version: &str) -> Option<String> {
     }
     let mut env = want.env.clone();
     env.sort();
-    let got = env_delta(&started.env);
+    let got: Vec<String> = env_delta(&started.env)
+        .into_iter()
+        .map(|entry| match entry.split_once('=') {
+            Some((key, value)) if value == PINNED.sdk => format!("{key}=<sdk>"),
+            _ => entry,
+        })
+        .collect();
     if got != env {
         return Some(format!("env {got:?}, the SDK's {env:?}"));
     }

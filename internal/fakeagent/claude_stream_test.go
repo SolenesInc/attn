@@ -34,6 +34,7 @@ func TestThePlayerReplaysEveryRecordingInProcess(t *testing.T) {
 					driveAsRecorded(t, cli, want, proc, parent)
 				}
 				got := cli.Recording(parent)
+				got.Meta = want.Meta
 				w, g := sdkparity.Normalize(want), sdkparity.Normalize(got)
 				diffs := sdkparity.Diff(e.Name, w, g, sdkparity.ChatReplay, nil)
 				stdout := func(c sdkparity.Channels) sdkparity.Channels {

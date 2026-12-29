@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -90,6 +89,84 @@ func fetchCommand(args []string) error {
 	return nil
 }
 
+// fetchSDK downloads the SDK package, the pinned tools and the changelog clone into the cache without downloading the
+// 324 MB Claude Code binary. If a full fetch (with CLI) is already cached for sdk, it returns that metadata as is.
+func fetchSDK(sdk string) (fetched, string, error) {
+	cache, err := cacheDir()
+	if err != nil {
+		return fetched{}, "", err
+	}
+	if err := os.MkdirAll(cache, 0o755); err != nil {
+		return fetched{}, "", err
+	}
+	if err := fetchTools(cache); err != nil {
+		return fetched{}, "", err
+	}
+	if err := updateChangelog(cache); err != nil {
+		return fetched{}, "", err
+	}
+	final := filepath.Join(cache, sdk)
+	if f, err := readFetched(final); err == nil {
+		return f, final, nil
+	}
+	if _, err := os.Stat(final); err == nil {
+		return fetched{}, "", fmt.Errorf("%s exists without fetched.json; delete it and fetch again", final)
+	}
+	tmp, err := os.MkdirTemp(cache, ".fetch-sdk-"+sdk+"-")
+	if err != nil {
+		return fetched{}, "", err
+	}
+	defer os.RemoveAll(tmp)
+	f, err := fetchSDKInto(tmp, sdk)
+	if err != nil {
+		return fetched{}, "", err
+	}
+	if err := os.Chmod(tmp, 0o755); err != nil {
+		return fetched{}, "", err
+	}
+	if err := os.Rename(tmp, final); err != nil {
+		return fetched{}, "", err
+	}
+	return f, final, nil
+}
+
+func fetchSDKInto(dir, sdk string) (fetched, error) {
+	meta, err := packageMeta(sdkPackage, sdk)
+	if err != nil {
+		return fetched{}, err
+	}
+	download := filepath.Join(dir, "download")
+	if err := os.Mkdir(download, 0o755); err != nil {
+		return fetched{}, err
+	}
+	tarball, err := downloadChecked(meta, download)
+	if err != nil {
+		return fetched{}, err
+	}
+	if err := extract(tarball, filepath.Join(dir, "sdk")); err != nil {
+		return fetched{}, fmt.Errorf("extract %s: %w", meta.Name, err)
+	}
+	if err := os.RemoveAll(download); err != nil {
+		return fetched{}, err
+	}
+	node, err := exec.Command("node", "--version").Output()
+	if err != nil {
+		return fetched{}, fmt.Errorf("node --version: %w", err)
+	}
+	f := fetched{
+		SDK: meta.Version, CLI: meta.ClaudeCodeVersion,
+		SDKIntegrity: meta.Dist.Integrity, SDKBytes: meta.Dist.UnpackedSize,
+		Node: strings.TrimSpace(string(node)), EnginesNode: meta.Engines["node"],
+	}
+	encoded, _ := json.MarshalIndent(f, "", "  ")
+	return f, os.WriteFile(filepath.Join(dir, "fetched.json"), append(encoded, '\n'), 0o644)
+}
+
+func hasCLI(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, "cli", "claude"))
+	return err == nil
+}
+
 func fetch(sdk string) (fetched, error) {
 	cache, err := cacheDir()
 	if err != nil {
@@ -106,7 +183,10 @@ func fetch(sdk string) (fetched, error) {
 	}
 	final := filepath.Join(cache, sdk)
 	if f, err := readFetched(final); err == nil {
-		return f, nil
+		if hasCLI(final) {
+			return f, nil
+		}
+		return fetchCLIInto(final, f)
 	}
 	if _, err := os.Stat(final); err == nil {
 		return fetched{}, fmt.Errorf("%s exists without fetched.json; delete it and fetch again", final)
@@ -127,6 +207,50 @@ func fetch(sdk string) (fetched, error) {
 		return fetched{}, err
 	}
 	return f, nil
+}
+
+func fetchCLIInto(dir string, f fetched) (fetched, error) {
+	platform, err := platformPackage()
+	if err != nil {
+		return fetched{}, err
+	}
+	cliMeta, err := packageMeta(platform, f.SDK)
+	if err != nil {
+		return fetched{}, err
+	}
+	tmp, err := os.MkdirTemp(dir, ".fetch-cli-")
+	if err != nil {
+		return fetched{}, err
+	}
+	defer os.RemoveAll(tmp)
+	tarball, err := downloadChecked(cliMeta, tmp)
+	if err != nil {
+		return fetched{}, err
+	}
+	cliDir := filepath.Join(tmp, "cli")
+	if err := extract(tarball, cliDir); err != nil {
+		return fetched{}, fmt.Errorf("extract %s: %w", cliMeta.Name, err)
+	}
+	cli := filepath.Join(cliDir, "claude")
+	version, err := isolatedVersion(cli)
+	if err != nil {
+		return fetched{}, err
+	}
+	if version != f.CLI {
+		return fetched{}, fmt.Errorf("%s says it is %s; SDK %s names claudeCodeVersion %s", cli, version, f.SDK, f.CLI)
+	}
+	if err := os.Rename(cliDir, filepath.Join(dir, "cli")); err != nil {
+		return fetched{}, err
+	}
+	f.CLIPackage = platform
+	f.CLIIntegrity = cliMeta.Dist.Integrity
+	f.CLIBytes = cliMeta.Dist.UnpackedSize
+	encoded, _ := json.MarshalIndent(f, "", "  ")
+	tmpJSON := filepath.Join(dir, ".fetched.json.tmp")
+	if err := os.WriteFile(tmpJSON, append(encoded, '\n'), 0o644); err != nil {
+		return fetched{}, err
+	}
+	return f, os.Rename(tmpJSON, filepath.Join(dir, "fetched.json"))
 }
 
 func fetchInto(dir, sdk string) (fetched, error) {
@@ -293,46 +417,6 @@ func packageMeta(name, version string) (packageVersion, error) {
 		return packageVersion{}, fmt.Errorf("npm registry: %s@%s has no tarball with a sha512 integrity", name, version)
 	}
 	return meta, nil
-}
-
-// publishedPairs reads the platform package's published 0.3.N releases, each paired with CLI 2.1.N, ascending,
-// and the one npm's latest tag names.
-func publishedPairs() (numbers []int, latest int, err error) {
-	platform, err := platformPackage()
-	if err != nil {
-		return nil, 0, err
-	}
-	req, err := http.NewRequest(http.MethodGet, registry+strings.Replace(platform, "/", "%2f", 1), nil)
-	if err != nil {
-		return nil, 0, err
-	}
-	req.Header.Set("Accept", "application/vnd.npm.install-v1+json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, 0, fmt.Errorf("npm registry: %s: %s", platform, resp.Status)
-	}
-	var doc struct {
-		DistTags map[string]string `json:"dist-tags"`
-		Versions map[string]any    `json:"versions"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
-		return nil, 0, err
-	}
-	for v := range doc.Versions {
-		if n, ok := pairNumber(v, sdkSeries); ok {
-			numbers = append(numbers, n)
-		}
-	}
-	slices.Sort(numbers)
-	latest, ok := pairNumber(doc.DistTags["latest"], sdkSeries)
-	if !ok {
-		return nil, 0, fmt.Errorf("npm registry: %s's latest tag %q is not a %sN release", platform, doc.DistTags["latest"], sdkSeries)
-	}
-	return numbers, latest, nil
 }
 
 // SDK 0.3.N pins CLI 2.1.N (measured for every release from 0.3.300 to 0.3.353), so a release number names both.

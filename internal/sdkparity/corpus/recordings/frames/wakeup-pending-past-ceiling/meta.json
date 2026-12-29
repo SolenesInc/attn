@@ -1,9 +1,9 @@
 {
   "scenario": "frames/wakeup-pending-past-ceiling",
-  "scenario_sha256": "33d2411a4516f4394e84bf3a4e9270f4696188e6e4ebf7af039c102654c8878f",
+  "scenario_sha256": "fed7f7e35e3eccdd5a3736073f72b2cb0bc62f87a70f5d19feee3fe29c667edf",
   "sdk": "0.3.356",
   "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 611058,
-  "identical_runs": 10
+  "duration_ms": 2562,
+  "identical_runs": 2
 }

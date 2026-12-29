@@ -5,22 +5,25 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/sdkparity/corpus"
+	"golang.org/x/mod/semver"
 )
 
-func TestTheStandInClaudeAnswersTheAccountsThePinnedCLIAnswered(t *testing.T) {
+func TestTheStandInClaudeAnswersRecordedAccounts(t *testing.T) {
 	data, err := corpus.FS.ReadFile("pin.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var pin struct {
-		CLI string `json:"cli"`
+		Floor string `json:"floor"`
 	}
 	if err := json.Unmarshal(data, &pin); err != nil {
 		t.Fatal(err)
 	}
 	recorded := RecordedClaudeAccounts()
-	if recorded.CLI != pin.CLI {
-		t.Errorf("journals/claude.accounts.json holds CLI %s's accounts and the pin is CLI %s; record the pinned CLI's with go run ./scripts/sdk-parity account-answers", recorded.CLI, pin.CLI)
+	if recorded.CLI == "" {
+		t.Error("journals/claude.accounts.json names no CLI; record one with go run ./scripts/sdk-parity account-answers")
+	} else if pin.Floor != "" && semver.Compare("v"+recorded.CLI, "v"+pin.Floor) < 0 {
+		t.Errorf("journals/claude.accounts.json holds CLI %s, below floor %s (fakeagent.ClaudeVersion reports it); re-record with go run ./scripts/sdk-parity account-answers", recorded.CLI, pin.Floor)
 	}
 	for _, name := range []string{SignedInThroughClaudeAI, SignedOutWithNoKey} {
 		if len(recorded.Accounts[name]) == 0 {

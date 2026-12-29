@@ -45,13 +45,13 @@ impl FramesState {
     }
 }
 
-/// How long the SDK waits for idle after a run's result before it ends the run: 600,007.3 ms from the result to stdin
-/// end in frames/result-without-idle.
+/// How long the SDK waits for idle after a run's result before it ends the run: measured at 600,007.3 ms on seed
+/// s-7amjzt.
 pub const RUN_CEILING: Duration = Duration::from_secs(600);
 
 /// The variable whose milliseconds replace RUN_CEILING: with 1000, stdin ended 1,003.0 to 1,007.9 ms after the result
-/// over 20 runs of frames/result-without-idle; with 3000, 3,005.1 to 3,006.1 ms over 3. With 0 there is no ceiling:
-/// frames/ceiling-zero answers an ask 605,000 ms after the result.
+/// over 20 runs; with 3000, 3,005.1 to 3,006.1 ms over 3 (seed s-7amjzt). With 0 there is no ceiling:
+/// frames/ceiling-zero answers an ask 3,000 ms after the result.
 pub const RUN_CEILING_ENV: &str = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

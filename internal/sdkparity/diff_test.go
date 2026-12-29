@@ -167,3 +167,32 @@ func TestTheAccountsTierComparesTheKindsEachThreadYielded(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeMasksOnlyTheRecordingsOwnSDKVersion(t *testing.T) {
+	recording := func(metaSDK, envEntry string) sdkparity.Recording {
+		return sdkparity.Recording{
+			Meta:   sdkparity.Meta{SDK: metaSDK},
+			Spawns: []sdkparity.Spawn{{Env: []string{envEntry}}},
+		}
+	}
+	want := recording("0.3.356", "+CLAUDE_AGENT_SDK_VERSION=0.3.356")
+	cases := []struct {
+		name        string
+		got         sdkparity.Recording
+		differences int
+	}{
+		{"a newer SDK or port sending its own version matches", recording("0.3.358", "+CLAUDE_AGENT_SDK_VERSION=0.3.358"), 0},
+		{"a port that sends the old recording's version instead of its own still differs", recording("0.3.358", "+CLAUDE_AGENT_SDK_VERSION=0.3.356"), 1},
+		{"a port that sends an unrelated version still differs", recording("0.3.358", "+CLAUDE_AGENT_SDK_VERSION=0.3.357"), 1},
+		{"a port that adds a prefix to its version still differs", recording("0.3.358", "+CLAUDE_AGENT_SDK_VERSION=v0.3.358"), 1},
+		{"an SDK that renames the identity variable still differs", recording("0.3.358", "+CLAUDE_SDK_VERSION=0.3.358"), 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			diffs := sdkparity.Diff("turns/plain-turn", sdkparity.Normalize(want), sdkparity.Normalize(c.got), sdkparity.Replay, nil)
+			if len(diffs) != c.differences {
+				t.Errorf("%d differences, want %d: %v", len(diffs), c.differences, diffs)
+			}
+		})
+	}
+}

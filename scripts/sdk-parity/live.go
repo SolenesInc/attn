@@ -9,17 +9,19 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-// liveCommand runs each scenario in force with the reference and with the port, on the pinned CLI or the one --cli
-// names, or on the scripted CLI for a scenario with a cli script, and compares every channel of the live tier.
+// liveCommand runs each real-CLI scenario in force (or those named) with the reference and with the port in parallel,
+// on the pinned CLI or the one --cli names, and compares every channel of the live tier.
 func liveCommand(args []string) error {
 	flags := flag.NewFlagSet("live", flag.ContinueOnError)
-	family := flags.String("family", "", "run only this family's scenarios in force")
+	family := flags.String("family", "", "run only this family's real-CLI scenarios in force")
 	cliPath := flags.String("cli", "", "run this claude in place of the pinned CLI")
+	jobs := flags.Int("j", defaultParallelJobs, "scenarios to run in parallel")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -38,12 +40,12 @@ func liveCommand(args []string) error {
 	}
 	names := flags.Args()
 	if len(names) == 0 {
-		if names, err = inForceScenarios(*family); err != nil {
+		if names, err = realInForceScenarios(*family); err != nil {
 			return err
 		}
 	}
 	if len(names) == 0 {
-		return errors.New("no scenario is in force")
+		return errors.New("no real-CLI scenario is in force")
 	}
 	portDriver, err := buildPortDriver()
 	if err != nil {
@@ -57,35 +59,41 @@ func liveCommand(args []string) error {
 	}
 	ctx, stop := untilInterrupted()
 	defer stop()
+	started := time.Now()
+	outcomes, err := run.runAll(ctx, names, *jobs)
+	if err != nil {
+		return err
+	}
 	failed := 0
-	for _, name := range names {
-		outcome, err := run.compare(ctx, name)
+	for _, o := range outcomes {
 		switch {
-		case errors.As(err, new(interrupted)):
-			return err
-		case err != nil:
-			fmt.Printf("%s: FAILED: %v\n", name, err)
+		case o.err != nil:
+			fmt.Printf("%s: FAILED: %v\n", o.name, o.err)
 			failed++
-		case len(outcome.diffs) > 0:
-			for _, d := range outcome.diffs {
-				fmt.Printf("%s: %s\n", name, d)
+		case len(o.diffs) > 0:
+			for _, d := range o.diffs {
+				fmt.Printf("%s: %s\n", o.name, d)
 			}
-			fmt.Printf("%s: the port differs from the reference on %d channels\n", name, len(outcome.diffs))
+			fmt.Printf("%s: the port differs from the reference on %d channels\n", o.name, len(o.diffs))
 			failed++
 		default:
-			fmt.Printf("%s: the port matches the reference on every live channel (%s)\n", name, cli)
+			fmt.Printf("%s: the port matches the reference on every live channel (%s)\n", o.name, cli)
 		}
 	}
+	took := time.Since(started).Round(time.Second)
 	if failed > 0 {
-		return fmt.Errorf("live: %d of %d scenarios differ", failed, len(names))
+		return fmt.Errorf("live: %d of %d scenarios differ on %s (%s)", failed, len(outcomes), cli, took)
 	}
-	fmt.Printf("live: %d of %d scenarios match on %s\n", len(names), len(names), cli)
+	fmt.Printf("live: %d of %d scenarios match on %s in %s\n", len(outcomes), len(outcomes), cli, took)
 	return nil
 }
 
 type liveOutcome struct {
+	name      string
 	reference sdkparity.Recording
 	diffs     []sdkparity.Difference
+	err       error
+	took      time.Duration
 }
 
 type cliRuns struct {
@@ -95,11 +103,10 @@ type cliRuns struct {
 	batch      string
 	standIns   *standIns
 	portDriver string
-	references map[string]sdkparity.Recording
 }
 
 func newCLIRuns(cli, dir string, pinned fetched, pinnedDir, batch string, standIns *standIns, portDriver string) *cliRuns {
-	run := &cliRuns{f: pinned, versionDir: pinnedDir, batch: filepath.Join(batch, cli), standIns: standIns, portDriver: portDriver, references: map[string]sdkparity.Recording{}}
+	run := &cliRuns{f: pinned, versionDir: pinnedDir, batch: filepath.Join(batch, cli), standIns: standIns, portDriver: portDriver}
 	if cli != pinned.CLI {
 		run.f.CLI = cli
 		run.cliPath = filepath.Join(dir, "cli", "claude")
@@ -107,23 +114,72 @@ func newCLIRuns(cli, dir string, pinned fetched, pinnedDir, batch string, standI
 	return run
 }
 
-func (c *cliRuns) live(ctx context.Context, name string) (liveOutcome, error) {
-	outcome, err := c.compare(ctx, name)
-	if err == nil {
-		c.references[name] = outcome.reference
+func (c *cliRuns) runAll(ctx context.Context, names []string, jobs int) ([]liveOutcome, error) {
+	if len(names) == 0 {
+		return nil, nil
 	}
-	return outcome, err
-}
-
-func (c *cliRuns) reference(ctx context.Context, name string) (sdkparity.Recording, error) {
-	if r, ok := c.references[name]; ok {
-		return r, nil
+	if jobs < 1 {
+		jobs = 1
 	}
-	r, err := c.side(ctx, name, "reference")
-	if err == nil {
-		c.references[name] = r
+	if jobs > len(names) {
+		jobs = len(names)
 	}
-	return r, err
+	slowSet := map[string]bool{}
+	if slow, err := scenariosTagged(sdkparity.TagSlow); err == nil {
+		for _, n := range slow {
+			slowSet[n] = true
+		}
+	}
+	ordered := slices.Clone(names)
+	slices.SortStableFunc(ordered, func(a, b string) int {
+		if slowSet[a] != slowSet[b] {
+			if slowSet[a] {
+				return -1
+			}
+			return 1
+		}
+		return 0
+	})
+	work := make(chan string, len(ordered))
+	for _, name := range ordered {
+		work <- name
+	}
+	close(work)
+	out := make(chan liveOutcome, len(ordered))
+	var wg sync.WaitGroup
+	for range jobs {
+		wg.Go(func() {
+			for name := range work {
+				if ctx.Err() != nil {
+					return
+				}
+				t := time.Now()
+				var o liveOutcome
+				var err error
+				if slowSet[name] {
+					o, err = c.compareAtOnce(ctx, name)
+				} else {
+					o, err = c.compare(ctx, name)
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				o.name, o.err, o.took = name, err, time.Since(t)
+				out <- o
+			}
+		})
+	}
+	wg.Wait()
+	close(out)
+	if err := context.Cause(ctx); err != nil {
+		return nil, err
+	}
+	outcomes := make([]liveOutcome, 0, len(ordered))
+	for o := range out {
+		outcomes = append(outcomes, o)
+	}
+	slices.SortFunc(outcomes, func(a, b liveOutcome) int { return strings.Compare(a.name, b.name) })
+	return outcomes, nil
 }
 
 func (c *cliRuns) compare(ctx context.Context, name string) (liveOutcome, error) {
@@ -133,6 +189,19 @@ func (c *cliRuns) compare(ctx context.Context, name string) (liveOutcome, error)
 	}
 	port, err := c.side(ctx, name, "port")
 	if err != nil {
+		return liveOutcome{}, err
+	}
+	return liveOutcome{reference: reference, diffs: liveDiffs(name, reference, port)}, nil
+}
+
+func (c *cliRuns) compareAtOnce(ctx context.Context, name string) (liveOutcome, error) {
+	var reference, port sdkparity.Recording
+	var referenceErr, portErr error
+	var sides sync.WaitGroup
+	sides.Go(func() { reference, referenceErr = c.side(ctx, name, "reference") })
+	sides.Go(func() { port, portErr = c.side(ctx, name, "port") })
+	sides.Wait()
+	if err := errors.Join(referenceErr, portErr); err != nil {
 		return liveOutcome{}, err
 	}
 	return liveOutcome{reference: reference, diffs: liveDiffs(name, reference, port)}, nil
@@ -226,24 +295,21 @@ func inForceScenarios(family string) ([]string, error) {
 	return in, nil
 }
 
-func realCLIRecordings() ([]string, error) {
-	names, err := allScenarios()
+// realInForceScenarios names every recorded scenario in force that drives the real CLI (sc.CLI == nil).
+func realInForceScenarios(family string) ([]string, error) {
+	inForce, err := inForceScenarios(family)
 	if err != nil {
 		return nil, err
 	}
 	var real []string
-	for _, name := range names {
+	for _, name := range inForce {
 		sc, _, err := loadScenario(name)
 		if err != nil {
 			return nil, err
 		}
-		if sc.CLI != nil {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(corpusDir(), "recordings", filepath.FromSlash(name), "meta.json")); err == nil {
+		if sc.CLI == nil {
 			real = append(real, name)
 		}
 	}
-	slices.Sort(real)
 	return real, nil
 }

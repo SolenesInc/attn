@@ -62,6 +62,8 @@ var (
 	volatileHeaders  = []string{"x-claude-code-session-id", "x-stainless-retry-count", "x-stainless-runtime-version", "content-length"}
 )
 
+const SDKPlaceholder = "<sdk>"
+
 func Normalize(r Recording) Channels {
 	ch := Channels{}
 	for _, s := range r.Spawns {
@@ -69,9 +71,15 @@ func Normalize(r Recording) Channels {
 		var env []string
 		for _, e := range s.Env {
 			key := strings.TrimLeft(strings.SplitN(e, "=", 2)[0], "+~-")
-			if !slices.Contains(platformEnv, key) {
-				env = append(env, e)
+			if slices.Contains(platformEnv, key) {
+				continue
 			}
+			if r.Meta.SDK != "" {
+				if k, v, ok := strings.Cut(e, "="); ok && v == r.Meta.SDK {
+					e = k + "=" + SDKPlaceholder
+				}
+			}
+			env = append(env, e)
 		}
 		sort.Strings(env)
 		ch[ChannelEnv] = append(ch[ChannelEnv], Item{Value: mustJSON(env)})

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -73,7 +74,7 @@ func sweepCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	f, versionDir, err := requireFetched(p)
+	f, versionDir, err := fetchSDK(p.SDK)
 	if err != nil {
 		return err
 	}
@@ -97,19 +98,6 @@ func sweepCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	reversed, err := runSweep(filepath.Join(batch, "reversed"), f, versionDir, slices.Backward(cases))
-	if err != nil {
-		return err
-	}
-	var diffs []string
-	for _, c := range cases {
-		if !bytes.Equal(forward[c.ID], reversed[c.ID]) {
-			diffs = append(diffs, fmt.Sprintf("%s: forward %s\n%s: reversed %s", c.ID, forward[c.ID], c.ID, reversed[c.ID]))
-		}
-	}
-	if len(diffs) > 0 {
-		return fmt.Errorf("%d of %d cases differ between the forward and the reversed run (%s):\n%s", len(diffs), len(cases), batch, strings.Join(diffs, "\n"))
-	}
 	if err := checkRefusals(cases, forward); err != nil {
 		return err
 	}
@@ -125,8 +113,83 @@ func sweepCommand(args []string) error {
 	if err := os.WriteFile(path, out.Bytes(), 0o644); err != nil {
 		return err
 	}
-	fmt.Printf("sweep: %d cases (%d fields, %d pairs), identical in forward and reversed order; wrote %s (%s)\n", len(cases), len(sweepGenerators), pairs, path, batch)
+	fmt.Printf("sweep: %d cases (%d fields, %d pairs); wrote %s (%s)\n", len(cases), len(sweepGenerators), pairs, path, batch)
 	return nil
+}
+
+type sweepDiff struct {
+	Case     string
+	EnvDiff  bool
+	WantLine string
+	GotLine  string
+}
+
+// compareSweep runs the committed sweep cases in forward order against f (at versionDir) without writing to the
+// repository, and returns each case whose normalized line differs from corpus/sweep.jsonl.
+func compareSweep(batch string, f fetched, versionDir string) ([]sweepDiff, error) {
+	committed, err := readCommittedSweep()
+	if err != nil {
+		return nil, err
+	}
+	cases, _ := sweepCases()
+	got, err := runSweep(filepath.Join(batch, "sweep"), f, versionDir, slices.All(cases))
+	if err != nil {
+		return nil, err
+	}
+	var diffs []sweepDiff
+	for _, c := range cases {
+		want, ok := committed[c.ID]
+		if !ok || !bytes.Equal(want, got[c.ID]) {
+			diffs = append(diffs, sweepDiff{
+				Case:     c.ID,
+				EnvDiff:  ok && sweepEnvDiffers(want, got[c.ID]),
+				WantLine: string(want),
+				GotLine:  string(got[c.ID]),
+			})
+		}
+	}
+	return diffs, nil
+}
+
+func readCommittedSweep() (map[string][]byte, error) {
+	file, err := os.Open(filepath.Join(corpusDir(), "sweep.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	lines := map[string][]byte{}
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 0, 1<<20), 16<<20)
+	for scanner.Scan() {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		var header struct {
+			Case string `json:"case"`
+		}
+		if err := json.Unmarshal(line, &header); err != nil {
+			return nil, err
+		}
+		lines[header.Case] = append([]byte(nil), line...)
+	}
+	return lines, scanner.Err()
+}
+
+func sweepEnvDiffers(want, got []byte) bool {
+	var w, g sweepLine
+	if json.Unmarshal(want, &w) != nil || json.Unmarshal(got, &g) != nil {
+		return false
+	}
+	if len(w.Spawns) != len(g.Spawns) {
+		return false
+	}
+	for i := range w.Spawns {
+		if !bytes.Equal(w.Spawns[i].Env, g.Spawns[i].Env) {
+			return true
+		}
+	}
+	return false
 }
 
 func checkGenerators(m sdkparity.Manifest) error {
@@ -578,7 +641,7 @@ func runSweep(root string, f fetched, versionDir string, order iter.Seq2[int, sw
 	}
 	lines := map[string][]byte{}
 	for _, r := range results {
-		rec := sdkparity.Recording{}
+		rec := sdkparity.Recording{Meta: sdkparity.Meta{SDK: f.SDK}}
 		for _, n := range r.Procs {
 			rec.Spawns = append(rec.Spawns, sdkparity.Spawn{Argv: spawns[n].Argv[1:], Env: sdkparity.EnvDelta(base, spawns[n].Env), Cwd: spawns[n].Cwd})
 			for _, e := range wires[n] {

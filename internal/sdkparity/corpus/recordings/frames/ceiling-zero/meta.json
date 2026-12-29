@@ -1,9 +1,9 @@
 {
   "scenario": "frames/ceiling-zero",
-  "scenario_sha256": "76e094b9cb48f75138072d5a4b88fcd3d6d2e3c340945801bae144c969c23dea",
+  "scenario_sha256": "684fc3a82b18aef974f31fb875dd82a5f0bd8197046f4268dd4f90fa92153ed5",
   "sdk": "0.3.356",
   "cli": "2.1.356",
   "platform": "linux-amd64",
-  "duration_ms": 605274,
-  "identical_runs": 10
+  "duration_ms": 3550,
+  "identical_runs": 2
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,7 +57,7 @@ func transcriptsCommand(paths []string) error {
 	if err != nil {
 		return err
 	}
-	_, versionDir, err := requireFetched(p)
+	_, versionDir, err := fetchSDK(p.SDK)
 	if err != nil {
 		return err
 	}
@@ -88,6 +89,152 @@ func transcriptsCommand(paths []string) error {
 	}
 	fmt.Printf("transcripts: the port matches the reference in %d cases (%s)\n", len(paths), batch)
 	return nil
+}
+
+type transcriptDiff struct {
+	Case string
+	Diff string
+}
+
+// compareTranscripts runs every committed transcript case supported on this host through the reference SDK at
+// versionDir without modifying any corpus file and returns each case whose answer differs from its committed want.
+func compareTranscripts(batch, versionDir string) ([]transcriptDiff, error) {
+	paths, err := filepath.Glob(filepath.Join(corpusDir(), "transcripts", "*", "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	var eligible []string
+	for _, p := range paths {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return nil, err
+		}
+		c, err := sdkparity.ReadTranscriptCase(data)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		if len(c.Modes) > 0 && os.Geteuid() == 0 {
+			continue
+		}
+		// The default macOS file system takes two such names for one file.
+		if runtime.GOOS == "darwin" && c.NamesDifferOnlyInCase() {
+			continue
+		}
+		eligible = append(eligible, p)
+	}
+	runs, err := groupTranscripts(eligible)
+	if err != nil {
+		return nil, err
+	}
+	var diffs []transcriptDiff
+	for i, run := range runs {
+		run.SDK = filepath.Join(versionDir, "sdk", "sdk.mjs")
+		got, err := run.evaluate(filepath.Join(batch, "transcripts", strconv.Itoa(i)))
+		if err != nil {
+			return nil, err
+		}
+		for j, answer := range got {
+			if d := run.want[j].Want.Difference(answer); d != "" {
+				rel, _ := filepath.Rel(filepath.Join(corpusDir(), "transcripts"), run.paths[j])
+				diffs = append(diffs, transcriptDiff{Case: strings.TrimSuffix(filepath.ToSlash(rel), ".json"), Diff: d})
+			}
+		}
+	}
+	slices.SortFunc(diffs, func(a, b transcriptDiff) int { return strings.Compare(a.Case, b.Case) })
+	return diffs, nil
+}
+
+// upgradeTranscripts runs every committed transcript case through the reference SDK at versionDir and rewrites only
+// the cases whose answer changed.
+func upgradeTranscripts(batch, versionDir string) ([]string, error) {
+	paths, err := filepath.Glob(filepath.Join(corpusDir(), "transcripts", "*", "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	runs, err := groupTranscripts(paths)
+	if err != nil {
+		return nil, err
+	}
+	var changed []string
+	for i, run := range runs {
+		run.SDK = filepath.Join(versionDir, "sdk", "sdk.mjs")
+		got, err := run.evaluate(filepath.Join(batch, "transcripts", strconv.Itoa(i)))
+		if err != nil {
+			return nil, err
+		}
+		for j, answer := range got {
+			if run.want[j].Want.Difference(answer) == "" {
+				continue
+			}
+			run.want[j].Want = answer
+			encoded, err := run.want[j].Encode()
+			if err != nil {
+				return nil, err
+			}
+			if err := os.WriteFile(run.paths[j], encoded, 0o644); err != nil {
+				return nil, err
+			}
+			rel, _ := filepath.Rel(filepath.Join(corpusDir(), "transcripts"), run.paths[j])
+			changed = append(changed, strings.TrimSuffix(filepath.ToSlash(rel), ".json"))
+		}
+	}
+	slices.Sort(changed)
+	return changed, nil
+}
+
+func (run *transcriptRun) evaluate(dir string) ([]sdkparity.TranscriptAnswer, error) {
+	for i, c := range run.want {
+		root := filepath.Join(dir, "cases", strconv.Itoa(i))
+		if err := os.MkdirAll(root, 0o755); err != nil {
+			return nil, err
+		}
+		options, err := c.Place(root)
+		if err != nil {
+			return nil, err
+		}
+		placed := placedTranscript{Call: c.Call, Options: options, Refuse: c.Refuse, Lose: c.Lose, root: root}
+		if c.Call == "copyTranscriptForFork" {
+			placed.Source, placed.Output = filepath.Join(root, "source.jsonl"), filepath.Join(root, "output.jsonl")
+			if err := os.WriteFile(placed.Source, c.Source, 0o600); err != nil {
+				return nil, err
+			}
+		}
+		run.Cases = append(run.Cases, placed)
+	}
+	run.Out = filepath.Join(dir, "answers.json")
+	started := time.Now()
+	if err := run.reference(dir); err != nil {
+		return nil, err
+	}
+	for i, c := range run.want {
+		if err := c.Unlock(run.Cases[i].root); err != nil {
+			return nil, err
+		}
+	}
+	data, err := os.ReadFile(run.Out)
+	if err != nil {
+		return nil, err
+	}
+	var replies []transcriptReply
+	if err := json.Unmarshal(data, &replies); err != nil {
+		return nil, err
+	}
+	if len(replies) != len(run.Cases) {
+		return nil, fmt.Errorf("%s holds %d answers for %d cases", run.Out, len(replies), len(run.Cases))
+	}
+	answers := make([]sdkparity.TranscriptAnswer, len(replies))
+	for i, reply := range replies {
+		c, placed := run.want[i], run.Cases[i]
+		ans, err := reply.answer(placed, started)
+		if err != nil {
+			return nil, err
+		}
+		if ans.Folders, err = c.MadeFolders(placed.root); err != nil {
+			return nil, err
+		}
+		answers[i] = ans
+	}
+	return answers, nil
 }
 
 // groupTranscripts puts the cases one node process can run together: a process has one clock, one time zone and one

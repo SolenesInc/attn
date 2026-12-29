@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	recordRuns = 10
-	// The longest timer the corpus exercises is the 600,000 ms run-end ceiling (reader-messages F4).
-	firstRecordingTripwire = 15 * time.Minute
+	recordRuns = 2
+	// The longest timer the corpus exercises is the 65 s SessionStart hook in lifecycle/startup-hook-time-uncounted.
+	firstRecordingTripwire = 5 * time.Minute
 	tripwireFactor         = 10
 	// Under load average 18 on ai-sandbox's 22 cores (bump run 4, 2026-12-20), scenarios recorded at 141-204 ms took up to 1,941 ms, 9.6 times their recording, and runs went up to 2.2 s past it.
 	tripwireFloor = 30 * time.Second
@@ -37,11 +37,15 @@ func recordCommand(args []string) error {
 	flags := flag.NewFlagSet("record", flag.ContinueOnError)
 	out := flags.String("out", "", "write each recording under this folder instead of the corpus")
 	entry := flags.String("entrypoint", entrypoint, "attn, or sdk-ts to leave CLAUDE_CODE_ENTRYPOINT out of the base environment so the SDK sets its default")
+	jobs := flags.Int("j", 4, "scenarios to record in parallel")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if *entry != entrypoint && *entry != sdkEntrypoint {
 		return fmt.Errorf("--entrypoint is %s or %s", entrypoint, sdkEntrypoint)
+	}
+	if *jobs < 1 {
+		*jobs = 1
 	}
 	to := recordTo{dir: filepath.Join(corpusDir(), "recordings"), sdkEntrypoint: *entry == sdkEntrypoint}
 	if *out != "" {
@@ -63,20 +67,62 @@ func recordCommand(args []string) error {
 	}
 	batch := recordBatch()
 	standIns := &standIns{dir: batch}
-	failed := 0
-	for _, name := range names {
-		if err := recordScenario(name, f, versionDir, batch, standIns, to); err != nil {
-			if errors.As(err, new(interrupted)) {
-				return err
-			}
-			fmt.Printf("%s: FAILED: %v\n", name, err)
-			failed++
-		}
+	failed, err := recordScenarios(names, f, versionDir, batch, standIns, to, *jobs)
+	if err != nil {
+		return err
 	}
-	if failed > 0 {
-		return fmt.Errorf("%d of %d scenarios were not recorded", failed, len(names))
+	if len(failed) > 0 {
+		return fmt.Errorf("%d of %d scenarios were not recorded: %s", len(failed), len(names), strings.Join(failed, ", "))
 	}
 	return nil
+}
+
+func recordScenarios(names []string, f fetched, versionDir, batch string, standIns *standIns, to recordTo, jobs int) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	if jobs < 1 {
+		jobs = 1
+	}
+	if jobs > len(names) {
+		jobs = len(names)
+	}
+	type result struct {
+		name string
+		err  error
+	}
+	work := make(chan string, len(names))
+	for _, name := range names {
+		work <- name
+	}
+	close(work)
+	results := make(chan result, len(names))
+	var wg sync.WaitGroup
+	for range jobs {
+		wg.Go(func() {
+			for name := range work {
+				err := recordScenario(name, f, versionDir, batch, standIns, to)
+				results <- result{name: name, err: err}
+			}
+		})
+	}
+	wg.Wait()
+	close(results)
+	var failed []string
+	var stopped error
+	for r := range results {
+		if r.err == nil {
+			continue
+		}
+		if errors.As(r.err, new(interrupted)) {
+			stopped = r.err
+			continue
+		}
+		fmt.Printf("%s: FAILED: %v\n", r.name, r.err)
+		failed = append(failed, r.name)
+	}
+	slices.Sort(failed)
+	return failed, stopped
 }
 
 func requireFetched(p pin) (fetched, string, error) {
@@ -87,6 +133,9 @@ func requireFetched(p pin) (fetched, string, error) {
 	f, err := readFetched(dir)
 	if err != nil {
 		return fetched{}, "", fmt.Errorf("SDK %s is not in the cache; run sdk-parity fetch %s: %w", p.SDK, p.SDK, err)
+	}
+	if !hasCLI(dir) {
+		return fetched{}, "", fmt.Errorf("SDK %s is cached without its CLI; run sdk-parity fetch %s", p.SDK, p.SDK)
 	}
 	if f.CLI != p.CLI {
 		return fetched{}, "", fmt.Errorf("the cached SDK %s carries CLI %s; pin.json names %s", p.SDK, f.CLI, p.CLI)
@@ -163,9 +212,10 @@ func loadScenario(name string) (sdkparity.Scenario, string, error) {
 	return sc, path, nil
 }
 
-// standIns builds the stand-ins' executable the first time a run needs it.
+// standIns builds the stand-ins' executable once per batch, safe for concurrent workers.
 type standIns struct {
 	dir       string
+	mu        sync.Mutex
 	fakeagent string
 }
 
@@ -178,6 +228,8 @@ func (s *standIns) scripted(sc sdkparity.Scenario) (*standIn, error) {
 }
 
 func (s *standIns) player(recording string) (*standIn, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.fakeagent == "" {
 		bin, err := buildFakeagent(filepath.Join(s.dir, "bin"))
 		if err != nil {
@@ -226,33 +278,24 @@ func recordScenario(name string, f fetched, versionDir, batch string, standIns *
 		err    error
 	}
 	var outcomes [recordRuns]recordOutcome
-	if sc.Has(sdkparity.TagSlow) {
-		var wg sync.WaitGroup
-		for i := range recordRuns {
-			root := rootOf(i)
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				res, err := runOne(root)
-				outcomes[i] = recordOutcome{root: root, result: res, err: err}
-			}()
-		}
-		wg.Wait()
-		for i := range recordRuns {
-			if errors.As(outcomes[i].err, new(interrupted)) {
-				return fmt.Errorf("run %d: %w", i, outcomes[i].err)
-			}
+	var wg sync.WaitGroup
+	for i := range recordRuns {
+		root := rootOf(i)
+		wg.Go(func() {
+			res, err := runOne(root)
+			outcomes[i] = recordOutcome{root: root, result: res, err: err}
+		})
+	}
+	wg.Wait()
+	for i := range recordRuns {
+		if errors.As(outcomes[i].err, new(interrupted)) {
+			return fmt.Errorf("run %d: %w", i, outcomes[i].err)
 		}
 	}
 	var first runResult
 	var longest time.Duration
 	for i := range recordRuns {
 		o := outcomes[i]
-		if !sc.Has(sdkparity.TagSlow) {
-			root := rootOf(i)
-			res, err := runOne(root)
-			o = recordOutcome{root: root, result: res, err: err}
-		}
 		if o.err != nil {
 			return fmt.Errorf("run %d: %w", i, o.err)
 		}

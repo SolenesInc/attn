@@ -5,15 +5,22 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/builtinfacts"
 	"github.com/victorarias/attn/internal/sdkparity"
+	"github.com/victorarias/attn/internal/setting"
 	"golang.org/x/mod/semver"
 )
 
+const claudeHarness = "claude"
+
 // oldestSDKCommand asks a CLI for the oldest SDK it serves, with get_binary_version, which the SDK never sends, and
-// fails when the pin is below it (D17).
+// fails when the pin is below it.
 func oldestSDKCommand(args []string) error {
 	flags := flag.NewFlagSet("oldest-sdk", flag.ContinueOnError)
 	cliPath := flags.String("cli", "", "ask this claude in place of the pinned CLI")
@@ -27,16 +34,22 @@ func oldestSDKCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	f, versionDir, err := requireFetched(p)
-	if err != nil {
-		return err
-	}
-	cli := "CLI " + f.CLI
+	var f fetched
+	var versionDir string
+	cli := ""
 	if *cliPath != "" {
-		if f.CLI, err = isolatedVersion(*cliPath); err != nil {
+		v, err := isolatedVersion(*cliPath)
+		if err != nil {
 			return err
 		}
+		f = fetched{CLI: v}
 		cli = "CLI " + f.CLI + " at " + *cliPath
+	} else {
+		f, versionDir, err = requireFetched(p)
+		if err != nil {
+			return err
+		}
+		cli = "CLI " + f.CLI
 	}
 	answer, err := binaryVersion(f, versionDir, *cliPath)
 	if err != nil {
@@ -50,6 +63,48 @@ func oldestSDKCommand(args []string) error {
 	}
 	fmt.Printf("%s serves SDKs from %s; the pin, SDK %s, is not below it\n", cli, answer.OldestDesktopSDK, p.SDK)
 	return nil
+}
+
+type installedCLIVersion struct {
+	Path             string
+	CLI              string
+	OldestDesktopSDK string
+}
+
+// installedOldestSDK asks the machine's installed Claude Code (resolved in attn's order: claude_chat_executable
+// setting, ATTN_CLAUDE_CHAT_EXECUTABLE, or PATH) for get_binary_version without downloading a cached CLI.
+func installedOldestSDK() (installedCLIVersion, error) {
+	exe, err := chatExecutable()
+	if err != nil {
+		return installedCLIVersion{}, err
+	}
+	v, err := isolatedVersion(exe)
+	if err != nil {
+		return installedCLIVersion{}, fmt.Errorf("%s: %w", exe, err)
+	}
+	answer, err := binaryVersion(fetched{CLI: v}, "", exe)
+	if err != nil {
+		return installedCLIVersion{}, fmt.Errorf("%s (%s): %w", exe, v, err)
+	}
+	if answer.OldestDesktopSDK == "" {
+		return installedCLIVersion{}, fmt.Errorf("CLI %s at %s answered get_binary_version with no oldestDesktopSdk", v, exe)
+	}
+	return installedCLIVersion{Path: exe, CLI: v, OldestDesktopSDK: answer.OldestDesktopSDK}, nil
+}
+
+// chatExecutable resolves claude_chat_executable in the daemon's order: the attn setting (when attn is reachable),
+// then ATTN_CLAUDE_CHAT_EXECUTABLE, then the chat adapter's default on PATH.
+func chatExecutable() (string, error) {
+	configured := ""
+	if out, err := exec.Command("attn", "settings", "get", setting.ChatExecutable.For(claudeHarness).Key).Output(); err == nil {
+		configured = strings.TrimSpace(string(out))
+	}
+	facts, ok := builtinfacts.Adapter(claudeHarness, harness.Chat)
+	if !ok {
+		return "", errors.New("attn has no Claude chat adapter")
+	}
+	exe := facts.Executable
+	return exec.LookPath(harness.ResolveExecutable(exe.Env, configured, exe.Default))
 }
 
 type binaryVersionAnswer struct {

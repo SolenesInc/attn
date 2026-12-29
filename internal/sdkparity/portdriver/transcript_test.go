@@ -3,10 +3,8 @@ package portdriver_test
 import (
 	"os"
 	"runtime"
-	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/sdkparity"
 	"github.com/victorarias/attn/internal/sdkparity/corpus"
 	"github.com/victorarias/attn/internal/sdkparity/portdriver"
 )
@@ -34,7 +32,7 @@ func TestEveryTranscriptCaseReplays(t *testing.T) {
 				t.Skip("root reads a file whatever its permissions")
 			}
 			// The default macOS file system takes two such names for one file.
-			if runtime.GOOS == "darwin" && namesDifferOnlyInCase(c.Files) {
+			if runtime.GOOS == "darwin" && c.NamesDifferOnlyInCase() {
 				t.Skip("two of its files differ only in case")
 			}
 			got, err := portdriver.Transcript(bin, c, t.TempDir())
@@ -46,12 +44,4 @@ func TestEveryTranscriptCaseReplays(t *testing.T) {
 			}
 		})
 	}
-}
-
-func namesDifferOnlyInCase(files map[string]sdkparity.Lines) bool {
-	folded := map[string]bool{}
-	for name := range files {
-		folded[strings.ToLower(name)] = true
-	}
-	return len(folded) < len(files)
 }

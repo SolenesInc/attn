@@ -2,9 +2,9 @@
   "changelog": [
     "0.3.354#4"
   ],
-  "tags": [
-    "slow"
-  ],
+  "parentEnv": {
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "1000"
+  },
   "queries": [
     {
       "prompt": "string",
@@ -178,7 +178,7 @@
       }
     },
     {
-      "sleep": 605000
+      "sleep": 1500
     },
     {
       "emit": {
@@ -270,7 +270,7 @@
       }
     },
     {
-      "sleep": 5000
+      "sleep": 500
     },
     {
       "emit": {
