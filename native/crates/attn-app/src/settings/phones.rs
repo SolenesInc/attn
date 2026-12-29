@@ -245,11 +245,7 @@ fn link_text(link: &PhoneLink) -> (String, bool) {
     let error = link.error.as_deref().filter(|e| !e.is_empty());
     match (link.state.as_str(), error) {
         ("connected", _) => (
-            if link.cloud_url.is_empty() {
-                "Connected to Attn Cloud.".into()
-            } else {
-                format!("Connected to Attn Cloud at {}", link.cloud_url)
-            },
+            format!("Connected to Attn Cloud at {}", link.cloud_url),
             false,
         ),
         ("connecting", Some(error)) => (

@@ -6313,6 +6313,7 @@ fn settings_phones(dark: bool) {
             message(PhonesUpdatedMessage {
                 link: PhoneLink {
                     state: "connected".into(),
+                    cloud_url: "https://cloud.attn.codes".into(),
                     ..PhoneLink::default()
                 },
                 ..PhonesUpdatedMessage::new()
@@ -6353,6 +6354,7 @@ fn settings_phones_rules(dark: bool) {
                 message(PhonesUpdatedMessage {
                     link: PhoneLink {
                         state: "connected".into(),
+                        cloud_url: "https://cloud.attn.codes".into(),
                         ..PhoneLink::default()
                     },
                     ..PhonesUpdatedMessage::new()
@@ -6610,6 +6612,7 @@ fn settings_refused_rows(dark: bool) {
                 message(PhonesUpdatedMessage {
                     link: PhoneLink {
                         state: "connected".into(),
+                        cloud_url: "https://cloud.attn.codes".into(),
                         ..PhoneLink::default()
                     },
                     pairings: vec![
@@ -7525,6 +7528,7 @@ fn settings_smallest_pages(dark: bool) {
                     message(PhonesUpdatedMessage {
                         link: PhoneLink {
                             state: "connected".into(),
+                            cloud_url: "https://cloud.attn.codes".into(),
                             ..PhoneLink::default()
                         },
                         pairings: vec![
