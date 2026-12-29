@@ -51,7 +51,7 @@ jobs:
     runs-on: macos-26
     environment: testflight
     concurrency:
-      group: testflight
+      group: testflight-board-handwriting-prototype
       cancel-in-progress: false
     permissions:
       contents: read
