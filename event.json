@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A chat commit fails at once with database is locked when another connection has the lock",
+  "at": "2026-12-29T00:19:48.942Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52399746932",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "f7bd9710d972a0614d198c43273be9efa5614dc1"
+}
