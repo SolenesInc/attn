@@ -1279,11 +1279,23 @@ const FAILURE_SENTENCE_W: f32 = 200.0;
 pub fn chat_failure_bar(
     key: impl Into<String>,
     sentence: String,
+    note: Option<String>,
     (details, error): (Option<El>, Option<(String, String)>),
     steps: Vec<El>,
     t: &Tokens,
 ) -> El {
     let key = key.into();
+    let sentence = words(sentence, Type::Name, t.text_primary)
+        .key(format!("{key}.says"))
+        .wrap()
+        .shrink()
+        .min_w(0.0);
+    let message = match note {
+        None => sentence,
+        Some(note) => door::gap(col().shrink().min_w(0.0), Space::S4)
+            .child(sentence)
+            .child(failure_note(&key, note, t)),
+    };
     let said = door::gap(
         row()
             .items_center()
@@ -1293,13 +1305,7 @@ pub fn chat_failure_bar(
         Space::S8,
     )
     .child(icon(&crate::icon::FAILED, IconSize::Small, t.error))
-    .child(
-        words(sentence, Type::Name, t.text_primary)
-            .key(format!("{key}.says"))
-            .wrap()
-            .shrink()
-            .min_w(0.0),
-    );
+    .child(message);
     let line = door::gaps(
         row().w_full().flex_wrap().items_center(),
         Space::S8,
@@ -1338,6 +1344,7 @@ pub fn chat_failure_bar(
 pub fn chat_failure_card(
     key: impl Into<String>,
     heading: String,
+    note: Option<String>,
     error: Option<(String, String)>,
     steps: Vec<El>,
     t: &Tokens,
@@ -1371,9 +1378,16 @@ pub fn chat_failure_card(
             .key(format!("{key}.title"))
             .wrap(),
     )
+    .children(note.map(|note| failure_note(&key, note, t)))
     .children(error.map(|(key, error)| error_box(key, error, t)))
     .children(foot);
     door::corner(card, Radius::Card)
+}
+
+fn failure_note(key: &str, note: String, t: &Tokens) -> El {
+    words(note, Type::Body, t.text_secondary)
+        .key(format!("{key}.note"))
+        .wrap()
 }
 
 /// A picture or file in a line of words, as the composer draws it.

@@ -1,3 +1,5 @@
+mod recovery;
+
 use super::*;
 use crate::wire::chat_tile::{press_chord, talked};
 use crate::wire::settings::harness_catalogs::{model, options};
@@ -784,17 +786,23 @@ fn chip(world: &World) -> String {
         .unwrap_or_default()
 }
 
+fn limited_account(seconds: i64) -> Value {
+    let mut reply = account(["ChatGPT", "Anthropic key", "OpenCode Go"]);
+    reply["provider"]["connections"][2]["limits"] = json!([{
+        "name": "5-hour", "percent": 100, "serves": ["opencode-go"],
+        "resets_at": attn_testkit::WALL_START_MS / 1000 + seconds
+    }]);
+    reply
+}
+
+fn at_limit(daemon: &Daemon, seconds: i64) {
+    daemon.on("chat_providers", move |_| limited_account(seconds));
+}
+
 fn limited(model: &str, seconds: i64) -> World {
     let daemon = attnx();
     offers(&daemon, &["opencode-go/glm", "opencode/glm"]);
-    daemon.on("chat_providers", move |_| {
-        let mut reply = account(["none", "none", "OpenCode Go"]);
-        reply["provider"]["connections"][2]["limits"] = json!([{
-            "name": "5-hour", "percent": 100, "serves": ["opencode-go"],
-            "resets_at": attn_testkit::WALL_START_MS / 1000 + seconds
-        }]);
-        reply
-    });
+    at_limit(&daemon, seconds);
     chat(daemon, chat_session(None), model)
 }
 

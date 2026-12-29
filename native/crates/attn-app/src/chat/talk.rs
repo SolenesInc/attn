@@ -97,8 +97,30 @@ pub(super) struct Message {
     pub(super) pictures: Vec<Held>,
     files: Vec<files::Attached>,
     after_turn: bool,
+    send_anyway: bool,
     /// Where it goes on from, unless that is the chat's latest place.
     from: Option<Start>,
+}
+
+struct Attempt {
+    pick: (Harness, String),
+    after_turn: bool,
+    after_row: Option<String>,
+    checking: bool,
+}
+
+impl Attempt {
+    fn current(&self, state: &State, session: &str) -> bool {
+        state.facts.connection == attn_client::Connection::Connected
+            && picked(state, session).as_ref() == Some(&self.pick)
+            && state.facts.chats.get(session).is_some_and(|chat| {
+                !chat
+                    .rows()
+                    .rev()
+                    .take_while(|row| Some(row.id()) != self.after_row.as_deref())
+                    .any(|row| row.kind() == Some(RowKind::Assistant))
+            })
+    }
 }
 
 pub(crate) struct Talk {
@@ -109,6 +131,7 @@ pub(crate) struct Talk {
     pub(super) uploading: HashSet<String>,
     awaiting_uploads: VecDeque<Message>,
     pending_sends: PendingMutations<Message>,
+    attempt: Option<Attempt>,
     stops: Vec<String>,
     /// The sends from another place, until the chat went on there or gave the words back.
     moves: Vec<String>,
@@ -137,6 +160,7 @@ impl Default for Talk {
             uploading: HashSet::new(),
             awaiting_uploads: VecDeque::new(),
             pending_sends: PendingMutations::new(0, 1),
+            attempt: None,
             stops: Vec::new(),
             moves: Vec::new(),
             writing: false,
@@ -172,7 +196,19 @@ impl Talk {
         attached
     }
 
+    fn drop_empty_attempt(&mut self) {
+        if self.attempt.is_some() && self.draft.text.trim().is_empty() {
+            self.attempt = None;
+        }
+    }
+
+    fn remove_chip(&mut self, id: &str) {
+        composer_md::remove_chip(&mut self.draft, id);
+        self.drop_empty_attempt();
+    }
+
     pub(super) fn forget_typing(&mut self) {
+        self.attempt = None;
         self.history_nav = None;
         self.slash_index = 0;
         self.caret_after_typing = None;
@@ -324,6 +360,7 @@ impl Talk {
             }
         }
         rebuilt.into_draft(&mut self.draft);
+        self.drop_empty_attempt();
     }
 }
 
@@ -671,17 +708,42 @@ fn all_history(chat: Option<&Chat>, talk: &Talk) -> Vec<String> {
 }
 
 pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
-    say(state, session, false, tx);
+    say(state, session, Send::Now, tx);
 }
 
-fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
-    state.window.desk.chats.refused = None;
+enum Send {
+    Now,
+    Queue,
+    Anyway,
+}
+
+pub(super) fn send_anyway(state: &mut State, session: &str, tx: &mut Tx) {
+    say(state, session, Send::Anyway, tx);
+}
+
+fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
     if set_up(state, session, tx) {
         return;
     }
+    let after_turn = match send {
+        Send::Now => false,
+        Send::Queue => true,
+        Send::Anyway => {
+            let Some(attempt) = limited_draft(state, session) else {
+                return;
+            };
+            if !attempt.current(state, session)
+                || super::failure::reached(state, &attempt.pick).is_none()
+            {
+                return;
+            }
+            attempt.after_turn
+        }
+    };
     let from = talk_of(state, session).start();
     let mut message = Message {
         after_turn: after_turn && from.is_none(),
+        send_anyway: matches!(send, Send::Anyway),
         from: from.clone(),
         ..talk_of(state, session).composed()
     };
@@ -702,6 +764,14 @@ fn say(state: &mut State, session: &str, after_turn: bool, tx: &mut Tx) {
     if !arrived && refuses {
         let said = "A file is still on its way to the agent. Send your words when it has arrived.";
         state.window.notify(said.to_owned(), tx);
+        return;
+    }
+    if !message.send_anyway
+        && (!refuses || !message.pictures.is_empty())
+        && let Some(pick) = picked(state, session)
+        && super::failure::reached(state, &pick).is_some()
+    {
+        attempted(state, session, pick, message.after_turn, false);
         return;
     }
     let talk = talk_of(state, session);
@@ -843,7 +913,7 @@ fn file_failed(state: &mut State, session: &str, id: &str, why: &str, tx: &mut T
     };
     give_back_holding(talk, |message| message.files.iter().any(|f| f.id == id));
     let wanted = talk.draft.pills().any(|(_, held)| held == id);
-    composer_md::remove_chip(&mut talk.draft, id);
+    talk.remove_chip(id);
     let Some(at) = talk.files.iter().position(|file| file.id == id) else {
         return;
     };
@@ -892,7 +962,7 @@ pub(super) fn focus_composer(state: &State, session: &str, tx: &mut Tx) {
 }
 
 pub(super) fn detach(state: &mut State, session: &str, id: &str) {
-    composer_md::remove_chip(&mut talk_of(state, session).draft, id);
+    talk_of(state, session).remove_chip(id);
     changed(state);
 }
 
@@ -929,7 +999,7 @@ pub(super) fn uploaded(
         give_back_holding(talk, |message| {
             (message.pictures.iter()).any(|held| held.picture.id == id)
         });
-        composer_md::remove_chip(&mut talk.draft, id);
+        talk.remove_chip(id);
         talk.pictures.retain(|at| at.held.picture.id != id);
         images::forget_chat(state, session, id);
         (state.window).notify(format!("Could not attach the picture: {why}"), tx);
@@ -1003,6 +1073,7 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
         text: message.text,
         pictures: (!pictures.is_empty()).then_some(pictures),
         after_turn: message.after_turn.then_some(true),
+        send_anyway: message.send_anyway.then_some(true),
         place: message.from.as_ref().map(Start::place),
         restore_files: (message.from.as_ref())
             .is_some_and(|from| from.restores)
@@ -1065,6 +1136,7 @@ fn answered(
     let Some(message) = talk.pending_sends.take_in_flight(request) else {
         return;
     };
+    let after_turn = message.after_turn;
     talk.moves.retain(|sent| sent != request);
     let queued = talk.pending_sends.take_queued();
     let uploading = std::mem::take(&mut talk.awaiting_uploads);
@@ -1088,33 +1160,93 @@ fn answered(
             tx,
         );
     }
-    if let Some((h, model)) = pick
+    if let Some(pick) = pick
         && super::active_chat_session(state).as_deref() == Some(session)
     {
-        state.window.desk.chats.refused = Some((session.to_owned(), h, model));
-        follow_refusal(state, tx);
+        attempted(state, session, pick, after_turn, true);
+        follow_attempt(state, session, tx);
     }
 }
 
+fn attempted(
+    state: &mut State,
+    session: &str,
+    pick: (Harness, String),
+    after_turn: bool,
+    checking: bool,
+) {
+    let after_row = state
+        .facts
+        .chats
+        .get(session)
+        .and_then(|chat| chat.rows().next_back().map(|row| row.id().to_owned()));
+    talk_of(state, session).attempt = Some(Attempt {
+        pick,
+        after_turn,
+        after_row,
+        checking,
+    });
+    changed(state);
+}
+
+fn limited_draft<'a>(state: &'a State, session: &str) -> Option<&'a Attempt> {
+    let talk = state.window.desk.chats.talks.get(session)?;
+    talk.attempt.as_ref().filter(|attempt| !attempt.checking)
+}
+
+pub(super) fn attempted_pick<'a>(state: &'a State, session: &str) -> Option<&'a (Harness, String)> {
+    Some(&limited_draft(state, session)?.pick)
+}
+
 pub(crate) fn follow_refusal(state: &mut State, tx: &mut Tx) {
-    let Some((session, h, model)) = state.window.desk.chats.refused.take() else {
+    let pending: Vec<_> = (state.window.desk.chats.talks.iter())
+        .filter(|(_, talk)| talk.attempt.is_some())
+        .map(|(session, _)| session.clone())
+        .collect();
+    for session in pending {
+        follow_attempt(state, &session, tx);
+    }
+}
+
+fn follow_attempt(state: &mut State, session: &str, tx: &mut Tx) {
+    let Some(talk) = state.window.desk.chats.talks.get_mut(session) else {
         return;
     };
-    if state.facts.connection != attn_client::Connection::Connected
-        || !super::composer_focused(state, tx)
-        || super::active_chat_session(state).as_ref() != Some(&session)
-        || !picked(state, &session).is_some_and(|(current, id)| current == h && id == model)
-    {
+    let Some(mut attempt) = talk.attempt.take() else {
+        return;
+    };
+    if talk.draft.text.trim().is_empty() || !attempt.current(state, session) {
+        changed(state);
         return;
     }
-    if model.is_empty() {
-        open_picker(state, &session, &h, tx);
-    } else if state.window.accounts.reading(&h)
-        || catalogs::at(state, &h.host, false, &h.agent, CHAT_KIND, true).loading
-    {
-        state.window.desk.chats.refused = Some((session, h, model));
+    if attempt.checking {
+        if !super::composer_focused(state, tx)
+            || super::active_chat_session(state).as_deref() != Some(session)
+        {
+            return;
+        }
+        let (h, model) = &attempt.pick;
+        if model.is_empty() {
+            open_picker(state, session, h, tx);
+            return;
+        }
+        if state.window.accounts.reading(h)
+            || catalogs::at(state, &h.host, false, &h.agent, CHAT_KIND, true).loading
+        {
+            talk_of(state, session).attempt = Some(attempt);
+            return;
+        }
+    }
+    if super::failure::reached(state, &attempt.pick).is_some() {
+        if attempt.checking {
+            attempt.checking = false;
+            changed(state);
+        }
+        talk_of(state, session).attempt = Some(attempt);
+    } else if attempt.checking {
+        set_up(state, session, tx);
     } else {
-        set_up(state, &session, tx);
+        changed(state);
     }
 }
 
@@ -1256,7 +1388,7 @@ fn says_nothing_yet(state: &State, session: &str) -> bool {
     })
 }
 
-fn picked(state: &State, session: &str) -> Option<(Harness, String)> {
+pub(super) fn picked(state: &State, session: &str) -> Option<(Harness, String)> {
     let (host, agent) = machine_and_picked_harness(state, session)?;
     Some((
         Harness { host, agent },
@@ -1357,6 +1489,12 @@ pub(super) fn follow_clock(state: &mut State, now_ms: i64) -> bool {
     let mut any = false;
     let sessions: Vec<String> = state.window.desk.chats.tiles.keys().cloned().collect();
     for session in sessions {
+        if let Some(pick) = attempted_pick(state, &session)
+            && super::failure::reached(state, pick).is_none()
+        {
+            talk_of(state, &session).attempt = None;
+            any = true;
+        }
         let Some(talk) = state.window.desk.chats.talks.get_mut(&session) else {
             continue;
         };
@@ -1375,12 +1513,12 @@ pub(super) fn follow_clock(state: &mut State, now_ms: i64) -> bool {
 }
 
 pub(super) fn follow(state: &mut State, tx: &mut Tx) {
-    follow_refusal(state, tx);
     let now_ms = state.wall_ms();
     state.window.now_ms = now_ms;
     let connected = state.facts.connection == attn_client::Connection::Connected;
     let sessions: Vec<String> = state.window.desk.chats.talks.keys().cloned().collect();
     for session in sessions {
+        follow_attempt(state, &session, tx);
         give_back_stopped(state, &session, tx);
         let is_working = state
             .facts
@@ -2055,6 +2193,7 @@ fn field(
                 pictures.iter().any(|at| at.held.picture.id == id)
                     || files.iter().any(|file| file.id == id)
             });
+            talk.drop_empty_attempt();
             talk.caret_after_typing = Some(talk.draft.focus);
             changed(state);
         })
@@ -2181,7 +2320,9 @@ pub(super) fn run_scoped(
             super::toggle_background(state, session);
             true
         }
-        crate::keymap::ScopedCommand::ChatContinue if !is_away(state, session) => {
+        crate::keymap::ScopedCommand::ChatContinue
+            if !is_away(state, session) || limited_draft(state, session).is_some() =>
+        {
             let stopped = was_stopped(chat);
             if super::failure::take_first(state, (pane, session), tx) {
                 return true;
@@ -2257,6 +2398,7 @@ fn step_history(state: &mut State, session: &str, up: bool) -> bool {
             });
         } else {
             talk.draft.replace_text(nav.saved_draft);
+            talk.drop_empty_attempt();
             talk.history_nav = None;
         }
         changed(state);
@@ -2547,7 +2689,7 @@ fn composer_keys(
         return true;
     }
     if chord(QUEUE_CHORD).matches_on(ev, attn_ui::platform()) {
-        say(state, session, true, tx);
+        say(state, session, Send::Queue, tx);
         return true;
     }
     if chord(STRIKE_MARK_CHORD).matches_on(ev, attn_ui::platform()) {

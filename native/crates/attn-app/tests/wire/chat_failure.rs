@@ -342,7 +342,7 @@ fn a_provider_that_did_not_answer_is_told_apart_by_its_connection_as_it_is_now()
             "key_refused",
             keyed("connected"),
             "Your API key was rejected",
-            vec!["Retry", "Choose another model"],
+            vec!["Replace key", "Choose another model"],
         ),
     ] {
         let state = north.state.clone();
@@ -445,7 +445,10 @@ fn another_model_of_a_provider_that_is_signed_out_does_not_help_and_another_harn
     for (n, (state, steps)) in [
         (on_north(), vec!["Sign in"]),
         (on("north/model-c"), vec!["Sign in"]),
-        (on("south/model-b"), vec!["Retry"]),
+        (
+            on("south/model-b"),
+            vec!["Send", "Choose another model", "Details"],
+        ),
     ]
     .into_iter()
     .enumerate()
@@ -456,7 +459,12 @@ fn another_model_of_a_provider_that_is_signed_out_does_not_help_and_another_harn
             true,
             timeline(rows.clone(), state),
         );
-        assert_eq!(title(&world).as_deref(), Some("Your sign-in has ended"));
+        let sentence = if n == 2 {
+            "south/model-b answers next"
+        } else {
+            "Your sign-in has ended"
+        };
+        assert_eq!(title(&world).as_deref(), Some(sentence));
         assert_eq!(offers(&world, CARD), steps, "after {n} picks");
     }
 
@@ -580,10 +588,13 @@ fn a_model_picked_after_the_failure_leaves_its_card_and_the_run_that_goes_on_tak
         true,
         timeline(json!(rows), on("south/model-b")),
     );
-    assert_eq!(offers(&world, CARD), ["Retry", "Choose another model"]);
+    assert_eq!(
+        offers(&world, CARD),
+        ["Send", "Choose another model", "Details"]
+    );
     assert_eq!(
         named(&world, &format!("{CARD}.title")).as_deref(),
-        Some("Account is out of credit")
+        Some("south/model-b answers next")
     );
 
     rows.push(json!({"_tag": "user", "id": "u2", "entry": 92, "text": "And now?"}));

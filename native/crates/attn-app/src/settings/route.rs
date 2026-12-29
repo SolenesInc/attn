@@ -444,7 +444,7 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
     }
 }
 
-fn display_name(m: &HarnessModel) -> String {
+pub(crate) fn display_name(m: &HarnessModel) -> String {
     if m.name.is_empty() {
         m.id.clone()
     } else {
@@ -1072,6 +1072,7 @@ enum Column {
 enum Purpose {
     Pick,
     Send,
+    Repair,
     Choose { waiting: bool },
     Manage,
 }
@@ -2047,6 +2048,25 @@ fn open_at(
     super::invalidate(state);
 }
 
+pub(crate) fn repair(
+    state: &mut State,
+    target: Target,
+    opener: String,
+    (agent, provider): (String, String),
+    replace: bool,
+    tx: &mut Tx,
+) {
+    open(state, target, (None, Some(opener)), tx);
+    if let Some(p) = picker_mut(state) {
+        p.purpose = Purpose::Repair;
+        p.source = Some(Source::Harness(agent));
+        p.provider = Some(provider);
+        p.model = None;
+        p.effort = None;
+    }
+    pane::open(state, replace, tx);
+}
+
 pub(super) fn manage(state: &mut State, h: Harness, tx: &mut Tx) {
     let opener = super::chat::providers_key(&h);
     let target = Target {
@@ -2148,8 +2168,10 @@ pub(crate) fn on_layer_changed(
 
 pub(crate) fn follow_choices(state: &mut State, tx: &mut Tx) {
     let Some(p) = picker(state) else { return };
-    if matches!(p.purpose, Purpose::Send | Purpose::Choose { waiting: true })
-        && let Some(id) = crate::chat::session_of_target(&p.target.id)
+    if matches!(
+        p.purpose,
+        Purpose::Send | Purpose::Repair | Purpose::Choose { waiting: true }
+    ) && let Some(id) = crate::chat::session_of_target(&p.target.id)
     {
         if crate::chat::active_chat_session(state).as_deref() != Some(id) {
             pane::leave(state);
@@ -2159,10 +2181,11 @@ pub(crate) fn follow_choices(state: &mut State, tx: &mut Tx) {
                 .leave_overlay(crate::focus::Overlay::RoutePicker);
             return;
         }
-        if !with_open(state, |o| {
-            pane::signing(state, o) && o.column() == Column::Pane
-        })
-        .unwrap_or_default()
+        if p.purpose != Purpose::Repair
+            && !with_open(state, |o| {
+                pane::signing(state, o) && o.column() == Column::Pane
+            })
+            .unwrap_or_default()
             && let Some((value, rules)) = (p.target.read)(state, &p.target.id)
             && matches!(
                 providers::availability(state, &harness_at(&rules, &value.harness), &value.model),

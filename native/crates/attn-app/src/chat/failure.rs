@@ -1,5 +1,5 @@
 use attn_client::{Chat, Facts, Row, RowKind};
-use attn_protocol::ChatConnection;
+use attn_protocol::{ChatConnection, ChatLimit};
 use attn_ui::Tokens;
 use attn_ui::blocks::{LaunchCard, chat_failure_bar, chat_failure_card};
 use attn_ui::system::{Button, Look, Size};
@@ -10,7 +10,8 @@ use super::{Tile, Tiles, talk};
 use crate::State;
 use crate::accounts::{Card, Harness};
 use crate::keymap::{ScopedCommand, scoped_label};
-use crate::settings::route::providers;
+use crate::settings::route::providers::Availability;
+use crate::settings::route::{self, providers};
 
 /// Measured with a one-line error and its buttons.
 pub(super) const TYPICAL_CARD: f32 = 135.0;
@@ -28,6 +29,9 @@ enum Step {
     Compact,
     Install,
     Retry,
+    Send,
+    ContinueAnyway,
+    SendAnyway,
 }
 
 impl Step {
@@ -40,6 +44,8 @@ impl Step {
             Step::Compact => "Compact",
             Step::Install => "Install",
             Step::Retry => "Retry",
+            Step::Send => "Send",
+            Step::SendAnyway | Step::ContinueAnyway => "Send anyway",
         }
     }
 
@@ -52,12 +58,15 @@ impl Step {
             Step::Compact => "compact",
             Step::Install => "install",
             Step::Retry => "retry",
+            Step::Send => "send",
+            Step::SendAnyway | Step::ContinueAnyway => "send_anyway",
         }
     }
 
     fn take(self, state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
         match self {
-            Step::Retry => talk::retry(state, session, tx),
+            Step::Retry | Step::Send | Step::ContinueAnyway => talk::retry(state, session, tx),
+            Step::SendAnyway => talk::send_anyway(state, session, tx),
             Step::Compact => talk::compact(state, session, tx),
             Step::ChooseModel => {
                 crate::settings::open_route_picker(
@@ -68,6 +77,18 @@ impl Step {
                 );
             }
             Step::SignIn | Step::Connect | Step::ReplaceKey | Step::Install => {
+                if matches!(self, Step::Connect | Step::ReplaceKey)
+                    && let Some(provider) = failed_provider(state, session)
+                {
+                    return route::repair(
+                        state,
+                        talk::model_target(session),
+                        talk::composer_key(pane),
+                        provider,
+                        self == Step::ReplaceKey,
+                        tx,
+                    );
+                }
                 let harness = harness_of(state, session).unwrap_or_default();
                 crate::settings::open_route_picker_on(
                     state,
@@ -88,6 +109,7 @@ pub(crate) struct Failure {
     /// The end of the run that failed. None for a failure that the chat's log does not tell of.
     row: Option<String>,
     sentence: String,
+    note: Option<String>,
     details: Option<String>,
     /// The card shows the details only once they are opened.
     folds: bool,
@@ -103,6 +125,7 @@ struct Told<'a> {
     model: &'a str,
     limit: &'a str,
     resets_at: Option<i64>,
+    ended_at: Option<i64>,
 }
 
 impl<'a> Told<'a> {
@@ -112,6 +135,7 @@ impl<'a> Told<'a> {
             details: said(row, "details"),
             model: said(row, "model"),
             limit: said(row, "limit"),
+            ended_at: row.get("at").and_then(Value::as_i64),
             resets_at: row
                 .get("failure")
                 .and_then(|failure| failure.get("resets_at")?.as_i64()),
@@ -143,9 +167,30 @@ fn connection_for<'a>(
     ran_by: &Harness,
     model: &str,
 ) -> Option<&'a ChatConnection> {
+    let connections = providers::connections(state, ran_by);
+    if connections.is_empty() || model.is_empty() {
+        return None;
+    }
     let models = talk::models(state, &ran_by.host, &ran_by.agent);
-    let provider = &models.iter().find(|known| known.id == model)?.provider;
-    providers::serving(providers::connections(state, ran_by), provider)
+    if let Some(known) = models.iter().find(|known| known.id == model) {
+        return providers::serving(connections, &known.provider);
+    }
+    connections.iter().find(|c| {
+        c.serves.iter().any(|prefix| {
+            model
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    })
+}
+
+fn failed_provider(state: &State, session: &str) -> Option<(String, String)> {
+    let (picked, model) = talk::picked(state, session)?;
+    let harness = failed_with(&state.facts, session).unwrap_or(picked);
+    let ran = failed_end(&state.facts, session).map(|end| said(end.value(), "model"));
+    let model = ran.filter(|id| !id.is_empty()).unwrap_or(&model);
+    let connection = connection_for(state, &harness, model)?;
+    Some((harness.agent, connection.id.clone()))
 }
 
 /// The harness of the newest run that failed, on the chat's machine.
@@ -183,7 +228,7 @@ pub(super) fn of_row(state: &State, session: &str, row: &Row) -> Option<Failure>
     let chat = state.facts.chats.get(session)?;
     let stands = failed_end(&state.facts, session).is_some_and(|last| last.id() == row.id());
     let ran = (row.value().get("harness").and_then(Value::as_str)).map(str::to_owned);
-    let mut failure = worded(state, session, chat, ran, &Told::by(row.value()))?;
+    let mut failure = worded(state, session, chat, ran, &Told::by(row.value()), stands)?;
     failure.row = Some(row.id().to_owned());
     if !stands {
         failure.steps.clear();
@@ -204,8 +249,9 @@ pub(crate) fn standing(state: &State, session: &str) -> Option<Failure> {
         model: "",
         limit: "",
         resets_at: None,
+        ended_at: None,
     };
-    worded(state, session, chat, None, &told)
+    worded(state, session, chat, None, &told, true)
 }
 
 fn worded(
@@ -214,6 +260,7 @@ fn worded(
     chat: &Chat,
     ran: Option<String>,
     told: &Told<'_>,
+    stands: bool,
 ) -> Option<Failure> {
     let (facts, now_ms) = (&state.facts, state.window.now_ms);
     let held = facts.sessions.iter().find(|s| s.id == session)?;
@@ -236,7 +283,16 @@ fn worded(
         "" if !left_the_harness => chosen,
         model => model,
     });
-    let connected = connection.map(|connection| connection.state == "connected");
+    let new_key = stands
+        && told.kind == "key_refused"
+        && connection.is_some_and(|c| {
+            c.state == "connected"
+                && c.since
+                    .as_deref()
+                    .and_then(crate::calendar::ms_of_rfc3339)
+                    .zip(told.ended_at)
+                    .is_some_and(|(since, end)| since > end)
+        });
     let left = left_the_harness
         || match told.kind {
             "signed_out" | "key_refused" | "no_credit" => {
@@ -263,11 +319,21 @@ fn worded(
             };
             (sentence.to_owned(), steps, false)
         }
+        "key_refused" if stands && connection.is_some_and(|c| c.state == "unsubscribed") => (
+            "This model is not available".to_owned(),
+            vec![Step::ChooseModel],
+            true,
+        ),
+        "key_refused" if new_key => (
+            "Your new API key was accepted".to_owned(),
+            vec![Step::Retry],
+            true,
+        ),
         "key_refused" => (
             KEY_REJECTED.to_owned(),
-            match connected {
-                Some(false) => vec![Step::ReplaceKey, Step::ChooseModel],
-                _ => vec![Step::Retry, Step::ChooseModel],
+            match connection {
+                Some(_) => vec![Step::ReplaceKey, Step::ChooseModel],
+                None => vec![Step::Retry, Step::ChooseModel],
             },
             false,
         ),
@@ -344,27 +410,116 @@ fn worded(
     };
     if left || limit_is_over {
         steps.retain(|step| match step {
-            Step::Retry | Step::SignIn | Step::Connect | Step::ReplaceKey => false,
             Step::Install => !left_the_harness,
             Step::ChooseModel | Step::Compact => true,
+            _ => false,
         });
         steps.insert(0, Step::Retry);
     }
     let details =
         Some(told.details.to_owned()).filter(|details| !details.is_empty() && *details != sentence);
-    Some(Failure {
+    let mut failure = Failure {
         row: None,
         sentence,
+        note: None,
         details,
         folds,
         steps,
-        keyed: !talk::is_away(state, session),
-    })
+        keyed: !talk::is_away(state, session) && talk::attempted_pick(state, session).is_none(),
+    };
+    if stands
+        && let Some(pick) = talk::picked(state, session)
+        && let Some(Availability::Answer(c, model, payer)) =
+            providers::availability(state, &pick.0, &pick.1)
+    {
+        let another = left_the_harness || !told.model.is_empty() && chosen != told.model;
+        if let Some(limit) = providers::limit(c, &model.provider, now_ms)
+            && (another || failure.steps.contains(&Step::Retry))
+        {
+            let mut warning = at_limit(state, &pick.0, c, limit, Step::ContinueAnyway);
+            warning.details = failure.details;
+            warning.keyed = failure.keyed;
+            return Some(warning);
+        }
+        if another {
+            failure.sentence = format!("{} answers next", route::display_name(model));
+            failure.note = Some(match model.price.as_ref().filter(|_| payer.per_token) {
+                Some(price) => format!("{} · {} per million", payer.label, providers::price(price)),
+                None => payer.label.clone(),
+            });
+            failure.steps = vec![Step::Send, Step::ChooseModel];
+            failure.folds = true;
+        }
+    }
+    Some(failure)
+}
+
+pub(super) fn reached<'a>(
+    state: &'a State,
+    (harness, id): &(Harness, String),
+) -> Option<(&'a ChatConnection, &'a ChatLimit)> {
+    let Availability::Answer(c, model, _) = providers::availability(state, harness, id)? else {
+        return None;
+    };
+    Some((
+        c,
+        providers::limit(c, &model.provider, state.window.now_ms)?,
+    ))
+}
+
+fn at_limit(
+    state: &State,
+    harness: &Harness,
+    c: &ChatConnection,
+    limit: &ChatLimit,
+    action: Step,
+) -> Failure {
+    let mut name = limit.name.chars();
+    let period = match (limit.name.as_str(), name.next()) {
+        ("5-hour", _) => "Five-hour".into(),
+        (_, Some(first)) => format!("{}{}", first.to_uppercase(), name.as_str()),
+        (_, None) => "Usage".into(),
+    };
+    let at = crate::calendar::clock_or_weekday(limit.resets_at * 1000, state.window.now_ms);
+    let mut note = Vec::new();
+    if action == Step::SendAnyway {
+        note.push("Your message is not sent.".to_owned());
+    }
+    if let Some(console) = &c.console
+        && let Some(key) = &c.key_setting
+        && let Some(balance) = providers::connections(state, harness).iter().find(|other| {
+            other.id != c.id
+                && other.key_setting.as_ref() == Some(key)
+                && other.payers.iter().flatten().any(|payer| payer.per_token)
+        })
+    {
+        note.push(format!(
+            "If Use balance is on in {console}, {} takes it from your balance.",
+            balance.name
+        ));
+    }
+    Failure {
+        row: None,
+        sentence: format!("{period} limit reached until {at}"),
+        note: (!note.is_empty()).then(|| note.join(" ")),
+        details: None,
+        folds: true,
+        steps: vec![Step::ChooseModel, action],
+        keyed: true,
+    }
+}
+
+pub(super) fn warning(state: &State, session: &str) -> Option<Failure> {
+    let pick = talk::attempted_pick(state, session)?;
+    let (c, limit) = reached(state, pick)?;
+    Some(at_limit(state, &pick.0, c, limit, Step::SendAnyway))
 }
 
 /// Takes the first step of the failure that the chat stands on. False when it stands on none.
 pub(super) fn take_first(state: &mut State, at: (&str, &str), tx: &mut Tx) -> bool {
-    let first = standing(state, at.1).and_then(|failure| failure.steps.first().copied());
+    let first = warning(state, at.1)
+        .or_else(|| standing(state, at.1))
+        .and_then(|failure| failure.steps.first().copied());
     if let Some(step) = first {
         step.take(state, at, tx);
     }
@@ -462,7 +617,14 @@ impl Failure {
                 .flatten(),
         );
         let error = self.error(&key, open);
-        chat_failure_card(key, self.sentence.clone(), error, steps, t)
+        chat_failure_card(
+            key,
+            self.sentence.clone(),
+            self.note.clone(),
+            error,
+            steps,
+            t,
+        )
     }
 
     pub(super) fn bar(&self, at: (&str, &str), open: bool, t: &Tokens) -> El {
@@ -470,6 +632,7 @@ impl Failure {
         chat_failure_bar(
             key.clone(),
             self.sentence.clone(),
+            self.note.clone(),
             (self.details(at.1, &key, open, t), self.error(&key, open)),
             self.steps(at, &key, t),
             t,

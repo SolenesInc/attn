@@ -214,6 +214,7 @@ pub(super) fn offline_bar(pane: &str, chat: &Chat, facts: &Facts, t: &Tokens) ->
     Some(chat_failure_bar(
         format!("tile.{pane}.chat.live"),
         why,
+        None,
         (None, None),
         Vec::new(),
         t,

@@ -61,7 +61,6 @@ pub(crate) struct Tiles {
     tiles: HashMap<String, Tile>,
     remembered: VecDeque<(String, Remembered)>,
     pub(crate) talks: HashMap<String, talk::Talk>,
-    refused: Option<(String, crate::accounts::Harness, String)>,
     stashes: HashMap<String, Vec<talk::StashEntry>>,
     next_stash_id: u64,
     stash_menu: Option<talk::StashMenu>,
@@ -1155,7 +1154,9 @@ pub(crate) fn body(
         .children(minimap_layer)
         .children(scroll_pill);
     let bar = state_line::offline_bar(pane, chat, facts, t).or_else(|| {
-        let failure = failure.filter(|_| !card_shown)?;
+        let failure = chip
+            .and_then(|chip| chip.warning.as_ref())
+            .or_else(|| failure.filter(|_| !card_shown))?;
         Some(failure.bar((pane, session), failure.is_open(tile, session), t))
     });
     let meter = state_line::context_meter(pane, chat, t);
@@ -1213,6 +1214,7 @@ pub(crate) struct Chip {
     pub(crate) session: String,
     words: Option<ChipWords>,
     failure: Option<failure::Failure>,
+    warning: Option<failure::Failure>,
 }
 
 pub(crate) fn chips(state: &State) -> Vec<Chip> {
@@ -1221,6 +1223,7 @@ pub(crate) fn chips(state: &State) -> Vec<Chip> {
             session: session.clone(),
             words: crate::settings::route::chip_words_of(state, &talk::model_target(session)),
             failure: failure::standing(state, session),
+            warning: failure::warning(state, session),
         })
         .collect()
 }

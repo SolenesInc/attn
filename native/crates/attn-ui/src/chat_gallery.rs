@@ -216,6 +216,7 @@ fn failure(s: &Chats, cx: &mut Cx<Chats>) -> El {
     let bar = chat_failure_bar(
         "failure.bar",
         sentence.to_owned(),
+        None,
         (details, s.details.then(|| error("failure.bar.error"))),
         steps("failure.bar"),
         &t,
@@ -234,6 +235,7 @@ fn failure(s: &Chats, cx: &mut Cx<Chats>) -> El {
         chat_failure_card(
             "failure",
             sentence.to_owned(),
+            None,
             Some(error("failure.error")),
             steps("failure"),
             &t,

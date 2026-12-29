@@ -519,6 +519,10 @@ pub(super) fn paste(state: &mut State, content: &ClipboardContent, tx: &mut Tx) 
     true
 }
 
+pub(super) fn open(state: &mut State, replace: bool, tx: &mut Tx) {
+    page(state, if replace { Page::Key } else { Page::Main }, tx);
+}
+
 fn page(state: &mut State, page: Page, tx: &mut Tx) {
     if let Some(p) = picker_mut(state) {
         p.column = Column::Pane;
@@ -760,7 +764,11 @@ pub(crate) fn account_arriving(
     let (Some((show_models, other)), Some(p)) = (show_models, picker_mut(state)) else {
         return;
     };
-    if !p.pane.key.text.is_empty() {
+    if !p.pane.key.text.is_empty()
+        || (p.purpose == Purpose::Repair
+            && p.keys_in == FIELD
+            && p.pane.submission != Submission::AwaitingAccount)
+    {
         p.pane.page = Page::Key;
         return;
     }
@@ -828,7 +836,7 @@ fn connected(p: &mut Picker) {
         p.effort = None;
         if !matches!(p.purpose, Purpose::Choose { .. }) {
             p.purpose = Purpose::Choose {
-                waiting: p.purpose == Purpose::Send,
+                waiting: matches!(p.purpose, Purpose::Send | Purpose::Repair),
             };
         }
     }

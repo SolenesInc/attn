@@ -42,7 +42,7 @@ For how delegations choose a harness (including delegating from a shell), see [D
 The model button under the composer shows the model and effort. For Attnx,
 it also says who pays. In a new Attnx chat without a model, Enter opens
 the picker. Your words stay in the composer. Connecting a provider or
-choosing a model never sends them. Enter in the composer does.
+choosing a model never sends them. Press Enter in the composer to send.
 
 **⌘⇧M** (**Ctrl+Shift+M** on Linux) opens the picker. Arrow keys move
 between agents, providers, models, and efforts. Enter picks the model
@@ -80,6 +80,27 @@ another payer applies. A choice in a chat changes only that chat. While
 **Start on** has no model, an Attnx chat then asks **Use this model for new
 chats?** above your message. Press **Yes** to set it, and **Undo** to take
 it back. The line disappears once you send a message.
+
+### When an Attnx run fails
+
+**Connect** and **Replace key** open the provider that the run used.
+After the provider accepts a new key, **Retry** continues the run.
+**Choose another model** lets you switch instead. The card then shows
+which model answers next, who pays, and the price if available.
+**Send** on the card continues the run and leaves your draft alone.
+
+### When OpenCode Go reaches a limit
+
+If **Use balance** is on in OpenCode Console, OpenCode can charge your
+balance until the limit resets. When Attn knows about the limit, it shows
+the reset time and asks before sending. **Send anyway** applies once.
+On a failed run, it continues that run. If the warning says **Your
+message is not sent**, it sends the current draft, including any edits
+and attachments.
+
+After you choose another model or the limit resets, your draft still
+waits for Enter. When OpenCode charges your balance for a Go answer,
+Attn shows the cost after the answer.
 
 ## Chat, approvals, and model tiers
 
