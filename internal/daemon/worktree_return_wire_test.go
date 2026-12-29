@@ -940,10 +940,11 @@ func TestTheSweepLeavesACheckoutWhoseRestoreStoppedPartway(t *testing.T) {
 
 	createWorktree(t, app, repo, "feat/made-by-attn")
 	refreshWorktrees(t, cli)
-	kept := sweepAwaitState(app, worktree, func(wt protocol.Worktree) bool { return protocol.Deref(wt.SweepStatus) == "kept_unsaveable" })
-	if !strings.Contains(protocol.Deref(kept.SweepReason), "stopped partway") {
-		t.Errorf("the sweep keeps it for %q; want the unfinished restore named", protocol.Deref(kept.SweepReason))
+	kept := sweepAwaitState(app, worktree, func(wt protocol.Worktree) bool { return protocol.Deref(wt.SweepReason) != "" })
+	if protocol.Deref(kept.SweepStatus) != "" || !strings.Contains(protocol.Deref(kept.SweepReason), "stopped partway") {
+		t.Errorf("the sweep reads %q for %q; want nothing decided, and the unfinished restore named", protocol.Deref(kept.SweepStatus), protocol.Deref(kept.SweepReason))
 	}
+	w.awaitJobsSettled()
 	if _, err := os.Stat(worktree); err != nil {
 		t.Errorf("the sweep removed a checkout whose restore stopped partway: %v", err)
 	}
