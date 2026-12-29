@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "9c411f27e291d263e96bc48990a918c0319fd471",
+  "head": "8de2b2e42193288f6b7c60154af54a30bba0e260",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1048.206,
+    "ranOn": "2b900c81c6180a13086ffc2f7df481b87b4b51a0"
+  },
+  "noMediaReason": "The note's diagram shows the flow; no pixel of the layout changes",
+  "recordings": []
+}
