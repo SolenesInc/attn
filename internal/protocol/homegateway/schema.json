@@ -492,6 +492,12 @@
         },
         "type": "array"
       },
+      "attachments": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "condition": {
         "type": "string"
       },
@@ -550,6 +556,12 @@
       },
       "ask_id": {
         "type": "string"
+      },
+      "attachments": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
       },
       "cmd": {
         "const": "ask_answer",
@@ -1201,6 +1213,152 @@
     ],
     "type": "object"
   },
+  "HomeGatewayAttachmentDiscard": {
+    "properties": {
+      "attachment_id": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "attachment_discard",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "attachment_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayAttachmentDiscardResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "attachment_discard_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayAttachmentOwner": {
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "kind": {
+        "$ref": "HomeGatewayAttachmentOwnerKind.json"
+      }
+    },
+    "required": [
+      "kind",
+      "id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayAttachmentOwnerKind": {
+    "enum": [
+      "chat",
+      "ask"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayAttachmentPut": {
+    "properties": {
+      "attachment_id": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "attachment_put",
+        "type": "string"
+      },
+      "data_base64": {
+        "type": "string"
+      },
+      "is_last": {
+        "type": "boolean"
+      },
+      "name": {
+        "type": "string"
+      },
+      "offset": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "owner": {
+        "$ref": "HomeGatewayAttachmentOwner.json"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "owner",
+      "attachment_id",
+      "name",
+      "offset",
+      "data_base64",
+      "is_last"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayAttachmentPutResult": {
+    "properties": {
+      "bytes": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "attachment_put_result",
+        "type": "string"
+      },
+      "height": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "media_type": {
+        "type": "string"
+      },
+      "next_offset": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "width": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "next_offset"
+    ],
+    "type": "object"
+  },
   "HomeGatewayAttnData": {
     "properties": {
       "changes": {
@@ -1672,6 +1830,52 @@
       "unknown"
     ],
     "type": "string"
+  },
+  "HomeGatewayChatFileBring": {
+    "properties": {
+      "attachment_id": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "chat_file_bring",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "attachment_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatFileBringResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "chat_file_bring_result",
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
   },
   "HomeGatewayChatFileDiff": {
     "properties": {

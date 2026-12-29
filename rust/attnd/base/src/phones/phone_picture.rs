@@ -1,13 +1,14 @@
 //! The smaller copy of a picture that a phone gets in place of a large one.
 
-use std::io::{Cursor, ErrorKind, Write};
+use std::fs::OpenOptions;
+use std::io::{BufRead, BufReader, Cursor, ErrorKind, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use attn_rt::files::{Fs, close};
-use attn_rt::golang::png;
 use attn_rt::pausepoint;
 use image::imageops::FilterType;
-use image::{ImageFormat, ImageReader, Rgb, RgbImage, imageops};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Rgb, RgbImage, imageops};
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 
 use crate::asks::attachments::{failed, failed_between};
@@ -25,15 +26,70 @@ pub const PHONE_PICTURE_PIXELS: i64 = 2880 * 1800;
 
 const QUALITY: u8 = 85;
 
-/// The type and the file of the picture that a phone gets: the PNG itself, or a smaller JPEG beside it.
-pub fn phone_picture(
+pub fn picture_media_type(format: ImageFormat) -> Option<&'static str> {
+    match format {
+        ImageFormat::Png => Some("image/png"),
+        ImageFormat::Jpeg => Some("image/jpeg"),
+        ImageFormat::WebP => Some("image/webp"),
+        ImageFormat::Gif => Some("image/gif"),
+        _ => None,
+    }
+}
+
+pub fn is_chat_picture_media_type(media_type: &str) -> bool {
+    matches!(
+        media_type,
+        "image/png" | "image/jpeg" | "image/webp" | "image/gif"
+    )
+}
+
+fn read_picture_dimensions<R: BufRead + Seek>(
+    reader: R,
+) -> Result<(&'static str, i64, i64), String> {
+    let mut reader = ImageReader::new(reader)
+        .with_guessed_format()
+        .map_err(|err| err.to_string())?;
+    let Some(media_type) = reader.format().and_then(picture_media_type) else {
+        return Err("unsupported image format; expected PNG, JPEG, WebP, or GIF".into());
+    };
+    reader.no_limits();
+    let mut decoder = reader.into_decoder().map_err(|err| err.to_string())?;
+    let (mut width, mut height) = decoder.dimensions();
+    if matches!(
+        decoder.orientation().unwrap_or(Orientation::NoTransforms),
+        Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH
+    ) {
+        std::mem::swap(&mut width, &mut height);
+    }
+    if width == 0 || height == 0 {
+        return Err("image has zero width or height".into());
+    }
+    Ok((media_type, i64::from(width), i64::from(height)))
+}
+
+pub fn picture_dimensions(source: &[u8]) -> Result<(&'static str, i64, i64), String> {
+    read_picture_dimensions(Cursor::new(source))
+}
+
+pub fn picture_dimensions_from_file(
     fs: &Fs,
-    media_type: &str,
-    original: &Path,
-) -> Result<(String, PathBuf), String> {
+    path: &Path,
+) -> Result<(&'static str, i64, i64), String> {
+    let file = fs
+        .open(OpenOptions::new().read(true), path)
+        .map_err(|err| failed("open", path)(err).to_string())?;
+    read_picture_dimensions(BufReader::new(file))
+}
+
+/// The type and the file of the picture that a phone gets: the original itself, or a smaller JPEG beside it.
+pub fn phone_picture(fs: &Fs, original: &Path) -> Result<(String, PathBuf), String> {
     let source = (fs.read(original)).map_err(|err| failed("open", original)(err).to_string())?;
-    let (width, height) = png::size(&source)?;
-    if source.len() <= PHONE_PICTURE_BYTES && width * height <= PHONE_PICTURE_PIXELS {
+    let (media_type, width, height) = picture_dimensions(&source)?;
+    let pixels = (width as u64).saturating_mul(height as u64);
+    if source.len() <= PHONE_PICTURE_BYTES && pixels <= PHONE_PICTURE_PIXELS as u64 {
         return Ok((media_type.into(), original.into()));
     }
     let mut smaller = original.as_os_str().to_owned();
@@ -71,18 +127,35 @@ fn write_phone_picture(fs: &Fs, source: &[u8], smaller: &Path) -> Result<(), Str
     kept.map_err(|err| err.to_string())
 }
 
-/// A PNG as a JPEG on white, no larger than PHONE_PICTURE_PIXELS.
+/// A raster picture as a JPEG on white, no larger than PHONE_PICTURE_PIXELS.
 pub fn encode_phone_picture(source: &[u8]) -> Result<Vec<u8>, String> {
-    let mut reader = ImageReader::with_format(Cursor::new(source), ImageFormat::Png);
+    let mut reader = ImageReader::new(Cursor::new(source))
+        .with_guessed_format()
+        .map_err(|err| err.to_string())?;
+    if !reader
+        .format()
+        .is_some_and(|format| picture_media_type(format).is_some())
+    {
+        return Err("unsupported image format; expected PNG, JPEG, WebP, or GIF".into());
+    }
     reader.no_limits();
-    let full = reader.decode().map_err(|err| err.to_string())?.into_rgba8();
-    let (width, height) = full.dimensions();
-    let on_white = RgbImage::from_fn(width, height, |x, y| {
-        let [red, green, blue, alpha] = full.get_pixel(x, y).0.map(u32::from);
-        let over = |color: u32| ((color * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
-        Rgb([over(red), over(green), over(blue)])
-    });
-    drop(full);
+    let mut decoder = reader.into_decoder().map_err(|err| err.to_string())?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut decoded = DynamicImage::from_decoder(decoder).map_err(|err| err.to_string())?;
+    decoded.apply_orientation(orientation);
+    let on_white = match decoded {
+        DynamicImage::ImageRgb8(rgb) => rgb,
+        other => {
+            let full = other.into_rgba8();
+            let (width, height) = full.dimensions();
+            RgbImage::from_fn(width, height, |x, y| {
+                let [red, green, blue, alpha] = full.get_pixel(x, y).0.map(u32::from);
+                let over = |color: u32| ((color * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
+                Rgb([over(red), over(green), over(blue)])
+            })
+        }
+    };
+    let (width, height) = on_white.dimensions();
     let pixels = f64::from(width) * f64::from(height);
     let scale = (PHONE_PICTURE_PIXELS as f64 / pixels).sqrt().min(1.0);
     let side = |of: u32| ((f64::from(of) * scale) as u32).max(1);

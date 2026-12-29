@@ -17,7 +17,7 @@ use attn_protocol::{
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath::{ext, mkdir_all};
 use attn_rt::golang::text::PathError;
-use attn_rt::golang::{decode_base64, mime, png, quote};
+use attn_rt::golang::{decode_base64, mime, quote};
 use attn_rt::{files, pausepoint};
 use attn_store::{
     ATTACHMENT_COMMITTED, ATTACHMENT_DISCARDED, ATTACHMENT_READY, ATTACHMENT_STAGED, Kind,
@@ -29,20 +29,19 @@ use uuid::Uuid;
 
 use crate::prelude::*;
 use attnd_base::asks::ASK_GONE;
+pub use attnd_base::asks::attachments::{OF_ASK, OF_CHAT};
 use attnd_base::asks::attachments::{Places, failed, failed_between, is_chat};
 use attnd_base::pausepoints;
 use attnd_base::phones::awaited::PHONE_PICTURE_SUFFIX;
-use attnd_base::phones::phone_picture::phone_picture;
+use attnd_base::phones::phone_picture::{
+    is_chat_picture_media_type, phone_picture, picture_dimensions, picture_dimensions_from_file,
+};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::steps::Step;
 
-pub const OF_ASK: &str = "ask";
-
 pub const OF_ASK_RUN: &str = "ask_run";
-
-pub const OF_CHAT: &str = "chat";
 
 pub const OF_MODULE: &str = "module";
 
@@ -137,6 +136,11 @@ fn attachment_file(fs: &Fs, path: &Path, name: &str) -> Result<(String, i64), Pa
         }
     }
     Ok((media.into(), size as i64))
+}
+
+struct AttachmentCaps {
+    max_bytes: i64,
+    chat_picture_max_bytes: i64,
 }
 
 /// The bytes that a client sends for an attachment, and where they belong.
@@ -390,6 +394,33 @@ impl Daemon {
         profile: &str,
         m: AttachmentPutMessage,
     ) -> Result<AttachmentPutResult, HandlerError> {
+        self.store_attachment_chunk(profile, m, None).await
+    }
+
+    pub async fn phone_attachment_put(
+        &self,
+        profile: &str,
+        m: AttachmentPutMessage,
+        max_bytes: i64,
+        chat_picture_max_bytes: i64,
+    ) -> Result<AttachmentPutResult, HandlerError> {
+        self.store_attachment_chunk(
+            profile,
+            m,
+            Some(AttachmentCaps {
+                max_bytes,
+                chat_picture_max_bytes,
+            }),
+        )
+        .await
+    }
+
+    async fn store_attachment_chunk(
+        &self,
+        profile: &str,
+        m: AttachmentPutMessage,
+        caps: Option<AttachmentCaps>,
+    ) -> Result<AttachmentPutResult, HandlerError> {
         let id = m.attachment_id;
         require_canonical_uuid(&id)?;
         if m.offset < 0 {
@@ -397,6 +428,17 @@ impl Daemon {
         }
         let data =
             decode_base64(&m.data_base64).map_err(|err| format!("invalid file base64: {err}"))?;
+        let sent = data.len() as i64;
+        let end = m.offset.checked_add(sent).ok_or("offset overflow")?;
+        if let Some(caps) = &caps
+            && end > caps.max_bytes
+        {
+            return Err(format!(
+                "the file is larger than {} MiB, the most that a phone can attach",
+                caps.max_bytes >> 20
+            )
+            .into());
+        }
         let _held = self.asks.attachments.lock().await;
         let store = self.store.for_profile(profile);
         let stored = store.attachment(&id).await?;
@@ -427,7 +469,33 @@ impl Daemon {
             self.finish_cut_install(&mut held, &places).await?;
         }
         let all_here = held.state != ATTACHMENT_STAGED;
-        let sent = data.len() as i64;
+        if let Some(caps) = &caps
+            && held.owner.kind == OF_CHAT
+            && end > caps.chat_picture_max_bytes
+        {
+            let is_picture = match all_here {
+                true => is_chat_picture_media_type(&held.attachment.media_type),
+                false => {
+                    let stage = places.stage.clone();
+                    files::run(move |fs| {
+                        let Ok(file) = fs.open(OpenOptions::new().read(true), &stage) else {
+                            return false;
+                        };
+                        let mut head = [0; mime::SNIFF_LEN];
+                        let read = file.read_at(&mut head, 0).unwrap_or(0);
+                        is_chat_picture_media_type(mime::detect(&head[..read]))
+                    })
+                    .await
+                }
+            };
+            if is_picture {
+                return Err(format!(
+                    "chat pictures can be at most {} MiB",
+                    caps.chat_picture_max_bytes >> 20
+                )
+                .into());
+            }
+        }
         let path = match all_here {
             true => places.file.clone(),
             false => places.stage.clone(),
@@ -452,7 +520,6 @@ impl Daemon {
                 attachment: None,
             });
         }
-        let end = m.offset + sent;
         if end != size {
             return Err(format!("final chunk ends at {end}, next_offset={size}").into());
         }
@@ -648,18 +715,19 @@ impl Daemon {
         profile: &str,
         chat: &str,
         id: &str,
-    ) -> Result<(String, PathBuf), HandlerError> {
+    ) -> Result<PathBuf, HandlerError> {
         let found = match self.store.for_profile(profile).attachment(id).await {
             Err(err) if is_cross_profile(&err) => None,
             found => found?,
         };
         let pasted = found.filter(|held| {
             let owner = &held.owner;
-            held.state == ATTACHMENT_READY && owner.kind == OF_CHAT && owner.id == chat
+            [ATTACHMENT_READY, ATTACHMENT_COMMITTED].contains(&&held.state[..])
+                && owner.kind == OF_CHAT
+                && owner.id == chat
         });
         let held = pasted.ok_or_else(|| format!("the picture {id} is not in this chat"))?;
-        let path = self.attachment_places(&held).file;
-        Ok((held.attachment.media_type, path))
+        Ok(self.attachment_places(&held).file)
     }
 
     async fn read_chat_picture(
@@ -668,7 +736,7 @@ impl Daemon {
         chat: &str,
         id: &str,
     ) -> Result<(ChatPicture, Vec<u8>), HandlerError> {
-        let (media_type, path) = self.chat_picture_file(profile, chat, id).await?;
+        let path = self.chat_picture_file(profile, chat, id).await?;
         let data = files::run(move |fs| {
             let mut file = fs
                 .open(OpenOptions::new().read(true), &path)
@@ -678,11 +746,11 @@ impl Daemon {
             Ok::<_, PathError>(data)
         });
         let data = data.await?;
-        let (width, height) =
-            png::size(&data).map_err(|err| format!("the picture {id} is not a PNG: {err}"))?;
+        let (media_type, width, height) = picture_dimensions(&data)
+            .map_err(|err| format!("the picture {id} is not a supported image: {err}"))?;
         let picture = ChatPicture {
             id: id.into(),
-            media_type,
+            media_type: media_type.into(),
             width,
             height,
         };
@@ -697,8 +765,8 @@ impl Daemon {
         id: &str,
     ) -> Result<(String, PathBuf), HandlerError> {
         let _held = self.asks.attachments.lock().await;
-        let (media_type, file) = self.chat_picture_file(profile, chat, id).await?;
-        let smaller = files::run(move |fs| phone_picture(fs, &media_type, &file));
+        let file = self.chat_picture_file(profile, chat, id).await?;
+        let smaller = files::run(move |fs| phone_picture(fs, &file));
         Ok(smaller.await?)
     }
 
@@ -709,8 +777,46 @@ impl Daemon {
         id: &str,
     ) -> Result<ChatPicture, HandlerError> {
         let _held = self.asks.attachments.lock().await;
-        let read = self.read_chat_picture(profile, chat, id).await;
-        Ok(read?.0)
+        let path = self.chat_picture_file(profile, chat, id).await?;
+        let (media_type, width, height) =
+            files::run(move |fs| picture_dimensions_from_file(fs, &path))
+                .await
+                .map_err(|err| format!("the picture {id} is not a supported image: {err}"))?;
+        Ok(ChatPicture {
+            id: id.into(),
+            media_type: media_type.into(),
+            width,
+            height,
+        })
+    }
+
+    pub async fn verify_chat_file_to_bring(
+        &self,
+        profile: &str,
+        session: &str,
+        id: &str,
+    ) -> Result<(), HandlerError> {
+        require_canonical_uuid(id)?;
+        let _held = self.asks.attachments.lock().await;
+        let Some(held) = self.store.for_profile(profile).attachment(id).await? else {
+            return Err(format!("attachment {id} is not finalized").into());
+        };
+        if held.owner.kind != OF_CHAT || held.owner.id != session {
+            return Err(format!("attachment {id} does not belong to chat {session}").into());
+        }
+        if held.state == ATTACHMENT_COMMITTED {
+            return Err(format!("attachment {id} was already sent and cannot be brought").into());
+        }
+        if held.state != ATTACHMENT_READY {
+            return Err(format!("attachment {id} is not finalized").into());
+        }
+        if is_chat_picture_media_type(&held.attachment.media_type) {
+            return Err(format!(
+                "attachment {id} is a chat picture and cannot be brought as a file"
+            )
+            .into());
+        }
+        Ok(())
     }
 
     /// The pictures pasted into a chat that go with a message, as its harness takes them.
@@ -735,6 +841,15 @@ impl Daemon {
                 data_base64: BASE64_STANDARD.encode(data),
             });
         }
+        let store = self.store.for_profile(profile);
+        for id in ids {
+            if let Some(mut held) = store.attachment(id).await?
+                && held.state == ATTACHMENT_READY
+            {
+                held.state = ATTACHMENT_COMMITTED.into();
+                store.save_attachment(held).await?;
+            }
+        }
         Ok(pictures)
     }
 
@@ -743,17 +858,37 @@ impl Daemon {
         profile: &str,
         m: AttachmentDiscardMessage,
     ) -> Result<(), HandlerError> {
-        let id = m.attachment_id;
-        require_canonical_uuid(&id)?;
+        self.discard_stored_attachment(profile, &m.attachment_id, false)
+            .await
+    }
+
+    pub async fn phone_attachment_discard(
+        &self,
+        profile: &str,
+        id: &str,
+    ) -> Result<(), HandlerError> {
+        self.discard_stored_attachment(profile, id, true).await
+    }
+
+    async fn discard_stored_attachment(
+        &self,
+        profile: &str,
+        id: &str,
+        from_phone: bool,
+    ) -> Result<(), HandlerError> {
+        require_canonical_uuid(id)?;
         let _held = self.asks.attachments.lock().await;
         let store = self.store.for_profile(profile);
-        let mut held = match store.attachment(&id).await {
-            Err(err) if is_cross_profile(&err) => return Ok(()),
+        let mut held = match store.attachment(id).await {
+            Err(err) if is_cross_profile(&err) && !from_phone => return Ok(()),
             found => match found? {
                 Some(held) => held,
                 None => return Ok(()),
             },
         };
+        if from_phone && ![OF_CHAT, OF_ASK].contains(&&held.owner.kind[..]) {
+            return Err(format!("attachment {id} is not a chat or ask attachment").into());
+        }
         if held.state == ATTACHMENT_COMMITTED {
             return Err(format!("attachment {id} was already sent and cannot be removed").into());
         }

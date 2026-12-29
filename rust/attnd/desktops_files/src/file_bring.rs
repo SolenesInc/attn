@@ -218,6 +218,16 @@ impl Daemon {
             .await
     }
 
+    pub async fn bring_file_to_host(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        at: Address,
+        host: &str,
+    ) -> Result<String, Error> {
+        self.bring_file(ctx, profile, at, host, |_, _| {}).await
+    }
+
     /// Puts the file on the machine, where a program can open it by its path, and gives that path.
     pub async fn bring_file(
         self: &Arc<Self>,
@@ -261,7 +271,7 @@ impl Daemon {
         }
         let target = self.machine_for(host).outpost().to_owned();
         let here = self.path_on(ctx, profile, &target, &at, &*file).await;
-        if filepath::base(&here) == info.name {
+        if !matches!(at, Address::Attachment { .. }) && filepath::base(&here) == info.name {
             return Ok(here);
         }
         let (source, path) = addressed.place(&at, &*file);

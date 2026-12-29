@@ -63,9 +63,12 @@ var oldPhoneSteps = []oldPhoneStep{
 	{4, `{"cmd":"terminal_resize","terminal_id":"$terminal","cols":60,"rows":30}`, []string{"terminal_resized"}},
 	{4, `{"cmd":"terminal_detach","terminal_id":"$terminal"}`, nil},
 	{9, `{"cmd":"ask_seed_mentions","ask_id":"$ask","request_id":"mentions"}`, []string{"ask_seed_mentions_result"}},
+	{54, `{"cmd":"attachment_put","owner":{"kind":"ask","id":"$ask"},"attachment_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964fc","name":"Note.txt","offset":0,"data_base64":"YSBub3Rl","is_last":true,"request_id":"attach-put"}`, []string{"attachment_put_result"}},
+	{54, `{"cmd":"attachment_discard","attachment_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964fc","request_id":"attach-discard"}`, []string{"attachment_discard_result"}},
 	{21, `{"cmd":"ask_answer","ask_id":"$ask","answers":[{"key":"q1","picked":["Postgres"]}],"artifacts_seen":[{"artifact_id":"$artifact","version":1}],"request_id":"seen"}`, []string{"ask_answer_result"}},
 	{20, `{"cmd":"ask_answer","ask_id":"$ask","answers":[{"key":"q1","picked":["Postgres"],"artifact":{"artifact_id":"$artifact","version":1}}],"request_id":"proposed"}`, []string{"ask_answer_result"}},
 	{3, `{"cmd":"ask_answer","ask_id":"$ask","answers":[{"key":"q1","picked":["Postgres"]}],"note":"from the phone","request_id":"answer"}`, []string{"ask_answer_result"}},
+	{54, `{"cmd":"ask_answer","ask_id":"$ask","answers":[{"key":"q1","picked":["Postgres"],"attachments":[]}],"attachments":[],"request_id":"answer-attachments"}`, []string{"ask_answer_result"}},
 	{32, `{"cmd":"ask_dismiss","ask_id":"$told","request_id":"dismiss"}`, []string{"ask_dismiss_result"}},
 	{6, `{"cmd":"seed_get","seed_id":"$seed","request_id":"read"}`, []string{"seed_detail"}},
 	{25, `{"cmd":"seed_body_get","seed_id":"$seed","offset":0,"request_id":"seed-body"}`, []string{"seed_body_chunk"}},
@@ -134,6 +137,7 @@ var oldPhoneSteps = []oldPhoneStep{
 	{51, `{"cmd":"share_send","share_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964ff","session_id":"$session","text":"Build this.","file_ids":["6f9619ff-8b86-4d01-b42d-00cf4fc964fe"],"request_id":"share-send"}`, []string{"share_send_result"}},
 	{51, `{"cmd":"share_discard","file_ids":[],"request_id":"share-discard"}`, []string{"share_discard_result"}},
 	{52, `{"cmd":"garden_search","search":"nothing-is-named-this","request_id":"garden-search"}`, []string{"garden_search_result"}},
+	{54, `{"cmd":"chat_file_bring","session_id":"$session","attachment_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964fb","request_id":"chat-file-bring"}`, []string{"chat_file_bring_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 

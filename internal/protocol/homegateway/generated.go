@@ -293,6 +293,9 @@ type HomeGatewayAskAnswer struct {
 	// AttachmentNames corresponds to the JSON schema field "attachment_names".
 	AttachmentNames []string `json:"attachment_names,omitempty,omitzero"`
 
+	// Attachments corresponds to the JSON schema field "attachments".
+	Attachments []string `json:"attachments,omitempty,omitzero"`
+
 	// Condition corresponds to the JSON schema field "condition".
 	Condition *string `json:"condition,omitempty,omitzero"`
 
@@ -326,6 +329,9 @@ type HomeGatewayAskAnswerCommand struct {
 
 	// AskID corresponds to the JSON schema field "ask_id".
 	AskID string `json:"ask_id"`
+
+	// Attachments corresponds to the JSON schema field "attachments".
+	Attachments []string `json:"attachments,omitempty,omitzero"`
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -720,6 +726,93 @@ type HomeGatewayAsks struct {
 	Ids []string `json:"ids"`
 }
 
+type HomeGatewayAttachmentDiscard struct {
+	// AttachmentID corresponds to the JSON schema field "attachment_id".
+	AttachmentID string `json:"attachment_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayAttachmentDiscardResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayAttachmentOwner struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind HomeGatewayAttachmentOwnerKind `json:"kind"`
+}
+
+type HomeGatewayAttachmentOwnerKind string
+
+const HomeGatewayAttachmentOwnerKindAsk HomeGatewayAttachmentOwnerKind = "ask"
+const HomeGatewayAttachmentOwnerKindChat HomeGatewayAttachmentOwnerKind = "chat"
+
+type HomeGatewayAttachmentPut struct {
+	// AttachmentID corresponds to the JSON schema field "attachment_id".
+	AttachmentID string `json:"attachment_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// DataBase64 corresponds to the JSON schema field "data_base64".
+	DataBase64 string `json:"data_base64"`
+
+	// IsLast corresponds to the JSON schema field "is_last".
+	IsLast bool `json:"is_last"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Offset corresponds to the JSON schema field "offset".
+	Offset int `json:"offset"`
+
+	// Owner corresponds to the JSON schema field "owner".
+	Owner HomeGatewayAttachmentOwner `json:"owner"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayAttachmentPutResult struct {
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes *int `json:"bytes,omitempty,omitzero"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Height corresponds to the JSON schema field "height".
+	Height *int `json:"height,omitempty,omitzero"`
+
+	// MediaType corresponds to the JSON schema field "media_type".
+	MediaType *string `json:"media_type,omitempty,omitzero"`
+
+	// NextOffset corresponds to the JSON schema field "next_offset".
+	NextOffset int `json:"next_offset"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width *int `json:"width,omitempty,omitzero"`
+}
+
 type HomeGatewayAttnData struct {
 	// Changes corresponds to the JSON schema field "changes".
 	Changes []HomeGatewayDataChange `json:"changes"`
@@ -990,6 +1083,34 @@ const HomeGatewayChatFailureStepSignIn HomeGatewayChatFailureStep = "sign_in"
 const HomeGatewayChatFailureStepSwitchModel HomeGatewayChatFailureStep = "switch_model"
 const HomeGatewayChatFailureStepUnknown HomeGatewayChatFailureStep = "unknown"
 const HomeGatewayChatFailureStepWait HomeGatewayChatFailureStep = "wait"
+
+type HomeGatewayChatFileBring struct {
+	// AttachmentID corresponds to the JSON schema field "attachment_id".
+	AttachmentID string `json:"attachment_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewayChatFileBringResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path *string `json:"path,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
 
 type HomeGatewayChatFileDiff struct {
 	// Cmd corresponds to the JSON schema field "cmd".

@@ -6,8 +6,9 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::who::Actor;
 use attn_garden::garden::Seed;
 use attn_protocol::{
-    AskAnswerMessage, AskSeedMention, AttachmentOwner, ChatPicture, Draft, DraftOwner, SeedAnswer,
-    SeedClosedAsk, SeedOpenAsk, Session, SessionPlacePicture, SpawnSessionMessage,
+    AskAnswerMessage, AskSeedMention, AttachmentOwner, AttachmentPutMessage, AttachmentPutResult,
+    ChatPicture, Draft, DraftOwner, SeedAnswer, SeedClosedAsk, SeedOpenAsk, Session,
+    SessionPlacePicture, SpawnSessionMessage,
 };
 use attn_rt::BoxFuture;
 use attn_rt::bus::Event;
@@ -51,6 +52,20 @@ pub trait AsksInterface {
     async fn machine_names_by_host(&self) -> HashMap<String, String>;
     async fn launched_with_asks(&self, session: &str) -> bool;
     fn attachment_places(&self, held: &StoredAttachment) -> Places;
+    async fn phone_attachment_put(
+        &self,
+        profile: &str,
+        m: AttachmentPutMessage,
+        max_bytes: i64,
+        chat_picture_max_bytes: i64,
+    ) -> Result<AttachmentPutResult, HandlerError>;
+    async fn phone_attachment_discard(&self, profile: &str, id: &str) -> Result<(), HandlerError>;
+    async fn verify_chat_file_to_bring(
+        &self,
+        profile: &str,
+        session: &str,
+        id: &str,
+    ) -> Result<(), HandlerError>;
     async fn forget_pastes(
         &self,
         profile: &str,

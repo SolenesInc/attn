@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 use attn_protocol::Session;
 use attn_rt::golang::text::PathError;
 
+pub const OF_ASK: &str = "ask";
+
+pub const OF_CHAT: &str = "chat";
+
 /// Where the bytes of an attachment are while they arrive, and once they are all here.
 #[derive(Clone)]
 pub struct Places {

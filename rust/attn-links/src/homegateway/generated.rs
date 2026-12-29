@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 53;
+pub const API_VERSION: i64 = 54;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -41,6 +41,10 @@ pub type HomeGatewayAskWhenOp = String;
 pub const HOME_GATEWAY_ASK_WHEN_OP_EQ: &str = "eq";
 pub const HOME_GATEWAY_ASK_WHEN_OP_NEQ: &str = "neq";
 pub const HOME_GATEWAY_ASK_WHEN_OP_UNKNOWN: &str = "unknown";
+
+pub type HomeGatewayAttachmentOwnerKind = String;
+pub const HOME_GATEWAY_ATTACHMENT_OWNER_KIND_CHAT: &str = "chat";
+pub const HOME_GATEWAY_ATTACHMENT_OWNER_KIND_ASK: &str = "ask";
 
 pub type HomeGatewayChatApprovalChoice = String;
 pub const HOME_GATEWAY_CHAT_APPROVAL_CHOICE_NOW: &str = "now";
@@ -355,6 +359,8 @@ gojson::from_json! {
         pub artifact: Option<HomeGatewayAskAnswerArtifact>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub attachment_names: Vec<String>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub attachments: Vec<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub condition: Option<String>,
         pub key: String,
@@ -377,6 +383,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub artifacts_seen: Vec<HomeGatewayAskAnswerArtifact>,
         pub ask_id: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub attachments: Vec<String>,
         pub cmd: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub note: Option<String>,
@@ -621,6 +629,56 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayAttachmentDiscard {
+        pub attachment_id: String,
+        pub cmd: String,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayAttachmentDiscardResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayAttachmentOwner {
+        pub id: String,
+        pub kind: HomeGatewayAttachmentOwnerKind,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayAttachmentPut {
+        pub attachment_id: String,
+        pub cmd: String,
+        pub data_base64: String,
+        pub is_last: bool,
+        pub name: String,
+        pub offset: i64,
+        pub owner: HomeGatewayAttachmentOwner,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayAttachmentPutResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub bytes: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub height: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub media_type: Option<String>,
+        pub next_offset: i64,
+        pub request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub width: Option<i64>,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayAttnData {
         pub changes: Vec<HomeGatewayDataChange>,
         pub event: String,
@@ -772,6 +830,24 @@ gojson::from_json! {
         pub resets_at: Option<i64>,
         pub steps: Vec<HomeGatewayChatFailureStep>,
         pub text: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatFileBring {
+        pub attachment_id: String,
+        pub cmd: String,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatFileBringResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub path: Option<String>,
+        pub request_id: String,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -2065,6 +2141,11 @@ gojson::to_json!(HomeGatewayAskSeedMentionsResult);
 gojson::to_json!(HomeGatewayAskThread);
 gojson::to_json!(HomeGatewayAskWhen);
 gojson::to_json!(HomeGatewayAsks);
+gojson::to_json!(HomeGatewayAttachmentDiscard);
+gojson::to_json!(HomeGatewayAttachmentDiscardResult);
+gojson::to_json!(HomeGatewayAttachmentOwner);
+gojson::to_json!(HomeGatewayAttachmentPut);
+gojson::to_json!(HomeGatewayAttachmentPutResult);
 gojson::to_json!(HomeGatewayAttnData);
 gojson::to_json!(HomeGatewayCardConfirm);
 gojson::to_json!(HomeGatewayCardOpens);
@@ -2083,6 +2164,8 @@ gojson::to_json!(HomeGatewayChatDraftSave);
 gojson::to_json!(HomeGatewayChatDraftSaveResult);
 gojson::to_json!(HomeGatewayChatDrafts);
 gojson::to_json!(HomeGatewayChatFailure);
+gojson::to_json!(HomeGatewayChatFileBring);
+gojson::to_json!(HomeGatewayChatFileBringResult);
 gojson::to_json!(HomeGatewayChatFileDiff);
 gojson::to_json!(HomeGatewayChatNote);
 gojson::to_json!(HomeGatewayChatPicture);
@@ -2464,6 +2547,50 @@ impl HomeGatewayAsks {
     }
 }
 
+impl HomeGatewayAttachmentDiscard {
+    pub const CMD: &'static str = "attachment_discard";
+
+    pub fn new() -> HomeGatewayAttachmentDiscard {
+        HomeGatewayAttachmentDiscard {
+            cmd: HomeGatewayAttachmentDiscard::CMD.into(),
+            ..HomeGatewayAttachmentDiscard::default()
+        }
+    }
+}
+
+impl HomeGatewayAttachmentDiscardResult {
+    pub const EVENT: &'static str = "attachment_discard_result";
+
+    pub fn new() -> HomeGatewayAttachmentDiscardResult {
+        HomeGatewayAttachmentDiscardResult {
+            event: HomeGatewayAttachmentDiscardResult::EVENT.into(),
+            ..HomeGatewayAttachmentDiscardResult::default()
+        }
+    }
+}
+
+impl HomeGatewayAttachmentPut {
+    pub const CMD: &'static str = "attachment_put";
+
+    pub fn new() -> HomeGatewayAttachmentPut {
+        HomeGatewayAttachmentPut {
+            cmd: HomeGatewayAttachmentPut::CMD.into(),
+            ..HomeGatewayAttachmentPut::default()
+        }
+    }
+}
+
+impl HomeGatewayAttachmentPutResult {
+    pub const EVENT: &'static str = "attachment_put_result";
+
+    pub fn new() -> HomeGatewayAttachmentPutResult {
+        HomeGatewayAttachmentPutResult {
+            event: HomeGatewayAttachmentPutResult::EVENT.into(),
+            ..HomeGatewayAttachmentPutResult::default()
+        }
+    }
+}
+
 impl HomeGatewayAttnData {
     pub const EVENT: &'static str = "attn_data";
 
@@ -2581,6 +2708,28 @@ impl HomeGatewayChatDrafts {
         HomeGatewayChatDrafts {
             event: HomeGatewayChatDrafts::EVENT.into(),
             ..HomeGatewayChatDrafts::default()
+        }
+    }
+}
+
+impl HomeGatewayChatFileBring {
+    pub const CMD: &'static str = "chat_file_bring";
+
+    pub fn new() -> HomeGatewayChatFileBring {
+        HomeGatewayChatFileBring {
+            cmd: HomeGatewayChatFileBring::CMD.into(),
+            ..HomeGatewayChatFileBring::default()
+        }
+    }
+}
+
+impl HomeGatewayChatFileBringResult {
+    pub const EVENT: &'static str = "chat_file_bring_result";
+
+    pub fn new() -> HomeGatewayChatFileBringResult {
+        HomeGatewayChatFileBringResult {
+            event: HomeGatewayChatFileBringResult::EVENT.into(),
+            ..HomeGatewayChatFileBringResult::default()
         }
     }
 }

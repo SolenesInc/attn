@@ -64,10 +64,13 @@ using TypeSpec.JsonSchema;
 // Since api 53, module_changed names the module's tile screens too, such as a
 // bot's details, which the phone shows on a page of their own, and
 // sessions_closed_result names the seeds of a bot's closed workers.
+// Since api 54, the phone uploads attachments for chats and asks with
+// attachment_put and attachment_discard, brings non-image chat files to the
+// chat's host with chat_file_bring, and sends ask attachments on ask_answer.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 53;
+const HOME_GATEWAY_API_VERSION = 54;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -813,6 +816,8 @@ model HomeGatewayAskAnswer {
   text?: string;
   condition?: string;
   attachment_names?: string[];
+  // Since api 54: finalized ask attachment ids answering a file question.
+  attachments?: string[];
   // Since api 20: the artifact whose proposed answer you took, unchanged,
   // and the version it showed.
   artifact?: HomeGatewayAskAnswerArtifact;
@@ -916,6 +921,8 @@ model HomeGatewayAskAnswerCommand {
   // Since api 21: each artifact of the ask you opened on this phone, at the
   // version it last showed; the agent reads them with the answer.
   artifacts_seen?: HomeGatewayAskAnswerArtifact[];
+  // Since api 54: finalized ask attachment ids on the reply note.
+  attachments?: string[];
 }
 
 model HomeGatewayAskAnswerResult {
@@ -1763,6 +1770,68 @@ model HomeGatewayShareDiscard {
 model HomeGatewayShareDiscardResult {
   event: "share_discard_result";
   request_id: string;
+  error?: string;
+}
+
+enum HomeGatewayAttachmentOwnerKind { chat, ask }
+
+model HomeGatewayAttachmentOwner {
+  kind: HomeGatewayAttachmentOwnerKind;
+  id: string;
+}
+
+// Since api 54: uploads one chunk of a file for a chat or open ask.
+// Idempotent on repeated offsets; refuses gaps. On is_last, returns media_type,
+// bytes, and (for raster chat images) width and height.
+model HomeGatewayAttachmentPut {
+  cmd: "attachment_put";
+  request_id: string;
+  owner: HomeGatewayAttachmentOwner;
+  attachment_id: string;
+  name: string;
+  offset: int32;
+  data_base64: string;
+  is_last: boolean;
+}
+
+model HomeGatewayAttachmentPutResult {
+  event: "attachment_put_result";
+  request_id: string;
+  next_offset: int32;
+  bytes?: int32;
+  media_type?: string;
+  width?: int32;
+  height?: int32;
+  error?: string;
+}
+
+// Since api 54: discards an unsent phone upload owned by a chat or ask.
+model HomeGatewayAttachmentDiscard {
+  cmd: "attachment_discard";
+  request_id: string;
+  attachment_id: string;
+}
+
+model HomeGatewayAttachmentDiscardResult {
+  event: "attachment_discard_result";
+  request_id: string;
+  error?: string;
+}
+
+// Since api 54: copies a finalized chat attachment to the chat host's brought-files
+// cache (home or outpost), schedules cleanup of the temporary home upload, and
+// returns its path.
+model HomeGatewayChatFileBring {
+  cmd: "chat_file_bring";
+  request_id: string;
+  session_id: string;
+  attachment_id: string;
+}
+
+model HomeGatewayChatFileBringResult {
+  event: "chat_file_bring_result";
+  request_id: string;
+  path?: string;
   error?: string;
 }
 

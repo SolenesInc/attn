@@ -394,8 +394,8 @@ impl Daemon {
             other: answer.other,
             text: answer.text,
             condition: answer.condition,
+            attachments: Some(answer.attachments).filter(|files| !files.is_empty()),
             artifact: answer.artifact.map(artifact),
-            ..AskAnswer::default()
         });
         let message = AskAnswerMessage {
             ask_id: asked.ask_id.clone(),
@@ -403,6 +403,7 @@ impl Daemon {
             note: asked.note,
             to_chief: asked.to_chief,
             artifacts_seen: Some(asked.artifacts_seen.into_iter().map(artifact).collect()),
+            attachments: Some(asked.attachments).filter(|files| !files.is_empty()),
             ..AskAnswerMessage::new()
         };
         let mut result = HomeGatewayAskAnswerResult {

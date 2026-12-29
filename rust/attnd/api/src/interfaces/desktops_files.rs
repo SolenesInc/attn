@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use attn_documents::files::{Address, Files, Opened};
+use attn_documents::files::{Address, Error as FileError, Files, Opened};
 use attn_documents::fsdoc;
 use attn_foundation::command::{Caller, HandlerError, Refusal};
 use attn_garden::layouttree::Node;
@@ -85,6 +85,13 @@ pub trait DesktopsFilesInterface {
     ) -> ProfileActionResult;
     async fn desktop_named(&self, profile: &Profile, named: &str) -> Result<Desktop, StoreError>;
     async fn file_cache_belongs_to(&self, home: &str);
+    async fn bring_file_to_host(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        at: Address,
+        host: &str,
+    ) -> Result<String, FileError>;
     async fn forget_files_of_deleted_profiles(self: &Arc<Self>);
     fn start_forgetting_files_on(self: &Arc<Self>, host: &str, session: &Arc<BridgeSession>);
     async fn keep_missing_ask_files(self: &Arc<Self>, ctx: &CancelCtx, host: &str);
