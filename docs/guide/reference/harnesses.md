@@ -86,8 +86,7 @@ it back. The line disappears once you send a message.
 A card in the chat says what went wrong. Its buttons fix the problem:
 **Connect** and **Replace key** open the provider that the run used, and
 **Choose another model** opens the picker. Nothing runs until you send a
-message. If the agent stopped before it read your last message, Attn sends
-that one along with the new one.
+message.
 
 Once the problem is fixed, the card becomes a line. Press the line to see
 the error. The chat counts as failed until you send a message, or dismiss

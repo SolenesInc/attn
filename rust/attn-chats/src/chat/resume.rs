@@ -3,8 +3,7 @@ use std::sync::Arc;
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    CONTINUING_INPUT, Call, CallStatus, Chat as Log, Data, End, Entry, FailureKind, Input,
-    NoticeEvent, Outcome,
+    Call, CallStatus, Chat as Log, Data, End, Entry, FailureKind, Input, NoticeEvent, Outcome,
 };
 
 use super::{Compaction, PAGE_SIZE, STOP_UNSENT, attn_author};
@@ -99,21 +98,6 @@ pub(super) async fn failure_it_stands_on(log: &Log) -> Result<Option<FailureKind
     let newest = newest_end(log, true, |_| false).await?;
     let ended = newest.ended.filter(|_| !newest.went_on);
     Ok(ended.and_then(|(_, end)| Some(end.failure?.kind)))
-}
-
-/// The end of the newest run and the words that its agent never read. None when the run was continued already.
-pub(super) async fn unread_words(log: &Log) -> Result<Option<(RunEnd, Vec<Input>)>, Error> {
-    let mut run = last_run(log, true).await?;
-    run.leave_rings(log).await?;
-    let Some(ended) = (run.end.take()).filter(|ended| ended.end.stop_reason == STOP_UNSENT) else {
-        return Ok(None);
-    };
-    let id = format!("{CONTINUING_INPUT}{}", ended.id);
-    if log.entry(&id).await?.is_some() {
-        return Ok(None);
-    }
-    let words = run.resend(&id);
-    Ok((!words.is_empty()).then_some((ended, words)))
 }
 
 /// Reads the newest run that ended, or with shown, the newest one that did not end with no reply and was not a /compact.

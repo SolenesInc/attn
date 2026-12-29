@@ -709,13 +709,6 @@ impl ChatConversation {
             stopped_at: the_persons.then_some(0),
             ..Batch::default()
         };
-        let turn = match turn {
-            TurnUse::Steer => TurnUse::Steer,
-            _ => took,
-        };
-        if the_persons && !self.knows(&chat, &input).await? {
-            chat.send_unread_first(&input, turn, &mut batch).await?;
-        }
         let from = came_from(&input);
         let ring = input.ring.is_some();
         batch
@@ -728,7 +721,10 @@ impl ChatConversation {
                 },
                 text: input.text,
                 pictures: chat.log.keep_pictures(input.pictures).await?,
-                turn,
+                turn: match turn {
+                    TurnUse::Steer => TurnUse::Steer,
+                    _ => took,
+                },
                 ring: input.ring,
                 from,
                 bot_instructions: input.bot_instructions,

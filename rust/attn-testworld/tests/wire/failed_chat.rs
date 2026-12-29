@@ -1,8 +1,6 @@
 use attn_protocol::Session;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
-use attn_test_programs::write_program;
-use attn_testworld::{App, CLAUDE, CODEX, World, queried_session};
-use serde_json::Value;
+use attn_testworld::{App, World, queried_session};
 
 fn rests_at_a_limit(session: &Session) -> bool {
     session.state == STATE_IDLE && session.failure.as_deref() == Some("rate_limited")
@@ -82,74 +80,4 @@ fn a_dismissed_failure_stays_closed_after_a_restart_and_the_next_message_goes_on
     app.say_to_chat(&chat, "again");
     let working = app.await_session(&chat, |session| session.state == STATE_WORKING);
     app.await_state_after(&working, rests_well);
-}
-
-/// A chat with words that no agent read, because its agent ended at once until now.
-fn a_chat_with_unread_words(w: &World, app: &App, words: &str) -> String {
-    let chat = w.codex_chat(app);
-    let broken = w.data().join("codex-that-ends");
-    write_program(&broken, "#!/bin/sh\nexit 1\n", 0o755);
-    app.set("codex_chat_executable", broken.to_str().unwrap());
-    app.say_to_chat(&chat, words);
-    app.await_session(&chat, |session| session.failure.is_some());
-    app.set("codex_chat_executable", "");
-    chat
-}
-
-fn answers(rows: &[Value]) -> Vec<&str> {
-    let said = rows.iter().filter(|row| row["_tag"] == "assistant");
-    said.filter_map(|row| row["text"].as_str()).collect()
-}
-
-#[test]
-fn words_that_no_agent_read_go_out_once_ahead_of_the_next_message() {
-    let mut w = World::new(&[CODEX]);
-    let app = w.app();
-    let chat = a_chat_with_unread_words(&w, &app, "fix the parser");
-    app.dismiss_failure(&chat);
-    let mut screen = app.watch_chat(&chat);
-    app.say_to_chat(&chat, "go on");
-    let rows = screen.await_rows(|rows| answers(rows).iter().any(|said| said.ends_with("go on")));
-    let read = answers(&rows).join("\n");
-    assert_eq!(read.matches("fix the parser").count(), 1, "{read}");
-    assert!(read.find("fix the parser") < read.find("go on"), "{read}");
-
-    app.say_to_chat(&chat, "and the docs");
-    let rows = screen.await_rows(|rows| {
-        answers(rows)
-            .iter()
-            .any(|said| said.ends_with("and the docs"))
-    });
-    let read = answers(&rows).join("\n");
-    assert_eq!(read.matches("fix the parser").count(), 1, "{read}");
-}
-
-#[test]
-fn unread_words_that_the_person_sends_again_reach_the_agent_once() {
-    let mut w = World::new(&[CODEX]);
-    let app = w.app();
-    let chat = a_chat_with_unread_words(&w, &app, "fix the parser");
-    let mut screen = app.watch_chat(&chat);
-    app.say_to_chat(&chat, "fix the parser");
-    app.say_to_chat(&chat, "and the docs");
-    let rows = screen.await_rows(|rows| {
-        answers(rows)
-            .iter()
-            .any(|said| said.ends_with("and the docs"))
-    });
-    let read = answers(&rows).join("\n");
-    assert_eq!(read.matches("fix the parser").count(), 1, "{read}");
-}
-
-#[test]
-fn unread_words_wait_for_the_person_through_another_harness_and_back() {
-    let mut w = World::new(&[CODEX, CLAUDE]);
-    let app = w.app();
-    let chat = a_chat_with_unread_words(&w, &app, "fix the parser");
-    app.pick_for_chat(&chat, "claude", "");
-    app.pick_for_chat(&chat, "codex", "");
-    let mut screen = app.watch_chat(&chat);
-    app.say_to_chat(&chat, "go on");
-    w.await_chat_prompt("fix the parser");
-    screen.await_rows(|rows| answers(rows).iter().any(|said| said.ends_with("go on")));
 }
