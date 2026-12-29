@@ -325,6 +325,10 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
     world.gesture(|app| app.type_text("sweep"));
     assert_eq!(nav(&world), ["Files and locations"]);
     assert_eq!(state(&mut world)["search"], "sweep");
+    for query in ["projects directory", "worktree cleanup"] {
+        retype(&mut world, "settings.search.field", query);
+        assert_eq!(nav(&world), ["Files and locations"], "{query}");
+    }
 
     for feature in ["Chat agents", "Phone access", "Modules"] {
         retype(&mut world, "settings.search.field", feature);
@@ -1001,32 +1005,4 @@ fn turning_the_supervisor_off_on_decision_keeps_decision_and_costs_in_the_sideba
         &("attention_supervisor".to_owned(), "true".to_owned())
     );
     rest(&mut world);
-}
-
-#[test]
-fn the_idle_days_field_sits_in_the_worktree_sweep_which_quotes_what_it_saves() {
-    let (daemon, _) = accepting(&[("worktree_cleanup_idle_days", "14")]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    let quoted = |world: &mut World, days: &str| {
-        click(world, "settings.nav.desktop");
-        world
-            .screen()
-            .descendants(Target::key("settings.block.worktree-sweep"))
-            .into_iter()
-            .filter_map(|n| n.name)
-            .any(|name| name.contains(&format!("automatically after {days},")))
-    };
-    assert!(quoted(&mut world, "14 days"));
-
-    let key = field("worktree_cleanup_idle_days");
-    assert_eq!(value(&world, &key), "14");
-    retype(&mut world, &key, "1");
-    click(&mut world, "settings.heading");
-    world.settle();
-    assert_eq!(
-        writes(&world).last().unwrap(),
-        &("worktree_cleanup_idle_days".to_owned(), "1".to_owned())
-    );
-    assert!(quoted(&mut world, "1 day"));
 }

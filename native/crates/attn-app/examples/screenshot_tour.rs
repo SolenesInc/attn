@@ -5009,7 +5009,15 @@ fn settings_world(
 }
 
 fn settings_bottom(dark: bool, section: &str, search: &str) {
-    let mut world = settings_world(dark, section, search, &[], |_| {}, |_| {});
+    let defaults: &[(&str, &str)] = match section {
+        "desktop" => &[
+            ("projects_directory", "~/projects"),
+            ("notebook.root.effective", "/Users/me/attn-notebook"),
+            ("worktree_cleanup_idle_days", "7"),
+        ],
+        _ => &[],
+    };
+    let mut world = settings_world(dark, section, search, defaults, |_| {}, |_| {});
     world.gesture(|app| app.update(|_, tx| tx.scroll_to_bottom_instant("settings.body")));
     snap(&mut world, &format!("settings-{section}-bottom"), dark);
 }
@@ -15215,8 +15223,20 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         });
         scene("settings_updates", || settings_updates(dark));
         scene("settings_event_bus", || settings_event_bus(dark));
-        scene("settings_section", || {
-            settings_section(dark, "desktop", "files", &[], |_| {})
+        scene("settings_desktop", || {
+            let mut world = settings_world(
+                dark,
+                "desktop",
+                "files",
+                &[
+                    ("projects_directory", "~/projects"),
+                    ("notebook.root.effective", "/Users/me/attn-notebook"),
+                    ("worktree_cleanup_idle_days", "7"),
+                ],
+                |_| {},
+                |_| {},
+            );
+            snap(&mut world, "settings-desktop", dark);
         });
         scene("settings_smallest", || settings_smallest(dark));
         scene("settings_sounds", || settings_sounds(dark));

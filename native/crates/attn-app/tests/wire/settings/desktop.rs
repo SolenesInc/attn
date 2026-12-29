@@ -2,7 +2,9 @@ use attn_protocol::{BrowseDirectoryResultMessage, DirectoryEntry, RecentLocation
 use attn_testkit::{Target, World, message};
 use rune::{FileDialogKind, Key};
 
-use super::{accepting, click, field, keeping, named, open, press, rest, retype, value, writes};
+use super::{
+    accepting, click, field, keeping, named, open, press, rest, retype, tab_to, value, writes,
+};
 
 const EFFECTIVE: (&str, &str) = ("notebook.root.effective", "/Users/me/attn-notebook");
 
@@ -57,7 +59,7 @@ fn a_cancelled_browse_saves_nothing_and_a_browsed_notebook_folder_the_daemon_ref
     );
     assert_eq!(
         named(&world, "settings.notebook.effective").as_deref(),
-        Some("This profile uses: /Users/me/attn-notebook")
+        Some("In use /Users/me/attn-notebook")
     );
     rest(&mut world);
 }
@@ -355,5 +357,49 @@ fn the_agent_edit_choice_starts_on_suggest_on_my_text_and_saves_each_pick() {
             ("notebook.agent_edits".to_owned(), "suggest_all".to_owned()),
         ]
     );
+    rest(&mut world);
+}
+
+#[test]
+fn keyboard_tab_reaches_every_files_and_locations_control_and_saves_worktree_cleanup_changes() {
+    let (daemon, _) = accepting(&[
+        ("projects_directory", "~/projects"),
+        ("worktree_cleanup_idle_days", "7"),
+        EFFECTIVE,
+    ]);
+    let mut world = World::start(daemon);
+    on_desktop(&mut world);
+    assert_eq!(value(&world, &field("worktree_cleanup_idle_days")), "7");
+
+    world.gesture(|app| app.runtime.set_full_keyboard_access(true));
+    for key in [
+        &field("projects_directory"),
+        "settings.browse.projects_directory",
+        &field("editor_executable"),
+        "settings.switch.editor_in_terminal_enabled",
+        "settings.switch.open_sent_files_enabled",
+        &field("notebook.root"),
+        "settings.browse.notebook.root",
+        "segment1",
+        "settings.switch.worktree_sweep_enabled",
+        &field("worktree_cleanup_idle_days"),
+        "settings.switch.worktree_sweep_dirty_enabled",
+    ] {
+        tab_to(&mut world, key);
+    }
+
+    press(&mut world, Key::Text(" ".into()));
+    assert_eq!(
+        writes(&world).last(),
+        Some(&("worktree_sweep_dirty_enabled".to_owned(), "true".to_owned()))
+    );
+
+    retype(&mut world, &field("worktree_cleanup_idle_days"), "14");
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        writes(&world).last(),
+        Some(&("worktree_cleanup_idle_days".to_owned(), "14".to_owned()))
+    );
+    assert_eq!(value(&world, &field("worktree_cleanup_idle_days")), "14");
     rest(&mut world);
 }

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Prose, Section, SettingRow};
+use attn_ui::blocks::{Block, SettingGroup, SettingItem};
 use attn_ui::system::{Segment, Segmented};
 use rune::Tx;
 
@@ -14,25 +14,20 @@ pub(super) fn section(state: &State, t: &Tokens) -> Option<Block> {
         return None;
     }
     let types = file_openers::types(state);
-    let mut section = Section::new("settings.block.file-openers", "File openers").description(
-        "Choose what opens each type of file in this profile, from links, modules and attn open. A type is listed when a module can open it or you chose an opener.",
-    );
+    let mut group = SettingGroup::new("settings.block.file-openers", "File openers");
     if types.is_empty() {
-        section = section.push(
-            Prose::hint(
-                "settings.file-openers.empty",
-                "No module in this profile opens a file type.",
-            )
-            .build(t),
-        );
+        group = group.row(SettingItem::empty(
+            "settings.file-openers.empty",
+            "No module opens a file type.",
+        ));
     }
     for (name, of) in &types {
-        section = section.push(row(state, name, of, t));
+        group = group.row(row(state, name, of, t));
     }
-    Some(section.build(t))
+    Some(group.build(t))
 }
 
-fn row(state: &State, name: &str, of: &FileType, t: &Tokens) -> Block {
+fn row(state: &State, name: &str, of: &FileType, t: &Tokens) -> SettingItem {
     let gone = !of.chosen.is_empty() && of.chosen != of.default && !of.options.contains(&of.chosen);
     let chosen = if of.chosen == of.default {
         ""
@@ -58,13 +53,15 @@ fn row(state: &State, name: &str, of: &FileType, t: &Tokens) -> Block {
     )
     .options(options)
     .build(t);
-    SettingRow::new(
+    let item = SettingItem::new(
         format!("settings.row.file-opener.{name}"),
         format!(".{name}"),
-        said(state, name, of, gone),
         control,
-    )
-    .build(t)
+    );
+    match said(state, of, gone) {
+        Some(copy) => item.copy(copy),
+        None => item,
+    }
 }
 
 fn segment_key(name: &str, opener: &str) -> String {
@@ -72,18 +69,13 @@ fn segment_key(name: &str, opener: &str) -> String {
     format!("settings.file-opener.{name}.{opener}")
 }
 
-fn said(state: &State, name: &str, of: &FileType, gone: bool) -> String {
-    let default = if of.default.is_empty() {
-        format!(".{name} files open as they do without a module")
-    } else {
-        format!("the default is {}", label(state, of, &of.default))
-    };
+fn said(state: &State, of: &FileType, gone: bool) -> Option<String> {
     if gone {
-        format!("{} is gone: {default}.", of.chosen)
+        Some(format!("{} is gone.", of.chosen))
+    } else if !of.default.is_empty() {
+        Some(format!("Default: {}.", label(state, of, &of.default)))
     } else {
-        let mut said = default;
-        said[..1].make_ascii_uppercase();
-        format!("{said}.")
+        None
     }
 }
 

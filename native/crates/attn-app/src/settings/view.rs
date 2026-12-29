@@ -213,7 +213,6 @@ fn page(state: &State, section: Section, scale: f32, t: &Tokens) -> Vec<Block> {
 
 fn pills(state: &State, section: Section, t: &Tokens) -> Vec<El> {
     match section {
-        Section::Desktop => desktop::pills(state, t),
         Section::Hygiene => hygiene::pills(state, t),
         Section::Plugins => plugins::pills(state, t),
         Section::Delegation => delegation::pill(state, t).into_iter().collect(),

@@ -141,12 +141,9 @@ one forever from there.
 - Cmd-click (Ctrl-click on Linux) a path or URL to open it. A `.md` file opens
   in a markdown tile next to the agent, and an `attn://artifact/…` link opens
   the artifact as a link in an ask does.
-- To edit in a terminal editor such as nvim, turn on **Settings → Files and
-  locations → Run the editor in a terminal**. Cmd-click on a text file other
-  than Markdown then starts your editor in a new terminal beside the one you
-  clicked in, at the line the path names. **Open in editor** starts it on the
-  agent's folder. With the **Editor** field empty, the shell's `$EDITOR` runs,
-  else its `$VISUAL`.
+- To open clicked text files in a terminal editor such as `nvim` instead of an
+  editor tile, turn on **Run editor in a terminal** in **Settings → Files and
+  locations** ([Opening files and editors](desktops.md#opening-files-and-editors)).
 - On macOS, Cmd-Shift-click a web link to open it in Attn's browser tile, next to
   the agent. A desktop has one browser tile, so the next link opens in the same tile.
 - Attn knows the ids of your agents and seeds, and your seeds' slugs, such as
@@ -447,7 +444,7 @@ commit. Nothing is pushed or copied elsewhere, and Attn does not store a second
 copy of committed files. When you restore the worktree, or resume a session or
 seed that ran there, Attn recreates the worktree at the same path from that
 record. By default, a worktree with uncommitted or untracked files stays on
-disk. Only when **Save unfinished changes before removing** is on does Attn
+disk. Only when **Remove worktrees with unfinished changes** is on does Attn
 store those files in the record too, so restoring the worktree puts them back.
 Attn also leaves a note on the seeds that worked in the worktree.
 
@@ -503,7 +500,7 @@ The worktree's row in the Worktrees tab, and `attn worktree list`, say what keep
 
 - **You kept it, or something is using it:** you chose **Keep** on the worktree, a live session or another process (such as a shell or an editor) is working inside it, an Attn checkout operation is running on it, a Git operation (such as a rebase or merge) is under way, or a Git lock file is present. When no process is running inside the worktree, the reason names the stale lock file so you can delete it to let the worktree go.
 - **It has not been idle long enough:** the worktree was used within the idle window (7 days by default), or within 3 days while free disk space on its volume is under 12 GB.
-- **It has unfinished changes or state Attn cannot save** (checked once the worktree is old enough to go): uncommitted or untracked files when **Save unfinished changes before removing** is off (or when Attn cannot confirm that saving them leaves at least 10 GB free on the volume), worktree-local Git state that saving would lose, a plugin setup that the plugin cannot save, ignored files that no build or plugin recreates, or another worktree nested inside it.
+- **It has unfinished changes or state Attn cannot save** (checked once the worktree is old enough to go): uncommitted or untracked files when **Remove worktrees with unfinished changes** is off (or when Attn cannot confirm that saving them leaves at least 10 GB free on the volume), worktree-local Git state that saving would lose, a plugin setup that the plugin cannot save, ignored files that no build or plugin recreates, or another worktree nested inside it.
 - **Git or Attn cannot track or restore it:** the worktree is on no branch (a detached `HEAD`), Git reports it locked, its directory is gone, restoring an earlier save stopped partway, or you added it with Git yourself and no Attn session or seed has ever worked in it.
 - **Cleanup is paused or waiting:** automatic cleanup is turned off on that machine, the machine is in its 3-day warning wait for unmerged worktrees, or the machine is an outpost that cannot reach its home. During that wait, the Worktrees tab and `attn worktree list` mark those worktrees "about to be deleted".
 
@@ -511,7 +508,7 @@ To let worktrees go whose build leaves other ignored files, such as a binary at 
 
 The Worktrees tab shows whether a branch is merged once Attn checks it, and lets you filter by `merged` or `deleting`. Merged worktrees go without the 3-day warning wait and stay off the warning list. If a branch merges during those 3 days, its worktree can go before the wait ends. Attn first checks a branch once its worktree has been idle for the idle window (7 days by default), or when low disk space makes the worktree eligible for removal before that wait ends. Until then, the worktree shows no merged state. After that first check, Attn checks the branch once a day, even if someone uses the worktree again. If you choose **Keep** on a worktree, Attn does not check its branch. Any merged state the worktree shows is from before you kept it and can be out of date. A branch counts as merged when GitHub shows its pull request merged, or when its work is already in the branch the repository merges into (named next to the repository), including squash merges and rebases, even when that branch moved on in between. Attn compares the changes, so a branch whose changes were edited while landing does not count. For a GitHub repository, Attn learns that branch from where its pull requests merge. For a repository on any other host, Attn uses `origin/HEAD`. If Attn cannot read whether a branch is merged, that branch counts as not merged during the 3-day warning wait, and an unknown merged state never keeps a worktree by itself after that.
 
-Idle time starts at the newest session activity, Git activity (commit, index, or `HEAD` change), or worktree creation. Because Attn inspects a worktree's files only once the worktree is old enough to go, a recent worktree shows its last use and a "removing in" countdown instead of its unfinished changes or ignored files. The countdown means only that Attn checks the worktree when the countdown ends, so any contents check can still keep the worktree. Once cleanup keeps a worktree for its contents, it checks those files again after a day or once someone uses the worktree. If cleanup kept a worktree for unfinished changes and **Save unfinished changes before removing** is on, cleanup checks the worktree every hour instead. Before removing any worktree, cleanup checks it once more and keeps it if anything changed, someone used it, or its volume has enough free space again.
+Idle time starts at the newest session activity, Git activity (commit, index, or `HEAD` change), or worktree creation. Because Attn inspects a worktree's files only once the worktree is old enough to go, a recent worktree shows its last use and a "removing in" countdown instead of its unfinished changes or ignored files. The countdown means only that Attn checks the worktree when the countdown ends, so any contents check can still keep the worktree. Once cleanup keeps a worktree for its contents, it checks those files again after a day or once someone uses the worktree. If cleanup kept a worktree for unfinished changes and **Remove worktrees with unfinished changes** is on, cleanup checks the worktree every hour instead. Before removing any worktree, cleanup checks it once more and keeps it if anything changed, someone used it, or its volume has enough free space again.
 </details>
 
 <details>
@@ -537,7 +534,7 @@ If a crew member's home or letters cannot be read, Attn keeps copying and listin
 <details>
 <summary>How do I keep a worktree forever, or let it go again?</summary>
 
-To keep a worktree forever so automatic cleanup never removes it, choose **Keep** on its row in the Worktrees tab or run `attn worktree keep <path>`. Choose **Unpin**, or run `attn worktree unkeep <path>`, to let the next hourly cleanup judge the worktree again. From a cleanup warning under the bell, on this machine or another, choose **Keep all** to keep every listed worktree. Choose **Undo** to take that back. To stop automatic removals on this machine without losing your kept worktrees, turn off **Worktree sweep** in **Settings → Files and locations** (on an outpost, run `attn settings set worktree_sweep_enabled false`). Worktrees that would otherwise go then show "eligible now; the sweep is off".
+To keep a worktree forever so automatic cleanup never removes it, choose **Keep** on its row in the Worktrees tab or run `attn worktree keep <path>`. Choose **Unpin**, or run `attn worktree unkeep <path>`, to let the next hourly cleanup judge the worktree again. From a cleanup warning under the bell, on this machine or another, choose **Keep all** to keep every listed worktree. Choose **Undo** to take that back. To stop automatic removals on this machine without losing your kept worktrees, turn off **Remove idle worktrees automatically** in **Settings → Files and locations** (on an outpost, run `attn settings set worktree_sweep_enabled false`). Worktrees that would otherwise go then show "eligible now; the sweep is off".
 
 To change the 7-day default window (1 to 365 days), set **Idle days before cleanup** in **Settings → Files and locations** or run `attn settings set worktree_cleanup_idle_days <days>`. To run a cleanup pass now instead of waiting for the hourly one, click **refresh** at the bottom of the Worktrees tab or run `attn worktree refresh`. `attn worktree list` shows each worktree's status and when cleanup checks it next. To see what cleanup would remove right now without changing anything, click **preview cleanup** at the bottom of the Worktrees tab or run `attn worktree preview`. The preview lists each worktree that would go, how much space it would free, and what keeps every other worktree. Because reading a large checkout can take minutes, the preview prints each worktree as the check runs.
 </details>
@@ -571,5 +568,5 @@ Discard… on a saved row, or `attn worktree discard <path>`, drops a save you n
 
 When Attn saves a worktree, it records as owner the profile whose sessions worked in it, or for a worktree no session worked in, the profile that deleted it. Only the owner sees the saved state's details and changed files, restores it or discards it. Other profiles see that it is saved. A save has no owner when Attn removed an unworked worktree itself, when you deleted one from a shell that names no profile, or when several profiles worked in it and none of them deleted it. A save with no owner, like a live worktree's unfinished changes and saving them, belongs to the profiles whose sessions worked in the worktree, or to every profile when none did. From a shell outside an Attn session with more than one profile, pass `--profile <name>`.
 
-**Save unfinished changes before removing** in **Settings → Files and locations** (the `worktree_sweep_dirty_enabled` machine setting, off by default) lets automatic cleanup save unfinished changes the same way, as long as writing them to local Git leaves at least 10 GB free on the volume. The preview follows this setting too. With this setting off, cleanup keeps every worktree that has unfinished changes. Turning off **Save unfinished changes before removing** or **Worktree sweep** never stops a saved worktree from coming back.
+**Remove worktrees with unfinished changes** (`worktree_sweep_dirty_enabled`, off by default) in **Settings → Files and locations** lets automatic cleanup save unfinished changes to local Git the same way. It applies to this machine only, controls the preview too, and runs only while saving leaves at least 10 GB free on the volume. With this setting off, cleanup keeps every worktree that has unfinished changes. Turning off **Remove worktrees with unfinished changes** or **Remove idle worktrees automatically** never stops a saved worktree from coming back.
 </details>

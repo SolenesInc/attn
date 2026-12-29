@@ -236,6 +236,28 @@ another desktop leaves the main window where it is. What you open from an
 agent's or a seed's id in a popped-out terminal shows in the main window, which
 comes to the front.
 
+### Opening files and editors
+
+Configure how Attn opens files in **Settings → Files and locations**:
+
+- **Editor** (`editor_executable`): sets the command Attn runs on this machine
+  for **Open in editor** and for **Run editor in a terminal**. Leave it empty to
+  fall back to `$EDITOR`, then `$VISUAL`.
+- **Run editor in a terminal** (`editor_in_terminal_enabled`, off by default):
+  for terminal editors such as `nvim`. When on, Cmd-clicking (Ctrl-clicking on
+  Linux) a text file in a terminal opens your editor in a new terminal beside
+  yours, at the line the path names. **Open in editor** starts your editor on
+  the agent's folder. Markdown still opens in Attn.
+- **Open files agents send you** (`open_sent_files_enabled`, on by default):
+  when an agent hands you a Markdown file with its send-file tool, Attn opens it
+  as a live-reloading tile beside the agent's terminal. Attn ignores file types
+  it cannot show.
+- **File openers** (`file_openers`, per profile while `modules_enabled` is on):
+  available while **Modules** is on in **Settings → Experimental**. Picks what
+  opens each file type from `attn open`, a link, or a module, including files on
+  an outpost. A type appears once a module screen declares it or you choose an
+  opener for it.
+
 ### Recordings
 
 With **Modules** on in **Settings → Experimental**, a link to an MP4, MOV or
@@ -376,12 +398,16 @@ A profile keeps its own desktops, agents, Chief, crew, automations, and garden,
 separate from other profiles. For example, you might have one profile for work
 and one for personal projects. Nothing can move between profiles.
 
-Each profile also has its own Notebook folder setting: set it in Settings →
-Notebook Folder or with `attn settings set notebook.root <folder>`. Profiles
-that leave it blank all use the default folder, `~/attn-notebook`, and see each
-other's notes. Attn refuses a folder inside or around another profile's folder or the default
-folder. A new crew member's home lives in its profile's Notebook folder, under
-`crew/`.
+Each profile also has its own Notebook folder (`notebook.root`), set in
+**Settings → Files and locations** or with `attn settings set notebook.root
+<folder>`. It holds your dated journals, knowledge base, and seed files as plain
+Markdown synced with outposts. Changing the folder points Attn at the new path
+without moving existing notes, so move or sync them yourself to bring them
+along. Profiles that leave the setting blank share the default folder,
+`~/attn-notebook` (separate per instance), and see each other's notes. Attn
+refuses a folder inside Attn's data folder, or inside or around another
+profile's folder or the default folder. A new crew member's home lives in its
+profile's Notebook folder, under `crew/`.
 
 Cmd+Shift+U (Ctrl+Alt+U on Linux) switches profiles the way Cmd+Tab switches
 apps. Keep Cmd+Shift held and the list stays open with the next profile

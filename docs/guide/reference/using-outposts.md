@@ -201,7 +201,7 @@ worktree sweep, the editor command, whether the editor runs in a terminal, and
 the Quick Capture shortcut. A switch that turns an attn feature on or off is
 never a machine setting: the home decides it. Changing a machine setting on an
 outpost changes only that outpost. On a machine that dials its home, the app
-reads and saves the editor command, **Run the editor in a terminal** and the
+reads and saves the editor command, **Run editor in a terminal**, and the
 Quick Capture shortcut on this machine's own daemon. Computed machine values,
 such as harness availability and connection status, also describe the computer
 where you read them.
