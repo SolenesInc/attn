@@ -43,22 +43,11 @@ const usage = `usage: go tool test-history <command>
   explain --test '<unit>' [--json]
       Show a unit's last failure and passes in each lane, whether landings
       still run it, its cost and its rerun command.
-  report --receipts <dir> [--source <text>] [--dormant-after <n>]
-         [--format table|markdown|json] [--main <ref>]
-      Rank the tests that failed on clean commits of <ref> (default
-      origin/main): a flake also passed, failed cases included, on the commit
-      of its last failure; an unresolved failure did not. Passes since counts
-      the commits where the test passed after its last failure; from --dormant-after (default 60) on,
-      a flake is dormant. Also lists fixed waits: Go tests whose latest CI
-      passes all sit out the same 15s or more. Reads every receipt under
-      --receipts; scripts/ci-flake-report.sh fills it with CI's artifacts.
-      --source describes where the receipts came from in the header.
 
 land, select and explain ask the history service, which holds every
 machine's receipts and follows GitHub's main: a test failed on main when a
 clean receipt of a main commit, started within 14 days before main's head,
-records it failing. report applies the same rule to the receipts under
---receipts and the head of --main.
+records it failing.
 
 The service is $ATTN_TEST_HISTORY_URL, or the default history service; its
 token is in ${XDG_CONFIG_HOME:-~/.config}/attn-test-history/token.
@@ -84,8 +73,6 @@ func main() {
 		os.Exit(selectCommand(os.Args[2:]))
 	case "explain":
 		os.Exit(explainCommand(os.Args[2:]))
-	case "report":
-		os.Exit(reportCommand(os.Args[2:]))
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)

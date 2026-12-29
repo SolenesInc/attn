@@ -20,13 +20,12 @@ type checkoutRepo struct {
 	dir      string
 	spool    string
 	config   string
-	received string
 	service  *fakeHistoryService
 	uploaded map[string]bool
 }
 
 func newCheckout(t *testing.T) *checkoutRepo {
-	repo := &checkoutRepo{t: t, dir: t.TempDir(), spool: t.TempDir(), config: t.TempDir(), received: t.TempDir(), service: newFakeHistoryService(t), uploaded: map[string]bool{}}
+	repo := &checkoutRepo{t: t, dir: t.TempDir(), spool: t.TempDir(), config: t.TempDir(), service: newFakeHistoryService(t), uploaded: map[string]bool{}}
 	if err := os.MkdirAll(filepath.Join(repo.config, "attn-test-history"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -129,8 +128,7 @@ func (r *checkoutRepo) sync() {
 	}
 }
 
-// receive is a receipt another machine uploaded; it is also kept as a CI
-// artifact would be, for the commands that read --receipts.
+// receive is a receipt another machine uploaded.
 func (r *checkoutRepo) receive(receipt testhistory.Receipt) {
 	r.t.Helper()
 	receipt.Repo = "github.com/" + checkoutRepository
@@ -139,9 +137,6 @@ func (r *checkoutRepo) receive(receipt testhistory.Receipt) {
 		r.t.Fatal(err)
 	}
 	r.service.add(receipt.Repo, receipt.InvocationID, data)
-	if err := os.WriteFile(filepath.Join(r.received, receipt.InvocationID+".json"), data, 0o644); err != nil {
-		r.t.Fatal(err)
-	}
 }
 
 func otherLane() testhistory.Lane {

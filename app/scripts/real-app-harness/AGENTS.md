@@ -18,7 +18,7 @@ repository root.
   explicit approval.
 - Hunt CI flakes with
   `gh workflow run acceptance-soak.yml --ref main -f scenarios=<ids>` and
-  `scripts/ci-flake-report.sh`. For Linux runs and the diagnostic runner rule,
+  the [flaky tests page](https://attn-test-history.int.caketroll.cloud/flaky). For Linux runs and the diagnostic runner rule,
   see [linux-runner](../../../docs/internal/linux-runner.md).
 - Platform skips go in `scenarioCatalog.mjs` as `skipOn` with a reason. A
   product failure on Linux is a finding, not a skip.
@@ -27,7 +27,7 @@ repository root.
 
 - Give a new scenario a hand weight in `scenario-durations.json` until CI runs
   it, then regenerate from CI receipts:
-  `scripts/ci-flake-report.sh --format json >/dev/null && node app/scripts/real-app-harness/measure-scenario-durations.mjs`.
+  `node app/scripts/real-app-harness/measure-scenario-durations.mjs`.
   Linux-skipped scenarios keep their hand weight.
 - Scenarios share an instance within a shard. Leave no tile behind, stay on the
   desktop you created, and register any changed setting with

@@ -10,26 +10,21 @@ import { durationsPath, readRecordedDurations } from './shardPlan.mjs';
 const JOB = 'app-acceptance-shard';
 const DEFAULT_RUNS = 50;
 
-const REGENERATE = 'scripts/ci-flake-report.sh --format json >/dev/null && node app/scripts/real-app-harness/measure-scenario-durations.mjs';
-const DEFAULT_RECEIPTS = path.join(process.env.ATTN_FLAKE_CACHE ?? path.join(process.env.TMPDIR ?? os.tmpdir(), 'attn-ci-receipts'), 'artifacts');
+const REGENERATE = 'node app/scripts/real-app-harness/measure-scenario-durations.mjs';
+const SERVICE = process.env.ATTN_TEST_HISTORY_URL || 'https://attn-test-history.int.caketroll.cloud';
+const TOKEN = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'attn-test-history', 'token');
 
-const USAGE = `Usage: node scripts/real-app-harness/measure-scenario-durations.mjs [--runs <count>] [--receipts <dir>]
+const USAGE = `Usage: node scripts/real-app-harness/measure-scenario-durations.mjs [--runs <count>]
 
-Rewrites scenario-durations.json from CI's receipt artifacts under <dir>
-(default the cache scripts/ci-flake-report.sh downloads them into,
-${DEFAULT_RECEIPTS}): the median seconds of each scenario's passing first
-attempt over the newest <count> CI runs of the ${JOB} job (default ${DEFAULT_RUNS}).
-Run scripts/ci-flake-report.sh first so the cache holds CI's latest runs.`;
+Rewrites scenario-durations.json from CI's receipts in the history service
+(docs/internal/test-history.md): the median seconds of each scenario's passing
+first attempt over the newest <count> CI runs of the ${JOB} job (default ${DEFAULT_RUNS}).`;
 
 function parseArgs(argv) {
   let runs = DEFAULT_RUNS;
-  let receipts = DEFAULT_RECEIPTS;
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--runs') {
       runs = Number(argv[i + 1]);
-      i += 1;
-    } else if (argv[i] === '--receipts') {
-      receipts = argv[i + 1];
       i += 1;
     } else {
       throw new Error(`${USAGE}\n\nUnknown argument: ${argv[i]}`);
@@ -38,17 +33,21 @@ function parseArgs(argv) {
   if (!Number.isInteger(runs) || runs < 1) {
     throw new Error(`${USAGE}\n\n--runs takes a positive integer`);
   }
-  return { runs, receipts };
+  return runs;
 }
 
-function* shardReceipts(dir) {
-  for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
-    const receipt = JSON.parse(fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8'));
-    if (receipt.runner === 'native' && receipt.source?.kind === 'ci' && receipt.source.job === JOB) {
-      yield receipt;
-    }
+async function shardReceipts() {
+  const headers = { Authorization: `Bearer ${fs.readFileSync(TOKEN, 'utf8').trim()}` };
+  const receipts = [];
+  for (let page = { next: 0, more: true }; page.more;) {
+    const query = new URLSearchParams({ repo: 'github.com/SolenesInc/attn', artifact: `test-receipts-${JOB}`, after: page.next });
+    const response = await fetch(`${SERVICE}/v1/receipts?${query}`, { headers });
+    if (!response.ok) throw new Error(`${SERVICE} answered ${response.status}: ${await response.text()}`);
+    page = await response.json();
+    receipts.push(...page.receipts.map(({ receipt }) => receipt)
+      .filter((receipt) => receipt.runner === 'native' && receipt.source?.kind === 'ci' && receipt.source.job === JOB));
   }
+  return receipts;
 }
 
 function newestRuns(receipts, count) {
@@ -84,11 +83,11 @@ function passingFirstAttempts(runs) {
   return samples;
 }
 
-function main() {
-  const { runs: runCount, receipts } = parseArgs(process.argv.slice(2));
-  const runs = newestRuns(shardReceipts(receipts), runCount);
+async function main() {
+  const runCount = parseArgs(process.argv.slice(2));
+  const runs = newestRuns(await shardReceipts(), runCount);
   if (runs.length < runCount) {
-    throw new Error(`${receipts} holds ${runs.length} CI runs of ${JOB}, fewer than the ${runCount} asked for; run scripts/ci-flake-report.sh`);
+    throw new Error(`The history service holds ${runs.length} CI runs of ${JOB}, fewer than the ${runCount} asked for`);
   }
   const samples = passingFirstAttempts(runs);
   const catalog = resolveScenarios([]);
@@ -123,7 +122,7 @@ function main() {
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error(error.message);
   process.exit(1);

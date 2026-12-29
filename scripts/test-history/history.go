@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -11,7 +10,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,117 +19,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/testhistory"
-	"golang.org/x/sync/errgroup"
 )
 
 const recipeList = "scripts/landing-tests"
-
-type history struct {
-	receipts []testhistory.Receipt
-	skipped  map[string]int
-}
-
-func loadReceipts(since time.Time, dir string) (history, error) {
-	var loaded history
-	skipped, err := foldReceipts(dir, since, func(receipt testhistory.Receipt) {
-		loaded.receipts = append(loaded.receipts, receipt)
-	})
-	loaded.skipped = skipped
-	return loaded, err
-}
-
-func historySince(ref string) (time.Time, error) {
-	out, err := git("log", "-1", "--format=%ct", ref)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("git log %s: %v", ref, err)
-	}
-	unix, err := strconv.ParseInt(out, 10, 64)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("commit time of %s: %v", ref, err)
-	}
-	return time.Unix(unix, 0).Add(-testhistory.Window), nil
-}
-
-func foldReceipts(dir string, since time.Time, add func(testhistory.Receipt)) (map[string]int, error) {
-	paths, err := receiptPaths(dir)
-	if err != nil {
-		return nil, err
-	}
-	skipped := map[string]int{}
-	seen := map[string]bool{}
-	workers := runtime.GOMAXPROCS(0)
-	reads := make([]receiptRead, 4*workers)
-	for start := 0; start < len(paths); start += len(reads) {
-		batch := paths[start:min(start+len(reads), len(paths))]
-		var group errgroup.Group
-		group.SetLimit(workers)
-		for i, path := range batch {
-			group.Go(func() (err error) {
-				reads[i], err = readReceipt(path)
-				return err
-			})
-		}
-		if err := group.Wait(); err != nil {
-			return nil, err
-		}
-		for i := range batch {
-			read := reads[i]
-			reads[i] = receiptRead{}
-			switch {
-			case read.unreadable:
-				skipped["unreadable"]++
-			case read.receipt.Schema != testhistory.Schema:
-				skipped["schema "+read.receipt.Schema]++
-			case read.receipt.Command.StartedAt.Before(since):
-				skipped["older than the window"]++
-			case !seen[read.receipt.InvocationID]:
-				seen[read.receipt.InvocationID] = true
-				add(read.receipt)
-			}
-		}
-	}
-	return skipped, nil
-}
-
-func receiptPaths(dir string) ([]string, error) {
-	var paths []string
-	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
-			return err
-		}
-		if strings.HasSuffix(entry.Name(), ".json") {
-			paths = append(paths, path)
-		}
-		return nil
-	})
-	return paths, err
-}
-
-type receiptRead struct {
-	receipt    testhistory.Receipt
-	unreadable bool
-}
-
-func readReceipt(path string) (receiptRead, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return receiptRead{}, err
-	}
-	var read receiptRead
-	read.unreadable = json.Unmarshal(data, &read.receipt) != nil
-	return read, nil
-}
-
-func mainline(ref string) (testhistory.Mainline, error) {
-	out, err := git("rev-list", "--first-parent", "--reverse", ref)
-	if err != nil {
-		return testhistory.Mainline{}, fmt.Errorf("git rev-list %s: %v", ref, err)
-	}
-	return testhistory.NewMainline(strings.Fields(out)), nil
-}
 
 func gitOutput(args ...string) ([]byte, error) {
 	out, err := exec.Command("git", args...).Output()

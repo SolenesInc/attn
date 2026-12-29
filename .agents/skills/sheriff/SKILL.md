@@ -156,13 +156,13 @@ gathered through fast reads without reproducing bugs or burning context.
 - For a red `SDK parity matrix` job, read its `sdk-parity-matrix-<attempt>`
   artifact. The matrix already ran a paired reference run for each failure and
   says whether it reproduced ([The nightly matrix](../../../docs/internal/sdk-parity.md#the-nightly-matrix)).
-- Check `CI flake ledger`, or run `scripts/ci-flake-report.sh` to inspect
-  every lane from CI's receipts. `go tool test-history explain --test
+- Check the flaky tests page, https://attn-test-history.int.caketroll.cloud/flaky
+  (no login on the tailnet, `curl` reads it too), for every lane. `go tool test-history explain --test
   '<unit>'` asks the history service, but shows only this host's OS lane
   and, for a native scenario, every lane. Use that history to see whether the failure is
   recurring or already tracked. Step 2 owns the decision to dispatch every
   unowned flake without waiting for it to repeat.
-- The ledger's `Fixed waits` section lists tests that pass but sit out the same
+- The page's `Fixed waits` section lists tests that pass but sit out the same
   timer on every CI run; they are slow, not red, so plant a seed for a new
   entry instead of a repair.
 - Find candidates in `git log <green-sha>..<red-sha>` (for a full run, look

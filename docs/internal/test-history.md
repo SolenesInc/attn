@@ -1,7 +1,7 @@
 # Test history
 
 `go tool test-history` (`testhistory/`, `scripts/test-history/`) captures test
-receipts (`attn.test-receipt/v1`), selects landing tests from main failures, and builds flake reports. Run
+receipts (`attn.test-receipt/v1`) and selects landing tests from main failures. Run
 `go tool test-history --help` for commands, `ATTN_TEST_HISTORY_URL`, and
 fallback behavior; retention constants (`Window`, `ClearedAfter`) live in
 `testhistory/select.go`.
@@ -9,7 +9,8 @@ fallback behavior; retention constants (`Window`, `ClearedAfter`) live in
 The receipts go to the private tailnet service
 `https://attn-test-history.int.caketroll.cloud` (`SolenesInc/attn-test-history`).
 On a development machine `runlog` from shell-config uploads them, within a minute.
-The service collects CI's from GitHub.
+The service collects CI's from GitHub. Its page shows CI times at `/ci`, and at `/flaky`
+which tests on `main` are flaky, by the rules in `testhistory/flakes.go` and `testhistory/waits.go`.
 
 - Bare `go test` and `cargo test` record nothing; `scripts/test-go.sh`,
   `scripts/landing-tests.sh`, `real-app:serial-matrix`, and CI's `Native` and
