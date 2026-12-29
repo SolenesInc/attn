@@ -98,9 +98,32 @@ fn a_chat_that_failed_with_the_disk_goes_on_with_retry_after_a_restart() {
     w.restart();
     let app = w.app();
     let failed = app.await_shown(&chat, rests_on_a_storage_failure);
+    w.settle();
 
     disk.mend();
     app.continue_chat(&chat);
+    app.await_state_after(&failed, rests_well);
+}
+
+#[test]
+fn a_chat_shown_as_failed_takes_a_retry_before_the_restarted_daemon_has_met_the_disk() {
+    let mut w = World::new(&[CODEX]);
+    let app = w.app();
+    let (chat, gate, _) = at_work(&w, &app);
+    w.stop();
+    let disk = w.fail_chat_log(&chat);
+    gate.open();
+    w.start();
+    w.app().await_shown(&chat, rests_on_a_storage_failure);
+    let committing = w.pause_at("chat-batch-committing");
+    w.restart();
+    let app = w.app();
+    let failed = app.await_shown(&chat, rests_on_a_storage_failure);
+    let held = committing.held();
+
+    disk.mend();
+    app.continue_chat(&chat);
+    held.release();
     app.await_state_after(&failed, rests_well);
 }
 

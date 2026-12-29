@@ -6,7 +6,7 @@ work="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-rust-build-store-test.XXXXXX")" &&
 trap 'rm -rf "$work"' EXIT
 export XDG_CACHE_HOME="$work/cache with spaces"
 store="$XDG_CACHE_HOME/attn/rust-builds"
-unset ATTN_BUILD_STORE ATTN_BUILD_STORE_LIMIT_GB
+unset ATTN_BUILD_STORE ATTN_BUILD_STORE_LIMIT_GB ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE CI
 
 mkdir -p "$work/bin" "$work/repo/scripts/lib" "$work/repo/cli/attn/src"
 cp "$root/scripts/rust-cli.sh" "$root/scripts/rust-zig-linker.sh" "$root/scripts/rust-zig-ar.sh" "$root/scripts/rust-mac-cc.sh" "$root/scripts/rust-mac-cxx.sh" "$root/scripts/rust-link-kit.sh" "$work/repo/scripts/"
@@ -21,6 +21,7 @@ printf '/cli/target/\n' > "$work/repo/.gitignore"
 (cd "$work/repo/cli" && cargo generate-lockfile --offline -q)
 
 real_cargo="$(command -v cargo)"
+zig_bin="$(bash -c "source \"$root/scripts/lib/libghostty-vt.sh\" && vt_zig")"
 printf '#!/usr/bin/env bash\necho build >> "%s"\nPATH="${PATH#"%s:"}" exec "%s" "$@"\n' "$work/cargo-runs" "$work/bin" "$real_cargo" > "$work/bin/cargo"
 chmod +x "$work/bin/cargo"
 export PATH="$work/bin:$PATH"
@@ -302,7 +303,7 @@ mkdir -p "$far/attn" "$work/empty"
 say() { printf 'pub fn greeting() -> &'"'"'static str { "%s" }\n' "$1" > "$work/second/cli/attn/src/lib.rs"; }
 only_finished_programs() {
   local strays
-  strays="$(find "$store" -type f ! -name '*.lock' ! -name attn ! -name attnd ! -name attn-pty-host ! -name section)"
+  strays="$(find "$store" -type f ! -name '*.lock' ! -name attn ! -name attnd ! -name attn-pty-host ! -name attn-app ! -name attn-cef-helper ! -name attn-module-check ! -name section)"
   [[ -z "$strays" ]] || { echo "the store holds an unfinished file $1: $strays" >&2; exit 1; }
 }
 built_ahead() {
@@ -374,6 +375,155 @@ linux_mac_key="$(PATH="$work/uname-linux:$PATH" bash "$work/repo/scripts/lib/rus
 mac_native_key="$(PATH="$work/uname-mac:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
 [[ "$linux_mac_key" == "$mac_native_key" ]] || { echo "Linux link-kit key ($linux_mac_key) differs from Mac native key ($mac_native_key)" >&2; exit 1; }
 
+# Native app recipes (attn-app, attn-cef-helper, attn-module-check): source/release/debug profiles,
+# key parity across hosts (including AppleDouble ._* immunity), CI=true tolerance, and far-store policy.
+mkdir -p \
+  "$work/repo/native/.cargo" \
+  "$work/repo/native/crates/attn-app/src" \
+  "$work/repo/native/crates/attn-cef-helper/src" \
+  "$work/repo/native/crates/attn-tile/src/bin" \
+  "$work/repo/native/crates/attn-ui/src" \
+  "$work/repo/native/crates/attn-features/src" \
+  "$work/repo/native/crates/rune-luau/src" \
+  "$work/repo/native/vendor/luau0-src/src" \
+  "$work/repo/rust/attn-livedoc/src" \
+  "$work/repo/rust/attn-markdown/src" \
+  "$work/repo/rust/attn-stamp/src" \
+  "$work/repo/internal/chromium" \
+  "$work/repo/third_party/ghostty-vt/darwin_arm64/"{lib,include}
+: > "$work/repo/native/clippy.toml"
+: > "$work/repo/native/.cargo/config.toml"
+ln -s ../cli "$work/repo/native/cli"
+ln -s ../rust "$work/repo/native/rust"
+printf 'api_version=1\n' > "$work/repo/internal/chromium/engine.lock"
+printf 'lock\n' > "$work/repo/ghostty-vt-native.lock"
+printf 'lock\n' > "$work/repo/ghostty-vt-wasm.lock"
+printf 'vt\n' > "$work/repo/third_party/ghostty-vt/darwin_arm64/lib/libghostty-vt.a"
+printf 'vt\n' > "$work/repo/third_party/ghostty-vt/darwin_arm64/include/vt.h"
+printf 'luau\n' > "$work/repo/native/vendor/luau0-src/src/lib.rs"
+for crate in attn-livedoc attn-markdown attn-stamp; do
+  printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2021"\n' "$crate" > "$work/repo/rust/$crate/Cargo.toml"
+  printf 'pub fn marker() {}\n' > "$work/repo/rust/$crate/src/lib.rs"
+done
+cat > "$work/repo/native/Cargo.toml" <<'TOML'
+[workspace]
+members = ["crates/*"]
+resolver = "2"
+
+[profile.source]
+inherits = "release"
+TOML
+cat > "$work/repo/native/crates/attn-app/Cargo.toml" <<'TOML'
+[package]
+name = "attn-app"
+version = "0.0.0"
+edition = "2021"
+TOML
+cat > "$work/repo/native/crates/attn-app/build.rs" <<'RS'
+fn main() {
+    println!("cargo::rerun-if-env-changed=CI");
+    assert!(std::env::var_os("CI").is_none(), "CI leaked into cargo_build");
+}
+RS
+cat > "$work/repo/native/crates/attn-app/src/main.rs" <<'RS'
+fn main() {
+    println!("app {}", if cfg!(debug_assertions) { "debug" } else { "opt" });
+}
+RS
+cat > "$work/repo/native/crates/attn-cef-helper/Cargo.toml" <<'TOML'
+[package]
+name = "attn-cef-helper"
+version = "0.0.0"
+edition = "2021"
+TOML
+cat > "$work/repo/native/crates/attn-cef-helper/src/main.rs" <<'RS'
+fn main() {
+    println!("helper {}", if cfg!(debug_assertions) { "debug" } else { "opt" });
+}
+RS
+cat > "$work/repo/native/crates/attn-tile/Cargo.toml" <<'TOML'
+[package]
+name = "attn-tile"
+version = "0.0.0"
+edition = "2021"
+TOML
+cat > "$work/repo/native/crates/attn-tile/src/bin/attn-module-check.rs" <<'RS'
+fn main() {
+    println!("check {}", if cfg!(debug_assertions) { "debug" } else { "opt" });
+}
+RS
+for crate in attn-ui attn-features rune-luau; do
+  printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2021"\n' "$crate" > "$work/repo/native/crates/$crate/Cargo.toml"
+  printf 'pub fn marker() {}\n' > "$work/repo/native/crates/$crate/src/lib.rs"
+done
+(cd "$work/repo/native" && cargo generate-lockfile --offline -q)
+
+# Default profile is source (optimized), distinct from debug and release; CI=true is tolerated.
+app_source="$(CI=true env -u ATTN_RUST_APP_PROFILE bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-app 2> "$work/app.log")" || { cat "$work/app.log"; exit 1; }
+[[ "$("$app_source")" == 'app opt' ]]
+app_debug="$(ATTN_RUST_APP_PROFILE=debug bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-app 2> "$work/app.log")" || { cat "$work/app.log"; exit 1; }
+[[ "$("$app_debug")" == 'app debug' ]]
+app_release="$(ATTN_RUST_APP_PROFILE=release bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-app 2> "$work/app.log")" || { cat "$work/app.log"; exit 1; }
+[[ "$("$app_release")" == 'app opt' ]]
+[[ "$app_source" != "$app_debug" && "$app_source" != "$app_release" && "$app_debug" != "$app_release" ]] || { echo 'app profiles share a store entry' >&2; exit 1; }
+if ATTN_RUST_APP_PROFILE=bogus bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-app > "$work/app.out" 2> "$work/app.log"; then
+  echo "the store took an unknown app profile: $(cat "$work/app.out")" >&2
+  exit 1
+fi
+grep -q "is 'bogus'; it takes source, release or debug" "$work/app.log" || { cat "$work/app.log"; exit 1; }
+
+# Vendor edits invalidate attn-app/attn-module-check keys; attn-app edits leave attn-cef-helper/attn-module-check keys stable.
+app_key_before="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-app)"
+helper_key_before="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-cef-helper)"
+check_key_before="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-module-check)"
+printf '// app edit\n' >> "$work/repo/native/crates/attn-app/src/main.rs"
+[[ "$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-app)" != "$app_key_before" ]] || { echo 'attn-app edit did not change attn-app key' >&2; exit 1; }
+[[ "$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-cef-helper)" == "$helper_key_before" ]] || { echo 'attn-app edit invalidated attn-cef-helper key' >&2; exit 1; }
+[[ "$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-module-check)" == "$check_key_before" ]] || { echo 'attn-app edit invalidated attn-module-check key' >&2; exit 1; }
+printf '// luau edit\n' >> "$work/repo/native/vendor/luau0-src/src/lib.rs"
+[[ "$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-module-check)" != "$check_key_before" ]] || { echo 'luau0-src edit did not change attn-module-check key' >&2; exit 1; }
+[[ "$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-cef-helper)" == "$helper_key_before" ]] || { echo 'luau0-src edit invalidated attn-cef-helper key' >&2; exit 1; }
+
+# Cross-host key parity for all three app recipes, even when AppleDouble ._* files exist on Linux.
+for app_recipe in attn-app attn-cef-helper attn-module-check; do
+  mac_app_key="$(PATH="$work/uname-mac:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" key "$app_recipe")"
+  printf 'appledouble\n' > "$work/repo/third_party/ghostty-vt/darwin_arm64/lib/._libghostty-vt.a"
+  linux_app_key="$(PATH="$work/uname-linux:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" key "$app_recipe" --target aarch64-apple-darwin)"
+  rm -f "$work/repo/third_party/ghostty-vt/darwin_arm64/lib/._libghostty-vt.a"
+  [[ "$linux_app_key" == "$mac_app_key" ]] || { echo "Linux key ($linux_app_key) != Mac key ($mac_app_key) for $app_recipe" >&2; exit 1; }
+done
+
+# Debug app builds never ask the far store; source app builds do.
+asked="$(ssh_asks)"
+ATTN_BUILD_STORE="far:$far" ATTN_RUST_APP_PROFILE=debug bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-cef-helper >/dev/null 2> "$work/app.log"
+[[ "$(ssh_asks)" == "$asked" ]] || { echo 'debug app build asked the far store' >&2; exit 1; }
+helper_built="$(bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-cef-helper 2> "$work/app.log")"
+mkdir -p "$far/attn-cef-helper"
+mv "$(dirname "$helper_built")" "$far/attn-cef-helper/"
+runs="$(cargo_runs)" asked="$(ssh_asks)"
+helper_fetched="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-cef-helper 2> "$work/app.log")" || { cat "$work/app.log"; exit 1; }
+[[ "$("$helper_fetched")" == 'helper opt' && "$(cargo_runs)" == "$runs" && "$(ssh_asks)" == $((asked + 1)) ]] || { echo 'source app build did not fetch from far store' >&2; cat "$work/app.log" >&2; exit 1; }
+only_finished_programs 'after fetching source app binary'
+
+# rust-mac-cc.sh / rust-mac-cxx.sh leave no stray files on --version probes, and rust-mac-cxx.sh
+# compiles std::hash<std::string> for aarch64-macos.11.0 without std::__1::__hash_memory.
+if [[ -n "$zig_bin" ]]; then
+  mkdir -p "$work/probe-cwd"
+  (cd "$work/probe-cwd" && ZIG="$zig_bin" ZIG_GLOBAL_CACHE_DIR="$work/zig-cache" bash "$work/repo/scripts/rust-mac-cc.sh" --version >/dev/null)
+  (cd "$work/probe-cwd" && ZIG="$zig_bin" ZIG_GLOBAL_CACHE_DIR="$work/zig-cache" bash "$work/repo/scripts/rust-mac-cxx.sh" --version >/dev/null)
+  if [[ -n "$(ls -A "$work/probe-cwd")" ]]; then
+    echo "rust-mac-cc/cxx --version left stray files in cwd: $(ls -A "$work/probe-cwd")" >&2
+    exit 1
+  fi
+  printf '#include <string>\n#include <functional>\nsize_t h(const std::string& s) { return std::hash<std::string>{}(s); }\n' > "$work/hash.cpp"
+  ZIG="$zig_bin" ZIG_GLOBAL_CACHE_DIR="$work/zig-cache" bash "$work/repo/scripts/rust-mac-cxx.sh" -std=c++17 -O2 -g0 -S "$work/hash.cpp" -o "$work/hash.s" 2> "$work/cxx.log" || { cat "$work/cxx.log" >&2; exit 1; }
+  if grep -q '__hash_memory' "$work/hash.s"; then
+    echo 'rust-mac-cxx.sh emitted std::__1::__hash_memory' >&2
+    grep '__hash_memory' "$work/hash.s" >&2
+    exit 1
+  fi
+fi
+
 # Link kit capture, Mac linking with attn-notebook-sync section, response/filelist/exported_symbols_list, and fallback on damaged kits.
 if [[ "$triple" == aarch64-apple-darwin ]]; then
   sed -i.bak 's/^readonly stored_attnds_limit_gb=.*/readonly stored_attnds_limit_gb=20/' "$work/repo/scripts/lib/rust-build-store.sh"
@@ -441,22 +591,28 @@ RS
   bash "$root/scripts/check-attnd-carries-sync.sh" "$attnd3" || { echo 'relinked attnd did not carry updated attn-notebook-sync' >&2; exit 1; }
   LC_ALL=C grep -aqF "attn-notebook-sync sha256:$updated_sync_sha" "$attnd3" || { echo "relinked attnd did not carry updated sync sha256 $updated_sync_sha" >&2; exit 1; }
 
-  # End-to-end capture and link of response file (@rsp), -filelist, -exported_symbols_list, and stripped -L flags.
-  mkdir -p "$work/rsp-src"
+  # End-to-end capture and link of response file (@rsp), -filelist, -exported_symbols_list, -L/-l static archive, and stripped -L flags.
+  mkdir -p "$work/rsp-src" "$work/rsp-src/lib"
   cat > "$work/rsp-src/main.c" <<'C'
 #include <stdio.h>
 extern const char *from_filelist(void);
-int main(void) { puts(from_filelist()); return 0; }
+extern const char *from_static_lib(void);
+int main(void) { printf("%s %s\n", from_filelist(), from_static_lib()); return 0; }
 C
   cat > "$work/rsp-src/helper.c" <<'C'
-const char *from_filelist(void) { return "via filelist and rsp"; }
+const char *from_filelist(void) { return "via filelist"; }
+C
+  cat > "$work/rsp-src/libhelper.c" <<'C'
+const char *from_static_lib(void) { return "and static lib"; }
 C
   cc -arch arm64 -c "$work/rsp-src/main.c" -o "$work/rsp-src/main.o"
   cc -arch arm64 -c "$work/rsp-src/helper.c" -o "$work/rsp-src/helper.o"
+  cc -arch arm64 -c "$work/rsp-src/libhelper.c" -o "$work/rsp-src/libhelper.o"
+  ar rcs "$work/rsp-src/lib/libkitstatic.a" "$work/rsp-src/libhelper.o"
   printf '_main\n' > "$work/rsp-src/syms.txt"
   printf '%s\n' "$work/rsp-src/helper.o" > "$work/rsp-src/objects.list"
-  printf '"%s"\n-L\n/linux/only/dir\n-L/another/linux/dir\n-Wl,-filelist,%s\n-Wl,-exported_symbols_list,%s\n-arch\narm64\n-o\n"%s"\n' \
-    "$work/rsp-src/main.o" "$work/rsp-src/objects.list" "$work/rsp-src/syms.txt" "$work/rsp-src/out-bin" > "$work/rsp-src/rsp"
+  printf '"%s"\n-L\n/linux/only/dir\n-L%s\n-lkitstatic\n-Wl,-filelist,%s\n-Wl,-exported_symbols_list,%s\n-arch\narm64\n-o\n"%s"\n' \
+    "$work/rsp-src/main.o" "$work/rsp-src/lib" "$work/rsp-src/objects.list" "$work/rsp-src/syms.txt" "$work/rsp-src/out-bin" > "$work/rsp-src/rsp"
   ATTN_LINK_KIT_DIR="$work/rsp-kit" bash "$work/repo/scripts/rust-link-kit.sh" "@$work/rsp-src/rsp"
   [[ -x "$work/rsp-src/out-bin" ]] || { echo 'rust-link-kit.sh did not write placeholder executable' >&2; exit 1; }
   rm -rf "$work/rsp-src"
@@ -467,7 +623,7 @@ RS
   mkdir -p "$far/rust-attnd/$rsp_key"
   COPYFILE_DISABLE=1 tar -C "$work/rsp-kit" -czf "$far/rust-attnd/$rsp_key/attnd.link-kit.tar.gz" .
   attnd_rsp="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
-  [[ "$("$attnd_rsp")" == 'via filelist and rsp' ]] || { echo "rsp/filelist kit produced wrong output: $("$attnd_rsp")" >&2; exit 1; }
+  [[ "$("$attnd_rsp")" == 'via filelist and static lib' ]] || { echo "rsp/filelist/static-lib kit produced wrong output: $("$attnd_rsp")" >&2; exit 1; }
   ! grep -q 'Compiling ' "$work/kit.log" || { echo 'linking rsp/filelist kit ran cargo' >&2; cat "$work/kit.log" >&2; exit 1; }
 
   # Damaged kits (corrupt archive, valid archive missing args, broken link input) fall back to full compile.
@@ -496,18 +652,65 @@ RS
     grep -qF "rust-build-store: linking rust-attnd from far failed, so it is compiled here" "$work/kit.log" || { cat "$work/kit.log"; exit 1; }
     only_finished_programs "after $damage fallback"
   done
+
+  # Link kit fetch & link for source-profile attn-app (no __attn_sync section attached) and damaged fallback.
+  cat > "$work/repo/native/crates/attn-app/src/main.rs" <<'RS'
+fn main() { println!("app from link kit"); }
+RS
+  app_kit_key="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-app)"
+  rm -rf "$store/attn-app/$app_kit_key"
+  (
+    cd "$work/repo/native"
+    ATTN_LINK_KIT_DIR="$kit_stage" CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$work/repo/scripts/rust-link-kit.sh" \
+      cargo build --locked --profile source -p attn-app --target aarch64-apple-darwin --target-dir "$work/app-kit-target" >/dev/null 2>&1
+  )
+  rm -rf "$work/app-kit-target"
+  mkdir -p "$far/attn-app/$app_kit_key"
+  COPYFILE_DISABLE=1 tar -C "$kit_stage" -czf "$far/attn-app/$app_kit_key/attn-app.link-kit.tar.gz" .
+  runs="$(cargo_runs)"
+  linked_app="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-app 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
+  [[ "$("$linked_app")" == 'app from link kit' && "$(cargo_runs)" == "$runs" ]] || { echo 'linked source attn-app failed or ran cargo' >&2; cat "$work/kit.log" >&2; exit 1; }
+  ! otool -l "$linked_app" | grep -q '__attn_sync' || { echo 'linked attn-app unexpectedly carried __attn_sync' >&2; exit 1; }
+  grep -q "^rust-build-store: attn-app for $triple was built ahead, fetched from far and linked in [0-9]* s$" "$work/kit.log" || { cat "$work/kit.log"; exit 1; }
+  only_finished_programs 'after linking source attn-app kit'
+
+  cat > "$work/repo/native/crates/attn-app/src/main.rs" <<'RS'
+fn main() { println!("app compiled after bad kit"); }
+RS
+  app_dmg_key="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-app)"
+  mkdir -p "$far/attn-app/$app_dmg_key"
+  printf 'not a tar gz\n' > "$far/attn-app/$app_dmg_key/attn-app.link-kit.tar.gz"
+  app_fb="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-app 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
+  [[ "$("$app_fb")" == 'app compiled after bad kit' ]] && grep -qF 'rust-build-store: linking attn-app from far failed, so it is compiled here' "$work/kit.log" || { cat "$work/kit.log"; exit 1; }
+  only_finished_programs 'after damaged attn-app kit fallback'
 else
-  # On Linux, check rust-link-kit.sh produces a self-contained kit with no host paths or -L flags.
-  mkdir -p "$work/kit-args-src"
+  # On Linux, check rust-link-kit.sh produces a self-contained kit with no host paths or -L flags,
+  # and clear_stale_link_kit_output forces a fresh link kit even under Cargo's build/<pkg>/<hash>/out layout.
+  mkdir -p "$work/kit-args-src/lib1" "$work/kit-args-src/lib2"
   printf 'obj1' > "$work/kit-args-src/a.o"
   printf 'obj2' > "$work/kit-args-src/b.o"
+  printf 'archive1' > "$work/kit-args-src/lib1/libkitstatic.a"
+  printf 'archive2' > "$work/kit-args-src/lib2/libkitsep.a"
   printf '_main\n' > "$work/kit-args-src/syms.txt"
   printf '%s\n' "$work/kit-args-src/b.o" > "$work/kit-args-src/objects.list"
-  printf '"%s"\n-L\n/linux/only/dir\n-L/another/linux/dir\n-Wl,-filelist,%s\n-Wl,-exported_symbols_list,%s\n-o\n"%s"\n' \
-    "$work/kit-args-src/a.o" "$work/kit-args-src/objects.list" "$work/kit-args-src/syms.txt" "$work/kit-args-src/out-bin" > "$work/kit-args-src/rsp"
+  printf '"%s"\n-L\n/linux/only/dir\n-L%s\n-lkitstatic\n-L\n%s\n-l\nkitsep\n-lSystem\n-Wl,-filelist,%s\n-Wl,-exported_symbols_list,%s\n-o\n"%s"\n' \
+    "$work/kit-args-src/a.o" "$work/kit-args-src/lib1" "$work/kit-args-src/lib2" "$work/kit-args-src/objects.list" "$work/kit-args-src/syms.txt" "$work/kit-args-src/out-bin" > "$work/kit-args-src/rsp"
   ATTN_LINK_KIT_DIR="$work/kit-args-out" bash "$work/repo/scripts/rust-link-kit.sh" "@$work/kit-args-src/rsp"
   [[ -x "$work/kit-args-src/out-bin" ]] || { echo 'rust-link-kit.sh did not write placeholder executable' >&2; exit 1; }
-  ! grep -qE "/linux/only/dir|$work/|-L" "$work/kit-args-out/args" || { echo 'rust-link-kit.sh leaked host paths or -L flags' >&2; cat "$work/kit-args-out/args" >&2; exit 1; }
+  ! grep -qE "/linux/only/dir|$work/|^-L" "$work/kit-args-out/args" || { echo 'rust-link-kit.sh leaked host paths or -L flags' >&2; cat "$work/kit-args-out/args" >&2; exit 1; }
+  grep -qxE 'IN/[0-9]+-libkitstatic\.a' "$work/kit-args-out/args" || { echo 'rust-link-kit.sh did not resolve -lkitstatic to IN/' >&2; cat "$work/kit-args-out/args" >&2; exit 1; }
+  grep -qxE 'IN/[0-9]+-libkitsep\.a' "$work/kit-args-out/args" || { echo 'rust-link-kit.sh did not resolve -l kitsep to IN/' >&2; cat "$work/kit-args-out/args" >&2; exit 1; }
+  grep -qxF -- '-lSystem' "$work/kit-args-out/args" || { echo 'rust-link-kit.sh dropped system -lSystem flag' >&2; cat "$work/kit-args-out/args" >&2; exit 1; }
+  [[ -n "$(find "$work/kit-args-out/in" -name '*-libkitstatic.a')" && -n "$(find "$work/kit-args-out/in" -name '*-libkitsep.a')" ]] || { echo 'rust-link-kit.sh did not copy resolved static archives into in/' >&2; ls -la "$work/kit-args-out/in" >&2; exit 1; }
+
+  # Rebuild link kit cleanly when store entry was evicted while native/target stays warm.
+  if rustup target list --installed 2>/dev/null | grep -qx aarch64-apple-darwin && [[ -n "$zig_bin" ]]; then
+    kit1="$(ZIG="$zig_bin" bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-cef-helper --target aarch64-apple-darwin 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
+    [[ -f "$kit1" ]]
+    rm -rf "$(dirname "$kit1")"
+    kit2="$(ZIG="$zig_bin" bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-cef-helper --target aarch64-apple-darwin 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
+    [[ -f "$kit2" && "$kit2" == "$kit1" ]]
+  fi
 fi
 
 echo 'rust build store: OK'

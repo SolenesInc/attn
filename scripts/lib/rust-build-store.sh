@@ -13,7 +13,7 @@ readonly usage="usage: rust-build-store.sh provide <recipe> [--target TRIPLE]
        rust-build-store.sh entry <recipe> [--target TRIPLE]
        rust-build-store.sh ensure-toolchain <recipe> [--target TRIPLE]
        rust-build-store.sh build-env <recipe> [--target TRIPLE]
-recipes: attn attn-pty-host attn-app attn-module-check attnd-linked rust-attnd"
+recipes: attn attn-pty-host attn-app attn-cef-helper attn-module-check attnd-linked rust-attnd"
 readonly idle_minutes=$((7 * 24 * 60))
 repo="$vt_repo_dir"
 store="$(dirname "$(vt_cache_root)")/rust-builds"
@@ -66,6 +66,15 @@ vt_platform() {
   esac
 }
 
+load_app_profile() {
+  case "${ATTN_RUST_APP_PROFILE:-source}" in
+    source) profile=source cargo_args=(--profile source "$@") ;;
+    release) profile=release cargo_args=(--release "$@") ;;
+    debug) profile=debug cargo_args=("$@") ;;
+    *) die "ATTN_RUST_APP_PROFILE is '$ATTN_RUST_APP_PROFILE'; it takes source, release or debug" ;;
+  esac
+}
+
 load_recipe() {
   recipe="$1"
   declared=()
@@ -73,7 +82,8 @@ load_recipe() {
   target_dir=""
   depinfo=""
   local vt="third_party/ghostty-vt/$(vt_platform)"
-  local app_workspace=(native/{Cargo.toml,Cargo.lock,clippy.toml,.cargo,crates} native/cli/protocol)
+  local app_manifest=(native/{Cargo.toml,Cargo.lock,clippy.toml,.cargo})
+  local app_workspace=("${app_manifest[@]}" native/crates native/vendor/luau0-src native/cli/protocol)
   case "$recipe" in
     attn)
       workspace=cli binary=attn profile=release
@@ -100,15 +110,20 @@ load_recipe() {
       declared=("ATTN_PTY_HOST_SNAPSHOT_FORMAT=$variant_format")
       ;;
     attn-app)
-      workspace=native binary=attn-app profile=debug
-      cargo_args=(-p attn-app)
+      workspace=native binary=attn-app
+      load_app_profile -p attn-app
       roots=("${app_workspace[@]}" native/rust/Cargo.toml native/rust/attn-{livedoc,markdown}/{Cargo.toml,src} native/rust/attn-stamp internal/modules/builtin internal/chromium/engine.lock
         internal/colors/schemes ghostty-vt-native.lock ghostty-vt-wasm.lock scripts/snapshot-format.sh "$vt/lib" "$vt/include")
       ;;
+    attn-cef-helper)
+      workspace=native binary=attn-cef-helper
+      load_app_profile -p attn-cef-helper
+      roots=("${app_manifest[@]}" native/crates/attn-cef-helper internal/chromium/engine.lock)
+      ;;
     attn-module-check)
-      workspace=native binary=attn-module-check profile=debug
-      cargo_args=(-p attn-tile --bin attn-module-check)
-      roots=("${app_workspace[@]}" internal/modules/builtin internal/colors/schemes)
+      workspace=native binary=attn-module-check
+      load_app_profile -p attn-tile --bin attn-module-check
+      roots=("${app_manifest[@]}" native/crates/{attn-features,attn-tile,attn-ui,rune-luau} native/vendor/luau0-src native/cli/protocol internal/modules/builtin internal/colors/schemes)
       ;;
     attnd-linked)
       workspace=rust/attnd-linked binary=libattnd_linked.a depinfo=libattnd_linked.d profile=release
@@ -145,7 +160,7 @@ input_sums() {
   [[ ${#present[@]} -gt 0 ]] || return 0
   local -a sum
   read -ra sum <<<"$(sha256_command)"
-  find -L "${present[@]}" \( -path "$workspace/target" -o -path rust/attnd-linked/target \) -prune -o -type f -print0 |
+  find -L "${present[@]}" \( -path "$workspace/target" -o -path rust/attnd-linked/target \) -prune -o -type f ! -name '._*' -print0 |
     LC_ALL=C sort -z | xargs -0 "${sum[@]}"
 }
 
@@ -293,7 +308,7 @@ cargo_build() {
   [[ -z "$cross_target" ]] || args+=(--target "$triple")
   (
     cd "$repo/$workspace"
-    env -u RUSTUP_TOOLCHAIN ${build_env[@]+"${build_env[@]}"} "${args[@]}"
+    env -u RUSTUP_TOOLCHAIN -u CI ${build_env[@]+"${build_env[@]}"} "${args[@]}"
   ) > "$messages"
 }
 
@@ -401,7 +416,7 @@ check_inputs() {
   done < <(grep -o '"out_dir":"[^"]*"' "$messages" | sed 's/^"out_dir":"\(.*\)\/out"$/\1/')
   for entry in ${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"}; do declared_names+="${entry%%=*} "; done
   while IFS= read -r name; do
-    [[ -n "$name" && "$name" != RUSTUP_TOOLCHAIN ]] || continue
+    [[ -n "$name" && "$name" != RUSTUP_TOOLCHAIN && "$name" != CI ]] || continue
     [[ "$declared_names" != *" $name "* ]] || continue
     printenv "$name" >/dev/null || continue
     undeclared+=("$name")
@@ -627,7 +642,7 @@ link_from_kit() {
 # same name in both, because its key covers all that goes into the build.
 fetch_from_the_far_store() {
   local entry="$1" machine folder status=0 started=$SECONDS remote_cmd kind=""
-  [[ -z "$link_kit" && "$profile" == release && -n "${ATTN_BUILD_STORE:-}" ]] || return 1
+  [[ -z "$link_kit" && ( "$profile" == release || "$profile" == source ) && -n "${ATTN_BUILD_STORE:-}" ]] || return 1
   machine="${ATTN_BUILD_STORE%:*}" folder="${ATTN_BUILD_STORE##*:}"
   if [[ "$ATTN_BUILD_STORE" != *:* || -z "$machine" || -z "$folder" ]]; then
     echo "rust-build-store: ATTN_BUILD_STORE is '$ATTN_BUILD_STORE' and not <ssh destination>:<folder>, so $recipe is compiled here" >&2
@@ -689,7 +704,7 @@ clear_stale_link_kit_output() {
   dir="$(output_dir)"
   rm -f "$dir/$binary"
   stem="${binary//-/_}"
-  for dep in "$dir/deps/${stem}"-*; do
+  for dep in "$dir/deps/${stem}"-* "$dir"/build/*/*/out/"$stem"; do
     [[ -f "$dep" ]] || continue
     base="$(basename "$dep")"
     [[ "$base" != *.* ]] || continue

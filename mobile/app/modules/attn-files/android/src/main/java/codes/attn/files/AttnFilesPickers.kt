@@ -29,9 +29,7 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.Executor
 import kotlin.math.roundToInt
 
 internal enum class PickMode(val value: String) {
@@ -50,7 +48,7 @@ internal enum class PickMode(val value: String) {
 internal data class PickManyOptions(val max: Int, val mode: PickMode) {
   companion object {
     fun parse(map: Map<String, Any?>): PickManyOptions {
-      val max = (map["max"] as? Number)?.toInt() ?: throw FilesFailure("max must be a number")
+      val max = (map["max"] as? Number)?.toInt() ?: 0
       val mode = PickMode.parse(map["mode"])
       return PickManyOptions(max, mode)
     }
@@ -434,7 +432,9 @@ internal class Uploads(private val cacheRoot: File) {
     bitmap.setHasAlpha(hasAlpha)
 
     try {
-      val bandRows = (directory.rowsPerStrip?.toInt() ?: 128).coerceIn(1, 256)
+      val bytesPerRow = maxOf(1L, width.toLong() * spp.toLong() * (bps / 8).toLong())
+      val maxBandRows = (TIFF_MAX_BAND_BYTES / bytesPerRow).toInt().coerceAtLeast(1)
+      val bandRows = (directory.rowsPerStrip?.toInt() ?: maxBandRows).coerceIn(1, maxBandRows)
       var nextDstY = 0
       var bandStart = 0
       while (bandStart < height && nextDstY < dstH) {
@@ -792,19 +792,39 @@ internal class Uploads(private val cacheRoot: File) {
     const val CHAT_MAX_IMAGE_BYTES = 4L * 1024L * 1024L
     const val ASK_CONVERT_MAX_SIDE = 4096
     const val ASK_JPEG_QUALITY = 90
-    private const val TIFF_MAX_DIM = 32768
     val CHAT_JPEG_QUALITIES = listOf(85, 70, 50)
     val ASK_HALVINGS = listOf(1, 2, 4, 8)
+    val TIFF_MAX_DIM = ASK_CONVERT_MAX_SIDE * ASK_HALVINGS.max()
+    private const val TIFF_MAX_BAND_BYTES = CHAT_MAX_IMAGE_BYTES
     private val HEIF_BRANDS = setOf("heic", "heix", "hevc", "hevx", "mif1", "msf1", "heif")
     private val BMP_DIB_SIZES = setOf(12, 40, 52, 56, 64, 108, 124)
   }
 }
 
 internal object PasteboardPhoto {
-  private data class ClipCandidate(val uri: Uri, val mimeType: String?)
+  internal data class ClipCandidate(val uri: Uri, val mimeType: String?)
 
-  fun paste(context: Context, uploads: Uploads, mode: PickMode): PickedFile? {
-    val candidate = readPrimaryImageCandidate(context) ?: return null
+  fun readPrimaryImageCandidate(context: Context): ClipCandidate? {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    val clip = clipboard?.primaryClip
+    if (clip == null || clip.itemCount == 0) return null
+    val desc = clip.description
+    val descHasRasterImage = desc != null && (0 until desc.mimeTypeCount).any { idx ->
+      val mime = desc.getMimeType(idx)
+      mime.startsWith("image/") && mime != "image/svg+xml"
+    }
+    for (i in 0 until clip.itemCount) {
+      val uri = clip.getItemAt(i)?.uri ?: continue
+      val resolvedMime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+      if (resolvedMime == "image/svg+xml") continue
+      val isImageHint = resolvedMime?.startsWith("image/") == true ||
+        ((resolvedMime == null || resolvedMime == "application/octet-stream") && descHasRasterImage)
+      if (isImageHint) return ClipCandidate(uri, resolvedMime)
+    }
+    return null
+  }
+
+  fun stageCandidate(context: Context, uploads: Uploads, candidate: ClipCandidate, mode: PickMode): PickedFile? {
     val staged = try {
       uploads.stageContentUri(
         resolver = context.contentResolver,
@@ -825,51 +845,36 @@ internal object PasteboardPhoto {
     return staged
   }
 
-  private fun readPrimaryImageCandidate(context: Context): ClipCandidate? {
-    val read: () -> ClipCandidate? = {
-      val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-      val clip = clipboard?.primaryClip
-      if (clip == null || clip.itemCount == 0) {
-        null
-      } else {
-        val desc = clip.description
-        val descHasRasterImage = desc != null && (0 until desc.mimeTypeCount).any { idx ->
-          val mime = desc.getMimeType(idx)
-          mime.startsWith("image/") && mime != "image/svg+xml"
-        }
-        var found: ClipCandidate? = null
-        for (i in 0 until clip.itemCount) {
-          val uri = clip.getItemAt(i)?.uri ?: continue
-          val resolvedMime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
-          if (resolvedMime == "image/svg+xml") continue
-          val isImageHint = resolvedMime?.startsWith("image/") == true ||
-            ((resolvedMime == null || resolvedMime == "application/octet-stream") && descHasRasterImage)
-          if (isImageHint) {
-            found = ClipCandidate(uri, resolvedMime)
-            break
+  fun pasteAsync(
+    context: Context,
+    uploads: Uploads,
+    mode: PickMode,
+    worker: Executor,
+    onResult: (Result<PickedFile?>) -> Unit,
+  ) {
+    val readAndStage = {
+      val candidateResult = runCatching { readPrimaryImageCandidate(context) }
+      candidateResult.fold(
+        onSuccess = { candidate ->
+          if (candidate == null) {
+            onResult(Result.success(null))
+          } else {
+            try {
+              worker.execute {
+                onResult(runCatching { stageCandidate(context, uploads, candidate, mode) })
+              }
+            } catch (error: Throwable) {
+              onResult(Result.failure(error))
+            }
           }
-        }
-        found
-      }
+        },
+        onFailure = { error -> onResult(Result.failure(error)) },
+      )
     }
-
     if (Looper.myLooper() == Looper.getMainLooper()) {
-      return read()
+      readAndStage()
+    } else if (!Handler(Looper.getMainLooper()).post(readAndStage)) {
+      onResult(Result.failure(FilesFailure("attn could not reach the clipboard on the main thread")))
     }
-    val ref = AtomicReference<ClipCandidate?>()
-    val errorRef = AtomicReference<Throwable?>()
-    val latch = CountDownLatch(1)
-    Handler(Looper.getMainLooper()).post {
-      try {
-        ref.set(read())
-      } catch (t: Throwable) {
-        errorRef.set(t)
-      } finally {
-        latch.countDown()
-      }
-    }
-    latch.await(5, TimeUnit.SECONDS)
-    errorRef.get()?.let { throw FilesFailure.wrapping(it) }
-    return ref.get()
   }
 }

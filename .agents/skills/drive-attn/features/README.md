@@ -56,24 +56,18 @@ In the index, "both" means people and agents.
 
 ### The instance shell
 
-- "The instance shell" is a command that starts with
-  `. /tmp/drive-attn-<name>.env &&`. The prefix sources the env file that the
-  Launch section of [../SKILL.md](../SKILL.md) writes. Every command in these
-  files runs there, written without the prefix, unless a step says otherwise.
-- Each command starts in a fresh shell, so a variable, shell function or
-  background PID that one command sets is gone by the next command. To keep a
-  variable, append it to the env file through `$DRIVE_ENV`, which holds the
-  path of the env file, in the command that sets it:
+- Run these commands in the instance shell that [Launch](../SKILL.md#launch)
+  sets up, unless a step says otherwise. `drive` sources the run's env file,
+  as you do from a second shell. To keep a variable for both,
+  append it to `$DRIVE_ENV` in the command that sets it:
   `P=$(mktemp -d /tmp/drive-attn-<feature>.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
-  Later commands see what you appended, and a later append of the same name
-  wins.
-- To keep a background PID, wrap the start in braces:
+  A later append of the same name wins. To pick up an appended line in the
+  current shell, run `. "$DRIVE_ENV"`.
+- To keep a background PID for another step, save `$!` at launch:
   `{ python3 -m http.server 8765 & echo "export SRV=$!" >> $DRIVE_ENV; }`.
-  Without the braces, the `&` after the prefix backgrounds the prefix too, and
-  `$DRIVE_ENV` is empty in the foreground.
-- `wait` and `$?` reach only a process that the same command started. To get
-  the exit code of a background process, make the subshell that started the
-  process write the code to a file, as [doc-store.md](doc-store.md) does.
+- Only the shell that started a background process can `wait` for it. To
+  read its exit code in another shell, have the first shell write the code
+  to a file, as [doc-store.md](doc-store.md) does.
 
 ### Entrypoints and harnesses
 
@@ -169,8 +163,6 @@ In the index, "both" means people and agents.
 - On a shared Mac, keep the parked launch and use only the bridge's input,
   as [../SKILL.md](../SKILL.md#launch) requires. The bridge's input takes no
   focus and leaves the pointer alone.
-- On Linux, run every command that reaches the app inside one
-  `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 
 ### Waiting
 

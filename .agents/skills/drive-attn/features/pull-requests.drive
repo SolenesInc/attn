@@ -2,9 +2,9 @@ app
 opened() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1600, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
 W=$(folder)
 MOCK=mock.github.local
-mock() { run node app/scripts/real-app-harness/mock-github-cli.mjs "$1"; }
-mock ensure
-exits 0
+control() { curl -sS --fail -H 'content-type: application/json' "$ATTN_MOCK_GH_URL/__control$1" "${@:2}"; }
+reset_github() { control /reset -X POST > /dev/null; }
+reset_github
 mkdir "$W/bin" "$W/projects"
 printf '#!/bin/sh\necho "$1" >> "%s/opened"\n' "$W" > "$W/bin/xdg-open"
 printf '#!/bin/sh\necho "$@" >> "%s/gh-asked"\ncat "%s/gh-answer"\n' "$W" "$W" > "$W/bin/gh"
@@ -31,7 +31,6 @@ jq -n --arg tools "$W/tools.sh" '
     script("script forgets"; "attn_do"; "pr_forget")
   ]}' > "$W/.attn-mock-agent.json"
 
-control() { curl -sS --fail -H 'content-type: application/json' "$ATTN_MOCK_GH_URL/__control$1" "${@:2}"; }
 requests() { control "" | jq -r '.requests[] | "\(.method) \(.path)"'; }
 repo() { REPO=drive$RANDOM/$1; }
 pulls() {
@@ -117,14 +116,13 @@ drive "The refresh key and the card's button poll GitHub, and a failed poll mark
   press home.prs.refresh
   refreshed
   shows "$(row 2)"
-  trap 'mock ensure' EXIT
-  mock stop
-  prints '"stopped": true'
+  trap reset_github EXIT
+  control /offline -X POST > /dev/null
   polls
   described home.prs.refresh "failed to fetch PRs"
   shows "$(row 2)"
-  mock ensure
-  exits 0
+  reset_github
+  trap - EXIT
   pulls '[{"number": 3, "title": "Third"}]'
   polls
   shows "$(row 3)"

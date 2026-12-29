@@ -17,70 +17,72 @@ realistic data, copy the data out read-only. Use the `attn` on `PATH` only
 for your own garden work on your stake, from your own session, as
 [Evidence](#evidence) shows and `AGENTS.md` allows. Stop a process
 yourself only by a PID you captured when you started it, never any other
-process. `attn instance clean` stops everything else an instance runs, and you
-end every run with `attn instance clean`, as [Cleanup](#cleanup) says.
+process. The run stops its own helpers and cleans its instance, as
+[Cleanup](#cleanup) describes.
 
 ## Launch
 
-Run from the repository root:
+From the repository root, run `make build build-pty-host`. Pick a fresh name
+(`[a-z0-9][a-z0-9-]{0,15}`), not `dev`, which is shared. Give `run.sh` the
+whole recipe as one Bash script. For CLI and protocol work:
 
 ```bash
-make build build-pty-host                               # ./attn and its shared PTY host from this checkout
-.agents/skills/drive-attn/scripts/write-env.sh <name>   # writes /tmp/drive-attn-<name>.env
-. /tmp/drive-attn-<name>.env && pnpm --dir app run real-app:mock-github ensure
+.agents/skills/drive-attn/scripts/run.sh mycheck '
+  ./attn daemon ensure
+  wsctl list
+'
 ```
 
-Run every command after `write-env.sh` in the instance shell: start the
-command with `. /tmp/drive-attn-<name>.env &&`. Agents' command tools start a
-fresh shell for each command (Claude Code keeps only the working directory,
-and Codex starts a new process), so a selection, variable or function from one
-command is gone by the next. Without the prefix, `./attn` acts on production
-as your own session, `wsctl` and `bridge` are undefined, and the mock GitHub
-reaches the `dev` instance. If the file is missing, the command stops. The
-file ends with a guard that fails unless `ATTN_INSTANCE` is `<name>`. In a
-shell that keeps its state, such as a person's terminal, source the file once
-in a terminal of its own instead, so your own `attn` keeps pointing at the
-attn you run inside. Code blocks here show the prefix. Inline commands, here
-and in the feature map, are written without it.
-
-Pick a name of your own (`[a-z0-9][a-z0-9-]{0,15}`), not `dev`, because `dev`
-is shared with other work and installs the enabled workflow skill into your
-harness homes. Keep a list of every name you start. Clean each name as
-[Cleanup](#cleanup) says, including when you abandon the run.
-
-`scripts/write-env.sh` selects `<name>` via `attn instance-env`, clears
-inherited session/caller/analytics env vars, points harness executables at the
-mock agents (or absent scratch paths so real logins never run), turns headless
-tasks and keychain off, wires mock GitHub, sets `ATTN_TOOL_HOME` and
-`ATTN_SCRATCH_TOOL_HOME=1`, builds the Blood tools into it, and defines
-`drive`, `wsctl`, `bridge`, and `DRIVE_ENV`
-(read the script for exact exports). A real `claude` or `codex` still uses your
-own home unless wrapped as in [features/agent-tools.md](features/agent-tools.md)
-and signed in via [Sign in to real accounts](#sign-in-to-real-accounts).
-Recipes append session-scoped variables to `$DRIVE_ENV`
-([features/README.md](features/README.md)); re-running `write-env.sh` starts
-the file over. Run it before `make install` or `daemon ensure`: a daemon that
-starts without this environment runs real agents on your own sign-in. The script
-stops one that is already running.
-
-On a Linux host, run `pnpm --dir app install` once first, because `bridge --launch` imports `ws` from `app/node_modules` and fails with `ERR_MODULE_NOT_FOUND` without it. The app needs an X display. Start your own X server with a PID you capture, `{ Xvfb :97 -noreset -screen 0 2560x1440x24 & echo $! > /tmp/xvfb-<name>.pid; }`, and append `export DISPLAY=:97` to the env file, so the app survives between commands. Give each app its own X server: when two apps share one, the app behind stops drawing and every wait ends in `to stop moving`. On a host with a live Wayland session, append `unset WAYLAND_DISPLAY XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE` as well. Without it, `bridge --launch` opens the app on the person's own screen and prints `Window placement failed: Linux input driver found no mapped app window`. Check `bridge native_windows` lists `main` before you drive. Stop the X server at the end with the captured PID. A command that reaches the app can also run inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'` instead, as the feature files say.
-
-Daemon only, for CLI and protocol work:
+For the full app, run `pnpm --dir app install` once first: `bridge --launch`
+imports `ws` from `app/node_modules`. On Linux, `--display` gives the run its
+own Xvfb display using `xauth` and `mcookie`. When two apps share a display,
+the app behind stops drawing.
+Check that `bridge native_windows` lists `main`.
 
 ```bash
-. /tmp/drive-attn-<name>.env && ./attn daemon ensure   # {"status": "started"}, "already_running" or "restarted"
+.agents/skills/drive-attn/scripts/run.sh mycheck --display '
+  make install INSTANCE="$ATTN_INSTANCE"
+  bridge --launch --wait-ready ping
+  bridge native_windows
+  "$(./attn instance resolve --field appDaemon)" preflight --agent claude
+  drive palette
+'
 ```
 
-Full app. `make install` starts the instance's daemon with the instance
-shell's environment:
+Linux needs a systemd user session and `pidwait`. For an Android emulator,
+add `--emulator <avd>` after `--display` or use it alone. It needs `socat`,
+user namespaces for the private scratch files and the SDK in `$ANDROID_HOME`
+(default `~/Android/Sdk`). The run starts a read-only copy of the virtual
+device and a private adb server. It waits for Android to finish booting and
+sets `ANDROID_SERIAL` and `HANDSET` to the emulator's serial. To borrow a
+running phone, omit `--emulator` and set `ANDROID_SERIAL` before `run.sh`.
+The run leaves the borrowed phone and its adb server alone.
+
+The quoted commands run in the **instance shell**, with `set -e`. For a
+longer recipe, pass `'. /path/to/recipe.sh'`. The shell selects the instance,
+clears inherited session and analytics variables, starts mock GitHub and
+sets up a scratch `ATTN_TOOL_HOME` with `drive`, `wsctl` and `bridge`. It
+selects mock agents or absent scratch paths and turns headless tasks and
+keychain off. A real `claude` or `codex` still uses your own home unless
+wrapped as in [features/agent-tools.md](features/agent-tools.md) and signed in
+via [Sign in to real accounts](#sign-in-to-real-accounts).
+
+Keep the run in the foreground for the lifetime of the check. While it runs,
+a second shell can use the same instance and display:
 
 ```bash
-. /tmp/drive-attn-<name>.env && make install INSTANCE=<name>
-. /tmp/drive-attn-<name>.env && bridge --launch --wait-ready ping   # {"frontendReady": true, "pong": true}
+. /tmp/drive-attn-mycheck.env && wsctl list
 ```
 
-`--launch` starts the app with the instance shell's environment. On macOS the
-app's windows float above other windows, so the app parks its main window at
+The prefix stops the command if the file is gone. Without it, `./attn` can
+act on production. Put launches in the run itself: a process started in a
+second shell belongs to that shell. Append variables for the next command
+or `drive` to `$DRIVE_ENV` as [features/README.md](features/README.md) shows.
+The commands below and in the map run in the instance shell.
+
+On macOS, omit `--display` and use the [headless VM](../../../docs/internal/macos-vm.md)
+for windows. `--launch` starts the app with the instance shell's environment.
+The windows float above other windows, so the app parks its main window at
 the edge of the screen. The
 [real-app harness guide](../../../app/scripts/real-app-harness/AGENTS.md) says
 how the app parks it.
@@ -104,7 +106,7 @@ variable in the daemon's environment, do these steps in order:
 1. Quit the app with `./attn instance stop-app`.
 2. Stop the daemon with
    `"$(./attn instance resolve --field appDaemon)" daemon stop`.
-3. Append the missing `export` line to the env file.
+3. Append the missing `export` line to `$DRIVE_ENV` and run `. "$DRIVE_ENV"`.
 4. Launch again with `bridge --launch --wait-ready ping`.
 
 ## Sign in to real accounts
@@ -116,7 +118,7 @@ tool home in, by the same name on every machine the recipe runs on. Set it in
 your own environment: attn never sets it.
 
 ```bash
-. /tmp/drive-attn-<name>.env && .agents/skills/drive-attn/scripts/sign-in.sh $ATTN_TOOL_HOME claude agy
+.agents/skills/drive-attn/scripts/sign-in.sh $ATTN_TOOL_HOME claude agy
 ```
 
 `scripts/sign-in.sh` runs `$ATTN_TEST_ACCOUNTS install` for each provider and,
@@ -148,7 +150,7 @@ instance's own binary. `appDaemon` is a file inside the installed app, so the
 command fails with `no such file or directory` on a daemon-only instance.
 
 ```bash
-. /tmp/drive-attn-<name>.env && "$(./attn instance resolve --field appDaemon)" preflight --agent claude
+"$(./attn instance resolve --field appDaemon)" preflight --agent claude
 ```
 
 The check must report `PASS` overall, with `routing.daemon instance=<name>`,
@@ -166,7 +168,7 @@ for your tree. The two must match. For the app's own build, compare
 run the check through `./attn`:
 
 ```bash
-. /tmp/drive-attn-<name>.env && ./attn preflight --agent claude
+./attn preflight --agent claude
 ```
 
 The two `protocol.` checks fail because no app is installed, so the check
@@ -206,9 +208,9 @@ typing.
 ```
 
 ```bash
-. /tmp/drive-attn-<name>.env && wsctl add-session --cwd <dir> --agent claude --label <label> --id <session>
-. /tmp/drive-attn-<name>.env && wsctl input --id <session> --text "tend s-xxxxxx" --enter
-. /tmp/drive-attn-<name>.env && ./attn agent peek <session>   # the agent's screen, as text
+wsctl add-session --cwd <dir> --agent claude --label <label> --id <session>
+wsctl input --id <session> --text "tend s-xxxxxx" --enter
+./attn agent peek <session>   # the agent's screen, as text
 ```
 
 **bridge.** Drives the window (`tree`, `find`, `wait`, `state`, `key`, `type`,
@@ -240,7 +242,7 @@ permission for the instance's app or your terminal.
   through the CLI, and the reverse.
 - Keep proof in a folder you name in your report
   (`mktemp -d /tmp/drive-attn-<feature>.XXXX`), or on your stake. From your
-  own session, in a command without the instance shell's prefix, run
+  own session, outside the instance shell, run
   `attn seed check report <stake> <C#> -m "<summary>" --evidence <file>`,
   which copies the file onto the stake and cites it.
 - Recordings: `./scripts/pr-evidence.sh record --instance <name> --seconds 20
@@ -249,26 +251,22 @@ permission for the instance's app or your terminal.
 
 ## Cleanup
 
-Every run ends here, finished or abandoned, before you report, hand off or
-move on. For each instance you started:
+When the recipe finishes, fails or loses its owner, the run stops its helpers
+and runs `attn instance clean` on the name it claimed. It cleans registered
+outposts, mock GitHub, the tool home and the env file, not your proof folder.
+Close any shell that sourced the file.
+
+If local cleanup fails, the env file stays. For a live app, stop it with
+`./attn instance stop-app` in that instance shell. To retry cleanup for this
+run, use:
 
 ```bash
-.agents/skills/drive-attn/scripts/clean.sh <name>
+. /tmp/drive-attn-mycheck.env && bash .agents/skills/drive-attn/scripts/clean.sh "$ATTN_TOOL_HOME"
 ```
 
-`scripts/clean.sh` cleans the local instance, every outpost registered on it,
-mock GitHub, `$ATTN_TOOL_HOME`, and the env file (keeping the env file if a
-local step fails so you can re-run). Close any terminal that sourced the env
-file.
-
 Never pass `--force` to `attn instance clean` or `attn instance stop-app`.
-Without it, both refuse the default production instance. If `clean` reports a
-live app, run `./attn instance stop-app` in the instance shell and run
-`clean.sh` again. If it reports anything else it could not stop, leave the
-process alone and bring `clean`'s output to the user; never kill by lookup or
-delete a data folder by hand.
-
-Keep proof in your own folder or on your stake, which cleaning leaves alone.
+If cleanup still fails, report its output. Never kill by lookup or delete an
+instance's data folder by hand.
 
 ## The feature map
 
@@ -277,8 +275,8 @@ Read `features/README.md`, which holds the driving conventions, then
 `features/<id>.drive` file has checks that run its ways in:
 
 ```bash
-. /tmp/drive-attn-<name>.env && drive palette                    # every check of the feature
-. /tmp/drive-attn-<name>.env && drive palette --only "rename"    # the checks with that text in their name
+drive palette                    # every check of the feature
+drive palette --only "rename"    # the checks with that text in their name
 ```
 
 The checks launch nothing. A feature that people reach in the app needs the full

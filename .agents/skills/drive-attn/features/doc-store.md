@@ -23,7 +23,7 @@ The document store keeps JSON documents that agents share. Each document is a JS
 - Quote a `--where` expression that contains `<` or `>`. Without quotes, the shell reads the signs as redirections: `>=1` writes the output to a file named `=1`, and `<=5` reads the input from a file named `=5`.
 - `--limit 0` uses the default limit. It does not return all documents.
 - `query --json` and `get --json` do not report the position of the answer. Without `--json`, `query` and `get` print that position on stderr alongside attn's `[attn instance=…]` line, so keep stderr separate from the output that you parse.
-- A watch runs until something ends it, so run the watch in the background. Start the watch in a subshell that saves the process id and writes the exit code when the watch ends: `(./attn doc watch … > out 2> err & echo $! > pid; wait $!; echo $? > exit) &`. To end the watch, remove the collection or stop the process with that id.
+- A watch runs until something ends it, so run the watch in the background. Start the watch in a subshell that saves the process id and writes the exit code when the watch ends: `(./attn doc watch … > out 2> err & echo $! > pid; code=0; wait "$!" || code=$?; echo "$code" > exit) &`. To end the watch, remove the collection or stop the process with that id.
 
 ## By hand
 

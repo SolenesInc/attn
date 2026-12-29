@@ -145,12 +145,12 @@ export type AttnFiles = {
   readonly open: (path: string, mediaType: string) => Promise<boolean>
   readonly share: (path: string, mediaType: string) => Promise<void>
   readonly pickPhotos: (options: {
-    readonly max: number
+    readonly max?: number
     readonly mode: PickMode
   }) => Promise<ReadonlyArray<PickedFile>>
   readonly takePhoto: (options: { readonly mode: PickMode }) => Promise<PickedFile | null>
   readonly pickFiles: (options: {
-    readonly max: number
+    readonly max?: number
     readonly mode: PickMode
   }) => Promise<ReadonlyArray<PickedFile>>
   readonly pastePhoto: (options: { readonly mode: PickMode }) => Promise<PickedFile | null>

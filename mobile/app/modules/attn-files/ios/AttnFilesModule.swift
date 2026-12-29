@@ -88,46 +88,42 @@ public class AttnFilesModule: Module {
 
   @MainActor
   private func readyPresenter() async throws -> UIViewController {
-    for _ in 0..<20 {
-      let host = try presenter()
-      guard let presented = host.presentedViewController else {
-        return host
-      }
-      guard presented.isBeingDismissed else {
+    let host = try presenter()
+    if let presented = host.presentedViewController {
+      guard presented.isBeingDismissed, let coordinator = presented.transitionCoordinator else {
         throw FilesFailure("another sheet is currently open")
       }
-      await waitForDismissal(of: presented)
+      await waitForDismissal(of: coordinator)
     }
-    let host = try presenter()
-    if host.presentedViewController != nil {
+    let refreshed = try presenter()
+    guard refreshed.viewIfLoaded?.window != nil else {
+      throw FilesFailure("attn has no screen to show the file on")
+    }
+    if refreshed.presentedViewController != nil {
       throw FilesFailure("another sheet is currently open")
     }
-    return host
+    return refreshed
   }
 
   @MainActor
-  private func waitForDismissal(of controller: UIViewController) async {
-    if let coordinator = controller.transitionCoordinator {
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        var resumed = false
-        let finish: () -> Void = {
-          guard !resumed else { return }
-          resumed = true
-          continuation.resume()
-        }
-        if !coordinator.animate(alongsideTransition: nil, completion: { _ in finish() }) {
-          finish()
-        }
+  private func waitForDismissal(of coordinator: UIViewControllerTransitionCoordinator) async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      var resumed = false
+      let finish: () -> Void = {
+        guard !resumed else { return }
+        resumed = true
+        continuation.resume()
       }
-      return
+      if !coordinator.animate(alongsideTransition: nil, completion: { _ in finish() }) {
+        finish()
+      }
     }
-    try? await Task.sleep(nanoseconds: 50_000_000)
   }
 
   @MainActor
   private func startPickPhotos(options: PickManyOptions, promise: Promise) async {
-    guard options.max >= 1 else {
-      promise.reject(FilesFailure("max must be at least 1"))
+    guard options.max >= 0 else {
+      promise.reject(FilesFailure("max must not be negative"))
       return
     }
     guard activePicker == nil else {
@@ -199,8 +195,8 @@ public class AttnFilesModule: Module {
 
   @MainActor
   private func startPickFiles(options: PickManyOptions, promise: Promise) async {
-    guard options.max >= 1 else {
-      promise.reject(FilesFailure("max must be at least 1"))
+    guard options.max >= 0 else {
+      promise.reject(FilesFailure("max must not be negative"))
       return
     }
     guard activePicker == nil else {

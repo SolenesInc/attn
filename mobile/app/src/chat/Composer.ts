@@ -2,13 +2,14 @@ import { Keyboard, Modal, Pressable } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import * as Renderer from '@effect/ui/Renderer'
+import { chatDraftSendable } from 'attn-phone-core/chat/draft'
 import type { ComposerAction } from 'attn-phone-core/chat/items'
 import type { ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted } from 'attn-phone-core/chat/words'
 import { Effect, Option } from 'effect'
-import { fieldWords } from '../chatDrafts'
+import { isChatDraftUploading } from '../attachments'
+import { activePendingPictures, activePictureOrder, fieldWords } from '../chatDrafts'
 import { AppMessage, type ChatDraft, type OpenSession } from '../model'
-import { saysSomething } from '../Owner'
 import { readable, type ChatPalette, type H } from '../ui'
 import { Icon } from './Marks'
 import { DraftPictures, DraftPicturesTile, type PictureStates } from './Pictures'
@@ -88,6 +89,7 @@ export const Composer = (
     /** What stands over the field while the user looks at another place, and whether a message can follow it. */
     readonly place: { readonly panel: any; readonly goesOn: boolean } | undefined
     readonly live: boolean
+    readonly canAttach: boolean
     readonly stops: boolean
     readonly hidden: boolean
     readonly latest: number | null
@@ -97,12 +99,17 @@ export const Composer = (
 ) => {
   const { action, place } = options
   const words = fieldWords(draft)
+  const activePending = activePendingPictures(draft)
+  const activeOrder = activePictureOrder(draft)
+  const activeFiles = draft.look?.edits ? draft.files.filter((file) => file.status !== 'ready') : draft.files
   const branches = place !== undefined && action !== 'Stop'
+  const uploading = isChatDraftUploading({ pendingPictures: activePending, files: activeFiles })
+  const sendable = chatDraftSendable(words, activeFiles, activePending)
   const enabled =
     options.live &&
     (action === 'Stop'
       ? options.stops
-      : draft.sending === null && draft.look?.summary?._tag !== 'Coming' && saysSomething(words))
+      : draft.sending === null && draft.look?.summary?._tag !== 'Coming' && sendable)
   const submit = (afterTurn: boolean) => () =>
     AppMessage.SubmittedChatDraft({
       ...open,
@@ -120,7 +127,7 @@ export const Composer = (
     .prop('accessible', true)
     .prop('accessibilityRole', 'button')
     .prop('accessibilityLabel', action)
-    .prop('accessibilityState', { disabled: !enabled })
+    .prop('accessibilityState', { disabled: !enabled, busy: uploading })
     .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
     .children(
       h.view
@@ -144,7 +151,30 @@ export const Composer = (
               ),
         ),
     )
-  const attached = words.pictures.length > 0
+  const pictureCount = words.pictures.length + activePending.length
+  const fileCount = activeFiles.length
+  const attached = pictureCount + fileCount > 0
+  const showAttach = options.canAttach && place?.goesOn !== false
+  const attachButton = showAttach
+    ? Pressable(h, {
+        onPress: AppMessage.OpenedAttachSheet({ target: { kind: 'chat', ...open } }),
+        props: { disabled: draft.sending !== null, pressedStyle: { opacity: 0.6 } },
+      })
+        .key('attach')
+        .prop('testID', 'chat-attach')
+        .prop('accessible', true)
+        .prop('accessibilityRole', 'button')
+        .prop('accessibilityLabel', 'Attach')
+        .prop('accessibilityState', { disabled: draft.sending !== null })
+        .style({
+          width: 44,
+          height: 44,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: draft.sending !== null ? 0.35 : 1,
+        })
+        .children(Icon(h, 'attach', 20, palette.muted))
+    : null
   const messageField = h.input
     .key('message')
     .ref(Field)
@@ -193,19 +223,30 @@ export const Composer = (
                   alignItems: 'flex-end',
                   minHeight: 50,
                   paddingVertical: 2,
-                  paddingLeft: 16,
+                  paddingLeft: showAttach ? 4 : 16,
                   paddingRight: 2,
                 })
                 .children(
+                  attachButton,
                   attached && place?.goesOn !== false && !options.fits.tray
-                    ? DraftPicturesTile(h, palette, words.pictures)
+                    ? DraftPicturesTile(h, palette, { pictures: pictureCount, files: fileCount })
                     : null,
                   h.view
                     .key('words')
                     .style({ flex: 1 })
                     .children(
                       attached && place?.goesOn !== false && options.fits.tray
-                        ? DraftPictures(h, palette, open, options.pictures, words.pictures).key('pictures')
+                        ? DraftPictures(
+                            h,
+                            palette,
+                            open,
+                            options.pictures,
+                            words.pictures,
+                            activePending,
+                            activeFiles,
+                            draft.phoneUploads,
+                            activeOrder,
+                          ).key('pictures')
                         : null,
                       place?.goesOn === false
                         ? null

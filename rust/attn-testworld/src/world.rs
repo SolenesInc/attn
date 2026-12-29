@@ -34,6 +34,8 @@ const NOWHERE: &str = "http://127.0.0.1:1";
 
 const LOGIN_SHELL: &str = "#!/bin/sh\n[ \"$1\" = -l ] && shift\nexec /bin/sh \"$@\"\n";
 
+static REAL_TMP: LazyLock<PathBuf> = LazyLock::new(|| fs::canonicalize("/tmp").unwrap());
+
 /// The built programs, by the variables with which `scripts/testworld.sh` and the Go tests name them.
 struct Programs {
     attn: PathBuf,
@@ -582,7 +584,7 @@ fn folder() -> TempDir {
     let owner_only = Permissions::from_mode(0o700);
     let mut folder = tempfile::Builder::new();
     let folder = folder.prefix("attn-w-").permissions(owner_only);
-    folder.tempdir_in("/tmp").unwrap()
+    folder.tempdir_in(REAL_TMP.as_path()).unwrap()
 }
 
 fn vars_of(root: &Path, home: &Path, listener: &TcpListener) -> Vec<(String, String)> {

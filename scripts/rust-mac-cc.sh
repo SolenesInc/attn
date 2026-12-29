@@ -14,4 +14,11 @@ for arg in "$@"; do
     *) args+=("$arg") ;;
   esac
 done
+if [ "${#args[@]}" = 1 ] && [ "${args[0]}" = --version ]; then
+  scratch="$(mktemp -d "${TMPDIR:-/tmp}/attn-zig-probe.XXXXXX")"
+  trap 'rm -rf "$scratch"' EXIT
+  cd "$scratch"
+  "${ZIG:?ZIG is required}" cc -target aarch64-macos.11.0 "${args[@]}"
+  exit $?
+fi
 exec "${ZIG:?ZIG is required}" cc -target aarch64-macos.11.0 "${args[@]}"

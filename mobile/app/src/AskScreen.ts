@@ -1,7 +1,8 @@
-import { Pressable } from '@effect/ui-native/kit'
+import { Image, Pressable } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import {
+  activeAskAttachments,
   activeQuestions,
   answersInOneTap,
   draftDismisses,
@@ -15,6 +16,7 @@ import {
   takenProposal,
   validateNumber,
   type Answer,
+  type AskAttachment,
   type Proposal,
   type Draft,
   type PhoneAsk,
@@ -86,7 +88,10 @@ import {
   type ListPlace,
 } from './routes'
 import { artifactLink } from './artifactPage'
+import { ReadUploadGallery, type GallerySource } from './attachments'
 import { cardSpace } from './chat/Card'
+import { Icon, Spinner } from './chat/Marks'
+import { sizeText } from './FileScreen'
 import { Surface } from './Surface'
 import { Phone } from './Phone'
 import {
@@ -116,6 +121,7 @@ export type AskRow = {
   readonly live: boolean
   readonly toChief: boolean
   readonly dismisses: boolean
+  readonly canAttach: boolean
 }
 
 export type OpenAsk = {
@@ -123,6 +129,7 @@ export type OpenAsk = {
   readonly draft: Draft
   readonly sending: boolean
   readonly error: string
+  readonly attachError?: string
   readonly followsOpen: boolean
   /** Whether the user asked for the fields of a question that a card shows by its choices alone. */
   readonly ownWords: boolean
@@ -356,6 +363,299 @@ const Numeric = (
   )
 }
 
+const askThumbSide = 72
+const askRemoveReach = 10
+const askPressed = { opacity: 0.65 }
+
+const AskRemoveBadge = (h: H, palette: Palette, label: string, onPress: AppMessage, disabled: boolean) =>
+  Pressable(h, { onPress, props: { disabled, pressedStyle: askPressed } })
+    .prop('accessible', true)
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .prop('accessibilityState', { disabled })
+    .style({ position: 'absolute', top: 0, right: 0, width: 44, height: 44 })
+    .children(
+      h.view
+        .style({
+          position: 'absolute',
+          top: 3,
+          right: 3,
+          width: 22,
+          height: 22,
+          borderRadius: 11,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: palette.text,
+        })
+        .children(Icon(h, 'close', 12, palette.page)),
+    )
+
+const AskAttachButton = (
+  h: H,
+  palette: Palette,
+  label: string,
+  testID: string,
+  onPress: AppMessage,
+  disabled: boolean,
+) =>
+  Pressable(h, { onPress, props: { disabled, pressedStyle: askPressed } })
+    .key(testID)
+    .prop('testID', testID)
+    .prop('accessible', true)
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .prop('accessibilityState', { disabled })
+    .style({
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      alignSelf: 'flex-start',
+      minHeight: 44,
+      paddingHorizontal: 14,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: palette.line,
+      backgroundColor: palette.surface,
+      opacity: disabled ? 0.5 : 1,
+    })
+    .children(
+      Icon(h, 'attach', 16, palette.accent),
+      h.text.style({ fontSize: 14, fontWeight: '600', color: palette.accent }).children('Attach'),
+    )
+
+const AskAttachmentStrip = (
+  h: H,
+  palette: Palette,
+  asked: Asked,
+  questionKey: string | null,
+  items: ReadonlyArray<AskAttachment>,
+  sending: boolean,
+) => {
+  if (items.length === 0) return null
+  const failedError = items.find((item) => item.status === 'failed' && item.error)?.error ?? null
+  return h.view
+    .key(`attachments/${questionKey ?? 'note'}`)
+    .style({ gap: 6 })
+    .children(
+      h.scroll
+        .prop('horizontal', true)
+        .prop('showsHorizontalScrollIndicator', false)
+        .prop('keyboardShouldPersistTaps', 'handled')
+        .prop('accessibilityRole', 'list')
+        .prop('accessibilityLabel', 'Attachments')
+        .style({ flexGrow: 0 })
+        .children(
+          ...items.map((item) => {
+            const uploading = item.status === 'uploading'
+            const failed = item.status === 'failed'
+            if (item.isImage) {
+              return h.view
+                .key(item.id)
+                .prop('testID', 'ask-attachment-image')
+                .style({
+                  width: askThumbSide + askRemoveReach,
+                  height: askThumbSide + askRemoveReach,
+                  paddingTop: askRemoveReach,
+                })
+                .children(
+                  Pressable(h, {
+                    onPress: AppMessage.PressedAskAttachmentImage({ ...asked, questionKey, id: item.id }),
+                    props: { pressedStyle: askPressed },
+                  })
+                    .prop('accessible', true)
+                    .prop('accessibilityRole', 'imagebutton')
+                    .prop('accessibilityLabel', item.name)
+                    .style({
+                      width: askThumbSide,
+                      height: askThumbSide,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: failed ? palette.error : palette.line,
+                      backgroundColor: palette.page,
+                      overflow: 'hidden',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    })
+                    .children(
+                      Image(h, { source: { uri: item.localUri }, resizeMethod: 'resize' })
+                        .prop('accessible', false)
+                        .style({ width: '100%', height: '100%', resizeMode: 'cover' }),
+                    ),
+                  uploading
+                    ? h.view
+                        .prop('pointerEvents', 'none')
+                        .style({
+                          position: 'absolute',
+                          top: askRemoveReach,
+                          left: 0,
+                          width: askThumbSide,
+                          height: askThumbSide,
+                          borderRadius: 10,
+                          backgroundColor: 'rgba(0, 0, 0, 0.48)',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 4,
+                        })
+                        .children(
+                          Spinner(h, palette, 14),
+                          h.text
+                            .style({
+                              fontSize: 11,
+                              fontWeight: '600',
+                              color: '#ffffff',
+                              fontVariant: ['tabular-nums'],
+                            })
+                            .children(`${Math.round(item.progress * 100)}%`),
+                        )
+                    : null,
+                  failed
+                    ? Pressable(h, {
+                        onPress: AppMessage.RetriedAskAttachment({ ...asked, questionKey, id: item.id }),
+                        props: { disabled: sending, pressedStyle: askPressed },
+                      })
+                        .prop('accessible', true)
+                        .prop('accessibilityRole', 'button')
+                        .prop('accessibilityLabel', `Retry ${item.name}`)
+                        .style({
+                          position: 'absolute',
+                          top: askRemoveReach,
+                          left: 0,
+                          width: askThumbSide,
+                          height: askThumbSide,
+                          borderRadius: 10,
+                          backgroundColor: 'rgba(0, 0, 0, 0.62)',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 2,
+                        })
+                        .children(
+                          Icon(h, 'retry', 14, '#ffffff'),
+                          h.text
+                            .style({ fontSize: 11, fontWeight: '600', color: '#ffffff' })
+                            .children('Retry'),
+                        )
+                    : null,
+                  AskRemoveBadge(
+                    h,
+                    palette,
+                    `Remove ${item.name}`,
+                    AppMessage.RemovedAskAttachment({ ...asked, questionKey, id: item.id }),
+                    sending,
+                  ),
+                )
+            }
+            const subtitle = uploading
+              ? `Uploading ${Math.round(item.progress * 100)}%`
+              : failed
+                ? 'Failed · Retry'
+                : sizeText(item.size)
+            return h.view
+              .key(item.id)
+              .prop('testID', 'ask-attachment-file')
+              .style({
+                height: askThumbSide + askRemoveReach,
+                paddingTop: askRemoveReach,
+                paddingRight: askRemoveReach,
+                marginRight: 2,
+              })
+              .children(
+                h.view
+                  .style({
+                    height: askThumbSide,
+                    minWidth: 148,
+                    maxWidth: 220,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: failed ? palette.error : palette.line,
+                    backgroundColor: palette.page,
+                    paddingHorizontal: 10,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                  })
+                  .children(
+                    uploading
+                      ? Spinner(h, palette, 16)
+                      : Icon(h, 'file', 18, failed ? palette.error : palette.muted),
+                    h.view.style({ flex: 1, minWidth: 0, gap: 2 }).children(
+                      h.text
+                        .prop('numberOfLines', 1)
+                        .style({ fontSize: 13, fontWeight: '600', color: palette.text })
+                        .children(item.name),
+                      failed
+                        ? Pressable(h, {
+                            onPress: AppMessage.RetriedAskAttachment({ ...asked, questionKey, id: item.id }),
+                            props: { disabled: sending, pressedStyle: askPressed, hitSlop: 6 },
+                          })
+                            .prop('accessible', true)
+                            .prop('accessibilityRole', 'button')
+                            .prop('accessibilityLabel', `Retry ${item.name}`)
+                            .children(
+                              h.text
+                                .style({ fontSize: 12, fontWeight: '600', color: palette.error })
+                                .children(subtitle),
+                            )
+                        : h.text
+                            .prop('numberOfLines', 1)
+                            .style({ fontSize: 12, color: palette.muted, fontVariant: ['tabular-nums'] })
+                            .children(subtitle),
+                    ),
+                  ),
+                AskRemoveBadge(
+                  h,
+                  palette,
+                  `Remove ${item.name}`,
+                  AppMessage.RemovedAskAttachment({ ...asked, questionKey, id: item.id }),
+                  sending,
+                ),
+              )
+          }),
+        ),
+      failedError ? Alert(h, palette, failedError) : null,
+    )
+}
+
+const noteReplyFiles = (reply: NonNullable<PhoneAsk['reply']>): ReadonlyArray<string> => {
+  const shown = new Map<string, number>()
+  for (const answer of reply.answers) {
+    for (const file of answer.files) shown.set(file, (shown.get(file) ?? 0) + 1)
+  }
+  const remaining: Array<string> = []
+  for (const file of reply.files) {
+    const count = shown.get(file) ?? 0
+    if (count > 0) shown.set(file, count - 1)
+    else remaining.push(file)
+  }
+  return remaining
+}
+
+export const askAttachmentGalleryRequest = (
+  owner: OwnerModel,
+  pairingId: string,
+  askId: string,
+  questionKey: string | null,
+  id: string,
+): { readonly sources: ReadonlyArray<GallerySource>; readonly at: number } | null => {
+  const draft = draftOf(owner, askKey(pairingId, askId))
+  const items = questionKey === null ? draft.attachments : (draft.answers[questionKey]?.attachments ?? [])
+  const sources: Array<GallerySource> = []
+  let at = -1
+  for (const item of items) {
+    if (!item.isImage) continue
+    const staged = owner.askUploads[item.id]
+    if (staged === undefined) continue
+    if (item.id === id) at = sources.length
+    sources.push({
+      kind: 'upload',
+      path: staged.path,
+      size: staged.size,
+      mediaType: staged.mediaType,
+      name: item.name,
+    })
+  }
+  return at < 0 ? null : { sources, at }
+}
+
 const Replied = (h: H, palette: Palette, answer: RepliedAnswer | undefined) => {
   const shown = [
     ...(answer?.picked ?? []).map(plainInline),
@@ -431,10 +731,24 @@ const QuestionCard = (
           : question.kind === 'number'
             ? Numeric(h, palette, asked, question, answer, open.sending)
             : question.kind === 'file'
-              ? Muted(h, palette, 'Answer this in attn on your computer.').prop(
-                  'testID',
-                  'ask-file-elsewhere',
-                )
+              ? open.row?.canAttach
+                ? h.view.style({ gap: 8 }).children(
+                    AskAttachmentStrip(h, palette, asked, question.key, answer.attachments, open.sending),
+                    AskAttachButton(
+                      h,
+                      palette,
+                      `Attach to ${plainInline(question.prompt)}`,
+                      `ask-attach-${question.key}`,
+                      AppMessage.OpenedAttachSheet({
+                        target: { kind: 'askQuestion', ...asked, questionKey: question.key },
+                      }),
+                      open.sending,
+                    ),
+                  )
+                : Muted(h, palette, 'Answer this in attn on your computer.').prop(
+                    'testID',
+                    'ask-file-elsewhere',
+                  )
               : question.kind === 'unknown'
                 ? Muted(
                     h,
@@ -520,7 +834,10 @@ export const AskScreen = (
     !open.ownWords &&
     open.unsent.length === 0 &&
     open.draft.note === '' &&
-    Object.values(open.draft.answers).every(({ other }) => other === '')
+    open.draft.attachments.length === 0 &&
+    Object.values(open.draft.answers).every(
+      ({ other, attachments }) => other === '' && attachments.length === 0,
+    )
   const subjectSize = shows === 'card' ? 17 : 22
   const asksFor = ask.seedTitle ?? ask.routine
   const asked = { pairingId: row.pairing.id, askId: ask.id }
@@ -632,8 +949,11 @@ export const AskScreen = (
               ask.reply.note
                 ? h.text.style({ fontSize: 15, color: palette.text }).children(ask.reply.note)
                 : null,
-              ...ask.reply.files.map((file) =>
-                h.text.key(file).style({ fontSize: 14, color: palette.text }).children(file),
+              ...noteReplyFiles(ask.reply).map((file, fileIndex) =>
+                h.text
+                  .key(`reply-file/${fileIndex}/${file}`)
+                  .style({ fontSize: 14, color: palette.text })
+                  .children(file),
               ),
               Muted(
                 h,
@@ -653,8 +973,22 @@ export const AskScreen = (
                     disabled: open.sending,
                     lines: 2,
                     onInput: (value) => AppMessage.UpdatedAnswerNote({ ...asked, value }),
-                  }),
-              open.error ? Alert(h, palette, open.error) : null,
+                  }).key('note-field'),
+              !brief && row.canAttach
+                ? AskAttachmentStrip(h, palette, asked, null, open.draft.attachments, open.sending)
+                : null,
+              !brief && row.canAttach
+                ? AskAttachButton(
+                    h,
+                    palette,
+                    'Attach to note',
+                    'ask-attach-note',
+                    AppMessage.OpenedAttachSheet({ target: { kind: 'askNote', ...asked } }),
+                    open.sending,
+                  )
+                : null,
+              open.attachError ? Alert(h, palette, open.attachError).key('attach-error') : null,
+              open.error ? Alert(h, palette, open.error).key('send-error') : null,
               row.live ? null : Muted(h, palette, `${row.pairing.homeName} is not connected.`),
               !open.sending && recommendedAnswers(ask, open.draft).length > 1
                 ? QuietButton(
@@ -693,15 +1027,21 @@ export const AskSend = (h: H, palette: Palette, open: OpenAsk) => {
         open.sending || !row.live,
       ).prop('testID', 'ask-dismiss'),
     )
+  const uploading = activeAskAttachments(row.ask, open.draft).some((item) => item.status === 'uploading')
   const sendable = draftSendable(row.ask, open.draft) && !open.sending && row.live
   return withUnsent(
-    PrimaryButton(
-      h,
-      palette,
-      open.sending ? 'Sending…' : row.toChief ? 'Send to Chief' : 'Send',
-      AppMessage.PressedSend(asked),
-      !sendable,
-    ).prop('testID', 'ask-send'),
+    h.view.style({ gap: 6 }).children(
+      uploading ? Muted(h, palette, 'Uploading attachments…').key('uploading') : null,
+      PrimaryButton(
+        h,
+        palette,
+        open.sending ? 'Sending…' : row.toChief ? 'Send to Chief' : 'Send',
+        AppMessage.PressedSend(asked),
+        !sendable,
+      )
+        .key('send-button')
+        .prop('testID', 'ask-send'),
+    ),
   )
 }
 
@@ -955,6 +1295,20 @@ export const Ask = Native.component({
         const gallery = galleryOf(owner, asked, message.src)
         return gallery ? $.evolve({ zoom: gallery }) : $.model
       }
+      case 'PressedAskAttachmentImage': {
+        const gallery = askAttachmentGalleryRequest(
+          owner,
+          message.pairingId,
+          message.askId,
+          message.questionKey,
+          message.id,
+        )
+        return gallery ? $.run(ReadUploadGallery.make(gallery)) : $.model
+      }
+      case 'OpenedUploadGallery':
+        return $.evolve({ zoom: { kind: 'gallery', pictures: message.pictures, at: message.at } })
+      case 'FailedUploadGallery':
+        return $.model
       case 'PressedFollows':
         return $.evolve({ followsOpen: (open) => !open })
       case 'PressedOwnWords':
@@ -990,6 +1344,7 @@ export const Ask = Native.component({
         draft: draftOf(owner, key),
         sending: answering?.status === 'sending',
         error: answering?.status === 'failed' ? answering.message : model.mentions.error,
+        attachError: owner.askAttachNotes[key] ?? '',
         followsOpen: model.followsOpen,
         ownWords: model.ownWords,
         unsent: row ? unsentIn(owner, pairingId, row.ask) : [],

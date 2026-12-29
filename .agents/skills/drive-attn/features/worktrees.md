@@ -52,7 +52,7 @@ restore, discard, and inspect removed worktrees.
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`. The steps press the macOS chords. On Linux press `mod+shift+n` for `mod+n`, `mod+alt+l` for `mod+shift+l`, `mod+alt+k` for `mod+shift+k` and `mod+shift+,` for `mod+,`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. The steps press the macOS chords. On Linux press `mod+shift+n` for `mod+n`, `mod+alt+l` for `mod+shift+l`, `mod+alt+k` for `mod+shift+k` and `mod+shift+,` for `mod+,`.
 - Start the daemon with `export ATTN_WORKTREE_SWEEP_IDLE_DAYS=0` appended to the env file, so a worktree is eligible at once. Without it, the removal steps see `used 0 days ago; the idle window is 7 days`.
 - Make a repository on its real path, so the paths you type match the ones attn prints: run `W=$(cd "$(mktemp -d /tmp/drive-attn-worktrees.XXXX)" && pwd -P) && echo "export W=$W" >> $DRIVE_ENV`, `git init -q -b main $W/repo` and `git -C $W/repo commit -q --allow-empty -m seed`.
 - Where a step makes a worktree with attn, run `wsctl request --json '{"cmd":"create_worktree","main_repo":"<W>/repo","branch":"<branch>","path":"<W>/<folder>","request_id":"<branch>"}' --event create_worktree_result`, where `<W>` is the folder's path written out. The sweep keeps a worktree that `git worktree add` made as `kept_outside_attn` until an attn session or seed works in it.

@@ -83,14 +83,11 @@ else
   cargo_profile=source
 fi
 echo ">>> Cargo profile: $cargo_profile"
-packages=(-p attn-app -p attn-tile)
-[ "$(uname -s)" = Darwin ] && packages+=(-p attn-cef-helper)
-(
-  cd native
-  cargo build --locked --profile "$cargo_profile" "${packages[@]}"
-)
-app_bin="${CARGO_TARGET_DIR:-native/target}/${cargo_profile}/attn-app"
-module_check="${CARGO_TARGET_DIR:-native/target}/${cargo_profile}/attn-module-check"
+app_bin="$(ATTN_RUST_APP_PROFILE="$cargo_profile" bash ./scripts/lib/rust-build-store.sh provide attn-app)"
+module_check="$(ATTN_RUST_APP_PROFILE="$cargo_profile" bash ./scripts/lib/rust-build-store.sh provide attn-module-check)"
+if [ "$(uname -s)" = Darwin ]; then
+  helper_bin="$(ATTN_RUST_APP_PROFILE="$cargo_profile" bash ./scripts/lib/rust-build-store.sh provide attn-cef-helper)"
+fi
 staged_dir="native/target/staged"
 
 if [ "$(uname -s)" != "Darwin" ]; then
@@ -152,7 +149,6 @@ if [ "$identity" != - ] && security find-identity -v -p codesigning | grep -F "$
   developer_id=true
   sign_args+=(--timestamp)
 fi
-helper_bin="${CARGO_TARGET_DIR:-native/target}/${cargo_profile}/attn-cef-helper"
 entitlements="$(mktemp -d)"
 trap 'rm -rf "$entitlements"' EXIT
 for source in native/crates/attn-app/macos/Entitlements.plist native/crates/attn-cef-helper/macos/*.entitlements; do

@@ -1,7 +1,9 @@
 package main_test
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -17,13 +19,17 @@ func TestACommandTerminalOpenAcceptedBeforeADaemonRestartIsNoticedNotTyped(t *te
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	bash := filepath.Join(s.Dir, "bash")
-	const heldUntilEnter = `#!/bin/sh
+	realBash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	heldUntilEnter := fmt.Sprintf(`#!/bin/sh
 if [ -n "${ATTN_SHELL_INIT_DIR-}" ]; then
     printf 'held-before-the-first-prompt\n'
     IFS= read -r release
 fi
-exec bash "$@"
-`
+exec %q "$@"
+`, realBash)
 	if err := fakeagent.WriteExecutable(bash, []byte(heldUntilEnter), 0o755); err != nil {
 		t.Fatal(err)
 	}

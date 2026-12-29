@@ -99,6 +99,7 @@ function automationPR(host, sha) {
 function createServer({ host, fixturePath, identity }) {
   let sha = '';
   let active = true;
+  let offline = false;
   let prs = loadFixture(fixturePath, host);
   const requests = [];
   let requestCount = 0;
@@ -164,6 +165,7 @@ function createServer({ host, fixturePath, identity }) {
     if (url.pathname === '/__control/reset' && request.method === 'POST') {
       sha = '';
       active = true;
+      offline = false;
       prs = loadFixture(fixturePath, host);
       requests.length = 0;
       requestCount = 0;
@@ -199,6 +201,15 @@ function createServer({ host, fixturePath, identity }) {
       return;
     }
 
+    if (url.pathname === '/__control/offline' && request.method === 'POST') {
+      offline = true;
+      json(response, 200, { offline });
+      return;
+    }
+    if (offline) {
+      json(response, 503, { message: 'GitHub unavailable' });
+      return;
+    }
     if (url.pathname === '/search/issues' && request.method === 'GET') {
       const query = url.searchParams.get('q') || '';
       const role = query.includes('review-requested:@me')

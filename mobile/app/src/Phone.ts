@@ -1,5 +1,14 @@
 import * as Native from '@effect/ui-native/Native'
 import { Alert } from '@effect/ui-native/kit'
+import {
+  UploadAborted,
+  UploadRefused,
+  bringChatFile,
+  discardAttachment,
+  uploadAttachment,
+  type AttachmentOwner,
+  type UploadedAttachment,
+} from 'attn-phone-core/uploads'
 import { FileRefused, fetchFile, type FileLink } from 'attn-phone-core/files'
 import { ImageRefused, fetchImageData, type ImageSource } from 'attn-phone-core/images'
 import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
@@ -37,7 +46,7 @@ import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effe
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
 import type { RecentUse } from 'attn-phone-core/share'
 import type { CardOf, CardShown } from 'attn-phone-core/moduleCards'
-import { KeptComment } from './model'
+import { KeptComment, type DiscardOutcome } from './model'
 import * as native from './native'
 import { tileCards, type CardAnswer } from './tileCards'
 import {
@@ -78,6 +87,30 @@ const phoneError = (error: unknown) =>
 export class ImageRefusedError extends Data.TaggedError('ImageRefusedError')<{ readonly message: string }> {}
 
 class FileRefusedError extends Data.TaggedError('FileRefusedError')<{ readonly message: string }> {}
+
+class UploadRefusedError extends Data.TaggedError('UploadRefusedError')<{ readonly message: string }> {}
+
+class UploadAbortedError extends Data.TaggedError('UploadAbortedError')<{}> {}
+
+export type AttachmentSource = 'photos' | 'camera' | 'files' | 'paste'
+
+export type UploadSpec = {
+  readonly owner: AttachmentOwner
+  readonly attachmentId: string
+  readonly name: string
+  readonly size: number
+  readonly isImage: boolean
+  readonly localPath: string
+}
+
+export type UploadNews =
+  | { readonly _tag: 'Progress'; readonly sent: number; readonly total: number }
+  | { readonly _tag: 'Uploaded'; readonly result: UploadedAttachment }
+  | { readonly _tag: 'Failed'; readonly message: string; readonly refused: boolean }
+
+export type BringNews =
+  | { readonly _tag: 'Brought'; readonly path: string }
+  | { readonly _tag: 'Failed'; readonly message: string; readonly refused: boolean }
 
 export type FileNews =
   | { readonly _tag: 'Receiving'; readonly file: OpenedFile; readonly received: number }
@@ -436,6 +469,23 @@ export class Phone extends Context.Service<
     readonly confirm: (question: Confirm) => Effect.Effect<boolean>
     readonly followChat: (pairingId: string, sessionId: string) => Stream.Stream<ChatView>
     readonly followedChat: (pairingId: string, sessionId: string) => Effect.Effect<OpenChat, PhoneError>
+    readonly pickAttachments: (
+      source: AttachmentSource,
+      mode: native.PickMode,
+    ) => Effect.Effect<ReadonlyArray<native.PickedFile>, PhoneError>
+    readonly uploadAttachment: (pairingId: string, spec: UploadSpec) => Stream.Stream<UploadNews>
+    readonly bringChatFile: (
+      pairingId: string,
+      sessionId: string,
+      attachmentId: string,
+    ) => Stream.Stream<BringNews>
+    readonly discardAttachment: (pairingId: string, attachmentId: string) => Effect.Effect<DiscardOutcome>
+    readonly removeUpload: (localPath: string) => Effect.Effect<void>
+    readonly readUploadDataUrl: (
+      localPath: string,
+      size: number,
+      mediaType: string,
+    ) => Effect.Effect<string, PhoneError>
   }
 >()('attn/Phone') {
   static readonly layer = Layer.effect(
@@ -971,6 +1021,113 @@ export class Phone extends Context.Service<
             return following === undefined
               ? Effect.fail(new PhoneError({ message: 'this chat is not open' }))
               : Effect.succeed(following.chat)
+          }),
+        pickAttachments: (source, mode) =>
+          Effect.tryPromise({
+            try: async () => {
+              const files = native.files()
+              switch (source) {
+                case 'photos':
+                  return files.pickPhotos({ max: 0, mode })
+                case 'camera': {
+                  const file = await files.takePhoto({ mode })
+                  return file === null ? [] : [file]
+                }
+                case 'files':
+                  return files.pickFiles({ max: 0, mode })
+                case 'paste': {
+                  const file = await files.pastePhoto({ mode })
+                  return file === null ? [] : [file]
+                }
+              }
+            },
+            catch: phoneError,
+          }),
+        uploadAttachment: (pairingId, spec) =>
+          Stream.callback<UploadNews>((queue) =>
+            Effect.gen(function* () {
+              const link = yield* linked(pairingId)
+              const result = yield* Effect.tryPromise({
+                try: (signal) =>
+                  uploadAttachment(link, {
+                    owner: spec.owner,
+                    attachmentId: spec.attachmentId,
+                    name: spec.name,
+                    size: spec.size,
+                    isImage: spec.isImage,
+                    readChunk: (offset, length) =>
+                      native.files().readUploadChunk(spec.localPath, offset, length),
+                    onProgress: (sent, total) => Queue.offerUnsafe(queue, { _tag: 'Progress', sent, total }),
+                    signal,
+                  }),
+                catch: (error) =>
+                  error instanceof UploadAborted
+                    ? new UploadAbortedError()
+                    : error instanceof UploadRefused
+                      ? new UploadRefusedError({ message: error.message })
+                      : phoneError(error),
+              })
+              Queue.offerUnsafe(queue, { _tag: 'Uploaded', result })
+            }).pipe(
+              Effect.catch((error) =>
+                error instanceof UploadAbortedError
+                  ? Effect.void
+                  : Queue.offer(queue, {
+                      _tag: 'Failed' as const,
+                      message: error.message,
+                      refused: error instanceof UploadRefusedError,
+                    }),
+              ),
+              Effect.andThen(Effect.never),
+            ),
+          ),
+        bringChatFile: (pairingId, sessionId, attachmentId) =>
+          Stream.callback<BringNews>((queue) =>
+            Effect.gen(function* () {
+              const link = yield* linked(pairingId)
+              const path = yield* Effect.tryPromise({
+                try: (signal) => bringChatFile(link, sessionId, attachmentId, signal),
+                catch: (error) =>
+                  error instanceof UploadAborted
+                    ? new UploadAbortedError()
+                    : error instanceof UploadRefused
+                      ? new UploadRefusedError({ message: error.message })
+                      : phoneError(error),
+              })
+              Queue.offerUnsafe(queue, { _tag: 'Brought', path })
+            }).pipe(
+              Effect.catch((error) =>
+                error instanceof UploadAbortedError
+                  ? Effect.void
+                  : Queue.offer(queue, {
+                      _tag: 'Failed' as const,
+                      message: error.message,
+                      refused: error instanceof UploadRefusedError,
+                    }),
+              ),
+              Effect.andThen(Effect.never),
+            ),
+          ),
+        discardAttachment: (pairingId, attachmentId) =>
+          linked(pairingId).pipe(
+            Effect.flatMap((link) =>
+              Effect.tryPromise({
+                try: () => discardAttachment(link, attachmentId),
+                catch: (error) => (error instanceof UploadRefused ? ('refused' as const) : ('lost' as const)),
+              }),
+            ),
+            Effect.as('done' as const),
+            Effect.catch((outcome) =>
+              Effect.succeed(outcome === 'refused' ? ('refused' as const) : ('lost' as const)),
+            ),
+          ),
+        removeUpload: (localPath) =>
+          Effect.try(() => native.files().removeUpload(localPath)).pipe(Effect.ignore),
+        readUploadDataUrl: (localPath, size, mediaType) =>
+          Effect.tryPromise({
+            try: async () =>
+              `data:${mediaType};base64,${await native.files().readUploadChunk(localPath, 0, size)}`,
+            catch: phoneError,
           }),
       }
     }),

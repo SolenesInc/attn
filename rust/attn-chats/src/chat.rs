@@ -1268,6 +1268,16 @@ impl Chat {
         self.h.report_failed(&self.id, turn, why).await;
     }
 
+    /// Whether the chat is shown as failed, by this daemon or, until this one has reported of it, by the one before.
+    async fn is_shown_as_failed(&self) -> bool {
+        let reported = self.reported.lock().await;
+        if reported.failed || reported.position > 0 {
+            return reported.failed;
+        }
+        let session = self.host().sessions().get(&self.id).await;
+        session.is_some_and(|session| rests(&session.state) && session.failure.is_some())
+    }
+
     async fn shown_state(&self) -> String {
         let session = self.host().sessions().get(&self.id).await;
         session.map(|session| session.state).unwrap_or_default()
@@ -1809,8 +1819,7 @@ impl Chat {
 
     async fn resume(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
         if self.mapper().working(ctx).await? {
-            let failed = self.reported.lock().await.failed;
-            if !failed && self.has_agent().await {
+            if !self.is_shown_as_failed().await && self.has_agent().await {
                 return Err("the chat is working".into());
             }
             return self.serve(ctx).await;

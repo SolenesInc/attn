@@ -1,9 +1,9 @@
 # buildahead
 
 `buildahead`, the builder, fills the build store of a spare Linux machine with
-the release programs of the newest main, so that `make` on another machine can
-copy them instead of compiling. It starts a build only while other programs use
-less than half a core and enough memory and disk space are free. It stops within
+the install builds of the newest main, so `make` on another machine can fetch
+them instead of compiling. It starts a build only while other programs use less
+than half a core and enough memory and disk space are free. It stops within
 seconds when others need the CPU, or when memory or disk space runs short.
 `buildahead --help` lists its options.
 
@@ -43,9 +43,13 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
-Pass `--program rust-attnd:aarch64-apple-darwin` to compile an `attnd` link kit
-for Apple Silicon Macs without Apple's SDK. `make` on the Mac fetches the kit,
-attaches `attn-notebook-sync`, and links `attnd` locally.
+To compile link kits for Apple Silicon Macs without Apple's SDK, pass
+`--program rust-attnd:aarch64-apple-darwin` for `attnd`. For the Mac app, also
+pass `--program attn-app:aarch64-apple-darwin`,
+`--program attn-cef-helper:aarch64-apple-darwin`, and
+`--program attn-module-check:aarch64-apple-darwin`. `buildahead` builds each
+`--program` in the order given. On the Mac, `make` fetches each kit, attaches
+`attn-notebook-sync` to `attnd`, and links each program locally.
 
 The store is then `/var/lib/attn-builder/cache/attn/rust-builds`. The journal
 says what was built and how long it took, why the builder waits, and why it

@@ -1,7 +1,7 @@
 import * as UiSchema from '@effect/ui/UiSchema'
 import { Draft, PhoneAsk, Proposal } from 'attn-phone-core/asks/ask'
 import { GardenSeed, SeedDetail, SeedStatus, Verb } from 'attn-phone-core/garden/seed'
-import { DraftCopy, Kept, Words } from 'attn-phone-core/chat/draft'
+import { ChatFile, ChatPictureUpload, DraftCopy, Kept, Words } from 'attn-phone-core/chat/draft'
 import { ChangedFiles, Look, PlaceFiles, Summary } from 'attn-phone-core/chat/look'
 import { WaitRequest } from 'attn-phone-core/garden/wait'
 import { Pairing } from 'attn-phone-core/pairing'
@@ -131,8 +131,61 @@ export const SeedMention = Schema.Struct({ text: Schema.String, seed_id: Schema.
 export const Composer = Schema.Struct({ text: Schema.String, sending: Schema.Boolean, note: Schema.String })
 export type Composer = typeof Composer.Type
 
+export const AttachmentSource = Schema.Literals(['photos', 'camera', 'files', 'paste'])
+export type AttachmentSource = typeof AttachmentSource.Type
+
+export const AttachTarget = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal('chat'), pairingId: Schema.String, sessionId: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal('askQuestion'),
+    pairingId: Schema.String,
+    askId: Schema.String,
+    questionKey: Schema.String,
+  }),
+  Schema.Struct({ kind: Schema.Literal('askNote'), pairingId: Schema.String, askId: Schema.String }),
+])
+export type AttachTarget = typeof AttachTarget.Type
+
+export const PickedAttachment = Schema.Struct({
+  path: Schema.String,
+  uri: Schema.String,
+  name: Schema.String,
+  size: Schema.Finite,
+  mediaType: Schema.String,
+  isImage: Schema.Boolean,
+  width: Schema.optionalKey(Schema.Finite),
+  height: Schema.optionalKey(Schema.Finite),
+})
+export type PickedAttachment = typeof PickedAttachment.Type
+
+export const StagedUpload = Schema.Struct({
+  path: Schema.String,
+  uri: Schema.String,
+  size: Schema.Finite,
+  mediaType: Schema.String,
+  unsent: Schema.Boolean,
+  needsFreshId: Schema.Boolean,
+  refused: Schema.Boolean,
+  attempt: Schema.Finite,
+})
+export type StagedUpload = typeof StagedUpload.Type
+
+export const DiscardOutcome = Schema.Literals(['done', 'refused', 'lost'])
+export type DiscardOutcome = typeof DiscardOutcome.Type
+
+export const PendingDiscard = Schema.Struct({
+  attempt: Schema.Finite,
+  sending: Schema.Boolean,
+})
+export type PendingDiscard = typeof PendingDiscard.Type
+
 export const ChatDraft = Schema.Struct({
   ...Words.fields,
+  pendingPictures: Schema.Array(ChatPictureUpload),
+  pictureOrder: Schema.Array(Schema.String),
+  editPictureOrder: Schema.Array(Schema.String),
+  files: Schema.Array(ChatFile),
+  phoneUploads: Schema.Record(Schema.String, StagedUpload),
   note: Schema.String,
   returned: Schema.Finite,
   sending: Schema.NullOr(
@@ -384,6 +437,10 @@ export const OwnerModel = Schema.Struct({
   pairingMessage: Schema.String,
   typedCode: Schema.String,
   now: Schema.Finite,
+  attachSheet: Schema.NullOr(AttachTarget),
+  askUploads: Schema.Record(Schema.String, StagedUpload),
+  askAttachNotes: Schema.Record(Schema.String, Schema.String),
+  pendingDiscards: Schema.Record(Schema.String, Schema.Record(Schema.String, PendingDiscard)),
   drafts: Schema.Record(Schema.String, Draft),
   answering: Schema.Record(Schema.String, AnswerState),
   images: Schema.Record(Schema.String, ImageState),
@@ -508,8 +565,60 @@ const ownerCases = {
   UpdatedAnswerNote: { ...Asked, value: Schema.String },
   PressedAcceptRecommended: Asked,
   PressedSend: Asked,
-  SucceededSendAnswer: { pairingId: Schema.String, askId: Schema.String },
+  SucceededSendAnswer: {
+    pairingId: Schema.String,
+    askId: Schema.String,
+    submittedIds: Schema.Array(Schema.String),
+  },
   FailedSendAnswer: { pairingId: Schema.String, askId: Schema.String, message: Schema.String },
+  OpenedAttachSheet: { target: AttachTarget },
+  ClosedAttachSheet: {},
+  ChosenAttachSource: { source: AttachmentSource },
+  PickedAttachments: {
+    target: AttachTarget,
+    source: AttachmentSource,
+    files: Schema.Array(PickedAttachment),
+  },
+  FailedPickAttachments: { target: AttachTarget, message: Schema.String },
+  ProgressedUpload: {
+    target: AttachTarget,
+    attachmentId: Schema.String,
+    sent: Schema.Finite,
+    total: Schema.Finite,
+  },
+  SucceededUpload: {
+    target: AttachTarget,
+    attachmentId: Schema.String,
+    bytes: Schema.Finite,
+    mediaType: Schema.String,
+    width: Schema.optionalKey(Schema.Finite),
+    height: Schema.optionalKey(Schema.Finite),
+  },
+  FailedUpload: {
+    target: AttachTarget,
+    attachmentId: Schema.String,
+    message: Schema.String,
+    refused: Schema.Boolean,
+  },
+  SucceededBringChatFile: { ...Sessioned, attachmentId: Schema.String, path: Schema.String },
+  FailedBringChatFile: {
+    ...Sessioned,
+    attachmentId: Schema.String,
+    message: Schema.String,
+    refused: Schema.Boolean,
+  },
+  RemovedPendingChatPicture: { ...Sessioned, id: Schema.String },
+  RetriedChatPicture: { ...Sessioned, id: Schema.String },
+  RemovedChatFile: { ...Sessioned, id: Schema.String },
+  RetriedChatFile: { ...Sessioned, id: Schema.String },
+  RemovedAskAttachment: { ...Asked, questionKey: Schema.NullOr(Schema.String), id: Schema.String },
+  RetriedAskAttachment: { ...Asked, questionKey: Schema.NullOr(Schema.String), id: Schema.String },
+  AnsweredDiscardAttachment: {
+    pairingId: Schema.String,
+    attachmentId: Schema.String,
+    attempt: Schema.Finite,
+    outcome: DiscardOutcome,
+  },
   PressedDismiss: Asked,
   SucceededDismissAsk: { pairingId: Schema.String, askId: Schema.String },
   FailedDismissAsk: { pairingId: Schema.String, askId: Schema.String, message: Schema.String },
@@ -802,6 +911,15 @@ const screenCases = {
   },
   OpenedMessageGallery: { pictures: Schema.Array(GalleryPicture), at: Schema.Finite },
   FailedMessageGallery: { message: Schema.String },
+  PressedDraftPicture: { id: Schema.String },
+  PressedAskAttachmentImage: {
+    pairingId: Schema.String,
+    askId: Schema.String,
+    questionKey: Schema.NullOr(Schema.String),
+    id: Schema.String,
+  },
+  OpenedUploadGallery: { pictures: Schema.Array(GalleryPicture), at: Schema.Finite },
+  FailedUploadGallery: { message: Schema.String },
   CompletedCopyMark: {},
   CompletedCopyToast: {},
   PressedStopChat: {},
