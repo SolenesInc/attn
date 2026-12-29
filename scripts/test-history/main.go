@@ -74,8 +74,6 @@ func main() {
 	switch os.Args[1] {
 	case "capture":
 		os.Exit(capture(os.Args[2:]))
-	case noteCargoStart:
-		os.Exit(noteStart(os.Args[2:]))
 	case "recover":
 		os.Exit(recoverWorking())
 	case "summary":

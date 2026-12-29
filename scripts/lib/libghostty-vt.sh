@@ -97,13 +97,18 @@ vt_cache_artifact() (
 )
 
 vt_use_artifact() {
-  local platform="$1" cached="$2" output generated pending quoted
+  local platform="$1" cached="$2" output generated pending pending_link quoted
   output="$(vt_output_dir_for "$platform")"
   mkdir -p "$(dirname "$output")"
   if [[ ! -L "$output" || "$(readlink "$output")" != "$cached" ]]; then
     rm -f "$output.source-key"
-    rm -rf "$output"
-    ln -s "$cached" "$output"
+    if [[ -d "$output" && ! -L "$output" ]]; then
+      rm -rf "$output"
+    fi
+    pending_link="$(dirname "$output")/.$(basename "$output").$$.$RANDOM.link"
+    rm -f "$pending_link"
+    ln -s "$cached" "$pending_link"
+    perl -e 'rename($ARGV[0], $ARGV[1]) or die "rename: $!\n"' "$pending_link" "$output"
   fi
   generated="$vt_repo_dir/internal/ghosttyvt/native_paths_generated_$platform.go"
   pending="$(mktemp "$generated.XXXXXX")"

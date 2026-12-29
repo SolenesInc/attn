@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/testhistory"
 )
 
@@ -68,13 +69,16 @@ func TestCargoProgramsRunSideBySideStartAsCargoStartsThem(t *testing.T) {
 		"Cargo.toml":         "[workspace]\nresolver = \"3\"\nmembers = [\"member\"]\n",
 		".cargo/config.toml": "[env]\nFROM_CARGO_CONFIG = \"told\"\n",
 		"member/Cargo.toml":  "[package]\nname = \"member\"\nversion = \"1.2.3\"\nedition = \"2024\"\n",
-		"member/src/lib.rs":  "",
+		"member/src/lib.rs":  "pub fn two() -> u32 { 2 }\n",
+		"member/src/main.rs": "fn main() { println!(\"from bin\"); }\n",
 		"member/tests/env.rs": `#[test]
 fn starts_as_cargo_starts_it() {
     let var = |name| std::env::var(name).unwrap_or_default();
     assert_eq!(var("FROM_CARGO_CONFIG"), "told");
     assert_eq!(var("CARGO_PKG_VERSION"), "1.2.3");
     assert_eq!(std::env::current_dir().unwrap(), std::path::Path::new(env!("CARGO_MANIFEST_DIR")));
+    let exe = std::env::var("CARGO_BIN_EXE_member").expect("CARGO_BIN_EXE_member");
+    assert!(std::path::Path::new(&exe).is_file());
 }
 `,
 	} {
@@ -85,9 +89,43 @@ fn starts_as_cargo_starts_it() {
 			t.Fatal(err)
 		}
 	}
-	out, err := historyCommand(t, spool, project, "capture", "cargo", "--side-by-side", "--", "--workspace").CombinedOutput()
+	realCargo, err := exec.LookPath("cargo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	logPath := filepath.Join(binDir, "cargo.log")
+	wrapper := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"" + logPath + "\"\nPATH=\"" + os.Getenv("PATH") + "\" exec \"" + realCargo + "\" \"$@\"\n"
+	if err := fakeagent.WriteExecutable(filepath.Join(binDir, "cargo"), []byte(wrapper), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := historyCommand(t, spool, project, "capture", "cargo", "--side-by-side", "--", "--workspace")
+	cmd.Env = append(cmd.Env, "PATH="+binDir+":"+os.Getenv("PATH"))
+	out, err := cmd.CombinedOutput()
 	if err != nil || outcomeOf(onlyReceipt(t, spool), "cargo member --test env") != testhistory.Pass {
 		t.Fatalf("%v\n%s", err, out)
+	}
+	logged, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testCalls := 0
+	for line := range strings.SplitSeq(strings.TrimSpace(string(logged)), "\n") {
+		if line == "" {
+			continue
+		}
+		if strings.Contains(line, "--config") || strings.Contains(line, "--doc") {
+			t.Fatalf("side-by-side invoked cargo with %q; want only --no-run build and metadata", line)
+		}
+		if strings.HasPrefix(line, "test ") {
+			testCalls++
+			if !strings.Contains(line, "--no-run") {
+				t.Fatalf("side-by-side invoked cargo test without --no-run: %q", line)
+			}
+		}
+	}
+	if testCalls != 1 {
+		t.Fatalf("side-by-side invoked cargo test %d times, want 1:\n%s", testCalls, logged)
 	}
 }
 

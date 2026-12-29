@@ -44,9 +44,11 @@ type cargoTarget struct {
 }
 
 type CargoTestProgram struct {
-	Unit       string
-	Executable string
-	Source     string
+	Unit         string
+	Executable   string
+	Source       string
+	PackageID    string
+	ManifestPath string
 }
 
 func CargoTestPrograms(raw []byte) []CargoTestProgram {
@@ -57,12 +59,32 @@ func CargoTestPrograms(raw []byte) []CargoTestProgram {
 			continue
 		}
 		programs = append(programs, CargoTestProgram{
-			Unit:       cargoUnit(cargoPackageName(message.PackageID), message.Target),
-			Executable: message.Executable,
-			Source:     strings.TrimPrefix(message.Target.SrcPath, path.Dir(message.ManifestPath)+"/"),
+			Unit:         cargoUnit(cargoPackageName(message.PackageID), message.Target),
+			Executable:   message.Executable,
+			Source:       strings.TrimPrefix(message.Target.SrcPath, path.Dir(message.ManifestPath)+"/"),
+			PackageID:    message.PackageID,
+			ManifestPath: message.ManifestPath,
 		})
 	}
 	return programs
+}
+
+func CargoBinExecutables(raw []byte) map[string]map[string]string {
+	bins := map[string]map[string]string{}
+	for line := range bytes.Lines(raw) {
+		var message cargoMessage
+		if json.Unmarshal(line, &message) != nil || message.Reason != "compiler-artifact" || message.Executable == "" || message.Profile.Test {
+			continue
+		}
+		if !hasKind(message.Target, "bin") {
+			continue
+		}
+		if bins[message.PackageID] == nil {
+			bins[message.PackageID] = map[string]string{}
+		}
+		bins[message.PackageID][message.Target.Name] = message.Executable
+	}
+	return bins
 }
 
 var (

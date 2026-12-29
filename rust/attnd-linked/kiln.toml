@@ -1,0 +1,7 @@
+image = "ubuntu-24.04"
+root = "../.."
+
+inputs = [
+  "rust/attnd-linked",
+  "rust-toolchain.toml",
+]

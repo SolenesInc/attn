@@ -2,6 +2,7 @@
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/libghostty-vt.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/kiln.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lock-fd.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/machine-cargo.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/rust-build-turn.sh"
@@ -309,7 +310,7 @@ cargo_build() {
   [[ -z "$cross_target" ]] || args+=(--target "$triple")
   (
     cd "$repo/$workspace"
-    env -u RUSTUP_TOOLCHAIN -u CI ${build_env[@]+"${build_env[@]}"} "${args[@]}"
+    env -u RUSTUP_TOOLCHAIN -u CI KILN=local ${build_env[@]+"${build_env[@]}"} "${args[@]}"
   ) > "$messages"
 }
 
@@ -713,6 +714,180 @@ clear_stale_link_kit_output() {
   done
 }
 
+kiln_supports_recipe() {
+  kiln_is_configured || return 1
+  [[ -z "$link_kit" ]] || return 1
+  [[ "$profile" != public ]] || return 1
+  [[ "$triple" == aarch64-apple-darwin || "$triple" == x86_64-unknown-linux-gnu ]] || return 1
+  [[ -f "$repo/$workspace/kiln.toml" || -f "$repo/kiln.toml" ]] || return 1
+  case "$recipe" in
+    attn-app | attn-pty-host | attn-pty-host-variant)
+      if [[ -f "$repo/ghostty-vt.pin" && -f "$repo/ghostty-vt-native.lock" ]]; then
+        [[ "$(vt_key)" == "$(vt_lock_field key)" ]] || return 1
+      fi
+      ;;
+  esac
+  return 0
+}
+
+kiln_try_provide() {
+  local key="$1" entry="$2" started=$SECONDS
+  kiln_supports_recipe || return 1
+  local kiln_bin real_cargo kiln_tmp kiln_target kiln_log kiln_sentinel
+  kiln_bin="$(kiln_bin_path)" || return 1
+  real_cargo="$(kiln_real_cargo)" || return 1
+  [[ -n "$real_cargo" ]] || return 1
+
+  kiln_tmp="$(mktemp -d "$store/.kiln-build.XXXXXX")"
+  kiln_target="$kiln_tmp/target"
+  kiln_log="$kiln_tmp/log"
+  kiln_sentinel="$kiln_tmp/cargo-sentinel"
+  local kiln_sync_dir="" kiln_sync_locked="" kiln_cwd="$repo/$workspace"
+  cleanup_kiln_provide() {
+    rm -rf "$kiln_tmp"
+    if [[ -n "$kiln_sync_dir" ]]; then
+      rm -rf "$kiln_sync_dir"
+      kiln_sync_dir=""
+    fi
+    if [[ -n "$kiln_sync_locked" ]]; then
+      exec 5>&-
+      kiln_sync_locked=""
+    fi
+  }
+  trap cleanup_kiln_provide EXIT
+
+  cat > "$kiln_sentinel" <<'SH'
+#!/usr/bin/env bash
+case "${1:-}" in
+  -vV | metadata) exec "$ATTN_REAL_CARGO" "$@" ;;
+  *) exit 86 ;;
+esac
+SH
+  chmod +x "$kiln_sentinel"
+
+  local build_env=(${declared[@]+"${declared[@]}"})
+  local kiln_mode_env=()
+  if [[ -n "$cross_target" && -z "${KILN:-}" ]]; then
+    kiln_mode_env=("KILN=remote")
+  fi
+  if [[ "$recipe" == rust-attnd ]]; then
+    if [[ "$triple" == *-apple-darwin ]]; then
+      if ! provide_notebook_sync_section; then
+        cleanup_kiln_provide
+        trap - EXIT
+        return 1
+      fi
+      build_env+=("KILN_MAC_LINK_SECTCREATE=attnd:__DATA:__attn_sync:$notebook_sync_section")
+    else
+      if [[ -f "$repo/rust/attnd/kiln.toml" ]]; then
+        kiln_cwd="$repo/rust/attnd"
+      fi
+      local sync_lock_id sync_staged sync_rel
+      sync_lock_id="$(printf '%s' "$repo" | sha256 | cut -c1-16)"
+      exec 5>"$store/.kiln-sync-$sync_lock_id.lock"
+      lock_fd 5
+      kiln_sync_locked=1
+      if [[ -f "$entry/$binary" ]]; then
+        touch "$entry"
+        cleanup_kiln_provide
+        trap - EXIT
+        return 0
+      fi
+      sync_staged="$kiln_tmp/attn-notebook-sync"
+      if ! bash "$repo/scripts/build-notebook-sync.sh" "$sync_staged" ${link_target:+--target "$triple"} >&2; then
+        cleanup_kiln_provide
+        trap - EXIT
+        return 1
+      fi
+      kiln_sync_dir="$repo/rust/.kiln-notebook-sync"
+      sync_rel=".kiln-notebook-sync/$triple/attn-notebook-sync"
+      mkdir -p "$repo/rust/.kiln-notebook-sync/$triple"
+      mv -f "$sync_staged" "$repo/rust/$sync_rel"
+      build_env+=("ATTN_NOTEBOOK_SYNC_PROGRAM=../../$sync_rel")
+    fi
+  fi
+
+  local args=(cargo build --locked --target-dir "$kiln_target" ${cargo_args[@]+"${cargo_args[@]}"})
+  [[ -z "$cross_target" ]] || args+=(--target "$triple")
+
+  local status=0
+  set +e
+  (
+    cd "$kiln_cwd"
+    env -u RUSTUP_TOOLCHAIN -u CI \
+      ATTN_REAL_CARGO="$real_cargo" \
+      KILN_CARGO="$kiln_sentinel" \
+      ${kiln_mode_env[@]+"${kiln_mode_env[@]}"} \
+      ${build_env[@]+"${build_env[@]}"} \
+      "$kiln_bin" "${args[@]}"
+  ) 5>&- 2>&1 | tee "$kiln_log" >&2
+  status="${PIPESTATUS[0]}"
+  set -e
+
+  if [[ -n "$kiln_sync_dir" ]]; then
+    rm -rf "$kiln_sync_dir"
+    kiln_sync_dir=""
+  fi
+  if [[ -n "$kiln_sync_locked" ]]; then
+    exec 5>&-
+    kiln_sync_locked=""
+  fi
+
+  if [[ "$status" == 101 || "$status" == 130 ]]; then
+    cleanup_kiln_provide
+    trap - EXIT
+    exit "$status"
+  fi
+  if [[ "$status" != 0 ]]; then
+    cleanup_kiln_provide
+    trap - EXIT
+    return 1
+  fi
+
+  local built_bin
+  if [[ -n "$cross_target" ]]; then
+    built_bin="$kiln_target/$triple/$profile/$binary"
+  else
+    built_bin="$kiln_target/$profile/$binary"
+  fi
+  if [[ ! -f "$built_bin" ]]; then
+    echo "rust-build-store: kiln produced no $binary at $built_bin, so $recipe is compiled here" >&2
+    cleanup_kiln_provide
+    trap - EXIT
+    return 1
+  fi
+  if [[ "$recipe" == rust-attnd && -f "$repo/scripts/check-attnd-carries-sync.sh" ]]; then
+    if ! bash "$repo/scripts/check-attnd-carries-sync.sh" "$built_bin" >&2; then
+      echo "rust-build-store: kiln built attnd without attn-notebook-sync, so it is compiled here" >&2
+      cleanup_kiln_provide
+      trap - EXIT
+      return 1
+    fi
+  fi
+
+  local clean_log worker source_desc
+  clean_log="$(sed $'s/\033\\[[0-9;]*[[:alpha:]]//g' "$kiln_log")"
+  if worker="$(printf '%s\n' "$clean_log" | sed -nE 's/^[[:space:]]*Kept result of the same build on ([^[:space:]]+).*/\1/p' | tail -n 1)" && [[ -n "$worker" ]]; then
+    source_desc="was ready on kiln ($worker)"
+  elif worker="$(printf '%s\n' "$clean_log" | sed -nE 's/^[[:space:]]*Building on ([^[:space:]]+).*/\1/p' | tail -n 1)" && [[ -n "$worker" ]]; then
+    source_desc="was compiled on kiln ($worker)"
+  else
+    source_desc="came from kiln"
+  fi
+
+  if [[ "$(recipe_key)" != "$key" ]]; then
+    echo "warning: $recipe's inputs changed during the build, so this binary is not stored" >&2
+    place_by_rename "$built_bin" "$(output_dir)/$binary"
+    provided="$(output_dir)/$binary" provided_stored=""
+  else
+    place_by_rename "$built_bin" "$entry/$binary"
+  fi
+  echo "rust-build-store: $recipe for $triple $source_desc in $((SECONDS - started)) s" >&2
+  cleanup_kiln_provide
+  trap - EXIT
+  return 0
+}
+
 provide() {
   local key entry built_dir artifact_name
   artifact_name="$binary"
@@ -725,6 +900,10 @@ provide() {
     return
   fi
   mkdir -p "$store"
+  if kiln_try_provide "$key" "$entry"; then
+    clean_the_store
+    return
+  fi
   if fetch_from_the_far_store "$entry"; then
     clean_the_store
     return
@@ -774,15 +953,21 @@ provide() {
 }
 
 provide_in_worktree() {
-  local entry
+  local entry key
   if ci_caches_this_target_folder; then
     provide
     return
   fi
-  entry="$(entry_for "$(recipe_key)")"
+  key="$(recipe_key)"
+  entry="$(entry_for "$key")"
   provided="$entry/$binary"
   if [[ -f "$provided" ]]; then
     touch "$entry"
+    return
+  fi
+  mkdir -p "$store"
+  if kiln_try_provide "$key" "$entry"; then
+    clean_the_store
     return
   fi
   use_the_machines_cargo

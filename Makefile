@@ -330,8 +330,8 @@ check-browser-runtime: $(BROWSER_RUNTIME_NODE_MODULES)
 	}
 
 check-cli:
-	cargo fmt --manifest-path cli/Cargo.toml --all -- --check
-	cargo clippy --manifest-path cli/Cargo.toml --locked --all-targets -- -D warnings
+	cd cli && cargo fmt --all -- --check
+	cd cli && cargo clippy --locked --all-targets -- -D warnings
 
 check-native: $(NATIVE_VT_DEP)
 	scripts/native-clippy-allows

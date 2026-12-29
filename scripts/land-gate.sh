@@ -12,8 +12,15 @@ esac
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-steps.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/check-rust-paths.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/kiln.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/lock-fd.sh"
 cd "$(git rev-parse --show-toplevel)"
+
+use_kiln=""
+if kiln_is_configured; then
+  use_kiln=1
+  kiln_enable_for_landing
+fi
 
 CGO_CFLAGS="$(cat go-cgo-cflags)"
 export CGO_CFLAGS
@@ -235,8 +242,20 @@ stop_the_landing_tests() {
 # gates to 27 December the script tests failed in 1 of 82 runs and the phone checks in 0 of 13.
 run_landing_tests_beside_the_long_checks() {
   local job status=0
-  if touches "$native_paths"; then beside_the_landing_tests check-native scripts/in-gate-clone app-clippy make check-native; fi
-  if check_rust_reads_one <<<"$changed"; then beside_the_landing_tests check-rust scripts/in-gate-clone clippy make check-rust; fi
+  if touches "$native_paths"; then
+    if [ -n "$use_kiln" ]; then
+      beside_the_landing_tests check-native make check-native
+    else
+      beside_the_landing_tests check-native scripts/in-gate-clone app-clippy make check-native
+    fi
+  fi
+  if check_rust_reads_one <<<"$changed"; then
+    if [ -n "$use_kiln" ]; then
+      beside_the_landing_tests check-rust make check-rust
+    else
+      beside_the_landing_tests check-rust scripts/in-gate-clone clippy make check-rust
+    fi
+  fi
   if [ "${#go_checks[@]}" -gt 0 ]; then exec 6>"$compile_go_lock" && lock_fd 6; fi
   if [ "${#landing_groups[@]}" -gt 0 ]; then start_the_landing_tests; fi
   if [ "${#go_checks[@]}" -gt 0 ]; then
@@ -375,4 +394,4 @@ wait "$step"
 take_linux_clippy_verdict
 
 forget_old_records
-if [ "$(uname -s)" = Linux ]; then setsid scripts/build-main-attnd "$PPID" & fi
+if [ -z "$use_kiln" ] && [ "$(uname -s)" = Linux ]; then setsid scripts/build-main-attnd "$PPID" & fi

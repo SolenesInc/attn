@@ -1,0 +1,8 @@
+image = "ubuntu-24.04"
+root = ".."
+
+inputs = [
+  "cli",
+  "rust-toolchain.toml",
+  "internal/sessionref/testdata",
+]

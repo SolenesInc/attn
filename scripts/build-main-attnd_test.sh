@@ -6,6 +6,9 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 work="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-build-main-attnd-test.XXXXXX")" && pwd -P)"
 background=""
 trap '[ -z "$background" ] || kill -KILL -- "-$background" 2>/dev/null || true; rm -rf "$work"' EXIT
+unset KILN KILN_HOME KILN_SERVER KILN_PRIORITY
+PATH="$(IFS=:; rest=""; for d in $PATH; do [[ -n "$d" && ! -x "$d/kiln" ]] && rest="${rest:+$rest:}$d"; done; printf '%s' "$rest")"
+export PATH
 export HOME="$work/home" XDG_CACHE_HOME="$work/cache" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 BUILT="$work/built" SHARED="$work/shared"
 fail() { echo "$1" >&2; cat "$XDG_CACHE_HOME/attn/main-clone.log" >&2 || true; exit 1; }
 : >"$BUILT"
@@ -27,7 +30,7 @@ mkdir -p scripts/lib rust native .githooks
 cp "$root/scripts/"{build-main-attnd,in-gate-clone} scripts/
 cp "$root/.githooks/post-checkout" .githooks/
 sed -i 's/^memory_for_two_builds_gb=.*/memory_for_two_builds_gb=${FREE_MEMORY_WANTED:-0}/' scripts/build-main-attnd
-cp "$root/scripts/lib/"{gate-clone,gate-steps,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256}.sh scripts/lib/
+cp "$root/scripts/lib/"{gate-clone,gate-steps,kiln,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256}.sh scripts/lib/
 sed -i 's/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=0/' scripts/lib/rust-build-turn.sh
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 echo "$* $(cat rust/version) in ${PWD##*/} in place:${ATTN_RUST_ATTND_IN_PLACE##*/} $ATTN_RUST_ATTND_PROFILE nice:$(nice) for memory:$(cat /proc/self/oom_score_adj)" >>"$BUILT"
@@ -142,4 +145,15 @@ kill -0 "$background" || fail 'a gate stopped a program that has the number of a
 echo >&7
 echo >&7
 wait "$first" "$second"
+
+mkdir -p "$work/kiln-bin" "$work/kiln-home"
+printf 'https://kiln.invalid\n' >"$work/kiln-home/server"
+printf 'secret-key\n' >"$work/kiln-home/key"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$work/kiln-bin/kiln"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$work/kiln-bin/cargo"
+chmod +x "$work/kiln-bin/kiln" "$work/kiln-bin/cargo"
+land five
+: >"$BUILT"
+KILN_HOME="$work/kiln-home" PATH="$PATH:$work/kiln-bin" scripts/build-main-attnd || fail 'build-main-attnd with kiln configured failed'
+[ ! -s "$BUILT" ] || fail "build-main-attnd still built local clones when kiln was configured: $(cat "$BUILT")"
 echo 'build-main-attnd: OK'

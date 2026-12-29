@@ -65,6 +65,30 @@ EOF
   printf '%s' "$sha_lines"
 } > "$vt_lock_file"
 
+darwin_sha="$(vt_lock_field sha256_darwin_arm64)"
+linux_sha="$(vt_lock_field sha256_linux_amd64)"
+for kiln_toml in "$vt_repo_dir/native/kiln.toml" "$vt_repo_dir/pty-host/kiln.toml"; do
+  [[ -f "$kiln_toml" ]] || continue
+  python3 - "$kiln_toml" "$VT_REPO" "$VT_RELEASE_TAG" "$key" "$darwin_sha" "$linux_sha" <<'PY'
+import pathlib, re, sys
+path, repo, tag, key, darwin_sha, linux_sha = sys.argv[1:]
+text = pathlib.Path(path).read_text(encoding="utf-8")
+replacements = [
+    ("darwin_arm64", darwin_sha),
+    ("linux_amd64", linux_sha),
+]
+for plat, sha in replacements:
+    url = f"https://github.com/{repo}/releases/download/{tag}/libghostty-vt-{key}-{plat}.tar.gz"
+    pattern = re.compile(
+        r'(\[\[fetch\]\]\nurl = ")[^"]+(' + re.escape(f'-{plat}.tar.gz') + r'"\nsha256 = ")[0-9a-f]{64}(")'
+    )
+    text, count = pattern.subn(rf'\g<1>{url[:-len(f"-{plat}.tar.gz")]}\g<2>{sha}\g<3>', text, count=1)
+    if count != 1:
+        sys.exit(f"failed to update {plat} fetch entry in {path}")
+pathlib.Path(path).write_text(text, encoding="utf-8")
+PY
+done
+
 echo
 echo "published ${#VT_PLATFORMS[@]} platform(s) for key $key"
-echo "  commit ghostty-vt-native.lock to make everyone re-fetch."
+echo "  commit ghostty-vt-native.lock, native/kiln.toml, and pty-host/kiln.toml to make everyone re-fetch."

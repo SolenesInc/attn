@@ -1,0 +1,26 @@
+image = "ubuntu-24.04"
+root = ".."
+
+inputs = [
+  "pty-host",
+  "rust-toolchain.toml",
+  "ghostty-vt.pin",
+]
+
+env = [
+  "ATTN_PTY_HOST_SNAPSHOT_FORMAT",
+]
+
+[[fetch]]
+url = "https://github.com/SolenesInc/attn/releases/download/native-vt-prebuilts/libghostty-vt-cf19b002a7621189d47babb38716952bf180b3dbe4c3e8c894bd85e2d8841e77-darwin_arm64.tar.gz"
+sha256 = "8ca1db15231591a4ff8fbfeb9cd11f45f0f8b3d006cb0a2b49998ead97d7e5f0"
+dest = "third_party/ghostty-vt/darwin_arm64"
+target = "aarch64-apple-darwin"
+strip_components = 2
+
+[[fetch]]
+url = "https://github.com/SolenesInc/attn/releases/download/native-vt-prebuilts/libghostty-vt-cf19b002a7621189d47babb38716952bf180b3dbe4c3e8c894bd85e2d8841e77-linux_amd64.tar.gz"
+sha256 = "9d7c7eb0b5d933c31017ef9894c7dee1eab8b2fe62a47d0e537114ba01ca25ab"
+dest = "third_party/ghostty-vt/linux_amd64"
+target = "x86_64-unknown-linux-gnu"
+strip_components = 2

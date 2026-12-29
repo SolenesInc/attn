@@ -12,6 +12,10 @@ set -euo pipefail
 
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$scripts/lib/gate-clone.sh"
+if [[ -f "$scripts/lib/kiln.sh" ]]; then
+  source "$scripts/lib/kiln.sh"
+  ! kiln_is_configured || exit 0
+fi
 
 # A gate that stops this stops its process group, and that must not be the one of whoever started it.
 [ "$(ps -o pgid= -p $$ | tr -d ' ')" = $$ ] || exec setsid "$0" "$@"

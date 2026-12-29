@@ -54,7 +54,7 @@ fi
 [ -z "$left_out" ] || echo "native-wire-as-linux: left to CI, because they need a Linux keyboard:${left_out// --skip/}"
 
 echo "native-wire-as-linux: RUNE_PLATFORM=linux cargo test -p attn-app --test wire -- $modules$left_out"
-if ! (cd native && RUNE_PLATFORM=linux cargo test -p attn-app --test wire -- $modules $left_out); then
+if ! (cd native && RUNE_PLATFORM=linux RUST_MIN_STACK="${RUST_MIN_STACK:-8388608}" cargo test -p attn-app --test wire -- $modules $left_out); then
   echo "native-wire-as-linux: these wire tests fail acting as Linux, as CI's \"Wire suite acting as Linux\" runs them. Expect the words and keys of the platform the test acts as: branch on wire::mac() or take attn_testkit::platform(), as the app branches on rune::Platform::current()" >&2
   exit 1
 fi

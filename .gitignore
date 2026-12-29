@@ -55,6 +55,7 @@ coverage.out
 /rust/attnd-linked/target/
 /rust/target/
 /rust/notebook-sync/
+/rust/.kiln-notebook-sync/
 __pycache__/
 
 # attn website

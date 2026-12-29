@@ -6,11 +6,13 @@ work="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-rust-build-store-test.XXXXXX")" &&
 trap 'rm -rf "$work"' EXIT
 export XDG_CACHE_HOME="$work/cache with spaces"
 store="$XDG_CACHE_HOME/attn/rust-builds"
-unset ATTN_BUILD_STORE ATTN_BUILD_STORE_LIMIT_GB ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE CI
+unset ATTN_BUILD_STORE ATTN_BUILD_STORE_LIMIT_GB ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE CI KILN KILN_HOME KILN_SERVER KILN_PRIORITY
+PATH="$(IFS=:; rest=""; for d in $PATH; do [[ -n "$d" && ! -x "$d/kiln" ]] && rest="${rest:+$rest:}$d"; done; printf '%s' "$rest")"
+export PATH
 
 mkdir -p "$work/bin" "$work/repo/scripts/lib" "$work/repo/cli/attn/src"
 cp "$root/scripts/rust-cli.sh" "$root/scripts/rust-zig-linker.sh" "$root/scripts/rust-zig-ar.sh" "$root/scripts/rust-mac-cc.sh" "$root/scripts/rust-mac-cxx.sh" "$root/scripts/rust-link-kit.sh" "$work/repo/scripts/"
-cp "$root/scripts/lib/rust-build-store.sh" "$root/scripts/lib/libghostty-vt.sh" "$root/scripts/lib/sha256.sh" "$root/scripts/lib/lock-fd.sh" "$root/scripts/lib/machine-cargo.sh" "$root/scripts/lib/rust-build-turn.sh" "$work/repo/scripts/lib/"
+cp "$root/scripts/lib/rust-build-store.sh" "$root/scripts/lib/kiln.sh" "$root/scripts/lib/libghostty-vt.sh" "$root/scripts/lib/sha256.sh" "$root/scripts/lib/lock-fd.sh" "$root/scripts/lib/machine-cargo.sh" "$root/scripts/lib/rust-build-turn.sh" "$work/repo/scripts/lib/"
 cp "$root/rust-toolchain.toml" "$work/repo/"
 printf '[workspace]\nmembers = ["attn"]\nresolver = "2"\n' > "$work/repo/cli/Cargo.toml"
 printf '[package]\nname = "attn"\nversion = "0.0.0"\nedition = "2021"\n' > "$work/repo/cli/attn/Cargo.toml"
@@ -712,5 +714,181 @@ else
     [[ -f "$kit2" && "$kit2" == "$kit1" ]]
   fi
 fi
+
+# Kiln integration in provide: ready (Kept), compiled (Building), fallback (exit 86 via KILN_CARGO without double-asking),
+# compile failure (101 fails fast), KILN=local opt-out, public profile opt-out, Mac sectcreate / Linux notebook-sync cleanup,
+# cross-target --target placement, and kiln.toml fetch lock parity.
+mkdir -p "$work/kiln-bin" "$work/kiln-home"
+printf 'https://kiln-test.invalid\n' > "$work/kiln-home/server"
+printf 'test-key\n' > "$work/kiln-home/key"
+printf 'image = "ubuntu-24.04"\nroot = ".."\n' > "$work/second/cli/kiln.toml"
+printf 'image = "ubuntu-24.04"\nroot = ".."\n' > "$work/repo/rust/kiln.toml"
+printf 'image = "ubuntu-24.04"\nroot = "../.."\n' > "$work/repo/rust/attnd/kiln.toml"
+cat > "$work/kiln-bin/cargo" <<'SH'
+#!/usr/bin/env bash
+if [[ "${KILN:-}" == local ]]; then
+  rest=""
+  IFS=:
+  for d in $PATH; do [[ "$d/cargo" -ef "$0" ]] || rest="${rest:+$rest:}$d"; done
+  unset IFS
+  PATH="$rest" exec cargo "$@"
+fi
+echo "kiln-wrapper-reentered" >> "${KILN_TEST_LOG}"
+exit 99
+SH
+cat > "$work/kiln-bin/kiln" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'kiln %s | CWD=%s | KILN=%s | SECT=%s | SYNC=%s\n' "$*" "$(pwd -P)" "${KILN:-}" "${KILN_MAC_LINK_SECTCREATE:-}" "${ATTN_NOTEBOOK_SYNC_PROGRAM:-}" >> "$KILN_TEST_LOG"
+[[ "$1" == cargo ]] || exit 2
+shift
+target_dir="" profile="debug" cross="" bin_name=""
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case "${args[$i]}" in
+    --target-dir) target_dir="${args[$((i + 1))]}" ;;
+    --release) profile="release" ;;
+    --profile) profile="${args[$((i + 1))]}" ;;
+    --target) cross="${args[$((i + 1))]}" ;;
+    -p) bin_name="${args[$((i + 1))]}" ;;
+  esac
+done
+case "${KILN_TEST_MODE:-ready}" in
+  fallback)
+    echo "kiln: builds on this machine, because the kiln server did not answer" >&2
+    exec "$KILN_CARGO" "$@"
+    ;;
+  compile-fail)
+    echo "error[E0425]: cannot find value" >&2
+    exit 101
+    ;;
+  ready)
+    printf '        Kept result of the same build on lynx\n' >&2
+    ;;
+  compiled)
+    printf '    Building on oma\n' >&2
+    ;;
+esac
+out_dir="$target_dir/$profile"
+[[ -z "$cross" ]] || out_dir="$target_dir/$cross/$profile"
+mkdir -p "$out_dir"
+name="${bin_name:-attn}"
+[[ "$name" != attnd ]] || name=attnd
+cat > "$out_dir/$name" <<BIN
+#!/usr/bin/env bash
+echo "from-kiln:${KILN_TEST_MODE:-ready}:${cross:-host}:${KILN_MAC_LINK_SECTCREATE:+sect}:${ATTN_NOTEBOOK_SYNC_PROGRAM:+sync}"
+BIN
+chmod +x "$out_dir/$name"
+SH
+chmod +x "$work/kiln-bin/kiln" "$work/kiln-bin/cargo"
+export KILN_TEST_LOG="$work/kiln-calls.log"
+kiln_calls() { [[ -f "$KILN_TEST_LOG" ]] && wc -l < "$KILN_TEST_LOG" | tr -d ' ' || echo 0; }
+
+say 'kiln ready'
+runs="$(cargo_runs)"
+: > "$KILN_TEST_LOG"
+bin_ready="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$bin_ready")" == 'from-kiln:ready:host::' && "$(cargo_runs)" == "$runs" && "$(kiln_calls)" == 1 ]] || { echo 'provide did not use ready kiln result' >&2; cat "$work/kiln.log" "$KILN_TEST_LOG" >&2; exit 1; }
+grep -q "^rust-build-store: attn for $triple was ready on kiln (lynx) in [0-9]* s$" "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+only_finished_programs 'after kiln ready'
+
+say 'kiln compiled'
+runs="$(cargo_runs)"
+: > "$KILN_TEST_LOG"
+bin_compiled="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=compiled PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$bin_compiled")" == 'from-kiln:compiled:host::' && "$(cargo_runs)" == "$runs" && "$(kiln_calls)" == 1 ]] || { echo 'provide did not use compiled kiln result' >&2; cat "$work/kiln.log" "$KILN_TEST_LOG" >&2; exit 1; }
+grep -q "^rust-build-store: attn for $triple was compiled on kiln (oma) in [0-9]* s$" "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+only_finished_programs 'after kiln compiled'
+
+say 'kiln fallback'
+runs="$(cargo_runs)"
+: > "$KILN_TEST_LOG"
+bin_fb="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=fallback PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$bin_fb")" == 'kiln fallback' && "$(cargo_runs)" == $((runs + 1)) && "$(kiln_calls)" == 1 ]] || { echo 'provide did not fall back locally once when kiln was unreachable' >&2; cat "$work/kiln.log" "$KILN_TEST_LOG" >&2; exit 1; }
+! grep -q '^rust-build-store: ' "$work/kiln.log" || { echo 'kiln_try_provide did not yield to provide fallback path' >&2; cat "$work/kiln.log" >&2; exit 1; }
+! grep -q 'kiln-wrapper-reentered' "$KILN_TEST_LOG" || { echo 'local fallback re-entered kiln cargo wrapper' >&2; exit 1; }
+only_finished_programs 'after kiln fallback'
+
+mkdir -p "$far/attn"
+mv "$(dirname "$bin_fb")" "$far/attn/"
+runs="$(cargo_runs)" asked="$(ssh_asks)"
+: > "$KILN_TEST_LOG"
+bin_fb_far="$(ATTN_BUILD_STORE="far:$far" KILN_HOME="$work/kiln-home" KILN_TEST_MODE=fallback PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$bin_fb_far")" == 'kiln fallback' && "$(cargo_runs)" == "$runs" && "$(ssh_asks)" == $((asked + 1)) && "$(kiln_calls)" == 1 ]] || { echo 'kiln fallback did not continue to ATTN_BUILD_STORE far store' >&2; cat "$work/kiln.log" "$KILN_TEST_LOG" >&2; exit 1; }
+grep -q '^rust-build-store: attn for .* was built ahead, fetched from far ' "$work/kiln.log" || { cat "$work/kiln.log" >&2; exit 1; }
+only_finished_programs 'after kiln fallback to far store'
+
+say 'kiln compile fail'
+runs="$(cargo_runs)"
+: > "$KILN_TEST_LOG"
+if KILN_HOME="$work/kiln-home" KILN_TEST_MODE=compile-fail PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" > "$work/kiln.out" 2> "$work/kiln.log"; then
+  echo 'provide succeeded after kiln compile error' >&2
+  exit 1
+fi
+[[ "$(cargo_runs)" == "$runs" ]] || { echo 'provide recompiled locally after kiln returned compile error 101' >&2; exit 1; }
+
+say 'kiln opt out'
+runs="$(cargo_runs)"
+: > "$KILN_TEST_LOG"
+bin_local="$(KILN=local KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$bin_local")" == 'kiln opt out' && "$(cargo_runs)" == $((runs + 1)) && "$(kiln_calls)" == 0 ]] || { echo 'KILN=local did not bypass kiln' >&2; cat "$work/kiln.log" "$KILN_TEST_LOG" >&2; exit 1; }
+
+# Cross-target Linux outpost build passes --target and KILN=remote to kiln.
+say 'kiln cross linux'
+: > "$KILN_TEST_LOG"
+bin_cross="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" bash "$work/second/scripts/lib/rust-build-store.sh" provide attn --target x86_64-unknown-linux-gnu 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$bin_cross")" == 'from-kiln:ready:x86_64-unknown-linux-gnu::' ]] || { echo "unexpected cross binary output: $("$bin_cross")" >&2; exit 1; }
+grep -q 'KILN=remote' "$KILN_TEST_LOG" && grep -q -- '--target x86_64-unknown-linux-gnu' "$KILN_TEST_LOG" || { cat "$KILN_TEST_LOG"; exit 1; }
+
+# rust-attnd with kiln: Mac uses KILN_MAC_LINK_SECTCREATE from rust/; Linux uses rust/attnd/kiln.toml + ATTN_NOTEBOOK_SYNC_PROGRAM and cleans up .kiln-notebook-sync; public profile skips kiln.
+printf 'fn main() { println!("kiln attnd"); }\n' > "$work/repo/rust/attnd/src/main.rs"
+: > "$KILN_TEST_LOG"
+attnd_kiln="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+if [[ "$triple" == *-apple-darwin ]]; then
+  [[ "$("$attnd_kiln")" == 'from-kiln:ready:host:sect:' ]] || { echo "Mac rust-attnd did not pass KILN_MAC_LINK_SECTCREATE: $("$attnd_kiln")" >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+  grep -q 'SECT=attnd:__DATA:__attn_sync:/' "$KILN_TEST_LOG" || { cat "$KILN_TEST_LOG"; exit 1; }
+  grep -q "CWD=$(cd "$work/repo/rust" && pwd -P) |" "$KILN_TEST_LOG" || { echo 'Mac rust-attnd did not run from rust/' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+else
+  [[ "$("$attnd_kiln")" == 'from-kiln:ready:host::sync' ]] || { echo "Linux rust-attnd did not pass ATTN_NOTEBOOK_SYNC_PROGRAM: $("$attnd_kiln")" >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+  grep -q "CWD=$(cd "$work/repo/rust/attnd" && pwd -P) |" "$KILN_TEST_LOG" || { echo 'Linux rust-attnd did not run from rust/attnd/' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+  [[ ! -e "$work/repo/rust/.kiln-notebook-sync" ]] || { echo 'rust/.kiln-notebook-sync was left behind after kiln build' >&2; exit 1; }
+fi
+: > "$KILN_TEST_LOG"
+attnd_linux_cross="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd --target x86_64-unknown-linux-gnu 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$attnd_linux_cross")" == 'from-kiln:ready:x86_64-unknown-linux-gnu::sync' ]] || { echo "Linux cross rust-attnd did not pass ATTN_NOTEBOOK_SYNC_PROGRAM: $("$attnd_linux_cross")" >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+grep -q "CWD=$(cd "$work/repo/rust/attnd" && pwd -P) |" "$KILN_TEST_LOG" || { echo 'Linux cross rust-attnd did not run from rust/attnd/' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+[[ ! -e "$work/repo/rust/.kiln-notebook-sync" ]] || { echo 'rust/.kiln-notebook-sync was left behind after Linux cross kiln build' >&2; exit 1; }
+: > "$KILN_TEST_LOG"
+printf 'fn main() { println!("kiln public"); }\n' > "$work/repo/rust/attnd/src/main.rs"
+KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" ATTN_RUST_ATTND_PROFILE=public bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd >/dev/null 2> "$work/kiln.log"
+[[ "$(kiln_calls)" == 0 ]] || { echo 'public profile attnd unexpectedly asked kiln' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+
+# Verify native/kiln.toml and pty-host/kiln.toml [[fetch]] entries match ghostty-vt-native.lock (url, sha256, target together per block).
+lock_key="$(sed -n 's/^key=//p' "$root/ghostty-vt-native.lock")"
+for plat_pair in "darwin_arm64:aarch64-apple-darwin" "linux_amd64:x86_64-unknown-linux-gnu"; do
+  plat="${plat_pair%%:*}"
+  want_target="${plat_pair##*:}"
+  lock_sha="$(sed -n "s/^sha256_${plat}=//p" "$root/ghostty-vt-native.lock")"
+  for ktoml in "$root/native/kiln.toml" "$root/pty-host/kiln.toml"; do
+    awk -v url_tail="libghostty-vt-${lock_key}-${plat}.tar.gz\"" -v want_sha="$lock_sha" -v want_target="$want_target" '
+      /^\[\[fetch\]\]$/ { in_fetch = 1; url = ""; sha = ""; target = ""; next }
+      in_fetch && /^url = / { url = $0 }
+      in_fetch && /^sha256 = / { gsub(/^sha256 = "|"/, ""); sha = $0 }
+      in_fetch && /^target = / { gsub(/^target = "|"/, ""); target = $0 }
+      in_fetch && /^$/ {
+        if (index(url, url_tail) > 0 && sha == want_sha && target == want_target) found = 1
+        in_fetch = 0
+      }
+      END {
+        if (in_fetch && index(url, url_tail) > 0 && sha == want_sha && target == want_target) found = 1
+        exit(found ? 0 : 1)
+      }
+    ' "$ktoml" || { echo "$ktoml [[fetch]] block out of sync with ghostty-vt-native.lock ($plat / $want_target)" >&2; exit 1; }
+  done
+done
+
+# Verify rust/kiln.toml excludes rust/.kiln-notebook-sync and rust/attnd/kiln.toml shares identical inputs.
+! grep -qF '.kiln-notebook-sync' "$root/rust/kiln.toml" || { echo 'rust/kiln.toml must not list .kiln-notebook-sync' >&2; exit 1; }
+diff -u <(sed -n '/^inputs = \[/,/^\]/p' "$root/rust/kiln.toml") <(sed -n '/^inputs = \[/,/^\]/p' "$root/rust/attnd/kiln.toml") || { echo 'rust/attnd/kiln.toml inputs drifted from rust/kiln.toml' >&2; exit 1; }
 
 echo 'rust build store: OK'

@@ -4,7 +4,14 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 source scripts/lib/gate-steps.sh
 source scripts/lib/gate-clone.sh
+source scripts/lib/kiln.sh
 source scripts/lib/testworld-programs.sh
+
+use_kiln=""
+if kiln_is_configured; then
+  use_kiln=1
+  kiln_enable_for_landing
+fi
 
 # A test that waits for something that never comes ends only here: d38b46fff3 took a gate 22 minutes, 20 of them for one test.
 # go test counts the limit for all tests that a batch runs of one package. Of 809 passing batches at commits that ai-sandbox gated, the longest took 315 s.
@@ -264,6 +271,11 @@ workspace_in_the_clone=""
 clone_variables=()
 enter_the_clone_for_tests_of() {
   local variables="" variable
+  if [ -n "$use_kiln" ]; then
+    scripts/build-libghostty-vt.sh
+    export ATTN_TEST_HISTORY_DIR="${ATTN_TEST_HISTORY_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/attn-test-history}"
+    return 0
+  fi
   [ "$workspace_in_the_clone" != "$1" ] || return 0
   case "$1" in
     rust) enter_gate_clone tests ;;
@@ -281,7 +293,7 @@ enter_the_clone_for_tests_of() {
   export ATTN_TEST_HISTORY_DIR="${ATTN_TEST_HISTORY_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/attn-test-history}"
 }
 leave_the_clone() {
-  exec 9>&-
+  [ -z "$workspace_in_the_clone" ] || exec 9>&-
   workspace_in_the_clone=""
 }
 
@@ -292,6 +304,8 @@ in_workspace() {
   shift
   if builds_in_the_clone "$workspace"; then
     in_gate_clone "$workspace" env ${clone_variables[@]+"${clone_variables[@]}"} "$@"
+  elif [ "$workspace" = native ] && [ -n "$use_kiln" ]; then
+    (cd "$workspace" && RUST_MIN_STACK="${RUST_MIN_STACK:-8388608}" "$@" 9>&-)
   else
     (cd "$workspace" && "$@" 9>&-)
   fi
@@ -303,6 +317,15 @@ build_the_programs_of_go_tests() {
   local drivers_wanted="" profile="${ATTN_RUST_CLI_PROFILE:-debug}"
   ! grep -qE '^[^ ]+ [^ ]*internal/(bridge|ptybackend) ' <<<"$go_entries" || drivers_wanted=1
   [ -n "$drivers_wanted" ] || [ ! -f "$(ATTN_RUST_CLI_PROFILE="$profile" bash scripts/lib/rust-build-store.sh entry attn)/attn" ] || return 0
+  if [ -n "$use_kiln" ]; then
+    timed_step "attn for the Go tests" env ATTN_RUST_CLI_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide attn
+    if [ -n "$drivers_wanted" ]; then
+      timed_step "Rust drivers for the Go tests" in_workspace rust "${build[@]}"
+      cp "rust/target/debug/examples/backend_driver" "rust/target/debug/examples/bridge_driver" "$work/"
+      export ATTN_TERMINALS_DRIVER="$work/backend_driver" ATTN_LINKS_DRIVER="$work/bridge_driver"
+    fi
+    return 0
+  fi
   [ "$workspace_in_the_clone" = rust ] || enter_the_clone_for_tests_of rust
   take_the_rust_build_turn
   timed_step "attn for the Go tests" in_gate_clone . env ATTN_RUST_CLI_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide attn
@@ -318,6 +341,10 @@ store_the_debug_attnd() {
   local profile="${ATTN_RUST_ATTND_PROFILE:-debug}" tests_too=""
   if grep -qxF 'cargo rust' <<<"$entries"; then tests_too="$rust_tests"; fi
   [ ! -f "$(ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh entry rust-attnd)/attnd" ] || return 0
+  if [ -n "$use_kiln" ]; then
+    timed_step "attnd for the Go tests" env ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide rust-attnd
+    return 0
+  fi
   enter_the_clone_for_tests_of rust
   take_the_rust_build_turn
   timed_step "attnd for the Go tests" in_gate_clone . env ATTN_RUST_ATTND_PROFILE="$profile" ATTN_RUST_TESTS_TOO="$tests_too" bash scripts/lib/rust-build-store.sh provide rust-attnd
@@ -340,12 +367,19 @@ native_programs_lock="$work/native-programs.lock"
 run_the_job_of_the_app() {
   local program profile="${ATTN_RUST_APP_PROFILE:-debug}"
   if [ -n "$native_programs" ]; then
-    enter_the_clone_for_tests_of native 7>&-
-    take_the_rust_build_turn
-    for program in $native_programs; do
-      timed_step "$program for the Go tests" in_gate_clone . env ATTN_RUST_APP_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide "$program" 7>&-
-    done
-    end_the_rust_build_turn
+    if [ -n "$use_kiln" ]; then
+      scripts/build-libghostty-vt.sh 7>&-
+      for program in $native_programs; do
+        timed_step "$program for the Go tests" env ATTN_RUST_APP_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide "$program" 7>&-
+      done
+    else
+      enter_the_clone_for_tests_of native 7>&-
+      take_the_rust_build_turn
+      for program in $native_programs; do
+        timed_step "$program for the Go tests" in_gate_clone . env ATTN_RUST_APP_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide "$program" 7>&-
+      done
+      end_the_rust_build_turn
+    fi
   fi
   exec 7>&-
   run_cargo_tests_in native
@@ -379,7 +413,7 @@ run_cargo_units_of() {
     status=0
     if [[ "$unit" != *' --doc' ]]; then
       if builds_in_the_clone "$workspace"; then take_the_rust_build_turn; fi
-      timed_step "$unit build" in_workspace "$workspace" cargo test --no-run ${targets[@]+"${targets[@]}"} "${args[@]}" >"$work/cargo-$run.log" 2>&1 || status=$?
+      timed_step "$unit build" in_workspace "$workspace" cargo test "${args[@]}" ${targets[@]+"${targets[@]}"} --no-run >"$work/cargo-$run.log" 2>&1 || status=$?
       if builds_in_the_clone "$workspace"; then end_the_rust_build_turn; fi
     fi
     if [ "$unit" = "$world_target" ]; then
