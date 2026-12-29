@@ -7,8 +7,9 @@
 # helpers; the hardened runtime on each, and the app's team and a timestamp on
 # each when a team signed it, which notarization and library validation require;
 # the renderer's JIT entitlement, and no disable-library-validation in a
-# team-signed app; the microphone and camera entitlements and their usage
-# texts; and a valid signature.
+# team-signed app; the microphone, camera and Bluetooth entitlements and their
+# usage texts, without which macOS ends the app when a page reaches for one; and
+# a valid signature.
 #
 # usage: scripts/check-macos-release-app.sh APP VERSION
 #
@@ -47,7 +48,7 @@ expect CFBundleIdentifier "$(plist CFBundleIdentifier)" "$want_id"
 expect "the URL scheme" "$(plist CFBundleURLTypes:0:CFBundleURLSchemes:0)" "$want_scheme"
 expect CFBundleShortVersionString "$(plist CFBundleShortVersionString)" "$version"
 expect "attnd --version" "$("$macos/attnd" --version)" "$version"
-for usage in NSCameraUsageDescription NSMicrophoneUsageDescription; do
+for usage in NSBluetoothAlwaysUsageDescription NSCameraUsageDescription NSMicrophoneUsageDescription; do
   if [[ -z "$(plist "$usage")" ]]; then
     fail "Info.plist has no $usage"
   fi
@@ -129,7 +130,7 @@ done
 if [[ "$signed_by_team" == true ]] && entitled "$app" com.apple.security.cs.disable-library-validation; then
   fail "the app turns library validation off in a team-signed app"
 fi
-for device in audio-input camera; do
+for device in audio-input bluetooth camera; do
   if ! entitled "$app" "com.apple.security.device.$device"; then
     fail "the app lacks the com.apple.security.device.$device entitlement"
   fi
