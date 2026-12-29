@@ -124,7 +124,8 @@ fn part_of_skill(path: &str) -> bool {
     })
 }
 
-fn read_files(fs: &Fs, folder: &str, limit: u64) -> Result<SkillFiles, String> {
+/// Reads the files of a skill, which may hold `limit` bytes. None are there when the folder is not.
+pub fn read_files(fs: &Fs, folder: &str, limit: u64) -> Result<SkillFiles, String> {
     let (mut files, mut size) = (SkillFiles::new(), 0_u64);
     filepath::walk_dir(fs, folder, &mut |at, entry| {
         let path = filepath::rel(folder, at)?;
@@ -245,4 +246,28 @@ pub fn write_skill(
             .map_err(|err| PathError::new("open", &at, err))?;
     }
     Ok(())
+}
+
+/// The skills in the folder that holds them, by name. None when attn cannot tell which there are.
+pub fn read_skills(fs: &Fs, dir: &str, limit: u64) -> Option<Vec<(String, Found)>> {
+    let held = match fs.list(dir) {
+        Ok(held) => held,
+        Err(err) if err.kind() == ErrorKind::NotFound => Vec::new(),
+        Err(_) => return None,
+    };
+    let names = held.iter().filter_map(|path| path.file_name()?.to_str());
+    let mut found: Vec<_> = names
+        .filter(|name| part_of_skill(name))
+        .filter(|name| {
+            fs.metadata(filepath::join(&[dir, name]))
+                .is_ok_and(|info| info.is_dir())
+        })
+        .map(|name| {
+            let folder = filepath::join(&[dir, name]);
+            (name.to_owned(), read_skill(fs, &folder, limit))
+        })
+        .collect();
+    found.retain(|(_, found)| *found != Found::Nothing);
+    found.sort_by(|(one, _), (other, _)| one.cmp(other));
+    Some(found)
 }

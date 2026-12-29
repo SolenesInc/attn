@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "2bfb0cb9b53e";
+pub const PROTOCOL_VERSION: &str = "b3d43fdccc8d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3482,6 +3482,40 @@ impl BotSetMessage {
 impl Command for BotSetMessage {
     const CMD: &'static str = "bot_set";
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct BotSkill {
+    pub description: String,
+    pub files: Vec<String>,
+    pub name: String,
+    pub path: String,
+    pub title: String,
+    pub version: i64,
+}
+
+read_object!(BotSkill requires [0, 1, 2, 3, 4, 5] reads [0 "description" description required, 1 "files" files many, 2 "name" name required, 3 "path" path required, 4 "title" title required, 5 "version" version required]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct BotSkillListResult {
+    pub skills: Vec<BotSkill>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unreadable: Option<Vec<BotSkillUnreadable>>,
+}
+
+read_object!(BotSkillListResult requires [0] reads [0 "skills" skills many, 1 "unreadable" unreadable many_or_none]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct BotSkillRevertResult {
+    pub removed: bool,
+    pub skill: String,
+    pub version: i64,
+}
+
+read_object!(BotSkillRevertResult requires [0, 1, 2] reads [0 "removed" removed required, 1 "skill" skill required, 2 "version" version required]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct BotSkillUnreadable {
+    pub path: String,
+    pub why: String,
+}
+
+read_object!(BotSkillUnreadable requires [0, 1] reads [0 "path" path required, 1 "why" why required]);
 pub type BotText = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BotVersion {

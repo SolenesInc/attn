@@ -14,6 +14,13 @@ groups:
     sections:
       - title: Commands
         commands: [bot ls, bot show, bot new, bot set, bot revert, bot remove]
+      - title: Skills
+        commands: [bot skill ls, bot skill revert]
+
+  - name: bot skill
+    summary: a bot's skills, and the way back from a change to one
+    doc: |
+      A skill is the recipe for a task: a folder in `skills` in the bot folder, with a `SKILL.md` and any other files that the steps use. Make, change or remove a skill by writing those files. attn keeps the newest 10 versions of each skill and shows every change in the bot chat as a card.
 
 commands:
   - name: bot ls
@@ -129,3 +136,38 @@ commands:
     result: BotMsgResult
     errors:
       - {code: not_found, fix: "Name a bot that bot_ls lists."}
+
+  - name: bot skill ls
+    summary: list a bot's skills
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Lists the bot's skills by the names of their folders, each with its title, when to use it, the path of its `SKILL.md` and its other files. `unreadable` has each folder that attn cannot read as a skill, and why.
+    args:
+      - {name: bot, type: skill_bot, cli: "--bot"}
+    result: BotSkillListResult
+    errors:
+      - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
+      - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
+
+  - name: bot skill revert
+    summary: undo the newest change to a skill
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Brings back the skill's whole folder from before its newest change. A second revert restores the change. Reverting the change that made a skill removes it, and reverting a removal brings it back.
+    args:
+      - {name: skill, type: skill, required: true, cli: pos}
+      - {name: bot, type: skill_bot, cli: "--bot"}
+      - {name: version, type: version, cli: "--version", doc: "the version to revert; refused unless it is the newest"}
+    result: BotSkillRevertResult
+    errors:
+      - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
+      - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
+      - {code: nothing_to_revert, fix: "Name a skill that bot_skill_ls lists, or one that was removed, or write the files you want."}
+      - {code: not_newest, fix: "Read the skills with bot_skill_ls, then revert the newest version if you still want to."}
+      - {code: unreadable, fix: "Repair the folder as bot_skill_ls says, then revert."}
+    examples:
+      - {skill: compare-a-flat}

@@ -32,6 +32,10 @@ use crate::terminals::Terminals;
 /// Nothing listens there.
 const NOWHERE: &str = "http://127.0.0.1:1";
 
+/// How long the daemon gathers the changes of a watched folder, and the timer it does that with.
+const WATCH_DEBOUNCE: Duration = Duration::from_millis(400);
+const WATCH_DEBOUNCE_TIMER: &str = "notebook-watch-debounce";
+
 const LOGIN_SHELL: &str = "#!/bin/sh\n[ \"$1\" = -l ] && shift\nexec /bin/sh \"$@\"\n";
 
 static REAL_TMP: LazyLock<PathBuf> = LazyLock::new(|| fs::canonicalize("/tmp").unwrap());
@@ -545,6 +549,15 @@ impl World {
     pub fn fire_when_armed(&self, timer: &str, since: u64) {
         self.clock.await_armed_since(timer, since);
         self.clock.fire(timer);
+    }
+
+    /// Makes a change in a folder that the daemon watches, and returns once the daemon has acted on it.
+    pub fn change_watched_files(&self, change: impl FnOnce()) {
+        self.advance(WATCH_DEBOUNCE);
+        let armings = self.clock.armings();
+        change();
+        self.clock.await_armed_since(WATCH_DEBOUNCE_TIMER, armings);
+        self.advance(WATCH_DEBOUNCE);
     }
 
     /// Returns once the daemon has done all that it can without the test, and each app holds what it was sent.

@@ -142,6 +142,7 @@ pub const CODE_UNKNOWN_ACTION: &str = "unknown_action";
 pub const CODE_UNKNOWN_ANCHOR: &str = "unknown_anchor";
 pub const CODE_UNKNOWN_KEY: &str = "unknown_key";
 pub const CODE_UNKNOWN_SESSION: &str = "unknown_session";
+pub const CODE_UNREADABLE: &str = "unreadable";
 pub const CODE_VALIDATION: &str = "validation";
 pub const CODE_WAITING_WITH_SCOPE: &str = "waiting_with_scope";
 pub const CODE_WAKE_NOW_WITH_WAIT: &str = "wake_now_with_wait";
@@ -193,6 +194,8 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "bot revert", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a bot that bot_ls lists."), ("nothing_to_revert", "Set the text you want with bot_set."), ("not_newest", "Read the bot with bot_show, then revert its newest version if you still want to.")] },
     Spec { name: "bot set", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("nothing_to_set", "Pass at least one of {name}, {description}, {instructions}, {model} or {effort}."), ("not_found", "Name a bot that bot_ls lists."), ("bad_name", "Give the bot a name of one line that does not look like a bot id."), ("exists", "Pick a {name} no other bot of the profile has.")] },
     Spec { name: "bot show", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a bot that bot_ls lists.")] },
+    Spec { name: "bot skill ls", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists.")] },
+    Spec { name: "bot skill revert", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists."), ("nothing_to_revert", "Name a skill that bot_skill_ls lists, or one that was removed, or write the files you want."), ("not_newest", "Read the skills with bot_skill_ls, then revert the newest version if you still want to."), ("unreadable", "Repair the folder as bot_skill_ls says, then revert.")] },
     Spec { name: "bot_msg", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a bot that bot_ls lists.")] },
     Spec { name: "brout apply", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("invalid_config", "Fix the field the message names and apply the file again.")] },
     Spec { name: "brout show", needs_session: false, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
@@ -748,6 +751,23 @@ pub struct BotSetArgs {
 pub struct BotShowArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub bot: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BotSkillLsArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub bot: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BotSkillRevertArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub skill: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub bot: String,
+    pub version: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

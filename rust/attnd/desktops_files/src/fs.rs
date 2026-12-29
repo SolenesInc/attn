@@ -135,7 +135,12 @@ impl Daemon {
         store.clone()
     }
 
-    pub async fn broadcast_fs_changed(&self, root: &str, origin: &str, paths: &[String]) {
+    pub async fn broadcast_fs_changed(
+        self: &Arc<Self>,
+        root: &str,
+        origin: &str,
+        paths: &[String],
+    ) {
         let message = FsChangedMessage {
             origin: origin.to_owned(),
             paths: paths.to_vec(),
@@ -146,6 +151,7 @@ impl Daemon {
             self.send_fs_changed_to_notebook_clients(&message).await;
         }
         self.send_fs_changed_to_watchers(&message).await;
+        self.files_changed_for_bots(root, paths).await;
     }
 
     async fn send_fs_changed_to_notebook_clients(&self, message: &FsChangedMessage) {

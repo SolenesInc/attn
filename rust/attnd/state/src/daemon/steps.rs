@@ -32,6 +32,7 @@ pub enum Step {
     ImportCrewHomes,
     InitBrout,
     KeepBotRows,
+    KeepBotSkills,
     KeepConversations,
     KeepMissingAskFiles,
     ListHomeDesktops,

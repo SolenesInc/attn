@@ -142,6 +142,7 @@ impl Daemon {
             self.keep_bot_row(&bot).await;
             return;
         }
+        self.keep_skills(&bot).await;
         self.place_workers_lines(&bot).await;
         self.place_exchange_lines(&bot).await;
         if !turn_owed(&view) {

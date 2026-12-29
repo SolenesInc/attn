@@ -146,6 +146,7 @@ const (
 	CodeUnknownAnchor               = "unknown_anchor"
 	CodeUnknownKey                  = "unknown_key"
 	CodeUnknownSession              = "unknown_session"
+	CodeUnreadable                  = "unreadable"
 	CodeValidation                  = "validation"
 	CodeWaitingWithScope            = "waiting_with_scope"
 	CodeWakeNowWithWait             = "wake_now_with_wait"
@@ -201,6 +202,8 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"bot revert":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists.", "nothing_to_revert": "Set the text you want with bot_set.", "not_newest": "Read the bot with bot_show, then revert its newest version if you still want to."}},
 		"bot remove":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists."}},
 		"bot_msg":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists."}},
+		"bot skill ls":            {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists."}},
+		"bot skill revert":        {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "nothing_to_revert": "Name a skill that bot_skill_ls lists, or one that was removed, or write the files you want.", "not_newest": "Read the skills with bot_skill_ls, then revert the newest version if you still want to.", "unreadable": "Repair the folder as bot_skill_ls says, then revert."}},
 		"brout show":              {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"brout apply":             {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"invalid_config": "Fix the field the message names and apply the file again."}},
 		"brout test":              {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
@@ -620,6 +623,16 @@ type BotMsgToolArgs struct {
 	Text     string `json:"text,omitempty"`
 	NoAnswer bool   `json:"no_answer,omitempty"`
 	Re       string `json:"re,omitempty"`
+}
+
+type BotSkillLsArgs struct {
+	Bot string `json:"bot,omitempty"`
+}
+
+type BotSkillRevertArgs struct {
+	Skill   string `json:"skill,omitempty"`
+	Bot     string `json:"bot,omitempty"`
+	Version *int64 `json:"version,omitempty"`
 }
 
 type BroutShowArgs struct {

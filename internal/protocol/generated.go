@@ -2783,6 +2783,53 @@ type BotSetMessage struct {
 	RequestID string `json:"request_id"`
 }
 
+type BotSkill struct {
+	// Description corresponds to the JSON schema field "description".
+	Description string `json:"description"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files []string `json:"files"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
+type BotSkillListResult struct {
+	// Skills corresponds to the JSON schema field "skills".
+	Skills []BotSkill `json:"skills"`
+
+	// Unreadable corresponds to the JSON schema field "unreadable".
+	Unreadable []BotSkillUnreadable `json:"unreadable,omitempty,omitzero"`
+}
+
+type BotSkillRevertResult struct {
+	// Removed corresponds to the JSON schema field "removed".
+	Removed bool `json:"removed"`
+
+	// Skill corresponds to the JSON schema field "skill".
+	Skill string `json:"skill"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
+type BotSkillUnreadable struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Why corresponds to the JSON schema field "why".
+	Why string `json:"why"`
+}
+
 type BotText string
 
 const BotTextDescription BotText = "description"

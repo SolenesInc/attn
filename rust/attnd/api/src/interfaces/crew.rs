@@ -116,6 +116,7 @@ pub trait CrewInterface {
     async fn bots_for(&self, profile: &str) -> Vec<WireBot>;
     async fn bot_exchanges(&self, profile: &str, ids: &[String]) -> Vec<BotExchange>;
     async fn bot_folder(&self, bot: &Bot) -> String;
+    async fn files_changed_for_bots(self: &Arc<Self>, root: &str, paths: &[String]);
     async fn bot_notes(
         &self,
         unnamed_1: &CancelCtx,

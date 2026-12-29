@@ -117,6 +117,7 @@ pub const RECOVER: Order = &[
     (SettleWorkerQuestions, AtHome),
     (SettleBotMessages, AtHome),
     (KeepBotRows, AtHome),
+    (KeepBotSkills, AtHome),
     (KeepMissingAskFiles, AtHome),
     (ReconcileUpdateRun, NotIdle),
 ];
@@ -154,6 +155,7 @@ pub const ACTIVATE_HOME: Order = &[
     (SettleWorkerQuestions, AtHome),
     (SettleBotMessages, AtHome),
     (KeepBotRows, AtHome),
+    (KeepBotSkills, AtHome),
     (KeepMissingAskFiles, AtHome),
     (RecoverInbox, AtHome),
     (ReviveRecoverableAgents, AtHome),

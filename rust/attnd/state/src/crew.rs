@@ -58,6 +58,8 @@ pub struct Crew {
     /// Held from the read of what a bot's row shows to its write, so that the newest read is written last.
     /// It has the count of each bot's chat, by session.
     pub bot_rows: tokio::sync::Mutex<HashMap<SessionID, CountedChat>>,
+    /// Held while the versions of a bot's skills are compared with their folders, by the bot's id.
+    pub skills: KeyedLocks<String>,
     /// Held while the questions of workers are handed to their bots or passed on, so that each goes once.
     pub worker_questions: tokio::sync::Mutex<NoteRetries>,
     /// Held while what bots write to each other is handed over, so that each message goes once.

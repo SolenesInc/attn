@@ -68,4 +68,24 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "bot", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
         ],
     },
+    Command {
+        name: "skill ls",
+        result: true,
+        runs_without_daemon: false,
+        usage: &["no_bot"],
+        args: &[
+            Arg { name: "bot", cli: Cli::Flag("bot"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
+        name: "skill revert",
+        result: true,
+        runs_without_daemon: false,
+        usage: &["no_bot"],
+        args: &[
+            Arg { name: "skill", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "bot", cli: Cli::Flag("bot"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "version", cli: Cli::Flag("version"), value: Value::Int, source: Source::Given, required: false, list: false },
+        ],
+    },
 ];

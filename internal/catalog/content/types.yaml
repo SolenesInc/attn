@@ -38,6 +38,14 @@ types:
     json: {type: string, minLength: 1}
     doc: "A bot: its name in your profile, or its id."
     placeholder: "<bot>"
+  skill:
+    json: {type: string, minLength: 1}
+    doc: "A skill: the name of its folder."
+    placeholder: "<skill>"
+  skill_bot:
+    json: {type: string, minLength: 1}
+    doc: "The skill's bot, by its name in your profile or its id; a bot's own agent leaves it out."
+    placeholder: "<bot>"
   bot_text:
     json: {type: string, enum: [instructions, description]}
     doc: "Which text of the bot."

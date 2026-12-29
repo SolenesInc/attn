@@ -10716,6 +10716,33 @@ model BotListResult {
   bots: Bot[]; // By name
 }
 
+// A skill of a bot: a folder with a SKILL.md, in the open skill format.
+model BotSkill {
+  name: string;                 // The folder's name
+  title: string;                // The name that the user sees
+  description: string;
+  path: string;                 // The SKILL.md, on the home's machine
+  version: int32;               // One more with each change of the skill that attn keeps
+  files: string[];              // The other files, by their path in the folder
+}
+
+// A folder among a bot's skills that attn cannot read as a skill.
+model BotSkillUnreadable {
+  path: string;
+  why: string;
+}
+
+model BotSkillListResult {
+  skills: BotSkill[]; // By name
+  unreadable?: BotSkillUnreadable[];
+}
+
+model BotSkillRevertResult {
+  skill: string;
+  version: int32;               // The version that the revert made
+  removed: boolean;             // Whether the skill is gone now
+}
+
 enum BotText {
   instructions,
   description,

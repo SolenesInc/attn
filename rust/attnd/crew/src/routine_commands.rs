@@ -126,6 +126,15 @@ impl Daemon {
         })
     }
 
+    pub(super) async fn bot_asked(
+        &self,
+        caller: &Caller,
+        named: &str,
+    ) -> Result<Bot, HandlerError> {
+        let scope = self.routine_scope(caller, named).await?;
+        scope.bot.ok_or_else(no_bot)
+    }
+
     async fn routine_bot(&self, profile: &str, named: &str) -> Result<Bot, HandlerError> {
         self.bot_named(profile, named)
             .await
@@ -185,8 +194,7 @@ impl Daemon {
         caller: Caller,
         args: RoutineLsArgs,
     ) -> Result<Then, HandlerError> {
-        let scope = self.routine_scope(&caller, &args.bot).await?;
-        let bot = scope.bot.ok_or_else(no_bot)?;
+        let bot = self.bot_asked(&caller, &args.bot).await?;
         let mut routines = Vec::new();
         for routine in self.store.routines(&bot.id).await? {
             routines.push(self.routine_wire(&routine, RUNS_LISTED).await?);

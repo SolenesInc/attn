@@ -109,7 +109,7 @@ pub trait DesktopsFilesInterface {
     ) -> Opened;
     async fn open_path_here(&self, profile: &str, path: &str) -> Opened;
     fn fs_store(&self, root: &str) -> fsdoc::Store;
-    async fn broadcast_fs_changed(&self, root: &str, origin: &str, paths: &[String]);
+    async fn broadcast_fs_changed(self: &Arc<Self>, root: &str, origin: &str, paths: &[String]);
     async fn ensure_notebook_watcher(self: &Arc<Self>, root: &str);
     async fn prune_root_watchers(self: &Arc<Self>);
     async fn review_sent(self: &Arc<Self>, msg: ReviewSentMessage) -> Result<(), String>;

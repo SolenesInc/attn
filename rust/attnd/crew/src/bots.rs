@@ -33,9 +33,9 @@ const EXISTS: &str = "exists";
 
 const NOTHING_TO_SET: &str = "nothing_to_set";
 
-const NOTHING_TO_REVERT: &str = "nothing_to_revert";
+pub(super) const NOTHING_TO_REVERT: &str = "nothing_to_revert";
 
-const NOT_NEWEST: &str = "not_newest";
+pub(super) const NOT_NEWEST: &str = "not_newest";
 
 pub(super) const BOTS_MODULE: &str = "bots";
 
@@ -174,6 +174,7 @@ impl Daemon {
             self.publish_fact(BOT_CHANGED, &made.id).await;
             return Err(name_refusal(rejected));
         }
+        self.keep_skills(&made).await;
         Ok(made)
     }
 
