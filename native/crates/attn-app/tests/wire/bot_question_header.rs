@@ -3,14 +3,16 @@
 use std::time::Duration;
 
 use attn_protocol::{
-    Ask, AutomationState, AutomationStatesMessage, InitialStateMessage, Profile, Session,
+    Ask, AutomationState, AutomationStatesMessage, Desktop, InitialStateMessage, Profile, Session,
     SessionsUpdatedMessage,
 };
 use attn_testkit::{Answer, Daemon, Target, World, message};
 use serde_json::{Value, json};
 
 use super::asks::{ask, click, has, name, open_sheet, picked, question, replied, update_asks};
-use super::bots::{bot, bot_desktop, bot_session, routine_chat, the_bots_module, with_bots};
+use super::bots::{
+    arrangement, bot, bot_desktop, bot_session, routine_chat, the_bots_module, with_bots,
+};
 use super::sidebar::session;
 
 const HEADER: &str = "tile.p-bot.ask";
@@ -33,7 +35,7 @@ fn rent() -> Ask {
     asked("a-rent", "s-rent", "Pay the rent today?", 10)
 }
 
-fn card(ask: &Ask, entry: i64) -> Value {
+pub(super) fn card(ask: &Ask, entry: i64) -> Value {
     json!({"_tag": "card", "id": format!("card/ask/{}", ask.id), "entry": entry, "module": "bots",
            "screen": "question", "subject": {"ask": ask.id}, "text": format!("Asked you: {}", ask.subject)})
 }
@@ -84,6 +86,12 @@ fn sessions(name: Option<&str>) -> Vec<Session> {
 }
 
 fn start(daemon: Daemon, asks: Vec<Ask>) -> World {
+    let mut world = at_home(daemon, asks, bot_desktop("s-ledger", "Ledger", &[], 1));
+    world.open_desktop();
+    world
+}
+
+fn at_home(daemon: Daemon, asks: Vec<Ask>, desktop: Desktop) -> World {
     let state = with_bots(
         InitialStateMessage {
             selected_profile_id: Some("work".into()),
@@ -93,7 +101,7 @@ fn start(daemon: Daemon, asks: Vec<Ask>) -> World {
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
             }]),
-            desktops: Some(vec![bot_desktop("s-ledger", "Ledger", &[], 1)]),
+            desktops: Some(vec![desktop]),
             sessions: Some(sessions(Some("Rent check"))),
             bots: Some(vec![
                 bot("ledger", "Ledger", "s-ledger"),
@@ -118,10 +126,21 @@ fn start(daemon: Daemon, asks: Vec<Ask>) -> World {
             ..AutomationStatesMessage::new()
         })
     });
-    let mut world = World::start_sized(daemon.state(state), (1100.0, 700.0));
+    let world = World::start_sized(daemon.state(state), (1100.0, 700.0));
     world.daemon.emit(the_bots_module());
-    world.open_desktop();
     world
+}
+
+/// The desktop with another agent on it in place of the bot's chat.
+fn without_the_chat() -> Desktop {
+    bot_desktop("s-other", "Other", &[], 1)
+}
+
+fn long_chat(ask: &Ask) -> Vec<Value> {
+    let mut rows = talk(1, 20);
+    rows.push(card(ask, 41));
+    rows.extend(talk(42, 40));
+    rows
 }
 
 fn in_sight(world: &mut World, ask: &Ask) -> bool {
@@ -364,4 +383,67 @@ fn a_larger_card_of_a_routines_question_has_the_routines_name_above_its_title_in
     world.settle();
     assert_eq!(name(&world, "asks.subject"), "Rent for January");
     assert!(!has(&world, "asks.routine"));
+}
+
+#[test]
+fn a_press_on_home_opens_the_chat_of_the_bot_that_brought_the_question_at_its_card() {
+    for ask in [dinner(), blurry(), rent()] {
+        let desktop = bot_desktop("s-ledger", "Ledger", &[], 1);
+        let mut world = at_home(Daemon::scripted(), vec![ask.clone()], desktop);
+        click(&mut world, &format!("home.ask.{}", ask.id));
+        deliver(&mut world, long_chat(&ask), None);
+        assert!(!has(&world, "asks.sheet"), "{}", ask.subject);
+        assert!(in_sight(&mut world, &ask), "{}", ask.subject);
+        assert!(lit(&mut world, &ask), "{}", ask.subject);
+    }
+}
+
+#[test]
+fn a_press_on_a_bots_question_opens_its_chat_when_that_was_closed() {
+    let mut world = at_home(Daemon::scripted(), vec![blurry()], without_the_chat());
+    click(&mut world, "home.ask.a-photos");
+    let shown = world.daemon.sent_of("desktop_show_session");
+    assert_eq!(shown.last().unwrap()["session_id"], "s-ledger");
+    assert!(!has(&world, "asks.sheet"));
+
+    let opened = arrangement(bot_desktop("s-ledger", "Ledger", &[], 2));
+    world.daemon.emit(opened);
+    world.settle();
+    deliver(&mut world, long_chat(&blurry()), None);
+    assert!(in_sight(&mut world, &blurry()));
+    assert!(lit(&mut world, &blurry()));
+}
+
+#[test]
+fn a_press_on_home_on_the_question_of_an_agent_that_is_no_bot_opens_the_asks_panel() {
+    let plain = asked("a-plain", "s-plain", "Which store?", 5);
+    let mut world = at_home(Daemon::scripted(), vec![plain], without_the_chat());
+    click(&mut world, "home.ask.a-plain");
+    assert_eq!(name(&world, "asks.subject"), "Which store?");
+    assert!(world.daemon.sent_of("desktop_show_session").is_empty());
+}
+
+#[test]
+fn a_press_on_home_goes_to_the_card_in_the_window_that_the_bots_chat_popped_out_to() {
+    let mut desktop = without_the_chat();
+    let mut chat: Value = serde_json::from_str(&desktop.tree_json).unwrap();
+    chat["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
+    desktop.tree_json = chat.to_string();
+    desktop.panes[0].session_id = "s-ledger".into();
+    let mut world = at_home(Daemon::scripted(), vec![blurry()], desktop);
+    let window = world.tile_windows()[0].key.clone();
+    deliver(&mut world, long_chat(&blurry()), None);
+    let shows_the_card = |world: &World| {
+        let row = Target::key(row_of(&blurry()));
+        world.tile_screen(&window).find(row).is_some()
+    };
+    assert!(!shows_the_card(&world), "the chat opens at its end");
+    click(&mut world, "home.ask.a-photos");
+    assert!(shows_the_card(&world));
+    assert_eq!(
+        world.keyboard_window(),
+        Some(&*window),
+        "the chat's window comes to the front"
+    );
+    assert!(!has(&world, "asks.sheet"));
 }

@@ -530,7 +530,9 @@ declare attn: {
 	--   session.follow           { on? }          sets whether this window goes to the next agent that needs
 	--                                              the person; without on, flips it
 	-- On the ask or the seed id names:
-	--   asks.show                { id? }          opens the ask; without id, opens attn's Asks panel
+	--   asks.show                { id? }          opens the ask in attn's Asks panel; an open ask from a bot,
+	--                                              its workers or its routines opens the bot's chat at its card
+	--                                              instead, if the chat has one. Without id, opens the panel
 	--   seed.open                { id }           opens the seed in the garden
 	-- On the waiting seed id names, a key of waits:
 	--   seed.wakeNow             { id }           ends the wait and wakes its agent

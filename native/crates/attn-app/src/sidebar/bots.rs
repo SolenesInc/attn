@@ -55,6 +55,16 @@ pub(crate) fn asks_brought<'a>(facts: &'a Facts, bot: &Bot) -> Vec<&'a Ask> {
     asks
 }
 
+/// The chat of the bot that brought the open ask `ask`.
+pub(crate) fn chat_that_brought<'a>(facts: &'a Facts, ask: &str) -> Option<&'a str> {
+    if !enabled(facts) {
+        return None;
+    }
+    let brings = |bot: &&Bot| asks_brought(facts, bot).iter().any(|a| a.id == ask);
+    let bot = facts.bots.iter().find(brings)?;
+    Some(&bot.session_id)
+}
+
 /// The state that attn shows for the session. The chat of a bot that brought the user an ask waits.
 pub(crate) fn shown_state(facts: &Facts, session: &Session) -> AgentState {
     let asks = bot_for_session(facts, session).map_or(0, |bot| asks_brought(facts, bot).len());

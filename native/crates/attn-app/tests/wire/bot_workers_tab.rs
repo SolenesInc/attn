@@ -411,6 +411,7 @@ fn workers_that_cannot_be_read_say_so_and_come_with_retry() {
 #[test]
 fn a_press_opens_the_question_or_the_worker_beside_the_chat() {
     let (photos, ask) = photos();
+    let photos_ask = ask.clone();
     let mut iris = Iris::with(vec![photos, dinner()], vec![ask]);
     iris.press("worker.s-dinner");
     let shown = iris.world.daemon.sent_of("desktop_show_session");
@@ -419,9 +420,18 @@ fn a_press_opens_the_question_or_the_worker_beside_the_chat() {
         .collect();
     assert_eq!(shown, [(&json!("w-dinner"), &json!(BOT_CHAT))]);
 
+    let card = super::bot_question_header::card(&photos_ask, 1);
+    let state = json!({"status": "idle", "tokens": 0});
+    let timeline = json!({"conversation": "c1", "rows": [card], "state": state});
+    let rows = json!([{"_tag": "timeline", "timeline": timeline}]);
+    let courier = format!("wire-client/{BOT_CHAT}");
+    iris.world.daemon.deliver(&courier, 2, true, &rows);
+    iris.world.settle();
     iris.press("worker.s-photos");
     let screen = iris.world.screen();
-    assert!(screen.find(Target::key("asks.row.a-photos")).is_some());
+    let card = format!("chat.{BOT_CHAT}.card/ask/a-photos");
+    assert!(screen.find(Target::key(card)).is_some());
+    assert!(screen.find(Target::key("asks.row.a-photos")).is_none());
 }
 
 #[test]

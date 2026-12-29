@@ -1469,11 +1469,24 @@ fn on_screen_ask(state: &State) -> Option<String> {
         .map(|a| a.id.clone())
 }
 
+/// Shows `ask`, or without one the Asks panel. An open question that a bot brought shows on its
+/// card in the bot's chat, any other ask in the panel.
 pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
+    let brought = ask.and_then(|ask| {
+        let chat = crate::sidebar::bots::chat_that_brought(&state.facts, ask)?;
+        Some((chat.to_owned(), ask))
+    });
+    match brought {
+        Some((chat, ask)) => crate::chat::question::open(state, &chat, ask, tx),
+        None => show_in_panel(state, ask, tx),
+    }
+}
+
+pub(crate) fn show_in_panel(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
     let ask = ask.map(str::to_owned).or_else(|| on_screen_ask(state));
     if state.window.tile.is_some() {
         return crate::desktop::open_main_then(state, move |state, tx| {
-            show(state, ask.as_deref(), tx)
+            show_in_panel(state, ask.as_deref(), tx)
         });
     }
     state
@@ -1703,7 +1716,7 @@ fn run_command(state: &mut State, ask: &str, n: usize, tx: &mut Tx) {
         });
     }
     if !is_open(state) || state.shown_ask().is_none_or(|(shown, _)| shown != ask) {
-        show(state, Some(ask), tx);
+        show_in_panel(state, Some(ask), tx);
     }
     panel::open_command(state, ask, n, tx);
 }

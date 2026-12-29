@@ -58,6 +58,32 @@ impl Tile {
     }
 }
 
+/// Opens the chat of `session`, in the window it popped out to when it has one, and goes to the
+/// card of the question `ask`.
+pub(crate) fn open(state: &mut State, session: &str, ask: &str, tx: &mut Tx) {
+    let popped = crate::desktop::popped_chat(state, session);
+    if popped.is_some() && popped == crate::desktop::tile_window_leaf(state) {
+        return go_to(state, session, ask, tx);
+    }
+    let (chat, question) = (session.to_owned(), ask.to_owned());
+    if state.window.tile.is_some() {
+        return crate::desktop::open_main_then(state, move |state, tx| {
+            open(state, &chat, &question, tx)
+        });
+    }
+    if let Some((desktop, leaf)) = popped {
+        let goes = move |state: &mut State, tx: &mut Tx| go_to(state, &chat, &question, tx);
+        let windows = &state.window.desk.windows;
+        if !windows.focus_window(&desktop, &leaf, Box::new(goes)) {
+            crate::asks::show_in_panel(state, Some(ask), tx);
+        }
+        return;
+    }
+    crate::shell::uncover_tiles(state, tx);
+    crate::sidebar::open_agent(state, session, tx);
+    go_to(state, session, ask, tx);
+}
+
 /// Brings the card of the question `ask` into sight in the chat of `session` and lights its
 /// border, as soon as the chat is on screen and has read back to it. A question without a card
 /// opens in the Asks panel.
@@ -107,7 +133,7 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
             });
             chats.revision += 1;
         }
-        None => crate::asks::show(state, Some(&sought.ask), tx),
+        None => crate::asks::show_in_panel(state, Some(&sought.ask), tx),
     }
 }
 
