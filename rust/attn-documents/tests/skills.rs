@@ -42,11 +42,6 @@ fn a_folder_is_read_as_a_skill_or_says_why_not() {
             "---\nname: compare-a-flat\n---\n1. Read",
             "has no description",
         ),
-        (
-            "compare-a-flat",
-            "---\nname: other\ndescription: d\n---\n",
-            "its folder is compare-a-flat",
-        ),
         ("compare-a-flat", "---\nname: [a\n---\n", "cannot be read"),
         (
             "Compare a flat",
@@ -64,7 +59,7 @@ fn a_folder_is_read_as_a_skill_or_says_why_not() {
         let folder = home.path().join(name);
         put(&folder, "SKILL.md", text);
         match found(&folder) {
-            Found::Unreadable(said) => assert!(said.contains(why), "{name}: {said}"),
+            Found::Unreadable(said, _) => assert!(said.contains(why), "{name}: {said}"),
             other => panic!("{name} with {text:?} is {other:?}"),
         }
     }
@@ -75,7 +70,9 @@ fn a_folder_is_read_as_a_skill_or_says_why_not() {
     fs::create_dir(&folder).unwrap();
     assert_eq!(found(&folder), Found::Nothing);
     put(&folder, "scripts/check-fee.py", "print(1)");
-    assert!(matches!(found(&folder), Found::Unreadable(why) if why.contains("no SKILL.md")));
+    assert!(
+        matches!(found(&folder), Found::Unreadable(why, files) if why.contains("no SKILL.md") && files.len() == 1)
+    );
     put(&folder, "SKILL.md", FLAT);
     put(&folder, ".DS_Store", "x");
     put(&folder, "SKILL.md~", "x");
@@ -99,11 +96,28 @@ fn a_folder_is_read_as_a_skill_or_says_why_not() {
 
     put(&folder, "big", &"x".repeat(1001));
     assert!(
-        matches!(found(&folder), Found::Unreadable(why) if why.contains("more than 1000 bytes"))
+        matches!(found(&folder), Found::Unreadable(why, _) if why.contains("more than 1000 bytes"))
     );
     fs::remove_file(folder.join("big")).unwrap();
     symlink("/etc/hostname", folder.join("link")).unwrap();
-    assert!(matches!(found(&folder), Found::Unreadable(why) if why.contains("link is a link")));
+    assert!(matches!(found(&folder), Found::Unreadable(why, _) if why.contains("link is a link")));
+}
+
+#[test]
+fn a_skill_is_read_whatever_name_it_gives_and_with_a_colon_in_its_text() {
+    let top = "name: flats\ndescription: When the user says: compare a flat\nlicense: \"MIT: yes\"\nmetadata:\n  title: Flats: compare";
+    let text = format!("---\n{top}\n---\n\n1. Read the listing.\n");
+    let says = parse_skill("compare-a-flat", &text).unwrap();
+    assert_eq!(says.description, "When the user says: compare a flat");
+    assert_eq!(says.title, "Flats: compare");
+
+    let new = SkillText {
+        steps: "1. Skip the listing.".into(),
+        ..says
+    };
+    let edited = edited_skill_text("compare-a-flat", &text, &new).unwrap();
+    assert_eq!(parse_skill("compare-a-flat", &edited).unwrap(), new);
+    assert!(edited.contains("license: \"MIT: yes\""), "{edited}");
 }
 
 #[test]

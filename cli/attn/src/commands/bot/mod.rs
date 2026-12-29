@@ -6,7 +6,9 @@ use crate::client::Reply;
 use crate::command::{self, Command, Family, Parsed};
 use std::fmt::Write as _;
 
-use attn_protocol::{Bot as BotRecord, BotListResult, BotRemoveResult};
+use attn_protocol::{
+    Bot as BotRecord, BotListResult, BotRemoveResult, BotSkillListResult, BotSkillRevertResult,
+};
 
 struct Bot;
 
@@ -60,6 +62,22 @@ impl Family for Bot {
                 let removed: BotRemoveResult = command::decode(run, self, cmd, &result)?;
                 format!("{}: removed; its bot folder stays\n", removed.bot)
             }
+            "skill ls" => {
+                let listed: BotSkillListResult = command::decode(run, self, cmd, &result)?;
+                skills(&listed)
+            }
+            "skill revert" => {
+                let reverted: BotSkillRevertResult = command::decode(run, self, cmd, &result)?;
+                let done = if reverted.removed {
+                    "removed"
+                } else {
+                    "reverted"
+                };
+                format!(
+                    "{}: {done} (version {})\n",
+                    reverted.skill, reverted.version
+                )
+            }
             _ => {
                 let bot: BotRecord = command::decode(run, self, cmd, &result)?;
                 summary(&bot)
@@ -108,6 +126,29 @@ fn shown(bot: &BotRecord) -> String {
                 .collect(),
         ));
     }
+    out
+}
+
+fn skills(listed: &BotSkillListResult) -> String {
+    let mut out = String::new();
+    for skill in &listed.skills {
+        let _ = writeln!(
+            out,
+            "{} ({})\nwhen to use it: {}\npath: {}",
+            skill.title, skill.name, skill.description, skill.path
+        );
+        if !skill.files.is_empty() {
+            let _ = writeln!(out, "other files: {}", skill.files.join(", "));
+        }
+        out.push('\n');
+    }
+    for folder in listed.unreadable.iter().flatten() {
+        let _ = writeln!(out, "{}: unreadable: {}\n", folder.path, folder.why);
+    }
+    if out.is_empty() {
+        return "no skills\n".into();
+    }
+    out.truncate(out.trim_end().len() + 1);
     out
 }
 

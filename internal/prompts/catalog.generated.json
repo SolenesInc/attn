@@ -216,6 +216,77 @@
                             ]
                           }
                         ]
+                      },
+                      {
+                        "kind": "text",
+                        "id": "session.bot-skills",
+                        "source": "content/bots/skills.md",
+                        "bindings": [
+                          {
+                            "name": "folder",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "bot_folder",
+                                "kind": "text",
+                                "description": "That bot's bot folder.",
+                                "trim_space": true
+                              }
+                            }
+                          },
+                          {
+                            "name": "in_chat",
+                            "node": {
+                              "kind": "when",
+                              "condition": {
+                                "field": {
+                                  "name": "bot_chat",
+                                  "kind": "flag",
+                                  "description": "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "text",
+                                  "id": "session.bot-chat-skills",
+                                  "source": "content/bot-chats/skills.md"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "name": "skills",
+                            "node": {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "bot_skills",
+                                  "kind": "text",
+                                  "description": "The list of that bot's skills, one line for each, empty for none.",
+                                  "trim_space": true
+                                },
+                                "test": "present"
+                              },
+                              "children": [
+                                {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "bot_skills",
+                                    "kind": "text",
+                                    "description": "The list of that bot's skills, one line for each, empty for none.",
+                                    "trim_space": true
+                                  }
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "session.bot-skills-none",
+                                  "source": "content/bots/skills-none.md"
+                                }
+                              ]
+                            }
+                          }
+                        ]
                       }
                     ]
                   }
@@ -2312,6 +2383,49 @@
                           ]
                         }
                       ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "skills-note",
+          "delivery": "message_fragment",
+          "description": "In front of the next prompt of a bot's chat or of a routine's run, after a skill of the bot changed.",
+          "body": {
+            "kind": "text",
+            "id": "session.skills-note",
+            "source": "content/bots/skills-note.md",
+            "bindings": [
+              {
+                "name": "skills",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "bot_skills",
+                      "kind": "text",
+                      "description": "The list of that bot's skills, one line for each, empty for none.",
+                      "trim_space": true
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "input",
+                      "field": {
+                        "name": "bot_skills",
+                        "kind": "text",
+                        "description": "The list of that bot's skills, one line for each, empty for none.",
+                        "trim_space": true
+                      }
+                    },
+                    {
+                      "kind": "text",
+                      "id": "session.bot-skills-none",
+                      "source": "content/bots/skills-none.md"
                     }
                   ]
                 }
@@ -14411,5 +14525,5 @@
       ]
     }
   ],
-  "definitions_hash": "c69ff2d9a4382d442f7d6fe012a166382ef9c42a62e2e739b70923ff78e16ee6"
+  "definitions_hash": "1a93d39616e1da0beec4bff6dccf1c1da5ffb7607647934b0b21c409156d11ba"
 }

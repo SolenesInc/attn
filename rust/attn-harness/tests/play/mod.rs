@@ -209,6 +209,7 @@ fn input_change(asked: InputChangeAsked) -> InputChange {
             bot_told: BotTold {
                 instructions: to.instructions,
                 routine_changes: to.routines,
+                skills: None,
             },
         }),
         InputChangeAsked::Unsent(id) => InputChange::MarkUnsent(id),

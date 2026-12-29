@@ -24,7 +24,7 @@ pub struct InstructionSnapshot {
     member: Option<Member>,
     crew_notebook_root: Option<String>,
     crew_charter: String,
-    bot: Option<(Bot, String)>,
+    bot: Option<(Bot, String, String)>,
     bot_worker: bool,
 }
 
@@ -78,7 +78,7 @@ impl InstructionSnapshot {
             }
             field("crew.charter", &self.crew_charter);
         }
-        if let Some((bot, folder)) = &self.bot {
+        if let Some((bot, folder, skills)) = &self.bot {
             field("bot.id", &bot.id);
             field("bot.name", &bot.name);
             field("bot.folder", folder);
@@ -86,6 +86,7 @@ impl InstructionSnapshot {
             field("bot.instructions_version", &version);
             field("bot.instructions", &bot.instructions);
             field("bot.cleared", flag(cleared(bot)));
+            field("bot.skills", skills);
         }
         if self.bot_worker {
             field("bot_worker", "true");
@@ -164,15 +165,17 @@ impl Daemon {
         }
         if let Some(bot) = self.bot_running(session).await {
             let folder = self.bot_folder(&bot).await;
+            let skills = self.bot_skill_list(&bot).await;
             launch.bot = LaunchBot {
                 id: bot.id.clone(),
                 name: bot.name.clone(),
                 folder: folder.clone(),
                 instructions: bot.instructions.clone(),
+                skills: skills.clone(),
                 cleared: cleared(&bot),
                 in_bot_chat: self.bot_of_session(session).await.is_some(),
             };
-            snapshot.bot = Some((bot, folder));
+            snapshot.bot = Some((bot, folder, skills));
         }
         Ok(LaunchContext {
             launch,
@@ -193,7 +196,8 @@ impl Daemon {
         }
         if let Some(bot) = self.bot_running(session).await {
             let folder = self.bot_folder(&bot).await;
-            snapshot.bot = Some((bot, folder));
+            let skills = self.bot_skill_list(&bot).await;
+            snapshot.bot = Some((bot, folder, skills));
         }
         snapshot.version()
     }

@@ -101,7 +101,7 @@ fn shown_text(content: &[u8]) -> Option<String> {
 /// What a card shows of a file. The top of SKILL.md shows as the names that the page has for it.
 fn changed_text(skill: &str, path: &str, file: Option<&SkillFile>) -> Option<String> {
     let text = shown_text(&file?.content)?;
-    let says = Some(&text).filter(|_| path == SKILL_FILE);
+    let says = (path == SKILL_FILE).then_some(&text);
     match says.and_then(|text| parse_skill(skill, text).ok()) {
         Some(says) => Some(format!(
             "{} · {}\n{}",
@@ -114,7 +114,7 @@ fn changed_text(skill: &str, path: &str, file: Option<&SkillFile>) -> Option<Str
 #[methods]
 impl Daemon {
     /// What the skills of a bot hold now, by title.
-    pub async fn bot_skills_shown(&self, bot: &Bot) -> Vec<BotSkillShown> {
+    async fn bot_skills_shown(&self, bot: &Bot) -> Vec<BotSkillShown> {
         let kept = self.store.bot_skill_versions(&bot.id).await;
         let newest = newest_of(kept.unwrap_or_else(|err| {
             self.logf(&format!("bots: read the skills of {}: {err}", bot.id));
@@ -312,7 +312,7 @@ impl Daemon {
                         name,
                     });
                 }
-                Found::Unreadable(why) => unreadable.push(BotSkillUnreadable {
+                Found::Unreadable(why, _) => unreadable.push(BotSkillUnreadable {
                     path: filepath::join(&[&folder, &name]),
                     why,
                 }),

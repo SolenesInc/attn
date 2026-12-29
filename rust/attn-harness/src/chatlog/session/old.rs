@@ -93,6 +93,7 @@ fn input(row: &SqlRow) -> Result<InputRow> {
         prompt: text(row, "prompt")?,
         ring_settled: row.get("ring_settled")?,
         bot_routines: row.get("bot_routines_entry")?,
+        bot_skills: None,
         input: Input {
             id: text(row, "id")?,
             author: Author {

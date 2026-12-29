@@ -670,7 +670,10 @@ impl Daemon {
                 }
                 let about = |subject: &&Value| subject["bot"] == bot.id[..];
                 let about: Vec<&Value> = subjects.iter().filter(about).collect();
-                fields.extend(self.bot_skill_fields(profile, &bot.id, &about).await);
+                let changes = self.skill_changes_named(&bot.id, &about).await;
+                if !changes.is_empty() {
+                    fields.insert("skill_changes".into(), changes.into());
+                }
             }
             data.put("bots", &bot.id, fields);
         }
@@ -696,19 +699,7 @@ impl Daemon {
         Some(chat)
     }
 
-    async fn bot_skill_fields(
-        &self,
-        profile: &str,
-        bot: &str,
-        subjects: &[&Value],
-    ) -> Map<String, Value> {
-        let mut fields = Map::new();
-        if subjects.iter().any(|subject| subject["what"].is_null())
-            && let Ok(bot) = self.bot_named(profile, bot).await
-        {
-            let skills = self.bot_skills_shown(&bot).await;
-            fields.insert("skills".into(), json!(skills));
-        }
+    async fn skill_changes_named(&self, bot: &str, subjects: &[&Value]) -> Map<String, Value> {
         let mut changes = Map::new();
         for subject in subjects {
             let (skill, version) = (subject["skill"].as_str(), subject["version"].as_i64());
@@ -718,10 +709,7 @@ impl Daemon {
                 changes.insert(format!("{skill}/{version}"), json!(change));
             }
         }
-        if !changes.is_empty() {
-            fields.insert("skill_changes".into(), changes.into());
-        }
-        fields
+        changes
     }
 
     /// Returns the bot of each routine.

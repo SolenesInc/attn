@@ -13,6 +13,7 @@
     "bot_name": "Ledger",
     "bot_id": "b-7k3f9m",
     "bot_folder": "/home/ana/Notebook/bots/ledger",
+    "bot_skills": "- Cancel a subscription: When I ask to cancel one. /home/ana/Notebook/bots/ledger/skills/cancel-a-subscription/SKILL.md",
     "bot_instructions": "Track my subscriptions. Warn me 3 days before one renews."
   }
 }

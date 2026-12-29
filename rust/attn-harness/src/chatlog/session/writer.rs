@@ -368,6 +368,7 @@ impl Kept {
                     row.prompt = to.prompt;
                     row.input.bot_instructions = to.bot_told.instructions;
                     row.bot_routines = to.bot_told.routine_changes;
+                    row.bot_skills = to.bot_told.skills;
                     row.ring_settled = true;
                 } else {
                     row.ring_settled = row.input.ring.is_none();

@@ -272,6 +272,8 @@ pub struct BotTold {
     pub instructions: Option<i64>,
     /// The entry of the bot chat up to which the agent was told of changed routines, None when attn knows of none.
     pub routine_changes: Option<i64>,
+    /// The mark of the list of skills that the agent has, None when attn knows of none.
+    pub skills: Option<i64>,
 }
 
 pub trait HostSessions: Send + Sync {

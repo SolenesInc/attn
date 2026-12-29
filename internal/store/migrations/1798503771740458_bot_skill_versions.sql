@@ -3,6 +3,7 @@ CREATE TABLE bot_skill_versions (
 	skill TEXT NOT NULL,
 	version INTEGER NOT NULL,
 	title TEXT NOT NULL,
+	description TEXT NOT NULL,
 	files TEXT NOT NULL,
 	restored_from INTEGER,
 	saved_at TEXT NOT NULL,

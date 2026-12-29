@@ -146,7 +146,10 @@ fn a_launch_carries_the_words_it_is_given() {
         agent_tools: true,
         crew: "Keel keeps the ship.".into(),
         intent_map: "Reach for the map.".into(),
-        ..bot(|bot| bot.instructions = "Water the plants.".into())
+        ..bot(|bot| {
+            bot.instructions = "Water the plants.".into();
+            bot.skills = "- Repot: When a root shows.".into();
+        })
     };
     let told = launch.instructions();
     for given in [
@@ -157,6 +160,7 @@ fn a_launch_carries_the_words_it_is_given() {
         "bot-1",
         "/bots/ada",
         "Water the plants.",
+        "- Repot: When a root shows.",
     ] {
         assert!(told.contains(given), "{given} is not in\n{told}");
     }

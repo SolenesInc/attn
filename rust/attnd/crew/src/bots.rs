@@ -51,6 +51,12 @@ pub(super) const BOT_EXCHANGE_SCREEN: &str = "exchange";
 
 pub(super) const BOT_ASK_CARDS: &str = "ask/";
 
+/// The same for the same list, also after a restart.
+fn mark_of_list(list: &str) -> i64 {
+    let hash = attn_documents::notebook::hash(list.as_bytes());
+    i64::from_str_radix(&hash[..15], 16).unwrap_or_default()
+}
+
 /// What a bot is given anew, and by whom. An empty model or effort keeps what its chat has.
 pub(super) struct ChangedBot {
     pub stored: BotChange,
@@ -386,6 +392,13 @@ impl Daemon {
                     "bots: read what changed in the instructions of {id} since version {had}: {err}"
                 ));
             }
+        }
+        if let Some(list) = self.skill_list_now(&bot).await
+            && let now = mark_of_list(&list)
+            && (told.skills.replace(now)).is_some_and(|had| had != now)
+        {
+            let note = render_text("session", "skills-note", &[("bot_skills", &list)]);
+            notes.extend(filled(&note));
         }
         if bot.session_id != session {
             return (notes, told);

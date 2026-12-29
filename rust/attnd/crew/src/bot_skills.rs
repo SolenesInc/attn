@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use attn_documents::bot::Bot;
 use attn_documents::bot::skills::{
@@ -24,6 +25,13 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::steps::Step;
+
+/// How long the files of a skill rest before a change made outside a run is kept. An editor that saves as the person
+/// types saves at each pause: the Notebook 700 ms after the last key. A version for each would show a card for each,
+/// and ten of them push out the version from before the edit.
+const SKILLS_QUIET: Duration = Duration::from_secs(60);
+
+const SKILLS_QUIET_TIMER: &str = "bot-skills-quiet";
 
 const SKILL_CHANGE: &str = "skill";
 
@@ -67,17 +75,6 @@ fn change_of(before: Option<&SkillVersion>, after: &SkillVersion) -> (&'static s
     }
 }
 
-/// The paths of the files that differ, in order.
-fn changed_files(before: Option<&SkillVersion>, after: &SkillVersion) -> Vec<String> {
-    let before = before.map_or(&[][..], |before| &before.files);
-    let new = after.files.iter().filter(|file| !before.contains(file));
-    let still = |path: &str| after.files.iter().any(|file| file.path == path);
-    let gone = before.iter().filter(|file| !still(&file.path));
-    let mut changed: Vec<String> = new.chain(gone).map(|file| file.path.clone()).collect();
-    changed.sort();
-    changed
-}
-
 fn skill_card(bot: &Bot, before: Option<&SkillVersion>, after: &SkillVersion) -> BotCard {
     let (change, done) = change_of(before, after);
     let (skill, version, title) = (&after.skill, after.version, &after.title);
@@ -86,8 +83,7 @@ fn skill_card(bot: &Bot, before: Option<&SkillVersion>, after: &SkillVersion) ->
         key: format!("{SKILL_CHANGE_CARDS}{skill}/{version}"),
         subject: json!({
             "bot": bot.id, "what": SKILL_CHANGE, "skill": skill, "name": title, "change": change,
-            "version": version, "files": changed_files(before, after),
-            "reverted": after.restored_from.is_some(),
+            "version": version,
         }),
         text: format!("{done} the skill {title}"),
         by_agent: false,
@@ -159,6 +155,37 @@ impl Daemon {
         .await
     }
 
+    /// One line for each skill of a bot, as its agent reads them.
+    pub async fn bot_skill_list(&self, bot: &Bot) -> String {
+        self.skill_list_now(bot).await.unwrap_or_default()
+    }
+
+    /// None while attn cannot tell which skills there are.
+    pub(super) async fn skill_list_now(&self, bot: &Bot) -> Option<String> {
+        let kept = match self.store.bot_skill_versions(&bot.id).await {
+            Ok(kept) => kept,
+            Err(err) => {
+                self.logf(&format!("bots: list the skills of {}: {err}", bot.id));
+                return None;
+            }
+        };
+        let folder = Some(self.bot_skills_folder(bot).await).filter(|at| !at.is_empty())?;
+        let mut skills: Vec<_> = newest_of(kept).into_values().collect();
+        skills.retain(|skill| skill.files.iter().any(|file| file.path == SKILL_FILE));
+        skills.sort_by_key(|skill| skill.title.to_lowercase());
+        let lines = skills.iter().map(|skill| {
+            let (title, when) = (&skill.title, &skill.description);
+            let stop = if when.ends_with(['.', '!', '?']) {
+                ""
+            } else {
+                "."
+            };
+            let path = filepath::join(&[&folder, &skill.skill, SKILL_FILE]);
+            format!("- {title}: {when}{stop} {path}")
+        });
+        Some(lines.collect::<Vec<_>>().join("\n"))
+    }
+
     async fn keep_skills_of_every_bot(self: &Arc<Self>) {
         if !self.bots_on() {
             return;
@@ -186,16 +213,37 @@ impl Daemon {
             if folder.is_empty() || !paths.any(|path| touches(&path, &folder)) {
                 continue;
             }
-            let view = self.session_runtime_view(&bot.session_id).await;
-            let rests = view.is_none_or(|view| {
-                matches!(&view.state.state[..], "" | STATE_IDLE | STATE_WAITING_INPUT)
+            let report = {
+                let mut reports = self.crew.skill_reports.lock();
+                let newest = reports.entry(bot.id.clone()).or_default();
+                *newest += 1;
+                *newest
+            };
+            let keeping = self.clone();
+            self.life.go("keepBotSkills", async move {
+                keeping.keep_skills_once_quiet(&bot, report).await;
             });
-            if rests {
-                let keeping = self.clone();
-                self.life.go("keepBotSkills", async move {
-                    keeping.keep_skills(&bot).await;
-                });
-            }
+        }
+    }
+
+    async fn keep_skills_once_quiet(self: &Arc<Self>, bot: &Bot, report: u64) {
+        let mut quiet = self.clock.new_timer(SKILLS_QUIET_TIMER, SKILLS_QUIET);
+        tokio::select! {
+            _ = quiet.fired() => {}
+            _ = self.life.done().cancelled() => return,
+        }
+        if self.crew.skill_reports.lock().get(&bot.id) != Some(&report) {
+            return;
+        }
+        let Ok(Some(bot)) = self.store.bot_of_session(&bot.session_id).await else {
+            return;
+        };
+        let view = self.session_runtime_view(&bot.session_id).await;
+        let rests = view.is_none_or(|view| {
+            matches!(&view.state.state[..], "" | STATE_IDLE | STATE_WAITING_INPUT)
+        });
+        if rests {
+            self.keep_skills(&bot).await;
         }
     }
 
@@ -217,21 +265,29 @@ impl Daemon {
         let mut newest = newest_of(self.store.bot_skill_versions(&bot.id).await?);
         for (skill, found) in found {
             let before = newest.remove(&skill);
-            if let Found::Skill(text, files) = found {
-                let title = text.title;
-                let holds = SkillSave {
-                    skill,
-                    title,
-                    files,
-                    restored_from: None,
-                };
-                self.keep_skill(bot, before.as_ref(), holds).await?;
-            }
+            let (title, description, files) = match (found, &before) {
+                (Found::Skill(text, files), _) => (text.title, text.description, files),
+                (Found::Unreadable(_, files), Some(before))
+                    if !files.is_empty() && !before.files.is_empty() =>
+                {
+                    (before.title.clone(), before.description.clone(), files)
+                }
+                _ => continue,
+            };
+            let holds = SkillSave {
+                skill,
+                title,
+                description,
+                files,
+                restored_from: None,
+            };
+            self.keep_skill(bot, before.as_ref(), holds).await?;
         }
         for (skill, before) in newest {
             let removed = SkillSave {
                 skill,
                 title: before.title.clone(),
+                description: before.description.clone(),
                 files: SkillFiles::new(),
                 restored_from: None,
             };
@@ -252,6 +308,7 @@ impl Daemon {
             skill: holds.skill.clone(),
             version: before.map_or(0, |before| before.version) + 1,
             title: holds.title.clone(),
+            description: holds.description.clone(),
             files: kept_files(&holds.files),
             restored_from: holds.restored_from,
             saved_at: String::new(),
@@ -270,7 +327,7 @@ impl Daemon {
         let facts = vec![Event::new(BOT_CHANGED, &bot.id)];
         let saved = self.store.save_bot_skill(&bot.id, holds, facts).await?;
         self.announce_committed().await;
-        Ok(saved.map(|(_, saved)| saved))
+        Ok(saved)
     }
 
     /// Makes the skill's folder hold `with`, while it still holds what the newest version says.
@@ -347,6 +404,7 @@ impl Daemon {
             Some(before) => before,
             None if newest.version == 1 => SkillVersion {
                 title: newest.title.clone(),
+                description: newest.description.clone(),
                 ..SkillVersion::default()
             },
             None => return Err(nothing().into()),
@@ -355,6 +413,7 @@ impl Daemon {
             skill: skill.into(),
             files: self.store.bot_skill_files(&bot.id, &before).await?,
             title: before.title,
+            description: before.description,
             restored_from: Some(before.version),
         };
         let saved = self.put_skill(bot, Some(&newest), holds).await?;
@@ -381,6 +440,7 @@ impl Daemon {
         let holds = SkillSave {
             skill,
             title: says.title,
+            description: says.description,
             files: SkillFiles::from([(SKILL_FILE.into(), file)]),
             restored_from: None,
         };
@@ -405,25 +465,25 @@ impl Daemon {
         let kept = self.versions_to_change(bot, skill, only).await?;
         let newest = kept.first().ok_or_else(gone)?;
         let mut files = self.store.bot_skill_files(&bot.id, newest).await?;
-        let mut title = newest.title.clone();
+        let (mut title, mut description) = (newest.title.clone(), newest.description.clone());
         let held = files.get_mut(SKILL_FILE).ok_or_else(gone)?;
         match change {
             SkillChange::Says {
-                title: new,
-                description,
+                title: new_title,
+                description: new_description,
                 steps,
             } => {
                 let text = String::from_utf8_lossy(&held.content).into_owned();
                 let unreadable = |why| refuse(SKILL_UNREADABLE, why);
                 let said = parse_skill(skill, &text).map_err(unreadable)?;
                 let says = checked(SkillText {
-                    title: new.unwrap_or(said.title),
-                    description: description.unwrap_or(said.description),
+                    title: new_title.unwrap_or(said.title),
+                    description: new_description.unwrap_or(said.description),
                     steps: steps.unwrap_or(said.steps),
                 })?;
                 let text = edited_skill_text(skill, &text, &says).map_err(unreadable)?;
                 held.content = text.into_bytes();
-                title = says.title;
+                (title, description) = (says.title, says.description);
             }
             SkillChange::File(path, text) => {
                 let file = files.get_mut(&path).filter(|_| path != SKILL_FILE);
@@ -438,6 +498,7 @@ impl Daemon {
         let holds = SkillSave {
             skill: skill.into(),
             title,
+            description,
             files,
             restored_from: None,
         };

@@ -10,13 +10,14 @@ use crate::error::Result;
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 
-const VERSION_COLUMNS: &str = "skill, version, title, files, restored_from, saved_at";
+const VERSION_COLUMNS: &str = "skill, version, title, description, files, restored_from, saved_at";
 
 /// What a skill holds now. Without files it is gone.
 #[derive(Debug, Clone, Default)]
 pub struct SkillSave {
     pub skill: String,
     pub title: String,
+    pub description: String,
     pub files: SkillFiles,
     pub restored_from: Option<i64>,
 }
@@ -26,11 +27,12 @@ fn version_row(row: &Row) -> rusqlite::Result<(SkillVersion, String)> {
         skill: row.get(0)?,
         version: row.get(1)?,
         title: row.get(2)?,
+        description: row.get(3)?,
         files: Vec::new(),
-        restored_from: row.get(4)?,
-        saved_at: row.get(5)?,
+        restored_from: row.get(5)?,
+        saved_at: row.get(6)?,
     };
-    Ok((version, row.get(3)?))
+    Ok((version, row.get(4)?))
 }
 
 fn with_files((version, files): (SkillVersion, String)) -> Result<SkillVersion> {
@@ -95,13 +97,13 @@ impl Store {
             .await
     }
 
-    /// Keeps what a skill holds as its newest version, with the version before it. None when that is what it held.
+    /// Keeps what a skill holds as its newest version. None when that is what it held.
     pub async fn save_bot_skill(
         &self,
         bot: &str,
         save: SkillSave,
         facts: Vec<Event>,
-    ) -> Result<Option<(Option<SkillVersion>, SkillVersion)>> {
+    ) -> Result<Option<SkillVersion>> {
         let bot = bot.to_string();
         self.0
             .locked(move |files| {
@@ -118,6 +120,7 @@ impl Store {
                     skill: save.skill,
                     version: before.as_ref().map_or(0, |before| before.version) + 1,
                     title: save.title,
+                    description: save.description,
                     files: kept,
                     restored_from: save.restored_from,
                     saved_at: protocol::timestamp(now),
@@ -130,13 +133,13 @@ impl Store {
                 }
                 let listed = serde_json::to_string(&saved.files)?;
                 tx.exec(
-                    "INSERT INTO bot_skill_versions (bot_id, skill, version, title, files, restored_from, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    params![bot, saved.skill, saved.version, saved.title, listed, saved.restored_from, saved.saved_at],
+                    "INSERT INTO bot_skill_versions (bot_id, skill, version, title, description, files, restored_from, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    params![bot, saved.skill, saved.version, saved.title, saved.description, listed, saved.restored_from, saved.saved_at],
                 )?;
                 drop_old(&tx, &bot, &saved)?;
                 append(&tx, &facts, now)?;
                 tx.commit()?;
-                Ok(Some((before, saved)))
+                Ok(Some(saved))
             })
             .await
     }

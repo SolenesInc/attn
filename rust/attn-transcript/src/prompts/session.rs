@@ -37,6 +37,8 @@ pub struct LaunchBot {
     pub name: String,
     pub folder: String,
     pub instructions: String,
+    /// One line for each skill, empty for none.
+    pub skills: String,
     pub cleared: bool,
     pub in_bot_chat: bool,
 }
@@ -73,6 +75,7 @@ impl Launch {
             ("bot_id", &self.bot.id),
             ("bot_folder", &self.bot.folder),
             ("bot_instructions", &self.bot.instructions),
+            ("bot_skills", &self.bot.skills),
             ("intent_map", &self.intent_map),
         ];
         render_text("session", "launch", &values)

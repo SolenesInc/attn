@@ -261,6 +261,7 @@ impl Kept {
         BotTold {
             instructions: last(|told| told.instructions),
             routine_changes: last(|told| told.routine_changes),
+            skills: last(|told| told.skills),
         }
     }
 

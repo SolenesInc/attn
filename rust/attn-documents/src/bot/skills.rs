@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
-use crate::notebook::{frontmatter, hash};
+use crate::notebook::frontmatter::{self, Frontmatter, Nested};
+use crate::notebook::hash;
 
 pub const SKILLS_DIR: &str = "skills";
 
@@ -42,6 +43,7 @@ pub struct SkillVersion {
     pub skill: String,
     pub version: i64,
     pub title: String,
+    pub description: String,
     pub files: Vec<KeptFile>,
     pub restored_from: Option<i64>,
     pub saved_at: String,
@@ -60,8 +62,8 @@ pub struct SkillText {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Found {
     Skill(SkillText, SkillFiles),
-    /// Why attn cannot take the folder as a skill.
-    Unreadable(String),
+    /// Why attn cannot take the folder as a skill, and its files where those can be read.
+    Unreadable(String, SkillFiles),
     Nothing,
 }
 
@@ -88,6 +90,26 @@ fn split(text: &str) -> Option<(&str, &str)> {
     None
 }
 
+/// Agents write text with a colon in it without quotes, which YAML refuses, so such a line is then read as it stands.
+fn decode_top(top: &str) -> Result<(Frontmatter, Nested), String> {
+    frontmatter::decode_with_nested(top).or_else(|refused| {
+        let lines: Vec<String> = top.lines().map(quoted_when_it_has_a_colon).collect();
+        frontmatter::decode_with_nested(&lines.join("\n")).map_err(|_| refused)
+    })
+}
+
+fn quoted_when_it_has_a_colon(line: &str) -> String {
+    match line.split_once(": ") {
+        Some((field, value))
+            if (value.contains(": ") || value.trim_end().ends_with(':'))
+                && !value.starts_with(['"', '\'', '[', '{']) =>
+        {
+            format!("{field}: {}", serde_json::Value::from(value.trim_end()))
+        }
+        _ => line.to_owned(),
+    }
+}
+
 /// Reads the text of the SKILL.md in the folder `name`.
 pub fn parse_skill(name: &str, text: &str) -> Result<SkillText, String> {
     if !is_name(name) {
@@ -97,25 +119,23 @@ pub fn parse_skill(name: &str, text: &str) -> Result<SkillText, String> {
     }
     let (top, steps) = split(text)
         .ok_or_else(|| format!("{SKILL_FILE} does not start with lines between --- and ---"))?;
-    let (fields, nested) = frontmatter::decode_with_nested(top)
+    let (fields, nested) = decode_top(top)
         .map_err(|err| format!("the lines at the top of {SKILL_FILE} cannot be read: {err}"))?;
     let given = |field: Option<&Option<String>>| {
         let text = field.cloned().flatten().unwrap_or_default();
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     };
-    let named = given(fields.get("name"));
-    if named != name {
-        return Err(format!(
-            "{SKILL_FILE} has the name \"{named}\", and its folder is {name}"
-        ));
-    }
     let description = given(fields.get("description"));
     if description.is_empty() {
         return Err(format!("{SKILL_FILE} has no description"));
     }
     let title = given(nested.get("metadata").and_then(|held| held.get("title")));
     Ok(SkillText {
-        title: if title.is_empty() { named } else { title },
+        title: if title.is_empty() {
+            name.to_owned()
+        } else {
+            title
+        },
         description,
         steps: steps.trim().to_owned(),
     })
@@ -232,7 +252,7 @@ fn scalar(value: &str) -> String {
 
 fn keeps_other_fields(before: &str, after: &str) -> bool {
     let others = |top: &str| {
-        let (mut fields, mut nested) = frontmatter::decode_with_nested(top).ok()?;
+        let (mut fields, mut nested) = decode_top(top).ok()?;
         fields.remove("description");
         fields.remove("metadata");
         nested.entry("metadata".into()).or_default().remove("title");
@@ -307,26 +327,24 @@ pub fn read_files(fs: &Fs, folder: &str, limit: u64) -> Result<SkillFiles, Strin
 
 /// Reads the skill in `folder`, whose files may hold `limit` bytes.
 pub fn read_skill(fs: &Fs, folder: &str, limit: u64) -> Found {
+    let unreadable = |why: String| Found::Unreadable(why, SkillFiles::new());
     match fs.symlink_metadata(folder) {
         Ok(info) if info.is_dir() => {}
-        Ok(_) => return Found::Unreadable("it is not a folder".into()),
+        Ok(_) => return unreadable("it is not a folder".into()),
         Err(err) if err.kind() == ErrorKind::NotFound => return Found::Nothing,
-        Err(err) => return Found::Unreadable(format!("attn cannot read it: {}", os_error(&err))),
+        Err(err) => return unreadable(format!("attn cannot read it: {}", os_error(&err))),
     }
     let files = match read_files(fs, folder, limit) {
         Ok(files) if files.is_empty() => return Found::Nothing,
         Ok(files) => files,
-        Err(why) => return Found::Unreadable(why),
+        Err(why) => return unreadable(why),
     };
-    let Some(held) = files.get(SKILL_FILE) else {
-        return Found::Unreadable(format!("it has no {SKILL_FILE}"));
-    };
-    let Ok(text) = std::str::from_utf8(&held.content) else {
-        return Found::Unreadable(format!("{SKILL_FILE} is not text"));
-    };
-    match parse_skill(filepath::base(folder), text) {
+    let text = (files.get(SKILL_FILE).ok_or("it has no"))
+        .and_then(|held| std::str::from_utf8(&held.content).map_err(|_| "it needs text in its"))
+        .map_err(|why| format!("{why} {SKILL_FILE}"));
+    match text.and_then(|text| parse_skill(filepath::base(folder), text)) {
         Ok(text) => Found::Skill(text, files),
-        Err(why) => Found::Unreadable(why),
+        Err(why) => Found::Unreadable(why, files),
     }
 }
 
