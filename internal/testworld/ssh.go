@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -491,6 +492,8 @@ func (s *SSH) startMachine(prepare func(*exec.Cmd) (release func(), err error)) 
 					return
 				}
 				cmd := exec.CommandContext(requestCtx, "sh", "-c", req.Script)
+				cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+				cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 				release, err := prepare(cmd)
 				if err != nil {
 					refuse(err)
