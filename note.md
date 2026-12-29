@@ -1,0 +1,3 @@
+Clearing a crew member's saved model (for example with `attn crew set <member> --model ""`) or changing a harness's default terminal model now takes effect when applying settings or reloading the member's live terminal session.
+
+Previously, reloading a live terminal session collapsed a crew member whose saved model was cleared into the same branch as a non-crew session, so `attn crew apply` reported that the member reloaded with its saved settings while continuing to relaunch on the previously recorded model. Reload now keeps the distinction between non-crew sessions and crew sessions and compares against the crew member's effective terminal model, while still letting a live crew session reload cleanly if its unchanged model is later removed from the harness catalog.
