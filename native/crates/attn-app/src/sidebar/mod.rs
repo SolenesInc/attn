@@ -378,7 +378,15 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
     let edit_titles = state.notebook.tile_document_titles_hash();
     let artifacts = crate::artifact::tile::reads(state);
     let folds = tab_folds::of(state);
-    let reads = (reads, islands, edit_titles, artifacts, folds.clone());
+    let unread = crate::browser::unread::marks(&state.shared);
+    let reads = (
+        reads,
+        islands,
+        edit_titles,
+        artifacts,
+        folds.clone(),
+        unread,
+    );
     memo("sidebar", reads, || {
         let bots_section = bots::section(state, active_session.as_deref(), t);
         let has_bots = bots_section.is_some();
@@ -1325,15 +1333,24 @@ fn tile_row(key: String, tile: &TileRow, in_current: bool, t: &Tokens) -> El {
                 .shrink(),
         );
     let row = match tile.tabs {
-        Some(TabsUnder::Folded { count, news }) => {
-            let row = if news { row.aside(news_dot(t)) } else { row };
+        Some(TabsUnder::Folded { count, unread }) => {
+            let row = if unread {
+                row.aside(system::unread_dot(t))
+            } else {
+                row
+            };
             row.aside(words(count.to_string(), Type::Small, t.text_tertiary).single_line())
-                .value(match news {
-                    true => format!("{count} tabs, one with a count"),
+                .value(match unread {
+                    true => format!("{count} tabs, unread"),
                     false => format!("{count} tabs"),
                 })
         }
-        _ => row,
+        _ => match &tile.unread {
+            Some(unread) => row
+                .aside(system::unread_mark(unread, t))
+                .value(unread.spoken()),
+            None => row,
+        },
     };
     row.aside(system::quiet_tag(
         format!("{key}.kind"),
@@ -1348,10 +1365,6 @@ fn tile_row(key: String, tile: &TileRow, in_current: bool, t: &Tokens) -> El {
     .on_drag(|state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
         crate::desktop::drag::gesture(state, d, tx, crate::desktop::drag::Owner::Sidebar)
     })
-}
-
-fn news_dot(t: &Tokens) -> El {
-    system::dot(t.accent, DotShape::Filled, DotSize::Small)
 }
 
 fn fold_tabs_button(row_key: &str, tile: &TileRow, open: bool, t: &Tokens) -> El {
@@ -1414,12 +1427,17 @@ fn tab_row(key: String, tab: &TabRow, in_current: bool, t: &Tokens) -> El {
                 .truncate()
                 .shrink(),
         );
-    let row = if tab.news {
-        row.aside(news_dot(t))
-    } else {
-        row
+    let row = match &tab.unread {
+        Some(unread) => row.aside(system::unread_mark(unread, t)),
+        None => row,
     };
-    let row = if tab.shown { row.value("shown") } else { row };
+    let said: Vec<String> = (tab.shown.then(|| "shown".to_owned()).into_iter())
+        .chain(tab.unread.as_ref().map(system::Unread::spoken))
+        .collect();
+    let row = match said.is_empty() {
+        true => row,
+        false => row.value(said.join(", ")),
+    };
     row.build(t)
         .on_press(move |state: &mut State, tx: &mut Tx| {
             crate::browser::show_stored_tab(state, page.clone(), &id, index, tx)

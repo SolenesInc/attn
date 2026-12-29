@@ -12,7 +12,7 @@ use crate::blocks::{
 };
 use crate::colors::scheme_for;
 use crate::system::{
-    Button, DotShape, DotSize, IconSize, Look, Size, Space, TextInput, Type, door, dot,
+    Button, DotShape, DotSize, IconSize, Look, Size, Space, TextInput, Type, Unread, door, dot,
     icon_button, words,
 };
 use crate::{Glyph, Tokens};
@@ -527,7 +527,11 @@ fn tabs_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
                 let tab = Tab::new(format!("story.tabs.tab.{i}"), *name)
                     .shown(i == 0)
                     .corner_pin(s.on)
-                    .news(s.on && i == 1);
+                    .unread(match i {
+                        1 if s.on => Some(Unread::Some),
+                        2 if s.on => Some(Unread::Count("3".into())),
+                        _ => None,
+                    });
                 tabs.push(tab.build(&t).on_press(pressed))
             },
         )

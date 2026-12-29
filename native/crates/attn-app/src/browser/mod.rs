@@ -11,6 +11,7 @@ pub(crate) mod permissions;
 mod rename;
 mod suggest;
 mod suggestions;
+pub(crate) mod unread;
 mod view;
 pub(crate) mod visits;
 
@@ -49,7 +50,6 @@ pub use host::{
     quit, remove_extension, sends_comments, set_shown_tab, steps_find, use_host, use_hosts,
 };
 pub use permissions::{Capture, Devices, MacRefusal, Question, Wish};
-pub(crate) use rename::{name_hides_a_count, starts_with_a_count};
 pub(crate) use view::{address_input, page_area, page_key, page_slot, pin_label};
 
 use crate::State;
@@ -132,6 +132,7 @@ const KEPT_SECS: f64 = KEPT_HOURS * 3600.0;
 pub(crate) struct SharedBrowser {
     pages: HashMap<TileKey, Page>,
     pub(crate) tabs: HashMap<TileKey, Tabs>,
+    unread: unread::Marks,
     addresses: HashMap<TileKey, (u64, String)>,
     waits: HashMap<String, Wait>,
     unloaded: HashMap<TileKey, String>,
@@ -799,6 +800,7 @@ fn close_page(state: &mut State, key: &TileKey, why: &str) -> bool {
         shared.pages.remove(key);
         shared.addresses.remove(key);
         shared.tabs.remove(key);
+        shared.unread.remove(key);
         shared.pending_reported.remove(key);
         shared.person_opens.remove(key);
         shared.permissions.forget_refusal(key);
@@ -1019,9 +1021,12 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             | Heard::Found { .. }
             | Heard::NewDocument { .. }
             | Heard::DocumentLoaded { .. } => {}
-            Heard::Pressed { tile, tab } => with_drivers(state, &tile, |drivers| {
-                drivers.drove(&tab, By::Person);
-            }),
+            Heard::Pressed { tile, tab } => {
+                with_drivers(state, &tile, |drivers| {
+                    drivers.drove(&tab, By::Person);
+                });
+                changed |= unread::seen(state, &tile);
+            }
             Heard::Leaves { tile, tab } => with_drivers(state, &tile, |drivers| {
                 drivers.leaves(&tab);
             }),
@@ -1034,7 +1039,10 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             } => arrived(state, &tile, &tab, (&url, &title), just_loaded),
             Heard::Focused {
                 page: PageId::Tile(page),
-            } => changed |= page_focused(state, page, tx),
+            } => {
+                changed |= unread::seen(state, &page);
+                changed |= page_focused(state, page, tx);
+            }
             Heard::Focused { page: PageId::Asks } => {
                 if state.browser.asks.is_some() {
                     let ret = crate::focus::FocusReturn::from_tx(tx);
@@ -1265,6 +1273,7 @@ fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, agents: usize, tx: 
         }
     }
     let strip = heard.listed().then_some(heard);
+    unread::follow(state, &page, strip.as_ref());
     if !set_tabs(state, page, strip) {
         return false;
     }
@@ -1890,6 +1899,13 @@ fn page_focused(state: &mut State, page: TileKey, tx: &mut Tx) -> bool {
     true
 }
 
+/// The window has the keyboard again, and so does the page in it that had it.
+pub(crate) fn window_focused(state: &State) {
+    if let Some(PageId::Tile(page)) = state.window.ephemeral.focus.webview() {
+        unread::seen(state, page);
+    }
+}
+
 pub(crate) fn sync_focus(state: &mut State, tx: &Tx) {
     if !hosts_pages() {
         return;
@@ -1914,6 +1930,9 @@ pub(crate) fn sync_focus(state: &mut State, tx: &Tx) {
                 .push_webview(page.clone(), crate::focus::FocusReturn::None);
         }
         host::with_host(|h| h.focus(&page, true));
+        if let PageId::Tile(page) = &page {
+            unread::seen(state, page);
+        }
     }
 }
 

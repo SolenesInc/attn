@@ -1,9 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
 use attn_client::Desktop;
-use attn_client::Facts;
+use attn_client::layout::StoredTab;
+use attn_client::{Facts, TileKey};
 use attn_protocol::{Harness, Session};
 pub use attn_ui::blocks::AgentState;
+use attn_ui::system::Unread;
 use serde_json::Value;
 
 use crate::asks::OpenAsks;
@@ -11,6 +13,7 @@ use crate::desktop::chain::Dispatchers;
 use crate::tile_kinds::{Mark, TileKind};
 
 use super::tab_folds::TabFolds;
+use crate::browser::unread;
 
 /// Desktops 1 to 9 have their own shortcut slot; the rest number on from 10.
 const SHORTCUT_SLOTS: i64 = 9;
@@ -157,28 +160,34 @@ pub struct TileRow {
     pub title: String,
     pub selected: bool,
     pub tabs: Option<TabsUnder>,
+    /// What is unread in a browser's only tab, once it is pinned.
+    pub unread: Option<Unread>,
 }
 
 /// The tabs a browser tile's row holds under it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum TabsUnder {
     Listed,
-    /// Folded away: how many there are, and whether the title of one starts with a count.
+    /// Folded away: how many there are, and whether something is unread in one.
     Folded {
         count: usize,
-        news: bool,
+        unread: bool,
     },
 }
 
 impl TabsUnder {
-    fn of(leaf: &crate::desktop::layout::Leaf, folded: bool) -> Option<TabsUnder> {
+    fn of(
+        leaf: &crate::desktop::layout::Leaf,
+        folded: bool,
+        unread_in: impl Fn(&StoredTab) -> Option<Unread>,
+    ) -> Option<TabsUnder> {
         let (tabs, _) = listed_tabs(leaf);
         match (tabs.len(), folded) {
             (0, _) => None,
             (_, false) => Some(TabsUnder::Listed),
             (count, true) => Some(TabsUnder::Folded {
                 count,
-                news: (tabs.iter()).any(|tab| crate::browser::starts_with_a_count(&tab.title)),
+                unread: tabs.iter().any(|tab| unread_in(tab).is_some()),
             }),
         }
     }
@@ -211,7 +220,7 @@ pub(crate) fn web_site(url: &str) -> String {
 }
 
 /// The tabs a browser tile lists under its row, and the one it shows: none while it has only one.
-fn listed_tabs(leaf: &crate::desktop::layout::Leaf) -> (&[attn_client::layout::StoredTab], usize) {
+fn listed_tabs(leaf: &crate::desktop::layout::Leaf) -> (&[StoredTab], usize) {
     match &leaf.kind {
         crate::desktop::layout::LeafKind::Tile {
             kind,
@@ -223,7 +232,23 @@ fn listed_tabs(leaf: &crate::desktop::layout::Leaf) -> (&[attn_client::layout::S
     }
 }
 
-fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterator<Item = Line> {
+/// The tab of a browser tile that holds only one, pinned.
+fn only_pinned_tab(leaf: &crate::desktop::layout::Leaf) -> Option<&StoredTab> {
+    match &leaf.kind {
+        crate::desktop::layout::LeafKind::Tile { kind, tabs, .. }
+            if kind == crate::browser::KIND && tabs.len() == 1 =>
+        {
+            tabs.first().filter(|tab| tab.pinned)
+        }
+        _ => None,
+    }
+}
+
+fn tab_lines(
+    desktop: &str,
+    leaf: &crate::desktop::layout::Leaf,
+    unread_in: impl Fn(&StoredTab) -> Option<Unread>,
+) -> impl Iterator<Item = Line> {
     let (tabs, shown) = listed_tabs(leaf);
     tabs.iter().enumerate().map(move |(index, tab)| {
         Line::Tab(TabRow {
@@ -240,7 +265,7 @@ fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterato
             },
             shown: index == shown,
             pinned: tab.pinned,
-            news: crate::browser::name_hides_a_count(&tab.name, &tab.title),
+            unread: tab.pinned.then(|| unread_in(tab)).flatten(),
             last: index + 1 == tabs.len(),
         })
     })
@@ -468,8 +493,8 @@ pub struct TabRow {
     pub title: String,
     pub shown: bool,
     pub pinned: bool,
-    /// The page's title starts with a count that the tab's own name leaves out.
-    pub news: bool,
+    /// What is unread in a pinned tab.
+    pub unread: Option<Unread>,
     pub last: bool,
 }
 
@@ -715,6 +740,7 @@ pub fn desktop_lines(
     let crew_launch_desktops = crew_launch_desktops(facts);
     let open_asks = OpenAsks::of(facts);
     let dispatchers = Dispatchers::of(facts);
+    let live = artifacts.map(unread::marks).unwrap_or_default();
     let mut lines = Vec::new();
     for desktop in ordered_desktops(desktops) {
         if is_automation_desktop(desktop, &by_id) {
@@ -752,6 +778,11 @@ pub fn desktop_lines(
             match leaf.tile() {
                 Some((kind, params)) => {
                     let folded = folds.has(&desktop.id, &leaf.id);
+                    let page = TileKey {
+                        desktop: desktop.id.clone(),
+                        tile: leaf.id.clone(),
+                    };
+                    let unread_in = |tab: &StoredTab| unread::in_stored_tab(&live, &page, tab);
                     children.push(Line::Tile(TileRow {
                         desktop: desktop.id.clone(),
                         mark: Mark::of(kind, params),
@@ -759,13 +790,7 @@ pub fn desktop_lines(
                             kind,
                             params,
                             (&facts.modules, &facts.bots),
-                            facts
-                                .tile_contents
-                                .get(&attn_client::TileKey {
-                                    desktop: desktop.id.clone(),
-                                    tile: leaf.id.clone(),
-                                })
-                                .map(|c| &*c.message),
+                            facts.tile_contents.get(&page).map(|c| &*c.message),
                             notebook.and_then(|n| n.tile_document_title(&leaf.id)),
                             facts.garden.of(&facts.profiles.selected),
                             garden,
@@ -774,10 +799,11 @@ pub fn desktop_lines(
                         selected: shown && leaf.id == desktop.active_pane_id,
                         id: leaf.id.clone(),
                         kind: kind.to_owned(),
-                        tabs: TabsUnder::of(leaf, folded),
+                        tabs: TabsUnder::of(leaf, folded, unread_in),
+                        unread: only_pinned_tab(leaf).and_then(unread_in),
                     }));
                     if !folded {
-                        children.extend(tab_lines(&desktop.id, leaf));
+                        children.extend(tab_lines(&desktop.id, leaf, unread_in));
                     }
                 }
                 None => {

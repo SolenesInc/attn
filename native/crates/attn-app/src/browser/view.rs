@@ -5,6 +5,7 @@ use attn_ui::system::{IconButton, IconSize, Size, TextInput, icon_button};
 use rune::{El, Tx, col};
 
 use super::rename::{self, Named};
+use super::unread;
 use crate::State;
 
 pub(crate) fn page_key(page: &TileKey) -> String {
@@ -218,11 +219,14 @@ fn tab_strip(state: &State, page: &TileKey, strip: &super::Tabs, t: &Tokens) -> 
                 move |state, tx| super::toggle_pin(state, &toggled, Some(index), tx),
             )
         });
+        let unread = (tab.pinned)
+            .then(|| unread::in_tab(state, page, &tab.id))
+            .flatten();
         let mut drawn = Tab::new(tab_key, name.clone())
             .shown(shown)
             .control(pin)
             .corner_pin(named)
-            .news(rename::name_hides_a_count(&tab.name, &tab.title))
+            .unread(unread)
             .build(t)
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 rename::save(state, tx);

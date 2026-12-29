@@ -2,8 +2,8 @@ use rune::{El, row};
 
 use crate::Tokens;
 use crate::system::{
-    DotShape, DotSize, IconButton, Radius, Size, Space, TextInput, Type, door, dot, focus, layers,
-    words,
+    IconButton, Radius, Size, Space, TextInput, Type, Unread, door, focus, layers, unread_dot,
+    unread_mark, words,
 };
 
 /// The widest a tab stands before its name gives way.
@@ -38,7 +38,7 @@ pub struct Tab {
     shown: bool,
     control: Option<IconButton>,
     corner_pin: bool,
-    news: bool,
+    unread: Option<Unread>,
 }
 
 impl Tab {
@@ -50,7 +50,7 @@ impl Tab {
             shown: false,
             control: None,
             corner_pin: false,
-            news: false,
+            unread: None,
         }
     }
 
@@ -71,9 +71,9 @@ impl Tab {
         self
     }
 
-    /// A dot in the tab's other corner: something waits there that its name does not say.
-    pub fn news(mut self, news: bool) -> Self {
-        self.news = news;
+    /// What is unread there: a number after the name, or a dot in the tab's other corner.
+    pub fn unread(mut self, unread: Option<Unread>) -> Self {
+        self.unread = unread;
         self
     }
 
@@ -102,14 +102,15 @@ impl Tab {
                 .a11y_hidden()
                 .pin(inset, inset, None, None)
         });
-        let news = self
-            .news
-            .then(|| dot(t.accent, DotShape::Filled, DotSize::Small).pin(None, inset, inset, None));
+        let unread = self.unread.as_ref().map(|unread| match unread {
+            Unread::Some => unread_dot(t).pin(None, inset, inset, None),
+            Unread::Count(_) => unread_mark(unread, t),
+        });
         let tab = door::gap(row().center(), Space::S4)
             .children(self.control.map(|control| El::from(control.build(t))))
             .child(said)
             .children(pin)
-            .children(news)
+            .children(unread)
             .key(self.key)
             .role("tab")
             .label(self.name)
@@ -125,6 +126,10 @@ impl Tab {
             } else {
                 layers::hover_layer(t.bg_elevated, t)
             });
+        let tab = match &self.unread {
+            Some(unread) => tab.a11y_value(unread.spoken()),
+            None => tab,
+        };
         door::corner(door::inset(tab, Space::S8, Space::S4), Radius::Control)
     }
 }

@@ -2607,10 +2607,7 @@ fn a_browser_rows_chevron_folds_its_tabs_for_that_tile_alone_and_a_relaunch_keep
         "the other tile's stay"
     );
     world.gesture(|app| app.click(fold_button(DESKTOP)));
-    assert_eq!(
-        value(&world, DESKTOP).as_deref(),
-        Some("3 tabs, one with a count")
-    );
+    assert_eq!(value(&world, DESKTOP).as_deref(), Some("3 tabs, unread"));
     world.gesture(|app| app.click(fold_button(SECOND_DESKTOP)));
     assert_eq!(tab_rows(&world, SECOND_DESKTOP).0.len(), 2);
     drop(world);
@@ -6030,4 +6027,196 @@ fn the_palette_finds_the_only_tab_of_a_browser_by_its_own_name_and_its_pages_tit
     for words in ["📬", "everything"] {
         assert_eq!(finds(&mut world, words), row_saying("📬", title), "{words}");
     }
+}
+
+fn page_is_at(world: &mut World, index: usize, url: &str, title: &str) {
+    with_open(&page_id(), |open| {
+        open.tabs[index].url = url.into();
+        open.tabs[index].title = title.into();
+    });
+    engine_tells(world);
+}
+
+/// What the chat's pinned tab says is unread, in the strip and in its sidebar row.
+fn unread_in_chat(world: &World) -> [Option<String>; 2] {
+    let said = |target| world.screen().find(target).and_then(|shown| shown.value);
+    [
+        said(strip_tab(0)),
+        said(Target::key(tab_row_key(DESKTOP, "tab-0"))),
+    ]
+}
+
+fn both(said: &str) -> [Option<String>; 2] {
+    [Some(said.to_owned()), Some(said.to_owned())]
+}
+
+fn start_with_a_chat_behind() -> World {
+    let (mut world, _engine) = start_on(daemon(row(vec![pane("a"), plans_chat_and_mail()])));
+    engine_tells(&mut world);
+    world
+}
+
+#[test]
+fn a_pinned_tab_says_at_once_what_its_pages_title_says_is_unread() {
+    let mut world = start_with_a_chat_behind();
+    let list = "https://mail.google.com/mail/u/0/#inbox";
+    let one_mail = "https://mail.google.com/mail/u/0/#inbox/FMfcgzQXJWDsKxZwLmNpRtVbCdFgHjKl";
+    for (url, title, said) in [
+        (CHAT, "general (Channel) - Acme - Slack", None),
+        (CHAT, "* general (Channel) - Acme - Slack", Some("unread")),
+        (
+            CHAT,
+            "! Ada (DM) - Acme - 1 new item - Slack",
+            Some("1 unread"),
+        ),
+        (
+            CHAT,
+            "general (Channel) - Acme - 3 new items - Slack",
+            Some("3 unread"),
+        ),
+        (CHAT, "general (Channel) - Acme - Slack", None),
+        (
+            list,
+            "Inbox (12) - me@acme.example - Acme Mail",
+            Some("12 unread"),
+        ),
+        (
+            list,
+            "Inbox (1,234) - me@acme.example - Gmail",
+            Some("99+ unread"),
+        ),
+        (one_mail, "Offsite (12) - me@acme.example - Gmail", None),
+        (list, "Inbox - me@acme.example - Gmail", None),
+        (CHAT, "(5+) Messages", Some("5+ unread")),
+        (CHAT, "(0) Messages", None),
+        (CHAT, "(draft) Messages", None),
+        (CHAT, "Rocky (1976) - Films", None),
+        (CHAT, "* Notes", None),
+    ] {
+        page_is_at(&mut world, 0, url, title);
+        let said = said.map(str::to_owned);
+        assert_eq!(unread_in_chat(&world), [said.clone(), said], "{title}");
+    }
+    rest(&mut world);
+}
+
+#[test]
+fn an_unpinned_tab_shows_no_unread_mark_but_its_folded_browser_row_does_until_all_is_read() {
+    let mut world = start_with_a_chat_behind();
+    let folded = |world: &World| {
+        let row = world.screen().find(Target::key(browser_row(DESKTOP)));
+        row.expect("the browser's row shows").value
+    };
+    page_is_at(&mut world, 2, MAIL, "(3) Inbox");
+    let mail = Target::key(tab_row_key(DESKTOP, "tab-2"));
+    assert_eq!(world.screen().find(mail).unwrap().value, None);
+    world.gesture(|app| app.click(fold_button(DESKTOP)));
+    assert_eq!(folded(&world).as_deref(), Some("3 tabs, unread"));
+    page_is_at(&mut world, 2, MAIL, "Inbox");
+    assert_eq!(folded(&world).as_deref(), Some("3 tabs"));
+}
+
+#[test]
+fn a_browsers_only_tab_says_what_is_unread_on_the_browsers_row_once_it_is_pinned() {
+    let (mut world, _engine) = start_pinned();
+    let value = |world: &World| {
+        let row = world.screen().find(Target::key(browser_row(DESKTOP)));
+        row.expect("the browser's row shows").value
+    };
+    let stored = row(vec![pane("a"), stored_layout(&world)]);
+    lay_out(&mut world, stored, 3);
+    page_is_titled(&mut world, "(3) Inbox");
+    assert_eq!(value(&world).as_deref(), Some("3 unread"));
+    page_is_titled(&mut world, "Inbox");
+    assert_eq!(value(&world), None);
+}
+
+#[test]
+fn a_title_that_flashes_its_count_leaves_a_steady_mark_until_the_person_goes_to_the_tab() {
+    let mut world = start_with_a_chat_behind();
+    let flashes = |world: &mut World| {
+        for title in [
+            "2 notifications",
+            "Telegram Web",
+            "2 notifications",
+            "Telegram Web",
+        ] {
+            page_is_at(world, 0, CHAT, title);
+            assert_eq!(unread_in_chat(world), both("2 unread"), "{title}");
+        }
+    };
+    flashes(&mut world);
+    world.gesture(|app| app.click(strip_tab(0)));
+    engine_tells(&mut world);
+    assert_eq!(unread_in_chat(&world), [None, None], "showing the tab");
+
+    flashes(&mut world);
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    assert_eq!(unread_in_chat(&world), [None, None], "going into its page");
+}
+
+#[test]
+fn going_to_a_tab_while_its_title_shows_the_flashing_count_clears_the_mark_once_the_flashing_stops()
+{
+    let arrivals: [fn(&mut World); 2] = [
+        |world| world.gesture(|app| app.click(strip_tab(0))),
+        |world| {
+            world.gesture(|app| app.click(strip_tab(0)));
+            engine_tells(world);
+            page_is_at(world, 0, CHAT, "Telegram Web");
+            page_is_at(world, 0, CHAT, "2 notifications");
+            assert_eq!(unread_in_chat(world), both("2 unread"), "it flashes again");
+            page_says(world, Heard::Focused { page: page_id() });
+        },
+    ];
+    for arrive in arrivals {
+        let mut world = start_with_a_chat_behind();
+        page_is_at(&mut world, 0, CHAT, "2 notifications");
+        arrive(&mut world);
+        engine_tells(&mut world);
+        engine_tells(&mut world);
+        page_is_at(&mut world, 0, CHAT, "Telegram Web");
+        assert_eq!(unread_in_chat(&world), [None, None]);
+    }
+}
+
+#[test]
+fn coming_back_to_a_flashing_tab_its_browser_shows_already_clears_the_mark() {
+    let arrivals: [fn(&mut World); 3] = [
+        |world| world.gesture(|app| app.click(Target::key(tab_row_key(DESKTOP, "tab-0")))),
+        |world| world.gesture(|app| app.click(strip_tab(0))),
+        |world| {
+            finds(world, "💬");
+            key(world, Key::Enter, Mods::default());
+        },
+    ];
+    for (by, arrive) in arrivals.into_iter().enumerate() {
+        for last in ["Telegram Web", "2 notifications"] {
+            let mut browser = plans_chat_and_mail();
+            browser["tab_shown"] = json!(0);
+            let (mut world, _engine) = start_on(daemon(row(vec![pane("a"), browser])));
+            for title in ["2 notifications", "Telegram Web", last] {
+                page_is_at(&mut world, 0, CHAT, title);
+            }
+            let [strip, _] = unread_in_chat(&world);
+            assert_eq!(strip.as_deref(), Some("2 unread"), "{by} {last}");
+            arrive(&mut world);
+            page_is_at(&mut world, 0, CHAT, "Telegram Web");
+            let [strip, _] = unread_in_chat(&world);
+            assert_eq!(strip, None, "{by} {last}");
+            rest(&mut world);
+        }
+    }
+}
+
+#[test]
+fn a_tab_whose_page_is_not_loaded_says_what_was_unread_when_it_last_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut browser = plans_chat_and_mail();
+    browser["tabs"][0]["title"] = json!("general (Channel) - Acme - 3 new items - Slack");
+    let there = two_desktops(pane("a"), vec![browser]);
+    let world = launched_with(&dir.path().join("prefs.json"), there);
+    let row = Target::key(tab_row_key(SECOND_DESKTOP, "tab-0"));
+    let said = world.screen().find(row).unwrap().value;
+    assert_eq!(said.as_deref(), Some("3 unread"));
 }

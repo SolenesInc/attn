@@ -138,12 +138,10 @@ the previous and next tab. Cmd+W closes the tab you see, and closes the tile onc
 one unpinned tab is left.
 
 With more than one tab, the sidebar lists them under the browser's row, with the
-one you see marked. Click one to show it. As in the strip, a renamed tab has a dot
-when its page's title starts with a count, such as `(3) Inbox`. The arrow at the
-start of the browser's row hides the list and brings it back, for that tile only,
-and attn remembers your choice on this machine. While the list is hidden, the row
-shows how many tabs there are, and a dot when any of their titles starts with a
-count.
+one you see marked. Click one to show it. The arrow at the start of the browser's
+row hides the list and brings it back, for that tile only, and attn remembers your
+choice on this machine. While the list is hidden, the row shows how many tabs there
+are, and a dot when something is unread in any of them.
 
 To go to a tab on any desktop of the profile, press Cmd+K and type part of its
 name, its page's title or its address. While a page has the keyboard, Cmd+K is the
@@ -162,8 +160,16 @@ button. Enter saves the name, as does moving to another field, tab or page, and
 Esc leaves it as it was. To go back to the page's title, save an empty name. Rest the
 pointer on the tab to read the page's title and address. A renamed tab shows its
 pin in the corner; to unpin it, use the right-click menu, which also drops the
-name. A dot in the other corner says that the page's title starts with a count,
-such as "(3) Inbox".
+name.
+
+A pinned tab shows what its page says is unread, in the strip and in the sidebar:
+the number when the page gives one, and a dot when it does not. attn reads this only
+from the page's title, such as `(3) Messages`, `Inbox (3) - you@example.com - Gmail` or
+the titles of Slack and Telegram, so a site that shows it only in its icon gets no
+mark. The mark goes when the title stops saying that something is unread, which
+Gmail's also does while you read one mail. Telegram's title flashes instead, so its
+mark goes when you open the tab. A tab whose page is not loaded, such as one you have
+not opened since attn started, shows what its title last said.
 
 To keep a page one click away, press the star in the tile's header. The page
 joins a bar of favorites under the address, in every browser tile of the profile.

@@ -1083,6 +1083,9 @@ pub(crate) fn app_focused(state: &mut State, focused: bool, _: &mut Tx) {
 
 fn window_focused(state: &mut State, focused: bool, tx: &mut Tx) {
     crate::terminal::window_focused(state, focused, tx);
+    if focused {
+        crate::browser::window_focused(state);
+    }
     state.scripts.window_focused(focused);
     if !focused {
         crate::desktop::arrange::end(&mut state.window);

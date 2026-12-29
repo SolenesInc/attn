@@ -555,6 +555,9 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
         .fill(t.bg_app)
         .on_window_focus(|state: &mut State, focused, tx| {
             crate::terminal::window_focused(state, focused, tx);
+            if focused {
+                crate::browser::window_focused(state);
+            }
             state.scripts.window_focused(focused);
         })
         .on_focus_within_change(|state: &mut State, focused, tx: &mut Tx| {
