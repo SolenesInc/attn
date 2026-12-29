@@ -43,7 +43,7 @@ fn a_cancelled_run_stopped_after_its_report_stays_cancelled() {
 name: Review by hand
 trigger: {type: manual}
 prompt: Review this pull request.
-launch: {driver: claude, model: sonnet}
+launch: {driver: claude, model: claude-sonnet-fake}
 location:
   type: repository_worktree
   repository_sources:
