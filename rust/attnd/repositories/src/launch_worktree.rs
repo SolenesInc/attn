@@ -49,11 +49,16 @@ pub fn register(f: &mut Features) {
         max_concurrent: usize::MAX,
         ..HandlerConfig::default()
     };
-    f.job(DROPPED_KIND, Runs::AtHome, config, |d, _, job| async move {
-        let removed = d.follow_dropped_launch(job.decode_payload()?).await;
-        removed.map_err(|err| Failure::from(err.to_string()))?;
-        Ok(String::new())
-    });
+    f.job(
+        DROPPED_KIND,
+        Runs::Everywhere,
+        config,
+        |d, _, job| async move {
+            let removed = d.follow_dropped_launch(job.decode_payload()?).await;
+            removed.map_err(|err| Failure::from(err.to_string()))?;
+            Ok(String::new())
+        },
+    );
 }
 
 fn text(value: &Option<String>) -> &str {

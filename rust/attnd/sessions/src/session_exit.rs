@@ -27,7 +27,7 @@ pub fn register(f: &mut Features) {
         max_concurrent: usize::MAX,
         ..HandlerConfig::default()
     };
-    f.job(KIND, Runs::AtHome, config, |d, _, job| async move {
+    f.job(KIND, Runs::Everywhere, config, |d, _, job| async move {
         d.close_normally_exited_session(&job.unique_key).await?;
         Ok(String::new())
     });
@@ -101,7 +101,7 @@ impl Daemon {
     /// Safe to run twice. A session that runs again shows no exit.
     async fn close_normally_exited_session(self: &Arc<Self>, session: &str) -> Result<(), Failure> {
         drop(self.lock_terminal_ends(session).await);
-        if self.store.session(session).await.is_none() {
+        if self.store.session(session).await.is_none() || self.copied_session(session).await {
             return Ok(());
         }
         let view = self.session_runtime_view(session).await;
