@@ -305,6 +305,37 @@ A recording pauses while you can't see it, and plays on when you see it again. A
 WebM file always opens in its app. On Linux, or while **Modules** is off, every
 recording does.
 
+### The Board
+
+The Board is a tile where you and your agents draw on the same diagram. Turn on
+**Modules** and **Board** in **Settings → Experimental**, then open **Board** from
+the command palette.
+
+Draw boxes, ellipses, arrows, text and pen strokes from the toolbar. An arrow
+that starts or ends on a box stays attached when the box moves. The board's name
+in the corner opens the menu to switch, make or rename a board, and to choose how
+wobbly its lines are.
+
+To ask for a change, pick an agent at the bottom, write a line and press Return.
+The agent gets your message, a picture of the board and the names of the items
+you selected. What the agent draws appears on the board and glows for a moment.
+You can keep drawing meanwhile. If you both change the same item, the last change
+wins.
+
+| Key | What it does |
+|---|---|
+| `v`, `r`, `o`, `a`, `p`, `t` | Select, box, ellipse, arrow, pen, text |
+| `a` with two items selected | Joins them with an arrow |
+| Arrow keys or `h` `j` `k` `l` | Move what is selected, or the view |
+| Return or `i` | Writes in the selected item |
+| `x` or Delete | Erases what is selected |
+| `u`, Shift+`u` | Undoes and redoes your own changes |
+| `1` to `6`, `f` | Color, fill |
+| `+`, `-`, `0` | Zoom in, zoom out, show everything |
+| `s` | Goes to the message field |
+
+Your drawings stay when you turn **Board** off. The phone app does not show boards.
+
 ## Moving agents
 
 Cmd+Option+1–9 (Ctrl+Alt+1–9 on Linux) moves the active tile to that desktop and

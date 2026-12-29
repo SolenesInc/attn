@@ -17,6 +17,7 @@ mod crew_after_stop;
 mod delegations;
 mod desktop_order;
 mod document_store;
+mod draw_module;
 mod dropped_launches;
 mod ended_sessions;
 mod failed_chat;
