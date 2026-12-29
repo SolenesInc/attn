@@ -89,14 +89,15 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 		}
 		tools = append(tools, tool)
 	}
-	instructions := g.instructionsBySetting(c)
+	instructions := g.instructionsBySetting(c, false)
+	chatInstructions := g.instructionsBySetting(c, true)
 	if err := g.fail(); err != nil {
 		return err
 	}
 	do, record, read := c.Server.Do, c.Server.Record, c.Server.Read
 	server, err := json.Marshal(map[string]any{
 		"name": c.Server.Name, "description": c.Server.Description,
-		"instructions": instructions, "instruction_settings": c.InstructionSettings(),
+		"instructions": instructions, "chat_instructions": chatInstructions, "instruction_settings": c.InstructionSettings(),
 		"do":     scriptTool{Title: do.Title, Description: c.DoDescription(), Script: do.Script},
 		"record": scriptTool{Title: record.Title, Description: c.RecordDescription(), Script: record.Script},
 		"read":   scriptTool{Title: read.Title, Description: c.ReadDescription(), Script: read.Script},
@@ -122,11 +123,13 @@ func writeTools(c *catalog.Catalog, goRoot string) error {
 	return os.WriteFile(filepath.Join(goRoot, "daemon", "agent_tools_generated.json"), out.Bytes(), 0o644)
 }
 
-func (g *generator) instructionsBySetting(c *catalog.Catalog) map[string]string {
+func (g *generator) instructionsBySetting(c *catalog.Catalog, isChat bool) map[string]string {
 	keys := c.InstructionSettings()
-	for _, key := range keys {
-		if s, ok := setting.Lookup(key); !ok || s.Stage == setting.NotAFeature {
-			g.problems = append(g.problems, fmt.Sprintf("a map names setting %q, which is not a feature setting", key))
+	if !isChat {
+		for _, key := range keys {
+			if s, ok := setting.Lookup(key); !ok || s.Stage == setting.NotAFeature {
+				g.problems = append(g.problems, fmt.Sprintf("a map names setting %q, which is not a feature setting", key))
+			}
 		}
 	}
 	texts := map[string]string{}
@@ -137,7 +140,7 @@ func (g *generator) instructionsBySetting(c *catalog.Catalog) map[string]string 
 				on = append(on, key)
 			}
 		}
-		texts[strings.Join(on, ",")] = c.Instructions(func(key string) bool { return slices.Contains(on, key) })
+		texts[strings.Join(on, ",")] = c.InstructionsFor(func(key string) bool { return slices.Contains(on, key) }, isChat)
 	}
 	return texts
 }

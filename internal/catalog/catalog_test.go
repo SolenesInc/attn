@@ -106,6 +106,26 @@ func TestAFamilyOrAnArgBehindASettingIsOfferedOnlyWhileItIsOn(t *testing.T) {
 	}
 }
 
+func TestAChatOnlyMapAppearsOnlyInChatInstructions(t *testing.T) {
+	c, err := Load(catalogFS(map[string]string{
+		"chat.yaml": "groups:\n  - name: chat\n    usage: place\n    summary: chat cards\n    map:\n      setting: modules_enabled\n      chat_only: true\n      rows:\n        - {need: Put a card in your chat, tools: [chat_place]}\ncommands:\n  - {name: chat place, summary: place a card, runs: home, grant: own, effect: read, doc: Places a card.}\n",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := func(string) bool { return true }
+	off := func(string) bool { return false }
+	if got := c.Instructions(on); strings.Contains(got, "chat_place") {
+		t.Errorf("non-chat instructions include chat_only chat_place:\n%s", got)
+	}
+	if got := c.InstructionsFor(on, true); !strings.Contains(got, "chat_place") {
+		t.Errorf("chat instructions with setting on omit chat_place:\n%s", got)
+	}
+	if got := c.InstructionsFor(off, true); strings.Contains(got, "chat_place") {
+		t.Errorf("chat instructions with setting off include chat_place:\n%s", got)
+	}
+}
+
 func TestAnIntentMapOfAnySizeLoadsWithEveryRowAndItsClosingNote(t *testing.T) {
 	const closing = "Read the newest entry first."
 	for _, entries := range []int{100, 1_000} {

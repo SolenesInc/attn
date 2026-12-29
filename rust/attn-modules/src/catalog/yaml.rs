@@ -83,7 +83,7 @@ record!(Group, "catalog.Group", {
     "sections" => sections, "reference" => reference, "map" => map, "setting" => setting
 });
 record!(FamilyMap, "catalog.FamilyMap", {
-    "setting" => setting, "lead" => lead, "rows" => rows, "notes" => notes
+    "setting" => setting, "chat_only" => chat_only, "lead" => lead, "rows" => rows, "notes" => notes
 });
 record!(MapRow, "catalog.MapRow", {
     "need" => need, "tools" => tools, "references" => references, "guides" => guides,

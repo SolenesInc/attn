@@ -98,10 +98,11 @@ type Group struct {
 }
 
 type FamilyMap struct {
-	Setting string   `yaml:"setting"`
-	Lead    string   `yaml:"lead"`
-	Rows    []MapRow `yaml:"rows"`
-	Notes   string   `yaml:"notes"`
+	Setting  string   `yaml:"setting"`
+	ChatOnly bool     `yaml:"chat_only"`
+	Lead     string   `yaml:"lead"`
+	Rows     []MapRow `yaml:"rows"`
+	Notes    string   `yaml:"notes"`
 }
 
 type MapRow struct {
@@ -711,11 +712,15 @@ type IntentMap struct {
 }
 
 func (c *Catalog) IntentMap(on func(setting string) bool) IntentMap {
+	return c.IntentMapFor(on, true)
+}
+
+func (c *Catalog) IntentMapFor(on func(setting string) bool, isChat bool) IntentMap {
 	var m IntentMap
 	leadOf := map[string]IntentLead{}
 	for _, top := range c.TopLevel() {
 		family := top.Map()
-		if family == nil || family.Setting != "" && !on(family.Setting) {
+		if family == nil || family.Setting != "" && !on(family.Setting) || family.ChatOnly && !isChat {
 			continue
 		}
 		if lead := strings.TrimSpace(family.Lead); lead != "" {
@@ -804,7 +809,11 @@ func (c *Catalog) toolNamed(name string) (*Command, bool) {
 }
 
 func (c *Catalog) Instructions(on func(setting string) bool) string {
-	m := c.IntentMap(on)
+	return c.InstructionsFor(on, false)
+}
+
+func (c *Catalog) InstructionsFor(on func(setting string) bool, isChat bool) string {
+	m := c.IntentMapFor(on, isChat)
 	parts := []string{m.Opening}
 	var lines []string
 	for _, row := range m.Rows {

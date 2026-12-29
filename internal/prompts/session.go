@@ -18,8 +18,8 @@ var (
 	asksEnabled            = FlagField("asks_enabled", "Include ask guidance when the session launched with asks.")
 	ventEnabled            = FlagField("vent_enabled", "Include vent guidance when the session launched with usage analytics on.")
 	toolVentsEnabled       = FlagField("tool_vents_enabled", "Offer tool vents when the session launched with analytics.tool_vents on.")
-	modulesEnabled         = FlagField("modules_enabled", "Offer module screens and surfaces in the ask guidance when the session launched with modules_enabled on.")
-	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts in the ask guidance when the session launched with artifacts_enabled on.")
+	modulesEnabled         = FlagField("modules_enabled", "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on.")
+	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts in chat presentation and ask guidance when the session launched with artifacts_enabled on.")
 	botName                = Trimmed(TextField("bot_name", "The bot whose bot chat this session is, by its name."))
 	botID                  = Trimmed(TextField("bot_id", "That bot's id, which stays through a rename."))
 	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
@@ -98,6 +98,10 @@ var (
 		Choose(Enabled(chatSession), Compose(), Use("session.file-paths", "content/everyone/session/file-paths.md")),
 		Choose(Enabled(botChat), Compose(Use("session.bot-workers", "content/bot-chats/bot-workers.md", Bind("folder", Input(botFolder))), Use("session.other-bots", "content/bot-chats/other-bots.md")),
 			Choose(Present(botName), Use("session.bot-routine-workers", "content/bot-routines/workers.md", Bind("folder", Input(botFolder))), exceptBotWorker(delegationBoundary))))
+	chatPresentation = Use("session.chat-presentation", "content/agents/chat/presentation.md",
+		Bind("open_tell", forSurface("session.chat-open-tell", "content/agents/chat/open-tell")),
+		Bind("artifact", When(Enabled(artifactsEnabled), Use("session.chat-presentation-artifact", "content/agents/chat/presentation-artifact.md"))),
+		Bind("surface", When(Enabled(modulesEnabled), Use("session.chat-presentation-surface", "content/agents/chat/presentation-surface.md"))))
 	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/crew/quick-capture.md")
 	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))
 	gardenRules          = gardenRulesWith(forSurface, Join(" ", namingAgents, Choose(Enabled(chatSession), linkRule, terminalMention)))
@@ -145,7 +149,8 @@ var session = Recipient{
 						When(Present(gardenBeds), profileBeds),
 					))),
 				cliTeaching(queueGuidance, "turn", "agent"),
-				When(Enabled(asksEnabled), Compose(Choose(Present(botName), Compose(), exceptBotWorker(askRules)), cliTeaching(askCLI, "ask"))),
+				When(Enabled(chatSession), Choose(Present(botName), Compose(), exceptBotWorker(chatPresentation))),
+				When(Enabled(asksEnabled), Compose(Choose(Present(botName), Compose(), exceptBotWorker(Choose(Enabled(chatSession), askRulesChat, askRules))), cliTeaching(askCLI, "ask"))),
 				When(Enabled(ventEnabled), cliTeaching(ventGuidance, "vent")),
 				When(Enabled(selfReportPullRequests), cliTeaching(pullRequestGuidance, "pr")),
 			)),

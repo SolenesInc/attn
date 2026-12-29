@@ -17,6 +17,10 @@ use crate::door::{Door, send_line};
 use crate::watched::Watched;
 
 pub const CLAUDE: &str = "claude";
+pub const PLUG: &str = "plug";
+
+const PLUG_PLUGIN: &str = "attn-plug";
+const PLUG_MANIFEST: &str = "name = \"attn-plug\"\nversion = \"0.80.10\"\nattn_api_version = 7\n\n[plugin]\nkind = \"executable\"\npath = \"attn-plug\"\n";
 
 /// The names that a world's bin folder links to the stand-in agent. It plays the program that it was run as.
 pub const PROGRAMS: [&str; 11] = [
@@ -61,6 +65,7 @@ struct ChatRead {
     method: String,
     text: String,
     env: Vec<String>,
+    servers: Vec<Value>,
     instructions: String,
 }
 
@@ -103,6 +108,7 @@ struct Launch {
     harness: String,
     pid: u32,
     argv: Vec<String>,
+    env: Option<Vec<String>>,
     attn_session_id: String,
     polls_as_mod: bool,
     error: String,
@@ -179,11 +185,16 @@ impl Agents {
 
     /// The instructions with which the next chat that starts or comes back is opened.
     pub fn next_chat_instructions(&self) -> String {
+        self.next_chat_open().0
+    }
+
+    /// The instructions and MCP servers with which the next chat that starts or comes back is opened.
+    pub fn next_chat_open(&self) -> (String, Vec<Value>) {
         let opened = self.state.wait(
             |state| format!("a chat to open; read so far: {:?}", state.chat_reads),
             |state| state.chat_opens.pop_front(),
         );
-        opened.instructions
+        (opened.instructions, opened.servers)
     }
 
     /// Waits until the agent of a chat has read the words, as a prompt or to steer its run.
@@ -274,6 +285,16 @@ impl Run {
     /// What the program was started with after the flag.
     pub fn flag(&self, name: &str) -> Option<&str> {
         flag(&self.launch.argv, name)
+    }
+
+    /// An environment variable the program was started with.
+    pub fn env(&self, name: &str) -> Option<&str> {
+        let prefix = format!("{name}=");
+        self.launch
+            .env
+            .as_deref()?
+            .iter()
+            .find_map(|entry| entry.strip_prefix(&prefix))
     }
 
     /// The next prompt that the agent took.
@@ -452,6 +473,13 @@ pub fn install(bin: &Path, program: &Path, attn: Option<&Path>, harnesses: &[&st
     }
     if harnesses.contains(&PI) {
         link(&node_behind_any_version_manager(), "node");
+    }
+    if harnesses.contains(&PLUG) {
+        let plugin = bin.parent().unwrap().join("plugins").join(PLUG_PLUGIN);
+        fs::create_dir_all(&plugin).unwrap();
+        std::os::unix::fs::symlink(program, plugin.join(PLUG_PLUGIN)).unwrap();
+        fs::write(plugin.join("fakeagent.json"), config.to_string()).unwrap();
+        fs::write(plugin.join("attn-plugin.toml"), PLUG_MANIFEST).unwrap();
     }
     let trusted = |folder: &PathBuf| {
         let folder = folder.to_str().unwrap().to_string();

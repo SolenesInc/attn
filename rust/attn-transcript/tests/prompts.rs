@@ -217,6 +217,166 @@ fn the_roles_an_agent_reads_name_each_choice_and_the_fallback() {
 }
 
 #[test]
+fn chat_presentation_and_chat_place_stay_scoped_to_chats() {
+    let prefix = |text: &'static str| text.split("{{").next().unwrap().trim();
+    let presentation = prefix(include_str!(
+        "../../../internal/prompts/content/agents/chat/presentation.md"
+    ));
+    let presentation_artifact =
+        include_str!("../../../internal/prompts/content/agents/chat/presentation-artifact.md")
+            .trim();
+    let presentation_surface =
+        include_str!("../../../internal/prompts/content/agents/chat/presentation-surface.md")
+            .trim();
+    let open_tell_tools =
+        include_str!("../../../internal/prompts/content/agents/chat/open-tell-tools.md").trim();
+    let open_tell_cli =
+        include_str!("../../../internal/prompts/content/agents/chat/open-tell-cli.md").trim();
+    let ask_visuals_terminal = prefix(include_str!(
+        "../../../internal/prompts/content/agents/ask/visuals.md"
+    ));
+    let ask_visuals_chat = prefix(include_str!(
+        "../../../internal/prompts/content/agents/ask/visuals-chat.md"
+    ));
+    let ask_visuals_chat_artifact =
+        include_str!("../../../internal/prompts/content/agents/ask/visuals-chat-artifact.md")
+            .trim();
+    let ask_visuals_chat_surface =
+        include_str!("../../../internal/prompts/content/agents/ask/visuals-chat-surface.md").trim();
+    let ask_rules = prefix(include_str!(
+        "../../../internal/prompts/content/agents/ask/rules.md"
+    ));
+
+    let all_settings: Vec<String> = prompts::hint_settings()
+        .into_iter()
+        .map(String::from)
+        .collect();
+    let terminal_cli = Launch {
+        garden: true,
+        asks: true,
+        settings: all_settings.clone(),
+        ..Launch::default()
+    };
+    let terminal_tools = Launch {
+        agent_tools: true,
+        ..terminal_cli.clone()
+    };
+    for (name, launch) in [
+        ("terminal CLI", &terminal_cli),
+        ("terminal tools", &terminal_tools),
+    ] {
+        let told = launch.instructions();
+        assert!(
+            told.contains(ask_visuals_terminal)
+                && !told.contains(presentation)
+                && !told.contains(ask_visuals_chat),
+            "{name} leaked chat presentation or chat ask visuals:\n{told}"
+        );
+        assert!(
+            !launch.shell_hints().contains("attn chat place"),
+            "{name} shell hints include attn chat place:\n{}",
+            launch.shell_hints()
+        );
+        assert!(
+            !told.contains("attn chat place") && !told.contains("chat_place"),
+            "{name} mentions chat_place:\n{told}"
+        );
+    }
+
+    let chat_tools = Launch {
+        chat: true,
+        ..terminal_tools.clone()
+    };
+    let chat_told = chat_tools.instructions();
+    for want in [
+        presentation,
+        presentation_artifact,
+        presentation_surface,
+        open_tell_tools,
+        ask_visuals_chat,
+        ask_visuals_chat_artifact,
+        ask_visuals_chat_surface,
+    ] {
+        assert!(
+            chat_told.contains(want),
+            "chat tools launch omits {want:?}:\n{chat_told}"
+        );
+    }
+    assert!(
+        !chat_told.contains(ask_visuals_terminal),
+        "chat tools launch includes terminal ask visuals:\n{chat_told}"
+    );
+
+    let chat_cli = Launch {
+        chat: true,
+        ..terminal_cli.clone()
+    };
+    assert!(
+        chat_cli.shell_hints().contains("`attn chat place`"),
+        "chat CLI shell hints with modules_enabled on omit attn chat place:\n{}",
+        chat_cli.shell_hints()
+    );
+    let chat_cli_told = chat_cli.instructions();
+    assert!(
+        chat_cli_told.contains(presentation) && chat_cli_told.contains(open_tell_cli),
+        "chat CLI launch omits presentation or CLI open/tell spellings:\n{chat_cli_told}"
+    );
+    let chat_cli_no_settings = Launch {
+        settings: Vec::new(),
+        ..chat_cli.clone()
+    };
+    assert!(
+        !chat_cli_no_settings
+            .shell_hints()
+            .contains("attn chat place"),
+        "chat CLI shell hints without modules_enabled include attn chat place"
+    );
+
+    let chat_no_asks = Launch {
+        asks: false,
+        settings: Vec::new(),
+        ..chat_tools.clone()
+    };
+    let no_asks_told = chat_no_asks.instructions();
+    assert!(no_asks_told.contains(presentation));
+    for omitted in [
+        ask_rules,
+        ask_visuals_chat,
+        presentation_artifact,
+        presentation_surface,
+    ] {
+        assert!(
+            !no_asks_told.contains(omitted),
+            "chat launch with asks, artifacts, and modules off includes {omitted:?}"
+        );
+    }
+
+    for (name, launch) in [
+        ("bot chat", bot(|b| b.in_bot_chat = true)),
+        ("bot routine", bot(|_| {})),
+        (
+            "bot worker chat",
+            Launch {
+                bot_worker: true,
+                ..chat_tools
+            },
+        ),
+    ] {
+        let launch = Launch {
+            asks: true,
+            agent_tools: true,
+            settings: all_settings.clone(),
+            ..launch
+        };
+        let told = launch.instructions();
+        assert!(
+            !told.contains(presentation) && !told.contains(ask_visuals_chat),
+            "{name} includes chat presentation or chat ask visuals"
+        );
+    }
+}
+
+#[test]
 fn a_delegate_opens_with_its_task_and_the_guidance_of_its_role() {
     let guidance = prompts::delegation_execution_guidance("Builder", "Build it.");
     assert!(guidance.contains("Builder") && guidance.contains("Build it."));

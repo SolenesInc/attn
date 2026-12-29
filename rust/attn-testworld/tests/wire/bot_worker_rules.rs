@@ -23,10 +23,12 @@ macro_rules! text {
 
 /// The rules on asking, on other agents and on starting agents that all agents share but bots and their workers, each up
 /// to the first word that attn fills in.
-fn shared_rules() -> [&'static str; 4] {
+fn shared_rules() -> [&'static str; 6] {
     [
         text!("agents/ask/rules.md"),
         text!("agents/ask/visuals.md"),
+        text!("agents/ask/visuals-chat.md"),
+        text!("agents/chat/presentation.md"),
         text!("agents/agent-trust.md"),
         text!("agents/delegation-boundary.md"),
     ]
@@ -110,24 +112,32 @@ fn an_agent_that_is_no_bots_worker_reads_the_shared_rules_in_full() {
     let (app, cli) = (w.app(), w.client());
     let [_, _] = a_bot_and_its_routine(&w, &app, &cli);
     let [of_bot, of_routine] = [(); 2].map(|()| w.next_chat_instructions());
-    let [ask, visuals, trust, boundary] = shared_rules();
+    let [ask, visuals, visuals_chat, presentation, trust, boundary] = shared_rules();
     for instructions in [of_bot, of_routine] {
         assert!(!instructions.contains(trust), "a bot reads\n{instructions}");
+        assert!(
+            !instructions.contains(presentation),
+            "a bot reads chat presentation\n{instructions}"
+        );
     }
 
     let lead = w.spawn(&app, CLAUDE, &w.path("lead"), |_| {});
     let run = w.launched(&lead);
     app.await_session(&lead, |s| s.state == STATE_IDLE);
-    let mut read = vec![run.instructions()];
+    let mut read = vec![("terminal", run.instructions())];
     for agent in WORKERS {
         let (_, started) = starts(&w, &cli, &lead, agent, "Port the client");
-        read.push(started.instructions);
+        read.push((agent.1, started.instructions));
     }
-    for instructions in read {
-        for shared in [ask, visuals, trust, boundary] {
+    for (kind, instructions) in read {
+        let expected: &[&str] = match kind {
+            "chat" => &[ask, visuals_chat, presentation, trust, boundary],
+            _ => &[ask, visuals, trust, boundary],
+        };
+        for shared in expected {
             assert!(
                 instructions.contains(shared),
-                "an agent reads\n{instructions}"
+                "a {kind} agent omits {shared:?} in\n{instructions}"
             );
         }
     }
@@ -144,7 +154,7 @@ fn a_bots_chat_its_routine_and_other_agents_each_read_their_own_rules_for_asks_a
     let terminal = w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
     let of_terminal = w.launched(&terminal).instructions();
 
-    let [ask, visuals, _, _] = shared_rules();
+    let [ask, visuals, visuals_chat, presentation, _, _] = shared_rules();
     let garden = text!("agents/garden.md").split("{{").next().unwrap().trim();
     let links = text!("everyone/link-rule.md").trim();
     let slugs = text!("agents/garden/mention-terminal.md").trim();
@@ -156,6 +166,8 @@ fn a_bots_chat_its_routine_and_other_agents_each_read_their_own_rules_for_asks_a
     let texts = [
         ask,
         visuals,
+        visuals_chat,
+        presentation,
         garden,
         links,
         slugs,
@@ -169,7 +181,7 @@ fn a_bots_chat_its_routine_and_other_agents_each_read_their_own_rules_for_asks_a
         (
             "a chat of no bot",
             of_chat,
-            vec![ask, visuals, garden, links],
+            vec![ask, visuals_chat, presentation, garden, links],
         ),
         ("a terminal", of_terminal, vec![ask, visuals, garden, slugs]),
     ] {

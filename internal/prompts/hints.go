@@ -59,6 +59,8 @@ func (h Hints) ForLaunch(l Launch) string {
 			return l.Asks
 		case hint.Family == "vent":
 			return l.Vent
+		case hint.Family == "chat":
+			return l.Chat && (hint.Setting == "" || l.on(hint.Setting))
 		}
 		return hint.Setting == "" || l.on(hint.Setting)
 	})
