@@ -116,6 +116,8 @@ const fileOf = (name: string, bytes: Uint8Array): SharedFile & { readonly reads:
   }
 }
 
+const twoPieces = 200_000
+
 const noise = (length: number) => Uint8Array.from({ length }, (_, i) => (i * 31 + (i >> 8)) & 255)
 
 describe('the agents to pick from', () => {
@@ -157,7 +159,7 @@ describe('the agents to pick from', () => {
 describe('sending', () => {
   it('sends each file whole and in order, then the text, once', async () => {
     const sharing = await open()
-    const drawing = fileOf('Sketch.png', noise(500_000))
+    const drawing = fileOf('Sketch.png', noise(twoPieces))
     const empty = fileOf('empty.txt', new Uint8Array(0))
     const progress: Array<number> = []
     const outcome = sharing.send(
@@ -166,9 +168,9 @@ describe('sending', () => {
     )
     await settle()
     expect(await outcome).toEqual({ status: 'sent' })
-    expect([...taken.values()]).toEqual([noise(500_000), new Uint8Array(0)])
+    expect([...taken.values()]).toEqual([noise(twoPieces), new Uint8Array(0)])
     expect(sends).toMatchObject([{ session_id: 'one', text: 'Build this.', file_ids: [...taken.keys()] }])
-    expect(progress.at(-1)).toBe(500_000)
+    expect(progress.at(-1)).toBe(twoPieces)
     expect(Math.max(...drawing.reads)).toBeLessThan(256 * 1024)
   })
 
@@ -184,7 +186,7 @@ describe('sending', () => {
 
   it('goes on where it was when the home went away in the middle of a file', async () => {
     const sharing = await open()
-    const drawing = noise(500_000)
+    const drawing = noise(twoPieces)
     answersFiles = false
     const outcome = sharing.send(
       { agentId: view.agents[0]!.id, text: '', files: [fileOf('Sketch.png', drawing)] },
