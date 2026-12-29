@@ -3278,6 +3278,22 @@ fn list_markers_before_existing_words_after_prose_continue_the_list_on_shift_ent
 }
 
 #[test]
+fn a_list_marker_committed_with_its_words_keeps_the_caret_after_them() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = opened(daemon);
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.gesture(|app| app.type_text("Check"));
+    press_chord(&mut world, "shift+enter");
+    world.gesture(|app| app.runtime.ime(rune::Ime::Commit("- 一".into())));
+    world.gesture(|app| app.type_text("!"));
+    press_chord(&mut world, "shift+enter");
+    world.gesture(|app| app.type_text("two"));
+    press(&mut world, Key::Enter);
+    assert_eq!(sent(&world, "chat_send")[0]["text"], "Check\n- 一!\n- two");
+}
+
+#[test]
 fn rich_composer_auto_formats_markdown_and_serializes_clean_markdown_on_send() {
     let daemon = Daemon::scripted();
     daemon.on("chat_send", |_| talked());
