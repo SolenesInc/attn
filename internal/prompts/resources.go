@@ -109,6 +109,10 @@ func workflowSkillRecipient(skill string) Recipient {
 		name := strings.TrimSuffix(strings.TrimPrefix(reference, source+"/references/"), ".md")
 		r.Events = append(r.Events, On(name, "reference", "Loaded on demand through the installed "+skill+" skill.", Document(id+"."+name, reference)))
 	}
+	for _, example := range globContent(source + "/references/*/*/*.md") {
+		name := strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(example, source+"/references/"), ".md"), "/", "-")
+		r.Events = append(r.Events, On(name, "reference", "An example that a process reference of the installed "+skill+" skill links to.", Document(id+"."+name, example)))
+	}
 	for _, principle := range globContent(source + "/principles/*.md") {
 		name := "principle-" + strings.TrimSuffix(strings.TrimPrefix(principle, source+"/principles/"), ".md")
 		r.Events = append(r.Events, On(name, "principle", "Loaded on demand through the "+skill+" skill's principle index or a process reference that names it.", Document(id+"."+name, principle)))

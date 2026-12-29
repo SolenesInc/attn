@@ -9621,6 +9621,18 @@
           }
         },
         {
+          "id": "feature-map-features-notes",
+          "delivery": "reference",
+          "description": "An example that a process reference of the installed attn-workflow skill links to.",
+          "body": {
+            "kind": "text",
+            "id": "attn-workflow-skill.feature-map-features-notes",
+            "source": "content/skills/attn-workflow/references/feature-map/features/notes.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        },
+        {
           "id": "principle-attack-the-premise",
           "delivery": "principle",
           "description": "Loaded on demand through the attn-workflow skill's principle index or a process reference that names it.",
@@ -14525,5 +14537,5 @@
       ]
     }
   ],
-  "definitions_hash": "1a93d39616e1da0beec4bff6dccf1c1da5ffb7607647934b0b21c409156d11ba"
+  "definitions_hash": "e9fc348373c801e78b564b5409d13fb321c5d895b2a79ded16f2d0e5af0a091b"
 }

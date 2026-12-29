@@ -1,0 +1,23 @@
+NOTES_FILE=$(mktemp) || return 1
+export NOTES_FILE
+
+drive "notes add puts a note in the list"
+  run notes add "Buy ferns"
+  exits 0
+  becomes "Buy ferns" notes ls
+
+drive "notes remove drops one note and keeps the other notes"
+  run notes add "Rome"
+  run notes add "Oslo"
+  becomes "Rome" notes ls
+  becomes "Oslo" notes ls
+  run notes remove "Rome"
+  exits 0
+  run notes ls
+  lacks "Rome"
+  prints "Oslo"
+
+drive "notes remove fails on a missing note and names that note"
+  run notes remove "Atlantis"
+  exits 1
+  prints "no note: Atlantis"
