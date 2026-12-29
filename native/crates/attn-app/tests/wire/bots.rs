@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
@@ -1653,7 +1654,7 @@ fn the_header_of_a_bots_chat_waits_while_a_question_that_the_bot_passed_on_is_op
 }
 
 #[test]
-fn three_dots_stand_where_a_bots_reply_will_come_until_its_first_words() {
+fn three_dots_stand_below_a_bots_last_words_until_it_is_done_with_the_persons_message() {
     let initial = with_bots(
         InitialStateMessage {
             selected_profile_id: Some("work".into()),
@@ -1672,36 +1673,104 @@ fn three_dots_stand_where_a_bots_reply_will_come_until_its_first_words() {
     );
     let mut world = World::start(Daemon::scripted().state(initial));
     world.open_desktop();
+    world.reduce_motion();
     let rows = json!([
         {"_tag": "user", "id": "u1", "entry": 1, "text": "Who gets the letter?"},
         {"_tag": "assistant", "id": "a1", "entry": 2, "text": "Mr Berg does."},
-        {"_tag": "user", "id": "u2", "entry": 3, "text": "And the invoice?"},
-        {"_tag": "assistant", "id": "a2", "entry": 4, "text": "You do."},
+        {"_tag": "user", "id": "u2", "entry": 4, "text": "And the invoice?"},
+        {"_tag": "assistant", "id": "a2", "entry": 5, "text": "I'll look in your notes."},
+        {"_tag": "call", "id": "c1", "entry": 6, "kind": "execute", "name": "Bash",
+         "subject": "ls", "status": "running", "approval": {"state": "waiting"}},
     ]);
+    let rows = rows.as_array().expect("rows");
     let mut seq = 0;
-    let mut dots = |rows: &[Value], status: &str| {
+    let mut shows = |rows: &[Value], state: Value| {
         seq += 1;
         world.daemon.deliver(
             "wire-client/s-iris",
             seq,
             true,
-            &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": rows, "state": {"status": status}}}]),
+            &json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": rows, "state": state}}]),
         );
-        world.reduce_motion();
         world.settle();
         let side = 8.0 * world.runtime().env.scale;
         let [_, top, _, high] = (world.screen())
             .bounds(Target::key("tile.p-bot.chat"))
             .expect("the chat stands somewhere")
             .map(|pt| pt * world.runtime().env.scale);
-        (attn_testkit::drawn(world.runtime()).iter())
+        let dots = (attn_testkit::drawn(world.runtime()).iter())
             .filter(|drawn| drawn.rect[2..] == [side, side] && drawn.radii[0] > 0.0)
             .filter(|drawn| (top..top + high).contains(&drawn.rect[1]))
-            .count()
+            .count();
+        let screen = world.screen().to_string();
+        let line = [
+            "Working for",
+            "Needs your OK",
+            "Compacting for",
+            "Running in the background",
+        ]
+        .into_iter()
+        .find(|words| screen.contains(words));
+        (dots, line)
     };
-    let rows = rows.as_array().expect("rows");
-    assert_eq!(dots(&rows[..2], "idle"), 0);
-    assert_eq!(dots(&rows[..3], "working"), 3);
-    assert_eq!(dots(&rows[..4], "working"), 0);
-    assert_eq!(dots(&rows[..3], "idle"), 0);
+    let since = attn_testkit::WALL_START_MS;
+    let run = |status: &str, began: i64| {
+        json!({"status": status, "since": since,
+               "stopTarget": {"conversation": "c1", "entry": began}})
+    };
+    let with = |mut state: Value, field: &str, value: Value| {
+        state[field] = value;
+        state
+    };
+    let queued = |item: Value| with(run("working", 6), "inbox", json!([item]));
+    let task = json!([{"id": "b1", "kind": "command", "description": "Run the tests"}]);
+
+    assert_eq!(shows(&rows[..2], json!({"status": "idle"})), (0, None));
+    assert_eq!(shows(&rows[..3], run("working", 4)), (3, None));
+    assert_eq!(shows(&rows[..4], run("working", 4)), (3, None));
+    assert_eq!(
+        shows(rows, run("working", 4)),
+        (0, Some("Needs your OK")),
+        "the bot waits for the person"
+    );
+    assert_eq!(shows(&rows[..4], json!({"status": "idle"})), (0, None));
+    assert_eq!(
+        shows(&rows[..4], run("working", 6)),
+        (0, None),
+        "attn started the run after the person's last message"
+    );
+    assert_eq!(
+        shows(&rows[..4], run("working", 3)),
+        (3, None),
+        "the person wrote in a run that attn started"
+    );
+    assert_eq!(
+        shows(
+            &rows[..4],
+            queued(json!({"author": {"id": "me", "name": "Me"}, "text": "Hi"}))
+        ),
+        (3, None),
+        "the person's words wait in a run that attn started"
+    );
+    assert_eq!(
+        shows(
+            &rows[..4],
+            queued(json!({"from": {"kind": "attn"}, "text": "Note"}))
+        ),
+        (0, None),
+        "only attn's words wait"
+    );
+    assert_eq!(
+        shows(&rows[..4], run("compacting", 6)),
+        (0, Some("Compacting for"))
+    );
+    assert_eq!(
+        shows(&rows[..4], with(run("working", 4), "background", task)),
+        (3, Some("Running in the background"))
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(3)),
+        "no line counts the seconds of a bot's work"
+    );
 }

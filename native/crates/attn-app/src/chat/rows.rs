@@ -66,7 +66,9 @@ pub(super) fn build(
         return rune::el();
     };
     let Some(item) = tile.items.get(i) else {
-        return chat_reply_dots(format!("tile.{pane}.chat.{REPLY_DOTS}"), t);
+        let last = tile.items.last().and_then(|item| item.row.kind());
+        let under_words = last == Some(RowKind::Assistant);
+        return chat_reply_dots(format!("tile.{pane}.chat.{REPLY_DOTS}"), under_words, t);
     };
     if item.row.kind() == Some(RowKind::Card) {
         let selected = tile.row() == Some(item.key.as_str());

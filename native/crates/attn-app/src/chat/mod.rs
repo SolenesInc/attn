@@ -555,12 +555,31 @@ fn typical(item: &Item) -> f32 {
     }
 }
 
-/// Whether the chat works on the person's newest message and has said nothing about it yet.
+/// Whether the chat works on a message of the person, also when it has said something about it.
+/// It does not in a run that attn started, until the person writes in it.
 fn reply_to_come(chat: &Chat, tile: &Tile) -> bool {
-    let newest = (tile.items.iter().rev())
-        .filter_map(|item| item.row.kind())
-        .find(|kind| matches!(kind, RowKind::User | RowKind::Assistant));
-    newest == Some(RowKind::User) && talk::working(chat) && !approval::waits(tile)
+    let persons = |said: &Value| {
+        said.get("from").is_none()
+            && said.pointer("/author/id").and_then(Value::as_str) != Some("attn")
+    };
+    let state = chat.state();
+    let queued = || {
+        let inbox = state.and_then(|state| state.get("inbox")?.as_array());
+        inbox.into_iter().flatten().any(persons)
+    };
+    let in_open_run = || {
+        let began = state.and_then(|state| state.pointer("/stopTarget/entry")?.as_i64());
+        let newest = (chat.rows().rev())
+            .find(|row| row.kind() == Some(RowKind::User) && persons(row.value()))
+            .and_then(|row| row.value().get("entry")?.as_i64());
+        began.zip(newest).is_some_and(|(began, said)| said >= began)
+    };
+    talk::working(chat) && !approval::waits(tile) && (in_open_run() || queued())
+}
+
+fn bot_of<'a>(facts: &'a attn_client::Facts, session: &str) -> Option<&'a attn_protocol::Bot> {
+    let session = facts.sessions.iter().find(|s| s.id == session)?;
+    crate::sidebar::bots::bot_for_session(facts, session)
 }
 
 fn covered_by_home(state: &State) -> bool {
@@ -872,11 +891,7 @@ pub(crate) fn body(
     let owned_pane = pane.to_owned();
     let keyed = owned_session.clone();
     let doc_ctx = Rc::new(rows::DocContext::for_session(facts, session));
-    let bot = facts
-        .sessions
-        .iter()
-        .find(|s| s.id == session)
-        .and_then(|s| crate::sidebar::bots::bot_for_session(facts, s));
+    let bot = bot_of(facts, session);
     let dots = bot.is_some() && chat.looked().is_none() && reply_to_come(chat, tile);
     let list = attn_ui::blocks::chat_rows(list_key(pane))
         .growth(GrowthSpec::default())
@@ -904,11 +919,15 @@ pub(crate) fn body(
             move |s: &mut State, range| cards::seen(s, &session, range)
         });
     let live_card = (chat.looked().is_none())
-        .then(|| state_line::live_card((pane, session), chat, tile, (now_ms, still), t))
+        .then(|| {
+            let of = (pane, session, bot.is_some());
+            state_line::live_card(of, chat, tile, (now_ms, still), t)
+        })
         .flatten();
     let nothing_said =
         (tile.items.iter()).all(|item| item.left_behind || failed_run::continued(&item.row));
-    let empty_bot = (nothing_said && live_card.is_none() && chat.looked().is_none())
+    let at_rest = live_card.is_none() && !talk::working(chat) && chat.looked().is_none();
+    let empty_bot = (nothing_said && at_rest)
         .then_some(bot)
         .flatten()
         .map(|bot| {

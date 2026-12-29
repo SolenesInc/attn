@@ -9766,6 +9766,10 @@ impl IrisChat {
         let mut state = chat_state(status);
         state["since"] = json!(attn_testkit::WALL_START_MS - 12_000);
         state["model"]["harness"] = json!("claude");
+        let heard = (self.rows.iter().rev()).find(|row| row["_tag"] == "user");
+        if let Some(heard) = heard.filter(|_| status == "working") {
+            state["stopTarget"] = json!({"conversation": "c1", "entry": heard["entry"]});
+        }
         let courier = world.daemon.sent_of("chat_watch")[0]["courier"]
             .as_str()
             .expect("the chat is watched")
@@ -10320,14 +10324,20 @@ fn bot_question_header(dark: bool) {
     snap(&mut pressed, "bot-question-header-pressed", dark);
 }
 
-/// A bot that works on the person's message and has said nothing about it yet.
+/// A bot that works on the person's message, before and after its first words about it.
 fn bot_reply_to_come(dark: bool) {
-    let chat = iris_chat().hears("Who gets the letter about the tap?");
-    snap(
-        &mut chat.open_as(dark, "working", (1100.0, 640.0)),
-        "bot-reply-to-come",
-        dark,
-    );
+    let asked = || iris_chat().hears("Who gets the letter about the tap?");
+    let answering = asked().says("I'll look in the letter and in your notes.");
+    for (chat, name) in [
+        (asked(), "bot-reply-to-come"),
+        (answering, "bot-reply-goes-on"),
+    ] {
+        snap(
+            &mut chat.open_as(dark, "working", (760.0, 530.0)),
+            name,
+            dark,
+        );
+    }
 }
 
 /// The page of a bot's routine whose worker has not finished when the next times come.

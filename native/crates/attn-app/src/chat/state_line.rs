@@ -11,13 +11,13 @@ use super::Tile;
 use crate::State;
 
 pub(super) fn live_card(
-    (pane, session): (&str, &str),
+    (pane, session, bots_own): (&str, &str, bool),
     chat: &Chat,
     tile: &Tile,
     (now_ms, still): (i64, bool),
     t: &Tokens,
 ) -> Option<El> {
-    let line = live_line((pane, session), chat, tile, (now_ms, still), t);
+    let line = live_line((pane, session, bots_own), chat, tile, (now_ms, still), t);
     let background = background((pane, session), chat, tile, line.is_some(), now_ms, t);
     let sections: Vec<El> = line.into_iter().chain(background).collect();
     (!sections.is_empty()).then(|| chat_live_card(sections, t))
@@ -119,7 +119,7 @@ fn background_noun(running: &[Value]) -> &'static str {
 }
 
 fn live_line(
-    (pane, session): (&str, &str),
+    (pane, session, bots_own): (&str, &str, bool),
     chat: &Chat,
     tile: &Tile,
     (now_ms, still): (i64, bool),
@@ -134,6 +134,7 @@ fn live_line(
         Some("working") if super::approval::waits(tile) => {
             ("Needs your OK".to_owned(), t.warning, LiveMark::None)
         }
+        Some("working") if bots_own => return None,
         Some("working") => (
             busy("Working"),
             t.state_working,
@@ -262,6 +263,11 @@ fn working_next_change(state: &State, now_ms: i64, window_visible: bool) -> Opti
             .get(session)
             .filter(|chat| !super::approval::waits(tile) && super::talk::working(chat))
             .and_then(|chat| chat.state())
+            .filter(|chat_state| {
+                let compacts =
+                    chat_state.get("status").and_then(Value::as_str) == Some("compacting");
+                compacts || super::bot_of(&state.facts, session).is_none()
+            })
             .is_some_and(|state| state.get("since").and_then(Value::as_f64).is_some())
     });
     working.then(|| (now_ms / 1000 + 1) * 1000)

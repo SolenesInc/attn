@@ -88,19 +88,17 @@ pub fn chat_measure(inner: El) -> El {
         .child(inner)
 }
 
-/// The busy dots where the first line of a reply will stand, a turn below the last row.
-pub fn chat_reply_dots(key: impl Into<String>, t: &Tokens) -> El {
+/// The busy dots where the next line of a reply will stand, under the agent's own words or under
+/// the person's message.
+pub fn chat_reply_dots(key: impl Into<String>, under_words: bool, t: &Tokens) -> El {
     let dots = row()
         .key(key.into())
         .h(24.0)
         .items_center()
         .child(BusyDots::Large.build(None, t));
-    door::frame(
-        col().w_full().child(chat_measure(dots)),
-        Space::S12,
-        Space::S32,
-        Space::S16,
-    )
+    let dots = chat_measure(door::inset(dots, Space::S8, Space::S0));
+    let above = if under_words { Space::S0 } else { Space::S12 };
+    door::frame(col().w_full().child(dots), above, Space::S0, Space::S16)
 }
 
 pub fn spaced_row(inner: El, gap: RowGap) -> El {
