@@ -216,10 +216,6 @@ impl Chat {
         let _syncing = self.syncing.lock().await;
         loop {
             let head = self.log.head().await?;
-            let launched = !head.desired.harness.is_empty();
-            if !launched {
-                return Ok(head);
-            }
             let desired = self.desired_from(&head).await;
             if desired == head.desired {
                 return Ok(head);
@@ -235,12 +231,21 @@ impl Chat {
             }
         }
     }
+
+    /// A chat that no launch reached keeps its harness open, so that its launch records the model too.
+    async fn sync_launched(&self) -> Result<(), Error> {
+        let launched = !self.log.head().await?.desired.harness.is_empty();
+        if launched {
+            self.sync_desired().await?;
+        }
+        Ok(())
+    }
 }
 
 impl Harness {
     pub async fn sync(&self, session: &str) -> Result<(), Error> {
         let chat = self.held_chat(session).await?;
-        chat.sync_desired().await?;
+        chat.sync_launched().await?;
         chat.clear_start_refusal();
         Ok(())
     }
@@ -261,7 +266,7 @@ impl Harness {
             if desired_changed {
                 chat.clear_start_refusal();
                 life.go("chatSync", async move {
-                    let _ = chat.sync_desired().await;
+                    let _ = chat.sync_launched().await;
                 });
             }
         }
