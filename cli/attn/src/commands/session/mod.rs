@@ -1,12 +1,12 @@
 mod help_generated;
 mod table_generated;
 
+use super::support::short_stamp;
 use super::{Run, Stop, print_stdout};
 use crate::client::Reply;
 use crate::command::{self, Answer, Command, Family, Parsed};
 use attn::go::quote::quote;
 use attn::go::tabwriter;
-use attn::go::time::Time;
 use attn_protocol::session_id::short;
 use attn_protocol::{
     SessionInstructionsResult, SessionLedgerEntry, SessionListResult, SessionReopen,
@@ -382,13 +382,6 @@ fn closer(entry: &SessionLedgerEntry) -> Cow<'_, str> {
 
 fn or_dash(value: &str) -> &str {
     if value.trim().is_empty() { "-" } else { value }
-}
-
-fn short_stamp(stamp: &str) -> String {
-    Time::parse_rfc3339(stamp).map_or_else(
-        |_| stamp.to_string(),
-        |at| at.format_local("2006-01-02 15:04"),
-    )
 }
 
 fn ledger_state(entry: &SessionLedgerEntry) -> String {

@@ -2,6 +2,7 @@ use super::{Run, Stop, USAGE_UNKNOWN_FLAG};
 use crate::client::{Client, SendError};
 use attn::go::flag::{Flag, FlagDefault, FlagError, FlagSet};
 use attn::go::quote::quote;
+use attn::go::time::Time;
 use attn_protocol::CallerSessionMessage;
 use std::fmt::Write as _;
 use std::fs::File;
@@ -20,6 +21,13 @@ pub fn format_bytes(bytes: i64) -> String {
     } else {
         format!("{:.1} GB", bytes as f64 / 1_000_000_000.0)
     }
+}
+
+pub fn short_stamp(stamp: &str) -> String {
+    Time::parse_rfc3339(stamp).map_or_else(
+        |_| stamp.to_string(),
+        |at| at.format_local("2006-01-02 15:04"),
+    )
 }
 
 pub const fn bool_flag(name: &'static str) -> Flag<'static> {

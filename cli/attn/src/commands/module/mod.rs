@@ -1,4 +1,5 @@
 mod help_generated;
+mod show;
 mod table_generated;
 
 use super::support::format_bytes;
@@ -8,11 +9,10 @@ use crate::command::{self, Command, Family, Parsed};
 use std::fmt::Write as _;
 
 use attn_protocol::{
-    ModuleCommand, ModuleCommandRunResult, ModuleData, ModuleDataChangeResult, ModuleDataResult,
-    ModuleFilesResult, ModuleListResult, ModuleListing, ModuleOpenResult, ModuleProblem,
-    ModuleProgramListing, ModuleProgramsResult, ModulePullResult, ModulePushResult,
-    ModuleRemoveResult, ModuleResult, ModuleScreenShown, ModuleShowResult, ModuleUndoResult,
-    ModuleVersion,
+    ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult, ModuleFilesResult,
+    ModuleListResult, ModuleListing, ModuleOpenResult, ModuleProblem, ModuleProgramListing,
+    ModuleProgramsResult, ModulePullResult, ModulePushResult, ModuleRemoveResult, ModuleResult,
+    ModuleShowResult, ModuleUndoResult,
 };
 
 struct Module;
@@ -62,7 +62,7 @@ impl Family for Module {
             }
             "show" => {
                 let shown: ModuleShowResult = command::decode(run, self, cmd, &result)?;
-                shown_module(&shown)
+                show::shown_module(run.paths, &shown)
             }
             "pull" => {
                 let pulled: ModulePullResult = command::decode(run, self, cmd, &result)?;
@@ -301,17 +301,6 @@ fn opened_screen(opened: &ModuleOpenResult) -> String {
     }
 }
 
-fn maker(version: &ModuleVersion) -> String {
-    let Some(maker) = &version.made_by else {
-        return String::new();
-    };
-    match (maker.kind.as_str(), maker.session_id.as_deref()) {
-        ("folder", _) => " by a save in the folder".to_string(),
-        ("agent", Some(session)) => format!(" by agent {session}"),
-        (kind, _) => format!(" by the {kind}"),
-    }
-}
-
 const HEADER: [&str; 8] = [
     "MODULE", "TITLE", "RUNS", "VERSIONS", "STORED", "CHANGED", "FOLDER", "PROBLEM",
 ];
@@ -335,155 +324,31 @@ fn table(modules: &[ModuleListing]) -> String {
     aligned(HEADER, rows)
 }
 
-fn shown_screen(screen: &ModuleScreenShown) -> String {
-    let mut out = String::new();
-    let seen = if screen.shown {
-        "a window shows it"
-    } else {
-        "no window shows it, so its problems and warnings are unknown until one does"
-    };
-    let draws = match (&screen.script, &screen.surface) {
-        (Some(script), _) => script.clone(),
-        (None, Some(surface)) => format!("the surface {surface}"),
-        (None, None) => String::new(),
-    };
-    let _ = writeln!(
-        out,
-        "  {}: {draws} in the {}; {seen}",
-        screen.name, screen.place
-    );
-    for problem in &screen.problems {
-        out.push_str("    problem: ");
-        if problem.line > 0 {
-            let _ = write!(out, "line {}: ", problem.line);
-        }
-        let _ = writeln!(
-            out,
-            "{}\n      {}",
-            problem.text.replace('\n', "\n      "),
-            problem.fix
-        );
-    }
-    if !screen.warnings.is_empty() {
-        out.push_str("    warnings:\n");
-    }
-    for warning in &screen.warnings {
-        let _ = writeln!(out, "      {}", warning.replace('\n', "\n      "));
-    }
-    out
-}
+type Column = (&'static str, Vec<String>);
 
-fn shown_module(shown: &ModuleShowResult) -> String {
-    let module = &shown.module;
-    let mut out = String::new();
-    let title = module.title.as_deref().unwrap_or(&module.name);
-    let _ = writeln!(out, "{title} ({})", module.name);
-    out.push_str(&summary(module));
-    if !shown.screens.is_empty() {
-        out.push_str("\nscreens:\n");
-        for screen in &shown.screens {
-            out.push_str(&shown_screen(screen));
+fn aligned<const N: usize>(header: [&'static str; N], rows: Vec<[String; N]>) -> String {
+    let mut columns = header.map(|name| (name, Vec::new()));
+    for row in rows {
+        for ((_, cells), cell) in columns.iter_mut().zip(row) {
+            cells.push(cell);
         }
     }
-    if !shown.data.is_empty() {
-        out.push_str("\ndata:\n");
-        for data in &shown.data {
-            let _ = writeln!(out, "  {}: {}", data.name, where_kept(data));
-        }
-    }
-    if !shown.programs.is_empty() {
-        out.push_str("\nprograms:\n");
-        for program in &shown.programs {
-            let when = schedule(program.every.as_deref(), program.when.as_deref());
-            let _ = writeln!(
-                out,
-                "  {}: {} ({when})",
-                program.name,
-                program.run.join(" ")
-            );
-        }
-    }
-    if !shown.commands.is_empty() {
-        out.push_str("\ncommands:\n");
-        for command in &shown.commands {
-            out.push_str(&shown_command(command));
-        }
-    }
-    if !module.versions.is_empty() {
-        let _ = writeln!(
-            out,
-            "\nversions: {}, {} stored",
-            module.versions.len(),
-            format_bytes(module.stored_bytes)
-        );
-        for version in &module.versions {
-            let mark = match (version.version == module.running, version.ran) {
-                (true, _) => "  (runs)",
-                (false, true) => "",
-                (false, false) => "  (did not run)",
-            };
-            let _ = writeln!(
-                out,
-                "  {}: made {}{}{mark}",
-                version.version,
-                version.applied_at,
-                maker(version)
-            );
-        }
-    }
-    out
-}
-
-fn where_kept(data: &ModuleData) -> &'static str {
-    if data.saved {
-        "saved across home restarts"
-    } else {
-        "cleared on home restart"
-    }
-}
-
-fn shown_command(command: &ModuleCommand) -> String {
-    let program = command
-        .program
-        .as_ref()
-        .map(|program| format!("handled by {program}"));
-    let facts: Vec<String> = command
-        .read_only
-        .then(|| "read_only".to_owned())
-        .into_iter()
-        .chain(program)
-        .collect();
-    let mut out = format!("  {}", command.name);
-    if !facts.is_empty() {
-        let _ = write!(out, ": {}", facts.join(", "));
-    }
+    let mut out = table_lines(columns.into()).join("\n");
     out.push('\n');
-    if let Some(args) = &command.args {
-        let args = serde_json::to_string(args).unwrap_or_default();
-        let _ = writeln!(out, "    args: {args}");
-    }
-    if let Some(result) = &command.result {
-        let _ = writeln!(out, "    result: {result}");
-    }
     out
 }
 
-fn aligned<const N: usize>(header: [&str; N], rows: Vec<[String; N]>) -> String {
-    let mut widths = header.map(str::len);
-    for row in &rows {
-        for (width, cell) in widths.iter_mut().zip(row) {
-            *width = (*width).max(cell.chars().count());
+fn table_lines(columns: Vec<Column>) -> Vec<String> {
+    let rows = columns.first().map_or(0, |(_, cells)| cells.len());
+    let mut lines = vec![Vec::new(); rows + 1];
+    for (header, cells) in columns {
+        let widths = cells.iter().map(|cell| cell.chars().count());
+        let width = widths.max().unwrap_or_default().max(header.len());
+        let column = std::iter::once(header).chain(cells.iter().map(String::as_str));
+        for (line, cell) in lines.iter_mut().zip(column) {
+            line.push(format!("{cell:<width$}"));
         }
     }
-    let mut out = String::new();
-    for cells in std::iter::once(header.map(String::from)).chain(rows) {
-        let line: Vec<String> = cells
-            .iter()
-            .zip(widths)
-            .map(|(cell, width)| format!("{cell:<width$}"))
-            .collect();
-        out.push_str(line.join("   ").trim_end());
-        out.push('\n');
-    }
-    out
+    let lines = lines.iter().map(|cells| cells.join("   "));
+    lines.map(|line| line.trim_end().to_owned()).collect()
 }
