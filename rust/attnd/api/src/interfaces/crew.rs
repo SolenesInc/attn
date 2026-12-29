@@ -14,7 +14,7 @@ use attn_harness::chatlog::NoticeEvent;
 use attn_harness::harness::BotTold;
 use attn_protocol::{
     Ask, AutomationState, AutomationVersion, Bot as WireBot, BotExchange, BotSkillChange,
-    CrewCloseResult, CrewMember, CrewSetMessage, CrewStartResult, PR, SessionID,
+    BotSkillShown, CrewCloseResult, CrewMember, CrewSetMessage, CrewStartResult, PR, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::Denied;
@@ -117,6 +117,7 @@ pub trait CrewInterface {
     async fn bot_exchanges(&self, profile: &str, ids: &[String]) -> Vec<BotExchange>;
     async fn bot_folder(&self, bot: &Bot) -> String;
     async fn bot_skill_list(&self, bot: &Bot) -> String;
+    async fn bot_skills_shown(&self, bot: &Bot) -> Vec<BotSkillShown>;
     async fn bot_skill_change(
         &self,
         bot: &str,

@@ -587,6 +587,13 @@ fn bots_details(subject: &Value) -> View {
             { "path": ["attn", "bots", "b-iris"], "value": {
                 "id": "b-iris", "name": "Iris", "session_id": "iris", "folder": "~/iris",
                 "description": "Keeps the week in order", "instructions": "Ask before you spend money.",
+                "skills": [{
+                    "skill": "pay-a-bill", "title": "Pay a bill", "description": "When a bill arrives",
+                    "steps": "Check the **sum**", "version": 1, "files": [
+                        { "path": "scripts/sum.py", "full_path": "/iris/sum.py", "size": 8, "text": "return 3" },
+                        { "path": "stamp.png", "full_path": "/iris/stamp.png", "size": 90 },
+                    ],
+                }],
             } },
             { "path": ["attn", "automations", "7"], "value": {
                 "id": 7, "name": "Monday tidy-up", "when": "Mondays at 08:00", "prompt": "Sort the invoices.",
@@ -622,6 +629,17 @@ fn a_bots_details_show_every_tab_and_a_worker_that_finished_weeks_ago_and_change
     tap(&mut view, "tab.instructions");
     assert!(says(&view, "Ask before you spend money."));
     assert!(!says(&view, "Save"));
+
+    tap(&mut view, "tab.skills");
+    assert!(!says(&view, "New skill"));
+    tap(&mut view, "skill.pay-a-bill.open");
+    assert!(says(&view, "When a bill arrives") && says(&view, "Check the sum"));
+    tap(&mut view, "file.stamp.png.open");
+    assert_eq!(view.take_asks(), None);
+    let changes_nothing = |view: &View| !says(view, "Edit") && !says(view, "Remove");
+    assert!(changes_nothing(&view));
+    tap(&mut view, "file.scripts/sum.py.open");
+    assert!(says(&view, "return 3") && changes_nothing(&view));
 
     tap(&mut view, "tab.routines");
     assert!(says(&view, "Mondays at 08:00"));

@@ -77,7 +77,8 @@ notification, open the chat at the question too. Opening the chat clears the
 number, on your computer too.
 
 Tap the **i** at the top of the chat for the bot's details: its profile, its
-instructions, its routines and its workers. You can read and search them there.
+instructions, its skills, its routines and its workers. You can read and search
+them there.
 To change something, tell the bot, or open its details on your computer. Tap a
 worker, in the details or in the chat, to see its terminal or its chat. Tap one
 that waits for you to go to its question. A worker whose agent is closed opens the

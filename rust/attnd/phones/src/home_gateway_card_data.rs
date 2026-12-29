@@ -674,6 +674,13 @@ impl Daemon {
                 if !changes.is_empty() {
                     fields.insert("skill_changes".into(), changes.into());
                 }
+                let whole_bot =
+                    |subject: &&Value| subject["what"].is_null() && subject["routine"].is_null();
+                if about.iter().any(whole_bot)
+                    && let Ok(bot) = self.bot_named(profile, &bot.id).await
+                {
+                    fields.insert("skills".into(), json!(self.bot_skills_shown(&bot).await));
+                }
             }
             data.put("bots", &bot.id, fields);
         }

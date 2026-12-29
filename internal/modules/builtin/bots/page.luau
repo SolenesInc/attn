@@ -530,6 +530,8 @@ return {
 			schedule_sync(bot_id)
 		end
 
+		local width = attn.size().w
+		local narrow = width > 0 and width < 380
 		local tabs: { any } = {}
 		for _, each in TABS do
 			table.insert(tabs, tab_button(each.id, each.label, tab == each.id))
@@ -549,7 +551,7 @@ return {
 				key = "page.tabs",
 				role = "tablist",
 				px = 16,
-				gap = 14,
+				gap = if narrow then 8 else 14,
 			}, tabs),
 		})
 

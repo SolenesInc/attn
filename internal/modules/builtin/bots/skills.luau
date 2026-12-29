@@ -10,6 +10,7 @@ type Form = {
 	refused: string?,
 }
 
+local view_only = attn.viewOnly()
 local shown: string? = nil
 local shown_file: string? = nil
 local form: Form? = nil
@@ -240,50 +241,58 @@ local function draw_list(bot: any): { any }
 		end
 		table.insert(parts, ui.col({ key = "skills.list", role = "list", label = "Skills" }, rows))
 	end
-	table.insert(
-		parts,
-		ui.row({}, {
-			ui.button({
-				key = "skill.new",
-				label = "+ New skill",
-				onPress = function()
-					open_form(nil)
-				end,
-			}),
-		})
-	)
+	if not view_only then
+		table.insert(
+			parts,
+			ui.row({}, {
+				ui.button({
+					key = "skill.new",
+					label = "+ New skill",
+					onPress = function()
+						open_form(nil)
+					end,
+				}),
+			})
+		)
+	end
 	return parts
 end
 
 local function file_row(skill: any, file: any)
 	local key = "file." .. file.path
+	local opens = file.text or not view_only
 	return ui.col({ key = key }, {
 		ui.row({
 			key = key .. ".open",
-			role = "button",
+			role = if opens then "button" else nil,
 			label = file.path,
 			gap = 10,
 			align = "center",
 			px = 6,
 			py = 8,
-			onPress = function()
-				if file.text then
-					show(skill.skill, file.path)
-				else
-					open_outside(file)
+			onPress = if opens
+				then function()
+					if file.text then
+						show(skill.skill, file.path)
+					else
+						open_outside(file)
+					end
 				end
-			end,
+				else nil,
 		}, {
 			ui.icon("file", { size = "small", color = "text-2" }),
 			ui.text(file.path, { key = key .. ".path", size = 14, grow = 1, shrink = true, truncate = true }),
 			ui.text(size_words(file.size), { key = key .. ".size", size = 12, color = "text-2" }),
-			ui.text("›", { size = 16, color = "text-2" }),
+			if opens then ui.text("›", { size = 16, color = "text-2" }) else nil,
 		}),
 		rule(key .. ".rule"),
 	})
 end
 
 local function change_buttons(bot: any, skill: any, file: any?)
+	if view_only then
+		return nil
+	end
 	return ui.row({ gap = 8, align = "center" }, {
 		ui.button({
 			key = "skill.edit",

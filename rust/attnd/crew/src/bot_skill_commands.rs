@@ -114,7 +114,7 @@ fn changed_text(skill: &str, path: &str, file: Option<&SkillFile>) -> Option<Str
 #[methods]
 impl Daemon {
     /// What the skills of a bot hold now, by title.
-    async fn bot_skills_shown(&self, bot: &Bot) -> Vec<BotSkillShown> {
+    pub async fn bot_skills_shown(&self, bot: &Bot) -> Vec<BotSkillShown> {
         let kept = self.store.bot_skill_versions(&bot.id).await;
         let newest = newest_of(kept.unwrap_or_else(|err| {
             self.logf(&format!("bots: read the skills of {}: {err}", bot.id));

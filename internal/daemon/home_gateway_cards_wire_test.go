@@ -252,6 +252,29 @@ func TestModulesTellAPhoneTheModelOfTheBotWhosePageItShows(t *testing.T) {
 	phone.holds("claude-sonnet-fake · medium", "attn", "chats", session, "label")
 }
 
+func TestModulesTellAPhoneTheSkillsOfTheBotWhosePageItShows(t *testing.T) {
+	b := newWorkerWorld(t)
+	setSetting(t, b.app, "phone_access_enabled", "true")
+	setSetting(t, b.app, "modules_enabled", "true")
+	folder := filepath.Join(b.bot.Folder, "skills", "pay-a-bill")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	text := "---\nname: pay-a-bill\ndescription: When a bill arrives\nmetadata:\n  title: Pay a bill\n---\n\nCheck the sum\n"
+	if err := os.WriteFile(filepath.Join(folder, "SKILL.md"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	phone := cardWorld{t: t, w: b.world, app: b.app, cli: b.cli}.phone("phone", b.app.SelectedProfile())
+	phone.watches("bots", map[string]any{"bot": b.bot.ID, "tab": "skills"})
+	phone.holds([]any{map[string]any{
+		"skill": "pay-a-bill", "title": "Pay a bill", "description": "When a bill arrives", "steps": "Check the sum",
+		"version": 0.0, "files": []any{},
+	}}, "attn", "bots", b.bot.ID, "skills")
+	phone.watches("bots", map[string]any{"bot": b.bot.ID, "what": "instructions", "version": 1})
+	phone.holds(nil, "attn", "bots", b.bot.ID, "skills")
+}
+
 func TestModulesCardOnAPhoneWritesAndRunsItsOwnCommandsAsThePerson(t *testing.T) {
 	c := newCardWorld(t)
 	phone := c.phone("phone", c.profile)
