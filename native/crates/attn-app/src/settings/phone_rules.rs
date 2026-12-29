@@ -2,7 +2,7 @@
 use std::collections::BTreeMap;
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, SettingRow, Status};
+use attn_ui::blocks::{SettingItem, Status};
 use attn_ui::system::{Beside, Segment, Segmented, switch};
 use rune::Tx;
 
@@ -134,24 +134,24 @@ fn toggle_asks_always(state: &mut State, tx: &mut Tx) {
     autosave::apply(state, ASKS_ALWAYS, next, tx);
 }
 
-pub(super) fn rows(state: &State, profile_id: &str, t: &Tokens) -> Vec<Block> {
+pub(super) fn rows(state: &State, profile_id: &str, t: &Tokens) -> Vec<SettingItem> {
     if !state.facts.profile_settings_ready {
-        return vec![
+        return vec![SettingItem::block(
+            format!("settings.phones.{profile_id}.loading.row"),
             Status::new(
                 format!("settings.phones.{profile_id}.loading"),
                 "Loading notification rules…",
                 true,
             )
             .build(t),
-        ];
+        )];
     }
     let notify = current_notify(state);
     let chosen = choice_of(&notify);
     let mut rows = vec![
-        SettingRow::new(
+        SettingItem::new(
             format!("settings.phones.{profile_id}.notify"),
-            "Which agents notify".to_owned(),
-            "A session's own phone notification setting, from its menu, overrides this.".to_owned(),
+            "Which agents notify",
             Segmented::new(format!("settings.choice.{ROLES}"), "Which agents notify")
                 .options(NOTIFY.iter().map(|&(value, name)| {
                     Segment::new(format!("settings.choice.{ROLES}.{value}"), name)
@@ -160,21 +160,20 @@ pub(super) fn rows(state: &State, profile_id: &str, t: &Tokens) -> Vec<Block> {
                 }))
                 .build(t),
         )
-        .note(controls::refusal_beside(
+        .copy("Session menu overrides this.")
+        .under(controls::refusal_beside(
             state,
             ROLES,
             format!("settings.choice.{ROLES}"),
             t,
-        ))
-        .build(t),
+        )),
     ];
     if let Notify::Roles(roles) = &notify {
         rows.extend(ROLE_NAMES.iter().map(|&(role, name)| {
             let on = roles.contains(&role);
-            SettingRow::new(
+            SettingItem::new(
                 format!("settings.phones.{profile_id}.role.{role}"),
-                name.to_owned(),
-                String::new(),
+                name,
                 switch(
                     format!("settings.switch.{ROLES}.{role}"),
                     name,
@@ -185,16 +184,14 @@ pub(super) fn rows(state: &State, profile_id: &str, t: &Tokens) -> Vec<Block> {
                     move |state: &mut State, tx: &mut Tx| toggle_role(state, role, tx),
                 ),
             )
-            .build(t)
         }));
     }
     let asks_always = current_asks_always(state);
     let title = "Always notify asks";
     rows.push(
-        SettingRow::new(
+        SettingItem::new(
             format!("settings.phones.{profile_id}.asks_always"),
-            title.to_owned(),
-            "An agent's question reaches your phones even when its role is left out.".to_owned(),
+            title,
             switch(
                 format!("settings.switch.{ASKS_ALWAYS}"),
                 title,
@@ -205,13 +202,13 @@ pub(super) fn rows(state: &State, profile_id: &str, t: &Tokens) -> Vec<Block> {
                 toggle_asks_always,
             ),
         )
-        .note(controls::refusal_beside(
+        .copy("Notify on asks even when the role is off.")
+        .under(controls::refusal_beside(
             state,
             ASKS_ALWAYS,
             format!("settings.switch.{ASKS_ALWAYS}"),
             t,
-        ))
-        .build(t),
+        )),
     );
     rows
 }

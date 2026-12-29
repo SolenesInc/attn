@@ -259,11 +259,11 @@ default), none, or chosen roles: **Chief & crew**, **Orchestrator**,
 **Builder**, **Pathfinder**, **Prototyper** and **Other agents**, which covers
 every agent started with no role or another role. **Always notify asks**, on
 by default, lets an ask through from any agent, so a question is never lost
-silently. Choose them in **Settings → Phones** on the computer, under the
-profile you have open, or on the phone: tap **Notifications** on the home's
-row in **Pairings**. From a shell, run `attn settings set phone_push.roles
-crew,builder` (or `all`, `none`) and `attn settings set phone_push.asks_always
-off`.
+silently. Choose them under **Notifications** in **Settings → Phones** on the
+computer (for the profile you have open), or on the phone: tap **Notifications**
+on the home's row in **Pairings**. From a shell, run `attn settings set
+phone_push.roles crew,builder` (or `all`, `none`) and `attn settings set
+phone_push.asks_always off`.
 
 An agent's own setting wins over these: **Phone notifications…** in its menu
 on the computer, or the bell on its screen on the phone, can mute one agent or

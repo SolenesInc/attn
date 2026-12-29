@@ -404,7 +404,7 @@ impl SettingItem {
             let said = said.into();
             let el = words(said.clone(), Type::Small, t.text_tertiary)
                 .label(said.text())
-                .wrap();
+                .wrap_anywhere();
             item.subtitle = Some((Some(key.into()), el));
         }
         self
@@ -540,8 +540,9 @@ impl SettingItem {
                     Some(k) => el.key(k),
                     None => el.key(sub_key),
                 });
-                let title = title_el
-                    .unwrap_or_else(|| words(self.title, Type::Name, t.text_primary).wrap());
+                let title = title_el.unwrap_or_else(|| {
+                    words(self.title, Type::Name, t.text_primary).wrap_anywhere()
+                });
                 let words_col = door::gap(col().grow(1.0).min_w(0.0), Space::S2)
                     .child(title)
                     .children(sub_el);

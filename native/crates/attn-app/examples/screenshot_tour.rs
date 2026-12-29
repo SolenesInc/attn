@@ -15496,7 +15496,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("settings_phones", || settings_phones(dark));
         scene("settings_phones_rules", || settings_phones_rules(dark));
         scene("settings_section", || {
-            settings_section(dark, "plugins", "plugins", &[], |_| {})
+            settings_section(dark, "plugins", "plugins", &[], failing_plugin)
         });
         scene("settings_updates", || settings_updates(dark));
         scene("settings_event_bus", || settings_event_bus(dark));

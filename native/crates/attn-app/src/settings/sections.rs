@@ -184,8 +184,8 @@ pub(crate) const GROUPS: &[Group] = &[
             item(
                 Section::Connectivity,
                 "GitHub hosts",
-                "The GitHub hosts attn detected.",
-                "github hosts",
+                "",
+                "github hosts detected authenticated",
             ),
             item(
                 Section::Machines,
@@ -202,8 +202,8 @@ pub(crate) const GROUPS: &[Group] = &[
             item(
                 Section::Senders,
                 "Clients",
-                "External MCP clients and programs outside attn that act in the active profile.",
-                "clients senders paired sender mcp external pair pairing send program script remove revoke unpair attn send attn client",
+                "",
+                "clients senders paired sender mcp external pair pairing send program programs script remove revoke unpair attn send attn client active profile",
             ),
         ],
     },
@@ -212,8 +212,8 @@ pub(crate) const GROUPS: &[Group] = &[
         items: &[item(
             Section::Plugins,
             "Plugins",
-            "Add plugins from a local directory or Git repository, and set provider dispatch priority.",
-            "plugins extensions providers priority install healthcheck",
+            "",
+            "plugins extensions provider providers priority add install healthcheck local directory git repository dispatch",
         )],
     },
     Group {

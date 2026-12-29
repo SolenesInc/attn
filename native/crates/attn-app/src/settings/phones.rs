@@ -6,8 +6,8 @@ use attn_protocol::{
     PhonePairingPushPrefsSetMessage, PhonePairingRevokeMessage, PhonesGetMessage, Profile,
 };
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Block, List, Notice, Section, SettingRow, Stack, Status};
-use attn_ui::system::{Button, ListRow, Reveal, Segment, Segmented, Size, Type, words};
+use attn_ui::blocks::{Block, Notice, SettingGroup, SettingItem, Stack, Status};
+use attn_ui::system::{Button, Segment, Segmented, Size, Type, words};
 use qrcodegen::{QrCode, QrCodeEcc, QrSegment, Version};
 use rune::{El, Pixels, Tx};
 
@@ -245,7 +245,11 @@ fn link_text(link: &PhoneLink) -> (String, bool) {
     let error = link.error.as_deref().filter(|e| !e.is_empty());
     match (link.state.as_str(), error) {
         ("connected", _) => (
-            format!("Connected to Attn Cloud at {}", link.cloud_url),
+            if link.cloud_url.is_empty() {
+                "Connected to Attn Cloud.".into()
+            } else {
+                format!("Connected to Attn Cloud at {}", link.cloud_url)
+            },
             false,
         ),
         ("connecting", Some(error)) => (
@@ -308,7 +312,7 @@ fn set_push_prefs(
     );
 }
 
-fn paired_phone(pairing: &PhonePairing, now_ms: i64, t: &Tokens) -> El {
+fn paired_phone(pairing: &PhonePairing, now_ms: i64, t: &Tokens) -> SettingItem {
     let paused_until = pairing.push_paused_until.as_deref().and_then(epoch_ms);
     let paused = pairing.push_paused == Some(true) && paused_until.is_none_or(|at| at > now_ms);
     let base_seen = if pairing.old_phone_app == Some(true) {
@@ -377,16 +381,9 @@ fn paired_phone(pairing: &PhonePairing, now_ms: i64, t: &Tokens) -> El {
         .build(t)
         .key(format!("{key}.revoke"))
         .into();
-    ListRow::new(key.clone(), pairing.name.clone())
-        .still()
-        .wrap()
-        .title(pairing.name.clone())
+    SettingItem::item(key.clone(), pairing.name.clone())
         .subtitle_keyed(format!("{key}.seen"), seen, t)
-        .controls(
-            [default_control, pause_button, revoke_button],
-            Reveal::Always,
-        )
-        .build(t)
+        .actions([default_control, pause_button, revoke_button])
 }
 
 fn pairing_code(state: &State, code: &PhonePairingCode, profile: &Profile, t: &Tokens) -> Block {
@@ -454,14 +451,27 @@ fn profile_block(
         .iter()
         .filter(|p| p.profile_id == profile.id)
         .collect();
-    let mut section = Section::new(
+    let error = state.window.settings.phones.errors.get(&profile.id);
+    let id = profile.id.clone();
+    let pair_button = Button::new(if code.is_some() {
+        "Show a new pairing code"
+    } else {
+        "Pair a phone"
+    })
+    .size(Size::Compact)
+    .disabled(phones.link.state == "off")
+    .on_press(move |state: &mut State, tx: &mut Tx| pair(state, &id, tx))
+    .build(t)
+    .key(format!("settings.phones.{}.pair", profile.id));
+    let mut group = SettingGroup::new(
         format!("settings.block.phones.{}", profile.id),
         format!("Phones for {}", profile.name),
     )
-    .description("A phone you pair here sees this profile's agents and nothing else.");
+    .description("Paired phones see only this profile's agents.")
+    .control(pair_button);
     if !paired.is_empty() {
-        section = section.push(
-            List::new(
+        group = group
+            .list_keyed(
                 format!("settings.phones.{}.list", profile.id),
                 format!("Phones paired with {}", profile.name),
             )
@@ -469,67 +479,62 @@ fn profile_block(
                 paired
                     .into_iter()
                     .map(|p| paired_phone(p, state.window.now_ms, t)),
-            )
-            .build(t),
-        );
-    }
-    if profile.id == state.facts.profiles.selected {
-        for row in super::phone_rules::rows(state, &profile.id, t) {
-            section = section.push(row);
-        }
+            );
+    } else if code.is_none() && error.is_none() {
+        group = group.row(SettingItem::empty(
+            format!("settings.phones.{}.empty", profile.id),
+            "No phones paired.",
+        ));
     }
     if let Some(code) = code {
-        section = section.push(pairing_code(state, code, profile, t));
+        group = group.row(SettingItem::block(
+            format!("settings.phones.{}.code.row", profile.id),
+            pairing_code(state, code, profile, t),
+        ));
         if code.old_phone_app == Some(true) {
-            section = section.push(
+            group = group.row(SettingItem::block(
+                format!("settings.phones.{}.code.old_app.row", profile.id),
                 Notice::warn(
                     format!("settings.phones.{}.code.old_app", profile.id),
                     "A phone with an older attn app scanned this code, and this home refused it. Update the attn app on that phone, then scan again.",
                 )
                 .build(t),
-            );
+            ));
         }
     }
-    if let Some(error) = state.window.settings.phones.errors.get(&profile.id) {
-        section = section.push(
+    if let Some(error) = error {
+        group = group.row(SettingItem::block(
+            format!("settings.phones.{}.error.row", profile.id),
             Notice::error(
                 format!("settings.phones.{}.error", profile.id),
                 error.clone(),
             )
             .build(t),
-        );
+        ));
     }
-    let id = profile.id.clone();
-    section
-        .push(
-            Actions::new(format!("settings.phones.{}.actions", profile.id))
-                .push(
-                    Button::new(if code.is_some() {
-                        "Show a new pairing code"
-                    } else {
-                        "Pair a phone"
-                    })
-                    .disabled(phones.link.state == "off")
-                    .on_press(move |state: &mut State, tx: &mut Tx| pair(state, &id, tx))
-                    .build(t)
-                    .key(format!("settings.phones.{}.pair", profile.id)),
-                )
-                .build(),
-        )
-        .build(t)
+    group.build(t)
 }
 
-fn hold_block(state: &State, t: &Tokens) -> Block {
+fn notifications_block(state: &State, t: &Tokens) -> Block {
+    let mut group = SettingGroup::new("settings.block.phones.notifications", "Notifications");
+    if let Some(profile) = state
+        .facts
+        .profiles
+        .all
+        .iter()
+        .find(|profile| profile.id == state.facts.profiles.selected)
+    {
+        group = group.rows(super::phone_rules::rows(state, &profile.id, t));
+    }
     let title = "Hold notifications while I'm at the computer";
-    Section::new("settings.block.phones.notifications", "Notifications")
-        .push(
-            SettingRow::new(
+    group
+        .row(
+            SettingItem::new(
                 format!("settings.row.{HOLD_AT_COMPUTER}"),
-                title.to_owned(),
-                "Your phones stay silent while you use a computer that runs attn. Once you step away or lock the screen, they get the notifications that still need you.".to_owned(),
+                title,
                 setting_switch(state, HOLD_AT_COMPUTER, title, t),
             )
-            .build(t),
+            .copy("Sends once you step away or lock the screen."),
         )
         .build(t)
 }
@@ -545,9 +550,11 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
         Status::new("settings.phones.link", said, false).build(t)
     };
     let mut shown = vec![
-        Section::new("settings.block.phones.cloud", "Attn Cloud")
-            .description("Phones reach this home through Attn Cloud, which relays end-to-end encrypted traffic it cannot read.")
-            .push(link)
+        SettingGroup::new("settings.block.phones.cloud", "Attn Cloud")
+            .description(
+                "Paired phones connect through Attn Cloud. Attn Cloud cannot read their end-to-end encrypted traffic.",
+            )
+            .row(SettingItem::block("settings.phones.link.row", link))
             .build(t),
     ];
     shown.extend(
@@ -559,6 +566,6 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             .filter(|profile| profile.id == state.facts.profiles.selected)
             .map(|profile| profile_block(state, phones, profile, t)),
     );
-    shown.push(hold_block(state, t));
+    shown.push(notifications_block(state, t));
     shown
 }

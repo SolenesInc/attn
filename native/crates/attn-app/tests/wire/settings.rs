@@ -369,6 +369,8 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
         ("sessions", "Agents and models"),
         ("configuration", "Agents and models"),
         ("notices", "Costs"),
+        ("programs", "Clients"),
+        ("provider", "Plugins"),
     ] {
         retype(&mut world, "settings.search.field", query);
         assert!(

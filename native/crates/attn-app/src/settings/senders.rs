@@ -1,8 +1,8 @@
 use attn_protocol::{PairedSender, SenderUnpairMessage, SendersGetMessage};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Inline, List, Notice, Prose, Section, SettingRow, Status};
-use attn_ui::system::{Beside, Button, ListRow, Part, Reveal, Said, Size, Type, quiet_tag, words};
-use rune::{El, Tx};
+use attn_ui::blocks::{Block, Inline, Notice, SettingGroup, SettingItem, Status};
+use attn_ui::system::{Button, Part, Said, Size, Type, quiet_tag, words};
+use rune::Tx;
 
 use super::autosave::Cause;
 use super::controls;
@@ -114,33 +114,22 @@ fn when(at: &str) -> String {
 
 fn external_mcp(state: &State, t: &Tokens) -> Block {
     let feature = controls::feature(EXTERNAL_MCP_KEY);
-    let mut section = Section::new("settings.block.mcp", feature.name).push(
-        SettingRow::new(
-            format!("settings.flag.{EXTERNAL_MCP_KEY}"),
-            feature.name,
-            feature.summary,
-            controls::feature_switch(state, EXTERNAL_MCP_KEY, Beside::State, t),
-        )
-        .note(controls::feature_note(state, EXTERNAL_MCP_KEY, t))
-        .build(t),
-    );
+    let mut group = SettingGroup::untitled("settings.block.mcp", feature.name)
+        .row(controls::feature_row(state, EXTERNAL_MCP_KEY, t));
     if setting::on(&state.facts.settings, EXTERNAL_MCP_KEY) {
-        section = match state.facts.mcp_url.as_ref().as_deref() {
-            Some(url) => section.push(mcp_endpoint(url, t)),
-            None if state.facts.senders.is_some() => section.push(
-                Prose::hint(
-                    "settings.mcp.remote-note",
-                    "Connect local agents from the home machine.",
-                )
-                .build(t),
-            ),
-            None => section,
+        group = match state.facts.mcp_url.as_ref().as_deref() {
+            Some(url) => group.row(mcp_endpoint(url, t)),
+            None if state.facts.senders.is_some() => group.row(SettingItem::empty(
+                "settings.mcp.remote-note",
+                "Connect local agents from the home machine.",
+            )),
+            None => group,
         };
     }
-    section.build(t)
+    group.build(t)
 }
 
-fn mcp_endpoint(url: &str, t: &Tokens) -> Block {
+fn mcp_endpoint(url: &str, t: &Tokens) -> SettingItem {
     let copied = url.to_owned();
     let copy = Button::new("Copy")
         .size(Size::Compact)
@@ -155,21 +144,15 @@ fn mcp_endpoint(url: &str, t: &Tokens) -> Block {
             words(url.to_owned(), Type::Mono, t.text_primary)
                 .key("settings.mcp.url")
                 .selectable(true)
-                .wrap()
+                .wrap_anywhere()
                 .min_w(0.0)
                 .shrink(),
         )
         .child(copy.into());
-    SettingRow::new(
-        "settings.mcp.endpoint",
-        "Endpoint",
-        "Loopback MCP URL for local agents on this machine.",
-        line,
-    )
-    .build(t)
+    SettingItem::new("settings.mcp.endpoint", "Endpoint", line)
 }
 
-fn paired_sender(sender: &PairedSender, t: &Tokens) -> El {
+fn paired_sender(sender: &PairedSender, t: &Tokens) -> SettingItem {
     let kind_label = match sender.kind.as_deref() {
         Some("mcp") => "MCP client",
         _ => "Paired sender",
@@ -181,22 +164,23 @@ fn paired_sender(sender: &PairedSender, t: &Tokens) -> El {
     let copy = format!("Paired {} · {used}", when(&sender.created_at));
     let key = format!("settings.sender.{}", sender.id);
     let id = sender.id.clone();
-    ListRow::new(key.clone(), sender.name.clone())
-        .still()
-        .wrap()
-        .title(sender.name.clone())
-        .tag(quiet_tag(format!("{key}.kind"), kind_label, t.bg_panel, t))
-        .subtitle_keyed(format!("{key}.copy"), copy, t)
-        .controls(
-            [Button::new("Revoke")
-                .size(Size::Compact)
-                .on_press(move |state: &mut State, tx: &mut Tx| revoke(state, &id, tx))
-                .build(t)
-                .key(format!("{key}.remove"))
-                .into()],
-            Reveal::Always,
+    let title = Inline::tight()
+        .child(
+            words(sender.name.clone(), Type::Name, t.text_primary)
+                .wrap_anywhere()
+                .min_w(0.0)
+                .shrink(),
         )
-        .build(t)
+        .child(quiet_tag(format!("{key}.kind"), kind_label, t.bg_panel, t));
+    SettingItem::item(key.clone(), sender.name.clone())
+        .title_el(title)
+        .subtitle_keyed(format!("{key}.copy"), copy, t)
+        .actions([Button::new("Revoke")
+            .size(Size::Compact)
+            .on_press(move |state: &mut State, tx: &mut Tx| revoke(state, &id, tx))
+            .build(t)
+            .key(format!("{key}.remove"))
+            .into()])
 }
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
@@ -206,19 +190,17 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
         return blocks;
     };
     let (_, profile_name) = active_profile(state);
-    let description = match profile_name {
-        Some(name) => format!(
-            "Paired with profile “{name}”. A revoked client is refused at once and must pair again."
-        ),
-        None => "A revoked client is refused at once and must pair again.".to_owned(),
-    };
-    let mut section = Section::new("settings.block.senders", "Clients").description(description);
+    let mut group = SettingGroup::new("settings.block.senders", "Clients")
+        .description("Revoked clients are refused at once.");
+    if let Some(name) = profile_name {
+        group = group.aside(name.to_owned());
+    }
     if !senders.is_empty() {
         let revoke_all_label = match profile_name {
             Some(name) => format!("Revoke all in {name}"),
             None => "Revoke all".to_owned(),
         };
-        section = section.control(
+        group = group.control(
             Button::new(revoke_all_label)
                 .size(Size::Compact)
                 .on_press(revoke_all)
@@ -226,7 +208,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 .key("settings.senders.revoke-all"),
         );
     }
-    section = if senders.is_empty() {
+    group = if senders.is_empty() {
         let lead = match profile_name {
             Some(name) => format!("No clients paired with profile “{name}”. Pair one with "),
             None => "No paired clients. Pair one with ".to_owned(),
@@ -238,17 +220,15 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             Part::Code("attn client pair --name <name>".to_owned()),
             Part::Text(".".to_owned()),
         ]);
-        section.push(Prose::empty("settings.senders.empty", empty).build(t))
+        group.row(SettingItem::empty("settings.senders.empty", empty))
     } else {
-        section.push(
-            List::new("settings.senders.list", "Clients")
-                .rows(senders.iter().map(|s| paired_sender(s, t)))
-                .build(t),
-        )
+        group
+            .list_keyed("settings.senders.list", "Clients")
+            .rows(senders.iter().map(|s| paired_sender(s, t)))
     };
+    blocks.push(group.build(t));
     if let Some(error) = &state.window.settings.senders.error {
-        section = section.push(Notice::error("settings.senders.error", error.clone()).build(t));
+        blocks.push(Notice::error("settings.senders.error", error.clone()).build(t));
     }
-    blocks.push(section.build(t));
     blocks
 }

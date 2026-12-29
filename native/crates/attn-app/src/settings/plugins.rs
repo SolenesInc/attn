@@ -7,12 +7,13 @@ use attn_protocol::{
     UpdatePluginMessage,
 };
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Block, Facts, Field, Inline, List, Notice, Prose, Status};
+use attn_ui::blocks::{
+    Block, Facts, Field, Inline, Notice, Prose, SettingGroup, SettingItem, Status,
+};
 use rune::{El, TextEdit, Tx};
 
 use attn_ui::system::{
-    Button, FieldState, ListRow, Look, Reveal, Said, Size, TextInput, Tone, Type, line_box,
-    number_box, tag, words,
+    Button, FieldState, Look, Said, Size, TextInput, Tone, Type, line_box, number_box, tag, words,
 };
 
 use super::autosave::Cause;
@@ -344,7 +345,7 @@ fn health_tone(health: &str) -> Tone {
     }
 }
 
-fn card(state: &State, plugin: &PluginInfo, t: &Tokens) -> (ListRow, Vec<Block>) {
+fn card(state: &State, plugin: &PluginInfo, t: &Tokens) -> SettingItem {
     let plugins = &state.window.settings.plugins;
     let name = plugin.name.clone();
     let busy = plugins.busy.is_some();
@@ -467,12 +468,9 @@ fn card(state: &State, plugin: &PluginInfo, t: &Tokens) -> (ListRow, Vec<Block>)
             health_tone(&health),
         ));
     let disabled = plugin.disabled == Some(true);
-    let row = ListRow::new(format!("settings.plugin.{name}"), name.clone())
-        .still()
-        .wrap()
-        .title(name.clone())
+    SettingItem::item(format!("settings.plugin.{name}"), name.clone())
         .subtitle_el(tags)
-        .controls(
+        .actions(
             refresher
                 .map(|(label, part, act)| {
                     let refreshing = name.clone();
@@ -517,18 +515,17 @@ fn card(state: &State, plugin: &PluginInfo, t: &Tokens) -> (ListRow, Vec<Block>)
                             .into()
                     },
                 ]),
-            Reveal::Always,
-        );
-    (row, under)
+        )
+        .under_blocks(under)
 }
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let plugins = &state.window.settings.plugins;
     let listed = &state.facts.plugins;
     let busy = plugins.busy.is_some();
-    let mut page = vec![
-        Field::new("settings.plugins.source", "Plugin source")
-            .control(line_box(
+    let source_line = Inline::loose()
+        .child(
+            El::from(line_box(
                 TextInput::new(&plugins.source)
                     .key("settings.plugins.source")
                     .label("Plugin source")
@@ -539,60 +536,69 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 FieldState::disabled_if(busy),
                 t,
             ))
-            .action(
-                Button::new("Browse")
-                    .disabled(busy)
-                    .on_press(|state: &mut State, tx: &mut Tx| {
-                        crate::folders::choose(
-                            state,
-                            crate::folders::FolderFor::PluginSource,
-                            None,
-                            tx,
-                        )
-                    })
-                    .build(t)
-                    .key("settings.plugins.browse"),
+            .grow(1.0)
+            .min_w(160.0)
+            .max_w_frac(1.0),
+        )
+        .child(
+            Button::new("Browse")
+                .disabled(busy)
+                .on_press(|state: &mut State, tx: &mut Tx| {
+                    crate::folders::choose(state, crate::folders::FolderFor::PluginSource, None, tx)
+                })
+                .build(t)
+                .key("settings.plugins.browse")
+                .into(),
+        )
+        .child(
+            Button::new("Install Plugin")
+                .look(Look::Primary)
+                .disabled(busy)
+                .on_press(install)
+                .build(t)
+                .key(INSTALL_BUTTON)
+                .into(),
+        );
+    let mut install_group = SettingGroup::new("settings.block.plugins.install", "Install")
+        .description("Installing can run the plugin's code.")
+        .row(SettingItem::stacked(
+            "settings.plugins.source.row",
+            "Plugin source",
+            Block::custom("settings.plugins.source.controls", source_line),
+        ));
+    if let Some(Refused::Page(why)) = &plugins.refused {
+        install_group = install_group.row(SettingItem::block(
+            "settings.plugins.error.row",
+            Notice::error("settings.plugins.error", why.clone()).build(t),
+        ));
+    }
+    let mut installed_group = SettingGroup::new("settings.block.plugins.installed", "Installed");
+    for issue in &listed.issues {
+        installed_group = installed_group.row(SettingItem::block(
+            format!("settings.plugins.issue.{}.row", issue.path),
+            Notice::warn(
+                format!("settings.plugins.issue.{}", issue.path),
+                format!("{}: {}", issue.path, issue.error),
             )
             .build(t),
-        Actions::new("settings.plugins.actions")
-            .push(
-                Button::new("Install Plugin")
-                    .look(Look::Primary)
-                    .disabled(busy)
-                    .on_press(install)
-                    .build(t)
-                    .key(INSTALL_BUTTON),
-            )
-            .build(),
-    ];
-    if let Some(Refused::Page(why)) = &plugins.refused {
-        page.push(Notice::error("settings.plugins.error", why.clone()).build(t));
+        ));
     }
-    page.extend(listed.issues.iter().map(|issue| {
-        Notice::warn(
-            format!("settings.plugins.issue.{}", issue.path),
-            format!("{}: {}", issue.path, issue.error),
-        )
-        .build(t)
-    }));
     if plugins.loading {
-        page.push(Status::new("settings.plugins.empty", "Loading plugins...", true).build(t));
+        installed_group = installed_group.row(SettingItem::block(
+            "settings.plugins.empty.row",
+            Status::new("settings.plugins.empty", "Loading plugins...", true).build(t),
+        ));
     } else if listed.plugins.is_empty() {
-        page.push(Prose::empty("settings.plugins.empty", "No plugins installed.").build(t));
+        installed_group = installed_group.row(SettingItem::empty(
+            "settings.plugins.empty",
+            "No plugins installed.",
+        ));
     } else {
-        page.push(
-            listed
-                .plugins
-                .iter()
-                .map(|plugin| card(state, plugin, t))
-                .fold(
-                    List::new("settings.plugins.list", "Plugins"),
-                    |list, (row, under)| list.row_with(row, under),
-                )
-                .build(t),
-        );
+        installed_group = installed_group
+            .list_keyed("settings.plugins.list", "Plugins")
+            .rows(listed.plugins.iter().map(|plugin| card(state, plugin, t)));
     }
-    page
+    vec![install_group.build(t), installed_group.build(t)]
 }
 
 pub(super) fn pills(state: &State, t: &Tokens) -> Vec<El> {
