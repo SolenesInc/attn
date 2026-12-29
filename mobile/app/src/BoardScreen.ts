@@ -51,7 +51,7 @@ export const Board = Native.component({
               module: 'draw',
               screen: 'board',
               subject: { hand: true },
-              text: 'The Board is not here yet. Turn on Modules and the Board in attn’s settings on your computer.',
+              text: 'You cannot write by hand on this home’s Board yet. Pick the handwriting test home in Pairings or the Notebook tab.',
             },
           },
         }),

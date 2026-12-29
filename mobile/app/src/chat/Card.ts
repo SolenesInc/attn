@@ -310,6 +310,10 @@ const cardNews = (pairingId: string, instance: string, { module, screen, subject
 /** The native view draws this much outside a card, for the focus ring of a field: `RING_REACH` in `attn-ui`. */
 const ringReach = 4
 
+/** Whether a screen hears fingers and pens one by one, which an older home's Board does not. */
+const isDrawnByHand = (view: CardShown) =>
+  view.status === 'script' && Object.values(view.files).some((file) => file.includes('ui.touch('))
+
 const Row = Schema.declare((input): input is ChatCardRow => typeof input === 'object')
 
 export const cardSpace = 26
@@ -387,8 +391,10 @@ export const Card = Native.component({
     },
   },
   subscriptions: ({ model, props }) => [cardNews(props.pairingId, model.instance, props.row)],
-  view: (h, { instance, view, height }) => {
+  view: (h, { instance, view: given, height }) => {
     const palette = paletteOf(h.reads.owner)
+    const view: CardShown =
+      h.props.fills && h.props.changes && !isDrawnByHand(given) ? { status: 'text' } : given
     const { pairingId, row, fills = false, changes = !fills } = h.props
     const room = fills
       ? h.view.prop('testID', 'chat-card').style({ flex: 1 })
