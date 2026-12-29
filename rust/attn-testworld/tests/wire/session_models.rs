@@ -281,6 +281,8 @@ fn a_routine_runs_on_the_model_of_its_bot_after_the_harness_stops_listing_it() {
         cli: &cli,
     };
     let bot = start.bot();
+    app.say_to_chat(&bot, "Open the till.");
+    w.await_chat_turn("Open the till.");
     let put_bot_on_a_model_that_goes = |model: &str| {
         w.claude_lists(&[DEFAULT, OTHER, "claude-haiku-fake"]);
         app.pick_for_chat(&bot, CLAUDE, model);
