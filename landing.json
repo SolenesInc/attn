@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "2977a9243843ba5ffa3a7792aaa8867382fb0a96",
+  "head": "f1e97fe17b7ad157ab7283ceac3dcf319eeeb77c",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 13.689,
+    "ranOn": "f1e97fe17b7ad157ab7283ceac3dcf319eeeb77c"
+  },
+  "noMediaReason": "Removes a doubled heading from the changelog; no screen changes",
+  "recordings": []
+}
