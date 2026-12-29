@@ -15,7 +15,7 @@ local FILLS = { "none", "light", "hatch" }
 local LOOSE: { [string]: number } = { neat = 0, hand = 1.3, loose = 2.8 }
 local KINDS: { [string]: string } = {
 	box = "box", rectangle = "box", ellipse = "ellipse", circle = "ellipse", database = "database",
-	arrow = "arrow", line = "arrow", text = "text", pen = "pen", freedraw = "pen",
+	arrow = "arrow", line = "arrow", text = "text", pen = "pen", freedraw = "pen", page = "page",
 }
 local SHAPE = { box = true, ellipse = true, database = true }
 local TOOLS = {
@@ -24,12 +24,26 @@ local TOOLS = {
 	{ key = "o", tool = "ellipse", says = "Ellipse" },
 	{ key = "a", tool = "arrow", says = "Arrow" },
 	{ key = "p", tool = "pen", says = "Pen" },
+	{ key = "e", tool = "eraser", says = "Eraser" },
 	{ key = "t", tool = "text", says = "Text" },
 }
 local INK, LABEL, WRITING = 1.8, 18, 20
 local WORLD = 20000
+local PAGE = { w = 800, h = 1130 }
+local ON_PAGE: { [string]: string } = {
+	text = "#1b1b1f", accent = "#1f5fc4", success = "#1f7a40", warning = "#a85b00", error = "#c22f2a", muted = "#77767d",
+}
 
-local paper, ink, halo = attn.canvas("paper"), attn.canvas("ink"), attn.canvas("halo")
+type Region = { x: number, y: number, w: number, h: number }
+type Sheet = { canvas: any, name: string, at: any, by: any, seen: any, region: Region }
+
+local ink, halo = attn.canvas("ink"), attn.canvas("halo")
+local function sheet(name: string, seen: number): Sheet
+	return { canvas = attn.canvas(name), name = name, at = ui.live(0, 0), by = ui.live(1), seen = ui.live(seen), region = { x = 0, y = 0, w = 1, h = 1 } }
+end
+local sheets = { sheet("paper", 1), sheet("paper-2", 0) }
+local front, filling = 1, 1
+local pages_at, pages_by = ui.live(0, 0), ui.live(1)
 
 local board: string? = nil
 local tool = "select"
@@ -64,6 +78,12 @@ local opened_at = 0
 local glow: { [string]: number } = {}
 local loaded: string? = nil
 local dirty = true
+local pages: { Item } = {}
+local stale, unsketched = false, false
+local painted = 0
+local painted_ids: { string } = {}
+local painted_raw: { [string]: any } = {}
+local lacks = false
 
 local function sign(value: any): string
 	if type(value) ~= "table" then
@@ -129,6 +149,11 @@ local function parse(id: string, raw: any): (Item?, string?)
 	if not (it.x and it.y) then
 		return nil, "needs x and y"
 	end
+	if kind == "page" then
+		it.w, it.h, it.z = math.max(it.w or PAGE.w, 50), math.max(it.h or PAGE.h, 50), number(raw.z) or -1
+		it.src = if type(raw.src) == "string" and raw.src ~= "" then raw.src else nil
+		return it
+	end
 	if kind == "text" then
 		it.laid = letters.lay(it.text, it.size, it.w)
 		it.w, it.h = math.max(it.laid.w, 10), it.laid.h
@@ -169,70 +194,6 @@ local function watch(on: string): Watched
 	})
 	watched[on] = w
 	return w
-end
-
-local function sync()
-	local first = loaded ~= board
-	if first then
-		opened_at = os.clock()
-		unplaced = true
-		unseen_ids = {}
-		mine, written, glow, selected, done, undone = {}, {}, {}, {}, {}, {}
-	end
-	loaded, dirty = board, false
-	items, order, bad = {}, {}, {}
-	if not board then
-		return
-	end
-	local w = watch(board)
-	local ids = w.list:keys("all")
-	held = #ids
-	for _, id in ids do
-		local own = mine[id]
-		local it = if own then own.item else w.parsed[id]
-		if it then
-			items[id] = it
-			table.insert(order, id)
-		elseif not own then
-			table.insert(bad, `{id} {w.why[id]}`)
-		end
-		if w.touched[id] and not own then
-			local echo = written[id]
-			written[id] = nil
-			if os.clock() - opened_at > 2 and not (echo and w.parsed[id] and echo == sign(w.parsed[id].raw)) then
-				glow[id] = os.clock()
-				unseen_ids[id] = true
-				attn.everyFrame(true)
-			end
-		end
-	end
-	table.clear(w.touched)
-	for id, own in mine do
-		if own.item and not items[id] then
-			items[id] = own.item
-			table.insert(order, id)
-		end
-	end
-	table.sort(order, function(a, b)
-		local p, q = items[a].z, items[b].z
-		return if p ~= q then p < q else a < b
-	end)
-	for id in selected do
-		if not items[id] then
-			selected[id] = nil
-		end
-	end
-end
-
-local function changed(): boolean
-	if dirty or loaded ~= board then
-		return true
-	end
-	if not board then
-		return false
-	end
-	local w = watch(board)
-	return w.list:len() ~= held or next(w.touched) ~= nil
 end
 
 local function inside(it: Item, x: number, y: number, room: number): boolean
@@ -288,13 +249,6 @@ local function ends(it: Item, moved: ((string) -> Item?)?): (number, number, num
 	return ax, ay, bx, by
 end
 
-local function away(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number
-	local dx, dy = x2 - x1, y2 - y1
-	local long = dx * dx + dy * dy
-	local t = if long == 0 then 0 else math.clamp(((px - x1) * dx + (py - y1) * dy) / long, 0, 1)
-	return math.sqrt((px - x1 - dx * t) ^ 2 + (py - y1 - dy * t) ^ 2)
-end
-
 local function box_of(it: Item): (number, number, number, number)
 	if it.kind == "arrow" then
 		local x1, y1, x2, y2 = ends(it)
@@ -303,11 +257,134 @@ local function box_of(it: Item): (number, number, number, number)
 	return it.x, it.y, it.w, it.h
 end
 
+local function holds(r: Region, it: Item): boolean
+	local x, y, w, h = box_of(it)
+	return x >= r.x + 4 and y >= r.y + 4 and x + w <= r.x + r.w - 4 and y + h <= r.y + r.h - 4
+end
+
+--- Whether the paper needs drawing anew. Strokes on top of what it shows are added to it instead.
+local function outdated(suspects: { [string]: boolean }): boolean
+	if lacks or #order < #painted_ids then
+		return true
+	end
+	for i, id in painted_ids do
+		if order[i] ~= id then
+			return true
+		end
+	end
+	for i = #painted_ids + 1, #order do
+		local it = items[order[i]]
+		if it.kind == "arrow" or not holds(sheets[filling].region, it) then
+			return true
+		end
+	end
+	for id in suspects do
+		local was = painted_raw[id]
+		if was and items[id] and was ~= items[id].raw and sign(was) ~= sign(items[id].raw) then
+			return true
+		end
+	end
+	return false
+end
+
+local function sync()
+	local first = loaded ~= board
+	if first then
+		opened_at = os.clock()
+		unplaced = true
+		unseen_ids = {}
+		mine, written, glow, selected, done, undone = {}, {}, {}, {}, {}, {}
+	end
+	loaded, dirty = board, false
+	items, order, bad = {}, {}, {}
+	if not board then
+		return
+	end
+	local w = watch(board)
+	local ids = w.list:keys("all")
+	held = #ids
+	for _, id in ids do
+		local own = mine[id]
+		local it = if own then own.item else w.parsed[id]
+		if it then
+			items[id] = it
+			table.insert(order, id)
+		elseif not own then
+			table.insert(bad, `{id} {w.why[id]}`)
+		end
+		if w.touched[id] and not own then
+			local echo = written[id]
+			written[id] = nil
+			if os.clock() - opened_at > 2 and not (echo and w.parsed[id] and echo == sign(w.parsed[id].raw)) then
+				glow[id] = os.clock()
+				unseen_ids[id] = true
+				attn.everyFrame(true)
+			end
+		end
+	end
+	local suspects = table.clone(w.touched)
+	for id in mine do
+		suspects[id] = true
+	end
+	table.clear(w.touched)
+	for id, own in mine do
+		if own.item and not items[id] then
+			items[id] = own.item
+			table.insert(order, id)
+		end
+	end
+	local function under(a: string, b: string): boolean
+		local p, q = items[a].z, items[b].z
+		return if p ~= q then p < q else a < b
+	end
+	for i = 2, #order do
+		if under(order[i], order[i - 1]) then
+			table.sort(order, under)
+			break
+		end
+	end
+	for id in selected do
+		if not items[id] then
+			selected[id] = nil
+		end
+	end
+	pages = {}
+	for _, id in order do
+		if items[id].kind == "page" then
+			table.insert(pages, items[id])
+		end
+	end
+	if first or outdated(suspects) then
+		stale = true
+	end
+	unsketched = true
+end
+
+local function changed(): boolean
+	if dirty or loaded ~= board then
+		return true
+	end
+	if not board then
+		return false
+	end
+	local w = watch(board)
+	return w.list:len() ~= held or next(w.touched) ~= nil
+end
+
+local function away(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number
+	local dx, dy = x2 - x1, y2 - y1
+	local long = dx * dx + dy * dy
+	local t = if long == 0 then 0 else math.clamp(((px - x1) * dx + (py - y1) * dy) / long, 0, 1)
+	return math.sqrt((px - x1 - dx * t) ^ 2 + (py - y1 - dy * t) ^ 2)
+end
+
 local function hit(x: number, y: number, only_shapes: boolean?): string?
 	local room = 7 / zoom
 	for i = #order, 1, -1 do
 		local it = items[order[i]]
-		if it.kind == "arrow" then
+		if it.kind == "page" then
+			continue
+		elseif it.kind == "arrow" then
 			if not only_shapes then
 				local x1, y1, x2, y2 = ends(it)
 				if away(x, y, x1, y1, x2, y2) < room then
@@ -382,8 +459,30 @@ local function trace(canvas: any, lines: rough.Lines, x: number, y: number, w: n
 	end
 end
 
+local function on_a_page(it: Item): boolean
+	local x, y = it.x or 0, it.y or 0
+	if it.kind == "pen" then
+		x, y = x + it.points[1], y + it.points[2]
+	else
+		x, y = x + (it.w or 0) / 2, y + (it.h or 0) / 2
+	end
+	for _, page in pages do
+		if x >= page.x and y >= page.y and x <= page.x + page.w and y <= page.y + page.h then
+			return true
+		end
+	end
+	return false
+end
+
 local function draw(canvas: any, it: Item, loose: number, moved: ((string) -> Item?)?)
+	if it.kind == "page" then
+		return
+	end
 	local width = math.max(0.6, INK * zoom)
+	local on_page = on_a_page(it)
+	local shade = if on_page then ON_PAGE[it.color] else it.color
+	local fill_shade = if on_page and it.fill_color then ON_PAGE[it.fill_color] else it.fill_color
+	local ground = if on_page then "#ffffff" else "bg"
 	if it.kind == "arrow" then
 		local x1, y1, x2, y2 = ends(it, moved)
 		local now = `{x1 // 1} {y1 // 1} {x2 // 1} {y2 // 1} {loose}`
@@ -396,19 +495,19 @@ local function draw(canvas: any, it: Item, loose: number, moved: ((string) -> It
 			was = { sign = now, lines = lines }
 			shapes[it.id] = was
 		end
-		trace(canvas, was.lines, x1, y1, width, it.color)
+		trace(canvas, was.lines, x1, y1, width, shade)
 		if it.laid then
 			local mx, my = ((x1 + x2) / 2 - it.laid.w / 2 - ox) * zoom, ((y1 + y2) / 2 - it.laid.h / 2 - oy) * zoom
-			canvas:rect(mx - 4 * zoom, my, (it.laid.w + 8) * zoom, it.laid.h * zoom, "bg", 4)
-			budget += letters.draw(canvas, it.laid, mx, my, zoom, it.laid.w * zoom, it.color)
+			canvas:rect(mx - 4 * zoom, my, (it.laid.w + 8) * zoom, it.laid.h * zoom, ground, 4)
+			budget += letters.draw(canvas, it.laid, mx, my, zoom, it.laid.w * zoom, shade)
 		end
 		return
 	end
 	local sx, sy = (it.x - ox) * zoom, (it.y - oy) * zoom
 	if it.kind == "text" then
-		budget += letters.draw(canvas, it.laid, sx, sy, zoom, nil, it.color)
+		budget += letters.draw(canvas, it.laid, sx, sy, zoom, nil, shade)
 	elseif it.kind == "pen" then
-		trace(canvas, { it.points }, it.x, it.y, width * 1.2, it.color)
+		trace(canvas, { it.points }, it.x, it.y, width * 1.2, shade)
 	else
 		local shape = shape_of(it, loose)
 		if it.fill ~= "none" then
@@ -418,18 +517,18 @@ local function draw(canvas: any, it: Item, loose: number, moved: ((string) -> It
 				flat[i] = sx + outline[i] * zoom
 				flat[i + 1] = sy + outline[i + 1] * zoom
 			end
-			canvas:fill(flat, "bg")
+			canvas:fill(flat, ground)
 			if it.fill == "light" then
-				canvas:fill(flat, canvas:color(it.fill_color, 0.16))
+				canvas:fill(flat, canvas:color(fill_shade, 0.16))
 			elseif shape.hatch then
-				trace(canvas, shape.hatch, it.x, it.y, width * 0.6, canvas:color(it.fill_color, 0.5))
+				trace(canvas, shape.hatch, it.x, it.y, width * 0.6, canvas:color(fill_shade, 0.5))
 			end
 			budget += #outline
 		end
-		trace(canvas, shape.lines, it.x, it.y, width, it.color)
+		trace(canvas, shape.lines, it.x, it.y, width, shade)
 		if it.laid then
 			local lip = if it.kind == "database" then math.min(it.h / 5, 16) else 0
-			budget += letters.draw(canvas, it.laid, sx, sy + ((it.h + lip - it.laid.h) / 2) * zoom, zoom, it.w * zoom, it.color)
+			budget += letters.draw(canvas, it.laid, sx, sy + ((it.h + lip - it.laid.h) / 2) * zoom, zoom, it.w * zoom, shade)
 		end
 	end
 end
@@ -448,50 +547,94 @@ local function held_away(it: Item): boolean
 	return l.moved[it.id] ~= nil or (it.kind == "arrow" and (l.moved[it.from] or l.moved[it.to]) ~= nil)
 end
 
-local painted = 0
-local stale = false
 local drawn_style = ""
 
 local STEP = 0.004
 
+local function place()
+	for _, s in sheets do
+		local r = s.region
+		s.at:set((r.x - ox) * zoom - r.w / 2 * (1 - zoom), (r.y - oy) * zoom - r.h / 2 * (1 - zoom))
+		s.by:set(zoom)
+	end
+	pages_at:set(-ox * zoom + (zoom - 1) / 2, -oy * zoom + (zoom - 1) / 2)
+	pages_by:set(zoom)
+end
+
+--- What the paper holds: every item with room around, so that strokes beside them fit too.
+local function region(): Region
+	local x1, y1, x2, y2 = 0, 0, 400, 400
+	for _, id in order do
+		local x, y, w, h = box_of(items[id])
+		x1, y1, x2, y2 = math.min(x1, x), math.min(y1, y), math.max(x2, x + w), math.max(y2, y + h)
+	end
+	local room = 800
+	return { x = math.floor(x1 - room), y = math.floor(y1 - room), w = math.ceil(x2 - x1 + 2 * room), h = math.ceil(y2 - y1 + 2 * room) }
+end
+
 local function paint_on()
 	local t0 = os.clock()
-	local size = attn.size()
 	local loose = LOOSE[style()]
+	local on = sheets[filling]
+	local z, x, y = zoom, ox, oy
+	zoom, ox, oy = 1, on.region.x, on.region.y
 	local i = painted
 	while i < #order do
 		i += 1
 		local id = order[i]
 		local it = items[id]
+		painted_ids[i], painted_raw[id] = id, it.raw
 		if budget > 40000 then
+			table.insert(bad, `the last {#order - i + 1} items, as the board is full`)
+			for k = i, #order do
+				painted_ids[k] = order[k]
+			end
 			i = #order
-		elseif not held_away(it) and on_screen(it, size.w, size.h) then
-			if editing and editing.id == id then
-				if it.kind ~= "text" then
-					draw(paper, setmetatable({ laid = false }, { __index = it }) :: any, loose)
-				end
-			else
-				draw(paper, it, loose)
+		elseif held_away(it) then
+			lacks = true
+		elseif editing and editing.id == id then
+			lacks = true
+			if it.kind ~= "text" then
+				draw(on.canvas, setmetatable({ laid = false }, { __index = it }) :: any, loose)
 			end
-			if os.clock() - t0 > STEP then
-				break
-			end
+		else
+			draw(on.canvas, it, loose)
+		end
+		if os.clock() - t0 > STEP then
+			break
 		end
 	end
 	painted = i
+	zoom, ox, oy = z, x, y
 	if painted < #order then
 		attn.everyFrame(true)
+	elseif filling ~= front then
+		sheets[front].seen:set(0)
+		sheets[filling].seen:set(1)
+		sheets[front].canvas:clear()
+		front = filling
 	end
 end
 
 local function paint()
-	paper:clear()
-	budget, painted = 0, 0
+	filling = if front == 1 then 2 else 1
+	local on = sheets[filling]
+	on.canvas:clear()
+	if budget > 20000 then
+		sheets[front].canvas:clear()
+	end
+	on.region = region()
+	budget, painted, lacks = 0, 0, false
+	painted_ids, painted_raw = {}, {}
+	place()
 	paint_on()
 end
 
 local function tag(canvas: any, it: Item)
 	local x, y = box_of(it)
+	if it.kind == "page" then
+		return
+	end
 	local laid = letters.lay(it.id, 12)
 	local sx, sy = (x - ox) * zoom, (y - oy) * zoom - 18
 	canvas:rect(sx - 3, sy, laid.w + 8, 16, "elevated", 4)
@@ -531,8 +674,9 @@ local function shine()
 end
 
 local function sketch()
+	unsketched = false
 	ink:clear()
-	budget = 0
+	local held_budget = budget
 	local loose = LOOSE[style()]
 	local l = live
 	local moved = if l then l.moved else nil
@@ -549,6 +693,13 @@ local function sketch()
 	end
 	if l and l.item then
 		draw(ink, l.item, loose)
+	end
+	if l and l.rub then
+		for id in l.gone do
+			if items[id] then
+				draw(ink, setmetatable({ color = "error" }, { __index = items[id] }) :: any, loose)
+			end
+		end
 	end
 	if l and l.over and items[l.over] then
 		local x, y, w, h = box_of(items[l.over])
@@ -587,6 +738,7 @@ local function sketch()
 			end
 		end
 	end
+	budget = held_budget
 end
 
 local function repaint()
@@ -594,6 +746,14 @@ local function repaint()
 	paint()
 	sketch()
 	shine()
+end
+
+local function look()
+	place()
+	unsketched = true
+	if next(glow) then
+		shine()
+	end
 end
 
 local function redraw()
@@ -621,7 +781,16 @@ local function write(id: string, value: Item | false)
 	written[id] = if value then sign(value) else nil
 	dirty = true
 	task.spawn(function()
-		local out = if value then store.put("items", on, id, value) else store.remove("items", on, id)
+		local out, again = nil :: any, 1
+		while true do
+			out = if value then store.put("items", on, id, value) else store.remove("items", on, id)
+			if out.outcome ~= "unknown" or not (mine[id] and mine[id].n == n) or board ~= on then
+				break
+			end
+			say("Not saved yet. Trying again.")
+			task.wait(again)
+			again = math.min(again * 2, 15)
+		end
 		if mine[id] and mine[id].n == n then
 			mine[id] = nil
 			dirty = true
@@ -646,7 +815,6 @@ local function commit(changes: Changes)
 		write(id, change.after)
 	end
 	sync()
-	redraw()
 end
 
 local function step(from: { Changes }, to: { Changes }, back: boolean)
@@ -681,7 +849,13 @@ local function with(it: Item, set: { [string]: any }): Item
 	return out
 end
 
+local strokes = 0
+
 local function fresh(kind: string): string
+	if kind == "pen" then
+		strokes += 1
+		return string.format("pen-%x-%06x-%d", os.time(), math.random(0, 0xffffff), strokes)
+	end
 	local top = 0
 	local function count(id: string)
 		top = math.max(top, tonumber(string.match(id, `^{kind}%-(%d+)$`)) or 0)
@@ -871,7 +1045,7 @@ local function zoom_to(z: number)
 	local cx, cy = ox + size.w / 2 / zoom, oy + size.h / 2 / zoom
 	zoom = math.clamp(z, 0.1, 4)
 	ox, oy = cx - size.w / 2 / zoom, cy - size.h / 2 / zoom
-	redraw()
+	look()
 end
 
 local function view(): string
@@ -886,7 +1060,12 @@ local function fit()
 		x1, y1, x2, y2 = math.min(x1, x), math.min(y1, y), math.max(x2, x + w), math.max(y2, y + h)
 	end
 	local size = attn.size()
-	if x1 == math.huge or size.w == 0 then
+	if pages[1] and size.w > 0 then
+		local page = pages[1]
+		zoom = math.clamp((size.w - 16) / page.w, 0.1, 1.6)
+		ox = page.x + page.w / 2 - size.w / 2 / zoom
+		oy = page.y - (if size.w < 700 then 150 else 66) / zoom
+	elseif x1 == math.huge or size.w == 0 then
 		zoom, ox, oy = 1, -60, -90
 	else
 		local w, h = size.w - 80, size.h - 170
@@ -894,7 +1073,7 @@ local function fit()
 		ox = (x1 + x2) / 2 - size.w / 2 / zoom
 		oy = (y1 + y2) / 2 - (size.h - 10) / 2 / zoom
 	end
-	redraw()
+	look()
 end
 
 local JUMP = 2000
@@ -909,22 +1088,42 @@ local function on_scroll(e: any)
 	if math.min(e.x, e.y) < JUMP or math.max(e.x, e.y) > WORLD - 2 * JUMP then
 		attn.scrollIntoView("middle")
 	end
-	redraw()
+	look()
 end
 
 
-local function thinned(points: { number }): { number }
-	local out = { points[1], points[2] }
-	for i = 3, #points - 3, 2 do
-		local n = #out
-		if away(points[i], points[i + 1], out[n - 1], out[n], points[i + 2], points[i + 3]) > 0.35
-			or math.abs(points[i] - out[n - 1]) + math.abs(points[i + 1] - out[n]) > 24 then
-			table.insert(out, points[i])
-			table.insert(out, points[i + 1])
+--- The fewest of `points` whose line stays within `room` of the hand's.
+local function simplified(points: { number }, room: number): { number }
+	local n = #points // 2
+	local keep = table.create(n, false)
+	keep[1], keep[n] = true, true
+	local open = { 1, n }
+	while #open > 0 do
+		local last = table.remove(open) :: number
+		local first = table.remove(open) :: number
+		local x1, y1, x2, y2 = points[first * 2 - 1], points[first * 2], points[last * 2 - 1], points[last * 2]
+		local far, at = room, 0
+		for i = first + 1, last - 1 do
+			local d = away(points[i * 2 - 1], points[i * 2], x1, y1, x2, y2)
+			if d > far then
+				far, at = d, i
+			end
+		end
+		if at > 0 then
+			keep[at] = true
+			table.insert(open, first)
+			table.insert(open, at)
+			table.insert(open, at)
+			table.insert(open, last)
 		end
 	end
-	table.insert(out, points[#points - 1])
-	table.insert(out, points[#points])
+	local out = {}
+	for i = 1, n do
+		if keep[i] then
+			table.insert(out, points[i * 2 - 1])
+			table.insert(out, points[i * 2])
+		end
+	end
 	return out
 end
 
@@ -947,7 +1146,7 @@ local function down(x: number, y: number, e: any)
 			for _, at in handles(items[ids[1]]) do
 				if math.abs(at.x - x) * zoom < 9 and math.abs(at.y - y) * zoom < 9 then
 					live = { grip = at.at, id = ids[1], moved = { [ids[1]] = items[ids[1]] } }
-					paint()
+					redraw()
 					return
 				end
 			end
@@ -978,6 +1177,11 @@ local function down(x: number, y: number, e: any)
 		end
 		return
 	end
+	if tool == "eraser" then
+		local id = hit(x, y)
+		live = { rub = true, gone = if id then { [id] = true } else {} }
+		return
+	end
 	if tool == "text" then
 		live = { write = true, x0 = x, y0 = y }
 		return
@@ -994,7 +1198,12 @@ end
 local function move(l: any, x: number, y: number, e: any)
 	if l.pan then
 		ox, oy = l.ox - e.dx / zoom, l.oy - e.dy / zoom
-		paint()
+		look()
+	elseif l.rub then
+		local id = hit(x, y)
+		if id then
+			l.gone[id] = true
+		end
 	elseif l.grip then
 		local it = items[l.id]
 		if not it then
@@ -1029,7 +1238,7 @@ local function move(l: any, x: number, y: number, e: any)
 				end
 			end
 			if first then
-				paint()
+				redraw()
 			end
 		end
 	elseif l.pull then
@@ -1038,7 +1247,7 @@ local function move(l: any, x: number, y: number, e: any)
 		local x1, y1, x2, y2 = math.min(l.x0, x), math.min(l.y0, y), math.max(l.x0, x), math.max(l.y0, y)
 		for id, it in items do
 			local bx, by, w, h = box_of(it)
-			if bx >= x1 and by >= y1 and bx + w <= x2 and by + h <= y2 then
+			if it.kind ~= "page" and bx >= x1 and by >= y1 and bx + w <= x2 and by + h <= y2 then
 				selected[id] = true
 			end
 		end
@@ -1046,7 +1255,7 @@ local function move(l: any, x: number, y: number, e: any)
 		local raw = l.raw
 		if l.make == "pen" then
 			local p = l.points
-			if math.abs(x - p[#p - 1]) + math.abs(y - p[#p]) >= 1.2 / zoom then
+			if math.abs(x - p[#p - 1]) + math.abs(y - p[#p]) >= 0.4 / zoom then
 				table.insert(p, x)
 				table.insert(p, y)
 			end
@@ -1074,7 +1283,16 @@ end
 
 local function up(l: any, x: number, y: number)
 	live = nil
-	if l.grip then
+	unsketched = true
+	if l.rub then
+		local was = selected
+		selected = l.gone
+		erase()
+		selected = {}
+		for id in was do
+			selected[id] = if items[id] then true else nil
+		end
+	elseif l.grip then
 		if l.after then
 			commit({ [l.id] = { before = items[l.id].raw, after = l.after } })
 		end
@@ -1102,7 +1320,7 @@ local function up(l: any, x: number, y: number)
 		end
 		tool = "select"
 	elseif l.make == "pen" then
-		local p = thinned(l.points)
+		local p = simplified(l.points, 0.22 / math.max(zoom, 0.5))
 		local x0, y0 = math.huge, math.huge
 		for i = 1, #p, 2 do
 			x0, y0 = math.min(x0, p[i]), math.min(y0, p[i + 1])
@@ -1113,8 +1331,8 @@ local function up(l: any, x: number, y: number)
 		local raw = l.raw
 		raw.x, raw.y, raw.points = round(x0), round(y0), table.create(#p)
 		for i = 1, #p, 2 do
-			raw.points[i] = round((p[i] - raw.x) * 10) / 10
-			raw.points[i + 1] = round((p[i + 1] - raw.y) * 10) / 10
+			raw.points[i] = round((p[i] - raw.x) * 10) / 10 + 0
+			raw.points[i + 1] = round((p[i + 1] - raw.y) * 10) / 10 + 0
 		end
 		commit({ [l.id] = { before = false, after = raw } })
 	elseif l.make then
@@ -1134,7 +1352,9 @@ local function up(l: any, x: number, y: number)
 			open_text(l.id)
 		end
 	end
-	redraw()
+	if lacks then
+		redraw()
+	end
 end
 
 local function on_drag(e: any)
@@ -1163,7 +1383,132 @@ local function on_drag(e: any)
 			return
 		end
 	end
-	sketch()
+	unsketched = true
+end
+
+type Hand = { id: string, x: number, y: number, pen: boolean }
+local hands: { Hand } = {}
+local doing: string? = nil
+local pen_seen = false
+local from: any = nil
+
+local function finger_at(id: string): number?
+	for i, hand in hands do
+		if hand.id == id then
+			return i
+		end
+	end
+	return nil
+end
+
+local function let_go()
+	live = nil
+	unsketched = true
+	if lacks then
+		redraw()
+	end
+end
+
+local function spread(): (number, number, number)
+	local a, b = hands[1], hands[2]
+	return (a.x + b.x) / 2, (a.y + b.y) / 2, math.max(math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2), 20)
+end
+
+local function begin_touch(e: any)
+	local x, y = e.x / zoom + ox, e.y / zoom + oy
+	if tool ~= "select" then
+		if pen_seen and not e.pen then
+			doing = "rests"
+		else
+			doing = "draws"
+			down(x, y, e)
+		end
+		return
+	end
+	local ids = chosen()
+	local grabs = false
+	for _, id in ids do
+		grabs = grabs or inside(items[id], x, y, 10 / zoom)
+	end
+	if grabs and items[ids[1]].kind ~= "arrow" then
+		doing = "draws"
+		down(x, y, e)
+	else
+		doing = "looks"
+		from = { x = e.x, y = e.y, ox = ox, oy = oy }
+	end
+end
+
+--- Fingers and pens. Without the pen or another drawing tool on, one finger moves the view and a tap
+--- selects. With one on, it draws. Two fingers move and zoom either way.
+local function on_touch(e: any)
+	local at = finger_at(e.finger)
+	if e.phase == "down" then
+		menu = nil
+		if editing then
+			close_text(attn.text(editing.key))
+		end
+		pen_seen = pen_seen or e.pen
+		table.insert(hands, { id = e.finger, x = e.x, y = e.y, pen = e.pen })
+		if #hands == 1 then
+			begin_touch(e)
+		elseif #hands == 2 and doing ~= "spent" then
+			let_go()
+			doing = "pinches"
+			local x, y, wide = spread()
+			from = { x = x, y = y, wide = wide, ox = ox, oy = oy, zoom = zoom }
+		end
+		return
+	end
+	if not at then
+		return
+	end
+	hands[at].x, hands[at].y = e.x, e.y
+	local ended, cancelled = e.phase ~= "move", e.phase == "cancel"
+	if doing == "pinches" and at <= 2 then
+		if cancelled then
+			ox, oy, zoom = from.ox, from.oy, from.zoom
+		else
+			local x, y, wide = spread()
+			zoom = math.clamp(from.zoom * wide / from.wide, 0.1, 6)
+			ox = from.x / from.zoom + from.ox - x / zoom
+			oy = from.y / from.zoom + from.oy - y / zoom
+		end
+		look()
+		doing = if ended then "spent" else doing
+	elseif doing == "looks" and at == 1 then
+		if from.moved or math.abs(e.x - from.x) + math.abs(e.y - from.y) > 8 then
+			from.moved = true
+			ox, oy = from.ox - (e.x - from.x) / zoom, from.oy - (e.y - from.y) / zoom
+			if cancelled then
+				ox, oy = from.ox, from.oy
+			end
+			look()
+		elseif ended and not cancelled then
+			down(e.x / zoom + ox, e.y / zoom + oy, e)
+			live = nil
+			unsketched = true
+		end
+	elseif doing == "draws" and at == 1 then
+		if cancelled then
+			let_go()
+		elseif live then
+			local x, y = e.x / zoom + ox, e.y / zoom + oy
+			move(live, x, y, e)
+			unsketched = true
+			if ended and live then
+				up(live, x, y)
+			end
+		end
+	end
+	if ended then
+		table.remove(hands, at)
+		if #hands == 0 then
+			doing = nil
+		elseif doing ~= "pinches" then
+			doing = "spent"
+		end
+	end
 end
 
 
@@ -1345,6 +1690,8 @@ local function draw_icons()
 			for _, line in { { 11, 4, 17, 4, 16.5, 10 } } do
 				table.insert(lines, line)
 			end
+		elseif t.tool == "eraser" then
+			lines = { { 4, 13, 11, 4, 16.5, 8.5, 9.5, 17, 7, 17, 4, 13 }, { 7.5, 8.5, 13, 13 } }
 		elseif t.tool == "pen" then
 			lines = { { 3, 15, 5, 8, 8, 5, 9, 9, 7.5, 14, 10, 14.5, 13, 10, 14.5, 13, 17.5, 11.5 } }
 		else
@@ -1363,7 +1710,7 @@ local function draw_icons()
 end
 
 local KEYS = {
-	{ "v", "select" }, { "r", "box" }, { "o", "ellipse" }, { "a", "arrow, or join two selected boxes" }, { "p", "pen" }, { "t", "text" },
+	{ "v", "select" }, { "r", "box" }, { "o", "ellipse" }, { "a", "arrow, or join two selected boxes" }, { "p", "pen" }, { "e", "eraser" }, { "t", "text" },
 	{ { "h", "j", "k", "l", "Left", "Down", "Up", "Right" }, "move what is selected, or the view" },
 	{ { "Enter", "i" }, "write in it" }, { { "x", "Backspace", "Delete" }, "erase" }, { { "u", "z" }, "undo, and with Shift redo" },
 	{ "f", "fill" }, { { "1", "2", "3", "4", "5", "6" }, "color" }, { "g", "show ids" },
@@ -1379,24 +1726,35 @@ local function island(props: { [string]: any }, children: { any })
 	return ui.row(props, children)
 end
 
+local subject: any = attn.subject()
+local by_hand = type(subject) == "table" and subject.hand == true
+
 local function toolbar()
 	draw_icons()
 	local parts = {}
+	local side = if by_hand then 40 else 32
 	for _, t in TOOLS do
 		local on = tool == t.tool
 		table.insert(parts, ui.box({
-			key = "tool-" .. t.tool, w = 32, h = 32, radius = 7, center = true, cursor = "pointer", role = "button",
+			key = "tool-" .. t.tool, w = side, h = side, radius = 7, center = true, cursor = "pointer", role = "button",
 			label = t.says, help = `{t.says} ({string.upper(t.key)})`, fill = if on then "selected" else nil, hover = "selected",
 			onPress = function()
-				tool = t.tool
+				tool = if by_hand and tool == t.tool then "select" else t.tool
+				pen_seen = false
 				attn.focus("board.keys")
 			end,
 		}, { ui.box({ w = 20, h = 20 }, { ui.canvas({ key = "icon-" .. t.tool, w = 20, h = 20 }) }) }))
 	end
-	table.insert(parts, ui.box({ w = 1, h = 20, fill = "border-subtle", mx = 5 }))
+	local narrow = by_hand and attn.size().w < 700
+	local tools = parts
+	if narrow then
+		parts = {}
+	else
+		table.insert(parts, ui.box({ w = 1, h = 20, fill = "border-subtle", mx = 5 }))
+	end
 	for _, c in COLORS do
 		table.insert(parts, ui.box({
-			key = "color-" .. c, w = 24, h = 32, center = true, cursor = "pointer", role = "button", label = "Color " .. c,
+			key = "color-" .. c, w = if by_hand then 34 else 24, h = side, center = true, cursor = "pointer", role = "button", label = "Color " .. c,
 			onPress = function()
 				set_color(c)
 				redraw()
@@ -1404,14 +1762,20 @@ local function toolbar()
 		}, { ui.box({ w = 16, h = 16, radius = 8, fill = c, border = if color == c then "focus" else "border-subtle", borderWidth = if color == c then 2 else 1 }) }))
 	end
 	table.insert(parts, ui.box({ w = 1, h = 20, fill = "border-subtle", mx = 5 }))
-	table.insert(parts, ui.button({ key = "fill", label = `Fill: {fill}`, look = "quiet", onPress = function()
+	if not by_hand then table.insert(parts, ui.button({ key = "fill", label = `Fill: {fill}`, look = "quiet", onPress = function()
 		next_fill()
 		redraw()
-	end }))
+	end })) end
 	table.insert(parts, ui.button({ key = "undo", label = "Undo", look = "quiet", disabled = #done == 0, onPress = function() step(done, undone, true) end }))
 	table.insert(parts, ui.button({ key = "redo", label = "Redo", look = "quiet", disabled = #undone == 0, onPress = function() step(undone, done, false) end }))
 	if next(selected) then
 		table.insert(parts, ui.button({ key = "erase", icon = "trash", label = "Erase what is selected", onPress = erase }))
+	end
+	if narrow then
+		return ui.col({ gap = 6, align = "center" }, {
+			island({ key = "toolbar", px = 6, py = 4, gap = 2 }, tools),
+			island({ key = "inks", px = 6, py = 4, gap = 2 }, parts),
+		})
 	end
 	return island({ key = "toolbar", px = 6, py = 4, gap = 2, wrap = true }, parts)
 end
@@ -1482,6 +1846,7 @@ local function menus()
 		table.insert(rows, { separator = true })
 		table.insert(rows, { key = "new", label = "New board", icon = "plus" })
 		if board then
+			table.insert(rows, { key = "page:add", label = "Add a blank page", icon = "plus" })
 			table.insert(rows, { key = "rename", label = "Rename this board", icon = "pencil" })
 			table.insert(rows, { separator = true })
 			for _, s in { "neat", "hand", "loose" } do
@@ -1494,6 +1859,13 @@ local function menus()
 				local what, id = string.match(e.key, "^(%a+):(.+)$")
 				if what == "open" then
 					open_board(id :: string)
+					fit()
+				elseif what == "page" then
+					local bottom = -40
+					for _, page in pages do
+						bottom = math.max(bottom, page.y + page.h)
+					end
+					commit({ [fresh("page")] = { before = false, after = { type = "page", x = 0, y = bottom + 40, w = PAGE.w, h = PAGE.h, z = -1 } } })
 					fit()
 				elseif what == "style" then
 					set_board("style", id)
@@ -1535,7 +1907,7 @@ local function frame()
 		end
 	end
 	shine()
-	if painted < #order then
+	if painted < #order and not stale then
 		paint_on()
 	end
 	if next(glow) == nil and painted >= #order then
@@ -1552,6 +1924,35 @@ local function empty()
 			ui.button({ key = "first", label = "Make the first board", look = "primary", onPress = function() make_board("My first board") end }),
 		}),
 	})
+end
+
+local function sheet_box(s: Sheet)
+	return ui.box({ key = "sheet-" .. s.name, pin = { left = 0, top = 0 }, w = s.region.w, h = s.region.h, offset = s.at, scale = s.by, opacity = s.seen }, {
+		ui.canvas({ key = s.name, w = "full", h = "full" }),
+	})
+end
+
+local function page_boxes()
+	local out = {}
+	for i, page in pages do
+		table.insert(out, ui.box({ key = "page-" .. page.id, pin = { left = page.x, top = page.y }, w = page.w, h = page.h, fill = ui.hex("#ffffff"), shadow = "md" }, {
+			if page.src then ui.image({ key = "picture-" .. page.id, src = page.src, w = page.w, h = page.h, alt = "This page is not here yet." }) else nil,
+		}))
+	end
+	return ui.box({ key = "pages", pin = { left = 0, top = 0 }, w = 1, h = 1, offset = pages_at, scale = pages_by }, out)
+end
+
+local timed = 0
+local function keep_times()
+	local ink_times: any = store.read.value("phone", "ink")
+	if type(ink_times) == "table" and type(ink_times.strokes) == "number" and ink_times.strokes >= timed + 10 then
+		timed = ink_times.strokes
+		local value = table.clone(ink_times)
+		value.items = #order
+		task.delay(0, function()
+			store.put("timing", started, value)
+		end)
+	end
 end
 
 local function out_of_view(): number
@@ -1598,36 +1999,44 @@ return {
 				end)
 			end
 			had = { w = size.w, h = size.h }
-			redraw()
+			look()
 		end
 		if drawn_style ~= style() then
 			drawn_style = style()
 			redraw()
 		end
+		keep_times()
 		if stale then
 			repaint()
+		elseif painted < #order then
+			paint_on()
+		end
+		if unsketched then
+			sketch()
 		end
 		local unseen = if board then out_of_view() else 0
 		local all = { left = 0, right = 0, top = 0, bottom = 0 }
 		return ui.keys({ key = "board.keys", keys = if tool ~= "select" or next(selected) or live then ESCAPES else KEYS, onKey = on_key, autofocus = true }, {
 			ui.box({ grow = 1, w = "full", h = "full", minH = 0, fill = "bg", clip = true }, {
+				page_boxes(),
 				ui.box({ pin = all }, { ui.canvas({ key = "halo", w = "full", h = "full" }) }),
-				ui.box({ pin = all }, { ui.canvas({ key = "paper", w = "full", h = "full" }) }),
+				sheet_box(sheets[1]),
+				sheet_box(sheets[2]),
 				ui.box({ pin = all }, { ui.canvas({ key = "ink", w = "full", h = "full" }) }),
-				ui.box({ key = "pan", pin = all, scrollX = true, scrollY = true, onScroll = on_scroll }, {
+				ui.touch({ onTouch = on_touch }, { ui.box({ key = "pan", pin = all, scrollX = true, scrollY = true, onScroll = on_scroll }, {
 					ui.drag({ key = "sheet", w = WORLD, h = WORLD, shrink = false, onDrag = on_drag }, {
 						ui.box({ w = WORLD, h = WORLD, cursor = if tool == "select" then "default" else "crosshair" }, {
 							ui.box({ key = "middle", pin = { left = WORLD / 2, top = WORLD / 2 }, w = 1, h = 1 }),
 						}),
 					}),
-				}),
+				}) }),
 				if board then nil else empty(),
 				words_field(),
 				if board then ui.box({ pin = { left = 0, right = 0, top = 10 }, justify = "center" }, { toolbar() }) else nil,
-				ui.box({ pin = { left = 10, top = if size.w > 0 and size.w < 900 then 62 else 14 } }, {
+				ui.box({ pin = { left = 10, top = if by_hand and size.w < 700 then 116 elseif size.w > 0 and size.w < 900 then 62 else 14 } }, {
 					ui.button({ key = "boards", label = board_name() .. " ▾", look = "quiet", onPress = function() menu = "boards" end }),
 				}),
-				if board then ui.box({ pin = { left = 12, right = 12, bottom = 12 }, justify = "center" }, { send_bar() }) else nil,
+				if board and not by_hand then ui.box({ pin = { left = 12, right = 12, bottom = 12 }, justify = "center" }, { send_bar() }) else nil,
 				ui.box({ pin = { left = 14, bottom = 62 } }, {
 					ui.text(
 						if said ~= "" then said elseif #bad > 0 then "Cannot draw: " .. table.concat(bad, "; ") elseif names_shown then `{round(zoom * 100)}% · {#order} items` else `{round(zoom * 100)}%`,

@@ -328,6 +328,8 @@ export const Card = Native.component({
     row: Row,
     /** Whether the screen takes the whole height and may change nothing, as a page of its own does. */
     fills: Schema.optional(Schema.Boolean),
+    /** Whether a screen that fills the page may change its module's data. */
+    changes: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({ instance: Schema.String, view: View, height: Schema.Finite }),
   message: Message,
@@ -345,12 +347,12 @@ export const Card = Native.component({
     Readied: ($) => $.set($.model).run(FeedCard.make({ instance: $.model.instance }).pipe(Command.asNoop)),
     Measured: ($, { height }) => $.evolve({ height }),
     Asked: ($, { asks }) => {
-      const { pairingId, row, fills = false } = $.props
+      const { pairingId, row, fills = false, changes = !fills } = $.props
       const { instance } = $.model
       const home = $.reads.owner.homes.find(({ pairing }) => pairing.id === pairingId)
       const pageFor = (ask: HomeAsk) => {
         const page = 'command' in ask ? pageOf(home, pairingId, ask.command, ask.args) : null
-        return page ?? (fills ? refusedChange(ask) : null)
+        return page ?? (changes ? null : refusedChange(ask))
       }
       const all = readAsks(asks)
       const asked = all.flatMap((ask) =>
@@ -387,7 +389,7 @@ export const Card = Native.component({
   subscriptions: ({ model, props }) => [cardNews(props.pairingId, model.instance, props.row)],
   view: (h, { instance, view, height }) => {
     const palette = paletteOf(h.reads.owner)
-    const { pairingId, row, fills = false } = h.props
+    const { pairingId, row, fills = false, changes = !fills } = h.props
     const room = fills
       ? h.view.prop('testID', 'chat-card').style({ flex: 1 })
       : h.view.prop('testID', 'chat-card').style({ marginBottom: cardSpace })
@@ -425,6 +427,7 @@ export const Card = Native.component({
             .prop('testID', 'chat-card-screen')
             .prop('instance', instance)
             .prop('fits', !fills)
+            .prop('changes', changes)
             .prop('moduleName', row.module)
             .prop('moduleEntry', view.entry)
             .prop('moduleFiles', JSON.stringify(view.files))

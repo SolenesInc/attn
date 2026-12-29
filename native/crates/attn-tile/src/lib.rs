@@ -40,8 +40,9 @@ pub use cards::{CardShown, Opens, PartAt, PartCall, PartsOf};
 pub use fields::{Fields, FieldsOf, PastesOf};
 pub use host::{
     Called, Follow, Given, Outcome, Raised, Report, Scripts, Stats, drags, part_key, screen_names,
+    touches,
 };
-pub use nodes::{Escape, TileKeys};
+pub use nodes::{Escape, PEN, TileKeys};
 pub use pictures::{Drawn, Pictures, load_across, load_across_still};
 pub use places::{PlacePart, Placed, PlacesOf};
 pub use rune_luau::{Data, Row, input_tag};

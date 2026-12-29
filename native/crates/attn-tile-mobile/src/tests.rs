@@ -182,7 +182,7 @@ fn vote(subject: &Value) -> View {
     let files = json!({ "vote.luau": VOTE }).to_string();
     view.set_module("vote", "vote.luau", &files, &subject.to_string())
         .unwrap();
-    view.set_fits(true);
+    view.set_fits(true, false);
     view.shown(true);
     frames(&mut view);
     view
@@ -345,7 +345,7 @@ return {
 
 fn card(name: &str, source: &str) -> View {
     let mut view = module(name, source);
-    view.set_fits(true);
+    view.set_fits(true, false);
     view.shown(true);
     frames(&mut view);
     view
@@ -676,7 +676,7 @@ fn the_line_of_two_bots_opens_in_place_hops_while_the_other_bot_works_and_shows_
             exchange(json!([asked]), None),
         ]),
     );
-    view.set_fits(true);
+    view.set_fits(true, false);
     frames(&mut view);
     assert!(says(&view, "Asked Ledger, busy, What can a home cost?"));
     assert!(view.frame().wake_after.is_some(), "the dots hop");

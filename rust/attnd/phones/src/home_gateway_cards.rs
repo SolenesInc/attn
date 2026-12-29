@@ -315,7 +315,18 @@ impl Daemon {
                 };
                 for (key, item) in items {
                     let path = vec![module.clone(), name.clone(), key.clone()];
-                    data.put_path(path, &raw(item));
+                    let parts = item.as_object().filter(|parts| {
+                        !parts.is_empty() && parts.values().all(|part| part.as_object().is_some())
+                    });
+                    let Some(parts) = parts else {
+                        data.put_path(path, &raw(item));
+                        continue;
+                    };
+                    for (part, value) in parts {
+                        let mut path = path.clone();
+                        path.push(part.clone());
+                        data.put_path(path, &raw(value));
+                    }
                 }
             }
             data.held

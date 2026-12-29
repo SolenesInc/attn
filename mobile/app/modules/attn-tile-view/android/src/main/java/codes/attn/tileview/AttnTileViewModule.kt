@@ -40,10 +40,10 @@ object TileNative {
   @JvmStatic external fun detach(handle: Long)
   @JvmStatic external fun resize(handle: Long, w: Float, h: Float, scale: Float)
   @JvmStatic external fun frame(handle: Long): Long
-  @JvmStatic external fun touch(handle: Long, id: Int, phase: Int, x: Float, y: Float, timeMs: Long)
+  @JvmStatic external fun touch(handle: Long, id: Int, phase: Int, x: Float, y: Float, timeMs: Long, pen: Boolean, size: Float)
   @JvmStatic external fun key(handle: Long, name: String, down: Boolean, shift: Boolean)
   @JvmStatic external fun drags(handle: Long, x: Float, y: Float): Boolean
-  @JvmStatic external fun setFits(handle: Long, fits: Boolean)
+  @JvmStatic external fun setFits(handle: Long, fits: Boolean, viewOnly: Boolean)
   @JvmStatic external fun height(handle: Long): Float
   @JvmStatic external fun editor(handle: Long): String?
   @JvmStatic external fun typed(handle: Long, now: String, start: Int, end: Int)
@@ -76,6 +76,7 @@ class AttnTileViewModule : Module() {
     View(AttnTileView::class) {
       Events("onAsk", "onReady", "onHeight", "onKeyboard")
       Prop("fits") { view: AttnTileView, fits: Boolean -> view.fits = fits }
+      Prop("changes") { view: AttnTileView, changes: Boolean -> view.changes = changes }
       Prop("instance") { view: AttnTileView, instance: String -> view.instance = instance }
       Prop("moduleName") { view: AttnTileView, name: String -> view.moduleName = name }
       Prop("moduleEntry") { view: AttnTileView, entry: String -> view.moduleEntry = entry }
@@ -144,6 +145,7 @@ class TileHost : Choreographer.FrameCallback {
   var heard = false
     private set
   private var fits = false
+  private var changes = false
   var shown = false
     set(value) {
       if (field != value) {
@@ -158,7 +160,7 @@ class TileHost : Choreographer.FrameCallback {
     surface = if (handle == 0L) {
       handle = TileNative.create(s, w, h, scale, dark, this)
       if (handle != 0L) {
-        TileNative.setFits(handle, fits)
+        TileNative.setFits(handle, fits, !fits && !changes)
         TileNative.shown(handle, shown)
         fed.forEach { TileNative.feed(handle, it) }
         fed.clear()
@@ -196,9 +198,10 @@ class TileHost : Choreographer.FrameCallback {
     module?.let { TileNative.setModule(handle, it.name, it.entry, it.files, it.subject) }
   }
 
-  fun setFits(value: Boolean) {
+  fun setFits(value: Boolean, mayChange: Boolean) {
     fits = value
-    if (handle != 0L) TileNative.setFits(handle, value)
+    changes = mayChange
+    if (handle != 0L) TileNative.setFits(handle, value, !value && !mayChange)
     want()
   }
 
@@ -362,8 +365,13 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   var fits = false
     set(value) {
       field = value
-      host?.setFits(value)
+      host?.setFits(value, changes)
       surfaceView.setZOrderMediaOverlay(!value)
+    }
+  var changes = false
+    set(value) {
+      field = value
+      host?.setFits(fits, value)
     }
   private var editing = false
   private var tapped = false
@@ -469,7 +477,7 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
       takeKeys()
       if (next.heard && next.height == 0f) CardTurns.done(this)
     }
-    next.setFits(fits)
+    next.setFits(fits, changes)
     giveModule()
     if (holderReady) giveSurface()
     look()
@@ -615,13 +623,20 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     if (e.actionMasked == MotionEvent.ACTION_DOWN) {
       if (TileNative.drags(h.handle, e.x / density, e.y / density)) parent?.requestDisallowInterceptTouchEvent(true)
     }
+    fun tell(i: Int, x: Float, y: Float, time: Long) {
+      val tool = e.getToolType(i)
+      val pen = tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
+      TileNative.touch(h.handle, e.getPointerId(i), phase, x / density, y / density, time, pen, e.getTouchMajor(i) / density)
+    }
     if (phase == 1 || phase == 3) {
-      for (i in 0 until e.pointerCount) {
-        TileNative.touch(h.handle, e.getPointerId(i), phase, e.getX(i) / density, e.getY(i) / density, e.eventTime)
+      if (phase == 1) {
+        for (at in 0 until e.historySize) {
+          for (i in 0 until e.pointerCount) tell(i, e.getHistoricalX(i, at), e.getHistoricalY(i, at), e.getHistoricalEventTime(at))
+        }
       }
+      for (i in 0 until e.pointerCount) tell(i, e.getX(i), e.getY(i), e.eventTime)
     } else {
-      val i = e.actionIndex
-      TileNative.touch(h.handle, e.getPointerId(i), phase, e.getX(i) / density, e.getY(i) / density, e.eventTime)
+      tell(e.actionIndex, e.getX(e.actionIndex), e.getY(e.actionIndex), e.eventTime)
     }
     if (phase == 2) tapped = true
     h.want()

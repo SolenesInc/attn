@@ -668,6 +668,7 @@ const screenCases = {
     bot: Schema.String,
     tab: Schema.optional(Schema.String),
   },
+  PressedBoard: { pairingId: Schema.String },
   PressedRetrySessionFiles: {},
   PressedNotebookFolder: { pairingId: Schema.String, folder: Schema.String },
   ListedNotebookFolder: { listing: NotebookListing },

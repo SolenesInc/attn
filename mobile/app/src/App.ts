@@ -60,6 +60,7 @@ import { Pairings } from './PairingsScreen'
 import { Phone } from './Phone'
 import { Queue } from './QueueScreen'
 import { ListSessionFiles } from './sessionFiles'
+import { Board } from './BoardScreen'
 import { BotDetails } from './BotDetailsScreen'
 import { SessionFiles } from './SessionFilesScreen'
 import { columnsIn, followKept, type Columns } from './columns'
@@ -191,6 +192,7 @@ const ScreenOf = (
     NotebookFolder: ({ params, search }) => NotebookFolder(s, { props: { ...params, ...search, place } }),
     SessionFiles: ({ params }) => SessionFiles(s, { props: params }),
     BotDetails: ({ params, search }) => BotDetails(s, { props: { ...params, ...search } }),
+    Board: ({ params }) => Board(s, { props: params }),
     Timing: () => Timing(s, {}),
     Ask: ({ params }) => Ask(s, { props: { ...params, place: 'page' } }),
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
@@ -280,13 +282,17 @@ export const AppNoDeps = Native.component({
     Owner(h, {
       view: ({ dark: isDark }) => {
         const palette = isDark ? dark : light
-        const columns = columnsIn(width)
+        const top = topOf(stack)
+        const columns = top === 'Board' ? null : columnsIn(width)
         const lists = listsIn(stack)
         const beside = columns === null ? [] : stack.slice(lists).map(({ route }) => route)
-        const top = topOf(stack)
         const fullscreen =
           columns === null &&
-          (top === 'Session' || top === 'BotDetails' || top === 'AskCommand' || top === 'Artifact')
+          (top === 'Session' ||
+            top === 'BotDetails' ||
+            top === 'Board' ||
+            top === 'AskCommand' ||
+            top === 'Artifact')
         return SafeArea(h)
           .style({ flex: 1, backgroundColor: palette.page })
           .children(
@@ -300,7 +306,9 @@ export const AppNoDeps = Native.component({
                   entries: stack,
                   screen: (s, entry) => ScreenOf(s, stack, beside, entry),
                   transition: StackSlide.slide({
-                    swipeBack: StackSwipe.swipeBack({ edge: swipeEdge + (columns?.list ?? 0) }),
+                    swipeBack: StackSwipe.swipeBack({
+                      edge: top === 'Board' ? 0 : swipeEdge + (columns?.list ?? 0),
+                    }),
                     beside:
                       columns === null ? undefined : { count: lists, width: columns.list, bottom: tabs },
                   }),

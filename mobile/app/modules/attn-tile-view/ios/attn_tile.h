@@ -16,10 +16,10 @@ typedef struct {
 AttnTileHandle *attn_tile_view_new(void *layer, float w, float h, float scale, bool dark, void (*wake)(void *), void *context);
 void attn_tile_view_resize(AttnTileHandle *v, float w, float h, float scale);
 AttnTileFrame attn_tile_view_frame(AttnTileHandle *v);
-void attn_tile_view_touch(AttnTileHandle *v, uint64_t id, int32_t phase, float x, float y, double time);
+void attn_tile_view_touch(AttnTileHandle *v, uint64_t id, int32_t phase, float x, float y, double time, bool pen, float size);
 void attn_tile_view_key(AttnTileHandle *v, const char *name, bool down, bool shift);
 bool attn_tile_view_drags(AttnTileHandle *v, float x, float y);
-void attn_tile_view_set_fits(AttnTileHandle *v, bool fits);
+void attn_tile_view_set_fits(AttnTileHandle *v, bool fits, bool view_only);
 char *attn_tile_view_editor(AttnTileHandle *v);
 void attn_tile_view_typed(AttnTileHandle *v, const char *now, uint32_t start, uint32_t end);
 void attn_tile_view_leave_field(AttnTileHandle *v);

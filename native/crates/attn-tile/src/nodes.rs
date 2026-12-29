@@ -8,7 +8,8 @@ use attn_ui::system::{
     keys_hint, switch,
 };
 use rune::{
-    Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with_live, col, el, row,
+    Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, TouchEvent, TouchPhase, Tx,
+    canvas_with_live, col, el, row,
 };
 use rune_kit::{MenuItem, Placement};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
@@ -89,6 +90,12 @@ pub(crate) fn attn_part(
     })
 }
 
+/// Marks what hears each finger and pen by itself, so a host can keep a resting palm off it.
+pub(crate) struct Touched;
+
+/// The bit a host sets in a touch's id when a pen makes it.
+pub const PEN: u64 = 1 << 63;
+
 /// Marks what a tile drags, so a host can leave the pointer over it to the tile.
 pub(crate) struct Dragged;
 
@@ -144,6 +151,7 @@ pub(crate) fn nodes<S: 'static>(
         key_hints(doors.clone()),
         spinner(doors.clone()),
         drag::<S>(),
+        touch::<S>(),
         canvas::<S>(doors.clone()),
         button::<S>(doors.clone()),
         toggle::<S>(doors.clone()),
@@ -1496,6 +1504,39 @@ fn drag<S: 'static>() -> HostNode {
             }))
     })
     .props(|n| n == "onDrag")
+}
+
+/// A script's `ui.touch({ onTouch }, { ... })`: its child, on which `onTouch` hears every finger and
+/// pen from where it lands until it lifts. Its child hears none of them, only a mouse.
+fn touch<S: 'static>() -> HostNode {
+    HostNode::new("touch", move |args| {
+        let press = args.press_later("onTouch");
+        Ok(children(args).data(Touched).on_touch(
+            move |s: &mut S, touch: TouchEvent, tx: &mut Tx| {
+                let Some(press) = &press else { return false };
+                let phase = match touch.phase {
+                    TouchPhase::Started => "down",
+                    TouchPhase::Moved => "move",
+                    TouchPhase::Ended => "up",
+                    TouchPhase::Cancelled => "cancel",
+                };
+                press.hear(
+                    s,
+                    tx,
+                    vec![
+                        ("phase", Data::from(phase)),
+                        ("finger", Data::from(format!("{:x}", touch.id & !PEN))),
+                        ("pen", Data::Bool(touch.id & PEN != 0)),
+                        ("x", number(touch.x)),
+                        ("y", number(touch.y)),
+                        ("time", Data::Number(touch.time)),
+                    ],
+                );
+                true
+            },
+        ))
+    })
+    .props(|n| n == "onTouch")
 }
 
 fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {

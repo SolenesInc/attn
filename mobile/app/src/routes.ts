@@ -20,6 +20,7 @@ export const AppRoute = Route.union({
     params: { pairingId: Schema.String, bot: Schema.String },
     search: { tab: Schema.optional(Schema.String) },
   }),
+  Board: Route.make('/board/:pairingId', { params: { pairingId: Schema.String } }),
   Timing: Route.make('/timing'),
   Ask: Route.make('/ask/:pairingId/:askId', { params: { pairingId: Schema.String, askId: Schema.String } }),
   Seed: Route.make('/seed/:pairingId/:seedId', {
@@ -131,6 +132,8 @@ const openedBy = (message: AppMessage): AppRoute | undefined => {
       const { pairingId, bot, tab } = message
       return AppRoute.BotDetails({ params: { pairingId, bot }, search: tab === undefined ? {} : { tab } })
     }
+    case 'PressedBoard':
+      return AppRoute.Board({ params: { pairingId: message.pairingId } })
     case 'PressedNotebookFolder':
       return AppRoute.NotebookFolder({
         params: { pairingId: message.pairingId },

@@ -42,6 +42,7 @@ public class AttnTileViewModule: Module {
     View(AttnTileView.self) {
       Events("onAsk", "onReady", "onHeight", "onKeyboard")
       Prop("fits") { (view: AttnTileView, fits: Bool) in view.fits = fits }
+      Prop("changes") { (view: AttnTileView, changes: Bool) in view.changes = changes }
       Prop("instance") { (view: AttnTileView, instance: String) in view.instance = instance }
       Prop("moduleName") { (view: AttnTileView, name: String) in view.moduleName = name }
       Prop("moduleEntry") { (view: AttnTileView, entry: String) in view.moduleEntry = entry }
@@ -122,6 +123,67 @@ final class CardTurns {
   }
 }
 
+/// How long a line takes to follow the hand, from the newest sample of the touch to the screen
+/// refresh that first shows it, and how long drawing it took.
+struct InkTimes {
+  private var newest: TimeInterval?
+  private var isDrawing = false
+  private var delays: [Double] = []
+  private var costs: [Double] = []
+  private var refreshes: [Double] = []
+  private var samples = 0
+  private var lasted = 0.0
+  private var began = 0.0
+  private var strokes = 0
+  private var pens = 0
+  private var measures = false
+
+  mutating func heard(_ touch: UITouch, phase: Int32, count: Int) {
+    if phase == 0 {
+      began = touch.timestamp
+      isDrawing = true
+    }
+    if phase == 1 { samples += count }
+    newest = touch.timestamp
+    guard phase > 1 else { return }
+    isDrawing = false
+    lasted += touch.timestamp - began
+    strokes += 1
+    if touch.type == .pencil { pens += 1 }
+  }
+
+  mutating func shows(at refresh: TimeInterval, every: TimeInterval) {
+    measures = newest != nil
+    guard let newest else { return }
+    delays.append((refresh - newest) * 1000)
+    refreshes.append(every * 1000)
+    self.newest = nil
+  }
+
+  mutating func drew(in cost: TimeInterval) {
+    if measures { costs.append(cost * 1000) }
+    measures = false
+  }
+
+  var isWorthTelling: Bool { !isDrawing && strokes > 0 && strokes % 10 == 0 && !delays.isEmpty }
+
+  func told() -> [String: Any] {
+    func at(_ share: Double, _ all: [Double]) -> Double {
+      let sorted = all.sorted()
+      guard !sorted.isEmpty else { return 0 }
+      return (sorted[Int(Double(sorted.count - 1) * share)] * 100).rounded() / 100
+    }
+    let late = zip(costs, refreshes).filter { $0 > $1 }.count
+    return [
+      "strokes": strokes, "pen_strokes": pens, "frames": delays.count, "late_frames": late,
+      "delay_median_ms": at(0.5, delays), "delay_p95_ms": at(0.95, delays),
+      "draw_median_ms": at(0.5, costs), "draw_p95_ms": at(0.95, costs), "draw_worst_ms": at(1, costs),
+      "refresh_ms": at(0.5, refreshes), "samples_a_second": lasted > 0 ? (Double(samples) / lasted).rounded() : 0,
+      "machine": machineLine(),
+    ]
+  }
+}
+
 final class TileHost {
   static var all: [String: TileHost] = [:]
 
@@ -135,6 +197,7 @@ final class TileHost {
   var onEditor: ((String?) -> Void)?
   var onHeight: ((CGFloat) -> Void)?
   var onFrame: (() -> Void)?
+  var ink = InkTimes()
   private(set) var height: CGFloat = 0
   /// Whether the script has what it reads, so a card with no height now draws nothing.
   private(set) var heard = false
@@ -168,6 +231,7 @@ final class TileHost {
     waking.host = self
     let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
     link.isPaused = true
+    link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
     link.add(to: .main, forMode: .common)
     self.link = link
   }
@@ -208,8 +272,8 @@ final class TileHost {
     want()
   }
 
-  func setFits(_ fits: Bool) {
-    attn_tile_view_set_fits(view, fits)
+  func setFits(_ fits: Bool, changes: Bool) {
+    attn_tile_view_set_fits(view, fits, !fits && !changes)
     want()
   }
 
@@ -225,6 +289,15 @@ final class TileHost {
     want()
   }
 
+  func tellInk(to module: String) {
+    guard ink.isWorthTelling,
+      let told = try? JSONSerialization.data(withJSONObject: [
+        "module": module, "changes": [["path": [module, "phone", "ink"], "value": ink.told()]],
+      ] as [String: Any])
+    else { return }
+    attn_tile_view_feed(view, String(decoding: told, as: UTF8.self))
+  }
+
   func answer(_ answer: String) {
     attn_tile_view_answer(view, answer)
     want()
@@ -235,7 +308,10 @@ final class TileHost {
       link.isPaused = true
       return
     }
+    ink.shows(at: link.targetTimestamp, every: link.targetTimestamp - link.timestamp)
+    let start = CACurrentMediaTime()
     now()
+    ink.drew(in: CACurrentMediaTime() - start)
   }
 
   /// Draws at once, so what a script does with a key shows before the next key arrives.
@@ -358,7 +434,8 @@ public final class AttnTileView: ExpoView {
   let onReady = EventDispatcher()
   let onHeight = EventDispatcher()
   let onKeyboard = EventDispatcher()
-  var fits = false { didSet { host?.setFits(fits) } }
+  var fits = false { didSet { host?.setFits(fits, changes: changes) } }
+  var changes = false { didSet { host?.setFits(fits, changes: changes) } }
   private let field = TileField()
   private var editing = false
   private var tapped = false
@@ -432,7 +509,7 @@ public final class AttnTileView: ExpoView {
       self?.takeKeys()
       self?.drewNothing()
     }
-    host.setFits(fits)
+    host.setFits(fits, changes: changes)
     host.resize(bounds.size, scale: scale)
     giveModule()
     look()
@@ -568,24 +645,31 @@ public final class AttnTileView: ExpoView {
     return seen
   }
 
-  private func send(_ touches: Set<UITouch>, _ phase: Int32) {
-    guard let view = host?.view else { return }
+  private func send(_ touches: Set<UITouch>, _ phase: Int32, _ event: UIEvent?) {
+    guard let host, let view = host.view else { return }
     for t in touches {
-      let p = t.location(in: self)
-      attn_tile_view_touch(view, UInt64(UInt(bitPattern: ObjectIdentifier(t).hashValue)), phase, Float(p.x), Float(p.y), t.timestamp)
+      let id = UInt64(UInt(bitPattern: ObjectIdentifier(t).hashValue)) & ~(1 << 63)
+      let steps = phase == 1 ? event?.coalescedTouches(for: t) ?? [t] : [t]
+      for step in steps {
+        let p = step.preciseLocation(in: self)
+        attn_tile_view_touch(
+          view, id, phase, Float(p.x), Float(p.y), step.timestamp, t.type == .pencil, Float(step.majorRadius * 2))
+      }
+      if changes { host.ink.heard(t, phase: phase, count: steps.count) }
     }
-    host?.want()
+    if changes && phase > 1 { host.tellInk(to: moduleName) }
+    host.want()
   }
 
   public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-    send(touches, 0)
+    send(touches, 0, event)
   }
-  public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 1) }
+  public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 1, event) }
   public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
     tapped = true
-    send(touches, 2)
+    send(touches, 2, event)
   }
-  public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 3) }
+  public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 3, event) }
 
   public override var canBecomeFirstResponder: Bool { true }
 
