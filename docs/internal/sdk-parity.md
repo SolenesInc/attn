@@ -42,7 +42,6 @@ The claim does not cover:
 | Process replay | the player or the scripted CLI, as executables the port starts | argv, env, stdin, lifecycle, stderr, yielded, callbacks, calls, errors. The spawn hook's calls are left out: their input is the host's command line and environment, which only a live run shares with the reference | CI |
 | Chat replay | the player under a real harness host, behind attn's chat on a real chat log, run whole and restarted after every line it writes | argv, env against the environment attn gives the chat, stdin with attn's catch-up text in place of the scenario's, lifecycle | CI, `land` |
 | Live | the real CLI through the tap, the fake API behind it, once with the reference and once with the port | every channel | `sdk-parity live`, each family flip, each bump |
-| Nightly matrix | as live, on the pinned, newest, floor and one rotating CLI | every channel | GitHub, nightly |
 | Accounts | the real CLI against Anthropic's API, with a short-lived token | argv, env, stdin, calls, the kinds of yielded messages each thread holds | GitHub, started by hand for each bump and on demand (D19) |
 
 `sdkparity.Tier` selects the channels: `Replay`, `ChatReplay`, `Live` or `Accounts`.
@@ -88,7 +87,7 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 
 | Key | Holds |
 | --- | --- |
-| `tags` | `live` (also runs in the accounts tier), `timing` (lifecycle times compared), `slow` (waits on real timers for minutes, so the process replay skips it; `record` runs its ten runs concurrently, and the matrix runs it beside every other scenario) |
+| `tags` | `live` (also runs in the accounts tier), `timing` (lifecycle times compared), `slow` (waits on real timers for minutes, so the process replay skips it; `record` runs its ten runs concurrently) |
 | `changelog` | the changelog entries the scenario shows, such as `0.3.346#9`; each `changelog:` row counts as exercised |
 | `files` | files written under the run root before the first query; each path starts with `work/` |
 | `queries` | one entry per `query()`, `startup()` or `prewarm()`, run in order |
@@ -259,18 +258,18 @@ A deviation is a place where the port differs from the reference on purpose. `co
 
 ## The port
 
-The example `port_driver` drives the port through a scenario as `driver.mjs` drives the SDK, and writes the same four channels. `live`, `matrix`, `floor` and `bump` build it with cargo before their first run; `accounts` takes a finished build through `--port-driver`. Its yielded lines hold each message as `JSON.parse` reads it, so a number above 2^53 compares as the double the reference saw. It hands consecutive `send` steps over together, since `driver.mjs` queues them in one turn of its event loop, and the port takes messages that are ready together with no line of the CLI between them, as the SDK does (`turns/control-item-in-prompt-stream`). A `send` after an `await` comes on its own (`turns/control-item-in-prompt-stream-stubborn-cli`).
+The example `port_driver` drives the port through a scenario as `driver.mjs` drives the SDK, and writes the same four channels. `live`, `floor` and `bump` build it with cargo before their first run; `accounts` takes a finished build through `--port-driver`. Its yielded lines hold each message as `JSON.parse` reads it, so a number above 2^53 compares as the double the reference saw. It hands consecutive `send` steps over together, since `driver.mjs` queues them in one turn of its event loop, and the port takes messages that are ready together with no line of the CLI between them, as the SDK does (`turns/control-item-in-prompt-stream`). A `send` after an `await` comes on its own (`turns/control-item-in-prompt-stream-stubborn-cli`).
 
 | Check | Fails when |
 | --- | --- |
-| `live`, `matrix`, `floor`, `accounts` | the port differs from the reference on a real CLI |
+| `live`, `floor`, `accounts` | the port differs from the reference on a real CLI |
 | `tests/contract.rs` | a dispatch table of the port lacks a manifest row of its kind, holds a row that is not one, or files a row under another family than its classification |
 | `tests/sweep.rs` | a sweep case whose options are all ported spawns, writes stdin or refuses differently from the reference |
 | `TestInForceScenariosReplayThroughTheRustDriver` | a scenario in force that is not `slow` differs from its recording on a channel of the process replay |
 | `TestEveryTranscriptCaseReplays` | a transcript case gives another result, other bytes, files or warnings than the reference |
 | `TestEveryPortedWireRowIsExercised` | no scenario in force exercises a `ported` row a recording can show |
 
-`make test-rust-claude-sdk` runs the two Rust tests, builds the examples and runs the two replays. CI, `prove` and `bump --verify` run it. `replay-ts`, `sweep`, and the matrix's player fidelity and drift steps judge no port, only the reference.
+`make test-rust-claude-sdk` runs the two Rust tests, builds the examples and runs the two replays. CI, `prove` and `bump --verify` run it. `replay-ts` and `sweep` judge no port, only the reference.
 
 The dispatch tables are `ARGV_TABLE` and `ENV_TABLE` in `launch.rs`, `INITIALIZE_TABLE` in `initialize.rs`, and `STDOUT_TABLE`, `INBOUND_TABLE`, `OUTBOUND_TABLE` and `METHOD_TABLE` in `step.rs`, all under `rust/attn-claude-sdk/src/claudesdk/`. Each holds one row per manifest row, which names its family and the function that serves it. To port a row, write its function, add the table row, and change the row's classification line to `ported`.
 
@@ -304,8 +303,7 @@ Run from the repository root:
 - `go run ./scripts/sdk-parity manifest <version>` fetches that release if needed, writes `corpus/manifest.json` and prints the rows added, removed and changed since the committed one.
 - `go run ./scripts/sdk-parity probes [--manifest path] [--out dir]` writes the rule probes the manifest calls for into the scenario folders, deletes the ones it no longer calls for with their recordings, and prints both. Run it after `manifest`, then `record` the probes it names and run `manifest` again.
 - `go run ./scripts/sdk-parity status [--family f] [--rows]` prints each family's rows by status, its planned rows no fixture and no recording but a probe's exercises, and its scenarios and how many are in force; `--rows` lists each row. It exits non-zero on any gap `TestEveryManifestRowIsClassified` reports and on a row a recording or fixture exercises that the manifest lacks.
-- `go run ./scripts/sdk-parity matrix [--out dir]` runs [the nightly matrix](#the-nightly-matrix) and writes `matrix.txt` and `drift.txt` under `--out`. On Linux it needs a user namespace that keeps its capabilities; on Ubuntu, `sysctl kernel.apparmor_restrict_unprivileged_userns=0`.
-- `go run ./scripts/sdk-parity floor --probe` fetches each paired release below the pin, newest first, and checks its CLI as the matrix checks the newest one: the port against the reference in every scenario in force, and the reference in every recording of the real CLI with no [break](#the-nightly-matrix) its recording lacks. It stops at the first CLI that fails, prints a row per CLI, and writes the oldest that passed to `pin.json`'s `floor`. Move the port's `FLOOR` with it, rerun `manifest` at the pin, and delete the classification lines `TestEveryManifestRowIsClassified` names.
+- `go run ./scripts/sdk-parity floor --probe` fetches each paired release below the pin, newest first, and checks each CLI: the port against the reference in every scenario in force, and the reference in every recording of the real CLI with no new error answer or silence (`sdkparity.NewBreaks`) its recording lacks. It stops at the first CLI that fails, prints a row per CLI, and writes the oldest that passed to `pin.json`'s `floor`. Move the port's `FLOOR` with it, rerun `manifest` at the pin, and delete the classification lines `TestEveryManifestRowIsClassified` names.
 - `go run ./scripts/sdk-parity bump <version>` moves `pin.json` and the port's `PINNED` to that release and records every scenario and fixture at it. It keeps a committed recording only when its `meta.json` (`scenario`, `scenario_sha256`, `sdk`, `cli`) and normalized channels are unchanged (such as a rerun at the same pin), so raw ids and times stay as committed. Otherwise it rewrites the recording and prints the changed channels, plus each `identity:` difference: an env difference left once the old SDK version reads as the new one, which means the SDK's identity rules changed. It then runs `manifest`, `sweep` and `transcripts`, and checks classification. It stops when a recording, `sweep` or `transcripts` fails, or when classification reports a problem. Otherwise it runs the checks of `bump --verify`.
 - `go run ./scripts/sdk-parity bump --verify` checks classification, runs `probes`, records any scenario whose recording is missing or whose scenario file changed (such as a new or updated probe), and reruns `manifest` when new recordings were written. It then runs the checks a bump lands on, at the current pin: `make test-rust-claude-sdk`, the tests that read the corpus (`internal/sdkparity`, `internal/fakeagent`, `scripts/sdk-parity`, and in `cmd/attnd` only `TestVisionCheckAnswersAsTheHeadlessRecordingShows`), `live` on the pinned CLI, the floor, and `oldest-sdk` on the pinned CLI. It leaves out [the accounts tier](#the-accounts-tier), which a bump runs on GitHub. The floor check runs the floor CLI as `floor --probe` runs each CLI. When the floor fails, it walks up the paired releases to the oldest that passes and writes it to `pin.json` and to the port.
 - `go run ./scripts/sdk-parity guard` prints `sdk <newest SDK on npm> cli <version> <path>`, the Claude Code that `claude_chat_executable` resolves to, in the daemon's order: the setting, `ATTN_CLAUDE_CHAT_EXECUTABLE`, or the chat adapter's default on `PATH`. It prints `cli unknown: <reason>` when that executable does not run.
@@ -317,22 +315,6 @@ Each run gets its own root under the system temp folder (`/tmp/attn-sdk-parity/r
 ## The release automation
 
 The "Claude Agent SDK parity" automation moves the pin once a week and whenever the user starts it (D17), as `.agents/skills/sdk-parity-sync/SKILL.md` says. It runs on the home's machine in `~/projects/victor/attn-automations`, beside the weekly Rune sync, on Tuesdays at 10:00 Stockholm time. Its guard runs `git pull --ff-only` and `sdk-parity guard`, so a scheduled run starts only when the newest SDK or the Claude Code that chats run moves. A run the user starts skips the guard and runs the skill all the same. A bump runs in a Builder on ai-sandbox. `attn automation show <id>` prints the definition.
-
-## The nightly matrix
-
-The `SDK parity matrix` job in `.github/workflows/ci.yml` runs `go run ./scripts/sdk-parity matrix` on `ubuntu-24.04` in the nightly full run and on `workflow_dispatch`. `matrix` reads npm for the newest paired release and fetches four CLIs: the pinned one, the newest, `pin.json`'s `floor`, and one release strictly between the floor and the pin, the next one each day, so every supported release runs within as many days as there are of them. A CLI with two roles runs once. Everything after the fetch runs in a user and network namespace that holds only loopback, so no CLI reaches a host even when it ignores the proxy variables; `matrix.txt` starts with the namespace's interfaces.
-
-| Step | Runs | Fails the job when |
-| --- | --- | --- |
-| Live | the port against the reference on each CLI in every scenario in force; a scenario with a `cli` script on the pinned CLI only | a live channel differs or a run fails |
-| Player fidelity | `replay-ts` over every recording | the reference does not reproduce a recording |
-| Drift | the reference on the newest CLI and on the floor against every recording of the real CLI | on the newest CLI, a recording shows a break its recording lacks, or the reference fails |
-
-Two lanes run beside each other, and each runs one scenario at a time: the pinned CLI and then player fidelity in one, the other CLIs in the other. A lane uses 1.0 to 1.2 cores (CPU seconds over wall seconds), and the runner has 4 vCPUs. The scenarios tagged `slow` only wait, so they all start first, on every CLI and in player fidelity, the reference and the port at once, and run beside the lanes. `matrix.txt` holds each lane's steps in turn, then the slow scenarios of each step, then the drift step, which reuses the reference runs of the live steps. On SIGINT or SIGTERM the matrix starts no other scenario, ends the runs under way and reports only the scenarios that finished before the signal.
-
-A break is a control request answered with an error either way, a control request neither answered nor cancelled, a result the CLI marks `is_error`, or an entry in `errors.jsonl` (`sdkparity.NewBreaks`). On a CLI newer than the pin the port and the reference can fail alike, so parity cannot see a break there. A break on the floor never fails the job: the floor has risen, and the next bump's floor check moves it up to the oldest paired release that passes.
-
-The matrix diagnoses a failure in pairs and never reruns it: for each scenario that fails, it runs the reference once more on the same CLI. Where the port differed, a paired run that differs from the first reference run means the CLI orders those frames itself. One that reproduces it leaves two causes open: the port, or a race inside the CLI that few runs show, since a race that shows in 1 run in 20 passes a single pair about 19 times in 20. Where the drift found a break, the paired run says whether the break repeats, and where the player did not reproduce a recording, a paired replay says whether it does the second time. `drift.txt` holds the drift step and every channel difference it found; `matrix.txt` holds the whole run and each step's duration. Both upload as the `sdk-parity-matrix-<attempt>` artifact. A red matrix is a failure on `main` for the `sheriff` skill.
 
 ## The accounts tier
 

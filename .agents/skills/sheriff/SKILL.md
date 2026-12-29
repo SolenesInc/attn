@@ -153,9 +153,6 @@ gathered through fast reads without reproducing bugs or burning context.
   For App acceptance failures, note the evidence artifact
   (`app-acceptance-evidence-<attempt>-shard-<n>` or
   `app-acceptance-macos-native-evidence-<attempt>`).
-- For a red `SDK parity matrix` job, read its `sdk-parity-matrix-<attempt>`
-  artifact. The matrix already ran a paired reference run for each failure and
-  says whether it reproduced ([The nightly matrix](../../../docs/internal/sdk-parity.md#the-nightly-matrix)).
 - Check the flaky tests page, https://attn-test-history.int.caketroll.cloud/flaky
   (no login on the tailnet, `curl` reads it too), for every lane. `go tool test-history explain --test
   '<unit>'` asks the history service, but shows only this host's OS lane

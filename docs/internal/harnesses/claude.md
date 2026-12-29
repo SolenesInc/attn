@@ -500,9 +500,7 @@ recording or contract page it names.
   A chat reads `claude_code_version` from the `initialize` answer, and on an
   older CLI it ends the waiting prompts as unsent, by an agent that did not
   start, and stops the CLI. Health names the version each machine runs beside
-  the floor and the pin, and an older one as too old. The
-  [nightly matrix](../sdk-parity.md#the-nightly-matrix) runs the floor each
-  night beside the pin and the newest CLI.
+  the floor and the pin, and an older one as too old.
 - **Resume:** a chat's claude started again gets `--resume` with the
   `session_id` of its last `system/init`, and the next request carries the
   whole conversation (also after a switch to

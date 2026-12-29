@@ -70,7 +70,7 @@ func floorCommand(args []string) error {
 		}
 		fmt.Printf("== CLI %s\n", cf.CLI)
 		started := time.Now()
-		run := newCLIRuns(matrixCLI{CLI: cf.CLI, Dir: dir}, f, pinnedDir, batch, standIns, portDriver)
+		run := newCLIRuns(cf.CLI, dir, f, pinnedDir, batch, standIns, portDriver)
 		failures, err := probeCLI(run, inForce, recorded)
 		if err != nil {
 			return err

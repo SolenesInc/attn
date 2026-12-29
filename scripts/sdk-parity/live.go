@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/sdkparity"
@@ -89,6 +88,44 @@ type liveOutcome struct {
 	diffs     []sdkparity.Difference
 }
 
+type cliRuns struct {
+	f          fetched
+	versionDir string
+	cliPath    string
+	batch      string
+	standIns   *standIns
+	portDriver string
+	references map[string]sdkparity.Recording
+}
+
+func newCLIRuns(cli, dir string, pinned fetched, pinnedDir, batch string, standIns *standIns, portDriver string) *cliRuns {
+	run := &cliRuns{f: pinned, versionDir: pinnedDir, batch: filepath.Join(batch, cli), standIns: standIns, portDriver: portDriver, references: map[string]sdkparity.Recording{}}
+	if cli != pinned.CLI {
+		run.f.CLI = cli
+		run.cliPath = filepath.Join(dir, "cli", "claude")
+	}
+	return run
+}
+
+func (c *cliRuns) live(ctx context.Context, name string) (liveOutcome, error) {
+	outcome, err := c.compare(ctx, name)
+	if err == nil {
+		c.references[name] = outcome.reference
+	}
+	return outcome, err
+}
+
+func (c *cliRuns) reference(ctx context.Context, name string) (sdkparity.Recording, error) {
+	if r, ok := c.references[name]; ok {
+		return r, nil
+	}
+	r, err := c.side(ctx, name, "reference")
+	if err == nil {
+		c.references[name] = r
+	}
+	return r, err
+}
+
 func (c *cliRuns) compare(ctx context.Context, name string) (liveOutcome, error) {
 	reference, err := c.side(ctx, name, "reference")
 	if err != nil {
@@ -101,27 +138,13 @@ func (c *cliRuns) compare(ctx context.Context, name string) (liveOutcome, error)
 	return liveOutcome{reference: reference, diffs: liveDiffs(name, reference, port)}, nil
 }
 
-func (c *cliRuns) compareAtOnce(ctx context.Context, name string) (liveOutcome, error) {
-	var reference, port sdkparity.Recording
-	var referenceErr, portErr error
-	var sides sync.WaitGroup
-	sides.Go(func() { reference, referenceErr = c.side(ctx, name, "reference") })
-	sides.Go(func() { port, portErr = c.side(ctx, name, "port") })
-	sides.Wait()
-	if err := errors.Join(referenceErr, portErr); err != nil {
-		return liveOutcome{}, err
-	}
-	return liveOutcome{reference: reference, diffs: liveDiffs(name, reference, port)}, nil
-}
-
 func liveDiffs(name string, reference, port sdkparity.Recording) []sdkparity.Difference {
 	return sdkparity.Diff(name, sdkparity.Normalize(reference), sdkparity.Normalize(port), sdkparity.Live, sdkparity.Deviations())
 }
 
-// equalLengthDirs names the reference's and the port's run folders, and the matrix's paired reference run's, with one
-// length, since the run root's path reaches the model's token counts (diag-live-root-length: "reference" against "port"
-// moved post_tokens by 2 to 5; "ref" against "reference-paired" by 3 to 10 in context/*-compact).
-var equalLengthDirs = map[string]string{"reference": "ref", "port": "prt", "reference-paired": "rf2"}
+// equalLengthDirs names the reference's and the port's run folders with one length, since the run root's path reaches
+// the model's token counts (diag-live-root-length: "reference" against "port" moved post_tokens by 2 to 5).
+var equalLengthDirs = map[string]string{"reference": "ref", "port": "prt"}
 
 // side runs one scenario once on the CLI at cliPath (the pinned one when empty), or on the scripted CLI for a
 // scenario with a cli script, with the reference or, for side "port", the Rust port, under batch/<scenario>/<side>.
@@ -201,4 +224,26 @@ func inForceScenarios(family string) ([]string, error) {
 	}
 	slices.Sort(in)
 	return in, nil
+}
+
+func realCLIRecordings() ([]string, error) {
+	names, err := allScenarios()
+	if err != nil {
+		return nil, err
+	}
+	var real []string
+	for _, name := range names {
+		sc, _, err := loadScenario(name)
+		if err != nil {
+			return nil, err
+		}
+		if sc.CLI != nil {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(corpusDir(), "recordings", filepath.FromSlash(name), "meta.json")); err == nil {
+			real = append(real, name)
+		}
+	}
+	slices.Sort(real)
+	return real, nil
 }

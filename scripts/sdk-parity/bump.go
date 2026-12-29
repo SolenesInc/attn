@@ -410,7 +410,7 @@ func fixtureNames() ([]string, error) {
 	return names, nil
 }
 
-// checkFloor runs the floor CLI as the matrix runs the newest one. When it fails there, the floor has risen: it walks
+// checkFloor runs the floor CLI. When it fails there, the floor has risen: it walks
 // up the paired releases to the oldest that passes and writes it to pin.json and to the port.
 func checkFloor() error {
 	p, err := readPin()
@@ -458,7 +458,7 @@ func checkFloor() error {
 			return err
 		}
 		fmt.Printf("== floor: CLI %s\n", cf.CLI)
-		failures, err := probeCLI(newCLIRuns(matrixCLI{CLI: cf.CLI, Dir: dir}, f, pinnedDir, batch, standIns, portDriver), inForce, recorded)
+		failures, err := probeCLI(newCLIRuns(cf.CLI, dir, f, pinnedDir, batch, standIns, portDriver), inForce, recorded)
 		if err != nil {
 			return err
 		}
