@@ -2654,6 +2654,9 @@
   },
   "HomeGatewayGardenSearch": {
     "properties": {
+      "after": {
+        "type": "string"
+      },
       "closed": {
         "type": "boolean"
       },

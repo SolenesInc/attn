@@ -1595,6 +1595,9 @@ type HomeGatewayGarden struct {
 }
 
 type HomeGatewayGardenSearch struct {
+	// After corresponds to the JSON schema field "after".
+	After *string `json:"after,omitempty,omitzero"`
+
 	// Closed corresponds to the JSON schema field "closed".
 	Closed *bool `json:"closed,omitempty,omitzero"`
 

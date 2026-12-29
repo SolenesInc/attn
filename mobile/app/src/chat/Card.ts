@@ -21,6 +21,7 @@ const SeedsAsk = Schema.Struct({
   worker_of: Schema.optionalKey(Schema.String),
   ids: Schema.optionalKey(Schema.Array(Schema.String)),
   first: Schema.Finite,
+  after: Schema.optionalKey(Schema.String),
 })
 
 /** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command, a write, a picture or a search of the garden. */

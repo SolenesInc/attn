@@ -1958,6 +1958,8 @@ model HomeGatewayGardenSearch {
   ids?: string[];
   // How many seeds to send at most.
   first?: int32;
+  // The id of the last seed that the phone has: only those that come after it.
+  after?: string;
 }
 
 // Without search, the last created first; else the best match first. total

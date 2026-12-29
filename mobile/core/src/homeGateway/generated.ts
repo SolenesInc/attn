@@ -1639,6 +1639,7 @@ export enum HomeGatewayGardenEvent {
 }
 
 export interface HomeGatewayGardenSearch {
+    after?:     string;
     closed?:    boolean;
     cmd:        HomeGatewayGardenSearchCmd;
     first?:     number;
@@ -5700,6 +5701,7 @@ const typeMap: any = {
         { json: "ids", js: "ids", typ: a("") },
     ], "any"),
     "HomeGatewayGardenSearch": o([
+        { json: "after", js: "after", typ: u(undefined, "") },
         { json: "closed", js: "closed", typ: u(undefined, true) },
         { json: "cmd", js: "cmd", typ: r("HomeGatewayGardenSearchCmd") },
         { json: "first", js: "first", typ: u(undefined, 0) },

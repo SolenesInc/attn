@@ -27,7 +27,7 @@ impl Seeds {
         self.garden_at += 1;
     }
 
-    /// What to ask the phone app for, `{"id", "seeds": {"search", "closed"?, "worker_of"?, "ids"?, "first"}}`.
+    /// What to ask the phone app for, `{"id", "seeds": {"search", "closed"?, "worker_of"?, "ids"?, "first", "after"?}}`.
     pub fn ask(
         &mut self,
         wanted: Vec<Wanted<SeedsAsk>>,
@@ -46,16 +46,27 @@ impl Seeds {
             if sought.request.is_some() || sought.garden_at == Some(self.garden_at) {
                 continue;
             }
+            let SeedsAsk {
+                search,
+                closed,
+                worker_of,
+                ids,
+                first,
+                after,
+            } = ask;
             let id = id();
-            let mut seeds = json!({ "search": ask.search, "first": ask.first });
-            if let Some(closed) = ask.closed {
+            let mut seeds = json!({ "search": search, "first": first });
+            if let Some(closed) = closed {
                 seeds["closed"] = json!(closed);
             }
-            if let Some(worker_of) = ask.worker_of {
+            if let Some(worker_of) = worker_of {
                 seeds["worker_of"] = json!(worker_of);
             }
-            if let Some(ids) = ask.ids {
+            if let Some(ids) = ids {
                 seeds["ids"] = json!(ids);
+            }
+            if let Some(after) = after {
+                seeds["after"] = json!(after);
             }
             asked.push(json!({ "id": id, "seeds": seeds }));
             sought.garden_at = Some(self.garden_at);

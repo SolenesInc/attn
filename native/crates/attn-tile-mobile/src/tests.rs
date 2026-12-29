@@ -474,7 +474,7 @@ local ui = require("@rune/ui")
 local read = require("@attn/store").of("attn").read
 return {
 	render = function()
-		local found = read.seeds({ closed = true, worker_of = "b-1", ids = { "s-1", "s-2" }, first = 20 })
+		local found = read.seeds({ closed = true, worker_of = "b-1", ids = { "s-1", "s-2" }, first = 20, after = "s-3" })
 		if not found then
 			return ui.text("not yet", { key = "said" })
 		end
@@ -493,7 +493,7 @@ fn a_card_reads_the_garden_through_the_phone_app_and_again_once_seeds_change() {
     let ask = asked(&mut view);
     assert_eq!(
         ask["seeds"],
-        json!({ "search": "", "closed": true, "worker_of": "b-1", "ids": ["s-1", "s-2"], "first": 20 })
+        json!({ "search": "", "closed": true, "worker_of": "b-1", "ids": ["s-1", "s-2"], "first": 20, "after": "s-3" })
     );
     assert!(says(&view, "not yet"));
     answer(

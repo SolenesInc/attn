@@ -1139,6 +1139,8 @@ gojson::from_json! {
     #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayGardenSearch {
         #[serde(skip_serializing_if = "Option::is_none")]
+        pub after: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         pub closed: Option<bool>,
         pub cmd: String,
         #[serde(skip_serializing_if = "Option::is_none")]

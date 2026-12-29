@@ -147,3 +147,39 @@ func TestAPhoneLearnsWhichSessionIsABotsChatFromAPI37(t *testing.T) {
 		}
 	}
 }
+
+func TestAPhoneReadsTheGardenPageByPage(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "phone_access_enabled", "true")
+	if err := w.InjectSession("planter", "Planter", w.Path("planter"), "claude", app.SelectedProfile()); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, title := range []string{"Sort the receipts", "Call the landlord", "Plan the trip"} {
+		seed, err := cli.SeedPlant("planter", title, "", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = slices.Insert(want, 0, seed.ID)
+	}
+	phone := connectPhone(t, w, "phone", app.SelectedProfile())
+	phone.welcomed()
+
+	var got []string
+	page := homegateway.HomeGatewayGardenSearch{First: protocol.Ptr(1)}
+	for range want {
+		found := phone.searchGarden(page)
+		if len(found.Seeds) != 1 || found.Total != len(want) {
+			t.Fatalf("after %q the phone finds %+v of %d, want one seed of %d", protocol.Deref(page.After), found.Seeds, found.Total, len(want))
+		}
+		got = append(got, found.Seeds[0].ID)
+		page.After = protocol.Ptr(found.Seeds[0].ID)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the pages hold %q, want %q", got, want)
+	}
+	if rest := phone.searchGarden(page).Seeds; len(rest) != 0 {
+		t.Errorf("after the last seed the phone finds %+v, want none", rest)
+	}
+}

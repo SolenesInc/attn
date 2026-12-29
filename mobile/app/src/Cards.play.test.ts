@@ -224,7 +224,14 @@ describe('a module’s card in a chat', () => {
     inChat((w) =>
       Effect.gen(function* () {
         yield* drawn(w)
-        const seeds = { search: 'receipts', closed: true, worker_of: 'b-1', ids: ['s-9'], first: 20 }
+        const seeds = {
+          search: 'receipts',
+          closed: true,
+          worker_of: 'b-1',
+          ids: ['s-9'],
+          first: 20,
+          after: 's-10',
+        }
         yield* asks(w, { id: 'g-1', seeds })
         const search = w.home(personal).request('garden_search')
         assert.deepStrictEqual(search.command, { cmd: 'garden_search', ...seeds })

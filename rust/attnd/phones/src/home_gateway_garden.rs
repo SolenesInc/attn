@@ -447,6 +447,7 @@ impl Daemon {
             worker_of: asked.worker_of,
             ids: Some(asked.ids).filter(|ids| !ids.is_empty()),
             limit: asked.first,
+            after: asked.after,
             ..GardenSearchMessage::new()
         };
         let found = self.garden_search(&conn.phone.profile_id, &sought).await;
