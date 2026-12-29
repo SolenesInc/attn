@@ -11,7 +11,7 @@ use attn_rt::{CancelCtx, CtxError, process};
 use parking_lot::Mutex;
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, ChildStdout};
-use tokio::sync::{Semaphore, mpsc};
+use tokio::sync::{Notify, Semaphore, mpsc};
 
 use super::*;
 use crate::testhost::TestHost;
@@ -580,6 +580,7 @@ fn sleeper(ignores: bool) -> process::Command {
 struct Sleeper {
     errors: TailBuffer,
     answers: bool,
+    runs: Arc<Notify>,
     pid: Option<u32>,
     ended: Vec<String>,
 }
@@ -589,6 +590,7 @@ impl Sleeper {
         Sleeper {
             errors: TailBuffer::new(0),
             answers,
+            runs: Arc::default(),
             pid: None,
             ended: Vec::new(),
         }
@@ -617,6 +619,7 @@ impl Sleeper {
 impl Subprocess for Sleeper {
     fn started(&mut self, process: &mut Child) {
         self.pid = process.id();
+        self.runs.notify_one();
     }
 
     async fn poll(&mut self, _ctx: &CancelCtx) -> Result<(), Option<Error>> {
@@ -664,12 +667,12 @@ async fn a_program_runs_until_it_answered_and_is_never_left_running() {
     assert!(silent.gone());
 
     let mut dropped = Sleeper::new(false);
-    let run = dropped.run(&h, false, HANG_GUARD);
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), run)
-            .await
-            .is_err()
-    );
+    let runs = dropped.runs.clone();
+    tokio::select! {
+        biased;
+        ended = dropped.run(&h, false, HANG_GUARD) => panic!("it ended: {ended:?}"),
+        () = soon("the start of the process", runs.notified()) => {}
+    }
     h.life.end();
     soon("the end of the process", h.life.wait(|_| {})).await;
     assert!(dropped.gone());
