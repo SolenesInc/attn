@@ -2023,6 +2023,15 @@
       "versions": 0
      },
      {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "draw",
+      "problems": [],
+      "running": 0,
+      "versions": 0
+     },
+     {
       "builtIn": false,
       "changed": false,
       "folder": "",
@@ -2662,6 +2671,15 @@
       "versions": 0
      },
      {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "draw",
+      "problems": [],
+      "running": 0,
+      "versions": 0
+     },
+     {
       "builtIn": false,
       "changed": false,
       "folder": "<root>/work/extra",
@@ -3044,6 +3062,15 @@
       "changed": false,
       "folder": "<root>/work/bots",
       "name": "bots",
+      "problems": [],
+      "running": 0,
+      "versions": 0
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "draw",
       "problems": [],
       "running": 0,
       "versions": 0
@@ -3528,6 +3555,15 @@
       "changed": false,
       "folder": "",
       "name": "bots",
+      "problems": [],
+      "running": 0,
+      "versions": 0
+     },
+     {
+      "builtIn": true,
+      "changed": false,
+      "folder": "",
+      "name": "draw",
       "problems": [],
       "running": 0,
       "versions": 0
