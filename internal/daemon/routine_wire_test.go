@@ -96,8 +96,10 @@ func (r *routineWorld) talk(words, answer string) {
 func (r *routineWorld) awaitRun(routine int, what string, done func(protocol.RoutineRun) bool) protocol.RoutineRun {
 	r.t.Helper()
 	for {
-		if runs := r.routine(routine).Runs; len(runs) > 0 && done(runs[0]) {
-			return runs[0]
+		runs := r.routine(routine).Runs
+		newest := slices.IndexFunc(runs, func(run protocol.RoutineRun) bool { return run.State != "skipped" })
+		if newest >= 0 && done(runs[newest]) {
+			return runs[newest]
 		}
 		awaitAutomationChanged(r.app, routine)
 	}
@@ -556,8 +558,12 @@ func TestARoutineRunThatCannotFinishReadsWhy(t *testing.T) {
 	r.stop(r.chatOf(rent.ID))
 	r.awaitOutcome(rent.ID, "interrupted")
 	r.requireNotes()
-	if runs := r.routine(rent.ID).Runs; len(runs) != 2 {
-		t.Errorf("the routine reads %d runs, want the two that started", len(runs))
+	var listed []string
+	for _, run := range r.routine(rent.ID).Runs {
+		listed = append(listed, run.State+": "+protocol.Deref(run.Outcome))
+	}
+	if want := []string{"skipped: ", "delivered: interrupted", "delivered: failed"}; !slices.Equal(listed, want) {
+		t.Errorf("the routine lists %q, want %q", listed, want)
 	}
 }
 

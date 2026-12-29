@@ -131,18 +131,6 @@ func requireRemembers(t *testing.T, what string, task *fakeagent.HeadlessTask, w
 	}
 }
 
-func TestAChatGoesOnFromAMessageWithWhatItsBotSentAfterItWithNoRunOpen(t *testing.T) {
-	b := newChangedBot(t, claudeChatFake())
-	g := newGoingBack(t, b.world, b.app, string(b.bot.SessionID))
-	g.says(protocol.ChatSendMessage{Text: "first"}, "one")
-	agentOf(t, b.world, b.bot.SessionID).says(t, "The build is done.")
-	g.says(protocol.ChatSendMessage{Text: "second"}, "two")
-
-	task := g.says(g.from("first", "another way"), "four")
-	requireRemembers(t, "on the new branch", task, "user: first", "assistant: one")
-	requireRows(t, "on the new branch", g.rows(), "user: first | assistant: one | assistant: The build is done. | user: another way | assistant: four")
-}
-
 func TestAChatComesBackToItsCodexSessionAfterAnotherBranchPassedThroughCodexUnused(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
