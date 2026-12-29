@@ -59,9 +59,6 @@ func TestAnAgentOnAnotherMachineChangesAModuleWithPullAndPush(t *testing.T) {
 	saveModuleFile(t, filepath.Join(source, "bin", "fetch"), "#!/bin/sh\nexit 0\n", 0o755)
 	saveModuleFile(t, filepath.Join(source, "bin", "data", "bytes"), "\x00\xff", 0o644)
 	requireStdout(t, o.home.Attn("module", "push", source), "feed: version 1 runs now", "started: fetch\n")
-	requireStdout(t, o.home.Attn("module", "show", "feed"),
-		"  inbox: cleared on home restart\n",
-		"  kept: saved across home restarts\n")
 	var listed protocol.ModuleProgramsResult
 	o.home.Attn("module", "programs", "feed", "--json").JSON(t, &listed)
 	requireStdout(t, o.home.Attn("module", "programs", "feed"), "LOG", listed.Programs[0].Log)

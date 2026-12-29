@@ -1,7 +1,7 @@
 use super::checks::{
     plot_tally, render_seed_checks, seed_or_plot_tally, tally_long, tally_short, unsettled,
 };
-use crate::commands::support::or_dash;
+use crate::commands::support::{or_dash, short_stamp};
 use attn::go::duration;
 use attn::go::quote::quote;
 use attn::go::tabwriter;
@@ -43,13 +43,6 @@ fn stale_window_label(seconds: Option<i64>) -> String {
         Some(value) if value > 0 => format_window_seconds(value),
         _ => format_window_seconds(DEFAULT_STALE_WINDOW_SECONDS),
     }
-}
-
-pub fn short_stamp(stamp: &str) -> String {
-    Time::parse_rfc3339(stamp).map_or_else(
-        |_| stamp.to_string(),
-        |t| t.format_local("2006-01-02 15:04"),
-    )
 }
 
 #[allow(clippy::cast_precision_loss)]
