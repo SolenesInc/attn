@@ -66,7 +66,7 @@ fn a_chat_that_never_ran_has_the_model_that_was_picked_for_it_after_a_switch_tha
     app.set("chat_agents_enabled", "true");
     let chat = w.spawn(&app, CODEX, &w.path("shop"), |m| {
         m.kind = Some("chat".into());
-        m.model = Some("gpt-5.4-mini".into());
+        m.model = Some("gpt-6.1-terra".into());
     });
     let before = picked(&app.chat_state(&chat));
     let left = w.pause_at("chat-switch-left");
