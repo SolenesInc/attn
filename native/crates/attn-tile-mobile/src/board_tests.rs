@@ -419,3 +419,40 @@ fn what_the_phone_measured_of_the_ink_is_saved() {
     }
     assert!(asked.contains("timing"), "{asked}");
 }
+
+fn ring(turns: usize) -> Vec<(f32, f32)> {
+    (0..=turns)
+        .map(|i| {
+            let a = i as f32 / turns as f32 * std::f32::consts::TAU;
+            (300.0 + a.cos() * 8.0, 500.0 + a.sin() * 9.0)
+        })
+        .collect()
+}
+
+#[test]
+fn a_closed_loop_keeps_its_shape_however_its_points_arrive() {
+    for at_once in [false, true] {
+        let mut board = Board::blank();
+        board.pick("tool-pen");
+        let points = ring(40);
+        for (i, (x, y)) in points.iter().copied().enumerate() {
+            let phase = if i == 0 { 0 } else { 1 + i32::from(i == 40) };
+            board.view.contact(crate::Contact {
+                id: 1,
+                phase,
+                x,
+                y,
+                time: 1.0 + i as f64 / 240.0,
+                pen: false,
+                size: FINGER,
+            });
+            if !at_once {
+                board.frame();
+            }
+        }
+        board.rest();
+        let pen = board.items.values().find(|it| it["type"] == "pen").unwrap();
+        let kept = pen["points"].as_array().unwrap().len() / 2;
+        assert!(kept > 6, "{kept} points kept, at once: {at_once}");
+    }
+}
