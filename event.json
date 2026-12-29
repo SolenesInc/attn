@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: closed-worker delegation test raced the first turn (test-only)",
+  "at": "2026-12-29T06:32:53.155Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52458956462",
+  "repairs": "81a83705b5"
+}
