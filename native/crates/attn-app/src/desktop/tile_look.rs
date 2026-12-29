@@ -393,13 +393,10 @@ impl Look {
         };
         let header = match self.header_fill(t) {
             Some(fill) => header.fill(fill),
-            None if self.agent => {
-                let lit = |share: f32, sheen: f32| {
-                    let sheened = attn_ui::colors::mix_srgb(t.bg_tile, t.highlight, sheen);
-                    attn_ui::colors::mix_srgb(sheened, t.text_primary, share)
-                };
-                header.gradient(lit(HEADER_LIGHT.0, HEADER_SHEEN), lit(HEADER_LIGHT.1, 0.0))
-            }
+            None if self.agent => header.gradient(
+                agent_header(HEADER_LIGHT.0, HEADER_SHEEN, t),
+                self.header_foot(t),
+            ),
             None => header.fill(t.bg_elevated),
         };
         let header = if self.arranged_around() {
@@ -428,10 +425,24 @@ impl Look {
         })
     }
 
+    /// The header's colour at its foot.
+    pub(super) fn header_foot(&self, t: &Tokens) -> Color {
+        match self.header_fill(t) {
+            Some(fill) => fill,
+            None if self.agent => agent_header(HEADER_LIGHT.1, 0.0, t),
+            None => t.bg_elevated,
+        }
+    }
+
     fn header_fill(&self, t: &Tokens) -> Option<Color> {
         self.spotlit()
             .then(|| attn_ui::colors::mix_srgb(t.bg_elevated, t.text_primary, HEADER_LIFT))
     }
+}
+
+fn agent_header(share: f32, sheen: f32, t: &Tokens) -> Color {
+    let sheened = attn_ui::colors::mix_srgb(t.bg_tile, t.highlight, sheen);
+    attn_ui::colors::mix_srgb(sheened, t.text_primary, share)
 }
 
 /// Island tiles round like the sidebar's well, so the two read as one family.

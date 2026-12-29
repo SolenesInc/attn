@@ -51,6 +51,15 @@ impl MonogramSize {
             MonogramSize::Large => (44.0, Radius::Panel, Type::PageTitle),
         }
     }
+
+    /// The busy dots that stand over the picture's corner, how large their pill is, how far it
+    /// reaches past the picture's right side and below it, and the gap round it.
+    fn busy_dots(self) -> (BusyDots, (f32, f32), (f32, f32), f32) {
+        match self {
+            MonogramSize::Header => (BusyDots::SmallPill, BusyDots::SMALL_PILL, (8.0, 3.0), 2.0),
+            _ => (BusyDots::Pill, BusyDots::PILL, (9.0, 8.0), 2.5),
+        }
+    }
 }
 
 fn ground(name: &str) -> Color {
@@ -91,29 +100,38 @@ pub struct AtWork {
     pub running: bool,
 }
 
-/// How far the busy dots' pill reaches past the picture's right side and below it.
-const REACH: (f32, f32) = (9.0, 8.0);
-/// The gap round the pill, in the colour the picture lies on.
-const GAP: f32 = 2.5;
+impl AtWork {
+    /// What a screen reader says while something runs for the bot.
+    pub const RUNNING: &str = "working in the background";
+}
 
-/// [`monogram`] with what `at_work` says. `ground` is what it lies on.
+/// What a picture lies on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PictureOn {
+    /// A row that lights up under the pointer.
+    Row(Color),
+    /// A surface that stays as it is.
+    Surface(Color),
+}
+
+/// [`monogram`] with what `at_work` says.
 pub fn monogram_at_work(
     name: &str,
     size: MonogramSize,
     at_work: AtWork,
-    ground: Color,
+    on: PictureOn,
     t: &Tokens,
 ) -> El {
     if at_work == AtWork::default() {
         return monogram(name, size, t);
     }
-    let (wide, high) = BusyDots::PILL;
-    let gap = |fill: Color| {
+    let (dots, (wide, high), (right, below), gap) = size.busy_dots();
+    let ring = |fill: Color| {
         rounded(
-            el().size(wide + 2.0 * GAP, high + 2.0 * GAP).fill(fill),
+            el().size(wide + 2.0 * gap, high + 2.0 * gap).fill(fill),
             Radius::Round,
         )
-        .pin(None, None, Some(-REACH.0 - GAP), Some(-REACH.1 - GAP))
+        .pin(None, None, Some(-right - gap), Some(-below - gap))
     };
     let (side, _, _) = size.shape();
     let mut picture = el().size(side, side).min_w(side).min_h(side);
@@ -122,11 +140,16 @@ pub fn monogram_at_work(
     }
     picture = picture.child(monogram(name, size, t));
     if at_work.busy {
-        let pill = BusyDots::Pill.build(None, t);
+        let (PictureOn::Row(ground) | PictureOn::Surface(ground)) = on;
+        let lit = matches!(on, PictureOn::Row(_))
+            .then(|| ring(hover_layer(ground, t)).group_opacity(0.0, 1.0));
         picture = picture
-            .child(gap(ground))
-            .child(gap(hover_layer(ground, t)).group_opacity(0.0, 1.0))
-            .child(pill.pin(None, None, Some(-REACH.0), Some(-REACH.1)));
+            .child(ring(ground))
+            .children(lit)
+            .child(
+                dots.build(None, t)
+                    .pin(None, None, Some(-right), Some(-below)),
+            );
     }
     picture
 }

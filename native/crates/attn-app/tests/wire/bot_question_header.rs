@@ -91,6 +91,39 @@ fn start(daemon: Daemon, asks: Vec<Ask>) -> World {
     world
 }
 
+#[test]
+fn the_picture_in_the_header_shows_the_bot_and_what_runs_for_it_at_work() {
+    let mut world = start(Daemon::scripted(), vec![]);
+    let at_rest = sessions(Some("Rent check"));
+    let header = |world: &mut World, id: &str, state: &str| {
+        let mut sessions = at_rest.clone();
+        let named = sessions.iter_mut().find(|s| s.id == id);
+        named.expect("a session of the bot").state = state.into();
+        world.daemon.emit(SessionsUpdatedMessage {
+            sessions: Some(sessions),
+            ..SessionsUpdatedMessage::new()
+        });
+        world.settle();
+        let picture = world.screen().find(Target::key("tile.p-bot.state"));
+        let picture = picture.expect("the bot's picture");
+        let behind = picture
+            .name
+            .unwrap_or_default()
+            .ends_with("working in the background");
+        (picture.value.expect("the bot's state"), behind)
+    };
+    let idle = ("idle".to_owned(), false);
+    assert_eq!(header(&mut world, "s-worker", "idle"), idle);
+    let behind = ("idle".to_owned(), true);
+    assert_eq!(header(&mut world, "s-worker", "working"), behind);
+    assert_eq!(header(&mut world, "s-rent", "working"), behind);
+    assert_eq!(header(&mut world, "s-other", "working"), idle);
+    let busy = ("working".to_owned(), false);
+    assert_eq!(header(&mut world, "s-ledger", "working"), busy);
+    assert_eq!(header(&mut world, "s-ledger", "idle"), idle);
+    assert!(world.runtime_is_at_rest(), "nothing moves once all is done");
+}
+
 fn at_home(daemon: Daemon, asks: Vec<Ask>, desktop: Desktop) -> World {
     let state = with_bots(
         InitialStateMessage {

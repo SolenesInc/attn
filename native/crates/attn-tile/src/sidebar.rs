@@ -5,7 +5,8 @@ use std::rc::Rc;
 
 use attn_ui::blocks::{
     ActivePill, AgentFace, AgentState, AtWork, BotRow, ChiefSetup, DesktopChip, DesktopMark,
-    MonogramSize, MoreDesktops, RestingDoes, RestingPill, SetupPill, chip_strip, monogram_at_work,
+    MonogramSize, MoreDesktops, PictureOn, RestingDoes, RestingPill, SetupPill, chip_strip,
+    monogram_at_work,
 };
 use attn_ui::system::GroupHead;
 use attn_ui::{Glyph, Tokens};
@@ -194,7 +195,7 @@ fn monogram(doors: SharedDoors) -> HostNode {
             busy: args.flag("busy"),
             running: args.flag("glow"),
         };
-        let mark = monogram_at_work(name, size, at_work, ground, &t);
+        let mark = monogram_at_work(name, size, at_work, PictureOn::Row(ground), &t);
         Ok(match args.string("key") {
             Some(key) => mark.key(doors.borrow().part(key)),
             None => mark,

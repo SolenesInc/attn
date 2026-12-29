@@ -16,6 +16,8 @@ const EASE: Easing = Easing::cubic(0.4, 0.0, 0.35, 1.0);
 pub enum BusyDots {
     /// 4, white in a grey pill: over the corner of a bot's picture.
     Pill,
+    /// 3, in a smaller pill: over the corner of the picture in a tile's header.
+    SmallPill,
     /// 4.5: before the words that say what is busy.
     Small,
     /// 8: where a reply will come.
@@ -41,8 +43,9 @@ const fn hop(high: f32) -> [Beat; 4] {
 }
 
 impl BusyDots {
-    /// How wide and how high the pill is.
+    /// How wide and how high the pills are.
     pub(crate) const PILL: (f32, f32) = (27.0, 16.0);
+    pub(crate) const SMALL_PILL: (f32, f32) = (21.0, 12.0);
 
     pub fn named(size: &str) -> Option<BusyDots> {
         Some(match size {
@@ -56,6 +59,7 @@ impl BusyDots {
     fn shape(self) -> (f32, f32, &'static [Beat]) {
         match self {
             BusyDots::Pill => (4.0, 2.5, const { &hop(2.5) }),
+            BusyDots::SmallPill => (3.0, 2.0, const { &hop(2.0) }),
             BusyDots::Small => (4.5, 3.0, const { &hop(3.0) }),
             BusyDots::Large => (8.0, 5.0, const { &hop(5.0) }),
         }
@@ -81,17 +85,19 @@ impl BusyDots {
     /// Three dots that hop one after another: the sign that a bot or a worker is busy. Under reduced
     /// motion they stand still. A screen reader says `label`, and skips the dots without one.
     pub fn build(self, label: Option<String>, t: &Tokens) -> El {
+        let in_pill = |(wide, high)| {
+            let (depth, ink) = match t.dark {
+                true => (0.22, t.text_primary),
+                false => (0.7, t.bg_panel),
+            };
+            door::corner(el().size(wide, high), Radius::Round)
+                .center()
+                .fill(mix_srgb(t.bg_panel, t.text_primary, depth))
+                .child(self.drawn(ink))
+        };
         let mark = match self {
-            BusyDots::Pill => {
-                let (depth, ink) = match t.dark {
-                    true => (0.22, t.text_primary),
-                    false => (0.7, t.bg_panel),
-                };
-                door::corner(el().size(Self::PILL.0, Self::PILL.1), Radius::Round)
-                    .center()
-                    .fill(mix_srgb(t.bg_panel, t.text_primary, depth))
-                    .child(self.drawn(ink))
-            }
+            BusyDots::Pill => in_pill(Self::PILL),
+            BusyDots::SmallPill => in_pill(Self::SMALL_PILL),
             BusyDots::Small | BusyDots::Large => self.drawn(t.text_secondary),
         };
         match label {

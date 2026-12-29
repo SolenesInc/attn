@@ -1,6 +1,6 @@
 use rune::El;
 
-use super::{AgentState, AtWork, MonogramSize, monogram_at_work};
+use super::{AgentState, AtWork, MonogramSize, PictureOn, monogram_at_work};
 use crate::Tokens;
 use crate::system::{DotShape, DotSize, ListRow, Type, dot, round_mark, words};
 
@@ -57,7 +57,7 @@ impl BotRow<'_> {
         };
         let work = match self.at_work() {
             AtWork { busy: true, .. } => Some("busy".to_owned()),
-            AtWork { running: true, .. } => Some("working in the background".to_owned()),
+            AtWork { running: true, .. } => Some(AtWork::RUNNING.to_owned()),
             _ => None,
         };
         let mut said: Vec<String> = [work, state, waits].into_iter().flatten().collect();
@@ -89,7 +89,7 @@ impl BotRow<'_> {
             line = line.unfocusable();
         }
         let size = MonogramSize::Regular;
-        let picture = monogram_at_work(self.name, size, at_work, line.ground(t), t);
+        let picture = monogram_at_work(self.name, size, at_work, PictureOn::Row(line.ground(t)), t);
         line = line.picture(picture);
         if let Some(time) = self.time {
             let time = words(time, Type::Small, t.text_tertiary).single_line();

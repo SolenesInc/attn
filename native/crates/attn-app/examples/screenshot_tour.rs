@@ -10318,6 +10318,16 @@ fn bot_question_header(dark: bool) {
     snap(&mut two().open(dark), "bot-question-header-two", dark);
     let mut narrow = two().open_sized(dark, (560.0, 640.0));
     snap(&mut narrow, "bot-question-header-narrow", dark);
+    for (name, status, worker) in [
+        ("busy", "working", "waiting_input"),
+        ("running", "idle", "working"),
+        ("busy-and-running", "working", "working"),
+    ] {
+        let chat = one().working(vec![bot_worker(4, worker, None)]);
+        let mut at_work = chat.open_as(dark, status, (1100.0, 640.0));
+        at_work.advance(std::time::Duration::from_millis(1400));
+        snap(&mut at_work, &format!("bot-question-header-{name}"), dark);
+    }
     let mut pressed = two().open(dark);
     click(&mut pressed, Target::key("tile.c.ask"));
     pressed.advance(std::time::Duration::from_millis(600));

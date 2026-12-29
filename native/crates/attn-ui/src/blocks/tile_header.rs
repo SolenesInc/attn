@@ -127,6 +127,16 @@ impl TileHeader {
         self
     }
 
+    /// How wide [`TileHeader::picture`] stands.
+    pub fn picture_width() -> f32 {
+        super::MonogramSize::Header.side() + PICTURE_ROOM
+    }
+
+    /// The picture of the bot whose chat this is, before its name, with room for its busy dots.
+    pub fn picture(self, picture: El) -> Self {
+        self.mark(door::room_after(row().child(picture), PICTURE_ROOM))
+    }
+
     /// Controls before the title, close together, such as a browser's Back, Forward and favorite.
     pub fn before_title(mut self, controls: Vec<El>) -> Self {
         self.before = controls;
@@ -392,6 +402,8 @@ const AGENT_INSET: Space = Space::S8;
 const TILE_START: Space = Space::S12;
 const TILE_END: Space = Space::S8;
 const SUBLINE_GAP: Space = Space::S8;
+/// The room after a bot's picture, beside the gap that every mark has.
+const PICTURE_ROOM: f32 = 4.0;
 const END_INSET: Space = Space::S12;
 const TRACK: f32 = 2.0;
 

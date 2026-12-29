@@ -476,9 +476,8 @@ fn sublines(
                 let of_a_bot = crate::sidebar::bots::bot_for_session(facts, s).is_some();
                 let fixed: &[f32] = &match of_a_bot {
                     true => vec![
-                        HEADLINE_DOT,
                         super::fit::TITLE_MINIMUM,
-                        attn_ui::blocks::MonogramSize::Header.side(),
+                        TileHeader::picture_width(),
                         Size::Compact.height(),
                     ],
                     false => vec![HEADLINE_DOT, super::fit::TITLE_MINIMUM],
@@ -1919,12 +1918,27 @@ fn bot_header(
 ) -> El {
     let t = cx.t;
     let key = format!("tile.{}", leaf.id);
-    let dot = crate::sidebar::state_mark(
-        &key,
-        &crate::sidebar::AgentRow::of(session, cx.facts, false),
-        attn_ui::system::DotSize::Small,
-        t,
-    );
+    let agent = crate::sidebar::AgentRow::of(session, cx.facts, false);
+    let at_work = attn_ui::blocks::AtWork {
+        busy: agent.state == crate::sidebar::AgentState::Working,
+        running: crate::sidebar::bots::running_for(cx.facts, bot) > 0,
+    };
+    let said = match at_work.running {
+        true => format!("{}, {}", agent.lead(), attn_ui::blocks::AtWork::RUNNING),
+        false => agent.lead(),
+    };
+    let picture = rune::row()
+        .key(format!("{key}.state"))
+        .role("img")
+        .label(said)
+        .a11y_value(agent.state.wire())
+        .child(attn_ui::blocks::monogram_at_work(
+            &bot.name,
+            attn_ui::blocks::MonogramSize::Header,
+            at_work,
+            attn_ui::blocks::PictureOn::Surface(look.header_foot(t)),
+            t,
+        ));
     let description = bot.description.as_deref().filter(|d| !d.is_empty());
     let page_open = cx.desktop.leaves().into_iter().any(|l| {
         let Some((kind, params)) = l.tile() else {
@@ -1959,14 +1973,11 @@ fn bot_header(
         }
     })
     .build(t);
-    let name_line = attn_ui::blocks::Inline::joined()
-        .child(
-            attn_ui::system::words(bot.name.clone(), attn_ui::system::Type::Name, look.title(t))
-                .single_line()
-                .truncate()
-                .shrink(),
-        )
-        .child(dot);
+    let name_line =
+        attn_ui::system::words(bot.name.clone(), attn_ui::system::Type::Name, look.title(t))
+            .single_line()
+            .truncate()
+            .shrink();
     let title = match description {
         Some(desc) => col().min_w(0.0).child(name_line).child(
             attn_ui::system::words(
@@ -1985,11 +1996,7 @@ fn bot_header(
         .and_then(|(_, sub)| sub.ask_chip(&leaf.id, &session.id, t));
     let header = TileHeader::tile(&key)
         .leading(cx.chrome_leading)
-        .mark(attn_ui::blocks::monogram(
-            &bot.name,
-            attn_ui::blocks::MonogramSize::Header,
-            t,
-        ))
+        .picture(picture)
         .title_control(title)
         .push_all(question)
         .push(details)

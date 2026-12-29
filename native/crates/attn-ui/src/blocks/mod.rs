@@ -147,7 +147,7 @@ pub use mention::{MarkIn, MentionMark};
 pub use menu::Menu;
 pub use miniature::{Miniature, Overview};
 pub use monitor::{Monitor, MonitorLay};
-pub use monogram::{AtWork, MonogramSize, monogram, monogram_at_work};
+pub use monogram::{AtWork, MonogramSize, PictureOn, monogram, monogram_at_work};
 pub use name_card::NameCard;
 pub use notice::{Notice, Refusal, Status, saved, show_refusal};
 pub use page::{Head, Page};
