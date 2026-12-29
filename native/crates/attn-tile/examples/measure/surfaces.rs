@@ -193,7 +193,7 @@ return {
 }
 "#;
 
-/// A VM of its own may hold the whole surface, unlike a tile's (4 MB, 4,000 nodes a frame): the
+/// A VM of its own may hold the whole surface, unlike a tile's (8 MB, 4,000 nodes a frame): the
 /// modules timing's worker limits in `attn_tile::timing`'s whole-list mechanism.
 const LUAU_ENTRY: Duration = Duration::from_secs(10);
 const LUAU_MEMORY: usize = 512 << 20;

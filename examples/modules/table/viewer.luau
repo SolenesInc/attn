@@ -6,7 +6,7 @@ local store = require("@attn/store")
 -- With two pages read ahead by two calls at a time, scrolling at 1,000 rows a second left no row blank; at 2,000 a
 -- second some were, until their page came. With one page at a time, rows stayed blank for up to 0.5 s.
 local PAGE, AHEAD, CALLS = 200, 2, 2
--- attn stops a screen past 4 MiB. With every cell at the 120 bytes that the program sends at most, these kept the
+-- attn stops a screen past 8 MiB. With every cell at the 120 bytes that the program sends at most, these kept the
 -- screen under 3.4 MB for 8 to 60 columns.
 local KEPT, PAGE_CELLS = 5, 1600
 -- attn stops a screen that builds more than 4,000 elements in a frame, and ui.virtualList builds up to five views of

@@ -50,9 +50,13 @@ pub(crate) const STRIKE_WINDOW_S: f64 = 10.0;
 /// An entry that returns past it keeps what it did and strikes, so a rare slow one costs nothing and
 /// a screen that is slow each time stops: 4 renders passed it, in 4 windows, by the receipt of [`ENTRY`].
 pub(crate) const OVERRUN_MS: f64 = 12.0;
-/// Honest tiles peak at 831 to 920 KB, 48,000 moving circles at 1,452 KB, and an empty VM holds
-/// about 650 KB. A small heap also keeps a cut short: unwinding a 2M-element table took 20 ms.
-pub(crate) const MEMORY: usize = 4 << 20;
+/// Past every honest screen: the Workers tab of a bot holds 2.2 MB with 600 finished workers and
+/// peaks at 4.2 MB over 100 changes of the garden, as garbage counts until it is collected, and at
+/// 4.7 MB with 1,000. Other tiles peak at 831 to 920 KB, 48,000 moving circles at 1,452 KB, and an
+/// empty VM holds about 650 KB. A small heap also keeps a cut short: a screen that fills it with
+/// strings is cut after 26 ms, and at 16 MB after 100 ms, which is [`ENTRY`] (oma, 2026-12-29,
+/// load 46 to 70 on 24 threads).
+pub(crate) const MEMORY: usize = 8 << 20;
 
 pub(crate) fn is_fence(message: &str) -> bool {
     [

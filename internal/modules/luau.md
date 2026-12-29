@@ -134,4 +134,4 @@ Keep state for one drawing, such as an open menu, in a local variable instead. L
 - An error in a handler or an `order` function leaves the screen drawn. A tile and the sidebar show the error above the screen; the title bar, its shelf and a chat card do not. `attn module show <module>` lists a script's errors and warnings only while a desktop window shows the screen.
 - An `order` function that errors omits its item and reports the error once.
 - A warning names a prop or colour that the screen ignored, such as ``unknown prop `p` (ignored)``, or holds text the script passed to `warn`. The screen still draws, and only `attn module show` lists warnings.
-- Scripts run under strict CPU and memory limits: keep heavy work out of `render`, `order`, and `row`. A screen's script has 4 MB of memory, which a few thousand rows of data fill.
+- Scripts run under strict CPU and memory limits: keep heavy work out of `render`, `order`, and `row`. A screen's script has 8 MB of memory, and the rows of data it holds count toward it.
