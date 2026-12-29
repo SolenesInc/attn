@@ -113,7 +113,20 @@ export type AttnTileView = {
   readonly moduleTiming: (instance: string) => Promise<string | null>
 }
 
-type AttnFiles = {
+export type PickMode = 'chat' | 'ask'
+
+export type PickedFile = {
+  readonly path: string
+  readonly uri: string
+  readonly name: string
+  readonly size: number
+  readonly mediaType: string
+  readonly isImage: boolean
+  readonly width?: number
+  readonly height?: number
+}
+
+export type AttnFiles = {
   /** The size of a saved file, or -1. */
   readonly held: (path: string) => number
   readonly append: (path: string, bytes: Uint8Array) => void
@@ -131,6 +144,18 @@ type AttnFiles = {
   readonly play: (path: string, mediaType: string) => Promise<boolean>
   readonly open: (path: string, mediaType: string) => Promise<boolean>
   readonly share: (path: string, mediaType: string) => Promise<void>
+  readonly pickPhotos: (options: {
+    readonly max: number
+    readonly mode: PickMode
+  }) => Promise<ReadonlyArray<PickedFile>>
+  readonly takePhoto: (options: { readonly mode: PickMode }) => Promise<PickedFile | null>
+  readonly pickFiles: (options: {
+    readonly max: number
+    readonly mode: PickMode
+  }) => Promise<ReadonlyArray<PickedFile>>
+  readonly pastePhoto: (options: { readonly mode: PickMode }) => Promise<PickedFile | null>
+  readonly readUploadChunk: (path: string, offset: number, length: number) => Promise<string>
+  readonly removeUpload: (path: string) => void
 }
 
 export const crypto = (): AttnCrypto => expoModule('AttnCrypto')

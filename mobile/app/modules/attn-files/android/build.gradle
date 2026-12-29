@@ -8,8 +8,14 @@ version = '0.0.0'
 
 android {
   namespace "codes.attn.files"
+  defaultConfig {
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+  }
 }
 
 dependencies {
   implementation 'androidx.core:core:1.13.1'
+  implementation 'mil.nga:tiff:3.0.0'
+  androidTestImplementation 'androidx.test:runner:1.6.2'
+  androidTestImplementation 'junit:junit:4.13.2'
 }

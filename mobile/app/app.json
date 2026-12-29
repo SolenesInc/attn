@@ -20,7 +20,7 @@
       "bundleIdentifier": "codes.attn.mobile",
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "attn scans the pairing code your computer shows.",
+        "NSCameraUsageDescription": "attn scans pairing codes and takes photos you attach.",
         "UIBackgroundModes": ["remote-notification"],
         "ITSAppUsesNonExemptEncryption": false
       },

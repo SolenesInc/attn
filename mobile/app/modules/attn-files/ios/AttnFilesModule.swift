@@ -4,6 +4,7 @@ import QuickLook
 
 public class AttnFilesModule: Module {
   private var preview: Preview?
+  @MainActor private var activePicker: AnyObject?
 
   public func definition() -> ModuleDefinition {
     Name("AttnFiles")
@@ -45,6 +46,36 @@ public class AttnFilesModule: Module {
     AsyncFunction("share") { (path: String, _: String) async throws in
       try await self.offer(try Saved.url(path))
     }
+
+    AsyncFunction("pickPhotos") { (options: PickManyOptions, promise: Promise) in
+      Task { @MainActor in
+        await self.startPickPhotos(options: options, promise: promise)
+      }
+    }
+
+    AsyncFunction("takePhoto") { (options: PickOneOptions, promise: Promise) in
+      Task { @MainActor in
+        await self.startTakePhoto(options: options, promise: promise)
+      }
+    }
+
+    AsyncFunction("pickFiles") { (options: PickManyOptions, promise: Promise) in
+      Task { @MainActor in
+        await self.startPickFiles(options: options, promise: promise)
+      }
+    }
+
+    AsyncFunction("pastePhoto") { (options: PickOneOptions) async throws -> [String: Any]? in
+      try await PasteboardPhoto.paste(mode: options.mode)?.toDictionary()
+    }
+
+    AsyncFunction("readUploadChunk") { (path: String, offset: Int, length: Int) throws -> String in
+      try Uploads.readChunk(path: path, offset: offset, length: length)
+    }
+
+    Function("removeUpload") { (path: String) throws in
+      try Uploads.remove(path)
+    }
   }
 
   @MainActor
@@ -53,6 +84,151 @@ public class AttnFilesModule: Module {
       throw FilesFailure("attn has no screen to show the file on")
     }
     return presenter
+  }
+
+  @MainActor
+  private func readyPresenter() async throws -> UIViewController {
+    for _ in 0..<20 {
+      let host = try presenter()
+      guard let presented = host.presentedViewController else {
+        return host
+      }
+      guard presented.isBeingDismissed else {
+        throw FilesFailure("another sheet is currently open")
+      }
+      await waitForDismissal(of: presented)
+    }
+    let host = try presenter()
+    if host.presentedViewController != nil {
+      throw FilesFailure("another sheet is currently open")
+    }
+    return host
+  }
+
+  @MainActor
+  private func waitForDismissal(of controller: UIViewController) async {
+    if let coordinator = controller.transitionCoordinator {
+      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        var resumed = false
+        let finish: () -> Void = {
+          guard !resumed else { return }
+          resumed = true
+          continuation.resume()
+        }
+        if !coordinator.animate(alongsideTransition: nil, completion: { _ in finish() }) {
+          finish()
+        }
+      }
+      return
+    }
+    try? await Task.sleep(nanoseconds: 50_000_000)
+  }
+
+  @MainActor
+  private func startPickPhotos(options: PickManyOptions, promise: Promise) async {
+    guard options.max >= 1 else {
+      promise.reject(FilesFailure("max must be at least 1"))
+      return
+    }
+    guard activePicker == nil else {
+      promise.reject(FilesFailure("a picker is already open"))
+      return
+    }
+    let reservation = NSObject()
+    activePicker = reservation
+    do {
+      let host = try await readyPresenter()
+      let picker = PhotoPicker(max: options.max, mode: options.mode) { [weak self] result in
+        Task { @MainActor in
+          self?.activePicker = nil
+          switch result {
+          case .success(let files): promise.resolve(files.map { $0.toDictionary() })
+          case .failure(let error): promise.reject(FilesFailure.wrapping(error))
+          }
+        }
+      }
+      activePicker = picker
+      if !picker.present(from: host) {
+        activePicker = nil
+        promise.reject(FilesFailure("attn could not open the photo picker"))
+      }
+    } catch {
+      if activePicker === reservation { activePicker = nil }
+      promise.reject(FilesFailure.wrapping(error))
+    }
+  }
+
+  @MainActor
+  private func startTakePhoto(options: PickOneOptions, promise: Promise) async {
+    guard activePicker == nil else {
+      promise.reject(FilesFailure("a picker is already open"))
+      return
+    }
+    guard CameraPicker.isAvailable else {
+      promise.reject(FilesFailure("this device has no camera"))
+      return
+    }
+    let reservation = NSObject()
+    activePicker = reservation
+    guard await CameraPicker.requestAccess() else {
+      if activePicker === reservation { activePicker = nil }
+      promise.reject(FilesFailure("camera access is off; turn it on in Settings → attn"))
+      return
+    }
+    do {
+      let host = try await readyPresenter()
+      let picker = CameraPicker(mode: options.mode) { [weak self] result in
+        Task { @MainActor in
+          self?.activePicker = nil
+          switch result {
+          case .success(let file): promise.resolve(file?.toDictionary())
+          case .failure(let error): promise.reject(FilesFailure.wrapping(error))
+          }
+        }
+      }
+      activePicker = picker
+      if !picker.present(from: host) {
+        activePicker = nil
+        promise.reject(FilesFailure("attn could not open the camera"))
+      }
+    } catch {
+      if activePicker === reservation { activePicker = nil }
+      promise.reject(FilesFailure.wrapping(error))
+    }
+  }
+
+  @MainActor
+  private func startPickFiles(options: PickManyOptions, promise: Promise) async {
+    guard options.max >= 1 else {
+      promise.reject(FilesFailure("max must be at least 1"))
+      return
+    }
+    guard activePicker == nil else {
+      promise.reject(FilesFailure("a picker is already open"))
+      return
+    }
+    let reservation = NSObject()
+    activePicker = reservation
+    do {
+      let host = try await readyPresenter()
+      let picker = DocumentPicker(max: options.max, mode: options.mode) { [weak self] result in
+        Task { @MainActor in
+          self?.activePicker = nil
+          switch result {
+          case .success(let files): promise.resolve(files.map { $0.toDictionary() })
+          case .failure(let error): promise.reject(FilesFailure.wrapping(error))
+          }
+        }
+      }
+      activePicker = picker
+      if !picker.present(from: host) {
+        activePicker = nil
+        promise.reject(FilesFailure("attn could not open the file picker"))
+      }
+    } catch {
+      if activePicker === reservation { activePicker = nil }
+      promise.reject(FilesFailure.wrapping(error))
+    }
   }
 
   @MainActor
@@ -131,7 +307,7 @@ final class Preview: NSObject, QLPreviewControllerDataSource {
 enum Saved {
   private static let files = FileManager.default
 
-  private static func root() throws -> URL {
+  static func root() throws -> URL {
     try files.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
       .appendingPathComponent("attn-files", isDirectory: true)
   }
@@ -184,12 +360,19 @@ enum Saved {
 
   static func prune(keeping pairings: Set<String>, openedBefore: Double) throws {
     let cutoff = Date(timeIntervalSince1970: openedBefore / 1000)
-    for pairing in folders(in: try root()) {
-      guard pairings.contains(pairing.lastPathComponent) else {
-        try files.removeItem(at: pairing)
+    for entry in folders(in: try root()) {
+      if entry.lastPathComponent == Uploads.folderName {
+        for staged in folders(in: entry) {
+          let modified = try staged.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+          if let modified, modified < cutoff { try files.removeItem(at: staged) }
+        }
         continue
       }
-      for held in folders(in: pairing) {
+      guard pairings.contains(entry.lastPathComponent) else {
+        try files.removeItem(at: entry)
+        continue
+      }
+      for held in folders(in: entry) {
         let opened = try held.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         if let opened, opened < cutoff { try files.removeItem(at: held) }
       }
@@ -235,11 +418,16 @@ enum Drafts {
   }
 }
 
-final class FilesFailure: Exception {
+final class FilesFailure: Exception, @unchecked Sendable {
   private let text: String
   init(_ text: String) {
     self.text = text
     super.init()
   }
   override var reason: String { text }
+
+  static func wrapping(_ error: Error) -> Exception {
+    if let failure = error as? Exception { return failure }
+    return FilesFailure(error.localizedDescription)
+  }
 }
