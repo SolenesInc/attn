@@ -93,12 +93,14 @@ fn a_prompt_with_its_list_and_picture_comes_back_after_the_app_quits() {
 fn a_long_draft_opens_at_its_caret_after_a_restart() {
     let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
     let mut world = launch(Daemon::scripted(), &held, data.path());
-    world.clipboard.set_text(&"Check this\n".repeat(20));
+    let draft = "Check this\n".repeat(20);
+    world.clipboard.set_text(&draft);
     world.gesture(|app| app.press("mod+v"));
     draft_saves(&mut world);
     drop(world);
 
     let world = launch(Daemon::scripted(), &held, data.path());
+    assert_eq!(composed(&world), draft);
     assert_draft_caret_visible(&world);
 }
 

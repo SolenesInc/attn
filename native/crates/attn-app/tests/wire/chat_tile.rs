@@ -3454,6 +3454,7 @@ pub(super) fn assert_draft_caret_visible(world: &World) {
 #[test]
 fn a_long_draft_scrolls_to_the_typing_and_back_to_the_first_line() {
     let mut world = opened(Daemon::scripted());
+    world.resize((800.0, 600.0));
     world.gesture(|app| app.click(Target::key(COMPOSER)));
     let card = "tile.c.chat.composer.card";
     let empty = world.rect(card)[3];
@@ -3475,19 +3476,26 @@ fn a_long_draft_scrolls_to_the_typing_and_back_to_the_first_line() {
 
     world.gesture(|app| app.press("mod+end"));
     assert_eq!(caret(&world), (20, 4));
+    for _ in 0..5 {
+        press(&mut world, Key::Up);
+    }
+    let writing_at = caret(&world);
     world.resize((800.0, 250.0));
+    assert_eq!(caret(&world), writing_at);
+    assert_draft_caret_visible(&world);
+    world.gesture(|app| app.press("mod+end"));
     assert_draft_caret_visible(&world);
     assert!(world.rect(VIEW)[3] > 0.0, "the draft hid the conversation");
     let [_, y, _, h] = world.rect("tile.c.chat.send");
     assert!(y + h <= 250.0, "the toolbar left the tile");
+    draft_saves(&mut world);
+    assert!(world.runtime_is_at_rest());
 
     world.gesture(|app| {
         app.press("mod+a");
         app.press("backspace");
     });
     assert_eq!(world.rect(card)[3], empty);
-    draft_saves(&mut world);
-    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
