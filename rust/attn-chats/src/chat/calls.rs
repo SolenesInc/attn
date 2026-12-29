@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_harness::chatlog::{Call, Diff, Output};
+use attn_harness::timeline::SUBJECT_WIDTH;
 use attn_rt::gojson::{self, Raw};
 
 /// The characters of a call's output that a call entry keeps: the most that timeline::output_chars gives. 94.6% of 58,656
@@ -101,4 +102,67 @@ pub fn first_text(input: &str, keys: &[&str]) -> String {
         .into_iter()
         .find(|text| !text.is_empty())
         .unwrap_or_default()
+}
+
+pub fn command_label(call: &Call) -> String {
+    fn first_line(text: &str) -> Option<&str> {
+        text.lines().map(str::trim).find(|line| !line.is_empty())
+    }
+    let Some(line) = first_line(&call.title).or_else(|| first_line(&call.subject)) else {
+        return String::new();
+    };
+    match line.chars().nth(SUBJECT_WIDTH) {
+        Some(_) => line.chars().take(SUBJECT_WIDTH - 1).chain(['…']).collect(),
+        None => line.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use attn_harness::chatlog::Call;
+    use attn_harness::timeline::SUBJECT_WIDTH;
+
+    use super::command_label;
+
+    #[test]
+    fn a_command_label_picks_one_clipped_line_from_title_or_subject() {
+        let exact_ascii = "a".repeat(SUBJECT_WIDTH);
+        let long_ascii = "a".repeat(SUBJECT_WIDTH + 5);
+        let clipped_ascii = format!("{}…", "a".repeat(SUBJECT_WIDTH - 1));
+        let exact_utf8 = "é".repeat(SUBJECT_WIDTH);
+        let long_utf8 = format!("{}éé", "a".repeat(SUBJECT_WIDTH - 1));
+        let clipped_utf8 = format!("{}…", "a".repeat(SUBJECT_WIDTH - 1));
+        let long_emoji = "🔥".repeat(SUBJECT_WIDTH + 1);
+        let clipped_emoji = format!("{}…", "🔥".repeat(SUBJECT_WIDTH - 1));
+
+        for (title, subject, want) in [
+            ("Run targeted tests", "cargo test", "Run targeted tests"),
+            (
+                "\n  Run targeted tests  \nsecond line",
+                "cargo test",
+                "Run targeted tests",
+            ),
+            ("  \n\t ", "cargo test", "cargo test"),
+            ("", "cargo test --locked", "cargo test --locked"),
+            ("", "\n  \n  cat <<'EOF'\nhello\nEOF\n", "cat <<'EOF'"),
+            ("", &exact_ascii, &exact_ascii),
+            ("", &long_ascii, &clipped_ascii),
+            ("", &exact_utf8, &exact_utf8),
+            ("", &long_utf8, &clipped_utf8),
+            (&long_emoji, "ignored", &clipped_emoji),
+            ("", "", ""),
+            (" \n ", "\r\n\t", ""),
+        ] {
+            let call = Call {
+                title: title.into(),
+                subject: subject.into(),
+                ..Call::default()
+            };
+            assert_eq!(
+                command_label(&call),
+                want,
+                "title={title:?} subject={subject:?}"
+            );
+        }
+    }
 }

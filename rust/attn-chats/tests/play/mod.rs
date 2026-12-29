@@ -6,6 +6,7 @@
 
 pub mod accounts;
 pub mod attnx;
+pub mod background;
 pub mod closing;
 pub mod daemon;
 pub mod failed_start;

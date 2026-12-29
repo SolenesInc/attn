@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use play::storm::Storm;
 use play::{
-    Stage, Step, accounts, attnx, closing, daemon, failed_start, given_up, harness_table, left,
-    program, recorded, stops, unkept,
+    Stage, Step, accounts, attnx, background, closing, daemon, failed_start, given_up,
+    harness_table, left, program, recorded, stops, unkept,
 };
 
 #[tokio::test(flavor = "multi_thread")]
@@ -617,6 +617,20 @@ async fn attnx_does_not_claim_go_is_at_its_limit_for_a_pay_as_you_go_model() {
     };
     assert_eq!(answer["text"], "The answer.");
     assert_eq!(end["_tag"], "turn");
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn attnx_background_commands_use_single_line_labels_and_suppress_mid_turn_notices() {
+    let mut stage = Stage::new("attnx", None);
+    background::attnx(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn claude_background_notice_fallback_uses_single_line_command_label() {
+    let mut stage = Stage::new("claude", None);
+    background::claude_fallback(&mut stage).await;
     stage.end().await;
 }
 

@@ -417,6 +417,10 @@ impl Attnx {
         self.working
     }
 
+    pub(super) fn position(&self) -> i64 {
+        self.last
+    }
+
     pub fn says_text(&mut self, text: &str) -> String {
         let id = format!("{}.0", self.last + 1);
         self.commit(vec![(id.clone(), json!({"kind": "text", "text": text}))]);
@@ -523,6 +527,38 @@ impl Attnx {
         self.flush(stage, true, &mut None).await;
         let page = stage.order(json!({"do": "rows"})).await;
         page["rows"].as_array().unwrap().clone()
+    }
+
+    pub(super) fn run_in_background(&mut self, arguments: Value) -> String {
+        self.calls("bash", arguments, None);
+        let id = self.call.as_ref().unwrap().0.clone();
+        self.returns("done", "The command runs in the background.");
+        self.background.push(id.clone());
+        self.say("background", json!({"calls": self.background}));
+        id
+    }
+
+    pub(super) fn finish_background(&mut self, call: &str, end: &str) {
+        self.background.retain(|running| running != call);
+        let id = self.next_id();
+        let told = json!({"kind": "background", "call": call, "end": end, "text": "The command has ended."});
+        self.commit(vec![(id, told)]);
+        if !self.working {
+            self.working = true;
+            self.say("status", json!({"working": true}));
+        }
+        self.say("background", json!({"calls": self.background}));
+    }
+
+    pub(super) fn recover_after_exit(&mut self) {
+        self.working = false;
+        let interrupted = std::mem::take(&mut self.background);
+        for call in interrupted {
+            self.last += 1;
+            let id = self.last.to_string();
+            let told = json!({"kind": "background", "call": call, "end": "interrupted", "text": "The command no longer runs."});
+            self.items.push((self.last, id, told));
+        }
     }
 }
 

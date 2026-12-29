@@ -15,7 +15,9 @@ use super::mapper::Fx;
 use super::state::{Place, Said};
 use super::wire::{ANSWERED, Command, Decided, Item, Mode};
 use crate::approval::{self, Decision, Port};
-use crate::chat::{Step, Words, bound, call_id, diff, passed_to, patch, subject};
+use crate::chat::{
+    Step, Words, bound, call_id, command_label, description, diff, passed_to, patch, subject,
+};
 
 const BASH: &str = "bash";
 const READ: &str = "read";
@@ -105,8 +107,10 @@ impl Fx<'_> {
             "thinking" => self.say(id, Words::Reasoning, &item.text),
             "call" => self.call(id, item).await,
             "background" => {
-                let entry = call_id(&self.s.session, &item.call);
-                self.command_ended(&entry, status_of(&item.end)).await;
+                if !self.m.turn.open {
+                    let entry = call_id(&self.s.session, &item.call);
+                    self.command_ended(&entry, status_of(&item.end)).await;
+                }
             }
             "compaction" => self.compaction(id, &item).await,
             "end" => self.run_ended(id, item).await,
@@ -277,6 +281,9 @@ impl Fx<'_> {
         if let Some(named) = ServerTool::named(&item.tool) {
             (call.server, call.title) = (named.server, named.tool);
         }
+        if call.tool == ToolKind::EXECUTE && call.server.is_empty() {
+            call.title = description(arguments);
+        }
         if !item.by.is_empty() {
             call.parent = call_id(&self.s.session, &item.by);
         }
@@ -305,7 +312,7 @@ impl Fx<'_> {
             running.push(BackgroundTask {
                 id: entry,
                 kind: BackgroundKind::COMMAND,
-                description: call.subject,
+                description: command_label(&call),
                 started: call.started,
             });
         }
@@ -321,8 +328,8 @@ impl Fx<'_> {
             Err(err) => return self.fail(err),
         }
         let call = self.known(entry).await;
-        let what = call.map(|call| call.subject);
-        let what = what.filter(|subject| !subject.is_empty());
+        let what = call.as_ref().map(command_label);
+        let what = what.filter(|label| !label.is_empty());
         let what = what.unwrap_or_else(|| "A command".into());
         let how = match () {
             () if status == CallStatus::DONE => "finished",

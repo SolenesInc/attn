@@ -5,7 +5,7 @@ use attn_harness::chatlog::{
 use attn_rt::gojson::from_json;
 
 use super::effects::{Fx, read};
-use crate::chat::{bound, call_id};
+use crate::chat::{bound, call_id, command_label};
 
 const SUBAGENT_TASK: &str = "local_agent";
 const COMMAND_TASK: &str = "local_bash";
@@ -173,9 +173,11 @@ impl Fx<'_> {
         }
         if !frame.tool_use_id.is_empty()
             && let Some(call) = self.call(&frame.tool_use_id).await
-            && !call.subject.is_empty()
         {
-            return call.subject;
+            let label = command_label(&call);
+            if !label.is_empty() {
+                return label;
+            }
         }
         frame.summary.clone()
     }

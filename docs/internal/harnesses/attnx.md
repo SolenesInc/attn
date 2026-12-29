@@ -117,9 +117,12 @@ For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
   is stopped or fails first, the model hears of it with the next message
   `[73f237f]`. A stop leaves the commands running. attn shows them as the chat's
   background work, and keeps the same attnx for as long as there are any, also
-  when the chat is idle or attn's tools change. They end with attnx
-  `[73f237f]`. When attnx dies, attn starts it again at once, and the model
-  hears that they were interrupted.
+  when the chat is idle or attn's tools change. When a background command ends
+  with no run open, attn adds a notice in the chat; commands that end during a
+  run add no notice. Background commands end with attnx `[73f237f]`. Whenever
+  attnx exits while commands are running, attn adds an interrupted notice for
+  each, whether a run was open or not; when attnx dies, attn starts it again at
+  once, and the model hears that they were interrupted.
 - **A run that attnx starts by itself** says nothing until the model answers, so
   attn begins it in the log with an entry without words. A message sent as it
   starts waits in attnx, so that the next `end` is not of its run `[73f237f]`.
