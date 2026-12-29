@@ -448,7 +448,7 @@ local function held_away(it: Item): boolean
 	return l.moved[it.id] ~= nil or (it.kind == "arrow" and (l.moved[it.from] or l.moved[it.to]) ~= nil)
 end
 
-local paint_ms, paint_points, painted = 0, 0, 0
+local painted = 0
 local stale = false
 local drawn_style = ""
 
@@ -479,8 +479,6 @@ local function paint_on()
 		end
 	end
 	painted = i
-	paint_ms += (os.clock() - t0) * 1000
-	paint_points = budget
 	if painted < #order then
 		attn.everyFrame(true)
 	end
@@ -488,7 +486,7 @@ end
 
 local function paint()
 	paper:clear()
-	budget, painted, paint_ms = 0, 0, 0
+	budget, painted = 0, 0
 	paint_on()
 end
 
@@ -1632,7 +1630,7 @@ return {
 				if board then ui.box({ pin = { left = 12, right = 12, bottom = 12 }, justify = "center" }, { send_bar() }) else nil,
 				ui.box({ pin = { left = 14, bottom = 62 } }, {
 					ui.text(
-						if said ~= "" then said elseif #bad > 0 then "Cannot draw: " .. table.concat(bad, "; ") elseif names_shown then `{round(zoom * 100)}% · {#order} items · drawn in {round(paint_ms * 10) / 10} ms · {paint_points // 1} points · {gcinfo()} KB` else `{round(zoom * 100)}%`,
+						if said ~= "" then said elseif #bad > 0 then "Cannot draw: " .. table.concat(bad, "; ") elseif names_shown then `{round(zoom * 100)}% · {#order} items` else `{round(zoom * 100)}%`,
 						{ size = 12, color = if #bad > 0 and said == "" then "warning" else "text-3", tabular = true }
 					),
 				}),
