@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
@@ -313,6 +314,43 @@ fn text_input(world: &World, key: &str) -> Option<Node> {
     let screen = world.screen();
     screen.find(Target::key(key))?;
     (screen.descendants(Target::key(key)).into_iter()).find(|node| node.role == "text-input")
+}
+
+const LONG: &str = r#"
+local ui = require("@rune/ui")
+return { render = function()
+	local rows = {}
+	for i = 1, 200 do
+		table.insert(rows, ui.row({ key = "row" .. i, h = 28 }, { ui.text("Row " .. i) }))
+	end
+	return ui.col({ key = "rows", grow = 1, minH = 0, scrollY = true }, rows)
+end }
+"#;
+
+#[test]
+fn a_notice_that_comes_and_goes_above_a_scrolled_screen_leaves_it_where_it_was() {
+    let mut world = in_a_tile_beside_an_agent(ModuleSourceEvent {
+        files: BTreeMap::from([("watch.luau".to_owned(), LONG.to_owned())]),
+        ..the_watch_module("tile")
+    });
+    let place = |world: &World| world.screen().bounds(Target::key("row20"));
+    world.settle_until("the rows draw", |world| place(world).is_some());
+    let unscrolled = place(&world);
+    let [x, y, ..] = unscrolled.expect("row 20");
+    world.gesture(|app| app.runtime.wheel(x + 8.0, y + 8.0, -300.0));
+    world.settle();
+    world.advance(Duration::from_secs(2));
+    let scrolled = place(&world);
+    assert_ne!(scrolled, unscrolled, "the wheel scrolls the rows");
+
+    for state in ["changed", "started"] {
+        world.daemon.emit(programs(&[("feed", state)]));
+        world.settle_until(state, |world| {
+            notice(world).is_some() == (state == "changed")
+        });
+        world.advance(Duration::from_secs(2));
+    }
+    assert_eq!(place(&world), scrolled);
 }
 
 #[test]

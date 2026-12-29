@@ -724,6 +724,7 @@ fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Token
                 .children(above(notices, t))
                 .child(
                     col()
+                        .key(format!("module.{leaf}.screen"))
                         .w_full()
                         .grow(1.0)
                         .min_h(0.0)
