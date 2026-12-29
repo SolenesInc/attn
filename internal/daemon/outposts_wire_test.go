@@ -134,7 +134,6 @@ func outpostUpdates(app *testworld.Peer, from int) []protocol.OutpostInfo {
 func TestAnAppEndsWithTheNewestOutpostsListWhenTwoChangesOverlap(t *testing.T) {
 	w := newWorld(t)
 	app, other := w.App(), w.App()
-	routingOn(t, app)
 	testworld.Request(other, protocol.TaskListMessage{Cmd: protocol.CmdTaskList, RequestID: protocol.Ptr("connected")}, protocol.EventTaskListResult, func(r protocol.TaskListResultMessage) bool { return r.RequestID == "connected" })
 	built := w.PauseAt(pausepoint.OutpostsListBuilt)
 	mark, firstChange := len(app.Log()), uuid.NewString()
@@ -168,7 +167,6 @@ func requireLastHomeGroups(t *testing.T, app *testworld.Peer, want string) {
 func TestAnAppThatConnectsDuringAChangeEndsWithTheNewestOutpostsList(t *testing.T) {
 	w := newWorld(t)
 	other := w.App()
-	routingOn(t, other)
 	built := w.PauseAt(pausepoint.DaemonInitialStateBuilt)
 	app := w.ConnectApp()
 	built.Await()

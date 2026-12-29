@@ -50,11 +50,10 @@ The flags you'll reach for most:
   clone on the target machine, or clones the repository into that machine's
   projects folder. The result names the clone it chose and the other clones it
   found. Attn refuses a bare name and a clone URL.
-- `--host MACHINE` runs the delegate on another machine. With **Delegation
-  routing** on in **Settings → Experimental** (`delegation_routing_enabled`),
-  it also takes `here`, `auto` or a group of machines, and a delegation
-  without it follows its chain's routing or `delegation.routing`, which the
-  Machines tile and the command palette set. See
+- `--host ROUTING` chooses where the delegate runs: `here`, `auto`, a machine,
+  or a group of machines. That routing also applies to the delegate's own
+  delegations. Without `--host`, a delegation follows its chain's routing or
+  `delegation.routing` (`here` by default). See
   [Run agents on an outpost](using-outposts.md#run-agents-on-an-outpost).
 - Inside a Git repository, also pick a checkout: `--reuse-checkout --branch NAME`
   works in the checkout that's already on that branch, `--new-worktree --branch

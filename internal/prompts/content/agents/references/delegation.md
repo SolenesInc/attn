@@ -72,23 +72,23 @@ For a completed design, recommend an Orchestrator when the plan needs coordinate
 
 ## Choose the machine, folder and checkout
 
-Delegation defaults to your session's machine. `--host <name|id>` names another
-machine, ignoring case, and `--host home` selects the home. A name that two
-machines share is refused, and the refusal lists their ids. An unknown or
-unreachable host fails before acceptance. A retry or home restart keeps the accepted machine and
-path.
+Without `--host`, a delegation follows the routing set on the nearest agent up
+your delegation chain (`attn session routing`), or else `delegation.routing`
+(`here` by default, so delegations stay on your machine until a routing is
+set). A routing is `here` (the delegating agent's machine), `auto` (the least
+busy machine that can start the agent), a machine by name or id ignoring case
+(`home` selects the home), or a group of machines. `--host` takes the same
+values, and its routing also applies to the delegate's own delegations.
 
-With the experimental setting `delegation_routing_enabled`, a delegation
-without `--host` follows a routing: the one set on the nearest agent up your
-delegation chain with `attn session routing`, or else the setting
-`delegation.routing`. A routing is `here` (the delegating agent's machine),
-`auto` (the least busy machine that can start the agent), a machine, or a
-group of machines. `--host` takes the same values, and its routing also
-applies to the delegate's own delegations. A routing other than `here` moves
-only a delegation that names a repository: `--repo`, or `--cwd` with
-`--new-worktree --from` a remote-tracking ref such as `origin/main`. Any
-other delegation stays on your machine. The reply's `routing` names the
-routing, where it came from, the machine, and why that machine.
+Unless `--host` names a machine, routing moves only a delegation that names a
+repository: `--repo`, or `--cwd` with `--new-worktree --from` a remote-tracking
+ref such as `origin/main`. Any other delegation stays on your machine. `--host
+here` and `--host <machine>` ignore a repository's pin. Otherwise, a repository
+pinned to a machine runs there for `--repo`, and for `--cwd` with
+`--new-worktree --from` a remote-tracking ref when routing is not `here`. An
+unknown, ambiguous, or unreachable target fails before acceptance. A retry or
+home restart keeps the accepted machine and path. The reply's `routing` names
+the routing, where it came from, the machine, and why.
 
 Every delegation, including handover, names its folder with `--cwd` or its repository with `--repo`. Attn does not infer either from the source session. Outside Git, the folder is enough. Inside Git, explicitly choose one mode and its branch arguments:
 
@@ -106,10 +106,13 @@ attn delegate --seed s-example --role builder \
   --cwd /repo --new-worktree --existing-branch feature-x
 ```
 
-`--cwd` and `--worktree-path` name paths on the target machine. attn expands
-and checks them there. On your own machine, a relative cwd starts at your
-shell's directory. For another machine, use an absolute path or quote `~`,
-as in `--host ai-sandbox --cwd '~/project'`, so the target expands it.
+`--worktree-path` names a path on the target machine. `--cwd` does too, unless
+routing chooses another machine for `--cwd` with `--new-worktree --from` a
+remote-tracking ref. Then Attn reads `--cwd` on your machine and finds or clones
+that repository on the chosen machine. Attn expands and checks each path on the
+machine that reads it. On your own machine, a relative cwd starts at your
+shell's directory. For another machine, use an absolute path or quote `~`, as in
+`--host ai-sandbox --cwd '~/project'`, so the target expands it.
 
 `--repo` names the repository instead of a folder, as `host/owner/name` or
 `owner/name`, such as `--repo github.com/acme/shop`. A bare name and a clone URL

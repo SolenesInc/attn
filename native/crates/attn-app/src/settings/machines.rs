@@ -62,6 +62,8 @@ struct RowEdit {
     edit: TextEdit,
     saving: bool,
     error: Option<String>,
+    /// The text that the person was asked about, and that the next Return saves.
+    asked: Option<String>,
 }
 
 struct Move {
@@ -299,6 +301,24 @@ pub(crate) fn update(state: &mut State, id: &str) {
     );
 }
 
+const REMOVE_ANYWAY: &str = "Remove anyway";
+
+fn moves_delegations(lost: &[String]) -> String {
+    let names = match lost {
+        [] => String::new(),
+        [one] => one.clone(),
+        [one, other] => format!("{one} or {other}"),
+        [first @ .., last] => format!("{}, or {last}", first.join(", ")),
+    };
+    format!(
+        "attn will update every agent and setting that sends new delegations to {names}. You don't need to change anything yourself."
+    )
+}
+
+fn ends_groups(lost: &[String]) -> String {
+    format!("{} Press Return again to save.", moves_delegations(lost))
+}
+
 fn terminals(state: &State, id: &str) -> usize {
     state
         .facts
@@ -308,9 +328,13 @@ fn terminals(state: &State, id: &str) -> usize {
         .count()
 }
 
+fn asks_before_removing(state: &State, id: &str) -> bool {
+    terminals(state, id) > 0 || !crate::routing::lost_without(&state.facts, id).is_empty()
+}
+
 fn remove(state: &mut State, id: &str) {
     let confirming = panel(state).removing.as_deref() == Some(id);
-    if terminals(state, id) > 0 && !confirming {
+    if asks_before_removing(state, id) && !confirming {
         panel(state).removing = Some(id.to_owned());
         return;
     }
@@ -1893,6 +1917,7 @@ fn begin_edit(state: &mut State, id: &str, slot: Slot, value: String, part: &str
         edit,
         saving: false,
         error: None,
+        asked: None,
     });
     tx.focus_and_reveal(format!("{}.{part}.field", row_key(id)), true);
 }
@@ -2136,16 +2161,38 @@ fn begin_groups(state: &mut State, id: &str, tx: &mut Tx) -> bool {
     true
 }
 
-fn submit_groups(state: &mut State, tx: &mut Tx) {
-    let Some((machine, draft)) = start_saving(state, GROUPS_SLOT) else {
-        return;
-    };
-    let groups: Vec<String> = draft
+fn groups_in(draft: &str) -> Vec<String> {
+    draft
         .split(',')
         .map(str::trim)
         .filter(|group| !group.is_empty())
         .map(str::to_owned)
-        .collect();
+        .collect()
+}
+
+fn lost_by_draft(state: &State, edit: &RowEdit) -> Vec<String> {
+    let outpost = (edit.row != HOME_ROW).then_some(edit.row.as_str());
+    crate::routing::lost_by_groups(&state.facts, outpost, &groups_in(&edit.edit.text))
+}
+
+fn submit_groups(state: &mut State, tx: &mut Tx) {
+    let edit = state.window.settings.machines.groups.as_ref();
+    let asks = edit.is_some_and(|edit| {
+        !edit.saving
+            && edit.asked.as_ref() != Some(&edit.edit.text)
+            && !lost_by_draft(state, edit).is_empty()
+    });
+    if asks {
+        if let Some(edit) = panel(state).groups.as_mut() {
+            edit.asked = Some(edit.edit.text.clone());
+            edit.error = None;
+        }
+        return;
+    }
+    let Some((machine, draft)) = start_saving(state, GROUPS_SLOT) else {
+        return;
+    };
+    let groups = groups_in(&draft);
     state.ask(
         |request_id| SetMachineGroupsMessage {
             request_id,
@@ -2158,9 +2205,9 @@ fn submit_groups(state: &mut State, tx: &mut Tx) {
     );
 }
 
-fn groups(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
+fn groups(state: &State, row: &Row, t: &Tokens) -> Vec<Block> {
     if !groups_shown(state) {
-        return None;
+        return Vec::new();
     }
     let key = row_key(&row.id);
     let part = |name: &str| format!("{key}.{name}");
@@ -2172,7 +2219,7 @@ fn groups(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
         .as_ref()
         .filter(|e| e.row == row.id)
     {
-        return Some(edit_field(
+        let field = edit_field(
             &key,
             "groups",
             (
@@ -2183,7 +2230,11 @@ fn groups(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
             GROUPS_SLOT,
             submit_groups,
             t,
-        ));
+        );
+        let lost = lost_by_draft(state, edit);
+        let asked = edit.asked.as_ref() == Some(&edit.edit.text) && !lost.is_empty();
+        let note = asked.then(|| Notice::info(part("groups.note"), ends_groups(&lost)).build(t));
+        return std::iter::once(field).chain(note).collect();
     }
     let groups = groups_of(state, row);
     let mut value = Inline::tight().children(group_tags(&part("groups"), groups, t));
@@ -2203,11 +2254,11 @@ fn groups(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
                 .key(part("groups.change")),
         ));
     }
-    Some(
+    vec![
         Facts::new(part("groups"))
             .control(part("groups.fact"), "Groups", value)
             .build(t),
-    )
+    ]
 }
 
 fn actions(state: &State, row: &Row, t: &Tokens) -> Vec<El> {
@@ -2273,10 +2324,12 @@ fn actions(state: &State, row: &Row, t: &Tokens) -> Vec<El> {
         }
         if !row.this {
             let count = terminals(state, &id);
-            let confirming = count > 0 && page.removing.as_deref() == Some(id.as_str());
+            let confirming =
+                page.removing.as_deref() == Some(id.as_str()) && asks_before_removing(state, &id);
             let noun = if count == 1 { "terminal" } else { "terminals" };
             let remove_label = match (confirming, outpost.reach == "reachable") {
                 (false, _) => "Remove".to_owned(),
+                (true, _) if count == 0 => REMOVE_ANYWAY.to_owned(),
                 (true, true) => format!("Remove and close {count} {noun}"),
                 (true, false) => format!("Remove and forget {count} {noun}"),
             };
@@ -2403,6 +2456,13 @@ fn machine_row(
             )
         };
         under.push(Notice::info(part("remove-note"), note).build(t));
+    }
+    if page.removing.as_deref() == Some(row.id.as_str()) {
+        let lost = crate::routing::lost_without(&state.facts, &row.id);
+        if !lost.is_empty() {
+            let words = moves_delegations(&lost);
+            under.push(Notice::info(part("remove-routing"), words).build(t));
+        }
     }
     let row_state = row_state(state, row);
     let tags = Inline::tight()

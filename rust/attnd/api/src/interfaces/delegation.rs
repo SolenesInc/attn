@@ -55,6 +55,6 @@ pub trait DelegationInterface {
     async fn show_routings(&self, sessions: &mut [Session]);
     async fn set_session_routing(&self, session: &str, text: &str) -> Result<String, HandlerError>;
     async fn machine_groups(&self) -> Result<BTreeMap<String, MachineGroup>, HandlerError>;
-    async fn launcher_pool(&self) -> Option<Vec<String>>;
+    async fn launcher_pool(&self) -> Result<Option<Vec<String>>, HandlerError>;
     async fn delegations_in_flight(&self) -> BTreeMap<String, i64>;
 }

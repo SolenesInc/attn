@@ -25,7 +25,7 @@ Cmd+N (Ctrl+Shift+N on Linux) opens the launcher for a new agent. Cmd+T (Ctrl+Sh
 - **Cmd+Enter** (**Ctrl+Enter** on Linux) opens a terminal at the selected place instead of starting an agent.
 - **Esc** goes back a step, or closes the launcher.
 
-With an [outpost](/features/outposts) added, **Enter** on a repository starts on its pinned machine, or else on the least busy reachable machine that offers the harness, cloning the repository there if needed. Press **Cmd+P** (**Ctrl+Shift+P** on Linux) in a repository's places to pin it to a machine.
+With an [outpost](/features/outposts) added, **Enter** on a repository starts on its pinned machine, or follows your home's routing when it names a machine or a group. Within that group, or across all machines by default, **Enter** picks the least busy reachable machine that offers the harness, cloning the repository there if needed. Press **Cmd+P** (**Ctrl+Shift+P** on Linux) in a repository's places to pin it to a machine.
 
 To target a specific machine, type a machine path as ssh writes it:
 

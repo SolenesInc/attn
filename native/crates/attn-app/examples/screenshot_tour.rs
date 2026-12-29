@@ -1907,7 +1907,6 @@ fn machines_processes(dark: bool) {
 fn machines_routing(dark: bool) {
     let route = |state: &mut InitialStateMessage| {
         if let Some(settings) = state.settings.as_mut() {
-            settings.insert("delegation_routing_enabled".into(), "true".into());
             settings.insert("delegation.routing".into(), "linux".into());
         }
         let outpost = |id: &str, name: &str, groups: &[&str]| attn_protocol::OutpostInfo {
@@ -2157,9 +2156,6 @@ fn agent_sublines(dark: bool) {
         outpost("gpu", "gpu-workstation", "unreachable"),
     ]);
     state.home_name = Some("home".into());
-    if let Some(settings) = state.settings.as_mut() {
-        settings.insert("delegation_routing_enabled".into(), "true".into());
-    }
     for (leaf, label, host, routing, _) in agents {
         let id = format!("x-{leaf}");
         state.sessions.get_or_insert_default().push(Session {

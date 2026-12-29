@@ -532,7 +532,7 @@ fn machine_card(machines: &Machines, card: &Card, facts: &Facts, t: &Tokens) -> 
         let (said, to) = if here {
             (
                 "Stop sending new agents here",
-                crate::routing::AUTO.to_owned(),
+                crate::routing::HERE.to_owned(),
             )
         } else {
             ("Send new agents here", card.name.clone())

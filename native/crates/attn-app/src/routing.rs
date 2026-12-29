@@ -1,14 +1,13 @@
 use attn_client::Facts;
-use attn_protocol::Session;
+use attn_protocol::{OutpostInfo, Session};
 
 pub(crate) const SETTING: &str = "delegation.routing";
-const FEATURE: &str = "delegation_routing_enabled";
 pub(crate) const HERE: &str = "here";
 pub(crate) const AUTO: &str = "auto";
 const HOME: &str = "home";
 
 pub(crate) fn shown(facts: &Facts) -> bool {
-    crate::setting::on(&facts.settings, FEATURE) && !facts.outposts.is_empty()
+    !facts.outposts.is_empty()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -32,12 +31,27 @@ fn home_name(facts: &Facts) -> String {
         .unwrap_or_else(|| HOME.to_owned())
 }
 
-fn groups(facts: &Facts) -> Vec<(String, Vec<String>)> {
-    let machines = std::iter::once((home_name(facts), &facts.home_groups)).chain(
-        facts
+/// The names that a routing can have: the home with its groups, and the outposts with theirs.
+struct Known<'a> {
+    home: String,
+    home_groups: &'a [String],
+    outposts: &'a [OutpostInfo],
+}
+
+fn known(facts: &Facts) -> Known<'_> {
+    Known {
+        home: home_name(facts),
+        home_groups: &facts.home_groups,
+        outposts: &facts.outposts,
+    }
+}
+
+fn groups(known: &Known) -> Vec<(String, Vec<String>)> {
+    let machines = std::iter::once((known.home.clone(), known.home_groups)).chain(
+        known
             .outposts
             .iter()
-            .filter_map(|o| o.groups.as_ref().map(|g| (o.name.clone(), g))),
+            .filter_map(|o| Some((o.name.clone(), o.groups.as_deref()?))),
     );
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
     for (machine, named) in machines {
@@ -56,24 +70,28 @@ fn groups(facts: &Facts) -> Vec<(String, Vec<String>)> {
 }
 
 pub(crate) fn choices(facts: &Facts) -> Vec<Choice> {
+    choices_among(&known(facts))
+}
+
+fn choices_among(known: &Known) -> Vec<Choice> {
     let mut choices = vec![
         Choice {
             routing: HERE.to_owned(),
-            detail: "the caller's machine".to_owned(),
+            detail: "same machine as the agent".to_owned(),
             aliases: Vec::new(),
         },
         Choice {
             routing: AUTO.to_owned(),
-            detail: "every machine".to_owned(),
+            detail: "least busy machine".to_owned(),
             aliases: Vec::new(),
         },
         Choice {
-            routing: home_name(facts),
+            routing: known.home.clone(),
             detail: "machine · the home".to_owned(),
             aliases: vec![HOME.to_owned()],
         },
     ];
-    choices.extend(facts.outposts.iter().map(|o| {
+    choices.extend(known.outposts.iter().map(|o| {
         Choice {
             routing: o.name.clone(),
             detail: if o.reach == "reachable" {
@@ -85,7 +103,7 @@ pub(crate) fn choices(facts: &Facts) -> Vec<Choice> {
             aliases: vec![o.id.clone()],
         }
     }));
-    choices.extend(groups(facts).into_iter().map(|(group, members)| Choice {
+    choices.extend(groups(known).into_iter().map(|(group, members)| Choice {
         routing: group,
         detail: format!("group · {}", members.join(", ")),
         aliases: Vec::new(),
@@ -118,6 +136,61 @@ pub(crate) fn global(facts: &Facts) -> String {
         .filter(|r| !r.is_empty())
         .unwrap_or(HERE)
         .to_owned()
+}
+
+/// The routings in force that name nothing once the outpost is removed. An agent on the outpost has none: it closes.
+pub(crate) fn lost_without(facts: &Facts, outpost: &str) -> Vec<String> {
+    let left = facts.outposts.iter().filter(|o| o.id != outpost);
+    let left: Vec<OutpostInfo> = left.cloned().collect();
+    let after = Known {
+        outposts: &left,
+        ..known(facts)
+    };
+    lost(facts, &after, |s| s.host.as_deref() != Some(outpost))
+}
+
+/// The routings in force that name nothing once the machine has only these groups. `outpost` is none for the home.
+pub(crate) fn lost_by_groups(
+    facts: &Facts,
+    outpost: Option<&str>,
+    groups: &[String],
+) -> Vec<String> {
+    let mut outposts = facts.outposts.to_vec();
+    for changed in outposts
+        .iter_mut()
+        .filter(|o| Some(o.id.as_str()) == outpost)
+    {
+        changed.groups = Some(groups.to_vec());
+    }
+    let after = Known {
+        home_groups: if outpost.is_none() {
+            groups
+        } else {
+            &facts.home_groups
+        },
+        outposts: &outposts,
+        ..known(facts)
+    };
+    lost(facts, &after, |_| true)
+}
+
+fn lost(facts: &Facts, after: &Known, stays: impl Fn(&Session) -> bool) -> Vec<String> {
+    let global = global(facts);
+    let agents = facts
+        .sessions
+        .iter()
+        .filter(|s| s.agent != "shell" && stays(s));
+    let agents = agents.filter_map(|s| Some(s.delegates_to.as_ref()?.routing.as_str()));
+    let after = choices_among(after);
+    let gone: Vec<&str> = agents
+        .chain([global.as_str()])
+        .filter(|routing| choice_of(&after, routing).is_none())
+        .collect();
+    let named = choices(facts).into_iter();
+    named
+        .filter(|choice| gone.iter().any(|routing| choice.names(routing)))
+        .map(|choice| choice.routing)
+        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

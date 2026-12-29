@@ -134,7 +134,9 @@ pub async fn answer(
         }
         "SetMachineGroups" => {
             let (id, groups) = (given.text(), given.take());
-            let set = store.set_machine_groups(&id, groups, given.facts()).await;
+            let set = store
+                .set_machine_groups(&id, groups, given.facts(), Default::default())
+                .await;
             set.and_then(told)
         }
         "PinOutpost" => {
@@ -170,7 +172,9 @@ pub async fn answer(
         }
         "DeleteOutpost" => {
             let id = given.text();
-            let deleted = store.delete_outpost(&id, given.facts()).await;
+            let deleted = store
+                .delete_outpost(&id, given.facts(), Default::default())
+                .await;
             deleted.and_then(told)
         }
 

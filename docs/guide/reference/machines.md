@@ -65,7 +65,7 @@ a chord.
 | **↩** | Go to the agent that owns the chosen row. |
 | **⌘⌫** (**Ctrl+Shift+Backspace** on Linux) | Send the chosen process TERM. Press it again to send KILL. |
 | **⌥S** (**Ctrl+Shift+S** on Linux) | Show CPU or memory, in the river and in the list, as the **CPU** and **Memory** switch beside the filter does. |
-| **⌥R** (**Ctrl+Alt+Shift+R** on Linux) | Choose where new delegations go from the **New delegations →** menu at the tile's foot. A machine's own card has **Send new agents here**. Both show only with an outpost added and **Delegation routing** on. See [Run agents on an outpost](using-outposts.md#run-agents-on-an-outpost). |
+| **⌥R** (**Ctrl+Alt+Shift+R** on Linux) | Choose where new delegations go from the **New delegations →** menu at the tile's foot. A machine's card also has **Send new agents here**. Both show once the home has an outpost. See [Run agents on an outpost](using-outposts.md#run-agents-on-an-outpost). |
 
 Hover over a process to show a stop icon at the row's end: clicking it chooses
 the process and sends TERM. **Stop** in a chosen process does the same and then

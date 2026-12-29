@@ -6,6 +6,26 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-30]
+
+### Changed
+- **Every home can route delegations across machines.** The experimental
+  **Delegation routing** setting (`delegation_routing_enabled`) is gone. Because
+  `delegation.routing` defaults to `here`, delegations stay on their agent's
+  machine until you choose another routing. A home that stored another value
+  while the experiment was off starts following it after this update. If
+  `delegation.routing` names a machine or group that is gone, the home starts at
+  `here` instead. With an outpost added, choose `here`, `auto`, a machine, or a
+  group from **New delegations →** in the Machines tile (**⌥R**, or
+  **Ctrl+Alt+Shift+R** on Linux), or for one agent's chain from the command
+  palette or `attn session routing`. `attn delegate --host` takes the same
+  values and also applies to the delegate's own delegations. Put machines in
+  groups in **Settings → Machines**. The launcher follows `delegation.routing`
+  when it names a machine or a group, and a repository's pin wins. When you
+  remove a machine or end a group, Attn clears that machine or group from
+  `delegation.routing` and from individual agents itself. You don't need to
+  update any agent, and **Settings → Machines** asks you to confirm first.
+
 ## [2026-12-29]
 
 ### Added

@@ -401,13 +401,13 @@ drive "Agents that delegate to each other form one delegation chain that the til
   shows "$(group "$B")"
   shut
 
-drive "The tile's menu and a machine's card set where new delegations go, and show only while routing is on"
-  away
+drive "With an outpost added, the tile's menu and a machine's card set where new delegations go"
   setting delegation.routing here
   tile
-  lists "machines.card.$AWAY"
+  lists "machines.card.$HERE"
   hides machines.route
-  setting delegation_routing_enabled true
+  away
+  lists "machines.card.$AWAY"
   named machines.route "New delegations → here"
   key machines.route
   shows machines.route.menu-menu
@@ -422,19 +422,12 @@ drive "The tile's menu and a machine's card set where new delegations go, and sh
   becomes "[$HOME_NAME]" eval 'echo "[$(./attn settings get delegation.routing 2> /dev/null)]"'
   named machines.vitals.route "Stop sending new agents here"
   press machines.vitals.route
-  becomes "[auto]" eval 'echo "[$(./attn settings get delegation.routing 2> /dev/null)]"'
-  press machines.all
-  setting delegation_routing_enabled false
-  hides machines.route
-  press "machines.card.$HERE"
-  holds machines.vitals "Memory"
-  hides machines.vitals.route
+  becomes "[here]" eval 'echo "[$(./attn settings get delegation.routing 2> /dev/null)]"'
   press machines.all
   shut
 
 drive "A group set on a machine in Settings becomes a place to route to, and a taken name is refused"
   away
-  setting delegation_routing_enabled true
   setting delegation.routing here
   page machines
   press "settings.machine.$AWAY"
@@ -455,9 +448,21 @@ drive "A group set on a machine in Settings becomes a place to route to, and a t
   becomes "[gpu]" eval 'echo "[$(./attn settings get delegation.routing 2> /dev/null)]"'
   shut
 
+drive "Removing a machine that new delegations go to asks first, and then they stay home"
+  away
+  setting delegation.routing away-box
+  page machines
+  press "settings.machine.$AWAY"
+  press "settings.machine.$AWAY.remove"
+  named "settings.machine.$AWAY.remove" "Remove anyway"
+  holds "settings.machine.$AWAY.remove-routing" "new delegations to away-box"
+  press "settings.machine.$AWAY.remove"
+  hides "settings.machine.$AWAY"
+  becomes "[here]" eval 'echo "[$(./attn settings get delegation.routing 2> /dev/null)]"'
+  key escape
+
 drive "The palette routes one agent's delegations, its delegates follow, and their tiles say so"
   away
-  setting delegation_routing_enabled true
   A=$(agent "from$N" "$W")
   press "sidebar.session.$A"
   onscreen "$A"
@@ -480,16 +485,12 @@ drive "The palette routes one agent's delegations, its delegates follow, and the
 
 drive "An agent routes its own delegations, and attn refuses a place it does not know"
   away
-  setting delegation_routing_enabled true
   A=$(agent "self$N" "$W")
   say "$A" "route-self $A away-box"
   becomes away-box session "$A" .delegates_to.routing
   attn session routing "$A" nosuch
   exits 1
-  prints "no machine or group \"nosuch\"; machines: home, $HOME_NAME, away-box; groups:"
+  prints "\"nosuch\" is not a machine or group. Machines: home, $HOME_NAME, away-box. Groups:"
   attn session routing "$A" --clear
   exits 0
   becomes null session "$A" .delegates_to.routing
-  setting delegation_routing_enabled false
-  attn session routing "$A" auto
-  exits 1

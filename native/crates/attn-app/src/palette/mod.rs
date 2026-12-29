@@ -388,7 +388,7 @@ fn route_rows(state: &State, agent: &Session, query: &str) -> Vec<Row> {
     let (above, source) = crate::routing::without_own(agent, facts);
     let follow = match source {
         crate::routing::Source::Inherited(from) => format!("follow {from}: {above}"),
-        _ => format!("follow the global: {above}"),
+        _ => format!("follow the global choice: {above}"),
     };
     let terms: Vec<String> = query
         .to_lowercase()

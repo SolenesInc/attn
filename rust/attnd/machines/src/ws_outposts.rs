@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::prelude::*;
 use crate::reverse_bridge::refuse_reverse;
-use attnd_base::daemon::facts::OUTPOST_CHANGED;
+use attnd_base::daemon::facts::{OUTPOST_CHANGED, ROUTING_FACTS};
 use attnd_base::daemon::fields_of;
 use attnd_base::machines::outposts;
 use attnd_base::machines::outposts::check_destination;
@@ -185,7 +185,10 @@ impl Daemon {
         } else {
             stopped = self.stop_removed_outpost(&row).await;
         }
-        let deleted = self.store.delete_outpost(id, outpost_changed(id)).await;
+        let deleted = self
+            .store
+            .delete_outpost(id, outpost_changed(id), ROUTING_FACTS)
+            .await;
         if let Err(err) = deleted {
             self.start_outpost_dial(&row).await;
             return Err(err.to_string());

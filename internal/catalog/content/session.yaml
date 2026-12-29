@@ -188,7 +188,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Sets where the delegations of a session, and of every agent below it in its delegation chain, go: `here` (the machine of the agent that delegates), `auto` (the least busy machine), a machine or a group of machines, by name. A delegation's `host`, and a routing set on an agent lower in the chain, win over it. `clear` removes it, so the chain above or the setting delegation.routing decides. Needs delegation_routing_enabled.
+      Sets where the delegations of a session, and of every agent below it in its delegation chain, go: `here` (the delegating agent's machine), `auto` (the least busy machine), a machine, or a group of machines. A delegation's `host`, or a routing set on an agent lower in the chain, wins over it. `clear` removes it so the chain above or `delegation.routing` decides.
     args:
       - {name: target, type: text, required: true, cli: pos, placeholder: "<session>", doc: "the name, short id, full id or unique prefix of the live session"}
       - {name: routing, type: text, cli: pos, placeholder: "<routing>", doc: "here, auto, a machine or a group"}

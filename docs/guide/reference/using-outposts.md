@@ -385,57 +385,73 @@ attn delegate --seed s-example --role builder --host ai-sandbox \
   --cwd '~/project' --new-worktree --branch feature-x --from main
 ```
 
-`attn delegate` defaults to the caller's machine. The target machine expands and
-checks the directory, refs and worktree path, and creates the worktree. An
-outpost agent uses `--host home` to delegate at the home. Attn refuses an
-unknown or unreachable host before it accepts the delegation. After a home
-restart, Attn resumes an accepted delegation on the same machine and path. If
-that outpost is offline, the accepted operation waits until the outpost returns.
-`attn delegate status <request-id>` names the host the operation is waiting for.
-Removing that outpost fails the waiting operation.
+The target machine expands and checks the directory, refs and worktree path, and
+creates the worktree. An outpost agent uses `--host home` to delegate at the
+home. Attn refuses an unknown or unreachable host before it accepts the
+delegation. After a home restart, Attn resumes an accepted delegation on the
+same machine and path. If that outpost is offline, the accepted operation waits
+until the outpost returns. `attn delegate status <request-id>` names the host
+the operation is waiting for. Removing that outpost fails the waiting operation.
 
 Use `--repo acme/shop` in place of `--cwd`: the outpost finds its clone of the
 repository, or clones it into its projects folder.
 
-With **Delegation routing** on in **Settings → Experimental**
-(`delegation_routing_enabled`), a delegation without `--host` follows a routing.
-The routing is the one set on the nearest agent up its delegation chain, or else
-the setting `delegation.routing`. A routing is `here`, the delegating agent's
-machine, which is the default; `auto`, the machine with the fewest agents per
-core that is reachable, not strained and offers the agent's harness; a machine;
-or a group, which picks among its machines as `auto` picks among all. `--host`
-takes the same values, and applies to the delegate's own delegations too.
-`attn session routing <session> <routing>` sets a routing on one agent and on
-every agent it delegates to, and `--clear` removes it.
+Without `--host`, a delegation follows the routing on the nearest agent up its
+delegation chain, or else `delegation.routing`. Because `delegation.routing`
+defaults to `here`, delegations stay on their agent's machine until you choose
+another routing. A routing can be `here` (the delegating agent's machine),
+`auto`, a machine, or a group. `auto` picks the reachable, unstrained machine
+with the fewest agents per core that offers the harness, and a group picks the
+same way among its machines. `--host` takes the same values and also sets the
+routing for the delegate's own delegations. Run
+`attn session routing <session> <routing>` to set a routing on one agent and
+its chain, or `--clear` to remove it.
 
-The app shows routing once the home has an outpost:
+The app shows these routing controls once the home has an outpost.
 
-- The Machines tile's **New delegations →** menu, at its foot, chooses
-  `delegation.routing`. ⌥R (Ctrl+Alt+Shift+R on Linux) in the tile's filter,
-  where opening the tile puts the keyboard, opens it. **Send new agents here**,
-  on the card of a machine you clicked in the tile, chooses that machine.
-- **Route <agent>'s delegations…** in the command palette sets the routing of
-  the agent on screen, as `attn session routing` does. ✓ marks the agent's
-  own routing, and **Clear** removes it, so the agent follows the chain above
-  it or the global choice.
-- An agent's header reads `delegates → <routing>` when its routing is anything
-  but `here` or the machine the agent runs on, and the tile has room. Its
+- The Machines tile's **New delegations →** menu at the tile's foot sets
+  `delegation.routing`. Press **⌥R** (**Ctrl+Alt+Shift+R** on Linux) in the
+  tile's filter to open it. On a machine's card, **Send new agents here**
+  chooses that machine.
+- **Route `<agent>`'s delegations…** in the command palette sets the routing of
+  the agent on screen, as `attn session routing` does. ✓ marks the agent's own
+  routing, and **Clear** removes it so the agent follows the chain above it or
+  the global choice.
+- An agent's header reads `delegates → <routing>` when its routing is neither
+  `here` nor the machine the agent runs on and the tile has room. Its
   delegation chain names the routing and says whether it was set on that agent,
   inherited from one above it, or is the global choice.
-- **Settings → Machines** puts a machine in groups. Press G on its row, or
-  **Change** beside **Groups** in its details, type the groups separated by
-  commas and press Return; an empty list clears them. A group's name can't
-  be `here`, `auto`, `home` or a machine's name.
+- **Settings → Machines** puts a machine in groups. Press **G** on its row, or
+  click **Change** beside **Groups** in its details, type the groups separated
+  by commas, and press **Return**. An empty list clears them. A group's name
+  cannot be `here`, `auto`, `home`, or a machine's name.
 
-Routing moves a delegation that names a repository: `--repo`, or `--cwd`
-with `--new-worktree --from` a remote-tracking ref such as `origin/main`.
-Any other delegation stays on the delegating agent's machine, and a
-repository pinned to a machine runs there. The delegation's result names the
-machine and why:
+Unless `--host` names a machine, routing moves only a delegation that names a
+repository: `--repo`, or `--cwd` with `--new-worktree --from` a remote-tracking
+ref such as `origin/main`. Any other delegation stays on the delegating agent's
+machine. `--host here` and `--host <machine>` ignore a repository's pin.
+Otherwise, a repository pinned to a machine runs there for `--repo`, and for
+`--cwd` with `--new-worktree --from` a remote-tracking ref when routing is not
+`here`. The delegation's result names the routing, where it came from, the
+machine, and why:
 
 ```text
 delegation.routing auto: 0 agents on 4 cores. oma has 1 agent on 4 cores. south is strained: memory pressure 31
 ```
+
+When you start on a repository from the launcher without choosing a machine,
+the launcher follows `delegation.routing` if it names a machine or a group.
+With `here` or `auto`, the launcher picks among all machines. A repository's
+pin wins over `delegation.routing`.
+
+When you remove a machine, or remove the last machine from a group, Attn clears
+any routing to that machine or group. Attn updates both `delegation.routing` and
+individual agents, so you don't need to change any agent yourself. If
+`delegation.routing` named that machine or group, `delegation.routing` returns
+to `here`. Each affected agent then follows the nearest routing up its
+delegation chain, or else `delegation.routing`. In **Settings → Machines**, Attn
+shows what will change and asks you to confirm before it removes the machine or
+saves **Groups**.
 
 On the Mac, you can settle, snooze and unsnooze the agent's turn, read the
 agent's assistant messages and transcript, and reload the agent's current
@@ -685,11 +701,14 @@ binaries, their `.previous` copies, the data folder, and the Notebook folder on
 the outpost.
 
 With terminals, the row offers **Remove and close N terminals** or **Cancel**.
-With none, Attn removes the outpost immediately. While the outpost isn't
-connected, **Remove and forget N terminals** closes only their tiles at the
-home, and the row says what keeps running there. If ssh cannot reach the
-outpost, set the matching `ATTN_INSTANCE` there and run `enrollment leave`,
-then `daemon stop`, with the outpost's binary.
+If any routing names the outpost or a group that ends with it, Attn clears that
+routing itself, including on individual agents. The row says so and asks you to
+confirm, with **Remove anyway** or **Cancel** when there are no terminals.
+Otherwise, with no terminals, Attn removes the outpost immediately. While the
+outpost isn't connected, **Remove and forget N terminals** closes only their
+tiles at the home, and the row says what keeps running there. If ssh cannot
+reach the outpost, set the matching `ATTN_INSTANCE` there and run
+`enrollment leave`, then `daemon stop`, with the outpost's binary.
 
 For a machine that joined by dialing, **Remove** closes its terminals and its
 bridge and removes the row, without running ssh to it. While the machine isn't
