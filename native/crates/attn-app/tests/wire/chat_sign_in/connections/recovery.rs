@@ -389,7 +389,7 @@ fn a_limited_draft_waits_for_enter_on_the_other_model_and_never_approves_the_nex
 }
 
 #[test]
-fn emptying_a_limited_draft_or_answering_a_later_message_retires_send_anyway() {
+fn emptying_a_limited_draft_retires_send_anyway() {
     let mut world = limited(GO, 600);
     send_words(&mut world, "x");
     assert!(shows(&world, ANYWAY));
@@ -401,15 +401,32 @@ fn emptying_a_limited_draft_or_answering_a_later_message_retires_send_anyway() {
     assert!(!shows(&world, ANYWAY));
     press(&mut world, Key::Enter);
     assert!(shows(&world, ANYWAY));
-    let mut later = rows();
-    later.as_array_mut().unwrap().extend([
-        json!({"_tag":"user", "id":"u2", "entry":5, "text":"From a second window"}),
-        json!({"_tag":"assistant", "id":"a2", "entry":6, "text":"Done"}),
-    ]);
-    emit(&mut world, 2, true, timeline(later, at(GO)));
-    assert!(!shows(&world, ANYWAY));
     assert_eq!(composed(&world), "new words");
     assert!(sent(&world, "chat_send").is_empty());
+}
+
+#[test]
+fn a_warned_follow_up_can_still_be_sent_while_the_run_goes_on_answering() {
+    let mut world = limited(GO, 600);
+    let mut working = at(GO);
+    working["status"] = json!("working");
+    emit(&mut world, 2, true, timeline(rows(), working.clone()));
+    send_words(&mut world, "also check the tests");
+    assert!(shows(&world, ANYWAY));
+    let mut later = rows();
+    later.as_array_mut().unwrap().push(json!({
+        "_tag":"assistant", "id":"a2", "entry":5, "text":"Next I run the tests."
+    }));
+    emit(&mut world, 3, true, timeline(later, working));
+    assert_eq!(composed(&world), "also check the tests");
+    assert!(shows(&world, ANYWAY));
+    assert!(sent(&world, "chat_send").is_empty());
+    click(&mut world, ANYWAY);
+    let sends = sent(&world, "chat_send");
+    assert_eq!(sends.len(), 1);
+    assert_eq!(sends[0]["text"], "also check the tests");
+    assert_eq!(sends[0]["send_anyway"], true);
+    assert!(sends[0].get("after_turn").is_none());
 }
 
 #[test]

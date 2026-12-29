@@ -105,7 +105,6 @@ pub(super) struct Message {
 struct Attempt {
     pick: (Harness, String),
     after_turn: bool,
-    after_row: Option<String>,
     checking: bool,
 }
 
@@ -113,13 +112,6 @@ impl Attempt {
     fn current(&self, state: &State, session: &str) -> bool {
         state.facts.connection == attn_client::Connection::Connected
             && picked(state, session).as_ref() == Some(&self.pick)
-            && state.facts.chats.get(session).is_some_and(|chat| {
-                !chat
-                    .rows()
-                    .rev()
-                    .take_while(|row| Some(row.id()) != self.after_row.as_deref())
-                    .any(|row| row.kind() == Some(RowKind::Assistant))
-            })
     }
 }
 
@@ -1175,15 +1167,9 @@ fn attempted(
     after_turn: bool,
     checking: bool,
 ) {
-    let after_row = state
-        .facts
-        .chats
-        .get(session)
-        .and_then(|chat| chat.rows().next_back().map(|row| row.id().to_owned()));
     talk_of(state, session).attempt = Some(Attempt {
         pick,
         after_turn,
-        after_row,
         checking,
     });
     changed(state);
