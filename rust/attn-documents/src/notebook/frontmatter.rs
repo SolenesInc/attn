@@ -9,6 +9,9 @@ use libyaml_safer::{EventData, Parser, ScalarStyle, Scanner, TokenData};
 /// The fields at the top of a note. A value that is not text, such as a number or a list, is None.
 pub type Frontmatter = BTreeMap<String, Option<String>>;
 
+/// The fields of the mappings at the top of a note, by the field that holds the mapping.
+pub type Nested = BTreeMap<String, Frontmatter>;
+
 // yaml.v3 refuses more.
 const MAX_DEPTH: usize = 10_000;
 
@@ -37,10 +40,14 @@ struct Open {
 
 /// The YAML library panics on a tag with a comma behind it, such as `[!x, a]`, which yaml.v3 reads.
 pub fn decode(text: &str) -> Result<Frontmatter, String> {
+    decode_with_nested(text).map(|(fields, _)| fields)
+}
+
+pub fn decode_with_nested(text: &str) -> Result<(Frontmatter, Nested), String> {
     panics::catch(|| read(text))?
 }
 
-fn read(text: &str) -> Result<Frontmatter, String> {
+fn read(text: &str) -> Result<(Frontmatter, Nested), String> {
     let mut bytes = text.as_bytes();
     let mut reader = Reader {
         parser: Parser::new(),
@@ -53,8 +60,9 @@ fn read(text: &str) -> Result<Frontmatter, String> {
 }
 
 impl Reader<'_, '_> {
-    fn first_document(mut self, text: &str) -> Result<Frontmatter, String> {
+    fn first_document(mut self, text: &str) -> Result<(Frontmatter, Nested), String> {
         let mut fields = Frontmatter::new();
+        let mut nested = Nested::new();
         loop {
             let event = self.parser.parse().map_err(|err| err.to_string())?;
             let node = match event.data {
@@ -94,11 +102,15 @@ impl Reader<'_, '_> {
                 }
             };
             let depth = self.open.len();
+            let above = match &self.open[..] {
+                [top, _] => top.key.clone().flatten(),
+                _ => None,
+            };
             let Some(parent) = self.open.last_mut() else {
                 let end = self.parser.parse().map_err(|err| err.to_string())?;
                 can_look_ahead(text, end.start_mark.index)?;
                 return if node.is_mapping {
-                    Ok(fields)
+                    Ok((fields, nested))
                 } else {
                     Err("frontmatter is not a mapping".to_owned())
                 };
@@ -111,7 +123,11 @@ impl Reader<'_, '_> {
                 Some(key) if depth == 1 => {
                     fields.insert(key, node.text);
                 }
-                Some(_) => {}
+                Some(key) => {
+                    if let Some(above) = above {
+                        nested.entry(above).or_default().insert(key, node.text);
+                    }
+                }
             }
         }
     }

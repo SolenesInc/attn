@@ -1,5 +1,5 @@
 mod document;
-mod frontmatter;
+pub(crate) mod frontmatter;
 mod instance_root;
 mod layout;
 mod links;

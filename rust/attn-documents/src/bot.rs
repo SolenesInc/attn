@@ -1,3 +1,4 @@
+pub mod skills;
 mod unread;
 
 use std::fmt;
