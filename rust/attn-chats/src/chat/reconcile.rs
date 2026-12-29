@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use attn_foundation::setting::{CHAT_EXECUTABLE, CHAT_IDLE_COMPACTION};
 use attn_harness::chatlog::{Batch, Conflict, Desired, Head};
+use attn_harness::harness::Refused;
 use attn_harness::{Error, cause};
 use sha2::{Digest, Sha256};
 
@@ -233,20 +234,23 @@ impl Chat {
     }
 
     /// A chat that no launch reached keeps its harness open, so that its launch records the model too.
-    async fn sync_launched(&self) -> Result<(), Error> {
-        let launched = !self.log.head().await?.desired.harness.is_empty();
-        if launched {
-            self.sync_desired().await?;
+    /// Answers whether what the chat is to run with changed.
+    async fn sync_launched(&self) -> Result<bool, Error> {
+        let before = self.log.head().await?;
+        if before.desired.harness.is_empty() {
+            return Ok(false);
         }
-        Ok(())
+        Ok(self.sync_desired().await?.desired_gen != before.desired_gen)
     }
 }
 
 impl Harness {
-    pub async fn sync(&self, session: &str) -> Result<(), Error> {
+    pub async fn sync(&self, session: &str, refused: Refused) -> Result<(), Error> {
         let chat = self.held_chat(session).await?;
-        chat.sync_launched().await?;
-        chat.clear_start_refusal();
+        let changed = chat.sync_launched().await?;
+        if changed || refused == Refused::StartsAgain {
+            chat.clear_start_refusal();
+        }
         Ok(())
     }
 

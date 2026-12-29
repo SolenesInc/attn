@@ -109,6 +109,9 @@ impl Harness {
             let why = format!("{name} still asks you to sign in");
             return ended(phase::FAILED, Some(why));
         }
+        for chat in self.chats().lock().await.values() {
+            chat.clear_start_refusal();
+        }
         ended(
             phase::SUCCEEDED,
             Some(now.label).filter(|label| !label.is_empty()),

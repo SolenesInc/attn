@@ -10,7 +10,7 @@ use attn_garden::garden::Seed;
 use attn_garden::inbox::{Item, Receipt};
 use attn_harness::Error;
 use attn_harness::chatlog::Log;
-use attn_harness::harness::{AgentTools, ChatAdapter, Choice, Kind, NoChat, TurnUse};
+use attn_harness::harness::{AgentTools, ChatAdapter, Choice, Kind, NoChat, Refused, TurnUse};
 use attn_links::bridge::CourierHold;
 use attn_machine::courier::Screen;
 use attn_protocol::{
@@ -79,7 +79,7 @@ pub trait AgentsInterface {
     async fn copy_chats(&self, to: &str) -> Result<Option<Vec<String>>, String>;
     fn chat_hosts(&self) -> Arc<Hosts>;
     async fn chats_holding(&self, conversation: &str) -> Vec<String>;
-    async fn sync_chat_desired(&self, session: &str);
+    async fn sync_chat_desired(&self, session: &str, refused: Refused);
     fn chat_left(self: &Arc<Self>, session: &str, to: Choice);
     async fn switch_chat(
         self: &Arc<Self>,

@@ -338,7 +338,8 @@ impl Daemon {
         if !why.is_empty() {
             self.tell_of_unread_message(settling, message, &reader, &why)
                 .await?;
-            if chat.head().await?.open_journal().is_none() {
+            let head = chat.head().await?;
+            if head.waits_after_failure || head.open_journal().is_none() {
                 return Ok(());
             }
         }

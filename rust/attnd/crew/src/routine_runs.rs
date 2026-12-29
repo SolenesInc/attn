@@ -10,7 +10,7 @@ use attn_garden::garden::closed;
 use attn_harness::chatlog::{
     Chat, Data, Entry, HANDED_ENTRY, InputState, Log, NEWEST, NoticeEvent, Outcome,
 };
-use attn_harness::harness::{Choice, Kind};
+use attn_harness::harness::{Choice, Kind, Refused};
 use attn_protocol::go_values::STATE_WORKING;
 use attn_protocol::{ChatFrom, SessionID, SpawnSessionMessage};
 use attn_rt::bus::Event;
@@ -503,7 +503,7 @@ impl Daemon {
         session: &SessionID,
         bot_chat: &str,
     ) -> Result<(), HandlerError> {
-        self.sync_chat_desired(session).await;
+        self.sync_chat_desired(session, Refused::StartsAgain).await;
         let mut chosen = Vec::new();
         for chat in [bot_chat, session] {
             let desired = log.chat(chat).head().await?.desired;

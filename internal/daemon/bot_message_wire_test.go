@@ -2,9 +2,12 @@ package daemon_test
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/victorarias/attn/internal/command"
@@ -153,6 +156,136 @@ func TestABotThatCannotStartReadsTheMessageOnceItDoesAndTheWriterIsToldWhy(t *te
 	if why := p.exchange(asked).Messages[0].Error; why != nil {
 		t.Errorf("the message has the error %q after its reader read it", *why)
 	}
+}
+
+// ledgerOn is the pair with Ledger on another harness than Iris, which stays on Claude.
+func ledgerOn(t *testing.T, w *world, h fakeagent.Harness) *botPair {
+	t.Helper()
+	app, cli, ledger := idleBot(t, w, h)
+	setSetting(t, app, "new_chat_harness", string(fakeagent.Claude))
+	return (&routineWorld{world: w, t: t, app: app, cli: cli, bot: ledger}).withIris()
+}
+
+// awaitNotStarted waits until the message says why its reader could not start. bots hears each change of a message.
+func (p *botPair) awaitNotStarted(bots *testworld.Peer, message string) string {
+	p.t.Helper()
+	var why string
+	testworld.Await(bots, protocol.EventBotsUpdated, func(protocol.BotsUpdatedMessage) bool {
+		why = protocol.Deref(p.exchange(message).Messages[0].Error)
+		return why != ""
+	})
+	return why
+}
+
+// refuseSetup has the agents of the harness's chats start, answer every request with a refusal, and end only when ends
+// is called. starts answers how many have started.
+func (p *botPair) refuseSetup(h fakeagent.Harness, id, answer string) (starts func() int, ends func()) {
+	p.t.Helper()
+	dir := p.t.TempDir()
+	started, refusing, end := filepath.Join(dir, "started"), filepath.Join(dir, "refusing"), filepath.Join(dir, "end")
+	if err := syscall.Mkfifo(end, 0o600); err != nil {
+		p.t.Fatal(err)
+	}
+	ending, err := os.OpenFile(end, os.O_RDWR, 0)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	p.t.Cleanup(func() { _ = ending.Close() })
+	script := "#!/bin/sh\ntrap '' TERM INT HUP\necho start >> '" + started + "'\n" +
+		"while read -r line; do\n\tid=$(printf '%s' \"$line\" | sed -n '" + id + "')\n\tprintf '" + answer + "\\n' \"$id\"\ndone\n" +
+		"read -r _ < '" + end + "'\n"
+	if err := fakeagent.WriteExecutable(refusing, []byte(script), 0o755); err != nil {
+		p.t.Fatal(err)
+	}
+	ended := p.PassesOf(pausepoint.ChatAgentEndHandled)
+	setSetting(p.t, p.app, string(h)+"_chat_executable", refusing)
+	<-ended
+	return func() int {
+			p.t.Helper()
+			data, err := os.ReadFile(started)
+			if err != nil {
+				p.t.Fatal(err)
+			}
+			return strings.Count(string(data), "start")
+		}, func() {
+			p.t.Helper()
+			if _, err := ending.WriteString("now\n"); err != nil {
+				p.t.Fatal(err)
+			}
+		}
+}
+
+func TestABotWhoseAgentRefusesItsSetupIsStartedOnceForItsMessages(t *testing.T) {
+	for _, tc := range []struct {
+		harness    fakeagent.Harness
+		id, answer string
+	}{
+		{fakeagent.Claude, `s/.*"request_id":"\([^"]*\)".*/\1/p`, `{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"claude_code_version":"1.0.0","mcp_servers_applied":true}}}`},
+		{fakeagent.Codex, `s/.*"id":\([^,}]*\).*/\1/p`, `{"jsonrpc":"2.0","id":%s,"error":{"code":-32603,"message":"This agent cannot run here."}}`},
+	} {
+		t.Run(string(tc.harness), func(t *testing.T) {
+			p := ledgerOn(t, newWorld(t, fakeagent.Claude, tc.harness), tc.harness)
+			p.say(p.iris.SessionID, "What can we pay?")
+			writing := p.HeadlessTask()
+			starts, ends := p.refuseSetup(tc.harness, tc.id, tc.answer)
+			ended, bots := p.PassesOf(pausepoint.ChatAgentEndHandled), p.App()
+			asked := p.writes(p.iris, p.bot, costQuestion, nil)
+			why := p.awaitNotStarted(bots, asked)
+			p.settle()
+			ends()
+			<-ended
+			p.settle()
+			if got := starts(); got != 1 {
+				t.Fatalf("one message started the agent that refuses its setup %d times, want once", got)
+			}
+			if shown := protocol.Deref(p.exchange(asked).Messages[0].Error); shown != why {
+				t.Errorf("once the agent has ended the message says %q, want %q as before", shown, why)
+			}
+			told := p.writes(p.iris, p.bot, "The lease is signed.", map[string]any{"no_answer": true})
+			p.awaitNotStarted(bots, told)
+			if got := starts(); got != 1 {
+				t.Fatalf("after a second message the agent that refuses its setup has started %d times, want no other start", got)
+			}
+			failed := 0
+			for _, row := range p.rows(p.bot.SessionID) {
+				if row.Tag == "end" && row.NotStarted {
+					failed++
+				}
+			}
+			if failed != 1 {
+				t.Errorf("the chat of the bot shows %d failed starts, want one", failed)
+			}
+			setSetting(t, p.app, string(tc.harness)+"_chat_executable", "")
+			writing.Answer(noWords)
+			p.HeadlessTask().Answer(noWords)
+		})
+	}
+}
+
+func TestABotThatWasSignedOutReadsTheNextMessageOnceTheUserSignsIn(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	w.SignOutOfACP(fakeagent.CodexACPAgentName)
+	ended := w.PassesOf(pausepoint.ChatAgentEndHandled)
+	p := ledgerOn(t, w, fakeagent.Codex)
+	<-ended
+	p.say(p.iris.SessionID, "What can we pay?")
+	writing := p.HeadlessTask()
+	ended, bots := p.PassesOf(pausepoint.ChatAgentEndHandled), p.App()
+	asked := p.writes(p.iris, p.bot, costQuestion, nil)
+	p.awaitNotStarted(bots, asked)
+	<-ended
+	signIn := testworld.StartChatSignIn(p.app, "", string(fakeagent.Codex)).SignIn
+	p.SignInToACP(fakeagent.CodexACPAgentName)
+	done := testworld.AnswerChatSignIn(p.app, protocol.ChatSignInAnswerMessage{Agent: string(fakeagent.Codex), Flow: signIn.Flow, Exited: protocol.Ptr(true)})
+	if !done.Success || done.SignIn.Phase != protocol.ChatSignInPhaseSucceeded {
+		t.Fatalf("the sign-in ended as %+v %q, want it succeeded", done.SignIn, protocol.Deref(done.Error))
+	}
+	p.writes(p.iris, p.bot, "The lease is signed.", map[string]any{"no_answer": true})
+	if read := p.AwaitACPRead(acpPrompt).Text; !strings.Contains(read, "The lease is signed.") {
+		t.Errorf("once signed in the bot was handed %q, want the next message", read)
+	}
+	writing.Answer(noWords)
+	p.HeadlessTask().Answer(noWords)
 }
 
 func TestARetryOfTheBotThatDidNotStartHasItReadTheMessageOnce(t *testing.T) {

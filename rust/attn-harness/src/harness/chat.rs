@@ -33,6 +33,15 @@ pub enum ModelGiven {
     Recorded,
 }
 
+/// When a chat whose agent refused to start may start one again for words that are not the person's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// At the next words.
+    StartsAgain,
+    /// Once what it runs with has changed.
+    StartsOnceChanged,
+}
+
 pub trait ChatPart: Send + Sync {
     fn timeline<'a>(
         &'a self,
@@ -132,8 +141,12 @@ pub trait ChatPart: Send + Sync {
         approval: Approval,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
-    fn sync<'a>(&'a self, ctx: &'a CancelCtx, session: &'a str)
-    -> BoxFuture<'a, Result<(), Error>>;
+    fn sync<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        refused: Refused,
+    ) -> BoxFuture<'a, Result<(), Error>>;
 
     /// Returns once the chat's log has all that its agent wrote before the call, such as the first output of a run that the
     /// agent started by itself.

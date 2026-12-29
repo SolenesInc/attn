@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock};
 use attn_foundation::config;
 use attn_garden::garden;
 use attn_harness::chatlog::Log;
-use attn_harness::harness::{Kind, PLUGIN_CONFIG_CHANGED_KEY};
+use attn_harness::harness::{Kind, PLUGIN_CONFIG_CHANGED_KEY, Refused};
 use attn_harness::{Error, chatlog};
 use attn_machine::courier::Couriers;
 use attn_ptyhost::harnesshost::{Config, Hosts};
@@ -155,7 +155,8 @@ impl Daemon {
             Err(err) => return self.logf(&format!("bots: read bots to sync {bot}: {err}")),
         };
         for held in bots.iter().filter(|held| held.id == bot) {
-            self.sync_chat_desired(&held.session_id).await;
+            self.sync_chat_desired(&held.session_id, Refused::StartsOnceChanged)
+                .await;
         }
         let chats = match self.store.routine_chats().await {
             Ok(chats) => chats,
@@ -166,26 +167,28 @@ impl Daemon {
             }
         };
         for chat in chats.iter().filter(|chat| chat.bot == bot) {
-            self.sync_chat_desired(&chat.session).await;
+            self.sync_chat_desired(&chat.session, Refused::StartsOnceChanged)
+                .await;
         }
     }
 
     async fn sync_all_chats_desired(&self) {
         for session in self.store.sessions("").await {
             if Kind::read(&session.kind) == Some(Kind::Chat) {
-                self.sync_chat_desired(&session.id).await;
+                self.sync_chat_desired(&session.id, Refused::StartsAgain)
+                    .await;
             }
         }
     }
 
-    pub async fn sync_chat_desired(&self, session: &str) {
+    pub async fn sync_chat_desired(&self, session: &str, refused: Refused) {
         if session.is_empty() || !self.session_host(session).await.is_empty() {
             return;
         }
         let Ok(chat) = self.chat_of(session).await else {
             return;
         };
-        if let Err(err) = chat.sync(self.life.ctx(), session).await {
+        if let Err(err) = chat.sync(self.life.ctx(), session, refused).await {
             self.logf(&format!("chat {session}: sync desired config: {err}"));
         }
     }

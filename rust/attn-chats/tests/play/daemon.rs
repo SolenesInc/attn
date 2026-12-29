@@ -517,7 +517,7 @@ impl Daemon {
                 };
                 done(h.approve(ctx, &id, &order.call, approval).await)
             }
-            "sync" => done(h.sync(ctx, &id).await),
+            "sync" => done(h.sync(ctx, &id, Refused::StartsAgain).await),
             "place" => {
                 let subject = order.subject.as_ref().map(Value::to_string);
                 let card = Card {

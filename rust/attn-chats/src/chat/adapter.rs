@@ -4,7 +4,7 @@ use std::sync::Arc;
 use attn_harness::harness::{
     Accounts, Adapter, AdapterFacts, Approval, Card, ChatPart, Choice, Command, Conversation,
     ConversationStore, Ending, FilesOf, Health, LaunchRequest, ModelGiven, Models, Planned,
-    RecoverPoint, RowsQuery, SessionFacts, TerminalEvent,
+    RecoverPoint, Refused, RowsQuery, SessionFacts, TerminalEvent,
 };
 use attn_harness::{Error, RawJson};
 use attn_machine::courier;
@@ -282,11 +282,16 @@ impl ChatPart for Chats {
             .to_the_end(|chats| async move { chats.approve(&ctx, &session, &call, approval).await })
     }
 
-    fn sync<'a>(&'a self, _: &'a CancelCtx, session: &'a str) -> BoxFuture<'a, Result<(), Error>> {
+    fn sync<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        session: &'a str,
+        refused: Refused,
+    ) -> BoxFuture<'a, Result<(), Error>> {
         let session = session.to_string();
         self.0
             .chats()
-            .to_the_end(|chats| async move { chats.sync(&session).await })
+            .to_the_end(|chats| async move { chats.sync(&session, refused).await })
     }
 
     fn hear<'a>(
