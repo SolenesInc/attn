@@ -15,14 +15,14 @@
   {
     "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
     "read": [
-      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=codex ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn CODEX_CONFIG={\"features\":{\"async_compaction\":{\"enabled\":true,\"model_async_compact_threshold_percent\":85}},\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_answer.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_pass.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.say.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"suppress_unstable_features_warning\":true} HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=codex ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn CODEX_CONFIG={\"features\":{\"async_compaction\":{\"enabled\":true,\"model_async_compact_threshold_percent\":85}},\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_answer.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_pass.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.bot_msg.approval_mode\":\"approve\",\"mcp_servers.attn.tools.say.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"suppress_unstable_features_warning\":true} HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
       "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "rows": [
-      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=codex | desired.instructions_version=1 | desired.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9 | desired_gen=1",
+      "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=f1664357fd0f6ec6e4bee9ad15c8b0c9 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=codex | desired.instructions_version=1 | desired.tools_hash=f1664357fd0f6ec6e4bee9ad15c8b0c9 | desired_gen=1",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
     ],
     "at": [
@@ -37,7 +37,7 @@
     ],
     "rows": [
       "chat chat: position=7 | journal_offset=795 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.sessionCapabilities=",
-      "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9",
+      "new table=waiting | chat=chat | rpc_id=2 | method=session/new | input.tools_hash=f1664357fd0f6ec6e4bee9ad15c8b0c9",
       "gone waiting chat 1"
     ],
     "at": [
@@ -48,7 +48,7 @@
   {
     "did": "write {\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"configOptions\":[{\"category\":\"model\",\"currentValue\":\"small\",\"id\":\"model\",\"name\":\"Model\",\"options\":[{\"name\":\"Small\",\"valu",
     "rows": [
-      "chat chat: position=8 | agent_session=codex-session | journal_offset=1026 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"small\",\"options\":[{\"value\":\"small\",\"name\":\"Small\"}]}] | desired.model=small | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=workspace-write | applied.desired_gen=2 | applied.harness=codex | applied.model=small | applied.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9",
+      "chat chat: position=8 | agent_session=codex-session | journal_offset=1026 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"small\",\"options\":[{\"value\":\"small\",\"name\":\"Small\"}]}] | desired.model=small | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=workspace-write | applied.desired_gen=2 | applied.harness=codex | applied.model=small | applied.tools_hash=f1664357fd0f6ec6e4bee9ad15c8b0c9",
       "new table=entry | chat=chat | seq=1 | id=mode/<agent1>/7 | kind=notice | data.at=<time> | data.event=info | data.text=Codex did not switch to YOLO: it offers no such mode | changed=8",
       "gone waiting chat 2"
     ],
@@ -328,14 +328,14 @@
   {
     "did": "{\"do\":\"launch\",\"reason\":\"start\"}",
     "read": [
-      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=codex ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn CODEX_CONFIG={\"features\":{\"async_compaction\":{\"enabled\":true,\"model_async_compact_threshold_percent\":85}},\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_answer.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_pass.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.say.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"suppress_unstable_features_warning\":true} HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=codex ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn CODEX_CONFIG={\"features\":{\"async_compaction\":{\"enabled\":true,\"model_async_compact_threshold_percent\":85}},\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_answer.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_pass.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.bot_msg.approval_mode\":\"approve\",\"mcp_servers.attn.tools.say.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"suppress_unstable_features_warning\":true} HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
       "{\"id\":8,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
     "rows": [
-      "chat chat: position=45 | agent_session=codex-session | journal_host=<host>/<agent3> | journal_offset=306 | out_seq=8 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"small\",\"options\":[{\"value\":\"small\",\"name\":\"Small\"}]}] | harness=codex | owed=8 | journal_state.launched.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9 | desired_gen=7 | applied.harness=codex | applied.instructed=true | applied.instructions_version=1 | leaving_for.harness=",
+      "chat chat: position=45 | agent_session=codex-session | journal_host=<host>/<agent3> | journal_offset=306 | out_seq=8 | agent_config=[{\"id\":\"model\",\"name\":\"Model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"small\",\"options\":[{\"value\":\"small\",\"name\":\"Small\"}]}] | harness=codex | owed=8 | journal_state.launched.tools_hash=f1664357fd0f6ec6e4bee9ad15c8b0c9 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.tools_hash=f1664357fd0f6ec6e4bee9ad15c8b0c9 | desired_gen=7 | applied.harness=codex | applied.instructed=true | applied.instructions_version=1 | leaving_for.harness=",
       "new table=waiting | chat=chat | rpc_id=8 | method=initialize | input=",
       "gone harness_session chat codex"
     ],
@@ -351,7 +351,7 @@
     ],
     "rows": [
       "chat chat: position=47 | journal_offset=826 | out_seq=9 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.sessionCapabilities=",
-      "new table=waiting | chat=chat | rpc_id=9 | method=session/resume | input.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9",
+      "new table=waiting | chat=chat | rpc_id=9 | method=session/resume | input.tools_hash=f1664357fd0f6ec6e4bee9ad15c8b0c9",
       "gone waiting chat 8"
     ],
     "at": [
@@ -362,7 +362,7 @@
   {
     "did": "write {\"id\":9,\"jsonrpc\":\"2.0\",\"result\":{\"configOptions\":[{\"category\":\"model\",\"currentValue\":\"small\",\"id\":\"model\",\"name\":\"Model\",\"options\":[{\"name\":\"Small\",\"valu",
     "rows": [
-      "chat chat: position=48 | journal_offset=1029 | desired.model=small | desired_gen=8 | applied.agent=<agent3> | applied.agent_mode=workspace-write | applied.desired_gen=8 | applied.model=small | applied.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9",
+      "chat chat: position=48 | journal_offset=1029 | desired.model=small | desired_gen=8 | applied.agent=<agent3> | applied.agent_mode=workspace-write | applied.desired_gen=8 | applied.model=small | applied.tools_hash=f1664357fd0f6ec6e4bee9ad15c8b0c9",
       "new table=entry | chat=chat | seq=13 | id=mode/<agent3>/47 | kind=notice | data.at=<time> | data.event=info | data.text=Codex did not switch to YOLO: it offers no such mode | changed=48",
       "gone waiting chat 9"
     ],
@@ -441,7 +441,7 @@
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/load\",\"params\":{\"sessionId\":\"codex-session\",\"cwd\":\"<root>/work\",\"mcpServers\":[]}}",
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/rewind\",\"params\":{\"sessionId\":\"codex-session\",\"cursorId\":\"before:two\"}}",
       "ended",
-      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=codex ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn CODEX_CONFIG={\"features\":{\"async_compaction\":{\"enabled\":true,\"model_async_compact_threshold_percent\":85}},\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_answer.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_pass.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.say.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"suppress_unstable_features_warning\":true} HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
+      "start [\"\"] in \"<root>/work\" with ATTN_AGENT=codex ATTN_AGENT_CREDENTIAL=secret-chat ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn CODEX_CONFIG={\"features\":{\"async_compaction\":{\"enabled\":true,\"model_async_compact_threshold_percent\":85}},\"mcp_servers.attn.bearer_token_env_var\":\"ATTN_AGENT_CREDENTIAL\",\"mcp_servers.attn.tools.ask.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_answer.approval_mode\":\"approve\",\"mcp_servers.attn.tools.ask_pass.approval_mode\":\"approve\",\"mcp_servers.attn.tools.attn_record.approval_mode\":\"approve\",\"mcp_servers.attn.tools.bot_msg.approval_mode\":\"approve\",\"mcp_servers.attn.tools.say.approval_mode\":\"approve\",\"mcp_servers.attn.tools.skill.approval_mode\":\"approve\",\"mcp_servers.attn.tools.tell.approval_mode\":\"approve\",\"mcp_servers.attn.url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"suppress_unstable_features_warning\":true} HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
       "{\"id\":11,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
     "said": [
@@ -469,7 +469,7 @@
     ],
     "rows": [
       "chat chat: position=64 | journal_offset=829 | out_seq=12 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.sessionCapabilities=",
-      "new table=waiting | chat=chat | rpc_id=12 | method=session/load | input.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9",
+      "new table=waiting | chat=chat | rpc_id=12 | method=session/load | input.tools_hash=f1664357fd0f6ec6e4bee9ad15c8b0c9",
       "gone waiting chat 11"
     ],
     "at": [
@@ -487,7 +487,7 @@
       "[\"turn\",\"chat\",true,1,65,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=66 | agent_session=codex-session | journal_offset=1189 | out_seq=13 | applied.agent=<agent4> | applied.agent_mode=workspace-write | applied.desired_gen=8 | applied.model=small | applied.tools_hash=fec324c5a8bbe6a85bc0d47d56991ca9 | open_from.session=",
+      "chat chat: position=66 | agent_session=codex-session | journal_offset=1189 | out_seq=13 | applied.agent=<agent4> | applied.agent_mode=workspace-write | applied.desired_gen=8 | applied.model=small | applied.tools_hash=f1664357fd0f6ec6e4bee9ad15c8b0c9 | open_from.session=",
       "new table=entry | chat=chat | seq=17 | id=mode/<agent4>/64 | kind=notice | data.at=<time> | data.event=info | data.text=Codex did not switch to YOLO: it offers no such mode | changed=65 | aside=1",
       "new table=entry | chat=chat | seq=18 | id=u/input-5 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-5 | data.text=two again | changed=65 | aside=1",
       "input chat input-5: state=sent",

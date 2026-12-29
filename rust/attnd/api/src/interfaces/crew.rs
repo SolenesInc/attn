@@ -12,8 +12,8 @@ use attn_garden::inbox::Receipt;
 use attn_harness::chatlog::NoticeEvent;
 use attn_harness::harness::BotTold;
 use attn_protocol::{
-    Ask, AutomationState, AutomationVersion, Bot as WireBot, CrewCloseResult, CrewMember,
-    CrewSetMessage, CrewStartResult, PR, SessionID,
+    Ask, AutomationState, AutomationVersion, Bot as WireBot, BotExchange, CrewCloseResult,
+    CrewMember, CrewSetMessage, CrewStartResult, PR, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::Denied;
@@ -113,6 +113,7 @@ pub trait CrewInterface {
     async fn bot_named(&self, profile: &str, named: &str) -> Result<Bot, HandlerError>;
     async fn bot_of_session(&self, session: &str) -> Option<Bot>;
     async fn bots_for(&self, profile: &str) -> Vec<WireBot>;
+    async fn bot_exchanges(&self, profile: &str, ids: &[String]) -> Vec<BotExchange>;
     async fn bot_folder(&self, bot: &Bot) -> String;
     async fn bot_notes(
         &self,

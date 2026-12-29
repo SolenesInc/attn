@@ -9,6 +9,7 @@ use attn_rt::bus::Event;
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension, ToSql, params, params_from_iter};
 
+use crate::bot_messages::forget_messages_of_removed_bots;
 use crate::bot_versions::delete_bot_versions;
 use crate::bot_versions::{bot_text, save_bot_text};
 use crate::bus::{append, append_facts_for_ids};
@@ -115,6 +116,7 @@ pub(crate) fn remove_session_bot(
         "DELETE FROM bots WHERE session_id = ? RETURNING id",
         [session],
     )?;
+    forget_messages_of_removed_bots(tx)?;
     append_facts_for_ids(tx, fact, &removed, at)
 }
 

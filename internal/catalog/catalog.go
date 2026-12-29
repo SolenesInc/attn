@@ -174,7 +174,7 @@ type Command struct {
 	File              string           `yaml:"-"`
 
 	// BotsOnly offers the command only to the agents of a bot's chats, as a tool of its own: to its own chat, and all but
-	// say to its routines' chats. No script, map or CLI has such a command.
+	// say and bot_msg to its routines' chats. No script, map or CLI has such a command.
 	BotsOnly bool `yaml:"bots_only"`
 }
 

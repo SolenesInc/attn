@@ -1801,15 +1801,15 @@
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "read": [
-      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
+      "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "rows": [
-      "chat chat: position=154 | journal_offset=1552 | out_seq=31 | desired.permission_mode=accept_edits | desired_gen=6 | applied.agent_mode=files",
+      "chat chat: position=154 | journal_offset=1573 | out_seq=31 | desired.permission_mode=accept_edits | desired_gen=6 | applied.agent_mode=files",
       "new table=entry | chat=chat | seq=28 | id=<notice5> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=152"
     ],
     "at": [
       154,
-      1552
+      1573
     ]
   },
   {
@@ -1823,7 +1823,7 @@
     ],
     "at": [
       154,
-      1552
+      1573
     ]
   },
   {
@@ -1837,12 +1837,12 @@
       "[\"run\",\"account\"]"
     ],
     "rows": [
-      "chat chat: position=157 | journal_offset=1672 | out_seq=32 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-13/155\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-13\",\"request\":\"input-13/155\"}]",
+      "chat chat: position=157 | journal_offset=1693 | out_seq=32 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-13/155\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-13\",\"request\":\"input-13/155\"}]",
       "new table=input | chat=chat | id=input-13 | seq=13 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
     ],
     "at": [
       157,
-      1672
+      1693
     ]
   },
   {
@@ -1856,17 +1856,17 @@
     ],
     "at": [
       157,
-      1672
+      1693
     ]
   },
   {
     "did": "write {\"request\":\"input-13/155\",\"status\":\"queued\",\"type\":\"submission\"}",
     "rows": [
-      "chat chat: position=158 | journal_offset=1753 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-13/155\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=158 | journal_offset=1774 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-13/155\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       158,
-      1753
+      1774
     ]
   },
   {
@@ -1880,7 +1880,7 @@
     ],
     "at": [
       158,
-      1753
+      1774
     ]
   },
   {
@@ -1890,13 +1890,13 @@
       "[\"turn\",\"chat\",true,2,159,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=159 | journal_offset=2417 | agent_config.after=26",
+      "chat chat: position=159 | journal_offset=2438 | agent_config.after=26",
       "new table=entry | chat=chat | seq=29 | id=c/<agent1>/26/call0 | kind=call | data.approval.choices=[[0,0],[2,0],[1,1]] | data.approval.commands=[[\"touch\",\"marker\"],[\"make\"]] | data.approval.pick=2 | data.approval.state=waiting | data.approval.tool=shell | data.input.command=touch marker && make | data.name=bash | data.output.text= | data.started=<time> | data.status=running | data.subject=touch marker && make | data.tool=execute | changed=159",
       "new table=held | chat=chat | call=c/<agent1>/26/call0 | request.call=26/call0"
     ],
     "at": [
       159,
-      2417
+      2438
     ]
   },
   {
@@ -1910,7 +1910,7 @@
     ],
     "at": [
       159,
-      2417
+      2438
     ]
   },
   {
@@ -1925,7 +1925,7 @@
       "[\"turn\",\"chat\",true,1,161,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=162 | journal_offset=2452 | out_seq=33 | journal_state.stopping=true",
+      "chat chat: position=162 | journal_offset=2473 | out_seq=33 | journal_state.stopping=true",
       "entry chat 29: data.approval.choice=cancelled | data.approval.state=cancelled | changed=161 | data.approval.choices= | data.approval.commands= | data.approval.pick= | data.approval.tool=",
       "new table=entry | chat=chat | seq=30 | id=stop/input-14 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=161",
       "new table=input | chat=chat | id=input-14 | seq=14 | author_id=ada | author_name=Ada | text=go on | turn=interrupt | state=stored | ring_settled=1",
@@ -1933,7 +1933,7 @@
     ],
     "at": [
       162,
-      2452
+      2473
     ]
   },
   {
@@ -1947,7 +1947,7 @@
     ],
     "at": [
       162,
-      2452
+      2473
     ]
   },
   {
@@ -1955,7 +1955,7 @@
     "read": [
       "ended",
       "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"type\":\"open\",\"protocol\":1,\"after\":28,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
+      "{\"type\":\"open\",\"protocol\":1,\"after\":28,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "said": [
       "[\"run\",\"models --all\"]",
@@ -1966,13 +1966,13 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=167 | journal_host=<host>/<agent17> | journal_offset=463 | out_seq=34 | agent_config.after=28 | journal_state.ended=28 | applied.agent=<agent17> | applied.desired_gen=6 | journal_state.opened= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
+      "chat chat: position=167 | journal_host=<host>/<agent17> | journal_offset=484 | out_seq=34 | agent_config.after=28 | journal_state.ended=28 | applied.agent=<agent17> | applied.desired_gen=6 | journal_state.opened= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
       "entry chat 29: data.ended=<time> | data.status=interrupted | changed=163",
       "new table=entry | chat=chat | seq=31 | id=end/<agent1>/28 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=27370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=27000 | data.usage.output=50 | changed=163"
     ],
     "at": [
       167,
-      463
+      484
     ]
   },
   {
@@ -1986,7 +1986,7 @@
     ],
     "at": [
       167,
-      463
+      484
     ]
   },
   {
@@ -1994,7 +1994,7 @@
     "read": [
       "ended",
       "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"type\":\"open\",\"protocol\":1,\"after\":28,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
+      "{\"type\":\"open\",\"protocol\":1,\"after\":28,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "said": [
       "[\"run\",\"models --all\"]",
@@ -2007,7 +2007,7 @@
     ],
     "at": [
       172,
-      463
+      484
     ]
   },
   {
@@ -2021,7 +2021,7 @@
     ],
     "at": [
       172,
-      463
+      484
     ]
   },
   {
@@ -2029,7 +2029,7 @@
     "read": [
       "ended",
       "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"type\":\"open\",\"protocol\":1,\"after\":28,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
+      "{\"type\":\"open\",\"protocol\":1,\"after\":28,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "said": [
       "[\"run\",\"models --all\"]",
@@ -2042,7 +2042,7 @@
     ],
     "at": [
       177,
-      463
+      484
     ]
   },
   {
@@ -2056,23 +2056,23 @@
       "[\"turn\",\"chat\",true,1,178,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=180 | journal_offset=1134 | out_seq=38 | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-14\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-13/178\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-13\",\"request\":\"input-13/178\"}]",
+      "chat chat: position=180 | journal_offset=1155 | out_seq=38 | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-14\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-13/178\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-13\",\"request\":\"input-13/178\"}]",
       "new table=entry | chat=chat | seq=32 | id=u/input-14 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-14 | data.text=go on | changed=178",
       "input chat input-14: state=sent"
     ],
     "at": [
       180,
-      1134
+      1155
     ]
   },
   {
     "did": "write {\"entry\":29,\"request\":\"input-14\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"29\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-14\",\"text\":\"go on\"},\"",
     "rows": [
-      "chat chat: position=181 | journal_offset=1511 | agent_config.after=29 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-13/178\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=181 | journal_offset=1532 | agent_config.after=29 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-13/178\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       181,
-      1511
+      1532
     ]
   },
   {
@@ -2086,17 +2086,17 @@
     ],
     "at": [
       181,
-      1511
+      1532
     ]
   },
   {
     "did": "write {\"answer\":30,\"texts\":0,\"type\":\"answer\"}\n{\"at\":0,\"id\":\"30.0\",\"text\":\"Well, \",\"type\":\"text\"}\n{\"at\":6,\"id\":\"30.0\",\"text\":\"this \",\"type\":\"text\"}",
     "rows": [
-      "chat chat: position=182 | journal_offset=1700"
+      "chat chat: position=182 | journal_offset=1721"
     ],
     "at": [
       182,
-      1700
+      1721
     ]
   },
   {
@@ -2110,7 +2110,7 @@
     ],
     "at": [
       182,
-      1700
+      1721
     ]
   },
   {
@@ -2122,14 +2122,14 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=183 | journal_offset=2277 | agent_config.after=31 | journal_state.ended=30 | journal_state.sending= | journal_state.steering=",
+      "chat chat: position=183 | journal_offset=2298 | agent_config.after=31 | journal_state.ended=30 | journal_state.sending= | journal_state.steering=",
       "new table=entry | chat=chat | seq=33 | id=end/<agent1>/30 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=29370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=answered | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=29000 | data.usage.output=50 | changed=183",
       "new table=entry | chat=chat | seq=34 | id=u/input-13 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-13 | data.text=go on | changed=183",
       "input chat input-13: state=sent"
     ],
     "at": [
       183,
-      2277
+      2298
     ]
   },
   {
@@ -2143,7 +2143,7 @@
     ],
     "at": [
       183,
-      2277
+      2298
     ]
   },
   {
@@ -2157,12 +2157,12 @@
       "[\"run\",\"account\"]"
     ],
     "rows": [
-      "chat chat: position=186 | journal_offset=2397 | out_seq=39 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-15/184\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-15\",\"request\":\"input-15/184\"}]",
+      "chat chat: position=186 | journal_offset=2418 | out_seq=39 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-15/184\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-15\",\"request\":\"input-15/184\"}]",
       "new table=input | chat=chat | id=input-15 | seq=15 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
     ],
     "at": [
       186,
-      2397
+      2418
     ]
   },
   {
@@ -2176,17 +2176,17 @@
     ],
     "at": [
       186,
-      2397
+      2418
     ]
   },
   {
     "did": "write {\"request\":\"input-15/184\",\"status\":\"queued\",\"type\":\"submission\"}",
     "rows": [
-      "chat chat: position=187 | journal_offset=2478 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-15/184\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=187 | journal_offset=2499 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-15/184\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       187,
-      2478
+      2499
     ]
   },
   {
@@ -2200,7 +2200,7 @@
     ],
     "at": [
       187,
-      2478
+      2499
     ]
   },
   {
@@ -2214,13 +2214,13 @@
       "[\"run\",\"account\"]"
     ],
     "rows": [
-      "chat chat: position=190 | journal_offset=2513 | out_seq=40 | journal_state.stopping=true",
+      "chat chat: position=190 | journal_offset=2534 | out_seq=40 | journal_state.stopping=true",
       "new table=entry | chat=chat | seq=35 | id=stop/input-16 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=189",
       "new table=input | chat=chat | id=input-16 | seq=16 | author_id=ada | author_name=Ada | text=go on | turn=interrupt | state=stored | ring_settled=1"
     ],
     "at": [
       190,
-      2513
+      2534
     ]
   },
   {
@@ -2234,7 +2234,7 @@
     ],
     "at": [
       190,
-      2513
+      2534
     ]
   },
   {
@@ -2242,7 +2242,7 @@
     "read": [
       "ended",
       "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"type\":\"open\",\"protocol\":1,\"after\":32,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
+      "{\"type\":\"open\",\"protocol\":1,\"after\":32,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "said": [
       "[\"run\",\"models --all\"]",
@@ -2253,12 +2253,12 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"claude-opus-5-6\",\"31000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=195 | journal_host=<host>/<agent20> | journal_offset=463 | out_seq=41 | agent_config.after=32 | journal_state.ended=32 | applied.agent=<agent20> | journal_state.opened= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
+      "chat chat: position=195 | journal_host=<host>/<agent20> | journal_offset=484 | out_seq=41 | agent_config.after=32 | journal_state.ended=32 | applied.agent=<agent20> | journal_state.opened= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=36 | id=end/<agent1>/32 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=31370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=31000 | data.usage.output=50 | changed=191"
     ],
     "at": [
       195,
-      463
+      484
     ]
   },
   {
@@ -2272,7 +2272,7 @@
     ],
     "at": [
       195,
-      463
+      484
     ]
   },
   {
@@ -2280,7 +2280,7 @@
     "read": [
       "ended",
       "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"type\":\"open\",\"protocol\":1,\"after\":32,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
+      "{\"type\":\"open\",\"protocol\":1,\"after\":32,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "said": [
       "[\"run\",\"models --all\"]",
@@ -2293,7 +2293,7 @@
     ],
     "at": [
       200,
-      463
+      484
     ]
   },
   {
@@ -2307,7 +2307,7 @@
     ],
     "at": [
       200,
-      463
+      484
     ]
   },
   {
@@ -2315,7 +2315,7 @@
     "read": [
       "ended",
       "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"type\":\"open\",\"protocol\":1,\"after\":32,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
+      "{\"type\":\"open\",\"protocol\":1,\"after\":32,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "said": [
       "[\"run\",\"models --all\"]",
@@ -2328,7 +2328,7 @@
     ],
     "at": [
       205,
-      463
+      484
     ]
   },
   {
@@ -2342,23 +2342,23 @@
       "[\"turn\",\"chat\",true,1,206,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=208 | journal_offset=1134 | out_seq=45 | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-16\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-15/206\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-15\",\"request\":\"input-15/206\"}]",
+      "chat chat: position=208 | journal_offset=1155 | out_seq=45 | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-16\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-15/206\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-15\",\"request\":\"input-15/206\"}]",
       "new table=entry | chat=chat | seq=37 | id=u/input-16 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-16 | data.text=go on | changed=206",
       "input chat input-16: state=sent"
     ],
     "at": [
       208,
-      1134
+      1155
     ]
   },
   {
     "did": "write {\"entry\":33,\"request\":\"input-16\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"33\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-16\",\"text\":\"go on\"},\"",
     "rows": [
-      "chat chat: position=209 | journal_offset=1511 | agent_config.after=33 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-15/206\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=209 | journal_offset=1532 | agent_config.after=33 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-15/206\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       209,
-      1511
+      1532
     ]
   },
   {
@@ -2372,7 +2372,7 @@
     ],
     "at": [
       209,
-      1511
+      1532
     ]
   },
   {
@@ -2386,13 +2386,13 @@
       "[\"run\",\"account\"]"
     ],
     "rows": [
-      "chat chat: position=212 | journal_offset=1546 | out_seq=46 | journal_state.stopping=true",
+      "chat chat: position=212 | journal_offset=1567 | out_seq=46 | journal_state.stopping=true",
       "new table=entry | chat=chat | seq=38 | id=stop/input-17 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=211",
       "new table=input | chat=chat | id=input-17 | seq=17 | author_id=ada | author_name=Ada | text=go on | turn=interrupt | state=stored | ring_settled=1"
     ],
     "at": [
       212,
-      1546
+      1567
     ]
   },
   {
@@ -2406,7 +2406,7 @@
     ],
     "at": [
       212,
-      1546
+      1567
     ]
   },
   {
@@ -2414,7 +2414,7 @@
     "read": [
       "ended",
       "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"type\":\"open\",\"protocol\":1,\"after\":34,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
+      "{\"type\":\"open\",\"protocol\":1,\"after\":34,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "said": [
       "[\"run\",\"models --all\"]",
@@ -2425,12 +2425,12 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"claude-opus-5-6\",\"31000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/34\",\"claude-opus-5-6\",\"33000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=217 | journal_host=<host>/<agent23> | journal_offset=463 | out_seq=47 | agent_config.after=34 | journal_state.ended=34 | applied.agent=<agent23> | journal_state.opened= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
+      "chat chat: position=217 | journal_host=<host>/<agent23> | journal_offset=484 | out_seq=47 | agent_config.after=34 | journal_state.ended=34 | applied.agent=<agent23> | journal_state.opened= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=39 | id=end/<agent1>/34 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=33370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=33000 | data.usage.output=50 | changed=213"
     ],
     "at": [
       217,
-      463
+      484
     ]
   },
   {
@@ -2444,7 +2444,7 @@
     ],
     "at": [
       217,
-      463
+      484
     ]
   },
   {
@@ -2452,7 +2452,7 @@
     "read": [
       "ended",
       "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"type\":\"open\",\"protocol\":1,\"after\":34,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
+      "{\"type\":\"open\",\"protocol\":1,\"after\":34,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "said": [
       "[\"run\",\"models --all\"]",
@@ -2465,7 +2465,7 @@
     ],
     "at": [
       222,
-      463
+      484
     ]
   },
   {
@@ -2479,7 +2479,7 @@
     ],
     "at": [
       222,
-      463
+      484
     ]
   },
   {
@@ -2487,7 +2487,7 @@
     "read": [
       "ended",
       "start [\"serve\",\"--stdio\",\"--session\",\"<root>/data/chats/chat/<agent1>.db\"] in \"<root>/work\" with ANTHROPIC_API_KEY=sk-anthropic ATTNX_MCP_SERVERS={\"attn\":{\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":{\"Authorization\":\"Bearer secret-chat\"}}} ATTN_AGENT=attnx ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home OPENAI_API_KEY=sk-openai PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
-      "{\"type\":\"open\",\"protocol\":1,\"after\":34,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\"]}}"
+      "{\"type\":\"open\",\"protocol\":1,\"after\":34,\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "said": [
       "[\"run\",\"models --all\"]",
@@ -2500,7 +2500,7 @@
     ],
     "at": [
       227,
-      463
+      484
     ]
   },
   {
@@ -2514,23 +2514,23 @@
       "[\"turn\",\"chat\",true,1,228,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=230 | journal_offset=1134 | out_seq=51 | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-17\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-15/228\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-15\",\"request\":\"input-15/228\"}]",
+      "chat chat: position=230 | journal_offset=1155 | out_seq=51 | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-17\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-15/228\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-15\",\"request\":\"input-15/228\"}]",
       "new table=entry | chat=chat | seq=40 | id=u/input-17 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-17 | data.text=go on | changed=228",
       "input chat input-17: state=sent"
     ],
     "at": [
       230,
-      1134
+      1155
     ]
   },
   {
     "did": "write {\"entry\":35,\"request\":\"input-17\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"35\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-17\",\"text\":\"go on\"},\"",
     "rows": [
-      "chat chat: position=231 | journal_offset=1511 | agent_config.after=35 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-15/228\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=231 | journal_offset=1532 | agent_config.after=35 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-15/228\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       231,
-      1511
+      1532
     ]
   },
   {
@@ -2544,7 +2544,7 @@
     ],
     "at": [
       231,
-      1511
+      1532
     ]
   },
   {
@@ -2560,7 +2560,7 @@
     ],
     "at": [
       232,
-      1511
+      1532
     ]
   },
   {
@@ -2574,7 +2574,7 @@
     ],
     "at": [
       232,
-      1511
+      1532
     ]
   },
   {
@@ -2586,14 +2586,14 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/24\",\"claude-opus-5-6\",\"23000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"claude-opus-5-6\",\"31000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/34\",\"claude-opus-5-6\",\"33000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/36\",\"claude-opus-5-6\",\"35000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=233 | journal_offset=2088 | agent_config.after=37 | journal_state.ended=36 | journal_state.sending= | journal_state.steering=",
+      "chat chat: position=233 | journal_offset=2109 | agent_config.after=37 | journal_state.ended=36 | journal_state.sending= | journal_state.steering=",
       "new table=entry | chat=chat | seq=41 | id=end/<agent1>/36 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=35370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=answered | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=35000 | data.usage.output=50 | changed=233",
       "new table=entry | chat=chat | seq=42 | id=u/input-15 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-15 | data.text=go on | changed=233",
       "input chat input-15: state=sent"
     ],
     "at": [
       233,
-      2088
+      2109
     ]
   },
   {
@@ -2607,7 +2607,7 @@
     ],
     "at": [
       233,
-      2088
+      2109
     ]
   },
   {
@@ -2615,7 +2615,7 @@
     "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"call\",\"entry\":3,\"id\":\"c/<agent1>/2/call0\",\"kind\":\"other\",\"ms\":<took>,\"name\":\"mcp__attn__attn_do\",\"output\":{\"text\":\"it ran\"},\"server\":\"attn\",\"status\":\"done\",\"summary\":\"attn_do\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":4,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":5,\"id\":\"end/<agent1>/4\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":6,\"id\":\"u/input-2\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":7,\"event\":\"interrupted\",\"id\":\"stop/stop-4\",\"requestId\":\"stop-4\",\"text\":\"Ada interrupted\",\"withdrawn\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-3\",\"text\":\"go on\"}]},{\"_tag\":\"end\",\"at\":<time>,\"entry\":8,\"harness\":\"attnx\",\"id\":\"end/<agent1>/6\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":9,\"id\":\"u/input-5\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":10,\"event\":\"interrupted\",\"id\":\"stop/stop-6\",\"requestId\":\"stop-6\",\"text\":\"Ada interrupted\",\"withdrawn\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-6\",\"text\":\"go on\"}]},{\"_tag\":\"end\",\"at\":<time>,\"entry\":11,\"harness\":\"attnx\",\"id\":\"end/<agent1>/8\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":12,\"event\":\"compacted\",\"id\":\"n/<agent1>/c/in/input-7\",\"text\":\"Compacted on request · 272k → 20k tokens\"},{\"_tag\":\"work\",\"calls\":{\"execute\":1,\"other\":1},\"files\":0,\"from\":13,\"id\":\"w13\",\"ms\":<took>,\"to\":14},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":15,\"id\":\"end/<agent1>/15\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":16,\"id\":\"u/input-8\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":17,\"event\":\"interrupted\",\"id\":\"stop/stop-9\",\"requestId\":\"stop-9\",\"text\":\"Ada interrupted\",\"withdrawn\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-9\",\"text\":\"go on\"}]},{\"_tag\":\"end\",\"at\":<time>,\"entry\":18,\"harness\":\"attnx\",\"id\":\"end/<agent1>/17\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":19,\"id\":\"u/input-10\",\"text\":\"go on\"},{\"_tag\":\"call\",\"entry\":20,\"id\":\"c/<agent1>/19/call0\",\"kind\":\"other\",\"ms\":<took>,\"name\":\"mcp__attn__attn_do\",\"output\":{\"text\":\"it broke\"},\"server\":\"attn\",\"status\":\"failed\",\"summary\":\"attn_do\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":21,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":22,\"event\":\"model\",\"id\":\"<notice4>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":23,\"id\":\"end/<agent1>/21\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":24,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":25,\"event\":\"compacted\",\"id\":\"n/<agent1>/c/23\",\"text\":\"Compacted when full · 272k → 20k tokens\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":26,\"id\":\"end/<agent1>/24\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":27,\"id\":\"u/input-12\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":28,\"event\":\"info\",\"id\":\"<notice5>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"call\",\"approval\":{\"state\":\"cancelled\"},\"entry\":29,\"id\":\"c/<agent1>/26/call0\",\"kind\":\"execute\",\"ms\":<took>,\"name\":\"bash\",\"status\":\"interrupted\",\"subject\":\"touch marker && make\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":30,\"event\":\"interrupted\",\"id\":\"stop/input-14\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":31,\"harness\":\"attnx\",\"id\":\"end/<agent1>/28\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":32,\"id\":\"u/input-14\",\"text\":\"go on\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":33,\"id\":\"end/<agent1>/30\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":34,\"id\":\"u/input-13\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":35,\"event\":\"interrupted\",\"id\":\"stop/input-16\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":36,\"harness\":\"attnx\",\"id\":\"end/<agent1>/32\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":37,\"id\":\"u/input-16\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":38,\"event\":\"interrupted\",\"id\":\"stop/input-17\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":39,\"harness\":\"attnx\",\"id\":\"end/<agent1>/34\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":40,\"id\":\"u/input-17\",\"text\":\"go on\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":41,\"id\":\"end/<agent1>/36\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":42,\"id\":\"u/input-15\",\"text\":\"go on\"}]}",
     "at": [
       233,
-      2088
+      2109
     ]
   },
   {
@@ -2629,7 +2629,7 @@
     ],
     "at": [
       233,
-      2088
+      2109
     ]
   },
   {
@@ -2637,7 +2637,7 @@
     "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"call\",\"entry\":3,\"id\":\"c/<agent1>/2/call0\",\"kind\":\"other\",\"ms\":<took>,\"name\":\"mcp__attn__attn_do\",\"output\":{\"text\":\"it ran\"},\"server\":\"attn\",\"status\":\"done\",\"summary\":\"attn_do\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":4,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":5,\"id\":\"end/<agent1>/4\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":6,\"id\":\"u/input-2\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":7,\"event\":\"interrupted\",\"id\":\"stop/stop-4\",\"requestId\":\"stop-4\",\"text\":\"Ada interrupted\",\"withdrawn\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-3\",\"text\":\"go on\"}]},{\"_tag\":\"end\",\"at\":<time>,\"entry\":8,\"harness\":\"attnx\",\"id\":\"end/<agent1>/6\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":9,\"id\":\"u/input-5\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":10,\"event\":\"interrupted\",\"id\":\"stop/stop-6\",\"requestId\":\"stop-6\",\"text\":\"Ada interrupted\",\"withdrawn\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-6\",\"text\":\"go on\"}]},{\"_tag\":\"end\",\"at\":<time>,\"entry\":11,\"harness\":\"attnx\",\"id\":\"end/<agent1>/8\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":12,\"event\":\"compacted\",\"id\":\"n/<agent1>/c/in/input-7\",\"text\":\"Compacted on request · 272k → 20k tokens\"},{\"_tag\":\"work\",\"calls\":{\"execute\":1,\"other\":1},\"files\":0,\"from\":13,\"id\":\"w13\",\"ms\":<took>,\"to\":14},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":15,\"id\":\"end/<agent1>/15\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":16,\"id\":\"u/input-8\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":17,\"event\":\"interrupted\",\"id\":\"stop/stop-9\",\"requestId\":\"stop-9\",\"text\":\"Ada interrupted\",\"withdrawn\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-9\",\"text\":\"go on\"}]},{\"_tag\":\"end\",\"at\":<time>,\"entry\":18,\"harness\":\"attnx\",\"id\":\"end/<agent1>/17\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":19,\"id\":\"u/input-10\",\"text\":\"go on\"},{\"_tag\":\"call\",\"entry\":20,\"id\":\"c/<agent1>/19/call0\",\"kind\":\"other\",\"ms\":<took>,\"name\":\"mcp__attn__attn_do\",\"output\":{\"text\":\"it broke\"},\"server\":\"attn\",\"status\":\"failed\",\"summary\":\"attn_do\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":21,\"event\":\"model\",\"id\":\"<notice3>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":22,\"event\":\"model\",\"id\":\"<notice4>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":23,\"id\":\"end/<agent1>/21\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":24,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":25,\"event\":\"compacted\",\"id\":\"n/<agent1>/c/23\",\"text\":\"Compacted when full · 272k → 20k tokens\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":26,\"id\":\"end/<agent1>/24\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":27,\"id\":\"u/input-12\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":28,\"event\":\"info\",\"id\":\"<notice5>\",\"text\":\"Ada switched from YOLO to Accept edits\"},{\"_tag\":\"call\",\"approval\":{\"state\":\"cancelled\"},\"entry\":29,\"id\":\"c/<agent1>/26/call0\",\"kind\":\"execute\",\"ms\":<took>,\"name\":\"bash\",\"status\":\"interrupted\",\"subject\":\"touch marker && make\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":30,\"event\":\"interrupted\",\"id\":\"stop/input-14\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":31,\"harness\":\"attnx\",\"id\":\"end/<agent1>/28\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":32,\"id\":\"u/input-14\",\"text\":\"go on\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":33,\"id\":\"end/<agent1>/30\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":34,\"id\":\"u/input-13\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":35,\"event\":\"interrupted\",\"id\":\"stop/input-16\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":36,\"harness\":\"attnx\",\"id\":\"end/<agent1>/32\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":37,\"id\":\"u/input-16\",\"text\":\"go on\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":38,\"event\":\"interrupted\",\"id\":\"stop/input-17\",\"text\":\"Ada interrupted\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":39,\"harness\":\"attnx\",\"id\":\"end/<agent1>/34\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":40,\"id\":\"u/input-17\",\"text\":\"go on\"},{\"_tag\":\"turn\",\"at\":<time>,\"entry\":41,\"id\":\"end/<agent1>/36\",\"ms\":<took>},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":42,\"id\":\"u/input-15\",\"text\":\"go on\"}],\"state\":{\"branches\":1,\"context\":35370,\"contextWindow\":1000000,\"model\":{\"effort\":\"high\",\"harness\":\"attnx\",\"model\":\"anthropic/claude-opus-5-6\"},\"permission\":{\"mode\":\"accept_edits\",\"modes\":[\"accept_edits\",\"yolo\"]},\"place\":42,\"since\":<time>,\"status\":\"working\",\"stopTarget\":{\"conversation\":\"chat\",\"entry\":42},\"tokens\":247440,\"writesNotes\":true}}}],true]",
     "at": [
       233,
-      2088
+      2109
     ]
   },
   {
@@ -2651,7 +2651,7 @@
     ],
     "at": [
       233,
-      2088
+      2109
     ]
   },
   {
@@ -2659,7 +2659,7 @@
     "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:42:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:40:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:37:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:34:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:32:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:29:2\",\"is_error\":true,\"kind\":\"tool_result\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/26/call0\",\"tool_name\":\"bash\"},{\"cursor\":\"c1:29:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"command\\\":\\\"touch marker \\\\u0026\\\\u0026 make\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/26/call0\",\"tool_name\":\"bash\"},{\"cursor\":\"c1:27:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:25:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full · 272k → 20k tokens\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:24:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:20:2\",\"is_error\":true,\"kind\":\"tool_result\",\"text\":\"it broke\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/19/call0\",\"tool_name\":\"mcp__attn__attn_do\"},{\"cursor\":\"c1:20:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"script\\\":\\\"1\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/19/call0\",\"tool_name\":\"mcp__attn__attn_do\"},{\"cursor\":\"c1:19:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:16:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:2\",\"is_error\":true,\"kind\":\"tool_result\",\"text\":\"it broke\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/13/call0\",\"tool_name\":\"mcp__attn__attn_do\"},{\"cursor\":\"c1:14:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"script\\\":\\\"1\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/13/call0\",\"tool_name\":\"mcp__attn__attn_do\"},{\"cursor\":\"c1:13:2\",\"kind\":\"tool_result\",\"text\":\"it ran\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/11/call0\",\"tool_name\":\"bash\"},{\"cursor\":\"c1:13:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"command\\\":\\\"touch marker \\\\u0026\\\\u0026 make\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/11/call0\",\"tool_name\":\"bash\"},{\"cursor\":\"c1:12:1\",\"kind\":\"compaction\",\"text\":\"Compacted on request · 272k → 20k tokens\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:9:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:6:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:2\",\"kind\":\"tool_result\",\"text\":\"it ran\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/2/call0\",\"tool_name\":\"mcp__attn__attn_do\"},{\"cursor\":\"c1:3:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"script\\\":\\\"1\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/2/call0\",\"tool_name\":\"mcp__attn__attn_do\"},{\"cursor\":\"c1:2:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:42:1\"}",
     "at": [
       233,
-      2088
+      2109
     ]
   },
   {
@@ -2673,14 +2673,14 @@
     ],
     "at": [
       233,
-      2088
+      2109
     ]
   },
   {
     "did": "nothing more",
     "at": [
       233,
-      2088
+      2109
     ]
   }
 ]

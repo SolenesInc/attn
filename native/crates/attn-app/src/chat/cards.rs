@@ -205,6 +205,7 @@ fn arrived(facts: &Facts, subject: &Value) -> bool {
                     || garden.iter().any(|seed| seed.id == id)
             }
             "ask" => facts.ask(id).is_some(),
+            "exchange" => facts.bot_exchanges.contains_key(id),
             "bot" => {
                 facts.bots.iter().any(|bot| bot.id == id) && facts.bot_versions.contains_key(id)
             }

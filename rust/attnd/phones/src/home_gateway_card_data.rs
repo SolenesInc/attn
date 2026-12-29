@@ -519,6 +519,10 @@ impl Daemon {
         self.put_machines(&facts, data).await;
         let routines = self.put_automations(profile, subjects, data).await;
         self.put_bots(&facts, &routines, subjects, data).await;
+        let exchanges: Vec<String> = subject_names(subjects, &["exchange"]).into_iter().collect();
+        for exchange in self.bot_exchanges(profile, &exchanges).await {
+            data.put("bot_exchanges", &exchange.id, &exchange);
+        }
         self.put_pull_requests(data).await;
         self.put_programs(profile, data).await;
         for bed in self.beds_shown(profile).await {

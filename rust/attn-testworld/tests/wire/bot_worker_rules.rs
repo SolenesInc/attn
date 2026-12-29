@@ -111,12 +111,14 @@ fn an_agent_that_is_no_bots_worker_reads_the_shared_rules_in_full() {
     let [_, _] = a_bot_and_its_routine(&w, &app, &cli);
     let [of_bot, of_routine] = [(); 2].map(|()| w.next_chat_instructions());
     let [ask, visuals, trust, boundary] = shared_rules();
-    assert!(of_bot.contains(trust), "the bot reads\n{of_bot}");
-    for shared in [ask, visuals, trust] {
+    for shared in [ask, visuals] {
         assert!(
             of_routine.contains(shared),
             "the routine reads\n{of_routine}"
         );
+    }
+    for instructions in [of_bot, of_routine] {
+        assert!(!instructions.contains(trust), "a bot reads\n{instructions}");
     }
 
     let lead = w.spawn(&app, CLAUDE, &w.path("lead"), |_| {});

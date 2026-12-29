@@ -79,6 +79,7 @@ pub enum Step {
     SetUpModules,
     SettleAllRoutines,
     SettleAskTerminals,
+    SettleBotMessages,
     SettleEndedMove,
     SettleHiddenHomeDesktops,
     SettleJobQueueRole,

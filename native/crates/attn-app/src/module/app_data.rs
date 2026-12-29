@@ -410,6 +410,25 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
         .collect()
 }
 
+/// The exchanges between bots that the app read. An ask that is answered here leaves its exchange before the home says so.
+pub(super) fn bot_exchanges(facts: &Facts) -> BTreeMap<String, Data> {
+    if !crate::sidebar::bots::enabled(facts) {
+        return BTreeMap::new();
+    }
+    let is_open = |id: &str| (facts.asks.iter()).any(|ask| ask.id == id && ask.reply.is_none());
+    (facts.bot_exchanges.iter())
+        .map(|(id, exchange)| {
+            let mut fields = serde_json::json!(exchange);
+            if !exchange.ask.as_deref().is_some_and(is_open)
+                && let Some(fields) = fields.as_object_mut()
+            {
+                fields.remove("ask");
+            }
+            (id.clone(), crate::scripts::data_of(&fields))
+        })
+        .collect()
+}
+
 pub(super) fn automations(facts: &Facts) -> BTreeMap<String, Data> {
     (facts.automations.iter())
         .map(|(id, automation)| {

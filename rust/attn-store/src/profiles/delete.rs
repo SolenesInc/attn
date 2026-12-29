@@ -26,7 +26,7 @@ pub struct DeleteProfileFacts {
     pub profile_deleted: String,
 }
 
-const PROFILE_OWNED_TABLES: [&str; 26] = [
+const PROFILE_OWNED_TABLES: [&str; 27] = [
     "approval_rules",
     "artifacts",
     "attachments",
@@ -34,6 +34,7 @@ const PROFILE_OWNED_TABLES: [&str; 26] = [
     "attndoc_sidecar_ops",
     "automation_continuity_bindings",
     "automation_runs",
+    "bot_messages",
     "bots",
     "clients",
     "command_usage",

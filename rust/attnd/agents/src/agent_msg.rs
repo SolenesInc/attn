@@ -4,11 +4,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::command::{AgentMsgArgs, Caller, HandlerError, Refusal, Then, refuse};
+use attn_foundation::protocol::RefusedError;
 use attn_foundation::sessionref;
 use attn_foundation::who::{Actor, Address, Party};
 use attn_garden::garden::validate_id;
 use attn_garden::inbox::{Message, PEER_MESSAGE, PeerGuardCounts, Receipt, users_voice};
-use attn_protocol::go_values::AGENT_MESSAGE_MAX_CHARS;
+use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_protocol::{AgentMsgResult, Session, SessionID};
 use attn_rt::golang::{duration_string, quote, rfc3339_nano};
 use attn_rt::{CancelCtx, golang, pausepoint};
@@ -16,18 +17,14 @@ use attn_session_monitor::{InputError, prompt_ready};
 use uuid::Uuid;
 
 use crate::prelude::*;
-use attnd_base::agents::agent_msg::reads_inbox_doorbells;
+use attnd_base::agents::agent_msg::{
+    DEDUPE_WINDOW, RATE_WINDOW, content_refusal, pace_refusal, reads_inbox_doorbells,
+};
 use attnd_base::pausepoints;
 use attnd_base::sessions::session_resolve::NotOneSession;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
-
-const DEDUPE_WINDOW: Duration = Duration::from_secs(10);
-
-const RATE_WINDOW: Duration = Duration::from_secs(30);
-
-const RATE_LIMIT: usize = 8;
 
 const QUEUE_CAP: usize = 50;
 
@@ -59,18 +56,9 @@ pub fn register(f: &mut Features) {
 }
 
 fn guard_verdict(counts: &PeerGuardCounts) -> Option<String> {
-    if counts.duplicate_from_sender {
-        return Some(format!(
-            "you already sent that exact text to this session within the last {}; say something new, or wait for a reply",
-            duration_string(DEDUPE_WINDOW)
-        ));
-    }
-    if counts.from_sender_in_window >= RATE_LIMIT {
-        return Some(format!(
-            "rate limit: {RATE_LIMIT} messages per {} to one session, and you have sent {}; slow down",
-            duration_string(RATE_WINDOW),
-            counts.from_sender_in_window
-        ));
+    let (is_repeated, sent) = (counts.duplicate_from_sender, counts.from_sender_in_window);
+    if let Some(refusal) = pace_refusal("session", is_repeated, sent) {
+        return Some(refusal);
     }
     if counts.unread_for_recipient >= QUEUE_CAP {
         return Some(format!(
@@ -128,17 +116,6 @@ fn refused(detail: impl Into<String>) -> AgentMsgResult {
         status: REFUSED.into(),
         detail: detail.into(),
         ..AgentMsgResult::default()
-    }
-}
-
-fn content_refusal(content: &str) -> Option<String> {
-    let limit = AGENT_MESSAGE_MAX_CHARS as usize;
-    match content.len() {
-        0 => Some("the message is empty; there is nothing to deliver".into()),
-        bytes if bytes > limit => Some(format!(
-            "message is {bytes} bytes and the limit is {limit}; send the gist and point at the rest"
-        )),
-        _ => None,
     }
 }
 
@@ -210,6 +187,9 @@ impl Daemon {
         let mut result = AgentMsgResult::default();
         if let Some(target) = self.inbox_holder(&address).await {
             result.target_session_id = target.id.clone();
+            if let Some(writer) = &sender.session {
+                self.refuse_message_between_bots(writer, &target.id).await?;
+            }
             if sender.session.as_ref() == Some(&target.id) {
                 return Then::answer(&AgentMsgResult {
                     target_session_id: target.id,
@@ -266,6 +246,28 @@ impl Daemon {
         self.describe_delivery(&mut result, &address, &message, receipt)
             .await;
         Then::answer(&result)
+    }
+
+    /// The user reads what bots write to each other in both chats, which only `bot_msg` shows there.
+    async fn refuse_message_between_bots(
+        &self,
+        writer: &str,
+        target: &str,
+    ) -> Result<(), HandlerError> {
+        let Some(writer) = self.bot_running(writer).await else {
+            return Ok(());
+        };
+        let Some(reader) = self.bot_running(target).await else {
+            return Ok(());
+        };
+        if writer.id == reader.id {
+            return Ok(());
+        }
+        let refusal = format!(
+            "{} is a bot. A bot writes to another bot with bot_msg, so that the user sees it in both chats.",
+            reader.name
+        );
+        Err(RefusedError::new(REFUSAL_WRONG_STATE, refusal).into())
     }
 
     async fn message_sender(&self, caller: &Caller) -> Result<Sender, HandlerError> {

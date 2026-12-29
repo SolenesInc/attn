@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "bot-message-answer",
+  "description": "The answer of another bot, which needs none.",
+  "recipient": "bot-message",
+  "event": "message",
+  "values": {
+    "from": "Ledger",
+    "message": "bm-2w4x8p",
+    "answer": "not needed",
+    "text": "18 000 kr at most, with electricity."
+  }
+}

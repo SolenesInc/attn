@@ -20,7 +20,7 @@ use crate::prelude::*;
 use attnd_base::daemon::facts::{ASK_PASSED, SESSION_CLOSED, SESSION_STATE_CHANGED};
 use attnd_base::pausepoints;
 use attnd_macros::methods;
-use attnd_state::crew::WorkerQuestions;
+use attnd_state::crew::NoteRetries;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::steps::Step;
@@ -60,7 +60,8 @@ pub fn register(f: &mut Features) {
 pub enum Offered {
     Waits,
     After(Duration),
-    Passes,
+    /// With why the chat did not take it.
+    Passes(String),
 }
 
 impl Offered {
@@ -76,7 +77,10 @@ impl Offered {
             ) => Offered::Waits,
             err => match err.as_ref().and_then(InputError::retry_delay) {
                 Some(delay) => Offered::After(delay),
-                None => Offered::Passes,
+                None => {
+                    let why = err.as_ref().map(ToString::to_string);
+                    Offered::Passes(why.unwrap_or_default())
+                }
             },
         }
     }
@@ -99,6 +103,15 @@ async fn can_answer(chat: &Chat, note: &Input) -> Result<bool, HandlerError> {
     match chat.entry(&format!("{HANDED_ENTRY}{}", note.id)).await? {
         Some(entry) => Ok(chat.ends(entry.seq).await?.entries.is_empty()),
         None => Ok(false),
+    }
+}
+
+fn worker_source(asked: &Ask, worker: String) -> ChatFrom {
+    ChatFrom {
+        kind: "session".into(),
+        name: worker,
+        id: Some(asked.session_id.clone()),
+        session: Some(asked.session_id.clone()),
     }
 }
 
@@ -133,7 +146,7 @@ impl Daemon {
 
     async fn settle_question(
         self: &Arc<Self>,
-        settling: &mut WorkerQuestions,
+        settling: &mut NoteRetries,
         asked: Ask,
     ) -> Result<(), HandlerError> {
         let bot = self.bot_with_id(&asked.bot).await?;
@@ -156,7 +169,7 @@ impl Daemon {
 
     async fn settle_held_question(
         self: &Arc<Self>,
-        settling: &mut WorkerQuestions,
+        settling: &mut NoteRetries,
         bot: &Bot,
         asked: Ask,
     ) -> Result<(), HandlerError> {
@@ -180,7 +193,7 @@ impl Daemon {
                     self.settle_questions_after(settling, &bot.id, delay);
                     true
                 }
-                Offered::Passes => false,
+                Offered::Passes(_) => false,
             },
         };
         match is_held {
@@ -198,7 +211,7 @@ impl Daemon {
     /// Hands the question to the bot's own chat, from the routine that left it, or else to the user.
     async fn hand_to_bot(
         self: &Arc<Self>,
-        settling: &mut WorkerQuestions,
+        settling: &mut NoteRetries,
         bot: &Bot,
         asked: Ask,
         routine: &str,
@@ -212,7 +225,7 @@ impl Daemon {
                 self.settle_questions_after(settling, &bot.id, delay);
                 Ok(())
             }
-            Offered::Passes => self.pass_to_user(bot, asked).await.map(drop),
+            Offered::Passes(_) => self.pass_to_user(bot, asked).await.map(drop),
         }
     }
 
@@ -226,7 +239,8 @@ impl Daemon {
         let shown = self.read_ask(asked.clone()).await?;
         let worker = self.worker_name(asked).await;
         let text = ask::question_to_bot(&shown.wire, &worker, routine);
-        let offer = self.offer(chat, WORKER_QUESTION, asked, worker, &text);
+        let from = worker_source(asked, worker);
+        let offer = self.offer(chat, WORKER_QUESTION, &asked.id, from, &text);
         Ok(offer.await)
     }
 
@@ -257,25 +271,20 @@ impl Daemon {
         self.actor_name(Some(&worker)).await
     }
 
-    async fn offer(
+    /// Offers a bot's chat a note, which wakes the bot, or waits for the end of its turn.
+    pub(super) async fn offer(
         self: &Arc<Self>,
         chat: &SessionID,
         domain: &str,
-        asked: &Ask,
-        worker: String,
+        id: &str,
+        from: ChatFrom,
         text: &str,
     ) -> Offered {
-        let mut note = Delivery::maintenance(domain, &asked.id, text, Placement::AtTurnBoundary);
-        note.from = Some(ChatFrom {
-            kind: "session".into(),
-            name: worker,
-            id: Some(asked.session_id.clone()),
-            session: Some(asked.session_id.clone()),
-        });
+        let mut note = Delivery::maintenance(domain, id, text, Placement::AtTurnBoundary);
+        note.from = Some(from);
         let ctx = self.life.ctx();
         let attempt = self.place_delivery(ctx, chat, &note).await;
         if attempt.stage != Stage::Placed {
-            let id = &asked.id;
             let why = attempt.err.as_ref().map(ToString::to_string);
             self.logf(&format!(
                 "bots: {chat} did not take the {domain} {id}: {}",
@@ -287,7 +296,7 @@ impl Daemon {
 
     async fn tell_bot_of_answer(
         self: &Arc<Self>,
-        settling: &mut WorkerQuestions,
+        settling: &mut NoteRetries,
         bot: &Bot,
         asked: Ask,
     ) -> Result<(), HandlerError> {
@@ -300,7 +309,8 @@ impl Daemon {
         let shown = self.read_ask(asked.clone()).await?;
         let worker = self.worker_name(&asked).await;
         let text = ask::users_answer_to_bot(&shown.wire, &worker)?;
-        let offer = self.offer(&bot.session_id, WORKER_ANSWER, &asked, worker, &text);
+        let from = worker_source(&asked, worker);
+        let offer = self.offer(&bot.session_id, WORKER_ANSWER, &asked.id, from, &text);
         if let Offered::After(delay) = offer.await {
             self.settle_questions_after(settling, &bot.id, delay);
         }
@@ -309,7 +319,7 @@ impl Daemon {
 
     fn settle_questions_after(
         self: &Arc<Self>,
-        settling: &mut WorkerQuestions,
+        settling: &mut NoteRetries,
         bot: &str,
         delay: Duration,
     ) {

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "bot-message",
+  "description": "A question from another bot.",
+  "recipient": "bot-message",
+  "event": "message",
+  "values": {
+    "from": "Iris",
+    "message": "bm-7k3f9m",
+    "answer": "wanted",
+    "text": "What can a home cost a month? It is for Mill Lane 12."
+  }
+}

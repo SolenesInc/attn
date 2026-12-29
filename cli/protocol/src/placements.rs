@@ -41,6 +41,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("automation_validate", &[(Locator::Home, "")]),
     ("automation_versions_get", &[(Locator::Home, "")]),
     ("background_task_started", &[(Locator::Here, "")]),
+    ("bot_exchanges_get", &[(Locator::Home, "")]),
     ("bot_new", &[(Locator::Home, "")]),
     ("bot_remove", &[(Locator::Home, "")]),
     ("bot_revert", &[(Locator::Home, "")]),

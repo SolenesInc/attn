@@ -405,6 +405,8 @@ pub const ROUTINE_PROMPT_PLACED: &str = "routine-prompt-placed";
 
 pub const ROUTINE_RESULT_HANDING: &str = "routine-result-handing";
 
+pub const BOT_MESSAGE_HANDING: &str = "bot-message-handing";
+
 pub const WORKER_QUESTION_HANDING: &str = "worker-question-handing";
 
 pub const WORKER_QUESTION_PASSED: &str = "worker-question-passed";

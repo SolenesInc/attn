@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "bot-message-not-started",
+  "description": "The other bot reached its usage limit.",
+  "recipient": "bot-message",
+  "event": "not-started",
+  "values": {
+    "bot": "Ledger",
+    "message": "bm-7k3f9m",
+    "why": "Its usage limit is reached until 16:00."
+  }
+}

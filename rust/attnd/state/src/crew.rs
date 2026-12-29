@@ -10,9 +10,9 @@ use attn_rt::keyed::KeyedLocks;
 use parking_lot::Mutex;
 use tokio_util::sync::CancellationToken;
 
-/// When a bot that could not take a worker's question yet is offered it again.
+/// When a bot that could not take a note yet is offered it again.
 #[derive(Default)]
-pub struct WorkerQuestions {
+pub struct NoteRetries {
     pub retries: HashMap<String, FuncTimer>,
 }
 
@@ -59,7 +59,9 @@ pub struct Crew {
     /// It has the count of each bot's chat, by session.
     pub bot_rows: tokio::sync::Mutex<HashMap<SessionID, CountedChat>>,
     /// Held while the questions of workers are handed to their bots or passed on, so that each goes once.
-    pub worker_questions: tokio::sync::Mutex<WorkerQuestions>,
+    pub worker_questions: tokio::sync::Mutex<NoteRetries>,
+    /// Held while what bots write to each other is handed over, so that each message goes once.
+    pub bot_messages: tokio::sync::Mutex<NoteRetries>,
     /// The session of each member that ended by itself, until its next start names it.
     pub exited: Mutex<HashMap<String, SessionID>>,
 }

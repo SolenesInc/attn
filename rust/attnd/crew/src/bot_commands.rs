@@ -7,8 +7,9 @@ use attn_foundation::command::{
 use attn_foundation::protocol::cli_text;
 use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED};
 use attn_protocol::{
-    BotListResult, BotNewMessage, BotRemoveMessage, BotRemoveResult, BotRevertMessage,
-    BotSetMessage, BotVersionsGetMessage, BotVersionsMessage, SessionID,
+    BotExchangesGetMessage, BotExchangesMessage, BotListResult, BotNewMessage, BotRemoveMessage,
+    BotRemoveResult, BotRevertMessage, BotSetMessage, BotVersionsGetMessage, BotVersionsMessage,
+    SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, Denied, From, Recovery, Rules, within_profile};
@@ -51,6 +52,16 @@ pub fn register(f: &mut Features) {
         within_profile(|d: &Daemon, profile, m: &BotVersionsGetMessage| {
             Box::pin(d.require_bot_in_profile(profile, &m.bot))
         }),
+        Recovery::Served,
+        Rules {
+            unlogged: true,
+            ..Rules::default()
+        },
+    );
+    f.commands.app(
+        Daemon::bot_exchanges_get,
+        Beside,
+        within_profile(|_: &Daemon, _, _: &BotExchangesGetMessage| Box::pin(async { Ok(()) })),
         Recovery::Served,
         Rules {
             unlogged: true,
@@ -304,6 +315,17 @@ impl Daemon {
         };
         let removed = removed.await.map(drop);
         self.answer_bot_command(&from.client, &m.request_id, removed);
+    }
+
+    async fn bot_exchanges_get(self: Arc<Self>, from: From<Self>, m: BotExchangesGetMessage) {
+        let answer = BotExchangesMessage {
+            exchanges: self
+                .bot_exchanges(&from.profile, std::slice::from_ref(&m.exchange))
+                .await,
+            exchange: m.exchange,
+            ..BotExchangesMessage::new()
+        };
+        self.send_to_client(&from.client, &answer);
     }
 
     async fn bot_versions_get(self: Arc<Self>, from: From<Self>, m: BotVersionsGetMessage) {

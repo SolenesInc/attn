@@ -251,7 +251,7 @@ pub struct Command {
     pub hidden: bool,
     pub map: Option<FamilyMap>,
     pub file: String,
-    /// Offers the command only to the agents of a bot's chats, as a tool of its own: to its own chat, and all but say to
+    /// Offers the command only to the agents of a bot's chats, as a tool of its own: to its own chat, and all but say and bot_msg to
     /// its routines' chats. No script, map or CLI has such a command.
     pub bots_only: bool,
 }

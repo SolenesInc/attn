@@ -2644,6 +2644,71 @@ type Bot struct {
 	Versions []BotVersion `json:"versions,omitempty,omitzero"`
 }
 
+type BotExchange struct {
+	// Ask corresponds to the JSON schema field "ask".
+	Ask *string `json:"ask,omitempty,omitzero"`
+
+	// From corresponds to the JSON schema field "from".
+	From string `json:"from"`
+
+	// FromName corresponds to the JSON schema field "from_name".
+	FromName string `json:"from_name"`
+
+	// Group corresponds to the JSON schema field "group".
+	Group *string `json:"group,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Messages corresponds to the JSON schema field "messages".
+	Messages []BotExchangeMessage `json:"messages"`
+
+	// To corresponds to the JSON schema field "to".
+	To string `json:"to"`
+
+	// ToName corresponds to the JSON schema field "to_name".
+	ToName string `json:"to_name"`
+}
+
+type BotExchangeMessage struct {
+	// AnswerWanted corresponds to the JSON schema field "answer_wanted".
+	AnswerWanted bool `json:"answer_wanted"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// From corresponds to the JSON schema field "from".
+	From string `json:"from"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// SentAt corresponds to the JSON schema field "sent_at".
+	SentAt string `json:"sent_at"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type BotExchangesGetMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Exchange corresponds to the JSON schema field "exchange".
+	Exchange string `json:"exchange"`
+}
+
+type BotExchangesMessage struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Exchange corresponds to the JSON schema field "exchange".
+	Exchange string `json:"exchange"`
+
+	// Exchanges corresponds to the JSON schema field "exchanges".
+	Exchanges []BotExchange `json:"exchanges"`
+}
+
 type BotLineMention struct {
 	// At corresponds to the JSON schema field "at".
 	At int `json:"at"`
@@ -2664,6 +2729,11 @@ const BotLineMentionKindSession BotLineMentionKind = "session"
 type BotListResult struct {
 	// Bots corresponds to the JSON schema field "bots".
 	Bots []Bot `json:"bots"`
+}
+
+type BotMsgResult struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
 }
 
 type BotNewMessage struct {

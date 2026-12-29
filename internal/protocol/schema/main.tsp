@@ -6599,6 +6599,14 @@ model BotVersionsGetMessage {
   bot: string;                  // The bot's id
 }
 
+// Read an exchange between two bots, and those that the same bot began in the same turn, for the screen whose subject
+// names it, answered with bot_exchanges.
+@extension("x-on", #{ home: true })
+model BotExchangesGetMessage {
+  cmd: "bot_exchanges_get";
+  exchange: string;             // The id of its first message
+}
+
 // Read the profile's automations with their newest runs, answered with
 // automation_states. A client reads them again as automations_changed names them.
 @extension("x-on", #{ home: true })
@@ -10743,6 +10751,34 @@ model BotVersionsMessage {
   versions: BotVersion[];       // The instructions, then the description, newest first
 }
 
+// The exchange that bot_exchanges_get names, and those that the same bot began in the same turn when they want an answer.
+model BotExchangesMessage {
+  event: "bot_exchanges";
+  exchange: string;
+  exchanges: BotExchange[];     // Oldest first; empty when the profile has no such exchange
+}
+
+// The messages between two bots that answer or follow each other.
+model BotExchange {
+  id: string;                   // The id of its first message
+  from: string;                 // The id of the bot that wrote first
+  from_name: string;            // Its name then, kept when the bot is removed
+  to: string;                   // The id of the other bot
+  to_name: string;
+  group?: string;               // The first of the exchanges that a bot began in one turn with several bots, the same in each of them
+  messages: BotExchangeMessage[]; // Oldest first
+  ask?: string;                 // The open ask that the other bot put to the user in a turn that got a message of this exchange
+}
+
+model BotExchangeMessage {
+  id: string;
+  from: string;                 // The id of the bot that wrote it
+  text: string;
+  answer_wanted: boolean;
+  sent_at: string;
+  error?: string;               // Why the reader could not start for it; absent once it has read it
+}
+
 // The seeds of the plot that garden_plot_get names, without their bodies.
 model GardenPlotReadMessage {
   event: "garden_plot_read";
@@ -10774,6 +10810,10 @@ model AskReadMessage {
   event: "ask_read";
   ask_id: string;
   ask?: Ask;                    // Absent when the profile has no such ask, as after its withdrawal
+}
+
+model BotMsgResult {
+  id: string; // The new message's id
 }
 
 model BotRemoveResult {

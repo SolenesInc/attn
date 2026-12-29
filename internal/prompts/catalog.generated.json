@@ -484,9 +484,26 @@
                         "kind": "compose"
                       },
                       {
-                        "kind": "text",
-                        "id": "session.agent-trust",
-                        "source": "content/agents/agent-trust.md"
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "bot_name",
+                            "kind": "text",
+                            "description": "The bot whose bot chat this session is, by its name.",
+                            "trim_space": true
+                          },
+                          "test": "present"
+                        },
+                        "children": [
+                          {
+                            "kind": "compose"
+                          },
+                          {
+                            "kind": "text",
+                            "id": "session.agent-trust",
+                            "source": "content/agents/agent-trust.md"
+                          }
+                        ]
                       }
                     ]
                   },
@@ -523,21 +540,31 @@
                     },
                     "children": [
                       {
-                        "kind": "text",
-                        "id": "session.bot-workers",
-                        "source": "content/bot-chats/bot-workers.md",
-                        "bindings": [
+                        "kind": "compose",
+                        "children": [
                           {
-                            "name": "folder",
-                            "node": {
-                              "kind": "input",
-                              "field": {
-                                "name": "bot_folder",
-                                "kind": "text",
-                                "description": "That bot's bot folder.",
-                                "trim_space": true
+                            "kind": "text",
+                            "id": "session.bot-workers",
+                            "source": "content/bot-chats/bot-workers.md",
+                            "bindings": [
+                              {
+                                "name": "folder",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "bot_folder",
+                                    "kind": "text",
+                                    "description": "That bot's bot folder.",
+                                    "trim_space": true
+                                  }
+                                }
                               }
-                            }
+                            ]
+                          },
+                          {
+                            "kind": "text",
+                            "id": "session.other-bots",
+                            "source": "content/bot-chats/other-bots.md"
                           }
                         ]
                       },
@@ -8504,6 +8531,126 @@
       ]
     },
     {
+      "id": "bot-message",
+      "description": "Bots that write to each other.",
+      "events": [
+        {
+          "id": "message",
+          "delivery": "user_message",
+          "description": "What another bot wrote, handed to the bot in its bot chat as attn's note.",
+          "body": {
+            "kind": "text",
+            "id": "bot-message.message",
+            "source": "content/bots/message.md",
+            "bindings": [
+              {
+                "name": "from",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "from",
+                    "kind": "text",
+                    "description": "The name of the bot that wrote."
+                  },
+                  "quote": true
+                }
+              },
+              {
+                "name": "message",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "message",
+                    "kind": "text",
+                    "description": "The message's id."
+                  }
+                }
+              },
+              {
+                "name": "answer",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "answer",
+                    "kind": "text",
+                    "description": "Whether the writer waits for an answer: wanted, or not needed."
+                  }
+                }
+              },
+              {
+                "name": "text",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "text",
+                    "kind": "text",
+                    "description": "The message."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "not-started",
+          "delivery": "user_message",
+          "description": "That the other bot could not start for a message, handed to the bot that wrote it as attn's note.",
+          "body": {
+            "kind": "text",
+            "id": "bot-message.not-started",
+            "source": "content/bots/message-not-started.md",
+            "bindings": [
+              {
+                "name": "bot",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "bot",
+                    "kind": "text",
+                    "description": "The name of the bot that did not start."
+                  },
+                  "quote": true
+                }
+              },
+              {
+                "name": "bot_name",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "bot",
+                    "kind": "text",
+                    "description": "The name of the bot that did not start."
+                  }
+                }
+              },
+              {
+                "name": "message",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "message",
+                    "kind": "text",
+                    "description": "The message's id."
+                  }
+                }
+              },
+              {
+                "name": "why",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "why",
+                    "kind": "text",
+                    "description": "Why it did not start."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "delegation-preferences",
       "description": "On-demand configured roles and selected execution guidance.",
       "events": [
@@ -13973,5 +14120,5 @@
       ]
     }
   ],
-  "definitions_hash": "259499116efdc05afd5f192422f9a710236186f6e6f6913697d97882c1ae7745"
+  "definitions_hash": "aa7ea56e211cc0442ca2bc6278cad31351516496f4cf24f976c62057c0e1e188"
 }

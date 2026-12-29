@@ -88,6 +88,9 @@ impl Audience {
     }
 }
 
+/// What a bot has in its own chat with the user and not in the chats of its routines.
+const OWN_CHAT_TOOLS: [&str; 2] = [SAY, "bot_msg"];
+
 static BOT_TOOLS: LazyLock<Vec<AgentTool>> = LazyLock::new(|| {
     let tools = DEFINITIONS.tools.iter();
     let tools = tools.filter(|def| def.bots_only);
@@ -398,7 +401,7 @@ impl Daemon {
         };
         let own_chat = bot.session_id == *session;
         let tools = BOT_TOOLS.iter();
-        let tools = tools.filter(|tool| own_chat || tool.def.command != SAY);
+        let tools = tools.filter(|tool| own_chat || !OWN_CHAT_TOOLS.contains(&&*tool.def.command));
         tools.cloned().collect()
     }
 

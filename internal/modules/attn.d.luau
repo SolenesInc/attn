@@ -20,6 +20,8 @@
 --   chains        key: session id      Chain: each agent that delegated or was delegated, whose row shows a chain mark
 --   crew          key: member id       Crew: each crew member of the profile
 --   bots          key: bot id          Bot: each bot of the profile, while bots_enabled and chat_agents_enabled are on
+--   bot_exchanges key: exchange id     BotExchange: an exchange between two bots, shown as one line in both chats; each
+--                                      that a shown screen's subject has as exchange, with those of its group
 --   bot_maker                          the name card that bot.new opens: open: boolean, busy: boolean, while attn
 --                                      makes the bot, and error: string, why the name was refused
 --   automations   key: automation id   Automation: each automation of the profile; one whose bot is set is that bot's routine
@@ -99,6 +101,26 @@ export type BotVersion = {
 	text: string, -- the whole text after the change
 	restored_from: number?, -- on a revert: the version whose text it brought back, 0 for the empty text before version 1
 	saved_at: string,
+}
+
+export type BotExchange = {
+	id: string, -- same id as its first message
+	from: string, -- the id of the bot that wrote first
+	from_name: string, -- that bot's name, kept when the bot is removed
+	to: string, -- the id of the other bot
+	to_name: string, -- that bot's name, kept when the bot is removed
+	group: string?, -- when a bot asked several bots in one turn, the id of the first of those exchanges, the same in each of them; otherwise nil
+	messages: { BotMessage }, -- oldest first
+	ask: string?, -- the id of the open ask that the other bot put to the user for this exchange; nil when there is none
+}
+
+export type BotMessage = {
+	id: string,
+	from: string, -- the id of the bot that wrote it
+	text: string,
+	answer_wanted: boolean, -- false when the message needs no answer
+	sent_at: string,
+	error: string?, -- why the other bot could not start for it; nil once that bot has read it
 }
 
 export type Automation = {

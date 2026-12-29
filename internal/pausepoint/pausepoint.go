@@ -197,6 +197,7 @@ const (
 	RoutinePromptPlaced            = "routine-prompt-placed"
 	RoutineResultHanding           = "routine-result-handing"
 	RoutineResultPlaced            = "routine-result-placed"
+	BotMessageHanding              = "bot-message-handing"
 	WorkerQuestionHanding          = "worker-question-handing"
 	WorkerQuestionPassed           = "worker-question-passed"
 	RoutineRunFailing              = "routine-run-failing"

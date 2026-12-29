@@ -95,9 +95,9 @@ var (
 			Use("session.agent-reach", "content/everyone/agent-reach.md"),
 			Use("session.rename-session", "content/agents/session/rename-session.md"))), "agent", "session"),
 		When(Enabled(claudeCodePeerTools), Use("session.claude-code-peer-tools", "content/everyone/claude-code-peer-tools.md")),
-		exceptBotWorker(Use("session.agent-trust", "content/agents/agent-trust.md")),
+		exceptBotWorker(Choose(Present(botName), Compose(), Use("session.agent-trust", "content/agents/agent-trust.md"))),
 		Choose(Enabled(chatSession), Compose(), Use("session.file-paths", "content/everyone/session/file-paths.md")),
-		Choose(Enabled(botChat), Use("session.bot-workers", "content/bot-chats/bot-workers.md", Bind("folder", Input(botFolder))),
+		Choose(Enabled(botChat), Compose(Use("session.bot-workers", "content/bot-chats/bot-workers.md", Bind("folder", Input(botFolder))), Use("session.other-bots", "content/bot-chats/other-bots.md")),
 			Choose(Present(botName), Use("session.bot-routine-workers", "content/bot-routines/workers.md", Bind("folder", Input(botFolder))), exceptBotWorker(delegationBoundary))))
 	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/crew/quick-capture.md")
 	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))

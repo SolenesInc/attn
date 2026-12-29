@@ -59,6 +59,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"automation_validate":            {Placement{LocatorHome, ""}},
 		"automation_versions_get":        {Placement{LocatorHome, ""}},
 		"background_task_started":        {Placement{LocatorHere, ""}},
+		"bot_exchanges_get":              {Placement{LocatorHome, ""}},
 		"bot_new":                        {Placement{LocatorHome, ""}},
 		"bot_remove":                     {Placement{LocatorHome, ""}},
 		"bot_revert":                     {Placement{LocatorHome, ""}},
@@ -650,6 +651,18 @@ func (m BackgroundTaskStartedMessage) Placement() Placement {
 }
 
 func (m BackgroundTaskStartedMessage) Locate() string {
+	return ""
+}
+
+func (BotExchangesGetMessage) CommandName() string {
+	return "bot_exchanges_get"
+}
+
+func (m BotExchangesGetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotExchangesGetMessage) Locate() string {
 	return ""
 }
 

@@ -15,6 +15,7 @@ use serde::Serialize;
 
 use crate::activity::apply_activity;
 use crate::asks::close_session_asks;
+use crate::bot_messages::forget_messages_of_removed_bots;
 use crate::bot_versions::delete_bot_versions;
 use crate::error::{Doing, Result, StoreError};
 use crate::files::Files;
@@ -387,6 +388,7 @@ impl Files<'_> {
             tx.exec(&format!("DELETE FROM {table} WHERE session_id = ?"), [id])
                 .doing(|| format!("drop {table}"))?;
         }
+        forget_messages_of_removed_bots(&tx).doing(|| "drop bot_messages")?;
         bus::append_facts_for_ids(&tx, closed_ask_fact, &asks, self.store.clock.wall())?;
         if let Some(job) = following {
             enqueue_in(&tx, job, self.store.clock.now()).doing(|| "job after the removal")?;

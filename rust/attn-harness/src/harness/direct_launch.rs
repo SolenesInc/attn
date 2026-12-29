@@ -7,7 +7,7 @@ pub const AGENT_CREDENTIAL_ENV: &str = "ATTN_AGENT_CREDENTIAL";
 /// The name under which each agent has attn's own MCP server.
 pub const ATTN_SERVER: &str = "attn";
 
-pub const APPROVED_AGENT_TOOLS: [&str; 7] = [
+pub const APPROVED_AGENT_TOOLS: [&str; 8] = [
     "attn_record",
     "skill",
     "ask",
@@ -15,6 +15,7 @@ pub const APPROVED_AGENT_TOOLS: [&str; 7] = [
     "say",
     "ask_answer",
     "ask_pass",
+    "bot_msg",
 ];
 
 pub fn resolve_executable(env_var: &str, configured: &str, fallback: &str) -> String {

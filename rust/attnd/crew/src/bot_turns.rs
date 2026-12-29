@@ -145,6 +145,7 @@ impl Daemon {
             return;
         }
         self.place_workers_lines(&bot).await;
+        self.place_exchange_lines(&bot).await;
         if !turn_owed(&view) {
             self.show_open_question(&bot).await;
             return;
@@ -173,6 +174,9 @@ impl Daemon {
 
     /// Shows the ask of the bot, of its worker or of its routine in the bot's own chat.
     pub async fn place_bot_question(self: &Arc<Self>, bot: &Bot, asked: &Ask) {
+        if asked.session_id == bot.session_id {
+            self.asked_about_messages(bot, &asked.id).await;
+        }
         let of_routine = self.routine_of_session(&asked.session_id).await.is_some();
         let card = BotCard {
             screen: BOT_ASK_SCREEN,

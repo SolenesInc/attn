@@ -35,12 +35,24 @@ func TestABotItsRoutinesAndOtherAgentsEachReadTheirOwnRulesForStartingWorkersAnd
 			}
 		}
 	}
-	reads("a bot in its own chat", botReads(t, r.world, r.app, fakeagent.Claude, string(r.bot.SessionID), "words-1", ""))
+	readsOfBots := func(kind, read string, ownChat bool) {
+		t.Helper()
+		if strings.Contains(read, approvedText(t, "bot-chats/other-bots")) != ownChat {
+			t.Errorf("%s reads %q, want it to hold the rules for writing to other bots: %v", kind, read, ownChat)
+		}
+		if strings.Contains(read, approvedText(t, "agents/agent-trust")) {
+			t.Errorf("%s reads %q, want it without the rules that other agents have for messages", kind, read)
+		}
+	}
+	inChat := botReads(t, r.world, r.app, fakeagent.Claude, string(r.bot.SessionID), "words-1", "")
+	reads("a bot in its own chat", inChat)
+	readsOfBots("a bot in its own chat", inChat, true)
 	r.hourly("Rent check", "Check the rent.")
 	r.run("Rent check")
 	run := r.HeadlessTask()
 	run.Answer("")
 	reads("a routine's run", run.Instructions)
+	readsOfBots("a routine's run", run.Instructions, false)
 	reads("any other agent", botReads(t, r.world, r.app, fakeagent.Claude, chatAtRest(t, r.world, r.app, fakeagent.Claude), "words-2", ""))
 	terminal, _ := flagValue(r.Launched(r.Spawn(r.app, fakeagent.Claude, r.Path("shell"))).Argv, "--append-system-prompt")
 	reads("any other agent", terminal)

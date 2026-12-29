@@ -13,6 +13,9 @@ pub const CARD_ENTRY: &str = "card/";
 /// Starts the id of the entry of an input that an agent took. The input's id follows.
 pub const HANDED_ENTRY: &str = "u/";
 
+/// Starts the id of an input that continues a run which ended short of an answer. The id of that end's entry follows.
+pub const CONTINUING_INPUT: &str = "continue/";
+
 /// What a run has said so far to the person.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Speech {

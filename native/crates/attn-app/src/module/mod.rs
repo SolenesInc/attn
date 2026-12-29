@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use attn_client::{Facts, ModuleData, TileKey};
 use attn_protocol::{
-    AskGetMessage, AutomationStatesGetMessage, AutomationVersionsGetMessage, BotVersionsGetMessage,
-    ChangeModuleDataMessage, ChangeModuleDataResultEvent, GardenPlotGetMessage, ModuleRunTile,
-    RunModuleCommandMessage, RunModuleCommandResultEvent, Seed, SeedAnswer, Session,
+    AskGetMessage, AutomationStatesGetMessage, AutomationVersionsGetMessage,
+    BotExchangesGetMessage, BotVersionsGetMessage, ChangeModuleDataMessage,
+    ChangeModuleDataResultEvent, GardenPlotGetMessage, ModuleRunTile, RunModuleCommandMessage,
+    RunModuleCommandResultEvent, Seed, SeedAnswer, Session,
 };
 use attn_tile::give_way;
 use attn_tile::store::Change;
@@ -957,6 +958,9 @@ pub(crate) struct Feed {
     notifications: Option<attn_client::Notifications>,
     crew_at: usize,
     bots_at: (usize, usize),
+    exchanges_at: usize,
+    /// What `Facts::bots_changed` was when the app last asked for each exchange between bots.
+    exchanges_asked: BTreeMap<String, u64>,
     bot_maker_at: Option<u64>,
     versions_asked: BTreeMap<String, (i64, i64)>,
     asks_asked: BTreeSet<String>,
@@ -1210,6 +1214,11 @@ impl Feed {
             self.bots_at = bots_at;
             self.bots_enabled = bots_on;
             self.slice("bots", app_data::bots(facts), &mut changes);
+        }
+        if asks_moved || at(&facts.bot_exchanges) != self.exchanges_at {
+            self.exchanges_at = at(&facts.bot_exchanges);
+            let exchanges = app_data::bot_exchanges(facts);
+            self.slice("bot_exchanges", exchanges, &mut changes);
         }
         if self.bot_maker_at != Some(seen.bots.revision) {
             self.bot_maker_at = Some(seen.bots.revision);
@@ -1583,6 +1592,10 @@ pub(crate) fn feed(
     }
     ask_bot_versions(state, vis);
     if profile_changed {
+        state.modules.exchanges_asked.clear();
+    }
+    ask_bot_exchanges(state, vis);
+    if profile_changed {
         state.modules.automations_asked = None;
         state.modules.automation_versions_asked.clear();
     }
@@ -1831,10 +1844,30 @@ fn ask_bot_versions(state: &mut State, vis: &crate::visibility::SurfaceVisibilit
     }
 }
 
-/// Lets the automations, the versions of the bots and automations in view, and the asks their
-/// screens name, be asked for again on a new connection.
+/// Asks the home for each exchange between bots that a shown screen's subject names, and again once a bot has changed.
+fn ask_bot_exchanges(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
+    let named = named_by_subjects(state, vis, |subject| id_named(subject, "exchange"));
+    (state.modules.exchanges_asked).retain(|id, _| named.contains(id));
+    let changed = state.facts.bots_changed;
+    for exchange in named {
+        if state.modules.exchanges_asked.get(&exchange) == Some(&changed) {
+            continue;
+        }
+        let asked = state.daemon.send(&BotExchangesGetMessage {
+            exchange: exchange.clone(),
+            ..BotExchangesGetMessage::new()
+        });
+        if asked.is_ok() {
+            state.modules.exchanges_asked.insert(exchange, changed);
+        }
+    }
+}
+
+/// Lets the automations, the versions of the bots and automations in view, the exchanges between bots, and the asks
+/// their screens name, be asked for again on a new connection.
 pub(crate) fn reconnected(state: &mut State) {
     state.modules.versions_asked.clear();
+    state.modules.exchanges_asked.clear();
     state.modules.automations_asked = None;
     state.modules.automation_versions_asked.clear();
     state.modules.asks_asked.clear();

@@ -2,7 +2,6 @@
 # blood/promptreaders checks it: the list only gets shorter, as a reader gets a text of its own.
 bot-chat agents/agent-cli.md
 bot-chat agents/agent-tools.md
-bot-chat agents/agent-trust.md
 bot-chat agents/ask/cli.md
 bot-chat agents/ask/example-question.md
 bot-chat agents/ask/example.md
@@ -31,7 +30,6 @@ bot-chat agents/session/vent-rules.md
 bot-chat agents/session/vent-tools.md
 bot-routine agents/agent-cli.md
 bot-routine agents/agent-tools.md
-bot-routine agents/agent-trust.md
 bot-routine agents/ask/cli.md
 bot-routine agents/ask/example-question.md
 bot-routine agents/ask/example.md

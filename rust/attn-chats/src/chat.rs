@@ -62,9 +62,9 @@ use attn_claude_sdk::approvaljudge;
 use attn_foundation::crashpoint;
 use attn_harness::chatlog::{
     self, Add, AgentWork, Answer, Approval, ApprovalChoice, ApprovalState, Author, BackgroundTask,
-    Batch, CARD_ENTRY, Change, CompactTrigger, Conflict, Data, End, Ending, Failure, FailureKind,
-    Head, Input, InputChange, InputState, Mark, Move, NotRunning, Notice, NoticeEvent, Outcome,
-    TaskStep, Withdrawn, is_storage_failure, sent_alone_end,
+    Batch, CARD_ENTRY, CONTINUING_INPUT, Change, CompactTrigger, Conflict, Data, End, Ending,
+    Failure, FailureKind, Head, Input, InputChange, InputState, Mark, Move, NotRunning, Notice,
+    NoticeEvent, Outcome, TaskStep, Withdrawn, is_storage_failure, sent_alone_end,
 };
 use attn_harness::harness::{
     self as api, CHAT_IDLE_TIMER, CHAT_WAKE_TIMER, CompactionResult, Host, LaunchRequest, Left,
@@ -1796,7 +1796,7 @@ impl Chat {
             .check_model(ctx, &head.desired, false, api::Voice::User)
             .await?;
         let speech = self.log.speech_before(ended.seq).await?;
-        let id = format!("continue/{}", ended.id);
+        let id = format!("{CONTINUING_INPUT}{}", ended.id);
         let notice = Notice {
             event: NoticeEvent::CONTINUED,
             author: Some(self.h.person().await),

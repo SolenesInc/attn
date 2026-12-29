@@ -111,3 +111,21 @@ commands:
     result: BotRemoveResult
     errors:
       - {code: not_found, fix: "Name a bot that bot_ls lists."}
+
+  - name: bot_msg
+    summary: write to another bot
+    bots_only: true
+    runs: home
+    grant: own
+    effect: record
+    tool: true
+    doc: |
+      Sends a message to one of the user's other bots and wakes it. attn delivers its answer to your chat. The result includes the message id.
+    args:
+      - {name: bot, type: text, required: true, cli: pos, doc: "another bot, by a name that bot_ls lists"}
+      - {name: text, type: text, required: true, cli: pos, doc: "the whole message"}
+      - {name: no_answer, type: bool, cli: "--no-answer", doc: "nobody waits for an answer"}
+      - {name: re, type: text, cli: "--re", doc: "the id of the message that this one answers or follows"}
+    result: BotMsgResult
+    errors:
+      - {code: not_found, fix: "Name a bot that bot_ls lists."}

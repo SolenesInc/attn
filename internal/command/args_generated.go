@@ -200,6 +200,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"bot set":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nothing_to_set": "Pass at least one of {name}, {description}, {instructions}, {model} or {effort}.", "not_found": "Name a bot that bot_ls lists.", "bad_name": "Give the bot a name of one line that does not look like a bot id.", "exists": "Pick a {name} no other bot of the profile has."}},
 		"bot revert":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists.", "nothing_to_revert": "Set the text you want with bot_set.", "not_newest": "Read the bot with bot_show, then revert its newest version if you still want to."}},
 		"bot remove":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists."}},
+		"bot_msg":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists."}},
 		"brout show":              {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"brout apply":             {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"invalid_config": "Fix the field the message names and apply the file again."}},
 		"brout test":              {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
@@ -612,6 +613,13 @@ type BotRevertArgs struct {
 
 type BotRemoveArgs struct {
 	Bot string `json:"bot,omitempty"`
+}
+
+type BotMsgToolArgs struct {
+	Bot      string `json:"bot,omitempty"`
+	Text     string `json:"text,omitempty"`
+	NoAnswer bool   `json:"no_answer,omitempty"`
+	Re       string `json:"re,omitempty"`
 }
 
 type BroutShowArgs struct {

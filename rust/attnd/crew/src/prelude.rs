@@ -28,6 +28,7 @@ pub(crate) use crate::automations_session::DaemonMethods as _;
 pub(crate) use crate::awaited::DaemonMethods as _;
 pub(crate) use crate::background_launch::DaemonMethods as _;
 pub(crate) use crate::bot_commands::DaemonMethods as _;
+pub(crate) use crate::bot_messages::DaemonMethods as _;
 pub(crate) use crate::bot_turns::DaemonMethods as _;
 pub(crate) use crate::bots::DaemonMethods as _;
 pub(crate) use crate::chief_member::DaemonMethods as _;

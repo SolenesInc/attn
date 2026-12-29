@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
-    Ask, AuthorState, AutomationState, AutomationVersion, Bot, BotVersion, CrewMember,
+    Ask, AuthorState, AutomationState, AutomationVersion, Bot, BotExchange, BotVersion, CrewMember,
     DaemonWarning, DesktopTileContentMessage, Draft, GardenBed, GardenClosedCounts,
     GardenPlotReadMessage, GitOperation, Harness, HomePathsResult, InitialStateMessage,
     ModuleDataChangedEvent, ModuleFolderEvent, ModulePersonCommand, ModuleProgramsEvent,
@@ -210,6 +210,10 @@ pub struct Facts {
     /// The kept versions of the texts of each bot the app asked about, by bot id: of its
     /// instructions and its description, each newest first.
     pub bot_versions: Arc<BTreeMap<String, Vec<BotVersion>>>,
+    /// Each exchange between bots that the app asked about, by its id, with those that belong to its group.
+    pub bot_exchanges: Arc<BTreeMap<String, BotExchange>>,
+    /// Rises each time the daemon says that a bot of the selected profile changed, also when `bots` stays the same.
+    pub bots_changed: u64,
     /// When the daemon last said an agent retrieved a quick capture from its inbox, by capture
     /// id; `None` once it said the capture is unread again.
     pub capture_reads: Arc<BTreeMap<String, Option<String>>>,
@@ -1659,10 +1663,11 @@ impl Store {
             if profile != facts.profiles.selected {
                 return Slices::NONE;
             }
+            facts.bots_changed += 1;
             if facts.bots.len() == bots.len()
                 && facts.bots.iter().zip(&bots).all(|(a, b)| same_bot(a, b))
             {
-                return Slices::NONE;
+                return Slices::BOTS;
             }
             if facts
                 .bot_versions
@@ -1673,6 +1678,21 @@ impl Store {
                     .retain(|id, _| bots.iter().any(|b| b.id == *id));
             }
             facts.bots = Arc::new(bots);
+            Slices::BOTS
+        });
+    }
+
+    pub(crate) fn set_bot_exchanges(&self, exchanges: Vec<BotExchange>) {
+        self.change(|facts| {
+            let held = |new: &BotExchange| {
+                (facts.bot_exchanges.get(&new.id))
+                    .is_some_and(|held| serde_json::json!(held) == serde_json::json!(new))
+            };
+            if exchanges.iter().all(held) {
+                return Slices::NONE;
+            }
+            let read = (exchanges.into_iter()).map(|exchange| (exchange.id.clone(), exchange));
+            Arc::make_mut(&mut facts.bot_exchanges).extend(read);
             Slices::BOTS
         });
     }
@@ -1903,6 +1923,7 @@ impl Store {
                 facts.module_folders = Arc::default();
                 facts.bots = Arc::default();
                 facts.bot_versions = Arc::default();
+                facts.bot_exchanges = Arc::default();
                 facts.automations = Arc::default();
                 facts.automation_versions = Arc::default();
                 changed |= Slices::SETTINGS
