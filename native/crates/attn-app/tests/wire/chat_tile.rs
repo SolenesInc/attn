@@ -3316,13 +3316,16 @@ fn a_fenced_example_typed_with_shift_enter_leaves_the_following_question_outside
     daemon.on("chat_send", |_| talked());
     let mut world = opened(daemon);
     world.gesture(|app| app.click(Target::key(COMPOSER)));
-    for line in ["```", "x", "```"] {
+    for line in ["```", "---", "- **name**", "```"] {
         world.gesture(|app| app.type_text(line));
         press_chord(&mut world, "shift+enter");
     }
     world.gesture(|app| app.type_text("Why?"));
     press(&mut world, Key::Enter);
-    assert_eq!(sent(&world, "chat_send")[0]["text"], "```\nx\n```\nWhy?");
+    assert_eq!(
+        sent(&world, "chat_send")[0]["text"],
+        "```\n---\n- **name**\n```\nWhy?"
+    );
 }
 
 #[test]
