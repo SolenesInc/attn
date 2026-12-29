@@ -56,7 +56,9 @@ if [[ -n $display ]]; then
   cookie=$(mcookie)
   touch "$authority"
   xauth -f "$authority" add :0 . "$cookie"
-  read -r number < <(exec Xvfb -displayfd 1 -auth "$authority" -nolisten tcp -noreset -screen 0 2560x1440x24)
+  number=$((100 + RANDOM % 900))
+  while [[ -e /tmp/.X11-unix/X$number ]]; do number=$((number + 1)); done
+  read -r number < <(exec Xvfb ":$number" -displayfd 1 -auth "$authority" -nolisten tcp -noreset -screen 0 2560x1440x24)
   xauth -f "$authority" add ":$number" . "$cookie"
   echo 'unset WAYLAND_DISPLAY XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE' >> "$tool_home/base"
   printf 'export DISPLAY=:%s XAUTHORITY=%q\n' "$number" "$authority" >> "$tool_home/base"
