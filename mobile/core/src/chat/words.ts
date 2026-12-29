@@ -153,8 +153,8 @@ export const sameDay = (one: number, other: number): boolean =>
 export const dayName = (at: number, now: number): string => {
   if (sameDay(at, now)) return 'Today'
   const day = new Date(at)
-  const year = day.getFullYear() === new Date(now).getFullYear() ? '' : ` ${day.getFullYear()}`
-  return `${weekdays[day.getDay()]}, ${day.getDate()} ${months[day.getMonth()]}${year}`
+  const year = day.getFullYear() === new Date(now).getFullYear() ? '' : `, ${day.getFullYear()}`
+  return `${weekdays[day.getDay()]}, ${months[day.getMonth()]} ${day.getDate()}${year}`
 }
 
 /** The limit that stopped a run. A home before api 45 names it beside the failure's reason. */

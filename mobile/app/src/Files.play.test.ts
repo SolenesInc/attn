@@ -105,7 +105,7 @@ describe('files that an ask links, on the phone', () => {
           ['play', 'home/key/run.mp4', 'video/mp4'],
         )
         yield* w.answer(played, true)
-        yield* says(w, /This phone keeps the file until \w+, 9 November/)
+        yield* says(w, /This phone keeps the file until \w+, November 9/)
         assert.isFalse(w.openedLinks()[0]!.open)
 
         yield* w.press(role('button', 'Play'))
