@@ -11,7 +11,7 @@ readonly usage="usage: rust-build-store.sh provide <recipe> [--target TRIPLE]
        rust-build-store.sh provide-variants <list-file>
        rust-build-store.sh key <recipe> [--target TRIPLE]
        rust-build-store.sh entry <recipe> [--target TRIPLE]
-       rust-build-store.sh ensure-toolchain <recipe>
+       rust-build-store.sh ensure-toolchain <recipe> [--target TRIPLE]
        rust-build-store.sh build-env <recipe> [--target TRIPLE]
 recipes: attn attn-pty-host attn-app attn-module-check attnd-linked rust-attnd"
 readonly idle_minutes=$((7 * 24 * 60))
@@ -168,13 +168,20 @@ recipe_key() {
 }
 
 ensure_toolchain() {
-  local channel installed
+  local channel installed targets
   command -v rustup >/dev/null || return 0
   channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$repo/rust-toolchain.toml")"
   [[ -n "$channel" ]] || die "rust-toolchain.toml names no channel"
   installed="$(rustup toolchain list)"
-  [[ $'\n'"$installed" == *$'\n'"$channel"-* ]] && return 0
-  (cd "$repo/$workspace" && env -u RUSTUP_TOOLCHAIN rustup toolchain install) >&2
+  if [[ $'\n'"$installed" != *$'\n'"$channel"-* ]]; then
+    (cd "$repo/$workspace" && env -u RUSTUP_TOOLCHAIN rustup toolchain install) >&2
+  fi
+  if [[ -n "$cross_target" ]]; then
+    targets="$(cd "$repo/$workspace" && env -u RUSTUP_TOOLCHAIN rustup target list --installed)"
+    if [[ $'\n'"$targets"$'\n' != *$'\n'"$triple"$'\n'* ]]; then
+      (cd "$repo/$workspace" && env -u RUSTUP_TOOLCHAIN rustup target add "$triple") >&2
+    fi
+  fi
 }
 
 entry_for() {
@@ -182,26 +189,98 @@ entry_for() {
 }
 
 link_vars=()
+link_kit_dir=""
 
 set_link_vars() {
-  [[ -n "$link_target" ]] || return 0
-  local triple_env upper zig
+  local triple_env upper zig empty_sdk zig_cache
   triple_env="$(printf '%s' "$triple" | tr '-' '_')"
   upper="$(printf '%s' "$triple_env" | tr '[:lower:]' '[:upper:]')"
-  zig="$(vt_zig)"
-  [[ -n "$zig" ]] || die "cannot cross-build for $triple: no zig found"
-  link_vars=(
-    "ATTN_RUST_LINK_TARGET=$link_target"
-    "ZIG=$zig"
-    "CC_$triple_env=$repo/scripts/rust-zig-linker.sh"
-    "AR_$triple_env=$repo/scripts/rust-zig-ar.sh"
-    "CARGO_TARGET_${upper}_LINKER=$repo/scripts/rust-zig-linker.sh"
-  )
+  if [[ -n "$link_target" ]]; then
+    zig="$(vt_zig)"
+    [[ -n "$zig" ]] || die "cannot cross-build for $triple: no zig found"
+    link_vars=(
+      "ATTN_RUST_LINK_TARGET=$link_target"
+      "ZIG=$zig"
+      "CC_$triple_env=$repo/scripts/rust-zig-linker.sh"
+      "AR_$triple_env=$repo/scripts/rust-zig-ar.sh"
+      "CARGO_TARGET_${upper}_LINKER=$repo/scripts/rust-zig-linker.sh"
+    )
+  elif [[ -n "$link_kit" ]]; then
+    zig="$(vt_zig)"
+    [[ -n "$zig" ]] || die "cannot cross-build for $triple: no zig found"
+    empty_sdk="$(dirname "$store")/empty-sdk"
+    zig_cache="$(dirname "$store")/zig-cache"
+    mkdir -p "$empty_sdk" "$zig_cache"
+    link_vars=(
+      "ZIG=$zig"
+      "ZIG_GLOBAL_CACHE_DIR=$zig_cache"
+      "SDKROOT=$empty_sdk"
+      "MACOSX_DEPLOYMENT_TARGET=11.0"
+      "CC_$triple_env=$repo/scripts/rust-mac-cc.sh"
+      "CXX_$triple_env=$repo/scripts/rust-mac-cxx.sh"
+      "AR_$triple_env=$repo/scripts/rust-zig-ar.sh"
+      "CARGO_TARGET_${upper}_LINKER=$repo/scripts/rust-link-kit.sh"
+      "ATTN_LINK_KIT_DIR=$link_kit_dir"
+    )
+  fi
 }
 
-# The crate rust/attnd/documents reads the program by a path from its own folder. The full path would name the worktree,
-# and mbx then compiles that crate again in every worktree.
+notebook_sync_section=""
+
+notebook_sync_key() {
+  (
+    cd "$repo"
+    printf '%s\n' attn-notebook-sync "$triple"
+    go version
+    input_sums cmd/attn-notebook-sync go.mod go.sum scripts/build-notebook-sync.sh
+  ) | sha256 | cut -d' ' -f1
+}
+
+provide_notebook_sync_section() {
+  local sync_key sync_entry sync_section sync_bin sync_sum pending
+  sync_key="$(notebook_sync_key)"
+  sync_entry="$store/attn-notebook-sync/$sync_key"
+  sync_section="$sync_entry/section"
+  if [[ -f "$sync_section" ]]; then
+    touch "$sync_entry"
+    notebook_sync_section="$sync_section"
+    return
+  fi
+  mkdir -p "$store"
+  sync_bin="$(mktemp "$store/.notebook-sync.XXXXXX")"
+  pending="$(mktemp "$store/.notebook-sync-section.XXXXXX")"
+  if ! bash "$repo/scripts/build-notebook-sync.sh" "$sync_bin" >&2; then
+    rm -f "$sync_bin" "$pending"
+    return 1
+  fi
+  sync_sum="$(sha256 "$sync_bin" | cut -d' ' -f1)"
+  if ! {
+    printf 'attn-notebook-sync sha256:%s' "$sync_sum"
+    gzip -c "$sync_bin"
+  } >"$pending"; then
+    rm -f "$sync_bin" "$pending"
+    return 1
+  fi
+  rm -f "$sync_bin"
+  mkdir -p "$sync_entry"
+  mv -f "$pending" "$sync_section"
+  notebook_sync_section="$sync_section"
+}
+
+# The crate rust/attnd/documents (on Linux) and rust/attnd (on macOS) read the program by a path from their own folder.
+# The full path would name the worktree, and mbx then compiles that crate again in every worktree.
 build_notebook_sync() {
+  [[ -z "$link_kit" ]] || return 0
+  if [[ "$triple" == *-apple-darwin ]]; then
+    provide_notebook_sync_section
+    local section="$1/$triple/attn-notebook-sync.section"
+    mkdir -p "$(dirname "$repo/$workspace/$section")"
+    if ! cmp -s "$notebook_sync_section" "$repo/$workspace/$section"; then
+      cp "$notebook_sync_section" "$repo/$workspace/$section"
+    fi
+    link_vars+=("ATTN_NOTEBOOK_SYNC_SECTION=../$section")
+    return
+  fi
   local program="$1/$triple/attn-notebook-sync"
   bash "$repo/scripts/build-notebook-sync.sh" "$repo/$workspace/$program" ${link_target:+--target "$triple"} >&2
   link_vars+=("ATTN_NOTEBOOK_SYNC_PROGRAM=../../$program")
@@ -211,7 +290,7 @@ cargo_build() {
   local messages="$1"
   local build_env=(${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"})
   local args=(cargo build --locked --message-format=json-render-diagnostics --target-dir "$target_dir" ${cargo_args[@]+"${cargo_args[@]}"} ${tests_too[@]+"${tests_too[@]}"})
-  [[ -z "$link_target" ]] || args+=(--target "$triple")
+  [[ -z "$cross_target" ]] || args+=(--target "$triple")
   (
     cd "$repo/$workspace"
     env -u RUSTUP_TOOLCHAIN ${build_env[@]+"${build_env[@]}"} "${args[@]}"
@@ -219,7 +298,7 @@ cargo_build() {
 }
 
 output_dir() {
-  if [[ -n "$link_target" ]]; then
+  if [[ -n "$cross_target" ]]; then
     printf '%s/%s/%s' "$target_dir" "$triple" "$profile"
   else
     printf '%s/%s' "$target_dir" "$profile"
@@ -354,6 +433,15 @@ place_by_rename() {
   mv -f "$pending" "$destination"
 }
 
+pack_link_kit() {
+  local source_dir="$1" destination="$2" pending
+  mkdir -p "$(dirname "$destination")"
+  pending="$(mktemp "$destination.XXXXXX")"
+  COPYFILE_DISABLE=1 tar -C "$source_dir" -czf "$pending" .
+  chmod 644 "$pending"
+  mv -f "$pending" "$destination"
+}
+
 evict_idle_entries() {
   find "$store" -mindepth 2 -maxdepth 2 -type d -mmin "+$idle_minutes" -exec rm -rf {} +
 }
@@ -428,7 +516,7 @@ move_to_the_shared_folder() {
   shared_attnd="$(dirname "$store")/attnd-build-$machine_cargo"
   [[ "$profile" == release ]] || shared_attnd+="-$profile"
   # Cargo loads every member of the workspace, also the one that the key leaves out.
-  inputs=("${roots[@]}" rust/attn-testworld rust-toolchain.toml .tool-versions scripts/lib/{libghostty-vt,sha256}.sh scripts/rust-zig-{linker,ar}.sh)
+  inputs=("${roots[@]}" rust/attn-testworld rust-toolchain.toml .tool-versions scripts/lib/{libghostty-vt,sha256}.sh scripts/rust-zig-{linker,ar}.sh scripts/rust-mac-{cc,cxx}.sh scripts/rust-link-kit.sh)
   mkdir -p "$shared_attnd"
   if ! cmp -s "$repo/rust-toolchain.toml" "$shared_attnd/rust-toolchain.toml" || is_over_the_limit "$shared_attnd/rust/target"; then
     rm -rf "$shared_attnd/rust/target"
@@ -446,31 +534,148 @@ move_to_the_shared_folder() {
   target_dir="$repo/$workspace/target"
 }
 
+link_from_kit() {
+  local kit_tar="$1" entry="$2" args=() arg skip=0 filelist_idx=0
+  kit_unpack_dir="$(mktemp -d "$store/.kit-unpack.XXXXXX")"
+  linked_bin="$(mktemp "$store/.linked.XXXXXX")"
+  if ! tar -xzf "$kit_tar" -C "$kit_unpack_dir" 2>/dev/null; then
+    rm -rf "$kit_unpack_dir" "$linked_bin"
+    kit_unpack_dir="" linked_bin=""
+    return 1
+  fi
+  if [[ ! -f "$kit_unpack_dir/args" ]]; then
+    rm -rf "$kit_unpack_dir" "$linked_bin"
+    kit_unpack_dir="" linked_bin=""
+    return 1
+  fi
+  while IFS= read -r arg; do
+    if [[ "$skip" == 1 ]]; then
+      skip=0
+      continue
+    fi
+    case "$arg" in
+      IN/*)
+        local file="${arg#IN/}"
+        if [[ ! -f "$kit_unpack_dir/in/$file" ]]; then
+          rm -rf "$kit_unpack_dir" "$linked_bin"
+          kit_unpack_dir="" linked_bin=""
+          return 1
+        fi
+        args+=("$kit_unpack_dir/in/$file")
+        ;;
+      FILELIST/*)
+        local list_name list_src list_out line
+        list_name="${arg#FILELIST/}"
+        list_src="$kit_unpack_dir/in/$list_name"
+        if [[ ! -f "$list_src" ]]; then
+          rm -rf "$kit_unpack_dir" "$linked_bin"
+          kit_unpack_dir="" linked_bin=""
+          return 1
+        fi
+        filelist_idx=$((filelist_idx + 1))
+        list_out="$kit_unpack_dir/filelist.$filelist_idx"
+        : > "$list_out"
+        while IFS= read -r line || [[ -n "$line" ]]; do
+          [[ -n "$line" ]] || continue
+          if [[ ! -f "$kit_unpack_dir/in/$line" ]]; then
+            rm -rf "$kit_unpack_dir" "$linked_bin"
+            kit_unpack_dir="" linked_bin=""
+            return 1
+          fi
+          printf '%s\n' "$kit_unpack_dir/in/$line" >> "$list_out"
+        done < "$list_src"
+        args+=(-Xlinker -filelist -Xlinker "$list_out")
+        ;;
+      WL_FILE/*)
+        local rest="${arg#WL_FILE/}" flag file
+        flag="${rest%%/*}"
+        file="${rest#*/}"
+        if [[ ! -f "$kit_unpack_dir/in/$file" ]]; then
+          rm -rf "$kit_unpack_dir" "$linked_bin"
+          kit_unpack_dir="" linked_bin=""
+          return 1
+        fi
+        args+=(-Xlinker "$flag" -Xlinker "$kit_unpack_dir/in/$file")
+        ;;
+      -L) skip=1 ;;
+      -L*) ;;
+      *) args+=("$arg") ;;
+    esac
+  done < "$kit_unpack_dir/args"
+  if [[ "$recipe" == rust-attnd ]]; then
+    if ! provide_notebook_sync_section; then
+      rm -rf "$kit_unpack_dir" "$linked_bin"
+      kit_unpack_dir="" linked_bin=""
+      return 1
+    fi
+    args+=(-Xlinker -sectcreate -Xlinker __DATA -Xlinker __attn_sync -Xlinker "$notebook_sync_section")
+  fi
+  if ! cc "${args[@]}" -o "$linked_bin" >&2; then
+    rm -rf "$kit_unpack_dir" "$linked_bin"
+    kit_unpack_dir="" linked_bin=""
+    return 1
+  fi
+  chmod 755 "$linked_bin"
+  mkdir -p "$entry"
+  mv -f "$linked_bin" "$entry/$binary"
+  rm -rf "$kit_unpack_dir"
+  kit_unpack_dir="" linked_bin=""
+  return 0
+}
+
 # ATTN_BUILD_STORE=<ssh destination>:<folder> names a store like this one on a machine that builds ahead. An entry has the
 # same name in both, because its key covers all that goes into the build.
 fetch_from_the_far_store() {
-  local entry="$1" machine folder status=0 started=$SECONDS
-  [[ "$profile" == release && -n "${ATTN_BUILD_STORE:-}" ]] || return 1
+  local entry="$1" machine folder status=0 started=$SECONDS remote_cmd kind=""
+  [[ -z "$link_kit" && "$profile" == release && -n "${ATTN_BUILD_STORE:-}" ]] || return 1
   machine="${ATTN_BUILD_STORE%:*}" folder="${ATTN_BUILD_STORE##*:}"
   if [[ "$ATTN_BUILD_STORE" != *:* || -z "$machine" || -z "$folder" ]]; then
     echo "rust-build-store: ATTN_BUILD_STORE is '$ATTN_BUILD_STORE' and not <ssh destination>:<folder>, so $recipe is compiled here" >&2
     return 1
   fi
   fetched="$(mktemp "$store/.fetched.XXXXXX")"
-  trap 'rm -f "$fetched"' EXIT
+  fetched_kind="$(mktemp "$store/.fetched-kind.XXXXXX")"
+  kit_unpack_dir="" linked_bin=""
+  trap 'rm -rf "$fetched" "$fetched_kind" "$kit_unpack_dir" "$linked_bin"' EXIT
+  if [[ "$triple" == aarch64-apple-darwin && "$host" == aarch64-apple-darwin ]]; then
+    remote_cmd="sh -c 'if [ -f \"\$1\" ]; then echo BIN; cat \"\$1\"; elif [ -f \"\$1.link-kit.tar.gz\" ]; then echo KIT; cat \"\$1.link-kit.tar.gz\"; else exit 1; fi' sh '$folder/$recipe/$(basename "$entry")/$binary'"
+  else
+    remote_cmd="sh -c 'if [ -f \"\$1\" ]; then echo BIN; cat \"\$1\"; else exit 1; fi' sh '$folder/$recipe/$(basename "$entry")/$binary'"
+  fi
   # macOS has no timeout program. ControlMaster=no, because a connection that ssh keeps open for later holds this
   # script's stderr, and whoever reads that waits for its end.
   perl -e 'alarm shift; exec @ARGV or exit 127' "$fetch_limit_seconds" \
     ssh -n -o BatchMode=yes -o ConnectTimeout=3 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o ControlMaster=no \
-    "$machine" "cat '$folder/$recipe/$(basename "$entry")/$binary' 2>/dev/null" >"$fetched" || status=$?
-  if [[ "$status" == 0 && -s "$fetched" ]]; then
+    "$machine" "$remote_cmd" | {
+      if IFS= read -r kind_line; then
+        printf '%s\n' "$kind_line" >"$fetched_kind"
+        cat >"$fetched"
+      fi
+    } || status=$?
+  kind="$(cat "$fetched_kind" 2>/dev/null || true)"
+  rm -f "$fetched_kind"
+  if [[ "$status" == 0 && -s "$fetched" && "$kind" == BIN ]]; then
     chmod 755 "$fetched"
     mkdir -p "$entry"
     mv -f "$fetched" "$entry/$binary"
+    trap - EXIT
     echo "rust-build-store: $recipe for $triple was built ahead, fetched from $machine in $((SECONDS - started)) s" >&2
     return 0
   fi
+  if [[ "$status" == 0 && -s "$fetched" && "$kind" == KIT ]]; then
+    if link_from_kit "$fetched" "$entry"; then
+      rm -f "$fetched"
+      trap - EXIT
+      echo "rust-build-store: $recipe for $triple was built ahead, fetched from $machine and linked in $((SECONDS - started)) s" >&2
+      return 0
+    fi
+    rm -f "$fetched"
+    trap - EXIT
+    echo "rust-build-store: linking $recipe from $machine failed, so it is compiled here" >&2
+    return 1
+  fi
   rm -f "$fetched"
+  trap - EXIT
   case "$status" in
     0 | 1) echo "rust-build-store: $machine has no $recipe for $triple from this source, so it is compiled here" >&2 ;;
     142) echo "rust-build-store: $machine did not send $recipe within $fetch_limit_seconds s, so it is compiled here" >&2 ;;
@@ -479,12 +684,27 @@ fetch_from_the_far_store() {
   return 1
 }
 
+clear_stale_link_kit_output() {
+  local dir dep base stem
+  dir="$(output_dir)"
+  rm -f "$dir/$binary"
+  stem="${binary//-/_}"
+  for dep in "$dir/deps/${stem}"-*; do
+    [[ -f "$dep" ]] || continue
+    base="$(basename "$dep")"
+    [[ "$base" != *.* ]] || continue
+    rm -f "$dep"
+  done
+}
+
 provide() {
-  local key entry built_dir
+  local key entry built_dir artifact_name
+  artifact_name="$binary"
+  [[ -z "$link_kit" ]] || artifact_name="$binary.link-kit.tar.gz"
   key="$(recipe_key)"
   entry="$(entry_for "$key")"
-  provided="$entry/$binary" provided_stored=1
-  if [[ -f "$entry/$binary" ]]; then
+  provided="$entry/$artifact_name" provided_stored=1
+  if [[ -f "$provided" ]]; then
     touch "$entry"
     return
   fi
@@ -499,24 +719,41 @@ provide() {
     move_to_the_shared_folder
     key="$(recipe_key)"
     entry="$(entry_for "$key")"
-    provided="$entry/$binary"
+    provided="$entry/$artifact_name"
     [[ ! -f "$provided" ]] || return 0
   fi
+  messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
+  link_kit_dir=""
+  if [[ -n "$link_kit" ]]; then
+    link_kit_dir="$(mktemp -d "$store/.link-kit.XXXXXX")"
+    clear_stale_link_kit_output
+  fi
+  trap 'rm -rf "$messages" "$link_kit_dir"' EXIT
   set_link_vars
   [[ "$recipe" != rust-attnd ]] || build_notebook_sync target/notebook-sync 7>&- 8>&- 9>&-
   build_the_tests_too
-  messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
-  trap 'rm -f "$messages"' EXIT
   cargo_build "$messages" 7>&- 8>&- 9>&-
   built_dir="$(output_dir)"
   check_inputs "$messages" "$built_dir"
   rm -f "$messages"
   if [[ "$(recipe_key)" != "$key" ]]; then
+    rm -rf "$link_kit_dir"
+    trap - EXIT
+    if [[ -n "$link_kit" ]]; then
+      die "$recipe's inputs changed while building its link kit"
+    fi
     echo "warning: $recipe's inputs changed during the build, so this binary is not stored" >&2
     provided="$built_dir/$binary" provided_stored=""
     return
   fi
-  place_by_rename "$built_dir/$binary" "$entry/$binary"
+  if [[ -n "$link_kit" ]]; then
+    [[ -f "$link_kit_dir/args" ]] || die "linker wrote no link kit at $link_kit_dir"
+    pack_link_kit "$link_kit_dir" "$entry/$artifact_name"
+    rm -rf "$link_kit_dir"
+  else
+    place_by_rename "$built_dir/$binary" "$entry/$binary"
+  fi
+  trap - EXIT
   clean_the_store
 }
 
@@ -585,11 +822,26 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "$name" ]] || die "$usage"
 
+host="$(host_triple)"
+triple="$host"
 link_target=""
-triple="$(host_triple)"
+link_kit=""
+cross_target=""
 if [[ -n "$target" ]]; then
-  link_target="$(zig_link_target "$target")"
   triple="$target"
+  case "$target" in
+    x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu)
+      link_target="$(zig_link_target "$target")"
+      cross_target=1
+      ;;
+    aarch64-apple-darwin)
+      if [[ "$host" != aarch64-apple-darwin ]]; then
+        link_kit=1
+        cross_target=1
+      fi
+      ;;
+    *) die "cannot cross-build for '$target': --target takes x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu or aarch64-apple-darwin" ;;
+  esac
 fi
 
 case "$command" in

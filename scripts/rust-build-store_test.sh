@@ -9,7 +9,7 @@ store="$XDG_CACHE_HOME/attn/rust-builds"
 unset ATTN_BUILD_STORE ATTN_BUILD_STORE_LIMIT_GB
 
 mkdir -p "$work/bin" "$work/repo/scripts/lib" "$work/repo/cli/attn/src"
-cp "$root/scripts/rust-cli.sh" "$root/scripts/rust-zig-linker.sh" "$root/scripts/rust-zig-ar.sh" "$work/repo/scripts/"
+cp "$root/scripts/rust-cli.sh" "$root/scripts/rust-zig-linker.sh" "$root/scripts/rust-zig-ar.sh" "$root/scripts/rust-mac-cc.sh" "$root/scripts/rust-mac-cxx.sh" "$root/scripts/rust-link-kit.sh" "$work/repo/scripts/"
 cp "$root/scripts/lib/rust-build-store.sh" "$root/scripts/lib/libghostty-vt.sh" "$root/scripts/lib/sha256.sh" "$root/scripts/lib/lock-fd.sh" "$root/scripts/lib/machine-cargo.sh" "$root/scripts/lib/rust-build-turn.sh" "$work/repo/scripts/lib/"
 cp "$root/rust-toolchain.toml" "$work/repo/"
 printf '[workspace]\nmembers = ["attn"]\nresolver = "2"\n' > "$work/repo/cli/Cargo.toml"
@@ -206,10 +206,17 @@ attnd="$(in_worktree repo)" || { cat "$work/attnd.log"; exit 1; }
 mkdir "$work/third/rust/attnd/documents"
 cat > "$work/third/rust/attnd/build.rs" <<'EOF'
 fn main() {
-    let program = format!("documents/{}", std::env::var("ATTN_NOTEBOOK_SYNC_PROGRAM").unwrap());
-    assert!(std::path::Path::new(&program).is_file(), "{program} is no path of the Notebook sync program from rust/attnd/documents");
-    println!("cargo::rerun-if-env-changed=ATTN_NOTEBOOK_SYNC_PROGRAM");
-    println!("cargo::rerun-if-changed={program}");
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos") {
+        let section = std::env::var("ATTN_NOTEBOOK_SYNC_SECTION").unwrap();
+        assert!(std::path::Path::new(&section).is_file(), "{section} is no path of the Notebook sync section from rust/attnd");
+        println!("cargo::rerun-if-env-changed=ATTN_NOTEBOOK_SYNC_SECTION");
+        println!("cargo::rerun-if-changed={section}");
+    } else {
+        let program = format!("documents/{}", std::env::var("ATTN_NOTEBOOK_SYNC_PROGRAM").unwrap());
+        assert!(std::path::Path::new(&program).is_file(), "{program} is no path of the Notebook sync program from rust/attnd/documents");
+        println!("cargo::rerun-if-env-changed=ATTN_NOTEBOOK_SYNC_PROGRAM");
+        println!("cargo::rerun-if-changed={program}");
+    }
 }
 EOF
 printf 'fn main() { println!("{} {}", attn_low::low(), env!("ATTN_PTY_HOST_SNAPSHOT_FORMAT")); }\n#[test]\nfn runs() {}\n' > "$work/third/rust/attnd/src/main.rs"
@@ -295,7 +302,7 @@ mkdir -p "$far/attn" "$work/empty"
 say() { printf 'pub fn greeting() -> &'"'"'static str { "%s" }\n' "$1" > "$work/second/cli/attn/src/lib.rs"; }
 only_finished_programs() {
   local strays
-  strays="$(find "$store" -type f ! -name '*.lock' ! -name attn ! -name attnd ! -name attn-pty-host)"
+  strays="$(find "$store" -type f ! -name '*.lock' ! -name attn ! -name attnd ! -name attn-pty-host ! -name section)"
   [[ -z "$strays" ]] || { echo "the store holds an unfinished file $1: $strays" >&2; exit 1; }
 }
 built_ahead() {
@@ -351,4 +358,156 @@ built_ahead 'the newest'
 [[ "$(find "$store" -mindepth 2 -maxdepth 2 -type d | wc -l)" -gt 1 ]]
 newest="$(ATTN_BUILD_STORE="far:$far" ATTN_BUILD_STORE_LIMIT_GB=0 provide_attn_at "$work/second" 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
 [[ "$("$newest")" == 'the newest' && "$(find "$store" -mindepth 2 -maxdepth 2 -type d)" == "$(dirname "$newest")" ]] || { echo 'a store over the limit that its caller set kept more than the newest entry' >&2; exit 1; }
+
+# Cross-host key parity: Linux --target aarch64-apple-darwin (link_kit=1) must match Mac native key.
+mkdir -p "$work/uname-linux" "$work/uname-mac"
+cat > "$work/uname-linux/uname" <<'SH'
+#!/usr/bin/env bash
+case "${1:-}" in -s) echo Linux ;; -m) echo x86_64 ;; *) echo Linux ;; esac
+SH
+cat > "$work/uname-mac/uname" <<'SH'
+#!/usr/bin/env bash
+case "${1:-}" in -s) echo Darwin ;; -m) echo arm64 ;; *) echo Darwin ;; esac
+SH
+chmod +x "$work/uname-linux/uname" "$work/uname-mac/uname"
+linux_mac_key="$(PATH="$work/uname-linux:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd --target aarch64-apple-darwin)"
+mac_native_key="$(PATH="$work/uname-mac:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
+[[ "$linux_mac_key" == "$mac_native_key" ]] || { echo "Linux link-kit key ($linux_mac_key) differs from Mac native key ($mac_native_key)" >&2; exit 1; }
+
+# Link kit capture, Mac linking with attn-notebook-sync section, response/filelist/exported_symbols_list, and fallback on damaged kits.
+if [[ "$triple" == aarch64-apple-darwin ]]; then
+  sed -i.bak 's/^readonly stored_attnds_limit_gb=.*/readonly stored_attnds_limit_gb=20/' "$work/repo/scripts/lib/rust-build-store.sh"
+  cat > "$work/repo/scripts/build-notebook-sync.sh" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+echo sync-build >> "$work/sync-builds"
+mkdir -p "\$(dirname "\$1")"
+cat "$work/repo/cmd/attn-notebook-sync/input" > "\$1"
+EOF
+  chmod +x "$work/repo/scripts/build-notebook-sync.sh"
+  sync_builds() { [[ -f "$work/sync-builds" ]] && wc -l < "$work/sync-builds" | tr -d ' ' || echo 0; }
+
+  kit_stage="$work/kit-stage"
+  cat > "$work/repo/rust/attnd/src/main.rs" <<'RS'
+fn main() { println!("{} from link kit", attn_low::low()); }
+RS
+  rm -f "$work/repo/rust/attnd/src/gone.rs"
+  kit_key="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
+  rm -rf "$store/rust-attnd/$kit_key" "$store/attn-notebook-sync"
+  (
+    cd "$work/repo/rust"
+    ATTN_LINK_KIT_DIR="$kit_stage" CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$work/repo/scripts/rust-link-kit.sh" \
+      cargo build --locked --release -p attnd --target aarch64-apple-darwin --target-dir "$work/kit-target" >/dev/null 2>&1
+  )
+  rm -rf "$work/kit-target"
+  [[ -f "$kit_stage/args" ]] || { echo 'rust-link-kit.sh wrote no args file' >&2; exit 1; }
+  ! grep -qF "$work/" "$kit_stage/args" || { echo 'rust-link-kit.sh kept a host build path in args' >&2; cat "$kit_stage/args" >&2; exit 1; }
+  mkdir -p "$far/rust-attnd/$kit_key"
+  COPYFILE_DISABLE=1 tar -C "$kit_stage" -czf "$far/rust-attnd/$kit_key/attnd.link-kit.tar.gz" .
+
+  attnd="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
+  [[ "$("$attnd")" == 'low from link kit' ]] || { echo "linked attnd printed wrong output: $("$attnd")" >&2; exit 1; }
+  ! grep -q 'Compiling ' "$work/kit.log" || { echo 'linking a fetched kit ran cargo' >&2; cat "$work/kit.log" >&2; exit 1; }
+  grep -q "^rust-build-store: rust-attnd for $triple was built ahead, fetched from far and linked in [0-9]* s$" "$work/kit.log" || { cat "$work/kit.log"; exit 1; }
+  bash "$root/scripts/check-attnd-carries-sync.sh" "$attnd" || { echo 'linked attnd did not carry attn-notebook-sync' >&2; exit 1; }
+  [[ "$(sync_builds)" == 1 ]] || { echo "expected 1 notebook-sync build, got $(sync_builds)" >&2; exit 1; }
+  only_finished_programs 'after linking a kit'
+
+  # Rust-only change reuses cached attn-notebook-sync section without running build-notebook-sync.sh again.
+  cat > "$work/repo/rust/attnd/src/main.rs" <<'RS'
+fn main() { println!("{} from link kit two", attn_low::low()); }
+RS
+  kit_key2="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
+  (
+    cd "$work/repo/rust"
+    ATTN_LINK_KIT_DIR="$kit_stage" CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$work/repo/scripts/rust-link-kit.sh" \
+      cargo build --locked --release -p attnd --target aarch64-apple-darwin --target-dir "$work/kit-target" >/dev/null 2>&1
+  )
+  rm -rf "$work/kit-target"
+  mkdir -p "$far/rust-attnd/$kit_key2"
+  COPYFILE_DISABLE=1 tar -C "$kit_stage" -czf "$far/rust-attnd/$kit_key2/attnd.link-kit.tar.gz" .
+  attnd2="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
+  [[ "$("$attnd2")" == 'low from link kit two' && "$(sync_builds)" == 1 ]] || { echo "notebook-sync rebuilt when only Rust changed: $(sync_builds)" >&2; exit 1; }
+
+  # Changing cmd/attn-notebook-sync changes the key, rebuilds attn-notebook-sync, and embeds the new sha256.
+  printf 'updated sync\n' > "$work/repo/cmd/attn-notebook-sync/input"
+  updated_sync_sha="$(shasum -a 256 "$work/repo/cmd/attn-notebook-sync/input" | cut -d' ' -f1)"
+  kit_key3="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
+  [[ "$kit_key3" != "$kit_key2" ]] || { echo 'changing cmd/attn-notebook-sync did not change rust-attnd key' >&2; exit 1; }
+  mkdir -p "$far/rust-attnd/$kit_key3"
+  cp "$far/rust-attnd/$kit_key2/attnd.link-kit.tar.gz" "$far/rust-attnd/$kit_key3/attnd.link-kit.tar.gz"
+  attnd3="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
+  [[ "$(sync_builds)" == 2 ]] || { echo "notebook-sync did not rebuild when its input changed: $(sync_builds)" >&2; exit 1; }
+  bash "$root/scripts/check-attnd-carries-sync.sh" "$attnd3" || { echo 'relinked attnd did not carry updated attn-notebook-sync' >&2; exit 1; }
+  LC_ALL=C grep -aqF "attn-notebook-sync sha256:$updated_sync_sha" "$attnd3" || { echo "relinked attnd did not carry updated sync sha256 $updated_sync_sha" >&2; exit 1; }
+
+  # End-to-end capture and link of response file (@rsp), -filelist, -exported_symbols_list, and stripped -L flags.
+  mkdir -p "$work/rsp-src"
+  cat > "$work/rsp-src/main.c" <<'C'
+#include <stdio.h>
+extern const char *from_filelist(void);
+int main(void) { puts(from_filelist()); return 0; }
+C
+  cat > "$work/rsp-src/helper.c" <<'C'
+const char *from_filelist(void) { return "via filelist and rsp"; }
+C
+  cc -arch arm64 -c "$work/rsp-src/main.c" -o "$work/rsp-src/main.o"
+  cc -arch arm64 -c "$work/rsp-src/helper.c" -o "$work/rsp-src/helper.o"
+  printf '_main\n' > "$work/rsp-src/syms.txt"
+  printf '%s\n' "$work/rsp-src/helper.o" > "$work/rsp-src/objects.list"
+  printf '"%s"\n-L\n/linux/only/dir\n-L/another/linux/dir\n-Wl,-filelist,%s\n-Wl,-exported_symbols_list,%s\n-arch\narm64\n-o\n"%s"\n' \
+    "$work/rsp-src/main.o" "$work/rsp-src/objects.list" "$work/rsp-src/syms.txt" "$work/rsp-src/out-bin" > "$work/rsp-src/rsp"
+  ATTN_LINK_KIT_DIR="$work/rsp-kit" bash "$work/repo/scripts/rust-link-kit.sh" "@$work/rsp-src/rsp"
+  [[ -x "$work/rsp-src/out-bin" ]] || { echo 'rust-link-kit.sh did not write placeholder executable' >&2; exit 1; }
+  rm -rf "$work/rsp-src"
+  cat > "$work/repo/rust/attnd/src/main.rs" <<'RS'
+fn main() { println!("should not compile when rsp kit links"); }
+RS
+  rsp_key="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
+  mkdir -p "$far/rust-attnd/$rsp_key"
+  COPYFILE_DISABLE=1 tar -C "$work/rsp-kit" -czf "$far/rust-attnd/$rsp_key/attnd.link-kit.tar.gz" .
+  attnd_rsp="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
+  [[ "$("$attnd_rsp")" == 'via filelist and rsp' ]] || { echo "rsp/filelist kit produced wrong output: $("$attnd_rsp")" >&2; exit 1; }
+  ! grep -q 'Compiling ' "$work/kit.log" || { echo 'linking rsp/filelist kit ran cargo' >&2; cat "$work/kit.log" >&2; exit 1; }
+
+  # Damaged kits (corrupt archive, valid archive missing args, broken link input) fall back to full compile.
+  for damage in garbage no-args bad-link; do
+    cat > "$work/repo/rust/attnd/src/main.rs" <<RS
+fn main() { println!("{} compiled after $damage", attn_low::low()); }
+RS
+    dmg_key="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
+    mkdir -p "$far/rust-attnd/$dmg_key"
+    case "$damage" in
+      garbage) printf 'not a tar gz at all\n' > "$far/rust-attnd/$dmg_key/attnd.link-kit.tar.gz" ;;
+      no-args)
+        rm -rf "$work/empty-kit" && mkdir -p "$work/empty-kit"
+        printf 'no args file here\n' > "$work/empty-kit/README"
+        COPYFILE_DISABLE=1 tar -C "$work/empty-kit" -czf "$far/rust-attnd/$dmg_key/attnd.link-kit.tar.gz" .
+        ;;
+      bad-link)
+        rm -rf "$work/bad-kit" && mkdir -p "$work/bad-kit/in"
+        printf 'IN/1-broken.o\n' > "$work/bad-kit/args"
+        printf 'not an object file\n' > "$work/bad-kit/in/1-broken.o"
+        COPYFILE_DISABLE=1 tar -C "$work/bad-kit" -czf "$far/rust-attnd/$dmg_key/attnd.link-kit.tar.gz" .
+        ;;
+    esac
+    attnd_fb="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kit.log")" || { echo "fallback failed for $damage" >&2; cat "$work/kit.log" >&2; exit 1; }
+    [[ "$("$attnd_fb")" == "low compiled after $damage" ]] && grep -q 'Compiling attnd' "$work/kit.log" || { echo "did not fall back to compile after $damage" >&2; cat "$work/kit.log" >&2; exit 1; }
+    grep -qF "rust-build-store: linking rust-attnd from far failed, so it is compiled here" "$work/kit.log" || { cat "$work/kit.log"; exit 1; }
+    only_finished_programs "after $damage fallback"
+  done
+else
+  # On Linux, check rust-link-kit.sh produces a self-contained kit with no host paths or -L flags.
+  mkdir -p "$work/kit-args-src"
+  printf 'obj1' > "$work/kit-args-src/a.o"
+  printf 'obj2' > "$work/kit-args-src/b.o"
+  printf '_main\n' > "$work/kit-args-src/syms.txt"
+  printf '%s\n' "$work/kit-args-src/b.o" > "$work/kit-args-src/objects.list"
+  printf '"%s"\n-L\n/linux/only/dir\n-L/another/linux/dir\n-Wl,-filelist,%s\n-Wl,-exported_symbols_list,%s\n-o\n"%s"\n' \
+    "$work/kit-args-src/a.o" "$work/kit-args-src/objects.list" "$work/kit-args-src/syms.txt" "$work/kit-args-src/out-bin" > "$work/kit-args-src/rsp"
+  ATTN_LINK_KIT_DIR="$work/kit-args-out" bash "$work/repo/scripts/rust-link-kit.sh" "@$work/kit-args-src/rsp"
+  [[ -x "$work/kit-args-src/out-bin" ]] || { echo 'rust-link-kit.sh did not write placeholder executable' >&2; exit 1; }
+  ! grep -qE "/linux/only/dir|$work/|-L" "$work/kit-args-out/args" || { echo 'rust-link-kit.sh leaked host paths or -L flags' >&2; cat "$work/kit-args-out/args" >&2; exit 1; }
+fi
+
 echo 'rust build store: OK'

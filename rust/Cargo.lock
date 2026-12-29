@@ -1164,6 +1164,7 @@ dependencies = [
  "attnd-base",
  "attnd-macros",
  "attnd-state",
+ "flate2",
  "libc",
  "parking_lot",
  "serde",

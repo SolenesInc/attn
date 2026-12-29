@@ -43,6 +43,10 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
+Pass `--program rust-attnd:aarch64-apple-darwin` to compile an `attnd` link kit
+for Apple Silicon Macs without Apple's SDK. `make` on the Mac fetches the kit,
+attaches `attn-notebook-sync`, and links `attnd` locally.
+
 The store is then `/var/lib/attn-builder/cache/attn/rust-builds`. The journal
 says what was built and how long it took, why the builder waits, and why it
 stopped a build. The output of the last program it built is in `build.log` in

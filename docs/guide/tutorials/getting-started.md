@@ -112,13 +112,18 @@ its builds. That is `~/.cache/attn/rust-builds` on Linux and
 relative folder starts at the home folder there. ssh must connect without asking
 for a password.
 
-`make` asks only for release builds made from exactly your source, and a Mac
-needs programs that were built for a Mac. When the machine doesn't have a
-program or doesn't answer, `make` compiles it. For each program it asks for, it
-prints a line that says which of the two happened.
+`make` asks only for release builds made from exactly your source. A Mac uses
+programs built for a Mac, or an `attnd` link kit compiled on Linux that `make`
+links locally. When the machine doesn't have a program or doesn't answer, or
+when linking fails, `make` compiles it. For each program `make` asks for, it
+prints a line that says which happened.
 
-To have **Update attn** and outpost updates use it too, export
+To have **Update attn** and outpost updates use that store too, export
 `ATTN_BUILD_STORE` in your login shell's startup file and restart the daemon.
+
+To keep a spare Linux machine's store filled with the newest `main`, run
+[`buildahead`](../../../blood/buildahead/README.md). It builds only while the
+machine is idle and yields when other work starts.
 
 Attn removes a stored program after seven days without use, and older daemons
 sooner when they take much space. On the machine that builds,
