@@ -61,10 +61,13 @@ using TypeSpec.JsonSchema;
 // the screens of modules that read seeds. A session that is a bot's chat has the
 // bot's description, its last message and how much is running for it, and an ask
 // names the bot that brought it.
+// Since api 53, module_changed names the module's tile screens too, such as a
+// bot's details, which the phone shows on a page of their own, and
+// sessions_closed_result names the seeds of a bot's closed workers.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 52;
+const HOME_GATEWAY_API_VERSION = 53;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -221,6 +224,8 @@ model HomeGatewaySession {
   description?: string;
   last_line?: string;
   running?: int32;
+  // Since api 53: the bot that this session is a worker of; absent on a routine run.
+  worker_of?: string;
 }
 
 // Since api 37: which of these ids name a closed session of the paired
@@ -231,11 +236,18 @@ model HomeGatewaySessionsClosed {
   ids: string[];
 }
 
-// error is absent on success.
+// Since api 53: a closed session that a bot started, and the seed that it worked on.
+model HomeGatewayClosedWorker {
+  id: string;
+  worker_seed: string;
+}
+
+// error is absent on success. workers names those of closed that a bot started.
 model HomeGatewaySessionsClosedResult {
   event: "sessions_closed_result";
   request_id: string;
   closed: string[];
+  workers?: HomeGatewayClosedWorker[];
   error?: string;
 }
 
@@ -624,10 +636,13 @@ model HomeGatewayCrewMemberBetweenSessions {
 
 // Every session of the pairing's profile: after welcome, then on each change.
 // Since api 10, crew_between_sessions holds the profile's crew members with no session.
+// Since api 53, for_bots holds the sessions that work for a bot, its workers and
+// routine runs. sessions leaves them out: a phone opens one from the bot's chat or details.
 model HomeGatewaySessions {
   event: "sessions";
   sessions: HomeGatewaySession[];
   crew_between_sessions?: HomeGatewayCrewMemberBetweenSessions[];
+  for_bots?: HomeGatewaySession[];
 }
 
 // No longer sent: the phone shows no module screens. This message and

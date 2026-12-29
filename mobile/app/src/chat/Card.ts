@@ -1,13 +1,15 @@
 import { Linking } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
+import * as Router from '@effect/ui/Router'
 import * as Subscription from '@effect/ui/Subscription'
 import * as UiSchema from '@effect/ui/UiSchema'
 import type { ChatCardRow } from 'attn-phone-core/chat/rows.generated'
 import type { HomeGatewayCardOpens } from 'attn-phone-core/homeGateway/generated'
 import type { CardShown } from 'attn-phone-core/moduleCards'
+import { homeBotDetailsApi, sessionOf, type Home } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
-import { Owner } from '../Owner'
+import { Owner, workerSeedIn } from '../Owner'
 import { paletteOf } from '../Page'
 import { Phone, type HomeCommand } from '../Phone'
 import { AppRoute, open } from '../routes'
@@ -196,26 +198,69 @@ export class FeedCard extends Command.Service<FeedCard>()('attn/FeedCard', {
   )
 }
 
-const session = (pairingId: string, sessionId: string) =>
-  open(AppRoute.Session({ params: { pairingId, sessionId }, search: {} }))
+const sessionPage = (pairingId: string, sessionId: string) =>
+  AppRoute.Session({ params: { pairingId, sessionId }, search: {} })
+
+/** Opens the seed of a bot's worker that is closed, and the page of every other session. */
+export class OpenUnlisted extends Command.Service<OpenUnlisted>()('attn/OpenUnlisted', {
+  args: { pairingId: Schema.String, sessionId: Schema.String },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      const router = yield* Router.Router
+      return ({ pairingId, sessionId }) =>
+        phone.request(pairingId, { cmd: 'sessions_closed', ids: [sessionId] }).pipe(
+          Effect.map((reply) =>
+            reply.event === 'sessions_closed_result' ? workerSeedIn(reply, sessionId) : null,
+          ),
+          Effect.orElseSucceed(() => null),
+          Effect.flatMap((seedId) =>
+            router.push(
+              seedId === null
+                ? sessionPage(pairingId, sessionId)
+                : AppRoute.Seed({ params: { pairingId, seedId } }),
+            ),
+          ),
+        )
+    }),
+  )
+}
+
+const openSession = (home: Home | undefined, pairingId: string, sessionId: string) =>
+  home?.listed && home.api >= homeBotDetailsApi && sessionOf(home, sessionId) === undefined
+    ? OpenUnlisted.make({ pairingId, sessionId }).pipe(Command.asNoop)
+    : open(sessionPage(pairingId, sessionId))
 
 const webAddress = (url: string) => /^https?:\/\//i.test(url)
 
 const openUrl = (url: string) => Linking.Open.make({ url }).pipe(Command.asNoop)
 
 /** The commands of attn's that open something, which open the phone's own page. */
-const pageOf = (pairingId: string, command: string, args: unknown) => {
+const pageOf = (home: Home | undefined, pairingId: string, command: string, args: unknown) => {
   const named = (typeof args === 'object' && args !== null ? args : {}) as Readonly<Record<string, unknown>>
   const text = (field: string) => (typeof named[field] === 'string' ? named[field] : '')
-  const byId = (page: (id: string) => ReturnType<typeof open>) =>
-    text('id') === ''
-      ? { refusal: `attn.run("${command}") needs id` }
-      : { refusal: '', page: page(text('id')) }
+  const by = (field: string, page: (value: string) => ReturnType<typeof open | typeof openSession>) =>
+    text(field) === ''
+      ? { refusal: `attn.run("${command}") needs ${field}` }
+      : { refusal: '', page: page(text(field)) }
+  const byId = (page: (id: string) => ReturnType<typeof open | typeof openSession>) => by('id', page)
   switch (command) {
     case 'agent.open':
-      return byId((id) => session(pairingId, id))
+      return byId((id) => openSession(home, pairingId, id))
     case 'asks.show':
       return byId((askId) => open(AppRoute.Ask({ params: { pairingId, askId } })))
+    case 'bot.page':
+      if ((home?.api ?? 0) < homeBotDetailsApi) return null
+      return by('bot', (bot) =>
+        open(
+          AppRoute.BotDetails({
+            params: { pairingId, bot },
+            search: text('tab') === '' ? {} : { tab: text('tab') },
+          }),
+        ),
+      )
     case 'seed.open':
       return byId((seedId) => open(AppRoute.Seed({ params: { pairingId, seedId } })))
     case 'link.open': {
@@ -226,7 +271,7 @@ const pageOf = (pairingId: string, command: string, args: unknown) => {
           page:
             kind === 'seed'
               ? open(AppRoute.Seed({ params: { pairingId, seedId: id } }))
-              : session(pairingId, id),
+              : openSession(home, pairingId, id),
         }
       return webAddress(text('url'))
         ? { refusal: '', page: openUrl(text('url')) }
@@ -237,6 +282,15 @@ const pageOf = (pairingId: string, command: string, args: unknown) => {
     }
     default:
       return null
+  }
+}
+
+const refusedChange = (ask: HomeAsk) => {
+  const call =
+    'command' in ask ? `attn.run("${ask.command}")` : ask.value === undefined ? 'store.remove' : 'store.put'
+  return {
+    refusal: `${call}: this screen cannot change anything on the phone. Check attn.viewOnly()`,
+    page: undefined,
   }
 }
 
@@ -269,7 +323,12 @@ export const askOfCard = ({ subject }: ChatCardRow): string | undefined => {
 /** A module's card in a chat. It shows the row's text line while its module does not run or draws nothing. */
 export const Card = Native.component({
   name: 'Card',
-  props: Schema.Struct({ pairingId: Schema.String, row: Row }),
+  props: Schema.Struct({
+    pairingId: Schema.String,
+    row: Row,
+    /** Whether the screen takes the whole height and may change nothing, as a page of its own does. */
+    fills: Schema.optional(Schema.Boolean),
+  }),
   model: Schema.Struct({ instance: Schema.String, view: View, height: Schema.Finite }),
   message: Message,
   events: Events,
@@ -286,13 +345,16 @@ export const Card = Native.component({
     Readied: ($) => $.set($.model).run(FeedCard.make({ instance: $.model.instance }).pipe(Command.asNoop)),
     Measured: ($, { height }) => $.evolve({ height }),
     Asked: ($, { asks }) => {
-      const { pairingId, row } = $.props
+      const { pairingId, row, fills = false } = $.props
       const { instance } = $.model
+      const home = $.reads.owner.homes.find(({ pairing }) => pairing.id === pairingId)
+      const pageFor = (ask: HomeAsk) => {
+        const page = 'command' in ask ? pageOf(home, pairingId, ask.command, ask.args) : null
+        return page ?? (fills ? refusedChange(ask) : null)
+      }
       const all = readAsks(asks)
       const asked = all.flatMap((ask) =>
-        'command' in ask || 'path' in ask
-          ? [{ ask, opened: 'command' in ask ? pageOf(pairingId, ask.command, ask.args) : null }]
-          : [],
+        'command' in ask || 'path' in ask ? [{ ask, opened: pageFor(ask) }] : [],
       )
       return $.set($.model).run(
         ...all.flatMap((ask) =>
@@ -316,7 +378,8 @@ export const Card = Native.component({
     },
     TookKeyboard: ($) => $.emit(Events.TookKeyboard()),
     Ran: ($, { opens }) => {
-      if (opens?.session !== undefined) return $.set($.model).run(session($.props.pairingId, opens.session))
+      if (opens?.session !== undefined)
+        return $.set($.model).run(open(sessionPage($.props.pairingId, opens.session)))
       if (opens?.url !== undefined) return $.set($.model).run(openUrl(opens.url))
       return $.model
     },
@@ -324,45 +387,54 @@ export const Card = Native.component({
   subscriptions: ({ model, props }) => [cardNews(props.pairingId, model.instance, props.row)],
   view: (h, { instance, view, height }) => {
     const palette = paletteOf(h.reads.owner)
-    const { pairingId, row } = h.props
-    const room = h.view.prop('testID', 'chat-card').style({ marginBottom: cardSpace })
+    const { pairingId, row, fills = false } = h.props
+    const room = fills
+      ? h.view.prop('testID', 'chat-card').style({ flex: 1 })
+      : h.view.prop('testID', 'chat-card').style({ marginBottom: cardSpace })
     if (view.status === 'surface')
       return room.children(
         Surface(h, { key: view.surfaceId, props: { pairingId, surfaceId: view.surfaceId } }),
       )
     return room.children(
-      height > 0
+      height > 0 || (fills && view.status === 'script')
         ? null
-        : h.view
-            .key('text')
-            .style({
-              borderWidth: 1,
-              borderColor: palette.line,
-              borderRadius: 12,
-              backgroundColor: palette.surface,
-              paddingVertical: 10,
-              paddingHorizontal: 12,
-            })
-            .children(
-              h.text
-                .prop('selectable', true)
-                .style({ fontSize: 15, lineHeight: 21, color: palette.text })
-                .children(row.text),
-            ),
+        : fills
+          ? h.text
+              .key('text')
+              .style({ padding: 48, textAlign: 'center', fontSize: 14, color: palette.muted })
+              .children(row.text)
+          : h.view
+              .key('text')
+              .style({
+                borderWidth: 1,
+                borderColor: palette.line,
+                borderRadius: 12,
+                backgroundColor: palette.surface,
+                paddingVertical: 10,
+                paddingHorizontal: 12,
+              })
+              .children(
+                h.text
+                  .prop('selectable', true)
+                  .style({ fontSize: 15, lineHeight: 21, color: palette.text })
+                  .children(row.text),
+              ),
       view.status === 'script'
         ? tileView
             .key('screen')
             .prop('testID', 'chat-card-screen')
             .prop('instance', instance)
-            .prop('fits', true)
+            .prop('fits', !fills)
             .prop('moduleName', row.module)
             .prop('moduleEntry', view.entry)
             .prop('moduleFiles', JSON.stringify(view.files))
             .prop('moduleSubject', row.subject === undefined ? '' : JSON.stringify(row.subject))
             .style(
-              height > 0
-                ? { height, margin: -ringReach }
-                : { height: 1, position: 'absolute', left: -ringReach, right: -ringReach, bottom: 0 },
+              fills
+                ? { flex: 1 }
+                : height > 0
+                  ? { height, margin: -ringReach }
+                  : { height: 1, position: 'absolute', left: -ringReach, right: -ringReach, bottom: 0 },
             )
             .on('ready', () => Message.Readied())
             .on('height', (event: { readonly height: number }) => Message.Measured({ height: event.height }))

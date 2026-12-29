@@ -1,6 +1,6 @@
 import * as Command from '@effect/ui/Command'
 import { homeSessionFilesApi } from 'attn-phone-core/link'
-import type { Home } from 'attn-phone-core/queue'
+import { sessionOf, type Home } from 'attn-phone-core/queue'
 import { Effect, Schema } from 'effect'
 import { composerKey } from './chatDrafts'
 import { OwnerMessage, type OpenSession, type OwnerModel, type SessionFilesListing } from './model'
@@ -54,7 +54,7 @@ export const filesReadAfter = (
   before: FilesRead,
 ): { readonly read: FilesRead; readonly asks: boolean } => {
   const home = owner.homes.find(({ pairing }) => pairing.id === pairingId)
-  const session = home?.sessions.find(({ id }) => id === sessionId)
+  const session = sessionOf(home, sessionId)
   if (!listsSessionFiles(home) || session === undefined) return { read: 'no', asks: false }
   const read = session.state === 'working' ? 'working' : 'idle'
   return { read, asks: before === 'no' || (before === 'working' && read === 'idle') }

@@ -16,6 +16,10 @@ export const AppRoute = Route.union({
   SessionFiles: Route.make('/session-files/:pairingId/:sessionId', {
     params: { pairingId: Schema.String, sessionId: Schema.String },
   }),
+  BotDetails: Route.make('/bot/:pairingId/:bot', {
+    params: { pairingId: Schema.String, bot: Schema.String },
+    search: { tab: Schema.optional(Schema.String) },
+  }),
   Timing: Route.make('/timing'),
   Ask: Route.make('/ask/:pairingId/:askId', { params: { pairingId: Schema.String, askId: Schema.String } }),
   Seed: Route.make('/seed/:pairingId/:seedId', {
@@ -111,6 +115,10 @@ const openedBy = (message: AppMessage): AppRoute | undefined => {
     case 'PressedSessionFiles': {
       const { pairingId, sessionId } = message
       return AppRoute.SessionFiles({ params: { pairingId, sessionId } })
+    }
+    case 'PressedBotDetails': {
+      const { pairingId, bot, tab } = message
+      return AppRoute.BotDetails({ params: { pairingId, bot }, search: tab === undefined ? {} : { tab } })
     }
     case 'PressedNotebookFolder':
       return AppRoute.NotebookFolder({

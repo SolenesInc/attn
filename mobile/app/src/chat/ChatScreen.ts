@@ -29,11 +29,20 @@ import { withBroughtNames } from 'attn-phone-core/files'
 import { homePushBellApi, homeTreeApi } from 'attn-phone-core/link'
 import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
-import { activePushBell, asksOfBot, homeBotsApi, type Home, type QueueSession } from 'attn-phone-core/queue'
+import {
+  activePushBell,
+  asksOfBot,
+  homeBotDetailsApi,
+  homeBotsApi,
+  sessionOf,
+  workerIsBusy,
+  type Home,
+  type QueueSession,
+} from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
-import { BotPicture, QuestionSign, botWords } from '../Bots'
+import { BotTop, HeaderButton, QuestionSign } from '../Bots'
 import { mentionedIn, mentionsShown, wordsShown } from '../mentions'
 import { sessionFilesOf } from '../sessionFiles'
 import {
@@ -446,19 +455,6 @@ const readsOlderWithin = 10
 // The distance the approved page calls the end.
 const nearEnd = 28
 
-const HeaderButton = (
-  h: H,
-  palette: ChatPalette,
-  label: string,
-  onPress: AppMessage,
-  inside: ReturnType<typeof Icon> | ReturnType<typeof QuestionSign>,
-) =>
-  Pressable(h, { onPress, props: { pressedStyle: { opacity: 0.6 } } })
-    .prop('accessibilityRole', 'button')
-    .prop('accessibilityLabel', label)
-    .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
-    .children(inside)
-
 const BotHeader = (
   h: H,
   palette: ChatPalette,
@@ -471,59 +467,36 @@ const BotHeader = (
   const told = home.api >= homeBotsApi
   const question = asksOfBot(home, session)[0] ?? null
   const under = told ? session.description : chatWhere(home.pairing, session, owner.homes.length)
-  return h.view
-    .prop('testID', 'chat-header')
-    .style({
-      flexDirection: 'row',
-      alignItems: 'center',
-      minHeight: 62,
-      paddingHorizontal: 4,
-      borderBottomWidth: 1,
-      borderBottomColor: palette.line,
-    })
-    .children(
-      HeaderButton(h, palette, 'Back', AppMessage.PressedBack(), Icon(h, 'back', 24, palette.accent)),
-      h.view
-        .prop('testID', 'bot-name')
-        .prop('accessible', true)
-        .prop('accessibilityRole', 'header')
-        .prop('accessibilityLabel', session.title || session.id)
-        .prop('accessibilityValue', { text: botWords({ session, live, question }) })
-        .style({ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14 })
-        .children(
-          BotPicture(h, palette, 'header', session, live, palette.page),
-          h.view.style({ flex: 1, minWidth: 0 }).children(
-            h.text
-              .prop('numberOfLines', 1)
-              .style({ fontSize: 17, lineHeight: 21, fontWeight: '600', color: palette.text })
-              .children(session.title || session.id),
-            under === null
-              ? null
-              : h.text
-                  .prop('numberOfLines', 1)
-                  .style({ fontSize: 12, lineHeight: 16, color: palette.muted })
-                  .children(under),
-          ),
-        ),
-      told && question !== null
-        ? HeaderButton(
-            h,
-            palette,
-            'Go to the question',
-            AppMessage.PressedGoToQuestion({ ask: question.id }),
-            QuestionSign(h, palette),
-          )
-        : null,
-      home.api >= homePushBellApi
-        ? HeaderButton(
-            h,
-            palette,
-            bellSaid(bell),
-            AppMessage.PressedToggleBellMenu(),
-            Icon(h, bell?.level === 'none' ? 'bellOff' : 'bell', 21, palette.text),
-          ).prop('testID', 'session-bell-button')
-        : null,
-    )
+  return BotTop(h, palette, { session, live, question, under }, [
+    told && question !== null
+      ? HeaderButton(
+          h,
+          'Go to the question',
+          AppMessage.PressedGoToQuestion({ ask: question.id }),
+          QuestionSign(h, palette),
+        )
+      : null,
+    home.api >= homeBotDetailsApi && session.bot !== null
+      ? HeaderButton(
+          h,
+          `Open ${session.title}'s details`,
+          AppMessage.PressedBotDetails({
+            pairingId: home.pairing.id,
+            bot: session.bot,
+            ...(live && workerIsBusy(home, session.bot) ? { tab: 'workers' } : {}),
+          }),
+          Icon(h, 'info', 22, palette.text),
+        )
+      : null,
+    home.api >= homePushBellApi
+      ? HeaderButton(
+          h,
+          bellSaid(bell),
+          AppMessage.PressedToggleBellMenu(),
+          Icon(h, bell?.level === 'none' ? 'bellOff' : 'bell', 21, palette.text),
+        ).prop('testID', 'session-bell-button')
+      : null,
+  ])
 }
 
 const Header = (
@@ -538,7 +511,7 @@ const Header = (
 ) => {
   const bell = activePushBell(session.pushBell, owner.now)
   const button = (icon: ChatIcon, size: number, color: string, label: string, onPress: AppMessage) =>
-    HeaderButton(h, palette, label, onPress, Icon(h, icon, size, color))
+    HeaderButton(h, label, onPress, Icon(h, icon, size, color))
   return h.view
     .prop('testID', 'chat-header')
     .style({
@@ -1543,7 +1516,7 @@ export const ChatScreen = Native.component({
     const open = h.props
     const palette = owner.dark ? chatDark : chatLight
     const home = owner.homes.find((candidate) => candidate.pairing.id === open.pairingId)
-    const session = home?.sessions.find((candidate) => candidate.id === open.sessionId)
+    const session = sessionOf(home, open.sessionId)
     if (!home || !session) return h.view
     const draft = owner.chatDrafts[composerKey(open)] ?? emptyChatDraft
     const { look } = draft

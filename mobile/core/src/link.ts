@@ -107,6 +107,7 @@ export type LinkEvent =
       readonly _tag: 'Sessions'
       readonly sessions: ReadonlyArray<HomeGatewaySession>
       readonly crewBetweenSessions: ReadonlyArray<HomeGatewayCrewMemberBetweenSessions>
+      readonly forBots: ReadonlyArray<HomeGatewaySession>
     }
   | { readonly _tag: 'Asks'; readonly asks: ReadonlyArray<HomeGatewayAsk> }
   | { readonly _tag: 'Garden'; readonly seeds: ReadonlyArray<HomeGatewaySeed> }
@@ -438,6 +439,7 @@ const openSocket = (
           _tag: 'Sessions',
           sessions: event.sessions,
           crewBetweenSessions: event.crew_between_sessions ?? [],
+          forBots: event.for_bots ?? [],
         })
       case 'refused':
         refusal = `${home.homeName} refused this phone: ${event.message}`
@@ -733,7 +735,9 @@ export const runLink = (
           disconnectChats(`${home.homeName} went offline`)
         }
         if (event._tag === 'Sessions') {
-          const online = new Set(event.sessions.flatMap(({ id, offline }) => (offline ? [] : [id])))
+          const online = new Set(
+            [...event.sessions, ...event.forBots].flatMap(({ id, offline }) => (offline ? [] : [id])),
+          )
           for (const { sessionId, end } of chats) end.reachable(online.has(sessionId))
         }
         if (event._tag === 'Garden' || event._tag === 'SeedChanged') cards.gardenChanged()

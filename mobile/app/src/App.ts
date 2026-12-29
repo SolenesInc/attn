@@ -17,7 +17,7 @@ import {
   StopChat,
   TellChat,
 } from './chat/ChatScreen'
-import { AnswerCard, FeedCard, FindSeeds, RunCard, ShowPicture } from './chat/Card'
+import { AnswerCard, FeedCard, FindSeeds, OpenUnlisted, RunCard, ShowPicture } from './chat/Card'
 import { LoadPicture } from './chat/Pictures'
 import { KeepChatDraft, RestChatDraft, SaveChatDraft } from './chatDrafts'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
@@ -59,6 +59,7 @@ import { Pairings } from './PairingsScreen'
 import { Phone } from './Phone'
 import { Queue } from './QueueScreen'
 import { ListSessionFiles } from './sessionFiles'
+import { BotDetails } from './BotDetailsScreen'
 import { SessionFiles } from './SessionFilesScreen'
 import { columnsIn, followKept, type Columns } from './columns'
 import { AppRoute, ShowFrom, ShowRoot, isList, navigationOf, type ListPlace, type TabRoot } from './routes'
@@ -188,6 +189,7 @@ const ScreenOf = (
     Notebook: () => Notebook(s, { props: { place } }),
     NotebookFolder: ({ params, search }) => NotebookFolder(s, { props: { ...params, ...search, place } }),
     SessionFiles: ({ params }) => SessionFiles(s, { props: params }),
+    BotDetails: ({ params, search }) => BotDetails(s, { props: { ...params, ...search } }),
     Timing: () => Timing(s, {}),
     Ask: ({ params }) => Ask(s, { props: { ...params, place: 'page' } }),
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
@@ -281,7 +283,8 @@ export const AppNoDeps = Native.component({
         const beside = columns === null ? [] : stack.slice(lists).map(({ route }) => route)
         const top = topOf(stack)
         const fullscreen =
-          columns === null && (top === 'Session' || top === 'AskCommand' || top === 'Artifact')
+          columns === null &&
+          (top === 'Session' || top === 'BotDetails' || top === 'AskCommand' || top === 'Artifact')
         return SafeArea(h)
           .style({ flex: 1, backgroundColor: palette.page })
           .children(
@@ -358,6 +361,7 @@ export const appLayers = Layer.mergeAll(
   RunCard.layer,
   ShowPicture.layer,
   FindSeeds.layer,
+  OpenUnlisted.layer,
   AnswerCard.layer,
   FeedCard.layer,
   LoadPicture.layer,

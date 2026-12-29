@@ -8,6 +8,7 @@ use attn_foundation::setting::WHATS_NEW_DISMISSED;
 use attn_garden::garden::live_window;
 use attn_garden::layouttree::tile_leaves;
 use attn_garden::profiles::Desktop;
+use attn_harness::timeline::current_model;
 use attn_modules::modules::{RESERVED_NAME, format_path};
 use attn_protocol::go_values::EDGE_PART_OF;
 use attn_protocol::{Ask, AutomationProvenance, PR, Seed, SeedAnswer, Session, SessionID};
@@ -664,9 +665,32 @@ impl Daemon {
                     Vec::new()
                 });
                 fields.insert("versions".into(), json!(versions_wire(versions)));
+                if let Some(chat) = self.chat_with_model(&bot.session_id).await {
+                    data.put("chats", &bot.session_id, chat);
+                }
             }
             data.put("bots", &bot.id, fields);
         }
+    }
+
+    /// A chat with its model, in the words of the desktop app's composer. None while it names no model.
+    async fn chat_with_model(&self, session: &str) -> Option<Map<String, Value>> {
+        let head = async { self.open_chat_log().await?.chat(session).head().await };
+        let head = head.await.inspect_err(|err| {
+            self.logf(&format!(
+                "Home Gateway: read the model of chat {session}: {err}"
+            ));
+        });
+        let head = head.ok()?;
+        let used = current_model(&head.desired, &head.applied)?;
+        let model = used.model.as_deref()?;
+        let label = match used.effort.as_deref() {
+            Some(effort) => format!("{model} · {effort}"),
+            None => model.into(),
+        };
+        let mut chat = as_fields(&used);
+        chat.insert("label".into(), json!(label));
+        Some(chat)
     }
 
     /// Returns the bot of each routine.

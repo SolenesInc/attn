@@ -3,7 +3,7 @@ import * as Command from '@effect/ui/Command'
 import * as Mount from '@effect/ui/Mount'
 import * as Native from '@effect/ui-native/Native'
 import { homePushBellApi, homeTerminalApi } from 'attn-phone-core/link'
-import { activePushBell, type Home } from 'attn-phone-core/queue'
+import { activePushBell, sessionOf, type Home } from 'attn-phone-core/queue'
 import { fileUnderTap } from 'attn-phone-core/sessionFiles'
 import { terminalKeys, type TerminalKey } from 'attn-phone-core/terminal/keys'
 import { Effect, Schema } from 'effect'
@@ -98,8 +98,9 @@ export const SessionPlaceholder = (h: H, palette: Palette, text: string) =>
 
 const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionLocal, palette: Palette) => {
   const home = owner.homes.find((candidate) => candidate.pairing.id === open.pairingId)
-  const session = home?.sessions.find((candidate) => candidate.id === open.sessionId)
-  const back = QuietButton(h, palette, '‹ Queue', AppMessage.PressedBack())
+  const session = sessionOf(home, open.sessionId)
+  const worksForBot = home?.forBots.some(({ id }) => id === open.sessionId) === true
+  const back = QuietButton(h, palette, worksForBot ? '‹ Back' : '‹ Queue', AppMessage.PressedBack())
   const live = home?.status === 'online' && session?.offline === false
   const connecting = home?.status === 'connecting' && session?.offline === false
   const header = (
@@ -287,9 +288,10 @@ export const Session = Native.component({
   view: (h, model) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
-    const session = owner.homes
-      .find((home) => home.pairing.id === h.props.pairingId)
-      ?.sessions.find((candidate) => candidate.id === h.props.sessionId)
+    const session = sessionOf(
+      owner.homes.find((home) => home.pairing.id === h.props.pairingId),
+      h.props.sessionId,
+    )
     return h.view
       .style({ flex: 1, backgroundColor: palette.page })
       .children(

@@ -375,17 +375,20 @@ fn ask_link(phone: &Phone, part: &AskPart<()>) -> Option<El> {
     )
 }
 
-/// A card has no frame of its own: it draws on the page of the phone's chat, `page` in
-/// `mobile/app/src/ui.ts`, as a card on the desktop draws on the chat's. The app lets the view
-/// reach [`RING_REACH`] outside the card, so the ring of a focused field is not cut.
+/// What the phone shows has no frame of its own: it draws on the page of the phone's chat, `page`
+/// in `mobile/app/src/ui.ts`, as a card on the desktop draws on the chat's.
 #[allow(clippy::disallowed_methods)]
-fn on_page(card: El, dark: bool) -> El {
+fn on_page(shown: El, dark: bool) -> El {
     let page = rune::color::hex(if dark { "#121211" } else { "#f6f6f4" });
-    let around = col().w_full().h_full().padding(RING_REACH).child(card);
-    match page {
-        Some(page) => around.fill(page),
-        None => around,
-    }
+    let page = page.unwrap_or_else(|| scheme_for(None).colors(dark).ui.bg_tile);
+    shown.w_full().h_full().fill(page)
+}
+
+/// The app lets the view reach [`RING_REACH`] outside the card, so the ring of a focused field is
+/// not cut.
+#[allow(clippy::disallowed_methods)]
+fn with_room_for_rings(card: El) -> El {
+    col().padding(RING_REACH).child(card)
 }
 
 fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
@@ -405,6 +408,7 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
                 reaches_out: phone.fits,
                 bar_step: None,
                 fills_window: None,
+                view_only: !phone.fits,
             },
         )
     });
@@ -417,11 +421,9 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
                 tx.live_only();
             })
             .children(body);
-        return on_page(card, phone.dark).children(popovers);
+        return on_page(with_room_for_rings(card), phone.dark).children(popovers);
     }
-    let t = scheme_for(None).colors(cx.system_dark()).ui;
-    let tile = col().w_full().h_full().fill(t.bg_tile);
-    tile.children(body).children(popovers)
+    on_page(col().children(body), phone.dark).children(popovers)
 }
 
 fn poll(phone: &mut Phone, now: f64, tx: &mut Tx) -> bool {
@@ -524,7 +526,8 @@ impl View {
         }
     }
 
-    /// Draws the screen at its own height, which each [`Frame`] reports, whatever the view's is.
+    /// Draws the screen at its own height, which each [`Frame`] reports, whatever the view's is. A
+    /// screen that takes the view's height instead, such as a bot's details, may change nothing.
     pub fn set_fits(&mut self, fits: bool) {
         self.host
             .runtime_mut()

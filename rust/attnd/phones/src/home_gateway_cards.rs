@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::home_gateway::Sent;
+use crate::home_gateway::{Sent, TILE_SCREENS_API};
 use crate::home_gateway_card_data::{CardData, HeldData};
 use crate::prelude::*;
 use attnd_base::asks::reading::some_text;
@@ -104,10 +104,14 @@ fn data_changes<'a>(held: &'a HeldData, now: &'a HeldData) -> Vec<CardChange<'a>
     removed.chain(put).collect()
 }
 
-fn card_source(source: &Source) -> HomeGatewayCardSource {
+fn card_source(source: &Source, api: i64) -> HomeGatewayCardSource {
     let files = wire_files(&source.files).into_iter();
     let screens = source.manifest.screens.iter();
-    let screens = screens.filter(|screen| screen.place == Place::Chat);
+    let screens = screens.filter(|screen| match screen.place {
+        Place::Chat => true,
+        Place::Tile => api >= TILE_SCREENS_API,
+        _ => false,
+    });
     HomeGatewayCardSource {
         version: source.version,
         files: files
@@ -285,7 +289,7 @@ impl Daemon {
             return gone;
         };
         HeldCard {
-            source: Some(card_source(&source)),
+            source: Some(card_source(&source, conn.api())),
             gone: false,
             data: self.module_card_data(profile, source.manifest).await,
         }

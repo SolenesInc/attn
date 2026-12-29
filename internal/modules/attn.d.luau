@@ -631,6 +631,7 @@ declare attn: {
 	barSteps: BarSteps,
 	fillWindow: (on: boolean) -> (), -- true fills the window. false restores the screen. Escape also restores it before reaching the script. Works only in a tile or beside an ask
 	fillsWindow: () -> boolean, -- true while the screen fills the window. Re-renders on change
+	viewOnly: () -> boolean, -- true where the screen may show things but change nothing, such as a bot's details on the phone
 	screenIdle: (seconds: number) -> boolean, -- true after that many seconds without a pointer move, drag, or key press in the screen. Read it in render, which re-runs only when the result changes
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list, ui.choice, ui.steps or ui.keys keyed key

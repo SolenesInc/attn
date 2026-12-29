@@ -8,6 +8,7 @@ use attn_foundation::protocol::SESSION_KIND_CHAT;
 use attn_foundation::{modeltiers, setting};
 use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind, ModelGiven};
 use attn_harness::{Error, Named};
+use attn_modules::modules::RESERVED_NAME;
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
     ChatApproveMessage, ChatContinueMessage, ChatFileDiffMessage, ChatModelMessage,
@@ -390,6 +391,7 @@ impl Daemon {
         }
         chat.model(ctx, session, &to.model, &to.effort, given)
             .await?;
+        self.card_module_changed(RESERVED_NAME);
         Ok(())
     }
 

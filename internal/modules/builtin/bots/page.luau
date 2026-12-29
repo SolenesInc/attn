@@ -26,6 +26,7 @@ local function subject_bot_id(): string?
 end
 
 local bot_id: string? = subject_bot_id()
+local view_only = attn.viewOnly()
 local tab: string = "profile"
 local asked_for_tab = false
 local initialized = false
@@ -66,7 +67,9 @@ local function sync_from_bot(bot: any, initial: boolean)
 		end
 		if trim(b_instr) == "" or (cur_instr ~= "" and cur_instr ~= b_instr) then
 			tab = "instructions"
-			attn.focus("instructions")
+			if not view_only then
+				attn.focus("instructions")
+			end
 		else
 			tab = "profile"
 		end
@@ -183,7 +186,7 @@ local function switch_tab(next_tab: string)
 		worker_list.closed()
 	end
 	tab = next_tab
-	if next_tab == "instructions" then
+	if next_tab == "instructions" and not view_only then
 		attn.focus("instructions")
 	end
 end
@@ -207,6 +210,13 @@ local function go_to(asked: string)
 				routines.show(tonumber(routine))
 			end
 		end
+	end
+end
+
+do
+	local subject = attn.subject()
+	if type(subject) == "table" and type(subject.tab) == "string" then
+		go_to(subject.tab)
 	end
 end
 
@@ -265,6 +275,31 @@ local function chat_model_label(session_id: string): string
 		return session.agent
 	end
 	return "Default"
+end
+
+local function shown_text(key: string, name: string, text: string)
+	return ui.col({ key = key, gap = 4 }, {
+		field_label(name),
+		ui.text(text, { key = key .. ".text", size = 14, color = "text", wrap = true }),
+	})
+end
+
+local function show_profile(bot: any)
+	local desc = bot.description or ""
+	return ui.col({ key = "profile.body", px = 16, py = 16, gap = 16, scrollY = true, grow = 1, minH = 0 }, {
+		if #desc > 0 then shown_text("profile.description", "Description", desc) else nil,
+		shown_text("profile.model", "Chat model", chat_model_label(bot.session_id)),
+		shown_text("profile.folder", "Folder", bot.folder or ""),
+	})
+end
+
+local function show_instructions(bot: any)
+	local text = trim(bot.instructions or "")
+	return ui.col({ key = "instructions.body", px = 16, py = 16, scrollY = true, grow = 1, minH = 0 }, {
+		if #text > 0
+			then ui.text(text, { key = "instructions.text", size = 14, color = "text", wrap = true })
+			else ui.text("No instructions yet.", { key = "instructions.none", size = 13, color = "text-2" }),
+	})
 end
 
 local function render_profile(bot: any)
@@ -516,12 +551,13 @@ return {
 		})
 
 		local body = if tab == "instructions"
-			then render_instructions(bot)
+			then if view_only then show_instructions(bot) else render_instructions(bot)
 			elseif tab == "routines" then routines.render(bot)
 			elseif tab == "workers" then worker_list.render(bot)
+			elseif view_only then show_profile(bot)
 			else render_profile(bot)
 
-		return ui.col({ key = "page", grow = 1, minH = 0, fill = "tile" }, {
+		return ui.col({ key = "page", grow = 1, minH = 0, fill = if view_only then nil else "tile" }, {
 			tab_bar,
 			ui.box({ key = "page.tabs.rule", h = 1, fill = "border-subtle" }),
 			body,

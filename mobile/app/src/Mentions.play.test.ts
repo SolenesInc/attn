@@ -73,8 +73,12 @@ const answerSeeds = (
   seeds: ReadonlyArray<{ readonly id: string; readonly slug?: string; readonly status: string }>,
 ) => w.replyTo(w.home(personal).request('seed_lookup'), { event: 'seed_lookup_result', seeds })
 
-const answerSessions = (w: World, closed: ReadonlyArray<string>) =>
-  w.replyTo(w.home(personal).request('sessions_closed'), { event: 'sessions_closed_result', closed })
+const answerSessions = (w: World, closed: ReadonlyArray<string>, workers?: ReadonlyArray<object>) =>
+  w.replyTo(w.home(personal).request('sessions_closed'), {
+    event: 'sessions_closed_result',
+    closed,
+    ...(workers && { workers }),
+  })
 
 describe('a mention in a chat', () => {
   it.effect('shows the state of each seed, agent and bot, linked or written as a bare id', () =>
@@ -130,6 +134,16 @@ describe('a mention in a chat', () => {
           yield* w.press(link(heron))
           assert.strictEqual(w.chats().at(-1)?.sessionId, heron)
         }),
+    ),
+  )
+
+  it.effect('opens the seed of a closed worker', () =>
+    inChat(`[The reviewer](attn://session/${reviewer}) is done.`, (w) =>
+      Effect.gen(function* () {
+        yield* answerSessions(w, [reviewer], [{ id: reviewer, worker_seed: 's-1' }])
+        yield* w.press(link('The reviewer'))
+        assert.strictEqual(w.home(personal).request('seed_get').command['seed_id'], 's-1')
+      }),
     ),
   )
 

@@ -136,6 +136,7 @@ impl Screen {
                     reaches_out: in_title_bar,
                     bar_step: in_title_bar.then(|| crate::sidebar::crowding::step(state)),
                     fills_window: fill::may_fill(key).then(|| fill::fills(state, key)),
+                    view_only: false,
                 };
                 scripts.draw_screen(
                     state,

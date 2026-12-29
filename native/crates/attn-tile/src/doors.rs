@@ -22,6 +22,8 @@ pub(crate) struct Doors {
     pub(crate) bar_step: Option<u32>,
     /// Whether the screen fills its window, none where the host lets no screen fill it.
     pub(crate) fills_window: Option<bool>,
+    /// Whether the screen may show things but change nothing.
+    pub(crate) view_only: bool,
     /// Whether the script asked to fill the window, or to stop, until the host takes it.
     pub(crate) asks_to_fill: Option<bool>,
     pub(crate) idle: crate::idle::Idle,
@@ -392,6 +394,7 @@ impl Doors {
             size: self.size,
             dark: self.dark,
             fills_window: self.fills_window,
+            view_only: self.view_only,
             inks: self.inks.clone(),
             unseen: self.unseen,
             name: std::mem::take(&mut self.name),
@@ -593,6 +596,12 @@ pub(crate) fn bind(
         "fillsWindow",
         host.lua()
             .create_function(move |_, ()| Ok(d.borrow().fills_window == Some(true)))?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "viewOnly",
+        host.lua()
+            .create_function(move |_, ()| Ok(d.borrow().view_only))?,
     )?;
     let d = doors.clone();
     m.raw_set(

@@ -286,6 +286,16 @@ function withKnownCheckStates(checks: unknown): unknown {
     : checks
 }
 
+const withKnownSessions = (sessions: unknown) =>
+  Array.isArray(sessions)
+    ? sessions.map((session: Record<string, unknown>) => ({
+        ...session,
+        state: knownSessionState(session?.state),
+        ...(session?.kind ? { kind: known(sessionKinds, HomeGatewaySessionKind.Unknown, session.kind) } : {}),
+        ...(session?.push_bell ? { push_bell: withKnownPushBell(session.push_bell) } : {}),
+      }))
+    : sessions
+
 // A home on a newer api may send enum members and events this build does not know: an unknown member decodes as
 // unknown, and an unknown event decodes as null so the caller skips it.
 export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
@@ -311,19 +321,14 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toTerminalEnded(frame)
     case 'submit_result':
       return Convert.toSubmitResult(frame)
-    case 'sessions': {
-      const sessions = Array.isArray(message.sessions)
-        ? message.sessions.map((session: Record<string, unknown>) => ({
-            ...session,
-            state: knownSessionState(session?.state),
-            ...(session?.kind
-              ? { kind: known(sessionKinds, HomeGatewaySessionKind.Unknown, session.kind) }
-              : {}),
-            ...(session?.push_bell ? { push_bell: withKnownPushBell(session.push_bell) } : {}),
-          }))
-        : message.sessions
-      return Convert.toHomeGatewaySessions(JSON.stringify({ ...message, sessions }))
-    }
+    case 'sessions':
+      return Convert.toHomeGatewaySessions(
+        JSON.stringify({
+          ...message,
+          sessions: withKnownSessions(message.sessions),
+          for_bots: withKnownSessions(message.for_bots),
+        }),
+      )
     case 'ask':
       return Convert.toHomeGatewayAskEvent(
         JSON.stringify({

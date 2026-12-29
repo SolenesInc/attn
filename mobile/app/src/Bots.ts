@@ -1,6 +1,6 @@
-import { Css } from '@effect/ui-native/kit'
+import { Css, Pressable } from '@effect/ui-native/kit'
 import type { BotRow, QueueSession } from 'attn-phone-core/queue'
-import { StateMark, chatWhere, turning } from './chat/Marks'
+import { Icon, StateMark, chatWhere, turning } from './chat/Marks'
 import { AppMessage, type OwnerModel } from './model'
 import { opensBeside, type ListPlace } from './routes'
 import { Main, Row, chatDark, chatLight, waitedFor, type ChatPalette, type H, type Line } from './ui'
@@ -275,3 +275,59 @@ export const BotEntry = (
         ),
     )
 }
+
+export const HeaderButton = (
+  h: H,
+  label: string,
+  onPress: AppMessage,
+  inside: ReturnType<typeof Icon> | ReturnType<typeof QuestionSign>,
+) =>
+  Pressable(h, { onPress, props: { pressedStyle: { opacity: 0.6 } } })
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
+    .children(inside)
+
+/** The top of a bot's chat and of its details. */
+export const BotTop = (
+  h: H,
+  palette: ChatPalette,
+  { session, live, question, under }: Spoken & { readonly under: string | null },
+  buttons: ReadonlyArray<ReturnType<typeof HeaderButton> | null>,
+) =>
+  h.view
+    .prop('testID', 'chat-header')
+    .style({
+      flexDirection: 'row',
+      alignItems: 'center',
+      minHeight: 62,
+      paddingHorizontal: 4,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.line,
+    })
+    .children(
+      HeaderButton(h, 'Back', AppMessage.PressedBack(), Icon(h, 'back', 24, palette.accent)),
+      h.view
+        .prop('testID', 'bot-name')
+        .prop('accessible', true)
+        .prop('accessibilityRole', 'header')
+        .prop('accessibilityLabel', session.title || session.id)
+        .prop('accessibilityValue', { text: botWords({ session, live, question }) })
+        .style({ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14 })
+        .children(
+          BotPicture(h, palette, 'header', session, live, palette.page),
+          h.view.style({ flex: 1, minWidth: 0 }).children(
+            h.text
+              .prop('numberOfLines', 1)
+              .style({ fontSize: 17, lineHeight: 21, fontWeight: '600', color: palette.text })
+              .children(session.title || session.id),
+            under === null
+              ? null
+              : h.text
+                  .prop('numberOfLines', 1)
+                  .style({ fontSize: 12, lineHeight: 16, color: palette.muted })
+                  .children(under),
+          ),
+        ),
+      ...buttons,
+    )

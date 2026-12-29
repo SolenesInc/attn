@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 52;
+pub const API_VERSION: i64 = 53;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -913,6 +913,12 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayClosedWorker {
+        pub id: String,
+        pub worker_seed: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayCourierAck {
         pub applied: i64,
         pub cmd: String,
@@ -1704,6 +1710,8 @@ gojson::from_json! {
         pub unread: Option<i64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub waiting_since: Option<Time>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub worker_of: Option<String>,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -1736,6 +1744,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub crew_between_sessions: Vec<HomeGatewayCrewMemberBetweenSessions>,
         pub event: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub for_bots: Vec<HomeGatewaySession>,
         pub sessions: Vec<HomeGatewaySession>,
     }
 
@@ -1753,6 +1763,8 @@ gojson::from_json! {
         pub error: Option<String>,
         pub event: String,
         pub request_id: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub workers: Vec<HomeGatewayClosedWorker>,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -2083,6 +2095,7 @@ gojson::to_json!(HomeGatewayChatStopTarget);
 gojson::to_json!(HomeGatewayChatTree);
 gojson::to_json!(HomeGatewayChatWatch);
 gojson::to_json!(HomeGatewayCheckTally);
+gojson::to_json!(HomeGatewayClosedWorker);
 gojson::to_json!(HomeGatewayCourierAck);
 gojson::to_json!(HomeGatewayCourierClose);
 gojson::to_json!(HomeGatewayCourierEnded);

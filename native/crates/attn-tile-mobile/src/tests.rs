@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 
 use crate::headless::LayerHost;
@@ -64,8 +66,11 @@ fn frames(view: &mut View) {
 }
 
 fn tap(view: &mut View, key: &str) {
-    let part = attn_tile::part_key("phone", key);
-    let (x, y) = (view.host.runtime().find(&part)).unwrap_or_else(|| panic!("no {part}"));
+    tap_part(view, &attn_tile::part_key("phone", key));
+}
+
+fn tap_part(view: &mut View, part: &str) {
+    let (x, y) = (view.host.runtime().find(part)).unwrap_or_else(|| panic!("no {part}"));
     view.touch(1, 0, x, y, 0.0);
     view.touch(1, 2, x, y, 0.05);
     frames(view);
@@ -543,4 +548,101 @@ return {
     );
     assert!(says(&view, "0 of 0: Could not read the seed"));
     assert_eq!(view.take_asks(), None);
+}
+
+fn bots_details(subject: &Value) -> View {
+    let folder = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../internal/modules/builtin/bots"
+    );
+    let scripts = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|file| file.unwrap().path());
+    let scripts = scripts.filter(|path| path.extension().is_some_and(|kind| kind == "luau"));
+    let files: BTreeMap<String, String> = scripts
+        .map(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            (name, std::fs::read_to_string(&path).unwrap())
+        })
+        .collect();
+    let mut view = View::new(LayerHost::new(
+        spec(),
+        Phone::new(true, 1.0),
+        (390.0, 700.0),
+    ));
+    let files = json!(files).to_string();
+    view.set_module("bots", "page.luau", &files, &subject.to_string())
+        .unwrap();
+    view.feed(
+        &json!({ "module": "attn", "reset": true, "changes": [
+            { "path": ["attn", "bots", "b-iris"], "value": {
+                "id": "b-iris", "name": "Iris", "session_id": "iris", "folder": "~/iris",
+                "description": "Keeps the week in order", "instructions": "Ask before you spend money.",
+            } },
+            { "path": ["attn", "automations", "7"], "value": {
+                "id": 7, "name": "Monday tidy-up", "when": "Mondays at 08:00", "prompt": "Sort the invoices.",
+                "bot": "b-iris", "enabled": false, "removed": false, "revision": 1, "runs": [], "session": "tidy",
+            } },
+        ] })
+        .to_string(),
+    )
+    .unwrap();
+    view.shown(true);
+    frames(&mut view);
+    view
+}
+
+fn finds(view: &mut View, seeds: &Value) {
+    while let Some(asks) = view.take_asks() {
+        let asks: Vec<Value> = serde_json::from_str(&asks).unwrap();
+        for ask in asks {
+            assert!(ask["seeds"].is_object(), "the details only read: {ask}");
+            let of_the_bot =
+                ask["seeds"]["worker_of"] == "b-iris" && ask["seeds"]["closed"] == true;
+            let seeds = if of_the_bot { seeds } else { &json!([]) };
+            answer(
+                view,
+                &json!({ "id": ask["id"], "outcome": "ok", "result": { "seeds": seeds, "total": 1 } }),
+            );
+        }
+    }
+}
+
+#[test]
+fn a_bots_details_show_every_tab_and_a_worker_that_finished_weeks_ago_and_change_nothing() {
+    let mut view = bots_details(&json!({ "bot": "b-iris" }));
+    assert!(says(&view, "Keeps the week in order"));
+    assert!(says(&view, "~/iris"));
+    assert!(!says(&view, "Remove bot"));
+
+    tap(&mut view, "tab.instructions");
+    assert!(says(&view, "Ask before you spend money."));
+    assert!(!says(&view, "Save"));
+
+    tap(&mut view, "tab.routines");
+    assert!(says(&view, "Mondays at 08:00"));
+    assert!(!says(&view, "New routine"));
+    tap(&mut view, "routine.7.open");
+    assert!(says(&view, "Sort the invoices."));
+    for change in ["Run now", "Edit", "Remove"] {
+        assert!(!says(&view, change), "{change}");
+    }
+    assert_eq!(view.take_asks(), None);
+
+    tap(&mut view, "tab.workers");
+    let passport = json!([{
+        "id": "s-1", "title": "Passport appointment", "agent": "worker-1", "status": "harvested",
+        "reason": "Booked for the 3rd", "created_at": "2026-01-05T08:00:00Z", "closed_at": "2026-01-05T09:00:00Z",
+    }]);
+    finds(&mut view, &passport);
+    assert!(says(&view, "Booked for the 3rd"));
+    tap_part(&mut view, "worker.s-1");
+    assert_eq!(asked(&mut view)["args"]["url"], "attn://session/worker-1");
+}
+
+#[test]
+fn a_bots_details_open_on_the_tab_they_are_asked_for() {
+    let mut view = bots_details(&json!({ "bot": "b-iris", "tab": "workers" }));
+    finds(&mut view, &json!([]));
+    assert!(says(&view, "No workers yet."));
 }

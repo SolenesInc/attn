@@ -482,7 +482,8 @@ impl Backwards {
     }
 }
 
-fn current_model(desired: &Desired, applied: &Applied) -> Option<ChatModelSelection> {
+/// The harness, model and effort that a chat uses, as its composer shows them.
+pub fn current_model(desired: &Desired, applied: &Applied) -> Option<ChatModelSelection> {
     let applies = applied.harness == desired.harness || desired.harness.is_empty();
     let (harness, mut model, mut effort) = match desired.harness.is_empty() {
         true => (&applied.harness, "", ""),

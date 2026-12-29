@@ -29,6 +29,7 @@ describe('decodeHomeGatewayEvent', () => {
           { ...session, id: 's3', state: 'idle', kind: 'chat' },
           { ...session, id: 's4', state: 'idle', kind: 'canvas' },
         ],
+        for_bots: [{ ...session, id: 'w1', state: 'dreaming', kind: 'canvas' }],
       }),
     )
 
@@ -40,6 +41,7 @@ describe('decodeHomeGatewayEvent', () => {
         { id: 's3', kind: HomeGatewaySessionKind.Chat },
         { id: 's4', kind: HomeGatewaySessionKind.Unknown },
       ],
+      for_bots: [{ id: 'w1', state: HomeGatewaySessionState.Unknown, kind: HomeGatewaySessionKind.Unknown }],
     })
   })
 

@@ -125,6 +125,7 @@ export const session = (
   lastLineAt: null,
   unread: 0,
   running: 0,
+  workerOf: null,
 })
 
 export const seed = (id: string, title: string, fields: Partial<GardenSeed> = {}): GardenSeed => ({
@@ -286,6 +287,7 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
   ...(session.lastLineAt === null ? {} : { last_line_at: date(session.lastLineAt) }),
   ...(session.unread === 0 ? {} : { unread: session.unread }),
   ...(session.running === 0 ? {} : { running: session.running }),
+  ...(session.workerOf === null ? {} : { worker_of: session.workerOf }),
   ...(session.delegationRole === null
     ? {}
     : {
@@ -891,11 +893,13 @@ const makeWorld = (options: Options) =>
       sessions: (
         sessions: ReadonlyArray<QueueSession>,
         crewBetweenSessions: ReadonlyArray<CrewMemberBetweenSessions> = [],
+        forBots: ReadonlyArray<QueueSession> = [],
       ) =>
         linkEvent(pairing.id, {
           _tag: 'Sessions',
           sessions: sessions.map(gatewaySession),
           crewBetweenSessions: crewBetweenSessions.map(gatewayMember),
+          forBots: forBots.map(gatewaySession),
         }),
       asks: (asks: ReadonlyArray<PhoneAsk>) =>
         linkEvent(pairing.id, { _tag: 'Asks', asks: asks.map(gatewayAsk) }),

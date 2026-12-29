@@ -2057,6 +2057,21 @@
     ],
     "type": "object"
   },
+  "HomeGatewayClosedWorker": {
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "worker_seed": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "worker_seed"
+    ],
+    "type": "object"
+  },
   "HomeGatewayCourierAck": {
     "properties": {
       "applied": {
@@ -4256,6 +4271,9 @@
       "waiting_since": {
         "format": "date-time",
         "type": "string"
+      },
+      "worker_of": {
+        "type": "string"
       }
     },
     "required": [
@@ -4383,6 +4401,12 @@
         "const": "sessions",
         "type": "string"
       },
+      "for_bots": {
+        "items": {
+          "$ref": "HomeGatewaySession.json"
+        },
+        "type": "array"
+      },
       "sessions": {
         "items": {
           "$ref": "HomeGatewaySession.json"
@@ -4436,6 +4460,12 @@
       },
       "request_id": {
         "type": "string"
+      },
+      "workers": {
+        "items": {
+          "$ref": "HomeGatewayClosedWorker.json"
+        },
+        "type": "array"
       }
     },
     "required": [

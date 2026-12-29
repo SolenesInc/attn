@@ -42,12 +42,41 @@ func (p *testPhone) searchGarden(command homegateway.HomeGatewayGardenSearch) ho
 
 func (p *testPhone) closedAmong(ids ...string) []string {
 	p.t.Helper()
+	return p.sessionsClosed(ids...).Closed
+}
+
+func (p *testPhone) sessionsClosed(ids ...string) homegateway.HomeGatewaySessionsClosedResult {
+	p.t.Helper()
 	requestID := uuid.NewString()
 	var result homegateway.HomeGatewaySessionsClosedResult
 	if err := json.Unmarshal(p.request(homegateway.HomeGatewaySessionsClosed{Cmd: "sessions_closed", RequestID: requestID, Ids: ids}, requestID), &result); err != nil || result.Event != "sessions_closed_result" || result.Error != nil {
 		p.t.Fatalf("the home answered sessions_closed with %+v (%v)", result, err)
 	}
-	return result.Closed
+	return result
+}
+
+func TestAPhoneHearsTheSeedOfABotsClosedWorkerOnly(t *testing.T) {
+	b := newWorkerWorld(t)
+	setSetting(t, b.app, "phone_access_enabled", "true")
+	launched := b.NextLaunch()
+	worker, seed := b.sent(fakeagent.Claude, string(b.bot.SessionID), "Migrate the first table", protocol.SessionKindTerminal)
+	launched().Prompted()
+	shell := b.userShell()
+	phone := connectPhone(t, b.world, "phone", b.app.SelectedProfile())
+	phone.welcomed()
+	if open := phone.sessionsClosed(worker, shell); len(open.Closed) != 0 || len(open.Workers) != 0 {
+		t.Fatalf("while both are open the phone hears %+v, want neither", open)
+	}
+	for _, session := range []string{worker, shell} {
+		if closed := outcomeOf(b.app, protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(session), RequestID: protocol.Ptr("close-" + session)}, "close-"+session); closed.Outcome != protocol.CommandOutcomeOk {
+			t.Fatalf("closing %s = %+v", session, closed)
+		}
+		awaitClosed(b.app, session)
+	}
+	closed := phone.sessionsClosed(worker, shell)
+	if want := []homegateway.HomeGatewayClosedWorker{{ID: worker, WorkerSeed: seed}}; !slices.Equal(closed.Closed, []string{worker, shell}) || !slices.Equal(closed.Workers, want) {
+		t.Fatalf("the phone hears %+v, want both closed and %+v", closed, want)
+	}
 }
 
 func TestAPhoneLooksUpMentionedSeedsAndClosedSessionsOfItsProfileOnly(t *testing.T) {

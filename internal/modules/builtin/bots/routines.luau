@@ -34,6 +34,7 @@ type Form = {
 	refused: string?,
 }
 
+local view_only = attn.viewOnly()
 local shown: number? = nil
 local form: Form? = nil
 local busy = false
@@ -168,6 +169,9 @@ local function mark(key: string, run_shown: any?)
 end
 
 local function switch(key: string, routine: any)
+	if view_only then
+		return if routine.enabled then nil else ui.text("Off", { key = key, size = 12, color = "text-3" })
+	end
 	return ui.switch({
 		key = key,
 		name = key,
@@ -420,7 +424,7 @@ local function draw_list(bot: any): { any }
 	table.insert(parts, refusal("routines.refused", refused))
 	if form then
 		table.insert(parts, draw_form(bot, form))
-	else
+	elseif not view_only then
 		table.insert(
 			parts,
 			ui.row({}, {
@@ -514,7 +518,7 @@ local function draw_routine(bot: any, routine: any): { any }
 		}),
 		ui.col({ gap = 6 }, { label("When"), boxed("routine.shown.when", routine.when) }),
 		ui.col({ gap = 6 }, { label("What to do"), boxed("routine.shown.prompt", routine.prompt) }),
-		ui.row({ gap = 8, align = "center" }, {
+		if view_only then nil else ui.row({ gap = 8, align = "center" }, {
 			ui.button({
 				key = "routine.run",
 				label = "Run now",

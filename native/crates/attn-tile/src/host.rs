@@ -41,6 +41,8 @@ pub struct Given {
     /// Whether the host draws the screen over the whole window now, none where it lets no screen
     /// fill the window.
     pub fills_window: Option<bool>,
+    /// Whether the screen may show things but change nothing.
+    pub view_only: bool,
 }
 
 /// A change in a tile's script: it started, failed, was stopped, logged a warning or runs again, or
@@ -879,6 +881,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             inks: self.shared.inks().clone(),
             name: name.to_owned(),
             subject: given.subject,
+            view_only: given.view_only,
             unseen: self.unseen.contains(key),
             no_videos: self.no_videos.clone(),
             fields: self.fields.of(name),

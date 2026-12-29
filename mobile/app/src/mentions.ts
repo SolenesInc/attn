@@ -4,7 +4,7 @@ import type * as Native from '@effect/ui-native/Native'
 import type { SeedStatus } from 'attn-phone-core/garden/seed'
 import { homeMentionsApi } from 'attn-phone-core/link'
 import { wordIndex, type Mention, type MentionedIds, type MentionIndex } from 'attn-phone-core/mentions'
-import type { QueueSession } from 'attn-phone-core/queue'
+import { sessionOf, type QueueSession } from 'attn-phone-core/queue'
 import { AppMessage, type Mentioned, type OwnerModel } from './model'
 import { seedIcons } from './seedIcons.generated'
 import { chatDark, chatLight, type ChatPalette, type H } from './ui'
@@ -93,16 +93,19 @@ export const mentionsShown = (
         AppMessage.PressedSeed({ pairingId, seedId: id }),
       )
     }
-    const session = home.sessions.find((candidate) => (kind === 'bot' ? candidate.bot : candidate.id) === id)
+    const session = kind === 'bot' ? home.sessions.find(({ bot }) => bot === id) : sessionOf(home, id)
     if (session !== undefined)
       return known(
         sessionMark(palette, session.state, home.status === 'online' && !session.offline),
         AppMessage.PressedSession({ pairingId, sessionId: session.id }),
       )
-    return kind === 'session' && lookedUp(id)?.found === 'closed'
+    const found = kind === 'session' ? lookedUp(id) : undefined
+    return found?.found === 'closed'
       ? known(
           { drawn: 'ring', color: palette.muted, label: 'Closed' },
-          AppMessage.PressedSession({ pairingId, sessionId: id }),
+          found.workerSeed === null
+            ? AppMessage.PressedSession({ pairingId, sessionId: id })
+            : AppMessage.PressedSeed({ pairingId, seedId: found.workerSeed }),
         )
       : { status: 'absent' }
   }

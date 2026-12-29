@@ -117,6 +117,7 @@ export const QueueSession = Schema.Struct({
   lastLineAt: Schema.NullOr(Schema.Finite),
   unread: Schema.Finite,
   running: Schema.Finite,
+  workerOf: Schema.NullOr(Schema.String),
 })
 export type QueueSession = typeof QueueSession.Type
 
@@ -141,6 +142,7 @@ export const Home = Schema.Struct({
   revoked: Schema.Boolean,
   sessions: Schema.Array(QueueSession),
   crewBetweenSessions: Schema.Array(CrewMemberBetweenSessions),
+  forBots: Schema.Array(QueueSession),
   listed: Schema.Boolean,
   asks: Schema.Array(PhoneAsk),
   garden: Schema.NullOr(Schema.Array(GardenSeed)),
@@ -148,6 +150,16 @@ export const Home = Schema.Struct({
   draftsRead: Schema.Boolean,
 })
 export type Home = typeof Home.Type
+
+/** A session of the home, also one that works for a bot and so stands in no list. */
+export const sessionOf = (home: Home | undefined, id: string): QueueSession | undefined =>
+  home?.sessions.find((session) => session.id === id) ?? home?.forBots.find((session) => session.id === id)
+
+/** Whether a worker of the bot is busy, by the rule of the desktop's `open_details`. */
+export const workerIsBusy = (home: Home, bot: string): boolean =>
+  home.forBots.some(
+    ({ workerOf, state }) => workerOf === bot && ['launching', 'working', 'needs_approval'].includes(state),
+  )
 
 export const hasChief = (home: Home): boolean =>
   home.sessions.some((session) => session.chief) || home.crewBetweenSessions.some((member) => member.chief)
@@ -191,6 +203,7 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   lastLineAt: session.last_line_at ? session.last_line_at.getTime() : null,
   unread: session.unread ?? 0,
   running: session.running ?? 0,
+  workerOf: session.worker_of ?? null,
 })
 
 const isPushRole = (role: string): role is PushRole => (pushRoles as ReadonlyArray<string>).includes(role)
@@ -227,6 +240,9 @@ export const fromHomeGatewayCrewMemberBetweenSessions = (
 
 /** The first api whose home tells a phone what a bot is for, what it said and what runs for it. */
 export const homeBotsApi = 52
+
+/** The first api whose home sends a phone the screen of a bot's details. */
+export const homeBotDetailsApi = 53
 
 export const crewRowKey = (pairingId: string, crewMember: string) => `${pairingId}/crew/${crewMember}`
 

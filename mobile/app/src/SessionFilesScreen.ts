@@ -2,6 +2,7 @@ import * as Native from '@effect/ui-native/Native'
 import { broughtName } from 'attn-phone-core/files'
 import { HomeGatewaySessionFileUse } from 'attn-phone-core/homeGateway/generated'
 import { homeSessionFilesApi } from 'attn-phone-core/link'
+import { sessionOf } from 'attn-phone-core/queue'
 import { Schema } from 'effect'
 import { Grouped, ItemList, Words, absenceOf, type WordsItem } from './itemList'
 import { AppMessage, isOwnerMessage, type OpenSession, type SessionFilesListing } from './model'
@@ -121,7 +122,7 @@ export const SessionFiles = Native.component({
     const session = { pairingId, sessionId }
     const home = owner.homes.find(({ pairing }) => pairing.id === pairingId)
     const listing = sessionFilesOf(owner, session)
-    const open = home?.sessions.find(({ id }) => id === sessionId)
+    const open = sessionOf(home, sessionId)
     const away =
       home === undefined
         ? 'This phone is no longer paired with the home of this session.'

@@ -126,12 +126,29 @@ func TestAWorkerStartsWithoutATileAndIsInNoListWhileItWorks(t *testing.T) {
 			phone := connectPhone(t, b.world, "phone", b.app.SelectedProfile())
 			phone.hello(homegateway.APIVersion)
 			frame := phone.sessionsFrameUntil(func(homegateway.HomeGatewaySessions) bool { return true })
-			var onPhone []string
-			for _, session := range frame.Sessions {
-				onPhone = append(onPhone, session.ID)
+			ids := func(sessions []homegateway.HomeGatewaySession) (ids []string) {
+				for _, session := range sessions {
+					ids = append(ids, session.ID)
+				}
+				return ids
 			}
+			onPhone, forBots := ids(frame.Sessions), ids(frame.ForBots)
 			if !slices.Contains(onPhone, plain) || slices.Contains(onPhone, first) || slices.Contains(onPhone, second) {
 				t.Errorf("the phone lists %q, want %s and neither worker, %s or %s", onPhone, plain, first, second)
+			}
+			if len(forBots) != 2 || !slices.Contains(forBots, first) || !slices.Contains(forBots, second) {
+				t.Errorf("the phone can open %q for the bot, want both workers, %s and %s", forBots, first, second)
+			}
+			for _, worker := range frame.ForBots {
+				if of := protocol.Deref(worker.WorkerOf); of != b.bot.ID {
+					t.Errorf("the phone has %s as a worker of %q, want %s", worker.ID, of, b.bot.ID)
+				}
+			}
+			before := connectPhone(t, b.world, "before", b.app.SelectedProfile())
+			before.hello(52)
+			frame = before.sessionsFrameUntil(func(homegateway.HomeGatewaySessions) bool { return true })
+			if onPhone := ids(frame.Sessions); len(frame.ForBots) != 0 || slices.Contains(onPhone, first) || slices.Contains(onPhone, second) {
+				t.Errorf("a phone of api 52 has %q and %q for bots, want no worker in either", onPhone, ids(frame.ForBots))
 			}
 			listed, err := b.cli.Query("")
 			if err != nil {

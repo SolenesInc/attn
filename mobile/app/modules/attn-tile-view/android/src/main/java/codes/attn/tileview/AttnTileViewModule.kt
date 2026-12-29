@@ -360,7 +360,11 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   private val onHeight by EventDispatcher<Map<String, Float>>()
   private val onKeyboard by EventDispatcher<Map<String, String>>()
   var fits = false
-    set(value) { field = value; host?.setFits(value) }
+    set(value) {
+      field = value
+      host?.setFits(value)
+      surfaceView.setZOrderMediaOverlay(!value)
+    }
   private var editing = false
   private var tapped = false
   private var room = 0

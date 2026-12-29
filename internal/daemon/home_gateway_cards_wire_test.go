@@ -28,6 +28,10 @@ const deskCardManifest = deskManifest + `
 [screen.reply]
 place  = "chat"
 script = "reply.luau"
+
+[screen.board]
+place  = "tile"
+script = "board.luau"
 `
 
 const deskCardScript = `return function(data, subject) return ui.text { text = "Reply" } end`
@@ -53,7 +57,7 @@ func cardWorldIn(t *testing.T, w *world, app *testworld.Peer, cli *client.Client
 	setSetting(t, app, "phone_access_enabled", "true")
 	calls, profile := newDeskModule(t, w, app, cli)
 	folder := moduleFolder(t, cli, "desk")
-	writeModuleFiles(t, folder, map[string]string{"module.toml": deskCardManifest, "reply.luau": deskCardScript})
+	writeModuleFiles(t, folder, map[string]string{"module.toml": deskCardManifest, "reply.luau": deskCardScript, "board.luau": deskCardScript})
 	runFolder(t, cli, "desk")
 	return cardWorld{t: t, w: w, app: app, cli: cli, profile: profile, calls: calls}
 }
@@ -193,8 +197,8 @@ func TestModulesSendAPhoneTheirCardAndDataOnlyWhileItWatchesThem(t *testing.T) {
 	phone.watches("desk", map[string]any{"chat": "12"})
 	first := phone.told("desk")
 	if !first.Reset || first.Source == nil || first.Source.Files["reply.luau"] != deskCardScript ||
-		!reflect.DeepEqual(first.Source.Screens, []homegateway.HomeGatewayCardScreen{{Name: "reply", Script: protocol.Ptr("reply.luau")}}) {
-		t.Fatalf("watching desk answered %+v, want its files and its one chat screen", first)
+		!reflect.DeepEqual(first.Source.Screens, []homegateway.HomeGatewayCardScreen{{Name: "board", Script: protocol.Ptr("board.luau")}, {Name: "reply", Script: protocol.Ptr("reply.luau")}}) {
+		t.Fatalf("watching desk answered %+v, want its files and its screens", first)
 	}
 	if want := any(map[string]any{"12": map[string]any{"text": "hi", "at": []any{1.0, 2.0}}}); !reflect.DeepEqual(phone.at("desk", "inbox"), want) {
 		t.Fatalf("the phone holds %v of desk, want inbox %v", phone.held["desk"], want)
@@ -222,6 +226,30 @@ func TestModulesSendAPhoneTheirCardAndDataOnlyWhileItWatchesThem(t *testing.T) {
 	runModule[protocol.ModuleRemoveResult](t, c.cli, "module remove", command.ModuleRemoveArgs{Module: "desk"})
 	for gone := phone.told("desk"); !protocol.Deref(gone.Gone); gone = phone.told("desk") {
 	}
+}
+
+func TestModulesSendAPhoneTheirTileScreensFromHomeGatewayAPI53On(t *testing.T) {
+	c := newCardWorld(t)
+	before := cardPhone{testPhone: connectPhone(t, c.w, "before", c.profile), held: map[string]map[string]any{}}
+	before.hello(52)
+	before.watches("desk")
+	if screens := before.told("desk").Source.Screens; len(screens) != 1 || screens[0].Name != "reply" {
+		t.Fatalf("a phone of api 52 has the screens %+v, want only the one for a chat", screens)
+	}
+}
+
+func TestModulesTellAPhoneTheModelOfTheBotWhosePageItShows(t *testing.T) {
+	b := newWorkerWorld(t)
+	setSetting(t, b.app, "phone_access_enabled", "true")
+	setSetting(t, b.app, "modules_enabled", "true")
+	session := string(b.bot.SessionID)
+	requireTalked(t, "pick opus at high", pickModel(t, b.app, session, "model-1", "claude-opus-fake", "high"))
+
+	phone := cardWorld{t: t, w: b.world, app: b.app, cli: b.cli}.phone("phone", b.app.SelectedProfile())
+	phone.watches("bots", map[string]any{"bot": b.bot.ID})
+	phone.holds(map[string]any{"harness": "claude", "model": "claude-opus-fake", "effort": "high", "label": "claude-opus-fake · high"}, "attn", "chats", session)
+	requireTalked(t, "pick sonnet at medium", pickModel(t, b.app, session, "model-2", "claude-sonnet-fake", "medium"))
+	phone.holds("claude-sonnet-fake · medium", "attn", "chats", session, "label")
 }
 
 func TestModulesCardOnAPhoneWritesAndRunsItsOwnCommandsAsThePerson(t *testing.T) {

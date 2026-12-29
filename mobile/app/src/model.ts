@@ -196,7 +196,9 @@ export type Mentioned = typeof Mentioned.Type
 
 /** What the home knows of a seed or session that the phone's garden and sessions lack. */
 export const LookedUp = Schema.Union([
-  Schema.Struct({ found: Schema.Literals(['asking', 'nothing', 'closed']) }),
+  Schema.Struct({ found: Schema.Literals(['asking', 'nothing']) }),
+  /** `workerSeed` is the seed of a bot's worker, which the phone opens in place of the closed session. */
+  Schema.Struct({ found: Schema.Literal('closed'), workerSeed: Schema.NullOr(Schema.String) }),
   Schema.Struct({ found: Schema.Literal('seed'), status: SeedStatus }),
 ])
 export type LookedUp = typeof LookedUp.Type
@@ -472,6 +474,7 @@ const ownerCases = {
     pairingId: Schema.String,
     sessions: Schema.Array(QueueSession),
     crewBetweenSessions: Schema.optionalKey(Schema.Array(CrewMemberBetweenSessions)),
+    forBots: Schema.optionalKey(Schema.Array(QueueSession)),
   },
   ReceivedAsks: { pairingId: Schema.String, asks: Schema.Array(PhoneAsk) },
   ReceivedGarden: { pairingId: Schema.String, seeds: Schema.Array(GardenSeed) },
@@ -660,6 +663,11 @@ const screenCases = {
   PressedSeed: Seeded,
   PressedFile: FileNamed.fields,
   PressedSessionFiles: Sessioned,
+  PressedBotDetails: {
+    pairingId: Schema.String,
+    bot: Schema.String,
+    tab: Schema.optional(Schema.String),
+  },
   PressedRetrySessionFiles: {},
   PressedNotebookFolder: { pairingId: Schema.String, folder: Schema.String },
   ListedNotebookFolder: { listing: NotebookListing },

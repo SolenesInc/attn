@@ -71,11 +71,20 @@ is for while it has said nothing, and the time of that message.
 
 Tap the row to open the bot's chat. While a question waits, its **?** also shows
 at the top of the chat: tap it to go to the oldest question, whose border lights
-up. Answer it right there. A bot's question in the **Asks** section, and its
+up. Answer it right there. The small words above a question name the work or the
+routine that it is about. A bot's question in the **Asks** section, and its
 notification, open the chat at the question too. Opening the chat clears the
-number, on your computer too. The computer needs an attn that is at least as new
-as the phone's for the glow, the last message and the **?** at the top of the
-chat.
+number, on your computer too.
+
+Tap the **i** at the top of the chat for the bot's details: its profile, its
+instructions, its routines and its workers. You can read and search them there.
+To change something, tell the bot, or open its details on your computer. Tap a
+worker, in the details or in the chat, to see its terminal or its chat. Tap one
+that waits for you to go to its question. A worker whose agent is closed opens the
+seed with its result.
+
+The glow, the last message, the **?** at the top of the chat and the details need
+an attn on the computer that is at least as new as the phone's.
 
 ## Talk to your crew
 

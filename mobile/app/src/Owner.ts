@@ -35,7 +35,10 @@ import {
 import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
 import { stillOf } from 'attn-phone-core/gif'
-import type { HomeGatewayChatDraft } from 'attn-phone-core/homeGateway/generated'
+import type {
+  HomeGatewayChatDraft,
+  HomeGatewaySessionsClosedResult,
+} from 'attn-phone-core/homeGateway/generated'
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
 import {
   homeAskDismissApi,
@@ -61,6 +64,7 @@ import {
   fromHomeGatewayPushPrefs,
   fromHomeGatewaySession,
   hasChief,
+  sessionOf,
   toHomeGatewayPushRules,
   type CrewMemberBetweenSessions,
   type Home,
@@ -498,11 +502,14 @@ export class LookUpSlugs extends Command.Service<LookUpSlugs>()('attn/LookUpSlug
   )
 }
 
+export const workerSeedIn = ({ workers }: HomeGatewaySessionsClosedResult, id: string): string | null =>
+  workers?.find((worker) => worker.id === id)?.worker_seed ?? null
+
 const answersOf = (reply: Reply): ReadonlyMap<string, LookedUp> | null => {
   if (reply.event === 'seed_lookup_result' && !reply.error)
     return new Map(reply.seeds.map(({ id, status }) => [id, { found: 'seed', status }]))
   if (reply.event === 'sessions_closed_result' && !reply.error)
-    return new Map(reply.closed.map((id) => [id, { found: 'closed' }]))
+    return new Map(reply.closed.map((id) => [id, { found: 'closed', workerSeed: workerSeedIn(reply, id) }]))
   return null
 }
 
@@ -737,6 +744,7 @@ const newHome = (pairing: Pairing): Home => ({
   revoked: false,
   sessions: [],
   crewBetweenSessions: [],
+  forBots: [],
   listed: false,
   asks: [],
   garden: null,
@@ -1083,7 +1091,7 @@ const startsStillBetweenSessions = (
 const askRowsOf = (home: Home): ReadonlyArray<AskRow> =>
   home.asks.map((ask) => {
     const chat = chatWithCard(home, ask)
-    const asker = home.sessions.find((session) => session.id === ask.sessionId)?.title
+    const asker = (ask.sessionId === null ? undefined : sessionOf(home, ask.sessionId))?.title
     return {
       key: askKey(home.pairing.id, ask.id),
       ask,
@@ -1328,7 +1336,7 @@ const lookUpMentions = (model: OwnerModel): Out => {
       for (const ids of inLookUps(lacking)) commands.push(LookUp.make({ pairingId, kind, ids }))
     }
     if (home.garden !== null) ask('seeds', home.garden)
-    if (home.listed) ask('sessions', home.sessions)
+    if (home.listed) ask('sessions', [...home.sessions, ...home.forBots])
     if (home.garden !== null && home.api >= homeSlugsApi) {
       const unasked = [...new Set(mentioned.flatMap((ids) => ids.slugs))].filter(
         (slug) => !slugs[mentionKey(pairingId, slug)]?.asked,
@@ -1469,6 +1477,7 @@ const linkMessage = (pairingId: string, event: LinkEvent): OwnerMessage | null =
         pairingId,
         sessions: event.sessions.map(fromHomeGatewaySession),
         crewBetweenSessions: event.crewBetweenSessions.map(fromHomeGatewayCrewMemberBetweenSessions),
+        forBots: event.forBots.map(fromHomeGatewaySession),
       })
     case 'Asks':
       return OwnerMessage.ReceivedAsks({ pairingId, asks: event.asks.map(fromHomeGatewayAsk) })
@@ -1704,7 +1713,7 @@ export const Owner = Native.component({
       $.evolve({
         homes: (homes) => updateHome(homes, pairingId, (home) => ({ ...home, pushPrefs })),
       }),
-    ReceivedSessions: ($, { pairingId, sessions, crewBetweenSessions = [] }) => {
+    ReceivedSessions: ($, { pairingId, sessions, crewBetweenSessions = [], forBots = [] }) => {
       const homes = updateHome($.model.homes, pairingId, (home) => ({
         ...home,
         status: 'online',
@@ -1712,6 +1721,7 @@ export const Owner = Native.component({
         revoked: false,
         sessions,
         crewBetweenSessions,
+        forBots,
         listed: true,
       }))
       const synced = markPushSync($.model.pushSync, pairingId, 'sessions')

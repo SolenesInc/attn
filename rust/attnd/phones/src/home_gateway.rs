@@ -85,6 +85,8 @@ const BOT_ROWS_API: i64 = 50;
 
 pub const BOTS_API: i64 = 52;
 
+pub const TILE_SCREENS_API: i64 = 53;
+
 const SESSION_RENAMED: &str = "session.renamed";
 
 const SESSION_RECONCILED: &str = "session.reconciled";
@@ -803,11 +805,18 @@ impl Daemon {
             }
         }
         let mut sessions = Vec::new();
+        let mut for_bots = Vec::new();
         for mut session in self.store.sessions_of_profile(profile, "").await {
-            if self.terminals.held_in_place_of_panes(&session.id)
-                || self.keeps_routine_chat(&session.id).await
-                || self.bots_on() && self.bot_of_worker(&session.id).await.is_some()
-            {
+            if self.terminals.held_in_place_of_panes(&session.id) {
+                continue;
+            }
+            let runs_routine = self.keeps_routine_chat(&session.id).await;
+            let worker_of = match runs_routine || !self.bots_on() {
+                true => None,
+                false => self.bot_of_worker(&session.id).await.map(|bot| bot.id),
+            };
+            let works_for_bot = runs_routine || worker_of.is_some();
+            if works_for_bot && api < TILE_SCREENS_API {
                 continue;
             }
             self.decorate_session_with_monitor_state(&mut session);
@@ -878,10 +887,16 @@ impl Daemon {
             if let Some(bells) = bells.get(id) {
                 out.push_bell = effective_phone_push_bell(bells, &phone.id).map(bell_of);
             }
-            sessions.push(out);
+            if works_for_bot {
+                out.worker_of = worker_of;
+                for_bots.push(out);
+            } else {
+                sessions.push(out);
+            }
         }
         HomeGatewaySessions {
             sessions,
+            for_bots,
             crew_between_sessions: roster.between_sessions,
             ..HomeGatewaySessions::new()
         }
@@ -894,15 +909,23 @@ impl Daemon {
     ) -> Result<(), String> {
         let store = self.store.for_profile(&conn.phone.profile_id);
         let mut closed = Vec::new();
+        let mut workers = Vec::new();
         for id in asked.ids {
             let entry = store.session_ledger_entry(&id).await;
             if entry.is_some_and(|entry| entry.closed_at.is_some()) {
+                if let Some(worker_seed) = self.seed_of_worker(&id).await {
+                    workers.push(HomeGatewayClosedWorker {
+                        id: id.clone(),
+                        worker_seed,
+                    });
+                }
                 closed.push(id);
             }
         }
         conn.send(&HomeGatewaySessionsClosedResult {
             request_id: asked.request_id,
             closed,
+            workers,
             ..HomeGatewaySessionsClosedResult::new()
         })
         .await

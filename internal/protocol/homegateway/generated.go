@@ -1222,6 +1222,14 @@ type HomeGatewayCheckTally struct {
 	Total int `json:"total"`
 }
 
+type HomeGatewayClosedWorker struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// WorkerSeed corresponds to the JSON schema field "worker_seed".
+	WorkerSeed string `json:"worker_seed"`
+}
+
 type HomeGatewayCourierAck struct {
 	// Applied corresponds to the JSON schema field "applied".
 	Applied int `json:"applied"`
@@ -2560,6 +2568,9 @@ type HomeGatewaySession struct {
 
 	// WaitingSince corresponds to the JSON schema field "waiting_since".
 	WaitingSince *time.Time `json:"waiting_since,omitempty,omitzero"`
+
+	// WorkerOf corresponds to the JSON schema field "worker_of".
+	WorkerOf *string `json:"worker_of,omitempty,omitzero"`
 }
 
 type HomeGatewaySessionFile struct {
@@ -2636,6 +2647,9 @@ type HomeGatewaySessions struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
 
+	// ForBots corresponds to the JSON schema field "for_bots".
+	ForBots []HomeGatewaySession `json:"for_bots,omitempty,omitzero"`
+
 	// Sessions corresponds to the JSON schema field "sessions".
 	Sessions []HomeGatewaySession `json:"sessions"`
 }
@@ -2663,6 +2677,9 @@ type HomeGatewaySessionsClosedResult struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// Workers corresponds to the JSON schema field "workers".
+	Workers []HomeGatewayClosedWorker `json:"workers,omitempty,omitzero"`
 }
 
 type HomeGatewayShareDiscard struct {

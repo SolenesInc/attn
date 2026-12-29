@@ -62,6 +62,7 @@ const phoneIcons: Record<string, { readonly width: string; readonly body: string
     width: '1.8',
     body: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 7c0 5 5 5 10 5"/>',
   },
+  info: { width: '1.8', body: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>' },
   search: { width: '1.8', body: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>' },
 }
 

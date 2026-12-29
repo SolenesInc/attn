@@ -428,3 +428,135 @@ describe('the chat of a bot', () => {
     ),
   )
 })
+
+describe('the details of a bot', () => {
+  const details = testId('bot-details')
+  const screen = testId('chat-card-screen')
+  const asksFor = (w: World, asked: object) =>
+    w.fire(screen, 'ask', { asks: JSON.stringify([{ id: 'r-1', ...asked }]) })
+  const subject = (w: World) =>
+    Effect.map(w.prop(screen, 'moduleSubject'), (text) => JSON.parse(String(text)))
+  const pageArrives = (w: World) =>
+    Effect.gen(function* () {
+      yield* w
+        .home(personal)
+        .moduleChanged({
+          module: 'attn',
+          reset: true,
+          changes: [{ path: ['attn', 'bots', 'b-iris'], value: {} }],
+        })
+      yield* w.home(personal).moduleChanged({
+        module: 'bots',
+        reset: true,
+        changes: [],
+        source: { version: 1, files: { 'page.luau': '' }, screens: [{ name: 'page', script: 'page.luau' }] },
+      })
+      yield* w.fire(screen, 'ready', {})
+    })
+  const flats = { ...session('worker-1', 'Flats to compare', 'working'), workerOf: 'b-iris' }
+
+  const inDetails = <E>(
+    forBots: ReadonlyArray<QueueSession>,
+    body: (w: World) => Effect.Effect<void, E, any>,
+  ) =>
+    atHome(53, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions([bot('iris', 'Iris', { running: forBots.length })], [], forBots)
+        yield* w.press(role('button', 'Open Iris'))
+        yield* w.press(role('button', "Open Iris's details"))
+        yield* pageArrives(w)
+        yield* body(w)
+      }),
+    )
+
+  it.effect('open over the chat from the "i", and go back to it', () =>
+    inDetails([], (w) =>
+      Effect.gen(function* () {
+        assert.deepStrictEqual(yield* subject(w), { bot: 'b-iris' })
+        assert.include((yield* w.texts(details))[0], 'Iris')
+        yield* w.press(role('button', 'Back'))
+        yield* w.expect(details).toBeAbsent()
+        yield* w.expect(testId('chat')).toExist()
+      }),
+    ),
+  )
+
+  it.effect('open on the workers while one of them is busy', () =>
+    inDetails([flats], (w) =>
+      Effect.gen(function* () {
+        assert.deepStrictEqual(yield* subject(w), { bot: 'b-iris', tab: 'workers' })
+      }),
+    ),
+  )
+
+  it.effect('open on the profile while only a routine runs, or a worker of another bot', () =>
+    inDetails([session('run-1', 'Monday tidy-up', 'working'), { ...flats, workerOf: 'b-wren' }], (w) =>
+      Effect.gen(function* () {
+        assert.deepStrictEqual(yield* subject(w), { bot: 'b-iris' })
+      }),
+    ),
+  )
+
+  it.effect('open a worker, which stands nowhere in the Queue', () =>
+    inDetails([flats], (w) =>
+      Effect.gen(function* () {
+        yield* asksFor(w, { command: 'link.open', args: { url: 'attn://session/worker-1' } })
+        yield* w.expect(Locator.text('Flats to compare')).toExist()
+        yield* w.press(role('button', '‹ Back'))
+        yield* w.expect(details).toExist()
+        yield* w.press(role('button', 'Back'))
+        yield* w.press(role('button', 'Back'))
+        yield* w.expect(role('button', 'Open Iris')).toExist()
+        yield* w.expect(Locator.text('Flats to compare')).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('change nothing at the home, and open what they list', () =>
+    inDetails([], (w) =>
+      Effect.gen(function* () {
+        yield* asksFor(w, { command: 'bot.set', args: { bot: 'b-iris', name: 'Ann' } })
+        yield* asksFor(w, { path: ['note'], value: 1 })
+        yield* asksFor(w, { command: 'own-command', args: {} })
+        assert.deepStrictEqual(
+          w.sent().filter(({ command }) => command.cmd === 'module_run' || command.cmd === 'module_write'),
+          [],
+        )
+        yield* asksFor(w, { command: 'seed.open', args: { id: 's-1' } })
+        yield* w.expect(details).toBeAbsent()
+      }),
+    ),
+  )
+
+  const pressClosed = (w: World, workers: ReadonlyArray<object>) =>
+    Effect.gen(function* () {
+      yield* asksFor(w, { command: 'link.open', args: { url: 'attn://session/worker-1' } })
+      const asked = w.home(personal).request('sessions_closed')
+      assert.deepStrictEqual(asked.command['ids'], ['worker-1'])
+      yield* w.replyTo(asked, { event: 'sessions_closed_result', closed: ['worker-1'], workers })
+    })
+
+  it.effect('open the seed of a closed worker', () =>
+    inDetails([], (w) =>
+      Effect.gen(function* () {
+        yield* pressClosed(w, [{ id: 'worker-1', worker_seed: 's-1' }])
+        assert.strictEqual(w.home(personal).request('seed_get').command['seed_id'], 's-1')
+        yield* w.press(role('button', /^‹/))
+        yield* w.expect(details).toExist()
+      }),
+    ),
+  )
+
+  it.effect('say that a closed agent that is no worker is gone', () =>
+    inDetails([], (w) =>
+      Effect.gen(function* () {
+        yield* pressClosed(w, [])
+        yield* w.expect(Locator.text('This session is gone.')).toExist()
+      }),
+    ),
+  )
+
+  it.effect('are not offered with an older home', () =>
+    inIris((w) => w.expect(role('button', "Open Iris's details")).toBeAbsent()),
+  )
+})
