@@ -76,6 +76,7 @@ impl Setup {
         let head = door::gap(col().items_center(), Space::S4)
             .child(door::above(name, Space::S12))
             .child(said);
+        let head_key = format!("{}.head", self.key);
         door::gap(
             col().grow(1.0).w_full().items_center().justify_center(),
             Space::S16,
@@ -85,6 +86,7 @@ impl Setup {
         .label(self.name.text())
         .child(
             door::gap(col().items_center(), Space::S0)
+                .key(head_key)
                 .child(hero)
                 .child(head),
         )
@@ -92,48 +94,155 @@ impl Setup {
     }
 }
 
-/// A terminal a setup runs in, filling its pane: a title bar naming the command it runs and the
-/// machine it runs on, over the terminal `screen`.
-pub fn setup_terminal(
-    key: impl Into<String>,
-    command: impl Into<Said>,
-    machine: impl Into<Said>,
+/// A terminal a setup runs in, filling its pane: a header bar naming the command it runs and the
+/// machine it runs on, a padded viewport over `screen`, and an optional footer hint.
+pub struct SetupTerminal {
+    key: String,
+    command: Said,
+    machine: Said,
     screen: El,
-    t: &Tokens,
-) -> El {
-    let key = key.into();
-    let bar = door::gap(row().w_full().items_center(), Space::S8)
-        .child(door::icon_at(&crate::icon::TERMINAL, 13.0).color(t.text_tertiary))
-        .child(
-            words(command, Type::Mono, t.text_secondary)
-                .key(format!("{key}.command"))
+    ground: Option<rune::Color>,
+    focused: bool,
+    hint: Option<Said>,
+    inset: bool,
+}
+
+impl SetupTerminal {
+    pub fn new(
+        key: impl Into<String>,
+        command: impl Into<Said>,
+        machine: impl Into<Said>,
+        screen: El,
+    ) -> SetupTerminal {
+        SetupTerminal {
+            key: key.into(),
+            command: command.into(),
+            machine: machine.into(),
+            screen,
+            ground: None,
+            focused: false,
+            hint: None,
+            inset: false,
+        }
+    }
+
+    pub fn ground(mut self, color: rune::Color) -> Self {
+        self.ground = Some(color);
+        self
+    }
+
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
+
+    pub fn hint(mut self, hint: impl Into<Said>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    pub fn inset(mut self, inset: bool) -> Self {
+        self.inset = inset;
+        self
+    }
+
+    pub fn build(self, t: &Tokens) -> El {
+        let key = self.key;
+        let bar = door::gap(row().w_full().items_center(), Space::S8)
+            .child(
+                door::icon_at(&crate::icon::TERMINAL, 13.0)
+                    .color(t.text_tertiary)
+                    .a11y_hidden(),
+            )
+            .child(
+                words(self.command, Type::Mono, t.text_secondary)
+                    .key(format!("{key}.command"))
+                    .single_line()
+                    .truncate()
+                    .grow(1.0)
+                    .shrink_by(crate::system::FIRST_TO_SHRINK)
+                    .min_w(0.0),
+            )
+            .child(
+                crate::system::dot(
+                    t.success,
+                    crate::system::DotShape::Filled,
+                    crate::system::DotSize::Small,
+                )
+                .a11y_hidden(),
+            )
+            .child(
+                words(self.machine, Type::Mono, t.text_secondary)
+                    .key(format!("{key}.machine"))
+                    .single_line()
+                    .truncate()
+                    .shrink()
+                    .min_w(0.0)
+                    .max_w_frac(0.5),
+            );
+        let bar = door::inset(bar, Space::S12, Space::S8)
+            .fill(t.bg_panel)
+            .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
+            .border_layout();
+        let ground = self.ground.unwrap_or(t.bg_tile);
+        let viewport = door::inset(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .fill(ground)
+                .child(self.screen.w_full().grow(1.0).min_h(0.0)),
+            Space::S12,
+            Space::S8,
+        );
+        let footer = self.hint.map(|hint| {
+            let line = words(hint, Type::Small, t.text_tertiary)
+                .key(format!("{key}.hint"))
                 .single_line()
                 .truncate()
+                .min_w(0.0);
+            door::rule_above(
+                door::inset(
+                    row().w_full().items_center().child(line),
+                    Space::S12,
+                    Space::S4,
+                )
+                .fill(t.bg_panel),
+                t.border_subtle,
+            )
+        });
+        let edge = if self.focused {
+            t.border_focus
+        } else {
+            t.border
+        };
+        let inner = door::clip_inside_corner(
+            col()
+                .w_full()
                 .grow(1.0)
-                .min_w(0.0),
-        )
-        .child(crate::system::dot(
-            t.success,
-            crate::system::DotShape::Filled,
-            crate::system::DotSize::Small,
-        ))
-        .child(words(machine, Type::Mono, t.text_secondary).key(format!("{key}.machine")));
-    let bar = door::inset(bar, Space::S12, Space::S8)
-        .fill(t.bg_elevated)
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle);
-    let framed = door::clip_corner(
-        col()
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .border(1.0, t.border_subtle)
-            .child(bar)
-            .child(screen.w_full().grow(1.0).min_h(0.0)),
-        Radius::Card,
-    );
-    door::inset(
-        col().key(key).w_full().h_full().child(framed),
-        Space::S12,
-        Space::S12,
-    )
+                .min_h(0.0)
+                .child(bar)
+                .child(viewport)
+                .children(footer),
+            Radius::Card,
+        );
+        let framed = door::corner(
+            door::inside_edge(
+                col()
+                    .key(format!("{key}.frame"))
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .border(1.0, edge)
+                    .child(inner),
+            ),
+            Radius::Card,
+        );
+        let root = col().key(key).w_full().grow(1.0).min_h(0.0).child(framed);
+        if self.inset {
+            door::inset(root, Space::S12, Space::S12)
+        } else {
+            root
+        }
+    }
 }

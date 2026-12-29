@@ -30,6 +30,7 @@ pub struct Chats {
     pub cut: bool,
     pub details: bool,
     pub step: Step,
+    pub focused: bool,
 }
 
 /// Which step the setup's story shows.
@@ -72,7 +73,14 @@ pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
     (
         "Blocks/Setup",
         &["setup.stage"],
-        &["Download", "Downloading", "Terminal", "Checking", "Failed"],
+        &[
+            "Download",
+            "Downloading",
+            "Terminal",
+            "Terminal focused",
+            "Checking",
+            "Failed",
+        ],
     ),
 ];
 
@@ -94,9 +102,27 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
         Story::new("Blocks/Setup", Chats::default, setup).variant("Rest", |_| {}),
         |story, (name, state)| step(story, name, state),
     )
+    .variant("Terminal focused", |s| {
+        s.step = Step::Terminal;
+        s.focused = true;
+    })
     .variant("Long", |s| {
         s.long = true;
         s.step = Step::Failed;
+    })
+    .variant("Narrow", |s| {
+        s.width = Width::Narrow;
+        s.step = Step::Terminal;
+    })
+    .variant("Narrow long", |s| {
+        s.width = Width::Narrow;
+        s.long = true;
+        s.step = Step::Terminal;
+    })
+    .variant("Smallest long", |s| {
+        s.width = Width::Smallest;
+        s.long = true;
+        s.step = Step::Terminal;
     });
     let failure = Story::new("Blocks/Chat failure", Chats::default, failure)
         .variant("Rest", |_| {})
@@ -843,6 +869,7 @@ fn setup(s: &Chats, cx: &mut Cx<Chats>) -> El {
     let primary = |label: &'static str| {
         El::from(Button::new(label).look(Look::Primary).keycap("↩").build(&t)).key("setup.go")
     };
+    let width = PANE.0.min(s.width.points());
     let machine = if s.long {
         "build-server-in-the-basement-rack-two"
     } else {
@@ -874,26 +901,61 @@ fn setup(s: &Chats, cx: &mut Cx<Chats>) -> El {
         .mark(mark())
         .line(primary("Try again")),
         Step::Terminal => {
-            return col()
-                .key("setup.stage")
-                .w(PANE.0)
-                .h(PANE.1)
-                .fill(t.bg_elevated)
-                .child(crate::blocks::setup_terminal(
-                    "setup",
-                    "claude auth login",
-                    machine,
-                    col().key("setup.shell").fill(t.bg_tile),
-                    &t,
-                ));
+            let terminal = scheme_for(None).colors(cx.system_dark()).terminal;
+            let ground = crate::colors::rgb(terminal.bg);
+            let ink = crate::colors::rgb(terminal.fg);
+            let link = crate::colors::rgb(terminal.ansi[4]);
+            let hint = if crate::platform() == rune::KeyPlatform::Mac {
+                "⌘-click links"
+            } else {
+                "Ctrl-click links"
+            };
+            let command = if s.long {
+                "codex login --device-auth --config /home/me/.config/codex"
+            } else {
+                "claude auth login"
+            };
+            let screen = col()
+                .key("setup.shell")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(words(format!("$ {command}"), Type::Mono, ink).wrap())
+                .child(words("Open this URL in your browser:", Type::Mono, ink).wrap())
+                .child(
+                    words(
+                        "https://accounts.google.com/o/oauth2/v2/auth?client_id=1071006060591&redirect_uri=http%3A%2F%2Flocalhost%3A51121%2Foauth&scope=openid%20profile%20email&code_challenge=G6emRZ5pH1N7QwKv&state=example",
+                        Type::Mono,
+                        link,
+                    )
+                    .wrap_anywhere(),
+                )
+                .child(words("Paste code here if prompted >", Type::Mono, ink).wrap());
+            return col().center().child(
+                col()
+                    .key("setup.stage")
+                    .w(width)
+                    .h(PANE.1)
+                    .fill(t.bg_elevated)
+                    .child(
+                        crate::blocks::SetupTerminal::new("setup", command, machine, screen)
+                            .ground(ground)
+                            .focused(s.focused)
+                            .hint(hint)
+                            .inset(true)
+                            .build(&t),
+                    ),
+            );
         }
     };
-    col()
-        .key("setup.stage")
-        .w(PANE.0)
-        .h(PANE.1)
-        .fill(t.bg_elevated)
-        .child(pane.build(&t))
+    col().center().child(
+        col()
+            .key("setup.stage")
+            .w(width)
+            .h(PANE.1)
+            .fill(t.bg_elevated)
+            .child(pane.build(&t)),
+    )
 }
 
 /// The pane a picker gives a setup: the picker less its sources column, as tall as its columns.

@@ -168,7 +168,7 @@ pub use section::Section;
 pub use setting_group::{SettingGroup, SettingItem};
 pub use setting_row::SettingRow;
 pub use settling::{Countdown, SettlingLine, settling_line};
-pub use setup::{Setup, setup_terminal};
+pub use setup::{Setup, SetupTerminal};
 pub use sheet::Sheet;
 pub use shelf::{
     CountSide, MarkFace, MemberState, Place, Shelf, ShelfCount, ShelfEntry, ShelfMember, state_mark,

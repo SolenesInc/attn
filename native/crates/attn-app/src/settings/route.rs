@@ -2725,6 +2725,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
                 "Choose a model"
             })
             .w(width)
+            .min_h(0.0)
             .on_layout_tx(|state: &mut State, _, tx: &mut Tx| {
                 if let Some(p) = picker_mut(state)
                     && std::mem::take(&mut p.moved)
@@ -2753,6 +2754,8 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
             }))
             .child(
                 system::ring_scroll_beside_bar(columns(state, &o, scale, narrow, t))
+                    .shrink()
+                    .min_h(0.0)
                     .scroll(rune::ScrollSpec {
                         stick_bottom: false,
                     })
@@ -3343,6 +3346,7 @@ fn setup_pane(state: &State, o: &Open, provider: &Harness, scale: f32, t: &Token
     let place = crate::setup::Place {
         key: SETUP,
         draws_shell: true,
+        inset_shell: true,
         scale,
     };
     let setup = crate::setup::view(state, &place, provider, t)
@@ -3369,6 +3373,7 @@ fn setup_pane(state: &State, o: &Open, provider: &Harness, scale: f32, t: &Token
     col()
         .grow(1.0)
         .min_w(0.0)
+        .min_h(0.0)
         .items_center()
         .child(setup)
         .child(
