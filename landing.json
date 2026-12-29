@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "979189f2e06b4ab2feb4927fdb88a27dd6f32a4f",
+  "head": "7f16cb1cf31f4358e875a6beeb8afed310c9ee48",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 76.306,
+    "ranOn": "0ca1fe67f1a3cfc9019f38ea68e6c150812cc33e"
+  },
+  "noMediaReason": "State and reconnect fixes for chat picture ordering (F13) and offline unsent discard cleanup (F14); UI visuals are unchanged from 8faddab012, which carries the iOS and Android screenshots.",
+  "recordings": []
+}
