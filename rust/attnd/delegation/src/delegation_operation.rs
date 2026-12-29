@@ -21,7 +21,7 @@ use attn_protocol::{
 };
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::{Denied, From};
-use attn_rt::{BoxFuture, CancelCtx, clock, gojson, golang, pausepoint};
+use attn_rt::{BoxFuture, CancelCtx, CtxError, clock, gojson, golang, pausepoint};
 use attn_store::{
     DelegationChanges, DelegationHandoverSnapshot, DelegationOperationRecord, Kind, SessionClose,
     StoreError,
@@ -251,8 +251,11 @@ impl Daemon {
                 if golang::json(&saved)? != encoded {
                     return Err(REQUEST_CONFLICT.into());
                 }
-                if !settled(&existing.operation) {
-                    self.go_delegation_operation(&existing.operation.operation_id);
+                let id = &existing.operation.operation_id;
+                if settled(&existing.operation) {
+                    self.await_delegation_told(ctx, &profile.id, id).await?;
+                } else {
+                    self.go_delegation_operation(id);
                 }
                 return Ok(existing.operation);
             }
@@ -348,6 +351,23 @@ impl Daemon {
             self.go_delegation_operation(id);
         }
         Ok(operation)
+    }
+
+    async fn await_delegation_told(
+        &self,
+        ctx: &CancelCtx,
+        profile: &str,
+        id: &str,
+    ) -> Result<(), HandlerError> {
+        pausepoint::at(pausepoints::DELEGATION_TELLING_AWAITED).await;
+        let gone = async {
+            ctx.done().await;
+        };
+        match self.await_delegation_settled(profile, id, gone).await {
+            Ok(_) => Ok(()),
+            Err(WaitEnded::Refused(err)) => Err(err),
+            Err(WaitEnded::CallerGone) => Err(ctx.err().unwrap_or(CtxError::Canceled).into()),
+        }
     }
 
     async fn seed_to_hand_over(
@@ -828,6 +848,7 @@ impl Daemon {
             self.logf(&format!("delegate operation {id} failed; {err}"));
         }
         crashpoint::at(pausepoints::DELEGATION_CLAIM_RESTORED).await;
+        pausepoint::at(pausepoints::DELEGATION_CLAIM_RESTORED).await;
         if failed.closed_by_user {
             return Ok(());
         }

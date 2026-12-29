@@ -2,9 +2,10 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::thread;
 
 use attn_protocol::{DelegateAssignment, DelegateCheckout, DelegateMessage, DelegateResultMessage};
-use attn_testworld::{App, CLAUDE, World, git, git_repository};
+use attn_testworld::{App, CLAUDE, Client, World, git, git_repository};
 use serde_json::{Value, json};
 
 const BRIEF: &str = "Add a discount field";
@@ -17,6 +18,35 @@ fn a_failed_delegation_stopped_before_it_is_reported_is_reported_and_not_started
 #[test]
 fn a_failed_delegation_stopped_while_it_is_reported_is_reported_and_not_started_again() {
     a_failed_delegation_stopped_at("delegation-claim-restored");
+}
+
+#[test]
+fn a_request_sent_again_hears_that_the_delegation_failed_once_its_seed_tells_of_it() {
+    let mut w = World::new(&[CLAUDE]);
+    let gone = w.path("gone");
+    fs::create_dir_all(&gone).unwrap();
+    let request = DelegateMessage {
+        checkout: None,
+        ..delegation(&gone)
+    };
+    let failing = w.pause_at("delegation-spawning");
+    let telling = w.pause_at("delegation-claim-restored");
+    w.app().send(&request);
+    let spawning = failing.held();
+    fs::remove_dir_all(&gone).unwrap();
+    spawning.release();
+    let telling = telling.held();
+
+    let awaited = w.pause_at("delegation-telling-awaited");
+    let client = w.client();
+    let asked = thread::spawn(move || {
+        let failure = client.delegation_failure(&request);
+        (failure, log_of(&client, &planted(&client)))
+    });
+    awaited.held().release();
+    telling.release();
+    let (failure, told) = asked.join().unwrap();
+    assert!(told.contains(&failure), "{failure:?} not reported: {told}");
 }
 
 #[test]
@@ -66,14 +96,22 @@ fn a_failed_delegation_stopped_at(point: &str) {
         "it ended with {error:?}"
     );
     assert!(w.client().query().is_empty(), "an agent runs");
-    let seeds: Value = w.client().run("seed ls", json!({}));
+    let seed = planted(&w.client());
+    assert!(seed["tender"].is_null(), "the failed agent tends {seed}");
+    let told = log_of(&w.client(), &seed);
+    assert!(told.contains("is not a directory"), "not reported: {told}");
+}
+
+fn planted(client: &Client) -> Value {
+    let seeds: Value = client.run("seed ls", json!({}));
     let seeds = seeds["seeds"].as_array().unwrap();
     let planted = seeds.iter().find(|seed| seed["title"] == BRIEF);
-    let seed = planted.expect("the delegation's seed");
-    assert!(seed["tender"].is_null(), "the failed agent tends {seed}");
-    let log: Value = w.client().run("seed notes", json!({"seed": seed["id"]}));
-    let told = log["notes"].to_string();
-    assert!(told.contains("is not a directory"), "not reported: {told}");
+    planted.expect("the delegation's seed").clone()
+}
+
+fn log_of(client: &Client, seed: &Value) -> String {
+    let log: Value = client.run("seed notes", json!({"seed": seed["id"]}));
+    log["notes"].to_string()
 }
 
 fn shop(w: &World) -> (PathBuf, PathBuf) {

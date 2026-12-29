@@ -279,6 +279,8 @@ pub const DELEGATION_FAILED: &str = "delegation-failed";
 
 pub const DELEGATION_CLAIM_RESTORED: &str = "delegation-claim-restored";
 
+pub const DELEGATION_TELLING_AWAITED: &str = "delegation-telling-awaited";
+
 pub const DELEGATION_WORKTREE_MADE: &str = "delegation-worktree-made";
 
 pub const CODEX_SERVER_EXIT_HANDLED: &str = "codex-server-exit-handled";
