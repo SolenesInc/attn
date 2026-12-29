@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A profile switch during Keep all carries worktrees into the other profile",
+  "at": "2026-12-29T05:23:11.888Z",
+  "detail": "Confirmed by the review-main reviewer and a fresh verifier at 12abace93ed200b30a156324c9279a56685b1253.\n\nCommit: cc2e40afdf (seed s-r42xjf)\nLocation: native/crates/attn-app/src/notifications/leaving.rs:124-139 (also 82-100; notifications/mod.rs:132-139)\n\nTrigger: with more than one profile, the user opens a machine's cleanup warning (machine-wide, profile_id \"\"), clicks Keep all or Undo (an outpost over RPC, or Undo on home while git runs) and switches profile before the WorktreeKeepMessage replies arrive. Same for switching while leaving::read is in flight and opening the warning in the new profile.\n\nWhy it matters: the socket stays, so the callbacks still run, but follow() runs panel.leaving.clear(). The reply creates a fresh Leaving with keeping == 0 and does keeping -= 1: a panic in debug builds, usize::MAX in release, which leaves Keep all and Undo disabled. kept.push records the previous profile's paths in the new profile, and since epoch restarts at 0 the old worktree_list reply passes the epoch check and shows another profile's worktrees.\n\nFix: capture the selected profile and a generation kept on Panel (not in the cleared map entry) in leaving::keep and leaving::read, and return early when either no longer matches.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notifications/leaving.rs",
+    "line": 124
+  },
+  "culprit": "cc2e40afdf38cc34c369990b7c680ed90fcd19fa"
+}
