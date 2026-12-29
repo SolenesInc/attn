@@ -520,3 +520,110 @@ fn dragging_or_triple_clicking_a_wrapped_line_copies_it_unwrapped_while_hard_bre
     assert_eq!(washes(&mut world), [(0, [0, u64::from(cols)])]);
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn dragging_backwards_across_wrapped_lines_and_reversing_direction_keeps_both_endpoints() {
+    let mut world = World::start(one_terminal());
+    world.open_desktop();
+    let (cols, rows) = world.terminal_size("r1");
+    let cols_u = usize::from(cols);
+    let prefix = "https://login.example.test/auth?state=";
+    let tail = "&end=ok";
+    let tail_len = tail.len();
+    let url = format!("{prefix}{}{tail}", "x".repeat(cols_u * 3 - prefix.len()));
+    let last_col = (tail_len - 1) as u16;
+    output(&world, 1, format!("alpha beta\r\n{url}\r\n").as_bytes());
+    world.settle();
+
+    drag(&mut world, (0, 0), (4, 0));
+    let forward_word = copied(&mut world);
+    let forward_word_washes = washes(&mut world);
+    assert_eq!(forward_word.as_deref(), Some("alpha"));
+    assert_eq!(forward_word_washes, [(0, [0, 5])]);
+
+    world.clipboard.set_text("sentinel");
+    drag(&mut world, (4, 0), (0, 0));
+    assert_eq!(copied(&mut world), forward_word);
+    assert_eq!(washes(&mut world), forward_word_washes);
+
+    drag(&mut world, (0, 1), (last_col, 4));
+    let forward_url = copied(&mut world);
+    let forward_url_washes = washes(&mut world);
+    assert_eq!(forward_url.as_deref(), Some(url.as_str()));
+    assert_eq!(
+        forward_url_washes,
+        [
+            (1, [0, u64::from(cols)]),
+            (2, [0, u64::from(cols)]),
+            (3, [0, u64::from(cols)]),
+            (4, [0, u64::from(last_col) + 1]),
+        ]
+    );
+
+    world.clipboard.set_text("sentinel");
+    drag(&mut world, (last_col, 4), (0, 1));
+    assert_eq!(copied(&mut world), forward_url);
+    assert_eq!(washes(&mut world), forward_url_washes);
+
+    let anchor = cell(&world, 4, 0);
+    let left = cell(&world, 1, 0);
+    let right = cell(&world, 7, 0);
+    world.clipboard.set_text("sentinel");
+    world.gesture(|app| {
+        app.runtime.pointer_down(anchor.0, anchor.1);
+        app.runtime.pointer_move(left.0, left.1);
+    });
+    assert_eq!(washes(&mut world), [(0, [1, 5])]);
+    world.gesture(|app| {
+        app.runtime.pointer_move(right.0, right.1);
+    });
+    assert_eq!(washes(&mut world), [(0, [4, 8])]);
+    world.gesture(|app| {
+        app.runtime.pointer_move(anchor.0, anchor.1);
+    });
+    assert_eq!(washes(&mut world), [(0, [4, 5])]);
+    world.gesture(|app| {
+        app.runtime.pointer_move(left.0, left.1);
+        app.runtime.pointer_up(left.0, left.1);
+    });
+    assert_eq!(washes(&mut world), [(0, [1, 5])]);
+    assert_eq!(copied(&mut world).as_deref(), Some("lpha"));
+
+    let scroll_prefix = "https://login.example.test/scroll?state=";
+    let scrolled_url = format!(
+        "{scroll_prefix}{}{tail}",
+        "y".repeat(cols_u * usize::from(rows + 3) - scroll_prefix.len())
+    );
+    output(
+        &world,
+        2,
+        format!("Lead\r\n{scrolled_url}\r\nCode: ").as_bytes(),
+    );
+    world.settle();
+    let tail_row = rows - 2;
+    assert!(world.terminal_text("r1")[usize::from(tail_row)].ends_with(tail));
+    let start = cell(&world, last_col, tail_row);
+    let row_h = Metrics::of(FONT_SIZE).cell_h;
+    world.clipboard.set_text("sentinel");
+    world.gesture(|app| {
+        app.runtime.pointer_move(start.0, start.1);
+        app.runtime.pointer_down(start.0, start.1);
+        app.runtime.pointer_move(start.0, start.1 - row_h);
+    });
+    world.gesture(|app| {
+        app.runtime
+            .wheel_event(WheelEvent::new(0.0, 5.0 * row_h).at(start.0, start.1 - row_h))
+    });
+    let top_row = world
+        .terminal_text("r1")
+        .iter()
+        .position(|line| line.starts_with(scroll_prefix))
+        .expect("scrolled back to the wrapped url prefix") as u16;
+    let end = cell(&world, 0, top_row);
+    world.gesture(|app| {
+        app.runtime.pointer_move(end.0, end.1);
+        app.runtime.pointer_up(end.0, end.1);
+    });
+    assert_eq!(copied(&mut world).as_deref(), Some(scrolled_url.as_str()));
+    assert!(world.runtime_is_at_rest());
+}

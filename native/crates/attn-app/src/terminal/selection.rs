@@ -70,6 +70,7 @@ pub(crate) enum Release {
 
 pub(super) struct Selecting {
     from: (f32, f32),
+    anchor_col: u16,
     dragged: bool,
     annotating: bool,
     on_mark: Option<String>,
@@ -116,6 +117,7 @@ impl Terminals {
                 term.view.selected = None;
                 term.view.selecting = Some(Selecting {
                     from: at,
+                    anchor_col: col,
                     dragged: false,
                     annotating,
                     on_mark,
@@ -148,12 +150,27 @@ impl Terminals {
             }
             selecting.dragged = true;
         }
+        let anchor_col = selecting.anchor_col;
         let Some((col, row)) = selection_cell(term, &metrics, at) else {
             return;
         };
         let row = term.vt.view_top() + u32::from(row);
         if let Some(mut selection) = term.view.selection() {
-            selection.end = Point { row, col: col + 1 };
+            let anchor = Point {
+                row: selection.start.row,
+                col: anchor_col,
+            };
+            let current = Point { row, col };
+            if current < anchor {
+                selection.start.col = anchor.col.saturating_add(1);
+                selection.end = current;
+            } else {
+                selection.start.col = anchor.col;
+                selection.end = Point {
+                    row: current.row,
+                    col: current.col.saturating_add(1),
+                };
+            }
             term.view.selection = Some(selection);
             self.undrawn = true;
         }
