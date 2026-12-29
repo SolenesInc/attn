@@ -39,8 +39,6 @@ func TestAutoRoutingSendsADelegationToTheLeastBusyMachineThatCanTakeItAndSaysWhy
 	home.Start()
 	north.Start()
 	south.Start()
-	requireStdout(t, home.Attn("settings", "set", "delegation_routing_enabled", "true"), "delegation_routing_enabled = true")
-	requireStdout(t, home.Attn("settings", "set", "delegation.routing", "auto"), "delegation.routing = auto")
 	for _, machine := range []*testworld.Stack{home, north, south} {
 		projects := machine.Path("projects")
 		requireStdout(t, machine.Attn("settings", "set", "projects_directory", projects), "projects_directory = "+projects)
@@ -81,8 +79,14 @@ func TestAutoRoutingSendsADelegationToTheLeastBusyMachineThatCanTakeItAndSaysWhy
 		}
 	}
 
-	first := delegate("with an agent at the home and south strained", "feat/first")
-	says("with an agent at the home and south strained", first, pair.Host, "outpost", "delegation.routing auto: 0 agents on 4 cores", "has 1 agent on 4 cores", "south is strained")
+	stays := delegate("with no routing set and an idle outpost", "feat/stays")
+	if stays.Repository.Host == pair.Host || stays.Repository.Host == southHost || stays.Routing.Routing != "here" || stays.Routing.From != protocol.DelegationRouteSourceSetting {
+		t.Errorf("with no routing set, the delegation went to %s (%+v); want it to stay on the home", stays.Repository.Host, stays.Routing)
+	}
+
+	requireStdout(t, home.Attn("settings", "set", "delegation.routing", "auto"), "delegation.routing = auto")
+	first := delegate("with two agents at the home and south strained", "feat/first")
+	says("with two agents at the home and south strained", first, pair.Host, "outpost", "delegation.routing auto: 0 agents on 4 cores", "has 2 agents on 4 cores", "south is strained")
 	if want := filepath.Join(north.Path("projects"), "calc"); first.Repository.Path != want || first.Repository.ClonedFrom == nil {
 		t.Errorf("the first delegation used %s, cloned from %q; want calc cloned into the outpost's projects folder %s", first.Repository.Path, protocol.Deref(first.Repository.ClonedFrom), want)
 	}

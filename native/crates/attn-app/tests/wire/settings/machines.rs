@@ -3,9 +3,9 @@ use attn_protocol::OutpostNotebook;
 use attn_protocol::{
     AttachResultMessage, InitialStateMessage, MachineClones, MachineReading,
     MachinesReadResultMessage, OutpostInfo, OutpostUpdate, OutpostsUpdatedMessage, Profile,
-    ProfileActionResultMessage, RoutingResultMessage, Session, SessionRegisteredMessage,
-    SettingsUpdatedMessage, SpawnResultMessage, TerminalBinding, TerminalBindingsUpdatedMessage,
-    UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
+    ProfileActionResultMessage, RoutingResultMessage, Session, SessionDelegatesTo,
+    SessionRegisteredMessage, SettingsUpdatedMessage, SpawnResultMessage, TerminalBinding,
+    TerminalBindingsUpdatedMessage, UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
@@ -340,6 +340,80 @@ fn remove_counts_the_outposts_terminals_in_every_profile_and_keeps_the_keyboard_
     click(&mut world, &part("remove"));
     click(&mut world, &part("remove"));
     assert_eq!(sent(&world, "remove_outpost"), [json!({"id": "outpost-1"})]);
+}
+
+fn sends_work(
+    outposts: Vec<OutpostInfo>,
+    routing: &str,
+    agents: &[(&str, Option<&str>)],
+) -> InitialStateMessage {
+    let sessions = agents.iter().enumerate().map(|(at, (to, host))| Session {
+        id: format!("s-{at}"),
+        label: format!("agent {at}"),
+        agent: "claude".into(),
+        state: "idle".into(),
+        profile_id: "work".into(),
+        host: host.map(str::to_owned),
+        delegates_to: Some(SessionDelegatesTo {
+            routing: (*to).into(),
+            set_on: format!("s-{at}"),
+        }),
+        ..Session::default()
+    });
+    InitialStateMessage {
+        sessions: Some(sessions.collect()),
+        settings: Some([("delegation.routing".to_owned(), routing.to_owned())].into()),
+        ..initial(outposts)
+    }
+}
+
+#[test]
+fn remove_asks_first_when_new_work_is_sent_to_the_outpost_or_to_a_group_that_only_it_is_in() {
+    let laptop = || OutpostInfo {
+        id: "outpost-2".into(),
+        name: "laptop".into(),
+        groups: Some(vec!["shared".into()]),
+        ..studio()
+    };
+    let removed = || [json!({"id": "outpost-1"})];
+    for (routing, agents, asks) in [
+        ("studio", &[][..], Some("studio")),
+        ("GPU", &[], Some("gpu")),
+        ("here", &[("gpu", Some("outpost-2"))], Some("gpu")),
+        ("gpu", &[("studio", None)], Some("studio or gpu")),
+        ("shared", &[("laptop", None), ("auto", None)], None),
+    ] {
+        let state = sends_work(
+            vec![studio_in(&["gpu", "shared"]), laptop()],
+            routing,
+            agents,
+        );
+        let daemon = Daemon::scripted().state(state);
+        daemon.on("remove_outpost", |_| ());
+        let mut world = World::start(daemon);
+        on_studio(&mut world);
+        click(&mut world, &part("remove"));
+        let told = asks.map(|names| {
+            format!("attn will update every agent and setting that sends new delegations to {names}. You don't need to change anything yourself.")
+        });
+        assert_eq!(named(&world, &part("remove-routing")), told, "{agents:?}");
+        if asks.is_some() {
+            assert!(world.daemon.sent_of("remove_outpost").is_empty());
+            assert_eq!(
+                named(&world, &part("remove")).as_deref(),
+                Some("Remove anyway")
+            );
+            click(&mut world, &part("cancel"));
+            assert!(!shows(&world, &part("remove-routing")));
+            click(&mut world, &part("remove"));
+            click(&mut world, &part("remove"));
+        }
+        assert_eq!(
+            sent(&world, "remove_outpost"),
+            removed(),
+            "{routing} {agents:?}"
+        );
+    }
 }
 
 #[test]
@@ -2238,10 +2312,12 @@ fn p_changes_a_machines_projects_folder_on_that_machine_keeps_a_refused_one_and_
     );
 }
 
-fn with_groups(outposts: Vec<OutpostInfo>, routing: bool) -> World {
-    let mut state = initial(outposts);
+fn with_groups(outposts: Vec<OutpostInfo>) -> World {
+    with_groups_from(initial(outposts))
+}
+
+fn with_groups_from(mut state: InitialStateMessage) -> World {
     state.home_groups = Some(vec!["fast".into()]);
-    state.settings = Some([("delegation_routing_enabled".to_owned(), routing.to_string())].into());
     let daemon = Daemon::scripted().state(state);
     daemon.on("set_machine_groups", |request| {
         let refused = request["groups"]
@@ -2265,7 +2341,7 @@ fn studio_in(groups: &[&str]) -> OutpostInfo {
 
 #[test]
 fn g_changes_a_machines_groups_keeps_a_refused_list_and_esc_leaves_it() {
-    let mut world = with_groups(vec![studio_in(&["gpu"])], true);
+    let mut world = with_groups(vec![studio_in(&["gpu"])]);
     on_studio(&mut world);
     let field = part("groups.field");
     press(&mut world, Key::Text("g".into()));
@@ -2302,6 +2378,42 @@ fn g_changes_a_machines_groups_keeps_a_refused_list_and_esc_leaves_it() {
         json!([]),
         "an empty list clears the home's groups"
     );
+}
+
+#[test]
+fn a_list_that_ends_a_group_new_work_is_sent_to_is_saved_by_a_second_return() {
+    let agents = [("gpu", Some("outpost-1"))];
+    let mut world = with_groups_from(sends_work(
+        vec![studio_in(&["gpu", "build", "fast"])],
+        "build",
+        &agents,
+    ));
+    on_studio(&mut world);
+    let (field, note) = (part("groups.field"), part("groups.note"));
+    press(&mut world, Key::Text("g".into()));
+    type_into(&mut world, &field, "linux");
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        named(&world, &note).as_deref(),
+        Some(
+            "attn will update every agent and setting that sends new delegations to build or gpu. You don't need to change anything yourself. Press Return again to save."
+        )
+    );
+    assert!(world.daemon.sent_of("set_machine_groups").is_empty());
+
+    type_into(&mut world, &field, "slow");
+    assert!(!shows(&world, &note), "the question was about another list");
+    press(&mut world, Key::Enter);
+    press(&mut world, Key::Enter);
+    let saved = sent(&world, "set_machine_groups");
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0]["groups"], json!(["slow"]));
+
+    press(&mut world, Key::Text("g".into()));
+    type_into(&mut world, &field, "gpu, build");
+    press(&mut world, Key::Enter);
+    let saved = sent(&world, "set_machine_groups");
+    assert_eq!(saved.len(), 2, "the home is still in the group fast");
 }
 
 #[test]

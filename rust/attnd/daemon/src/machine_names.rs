@@ -2,7 +2,7 @@
 
 use attn_foundation::command::{HandlerError, refuse};
 use attn_foundation::machinename;
-use attn_foundation::machinename::{HOME_NAME, Machine};
+use attn_foundation::machinename::{HOME_NAME, Machine, reserved_routing_name};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::{equal_fold, to_lower};
@@ -11,7 +11,6 @@ use attn_store::Machine as MachineRow;
 use crate::prelude::*;
 use attnd_base::daemon::machine_names::refuse_machine_name;
 use attnd_base::daemon::machine_path;
-use attnd_base::delegation::delegation_routing::reserved_routing_name;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 

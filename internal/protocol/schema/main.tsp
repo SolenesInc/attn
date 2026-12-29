@@ -4819,7 +4819,7 @@ model RepositoryDefaultCloneMessage {
 }
 
 // Sets where the delegations of a session and of the agents it dispatches go: here, auto, a machine or a group. No
-// routing clears it, so the chain above or delegation.routing decides. Needs delegation_routing_enabled.
+// routing clears it, so the chain above or delegation.routing decides.
 @extension("x-on", #{ home: true })
 model SetSessionRoutingMessage {
   cmd: "set_session_routing";
@@ -4829,7 +4829,7 @@ model SetSessionRoutingMessage {
 }
 
 // Replaces the groups of a machine, by its name or id. A group shares the namespace of machine names, and here, auto
-// and home are reserved. Needs delegation_routing_enabled.
+// and home are reserved.
 @extension("x-on", #{ home: true })
 model SetMachineGroupsMessage {
   cmd: "set_machine_groups";
@@ -11848,7 +11848,7 @@ model DelegateResult {
   // and where to look. Absent when first_turn_at is set.
   first_turn_unconfirmed?: string;
   repository?: RepositoryPlacement; // Where repo resolved
-  routing?: DelegationRoute; // Where the delegation's routing sent it, and why; absent while delegation_routing_enabled is off
+  routing?: DelegationRoute; // Where the delegation's routing sent it, and why
 }
 
 // The machine a delegation's routing chose and why, such as "auto: 2 agents on 16 cores. oma is strained: 1.1 GB

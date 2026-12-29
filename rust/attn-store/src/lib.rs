@@ -220,6 +220,7 @@ pub use session_ledger::{
     SessionLedgerScope,
 };
 pub use session_pull_requests::{SessionPullRequestRecord, SessionPullRequestStatus};
+pub use session_routings::RoutingFacts;
 pub use session_runtime::{
     SessionCostWrite, SessionExitWrite, SessionRuntimeBundle, SessionRuntimeRecords,
     SessionRuntimeState,

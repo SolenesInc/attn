@@ -255,7 +255,7 @@ const SECTIONS: &[Section] = &[
                 "Choose where new delegations go",
                 &[Of(Action::MachinesRoute)],
                 |_| {
-                    "In the Machines tile's filter, with Delegation routing on: ←→ choose, esc leaves."
+                    "In the Machines tile's filter, with an outpost added: ↑↓ and Return choose, Esc leaves."
                         .into()
                 },
             ),

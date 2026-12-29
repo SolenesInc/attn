@@ -112,6 +112,7 @@ pub fn rekey_outpost_references(
         .context(|| "delegation_operations".to_string())?;
     rekey_doc_keys(tx, from, to)?;
     moved.settings = rekey_setting_keys(tx, from, to)?;
+    moved.settings |= rekey_delegation_routing(tx, from, to)?;
     rekey_garden_documents(tx, from, to, &mut moved)?;
     moved.desktop_profiles = rekey_markdown_tiles(tx, from, to, now)?;
     Ok(moved)
@@ -174,6 +175,16 @@ fn rekey_setting_keys(tx: &Connection, from: &str, to: &str) -> Result<bool> {
             .context(|| format!("settings delete {}", key.lossy()))?;
     }
     Ok(!moves.is_empty())
+}
+
+fn rekey_delegation_routing(tx: &Connection, from: &str, to: &str) -> Result<bool> {
+    let changed = tx
+        .execute(
+            "UPDATE settings SET value = ? WHERE key = 'delegation.routing' AND TRIM(value) = ?",
+            [to, from],
+        )
+        .context(|| "delegation.routing".to_string())?;
+    Ok(changed > 0)
 }
 
 fn setting_key_on_machine(key: &[u8], from: &str, to: &str) -> Option<Vec<u8>> {

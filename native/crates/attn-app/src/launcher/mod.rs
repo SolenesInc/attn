@@ -1963,6 +1963,7 @@ struct Start {
     kind: Option<&'static str>,
     yolo: Option<bool>,
     host: Option<String>,
+    routed: bool,
     desktop: Option<String>,
     anchor: Option<String>,
     direction: Direction,
@@ -2161,6 +2162,7 @@ fn prepare_start(
         kind: (agent != TERMINAL).then(|| launcher.choice.runs(state).kind()),
         agent,
         host,
+        routed,
         desktop: launcher.desktop.clone(),
         anchor: launcher.anchor.clone(),
         direction: launcher.direction,
@@ -2398,7 +2400,6 @@ fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
 }
 
 fn failed(state: &mut State, start: &Start, id: Option<&str>, error: String, tx: &mut Tx) {
-    let machine = machine_name(&offered(state, outposts(state)), start.host.as_deref());
     let tiled = id.is_some_and(|id| crate::picker::placed(state, id));
     let same_profile = state.facts.profiles.selected == start.profile;
     match this(state, start.which, start.opening) {
@@ -2407,11 +2408,16 @@ fn failed(state: &mut State, start: &Start, id: Option<&str>, error: String, tx:
             launcher.problem = (!error.is_empty()).then(|| error.into());
         }
         None if !error.is_empty() && !tiled && same_profile => {
-            state.window.notify_for_profile(
-                start.profile.clone(),
-                format!("Starting on {machine} failed: {error}"),
-                tx,
-            );
+            let said = if start.routed {
+                format!("Could not start: {error}")
+            } else {
+                let machines = offered(state, outposts(state));
+                let machine = machine_name(&machines, start.host.as_deref());
+                format!("Starting on {machine} failed: {error}")
+            };
+            state
+                .window
+                .notify_for_profile(start.profile.clone(), said, tx);
         }
         None => {}
     }

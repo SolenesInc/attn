@@ -1,3 +1,5 @@
+use attn_store::RoutingFacts;
+
 pub const SESSION_REGISTERED: &str = "session.registered";
 
 pub const SESSION_CONVERSATION_CHANGED: &str = "session.conversation.changed";
@@ -99,6 +101,11 @@ pub const INBOX_RING_RETURNED: &str = "inbox.ring_returned";
 pub const TASK_CHANGED: &str = "task.changed";
 
 pub const SETTING_CHANGED: &str = "setting.changed";
+
+pub const ROUTING_FACTS: RoutingFacts = RoutingFacts {
+    session_routing_changed: SESSION_ROUTING_CHANGED,
+    setting_changed: SETTING_CHANGED,
+};
 
 pub const DELEGATION_PREFERENCES_CHANGED: &str = "delegation.preferences.changed";
 

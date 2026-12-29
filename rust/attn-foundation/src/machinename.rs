@@ -3,6 +3,15 @@ use attn_rt::golang::{quote, text};
 /// Names the home, wherever it runs.
 pub const HOME_NAME: &str = "home";
 
+pub const HERE: &str = "here";
+
+pub const AUTO: &str = "auto";
+
+/// Whether delegation routing gives the name a meaning of its own.
+pub fn reserved_routing_name(name: &str) -> bool {
+    [HERE, AUTO, HOME_NAME].contains(&text::to_lower(name.trim()).as_str())
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Machine {
     pub id: String,

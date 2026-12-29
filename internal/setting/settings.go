@@ -95,15 +95,6 @@ var (
 		Since:   "2026-11-28",
 		Search:  "attention supervisor verdict queue quiet stop open turn judge brout decision model routing provider",
 	})
-	DelegationRoutingEnabled = feature("delegation_routing_enabled", "Let a delegation's machine follow a routing chosen for the call, its chain or the home: here, auto, a machine or a group of machines; attn picks the least busy machine of a pool and clones the repository there when it lacks it: true or false. Experimental; off by default.", Info{
-		Name:    "Delegation routing",
-		Summary: "Send delegations to another machine, a group of machines or the least busy machine, for one call, one chain of agents or the whole home.",
-		Group:   Connections,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-12-06",
-		Search:  "delegation routing machines outposts groups auto balance pool here",
-	})
 	AttnDocsEnabled = feature("attn_docs_enabled", "Enable attn docs, the structured block-tree document format (.attndoc) and editor for Seeds, Launcher notes, and converted Notebook docs: true or false. Experimental; off by default.", Info{
 		Name:    "attn docs",
 		Summary: "Edit Seeds, Launcher notes, and converted Notebook docs as structured block documents (.attndoc) with resizable tables, columns, callouts, and native phone rendering.",
@@ -205,7 +196,7 @@ var (
 	CodexTerminalExecutable      = add(&Setting{Key: "codex_terminal_executable", Class: Machine, Kind: Checked, Description: "Executable for Codex in a terminal. Empty finds the default executable on PATH."})
 	ModelTierOverrides           = add(&Setting{Key: "model_tier_overrides", Class: Home, Kind: Checked, Description: "The tiers you give models, as a JSON array of {harness, kind, model, tier}. kind is chat for a chat adapter's model and absent for a terminal's. Empty uses attn's tiers."})
 	ProjectsDirectory            = add(&Setting{Key: "projects_directory", Class: Machine, Kind: Checked, Default: "~/projects", Description: "Folder on this machine used to discover projects. Agents start in folders under it without asking whether to trust them. Each machine has its own. Absolute or ~/ path; ~/projects by default."})
-	DelegationRouting            = add(&Setting{Key: "delegation.routing", Class: Home, Kind: Checked, Default: "here", Description: "Where delegations go when neither the call nor its chain of agents names a routing: here (the caller's machine), auto (the least busy machine), a machine or a group, by name. Here by default. Needs delegation_routing_enabled."})
+	DelegationRouting            = add(&Setting{Key: "delegation.routing", Class: Home, Kind: Checked, Default: "here", Description: "Where delegations go when neither --host nor the chain sets a routing: here (the caller's machine), auto (the least busy machine), a machine, or a group. The launcher also follows a machine or group set here. Here by default."})
 	UIScale                      = add(&Setting{Key: "uiScale", Class: Home, Kind: Checked, Default: "1", Description: "App interface scale, from 0.5 to 2.0. 1 by default."})
 	GardenScale                  = add(&Setting{Key: "gardenScale", Class: Home, Kind: Checked, Description: "Garden text scale, from 0.5 to 2.0. Empty uses the app scale."})
 	EditorExecutable             = add(&Setting{Key: "editor_executable", Class: Machine, Kind: Checked, Description: "Command to open files in your editor. Empty uses the default editor."})

@@ -1,3 +1,4 @@
+use attn_foundation::setting::DELEGATION_ROUTING;
 use attn_rt::bus::{Event, log};
 use attn_rt::docstore::collection_in;
 use attn_rt::golang::{self, quote};
@@ -10,6 +11,7 @@ use crate::files::Files;
 use crate::home_store::read_settings;
 use crate::machine_store::read_machine_settings;
 use crate::mirror_db::load_mirror_state;
+use crate::session_routings::{RoutingFacts, forget_lost_routings};
 use crate::sql::{Row, Sql};
 use crate::store::{Shared, Store};
 
@@ -61,7 +63,7 @@ fn no_outpost(id: &str) -> StoreError {
     StoreError::new(format!("outpost {} does not exist", quote(id)))
 }
 
-fn read_groups(text: &str) -> Result<Vec<String>> {
+pub(crate) fn read_groups(text: &str) -> Result<Vec<String>> {
     let groups: Option<Vec<Option<String>>> = serde_json::from_str(text)
         .map_err(|err| StoreError::new(format!("read machine groups {}: {err}", quote(text))))?;
     let groups = groups.unwrap_or_default();
@@ -114,6 +116,13 @@ impl Shared {
 }
 
 impl Files<'_> {
+    fn follow_forgotten_routing(&self, homes_forgotten: bool) {
+        if homes_forgotten {
+            let mut settings = self.store.home_settings.write();
+            settings.remove(&*DELEGATION_ROUTING.key);
+        }
+    }
+
     fn reload_settings(&self) -> Result<()> {
         let home = read_settings(self.home())?;
         *self.store.home_settings.write() = home;
@@ -227,12 +236,22 @@ impl Store {
         id: &str,
         groups: Vec<String>,
         facts: Vec<Event>,
+        routing_facts: RoutingFacts,
     ) -> Result<()> {
+        let id = id.to_string();
         let encoded = golang::json(&groups)?;
-        self.update_outpost(id, facts, move |tx, id| {
-            tx.exec("UPDATE machines SET groups=? WHERE id=?", [&encoded, id])
-        })
-        .await
+        let set = move |files: &mut Files| {
+            let now = files.store.clock.wall();
+            let tx = files.begin()?;
+            let changed = tx.exec("UPDATE machines SET groups=? WHERE id=?", [&encoded, &id]);
+            outpost_write_result(&id, changed)?;
+            let homes_forgotten = forget_lost_routings(&tx, routing_facts, now)?;
+            log::append(&tx, &facts, now)?;
+            tx.commit()?;
+            files.follow_forgotten_routing(homes_forgotten);
+            Ok(())
+        };
+        self.0.locked(set).await
     }
 
     /// Pins the outpost `id` to the key and daemon it showed, under `machine_id` when that is not empty.
@@ -375,7 +394,12 @@ impl Store {
         .await
     }
 
-    pub async fn delete_outpost(&self, id: &str, facts: Vec<Event>) -> Result<()> {
+    pub async fn delete_outpost(
+        &self,
+        id: &str,
+        facts: Vec<Event>,
+        routing_facts: RoutingFacts,
+    ) -> Result<()> {
         let id = id.to_string();
         let delete = move |files: &mut Files| {
             let tx = files.begin()?;
@@ -393,8 +417,12 @@ impl Store {
             ] {
                 tx.exec(&format!("DELETE FROM {table} WHERE host=?"), [&id])?;
             }
-            log::append(&tx, &facts, files.store.clock.wall())?;
-            Ok(tx.commit()?)
+            let now = files.store.clock.wall();
+            let homes_forgotten = forget_lost_routings(&tx, routing_facts, now)?;
+            log::append(&tx, &facts, now)?;
+            tx.commit()?;
+            files.follow_forgotten_routing(homes_forgotten);
+            Ok(())
         };
         self.0.locked(delete).await
     }

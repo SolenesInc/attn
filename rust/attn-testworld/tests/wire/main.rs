@@ -16,6 +16,7 @@ mod connections;
 mod continuing_automations;
 mod converted_chat;
 mod crew_after_stop;
+mod delegation_routing;
 mod delegations;
 mod desktop_order;
 mod document_store;

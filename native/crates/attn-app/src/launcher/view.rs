@@ -172,7 +172,7 @@ fn moves(state: &State) -> Vec<(Vec<String>, String)> {
         )
     } else {
         (
-            "starts on the least busy machine, or the pinned one, cloning it there if needed.",
+            "starts on the pinned machine, a routed machine or group, or the least busy one. Clones if needed.",
             "chooses a machine, a clone or a worktree.",
             vec![combo(routed::pin_chord()), combo(routed::default_chord())],
             "after →, pin a machine or set its default clone.",

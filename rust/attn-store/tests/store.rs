@@ -468,6 +468,18 @@ async fn a_modules_tile_keeps_its_file_when_its_outpost_is_pinned_under_a_new_id
 }
 
 #[tokio::test]
+async fn a_home_that_routes_to_an_outpost_by_its_id_still_does_once_it_is_pinned_under_a_new_id() {
+    let (dir, world) = a_folder();
+    an_outpost(dir.path());
+    let store = &world.store;
+    let set = store.set_setting("delegation.routing", "box", Vec::new());
+    set.await.unwrap();
+    let pinned = store.pin_outpost("box", "moved", "hk", "d", Vec::new());
+    assert!(pinned.await.unwrap().settings);
+    assert_eq!(store.setting("delegation.routing"), "moved");
+}
+
+#[tokio::test]
 async fn what_is_remembered_of_documents_follows_an_outpost_pinned_under_a_new_id() {
     let (dir, world) = a_folder();
     an_outpost(dir.path());

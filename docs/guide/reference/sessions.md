@@ -34,12 +34,14 @@ want.
   `/` to browse folders. Use **↑** and **↓** to move through the list.
 - **Enter** starts on the selected row. On a repository, a one-machine home
   starts there, cloning the repository first if it is not on disk. With an
-  outpost added, **Enter** starts on the repository's pinned machine, or else on
-  the least busy reachable machine that offers the harness, and clones the
-  repository there if that machine has none. **Enter** can therefore start on
-  another machine in a fresh clone, without commits you never pushed or
-  uncommitted changes from elsewhere. Pin the repository to a machine if you
-  want **Enter** to always start there.
+  outpost added, **Enter** starts on the repository's pinned machine, or follows
+  `delegation.routing` when it names a machine or a group. For a group, or when
+  `delegation.routing` is `here` or `auto`, **Enter** picks the least busy
+  reachable machine that offers the harness. If the chosen machine has no clone,
+  Attn clones the repository there first, so **Enter** can start in a fresh
+  clone without unpushed commits or uncommitted changes from elsewhere. Pin the
+  repository to a machine if you want **Enter** to always start there. See
+  [Run agents on an outpost](using-outposts.md#run-agents-on-an-outpost).
 - **→** or **Tab** on a repository opens its places: **Auto**, each clone under
   its machine, and **clone here** on a machine without one. Press **→** on a
   clone to open its worktree choices, where you type to name a new worktree or

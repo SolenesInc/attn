@@ -67,7 +67,7 @@ impl Daemon {
             }));
         }
         let offer = self.agent_offer(&msg.agent, text(&msg.kind), text(&msg.executable));
-        let pool = self.launcher_pool().await;
+        let pool = self.launcher_pool().await?;
         let here = self.store.machine_id();
         let picked = self
             .route_repository(ctx, &identity, offer.as_deref(), pool.as_deref(), here)

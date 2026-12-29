@@ -2,10 +2,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use attn_foundation::command::{HandlerError, Refusal, refuse};
-use attn_foundation::machinename::{HOME_NAME, NameError};
+use attn_foundation::machinename::{AUTO, HERE, HOME_NAME, NameError, reserved_routing_name};
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_foundation::setting::DELEGATION_ROUTING;
-use attn_foundation::{machinename, sessionref, setting};
+use attn_foundation::{machinename, sessionref};
 use attn_git::git::parse_identity;
 use attn_harness::harness::Kind;
 use attn_machine::start_picks::StartReservation;
@@ -26,9 +26,9 @@ use crate::delegate_request::{EXISTING_BRANCH_WORKTREE, REUSE};
 use crate::delegation_operation::cwd_from;
 use crate::delegation_preferences::{resolve_role, uses_preferences};
 use crate::prelude::*;
-use attnd_base::daemon::facts::{OUTPOST_CHANGED, SESSION_ROUTING_CHANGED};
+use attnd_base::daemon::facts::{OUTPOST_CHANGED, ROUTING_FACTS, SESSION_ROUTING_CHANGED};
 use attnd_base::daemon::machine_names::refuse_machine_name;
-use attnd_base::delegation::delegation_routing::{AUTO, HERE, MachineGroup, reserved_routing_name};
+use attnd_base::delegation::delegation_routing::MachineGroup;
 use attnd_base::repositories::machine_pick::AskOffer;
 use attnd_base::repositories::repository_places::pin_of;
 use attnd_macros::methods;
@@ -183,22 +183,7 @@ struct ResolvedHost {
 
 #[methods]
 impl Daemon {
-    pub fn routing_on(&self) -> bool {
-        self.on(&setting::DELEGATION_ROUTING_ENABLED)
-    }
-
-    fn require_delegation_routing(&self) -> Result<(), HandlerError> {
-        match self.routing_on() {
-            true => Ok(()),
-            false => Err(setting::DELEGATION_ROUTING_ENABLED.refusal().into()),
-        }
-    }
-
-    /// The routings that are set on sessions. None counts while routing is off.
     async fn session_routings(&self) -> HashMap<SessionID, String> {
-        if !self.routing_on() {
-            return HashMap::new();
-        }
         let routings = self.store.session_routings().await;
         routings.unwrap_or_else(|err| {
             self.logf(&format!("read session routings: {err}"));
@@ -241,7 +226,6 @@ impl Daemon {
         session: &str,
         text: &str,
     ) -> Result<String, HandlerError> {
-        self.require_delegation_routing()?;
         let profile = self.store.session_profile_id(session).await;
         let profile = profile.map_err(|_| no_live_session(session))?;
         let store = self.store.for_profile(&profile);
@@ -268,7 +252,6 @@ impl Daemon {
     }
 
     async fn set_machine_groups(&self, m: &SetMachineGroupsMessage) -> Result<(), HandlerError> {
-        self.require_delegation_routing()?;
         let target = self.read_machine(&m.machine).await?.id().to_string();
         let machines = self.machine_names().await?;
         let mut groups: Vec<String> = Vec::new();
@@ -296,7 +279,9 @@ impl Daemon {
             }
         }
         let fact = vec![Event::new(OUTPOST_CHANGED, &target)];
-        self.store.set_machine_groups(&target, groups, fact).await?;
+        self.store
+            .set_machine_groups(&target, groups, fact, ROUTING_FACTS)
+            .await?;
         self.announce_committed().await;
         Ok(())
     }
@@ -316,6 +301,11 @@ impl Daemon {
             }
         }
         Ok(groups)
+    }
+
+    async fn read_choice(&self, choice: &RoutingChoice) -> Result<Routing, HandlerError> {
+        let read = self.read_routing(&choice.text).await;
+        read.map_err(|err| said_by(choice, err))
     }
 
     pub async fn read_routing(&self, text: &str) -> Result<Routing, HandlerError> {
@@ -356,7 +346,7 @@ impl Daemon {
             false => names.join(", "),
         };
         let text = quote(text);
-        let why = format!("no machine or group {text}; machines: {known}; groups: {names}");
+        let why = format!("{text} is not a machine or group. Machines: {known}. Groups: {names}.");
         Err(refuse(REFUSAL_NOT_FOUND, why).into())
     }
 
@@ -383,12 +373,16 @@ impl Daemon {
                 from: FROM_CHAIN,
                 set_on: set.set_on,
             },
-            None => RoutingChoice {
-                text: self.setting(&DELEGATION_ROUTING),
-                from: FROM_SETTING,
-                set_on: SessionID::default(),
-            },
+            None => self.home_routing(),
         })
+    }
+
+    fn home_routing(&self) -> RoutingChoice {
+        RoutingChoice {
+            text: self.setting(&DELEGATION_ROUTING),
+            from: FROM_SETTING,
+            set_on: SessionID::default(),
+        }
     }
 
     pub async fn place_delegation(
@@ -398,15 +392,8 @@ impl Daemon {
     ) -> Result<DelegationPlace, HandlerError> {
         let source = msg.source_session_id.as_deref().unwrap_or_default().trim();
         let call = msg.host.as_deref().unwrap_or_default();
-        if !self.routing_on() {
-            let explicit = !call.trim().is_empty();
-            return self
-                .place_on_host(ctx, msg, msg.host.as_deref(), explicit)
-                .await;
-        }
         let choice = self.delegation_routing(source, call).await?;
-        let routing = self.read_routing(&choice.text).await;
-        let routing = routing.map_err(|err| said_by(&choice, err))?;
+        let routing = self.read_choice(&choice).await?;
         let (mut place, reason) = self.place_routed(ctx, msg, &choice, &routing).await?;
         if choice.from == FROM_CALL {
             place.cascade = routing.text().into();
@@ -594,15 +581,12 @@ impl Daemon {
     }
 
     /// The machines among which a start that names only a repository picks. None for all of them.
-    pub async fn launcher_pool(&self) -> Option<Vec<String>> {
-        if !self.routing_on() {
-            return None;
-        }
-        match self.read_routing(&self.setting(&DELEGATION_ROUTING)).await {
-            Ok(Routing::One { host, .. }) => Some(vec![host]),
-            Ok(Routing::Group { hosts, .. }) => Some(hosts),
-            Ok(Routing::Here | Routing::Auto) | Err(_) => None,
-        }
+    pub async fn launcher_pool(&self) -> Result<Option<Vec<String>>, HandlerError> {
+        Ok(match self.read_choice(&self.home_routing()).await? {
+            Routing::One { host, .. } => Some(vec![host]),
+            Routing::Group { hosts, .. } => Some(hosts),
+            Routing::Here | Routing::Auto => None,
+        })
     }
 
     /// The delegations that have a machine and no session yet, by the machine.

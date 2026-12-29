@@ -98,15 +98,8 @@ fn with_machines_tile() -> Value {
     row(vec![below(pane("a"), pane("b")), tile("m", "machines")])
 }
 
-/// A home whose settings turn routing on.
 fn settings(routing: &str) -> BTreeMap<String, String> {
-    [
-        ("delegation_routing_enabled", "true"),
-        ("delegation.routing", routing),
-    ]
-    .into_iter()
-    .map(|(key, value)| (key.to_owned(), value.to_owned()))
-    .collect()
+    [("delegation.routing".to_owned(), routing.to_owned())].into()
 }
 
 struct Home {
@@ -283,6 +276,35 @@ fn the_machines_tile_offers_here_auto_each_machine_and_each_group_and_a_choice_r
 }
 
 #[test]
+fn a_machines_card_sends_new_agents_there_and_stopping_keeps_them_with_their_agent() {
+    for (routing, button, saved) in [
+        ("here", "Send new agents here", "oma"),
+        ("oma", "Stop sending new agents here", "here"),
+    ] {
+        let mut world = start(with_tile(home(routing)));
+        world.gesture(|app| app.click(Target::key("machines.card.oma-id")));
+        assert_eq!(
+            named(&world, "machines.vitals.route").as_deref(),
+            Some(button)
+        );
+        world.gesture(|app| app.click(Target::key("machines.vitals.route")));
+        assert_eq!(routings_set(&world), [saved]);
+    }
+}
+
+#[test]
+fn a_home_with_one_machine_offers_no_routing() {
+    let mut world = start(with_tile(Home {
+        outposts: Vec::new(),
+        ..home("here")
+    }));
+    assert_eq!(named(&world, "machines.route"), None);
+    world.gesture(|app| app.click(Target::key(FILTER)));
+    world.gesture(|app| app.key(chord(Action::MachinesRoute)));
+    assert!(menu(&world).is_empty(), "the chord opened a menu");
+}
+
+#[test]
 fn the_route_chord_opens_the_menu_whose_keys_choose_and_escape_gives_the_keyboard_back_to_the_filter()
  {
     let mut world = start(with_tile(home("oma")));
@@ -379,14 +401,14 @@ fn the_palette_routes_the_agent_on_screen_to_a_choice_or_clears_its_own_routing(
     assert_eq!(
         rows(&world),
         [
-            (s("here"), s("the caller's machine"), false),
-            (s("auto"), s("every machine"), false),
+            (s("here"), s("same machine as the agent"), false),
+            (s("auto"), s("least busy machine"), false),
             (s("home"), s("machine · the home"), false),
             (s("oma"), s("machine"), false),
             (s("ai-sandbox"), s("machine"), false),
             (s("gpu"), s("group · oma"), false),
             (s("linux"), s("group · oma, ai-sandbox"), true),
-            (s("Clear"), s("follow the global: auto"), false),
+            (s("Clear"), s("follow the global choice: auto"), false),
         ]
     );
     world.gesture(|app| app.type_text("oma"));
