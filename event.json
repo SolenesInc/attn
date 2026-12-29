@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Reloading a crew member keeps its old model after the model is cleared",
+  "at": "2026-12-29T05:16:02.832Z",
+  "detail": "Confirmed by the review-main reviewer and its verifier with a targeted wire test at 12abace93ed200b30a156324c9279a56685b1253.\n\nCommit: e7887be075 (seed s-k4fmr7)\nLocation: rust/attnd/sessions/src/reload.rs:524-538 and 566-584\n\nTrigger: start a crew member on a pinned model, clear it back to default (attn crew set <member> --model \"\") and run attn crew apply <member> (or reload its live session). The same happens when the member has no model of its own and default_terminal_model_<harness> changes, followed by crew apply.\n\nWhy it matters: reload_options_from collapses changed: Option<ModelChoice> with unwrap_or(ModelChoice::Unset), and reloaded_model treats changed.named().is_none() as kept, so it returns the old LaunchIntent.model. crew apply reports success and the roster shows the new resolved_model while the session keeps the old one, against what crew.yaml and docs/guide/reference/crew.md promise. Before e7887be075 the reload always applied crew_start_model.\n\nFix: pass the Option to reloaded_model, so None (not a crew session) keeps the recorded model and Some(choice) keeps the recorded one only when choice names it (a pinned model that left the catalog still reloads), and otherwise resolves through launch_model. Add a regression test that clears a member's model and changes default_terminal_model_<harness>, then applies.\n"
+}
