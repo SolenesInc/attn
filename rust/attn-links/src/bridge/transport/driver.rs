@@ -37,7 +37,7 @@ pub(super) struct Driver {
 /// Why a connection carries no more.
 enum Cause {
     /// Closed on this side, or the socket is gone: what was written still leaves if it can.
-    Closed,
+    Closed(Error),
     /// The peer broke the protocol, or cannot be spoken to.
     Failed(Error),
 }
@@ -83,7 +83,7 @@ impl Driver {
         let cause = self.carry(closing).await;
         let (failed, err) = match cause {
             Cause::Failed(err) => (true, err),
-            Cause::Closed => (false, Error::eof()),
+            Cause::Closed(err) => (false, err),
         };
         let _ = self.link.err.set(err.clone());
         self.orders.close();
@@ -131,9 +131,12 @@ impl Driver {
             let unsent = &self.wire[self.sent..];
             let writing = !unsent.is_empty();
             let woken = tokio::select! {
-                () = closing.cancelled() => return Cause::Closed,
+                () = closing.cancelled() => return Cause::Closed(Error::eof()),
                 read = control.io(read.read(&mut buffer)) => match read {
-                    Ok(0) | Err(_) => return Cause::Closed,
+                    Err(err) if banner.is_some() && matches!(err.kind(), Kind::Connection(_)) => {
+                        return Cause::Closed(err);
+                    }
+                    Ok(0) | Err(_) => return Cause::Closed(Error::eof()),
                     Ok(count) => Woken::Received(count),
                 },
                 wrote = control.io(write.write(unsent)), if writing => {
@@ -141,7 +144,7 @@ impl Driver {
                 }
                 order = self.orders.recv(), if !writing => match order {
                     Some(order) => Woken::Ordered(order),
-                    None => return Cause::Closed,
+                    None => return Cause::Closed(Error::eof()),
                 },
             };
             let done = match woken {

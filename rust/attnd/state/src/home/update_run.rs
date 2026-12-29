@@ -13,4 +13,6 @@ pub struct Updates {
     pub refused_by: parking_lot::Mutex<Option<Identity>>,
     /// Wakes who waits for the home to take this machine's bridge.
     pub bridged: tokio::sync::Notify,
+    /// Wakes the same one when the home answers that its daemon still starts.
+    pub home_starting: tokio::sync::Notify,
 }

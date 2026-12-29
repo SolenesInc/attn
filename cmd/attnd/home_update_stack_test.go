@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,9 +13,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/daemonctl"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -87,12 +90,15 @@ func finishedRunOf(t *testing.T, s *testworld.Stack, finished <-chan struct{}) p
 	return *status.Run
 }
 
-// addBox starts an ssh outpost of the home on build and returns it with its row.
-func (w *appMachineWorld) addBox(build string) (*testworld.Stack, protocol.OutpostInfo) {
+// addBox starts an ssh outpost of the home on build and returns it with its row. arm runs before it starts.
+func (w *appMachineWorld) addBox(build string, arm ...func(*testworld.Stack)) (*testworld.Stack, protocol.OutpostInfo) {
 	w.t.Helper()
 	box := testworld.NewStack(w.t)
 	box.RunFrom(build)
 	box.Vars = append(box.Vars, "SHELL=/bin/bash")
+	for _, armed := range arm {
+		armed(box)
+	}
 	box.Start()
 	w.ssh.Route("box", box)
 	w.homeApp.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "box", Destination: "box"})
@@ -789,13 +795,58 @@ func TestUpdateFromAnAppMachineThatRestartedAfterItsHomeDidNotComeBackMovesTheHo
 	requireSameFile(t, "the home's attn", w.ssh.InstallPath(w.home), next)
 }
 
-func TestAnOutpostThatSwitchedAndDidNotComeBackNamesTheBuildItSwitchedToAsUnconfirmed(t *testing.T) {
+func TestAnOutpostThatStartsSlowlyIsStillUpdatingHoweverLongItTakes(t *testing.T) {
+	t.Parallel()
+	base := testworld.AttnBinary(t)
+	w := newAppMachineWorld(t, base)
+	box, _ := w.addBox(base, (*testworld.Stack).AskAtEveryPoint)
+	starting := box.PauseAt(pausepoint.PIDLockTaken)
+	next := testworld.AttnUpdateBinary(t, "2.0.0-slow-outpost", "source", "")
+	w.installOnLaptop(next)
+	w.home.AwaitDaemonReplaced()
+	finishStarting := starting.Take()
+	box.AwaitDaemonReplaced()
+	w.home.AwaitTimer(daemon.OutpostRejoinTimer)
+	stopDialing := w.home.FireTimers(bridge.RetryTimer)
+	stopAnswering := box.FireTimers(daemonctl.StartupTimer)
+	for range 3 {
+		w.home.Advance(90 * time.Second)
+		armings := w.home.Clock().Armings()
+		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+		if !w.home.Clock().AwaitArmedSince(ctx, daemon.OutpostRejoinTimer, armings) {
+			t.Fatal("the home did not go on waiting for an outpost that says it is still starting")
+		}
+		cancel()
+	}
+
+	app := w.home.App()
+	run := app.Initial.UpdateRun
+	if run == nil || run.Phase != protocol.UpdatePhaseOutposts {
+		t.Fatalf("the update while the outpost starts: %+v", run)
+	}
+	if row := machineRowOf(t, *run, protocol.UpdateMachineRoleOutpost); row.State != protocol.UpdateOutpostStateSwitching {
+		t.Fatalf("the outpost that starts slowly: %+v", row)
+	}
+
+	finishStarting()
+	fleet := homeRunOf(t, app, "fleet")
+	stopDialing()
+	stopAnswering()
+	if row := machineRowOf(t, fleet, protocol.UpdateMachineRoleOutpost); fleet.Phase != protocol.UpdatePhaseDone || row.State != protocol.UpdateOutpostStateDone {
+		t.Fatalf("the update once the outpost is back: %s (%s), %+v", fleet.Phase, protocol.Deref(fleet.Outcome), row)
+	}
+	if outcome := protocol.Deref(fleet.Outcome); outcome != "attn is now running 2.0.0-slow-outpost." {
+		t.Fatalf("outcome: %q", outcome)
+	}
+}
+
+func TestAnOutpostThatDidNotComeBackIsUnconfirmedUntilItReturnsAndMakesTheUpdateASuccess(t *testing.T) {
 	t.Parallel()
 	base := testworld.AttnBinary(t)
 	var switched *testworld.Pause
 	w := newAppMachineWorld(t, base, func(w *appMachineWorld) { switched = w.home.PauseAt(pausepoint.OutpostUpdateSwitched) })
-	w.addBox(base)
-	next := testworld.AttnUpdateBinary(t, "2.0.0-outpost-not-back", "source", "")
+	box, _ := w.addBox(base)
+	next := testworld.AttnUpdateBinary(t, "2.0.0-outpost-late", "source", "")
 	w.installOnLaptop(next)
 	resume := switched.Take()
 	w.home.AwaitDaemonReplaced()
@@ -803,14 +854,30 @@ func TestAnOutpostThatSwitchedAndDidNotComeBackNamesTheBuildItSwitchedToAsUnconf
 	resume()
 	w.home.AwaitTimer(daemon.OutpostRejoinTimer)
 	w.home.FirePending(daemon.OutpostRejoinTimer)
-	fleet := homeRunOf(t, w.home.App(), "fleet")
-	row := machineRowOf(t, fleet, protocol.UpdateMachineRoleOutpost)
-	if row.State != protocol.UpdateOutpostStateFailed || protocol.Deref(row.Reason) != protocol.UpdateFailureReasonNotBack || !strings.Contains(protocol.Deref(row.Build), "2.0.0-outpost-not-back") || protocol.Deref(row.Action) != "Update outpost" {
-		t.Fatalf("the outpost that switched and did not come back: %+v (%s)", row, protocol.Deref(row.Detail))
+	app := w.home.App()
+	away := machineRowOf(t, homeRunOf(t, app, "fleet"), protocol.UpdateMachineRoleOutpost)
+	if away.State != protocol.UpdateOutpostStateFailed || protocol.Deref(away.Reason) != protocol.UpdateFailureReasonNotBack || !strings.Contains(protocol.Deref(away.Build), "2.0.0-outpost-late") || protocol.Deref(away.Action) != "Update outpost" {
+		t.Fatalf("the outpost that switched and did not come back: %+v (%s)", away, protocol.Deref(away.Detail))
 	}
-	status := w.home.Attn("update", "status")
-	requireStdout(t, status, "(not back)", "unconfirmed", "; Update outpost")
-	t.Log(strings.TrimSpace(status.Stdout))
+	requireStdout(t, w.home.Attn("update", "status"), "(not back)", "unconfirmed", "; Update outpost")
+	for _, shown := range app.Initial.Outposts {
+		if shown.Name == "box" && strings.Contains(protocol.Deref(shown.Build), "2.0.0-outpost-late") {
+			t.Fatalf("the outpost shows a build that it was never seen running: %+v", shown)
+		}
+	}
+
+	mark := app.EventCount()
+	w.ssh.Restore("box")
+	stop := w.home.FireTimers(bridge.RetryTimer)
+	box.AwaitDaemonReplaced()
+	settled := testworld.AwaitSince(app, mark, protocol.EventUpdateChanged, func(m protocol.UpdateChangedMessage) bool {
+		return machineRowOf(t, m.Run, protocol.UpdateMachineRoleOutpost).State == protocol.UpdateOutpostStateDone
+	}).Run
+	stop()
+	row := machineRowOf(t, settled, protocol.UpdateMachineRoleOutpost)
+	if row.Reason != nil || row.Action != nil || settled.Phase != protocol.UpdatePhaseDone || protocol.Deref(settled.Outcome) != "attn is now running 2.0.0-outpost-late." {
+		t.Fatalf("the update once the outpost is back: %s (%s), %+v", settled.Phase, protocol.Deref(settled.Outcome), row)
+	}
 }
 
 func TestStageFleetOpensOneRunForEachBuildTheHomeWillRestartOn(t *testing.T) {

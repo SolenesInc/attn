@@ -1,3 +1,4 @@
+use std::fmt::{Display, Formatter};
 use std::os::fd::{AsRawFd, RawFd};
 use std::process::Stdio;
 use std::time::Duration;
@@ -28,7 +29,7 @@ use crate::login_shell::{account_shell, read_login_shell_env};
 use crate::run::start_error;
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
-const STARTUP_TIMEOUT: Duration = Duration::from_mins(1);
+pub const STARTUP_TIMEOUT: Duration = Duration::from_mins(1);
 // A tripwire for a daemon that stays silent. A resumed daemon answered within 397 ms under a CPU quota, and a healthy daemon on
 // a loaded CI runner took 7 s to bring up a shell (run 42555759849).
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(15);
@@ -36,6 +37,8 @@ const SOCKET_TIMEOUT: Duration = Duration::from_millis(250);
 const RETRY: Duration = Duration::from_millis(100);
 
 pub const HEALTH_TIMER: &str = "daemonctl-health";
+
+const STARTUP_TIMER: &str = "daemonctl-startup";
 
 const FOUND_NO_LISTENER: &str = "ensure-found-no-listener";
 
@@ -73,6 +76,21 @@ impl From<String> for NotReady {
     }
 }
 
+/// Why no daemon of this build answers yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotRunning {
+    /// A daemon runs and has not finished its start, such as on a busy machine or while it copies its database.
+    Starting(String),
+    Failed(String),
+}
+
+impl Display for NotRunning {
+    fn fmt(&self, to: &mut Formatter<'_>) -> std::fmt::Result {
+        let (NotRunning::Starting(why) | NotRunning::Failed(why)) = self;
+        to.write_str(why)
+    }
+}
+
 /// Whether another daemon won the race to start.
 type Contended = bool;
 
@@ -81,8 +99,9 @@ pub async fn ensure(
     clock: &Clock,
     ctx: &CancelCtx,
     binary_path: &str,
-) -> Result<EnsureResult, String> {
-    let (limited, _guard) = ctx.with_timeout(STARTUP_TIMEOUT);
+    limit: Duration,
+) -> Result<EnsureResult, NotRunning> {
+    let (limited, _guard) = clock.with_timeout(ctx, STARTUP_TIMER, limit);
     let ensured = Ensuring {
         clock,
         ctx: &limited,
@@ -91,16 +110,20 @@ pub async fn ensure(
     let result = ensured.run().await;
     let overdue = limited.err().is_some() && ctx.err().is_none();
     if result.is_ok() || !overdue {
-        return result;
+        return result.map_err(NotRunning::Failed);
     }
     if matching_daemon_is_live(clock, &CancelCtx::background()).await {
         return Ok(ALREADY_RUNNING);
     }
-    Err(format!(
+    let why = format!(
         "daemon startup wait exceeded {}; inspect {}",
-        golang::duration_string(STARTUP_TIMEOUT),
+        golang::duration_string(limit),
         config::log_path()
-    ))
+    );
+    Err(match files::run(pid_lock_available).await {
+        Ok(false) => NotRunning::Starting(why),
+        _ => NotRunning::Failed(why),
+    })
 }
 
 struct Ensuring<'a> {

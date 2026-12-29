@@ -12,7 +12,7 @@ use attn_foundation::{buildinfo, config};
 use attn_garden::inbox::{Item, NOTICE};
 use attn_harness::harness::environ;
 use attn_links::bridge;
-use attn_links::bridge::Build;
+use attn_links::bridge::{Build, version_of};
 use attn_links::selfupdate::{
     BUILD_TIMEOUT_ENV, Install, Kind, Log, Plan, StagedBuild, build_timeout_from_env,
     check_database, read_staged_build, restart_marker_path, take_failure,
@@ -43,6 +43,7 @@ use crate::home_update::{
     ACTION_UPDATE_OUTPOST, Fault, INTERRUPTED, KIND_FLEET, KIND_HOME, failed_row,
 };
 use crate::prelude::*;
+use crate::update_outposts::{is_outpost_row, left_behind};
 use attnd_base::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ, UPDATE_CHANGED};
 use attnd_base::pausepoints;
 use attnd_macros::methods;
@@ -789,15 +790,15 @@ impl Daemon {
         let daemon = plan.staged_daemon();
         let target = staged_target(read_staged_build(ctx, &daemon).await?);
         run.target_build = target.to_string();
-        let running = self.bridge_identity().build.to_string();
-        if run.target_build == running {
-            let outcome = format!("Already running {running}.");
+        let running = self.bridge_identity().build;
+        if run.target_build == running.to_string() {
+            let outcome = format!("Already running {}.", running.version);
             self.finish_update_run(&run, DONE, &outcome).await;
             return Ok(());
         }
         let kept = self.store.set_update_run_target(&run.id, &run.target_build);
         kept.await.map_err(|err| err.to_string())?;
-        check_database(ctx, &daemon, &config::db_path(), &target).await?;
+        check_database(ctx, &daemon, &config::db_path(), &target.version).await?;
         self.set_update_phase(&run, STAGING).await;
         let limit = build_timeout_from_env();
         let (staging, _limit) = ctx.with_timeout(limit);
@@ -998,21 +999,86 @@ impl Daemon {
         }
         self.set_update_phase(&run, HOME_RESTARTED).await;
         self.set_update_phase(&run, OUTPOSTS).await;
-        let machines = self.settle_machine_rows(&run).await;
-        let summary = machines + &self.switch_outposts(&run).await;
-        let outcome = format!("attn is now running {running}.{summary}");
-        self.finish_update_run(&run, DONE, &outcome).await;
+        self.settle_machine_rows(&run).await;
+        self.switch_outposts(&run).await;
+        self.finish_switched_run(&run.id).await;
+        self.settle_machines_left_behind().await;
         self.redial_home();
     }
 
-    async fn settle_machine_rows(self: &Arc<Self>, run: &UpdateRun) -> String {
+    /// Leaves alone a run that a newer one replaced while this one waited for its machines.
+    async fn finish_switched_run(&self, id: &str) {
+        let finishing = self.home.updates.runs.lock().await;
+        let latest = self.latest_update_run().await;
+        let Some(run) = latest.filter(|run| run.id == id && run.open()) else {
+            return;
+        };
+        let outcome = outcome_of(&run);
+        let finished = self.record_update_finished(&run, DONE, &outcome).await;
+        drop(finishing);
+        self.tell_update_finished(&run, &outcome, finished).await;
+    }
+
+    /// Makes the finished update a success on each machine that it left behind and that runs the build by now.
+    pub async fn settle_machines_left_behind(&self) {
+        let _settling = self.home.updates.runs.lock().await;
         let running = self.bridge_identity().build.to_string();
-        let mut summary = String::new();
+        let finished = self.latest_update_run().await;
+        let Some(mut run) = finished.filter(|run| run.phase == DONE && run.target_build == running)
+        else {
+            return;
+        };
+        let mut settled = Vec::new();
+        for row in &mut run.outposts {
+            let left = [UPDATE_OUTPOST_FAILED, UPDATE_OUTPOST_SKIPPED];
+            if !left.contains(&row.state.as_str()) || !self.runs_this_build(row).await {
+                continue;
+            }
+            *row = UpdateRunOutpost {
+                id: row.id.clone(),
+                name: row.name.clone(),
+                role: row.role.clone(),
+                state: UPDATE_OUTPOST_DONE.into(),
+                build: running.clone(),
+                ..UpdateRunOutpost::default()
+            };
+            settled.push(row.clone());
+        }
+        if settled.is_empty() {
+            return;
+        }
+        let outcome = outcome_of(&run);
+        self.logf(&format!("update run {}: {outcome}", run.id));
+        let ended = run.finished_at.unwrap_or_else(|| self.clock.wall());
+        let facts = update_changed(&run.id);
+        let kept = self
+            .store
+            .finish_update_run(&run.id, DONE, &outcome, ended, facts);
+        if let Err(err) = kept.await {
+            return self.logf(&format!("update run {}: settle: {err}", run.id));
+        }
+        for row in settled {
+            self.set_update_row(&run, row).await;
+        }
+    }
+
+    async fn runs_this_build(&self, row: &UpdateRunOutpost) -> bool {
+        match row.role.as_str() {
+            UPDATE_ROLE_HOME => self.home_runs_this_build(),
+            _ if is_outpost_row(row) => {
+                let conn = self.outpost_conn(&row.id).await;
+                conn.is_ok_and(|conn| conn.peer().build == self.bridge_identity().build)
+            }
+            _ => false,
+        }
+    }
+
+    async fn settle_machine_rows(self: &Arc<Self>, run: &UpdateRun) {
+        let running = self.bridge_identity().build.to_string();
         for row in &run.outposts {
             if ![UPDATE_ROLE_HOME, UPDATE_ROLE_APP_MACHINE].contains(&row.role.as_str()) {
                 continue;
             }
-            let (name, row) = (&row.name, row.clone());
             let done = UpdateRunOutpost {
                 state: UPDATE_OUTPOST_DONE.into(),
                 detail: String::new(),
@@ -1023,29 +1089,33 @@ impl Daemon {
                 UPDATE_OUTPOST_STAGED => done,
                 UPDATE_OUTPOST_SWITCHING => {
                     match self.await_home_on_this_build(self.life.ctx()).await {
-                        Ok(()) => {
-                            summary += &format!(" {name} runs it too.");
-                            done
-                        }
-                        Err(fault) => {
-                            summary +=
-                                &format!(" {name} switched and did not connect again: {fault}.");
-                            failed_row(done, &fault)
-                        }
+                        Ok(()) => done,
+                        Err(fault) => failed_row(done, &fault),
                     }
-                }
-                UPDATE_OUTPOST_SKIPPED => {
-                    summary += &format!(
-                        " {name} was unreachable; this machine updates it once it answers."
-                    );
-                    continue;
                 }
                 _ => continue,
             };
             self.set_update_row(run, settled).await;
         }
-        summary
     }
+}
+
+/// What a finished update says, from what became of each machine.
+fn outcome_of(run: &UpdateRun) -> String {
+    let mut said = format!("attn is now running {}.", version_of(&run.target_build));
+    let home = run.outposts.iter().find(|row| row.role == UPDATE_ROLE_HOME);
+    if let Some(home) = home.filter(|_| run.install_kind != KIND_FLEET) {
+        let name = &home.name;
+        said += &match home.state.as_str() {
+            UPDATE_OUTPOST_DONE => format!(" {name} runs it too."),
+            UPDATE_OUTPOST_FAILED => format!(" {name} switched to it, but {}.", home.detail),
+            UPDATE_OUTPOST_SKIPPED => {
+                format!(" {name} was unreachable; this machine updates it once it answers.")
+            }
+            _ => String::new(),
+        };
+    }
+    said + &left_behind(run)
 }
 
 pub(super) fn update_changed(run: &str) -> Vec<Event> {

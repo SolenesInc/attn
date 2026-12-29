@@ -55,6 +55,22 @@ impl std::fmt::Display for Build {
     }
 }
 
+impl Build {
+    /// How the builds of two machines differ, for a person. Two builds of one version differ in what they were made from.
+    pub fn against(&self, machine: &str, other: &Build, other_machine: &str) -> String {
+        let (own, others) = (&self.version, &other.version);
+        match own == others {
+            true => format!("{machine} and {other_machine} run different builds of {own}"),
+            false => format!("{machine} runs build {own}; {other_machine} runs {others}"),
+        }
+    }
+}
+
+/// The version in a build that is kept as its text.
+pub fn version_of(build: &str) -> &str {
+    build.split(" (source ").next().unwrap_or(build)
+}
+
 pub type AfterSend = Box<dyn FnOnce() -> BoxFuture<()> + Send>;
 
 /// Why a daemon does not take the other as its peer.
@@ -210,9 +226,6 @@ pub(super) fn build_refusal(own: &Identity, peer: &Identity) -> Option<Refusal> 
     }
     Some(Refusal::new(
         "build",
-        format!(
-            "daemon {} runs build {}; daemon {} runs build {}",
-            own.daemon_id, own.build, peer.daemon_id, peer.build
-        ),
+        own.build.against(&own.name, &peer.build, &peer.name),
     ))
 }

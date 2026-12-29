@@ -16,7 +16,7 @@ use std::process::{ChildStdin, ChildStdout, Command, Stdio};
 use std::thread::JoinHandle;
 
 use attn_foundation::{buildinfo, config};
-use attn_machine::daemonctl::{NON_DAEMON_HOLDER, ensure, stop};
+use attn_machine::daemonctl::{NON_DAEMON_HOLDER, STARTUP_TIMEOUT, ensure, stop};
 use attn_rt::{CancelCtx, Clock};
 use attn_test_programs::write_program;
 use serde_json::json;
@@ -72,11 +72,15 @@ fn run_ensure(script: &str) {
         &Clock::default(),
         &CancelCtx::background(),
         &program,
+        STARTUP_TIMEOUT,
     ));
     drop(lifeline);
     let mut held = String::new();
     told.read_to_string(&mut held).unwrap();
-    let ended = ended.map_or_else(|err| err, |ok| serde_json::to_string(&ok).unwrap());
+    let ended = ended.map_or_else(
+        |err| err.to_string(),
+        |ok| serde_json::to_string(&ok).unwrap(),
+    );
     println!("{ANSWER}{}{ended}", held.replace('\n', " "));
 }
 

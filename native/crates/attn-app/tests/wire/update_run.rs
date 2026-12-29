@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
-    InitialStateMessage, StartUpdateResultMessage, UpdateChangedMessage, UpdateOutpostProgress,
-    UpdateRun,
+    InitialStateMessage, OutpostInfo, OutpostUpdate, OutpostsUpdatedMessage,
+    StartUpdateResultMessage, UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
 };
 use attn_testkit::{Target, World, message};
 use rune::Key;
@@ -86,6 +86,7 @@ fn daemon(settings: &[(&str, &str)], run: Option<UpdateRun>) -> attn_testkit::Da
             .collect::<BTreeMap<_, _>>(),
     );
     state.update_run = run;
+    state.home_build = Some("0.16.1 (source git:0.16.1, protocol p)".into());
     let daemon = super::palette::daemon(state, vec![]);
     daemon.on("start_update", |_| ());
     daemon
@@ -493,4 +494,49 @@ fn a_home_update_cut_after_its_rows_finished_says_it_failed_and_why() {
         Some("the update was interrupted: attn restarted before it finished")
     );
     assert!(!has(&world, "update-run.action"));
+}
+
+#[test]
+fn an_outpost_that_did_not_come_back_can_be_updated_from_the_banner_unless_it_already_is() {
+    let mut row = outpost("o1", "box", "failed", Some("did not connect again"));
+    row.reason = Some("not_back".into());
+    row.action = Some("Update outpost".into());
+    let mut world = showing(run("r1", "done", vec![row]));
+    assert_eq!(
+        name(&world, "update-run.action").as_deref(),
+        Some("Update outpost")
+    );
+    let away = |world: &mut World, update: Option<&str>| {
+        world.daemon.emit(OutpostsUpdatedMessage {
+            outposts: vec![OutpostInfo {
+                id: "o1".into(),
+                name: "box".into(),
+                state: "lost".into(),
+                build: Some("0.0.1 (source git:old, protocol p)".into()),
+                update: update.map(|phase| OutpostUpdate {
+                    phase: phase.into(),
+                    ..OutpostUpdate::default()
+                }),
+                ..OutpostInfo::default()
+            }],
+            ..OutpostsUpdatedMessage::new()
+        });
+        world.settle();
+        (
+            has(world, "update-run.action"),
+            has(world, "outpost-updates.update"),
+        )
+    };
+    assert_eq!(away(&mut world, None), (true, false));
+    click(&mut world, "update-run.action");
+    assert_eq!(world.daemon.sent_of("update_outpost")[0]["id"], "o1");
+    assert!(!away(&mut world, Some("sending")).0);
+    assert_eq!(away(&mut world, Some("failed")), (false, true));
+
+    change(
+        &mut world,
+        run("r1", "done", vec![outpost("o1", "box", "done", None)]),
+    );
+    assert!(!has(&world, "update-run.action"));
+    assert!(has(&world, "update-run.countdown"));
 }

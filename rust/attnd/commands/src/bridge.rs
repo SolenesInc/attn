@@ -5,10 +5,13 @@ use std::io::{ErrorKind, Read, Write};
 use std::mem::ManuallyDrop;
 use std::net::Shutdown;
 use std::os::fd::FromRawFd;
+use std::time::Duration;
 
 use attn_foundation::config;
 use attn_links::outpostssh;
+use attn_links::outpostssh::STILL_STARTING_EXIT;
 use attn_machine::daemonctl;
+use attn_machine::daemonctl::NotRunning;
 use attn_machine::output::{wait_until, write_all};
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::{PathError, os_error};
@@ -27,28 +30,61 @@ pub fn run(_: &[String]) {
     relay_or_exit("bridge.sock");
 }
 
+// The machine that dials hangs up after `ANSWER_WITHIN`, 10 s, so a daemon that still starts is told before that. An
+// outpost was connected 2.41 s after its restart.
+const SAY_STARTING_AFTER: Duration = Duration::from_secs(5);
+
 pub fn run_reverse(_: &[String]) {
     relay_or_exit("reverse-bridge.sock");
 }
 
 fn relay_or_exit(socket_name: &str) {
-    if let Err(err) = relay(socket_name) {
-        errprintln!("{err}");
-        exit(1);
+    if let Err(failed) = relay(socket_name) {
+        errprintln!("{}", failed.why);
+        exit(failed.code);
     }
 }
 
-fn relay(socket_name: &str) -> Result<(), String> {
+struct Failed {
+    code: i32,
+    why: String,
+}
+
+impl From<String> for Failed {
+    fn from(why: String) -> Failed {
+        Failed { code: 1, why }
+    }
+}
+
+impl From<NotRunning> for Failed {
+    fn from(daemon: NotRunning) -> Failed {
+        let code = match daemon {
+            NotRunning::Starting(_) => STILL_STARTING_EXIT,
+            NotRunning::Failed(_) => 1,
+        };
+        Failed {
+            code,
+            why: daemon.to_string(),
+        }
+    }
+}
+
+fn relay(socket_name: &str) -> Result<(), Failed> {
     let background = CancelCtx::background();
     if cfg!(target_os = "linux") {
         let kills = block_on(outpostssh::kill_user_processes(&background));
         if kills.map_err(|err| err.to_string())? {
-            return Err("logind KillUserProcesses is on; outpost agents would die when ssh disconnects; turn KillUserProcesses off before adding this outpost".into());
+            return Err("logind KillUserProcesses is on; outpost agents would die when ssh disconnects; turn KillUserProcesses off before adding this outpost".to_string().into());
         }
     }
     let binary = config::executable().unwrap_or_default();
     detach_from_ssh_session();
-    block_on(daemonctl::ensure(&clock::process(), &background, binary))?;
+    block_on(daemonctl::ensure(
+        &clock::process(),
+        &background,
+        binary,
+        SAY_STARTING_AFTER,
+    ))?;
 
     let path = filepath::join(&[&config::data_dir(), socket_name]);
     let connected = dial(&path, None).and_then(|socket| Ok((socket.try_clone()?, socket)));
@@ -57,13 +93,15 @@ fn relay(socket_name: &str) -> Result<(), String> {
     send_input(to_daemon);
     match write_out(from_daemon) {
         Err(Broken::Read(err)) if err.kind() != ErrorKind::ConnectionReset => {
-            Err(broken(&path, "read", &err))
+            Err(broken(&path, "read", &err).into())
         }
         // Go copies with splice there.
         Err(Broken::Write(err)) if err.kind() == ErrorKind::BrokenPipe => {
-            Err(format!("write /dev/stdout: splice: {}", os_error(&err)))
+            Err(format!("write /dev/stdout: splice: {}", os_error(&err)).into())
         }
-        Err(Broken::Write(err)) => Err(PathError::new("write", "/dev/stdout", err).to_string()),
+        Err(Broken::Write(err)) => Err(PathError::new("write", "/dev/stdout", err)
+            .to_string()
+            .into()),
         // A daemon that closes with input unread resets the connection.
         Ok(()) | Err(Broken::Read(_)) => Ok(()),
     }

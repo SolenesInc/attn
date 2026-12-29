@@ -140,6 +140,11 @@ pub(crate) fn needs_update(row: &OutpostInfo, home_build: &str) -> bool {
             })
 }
 
+/// Whether a person has to update it: no update under way does.
+pub(crate) fn offers_update(row: &OutpostInfo, facts: &Facts) -> bool {
+    needs_update(row, &facts.home_build) && !crate::update_run::brings(facts, &row.id)
+}
+
 pub(crate) fn updating(row: &OutpostInfo) -> bool {
     row.update
         .as_ref()

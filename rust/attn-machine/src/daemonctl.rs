@@ -17,7 +17,7 @@ use attn_rt::files::Fs;
 use attn_rt::golang::text::{PathError, os_error};
 
 pub use birth_env::birth_env;
-pub use ensure::{EnsureResult, HEALTH_TIMER, ensure};
+pub use ensure::{EnsureResult, HEALTH_TIMER, NotRunning, STARTUP_TIMEOUT, ensure};
 pub use handoff::{
     HarnessListeners, StartupSignal, close_on_exec, exit_when_harness_goes, take_harness_listeners,
     take_startup_signal,

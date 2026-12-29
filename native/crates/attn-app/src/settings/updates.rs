@@ -76,7 +76,8 @@ fn start(state: &mut State, tx: &mut Tx) {
     );
 }
 
-fn machines(run: &UpdateRun, viewer: &str, t: &Tokens) -> Option<Block> {
+fn machines(run: &UpdateRun, state: &State, t: &Tokens) -> Option<Block> {
+    let viewer = state.facts.machine.id.as_str();
     update_run::home_says(run)?;
     let ended = matches!(run.phase.as_str(), "done" | "failed");
     let mut group = SettingGroup::new("settings.updates.machines", "Machines");
@@ -113,7 +114,9 @@ fn machines(run: &UpdateRun, viewer: &str, t: &Tokens) -> Option<Block> {
             Some(why) => format!("{why} · on {version}"),
             None => version.to_owned(),
         };
-        if let Some(action) = update_run::RowAction::of(row).filter(|_| ended) {
+        if let Some(action) =
+            update_run::RowAction::of(row).filter(|action| ended && !action.under_way(&state.facts))
+        {
             any_action = true;
             let key = format!("settings.updates.machine-action.{}", row.id);
             actions = actions.push(
@@ -191,7 +194,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
         page.push(Notice::error("settings.updates.error", why.clone()).build(t));
     }
     if let Some(run) = update_run::current(state)
-        && let Some(block) = machines(run, &state.facts.machine.id, t)
+        && let Some(block) = machines(run, state, t)
     {
         page.push(block);
     }

@@ -1028,9 +1028,9 @@ fn list_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 check_move(state, &id, &name, tx);
             }
             "u" | "U" => {
-                let needs = state.facts.outposts.iter().any(|o| {
-                    o.id == id && crate::outpost::needs_update(o, &state.facts.home_build)
-                });
+                let mut outposts = state.facts.outposts.iter();
+                let needs =
+                    outposts.any(|o| o.id == id && crate::outpost::offers_update(o, &state.facts));
                 if !needs || !connected(state) {
                     return false;
                 }
@@ -1818,7 +1818,11 @@ fn machine_details(state: &State, row: &Row, t: &Tokens) -> Vec<Block> {
         facts = facts.code(part("host-key"), "Host key", fingerprint);
     }
     let mut under = vec![facts.build(t)];
-    if let Some(error) = outpost.last_error.clone().filter(|e| !e.is_empty()) {
+    let error = outpost
+        .last_error
+        .clone()
+        .filter(|e| !e.is_empty() && !crate::update_run::brings(&state.facts, &outpost.id));
+    if let Some(error) = error {
         under.push(Notice::warn(part("error.text"), error).build(t));
         under.extend(
             outpost
@@ -2225,7 +2229,7 @@ fn actions(state: &State, row: &Row, t: &Tokens) -> Vec<El> {
     }
     let run = state.facts.update_run.as_ref().as_ref();
     if let Some(outpost) = row.outpost {
-        if crate::outpost::needs_update(outpost, &state.facts.home_build) {
+        if crate::outpost::offers_update(outpost, &state.facts) {
             let busy = crate::outpost::updating(outpost);
             let label = if busy {
                 "Updating…"

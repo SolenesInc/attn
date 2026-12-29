@@ -7413,7 +7413,7 @@
   {
    "Home": {
     "daemon_id": "h",
-    "name": "",
+    "name": "oma",
     "instance": "",
     "build": {
      "version": "1",
@@ -7423,7 +7423,7 @@
    },
    "Outpost": {
     "daemon_id": "o",
-    "name": "",
+    "name": "box",
     "instance": "",
     "build": {
      "version": "1",
@@ -7432,7 +7432,7 @@
     }
    },
    "Instance": "instance: outpost o did not name its instance; choose Update in Settings → Machines at the home before connecting home instance \"\"",
-   "Build": "build: daemon h runs build 1 (source git:a, protocol p); daemon o runs build 1 (source git:b, protocol p)"
+   "Build": "build: oma and box run different builds of 1"
   }
  ],
  "frames": [

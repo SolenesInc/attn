@@ -3,10 +3,10 @@
 
 use std::fmt::{Display, Formatter};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use attn_foundation::buildinfo;
-use attn_links::bridge::{Build, Identity, Refusal};
+use attn_links::bridge::{Build, Identity, Refusal, version_of};
 use attn_links::outpostbuild::{Binaries, Source, cached, release_page_url};
 use attn_links::outpostssh;
 use attn_links::outpostssh::{Client, Pusher, UNKNOWN_COMMAND_EXIT};
@@ -15,7 +15,7 @@ use attn_protocol::{
     Response, StageFleetMessage, StageFleetResult, SupplyOutpostBuildMessage, UpdateStatusMessage,
 };
 use attn_rt::files::Fs;
-use attn_rt::golang::{duration_string, filepath, quote, tolerant_text};
+use attn_rt::golang::{filepath, quote, tolerant_text};
 use attn_rt::receive::{PartError, Recovery, SocketCaller, everyone};
 use attn_rt::{CancelCtx, CtxError, files, gojson, golang, pausepoint};
 use attn_store::{
@@ -30,6 +30,9 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use crate::prelude::*;
 use crate::update_run::{APPLYING, DONE, FAILED, STAGING, shown_run, update_changed};
 use crate::update_status::status_response;
+use attnd_base::machines::outpost_update::{
+    DID_NOT_CONNECT, REJOIN_AFTER_LAST_WORD, START_TRIPWIRE, STILL_STARTING,
+};
 use attnd_base::pausepoints;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -41,10 +44,9 @@ pub(super) const KIND_HOME: &str = "home";
 /// A run at the home that brings its outposts to the build that a machine pushed.
 pub(super) const KIND_FLEET: &str = "fleet";
 
-// Go's receipt, on an outpost (s-wcd4g4 C65): 2.41 s from restart to connected. A home restarts the same way.
-const REJOIN_ON_NEW_BUILD: Duration = Duration::from_secs(60);
-
 const HOME_REJOIN_TIMER: &str = "home-update-rejoin";
+
+const HOME_START_TIMER: &str = "home-update-start";
 
 const BEHIND: &str = "behind";
 
@@ -268,7 +270,12 @@ impl Daemon {
         self.record_shared_build(shared).await;
         *self.home.updates.refused_by.lock() = None;
         self.home.updates.bridged.notify_waiters();
+        self.settle_machines_left_behind().await;
         pausepoint::at(pausepoints::HOME_BRIDGED).await;
+    }
+
+    pub fn home_still_starting(&self) {
+        self.home.updates.home_starting.notify_waiters();
     }
 
     /// The home does not take this machine's bridge, because of the build. Gives what to say instead of its refusal, when
@@ -304,8 +311,8 @@ impl Daemon {
                     action => action,
                 };
                 let detail = format!(
-                    "{} runs build {}, newer than this machine's {own}; update this machine: {action}",
-                    home.name, home.build
+                    "{} runs a newer build than this machine; update this machine: {action}",
+                    home.name
                 );
                 let mut refusal = Refusal::new("build", detail);
                 refusal.peer = Some(home.clone());
@@ -336,7 +343,8 @@ impl Daemon {
         behind: bool,
         command: &str,
     ) {
-        let own = self.bridge_identity().build.to_string();
+        let running = self.bridge_identity().build;
+        let own = running.to_string();
         let created = {
             let _starting = self.home.updates.runs.lock().await;
             if let Some(latest) = self.latest_update_run().await
@@ -391,8 +399,8 @@ impl Daemon {
         };
         self.set_update_row(&run, app).await;
         let outcome = format!(
-            "Nothing installed: {name} runs {}, this machine runs {own}.",
-            home.build
+            "Nothing installed: {}.",
+            home.build.against(name, &running, "this machine")
         );
         self.finish_update_run(&run, FAILED, &outcome).await;
     }
@@ -502,10 +510,8 @@ impl Daemon {
                 ));
                 let (row, outcome) = match fault.reason == NOT_BACK {
                     true => {
-                        let outcome = format!(
-                            "{} switched to {} and did not connect again: {fault}",
-                            home.name, run.target_build
-                        );
+                        let outcome =
+                            format!("{} switched to {}, but {fault}", home.name, own.version);
                         let build = run.target_build.clone();
                         (UpdateRunOutpost { build, ..home }, outcome)
                     }
@@ -523,8 +529,8 @@ impl Daemon {
             run.id, row.name
         ));
         let outcome = format!(
-            "attn is now running {own} on {}. Its outposts switch to it in the home's run.",
-            row.name
+            "attn is now running {} on {}. Its outposts switch to it in the home's run.",
+            own.version, row.name
         );
         self.set_update_row(&run, row).await;
         self.finish_update_run(&run, DONE, &outcome).await;
@@ -674,7 +680,7 @@ impl Daemon {
         Ok(())
     }
 
-    fn home_runs_this_build(&self) -> bool {
+    pub(super) fn home_runs_this_build(&self) -> bool {
         let bridge = self.home_bridge();
         bridge.is_some_and(|conn| conn.peer().build == self.bridge_identity().build)
     }
@@ -695,18 +701,20 @@ impl Daemon {
         if self.home_runs_this_build() {
             return Ok(());
         }
-        let mut wait = self.clock.new_timer(HOME_REJOIN_TIMER, REJOIN_ON_NEW_BUILD);
-        tokio::select! {
-            biased;
-            ended = ctx.done() => Err(Fault::new(REFUSED, ended)),
-            () = bridged => Ok(()),
-            _ = wait.fired() => {
-                let why = format!(
-                    "switched to {} and did not connect on it within {}",
-                    self.bridge_identity().build,
-                    duration_string(REJOIN_ON_NEW_BUILD)
-                );
-                Err(Fault::new(NOT_BACK, why))
+        let silence = || {
+            self.clock
+                .new_timer(HOME_REJOIN_TIMER, REJOIN_AFTER_LAST_WORD)
+        };
+        let mut silent = silence();
+        let mut hung = self.clock.new_timer(HOME_START_TIMER, START_TRIPWIRE);
+        loop {
+            tokio::select! {
+                biased;
+                ended = ctx.done() => return Err(Fault::new(REFUSED, ended)),
+                () = &mut bridged => return Ok(()),
+                () = self.home.updates.home_starting.notified() => silent = silence(),
+                _ = silent.fired() => return Err(Fault::new(NOT_BACK, DID_NOT_CONNECT)),
+                _ = hung.fired() => return Err(Fault::new(NOT_BACK, STILL_STARTING)),
             }
         }
     }
@@ -914,8 +922,10 @@ impl Daemon {
                     });
                 }
                 let outcome = format!(
-                    "{} pushed build {target} before this home switched to {}",
-                    m.from_name, latest.target_build
+                    "{} pushed build {} before this home switched to {}",
+                    m.from_name,
+                    target.version,
+                    version_of(&latest.target_build)
                 );
                 let finished = self.record_update_finished(&latest, FAILED, &outcome).await;
                 superseded = Some((latest, outcome, finished));

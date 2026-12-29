@@ -127,10 +127,7 @@ impl Daemon {
         let peer = &conn.peer().build;
         let build = match *peer == own.build {
             true => Ok(()),
-            false => Err(format!(
-                "{name} runs build {peer}; this home runs {}",
-                own.build
-            )),
+            false => Err(peer.against(&name, &own.build, "this home")),
         };
         plan.checks.push(check("build", build));
         let state = self.notebook_peer_state(&conn.peer().daemon_id, &name);

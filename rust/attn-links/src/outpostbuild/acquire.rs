@@ -266,12 +266,9 @@ impl Request {
             commit.into(),
         ];
         let exported = command(ctx, repository, None, None, "git", args).await;
-        let fingerprint = &self.build.source_fingerprint;
-        exported.map_err(|err| {
-            err.within(&format!(
-                "export home build {fingerprint} from {repository}"
-            ))
-        })?;
+        let version = &self.build.version;
+        exported
+            .map_err(|err| err.within(&format!("export home build {version} from {repository}")))?;
         let source = filepath::join(&[into, "source"]);
         let made = source.clone();
         files::run(move |fs| {

@@ -179,7 +179,7 @@
   "break_how": "after",
   "said": [
    "phase building",
-   "error: export home build git:abc from {world}/repo: git: exit status 3",
+   "error: export home build 1.2.3 from {world}/repo: git: exit status 3",
    "cause: ",
    "ended: by itself"
   ],
@@ -298,7 +298,7 @@
   "break_how": "cancel",
   "said": [
    "phase building",
-   "error: export home build git:abc from {world}/repo: git: signal: killed",
+   "error: export home build 1.2.3 from {world}/repo: git: signal: killed",
    "cause: ",
    "ended: by itself"
   ],
@@ -417,7 +417,7 @@
   "break_how": "exit",
   "said": [
    "phase building",
-   "error: export home build git:abc from {world}/repo: git: exit status 3: error: step 1 broke",
+   "error: export home build 1.2.3 from {world}/repo: git: exit status 3: error: step 1 broke",
    "cause: error: step 1 broke",
    "ended: by itself"
   ],
@@ -536,7 +536,7 @@
   "break_how": "kill",
   "said": [
    "phase building",
-   "error: export home build git:abc from {world}/repo: git: signal: killed",
+   "error: export home build 1.2.3 from {world}/repo: git: signal: killed",
    "cause: ",
    "ended: by itself"
   ],
@@ -675,7 +675,7 @@
   },
   "said": [
    "phase building",
-   "error: export home build git:abc from {world}/gone: git: fork/exec {world}/bin/git: no such file or directory",
+   "error: export home build 1.2.3 from {world}/gone: git: fork/exec {world}/bin/git: no such file or directory",
    "cause: ",
    "ended: by itself"
   ],

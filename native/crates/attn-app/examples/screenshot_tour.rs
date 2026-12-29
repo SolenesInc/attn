@@ -3501,7 +3501,7 @@ fn home_refused_build(dark: bool) {
     home.on("client_hello", |_| {
         json!({
             "event": "home_unreachable", "home": "oma", "state": "refused", "refusal": "build",
-            "reason": "daemon d-d2820b7d runs build 0.16.1 (source git:a25a05a, protocol e4f7a94); daemon d-6ec1676f runs build 0.16.0 (source git:9f0c1e2, protocol 77b0d3a)",
+            "reason": "laptop runs build 0.16.1; oma runs 0.16.0",
         })
     });
     let mut initial: InitialStateMessage = serde_json::from_value(json!({
@@ -14906,6 +14906,74 @@ fn update_banners(dark: bool) {
     );
 }
 
+fn an_outpost_behind(
+    dark: bool,
+    name: &str,
+    phase: &str,
+    outcome: Option<&str>,
+    row: UpdateOutpostProgress,
+) {
+    let behind = OutpostInfo {
+        state: "connecting".into(),
+        ..outpost("ai-sandbox", HOME_BUILD, None, None)
+    };
+    let run = UpdateRun {
+        id: "u1".into(),
+        install_kind: "source_app".into(),
+        target_build: HOME_BUILD.into(),
+        log_path: "/tmp/u1.log".into(),
+        phase: phase.into(),
+        outcome: outcome.map(Into::into),
+        outposts: vec![row, update_outpost("studio", "done", None)],
+        ..UpdateRun::default()
+    };
+    let mut world = popover_world(
+        dark,
+        |state| {
+            state.home_build = Some(HOME_BUILD.into());
+            state.outposts = Some(vec![behind]);
+            state.update_run = Some(run);
+        },
+        |_| {},
+    );
+    snap(&mut world, name, dark);
+}
+
+fn outposts_behind(dark: bool) {
+    an_outpost_behind(
+        dark,
+        "banner-update-outpost-slow",
+        "outposts",
+        None,
+        update_outpost("ai-sandbox", "switching", None),
+    );
+    an_outpost_behind(
+        dark,
+        "banner-update-outpost-not-back",
+        "done",
+        Some(
+            "attn is now running 0.14.0. ai-sandbox switched to it, but did not connect again within 2 minutes.",
+        ),
+        UpdateOutpostProgress {
+            build: Some(HOME_BUILD.into()),
+            reason: Some("not_back".into()),
+            action: Some("Update outpost".into()),
+            ..update_outpost(
+                "ai-sandbox",
+                "failed",
+                Some("did not connect again within 2 minutes"),
+            )
+        },
+    );
+    an_outpost_behind(
+        dark,
+        "banner-update-outpost-came-back",
+        "done",
+        Some("attn is now running 0.14.0."),
+        update_outpost("ai-sandbox", "done", None),
+    );
+}
+
 fn at_the_smallest_window(state: &mut InitialStateMessage) {
     state
         .settings
@@ -15888,6 +15956,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("shared_codex_restart", || shared_codex_restart(dark));
         scene("outposts_banners", || outposts_banners(dark));
         scene("update_banners", || update_banners(dark));
+        scene("outposts_behind", || outposts_behind(dark));
         scene("codex_banners", || codex_banners(dark));
         scene("smallest_banners", || smallest_banners(dark));
         scene("dialogs_smallest", || dialogs_smallest(dark));

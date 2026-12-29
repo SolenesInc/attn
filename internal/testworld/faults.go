@@ -45,8 +45,10 @@ func listenForFaults(t testing.TB, dir string) *faults {
 	}()
 	t.Cleanup(func() {
 		_ = listener.Close()
-		<-done
-		close(f.accepted)
+		go func() {
+			<-done
+			close(f.accepted)
+		}()
 		for conn := range f.accepted {
 			conn.Close()
 		}

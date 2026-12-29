@@ -205,10 +205,7 @@ impl Install {
             protocol_version: attn_protocol::PROTOCOL_VERSION.to_string(),
         };
         if actual != self.build {
-            return Err(format!(
-                "staged build {actual} differs from home's build {}",
-                self.build
-            ));
+            return Err("the staged build is not the one that home sent".into());
         }
         let mut home = config::user_home_dir().ok_or("$HOME is not defined")?;
         let harness_root = config::env("ATTN_HARNESS_OUTPOST_INSTALL_ROOT");

@@ -25,17 +25,18 @@ use crate::outposts::{PHASE_CONNECTING, PHASE_DONE, PHASE_FAILED, PHASE_RESTARTI
 use crate::prelude::*;
 use crate::reverse_bridge::refuse_reverse;
 use attnd_base::daemon::facts::OUTPOST_CHANGED;
-use attnd_base::machines::outpost_update::InstallError;
+use attnd_base::machines::outpost_update::{
+    DID_NOT_CONNECT, InstallError, REJOIN_AFTER_LAST_WORD, START_TRIPWIRE, STILL_STARTING,
+};
 use attnd_base::pausepoints::OUTPOST_UPDATE_SHOWN;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::machines::outposts::Push;
 
-// Go's own receipt: 2.41 s from the restart of an outpost until it was connected.
-const REJOIN_ON_NEW_BUILD: Duration = Duration::from_mins(1);
-
 const OUTPOST_REJOIN_TIMER: &str = "outpost-update-rejoin";
+
+const OUTPOST_START_TIMER: &str = "outpost-update-start";
 
 pub fn register(f: &mut Features) {
     const HOME_WIDE: &str = "outposts are home-wide";
@@ -102,14 +103,15 @@ pub fn wants_update(probe: &Probe, own: &Build, install_path: &str) -> Error {
         return Refusal::new("install", detail).into();
     };
     let detail = format!(
-        "outpost runs build {build}; home runs {own}; choose Update in Settings → Machines at the home"
+        "{}; choose Update in Settings → Machines at the home",
+        build.against("outpost", own, "home")
     );
     refused_by(build, Refusal::new("build", detail)).into()
 }
 
 pub fn failed(probe: &Probe, err: InstallError) -> Error {
     let found = match &probe.build {
-        Some(build) => build.to_string(),
+        Some(build) => build.version.clone(),
         None => "nothing installed".into(),
     };
     let mut refusal = Refusal::new("install", format!("{found}; install failed: {err}"));
@@ -343,24 +345,29 @@ impl Daemon {
         let own = own_build().to_string();
         self.stop_outpost_dial(&row.id).await;
         let dial = self.start_outpost_dial(row).await;
-        let mut late = self
-            .clock
-            .new_timer(OUTPOST_REJOIN_TIMER, REJOIN_ON_NEW_BUILD);
+        let silence = || {
+            self.clock
+                .new_timer(OUTPOST_REJOIN_TIMER, REJOIN_AFTER_LAST_WORD)
+        };
+        let (mut answers, mut silent) = (0, silence());
+        let mut hung = self.clock.new_timer(OUTPOST_START_TIMER, START_TRIPWIRE);
         loop {
             let mut changes = self.machines.outposts.changes();
             let now = dial.view();
             if now.state == State::Connected && now.build == own {
                 return Ok(());
             }
+            if now.still_starting != answers {
+                (answers, silent) = (now.still_starting, silence());
+            }
             tokio::select! {
                 _ = changes.changed() => {}
                 ended = ctx.done() => return Err(ended.into()),
-                _ = late.fired() => {
-                    let limit = duration_string(REJOIN_ON_NEW_BUILD);
-                    return Err(Error::new(format!(
-                        "outpost did not reconnect on home build {own} within {limit}"
-                    )));
+                _ = silent.fired() => {
+                    let last = now.last_error.map_or_else(String::new, |err| format!(": {err}"));
+                    return Err(Error::new(format!("{DID_NOT_CONNECT}{last}")));
                 }
+                _ = hung.fired() => return Err(Error::new(STILL_STARTING)),
             }
         }
     }

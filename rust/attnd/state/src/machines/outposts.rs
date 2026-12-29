@@ -24,6 +24,8 @@ pub struct DialView {
     pub platform: String,
     pub session: Option<Arc<BridgeSession>>,
     pub command: Option<SessionID>,
+    /// How often the machine has answered this dial that its daemon still starts.
+    pub still_starting: u64,
 }
 
 /// The work that keeps the bridge to one outpost.

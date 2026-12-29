@@ -49,7 +49,12 @@ pub fn refuse_args(command: &str, args: &[String]) {
 pub fn ensure() {
     let binary = config::executable().unwrap_or_default();
     let background = CancelCtx::background();
-    match block_on(daemonctl::ensure(&clock::process(), &background, binary)) {
+    match block_on(daemonctl::ensure(
+        &clock::process(),
+        &background,
+        binary,
+        daemonctl::STARTUP_TIMEOUT,
+    )) {
         Ok(result) => print_json(&result),
         Err(err) => {
             errprintln!("daemon ensure error: {err}");

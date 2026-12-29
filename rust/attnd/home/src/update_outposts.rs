@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use attn_links::bridge::{ANSWER_WITHIN, Build};
+use attn_links::bridge::{ANSWER_WITHIN, Build, version_of};
 use attn_links::outpostssh::Probe;
 use attn_protocol::{HomeUpdateNoticeMessage, Response, UpdateRun as ShownRun};
 use attn_rt::receive::PartError;
@@ -263,7 +263,8 @@ impl Daemon {
         let notice = self.home.updates.notice.lock();
         let target = Some(&notice.target).filter(|target| !target.is_empty())?;
         Some(format!(
-            "{home} is restarting to update attn to {target}; try again in a moment"
+            "{home} is restarting to update attn to {}; try again in a moment",
+            version_of(target)
         ))
     }
 
@@ -288,10 +289,10 @@ impl Daemon {
         Some(status_response(status))
     }
 
-    /// Restarts each outpost that has the build on it, and says for the outcome of the run who did not make it.
-    pub(super) async fn switch_outposts(self: &Arc<Self>, run: &UpdateRun) -> String {
+    /// Restarts each outpost that has the build on it.
+    pub(super) async fn switch_outposts(self: &Arc<Self>, run: &UpdateRun) {
         let Some(latest) = self.latest_update_run().await else {
-            return String::new();
+            return;
         };
         let mut switching = Vec::new();
         for outpost in latest.outposts {
@@ -309,8 +310,6 @@ impl Daemon {
             self.life.run(&work, self.switch_in_run(run, machine)).await
         }))
         .await;
-        let finished = self.latest_update_run().await;
-        finished.map_or(String::new(), |run| left_behind(&run))
     }
 
     async fn switch_in_run(self: &Arc<Self>, run: &UpdateRun, machine: &Machine) {
@@ -353,13 +352,14 @@ impl Daemon {
     }
 }
 
-fn left_behind(run: &UpdateRun) -> String {
+pub(super) fn left_behind(run: &UpdateRun) -> String {
     let (mut skipped, mut failed, mut not_back) = (Vec::new(), Vec::new(), Vec::new());
     for outpost in run.outposts.iter().filter(|row| is_outpost_row(row)) {
         let told = format!("{}: {}", outpost.name, outpost.detail);
+        let lost = format!("{} switched to it, but {}", outpost.name, outpost.detail);
         match outpost.state.as_str() {
             UPDATE_OUTPOST_SKIPPED => skipped.push(outpost.name.clone()),
-            UPDATE_OUTPOST_FAILED if outpost.reason == NOT_BACK => not_back.push(told),
+            UPDATE_OUTPOST_FAILED if outpost.reason == NOT_BACK => not_back.push(lost),
             UPDATE_OUTPOST_FAILED => failed.push(told),
             _ => {}
         }
@@ -374,11 +374,8 @@ fn left_behind(run: &UpdateRun) -> String {
     if !failed.is_empty() {
         summary += &format!(" Could not switch {}.", failed.join("; "));
     }
-    if !not_back.is_empty() {
-        summary += &format!(
-            " Switched and not connected again, so the build each runs is unconfirmed: {}.",
-            not_back.join("; ")
-        );
+    for lost in not_back {
+        summary += &format!(" {lost}.");
     }
     summary
 }

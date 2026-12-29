@@ -417,7 +417,7 @@ fn a_home_the_daemon_cannot_reach_is_named_with_its_reason_until_it_answers() {
     assert!(world.runtime_is_at_rest());
 }
 
-const BUILD_REFUSAL: &str = "daemon d-d2820b7d runs build 0.16.1 (source git:a25a05a, protocol e4f7a94); daemon d-6ec1676f runs build 0.16.0 (source git:9f0c1e2, protocol 77b0d3a)";
+const BUILD_REFUSAL: &str = "laptop runs build 0.16.1; oma runs 0.16.0";
 
 /// The app on a machine whose home answers \`dial\` and refuses it for \`refusal\`, with this machine's daemon
 /// keeping a home update run in \`phase\` with \`rows\`, and a shell of its own when \`terminal\`.
@@ -587,7 +587,7 @@ fn a_home_that_refuses_this_machine_s_build_shows_the_update_band_alone() {
     world.gesture(|app| app.click(Target::key("update-run.dismiss")));
     assert!(
         named_key(&world, "connection.home-lost")
-            .is_some_and(|said| said.contains("oma refused this machine: daemon d-d2820b7d")),
+            .is_some_and(|said| said.contains("oma refused this machine: laptop runs build 0.16.1")),
         "with the update band dismissed, the refusal says why the home is away:\n{}",
         world.screen()
     );

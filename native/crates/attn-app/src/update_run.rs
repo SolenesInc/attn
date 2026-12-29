@@ -7,7 +7,7 @@ use rune::{Cx, El, Tx};
 use crate::State;
 use crate::closing::{Closing, Tick};
 use crate::requests::Refused;
-use attn_client::Connection;
+use attn_client::{Connection, Facts};
 
 const CLOSED_PREF: &str = "update_run.closed";
 #[derive(Default)]
@@ -27,6 +27,52 @@ pub(crate) fn failed_outposts(run: &UpdateRun) -> Vec<&UpdateOutpostProgress> {
     run.outposts
         .iter()
         .filter(|o| o.state == "failed" && is_outpost(o))
+        .collect()
+}
+
+/// Whether an update under way brings the outpost to its build, so that nobody has to update it.
+pub(crate) fn brings(facts: &Facts, outpost: &str) -> bool {
+    let home = facts.update_run.as_ref().as_ref();
+    let mut open = home
+        .into_iter()
+        .chain(facts.machine.update_run.as_deref())
+        .filter(|run| is_open(run));
+    open.any(|run| match run.outposts.iter().find(|o| o.id == outpost) {
+        Some(row) => is_outpost(row) && !left_behind(row),
+        None => matches!(run.phase.as_str(), "preparing" | "staging"),
+    })
+}
+
+fn left_behind(row: &UpdateOutpostProgress) -> bool {
+    matches!(row.state.as_str(), "failed" | "skipped")
+}
+
+fn updating(facts: &Facts, outpost: &str) -> bool {
+    let mut outposts = facts.outposts.iter();
+    outposts.any(|o| o.id == outpost && crate::outpost::updating(o))
+}
+
+/// Whether the finished update asks to update the outpost again, so that nothing else has to ask.
+pub(crate) fn asks_for(state: &State, outpost: &str) -> bool {
+    current(state).is_some_and(|run| {
+        let away = not_back(run, &state.facts);
+        away.iter().any(|id| id == outpost)
+    })
+}
+
+/// The outposts of a finished update that got the build, were not seen again, and had no update of their own since.
+fn not_back(run: &UpdateRun, facts: &Facts) -> Vec<String> {
+    if run.phase != "done" {
+        return Vec::new();
+    }
+    run.outposts
+        .iter()
+        .filter(|o| is_outpost(o) && left_behind(o) && o.reason.as_deref() == Some("not_back"))
+        .filter(|o| {
+            let mut outposts = facts.outposts.iter();
+            !outposts.any(|row| row.id == o.id && row.update.is_some())
+        })
+        .map(|o| o.id.clone())
         .collect()
 }
 
@@ -62,6 +108,11 @@ impl RowAction {
             }
             command => RowAction::Copy(command.to_owned()),
         })
+    }
+
+    /// Whether it would start what already runs.
+    pub(crate) fn under_way(&self, facts: &Facts) -> bool {
+        matches!(self, RowAction::UpdateOutpost(id) if updating(facts, id))
     }
 
     fn needs_daemon(&self) -> bool {
@@ -103,7 +154,7 @@ pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
         let mut left_behind = run
             .outposts
             .iter()
-            .filter(|o| is_outpost(o) && matches!(o.state.as_str(), "failed" | "skipped"));
+            .filter(|o| is_outpost(o) && left_behind(o));
         let left = left_behind
             .clone()
             .find(|o| RowAction::of(o).is_some())
@@ -217,12 +268,7 @@ pub(crate) fn run_action(action: &RowAction, state: &mut State, tx: &mut Tx) {
             );
         }
         RowAction::Update => start(state, None, tx),
-        RowAction::UpdateOutpost(id) => {
-            let _ = state.daemon.send(&UpdateOutpostMessage {
-                id: id.clone(),
-                ..UpdateOutpostMessage::new()
-            });
-        }
+        RowAction::UpdateOutpost(id) => update_outpost(state, id),
         RowAction::Open(url) => {
             if let Err(why) = tx.open_url(url) {
                 eprintln!("attn-app: could not open {url}: {why}");
@@ -230,6 +276,13 @@ pub(crate) fn run_action(action: &RowAction, state: &mut State, tx: &mut Tx) {
         }
         RowAction::Copy(command) => tx.copy(command.clone()),
     }
+}
+
+fn update_outpost(state: &State, id: &str) {
+    let _ = state.daemon.send(&UpdateOutpostMessage {
+        id: id.to_owned(),
+        ..UpdateOutpostMessage::new()
+    });
 }
 
 pub(crate) fn action_text(action: &RowAction) -> &'static str {
@@ -246,11 +299,7 @@ pub(crate) fn action_button(action: &RowAction) -> Button {
 }
 
 fn closes_by_itself(run: &UpdateRun) -> bool {
-    run.phase == "done"
-        && !run
-            .outposts
-            .iter()
-            .any(|o| o.state == "failed" || o.state == "skipped")
+    run.phase == "done" && !run.outposts.iter().any(left_behind)
 }
 
 fn phase_text(phase: &str) -> &str {
@@ -422,6 +471,22 @@ pub(crate) fn said(state: &State) -> Option<blocks::Banner> {
             move |state: &mut State, tx: &mut Tx| start(state, Some(ids.clone()), tx),
         );
     }
+    let away = not_back(run, &state.facts);
+    if !away.is_empty() {
+        let label = match away.len() {
+            1 => "Update outpost",
+            _ => "Update outposts",
+        };
+        banner = banner.action(
+            "update-run.action",
+            Button::new(label).disabled(!connected),
+            move |state: &mut State, _: &mut Tx| {
+                for id in &away {
+                    update_outpost(state, id);
+                }
+            },
+        );
+    }
     if let Some(seconds) = state.window.update_run.closing.seconds(&run.id) {
         banner = banner.countdown("update-run.countdown", seconds);
     }
@@ -444,7 +509,7 @@ fn home_banner(state: &State, run: &UpdateRun, home: HomeSays, connected: bool) 
     if let Some(note) = home.note {
         banner = banner.item().note("update-run.note", note);
     }
-    if let Some(action) = home.action {
+    if let Some(action) = home.action.filter(|a| !a.under_way(&state.facts)) {
         let button = action_button(&action).disabled(action.needs_daemon() && !connected);
         banner = banner.action(
             "update-run.action",

@@ -514,6 +514,41 @@ fn a_row_updates_to_the_home_build_and_is_disabled_while_it_pushes() {
 }
 
 #[test]
+fn a_row_offers_no_update_while_one_under_way_brings_it() {
+    let old = OutpostInfo {
+        build: Some("0.13.0 (source git:old, protocol old)".into()),
+        last_error: Some("outpost runs another build".into()),
+        ..refused()
+    };
+    let mut world = World::start(home(vec![old]));
+    on_studio(&mut world);
+    let mut run = |phase: &str, state: &str| {
+        world.daemon.emit(UpdateChangedMessage {
+            run: UpdateRun {
+                id: "run-1".into(),
+                target_build: HOME_BUILD.into(),
+                install_kind: "source_app".into(),
+                phase: phase.into(),
+                outposts: vec![UpdateOutpostProgress {
+                    id: "outpost-1".into(),
+                    name: "studio".into(),
+                    state: state.into(),
+                    ..UpdateOutpostProgress::default()
+                }],
+                ..UpdateRun::default()
+            },
+            ..UpdateChangedMessage::new()
+        });
+        world.settle();
+        press(&mut world, Key::Text("u".into()));
+        let offered = shows(&world, &part("update-build"));
+        (offered, world.daemon.sent_of("update_outpost").len())
+    };
+    assert_eq!(run("outposts", "switching"), (false, 0));
+    assert_eq!(run("done", "skipped"), (true, 1));
+}
+
+#[test]
 fn a_connection_terminal_stays_out_of_the_queue_and_home_in_either_flow() {
     for queue in ["true", "false"] {
         let connection = Session {

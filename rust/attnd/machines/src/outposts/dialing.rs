@@ -6,7 +6,8 @@ use std::time::Duration;
 use attn_foundation::config;
 use attn_links::bridge;
 use attn_links::bridge::{
-    Conn, DialConfig, Error, Pin, REFUSED_RETRY_INTERVAL, RETRY_TIMER, Raw, Refusal, Route, State,
+    Conn, DialConfig, Error, Pin, RECONNECT_INTERVAL, REFUSED_RETRY_INTERVAL, RETRY_TIMER, Raw,
+    Refusal, Route, State,
 };
 use attn_links::outpostssh::{Client, control_path};
 use attn_protocol::TerminalThemeMessage;
@@ -16,7 +17,8 @@ use attn_store::{Machine, OutpostRekey};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::outposts::{Failed, RetryDelay, conflict, of_ssh};
+use crate::outpost_update::own_build;
+use crate::outposts::{Failed, RetryDelay, conflict, of_ssh, still_starting};
 use crate::prelude::*;
 use crate::reverse_bridge::joining_peer;
 use attnd_base::asks::projections::ASKS_UPDATED;
@@ -37,6 +39,8 @@ pub enum Tried {
     Stopped,
     /// The next try waits for this long, or longer.
     Failed(Duration),
+    /// The machine answered that its daemon still starts. A first pairing goes on.
+    Starting(Option<Arc<Push>>),
     /// There was a bridge, and it has ended.
     Bridged,
     /// The outpost has the id of its own machine now, so its ssh connection has to be made anew. A first pairing goes on.
@@ -163,8 +167,10 @@ impl Daemon {
         };
         if now.connected {
             let (d, id) = (self.clone(), id.to_string());
-            self.life
-                .go("homeReturned", async move { d.home_returned(&id).await });
+            self.life.go("homeReturned", async move {
+                d.home_returned(&id).await;
+                d.settle_machines_left_behind().await;
+            });
         }
         if now.changed {
             #[expect(
@@ -239,6 +245,12 @@ impl Daemon {
                 Tried::Bridged => retry = RetryDelay::default(),
                 Tried::Rekeyed(push) => {
                     (carried, rekeyed, retry) = (push, true, RetryDelay::default());
+                }
+                Tried::Starting(push) => {
+                    (carried, retry) = (push, RetryDelay::default());
+                    if !self.wait_outpost_retry(ctx, RECONNECT_INTERVAL).await {
+                        break;
+                    }
                 }
                 Tried::Failed(floor) => {
                     let delay = retry.next(floor);
@@ -395,6 +407,13 @@ impl Daemon {
         }
         let conn = match dialed {
             Ok(conn) => conn,
+            Err(err) if still_starting(&err) => {
+                self.logf(&format!("outpost {} is still starting: {err}", row.id));
+                self.machines.outposts.note_still_starting(&row.id, dial);
+                self.update_outpost(&row.id, dial, State::Connecting, "", None)
+                    .await;
+                return Tried::Starting(push);
+            }
             Err(err) => {
                 let failed = Failed::of(&err);
                 let tells = async {
@@ -405,8 +424,16 @@ impl Daemon {
                         .await;
                 };
                 self.snapshots.coalesce(tells).await;
+                let runs = match failed.build.is_empty() {
+                    true => String::new(),
+                    false => format!(
+                        " (it runs {}; this home runs {})",
+                        failed.build,
+                        own_build()
+                    ),
+                };
                 self.logf(&format!(
-                    "outpost {} {}: {err}",
+                    "outpost {} {}: {err}{runs}",
                     row.id,
                     failed.state.as_str()
                 ));

@@ -26,7 +26,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::bridge_socket::{DIALING, REFUSED};
-use crate::outposts::{connectable, of_ssh};
+use crate::outposts::{connectable, of_ssh, still_starting};
 use crate::prelude::*;
 use attnd_base::daemon::facts::OUTPOST_CHANGED;
 use attnd_base::machines::bridge_socket::OFF;
@@ -488,6 +488,15 @@ impl Daemon {
                         true => Duration::ZERO,
                         false => RECONNECT_INTERVAL,
                     }
+                }
+                Err(err) if still_starting(&err) => {
+                    self.logf(&format!(
+                        "home dial {}: the home is still starting: {err}",
+                        dial.destination
+                    ));
+                    self.home_still_starting();
+                    retry_delay = RECONNECT_INTERVAL;
+                    RECONNECT_INTERVAL
                 }
                 Err(mut err) => {
                     let refusal = err.refusal().cloned();

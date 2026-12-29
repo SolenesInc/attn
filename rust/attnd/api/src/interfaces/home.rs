@@ -53,6 +53,8 @@ pub trait HomeInterface {
     async fn send_home_paths(&self, client: &Arc<WsClient>, profile: &str);
     async fn forget_shared_build_of_former_home(&self);
     async fn home_bridged(&self);
+    fn home_still_starting(&self);
+    async fn settle_machines_left_behind(&self);
     async fn home_refused_by_build(
         self: &Arc<Self>,
         destination: &str,

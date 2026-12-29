@@ -7,7 +7,7 @@ use rune::{Cx, El, Tx};
 
 use crate::State;
 use crate::closing::{Closing, Tick};
-use crate::outpost::{needs_update, update_cause, update_text, updating};
+use crate::outpost::{offers_update, update_cause, update_text, updating};
 
 /// The Tauri app's key, so a dismissal carries over from it.
 const CLOSED_PREF: &str = "attn.outpost_updates.dismissed_home_build";
@@ -44,12 +44,13 @@ fn updates(state: &State) -> Option<Updates<'_>> {
     let different: Vec<_> = facts
         .outposts
         .iter()
-        .filter(|o| needs_update(o, home))
+        .filter(|o| offers_update(o, facts) && !crate::update_run::asks_for(state, &o.id))
         .collect();
     let updated: Vec<_> = facts
         .outposts
         .iter()
         .filter(|o| o.update.is_some())
+        .filter(|o| updating(o) || !crate::update_run::brings(facts, &o.id))
         .collect();
     let done = different.is_empty()
         && !updated.is_empty()

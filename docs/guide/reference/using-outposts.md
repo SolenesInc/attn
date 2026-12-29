@@ -174,7 +174,7 @@ A failed row names one reason with its cause:
 | no build | The build could not be made or downloaded. |
 | unreachable | ssh could not reach the home. |
 | refused | The home rejected the build, for example because its database is newer or its platform is not Linux amd64 or arm64. |
-| not back | The home switched to the new build and did not connect again. |
+| not back | The home switched to the new build and did not connect again in time. The message goes away by itself once the home connects on that build. |
 | interrupted | attn on the machine restarted before the update finished. Once the home answers, the row shows what the home runs, with **Update** when the builds still differ. |
 | behind | The home runs a newer build. The row opens the home's release, copies the command that builds its commit, or, for a build from a changed worktree, says to build it there. |
 
@@ -222,7 +222,8 @@ or choose **Update outposts** in the banner. Update also retries a failed first
 install when nothing is installed yet. The banner and the row show each step
 from the moment you choose Update until the outpost runs the home build or the
 update fails with its reason. While an update runs, choosing Update again joins
-it instead of starting another.
+it instead of starting another. While an update of the home brings an outpost
+along, neither the banner nor the row offers **Update** for it.
 
 The home connects over ssh, gets its matching Linux `attn` and
 `attn-pty-host`, sends them, verifies them, and reconnects. A home built from
@@ -237,6 +238,13 @@ file under the home's data directory that holds the build's whole output.
 Running shells keep their processes. Each old binary
 stays beside the new one as `attn.previous` and `attn-pty-host.previous`. Attn
 refuses the installation if the outpost's database needs a newer build.
+
+The outpost then restarts attn, which can take minutes on a busy machine or
+with a large database. As long as the outpost answers that attn is still
+starting, the update waits for it, for up to 30 minutes. If the outpost does not
+answer for 2 minutes, or attn is still starting after 30 minutes, the update
+says so and offers to update the outpost again. If the outpost connects on the
+home's build later, the message turns into a success by itself.
 
 To see where a terminal runs, type this in it:
 
@@ -269,7 +277,8 @@ log is. Then the home takes the build the way **Update attn** does: it stages
 the build on every reachable outpost at once while the home keeps running,
 restarts on the new build, and switches each outpost. An outpost that can't be
 reached is skipped and keeps its build until you choose **Update**. An outpost
-is offline only while the home restarts, a few seconds. `make` prints each
+is offline while the home restarts, a few seconds, and while its own attn
+restarts, which [can take minutes](#update-outposts). `make` prints each
 outpost's row as it changes, the same rows **Settings → Updates** shows, and
 ends when the run does.
 
@@ -620,7 +629,8 @@ at a safe prompt, with the usual protection for a recently typed draft.
 
 While the home is connecting to an outpost, each tile shows
 "Connecting to <name> · typing is not sent". The tiles show this message after the home
-starts, and when you add or re-pair an outpost. The
+starts, when you add or re-pair an outpost, and while an outpost answers that
+attn is still starting. The
 terminal's sidebar, queue and home screen rows keep their usual appearance.
 
 A stalled outpost's tiles show "<name> not responding". The connection stays open and still sends typing, without waiting for earlier keys to be answered. If the connection ends before a key's answer arrives, Attn cannot tell whether that key ran, and the tile does not flash for it. Attn may have handed that key to the bridge, so the key can still reach the outpost when the outpost comes back. Look at the shell before you retype.
@@ -636,7 +646,7 @@ While a terminal is offline, an open tile keeps its last screen. If you switch d
 
 | State | Meaning |
 | --- | --- |
-| connecting | The home is connecting to the outpost. |
+| connecting | The home is connecting to the outpost, or the outpost answers that attn is still starting. |
 | connected | Each side receives the other's messages. |
 | stalled | Nothing heard for 3 seconds, usually a brief network problem. It returns to connected on its own. |
 | lost | Nothing heard for 60 seconds, or no connection. The side that dials keeps trying. A machine that dials the home shows lost until it dials. |

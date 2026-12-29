@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use attn::go::flag::{Flag, FlagDefault, FlagSet};
+use attn_links::bridge::version_of;
 use attn_links::selfupdate::{STEP_TIMEOUT_ENV, step_timeout_from_env};
 use attn_protocol::{StageFleetMessage, UpdateOutpostProgress, UpdateRun, UpdateStatus};
 use attn_rt::golang;
@@ -173,8 +174,11 @@ fn row_line(row: &UpdateOutpostProgress) -> String {
     if let Some(detail) = given(&row.detail) {
         line += &format!(": {detail}");
     }
-    if let Some(build) = given(&row.build) {
-        line += &format!("; build {build}");
+    if let Some(build) = given(&row.build).map(version_of) {
+        line += &match given(&reason) == Some("not_back") {
+            true => format!("; switched to {build}, unconfirmed"),
+            false => format!("; build {build}"),
+        };
     }
     if let Some(action) = given(&row.action) {
         line += &format!("; {action}");

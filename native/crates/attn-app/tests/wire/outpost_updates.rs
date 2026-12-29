@@ -3,6 +3,7 @@ use std::path::Path;
 use attn_app::whats_new::{RELEASE, SEEN_PREF};
 use attn_protocol::{
     InitialStateMessage, OutpostInfo, OutpostUpdate, OutpostsUpdatedMessage, Profile,
+    UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World};
 use rune::prefs::Prefs;
@@ -241,5 +242,51 @@ fn a_dismissal_lasts_through_relaunches_until_the_home_build_changes() {
     assert_eq!(
         banner(&world).as_deref(),
         Some("Studio runs a different build than home.")
+    );
+}
+
+/// The home's update to its own build, with Studio in `state`.
+fn updating_studio(phase: &str, state: &str) -> UpdateRun {
+    UpdateRun {
+        id: "run".into(),
+        phase: phase.into(),
+        install_kind: "source_app".into(),
+        target_build: HOME_BUILD.into(),
+        outposts: vec![UpdateOutpostProgress {
+            id: "studio".into(),
+            name: "Studio".into(),
+            role: Some("outpost".into()),
+            state: state.into(),
+            ..UpdateOutpostProgress::default()
+        }],
+        ..UpdateRun::default()
+    }
+}
+
+fn show_run(world: &mut World, run: UpdateRun) {
+    world.daemon.emit(UpdateChangedMessage {
+        event: "update_changed".into(),
+        run,
+    });
+    world.settle();
+}
+
+#[test]
+fn an_outpost_that_an_update_is_bringing_along_is_not_offered_that_update() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = initial(vec![old()], HOME_BUILD);
+    state.update_run = Some(updating_studio("home_restarted", "staged"));
+    let daemon = Daemon::scripted().state(state);
+    let mut world = launch(daemon, &dir.path().join("prefs.json"));
+    assert_eq!(banner(&world), None, "right after the home restarted");
+
+    show_run(&mut world, updating_studio("outposts", "switching"));
+    assert_eq!(banner(&world), None, "while Studio starts");
+
+    show_run(&mut world, updating_studio("done", "skipped"));
+    assert_eq!(
+        banner(&world).as_deref(),
+        Some("Studio runs a different build than home."),
+        "once the update ended without Studio"
     );
 }

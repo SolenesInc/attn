@@ -89,6 +89,7 @@ impl Outposts {
             platform: row.platform.clone(),
             session: None,
             command: commands.first().cloned(),
+            still_starting: 0,
         };
         let mut known = self.known.lock();
         if let Some(previous) = known.dials.get(&row.id) {

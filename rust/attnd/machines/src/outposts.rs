@@ -90,6 +90,11 @@ pub fn connectable(err: Option<&Error>) -> bool {
         .is_some_and(outpostssh::Failure::connectable)
 }
 
+/// Whether the machine answered, and its daemon has not finished its start.
+pub fn still_starting(err: &Error) -> bool {
+    ssh_failure(err).is_some_and(outpostssh::Failure::still_starting)
+}
+
 /// What a failed dial means for the state that the outpost is shown in.
 pub struct Failed {
     pub state: State,
@@ -279,10 +284,22 @@ impl Outposts {
             view.last_error = Some(err.clone());
         }
         drop(view);
+        if connected {
+            changed |= known.forgive_push(id);
+        }
         if changed {
             self.notify(&known);
         }
         Some(Updated { changed, connected })
+    }
+
+    /// Takes in that the machine answered a dial while its daemon starts.
+    pub fn note_still_starting(&self, id: &str, dial: &Arc<Dial>) {
+        let known = self.known.lock();
+        if is(known.dials.get(id), dial) {
+            dial.view.lock().still_starting += 1;
+            self.notify(&known);
+        }
     }
 
     /// Makes the bridge the one in use, or none. False when another dial has taken the place of this one.
@@ -462,6 +479,22 @@ impl Outposts {
 
 #[methods]
 impl Known {
+    /// An outpost that connects runs this home's build, so an update that only lost sight of it succeeded.
+    fn forgive_push(&self, id: &str) -> bool {
+        let Some(push) = self.pushes.get(id) else {
+            return false;
+        };
+        let mut view = push.view.lock();
+        if view.running || view.install_failed || view.state.phase != PHASE_FAILED {
+            return false;
+        }
+        view.state = OutpostUpdate {
+            phase: PHASE_DONE.into(),
+            ..Default::default()
+        };
+        true
+    }
+
     fn push_runs(&self, id: &str) -> bool {
         let push = self.pushes.get(id);
         push.is_some_and(|push| push.view.lock().running)

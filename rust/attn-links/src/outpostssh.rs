@@ -17,6 +17,9 @@ use attn_rt::CtxError;
 
 use crate::bridge::Refusal;
 
+/// What `attn _bridge` exits with while the daemon that it waits for is alive and still starts: sysexits' EX_TEMPFAIL.
+pub const STILL_STARTING_EXIT: i32 = 75;
+
 /// How a command on the other machine ended, or ssh itself, which exits with 255.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failure {
@@ -43,6 +46,11 @@ impl Failure {
         ];
         let said = self.stderr.to_lowercase();
         self.exit_code == 255 && SAMPLES.iter().any(|sample| said.contains(sample))
+    }
+
+    /// Whether the machine answered that its daemon is not ready yet.
+    pub fn still_starting(&self) -> bool {
+        self.exit_code == STILL_STARTING_EXIT
     }
 }
 
