@@ -602,7 +602,7 @@ fn enter_sends_nothing_more_while_a_reply_is_unanswered_and_a_dropped_daemon_lea
 }
 
 #[test]
-fn the_shelf_and_its_peek_show_an_idle_bot_as_waiting_while_a_question_that_it_brought_is_open() {
+fn the_shelf_and_its_peek_say_that_an_idle_bot_has_a_question_while_one_that_it_brought_is_open() {
     let desktop = four_in_a_row();
     let sessions = (["a", "b", "d"].map(session).into_iter())
         .chain([bot_session("s-c", "ledger", "Ledger", "idle")])
@@ -625,15 +625,16 @@ fn the_shelf_and_its_peek_show_an_idle_bot_as_waiting_while_a_question_that_it_b
             ..AsksUpdatedMessage::new()
         });
         world.settle();
-        let value = |key: &str| world.screen().get(Target::key(key.to_owned())).value;
-        [value("shelf.entry.c"), value("shelf.peek.state")].map(Option::unwrap_or_default)
+        let entry = world.screen().get(Target::key("shelf.entry.c")).value;
+        let peek = world.screen().get(Target::key("shelf.peek.bot")).name;
+        [entry, peek].map(Option::unwrap_or_default)
     };
     peek_at(&mut world, "c");
-    assert_eq!(shown(&mut world, vec![]), ["", "idle"]);
+    assert_eq!(shown(&mut world, vec![]), ["idle", "idle"]);
     let asked = ask("a-1", "s-c", "Which one?", 1, cache_store().parts);
     assert_eq!(
         shown(&mut world, vec![asked]),
-        ["needs you", "waiting_input"]
+        ["a question for you", "a question for you"]
     );
-    assert_eq!(shown(&mut world, vec![]), ["", "idle"]);
+    assert_eq!(shown(&mut world, vec![]), ["idle", "idle"]);
 }

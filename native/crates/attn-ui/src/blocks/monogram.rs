@@ -18,6 +18,8 @@ const INK: [u8; 3] = [0x0e, 0x0e, 0x10];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MonogramSize {
+    /// 16: in the place of a tile's mark.
+    Mark,
     /// 18: at the start of a row or a field.
     Small,
     /// 26: in a tile's header.
@@ -42,9 +44,21 @@ impl MonogramSize {
         self.shape().0
     }
 
+    /// Its letter as set, a little over half as tall as the picture where no type is that small.
+    fn letter(self, said: String, ink: Color) -> El {
+        let (_, _, kind) = self.shape();
+        let letter = words(said, kind, ink).single_line();
+        match self {
+            MonogramSize::Mark => door::control_words_at(letter, 8.5),
+            MonogramSize::Small => door::control_words_at(letter, 9.5),
+            MonogramSize::Header | MonogramSize::Regular | MonogramSize::Large => letter,
+        }
+    }
+
     /// How large the picture is, how round its corners are and how its letter is set.
     fn shape(self) -> (f32, Radius, Type) {
         match self {
+            MonogramSize::Mark => (16.0, Radius::Tag, Type::Control),
             MonogramSize::Small => (18.0, Radius::Control, Type::Control),
             MonogramSize::Header => (26.0, Radius::Card, Type::Name),
             MonogramSize::Regular => (36.0, Radius::Card, Type::PageTitle),
@@ -74,7 +88,7 @@ fn ground(name: &str) -> Color {
 /// The first letter of `name` on a colour that is always the same for that name, or a quiet
 /// `+` while the name is empty. It says nothing to a screen reader: the name stands beside it.
 pub fn monogram(name: &str, size: MonogramSize, t: &Tokens) -> El {
-    let (side, radius, kind) = size.shape();
+    let (side, radius, _) = size.shape();
     let (initial, fill, ink) = match name.trim().chars().next() {
         Some(first) => (first.to_uppercase().collect(), ground(name), rgb(INK)),
         None => ("+".to_owned(), t.bg_elevated, t.text_muted),
@@ -87,7 +101,7 @@ pub fn monogram(name: &str, size: MonogramSize, t: &Tokens) -> El {
             .fill(fill)
             .center()
             .a11y_hidden()
-            .child(words(initial, kind, ink).single_line()),
+            .child(size.letter(initial, ink)),
         radius,
     )
 }

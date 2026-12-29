@@ -1,6 +1,6 @@
 use attn_protocol::SessionDelegationRole;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Inline, Stack};
+use attn_ui::blocks::{Inline, PictureOn, Stack};
 use attn_ui::finder::{self, FinderSize, Hint};
 use attn_ui::keycap;
 use attn_ui::system::{
@@ -275,10 +275,12 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
             role,
             crew,
             status,
+            bot,
             slot,
             age: owed,
             tag,
         } => {
+            let ground = row.ground(t);
             let title = Inline::tight()
                 .children(details.then(|| role_mark(&key, role.as_ref(), t)))
                 .children(
@@ -287,7 +289,23 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
                         .then(|| attn_ui::blocks::priority_flag(&key, t)),
                 )
                 .child(row_name(&agent.name, t));
-            row = row.title_el(title).lead(status_dot(&key, *status, t));
+            row = row.title_el(title).lead(match bot {
+                Some(bot) => bot.leading(details, PictureOn::Row(ground), t),
+                None => status_dot(&key, *status, t),
+            });
+            let (calls, said) = match bot {
+                Some(bot) => (
+                    bot.signs.calls().map(|calls| calls.mark(t)).or_else(|| {
+                        (bot.signs.has_state_mark() && *status != Status::Idle)
+                            .then(|| state(&key, status.word(), status_tone(*status), t))
+                    }),
+                    bot.signs.spoken(),
+                ),
+                None => (
+                    Some(state(&key, status.word(), status_tone(*status), t)),
+                    status.word().to_owned(),
+                ),
+            };
             if *crew && details {
                 row = row
                     .tag(words("· crew", Type::Body, t.text_tertiary).key(format!("{key}.crew")));
@@ -299,13 +317,10 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
                 )
                 .key(format!("{key}.keys")),
             )
-            .aside(column(
-                state_w(),
-                Some(state(&key, status.word(), status_tone(*status), t)),
-            ))
+            .aside(column(state_w(), calls))
             .aside(age(owed.clone(), "age"))
             .build(t)
-            .a11y_value(status.word())
+            .a11y_value(said)
         }
         Look::Member {
             chief,

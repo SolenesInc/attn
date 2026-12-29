@@ -1,6 +1,6 @@
 use attn_client::Facts;
 use attn_protocol::{Ask, Bot, BotNewMessage, BotRemoveMessage, Session};
-use attn_ui::blocks::{Actions, BotRow, NameCard};
+use attn_ui::blocks::{Actions, BotFace, BotRow, BotSigns, NameCard};
 use attn_ui::system::{Button, GroupHead, IconSize, Look, Size, TextInput, icon_button};
 use attn_ui::{Dialog, Tokens};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
@@ -87,6 +87,23 @@ pub(crate) fn running_for(facts: &Facts, bot: &Bot) -> usize {
         .filter(|s| s.state == AgentState::Working.wire())
         .filter(|s| s.worker_of.as_ref() == Some(&bot.id) || of_routine(s))
         .count()
+}
+
+fn signs(facts: &Facts, bot: &Bot, session: Option<&Session>) -> BotSigns {
+    BotSigns {
+        state: session.map_or(AgentState::Idle, super::model::agent_state),
+        running: running_for(facts, bot),
+        asks: asks_brought(facts, bot).len(),
+        unread: bot.unread.map_or(0, |count| count.max(0) as usize),
+    }
+}
+
+pub(crate) fn face(facts: &Facts, session: &Session) -> Option<BotFace> {
+    let bot = bot_for_session(facts, session)?;
+    Some(BotFace {
+        name: bot.name.clone(),
+        signs: signs(facts, bot, Some(session)),
+    })
 }
 
 /// The state that attn shows for the session. The chat of a bot that brought the user an ask waits.
@@ -603,12 +620,7 @@ fn bot_row(
         time: said.and(last_line_ms(bot)).map(|at| {
             attn_ui::calendar::clock_or_date(at, state.window.now_ms, calendar::hour_cycle())
         }),
-        state: session
-            .map(crate::sidebar::model::agent_state)
-            .unwrap_or(AgentState::Idle),
-        running: running_for(&state.facts, bot),
-        asks: asks_brought(&state.facts, bot).len(),
-        unread: bot.unread.map_or(0, |count| count.max(0) as usize),
+        signs: signs(&state.facts, bot, session),
         in_view: selected,
         at_cursor: false,
         in_list: false,

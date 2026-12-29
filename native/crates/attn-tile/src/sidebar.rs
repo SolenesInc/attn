@@ -4,9 +4,9 @@
 use std::rc::Rc;
 
 use attn_ui::blocks::{
-    ActivePill, AgentFace, AgentState, AtWork, BotRow, ChiefSetup, DesktopChip, DesktopMark,
-    MonogramSize, MoreDesktops, PictureOn, RestingDoes, RestingPill, SetupPill, chip_strip,
-    monogram_at_work,
+    ActivePill, AgentFace, AgentState, AtWork, BotRow, BotSigns, ChiefSetup, DesktopChip,
+    DesktopMark, MonogramSize, MoreDesktops, PictureOn, RestingDoes, RestingPill, SetupPill,
+    chip_strip, monogram_at_work,
 };
 use attn_ui::system::GroupHead;
 use attn_ui::{Glyph, Tokens};
@@ -213,12 +213,14 @@ fn bot_row(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             name: args.string("name").ok_or("needs its name")?,
             subtitle: args.string("subtitle").filter(|said| !said.is_empty()),
             time: args.string("lastLineAt").map(|at| screen.clock_or_date(at)),
-            state: args
-                .string("state")
-                .map_or(AgentState::Idle, AgentState::parse),
-            running: crate::agents::count(args, "running")?,
-            asks: crate::agents::count(args, "asks")?,
-            unread: crate::agents::count(args, "unread")?,
+            signs: BotSigns {
+                state: args
+                    .string("state")
+                    .map_or(AgentState::Idle, AgentState::parse),
+                running: crate::agents::count(args, "running")?,
+                asks: crate::agents::count(args, "asks")?,
+                unread: crate::agents::count(args, "unread")?,
+            },
             in_view: args.flag("inView"),
             at_cursor: args.flag("atCursor"),
             in_list: true,

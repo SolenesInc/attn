@@ -1229,6 +1229,7 @@ fn strip(state: &State, panel: &Panel, machines: &crate::machine::Machines, t: &
                 name: tab_name(state, machines, tab),
                 icon: icon_of(tab).into(),
                 state: state_of(state, tab),
+                bot: None,
             };
             let place = if at == panel.shown {
                 Place::Current

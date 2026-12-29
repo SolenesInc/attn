@@ -276,12 +276,14 @@ fn row(
             let full = (at[2], at[3] - Miniature::HEADER);
             let picture = picture(state, desktop, leaf, &member, full, scale, t);
             let here = spot(desktop, id);
-            let said = [
-                (highlighted, "highlighted"),
-                (on_screen, "on screen"),
-                (member.needs_user(), "needs you"),
-            ];
-            let said: Vec<&str> = said.iter().filter(|(is, _)| *is).map(|(_, w)| *w).collect();
+            let doing = match &member.bot {
+                Some(bot) => Some(bot.signs.spoken()),
+                None => member.needs_user().then(|| "needs you".to_owned()),
+            };
+            let said: Vec<&str> = (highlighted.then_some("highlighted").into_iter())
+                .chain(on_screen.then_some("on screen"))
+                .chain(doing.as_deref())
+                .collect();
             let key = miniature_key(id);
             let at = at.map(|points| points * scale);
             let outline = format!("{key}.outline");
@@ -342,7 +344,7 @@ fn picture(
     };
     match drawn {
         Some(drawn) => drawn.key(format!("{key}.picture")),
-        None => Miniature::card(member.icon.clone(), &member.name, t).key(format!("{key}.card")),
+        None => Miniature::card(member, t).key(format!("{key}.card")),
     }
 }
 

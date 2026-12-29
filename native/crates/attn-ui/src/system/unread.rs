@@ -1,6 +1,6 @@
 use rune::El;
 
-use super::{DotShape, DotSize, dot, round_mark};
+use super::{DotShape, DotSize, MarkSize, dot, round_mark};
 use crate::Tokens;
 
 /// What waits unread in something, such as a mailbox in a browser's tab.
@@ -30,6 +30,6 @@ pub fn unread_dot(t: &Tokens) -> El {
 pub fn unread_mark(unread: &Unread, t: &Tokens) -> El {
     match unread {
         Unread::Some => unread_dot(t),
-        Unread::Count(count) => round_mark(count.clone(), t.unread, t),
+        Unread::Count(count) => round_mark(count.clone(), MarkSize::Regular, t.unread, t),
     }
 }

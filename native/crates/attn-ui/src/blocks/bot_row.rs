@@ -1,8 +1,8 @@
 use rune::El;
 
-use super::{AgentState, AtWork, MonogramSize, PictureOn, monogram_at_work};
+use super::{BotSigns, MonogramSize, PictureOn, monogram_at_work};
 use crate::Tokens;
-use crate::system::{DotShape, DotSize, ListRow, Type, dot, round_mark, words};
+use crate::system::{ListRow, Type, words};
 
 /// A bot's row in a list: its picture, which shows whether it works or something runs for it, its
 /// name and the time of its last message over that message, and what waits for the person at the
@@ -14,13 +14,7 @@ pub struct BotRow<'a> {
     pub subtitle: Option<&'a str>,
     /// When it said that, as the row writes it.
     pub time: Option<String>,
-    pub state: AgentState,
-    /// How many workers and routines are running for it.
-    pub running: usize,
-    /// How many asks that it brought wait for the person.
-    pub asks: usize,
-    /// How many of its messages the person has not seen.
-    pub unread: usize,
+    pub signs: BotSigns,
     /// Its chat is the one on screen.
     pub in_view: bool,
     /// The list's keyboard cursor is on it.
@@ -30,52 +24,19 @@ pub struct BotRow<'a> {
 }
 
 impl BotRow<'_> {
-    fn at_work(&self) -> AtWork {
-        AtWork {
-            busy: self.state == AgentState::Working,
-            running: self.running > 0,
-        }
-    }
-
-    /// Whether it needs an answer: it asked, or its chat waits for the person's words.
-    fn calls_for_answer(&self) -> bool {
-        self.asks > 0 || self.state == AgentState::WaitingInput
-    }
-
     /// What a screen reader says after the row's name.
     fn spoken(&self) -> String {
-        let waits = match self.unread {
-            _ if self.asks > 0 => Some("a question for you".to_owned()),
-            _ if self.calls_for_answer() => None,
-            0 => None,
-            1 => Some("1 unread message".to_owned()),
-            many => Some(format!("{many} unread messages")),
-        };
-        let state = match self.state {
-            AgentState::Working | AgentState::Idle => None,
-            other => Some(other.spoken().to_owned()),
-        };
-        let work = match self.at_work() {
-            AtWork { busy: true, .. } => Some("busy".to_owned()),
-            AtWork { running: true, .. } => Some(AtWork::RUNNING.to_owned()),
-            _ => None,
-        };
-        let mut said: Vec<String> = [work, state, waits].into_iter().flatten().collect();
-        if said.is_empty() {
-            said.push(AgentState::Idle.spoken().to_owned());
+        match self.in_view {
+            true => format!("selected, {}", self.signs.spoken()),
+            false => self.signs.spoken(),
         }
-        if self.in_view {
-            said.insert(0, "selected".to_owned());
-        }
-        said.join(", ")
     }
 
     /// The row, whose press is the caller's.
     pub fn build(self, t: &Tokens) -> El {
-        let (at_work, spoken) = (self.at_work(), self.spoken());
-        let asks = self.calls_for_answer();
-        let calls = asks || self.unread > 0;
-        let (kind, subtitle_ink) = match calls {
+        let (at_work, spoken) = (self.signs.at_work(), self.spoken());
+        let calls = self.signs.calls();
+        let (kind, subtitle_ink) = match calls.is_some() {
             true => (Type::Name, t.text_secondary),
             false => (Type::Body, t.text_tertiary),
         };
@@ -100,17 +61,11 @@ impl BotRow<'_> {
             Type::Small,
             subtitle_ink,
         ));
-        if !matches!(
-            self.state,
-            AgentState::Idle | AgentState::Working | AgentState::WaitingInput
-        ) {
-            let mark = dot(self.state.ink(t), DotShape::Filled, DotSize::Small);
+        if let Some(mark) = self.signs.state_mark(t) {
             line = line.subtitle_aside(mark.key(format!("{}.state", self.key)));
         }
-        if asks {
-            line = line.subtitle_aside(round_mark("?", t.state_waiting, t));
-        } else if self.unread > 0 {
-            line = line.subtitle_aside(round_mark(self.unread.to_string(), t.unread, t));
+        if let Some(calls) = calls {
+            line = line.subtitle_aside(calls.mark(t));
         }
         line.build(t).a11y_value(spoken)
     }

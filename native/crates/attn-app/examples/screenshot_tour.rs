@@ -9878,6 +9878,153 @@ const SMALL_JOBS: [(&str, &str, &str); 8] = [
     ),
 ];
 
+/// Bots that are busy, have news, run something, ask and are at rest, beside an agent with a role
+/// and one without, everywhere on the computer but their list: the title bar, the box over one of
+/// its names, the overview, the strip of their desktop from another one, and the palette.
+fn bots_outside_their_list(dark: bool, stacked: bool) {
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    let bots = [
+        ("iris", "Iris", "working", 0),
+        ("atlas", "Atlas", "idle", 2),
+        ("wren", "Wren", "idle", 0),
+        ("juno", "Juno", "idle", 1),
+        ("nils", "Nils", "idle", 0),
+        ("quill", "Quill", "pending_approval", 0),
+    ];
+    let bots = &bots[..if stacked { 6 } else { 5 }];
+    let mut sessions: Vec<Session> = bots
+        .iter()
+        .map(|(id, name, doing, unread)| Session {
+            label: (*name).into(),
+            kind: "chat".into(),
+            bot: Some((*id).into()),
+            turn_owed: Some(*unread > 0 || *doing == "pending_approval"),
+            turn_opened_at: (*unread > 0).then(|| "2026-11-12T08:53:00Z".into()),
+            ..session(&format!("chat-{id}"), doing)
+        })
+        .collect();
+    sessions.push(Session {
+        worker_of: Some("wren".into()),
+        hidden: Some(true),
+        ..session("w-wren", "working")
+    });
+    sessions.push(Session {
+        label: "builder".into(),
+        delegation_role: Some(attn_protocol::SessionDelegationRole {
+            name: "Builder".into(),
+            icon: Some("code".into()),
+            ..Default::default()
+        }),
+        ..session("x-b", "waiting_input")
+    });
+    sessions.push(Session {
+        label: "scout".into(),
+        ..session("x-s", "working")
+    });
+    sessions.push(Session {
+        label: "shell".into(),
+        agent: "shell".into(),
+        ..session("x-sh", "idle")
+    });
+    state.sessions = Some(sessions);
+    state.asks = Some(vec![asks_about_the_backups(
+        "chat-juno",
+        "Is 20:30 fine for Friday?",
+        ["Yes", "No"],
+    )]);
+    state.bots = Some(
+        bots.iter()
+            .map(|(id, name, _, unread)| Bot {
+                id: (*id).into(),
+                profile_id: PROFILE.into(),
+                name: (*name).into(),
+                session_id: format!("chat-{id}"),
+                last_line: Some("Monday is clear".into()),
+                last_line_at: Some("2026-11-12T08:53:00Z".into()),
+                unread: Some(*unread),
+                ..Bot::default()
+            })
+            .collect(),
+    );
+    let mut panes: Vec<DesktopPane> = bots
+        .iter()
+        .map(|(id, ..)| DesktopPane {
+            kind: "chat".into(),
+            ..agent_pane(DESKTOP, id, &format!("chat-{id}"))
+        })
+        .collect();
+    panes.push(agent_pane(DESKTOP, "b", "x-b"));
+    panes.push(agent_pane(DESKTOP, "s", "x-s"));
+    let tree = match stacked {
+        true => row(vec![
+            below(pane("iris"), pane("atlas")),
+            below(pane("wren"), pane("b")),
+            below(pane("juno"), pane("s")),
+            pane("quill"),
+            pane("nils"),
+        ]),
+        false => row(["iris", "atlas", "wren", "juno", "nils", "b", "s"].map(pane)),
+    };
+    state.desktops = Some(vec![
+        Desktop {
+            shortcut_slot: Some(1),
+            ..desktop(DESKTOP, "1", tree, panes)
+        },
+        Desktop {
+            shortcut_slot: Some(2),
+            ..desktop(
+                "d-below",
+                "2",
+                pane("sh"),
+                vec![agent_pane("d-below", "sh", "x-sh")],
+            )
+        },
+    ]);
+    let settings = state.settings.get_or_insert_default();
+    for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
+        settings.insert(on.into(), "true".into());
+    }
+    settings.insert("narrowest_tile_cols".into(), "80".into());
+    let mut world = start(scripted().state(state));
+    let name = |place: &str| match stacked {
+        true => format!("bots-outside-{place}-stacked"),
+        false => format!("bots-outside-{place}"),
+    };
+    world.resize((window().0.min(1100.0), 800.0));
+    world.advance(std::time::Duration::from_millis(1400));
+    snap(&mut world, &name("title-bar"), dark);
+    let entry = ["wren", "juno", "nils"]
+        .map(|leaf| format!("shelf.entry.{leaf}"))
+        .into_iter()
+        .find(|key| world.runtime().presented(key).is_some());
+    if let Some(entry) = entry {
+        world.gesture(|app| {
+            let at = app.runtime.find(&entry).expect("the entry is laid out");
+            app.move_to(at);
+        });
+        world.advance(std::time::Duration::from_millis(1400));
+        snap(&mut world, &name("peek"), dark);
+        world.gesture(|app| app.runtime.pointer_leave());
+        world.advance(std::time::Duration::from_millis(1400));
+    }
+    press(&mut world, Action::DesktopOverview);
+    world.advance(std::time::Duration::from_millis(1400));
+    snap(&mut world, &name("overview"), dark);
+    for _ in 0..3 {
+        tap(&mut world, Key::Down);
+    }
+    world.advance(std::time::Duration::from_millis(1400));
+    snap(&mut world, &name("strip"), dark);
+    tap(&mut world, Key::Escape);
+    press(&mut world, Action::UiActionMenu);
+    world.advance(std::time::Duration::from_millis(1400));
+    snap(&mut world, &name("palette"), dark);
+    tap(&mut world, Key::Escape);
+    world.resize((780.0, 800.0));
+    world.advance(std::time::Duration::from_millis(1400));
+    snap(&mut world, &name("title-bar-narrow"), dark);
+}
+
 fn bot_worker(n: usize, state: &str, request: Option<&str>) -> (Seed, Session) {
     let (title, pulse, reason) = SMALL_JOBS[n];
     let id = format!("s-job{n}");
@@ -15252,6 +15399,12 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("sidebar_crew_icons", || sidebar_crew_icons(dark));
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, false));
         scene("sidebar_bot_marks", || sidebar_bot_marks(dark, true));
+        scene("bots_outside_their_list", || {
+            bots_outside_their_list(dark, false)
+        });
+        scene("bots_outside_their_list", || {
+            bots_outside_their_list(dark, true)
+        });
         scene("bot_question_card", || bot_question_card(dark));
         scene("bot_question_card_with_two_questions", || {
             bot_question_card_with_two_questions(dark)

@@ -20,7 +20,7 @@ use super::layout::{
 use super::{Desk, actions, role_icon};
 use crate::State;
 use crate::action::Action;
-use crate::sidebar::bots::shown_state;
+use crate::sidebar::bots::{face, shown_state};
 
 /// How long the width label shows after fewer or more tiles.
 const WIDTH_LABEL_SECONDS: f64 = 1.5;
@@ -112,6 +112,7 @@ pub(super) fn member(
             name,
             icon: icon_of(session),
             state: state_of(facts, session),
+            bot: face(facts, session),
         };
     }
     let icon = match tree.find_leaf(leaf) {
@@ -128,6 +129,7 @@ pub(super) fn member(
             .iter()
             .any(|l| l == leaf)
             .then_some(MemberState::Waiting),
+        bot: None,
     }
 }
 
@@ -190,8 +192,10 @@ fn entry(
     let asking = column
         .leaf_ids
         .iter()
-        .filter(|_| !on_screen)
-        .filter_map(|leaf| super::view::pane_of(desktop, leaf))
+        .zip(&members)
+        .enumerate()
+        .filter(|(at, (_, member))| !on_screen && (*at != shown || member.bot.is_none()))
+        .filter_map(|(_, (leaf, _))| super::view::pane_of(desktop, leaf))
         .filter_map(|pane| facts.sessions.iter().find(|s| s.id == pane.session_id))
         .filter(|s| !crate::asks::of_session(facts, s).is_empty())
         .count();
@@ -490,6 +494,11 @@ pub(crate) fn own(state: &State, t: &Tokens) -> (El, u64) {
 }
 
 fn said(entry: &Laid) -> String {
+    let shown = entry.drawn.shown();
+    let bot = shown.bot.as_ref().map(|bot| bot.signs.spoken());
+    let needs_user = (entry.drawn.members().iter())
+        .filter(|member| bot.is_none() || !std::ptr::eq(*member, shown))
+        .any(ShelfMember::needs_user);
     let place = match entry.drawn.place() {
         Place::OffScreen => None,
         Place::OnScreen => Some("on screen"),
@@ -497,7 +506,8 @@ fn said(entry: &Laid) -> String {
     };
     place
         .into_iter()
-        .chain(entry.needs_user().then_some("needs you"))
+        .chain(bot.as_deref())
+        .chain(needs_user.then_some("needs you"))
         .chain(entry.of.arrival.map(|_| "arrived"))
         .collect::<Vec<_>>()
         .join(", ")

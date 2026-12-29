@@ -4,20 +4,34 @@ use super::{Radius, Space, Type, door, words};
 use crate::Tokens;
 use crate::colors::{first_that_reads, rgb};
 
-const SIDE: f32 = 18.0;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkSize {
+    /// 13: over the corner of a small picture.
+    Small,
+    /// 18: at the end of a row, or over the corner of a larger picture.
+    Regular,
+}
 
-/// What waits for the person at the end of a row: `said` on `fill`, in a circle that widens for a
-/// longer number. White where white reads on the fill, else the theme's dark ink. A screen reader
-/// skips it: the row says it.
-pub fn round_mark(said: impl Into<String>, fill: Color, t: &Tokens) -> El {
+/// The words of a [`MarkSize::Small`], as large as its circle holds.
+const SMALL_WORDS: f32 = 9.5;
+
+/// What waits for the person at the end of a row or on a picture: `said` on `fill`, in a circle
+/// that widens for a longer number. White where white reads on the fill, else the theme's dark ink.
+/// A screen reader skips it: what it stands on says it.
+pub fn round_mark(said: impl Into<String>, size: MarkSize, fill: Color, t: &Tokens) -> El {
     let ink = first_that_reads(fill, [rgb([255; 3]), t.on_accent, t.shadow]);
+    let said = words(said.into(), Type::Control, ink).single_line();
+    let (side, inset, said) = match size {
+        MarkSize::Small => (13.0, Space::S2, door::control_words_at(said, SMALL_WORDS)),
+        MarkSize::Regular => (18.0, Space::S4, said),
+    };
     let mark = row()
-        .min_w(SIDE)
-        .h(SIDE)
+        .min_w(side)
+        .h(side)
         .justify_center()
         .items_center()
         .fill(fill)
         .a11y_hidden()
-        .child(words(said.into(), Type::Control, ink).single_line());
-    door::corner(door::sides(mark, Space::S4, Space::S4), Radius::Round)
+        .child(said);
+    door::corner(door::sides(mark, inset, inset), Radius::Round)
 }

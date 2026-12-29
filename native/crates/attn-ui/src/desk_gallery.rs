@@ -2,12 +2,12 @@
 //! header's second line, the shelf's entries, the overview's row drawn small, and a terminal's screen read as
 //! text. One story per block, a variant per state.
 
-use rune::{Cx, El, Playground, Story, Tx, col, el};
+use rune::{Cx, El, Playground, Story, Tx, col, el, row};
 
 use crate::Tokens;
 use crate::blocks::{
-    CountSide, HeaderPiece, MemberState, Miniature, Overview, Place, Screen, Shelf, ShelfCount,
-    ShelfEntry, ShelfMember,
+    AgentState, BotFace, BotSigns, CountSide, HeaderPiece, MemberState, Miniature, MonogramSize,
+    Overview, PictureOn, Place, Screen, Shelf, ShelfCount, ShelfEntry, ShelfMember,
 };
 use crate::chrome_gallery::ChromeSheet;
 use crate::colors::scheme_for;
@@ -79,6 +79,12 @@ pub const DESK_SHEETS: &[ChromeSheet] = &[
         columns: PRESSABLE,
     },
     ChromeSheet {
+        name: "desk-bot",
+        story: "Desk/Bot",
+        keys: &["bots.small", "bots.regular"],
+        columns: &[("Rest", "Rest", "", ""), ("Long", "Long", "", "")],
+    },
+    ChromeSheet {
         name: "desk-screen",
         story: "Desk/Screen",
         keys: &["screen.frame"],
@@ -95,6 +101,7 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
         )))
         .story(states(Story::new("Desk/Shelf", Desk::default, shelf)))
         .story(states(Story::new("Desk/Overview", Desk::default, overview)))
+        .story(states(Story::new("Desk/Bot", Desk::default, bots)))
         .story(states(Story::new("Desk/Screen", Desk::default, screen)))
 }
 
@@ -221,6 +228,7 @@ fn member(name: &str, icon: &'static rune::Icon, state: Option<MemberState>) -> 
         name: name.to_owned(),
         icon: icon.into(),
         state,
+        bot: None,
     }
 }
 
@@ -299,7 +307,7 @@ fn overview(s: &Desk, cx: &mut Cx<Desk>) -> El {
             &document,
             false,
             [0.0, 0.0, w, h],
-            Miniature::card((&icon::MARKDOWN).into(), "plan.md", &t),
+            Miniature::card(&document, &t),
         )],
     );
     let row_small = el()
@@ -333,6 +341,72 @@ fn overview(s: &Desk, cx: &mut Cx<Desk>) -> El {
 /// A column drawn small at the scale twelve columns take on a 1440-point window.
 const MINI: [f32; 2] = [220.0, 260.0];
 const MINI_SCALE: f32 = 0.3;
+
+/// What a bot can have to show, by name.
+const BOT_SIGNS: [(&str, BotSigns); 6] = {
+    const NOTHING: BotSigns = BotSigns {
+        state: AgentState::Idle,
+        running: 0,
+        asks: 0,
+        unread: 0,
+    };
+    const BUSY: BotSigns = BotSigns {
+        state: AgentState::Working,
+        ..NOTHING
+    };
+    [
+        ("nothing", NOTHING),
+        ("busy", BUSY),
+        (
+            "running",
+            BotSigns {
+                running: 1,
+                ..NOTHING
+            },
+        ),
+        (
+            "unread",
+            BotSigns {
+                unread: 2,
+                ..NOTHING
+            },
+        ),
+        ("asks", BotSigns { asks: 1, ..NOTHING }),
+        (
+            "all",
+            BotSigns {
+                running: 1,
+                asks: 1,
+                ..BUSY
+            },
+        ),
+    ]
+};
+
+/// A bot's picture beside a name and in the middle of a tile, with each thing it can show, and
+/// with Long a number of two digits.
+fn bots(s: &Desk, cx: &mut Cx<Desk>) -> El {
+    let t = tokens(cx);
+    let sizes = [
+        ("small", MonogramSize::Small),
+        ("regular", MonogramSize::Regular),
+    ];
+    let rows = sizes.map(|(size_name, size)| {
+        let faces = BOT_SIGNS.map(|(name, mut signs)| {
+            if s.long {
+                signs.unread *= 21;
+            }
+            let bot = BotFace {
+                name: name.to_owned(),
+                signs,
+            };
+            bot.signed(size, PictureOn::Surface(t.bg_panel), &t)
+                .key(format!("bot.{size_name}.{name}"))
+        });
+        door::gap(row().key(format!("bots.{size_name}")), Space::S24).children(faces)
+    });
+    stage(s, cx, &t, rows.into())
+}
 
 /// A terminal's screen: a prompt and its output, and with Long a line wider than the screen.
 fn screen(s: &Desk, cx: &mut Cx<Desk>) -> El {

@@ -1,7 +1,10 @@
 use rune::{El, Spring, SpringPair, Transition, col, el, row};
 
 use super::block::{Opens, scrolling};
-use super::shelf::{Ground, MemberState, ShelfMember, legible, mark};
+use super::shelf::{
+    Ground, MemberState, SIGNS_ROOM, ShelfMember, legible, mark, mark_in_line, plain_mark,
+};
+use super::{MonogramSize, PictureOn};
 use crate::colors::{MARK_READS, READS};
 use crate::system::{IconSize, Space, Type, door, icon, keycaps, words};
 use crate::{Glyph, Tokens};
@@ -125,13 +128,14 @@ impl Overview {
         let ground = Ground::of(t.bg_app, t);
         let marks = columns.iter().map(|column| {
             door::gap(row().items_center(), Space::S2)
-                .children(column.iter().map(|member| mark(member, &ground, t)))
+                .children(column.iter().map(|member| mark_in_line(member, &ground, t)))
         });
-        let marks = door::clip(
+        let marks = door::clip_past(
             door::gap(row().items_center(), MARK_GAP)
                 .min_w(0.0)
                 .a11y_hidden()
                 .children(marks),
+            SIGNS_ROOM,
         );
         let said = (Type::Name, t.text_primary);
         strip(key, number.unwrap_or_default(), name, said, t)
@@ -251,19 +255,22 @@ impl Miniature {
             .child(screen.w_full().grow(1.0).min_h(0.0))
     }
 
-    /// What a tile with no picture shows: its icon and `title`.
-    pub fn card(glyph: Glyph, title: &str, t: &Tokens) -> El {
-        let face = match glyph {
-            Glyph::Icon(drawn) => icon(drawn, IconSize::Large, t.text_tertiary),
-            Glyph::Text(letter) => words(letter, Type::Heading, t.text_tertiary),
-            Glyph::Picture(image) => crate::glyph_button::picture(&image, IconSize::Large.pt()),
+    /// What a tile with no picture shows: its icon, or its bot with the bot's signs, and its name.
+    pub fn card(member: &ShelfMember, t: &Tokens) -> El {
+        let face = match (&member.bot, &member.icon) {
+            (Some(bot), _) => bot.signed(MonogramSize::Regular, PictureOn::Surface(t.bg_panel), t),
+            (None, Glyph::Icon(drawn)) => icon(*drawn, IconSize::Large, t.text_tertiary),
+            (None, Glyph::Text(letter)) => words(letter.clone(), Type::Heading, t.text_tertiary),
+            (None, Glyph::Picture(image)) => {
+                crate::glyph_button::picture(image, IconSize::Large.pt())
+            }
         };
         let ink = legible(t.text_secondary, t.bg_panel, READS, t);
         door::inset(door::gap(col().center(), Space::S6), Space::S8, Space::S4)
             .fill(t.bg_panel)
             .child(face)
             .child(
-                words(title.to_owned(), Type::Small, ink)
+                words(member.name.clone(), Type::Small, ink)
                     .single_line()
                     .truncate()
                     .shrink(),
@@ -383,7 +390,7 @@ fn label(member: &ShelfMember, highlighted: bool, height: f32, t: &Tokens) -> El
         .fill(ground)
         .border_sides([0.0, 0.0, width, 0.0], edge)
         .a11y_hidden()
-        .child(mark(member, &Ground::of(ground, t), t))
+        .child(plain_mark(member, &Ground::of(ground, t), t))
         .child(
             words(
                 member.name.clone(),

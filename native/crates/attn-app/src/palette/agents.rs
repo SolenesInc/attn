@@ -267,6 +267,7 @@ impl List<'_> {
                     snoozed,
                     crate::outpost::offline(session, &state.facts),
                 ),
+                bot: crate::sidebar::bots::face(&state.facts, session),
                 slot: desktop.map_or_else(|| "—".to_owned(), |d| slot(state, d.shortcut_slot)),
                 age: if owed {
                     queue::turn_age(session.turn_opened_at.as_deref(), now_ms)

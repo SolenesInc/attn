@@ -52,6 +52,14 @@ pub(crate) fn control_mark(mark: &'static str, size: IconSize) -> El {
     })
 }
 
+/// Words of a control `points` high, on a line no taller, where a mark has a receipt of its own.
+pub(crate) fn control_words_at(e: El, points: f32) -> El {
+    e.font(TextStyle {
+        weight: style(Type::Control).weight,
+        ..TextStyle::new(points, 400.0).lh(points)
+    })
+}
+
 pub(crate) fn font(e: El, kind: Type) -> El {
     e.font(style(kind))
 }
@@ -340,6 +348,12 @@ pub(crate) fn width(said: &str, kind: Type) -> f32 {
 /// How wide a mark of text stands at `size`.
 pub(crate) fn mark_width(said: &str, size: super::IconSize) -> f32 {
     rune::text::measure(said, &[], mark(size), None).0
+}
+
+/// `e` with `by` more of what it draws past its box on every side, its layout unchanged.
+pub(crate) fn clip_past(e: El, by: Space) -> El {
+    let by = by.pt();
+    clip(e.padding(by).mx(-by).my(-by))
 }
 
 /// `e` inset by `inset` on both sides and reaching out by as much, so what it holds stays on

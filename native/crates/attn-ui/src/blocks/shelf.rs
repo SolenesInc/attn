@@ -1,5 +1,6 @@
 use rune::{Color, Curve, Easing, El, Spring, Transition, col, el, row};
 
+use super::{BotFace, MonogramSize, PictureOn, in_room};
 use crate::colors::{MARK_READS, READS, mix_srgb, moved_until_it_reads, reads_furthest};
 use crate::system::{Radius, Space, Type, door, focus, layers, words};
 use crate::{Glyph, Tokens};
@@ -34,12 +35,14 @@ impl MemberState {
     }
 }
 
-/// One tile of a column: its name, its icon, and its state when it has one.
+/// One tile of a column: its name, its icon, its state when it has one, and the bot whose chat it
+/// is, which stands in place of the icon.
 #[derive(Clone, Hash)]
 pub struct ShelfMember {
     pub name: String,
     pub icon: Glyph,
     pub state: Option<MemberState>,
+    pub bot: Option<BotFace>,
 }
 
 impl ShelfMember {
@@ -129,6 +132,9 @@ const DOT: f32 = 4.0;
 const DASH: f32 = 10.0;
 const DOT_GAP: f32 = 2.0;
 const DOTS_START: f32 = PILL.corner;
+/// Where the dots start beside a bot's picture: clear of its signs, which stand to the right, and
+/// as near the picture's left side as the pill's round end leaves them whole.
+const DOTS_START_BY_A_BOT: f32 = 10.0;
 const ENTRY_GAP: Space = Space::S2;
 const NAME_GAP: Space = Space::S6;
 const COUNT_GAP: Space = Space::S4;
@@ -323,7 +329,31 @@ pub fn state_mark<'a>(
     draw_mark(icon.into(), state, ink, surface.rest, t)
 }
 
+/// [`mark`] on a tile whose picture shows a bot's signs.
+pub(super) fn plain_mark(member: &ShelfMember, ground: &Ground, t: &Tokens) -> El {
+    match &member.bot {
+        Some(bot) => bot.plain(MonogramSize::Mark, t),
+        None => mark(member, ground, t),
+    }
+}
+
+/// What a bot's signs reach past its picture.
+pub(super) const SIGNS_ROOM: Space = Space::S8;
+
+/// A member's [`mark`] in a line of marks, with the room that a bot's signs take after it.
+pub(super) fn mark_in_line(member: &ShelfMember, ground: &Ground, t: &Tokens) -> El {
+    let mark = mark(member, ground, t);
+    match member.bot {
+        Some(_) => door::sides(row().child(mark), Space::S0, SIGNS_ROOM),
+        None => mark,
+    }
+}
+
 pub(super) fn mark(member: &ShelfMember, ground: &Ground, t: &Tokens) -> El {
+    if let Some(bot) = &member.bot {
+        let size = MonogramSize::Small;
+        return in_room(MARK, size, bot.signed(size, PictureOn::Row(ground.rest), t));
+    }
     let ink = member.ink(ground, t);
     draw_mark(
         MarkFace::Glyph(&member.icon),
@@ -348,6 +378,11 @@ impl ShelfEntry {
 
     pub fn members(&self) -> &[ShelfMember] {
         &self.members
+    }
+
+    /// The member in use, whose name the entry shows.
+    pub fn shown(&self) -> &ShelfMember {
+        &self.members[self.shown]
     }
 
     pub fn place(&self) -> Place {
@@ -437,6 +472,20 @@ impl ShelfEntry {
         moved_until_it_reads(washed, bar, t.text_primary, READS)
     }
 
+    /// [`mark`], which stays inside a pill, as a pill shows one slice of its reel.
+    fn mark(&self, member: &ShelfMember, ground: &Ground, t: &Tokens) -> El {
+        let Some(bot) = member.bot.as_ref().filter(|_| self.stacked()) else {
+            return mark(member, ground, t);
+        };
+        let size = MonogramSize::Small;
+        let above = (PILL.height - size.side()) / 2.0;
+        in_room(
+            MARK,
+            size,
+            bot.signed_below(size, above, PictureOn::Row(ground.rest), t),
+        )
+    }
+
     fn slice(&self, member: &ShelfMember, name: f32, ground: &Ground, t: &Tokens) -> El {
         let (kind, ink) = match self.place {
             Place::Current => (Type::Control, t.text_primary),
@@ -449,7 +498,7 @@ impl ShelfEntry {
         });
         door::gap(row().items_center(), NAME_GAP)
             .h(self.shape().height)
-            .child(recolored_at_once(mark(member, ground, t)))
+            .child(recolored_at_once(self.mark(member, ground, t)))
             .children(named)
     }
 
@@ -474,7 +523,10 @@ impl ShelfEntry {
             return vec![];
         }
         let row = |above: bool| {
-            let mut x = DOTS_START;
+            let mut x = match self.shown().bot {
+                Some(_) => DOTS_START_BY_A_BOT,
+                None => DOTS_START,
+            };
             self.members
                 .iter()
                 .enumerate()
@@ -629,6 +681,7 @@ impl ShelfCount {
         door::width(&self.caption(), self.kind())
             + 2.0 * COUNT_INSET.pt()
             + self.marks.len() as f32 * (COUNT_GAP.pt() + MARK)
+            + self.marks.iter().filter(|m| m.bot.is_some()).count() as f32 * SIGNS_ROOM.pt()
     }
 
     /// The count keyed `key` and read as `label`.
@@ -642,7 +695,10 @@ impl ShelfCount {
         let said = ground
             .words(self.caption(), self.kind(), ink, t)
             .single_line();
-        let marks = self.marks.iter().map(|member| mark(member, &ground, t));
+        let marks = self
+            .marks
+            .iter()
+            .map(|member| mark_in_line(member, &ground, t));
         let face = door::gap(
             door::inset(row().items_center(), COUNT_INSET, Space::S0),
             COUNT_GAP,

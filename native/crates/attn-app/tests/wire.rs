@@ -77,6 +77,7 @@ mod wire {
     mod bot_workers_line;
     mod bot_workers_tab;
     mod bots;
+    mod bots_outside_their_list;
     mod browser;
     mod browser_engine;
     mod browser_find;

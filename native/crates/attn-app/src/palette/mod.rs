@@ -179,6 +179,7 @@ pub(crate) enum Look {
         role: Option<SessionDelegationRole>,
         crew: bool,
         status: Status,
+        bot: Option<attn_ui::blocks::BotFace>,
         slot: String,
         age: String,
         tag: Option<String>,
