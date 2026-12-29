@@ -34,7 +34,9 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class AttnFilesPickersTest {
@@ -549,6 +551,14 @@ class AttnFilesPickersTest {
       }
     }
     assertTrue("activity never gained window focus", focused.await(15, TimeUnit.SECONDS))
+    val worker = Executors.newSingleThreadExecutor()
+    val pasteSync: () -> PickedFile? = {
+      val future = CompletableFuture<Result<PickedFile?>>()
+      PasteboardPhoto.pasteAsync(activity, uploads, PickMode.CHAT, worker) { result ->
+        future.complete(result)
+      }
+      future.get().getOrThrow()
+    }
     val providerDir = File(context.cacheDir, "attn-files/test-clip").apply { mkdirs() }
     try {
       instrumentation.runOnMainSync {
@@ -556,7 +566,7 @@ class AttnFilesPickersTest {
         cm.setPrimaryClip(ClipData.newPlainText("text", "plain text only"))
       }
       instrumentation.waitForIdleSync()
-      assertNull(PasteboardPhoto.paste(activity, uploads, PickMode.CHAT))
+      assertNull(pasteSync())
 
       val clipPng = File(providerDir, "clip.png")
       normalPng.copyTo(clipPng, overwrite = true)
@@ -566,7 +576,7 @@ class AttnFilesPickersTest {
         cm.setPrimaryClip(ClipData.newUri(context.contentResolver, "img", clipUri))
       }
       instrumentation.waitForIdleSync()
-      val pasted = PasteboardPhoto.paste(activity, uploads, PickMode.CHAT)
+      val pasted = pasteSync()
       assertNotNull(pasted)
       assertTrue(pasted!!.isImage)
       assertEquals("image/png", pasted.mediaType)
@@ -582,7 +592,7 @@ class AttnFilesPickersTest {
         cm.setPrimaryClip(ClipData.newUri(context.contentResolver, "svg", svgUri))
       }
       instrumentation.waitForIdleSync()
-      assertNull(PasteboardPhoto.paste(activity, uploads, PickMode.CHAT))
+      assertNull(pasteSync())
 
       val svgThenPng = ClipData(
         "mixed",
@@ -594,7 +604,7 @@ class AttnFilesPickersTest {
         cm.setPrimaryClip(svgThenPng)
       }
       instrumentation.waitForIdleSync()
-      val skippedSvg = PasteboardPhoto.paste(activity, uploads, PickMode.CHAT)
+      val skippedSvg = pasteSync()
       assertNotNull("must skip SVG clip item and paste following PNG", skippedSvg)
       assertEquals("image/png", skippedSvg!!.mediaType)
       uploads.remove(skippedSvg.path)
@@ -605,8 +615,9 @@ class AttnFilesPickersTest {
         cm.setPrimaryClip(ClipData("img", arrayOf("image/png"), ClipData.Item(staleImageUri)))
       }
       instrumentation.waitForIdleSync()
-      assertNull(PasteboardPhoto.paste(activity, uploads, PickMode.CHAT))
+      assertNull(pasteSync())
     } finally {
+      worker.shutdown()
       providerDir.deleteRecursively()
       instrumentation.runOnMainSync { activity.finish() }
     }

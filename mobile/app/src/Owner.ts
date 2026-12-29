@@ -9,12 +9,14 @@ import {
   draftAnswers,
   draftArtifactsSeen,
   draftDismisses,
+  draftNoteAttachments,
   draftSendable,
   emptyAnswer,
   emptyDraft,
   fromHomeGatewayAsk,
   recommendedAnswers,
   type Answer,
+  type AskAttachment,
   changedByPerson,
   restoreMine,
   takeProposal,
@@ -22,7 +24,18 @@ import {
   type PhoneAsk,
 } from 'attn-phone-core/asks/ask'
 import { keepParsed, linkedSurfaces, visualsOf } from 'attn-phone-core/asks/markdown'
-import { noWords, sameWords, withoutPicture, type Words } from 'attn-phone-core/chat/draft'
+import {
+  chatDraftSendable,
+  noWords,
+  sameWords,
+  withBroughtFile,
+  withoutBroughtFile,
+  withoutPicture,
+  wordsWithFiles,
+  type ChatFile,
+  type ChatPictureUpload,
+  type Words,
+} from 'attn-phone-core/chat/draft'
 import {
   readChangedFiles,
   restoresFiles,
@@ -42,6 +55,7 @@ import type {
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
 import {
   homeAskDismissApi,
+  homeAttachmentsApi,
   homeForgetApi,
   homeMentionsApi,
   homeSlugsApi,
@@ -83,6 +97,7 @@ import { mentionKey } from './mentions'
 import {
   answeredSave,
   changedDraft,
+  composedWords,
   composerKey,
   emptyChatDraft,
   fieldWords,
@@ -92,6 +107,17 @@ import {
   typedInto,
   withMessagesAhead,
 } from './chatDrafts'
+import {
+  PickAttachments,
+  allAskDraftAttachments,
+  askStagedPathsForPairing,
+  attachmentSubscriptions,
+  chatStagedPathsForPairing,
+  discardAttachmentCommand,
+  isDiscardedError,
+  markExpiredAskAttachments,
+  removeUploadCommand,
+} from './attachments'
 import { AppRoute, askInChat, showRoot } from './routes'
 import {
   OwnerMessage,
@@ -109,6 +135,7 @@ import {
   type SlugLookedUp,
   type NoteDraft,
   type OpenSession,
+  type StagedUpload,
   type SurfaceWork,
 } from './model'
 import { ImageRefusedError, Phone, type PushEvent } from './Phone'
@@ -390,6 +417,8 @@ export class SendAnswer extends Command.Service<SendAnswer>()('attn/SendAnswer',
     pairingId: Schema.String,
     askId: Schema.String,
     answers: Schema.Array(Schema.Unknown),
+    attachments: Schema.Array(Schema.String),
+    submittedIds: Schema.Array(Schema.String),
     artifactsSeen: Schema.Array(Schema.Unknown),
     note: Schema.String,
     toChief: Schema.Boolean,
@@ -399,13 +428,14 @@ export class SendAnswer extends Command.Service<SendAnswer>()('attn/SendAnswer',
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, askId, answers, artifactsSeen, note, toChief }) =>
+      return ({ pairingId, askId, answers, attachments, submittedIds, artifactsSeen, note, toChief }) =>
         phone
           .request(pairingId, {
             cmd: 'ask_answer',
             ask_id: askId,
             answers,
             note,
+            ...(attachments.length > 0 ? { attachments } : {}),
             ...(toChief ? { to_chief: true } : {}),
             ...(artifactsSeen.length > 0 ? { artifacts_seen: artifactsSeen } : {}),
           })
@@ -416,7 +446,7 @@ export class SendAnswer extends Command.Service<SendAnswer>()('attn/SendAnswer',
                   ? OwnerMessage.FailedSendAnswer({ pairingId, askId, message: replyFailure(reply.event) })
                   : reply.error
                     ? OwnerMessage.FailedSendAnswer({ pairingId, askId, message: reply.error })
-                    : OwnerMessage.SucceededSendAnswer({ pairingId, askId }),
+                    : OwnerMessage.SucceededSendAnswer({ pairingId, askId, submittedIds }),
               onFailure: ({ message }) => OwnerMessage.FailedSendAnswer({ pairingId, askId, message }),
             }),
           )
@@ -732,6 +762,8 @@ type AppCommand =
   | ReturnType<typeof LookUp.make>
   | ReturnType<typeof LookUpSlugs.make>
   | ReturnType<typeof reconcilePush>
+  | ReturnType<typeof discardAttachmentCommand>
+  | ReturnType<typeof removeUploadCommand>
 
 type Out = { readonly model: OwnerModel; readonly commands?: ReadonlyArray<AppCommand> }
 
@@ -1032,8 +1064,12 @@ const withoutPrefix = <V>(record: Readonly<Record<string, V>>, prefix: string): 
 const forgotten = (model: OwnerModel, pairingId: string) => {
   const homes = model.homes.filter((home) => home.pairing.id !== pairingId)
   const pushHomes = new Set(homes.map((home) => pushHomeKey(home.pairing)))
+  const droppedAskIds = new Set(askStagedPathsForPairing(model.drafts, model.askUploads, pairingId).ids)
   return {
     homes,
+    attachSheet: model.attachSheet?.pairingId === pairingId ? null : model.attachSheet,
+    askUploads: Object.fromEntries(Object.entries(model.askUploads).filter(([id]) => !droppedAskIds.has(id))),
+    askAttachNotes: withoutPrefix(model.askAttachNotes, askKey(pairingId, '')),
     pushRefusals: Object.fromEntries(
       Object.entries(model.pushRefusals).filter(([key]) => pushHomes.has(key)),
     ),
@@ -1062,9 +1098,14 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
 
 const forgetCommands = (model: OwnerModel, { homes }: Pick<OwnerModel, 'homes'>, pairingId: string) => {
   const removed = model.homes.find((home) => home.pairing.id === pairingId)
+  const paths = [
+    ...chatStagedPathsForPairing(model.chatDrafts, pairingId),
+    ...askStagedPathsForPairing(model.drafts, model.askUploads, pairingId).paths,
+  ]
   return [
     save(homes),
     ...(removed ? [reconcilePush(removed.pairing.homeId, removed.pairing.profileId, [])] : []),
+    ...paths.map(removeUploadCommand),
   ]
 }
 
@@ -1104,6 +1145,7 @@ const askRowsOf = (home: Home): ReadonlyArray<AskRow> =>
       live: home.status === 'online',
       toChief: ask.stranded && hasChief(home),
       dismisses: home.api >= homeAskDismissApi,
+      canAttach: home.api >= homeAttachmentsApi,
     }
   })
 
@@ -1149,7 +1191,34 @@ const withoutDraft = (model: OwnerModel, key: string): OwnerModel => ({
   ...model,
   answering: withKey(model.answering, key, null),
   drafts: withKey(model.drafts, key, null),
+  askAttachNotes: withKey(model.askAttachNotes, key, null),
 })
+
+const cleanAskDraft = (
+  model: OwnerModel,
+  pairingId: string,
+  askId: string,
+  submittedIds: ReadonlySet<string>,
+): Out => {
+  const key = askKey(pairingId, askId)
+  const draft = model.drafts[key]
+  if (draft === undefined) return { model: withoutDraft(model, key) }
+  const home = model.homes.find((candidate) => candidate.pairing.id === pairingId)
+  const canDiscard = (home?.api ?? 0) >= homeAttachmentsApi
+  const items = allAskDraftAttachments(draft)
+  const dropIds = new Set(items.map((item) => item.id))
+  const commands: Array<AppCommand> = []
+  for (const item of items) {
+    const staged = model.askUploads[item.id]
+    if (staged === undefined) continue
+    commands.push(removeUploadCommand(staged.path))
+    if (!submittedIds.has(item.id) && staged.unsent && canDiscard) {
+      commands.push(discardAttachmentCommand(pairingId, item.id))
+    }
+  }
+  const askUploads = Object.fromEntries(Object.entries(model.askUploads).filter(([id]) => !dropIds.has(id)))
+  return { model: { ...withoutDraft(model, key), askUploads }, commands }
+}
 
 const withFailure = (model: OwnerModel, key: string, message: string): OwnerModel => ({
   ...model,
@@ -1173,13 +1242,18 @@ const sendDraft = (model: OwnerModel, pairingId: string, askId: string): Out => 
   if (!row || answeringOf(model, key)?.status === 'sending') return { model }
   const draft = draftOf(model, key)
   if (!draftSendable(row.ask, draft)) return { model }
+  const answers = draftAnswers(row.ask, draft)
+  const attachments = draftNoteAttachments(draft)
+  const submittedIds = [...answers.flatMap((answer) => answer.attachments ?? []), ...attachments]
   return {
     model: { ...model, answering: { ...model.answering, [key]: { status: 'sending' } } },
     commands: [
       SendAnswer.make({
         pairingId: row.pairing.id,
         askId: row.ask.id,
-        answers: draftAnswers(row.ask, draft),
+        answers,
+        attachments,
+        submittedIds,
         artifactsSeen: draftArtifactsSeen(draft),
         note: draft.note.trim(),
         toChief: row.toChief,
@@ -1393,9 +1467,30 @@ const receiveAsks = (model: OwnerModel, pairingId: string, asks: ReadonlyArray<P
   const homes = updateHome(model.homes, pairingId, (home) => ({ ...home, asks }))
   const markdowns = shownMarkdowns(homes, model.seedVisuals)
   keepParsed(markdowns)
+  const openAsks = new Set(
+    homes.flatMap((home) =>
+      home.asks.filter((ask) => ask.reply === null).map((ask) => askKey(home.pairing.id, ask.id)),
+    ),
+  )
   const listed = new Set(homes.flatMap((home) => home.asks.map((ask) => askKey(home.pairing.id, ask.id))))
   const ofListed = <V>(record: Readonly<Record<string, V>>) =>
     Object.fromEntries(Object.entries(record).filter(([key]) => listed.has(key)))
+  const ofOpen = <V>(record: Readonly<Record<string, V>>) =>
+    Object.fromEntries(Object.entries(record).filter(([key]) => openAsks.has(key)))
+  const droppedAskIds = new Set<string>()
+  const cleanupCommands: Array<AppCommand> = []
+  for (const [key, draft] of Object.entries(model.drafts)) {
+    if (openAsks.has(key)) continue
+    for (const item of allAskDraftAttachments(draft)) {
+      droppedAskIds.add(item.id)
+      const staged = model.askUploads[item.id]
+      if (staged !== undefined) cleanupCommands.push(removeUploadCommand(staged.path))
+    }
+  }
+  const askUploads =
+    droppedAskIds.size === 0
+      ? model.askUploads
+      : Object.fromEntries(Object.entries(model.askUploads).filter(([id]) => !droppedAskIds.has(id)))
   const images: Record<string, ImageState> = {}
   const loads: Array<{ pairingId: string; askId: string; src: string }> = []
   for (const home of homes) {
@@ -1415,7 +1510,7 @@ const receiveAsks = (model: OwnerModel, pairingId: string, asks: ReadonlyArray<P
   const updatedHome = synced.ready
     ? homes.find((home) => home.pairing.id === pairingId && home.api >= homePushReconcileApi)
     : undefined
-  const commands: Array<AppCommand> = loads.map((load) => LoadImage.make(load))
+  const commands: Array<AppCommand> = [...loads.map((load) => LoadImage.make(load)), ...cleanupCommands]
   if (updatedHome) {
     commands.push(
       reconcilePush(updatedHome.pairing.homeId, updatedHome.pairing.profileId, activePushIds(updatedHome)),
@@ -1431,8 +1526,10 @@ const receiveAsks = (model: OwnerModel, pairingId: string, asks: ReadonlyArray<P
         ...visualsOf(markdowns).diagrams,
         ...shownSeedDiagrams(model.seedVisuals),
       ]),
-      drafts: ofListed(model.drafts),
+      drafts: ofOpen(model.drafts),
       answering: ofListed(model.answering),
+      askUploads,
+      askAttachNotes: ofOpen(model.askAttachNotes),
     },
     commands,
   }
@@ -1593,6 +1690,9 @@ export const initialModel: OwnerModel = {
   pairingMessage: '',
   typedCode: '',
   now: 0,
+  attachSheet: null,
+  askUploads: {},
+  askAttachNotes: {},
   drafts: {},
   answering: {},
   images: {},
@@ -1619,6 +1719,131 @@ export const initialModel: OwnerModel = {
   pushBellRequests: {},
   pushPrefsRequests: {},
 }
+
+const resumePairingUploads = (
+  chatDrafts: OwnerModel['chatDrafts'],
+  drafts: OwnerModel['drafts'],
+  askUploads: OwnerModel['askUploads'],
+  pairingId: string,
+): {
+  readonly chatDrafts: OwnerModel['chatDrafts']
+  readonly drafts: OwnerModel['drafts']
+  readonly askUploads: OwnerModel['askUploads']
+} => {
+  const chatPrefix = composerKey({ pairingId, sessionId: '' })
+  const nextChatDrafts: Record<string, ChatDraft> = { ...chatDrafts }
+  for (const [key, draft] of Object.entries(chatDrafts)) {
+    if (!key.startsWith(chatPrefix)) continue
+    if (draft.pendingPictures.length === 0 && draft.files.length === 0) continue
+    const nextPhoneUploads: Record<string, StagedUpload> = { ...draft.phoneUploads }
+    let changed = false
+    const pendingPictures = draft.pendingPictures.map((picture): ChatPictureUpload => {
+      const staged = nextPhoneUploads[picture.id]
+      if (staged === undefined) return picture
+      if (
+        picture.status === 'uploading' ||
+        (picture.status === 'failed' && !staged.refused && !staged.needsFreshId)
+      ) {
+        changed = true
+        nextPhoneUploads[picture.id] = { ...staged, attempt: staged.attempt + 1 }
+        return { ...picture, status: 'uploading', error: null }
+      }
+      return picture
+    })
+    const files = draft.files.map((file): ChatFile => {
+      const staged = nextPhoneUploads[file.id]
+      if (staged === undefined) return file
+      if (
+        file.status === 'uploading' ||
+        (file.status === 'failed' && !file.uploaded && !staged.refused && !staged.needsFreshId)
+      ) {
+        changed = true
+        nextPhoneUploads[file.id] = { ...staged, attempt: staged.attempt + 1 }
+        return { ...file, status: 'uploading', error: null }
+      }
+      if (
+        file.status === 'bringing' ||
+        (file.status === 'failed' && file.uploaded && !staged.refused && !staged.needsFreshId)
+      ) {
+        changed = true
+        nextPhoneUploads[file.id] = { ...staged, attempt: staged.attempt + 1 }
+        return { ...file, status: 'bringing', error: null }
+      }
+      return file
+    })
+    if (changed) nextChatDrafts[key] = { ...draft, pendingPictures, files, phoneUploads: nextPhoneUploads }
+  }
+
+  const askPrefix = askKey(pairingId, '')
+  const nextDrafts: Record<string, Draft> = { ...drafts }
+  const nextAskUploads: Record<string, StagedUpload> = { ...askUploads }
+  for (const [key, draft] of Object.entries(drafts)) {
+    if (!key.startsWith(askPrefix)) continue
+    let changed = false
+    const resumeItem = (item: AskAttachment): AskAttachment => {
+      const staged = nextAskUploads[item.id]
+      if (staged === undefined) return item
+      if (
+        item.status === 'uploading' ||
+        (item.status === 'failed' && !staged.refused && !staged.needsFreshId)
+      ) {
+        changed = true
+        nextAskUploads[item.id] = { ...staged, attempt: staged.attempt + 1 }
+        return { ...item, status: 'uploading', error: null }
+      }
+      return item
+    }
+    const answers = Object.fromEntries(
+      Object.entries(draft.answers).map(([qKey, answer]) => [
+        qKey,
+        answer.attachments.length === 0
+          ? answer
+          : { ...answer, attachments: answer.attachments.map(resumeItem) },
+      ]),
+    )
+    const attachments = draft.attachments.map(resumeItem)
+    if (changed) nextDrafts[key] = { ...draft, answers, attachments }
+  }
+  return { chatDrafts: nextChatDrafts, drafts: nextDrafts, askUploads: nextAskUploads }
+}
+
+const mapAskAttachments = (
+  draft: Draft,
+  questionKey: string | null,
+  change: (items: ReadonlyArray<AskAttachment>) => ReadonlyArray<AskAttachment>,
+): Draft => {
+  if (questionKey === null) return { ...draft, attachments: change(draft.attachments) }
+  const answer = draft.answers[questionKey] ?? emptyAnswer(questionKey)
+  return {
+    ...draft,
+    answers: {
+      ...draft.answers,
+      [questionKey]: { ...answer, attachments: change(answer.attachments) },
+    },
+  }
+}
+
+const askAttachmentsAt = (draft: Draft, questionKey: string | null): ReadonlyArray<AskAttachment> =>
+  questionKey === null ? draft.attachments : (draft.answers[questionKey]?.attachments ?? [])
+
+const newStagedUpload = (picked: {
+  readonly path: string
+  readonly uri: string
+  readonly size: number
+  readonly mediaType: string
+}): StagedUpload => ({
+  path: picked.path,
+  uri: picked.uri,
+  size: picked.size,
+  mediaType: picked.mediaType,
+  unsent: true,
+  needsFreshId: false,
+  refused: false,
+  attempt: 0,
+})
+
+const progressOf = (sent: number, total: number): number =>
+  total > 0 ? Math.min(1, Math.max(0, sent / total)) : 1
 
 export const Owner = Native.component({
   name: 'Owner',
@@ -1687,17 +1912,20 @@ export const Owner = Native.component({
       const home = homes.find((candidate) => candidate.pairing.id === pairingId)
       const unconfirmed = unconfirmedIn($.model.chatDrafts, pairingId)
       const files = askingFiles(homes, $.model.chatDrafts, pairingId)
+      const sentDrafts = unconfirmed.reduce(
+        (sent, { open, sending }) =>
+          withKey(sent, composerKey(open), {
+            ...(sent[composerKey(open)] ?? emptyChatDraft),
+            sending: { ...sending, unconfirmed: false },
+          }),
+        files.chatDrafts,
+      )
+      const resumed = resumePairingUploads(sentDrafts, $.model.drafts, $.model.askUploads, pairingId)
       return $.evolve({
         homes,
-        chatDrafts: () =>
-          unconfirmed.reduce(
-            (sent, { open, sending }) =>
-              withKey(sent, composerKey(open), {
-                ...(sent[composerKey(open)] ?? emptyChatDraft),
-                sending: { ...sending, unconfirmed: false },
-              }),
-            files.chatDrafts,
-          ),
+        chatDrafts: () => resumed.chatDrafts,
+        drafts: () => resumed.drafts,
+        askUploads: () => resumed.askUploads,
         forgets: (forgets) => withKey(forgets, pairingId, null),
         lookedUp: (lookedUp) =>
           withoutLookUps(lookedUp, pairingId, (_, { found }) => found === 'asking' || found === 'nothing'),
@@ -1930,16 +2158,587 @@ export const Owner = Native.component({
       const out = sendDraft($.model, pairingId, askId)
       return $.set(out.model).run(...(out.commands ?? []))
     },
-    SucceededSendAnswer: ($, { pairingId, askId }) => withoutDraft($.model, askKey(pairingId, askId)),
-    FailedSendAnswer: ($, { pairingId, askId, message }) =>
-      withFailure($.model, askKey(pairingId, askId), `Not sent: ${message}`),
+    SucceededSendAnswer: ($, { pairingId, askId, submittedIds }) => {
+      const out = cleanAskDraft($.model, pairingId, askId, new Set(submittedIds))
+      return $.set(out.model).run(...(out.commands ?? []))
+    },
+    FailedSendAnswer: ($, { pairingId, askId, message }) => {
+      const key = askKey(pairingId, askId)
+      const row = askRowOf($.model, pairingId, askId)
+      if (!row) return withFailure($.model, key, `Not sent: ${message}`)
+      const marked = markExpiredAskAttachments(row.ask, draftOf($.model, key), $.model.askUploads, message)
+      return {
+        ...withFailure($.model, key, `Not sent: ${message}`),
+        drafts: { ...$.model.drafts, [key]: marked.draft },
+        askUploads: marked.uploads,
+      }
+    },
     PressedDismiss: ($, { pairingId, askId }) => {
       const out = dismissAsk($.model, pairingId, askId)
       return $.set(out.model).run(...(out.commands ?? []))
     },
-    SucceededDismissAsk: ($, { pairingId, askId }) => withoutDraft($.model, askKey(pairingId, askId)),
+    SucceededDismissAsk: ($, { pairingId, askId }) => {
+      const out = cleanAskDraft($.model, pairingId, askId, new Set())
+      return $.set(out.model).run(...(out.commands ?? []))
+    },
     FailedDismissAsk: ($, { pairingId, askId, message }) =>
       withFailure($.model, askKey(pairingId, askId), `Not dismissed: ${message}`),
+    OpenedAttachSheet: ($, { target }) => {
+      const home = $.model.homes.find((candidate) => candidate.pairing.id === target.pairingId)
+      if (!home || home.api < homeAttachmentsApi) return $.model
+      if (target.kind === 'chat') {
+        const open = { pairingId: target.pairingId, sessionId: target.sessionId }
+        const { chatDrafts } = changedDraft($.model, open, (draft) => ({ ...draft, note: '' }))
+        return $.evolve({ attachSheet: target, chatDrafts }).run(hideKeyboard)
+      }
+      const key = askKey(target.pairingId, target.askId)
+      return $.evolve({
+        attachSheet: target,
+        askAttachNotes: (notes) => withKey(notes, key, null),
+      }).run(hideKeyboard)
+    },
+    ClosedAttachSheet: ($) => $.evolve({ attachSheet: null }),
+    ChosenAttachSource: ($, { source }) => {
+      const target = $.model.attachSheet
+      if (target === null) return $.model
+      return $.evolve({ attachSheet: null }).run(PickAttachments.make({ target, source }))
+    },
+    FailedPickAttachments: ($, { target, message }) => {
+      if (target.kind === 'chat') {
+        const open = { pairingId: target.pairingId, sessionId: target.sessionId }
+        const { chatDrafts } = changedDraft($.model, open, (draft) => ({ ...draft, note: message }))
+        return $.evolve({ chatDrafts })
+      }
+      const key = askKey(target.pairingId, target.askId)
+      return $.evolve({ askAttachNotes: (notes) => ({ ...notes, [key]: message }) })
+    },
+    PickedAttachments: ($, { target, source, files }) => {
+      const home = $.model.homes.find((candidate) => candidate.pairing.id === target.pairingId)
+      const valid =
+        home !== undefined &&
+        home.api >= homeAttachmentsApi &&
+        (target.kind === 'chat' || askRowOf($.model, target.pairingId, target.askId)?.ask.reply === null)
+      if (!valid) return $.set($.model).run(...files.map((file) => removeUploadCommand(file.path)))
+      if (files.length === 0) {
+        if (source !== 'paste') return $.model
+        const emptyNote = 'No image on the clipboard.'
+        if (target.kind === 'chat') {
+          const open = { pairingId: target.pairingId, sessionId: target.sessionId }
+          const { chatDrafts } = changedDraft($.model, open, (draft) => ({ ...draft, note: emptyNote }))
+          return $.evolve({ chatDrafts })
+        }
+        const key = askKey(target.pairingId, target.askId)
+        return $.evolve({ askAttachNotes: (notes) => ({ ...notes, [key]: emptyNote }) })
+      }
+      if (target.kind === 'chat') {
+        const open = { pairingId: target.pairingId, sessionId: target.sessionId }
+        const { chatDrafts, commands } = changedDraft($.model, open, (draft) => {
+          const pendingPictures = [...draft.pendingPictures]
+          const nextFiles = [...draft.files]
+          const phoneUploads: Record<string, StagedUpload> = { ...draft.phoneUploads }
+          for (const picked of files) {
+            const id = crypto.randomUUID().toLowerCase()
+            phoneUploads[id] = newStagedUpload(picked)
+            if (picked.isImage) {
+              pendingPictures.push({
+                id,
+                name: picked.name,
+                size: picked.size,
+                mediaType: picked.mediaType,
+                localUri: picked.uri,
+                width: picked.width ?? null,
+                height: picked.height ?? null,
+                status: 'uploading',
+                progress: 0,
+                error: null,
+              })
+            } else {
+              nextFiles.push({
+                id,
+                name: picked.name,
+                size: picked.size,
+                mediaType: picked.mediaType,
+                localUri: picked.uri,
+                status: 'uploading',
+                progress: 0,
+                path: null,
+                uploaded: false,
+                error: null,
+              })
+            }
+          }
+          return { ...draft, note: '', pendingPictures, files: nextFiles, phoneUploads }
+        })
+        return $.evolve({ chatDrafts }).run(...commands)
+      }
+      const key = askKey(target.pairingId, target.askId)
+      const questionKey = target.kind === 'askQuestion' ? target.questionKey : null
+      const addedUploads: Record<string, StagedUpload> = {}
+      const addedItems: Array<AskAttachment> = files.map((picked) => {
+        const id = crypto.randomUUID().toLowerCase()
+        addedUploads[id] = newStagedUpload(picked)
+        return {
+          id,
+          name: picked.name,
+          size: picked.size,
+          mediaType: picked.mediaType,
+          isImage: picked.isImage,
+          localUri: picked.uri,
+          status: 'uploading',
+          progress: 0,
+          error: null,
+        }
+      })
+      const next = withDraft($.model, key, (draft) =>
+        mapAskAttachments(draft, questionKey, (items) => [...items, ...addedItems]),
+      )
+      return $.set({
+        ...next,
+        askUploads: { ...next.askUploads, ...addedUploads },
+        askAttachNotes: withKey(next.askAttachNotes, key, null),
+      })
+    },
+    ProgressedUpload: ($, { target, attachmentId, sent, total }) => {
+      const progress = progressOf(sent, total)
+      if (target.kind === 'chat') {
+        const open = { pairingId: target.pairingId, sessionId: target.sessionId }
+        const draft = $.model.chatDrafts[composerKey(open)]
+        if (!draft) return $.model
+        const hasPending = draft.pendingPictures.some(
+          (pic) => pic.id === attachmentId && pic.status === 'uploading',
+        )
+        const hasFile = draft.files.some((file) => file.id === attachmentId && file.status === 'uploading')
+        if (!hasPending && !hasFile) return $.model
+        const { chatDrafts } = changedDraft($.model, open, (current) => ({
+          ...current,
+          pendingPictures: hasPending
+            ? current.pendingPictures.map((pic) =>
+                pic.id === attachmentId && pic.status === 'uploading' ? { ...pic, progress } : pic,
+              )
+            : current.pendingPictures,
+          files: hasFile
+            ? current.files.map((file) =>
+                file.id === attachmentId && file.status === 'uploading' ? { ...file, progress } : file,
+              )
+            : current.files,
+        }))
+        return $.evolve({ chatDrafts })
+      }
+      const key = askKey(target.pairingId, target.askId)
+      const draft = $.model.drafts[key]
+      if (!draft) return $.model
+      const questionKey = target.kind === 'askQuestion' ? target.questionKey : null
+      if (
+        !askAttachmentsAt(draft, questionKey).some(
+          (item) => item.id === attachmentId && item.status === 'uploading',
+        )
+      )
+        return $.model
+      return $.evolve({
+        drafts: (drafts) => ({
+          ...drafts,
+          [key]: mapAskAttachments(draft, questionKey, (items) =>
+            items.map((item) =>
+              item.id === attachmentId && item.status === 'uploading' ? { ...item, progress } : item,
+            ),
+          ),
+        }),
+      })
+    },
+    SucceededUpload: ($, { target, attachmentId, bytes, mediaType, width, height }) => {
+      if (target.kind === 'chat') {
+        const open = { pairingId: target.pairingId, sessionId: target.sessionId }
+        const draft = $.model.chatDrafts[composerKey(open)]
+        const pending = draft?.pendingPictures.find(
+          (pic) => pic.id === attachmentId && pic.status === 'uploading',
+        )
+        if (pending !== undefined) {
+          const ready = {
+            id: attachmentId,
+            width: width ?? pending.width ?? 1,
+            height: height ?? pending.height ?? 1,
+          }
+          const { chatDrafts, commands } = changedDraft(
+            $.model,
+            open,
+            (current) => {
+              const staged = current.phoneUploads[attachmentId]
+              const phoneUploads =
+                staged === undefined
+                  ? current.phoneUploads
+                  : { ...current.phoneUploads, [attachmentId]: { ...staged, size: bytes, mediaType } }
+              const nextPending = current.pendingPictures.filter((pic) => pic.id !== attachmentId)
+              if (current.look?.edits) {
+                return {
+                  ...withVersion(current, (words) => ({
+                    ...words,
+                    pictures: [...words.pictures, ready],
+                  })),
+                  pendingPictures: nextPending,
+                  phoneUploads,
+                }
+              }
+              return {
+                ...current,
+                pictures: [...current.pictures, ready],
+                pendingPictures: nextPending,
+                phoneUploads,
+              }
+            },
+            'now',
+          )
+          return $.evolve({ chatDrafts }).run(...commands)
+        }
+        const file = draft?.files.find((item) => item.id === attachmentId && item.status === 'uploading')
+        if (file !== undefined) {
+          const { chatDrafts } = changedDraft($.model, open, (current) => {
+            const staged = current.phoneUploads[attachmentId]
+            const phoneUploads =
+              staged === undefined
+                ? current.phoneUploads
+                : { ...current.phoneUploads, [attachmentId]: { ...staged, size: bytes, mediaType } }
+            return {
+              ...current,
+              phoneUploads,
+              files: current.files.map((item) =>
+                item.id === attachmentId
+                  ? { ...item, status: 'bringing', uploaded: true, progress: 1, error: null }
+                  : item,
+              ),
+            }
+          })
+          return $.evolve({ chatDrafts })
+        }
+        return $.set($.model).run(discardAttachmentCommand(target.pairingId, attachmentId))
+      }
+      const key = askKey(target.pairingId, target.askId)
+      const draft = $.model.drafts[key]
+      const questionKey = target.kind === 'askQuestion' ? target.questionKey : null
+      const found =
+        draft !== undefined &&
+        askAttachmentsAt(draft, questionKey).some(
+          (item) => item.id === attachmentId && item.status === 'uploading',
+        )
+      if (!found) return $.set($.model).run(discardAttachmentCommand(target.pairingId, attachmentId))
+      const staged = $.model.askUploads[attachmentId]
+      return $.evolve({
+        drafts: (drafts) => ({
+          ...drafts,
+          [key]: mapAskAttachments(draft, questionKey, (items) =>
+            items.map((item) =>
+              item.id === attachmentId
+                ? { ...item, size: bytes, mediaType, status: 'ready', progress: 1, error: null }
+                : item,
+            ),
+          ),
+        }),
+        ...(staged === undefined
+          ? {}
+          : {
+              askUploads: (uploads) => ({
+                ...uploads,
+                [attachmentId]: { ...staged, size: bytes, mediaType },
+              }),
+            }),
+      })
+    },
+    FailedUpload: ($, { target, attachmentId, message, refused }) => {
+      const discarded = isDiscardedError(message)
+      if (target.kind === 'chat') {
+        const open = { pairingId: target.pairingId, sessionId: target.sessionId }
+        const draft = $.model.chatDrafts[composerKey(open)]
+        if (!draft) return $.model
+        const hasPending = draft.pendingPictures.some(
+          (pic) => pic.id === attachmentId && pic.status === 'uploading',
+        )
+        const hasFile = draft.files.some((file) => file.id === attachmentId && file.status === 'uploading')
+        if (!hasPending && !hasFile) return $.model
+        const { chatDrafts } = changedDraft($.model, open, (current) => {
+          const staged = current.phoneUploads[attachmentId]
+          const phoneUploads =
+            staged === undefined
+              ? current.phoneUploads
+              : {
+                  ...current.phoneUploads,
+                  [attachmentId]: {
+                    ...staged,
+                    refused: refused || discarded,
+                    needsFreshId: staged.needsFreshId || discarded,
+                  },
+                }
+          return {
+            ...current,
+            phoneUploads,
+            pendingPictures: hasPending
+              ? current.pendingPictures.map((pic) =>
+                  pic.id === attachmentId ? { ...pic, status: 'failed', error: message } : pic,
+                )
+              : current.pendingPictures,
+            files: hasFile
+              ? current.files.map((file) =>
+                  file.id === attachmentId ? { ...file, status: 'failed', error: message } : file,
+                )
+              : current.files,
+          }
+        })
+        return $.evolve({ chatDrafts })
+      }
+      const key = askKey(target.pairingId, target.askId)
+      const draft = $.model.drafts[key]
+      if (!draft) return $.model
+      const questionKey = target.kind === 'askQuestion' ? target.questionKey : null
+      if (
+        !askAttachmentsAt(draft, questionKey).some(
+          (item) => item.id === attachmentId && item.status === 'uploading',
+        )
+      )
+        return $.model
+      const staged = $.model.askUploads[attachmentId]
+      return $.evolve({
+        drafts: (drafts) => ({
+          ...drafts,
+          [key]: mapAskAttachments(draft, questionKey, (items) =>
+            items.map((item) =>
+              item.id === attachmentId ? { ...item, status: 'failed', error: message } : item,
+            ),
+          ),
+        }),
+        ...(staged === undefined
+          ? {}
+          : {
+              askUploads: (uploads) => ({
+                ...uploads,
+                [attachmentId]: {
+                  ...staged,
+                  refused: refused || discarded,
+                  needsFreshId: staged.needsFreshId || discarded,
+                },
+              }),
+            }),
+      })
+    },
+    SucceededBringChatFile: ($, { pairingId, sessionId, attachmentId, path }) => {
+      const open = { pairingId, sessionId }
+      const before = $.model.chatDrafts[composerKey(open)]
+      const file = before?.files.find((item) => item.id === attachmentId && item.status === 'bringing')
+      if (file === undefined) return $.model
+      const staged = before?.phoneUploads[attachmentId]
+      const { chatDrafts, commands } = changedDraft(
+        $.model,
+        open,
+        (current) => {
+          const phoneUploads = withKey(current.phoneUploads, attachmentId, null)
+          if (current.look?.edits) {
+            return {
+              ...withVersion(current, (words) => withBroughtFile(words, path)),
+              files: current.files.filter((item) => item.id !== attachmentId),
+              phoneUploads,
+            }
+          }
+          return {
+            ...current,
+            phoneUploads,
+            files: current.files.map((item) =>
+              item.id === attachmentId
+                ? { ...item, status: 'ready', path, progress: 1, uploaded: true, error: null }
+                : item,
+            ),
+          }
+        },
+        'now',
+      )
+      return $.evolve({ chatDrafts }).run(
+        ...commands,
+        ...(staged === undefined ? [] : [removeUploadCommand(staged.path)]),
+      )
+    },
+    FailedBringChatFile: ($, { pairingId, sessionId, attachmentId, message, refused }) => {
+      const open = { pairingId, sessionId }
+      const before = $.model.chatDrafts[composerKey(open)]
+      if (!before?.files.some((item) => item.id === attachmentId && item.status === 'bringing'))
+        return $.model
+      const discarded = isDiscardedError(message)
+      const { chatDrafts } = changedDraft($.model, open, (current) => {
+        const staged = current.phoneUploads[attachmentId]
+        const phoneUploads =
+          staged === undefined
+            ? current.phoneUploads
+            : {
+                ...current.phoneUploads,
+                [attachmentId]: {
+                  ...staged,
+                  refused: refused || discarded,
+                  needsFreshId: staged.needsFreshId || discarded,
+                },
+              }
+        return {
+          ...current,
+          phoneUploads,
+          files: current.files.map((item) =>
+            item.id === attachmentId
+              ? {
+                  ...item,
+                  status: 'failed',
+                  uploaded: discarded ? false : item.uploaded,
+                  error: message,
+                }
+              : item,
+          ),
+        }
+      })
+      return $.evolve({ chatDrafts })
+    },
+    RemovedPendingChatPicture: ($, { id, ...open }) => {
+      const before = $.model.chatDrafts[composerKey(open)]
+      if (!before?.pendingPictures.some((pic) => pic.id === id)) return $.model
+      const staged = before.phoneUploads[id]
+      const home = $.model.homes.find((candidate) => candidate.pairing.id === open.pairingId)
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) => ({
+        ...draft,
+        pendingPictures: draft.pendingPictures.filter((pic) => pic.id !== id),
+        phoneUploads: withKey(draft.phoneUploads, id, null),
+      }))
+      return $.evolve({ chatDrafts }).run(
+        ...commands,
+        ...(staged === undefined ? [] : [removeUploadCommand(staged.path)]),
+        ...(staged?.unsent && (home?.api ?? 0) >= homeAttachmentsApi
+          ? [discardAttachmentCommand(open.pairingId, id)]
+          : []),
+      )
+    },
+    RetriedChatPicture: ($, { id, ...open }) => {
+      const before = $.model.chatDrafts[composerKey(open)]
+      const pic = before?.pendingPictures.find((item) => item.id === id && item.status === 'failed')
+      const staged = before?.phoneUploads[id]
+      if (!pic || !staged) return $.model
+      const nextId = staged.needsFreshId ? crypto.randomUUID().toLowerCase() : id
+      const nextStaged: StagedUpload = {
+        ...staged,
+        needsFreshId: false,
+        refused: false,
+        attempt: staged.needsFreshId ? 0 : staged.attempt + 1,
+      }
+      const { chatDrafts } = changedDraft($.model, open, (draft) => ({
+        ...draft,
+        note: '',
+        pendingPictures: draft.pendingPictures.map((item) =>
+          item.id === id ? { ...item, id: nextId, status: 'uploading', progress: 0, error: null } : item,
+        ),
+        phoneUploads: { ...withKey(draft.phoneUploads, id, null), [nextId]: nextStaged },
+      }))
+      return $.evolve({ chatDrafts })
+    },
+    RemovedChatFile: ($, { id, ...open }) => {
+      const before = $.model.chatDrafts[composerKey(open)]
+      const file = before?.files.find((item) => item.id === id)
+      const staged = before?.phoneUploads[id]
+      if (!file) return $.model
+      const home = $.model.homes.find((candidate) => candidate.pairing.id === open.pairingId)
+      const path = file.path
+      const { chatDrafts, commands } = changedDraft(
+        $.model,
+        open,
+        (draft) => {
+          const nextFiles = draft.files.filter((item) => item.id !== id)
+          const phoneUploads = withKey(draft.phoneUploads, id, null)
+          const stripped =
+            path === null ? { text: draft.text, pictures: draft.pictures } : withoutBroughtFile(draft, path)
+          return {
+            ...draft,
+            text: stripped.text,
+            files: nextFiles,
+            phoneUploads,
+          }
+        },
+        file.status === 'ready' ? 'now' : 'edited',
+      )
+      return $.evolve({ chatDrafts }).run(
+        ...commands,
+        ...(staged === undefined ? [] : [removeUploadCommand(staged.path)]),
+        ...(staged?.unsent && (home?.api ?? 0) >= homeAttachmentsApi
+          ? [discardAttachmentCommand(open.pairingId, id)]
+          : []),
+      )
+    },
+    RetriedChatFile: ($, { id, ...open }) => {
+      const before = $.model.chatDrafts[composerKey(open)]
+      const file = before?.files.find((item) => item.id === id && item.status === 'failed')
+      const staged = before?.phoneUploads[id]
+      if (!file || !staged) return $.model
+      const reupload = !file.uploaded || staged.needsFreshId
+      const nextId = staged.needsFreshId ? crypto.randomUUID().toLowerCase() : id
+      const nextStaged: StagedUpload = {
+        ...staged,
+        needsFreshId: false,
+        refused: false,
+        attempt: staged.needsFreshId ? 0 : staged.attempt + 1,
+      }
+      const { chatDrafts } = changedDraft($.model, open, (draft) => ({
+        ...draft,
+        note: '',
+        files: draft.files.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                id: nextId,
+                status: reupload ? 'uploading' : 'bringing',
+                uploaded: reupload ? false : item.uploaded,
+                progress: reupload ? 0 : 1,
+                error: null,
+              }
+            : item,
+        ),
+        phoneUploads: { ...withKey(draft.phoneUploads, id, null), [nextId]: nextStaged },
+      }))
+      return $.evolve({ chatDrafts })
+    },
+    RemovedAskAttachment: ($, { pairingId, askId, questionKey, id }) => {
+      const key = askKey(pairingId, askId)
+      const draft = $.model.drafts[key]
+      if (!draft || !askAttachmentsAt(draft, questionKey).some((item) => item.id === id)) return $.model
+      const staged = $.model.askUploads[id]
+      const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
+      const next = withDraft($.model, key, (current) =>
+        mapAskAttachments(current, questionKey, (items) => items.filter((item) => item.id !== id)),
+      )
+      return $.set({
+        ...next,
+        askUploads: withKey(next.askUploads, id, null),
+      }).run(
+        ...(staged === undefined ? [] : [removeUploadCommand(staged.path)]),
+        ...(staged?.unsent && (home?.api ?? 0) >= homeAttachmentsApi
+          ? [discardAttachmentCommand(pairingId, id)]
+          : []),
+      )
+    },
+    RetriedAskAttachment: ($, { pairingId, askId, questionKey, id }) => {
+      const key = askKey(pairingId, askId)
+      const draft = $.model.drafts[key]
+      const item = draft
+        ? askAttachmentsAt(draft, questionKey).find((entry) => entry.id === id && entry.status === 'failed')
+        : undefined
+      const staged = $.model.askUploads[id]
+      if (!draft || !item || !staged) return $.model
+      const nextId = staged.needsFreshId ? crypto.randomUUID().toLowerCase() : id
+      const nextStaged: StagedUpload = {
+        ...staged,
+        needsFreshId: false,
+        refused: false,
+        attempt: staged.needsFreshId ? 0 : staged.attempt + 1,
+      }
+      const next = withDraft($.model, key, (current) =>
+        mapAskAttachments(current, questionKey, (items) =>
+          items.map((entry) =>
+            entry.id === id ? { ...entry, id: nextId, status: 'uploading', progress: 0, error: null } : entry,
+          ),
+        ),
+      )
+      return $.set({
+        ...next,
+        askUploads: { ...withKey(next.askUploads, id, null), [nextId]: nextStaged },
+        askAttachNotes: withKey(next.askAttachNotes, key, null),
+      })
+    },
     SucceededLoadImage: ($, { key, url, still }) =>
       $.model.images[key]
         ? $.evolve({
@@ -2223,19 +3022,41 @@ export const Owner = Native.component({
     ReceivedChatDrafts: ($, { pairingId, drafts }) => {
       const homes = updateHome($.model.homes, pairingId, (home) => ({ ...home, draftsRead: true }))
       const { chatDrafts, commands } = metDrafts({ ...$.model, homes }, pairingId, drafts)
-      return $.evolve({ homes, chatDrafts }).run(...commands)
+      const prefix = composerKey({ pairingId, sessionId: '' })
+      const prunedPaths = Object.entries($.model.chatDrafts)
+        .filter(([key]) => key.startsWith(prefix))
+        .flatMap(([key, before]) => {
+          const afterUploads = chatDrafts[key]?.phoneUploads ?? {}
+          return Object.entries(before.phoneUploads)
+            .filter(([id]) => !(id in afterUploads))
+            .map(([, staged]) => staged.path)
+        })
+      return $.evolve({ homes, chatDrafts }).run(...commands, ...prunedPaths.map(removeUploadCommand))
     },
     ReceivedChatDraft: ($, { pairingId, draft }) => {
+      const key = composerKey({ pairingId, sessionId: draft.sessionId })
+      const beforeUploads = $.model.chatDrafts[key]?.phoneUploads ?? {}
       const { chatDrafts, commands } = heardDraft($.model, pairingId, draft)
-      return $.evolve({ chatDrafts }).run(...commands)
+      const afterUploads = chatDrafts[key]?.phoneUploads ?? {}
+      const prunedPaths = Object.entries(beforeUploads)
+        .filter(([id]) => !(id in afterUploads))
+        .map(([, staged]) => staged.path)
+      return $.evolve({ chatDrafts }).run(...commands, ...prunedPaths.map(removeUploadCommand))
     },
     RestedChatDraft: ($, open) => {
       const { chatDrafts, commands } = changedDraft($.model, open, (draft) => draft, 'now')
       return $.evolve({ chatDrafts }).run(...commands)
     },
     AnsweredChatDraftSave: ($, { pairingId, sessionId, ...answer }) => {
-      const { chatDrafts, commands } = answeredSave($.model, { pairingId, sessionId }, answer)
-      return $.evolve({ chatDrafts }).run(...commands)
+      const open = { pairingId, sessionId }
+      const closedPaths =
+        answer.outcome === 'closed'
+          ? Object.values($.model.chatDrafts[composerKey(open)]?.phoneUploads ?? {}).map(
+              (staged) => staged.path,
+            )
+          : []
+      const { chatDrafts, commands } = answeredSave($.model, open, answer)
+      return $.evolve({ chatDrafts }).run(...commands, ...closedPaths.map(removeUploadCommand))
     },
     ChangedChatDraft: ($, { value, ...open }) => {
       const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>
@@ -2252,19 +3073,46 @@ export const Owner = Native.component({
       return $.evolve({ chatDrafts })
     },
     RemovedDraftPicture: ($, { id, ...open }) => {
-      const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>
-        draft.look?.edits
-          ? withVersion(draft, (words) => withoutPicture(words, id))
-          : { ...draft, ...withoutPicture(draft, id), returned: 0, putAhead: null },
+      const before = $.model.chatDrafts[composerKey(open)]
+      const staged = before?.phoneUploads[id]
+      const home = $.model.homes.find((candidate) => candidate.pairing.id === open.pairingId)
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) => {
+        const phoneUploads = withKey(draft.phoneUploads, id, null)
+        return draft.look?.edits
+          ? { ...withVersion(draft, (words) => withoutPicture(words, id)), phoneUploads }
+          : { ...draft, ...withoutPicture(draft, id), phoneUploads, returned: 0, putAhead: null }
+      })
+      return $.evolve({ chatDrafts }).run(
+        ...commands,
+        ...(staged === undefined ? [] : [removeUploadCommand(staged.path)]),
+        ...(staged?.unsent && (home?.api ?? 0) >= homeAttachmentsApi
+          ? [discardAttachmentCommand(open.pairingId, id)]
+          : []),
       )
-      return $.evolve({ chatDrafts }).run(...commands)
     },
     SubmittedChatDraft: ($, { pairingId, sessionId, requestId, afterTurn, latest }) => {
       const open = { pairingId, sessionId }
       const draft = $.model.chatDrafts[composerKey(open)] ?? emptyChatDraft
-      const words = fieldWords(draft)
-      if (draft.sending !== null || !saysSomething(words) || draft.look?.summary?._tag === 'Coming')
+      const baseWords = fieldWords(draft)
+      const activeFiles = draft.look?.edits
+        ? draft.files.filter((file) => file.status !== 'ready')
+        : draft.files
+      if (
+        draft.sending !== null ||
+        draft.look?.summary?._tag === 'Coming' ||
+        !chatDraftSendable(baseWords, activeFiles, draft.pendingPictures)
+      )
         return $.model
+      const words = draft.look?.edits
+        ? wordsWithFiles(draft.look.edits.words, activeFiles)
+        : composedWords(draft)
+      const sentIds = new Set(words.pictures.map(({ id }) => id))
+      const phoneUploads = Object.fromEntries(
+        Object.entries(draft.phoneUploads).map(([id, staged]) => [
+          id,
+          sentIds.has(id) ? { ...staged, unsent: false } : staged,
+        ]),
+      )
       const { look } = draft
       const sending = {
         ...words,
@@ -2277,7 +3125,8 @@ export const Owner = Native.component({
       }
       const { chatDrafts, commands } = changedDraft($.model, open, () => ({
         ...draft,
-        ...(look?.edits ? {} : { ...noWords, returned: 0, putAhead: null }),
+        ...(look?.edits ? {} : { ...noWords, files: [], pendingPictures: [], returned: 0, putAhead: null }),
+        phoneUploads,
         ...(look === null
           ? {}
           : {
@@ -2344,10 +3193,28 @@ export const Owner = Native.component({
       return $.evolve({ chatDrafts })
     },
     DeliveredWords: ($, { requestId, ...open }) => {
-      const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>
-        draft.sending?.requestId === requestId ? { ...draft, sending: null } : draft,
-      )
-      return $.evolve({ chatDrafts }).run(...commands)
+      const cleanupPaths: Array<string> = []
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) => {
+        if (draft.sending?.requestId !== requestId) return draft
+        const sentIds = new Set(draft.sending.pictures.map(({ id }) => id))
+        const keptIds = new Set([
+          ...draft.pictures.map(({ id }) => id),
+          ...draft.pendingPictures.map(({ id }) => id),
+          ...draft.files.map(({ id }) => id),
+          ...(draft.look?.edits?.words.pictures.map(({ id }) => id) ?? []),
+        ])
+        const phoneUploads = Object.fromEntries(
+          Object.entries(draft.phoneUploads).filter(([id, staged]) => {
+            if (sentIds.has(id) && !keptIds.has(id)) {
+              cleanupPaths.push(staged.path)
+              return false
+            }
+            return true
+          }),
+        )
+        return { ...draft, sending: null, phoneUploads }
+      })
+      return $.evolve({ chatDrafts }).run(...commands, ...cleanupPaths.map(removeUploadCommand))
     },
     RefusedWords: ($, { requestId, message, ...open }) => {
       const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>
@@ -2444,9 +3311,10 @@ export const Owner = Native.component({
     Appearance.onChange((scheme) => OwnerMessage.ChangedColorScheme({ scheme })),
     StatusBar.configure({ style: model.dark ? 'light-content' : 'dark-content' }),
     ...(model.foreground ? model.homes.map((home) => linkTo(linkTarget(home.pairing))) : []),
+    ...attachmentSubscriptions(model),
     model.foreground && ticks(model) && clock,
     pushTokens,
     notificationTaps,
   ],
-  parts: (_, model) => ({ dark: model.dark }),
+  parts: (_, model) => ({ dark: model.dark, attachOpen: model.attachSheet !== null }),
 })

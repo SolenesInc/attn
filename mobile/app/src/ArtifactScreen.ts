@@ -33,10 +33,11 @@ import {
   maxArtifactBytes,
   type CommentLayer,
 } from './artifactPage'
-import { AskScreen, AskSend, askContext, type OpenAsk } from './AskScreen'
-import { AppMessage, isOwnerMessage, type OwnerModel } from './model'
+import { AskScreen, AskSend, askAttachmentGalleryRequest, askContext, type OpenAsk } from './AskScreen'
+import { ReadUploadGallery } from './attachments'
+import { AppMessage, Zoom, isOwnerMessage, type OwnerModel } from './model'
 import { Owner, answeringOf, askRowOf, draftOf, replyFailure, unsentIn } from './Owner'
-import { paletteOf } from './Page'
+import { ZoomView, paletteOf, zoomAfter, zoomWidths } from './Page'
 import { Phone, PhoneError } from './Phone'
 import { mounted, navigationOf } from './routes'
 import {
@@ -345,6 +346,7 @@ const answerableAsk = (
     draft,
     sending: answering?.status === 'sending',
     error: answering?.status === 'failed' ? answering.message : '',
+    attachError: owner.askAttachNotes[key] ?? '',
     followsOpen: false,
     ownWords: false,
     unsent: unsentIn(owner, pairingId, row.ask),
@@ -376,6 +378,8 @@ export const Artifact = Native.component({
     commentFailure: Schema.String,
     sent: Schema.Finite,
     offered: Schema.NullOr(Offered),
+    zoom: Schema.NullOr(Zoom),
+    zoomWidth: Schema.NullOr(Schema.Finite),
   }),
   message: AppMessage,
   reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
@@ -396,6 +400,8 @@ export const Artifact = Native.component({
       commentFailure: '',
       sent: 0,
       offered: null,
+      zoom: null,
+      zoomWidth: null,
     }).run(mounted),
   update: ($, message) => {
     const begin = () => {
@@ -570,15 +576,32 @@ export const Artifact = Native.component({
         })
       case 'FailedSendComments':
         return comments({ sending: false, commentFailure: message.message })
+      case 'PressedAskAttachmentImage': {
+        const gallery = askAttachmentGalleryRequest(
+          $.reads.owner,
+          message.pairingId,
+          message.askId,
+          message.questionKey,
+          message.id,
+        )
+        return gallery ? $.run(ReadUploadGallery.make(gallery)) : $.model
+      }
+      case 'OpenedUploadGallery':
+        return $.evolve({ zoom: { kind: 'gallery', pictures: message.pictures, at: message.at } })
+      case 'FailedUploadGallery':
+        return $.model
       default: {
+        const zoom = zoomAfter(message)
+        if (zoom) return $.evolve(zoom)
         const go = navigationOf(message)
         return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
       }
     }
   },
-  subscriptions: ({ props }) => [
+  subscriptions: ({ props, model }) => [
     artifactChanges(props.pairingId, props.artifactId),
     pageMessages(props.pairingId, props.artifactId),
+    model.zoom !== null && zoomWidths,
   ],
   view: (h, model) => {
     const owner = h.reads.owner
@@ -819,6 +842,7 @@ export const Artifact = Native.component({
                     )
                   : null,
               ),
+            ZoomView(h, owner, model.zoom, model.zoomWidth),
           ),
     })
   },

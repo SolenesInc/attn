@@ -111,8 +111,8 @@ class AttnFilesModule : Module() {
       startPickFiles(PickManyOptions.parse(options), promise)
     }
 
-    AsyncFunction("pastePhoto") { options: Map<String, Any?> ->
-      PasteboardPhoto.paste(context, uploads, PickOneOptions.parse(options).mode)?.toMap()
+    AsyncFunction("pastePhoto") { options: Map<String, Any?>, promise: Promise ->
+      startPastePhoto(PickOneOptions.parse(options), promise)
     }
 
     AsyncFunction("readUploadChunk") { path: String, offset: Int, length: Int ->
@@ -126,9 +126,26 @@ class AttnFilesModule : Module() {
 
   private fun shared(path: String): Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", saved.at(path))
 
+  private fun startPastePhoto(options: PickOneOptions, promise: Promise) {
+    val appContextRef = try {
+      context
+    } catch (error: FilesFailure) {
+      promise.reject(error)
+      return
+    }
+    val clipContext = appContext.currentActivity ?: appContextRef
+    val uploadsRef = Uploads(File(appContextRef.cacheDir, "attn-files"))
+    PasteboardPhoto.pasteAsync(clipContext, uploadsRef, options.mode, worker) { result ->
+      result.fold(
+        onSuccess = { staged -> promise.resolve(staged?.toMap()) },
+        onFailure = { error -> promise.reject(FilesFailure.wrapping(error)) },
+      )
+    }
+  }
+
   private fun startPickPhotos(options: PickManyOptions, promise: Promise) {
-    if (options.max < 1) {
-      promise.reject(FilesFailure("max must be at least 1"))
+    if (options.max < 0) {
+      promise.reject(FilesFailure("max must not be negative"))
       return
     }
     val host = try {
@@ -142,12 +159,15 @@ class AttnFilesModule : Module() {
       promise.reject(FilesFailure("a picker is already open"))
       return
     }
+    val platformLimit = MediaStore.getPickImagesMaxLimit()
     val intent = Intent(MediaStore.ACTION_PICK_IMAGES).apply {
       type = "image/*"
-      if (options.max > 1) {
-        val limit = minOf(options.max, MediaStore.getPickImagesMaxLimit())
-        if (limit > 1) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, limit)
+      val limit = when {
+        options.max == 0 -> platformLimit
+        options.max > 1 -> minOf(options.max, platformLimit)
+        else -> 1
       }
+      if (limit > 1) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, limit)
     }
     launchPicker(host, intent, pending, "this device has no photo picker")
   }
@@ -189,8 +209,8 @@ class AttnFilesModule : Module() {
   }
 
   private fun startPickFiles(options: PickManyOptions, promise: Promise) {
-    if (options.max < 1) {
-      promise.reject(FilesFailure("max must be at least 1"))
+    if (options.max < 0) {
+      promise.reject(FilesFailure("max must not be negative"))
       return
     }
     val host = try {
@@ -207,7 +227,7 @@ class AttnFilesModule : Module() {
     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
       addCategory(Intent.CATEGORY_OPENABLE)
       type = "*/*"
-      putExtra(Intent.EXTRA_ALLOW_MULTIPLE, options.max > 1)
+      putExtra(Intent.EXTRA_ALLOW_MULTIPLE, options.max != 1)
     }
     launchPicker(host, intent, pending, "this device has no file picker")
   }
@@ -331,13 +351,15 @@ class AttnFilesModule : Module() {
   private fun extractUris(intent: Intent, max: Int): List<Uri> {
     val clip = intent.clipData
     if (clip != null && clip.itemCount > 0) {
-      val list = ArrayList<Uri>(minOf(clip.itemCount, max))
-      for (i in 0 until minOf(clip.itemCount, max)) {
+      val count = if (max > 0) minOf(clip.itemCount, max) else clip.itemCount
+      val list = ArrayList<Uri>(count)
+      for (i in 0 until count) {
         clip.getItemAt(i)?.uri?.let { list += it }
       }
       return list
     }
-    return listOfNotNull(intent.data).take(max)
+    val single = listOfNotNull(intent.data)
+    return if (max > 0) single.take(max) else single
   }
 
   private fun claimPick(pending: PendingPick): Boolean = synchronized(pickLock) {

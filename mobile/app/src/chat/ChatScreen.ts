@@ -26,7 +26,7 @@ import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/r
 import type { ChatAssistantRow, ChatReasoningRow, ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
-import { homeFilesApi, homePushBellApi, homeTreeApi } from 'attn-phone-core/link'
+import { homeAttachmentsApi, homeFilesApi, homePushBellApi, homeTreeApi } from 'attn-phone-core/link'
 import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import {
@@ -40,6 +40,7 @@ import {
   type QueueSession,
 } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
+import { ReadUploadGallery, chatDraftAttachmentError, type GallerySource } from '../attachments'
 import { artifactLink } from '../artifactPage'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
@@ -58,7 +59,7 @@ import {
   type OwnerModel,
 } from '../model'
 import { composerKey, emptyChatDraft, fieldWords } from '../chatDrafts'
-import { Owner, hideKeyboard, pageIn, placeFilesCommand, replyFailure, saysSomething } from '../Owner'
+import { Owner, hideKeyboard, pageIn, placeFilesCommand, replyFailure } from '../Owner'
 import { ZoomView, carries, diagramShown, zoomAfter, zoomWidths } from '../Page'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
@@ -1517,13 +1518,80 @@ export const ChatScreen = Native.component({
         const gallery = galleryOf(model.pictures, message.ids, message.id)
         return gallery ? $.evolve({ zoom: gallery }) : model
       }
+      case 'PressedDraftPicture': {
+        const words = fieldWords(draft)
+        const sources: Array<GallerySource & { readonly id: string }> = []
+        const total = words.pictures.length + draft.pendingPictures.length
+        words.pictures.forEach((pic, index) => {
+          const name = total === 1 ? 'Picture' : `Picture ${index + 1}`
+          const loaded = model.pictures[pic.id]
+          const staged = draft.phoneUploads[pic.id]
+          if (loaded?.status === 'loaded') {
+            sources.push({ id: pic.id, kind: 'url', url: loaded.url, name })
+          } else if (staged !== undefined) {
+            sources.push({
+              id: pic.id,
+              kind: 'upload',
+              path: staged.path,
+              size: staged.size,
+              mediaType: staged.mediaType,
+              name,
+            })
+          }
+        })
+        for (const pending of draft.pendingPictures) {
+          const staged = draft.phoneUploads[pending.id]
+          if (staged !== undefined) {
+            sources.push({
+              id: pending.id,
+              kind: 'upload',
+              path: staged.path,
+              size: staged.size,
+              mediaType: staged.mediaType,
+              name: pending.name,
+            })
+          }
+        }
+        const at = sources.findIndex((source) => source.id === message.id)
+        if (at < 0) return model
+        const urls = sources.flatMap((source) =>
+          source.kind === 'url' ? [{ url: source.url, name: source.name }] : [],
+        )
+        if (urls.length === sources.length) {
+          return $.evolve({
+            zoom: {
+              kind: 'gallery',
+              pictures: urls,
+              at,
+            },
+          })
+        }
+        return $.run(
+          ReadUploadGallery.make({
+            sources: sources.map((source) =>
+              source.kind === 'url'
+                ? { kind: 'url' as const, url: source.url, name: source.name }
+                : {
+                    kind: 'upload' as const,
+                    path: source.path,
+                    size: source.size,
+                    mediaType: source.mediaType,
+                    name: source.name,
+                  },
+            ),
+            at,
+          }),
+        )
+      }
       case 'PressedImage': {
         const gallery = messageGalleryRequest(seen, model.messageImages, message.key, parsedRow)
         return gallery ? $.run(ReadMessageGallery.make(gallery)) : model
       }
       case 'OpenedMessageGallery':
+      case 'OpenedUploadGallery':
         return $.evolve({ zoom: { kind: 'gallery', pictures: message.pictures, at: message.at } })
       case 'FailedMessageGallery':
+      case 'FailedUploadGallery':
         return $.evolve({ toast: message.message }).run(WaitBeforeCopyToastEnds.make())
       case 'PressedLink': {
         const artifact = artifactLink(message.url)
@@ -1581,14 +1649,18 @@ export const ChatScreen = Native.component({
     const queued = state?.inbox ?? []
     const calls = local.view?.waiting.calls ?? []
     const continues = !away && sends && !local.continuing && canContinue(view)
-    const note = local.note || draftNote(draft, home.pairing.homeName)
+    const note = local.note || draftNote(draft, home.pairing.homeName) || chatDraftAttachmentError(draft)
     const words = fieldWords(draft)
+    const activeFiles = draft.look?.edits
+      ? draft.files.filter((file) => file.status !== 'ready')
+      : draft.files
     const tree = home.api >= homeTreeApi && state?.place !== undefined ? local.view?.tree : undefined
     const standing = look && state?.place !== undefined ? standingAt(look, state.place, tree) : undefined
     const brief = local.permission.face.shows !== 'nothing'
     const treeOpen = (state?.branches ?? 0) > 1 ? local.tree === 'open' : undefined
     const looking = local.view?.looking
-    const pictured = words.pictures.length > 0
+    const pictured = words.pictures.length > 0 || draft.pendingPictures.length > 0 || activeFiles.length > 0
+    const hasDraftContent = words.text.trim() !== '' || pictured
     const returned = look?.edits ? 0 : draft.returned
     const fits = fieldFits(local.permission, {
       continues,
@@ -1686,9 +1758,7 @@ export const ChatScreen = Native.component({
                 Composer(h, palette, open, draft, {
                   bot: session.bot === null ? null : session.title,
                   action:
-                    local.view === null
-                      ? 'Send'
-                      : composerAction(local.view, saysSomething(words), look !== null),
+                    local.view === null ? 'Send' : composerAction(local.view, hasDraftContent, look !== null),
                   place: standing && {
                     panel: PlacePanel(h, palette, open, standing, {
                       works: state?.status !== 'idle',
@@ -1699,6 +1769,7 @@ export const ChatScreen = Native.component({
                   },
                   latest: state?.place ?? null,
                   live: sends,
+                  canAttach: home.api >= homeAttachmentsApi,
                   stops: local.stop?.status !== 'sent' && state?.stopTarget !== undefined,
                   hidden: isWriting(local.permission),
                   fits,

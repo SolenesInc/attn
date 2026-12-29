@@ -4,6 +4,8 @@ import * as NativeRouter from '@effect/ui-native/NativeRouter'
 import * as Component from '@effect/ui/Component'
 import * as UiSchema from '@effect/ui/UiSchema'
 import { Layer, Schema } from 'effect'
+import { AttachSheet } from './AttachSheet'
+import { DiscardAttachment, PickAttachments, ReadUploadGallery, RemoveUpload } from './attachments'
 import { Approvals } from './ApprovalsScreen'
 import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
 import { AskCommand } from './AskCommandScreen'
@@ -278,7 +280,7 @@ export const AppNoDeps = Native.component({
   ],
   view: (h, { stack, width, tabs }) =>
     Owner(h, {
-      view: ({ dark: isDark }) => {
+      view: ({ dark: isDark, attachOpen }) => {
         const palette = isDark ? dark : light
         const columns = columnsIn(width)
         const lists = listsIn(stack)
@@ -318,6 +320,7 @@ export const AppNoDeps = Native.component({
                       .on('layout', ({ layout }) => RootMessage.MeasuredTabs({ height: layout.height }))
                       .children(TabBar(h, { props: { tab: rootOf(stack) } })),
                 DiagramRenderers(h, { key: 'diagrams' }),
+                attachOpen ? AttachSheet(h, { key: 'attach-sheet', props: { dark: isDark } }) : null,
               ),
           )
       },
@@ -369,6 +372,10 @@ export const appLayers = Layer.mergeAll(
   LoadPicture.layer,
   LoadMessageImage.layer,
   ReadMessageGallery.layer,
+  PickAttachments.layer,
+  DiscardAttachment.layer,
+  RemoveUpload.layer,
+  ReadUploadGallery.layer,
   LoadArtifact.layer,
   ListNotebookFolder.layer,
   FindNotes.layer,

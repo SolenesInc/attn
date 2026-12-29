@@ -4,7 +4,7 @@ import type { Pairing } from 'attn-phone-core/pairing'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { chatIcons } from '../chatIcons.generated'
 import { viewName } from '../native'
-import type { ChatPalette, H } from '../ui'
+import type { ChatPalette, H, Palette } from '../ui'
 import { ApprovalMark } from './Clocks'
 
 export type ChatIcon = keyof typeof chatIcons
@@ -22,7 +22,7 @@ export const turning = Native.defineView(
   { viewName: () => viewName('AttnTurn') },
 )
 
-export const Spinner = (h: H, palette: ChatPalette, size: number) =>
+export const Spinner = (h: H, palette: Pick<Palette, 'line' | 'working'>, size: number) =>
   turning
     .prop('spins', true)
     .prop('testID', 'chat-spinner')

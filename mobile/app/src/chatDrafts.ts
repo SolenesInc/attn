@@ -2,6 +2,7 @@ import * as Command from '@effect/ui/Command'
 import {
   DraftCopy,
   Words,
+  extractChatFiles,
   heard,
   homeHas,
   includes,
@@ -11,6 +12,7 @@ import {
   sameWords,
   saysNothing,
   together,
+  wordsWithFiles,
 } from 'attn-phone-core/chat/draft'
 import { writtenFor } from 'attn-phone-core/chat/look'
 import type { Home } from 'attn-phone-core/queue'
@@ -98,6 +100,9 @@ export const composerKey = (open: OpenSession) => `${open.pairingId}/${open.sess
 
 export const emptyChatDraft: ChatDraft = {
   ...noWords,
+  pendingPictures: [],
+  files: [],
+  phoneUploads: {},
   note: '',
   returned: 0,
   sending: null,
@@ -111,16 +116,52 @@ export const emptyChatDraft: ChatDraft = {
 
 const wordsOf = ({ text, pictures }: Words): Words => ({ text, pictures })
 
+export const composedWords = ({
+  text,
+  pictures,
+  files,
+}: Pick<ChatDraft, 'text' | 'pictures' | 'files'>): Words => wordsWithFiles({ text, pictures }, files)
+
+const splitFiles = (
+  draft: Pick<ChatDraft, 'files'>,
+  words: Words,
+): Pick<ChatDraft, 'text' | 'pictures' | 'files'> => {
+  const extracted = extractChatFiles(words.text)
+  const readyMeta = new Map(
+    draft.files
+      .filter((file) => file.status === 'ready' && file.path !== null)
+      .map((file) => [file.path!, file]),
+  )
+  const ready = extracted.attached.map((file) => {
+    const prev = file.path === null ? undefined : readyMeta.get(file.path)
+    return prev ? { ...file, size: prev.size, mediaType: prev.mediaType } : file
+  })
+  const active = draft.files.filter((file) => file.status !== 'ready')
+  return { text: extracted.text, pictures: words.pictures, files: [...ready, ...active] }
+}
+
 const ahead = (words: string, text: string): string => (text.trim() === '' ? words : `${words}\n\n${text}`)
 
 export const withMessagesAhead = (draft: ChatDraft, back: ReadonlyArray<Words>): ChatDraft => {
-  const all = together([...back, draft])
-  const words = together(back).text
-  if (words === '') return { ...draft, ...all, text: draft.pictures.length > 0 ? all.text : draft.text }
+  const backWords = together(back)
+  const backExtracted = extractChatFiles(backWords.text)
+  const merged = together([
+    { text: backExtracted.text, pictures: backWords.pictures },
+    { text: draft.text, pictures: draft.pictures },
+  ])
+  const all = wordsWithFiles(merged, [...backExtracted.attached, ...draft.files])
+  const split = splitFiles(draft, all)
+  const words = backExtracted.text
+  if (words === '')
+    return {
+      ...draft,
+      ...split,
+      text: draft.pictures.length > 0 ? split.text : draft.text,
+    }
   const { putAhead } = draft
   return {
     ...draft,
-    ...all,
+    ...split,
     putAhead:
       putAhead === null
         ? { words, of: draft.text }
@@ -150,7 +191,8 @@ export const typedInto = (draft: ChatDraft, value: string): ChatDraft => {
 export const fieldWords = (draft: ChatDraft): Words => wordsOf(draft.look?.edits?.words ?? draft)
 
 const copyOf = (open: OpenSession, draft: ChatDraft): DraftCopy | null => {
-  const words = draft.look?.edits?.changed ? together([draft, writtenFor(draft.look)]) : wordsOf(draft)
+  const base = composedWords(draft)
+  const words = draft.look?.edits?.changed ? together([base, writtenFor(draft.look)]) : base
   return draft.sending === null && homeHas(draft.kept, words)
     ? null
     : {
@@ -163,7 +205,7 @@ const copyOf = (open: OpenSession, draft: ChatDraft): DraftCopy | null => {
 
 const storageFollows = (open: OpenSession, before: ChatDraft, after: ChatDraft) => {
   const untouched =
-    sameWords(before, after) &&
+    sameWords(composedWords(before), composedWords(after)) &&
     before.sending === after.sending &&
     before.kept === after.kept &&
     before.look === after.look
@@ -191,16 +233,20 @@ export const changedDraft = (
   const key = composerKey(open)
   const before = chatDrafts[key] ?? emptyChatDraft
   const changed = change(before)
-  const words = wordsOf(changed)
+  const words = composedWords(changed)
+  const beforeWords = composedWords(before)
   const { kept } = changed
   const unsaved = homeReached(homes, open.pairingId) && kept.saving === null && !homeHas(kept, words)
-  const moves = unsaved && (going !== 'edited' || !sameWords(before, words))
+  const moves = unsaved && (going !== 'edited' || !sameWords(beforeWords, words))
   const saves = moves && (going === 'now' || saysNothing(words))
   const generation = kept.generation + 1
   const after = saves ? { ...changed, kept: { ...kept, sent: words, saving: generation } } : changed
-  const { note, sending, stops, look, departed, departures } = after
+  const { note, sending, stops, look, departed, departures, pendingPictures, files, phoneUploads } = after
   const blank =
     saysNothing(words) &&
+    pendingPictures.length === 0 &&
+    files.length === 0 &&
+    Object.keys(phoneUploads).length === 0 &&
     note === '' &&
     sending === null &&
     stops.length === 0 &&
@@ -234,11 +280,25 @@ const changedDrafts = (
     { chatDrafts: model.chatDrafts, commands: [] },
   )
 
+const keptPhoneUploads = (draft: ChatDraft): ChatDraft['phoneUploads'] => {
+  const keptIds = new Set([
+    ...draft.pictures.map(({ id }) => id),
+    ...draft.pendingPictures.map(({ id }) => id),
+    ...draft.files.map(({ id }) => id),
+    ...(draft.look?.edits?.words.pictures.map(({ id }) => id) ?? []),
+    ...(draft.sending?.pictures.map(({ id }) => id) ?? []),
+  ])
+  return Object.fromEntries(Object.entries(draft.phoneUploads).filter(([id]) => keptIds.has(id)))
+}
+
 const takes = (draft: ChatDraft, { take, kept }: ReturnType<typeof met>, theirs: Words): ChatDraft => {
+  const mine = composedWords(draft)
   if (take === 'mine') return { ...draft, kept }
-  if (take === 'theirs' || includes(theirs, draft))
-    return { ...draft, ...wordsOf(theirs), returned: 0, putAhead: null, kept }
-  return { ...(includes(draft, theirs) ? draft : withMessagesAhead(draft, [theirs])), kept }
+  if (take === 'theirs' || includes(theirs, mine)) {
+    const next: ChatDraft = { ...draft, ...splitFiles(draft, theirs), returned: 0, putAhead: null, kept }
+    return { ...next, phoneUploads: keptPhoneUploads(next) }
+  }
+  return { ...(includes(mine, theirs) ? draft : withMessagesAhead(draft, [theirs])), kept }
 }
 
 const chatsOf = (drafts: Drafts, pairingId: string): ReadonlyArray<OpenSession> => {
@@ -262,7 +322,7 @@ export const metDrafts = (
     opens,
     (draft, { sessionId }) => {
       const { generation, words } = theirs.get(sessionId) ?? { generation: 0, words: noWords }
-      return takes(draft, met(draft.kept, draft, generation, words), words)
+      return takes(draft, met(draft.kept, composedWords(draft), generation, words), words)
     },
     'rested',
   )
@@ -274,7 +334,7 @@ export const heardDraft = (
   { sessionId, generation, words }: HomeChatDraft,
 ): Changed =>
   changedDraft(model, { pairingId, sessionId }, (draft) =>
-    takes(draft, heard(draft.kept, draft, generation, words), words),
+    takes(draft, heard(draft.kept, composedWords(draft), generation, words), words),
   )
 
 export const answeredSave = (
@@ -311,7 +371,7 @@ export const answeredSave = (
 export const restoredDrafts = (copies: ReadonlyArray<DraftCopy>): Drafts =>
   Object.fromEntries(
     copies.map(({ words, sending, kept, ...open }) => {
-      const draft = { ...emptyChatDraft, ...words, kept }
+      const draft: ChatDraft = { ...emptyChatDraft, ...splitFiles(emptyChatDraft, words), kept }
       const restored =
         sending === null ? draft : { ...withMessagesAhead(draft, [sending]), returned: 1, putAhead: null }
       return [composerKey(open), restored]

@@ -137,23 +137,36 @@ shows its messages, its cards and the calls that wait for you, and no other work
 The button beside the message field changes with the chat:
 
 - **Send** starts a turn while the agent is idle.
-- **Steer** shows while the agent works and your message has words or pictures.
-  Tap it to add the message to the running turn. Touch and hold it to make the
-  message wait for the turn's end.
+- **Steer** shows while the agent works and your message has words, pictures or
+  files. Tap it to add the message to the running turn. Touch and hold it to
+  make the message wait for the turn's end.
 - **Stop** shows while the agent works and your message is empty. The phone asks
   before it stops the turn.
 - **Queue** shows while the agent compacts the conversation with no turn running
-  and your message has words or pictures. The message waits until that is done.
+  and your message has words, pictures or files. The message waits until that is
+  done.
 
 The header counts the messages that wait. Tap the count to read them. When you
 stop a turn, your waiting messages return to the message field, ahead of anything
 you typed since, with their pictures above the words. **Show start** goes to the
-first of the words. Tap **×** on a picture to take it off. You can send pictures
-without words.
+first of the words.
 
-Messages show the pictures that you attached on the computer. Tap one to see it
-full screen. The computer sends the phone a smaller copy of a very large picture,
-and the agent always gets the original. You cannot add a picture from the phone.
+Messages show pictures attached from the computer or the phone. Tap one to see
+it full screen. The computer sends the phone a smaller copy of a very large
+picture, while the agent gets the full copy stored on your computer.
+
+Tap **Attach** beside the message field to add photos or files from **Photo
+Library**, **Take photo**, **Choose file** or **Paste photo**. Photos upload to
+the chat and send inline (large chat photos are scaled down before upload).
+Other files upload to the agent's machine and send their path so the agent can
+read them directly. You can send photos or files without words, and **×**
+removes one. **Send**, **Steer** and **Queue** stay disabled until every
+attachment is ready. On a short screen, a summary chip such as **2 attachments**
+stands for the tray; tap it to hide the keyboard and see the thumbnails and
+files. You can also attach photos and files to file questions and your note in
+an ask. Against an older attn on your computer, the phone hides **Attach** in
+chats and ask notes, and shows file questions as "Answer this in attn on your
+computer."
 
 After a turn that stopped or failed, **Continue** lets the agent go on. When the
 agent needs an approval, a panel above the message field shows the request and
@@ -208,7 +221,7 @@ judges that the agent needs your answer. A reply that only ends with a question
 sends nothing.
 
 When an agent only tells you something, the button under it in the app is
-**Dismiss** until you write a note, and then **Send**. If the text is a few
+**Dismiss** until you write a note or attach a file, and then **Send**. If the text is a few
 short paragraphs with no headings, lists, code, pictures or links, and follows up
 no earlier ask, the notification shows all of it, with **Dismiss** to close it
 without opening the app.

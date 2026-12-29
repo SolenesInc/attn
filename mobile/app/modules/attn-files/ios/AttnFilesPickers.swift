@@ -13,7 +13,7 @@ enum PickMode: String, Enumerable {
 }
 
 struct PickManyOptions: Record {
-  @Field var max: Int = 1
+  @Field var max: Int = 0
   @Field var mode: PickMode = .chat
 }
 
@@ -626,6 +626,9 @@ final class PhotoPicker: NSObject, PHPickerViewControllerDelegate, UIAdaptivePre
   private var maxCount: Int = 1
 
   func present(from presenter: UIViewController) -> Bool {
+    guard presenter.viewIfLoaded?.window != nil, presenter.presentedViewController == nil else {
+      return false
+    }
     var config = PHPickerConfiguration()
     config.filter = .images
     config.selectionLimit = maxCount
@@ -634,7 +637,7 @@ final class PhotoPicker: NSObject, PHPickerViewControllerDelegate, UIAdaptivePre
     controller.delegate = self
     controller.presentationController?.delegate = self
     presenter.present(controller, animated: true)
-    return controller.presentingViewController != nil
+    return true
   }
 
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
@@ -779,13 +782,16 @@ final class CameraPicker: NSObject, UIImagePickerControllerDelegate, UINavigatio
   }
 
   func present(from presenter: UIViewController) -> Bool {
+    guard presenter.viewIfLoaded?.window != nil, presenter.presentedViewController == nil else {
+      return false
+    }
     let controller = UIImagePickerController()
     controller.sourceType = .camera
     controller.mediaTypes = [UTType.image.identifier]
     controller.delegate = self
     controller.presentationController?.delegate = self
     presenter.present(controller, animated: true)
-    return controller.presentingViewController != nil
+    return true
   }
 
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
@@ -847,12 +853,15 @@ final class DocumentPicker: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
   }
 
   func present(from presenter: UIViewController) -> Bool {
+    guard presenter.viewIfLoaded?.window != nil, presenter.presentedViewController == nil else {
+      return false
+    }
     let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
-    controller.allowsMultipleSelection = maxCount > 1
+    controller.allowsMultipleSelection = maxCount != 1
     controller.delegate = self
     controller.presentationController?.delegate = self
     presenter.present(controller, animated: true)
-    return controller.presentingViewController != nil
+    return true
   }
 
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
@@ -881,7 +890,7 @@ final class DocumentPicker: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
     guard !done else { return }
     done = true
-    let chosen = Array(urls.prefix(maxCount))
+    let chosen = maxCount > 0 ? Array(urls.prefix(maxCount)) : urls
     let mode = self.mode
     let finished = self.finished
     let staging = Task.detached(priority: .userInitiated) { () -> Result<[PickedFile], Error> in
@@ -942,41 +951,27 @@ enum PasteboardPhoto {
     (.bmp, "bmp"),
   ]
 
-  private enum ClipboardPayload: Sendable {
-    case data(Data, String, String?)
-    case image(UIImage)
-  }
-
   static func paste(mode: PickMode) async throws -> PickedFile? {
-    let payload: ClipboardPayload? = await MainActor.run {
+    try await Task.detached(priority: .userInitiated) {
       let pasteboard = UIPasteboard.general
       let available = pasteboard.types.compactMap(UTType.init)
       for type in available {
         if type.conforms(to: .svg) { continue }
         guard let (_, ext) = rasterTypes.first(where: { type.conforms(to: $0.0) }) else { continue }
         if let data = pasteboard.data(forPasteboardType: type.identifier), !data.isEmpty {
-          return .data(data, "pasted-image.\(ext)", type.preferredMIMEType)
+          let staged = try Uploads.stageData(
+            data, name: "pasted-image.\(ext)", hintMediaType: type.preferredMIMEType, mode: mode)
+          guard staged.isImage else {
+            try? Uploads.remove(staged.path)
+            return nil
+          }
+          return staged
         }
       }
       if pasteboard.hasImages, let image = pasteboard.image {
-        return .image(image)
-      }
-      return nil
-    }
-
-    guard let payload else { return nil }
-    return try await Task.detached(priority: .userInitiated) {
-      switch payload {
-      case .data(let data, let name, let mime):
-        let staged = try Uploads.stageData(data, name: name, hintMediaType: mime, mode: mode)
-        guard staged.isImage else {
-          try? Uploads.remove(staged.path)
-          return nil
-        }
-        return staged
-      case .image(let image):
         return try Uploads.stageUIImage(image, name: "pasted-image.png", mode: mode, preferJpeg: false)
       }
+      return nil
     }.value
   }
 }

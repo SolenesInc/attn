@@ -1,8 +1,12 @@
 import { Locator, type TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import type { CommandBlock, CommandRun, Part, PhoneAsk, Question } from 'attn-phone-core/asks/ask'
-import { homeAskDismissApi } from 'attn-phone-core/link'
+import { toBase64 } from 'attn-phone-core/bytes'
+import { homeArtifactsApi, homeAskDismissApi, homeAttachmentsApi } from 'attn-phone-core/link'
 import type { Pairing } from 'attn-phone-core/pairing'
+import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { askCommandTerminalId } from './terminal/Island'
 import {
@@ -12,6 +16,7 @@ import {
   personal,
   phone,
   role,
+  session,
   testId,
   textbox,
   type World,
@@ -1528,4 +1533,449 @@ describe('asks on the phone', () => {
         }),
       ),
   )
+})
+
+describe('attaching photos and files in an ask', () => {
+  const fileQuestion = (
+    key = 'q1',
+    prompt = 'Attach screenshots',
+    when: Question['when'] = [],
+  ): Question => ({
+    key,
+    kind: 'file',
+    prompt,
+    context: null,
+    choices: [],
+    recommended: null,
+    default: null,
+    when,
+    number: null,
+  })
+
+  const pickedPhoto = (name: string, path: string, size = 1200) => ({
+    name,
+    uri: `file:///cache/attn-files/uploads/${path}`,
+    path,
+    size,
+    mediaType: 'image/png',
+    isImage: true,
+    width: 1000,
+    height: 750,
+  })
+
+  const pickedFile = (name: string, path: string, mediaType = 'application/pdf', size = 2400) => ({
+    name,
+    uri: `file:///cache/attn-files/uploads/${path}`,
+    path,
+    size,
+    mediaType,
+    isImage: false,
+  })
+
+  const atApi = <E>(
+    api: number,
+    body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>,
+    pairings: ReadonlyArray<Pairing> = [personal],
+  ) =>
+    phone({ pairings }, (w) =>
+      Effect.gen(function* () {
+        for (const pairing of pairings) yield* w.home(pairing).welcome(api)
+        yield* body(w)
+      }),
+    )
+
+  const pickInto = (
+    w: World,
+    attachTestId: string,
+    source: 'photos' | 'camera' | 'files' | 'paste',
+    label: string,
+    files: ReadonlyArray<ReturnType<typeof pickedPhoto> | ReturnType<typeof pickedFile>>,
+  ) =>
+    Effect.gen(function* () {
+      yield* w.press(testId(attachTestId))
+      yield* w.expect(testId('attach-sheet')).toExist()
+      yield* w.press(role('button', label))
+      yield* w.expect(testId('attach-sheet')).toBeAbsent()
+      yield* w.answer(
+        w.take('pickAttachments', (call) => call.source === source && call.mode === 'ask'),
+        files,
+      )
+    })
+
+  it.effect(
+    'keeps computer-only fallback below homeAttachmentsApi and enables file question and note attach at api 54',
+    () =>
+      Effect.gen(function* () {
+        const fileAsk = ask('a-file', 1, [{ markdown: null, question: fileQuestion() }], 'Send the log')
+        yield* atApi(homeAttachmentsApi - 1, (w) =>
+          Effect.gen(function* () {
+            yield* arrive(w, personal, [fileAsk])
+            yield* openFirstAsk(w)
+            yield* w.expect(testId('ask-file-elsewhere')).toHaveText('Answer this in attn on your computer.')
+            yield* w.expect(testId('ask-attach-q1')).toBeAbsent()
+            yield* w.expect(testId('ask-attach-note')).toBeAbsent()
+          }),
+        )
+        yield* atApi(homeAttachmentsApi, (w) =>
+          Effect.gen(function* () {
+            yield* arrive(w, personal, [fileAsk])
+            yield* openFirstAsk(w)
+            yield* w.expect(testId('ask-file-elsewhere')).toBeAbsent()
+            yield* w.expect(testId('ask-attach-q1')).toExist()
+            yield* w.expect(testId('ask-attach-note')).toExist()
+          }),
+        )
+      }),
+  )
+
+  it.effect(
+    'uploads photos, PDFs, and unsupported TIFFs to file questions and notes, previews images in ZoomView, and submits attachment ids',
+    () =>
+      atApi(homeAttachmentsApi, (w) =>
+        Effect.gen(function* () {
+          const fileAsk = ask('a-up', 1, [{ markdown: null, question: fileQuestion() }], 'Send evidence')
+          yield* arrive(w, personal, [fileAsk])
+          yield* openFirstAsk(w)
+          w.setUploadDataUrl('screen.png', 'data:image/png;base64,SCREENPNG')
+
+          yield* pickInto(w, 'ask-attach-q1', 'photos', 'Photo Library', [
+            pickedPhoto('screen.png', 'screen.png', 1600),
+            pickedFile('guide.pdf', 'guide.pdf', 'application/pdf', 3200),
+          ])
+          yield* pickInto(w, 'ask-attach-note', 'files', 'Choose file', [
+            pickedFile('scan.tiff', 'scan.tiff', 'image/tiff', 5000),
+          ])
+
+          yield* w.expect(testId('ask-attachment-image')).toHaveCount(1)
+          yield* w.expect(testId('ask-attachment-file')).toHaveCount(2)
+          yield* w.expect(Locator.text('Uploading attachments…')).toExist()
+          assert.deepStrictEqual(yield* w.prop(testId('ask-send'), 'accessibilityState'), { disabled: true })
+
+          const [imgUp, pdfUp, tiffUp] = w.uploads()
+          assert.deepStrictEqual(imgUp!.owner, { kind: 'ask', id: 'a-up' })
+          yield* imgUp!.progress(800, 1600)
+          yield* w.expect(Locator.text('50%')).toExist()
+
+          yield* w.press(role('imagebutton', 'screen.png'))
+          assert.deepStrictEqual(yield* galleryIn(w), {
+            pictures: [{ url: 'data:image/png;base64,SCREENPNG', name: 'screen.png' }],
+            at: 0,
+          })
+          yield* w.press(Locator.inside(testId('zoom'), role('button', 'Done')))
+          yield* w.expect(testId('zoom')).toBeAbsent()
+
+          yield* imgUp!.finish({ mediaType: 'image/png', width: 1000, height: 750 })
+          yield* pdfUp!.finish({ mediaType: 'application/pdf' })
+          yield* tiffUp!.finish({ mediaType: 'image/tiff' })
+          yield* w.expect(Locator.text('Uploading attachments…')).toBeAbsent()
+          assert.deepStrictEqual(yield* w.prop(testId('ask-send'), 'accessibilityState'), { disabled: false })
+
+          yield* w.press(testId('ask-send'))
+          assert.deepStrictEqual(sentAnswer(w), {
+            pairingId: personal.id,
+            cmd: 'ask_answer',
+            ask_id: 'a-up',
+            answers: [{ key: 'q1', picked: [], attachments: [imgUp!.attachmentId, pdfUp!.attachmentId] }],
+            attachments: [tiffUp!.attachmentId],
+            note: '',
+          })
+          yield* answered(w)
+          assert.sameMembers(w.removedUploads(), ['screen.png', 'guide.pdf', 'scan.tiff'])
+        }),
+      ),
+  )
+
+  it.effect(
+    'switches a tell between Dismiss and Send on note attach, recovers from 1-hour expiry with a fresh UUID, aborts removals, and resumes transient failures on reconnect',
+    () =>
+      atApi(homeAttachmentsApi, (w) =>
+        Effect.gen(function* () {
+          const tell = ask('a-tell', 1, [{ markdown: 'Build finished.', question: null }], 'Heads up')
+          yield* arrive(w, personal, [tell])
+          yield* openFirstAsk(w)
+          yield* w.expect(testId('ask-dismiss')).toExist()
+
+          yield* pickInto(w, 'ask-attach-note', 'paste', 'Paste photo', [])
+          yield* w.expect(Locator.text('No image on the clipboard.')).toExist()
+
+          yield* pickInto(w, 'ask-attach-note', 'photos', 'Photo Library', [
+            pickedPhoto('proof.png', 'proof.png', 1000),
+            pickedPhoto('abort.png', 'abort.png', 1000),
+          ])
+          yield* w.expect(testId('ask-dismiss')).toBeAbsent()
+          yield* w.expect(testId('ask-send')).toExist()
+
+          const [proofUp, abortUp] = w.uploads()
+          yield* w.press(role('button', 'Remove abort.png'))
+          assert.isTrue(abortUp!.aborted)
+          assert.deepInclude(w.discarded(), { pairingId: personal.id, attachmentId: abortUp!.attachmentId })
+          assert.include(w.removedUploads(), 'abort.png')
+
+          yield* proofUp!.fail('network lost', false)
+          yield* w.home(personal).lost('offline')
+          yield* w.home(personal).welcome(homeAttachmentsApi)
+          assert.lengthOf(w.uploads(), 3)
+          assert.strictEqual(w.uploads()[2]!.attachmentId, proofUp!.attachmentId)
+          yield* w.uploads()[2]!.finish()
+
+          yield* w.type(textbox('Note'), 'Keep this note')
+          yield* w.press(testId('ask-send'))
+          yield* w.replyTo(answerRequest(w), {
+            event: 'ask_answer_result',
+            error: `attachment ${proofUp!.attachmentId} (proof.png) is discarded, expected ready`,
+          })
+          assert.strictEqual(yield* w.prop(textbox('Note'), 'value'), 'Keep this note')
+          yield* w.expect(Locator.text('Upload expired on home. Tap Retry to upload again.')).toExist()
+          yield* w.expect(role('button', 'Retry proof.png')).toExist()
+          assert.deepStrictEqual(yield* w.prop(testId('ask-send'), 'accessibilityState'), { disabled: true })
+
+          yield* w.press(role('button', 'Retry proof.png'))
+          assert.lengthOf(w.uploads(), 4)
+          const freshUp = w.uploads()[3]!
+          assert.notStrictEqual(freshUp.attachmentId, proofUp!.attachmentId)
+          assert.match(freshUp.attachmentId, /^[0-9a-f-]{36}$/)
+          yield* freshUp.finish()
+
+          yield* w.press(testId('ask-send'))
+          assert.deepStrictEqual(sentAnswer(w), {
+            pairingId: personal.id,
+            cmd: 'ask_answer',
+            ask_id: 'a-tell',
+            answers: [],
+            attachments: [freshUp.attachmentId],
+            note: 'Keep this note',
+          })
+          yield* answered(w)
+
+          const tell2 = ask('a-tell-2', 1, [{ markdown: 'Another note.', question: null }], 'Second')
+          yield* arrive(w, personal, [tell2])
+          yield* openFirstAsk(w)
+          yield* w.expect(testId('ask-dismiss')).toExist()
+          yield* pickInto(w, 'ask-attach-note', 'files', 'Choose file', [
+            pickedFile('x.txt', 'x.txt', 'text/plain', 40),
+          ])
+          yield* w.uploads().at(-1)!.finish()
+          yield* w.expect(testId('ask-dismiss')).toBeAbsent()
+          yield* w.press(role('button', 'Remove x.txt'))
+          yield* w.expect(testId('ask-dismiss')).toExist()
+        }),
+      ),
+  )
+
+  it.effect(
+    'handles one-tap asks, hidden conditional file questions, bot chat ask cards, and artifact answer sheets',
+    () =>
+      atApi(homeAttachmentsApi, (w) =>
+        Effect.gen(function* () {
+          const oneTapAsk = ask('a-one-tap', 2, [{ markdown: null, question: choiceQuestion }], 'Pick one')
+          const conditionalAsk = ask(
+            'a-cond-file',
+            1,
+            [
+              {
+                markdown: null,
+                question: {
+                  ...choiceQuestion,
+                  key: 'mode',
+                  prompt: 'Need evidence?',
+                  choices: [
+                    { label: 'Yes', description: null },
+                    { label: 'No', description: null },
+                  ],
+                  recommended: null,
+                },
+              },
+              {
+                markdown: null,
+                question: fileQuestion('proof', 'Attach evidence', [{ key: 'mode', op: 'eq', value: 'Yes' }]),
+              },
+            ],
+            'Conditional files',
+          )
+          yield* arrive(w, personal, [oneTapAsk, conditionalAsk])
+
+          yield* w.press(Locator.text('Pick one'))
+          yield* pickInto(w, 'ask-attach-note', 'photos', 'Photo Library', [
+            pickedPhoto('note.png', 'note.png', 800),
+          ])
+          const noteUp = w.uploads().at(-1)!
+          yield* w.press(role('radio', /Postgres/))
+          assert.isEmpty(w.sent('ask_answer'))
+          yield* noteUp.finish()
+          yield* w.press(role('radio', /Postgres/))
+          assert.deepStrictEqual(sentAnswer(w), {
+            pairingId: personal.id,
+            cmd: 'ask_answer',
+            ask_id: 'a-one-tap',
+            answers: [{ key: 'q1', picked: ['Postgres'] }],
+            attachments: [noteUp.attachmentId],
+            note: '',
+          })
+          yield* answered(w)
+
+          yield* w.press(Locator.text('Conditional files'))
+          yield* w.press(role('radio', /Yes/))
+          yield* pickInto(w, 'ask-attach-proof', 'photos', 'Photo Library', [
+            pickedPhoto('hidden.png', 'hidden.png', 900),
+          ])
+          const hiddenUp = w.uploads().at(-1)!
+          yield* hiddenUp.finish()
+          yield* w.press(role('radio', /No/))
+          yield* w.expect(testId('ask-question-proof')).toBeAbsent()
+          yield* w.press(testId('ask-send'))
+          assert.deepStrictEqual(sentAnswer(w), {
+            pairingId: personal.id,
+            cmd: 'ask_answer',
+            ask_id: 'a-cond-file',
+            answers: [{ key: 'mode', picked: ['No'] }],
+            note: '',
+          })
+          yield* answered(w)
+          assert.deepInclude(w.discarded(), { pairingId: personal.id, attachmentId: hiddenUp.attachmentId })
+          assert.include(w.removedUploads(), 'hidden.png')
+
+          const botSession: QueueSession = {
+            ...session('s-bot', 'Mira', 'idle'),
+            kind: 'chat',
+            bot: 'b-mira',
+            description: 'Helper',
+          }
+          const botAsk: PhoneAsk = {
+            ...ask(
+              'a-bot-file',
+              1,
+              [{ markdown: null, question: fileQuestion('q1', 'Drop the crash log') }],
+              'Crash log',
+            ),
+            sessionId: 's-bot',
+            bot: 'b-mira',
+          }
+          yield* w.home(personal).sessions([botSession])
+          yield* arrive(w, personal, [botAsk])
+          yield* w.press(testId('bot-entry'))
+          yield* w.showChat({
+            status: { _tag: 'Live' },
+            state: { status: 'idle' },
+            rows: [
+              {
+                _tag: 'card',
+                id: 'card-a-bot-file',
+                entry: 1,
+                module: 'bots',
+                screen: 'question',
+                subject: { ask: 'a-bot-file' },
+                text: 'Crash log',
+              },
+            ],
+            older: { more: false, reading: false },
+            unfolded: new Map(),
+            waiting: { calls: [], known: true },
+          })
+          yield* w.expect(testId('chat-question')).toExist()
+          yield* pickInto(w, 'ask-attach-q1', 'files', 'Choose file', [
+            pickedFile('crash.log', 'crash.log', 'text/plain', 512),
+          ])
+          const crashUp = w.uploads().at(-1)!
+          yield* crashUp.finish()
+          yield* w.press(testId('ask-send'))
+          assert.deepStrictEqual(sentAnswer(w), {
+            pairingId: personal.id,
+            cmd: 'ask_answer',
+            ask_id: 'a-bot-file',
+            answers: [{ key: 'q1', picked: [], attachments: [crashUp.attachmentId] }],
+            note: '',
+          })
+          yield* answered(w)
+          yield* w.press(role('button', 'Back'))
+
+          const artAsk = ask(
+            'a-art-file',
+            1,
+            [
+              { markdown: 'Inspect [the layout](attn://artifact/art-1).', question: null },
+              { markdown: null, question: fileQuestion('q1', 'Attach a mockup') },
+            ],
+            'Layout review',
+          )
+          yield* arrive(w, personal, [artAsk])
+          yield* w.press(Locator.text('Layout review'))
+          yield* w.press(role('link', 'the layout'))
+          const htmlBytes = new TextEncoder().encode('<!doctype html><p>Layout</p>')
+          yield* w.replyTo(w.home(personal).request('artifact_get'), {
+            event: 'artifact_chunk',
+            artifact_id: 'art-1',
+            version: 1,
+            offset: 0,
+            size: htmlBytes.length,
+            sha256: bytesToHex(sha256(htmlBytes)),
+            policy: "default-src data: blob: 'unsafe-inline'; form-action 'none'; base-uri 'none'",
+            data_base64: toBase64(htmlBytes),
+          })
+          assert.isAtLeast(homeAttachmentsApi, homeArtifactsApi)
+          yield* w.press(role('button', 'Answer'))
+          w.setUploadDataUrl('mock.png', 'data:image/png;base64,MOCKPNG')
+          yield* pickInto(w, 'ask-attach-q1', 'photos', 'Photo Library', [
+            pickedPhoto('mock.png', 'mock.png', 700),
+          ])
+          const mockUp = w.uploads().at(-1)!
+          yield* mockUp.finish()
+          yield* w.press(role('imagebutton', 'mock.png'))
+          assert.deepStrictEqual(yield* galleryIn(w), {
+            pictures: [{ url: 'data:image/png;base64,MOCKPNG', name: 'mock.png' }],
+            at: 0,
+          })
+          yield* w.press(Locator.inside(testId('zoom'), role('button', 'Done')))
+          yield* w.press(testId('ask-send'))
+          assert.deepStrictEqual(sentAnswer(w), {
+            pairingId: personal.id,
+            cmd: 'ask_answer',
+            ask_id: 'a-art-file',
+            answers: [{ key: 'q1', picked: [], attachments: [mockUp.attachmentId] }],
+            artifacts_seen: [{ artifact_id: 'art-1', version: 1 }],
+            note: '',
+          })
+          yield* answered(w)
+        }),
+      ),
+  )
+
+  for (const files of [
+    ['Other.png', 'Screenshot.png'],
+    ['Other.png', 'Other.png', 'Screenshot.png'],
+    ['Screenshot.png', 'Screenshot.png'],
+  ]) {
+    it.effect(`counts replied ask files with multiplicity for [${files.join(', ')}]`, () =>
+      onPhone((w) =>
+        Effect.gen(function* () {
+          const shown = ask(
+            'a-reply',
+            2,
+            [{ markdown: null, question: fileQuestion('q1', 'Attach the first screenshot') }],
+            'Replied files',
+          )
+          yield* arrive(w, personal, [shown])
+          yield* openFirstAsk(w)
+          yield* arrive(w, personal, [
+            {
+              ...shown,
+              reply: {
+                answers: [
+                  { key: 'q1', picked: [], other: '', text: '', condition: '', files: ['Screenshot.png'] },
+                ],
+                note: 'Extra files attached to the note.',
+                files,
+                dismissed: false,
+                answeredAt: now,
+              },
+            },
+          ])
+          yield* w.expect(testId('ask-question-q1')).toHaveText(/Screenshot\.png/)
+          const otherCount = files.filter((file) => file === 'Other.png').length
+          const shotCount = files.filter((file) => file === 'Screenshot.png').length
+          if (otherCount > 0) yield* w.expect(Locator.text('Other.png')).toHaveCount(otherCount)
+          yield* w.expect(Locator.text('Screenshot.png')).toHaveCount(shotCount)
+        }),
+      ),
+    )
+  }
 })

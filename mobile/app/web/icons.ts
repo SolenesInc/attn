@@ -64,6 +64,26 @@ const phoneIcons: Record<string, { readonly width: string; readonly body: string
   },
   info: { width: '1.8', body: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>' },
   search: { width: '1.8', body: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>' },
+  attach: {
+    width: '1.8',
+    body: '<path d="M20.5 11.5l-8.1 8.1a5 5 0 01-7.1-7.1l8.8-8.8a3.2 3.2 0 014.5 4.5l-8.8 8.8a1.5 1.5 0 01-2.1-2.1l8.1-8.1"/>',
+  },
+  photo: {
+    width: '1.8',
+    body: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.4"/><path d="M4 16.5l4.8-4.5 3.6 3.4 2.8-2.6 4.8 4.2"/>',
+  },
+  camera: {
+    width: '1.8',
+    body: '<path d="M4 8.5A2 2 0 016 6.5h2l1.4-2h5.2L16 6.5h2a2 2 0 012 2V17a2 2 0 01-2 2H6a2 2 0 01-2-2V8.5z"/><circle cx="12" cy="12.5" r="3.2"/>',
+  },
+  paste: {
+    width: '1.8',
+    body: '<rect x="6" y="5" width="12" height="15" rx="2"/><path d="M9 5V4a1 1 0 011-1h4a1 1 0 011 1v1a1 1 0 01-1 1h-4a1 1 0 01-1-1z"/>',
+  },
+  retry: {
+    width: '1.8',
+    body: '<path d="M4 12a8 8 0 0113.6-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 01-13.6 5.7L4 15.5M4 20v-4.5h4.5"/>',
+  },
 }
 
 const macChatIcons = {

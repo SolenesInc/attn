@@ -255,9 +255,12 @@ question; otherwise they go to the note. Each file shows where
 you attached it and uploads as you add it; its × takes it off. **Send** waits
 for a file still uploading. The agent's copy of your answer names each file with
 the `attn agent attachment` command that saves it, under the question it
-answers or after your note, and so does the seed's note. The phone app shows the
-names of the files an answer carried, but cannot attach any: it shows a file
-question as "Answer this in attn on your computer."
+answers or after your note, and so does the seed's note. The phone app attaches
+photos and files to file questions and your note too, through **Photo Library**,
+**Take photo**, **Choose file** or **Paste photo**, and lists the names of the
+files an answer carried. Against an older attn on your computer, it hides
+**Attach** on your note and shows a file question as "Answer this in attn on
+your computer."
 
 An agent can read the open asks of the agents below it in its delegation chain,
 and the Chief can read every ask in its profile. `attn ask list` shows them

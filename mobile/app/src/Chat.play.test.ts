@@ -10,12 +10,13 @@ import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
 import { treeOf, type TreePlace } from 'attn-phone-core/chat/tree'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
-import { homeFilesApi } from 'attn-phone-core/link'
+import { homeAttachmentsApi, homeFilesApi } from 'attn-phone-core/link'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
 import { answeredScript } from './artifactPage'
 import {
+  linux,
   now,
   nth,
   minutesAgo,
@@ -2623,6 +2624,408 @@ describe('artifact links in a chat', () => {
           yield* w.expect(testId('chat')).toExist()
           assert.strictEqual(w.sent('artifact_get').length, requestsBeforeLink)
           assert.deepInclude(w.device.log(), { _tag: 'OpenURL', url: 'https://example.com/guide' })
+        }),
+      ),
+  )
+})
+
+describe('attaching photos and files in a chat', () => {
+  const openedAt = <E>(
+    api: number,
+    body: (w: World) => Effect.Effect<void, E, any>,
+    shown: QueueSession = ordinary,
+  ) =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).welcome(api)
+        yield* w.home(personal).drafts()
+        yield* w.home(personal).sessions([shown])
+        yield* w.press(Locator.text(shown.title))
+        yield* shows(w, chatOf([settled('t')]))
+        yield* body(w)
+      }),
+    )
+
+  const pickedPhoto = (name: string, path: string, size = 1200) => ({
+    name,
+    uri: `file:///cache/attn-files/uploads/${path}`,
+    path,
+    size,
+    mediaType: 'image/jpeg',
+    isImage: true,
+    width: 1200,
+    height: 900,
+  })
+
+  const pickedFile = (name: string, path: string, mediaType = 'application/pdf', size = 2400) => ({
+    name,
+    uri: `file:///cache/attn-files/uploads/${path}`,
+    path,
+    size,
+    mediaType,
+    isImage: false,
+  })
+
+  const pickWith = (
+    w: World,
+    source: 'photos' | 'camera' | 'files' | 'paste',
+    label: string,
+    files: ReadonlyArray<ReturnType<typeof pickedPhoto> | ReturnType<typeof pickedFile>>,
+  ) =>
+    Effect.gen(function* () {
+      yield* w.press(testId('chat-attach'))
+      yield* w.expect(testId('attach-sheet')).toExist()
+      yield* w.press(button(label))
+      yield* w.expect(testId('attach-sheet')).toBeAbsent()
+      yield* w.answer(
+        w.take('pickAttachments', (call) => call.source === source && call.mode === 'chat'),
+        files,
+      )
+    })
+
+  it.effect('hides Attach below homeAttachmentsApi and shows it in chats and bot chats at api 54', () =>
+    Effect.gen(function* () {
+      yield* openedAt(homeAttachmentsApi - 1, (w) => w.expect(testId('chat-attach')).toBeAbsent())
+      yield* openedAt(homeAttachmentsApi, (w) =>
+        Effect.gen(function* () {
+          yield* w.expect(testId('chat-attach')).toExist()
+          yield* w.press(testId('chat-attach'))
+          yield* w.expect(testId('attach-sheet')).toExist()
+          yield* w.press(button('Cancel'))
+          yield* w.expect(testId('attach-sheet')).toBeAbsent()
+        }),
+      )
+      yield* openedAt(homeAttachmentsApi, (w) => w.expect(testId('chat-attach')).toExist(), {
+        ...session('mira', 'Mira', 'idle'),
+        kind: 'chat',
+        bot: 'b-mira',
+        description: 'Helper',
+      })
+    }),
+  )
+
+  it.effect(
+    'attaches multiple photos with local previews, data-URL gallery, progress, upload gating, draft sync, and sends without prose',
+    () =>
+      openedAt(homeAttachmentsApi, (w) =>
+        Effect.gen(function* () {
+          w.setUploadDataUrl('shot-1.jpg', 'data:image/jpeg;base64,SHOT1')
+          w.setUploadDataUrl('shot-2.jpg', 'data:image/jpeg;base64,SHOT2')
+          yield* pickWith(w, 'photos', 'Photo Library', [
+            pickedPhoto('shot-1.jpg', 'shot-1.jpg', 1000),
+            pickedPhoto('shot-2.jpg', 'shot-2.jpg', 2000),
+          ])
+          assert.lengthOf(w.uploads(), 2)
+          const [first, second] = w.uploads()
+          assert.deepStrictEqual(first!.owner, { kind: 'chat', id: ordinary.id })
+          assert.match(first!.attachmentId, /^[0-9a-f-]{36}$/)
+
+          yield* w.expect(testId('chat-draft-pending-picture')).toHaveCount(2)
+          assert.deepStrictEqual(yield* w.prop(button('Send'), 'accessibilityState'), {
+            disabled: true,
+            busy: true,
+          })
+
+          yield* first!.progress(500, 1000)
+          yield* sees(w, '50%')
+
+          yield* w.press(role('imagebutton', 'shot-1.jpg'))
+          assert.deepStrictEqual(yield* galleryIn(w), {
+            pictures: [
+              { url: 'data:image/jpeg;base64,SHOT1', name: 'shot-1.jpg' },
+              { url: 'data:image/jpeg;base64,SHOT2', name: 'shot-2.jpg' },
+            ],
+            at: 0,
+          })
+          yield* w.press(button('Done'))
+          yield* w.expect(testId('zoom')).toBeAbsent()
+
+          yield* first!.finish({ mediaType: 'image/jpeg', width: 1200, height: 900 })
+          assert.deepStrictEqual(yield* w.prop(button('Send'), 'accessibilityState'), {
+            disabled: true,
+            busy: true,
+          })
+          yield* second!.finish({ mediaType: 'image/jpeg', width: 800, height: 600 })
+          yield* w.expect(testId('chat-draft-pending-picture')).toBeAbsent()
+          assert.deepStrictEqual(yield* w.prop(button('Send'), 'accessibilityState'), {
+            disabled: false,
+            busy: false,
+          })
+
+          const firstSave = w.home(personal).request('chat_draft_save')
+          yield* w.replyTo(firstSave, {
+            event: 'chat_draft_save_result',
+            generation: firstSave.command['generation'],
+          })
+          yield* Effect.andThen(TestClock.adjust('400 millis'), TestHost.settle)
+          const secondSave = w.home(personal).request('chat_draft_save')
+          assert.deepStrictEqual(secondSave.command['pictures'], [first!.attachmentId, second!.attachmentId])
+          yield* w.replyTo(secondSave, {
+            event: 'chat_draft_save_result',
+            generation: secondSave.command['generation'],
+          })
+
+          yield* w.press(button('Send'))
+          const sent = submitted(w)
+          assert.deepInclude(sent.command, {
+            text: '',
+            pictures: [first!.attachmentId, second!.attachmentId],
+          })
+          yield* w.replyTo(sent, { event: 'submit_result', delivered: true })
+          assert.sameMembers(w.removedUploads(), ['shot-1.jpg', 'shot-2.jpg'])
+        }),
+      ),
+  )
+
+  it.effect(
+    'brings non-image files and unsupported TIFFs as file chips separate from prose, handles camera and clipboard paste',
+    () =>
+      openedAt(homeAttachmentsApi, (w) =>
+        Effect.gen(function* () {
+          yield* w.type(field, 'Please review these')
+          yield* pickWith(w, 'files', 'Choose file', [
+            pickedFile('report.pdf', 'report.pdf', 'application/pdf', 4096),
+            pickedFile('fax.tiff', 'fax.tiff', 'image/tiff', 8192),
+          ])
+          yield* w.expect(testId('chat-draft-file')).toHaveCount(2)
+          yield* w.expect(testId('chat-draft-pending-picture')).toBeAbsent()
+          assert.deepStrictEqual(yield* w.prop(button('Send'), 'accessibilityState'), {
+            disabled: true,
+            busy: true,
+          })
+
+          const [pdfUp, tiffUp] = w.uploads()
+          yield* pdfUp!.finish({ mediaType: 'application/pdf' })
+          yield* tiffUp!.finish({ mediaType: 'image/tiff' })
+          yield* sees(w, 'Preparing…')
+          assert.deepStrictEqual(yield* w.prop(button('Send'), 'accessibilityState'), {
+            disabled: true,
+            busy: true,
+          })
+
+          const [pdfBring, tiffBring] = w.brings()
+          assert.strictEqual(pdfBring!.attachmentId, pdfUp!.attachmentId)
+          assert.strictEqual(tiffBring!.attachmentId, tiffUp!.attachmentId)
+          yield* pdfBring!.finish('/home/victor/.attn/brought/report.pdf')
+          yield* tiffBring!.finish('/home/victor/.attn/brought/fax.tiff')
+          assert.sameMembers(w.removedUploads(), ['report.pdf', 'fax.tiff'])
+          assert.strictEqual(yield* written(w), 'Please review these')
+          assert.deepStrictEqual(yield* w.prop(button('Send'), 'accessibilityState'), {
+            disabled: false,
+            busy: false,
+          })
+
+          yield* w.press(button('Remove fax.tiff'))
+          assert.strictEqual(yield* written(w), 'Please review these')
+          yield* w.expect(testId('chat-draft-file')).toHaveCount(1)
+
+          yield* pickWith(w, 'paste', 'Paste photo', [])
+          yield* sees(w, 'No image on the clipboard.')
+
+          yield* pickWith(w, 'camera', 'Take photo', [pickedPhoto('cam.jpg', 'cam.jpg', 900)])
+          yield* w.uploads().at(-1)!.finish({ mediaType: 'image/jpeg', width: 640, height: 480 })
+          yield* pickWith(w, 'paste', 'Paste photo', [pickedPhoto('clip.png', 'clip.png', 700)])
+          yield* w.uploads().at(-1)!.finish({ mediaType: 'image/png', width: 400, height: 300 })
+
+          yield* w.press(button('Send'))
+          const sent = submitted(w)
+          assert.strictEqual(
+            sent.command['text'],
+            'Please review these\n\n`/home/victor/.attn/brought/report.pdf`',
+          )
+          assert.lengthOf(sent.command['pictures'] as ReadonlyArray<string>, 2)
+        }),
+      ),
+  )
+
+  it.effect(
+    'retries transient failures on reconnect with the same id, allocates a fresh id after discard, aborts mid-chunk removals, and discards only unsent phone uploads',
+    () =>
+      openedAt(homeAttachmentsApi, (w) =>
+        Effect.gen(function* () {
+          yield* pickWith(w, 'photos', 'Photo Library', [
+            pickedPhoto('flaky.jpg', 'flaky.jpg', 1000),
+            pickedPhoto('refused.jpg', 'refused.jpg', 1000),
+            pickedPhoto('cancel-me.jpg', 'cancel-me.jpg', 1000),
+          ])
+          const [flakyUp, refusedUp, cancelUp] = w.uploads()
+
+          yield* w.press(button('Remove cancel-me.jpg'))
+          assert.isTrue(cancelUp!.aborted)
+          assert.deepInclude(w.discarded(), { pairingId: personal.id, attachmentId: cancelUp!.attachmentId })
+          assert.include(w.removedUploads(), 'cancel-me.jpg')
+          yield* cancelUp!.finish()
+          yield* w.expect(testId('chat-draft-pending-picture')).toHaveCount(2)
+
+          yield* flakyUp!.fail('connection dropped', false)
+          yield* refusedUp!.fail(`attachment ${refusedUp!.attachmentId} was discarded`, true)
+          yield* sees(w, 'connection dropped')
+          yield* w.expect(button('Retry flaky.jpg')).toExist()
+          yield* w.expect(button('Retry refused.jpg')).toExist()
+
+          yield* w.home(personal).lost('offline')
+          yield* w.home(personal).welcome(homeAttachmentsApi)
+          yield* w.home(personal).drafts()
+          assert.lengthOf(w.uploads(), 4)
+          const resumedFlaky = w.uploads()[3]!
+          assert.strictEqual(resumedFlaky.attachmentId, flakyUp!.attachmentId)
+          yield* resumedFlaky.finish()
+
+          yield* w.press(button('Retry refused.jpg'))
+          assert.lengthOf(w.uploads(), 5)
+          const freshRefused = w.uploads()[4]!
+          assert.notStrictEqual(freshRefused.attachmentId, refusedUp!.attachmentId)
+          assert.match(freshRefused.attachmentId, /^[0-9a-f-]{36}$/)
+          yield* freshRefused.finish()
+
+          yield* pickWith(w, 'files', 'Choose file', [pickedFile('log.txt', 'log.txt', 'text/plain', 500)])
+          const logUp = w.uploads().at(-1)!
+          yield* logUp.finish({ mediaType: 'text/plain' })
+          const firstBring = w.brings().at(-1)!
+          yield* firstBring.fail('agent disconnected', false)
+          yield* w.expect(button('Retry log.txt')).toExist()
+          yield* w.press(button('Retry log.txt'))
+          assert.lengthOf(w.uploads(), 6)
+          assert.lengthOf(w.brings(), 2)
+          assert.strictEqual(w.brings()[1]!.attachmentId, logUp.attachmentId)
+          yield* w.brings()[1]!.finish('/home/victor/.attn/brought/log.txt')
+
+          const discardedBefore = w.discarded().length
+          yield* w.press(button('Remove picture 1'))
+          assert.strictEqual(w.discarded().length, discardedBefore + 1)
+          assert.strictEqual(w.discarded().at(-1)?.attachmentId, flakyUp!.attachmentId)
+
+          yield* w.press(button('Send'))
+          const sent = submitted(w)
+          yield* w.replyTo(sent, { event: 'submit_result', delivered: true })
+
+          yield* w.showChat(chatOf([asked('u', 'Go on')], working()))
+          yield* confirmStop(w)
+          const notice: ChatRow = {
+            _tag: 'notice',
+            id: 'int-1',
+            entry: 2,
+            event: 'interrupted',
+            text: 'victor stopped the turn',
+            author: victor,
+            requestId: stopSent(w).stopped!.requestId,
+            withdrawn: [{ author: victor, text: '', pictures: [shot(freshRefused.attachmentId)] }],
+          } as ChatRow
+          yield* w.showChat(chatOf([asked('u', 'Go on'), notice, stopped]))
+          const discardedBeforeWithdrawn = w.discarded().length
+          yield* w.press(button('Remove picture'))
+          assert.strictEqual(w.discarded().length, discardedBeforeWithdrawn)
+
+          while (
+            w.pending().some((call) => call.kind === 'request' && call.command.cmd === 'chat_draft_save')
+          ) {
+            const save = w.home(personal).request('chat_draft_save')
+            yield* w.replyTo(save, {
+              event: 'chat_draft_save_result',
+              generation: save.command['generation'],
+            })
+          }
+          yield* w.home(personal).draft({
+            session_id: ordinary.id,
+            generation: 99,
+            text: '',
+            pictures: [shot('desktop-pic-1')],
+          })
+          yield* w.press(button('Remove picture'))
+          assert.strictEqual(w.discarded().length, discardedBeforeWithdrawn)
+        }),
+      ),
+  )
+
+  it.effect(
+    'blocks Steer, Queue, and submit-from-field while uploading, summarizes mixed attachments on short screens, and isolates pairings',
+    () =>
+      phone({ pairings: [personal, linux] }, (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).welcome(homeAttachmentsApi)
+          yield* w.home(linux).welcome(homeAttachmentsApi)
+          const secondChat: QueueSession = { ...ordinary, id: 's-2', title: 'Other thread' }
+          yield* w.home(personal).sessions([ordinary])
+          yield* w.home(linux).sessions([secondChat])
+
+          yield* w.press(Locator.text(ordinary.title))
+          yield* shows(w, chatOf([asked('u', 'Working')], working()))
+          yield* w.type(field, 'Keep going')
+          yield* pickWith(w, 'photos', 'Photo Library', [pickedPhoto('a.jpg', 'a.jpg', 1000)])
+          yield* pickWith(w, 'files', 'Choose file', [pickedFile('b.pdf', 'b.pdf', 'application/pdf', 2000)])
+
+          assert.deepStrictEqual(yield* w.prop(button('Steer'), 'accessibilityState'), {
+            disabled: true,
+            busy: true,
+          })
+          assert.isEmpty(w.sent('submit_prompt'))
+
+          yield* w.fire(testId('chat-room'), 'layout', {
+            layout: { x: 0, y: 0, width: 390, height: 110 },
+          })
+          yield* w.expect(button('1 picture, 1 file attached. Show')).toExist()
+          yield* sees(w, '2 attachments')
+
+          yield* w.press(button('Back'))
+          yield* w.press(Locator.text(secondChat.title))
+          yield* shows(w, chatOf([settled('t2')]))
+          yield* w.expect(testId('chat-draft-pending-picture')).toBeAbsent()
+          yield* w.expect(testId('chat-draft-file')).toBeAbsent()
+
+          yield* w.press(button('Back'))
+          yield* w.press(Locator.text(ordinary.title))
+          yield* shows(w, chatOf([asked('u', 'Working')], working()))
+          yield* w.fire(testId('chat-room'), 'layout', {
+            layout: { x: 0, y: 0, width: 390, height: 700 },
+          })
+          yield* w.expect(testId('chat-draft-pending-picture')).toHaveCount(1)
+          yield* w.expect(testId('chat-draft-file')).toHaveCount(1)
+        }),
+      ),
+  )
+
+  it.effect(
+    'preserves returned file-only brought messages alongside typed prose and prunes local uploads when desktop clears a synced draft',
+    () =>
+      openedAt(homeAttachmentsApi, (w) =>
+        Effect.gen(function* () {
+          yield* pickWith(w, 'photos', 'Photo Library', [pickedPhoto('synced.jpg', 'synced.jpg', 900)])
+          const syncedUp = w.uploads().at(-1)!
+          yield* syncedUp.finish({ mediaType: 'image/jpeg', width: 800, height: 600 })
+          const save = w.home(personal).request('chat_draft_save')
+          yield* w.replyTo(save, {
+            event: 'chat_draft_save_result',
+            generation: save.command['generation'],
+          })
+          const discardsBeforeClear = w.discarded().length
+          yield* w.home(personal).draft({
+            session_id: ordinary.id,
+            generation: Number(save.command['generation']) + 1,
+            text: '',
+            pictures: [],
+          })
+          assert.include(w.removedUploads(), 'synced.jpg')
+          assert.strictEqual(w.discarded().length, discardsBeforeClear)
+
+          yield* w.showChat(chatOf([asked('u', 'Working')], working()))
+          yield* confirmStop(w)
+          yield* w.type(field, 'Actually wait')
+          const broughtPath =
+            '/home/victor/.attn/file-cache/files/p-personal/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/report.pdf'
+          const notice: ChatRow = {
+            _tag: 'notice',
+            id: 'int-file-only',
+            entry: 2,
+            event: 'interrupted',
+            text: 'victor stopped the turn',
+            author: victor,
+            requestId: stopSent(w).stopped!.requestId,
+            withdrawn: [{ author: victor, text: `\`${broughtPath}\`` }],
+          } as ChatRow
+          yield* w.showChat(chatOf([asked('u', 'Working'), notice, stopped]))
+          assert.strictEqual(yield* written(w), 'Actually wait')
+          yield* w.expect(testId('chat-draft-file')).toHaveCount(1)
+          yield* sees(w, 'report.pdf')
         }),
       ),
   )

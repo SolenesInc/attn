@@ -5,7 +5,9 @@ import { TestDevice } from '@effect/ui-native/testing'
 import * as Component from '@effect/ui/Component'
 import * as Renderer from '@effect/ui/Renderer'
 import { Locator, Play, TestHost } from '@effect/ui/testing'
+import { toBase64 } from 'attn-phone-core/bytes'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
+import type { AttachmentOwner, UploadedAttachment } from 'attn-phone-core/uploads'
 import type { ChatAnswer, ChatView } from 'attn-phone-core/chat/chat'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 import type { SeedWait } from 'attn-phone-core/garden/wait'
@@ -59,14 +61,18 @@ import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
 import { tileCards, type CardAnswer } from './tileCards'
 import { deliverWebViewMessage } from './webViewMessages'
+import type { PickMode, PickedFile } from './native'
 import {
   ImageRefusedError,
   Phone,
   PhoneError,
+  type AttachmentSource,
+  type BringNews,
   type Confirm,
   type FileNews,
   type HomeCommand,
   type PushEvent,
+  type UploadNews,
 } from './Phone'
 import type { PushHome, PushTap, PushToken } from 'attn-phone-core/push'
 
@@ -486,6 +492,38 @@ export type Call =
       readonly stopped?: { readonly target: HomeGatewayChatStopTarget; readonly requestId: string }
     } & Pending<void>)
   | ({ readonly kind: 'timing'; readonly reps: number } & Pending<string>)
+  | ({
+      readonly kind: 'pickAttachments'
+      readonly source: AttachmentSource
+      readonly mode: PickMode
+    } & Pending<ReadonlyArray<PickedFile>>)
+
+type SettleEffect = typeof TestHost.settle
+
+export type ActiveUpload = {
+  readonly pairingId: string
+  readonly owner: AttachmentOwner
+  readonly attachmentId: string
+  readonly name: string
+  readonly size: number
+  readonly isImage: boolean
+  readonly localPath: string
+  readonly progress: (sent: number, total?: number) => SettleEffect
+  readonly finish: (result?: Partial<UploadedAttachment>) => SettleEffect
+  readonly fail: (message: string, refused?: boolean) => SettleEffect
+  aborted: boolean
+  done: boolean
+}
+
+export type ActiveBring = {
+  readonly pairingId: string
+  readonly sessionId: string
+  readonly attachmentId: string
+  readonly finish: (path: string) => SettleEffect
+  readonly fail: (message: string, refused?: boolean) => SettleEffect
+  aborted: boolean
+  done: boolean
+}
 
 export type Terminal = {
   readonly pairingId: string
@@ -545,6 +583,12 @@ const makeWorld = (options: Options) =>
     const surfaceWatches: Array<string> = []
     const chats: Array<FollowedChat> = []
     const openedLinks: Array<OpenedLink> = []
+    const uploads: Array<ActiveUpload> = []
+    const brings: Array<ActiveBring> = []
+    const discarded: Array<{ readonly pairingId: string; readonly attachmentId: string }> = []
+    const removedUploads: Array<string> = []
+    const uploadDataUrls = new Map<string, string>()
+    const uploadReadFailures = new Map<string, string>()
     const filesKeptFor: Array<ReadonlyArray<string>> = []
     const endScrolls = { count: 0 }
     const artifactChanges = new Map<string, Queue.Queue<ArtifactChange>>()
@@ -820,6 +864,118 @@ const makeWorld = (options: Options) =>
           },
         }
       },
+      pickAttachments: (source, mode) =>
+        pending((answer) => ({ kind: 'pickAttachments', source, mode, ...answer })),
+      uploadAttachment: (pairingId, spec) =>
+        Stream.callback<UploadNews>((queue) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const active: ActiveUpload = {
+                pairingId,
+                owner: spec.owner,
+                attachmentId: spec.attachmentId,
+                name: spec.name,
+                size: spec.size,
+                isImage: spec.isImage,
+                localPath: spec.localPath,
+                aborted: false,
+                done: false,
+                progress: (sent, total = spec.size) =>
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      Queue.offerUnsafe(queue, { _tag: 'Progress', sent, total })
+                    }),
+                    TestHost.settle,
+                  ),
+                finish: (result = {}) =>
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      active.done = true
+                      Queue.offerUnsafe(queue, {
+                        _tag: 'Uploaded',
+                        result: {
+                          attachmentId: spec.attachmentId,
+                          bytes: result.bytes ?? spec.size,
+                          mediaType:
+                            result.mediaType ?? (spec.isImage ? 'image/png' : 'application/octet-stream'),
+                          ...(result.width !== undefined ? { width: result.width } : {}),
+                          ...(result.height !== undefined ? { height: result.height } : {}),
+                        },
+                      })
+                    }),
+                    TestHost.settle,
+                  ),
+                fail: (message, refused = false) =>
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      active.done = true
+                      Queue.offerUnsafe(queue, { _tag: 'Failed', message, refused })
+                    }),
+                    TestHost.settle,
+                  ),
+              }
+              uploads.push(active)
+              return active
+            }),
+            (active) =>
+              Effect.sync(() => {
+                if (!active.done) active.aborted = true
+              }),
+          ).pipe(Effect.andThen(Effect.never)),
+        ),
+      bringChatFile: (pairingId, sessionId, attachmentId) =>
+        Stream.callback<BringNews>((queue) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const active: ActiveBring = {
+                pairingId,
+                sessionId,
+                attachmentId,
+                aborted: false,
+                done: false,
+                finish: (path) =>
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      active.done = true
+                      Queue.offerUnsafe(queue, { _tag: 'Brought', path })
+                    }),
+                    TestHost.settle,
+                  ),
+                fail: (message, refused = false) =>
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      active.done = true
+                      Queue.offerUnsafe(queue, { _tag: 'Failed', message, refused })
+                    }),
+                    TestHost.settle,
+                  ),
+              }
+              brings.push(active)
+              return active
+            }),
+            (active) =>
+              Effect.sync(() => {
+                if (!active.done) active.aborted = true
+              }),
+          ).pipe(Effect.andThen(Effect.never)),
+        ),
+      discardAttachment: (pairingId, attachmentId) =>
+        Effect.sync(() => {
+          discarded.push({ pairingId, attachmentId })
+        }),
+      removeUpload: (localPath) =>
+        Effect.sync(() => {
+          removedUploads.push(localPath)
+        }),
+      readUploadDataUrl: (localPath, _size, mediaType) =>
+        Effect.suspend(() => {
+          const failure = uploadReadFailures.get(localPath)
+          if (failure !== undefined) return Effect.fail(new PhoneError({ message: failure }))
+          const preset = uploadDataUrls.get(localPath)
+          return Effect.succeed(
+            preset ?? `data:${mediaType};base64,${toBase64(new TextEncoder().encode(localPath))}`,
+          )
+        }),
     })
 
     const host = Layer.succeed(Native.Host, {
@@ -1097,6 +1253,17 @@ const makeWorld = (options: Options) =>
       /** Says where a view stands on the screen, by its testID, for what measures it. */
       stands: (id: string, box: Box) => Effect.sync(() => void boxes.set(id, box)),
       openedLinks: () => openedLinks,
+      uploads: () => uploads,
+      brings: () => brings,
+      discarded: () => discarded,
+      removedUploads: () => removedUploads,
+      setUploadDataUrl: (localPath: string, dataUrl: string) => {
+        uploadDataUrls.set(localPath, dataUrl)
+      },
+      failUploadDataUrl: (localPath: string, message: string | null) => {
+        if (message === null) uploadReadFailures.delete(localPath)
+        else uploadReadFailures.set(localPath, message)
+      },
       filesKeptFor: () => filesKeptFor,
       tellFile: (news: FileNews) =>
         Effect.andThen(
@@ -1164,6 +1331,8 @@ const describeCall = (call: Call) => {
       return { kind: call.kind, sessionId: call.sessionId, asked: call.asked, answered: call.answered }
     case 'timing':
       return { kind: call.kind, reps: call.reps }
+    case 'pickAttachments':
+      return { kind: call.kind, source: call.source, mode: call.mode }
   }
 }
 
