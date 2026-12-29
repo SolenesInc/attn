@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A chat commit fails at once with database is locked when another connection has the lock",
+  "at": "2026-12-29T00:19:53.031Z",
+  "fixesBug": "dbe131089d06b776e05ff0fb69fd5da8c4b9b146"
+}
