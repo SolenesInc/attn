@@ -101,7 +101,7 @@ impl Mapper {
             (None, session) => state.session = session.into(),
         }
         state.dir.clone_from(&spawning.dir);
-        (state.opened, state.refused) = (false, false);
+        (state.opened, state.refused, state.running) = (false, false, false);
         let executable = attnx.executable().await?;
         let tools = chat.tools().await;
         let applied = Applied {

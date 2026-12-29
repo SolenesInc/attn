@@ -422,6 +422,7 @@ impl Fx<'_> {
     }
 
     async fn status(&mut self, message: Message) {
+        self.s.running = message.working;
         if let Some(retry) = message.retry
             && !self.s.retried
         {

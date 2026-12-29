@@ -181,7 +181,7 @@
   {
     "did": "write {\"entry\":1,\"request\":\"input-1\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"1\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-1\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=24 | journal_offset=1092 | agent_config.after=1 | journal_state.sending="
+      "chat chat: position=24 | journal_offset=1092 | agent_config.after=1 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       24,
@@ -212,7 +212,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=26 | journal_offset=1478 | agent_config.after=2 | journal_state.ended=2 | journal_ended=<host>/<agent4>",
+      "chat chat: position=26 | journal_offset=1478 | agent_config.after=2 | journal_state.ended=2 | journal_ended=<host>/<agent4> | journal_state.running=",
       "new table=entry | chat=chat | seq=2 | id=end/<agent1>/2 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=1370 | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=answered | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=1000 | data.usage.output=50 | changed=25"
     ],
     "at": [
@@ -393,7 +393,7 @@
   {
     "did": "write {\"entry\":3,\"request\":\"input-2\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"3\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-2\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=44 | journal_offset=1118 | agent_config.after=3 | journal_state.sending="
+      "chat chat: position=44 | journal_offset=1118 | agent_config.after=3 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       44,
@@ -494,7 +494,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=53 | journal_host=<host>/<agent8> | journal_offset=279 | out_seq=11 | agent_config.after=4 | journal_state.ended=4 | applied.agent=<agent8> | journal_state.opened= | journal_state.stopping=",
+      "chat chat: position=53 | journal_host=<host>/<agent8> | journal_offset=279 | out_seq=11 | agent_config.after=4 | journal_state.ended=4 | applied.agent=<agent8> | journal_state.opened= | journal_state.running= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=6 | id=end/<agent1>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=49"
     ],
     "at": [
@@ -594,7 +594,7 @@
   {
     "did": "write {\"entry\":5,\"request\":\"input-4\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"5\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-4\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=66 | journal_offset=1120 | agent_config.after=5 | journal_state.sending="
+      "chat chat: position=66 | journal_offset=1120 | agent_config.after=5 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       66,
@@ -632,7 +632,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=71 | journal_host=<host>/<agent11> | journal_offset=279 | out_seq=15 | agent_config.after=6 | journal_state.ended=6 | applied.agent=<agent11> | journal_state.opened=",
+      "chat chat: position=71 | journal_host=<host>/<agent11> | journal_offset=279 | out_seq=15 | agent_config.after=6 | journal_state.ended=6 | applied.agent=<agent11> | journal_state.opened= | journal_state.running=",
       "new table=entry | chat=chat | seq=8 | id=end/<agent1>/6 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=5370 | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=answered | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=5000 | data.usage.output=50 | changed=67"
     ],
     "at": [
@@ -732,7 +732,7 @@
   {
     "did": "write {\"entry\":7,\"request\":\"input-3\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"after\":7,\"type\":\"position\"}\n{\"id\":\"8\",\"item\":{\"kind\":\"compaction\",\"reason\":\"manual",
     "rows": [
-      "chat chat: position=84 | journal_offset=1038 | agent_config.after=7 | journal_state.sending="
+      "chat chat: position=84 | journal_offset=1038 | agent_config.after=7 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       84,
@@ -767,7 +767,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=86 | journal_offset=1607 | agent_config.after=9 | journal_state.ended=9 | journal_ended=<host>/<agent13>",
+      "chat chat: position=86 | journal_offset=1607 | agent_config.after=9 | journal_state.ended=9 | journal_ended=<host>/<agent13> | journal_state.running=",
       "entry chat 9: data.compaction.after=20000 | data.compaction.before=272008 | data.event=compacted | changed=85",
       "new table=entry | chat=chat | seq=10 | id=end/<agent1>/9 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=8370 | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=answered | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=8000 | data.usage.output=50 | changed=85"
     ],
@@ -904,7 +904,7 @@
   {
     "did": "write {\"entry\":10,\"request\":\"input-5\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"10\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-5\",\"text\":\"go on\"},\"ty",
     "rows": [
-      "chat chat: position=103 | journal_offset=1123 | agent_config.after=10 | journal_state.sending="
+      "chat chat: position=103 | journal_offset=1123 | agent_config.after=10 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       103,
@@ -1085,7 +1085,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=117 | journal_host=<host>/<agent17> | journal_offset=280 | out_seq=25 | agent_config.after=12 | journal_state.ended=12 | applied.agent=<agent17> | journal_state.answer= | journal_state.opened= | journal_state.said= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
+      "chat chat: position=117 | journal_host=<host>/<agent17> | journal_offset=280 | out_seq=25 | agent_config.after=12 | journal_state.ended=12 | applied.agent=<agent17> | journal_state.answer= | journal_state.opened= | journal_state.running= | journal_state.said= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=14 | id=end/<agent1>/12 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=11370 | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=11000 | data.usage.output=50 | changed=113"
     ],
     "at": [
@@ -1186,7 +1186,7 @@
   {
     "did": "write {\"entry\":13,\"request\":\"input-7\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"13\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-7\",\"text\":\"go on\"},\"ty",
     "rows": [
-      "chat chat: position=131 | journal_offset=1323 | agent_config.after=13 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-6/128\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=131 | journal_offset=1323 | agent_config.after=13 | journal_state.running=true | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-6/128\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       131,
@@ -1246,7 +1246,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=134 | journal_offset=2219 | agent_config.after=15 | journal_state.ended=15 | journal_ended=<host>/<agent19> | journal_state.answer= | journal_state.said=",
+      "chat chat: position=134 | journal_offset=2219 | agent_config.after=15 | journal_state.ended=15 | journal_ended=<host>/<agent19> | journal_state.answer= | journal_state.running= | journal_state.said=",
       "new table=entry | chat=chat | seq=17 | id=end/<agent1>/15 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=14370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=14000 | data.usage.output=50 | changed=133"
     ],
     "at": [
@@ -1447,7 +1447,7 @@
   {
     "did": "write {\"entry\":16,\"request\":\"input-6\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"16\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-6\",\"text\":\"go on\"},\"ty",
     "rows": [
-      "chat chat: position=159 | journal_offset=1323 | agent_config.after=16 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-8/156\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=159 | journal_offset=1323 | agent_config.after=16 | journal_state.running=true | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-8/156\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       159,
@@ -1626,7 +1626,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=170 | journal_host=<host>/<agent24> | journal_offset=399 | out_seq=40 | journal_state.cut=1 | applied.agent=<agent24> | journal_state.opened="
+      "chat chat: position=170 | journal_host=<host>/<agent24> | journal_offset=399 | out_seq=40 | journal_state.cut=1 | applied.agent=<agent24> | journal_state.opened= | journal_state.running="
     ],
     "at": [
       170,
@@ -1802,7 +1802,7 @@
   {
     "did": "write {\"entry\":1,\"request\":\"input-11\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"1\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-11\",\"text\":\"go on\"},\"ty",
     "rows": [
-      "chat chat: position=189 | journal_offset=1113 | agent_config.after=1 | journal_state.sending="
+      "chat chat: position=189 | journal_offset=1113 | agent_config.after=1 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       189,
@@ -1897,7 +1897,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent25>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=198 | journal_host=<host>/<agent28> | journal_offset=279 | out_seq=46 | agent_config.after=2 | journal_state.ended=2 | applied.agent=<agent28> | journal_state.opened= | journal_state.stopping=",
+      "chat chat: position=198 | journal_host=<host>/<agent28> | journal_offset=279 | out_seq=46 | agent_config.after=2 | journal_state.ended=2 | applied.agent=<agent28> | journal_state.opened= | journal_state.running= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=29 | id=end/<agent25>/2 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=1370 | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=1000 | data.usage.output=50 | changed=194"
     ],
     "at": [
@@ -1997,7 +1997,7 @@
   {
     "did": "write {\"entry\":3,\"request\":\"input-12\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"3\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-12\",\"text\":\"go on\"},\"ty",
     "rows": [
-      "chat chat: position=211 | journal_offset=1123 | agent_config.after=3 | journal_state.sending="
+      "chat chat: position=211 | journal_offset=1123 | agent_config.after=3 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       211,
@@ -2159,7 +2159,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent25>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent25>/8\",\"gpt-6.1-terra\",\"7000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=217 | journal_offset=3047 | agent_config.after=8 | journal_state.ended=8 | journal_ended=<host>/<agent30> | journal_state.answer= | journal_state.said=",
+      "chat chat: position=217 | journal_offset=3047 | agent_config.after=8 | journal_state.ended=8 | journal_ended=<host>/<agent30> | journal_state.answer= | journal_state.running= | journal_state.said=",
       "new table=entry | chat=chat | seq=34 | id=end/<agent25>/8 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=7370 | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=answered | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=7000 | data.usage.output=50 | changed=216"
     ],
     "at": [
@@ -2295,7 +2295,7 @@
   {
     "did": "write {\"entry\":9,\"request\":\"input-13\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"9\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-13\",\"text\":\"go on\"},\"ty",
     "rows": [
-      "chat chat: position=234 | journal_offset=1123 | agent_config.after=9 | journal_state.sending="
+      "chat chat: position=234 | journal_offset=1123 | agent_config.after=9 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       234,
@@ -2762,7 +2762,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent25>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent25>/8\",\"gpt-6.1-terra\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent25>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=260 | journal_offset=5248 | agent_config.after=15 | journal_state.ended=15 | journal_ended=<host>/<agent33> | journal_state.answer= | journal_state.retried= | journal_state.said=",
+      "chat chat: position=260 | journal_offset=5248 | agent_config.after=15 | journal_state.ended=15 | journal_ended=<host>/<agent33> | journal_state.answer= | journal_state.retried= | journal_state.running= | journal_state.said=",
       "new table=entry | chat=chat | seq=41 | id=end/<agent25>/15 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=14370 | data.failure.details=It ended as modelError. | data.failure.kind=unknown | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=modelError | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=14000 | data.usage.output=50 | changed=259"
     ],
     "at": [
@@ -2968,7 +2968,7 @@
   {
     "did": "write {\"entry\":16,\"request\":\"input-14\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"16\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-14\",\"text\":\"go on\"},\"",
     "rows": [
-      "chat chat: position=285 | journal_offset=1728 | agent_config.after=16 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-16/282\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-17/282\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=285 | journal_offset=1728 | agent_config.after=16 | journal_state.running=true | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-16/282\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-17/282\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       285,

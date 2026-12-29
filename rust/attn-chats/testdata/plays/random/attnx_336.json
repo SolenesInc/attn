@@ -150,7 +150,7 @@
   {
     "did": "write {\"entry\":1,\"request\":\"input-3\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"1\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-3\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=16 | journal_offset=1092 | agent_config.after=1 | journal_state.sending="
+      "chat chat: position=16 | journal_offset=1092 | agent_config.after=1 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       16,
@@ -223,7 +223,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=22 | journal_offset=2576 | agent_config.after=4 | journal_state.ended=4 | journal_ended=<host>/<agent2>",
+      "chat chat: position=22 | journal_offset=2576 | agent_config.after=4 | journal_state.ended=4 | journal_ended=<host>/<agent2> | journal_state.running=",
       "new table=entry | chat=chat | seq=6 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=21"
     ],
     "at": [

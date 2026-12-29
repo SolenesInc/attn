@@ -102,12 +102,15 @@ impl Fx<'_> {
             return;
         }
         match &item.kind[..] {
-            "user" => self.read(&item.request).await,
+            "user" => {
+                self.s.running = true;
+                self.read(&item.request).await;
+            }
             "text" => self.say(id, Words::Assistant, &item.text),
             "thinking" => self.say(id, Words::Reasoning, &item.text),
             "call" => self.call(id, item).await,
             "background" => {
-                if !self.m.turn.open {
+                if !self.s.running {
                     let entry = call_id(&self.s.session, &item.call);
                     self.command_ended(&entry, status_of(&item.end)).await;
                 }
@@ -119,6 +122,7 @@ impl Fx<'_> {
     }
 
     pub(super) fn began(&mut self) {
+        self.s.running = true;
         self.m.turn.begin_own(false);
     }
 
@@ -386,6 +390,7 @@ impl Fx<'_> {
 
     async fn run_ended(&mut self, id: &str, item: Item) {
         self.s.ended = entry_of(id);
+        self.s.running = false;
         if !self.m.turn.open || self.goes_on_with_words(&item.end) {
             return;
         }

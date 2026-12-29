@@ -628,6 +628,13 @@ async fn attnx_background_commands_use_single_line_labels_and_suppress_mid_turn_
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn attnx_says_nothing_of_a_command_that_ends_in_a_run_that_a_restarted_daemon_goes_on_with() {
+    let mut stage = Stage::new("attnx", None);
+    background::attnx_restarted_mid_run(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn claude_background_notice_fallback_uses_single_line_command_label() {
     let mut stage = Stage::new("claude", None);
     background::claude_fallback(&mut stage).await;

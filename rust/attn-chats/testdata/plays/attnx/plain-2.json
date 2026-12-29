@@ -102,7 +102,7 @@
   {
     "did": "write {\"entry\":1,\"request\":\"input-1\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"1\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-1\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=14 | journal_offset=1404 | agent_config.after=1 | journal_state.sending="
+      "chat chat: position=14 | journal_offset=1404 | agent_config.after=1 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       14,
@@ -259,7 +259,7 @@
       "chat-idle about 15m"
     ],
     "rows": [
-      "chat chat: position=33 | journal_offset=3983 | agent_config.after=6 | journal_state.ended=6 | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
+      "chat chat: position=33 | journal_offset=3983 | agent_config.after=6 | journal_state.ended=6 | journal_state.running= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=9 | id=end/<agent1>/6 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=5370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=5000 | data.usage.output=50 | changed=33"
     ],
     "at": [
@@ -290,7 +290,7 @@
   {
     "did": "write {\"entry\":7,\"request\":\"input-5\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"7\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-5\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=37 | journal_offset=4391 | agent_config.after=7 | journal_state.sending="
+      "chat chat: position=37 | journal_offset=4391 | agent_config.after=7 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       37,
@@ -347,7 +347,7 @@
       "chat-idle about 15m"
     ],
     "rows": [
-      "chat chat: position=45 | journal_offset=5091 | agent_config.after=8 | journal_state.ended=8 | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
+      "chat chat: position=45 | journal_offset=5091 | agent_config.after=8 | journal_state.ended=8 | journal_state.running= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=12 | id=end/<agent1>/8 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=7370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=7000 | data.usage.output=50 | changed=45"
     ],
     "at": [
@@ -392,7 +392,7 @@
   {
     "did": "write {\"entry\":9,\"request\":\"input-7\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"after\":9,\"type\":\"position\"}\n{\"id\":\"10\",\"item\":{\"kind\":\"compaction\",\"reason\":\"manua",
     "rows": [
-      "chat chat: position=50 | journal_offset=5491 | agent_config.after=9 | journal_state.sending="
+      "chat chat: position=50 | journal_offset=5491 | agent_config.after=9 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       50,
@@ -501,7 +501,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"claude-opus-5-6\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"claude-opus-5-6\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=60 | journal_offset=8069 | out_seq=13 | agent_config.after=15 | journal_state.ended=15 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-8\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-9/58\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-9\",\"request\":\"input-9/58\"}]",
+      "chat chat: position=60 | journal_offset=8069 | out_seq=13 | agent_config.after=15 | journal_state.ended=15 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-8\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-9/58\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-9\",\"request\":\"input-9/58\"}] | journal_state.running=",
       "new table=entry | chat=chat | seq=17 | id=end/<agent1>/15 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=14370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=answered | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=14000 | data.usage.output=50 | changed=58",
       "new table=entry | chat=chat | seq=18 | id=u/input-8 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-8 | data.text=go on | changed=58",
       "input chat input-8: state=sent"
@@ -514,7 +514,7 @@
   {
     "did": "write {\"entry\":16,\"request\":\"input-8\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"16\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-8\",\"text\":\"go on\"},\"ty",
     "rows": [
-      "chat chat: position=61 | journal_offset=8442 | agent_config.after=16 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-9/58\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=61 | journal_offset=8442 | agent_config.after=16 | journal_state.running=true | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-9/58\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       61,
@@ -546,7 +546,7 @@
       "chat-idle about 15m"
     ],
     "rows": [
-      "chat chat: position=65 | journal_offset=8950 | agent_config.after=17 | journal_state.ended=17 | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
+      "chat chat: position=65 | journal_offset=8950 | agent_config.after=17 | journal_state.ended=17 | journal_state.running= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=20 | id=end/<agent1>/17 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=16370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=16000 | data.usage.output=50 | changed=65"
     ],
     "at": [
@@ -577,7 +577,7 @@
   {
     "did": "write {\"entry\":18,\"request\":\"input-10\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"18\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-10\",\"text\":\"go on\"},\"",
     "rows": [
-      "chat chat: position=69 | journal_offset=9365 | agent_config.after=18 | journal_state.sending="
+      "chat chat: position=69 | journal_offset=9365 | agent_config.after=18 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       69,
@@ -665,7 +665,7 @@
       "chat-idle about 15m"
     ],
     "rows": [
-      "chat chat: position=79 | journal_offset=11393 | agent_config.after=22 | journal_state.ended=22",
+      "chat chat: position=79 | journal_offset=11393 | agent_config.after=22 | journal_state.ended=22 | journal_state.running=",
       "entry chat 25: data.compaction.after=20000 | data.compaction.before=272008 | data.event=compacted | changed=79",
       "new table=entry | chat=chat | seq=26 | id=end/<agent1>/22 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=21370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=answered | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=21000 | data.usage.output=50 | changed=79"
     ],
@@ -697,7 +697,7 @@
   {
     "did": "write {\"entry\":23,\"request\":\"input-11\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"23\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-11\",\"text\":\"go on\"},\"",
     "rows": [
-      "chat chat: position=83 | journal_offset=11808 | agent_config.after=23 | journal_state.sending="
+      "chat chat: position=83 | journal_offset=11808 | agent_config.after=23 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       83,
@@ -792,7 +792,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"claude-opus-5-6\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"claude-opus-5-6\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/22\",\"claude-opus-5-6\",\"21000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/26\",\"claude-opus-5-6\",\"25000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=97 | journal_offset=14091 | out_seq=23 | agent_config.after=26 | journal_state.ended=26 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-13\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-12/95\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-12\",\"request\":\"input-12/95\"}] | journal_state.stopping=",
+      "chat chat: position=97 | journal_offset=14091 | out_seq=23 | agent_config.after=26 | journal_state.ended=26 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-13\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-12/95\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-12\",\"request\":\"input-12/95\"}] | journal_state.running= | journal_state.stopping=",
       "entry chat 29: data.ended=<time> | data.status=interrupted | changed=95",
       "new table=entry | chat=chat | seq=31 | id=end/<agent1>/26 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=25370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=25000 | data.usage.output=50 | changed=95",
       "new table=entry | chat=chat | seq=32 | id=u/input-13 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-13 | data.text=go on | changed=95",
@@ -806,7 +806,7 @@
   {
     "did": "write {\"entry\":27,\"request\":\"input-13\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"27\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-13\",\"text\":\"go on\"},\"",
     "rows": [
-      "chat chat: position=98 | journal_offset=14467 | agent_config.after=27 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-12/95\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=98 | journal_offset=14467 | agent_config.after=27 | journal_state.running=true | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-12/95\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       98,
@@ -895,7 +895,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"claude-opus-5-6\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"claude-opus-5-6\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/22\",\"claude-opus-5-6\",\"21000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/26\",\"claude-opus-5-6\",\"25000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=110 | journal_offset=16181 | out_seq=27 | agent_config.after=30 | journal_state.ended=30 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-15\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-14/108\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-14\",\"request\":\"input-14/108\"}] | journal_state.stopping=",
+      "chat chat: position=110 | journal_offset=16181 | out_seq=27 | agent_config.after=30 | journal_state.ended=30 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-15\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-14/108\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-14\",\"request\":\"input-14/108\"}] | journal_state.running= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=36 | id=end/<agent1>/30 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=29370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=29000 | data.usage.output=50 | changed=108",
       "new table=entry | chat=chat | seq=37 | id=u/input-15 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-15 | data.text=go on | changed=108",
       "input chat input-15: state=sent"
@@ -908,7 +908,7 @@
   {
     "did": "write {\"entry\":31,\"request\":\"input-15\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"31\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-15\",\"text\":\"go on\"},\"",
     "rows": [
-      "chat chat: position=111 | journal_offset=16558 | agent_config.after=31 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-14/108\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=111 | journal_offset=16558 | agent_config.after=31 | journal_state.running=true | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-14/108\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       111,
@@ -943,7 +943,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"claude-opus-5-6\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"claude-opus-5-6\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/22\",\"claude-opus-5-6\",\"21000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/26\",\"claude-opus-5-6\",\"25000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"claude-opus-5-6\",\"31000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=117 | journal_offset=17307 | out_seq=30 | agent_config.after=32 | journal_state.ended=32 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-16\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-14/115\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-14\",\"request\":\"input-14/115\"}] | journal_state.stopping=",
+      "chat chat: position=117 | journal_offset=17307 | out_seq=30 | agent_config.after=32 | journal_state.ended=32 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-16\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-14/115\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-14\",\"request\":\"input-14/115\"}] | journal_state.running= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=39 | id=end/<agent1>/32 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=31370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=31000 | data.usage.output=50 | changed=115",
       "new table=entry | chat=chat | seq=40 | id=u/input-16 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-16 | data.text=go on | changed=115",
       "input chat input-16: state=sent"
@@ -956,7 +956,7 @@
   {
     "did": "write {\"entry\":33,\"request\":\"input-16\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"33\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-16\",\"text\":\"go on\"},\"",
     "rows": [
-      "chat chat: position=118 | journal_offset=17684 | agent_config.after=33 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-14/115\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=118 | journal_offset=17684 | agent_config.after=33 | journal_state.running=true | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-14/115\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       118,
@@ -1054,7 +1054,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/4\",\"claude-opus-5-6\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"claude-opus-5-6\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/8\",\"claude-opus-5-6\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"claude-opus-5-6\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"claude-opus-5-6\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/22\",\"claude-opus-5-6\",\"21000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/26\",\"claude-opus-5-6\",\"25000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/28\",\"claude-opus-5-6\",\"27000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/30\",\"claude-opus-5-6\",\"29000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/32\",\"claude-opus-5-6\",\"31000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/34\",\"claude-opus-5-6\",\"33000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=130 | journal_host=<host>/<agent2> | journal_offset=604 | out_seq=33 | journal_state.cut=1 | applied.agent=<agent2> | journal_state.opened="
+      "chat chat: position=130 | journal_host=<host>/<agent2> | journal_offset=604 | out_seq=33 | journal_state.cut=1 | applied.agent=<agent2> | journal_state.opened= | journal_state.running="
     ],
     "at": [
       130,
@@ -1067,7 +1067,7 @@
       "[\"said\",\"chat\",\"\"]"
     ],
     "rows": [
-      "chat chat: position=131 | journal_offset=1292 | journal_state.opened=true | journal_state.retried=true | journal_state.said=[{\"at\":<time>,\"blank\":true,\"entry\":\"m/<agent1>/37.0\",\"kind\":\"assistant\"}]",
+      "chat chat: position=131 | journal_offset=1292 | journal_state.opened=true | journal_state.retried=true | journal_state.running=true | journal_state.said=[{\"at\":<time>,\"blank\":true,\"entry\":\"m/<agent1>/37.0\",\"kind\":\"assistant\"}]",
       "entry chat 44: data.text= | changed=131",
       "new table=entry | chat=chat | seq=45 | id=retry/<agent2>/1113 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: The process ended while the model answered. | changed=131"
     ],

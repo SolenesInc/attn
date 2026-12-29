@@ -37,6 +37,9 @@ pub(super) struct Saved {
     /// attn gave the agent before this one up, so attnx may still have its run open.
     #[serde(skip_serializing_if = "is_default")]
     pub(super) given_up: bool,
+    /// Whether attnx has a run open. The chat's turn opens before that, as soon as words are sent.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) running: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) answer: i64,
     /// The texts of the answer, in their order.

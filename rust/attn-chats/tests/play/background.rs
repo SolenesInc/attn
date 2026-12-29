@@ -295,6 +295,34 @@ pub async fn attnx(stage: &mut Stage) {
     );
 }
 
+pub async fn attnx_restarted_mid_run(stage: &mut Stage) {
+    let mut play = AttnxPlay::launched(stage).await;
+    play.deliver().await;
+    play.until("the turn never began", |play| {
+        play.attnx.works() && play.rows_of("user") == 1
+    })
+    .await;
+    let command = play.attnx.run_in_background(json!({
+        "command": "cargo test",
+        "background": true,
+    }));
+    play.until("the command never went to the background", |play| {
+        play.background_count() == 1
+    })
+    .await;
+
+    play.stage.again(None).await;
+    play.attnx.finish_background(&command, "done");
+    play.attnx.says_text("The tests pass.");
+    play.attnx.end("answered");
+    play.until("the turn never ended", |play| {
+        play.rows_of("end") == 1 && play.background_count() == 0
+    })
+    .await;
+    let rows = play.rows().await;
+    assert!(background_notices(&rows).is_empty(), "{rows:?}");
+}
+
 pub async fn claude_fallback(stage: &mut Stage) {
     stage.sees_rests = true;
     stage.replies = Some(|line| match line["type"].as_str() {

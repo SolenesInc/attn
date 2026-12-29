@@ -236,7 +236,7 @@
   {
     "did": "write {\"entry\":1,\"request\":\"storm-3\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"1\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"storm-3\",\"text\":\"/compact\"},\"t",
     "rows": [
-      "chat chat: position=10 | journal_offset=1109 | agent_config.after=1 | journal_state.sending="
+      "chat chat: position=10 | journal_offset=1109 | agent_config.after=1 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       10,
@@ -272,7 +272,7 @@
       "[\"run\",\"account\"]"
     ],
     "rows": [
-      "chat chat: position=15 | journal_host=<host>/<agent3> | journal_offset=273 | out_seq=3 | journal_state.cut=1 | applied.agent=<agent3> | journal_state.opened="
+      "chat chat: position=15 | journal_host=<host>/<agent3> | journal_offset=273 | out_seq=3 | journal_state.cut=1 | applied.agent=<agent3> | journal_state.opened= | journal_state.running="
     ],
     "at": [
       15,
@@ -285,7 +285,7 @@
       "[\"said\",\"chat\",\"\"]"
     ],
     "rows": [
-      "chat chat: position=16 | journal_offset=879 | journal_state.opened=true | journal_state.retried=true | journal_state.said=[{\"at\":<time>,\"blank\":true,\"entry\":\"m/<agent2>/2.0\",\"kind\":\"assistant\"}]",
+      "chat chat: position=16 | journal_offset=879 | journal_state.opened=true | journal_state.retried=true | journal_state.running=true | journal_state.said=[{\"at\":<time>,\"blank\":true,\"entry\":\"m/<agent2>/2.0\",\"kind\":\"assistant\"}]",
       "entry chat 3: data.text= | changed=16",
       "new table=entry | chat=chat | seq=4 | id=retry/<agent3>/781 | kind=notice | data.at=<time> | data.event=info | data.own_work=true | data.text=Asking the model again: The process ended while the model answered. | changed=16"
     ],
@@ -612,7 +612,7 @@
       "[\"compacting\",\"chat\",true,\"auto\"]"
     ],
     "rows": [
-      "chat chat: position=9 | agent_session=<agent4> | journal_offset=932 | out_seq=2 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | journal_state.sending=[{\"compacts\":true,\"mode\":\"\",\"request\":\"input-10\",\"text\":\"\"}] | agent_config=",
+      "chat chat: position=9 | agent_session=<agent4> | journal_offset=932 | out_seq=2 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | journal_state.running=true | journal_state.sending=[{\"compacts\":true,\"mode\":\"\",\"request\":\"input-10\",\"text\":\"\"}] | agent_config=",
       "new table=entry | chat=chat | seq=2 | id=n/<agent4>/c/in/input-10 | kind=notice | data.at=<time> | data.compaction.trigger=request | data.event=compacting | data.text= | changed=8",
       "input chat input-10: state=sent"
     ],

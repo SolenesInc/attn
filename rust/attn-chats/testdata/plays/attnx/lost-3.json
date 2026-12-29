@@ -70,7 +70,7 @@
   {
     "did": "write {\"entry\":1,\"request\":\"input-1\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"1\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-1\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=10 | journal_offset=1092 | agent_config.after=1 | journal_state.sending="
+      "chat chat: position=10 | journal_offset=1092 | agent_config.after=1 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       10,
@@ -130,7 +130,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=20 | journal_offset=2025 | out_seq=6 | agent_config.after=2 | journal_state.ended=2 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-3\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-2/18\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/18\"}] | journal_state.stopping=",
+      "chat chat: position=20 | journal_offset=2025 | out_seq=6 | agent_config.after=2 | journal_state.ended=2 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-3\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-2/18\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/18\"}] | journal_state.running= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=3 | id=end/<agent1>/2 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=1370 | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=1000 | data.usage.output=50 | changed=18",
       "new table=entry | chat=chat | seq=4 | id=u/input-3 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-3 | data.text=go on | changed=18",
       "input chat input-3: state=sent"
@@ -143,7 +143,7 @@
   {
     "did": "write {\"entry\":3,\"request\":\"input-3\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"3\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-3\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=21 | journal_offset=2395 | agent_config.after=3 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/18\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=21 | journal_offset=2395 | agent_config.after=3 | journal_state.running=true | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/18\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       21,
@@ -199,7 +199,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=29 | journal_offset=3447 | out_seq=9 | agent_config.after=5 | journal_state.ended=5 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-4\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-2/27\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/27\"}] | journal_state.answer= | journal_state.said= | journal_state.stopping=",
+      "chat chat: position=29 | journal_offset=3447 | out_seq=9 | agent_config.after=5 | journal_state.ended=5 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-4\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-2/27\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/27\"}] | journal_state.answer= | journal_state.running= | journal_state.said= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=7 | id=end/<agent1>/5 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=4370 | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=4000 | data.usage.output=50 | changed=27",
       "new table=entry | chat=chat | seq=8 | id=u/input-4 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-4 | data.text=go on | changed=27",
       "input chat input-4: state=sent"
@@ -212,7 +212,7 @@
   {
     "did": "write {\"entry\":6,\"request\":\"input-4\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"6\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-4\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=30 | journal_offset=3817 | agent_config.after=6 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/27\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=30 | journal_offset=3817 | agent_config.after=6 | journal_state.running=true | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/27\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       30,
@@ -273,7 +273,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/7\",\"gpt-6.1-terra\",\"6000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=40 | journal_offset=4977 | out_seq=13 | agent_config.after=7 | journal_state.ended=7 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-6\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-2/38\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/38\"}] | journal_state.stopping=",
+      "chat chat: position=40 | journal_offset=4977 | out_seq=13 | agent_config.after=7 | journal_state.ended=7 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-6\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-2/38\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/38\"}] | journal_state.running= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=11 | id=end/<agent1>/7 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=6370 | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=6000 | data.usage.output=50 | changed=38",
       "new table=entry | chat=chat | seq=12 | id=u/input-6 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-6 | data.text=go on | changed=38",
       "input chat input-6: state=sent"
@@ -286,7 +286,7 @@
   {
     "did": "write {\"entry\":8,\"request\":\"input-6\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"8\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-6\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=41 | journal_offset=5347 | agent_config.after=8 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/38\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=41 | journal_offset=5347 | agent_config.after=8 | journal_state.running=true | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/38\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       41,
@@ -729,7 +729,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/5\",\"gpt-6.1-terra\",\"4000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/7\",\"gpt-6.1-terra\",\"6000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/21\",\"claude-opus-5-6\",\"20000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=93 | journal_offset=14404 | out_seq=28 | agent_config.after=21 | journal_state.ended=21 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-14\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-2/91\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-7/91\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-9/91\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-10/91\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-12/91\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/91\"},{\"input\":\"input-7\",\"request\":\"input-7/91\"},{\"input\":\"input-9\",\"request\":\"input-9/91\"},{\"input\":\"input-10\",\"request\":\"input-10/91\"},{\"input\":\"input-12\",\"request\":\"input-12/91\"}] | journal_state.answer= | journal_state.said= | journal_state.stopping=",
+      "chat chat: position=93 | journal_offset=14404 | out_seq=28 | agent_config.after=21 | journal_state.ended=21 | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-14\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-2/91\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-7/91\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-9/91\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-10/91\",\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-12/91\",\"text\":\"go on\"}] | journal_state.steering=[{\"input\":\"input-2\",\"request\":\"input-2/91\"},{\"input\":\"input-7\",\"request\":\"input-7/91\"},{\"input\":\"input-9\",\"request\":\"input-9/91\"},{\"input\":\"input-10\",\"request\":\"input-10/91\"},{\"input\":\"input-12\",\"request\":\"input-12/91\"}] | journal_state.answer= | journal_state.running= | journal_state.said= | journal_state.stopping=",
       "new table=entry | chat=chat | seq=25 | id=end/<agent1>/21 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=20370 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=interrupted | data.stop_reason=aborted | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=20000 | data.usage.output=50 | changed=91",
       "new table=entry | chat=chat | seq=26 | id=u/input-14 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-14 | data.text=go on | changed=91",
       "input chat input-14: state=sent"
@@ -742,7 +742,7 @@
   {
     "did": "write {\"entry\":22,\"request\":\"input-14\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"22\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-14\",\"text\":\"go on\"},\"",
     "rows": [
-      "chat chat: position=94 | journal_offset=15097 | agent_config.after=22 | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/91\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-7/91\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-9/91\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-10/91\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-12/91\",\"taken\":true,\"text\":\"go on\"}]"
+      "chat chat: position=94 | journal_offset=15097 | agent_config.after=22 | journal_state.running=true | journal_state.sending=[{\"mode\":\"steer\",\"request\":\"input-2/91\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-7/91\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-9/91\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-10/91\",\"taken\":true,\"text\":\"go on\"},{\"mode\":\"steer\",\"request\":\"input-12/91\",\"taken\":true,\"text\":\"go on\"}]"
     ],
     "at": [
       94,
