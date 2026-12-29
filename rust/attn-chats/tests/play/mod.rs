@@ -1377,7 +1377,7 @@ impl Stage {
                 let of = found.name("of").map_or("", |of| of.as_str());
                 let more = found.name("more").map_or("", |more| more.as_str());
                 let names_offset = match self.is_attnx {
-                    true => ["own", "problem", "retry"].contains(&of),
+                    true => ["cmds", "own", "problem", "retry"].contains(&of),
                     false => match of {
                         "c" | "mode" | "refused" => false,
                         "m" => true,

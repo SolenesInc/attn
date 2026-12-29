@@ -5,7 +5,7 @@ use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     Add, CallStatus, Change, Data, End, Entry, Failure, FailureKind, Input, InputChange, Notice,
-    NoticeEvent, SessionRef,
+    NoticeEvent, SessionRef, SlashCommand,
 };
 use attn_harness::harness::{BotTold, Voice};
 use attn_rt::{CancelCtx, gojson, golang, pausepoint};
@@ -14,7 +14,7 @@ use futures_util::future::BoxFuture;
 use super::Attnx;
 use super::keys::{GO, Provider};
 use super::state::{Config, Offered, Saved, Sending, Steering};
-use super::wire::{Command, Message, Mode, ModelRef, PROTOCOL_VERSION};
+use super::wire::{Command, Message, Mode, ModelRef, PROTOCOL_VERSION, Skill};
 use crate::chat::{
     self, Chat, Compaction, Convergence, Drift, Exit, Got, PumpOptions, Pumping, ReconcilePlan,
     Spawn, Spawning, Step, Tail, TailOptions, Turn, Watching, given_back, is_open, not_started,
@@ -33,6 +33,7 @@ const TOO_OLD: &str =
 
 const QUEUED: &str = "queued";
 const UNANSWERED: &str = "unanswered";
+const KIND_SKILL: &str = "skill";
 
 pub(super) struct Mapper {
     pub(super) chat: Arc<Chat>,
@@ -292,6 +293,7 @@ impl Fx<'_> {
         match &message.kind[..] {
             "problem" => self.problem(message),
             "opened" => self.opened(message).await,
+            "skills" => self.skills(message.skills),
             "lost" => self.lost(message).await,
             "refused" if self.s.opened => {
                 let line = format!("attnx refused a command: {}", message.why);
@@ -329,6 +331,25 @@ impl Fx<'_> {
             };
             self.note(id, said);
         }
+    }
+
+    fn skills(&mut self, skills: Vec<Skill>) {
+        let commands = skills
+            .into_iter()
+            .filter_map(|skill| {
+                let name = skill.name.trim().trim_start_matches('/').trim();
+                (!name.is_empty()).then(|| SlashCommand {
+                    name: name.into(),
+                    kind: KIND_SKILL.into(),
+                    description: skill.description.trim().into(),
+                    hint: String::new(),
+                })
+            })
+            .collect();
+        let id = format!("cmds/{}/{}", self.st.agent.id, self.end);
+        let harness = self.m.attnx.def.id();
+        let at = self.at();
+        self.m.tail.set_commands(self.st, id, harness, commands, at);
     }
 
     fn note(&mut self, id: String, said: Notice) {

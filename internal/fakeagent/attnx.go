@@ -198,16 +198,43 @@ type attnxAgent struct {
 	control *rpcPeer
 	path    string
 
-	mu       sync.Mutex
-	out      *json.Encoder
-	setup    attnxSetup
-	kept     attnxSession
-	long     bool
-	failure  map[string]any
-	stopping chan struct{}
-	asking   map[string]chan string
-	unplaced bool
-	left     *attnxLeft
+	mu         sync.Mutex
+	out        *json.Encoder
+	setup      attnxSetup
+	kept       attnxSession
+	long       bool
+	failure    map[string]any
+	stopping   chan struct{}
+	asking     map[string]chan string
+	unplaced   bool
+	left       *attnxLeft
+	older      bool
+	sentSkills bool
+	lastSkills []attnxSkill
+}
+
+type attnxSkill struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+var attnxDefaultSkills = []attnxSkill{
+	{Name: "review", Description: "Review a change"},
+}
+
+func attnxSkills() []attnxSkill {
+	raw, err := os.ReadFile(filepath.Join(programDir(), "attnx-skills.json"))
+	if err != nil {
+		return attnxDefaultSkills
+	}
+	var skills []attnxSkill
+	if err := json.Unmarshal(raw, &skills); err != nil {
+		return attnxDefaultSkills
+	}
+	if skills == nil {
+		return []attnxSkill{}
+	}
+	return skills
 }
 
 type attnxSetup struct {
@@ -393,6 +420,7 @@ func (a *attnxAgent) handle(c attnxCommand) bool {
 	case "configure":
 		a.mu.Lock()
 		a.setup = c.Setup
+		a.emitSkills()
 		a.mu.Unlock()
 		a.tell(ACPRead{Method: AttnxConfigure, Text: a.runsOn(), Instructions: c.Setup.Instructions})
 	case "submit":
@@ -445,8 +473,10 @@ func (a *attnxAgent) open(c attnxCommand) bool {
 	lost, opened := map[string]any{"after": c.After}, map[string]any{"protocol": 1, "models": attnxOffers(attnxServed())}
 	holds := false
 	if _, err := os.Stat(filepath.Join(programDir(), "attnx-older")); err == nil {
+		a.older = true
 		holds = a.enter(attnxFirst) && c.After <= a.kept.Last && (c.Talk <= attnxFirst || a.ended(c.After))
 	} else {
+		a.older = false
 		lost["conversation"] = max(c.Talk, attnxFirst)
 		holds = a.enter(max(c.Talk, attnxFirst)) && c.After <= a.kept.Last && (!c.Fork || a.fork(c.After))
 		opened["conversation"] = a.kept.Conversation
@@ -466,6 +496,7 @@ func (a *attnxAgent) open(c attnxCommand) bool {
 	}
 	a.setup = c.Setup
 	a.say("opened", opened)
+	a.emitSkills()
 	for _, it := range a.kept.Items {
 		if it.At > c.After {
 			a.say("item", map[string]any{"id": it.ID, "item": it.Item})
@@ -637,6 +668,19 @@ func (a *attnxAgent) emit(kind string, fields map[string]any) {
 func (a *attnxAgent) say(kind string, fields map[string]any) {
 	fields["type"] = kind
 	_ = a.out.Encode(fields)
+}
+
+func (a *attnxAgent) emitSkills() {
+	if a.older {
+		return
+	}
+	skills := attnxSkills()
+	if a.sentSkills && slices.Equal(a.lastSkills, skills) {
+		return
+	}
+	a.sentSkills = true
+	a.lastSkills = slices.Clone(skills)
+	a.say("skills", map[string]any{"skills": skills})
 }
 
 // commit stores items in one step, which has the next position, and then says them.
@@ -860,6 +904,7 @@ func (a *attnxAgent) commitEnd(how string) {
 		item["detail"], item["context"] = AttnxTooShort, map[string]any{}
 	}
 	a.commit(attnxItem{ID: strconv.FormatInt(a.kept.Last+1, 10), Item: item})
+	a.emitSkills()
 }
 
 // speaks answers with text, which the model has said whole.

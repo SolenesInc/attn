@@ -147,6 +147,7 @@ from_json! {
         /// Zero from an attnx that does not know conversations.
         pub(super) conversation: i64,
         pub(super) models: Vec<Offer>,
+        pub(super) skills: Vec<Skill>,
 
         pub(super) id: String,
         pub(super) item: Item,
@@ -202,6 +203,11 @@ from_json! {
         pub(super) more: bool,
         pub(super) price: Option<attn_protocol::ModelPrice>,
         pub(super) efforts: Vec<String>,
+    }
+
+    pub(super) struct Skill {
+        pub(super) name: String,
+        pub(super) description: String,
     }
 
     pub(super) struct Retry {

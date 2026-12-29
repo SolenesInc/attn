@@ -635,6 +635,150 @@ async fn attnx_says_nothing_of_a_command_that_ends_in_a_run_that_a_restarted_dae
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn attnx_skills_populate_update_deduplicate_clear_and_reset_on_switch() {
+    let mut stage = Stage::new("attnx", None);
+    let mut agent = attnx::opencode(&mut stage, "opencode-go").await;
+    let command_notices = |stage: &Stage| -> i64 {
+        (stage.db())
+            .query_row(
+                "SELECT count(*) FROM entry WHERE kind = 'notice' AND json_extract(data, '$.event') = 'commands'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    let skills_in = |timeline: &serde_json::Value| -> Vec<(String, String, String, String)> {
+        timeline["state"]["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|cmd| cmd["kind"] == "skill")
+            .map(|cmd| {
+                (
+                    cmd["name"].as_str().unwrap().into(),
+                    cmd["kind"].as_str().unwrap().into(),
+                    cmd["description"].as_str().unwrap_or_default().into(),
+                    cmd["hint"].as_str().unwrap_or_default().into(),
+                )
+            })
+            .collect()
+    };
+
+    agent.say_skills(serde_json::json!([
+        {"name": " /review ", "description": " Review a change "},
+        {"name": "", "description": "empty"},
+        {"name": " / ", "description": "slash only"},
+        {"name": "deploy"},
+    ]));
+    let timeline = agent.timeline(&mut stage).await;
+    assert_eq!(
+        skills_in(&timeline),
+        vec![
+            (
+                "review".into(),
+                "skill".into(),
+                "Review a change".into(),
+                "".into()
+            ),
+            ("deploy".into(), "skill".into(), "".into(), "".into()),
+        ],
+        "{timeline}"
+    );
+    assert_eq!(command_notices(&stage), 1);
+
+    agent.say_skills(serde_json::json!([
+        {"name": "review", "description": "Review a change"},
+        {"name": "deploy", "description": ""},
+    ]));
+    let timeline = agent.timeline(&mut stage).await;
+    assert_eq!(
+        skills_in(&timeline),
+        vec![
+            (
+                "review".into(),
+                "skill".into(),
+                "Review a change".into(),
+                "".into()
+            ),
+            ("deploy".into(), "skill".into(), "".into(), "".into()),
+        ],
+        "{timeline}"
+    );
+    assert_eq!(command_notices(&stage), 1);
+
+    stage.restart().await;
+    agent.say_skills(serde_json::json!([
+        {"name": "review", "description": "Review a change"},
+        {"name": "deploy"},
+    ]));
+    let timeline = agent.timeline(&mut stage).await;
+    assert_eq!(skills_in(&timeline).len(), 2, "{timeline}");
+    assert_eq!(command_notices(&stage), 1);
+
+    agent.say_skills(serde_json::json!([
+        {"name": "review", "description": "Review a change"},
+        {"name": "ship", "description": "Ship a release"},
+    ]));
+    let timeline = agent.timeline(&mut stage).await;
+    assert_eq!(
+        skills_in(&timeline),
+        vec![
+            (
+                "review".into(),
+                "skill".into(),
+                "Review a change".into(),
+                "".into()
+            ),
+            (
+                "ship".into(),
+                "skill".into(),
+                "Ship a release".into(),
+                "".into()
+            ),
+        ],
+        "{timeline}"
+    );
+    assert_eq!(command_notices(&stage), 2);
+
+    agent.say_skills(serde_json::json!([]));
+    let timeline = agent.timeline(&mut stage).await;
+    assert_eq!(
+        skills_in(&timeline),
+        Vec::<(String, String, String, String)>::new(),
+        "{timeline}"
+    );
+    assert_eq!(command_notices(&stage), 3);
+
+    stage.restart().await;
+    let timeline = agent.timeline(&mut stage).await;
+    assert_eq!(
+        skills_in(&timeline),
+        Vec::<(String, String, String, String)>::new(),
+        "{timeline}"
+    );
+
+    agent.say_skills(serde_json::json!([
+        {"name": "review", "description": "Review a change"},
+    ]));
+    let timeline = agent.timeline(&mut stage).await;
+    assert_eq!(skills_in(&timeline).len(), 1, "{timeline}");
+
+    stage
+        .order(serde_json::json!({
+            "do": "leave",
+            "to": {"harness": "claude", "model": "claude-opus-5-6"},
+        }))
+        .await;
+    let timeline = agent.timeline(&mut stage).await;
+    assert_eq!(
+        skills_in(&timeline),
+        Vec::<(String, String, String, String)>::new(),
+        "{timeline}"
+    );
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn claude_background_notice_fallback_uses_single_line_command_label() {
     let mut stage = Stage::new("claude", None);
     background::claude_fallback(&mut stage).await;

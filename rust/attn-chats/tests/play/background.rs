@@ -14,6 +14,11 @@ fn rows_of(stage: &Stage, kind: &str) -> i64 {
         .unwrap()
 }
 
+fn background_notice_rows(stage: &Stage) -> i64 {
+    let count = "SELECT count(*) FROM entry WHERE kind = 'notice' AND json_extract(data, '$.event') = 'background'";
+    (stage.db()).query_row(count, [], |row| row.get(0)).unwrap()
+}
+
 fn background_count(stage: &Stage) -> usize {
     let raw: String = (stage.db())
         .query_row("SELECT background FROM chat", [], |row| row.get(0))
@@ -273,7 +278,7 @@ pub async fn attnx(stage: &mut Stage) {
         |play| {
             play.stage.started() > started
                 && play.stage.ends == 0
-                && play.rows_of("notice") == 4
+                && background_notice_rows(play.stage) == 4
                 && play.background_count() == 0
                 && play.saved_after() == play.attnx.position()
         },

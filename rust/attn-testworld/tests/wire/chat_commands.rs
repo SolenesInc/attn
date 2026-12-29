@@ -134,13 +134,20 @@ fn chat_state_commands_reflect_harness_capabilities_and_deduplicate_builtins() {
         m.kind = Some("chat".into());
         m.model = Some("opencode-go/deepseek-v4.1-flash".into());
     });
+    let mut attnx_screen = app.watch_chat(&attnx);
     app.await_session(&attnx, |s| s.state == STATE_IDLE);
+    let attnx_initial = attnx_screen.await_state(|s| {
+        s.commands
+            .as_deref()
+            .is_some_and(|cmds| cmds.iter().any(|c| c.name == "review"))
+    });
     assert_eq!(
-        command_summaries(&app.chat_state(&attnx)),
+        command_summaries(&attnx_initial),
         vec![
             ("compact".into(), "".into()),
             ("effort".into(), "[low|medium|high]".into()),
             ("model".into(), "[id]".into()),
+            ("review".into(), "".into()),
         ]
     );
     app.set("attnx.opencode_key", "sk-opencode-refreshed");
@@ -152,8 +159,143 @@ fn chat_state_commands_reflect_harness_capabilities_and_deduplicate_builtins() {
             ("compact".into(), "".into()),
             ("effort".into(), "[low|medium|high]".into()),
             ("model".into(), "[id]".into()),
+            ("review".into(), "".into()),
         ]
     );
+}
+
+#[test]
+fn attnx_skills_populate_update_clear_and_reset_on_harness_switch() {
+    let mut w = World::with_attnx_providers_beside(&[CODEX]);
+    w.attnx_lists_skills(&serde_json::json!([
+        {"name": " /verify-harness ", "description": " Verify the harness contract "},
+        {"name": "", "description": "ignored"},
+        {"name": " / ", "description": "also ignored"},
+        {"name": "deploy"},
+    ]));
+    let app = w.app();
+
+    let attnx = w.attnx_chat(&app);
+    let mut screen = app.watch_chat(&attnx);
+    let skill_entries = |state: &ChatState| -> Vec<(String, String, String, String)> {
+        state
+            .commands
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .filter(|cmd| cmd.kind.as_deref() == Some("skill"))
+            .map(|cmd| {
+                (
+                    cmd.name.clone(),
+                    cmd.kind.clone().unwrap_or_default(),
+                    cmd.description.clone().unwrap_or_default(),
+                    cmd.hint.clone().unwrap_or_default(),
+                )
+            })
+            .collect()
+    };
+
+    let initial = screen.await_state(|s| {
+        s.commands
+            .as_deref()
+            .is_some_and(|cmds| cmds.iter().any(|c| c.name == "verify-harness"))
+    });
+    assert_eq!(
+        &command_summaries(&initial)[..3],
+        &[
+            ("compact".into(), "".into()),
+            ("effort".into(), "[low|medium|high]".into()),
+            ("model".into(), "[id]".into()),
+        ]
+    );
+    assert_eq!(
+        skill_entries(&initial),
+        vec![
+            (
+                "verify-harness".into(),
+                "skill".into(),
+                "Verify the harness contract".into(),
+                "".into(),
+            ),
+            ("deploy".into(), "skill".into(), "".into(), "".into()),
+        ]
+    );
+
+    w.attnx_lists_skills(&serde_json::json!([
+        {"name": "verify-harness", "description": "Verify the harness contract"},
+        {"name": "land-on-main", "description": "Land on main"},
+    ]));
+    app.say_to_chat(&attnx, "/effort high");
+    let updated = screen.await_state(|s| {
+        s.commands
+            .as_deref()
+            .is_some_and(|cmds| cmds.iter().any(|c| c.name == "land-on-main"))
+    });
+    assert_eq!(
+        skill_entries(&updated),
+        vec![
+            (
+                "verify-harness".into(),
+                "skill".into(),
+                "Verify the harness contract".into(),
+                "".into(),
+            ),
+            (
+                "land-on-main".into(),
+                "skill".into(),
+                "Land on main".into(),
+                "".into(),
+            ),
+        ]
+    );
+
+    app.say_to_chat(&attnx, "hello");
+    screen.await_row(|row| {
+        row["_tag"] == "assistant"
+            && row["text"]
+                .as_str()
+                .is_some_and(|text| text.contains("you said: hello"))
+    });
+    let after_same = screen.await_state(|s| s.status == "idle");
+    assert_eq!(skill_entries(&after_same), skill_entries(&updated));
+
+    w.attnx_lists_skills(&serde_json::json!([]));
+    app.say_to_chat(&attnx, "/effort low");
+    let cleared = screen.await_state(|s| {
+        s.model.as_ref().and_then(|m| m.effort.as_deref()) == Some("low")
+            && skill_entries(s).is_empty()
+    });
+    assert_eq!(
+        command_summaries(&cleared),
+        vec![
+            ("compact".into(), "".into()),
+            ("effort".into(), "[low|medium|high]".into()),
+            ("model".into(), "[id]".into()),
+        ]
+    );
+
+    w.attnx_lists_skills(&serde_json::json!([
+        {"name": "review", "description": "Review a change"},
+    ]));
+    app.say_to_chat(&attnx, "/effort high");
+    screen.await_state(|s| {
+        s.commands
+            .as_deref()
+            .is_some_and(|cmds| cmds.iter().any(|c| c.name == "review"))
+    });
+
+    app.pick_for_chat(&attnx, CODEX, "gpt-6.2-astra");
+    let switched = screen.await_state(|s| {
+        s.model.as_ref().map(|m| m.harness.as_str()) == Some(CODEX) && skill_entries(s).is_empty()
+    });
+    let switched_names: Vec<_> = switched
+        .commands
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(|cmd| cmd.name.as_str())
+        .collect();
+    assert_eq!(switched_names, vec!["compact", "effort", "model"]);
 }
 
 #[test]

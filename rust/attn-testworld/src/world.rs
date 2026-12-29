@@ -414,6 +414,15 @@ impl World {
         .unwrap();
     }
 
+    /// Has each Attnx serve that opens, configures, or finishes a run from now on report these skills.
+    pub fn attnx_lists_skills(&self, skills: &Value) {
+        fs::write(
+            self.data().join("bin/attnx-skills.json"),
+            skills.to_string(),
+        )
+        .unwrap();
+    }
+
     /// The terminal that shows the session, as an app that connects now sees it.
     pub fn terminal(&self, session: &str) -> String {
         let mut sessions = self.client().query().into_iter();

@@ -104,6 +104,7 @@ impl Attnx {
         }
         self.set_up(line);
         self.say("opened", json!({"protocol": 1, "models": offers()}));
+        self.say("skills", json!({"skills": default_skills()}));
         for (at, id, item) in self.items.clone() {
             if at > after {
                 self.say("item", json!({"id": id, "item": item}));
@@ -529,6 +530,16 @@ impl Attnx {
         page["rows"].as_array().unwrap().clone()
     }
 
+    pub fn say_skills(&mut self, skills: Value) {
+        self.say("skills", json!({"skills": skills}));
+    }
+
+    pub async fn timeline(&mut self, stage: &mut Stage) -> Value {
+        self.flush(stage, true, &mut None).await;
+        let reply = stage.order(json!({"do": "timeline"})).await;
+        reply[0][0]["timeline"].clone()
+    }
+
     pub(super) fn run_in_background(&mut self, arguments: Value) -> String {
         self.calls("bash", arguments, None);
         let id = self.call.as_ref().unwrap().0.clone();
@@ -560,6 +571,12 @@ impl Attnx {
             self.items.push((self.last, id, told));
         }
     }
+}
+
+pub(super) fn default_skills() -> Value {
+    json!([
+        {"name": "review", "description": "Review a change"},
+    ])
 }
 
 pub(super) fn offers() -> Value {

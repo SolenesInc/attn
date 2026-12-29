@@ -40,11 +40,12 @@
       "chat-idle about 15m"
     ],
     "rows": [
-      "chat chat: position=6 | agent_session=<agent1> | journal_offset=684 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | agent_config="
+      "chat chat: position=6 | agent_session=<agent1> | journal_offset=779 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | agent_config=",
+      "new table=entry | chat=chat | seq=1 | id=cmds/<agent1>/680 | kind=notice | data.at=<time> | data.commands.harness=attnx | data.commands.items=[{\"description\":\"Review a change\",\"kind\":\"skill\",\"name\":\"review\"}] | data.event=commands | data.text= | changed=6"
     ],
     "at": [
       6,
-      684
+      779
     ]
   },
   {
@@ -53,7 +54,8 @@
       "ended"
     ],
     "rows": [
-      "gone chat chat"
+      "gone chat chat",
+      "gone entry chat 1"
     ],
     "at": [
       0,
@@ -116,30 +118,31 @@
       "[\"turn\",\"chat\",true,1,8,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=9 | agent_session=<agent2> | journal_offset=822 | out_seq=2 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-1\",\"text\":\"go on\"}] | agent_config=",
-      "new table=entry | chat=chat | seq=2 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=go on | changed=8",
+      "chat chat: position=9 | agent_session=<agent2> | journal_offset=917 | out_seq=2 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-1\",\"text\":\"go on\"}] | agent_config=",
+      "new table=entry | chat=chat | seq=2 | id=cmds/<agent2>/701 | kind=notice | data.at=<time> | data.commands.harness=attnx | data.commands.items=[{\"description\":\"Review a change\",\"kind\":\"skill\",\"name\":\"review\"}] | data.event=commands | data.text= | changed=8",
+      "new table=entry | chat=chat | seq=3 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=go on | changed=8",
       "input chat input-1: state=sent"
     ],
     "at": [
       9,
-      822
+      917
     ]
   },
   {
     "did": "write {\"entry\":1,\"request\":\"input-1\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"1\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-1\",\"text\":\"go on\"},\"type",
     "rows": [
-      "chat chat: position=10 | journal_offset=1113 | agent_config.after=1 | journal_state.running=true | journal_state.sending="
+      "chat chat: position=10 | journal_offset=1208 | agent_config.after=1 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       10,
-      1113
+      1208
     ]
   },
   {
     "did": "{\"do\":\"mode\",\"mode\":\"yolo\"}",
     "at": [
       10,
-      1113
+      1208
     ]
   },
   {
@@ -153,19 +156,19 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/2\",\"claude-opus-5-6\",\"1000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
-      "chat chat: position=12 | journal_offset=1534 | agent_config.after=2 | journal_state.ended=2 | journal_ended=<host>/<agent2> | journal_state.running=",
-      "new table=entry | chat=chat | seq=3 | id=end/<agent2>/2 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=1370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=anthropic/claude-opus-5-6 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=1000 | data.usage.output=50 | changed=11"
+      "chat chat: position=12 | journal_offset=1629 | agent_config.after=2 | journal_state.ended=2 | journal_ended=<host>/<agent2> | journal_state.running=",
+      "new table=entry | chat=chat | seq=4 | id=end/<agent2>/2 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=1370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=anthropic/claude-opus-5-6 | data.harness=attnx | data.model=claude-opus-5-6 | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=1000 | data.usage.output=50 | changed=11"
     ],
     "at": [
       12,
-      1534
+      1629
     ]
   },
   {
     "did": "exit 0 it broke\n",
     "at": [
       12,
-      1534
+      1629
     ]
   },
   {
@@ -176,14 +179,14 @@
     ],
     "at": [
       12,
-      1534
+      1629
     ]
   },
   {
     "did": "put {\"botNotes\":[]}",
     "at": [
       12,
-      1534
+      1629
     ]
   },
   {
@@ -191,7 +194,7 @@
     "gives": "{}",
     "at": [
       12,
-      1534
+      1629
     ]
   },
   {
@@ -199,15 +202,15 @@
     "gives": "{}",
     "at": [
       12,
-      1534
+      1629
     ]
   },
   {
     "did": "{\"do\":\"rows\",\"work\":\"w3\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":4,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"}]}",
     "at": [
       12,
-      1534
+      1629
     ]
   },
   {
@@ -215,14 +218,14 @@
     "gives": "[3,false,\"Anthropic refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       12,
-      1534
+      1629
     ]
   },
   {
     "did": "put {\"tools\":false}",
     "at": [
       12,
-      1534
+      1629
     ]
   },
   {
@@ -232,7 +235,7 @@
     ],
     "at": [
       13,
-      1534
+      1629
     ]
   },
   {
@@ -240,7 +243,7 @@
     "gives": "[3,false,\"Anthropic refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       13,
-      1534
+      1629
     ]
   },
   {
@@ -248,7 +251,7 @@
     "gives": "[3,false,\"Anthropic refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       13,
-      1534
+      1629
     ]
   },
   {
@@ -256,14 +259,14 @@
     "gives": "[3,false,\"Anthropic refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       13,
-      1534
+      1629
     ]
   },
   {
     "did": "{\"do\":\"setting\",\"key\":\"your_name\"}",
     "at": [
       13,
-      1534
+      1629
     ]
   },
   {
@@ -271,25 +274,25 @@
     "gives": "[3,false,\"Anthropic refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       13,
-      1534
+      1629
     ]
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-6\"}",
     "at": [
       13,
-      1534
+      1629
     ]
   },
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "rows": [
       "chat chat: position=14 | desired.permission_mode=accept_edits | desired_gen=4",
-      "new table=entry | chat=chat | seq=4 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.event=info | data.text=false switched from YOLO to Accept edits | changed=14"
+      "new table=entry | chat=chat | seq=5 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.event=info | data.text=false switched from YOLO to Accept edits | changed=14"
     ],
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
@@ -297,14 +300,14 @@
     "gives": "[3,false,\"Anthropic refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
     "did": "exit 137 it broke\n",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
@@ -312,14 +315,14 @@
     "gives": "[3,false,\"Anthropic refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
     "did": "{\"do\":\"sync\"}",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
@@ -327,22 +330,22 @@
     "gives": "[3,false,\"Anthropic refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
     "did": "{\"do\":\"userActed\"}",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
     "did": "{\"do\":\"rows\",\"limit\":2,\"rowsTo\":8}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":4,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
@@ -350,23 +353,23 @@
     "gives": "{}",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
     "did": "{\"do\":\"rows\",\"work\":\"w3\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":4,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
     "did": "{\"do\":\"rows\",\"limit\":2,\"rowsFrom\":3}",
-    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":4,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
@@ -374,15 +377,15 @@
     "gives": "{}",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
     "did": "{\"do\":\"rows\",\"work\":\"w3\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":4,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"}]}",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
@@ -390,7 +393,7 @@
     "gives": "[3,false,\"Not started. Anthropic refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
@@ -398,7 +401,7 @@
     "gives": "[3,false,\"Anthropic refused the key. Replace it in Settings → Chat.\",0,false]",
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
@@ -412,7 +415,7 @@
     ],
     "at": [
       14,
-      1534
+      1629
     ]
   },
   {
@@ -448,59 +451,59 @@
       "[\"turn\",\"chat\",true,1,19,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=20 | journal_offset=1024 | out_seq=4 | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-11\",\"text\":\"go on\"}]",
-      "new table=entry | chat=chat | seq=5 | id=u/input-11 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.input=input-11 | data.text=go on | changed=19",
+      "chat chat: position=20 | journal_offset=1119 | out_seq=4 | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-11\",\"text\":\"go on\"}]",
+      "new table=entry | chat=chat | seq=6 | id=u/input-11 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.input=input-11 | data.text=go on | changed=19",
       "input chat input-11: state=sent"
     ],
     "at": [
       20,
-      1024
+      1119
     ]
   },
   {
     "did": "write {\"entry\":3,\"request\":\"input-11\",\"status\":\"placed\",\"type\":\"submission\"}\n{\"id\":\"3\",\"item\":{\"images\":0,\"kind\":\"user\",\"request\":\"input-11\",\"text\":\"go on\"},\"ty",
     "rows": [
-      "chat chat: position=21 | journal_offset=1317 | agent_config.after=3 | journal_state.running=true | journal_state.sending="
+      "chat chat: position=21 | journal_offset=1412 | agent_config.after=3 | journal_state.running=true | journal_state.sending="
     ],
     "at": [
       21,
-      1317
+      1412
     ]
   },
   {
     "did": "write {\"id\":\"4.0\",\"item\":{\"kind\":\"thinking\",\"text\":\"Hm.\"},\"type\":\"item\"}\n{\"after\":4,\"type\":\"position\"}",
     "rows": [
-      "chat chat: position=22 | journal_offset=1446 | agent_config.after=4 | journal_state.answer=4 | journal_state.said=[{\"at\":<time>,\"entry\":\"m/<agent2>/4.0\",\"kind\":\"reasoning\"}]",
-      "new table=entry | chat=chat | seq=6 | id=m/<agent2>/4.0 | kind=reasoning | data.at=<time> | data.text=Hm. | changed=22"
+      "chat chat: position=22 | journal_offset=1541 | agent_config.after=4 | journal_state.answer=4 | journal_state.said=[{\"at\":<time>,\"entry\":\"m/<agent2>/4.0\",\"kind\":\"reasoning\"}]",
+      "new table=entry | chat=chat | seq=7 | id=m/<agent2>/4.0 | kind=reasoning | data.at=<time> | data.text=Hm. | changed=22"
     ],
     "at": [
       22,
-      1446
+      1541
     ]
   },
   {
     "did": "write {\"id\":\"6\",\"item\":{\"kind\":\"c",
     "rows": [
-      "chat chat: position=23 | journal_offset=1490"
+      "chat chat: position=23 | journal_offset=1585"
     ],
     "at": [
       23,
-      1490
+      1585
     ]
   },
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "at": [
       23,
-      1490
+      1585
     ]
   },
   {
     "did": "{\"do\":\"rows\",\"limit\":5}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":6,\"id\":\"m/<agent2>/4.0\",\"text\":\"Hm.\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":4,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":6,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":7,\"id\":\"m/<agent2>/4.0\",\"text\":\"Hm.\"}]}",
     "at": [
       23,
-      1490
+      1585
     ]
   },
   {
@@ -508,47 +511,47 @@
     "gives": "{}",
     "at": [
       23,
-      1490
+      1585
     ]
   },
   {
     "did": "{\"do\":\"rows\",\"work\":\"w3\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":3,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":4,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":6,\"id\":\"m/<agent2>/4.0\",\"text\":\"Hm.\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"id\":\"u/input-1\",\"text\":\"go on\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":4,\"failure\":{\"details\":\"It ended as signedOut.\",\"kind\":\"signed_out\",\"model\":\"anthropic/claude-opus-5-6\",\"steps\":[\"sign_in\"],\"text\":\"The agent has no valid sign-in or key.\"},\"harness\":\"attnx\",\"id\":\"end/<agent2>/2\",\"message\":\"It ended as signedOut.\",\"ms\":<took>,\"outcome\":\"failed\",\"reason\":\"signed_out\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":5,\"event\":\"info\",\"id\":\"<notice2>\",\"text\":\"false switched from YOLO to Accept edits\"},{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"entry\":6,\"id\":\"u/input-11\",\"text\":\"go on\"},{\"_tag\":\"reasoning\",\"at\":<time>,\"entry\":7,\"id\":\"m/<agent2>/4.0\",\"text\":\"Hm.\"}]}",
     "at": [
       23,
-      1490
+      1585
     ]
   },
   {
     "did": "write {\"id\":\"6\",\"item\":{\"after\":20000,\"before\":272008,\"end\":",
     "rows": [
-      "chat chat: position=24 | journal_offset=1561"
+      "chat chat: position=24 | journal_offset=1656"
     ],
     "at": [
       24,
-      1561
+      1656
     ]
   },
   {
     "did": "{\"do\":\"leave\",\"to\":{\"effort\":\"\",\"harness\":\"codex\",\"model\":\"opus\"}}",
     "rows": [
       "chat chat: position=25 | leaving_for.harness=codex | leaving_for.model=opus | desired.harness=codex | desired.model=opus | desired_gen=5 | desired.effort=",
-      "new table=entry | chat=chat | seq=7 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.event=model | data.model.harness=codex | data.model.id=opus | data.text=false switched from Attnx · anthropic/claude-opus-5-6 · high to Codex · opus | changed=25"
+      "new table=entry | chat=chat | seq=8 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.event=model | data.model.harness=codex | data.model.id=opus | data.text=false switched from Attnx · anthropic/claude-opus-5-6 · high to Codex · opus | changed=25"
     ],
     "at": [
       25,
-      1561
+      1656
     ]
   },
   {
     "did": "write {\"id\":\"7.0\",\"item\":{\"kind\":\"text\",\"text\":\"words that nothing stored\"},\"type\":\"item\"}",
     "rows": [
-      "chat chat: position=26 | journal_offset=1662 | journal_state.answer=7 | journal_state.said=[{\"at\":<time>,\"entry\":\"m/<agent2>/7.0\",\"kind\":\"assistant\"}]",
-      "new table=entry | chat=chat | seq=8 | id=m/<agent2>/7.0 | kind=assistant | data.at=<time> | data.text=words that nothing stored | changed=26"
+      "chat chat: position=26 | journal_offset=1757 | journal_state.answer=7 | journal_state.said=[{\"at\":<time>,\"entry\":\"m/<agent2>/7.0\",\"kind\":\"assistant\"}]",
+      "new table=entry | chat=chat | seq=9 | id=m/<agent2>/7.0 | kind=assistant | data.at=<time> | data.text=words that nothing stored | changed=26"
     ],
     "at": [
       26,
-      1662
+      1757
     ]
   },
   {
@@ -561,7 +564,7 @@
     ],
     "rows": [
       "chat chat: position=28 | agent_session= | journal_host= | journal_offset= | agent_config.after= | agent_config.models= | harness= | journal_state.answer= | journal_state.dir= | journal_state.ended= | journal_state.keys= | journal_state.opened= | journal_state.running= | journal_state.said= | journal_state.session= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.effort= | applied.harness= | applied.instructed= | applied.instructions_in_session= | applied.instructions_version= | applied.model=",
-      "new table=harness_session | chat=chat | harness=attnx | session=<agent2> | config.after=4 | config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | seen=8 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1"
+      "new table=harness_session | chat=chat | harness=attnx | session=<agent2> | config.after=4 | config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | seen=9 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1"
     ],
     "at": [
       28,
@@ -666,7 +669,7 @@
     ],
     "rows": [
       "chat chat: position=34 | stopped_at=<time>",
-      "new table=entry | chat=chat | seq=9 | id=stop/stop-15 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.event=interrupted | data.request_id=stop-15 | data.text= | data.withdrawn=[{\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"input\":\"input-13\",\"text\":\"go on\"},{\"author\":{\"id\":\"attn\",\"name\":\"attn\"},\"input\":\"storm-3\",\"text\":\"look at @file.rs and\\nsay why\"},{\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"input\":\"input-15\",\"text\":\"go on\"}] | changed=34",
+      "new table=entry | chat=chat | seq=10 | id=stop/stop-15 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.event=interrupted | data.request_id=stop-15 | data.text= | data.withdrawn=[{\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"input\":\"input-13\",\"text\":\"go on\"},{\"author\":{\"id\":\"attn\",\"name\":\"attn\"},\"input\":\"storm-3\",\"text\":\"look at @file.rs and\\nsay why\"},{\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"input\":\"input-15\",\"text\":\"go on\"}] | changed=34",
       "input chat input-12: state=withdrawn",
       "input chat input-13: state=withdrawn",
       "input chat input-14: state=withdrawn",
@@ -758,6 +761,7 @@
       "gone entry chat 7",
       "gone entry chat 8",
       "gone entry chat 9",
+      "gone entry chat 10",
       "gone harness_session chat attnx",
       "gone input chat input-1",
       "gone input chat input-11",

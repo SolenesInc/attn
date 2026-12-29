@@ -13,6 +13,8 @@ against scripted services of OpenAI and Anthropic, and
 those of `[95e4ce1]` in attn against one of OpenAI.
 For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
 `refresh` describe what changed.
+For 0.1.13 `[d078fe0]`, the `skills` message was checked from source and with
+the release binary in attn against a loopback OpenAI stand-in.
 
 - **The program:** `attnx_chat_executable` or `ATTN_ATTNX_CHAT_EXECUTABLE`, else
   `attnx` on the `PATH`, else the one that attn downloaded. attn downloads the
@@ -177,7 +179,15 @@ For 0.1.7 `[c7e4c39]`, the source and the output of `models --all` and
   back until a `/compact` is over.
 - **Instructions and skills:** attnx reads `~/.agents/AGENTS.md`, or else
   `~/.claude/CLAUDE.md`, then `AGENTS.md`, or else `CLAUDE.md`, in each folder
-  from the one with `.git` down to the chat's. It lists the skills of
-  `.agents/skills` in the same folders and in the home folder, and the model
-  reads one when it fits or when the person names it. It looks again before
-  each model call and tells the model what changed `[d981d2b]`.
+  from the one with `.git` down to the chat's. It discovers skills from
+  `.agents/skills` in those same folders, where the closest folder wins, and in
+  `~/.agents/skills`. The model reads one when it fits or when the person names
+  it. attnx looks again before each model call and tells the model what changed
+  `[d981d2b]`. On protocol 1, attnx also sends an additive `skills` message with
+  each skill's `name` and optional `description` right after `opened`, and again
+  after `configure` or a run's `end` when the list changes `[d078fe0]`. That
+  list shares the same discovery and includes `disable-model-invocation: true`
+  skills so the person can invoke them by `/name`. attn trims each name, strips
+  any leading `/`, skips empty names, and records the skills as slash commands
+  with `kind: "skill"`. An empty `skills` list clears earlier skills, and older
+  attnx builds that send no `skills` message leave the list empty.
