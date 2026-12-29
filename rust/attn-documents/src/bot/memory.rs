@@ -103,19 +103,45 @@ pub fn memory_of(versions: Vec<FactVersion>) -> Memory {
     memory
 }
 
-fn letters(text: &str) -> String {
-    let letters = text.chars().filter(|c| c.is_alphanumeric());
-    letters.flat_map(char::to_lowercase).collect()
+/// Each letter and digit in lower case with its place in the text. A sign inside a number or a word counts as part of it.
+fn letters(text: &[char]) -> Vec<(char, usize)> {
+    let at = |place: Option<usize>| place.and_then(|place| text.get(place)).copied();
+    let mut letters = Vec::new();
+    for (place, &c) in text.iter().enumerate() {
+        let around = [at(place.checked_sub(1)), at(Some(place + 1))];
+        let inside = |kind: fn(char) -> bool| around.iter().all(|c| c.is_some_and(kind));
+        match c {
+            _ if c.is_alphanumeric() => letters.extend(c.to_lowercase().map(|c| (c, place))),
+            '.' | ',' if inside(|c| c.is_ascii_digit()) => letters.push((c, place)),
+            '\'' | '’' if inside(char::is_alphabetic) => letters.push(('\'', place)),
+            _ => {}
+        }
+    }
+    letters
 }
 
-/// Whether the words are in what the user wrote. A bot copies them with other quotation marks, spaces and line breaks.
-pub fn holds_words(written: &str, words: &str) -> bool {
-    let words = words.trim();
-    if words.is_empty() {
-        return false;
+/// The words as the user wrote them, when they wrote these whole words. A bot copies them with other quotation marks,
+/// spaces and line breaks. The lines that the user quotes with `>` are somebody else's.
+pub fn words_of_user(written: &str, words: &str) -> Option<String> {
+    let own = written.lines().filter(|line| !line.starts_with('>'));
+    let own: Vec<char> = own.collect::<Vec<_>>().join("\n").chars().collect();
+    let said = letters(&own);
+    let words: Vec<char> = words.chars().collect();
+    let sought: Vec<char> = letters(&words).into_iter().map(|(c, _)| c).collect();
+    if sought.is_empty() {
+        return None;
     }
-    let sought = letters(words);
-    written.contains(words) || !sought.is_empty() && letters(written).contains(&sought)
+    let cuts_a_word = |at: usize| at > 0 && at < said.len() && said[at].1 <= said[at - 1].1 + 1;
+    let start = (0..said.len()).find(|&start| {
+        let end = start + sought.len();
+        said.get(start..end)
+            .is_some_and(|part| part.iter().map(|(c, _)| c).eq(&sought))
+            && !cuts_a_word(start)
+            && !cuts_a_word(end)
+    })?;
+    let last = said[start + sought.len() - 1].1;
+    let found: String = own[said[start].1..=last].iter().collect();
+    Some(found.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
 fn day(at: &str) -> &str {

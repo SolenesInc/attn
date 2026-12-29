@@ -569,11 +569,11 @@ impl Store {
     }
 
     /// What the user answered to the sessions and to the bot's workers, newest first.
-    pub async fn asks_answered(&self, sessions: [&str; 2], bot: &str) -> Result<Vec<Ask>> {
+    pub async fn asks_answered(&self, sessions: [&SessionID; 2], bot: &str) -> Result<Vec<Ask>> {
         let query = format!(
-            "SELECT {ASK_COLUMNS} FROM asks WHERE answered_at != '' AND ((bot_id = '' AND session_id IN (?, ?)) OR (bot_id = ? AND passed_at != '')) ORDER BY answered_at DESC, id"
+            "SELECT {ASK_COLUMNS} FROM asks WHERE answered_at != '' AND answered_by = '' AND ((bot_id = '' AND session_id IN (?, ?)) OR (bot_id = ? AND passed_at != '')) ORDER BY answered_at DESC, id"
         );
-        let [chat, asker] = sessions.map(String::from);
+        let [chat, asker] = sessions.map(ToString::to_string);
         self.query_asks(query, vec![chat, asker, bot.into()]).await
     }
 

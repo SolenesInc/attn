@@ -107,9 +107,18 @@ fn a_bot_remembers_with_the_users_words_corrects_and_doubts_and_the_chat_shows_e
     let (flats, _) = a_bot(&w, &app, &cli);
     flats.hears(RENT);
 
-    let invented = json!({"text": "The rent limit is 3 500 a month", "quote": "my limit is 3 500"});
-    let refused = cli.refusal_as(&flats.chat, "bot memory save", invented);
-    assert_eq!(refused.code, "quote_not_found");
+    flats.hears("> You need 95 square metres\nNo, 7.5 metres of shelves.");
+    for never in [
+        "my limit is 3 500",
+        "The most I can pay is 3 50",
+        "need three bed",
+        "75 metres of shelves",
+        "95 square metres",
+    ] {
+        let invented = json!({"text": "The rent limit is 3 500 a month", "quote": never});
+        let refused = cli.refusal_as(&flats.chat, "bot memory save", invented);
+        assert_eq!(refused.code, "quote_not_found", "{never:?}");
+    }
     let rent = json!({"text": "The rent limit is 3 500 a month", "quote": "“the most I can pay is 3500 a month”"});
     assert_eq!(flats.changes("bot memory save", rent).fact, 1);
     let bedrooms =
@@ -128,11 +137,15 @@ fn a_bot_remembers_with_the_users_words_corrects_and_doubts_and_the_chat_shows_e
     let [rent, bedrooms] = &listed.facts[..] else {
         panic!("{listed:?}");
     };
-    assert_eq!(rent.versions[1].text, "The rent limit is 3 500 a month");
+    let [now, before] = &rent.versions[..] else {
+        panic!("{rent:?}");
+    };
+    assert_eq!(before.text, "The rent limit is 3 500 a month");
     assert_eq!(
-        rent.versions[0].quote.as_ref().unwrap().words,
-        "4 000 is fine"
+        before.quote.as_ref().unwrap().words,
+        "The most I can pay is 3 500 a month"
     );
+    assert_eq!(now.quote.as_ref().unwrap().words, "4 000 is fine");
     let doubt = bedrooms.versions[0].doubt.as_ref().unwrap();
     assert_eq!(doubt.words, "Two bedrooms and a study would do");
     assert_eq!(bedrooms.versions[0].text, "The flat needs three bedrooms");
@@ -225,7 +238,7 @@ fn a_conversation_gets_all_that_the_bot_remembers_at_its_start_and_after_a_compa
     let line = format!(
         "1. The rent limit is 3 500 a month (the user said “The most I can pay is 3 500 a month” on {day})"
     );
-    let of_routine = flats.hears_in(&routine, "Check it once more.");
+    let of_routine = flats.hears_in(&routine, "It needs a balcony too.");
     assert!(of_routine.contains(&line), "{of_routine}");
     let bedrooms =
         json!({"text": "The flat needs three bedrooms", "quote": "we need three bedrooms"});
@@ -256,6 +269,10 @@ fn a_conversation_gets_all_that_the_bot_remembers_at_its_start_and_after_a_compa
     assert!(after.contains(&format!("{line}\n{bedrooms}\n")), "{after}");
     let settled = flats.hears("Good.");
     assert!(!settled.contains("memory"), "{settled}");
+
+    let balcony = json!({"text": "The flat needs a balcony", "quote": "needs a balcony"});
+    let saved: BotMemoryChangeResult = cli.run_as(&routine, "bot memory save", balcony);
+    assert_eq!(saved.fact, 4);
 }
 
 #[test]

@@ -2,14 +2,15 @@ use std::sync::Arc;
 
 use attn_asks::ask;
 use attn_documents::bot::memory::{
-    FactChange, FactVersion, Memory, Quote, fact_line, holds_words, memory_of,
+    FactChange, FactVersion, Memory, Quote, fact_line, memory_of, words_of_user,
 };
 use attn_documents::bot::{Bot, Maker};
 use attn_foundation::command::{
     CODE_BAD_FACT, CODE_FACT_NOT_FOUND, CODE_QUOTE_NOT_FOUND, HandlerError, refuse,
 };
 use attn_foundation::protocol;
-use attn_harness::chatlog::{Data, NEWEST, User};
+use attn_harness::chatlog::{Chat, Data, NEWEST, User};
+use attn_protocol::SessionID;
 use attn_rt::bus::Event;
 use attn_transcript::prompts::render_text;
 use serde_json::json;
@@ -80,6 +81,26 @@ fn written(said: &User) -> &str {
     match said.shown.is_empty() {
         true => &said.text,
         false => &said.shown,
+    }
+}
+
+async fn quote_in(chat: &Chat, words: &str) -> Result<Option<Quote>, HandlerError> {
+    let mut before = NEWEST;
+    loop {
+        let page = chat.page(before, CHAT_PAGE).await?.entries;
+        for entry in page.iter().rev() {
+            if let Data::User(said) = &*entry.data
+                && said.ask.is_empty()
+                && let Some(words) = words_of_user(written(said), words)
+            {
+                let at = protocol::timestamp(said_time(said.at));
+                return Ok(Some(Quote { words, at }));
+            }
+        }
+        match page.first() {
+            Some(oldest) if page.len() as i64 == CHAT_PAGE => before = oldest.seq,
+            _ => return Ok(None),
+        }
     }
 }
 
@@ -174,50 +195,34 @@ impl Daemon {
         Ok(memory_of(self.store.bot_memory(&bot.id).await?))
     }
 
-    /// The words, with the time when the user said them: in an answer to the session, to the bot or to one of its workers,
-    /// or in a message in the bot's chat.
+    /// The words as the user said them, with the time: in an answer to the bot, to the session or to a worker, or in a
+    /// message in the chat of the bot or of the session.
     pub(super) async fn quote_from_user(
         &self,
         bot: &Bot,
-        session: &str,
+        session: &SessionID,
         words: &str,
     ) -> Result<Quote, HandlerError> {
-        let sessions = [&*bot.session_id, session];
+        let sessions = [&bot.session_id, session];
         for asked in self.store.asks_answered(sessions, &bot.id).await? {
             let shown = self.read_ask(asked).await?;
             if let Some(reply) = &shown.wire.reply
                 && let Some((_, answer)) = ask::question_and_answer(&shown.wire)
-                && holds_words(&answer, words)
+                && let Some(words) = words_of_user(&answer, words)
             {
-                return Ok(Quote {
-                    words: one_line(words),
-                    at: reply.answered_at.clone(),
-                });
+                let at = reply.answered_at.clone();
+                return Ok(Quote { words, at });
             }
         }
-        let chat = self.open_chat_log().await?.chat(&bot.session_id);
-        let mut before = NEWEST;
-        loop {
-            let page = chat.page(before, CHAT_PAGE).await?.entries;
-            for entry in page.iter().rev() {
-                if let Data::User(said) = &*entry.data
-                    && said.ask.is_empty()
-                    && holds_words(written(said), words)
-                {
-                    return Ok(Quote {
-                        words: one_line(words),
-                        at: protocol::timestamp(said_time(said.at)),
-                    });
-                }
-            }
-            match page.first() {
-                Some(oldest) if page.len() as i64 == CHAT_PAGE => before = oldest.seq,
-                _ => {
-                    let why = "no message or answer of the user has these words";
-                    return Err(refuse(CODE_QUOTE_NOT_FOUND, why).into());
-                }
+        let log = self.open_chat_log().await?;
+        let others = Some(session).filter(|session| **session != bot.session_id);
+        for chat in [&bot.session_id].into_iter().chain(others) {
+            if let Some(quote) = quote_in(&log.chat(chat), words).await? {
+                return Ok(quote);
             }
         }
+        let why = "no message or answer of the user has these words";
+        Err(refuse(CODE_QUOTE_NOT_FOUND, why).into())
     }
 
     /// Makes one change of the bot's memory and shows it in the bot's chat. `fact` is 0 for a new fact, and `session` is
@@ -315,6 +320,9 @@ impl Daemon {
         session: &str,
         had: Option<i64>,
     ) -> Result<(String, i64), HandlerError> {
+        if had == Some(bot.memory_version) {
+            return Ok((String::new(), bot.memory_version));
+        }
         let memory = self.memory_of_bot(bot).await?;
         let read = match had {
             None => MemoryRead::All,
