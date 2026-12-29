@@ -7,7 +7,6 @@ use std::rc::Rc;
 use attnx_kernel::{ConversationId, ROOT_CONVERSATION, SessionError, Tx};
 use serde::{Deserialize, Serialize};
 
-use super::super::entry::SENT_ALONE;
 use super::super::go_back::{
     AT_PLACE, BranchStart, CannotGoOn, GoBack, Leaving, NOT_IN_CHAT, Ready, STILL_GOING_BACK,
     SWITCHING, SessionRef, Side, TreePlace, Turned, WAITING, WORKING, Way,
@@ -222,7 +221,7 @@ struct Extent {
 impl Extent {
     fn hold(&mut self, seq: i64, row: &Placed) {
         self.last = seq;
-        if TURNS.contains(&row.kind) && !row.id.starts_with(SENT_ALONE) {
+        if TURNS.contains(&row.kind) {
             self.turn = seq;
         }
         self.lines.0 += row.lines.0;
