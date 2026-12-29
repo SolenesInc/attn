@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An outpost's saved worktrees offer actions that run on the home",
+  "at": "2026-12-29T05:23:02.804Z",
+  "detail": "Confirmed by the review-main reviewer and a fresh verifier at 12abace93ed200b30a156324c9279a56685b1253.\n\nCommit: cc2e40afdf (seed s-r42xjf)\nLocation: native/crates/attn-app/src/ledger/worktrees/mod.rs:406-426 (also 519-525; view.rs:375,491,897)\n\nTrigger: an outpost has a leaving worktree (so its cleanup warning shows) and at least one saved worktree. The user opens the warning under the bell and clicks a listed worktree (ledger::open_worktrees with query \"\" shows all active and saved rows of that machine), or uses \"Show all in Worktrees\" and clears the deleting filter, then runs Restore, Discard or Finish removal on a saved row (row verb, menu, inspector or keyboard).\n\nWhy it matters: verbs() (mod.rs:430-432) and worktree_inspector limit live outpost rows to Keep/Unpin, but active_rows includes saved rows always and saved_verbs never checks ledger.machine. WorktreeRestoreMessage (mod.rs:1021), WorktreeDiscardMessage (mod.rs:1074) and DeleteWorktreeMessage with host None (mod.rs:965) run on the home daemon. They fail against the home's registry or, when home and outpost share a checkout path (~/projects/victor/<repo>--<name>), restore, discard or delete the home's worktree or save instead of the outpost's.\n\nFix: with ledger.machine set, leave saved rows out of active_rows (and of the status counts), or return no saved_verbs.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/ledger/worktrees/mod.rs",
+    "line": 406
+  },
+  "culprit": "cc2e40afdf38cc34c369990b7c680ed90fcd19fa"
+}
