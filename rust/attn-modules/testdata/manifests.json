@@ -150,15 +150,11 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.board]\nscript = \"board.luau\"\nplace = \"tile\"\n[screen.view]\nsurface = \"cards\"\nplace = \"sidebar\"\nopens = [\"csv\", \"md\", \"csv\"]\n[data.cards]\nsaved = true\nallow = [\"person\", \"agent\"]\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[screen.board]\nscript = \"board.luau\"\nplace = \"tile\"\n[screen.view]\nsurface = \"cards\"\nplace = \"sidebar\"\nopens = [\"csv\", \"md\", \"csv\"]\n[data.cards]\nsaved = true\n",
    "read": {
     "commands": [],
     "data": [
      {
-      "allow": [
-       "person",
-       "agent"
-      ],
       "name": "cards",
       "saved": true
      }
@@ -194,31 +190,24 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[program.poll]\nrun = [\"./poll.sh\", \"--quiet\"]\nevery = \"5m\"\n[program.watch]\nrun = [\"./watch.sh\"]\nevery = \"90s\"\nwhen = \"shown\"\n[program.send]\nrun = [\"./send.sh\"]\nwhen = \"on-call\"\n[command.archive]\ntitle = \"Archive\"\neffect = \"act\"\nallow = [\"person\", \"agent\"]\nprogram = \"sync\"\n[command.reply]\neffect = \"record\"\nallow = [\"person\"]\nprogram = \"send\"\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.sync]\nrun = [\"./sync.sh\"]\nwhen = \"always\"\n[program.poll]\nrun = [\"./poll.sh\", \"--quiet\"]\nevery = \"5m\"\n[program.watch]\nrun = [\"./watch.sh\"]\nevery = \"90s\"\nwhen = \"shown\"\n[program.send]\nrun = [\"./send.sh\"]\nwhen = \"on-call\"\n[command.archive]\ntitle = \"Archive\"\nprogram = \"sync\"\n[command.reply]\nprogram = \"send\"\n",
    "read": {
     "commands": [
      {
-      "allow": [
-       "person",
-       "agent"
-      ],
       "args": null,
-      "effect": "act",
       "name": "archive",
       "program": "sync",
       "result": null,
-      "title": "Archive"
+      "title": "Archive",
+      "read_only": false
      },
      {
-      "allow": [
-       "person"
-      ],
       "args": null,
-      "effect": "record",
       "name": "reply",
       "program": "send",
       "result": null,
-      "title": ""
+      "title": "",
+      "read_only": false
      }
     ],
     "data": [],
@@ -497,31 +486,31 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"write\"\nallow = [\"robot\"]\nprogram = \"none\"\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nallow = [\"person\"]\n[command.go]\neffect = \"read\"\nallow = [\"person\"]\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: command.go: effect \"write\" is not read, record or act; module.toml: command.go: allow \"robot\" is not person or agent; module.toml: command.go: program \"none\" is not declared",
+    "message": "module.toml: unknown key \"allow\" in [data.cards] (valid: saved); module.toml: unknown key \"effect\" in [command.go] (valid: title, program, read_only, args, result); module.toml: unknown key \"allow\" in [command.go] (valid: title, program, read_only, args, result)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "command.go: effect \"write\" is not read, record or act"
+      "text": "unknown key \"allow\" in [data.cards] (valid: saved)"
      },
      {
       "file": "module.toml",
       "line": 0,
-      "text": "command.go: allow \"robot\" is not person or agent"
+      "text": "unknown key \"effect\" in [command.go] (valid: title, program, read_only, args, result)"
      },
      {
       "file": "module.toml",
       "line": 0,
-      "text": "command.go: program \"none\" is not declared"
+      "text": "unknown key \"allow\" in [command.go] (valid: title, program, read_only, args, result)"
      }
     ]
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.p]\nwhen = \"always\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nprogram = \"p\"\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.p]\nwhen = \"always\"\n[command.go]\nprogram = \"p\"\nread_only = true\n",
    "refusal": {
     "code": "bad_manifest",
     "message": "module.toml: program.p: run is required, as the command and its arguments; module.toml: command.go: program \"p\" is not declared",
@@ -540,46 +529,10 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nallow = [\"robot\"]\n",
-   "refusal": {
-    "code": "bad_manifest",
-    "message": "module.toml: data.cards: allow \"robot\" is not person or agent",
-    "problems": [
-     {
-      "file": "module.toml",
-      "line": 0,
-      "text": "data.cards: allow \"robot\" is not person or agent"
-     }
-    ]
-   }
-  },
-  {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nallow = []\n",
-   "read": {
-    "commands": [],
-    "data": [
-     {
-      "allow": [],
-      "name": "cards",
-      "saved": false
-     }
-    ],
-    "events": [],
-    "forPerson": [],
-    "name": "board",
-    "programs": [],
-    "screens": [],
-    "title": "Board"
-   }
-  },
-  {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"string\", \"limit?\" = \"integer\", at = { x = \"number\" } }\nresult = [{ id = \"string\", tags = [\"string\"], \"done?\" = \"boolean\" }]\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\nread_only = true\nargs = { path = \"string\", \"limit?\" = \"integer\", at = { x = \"number\" } }\nresult = [{ id = \"string\", tags = [\"string\"], \"done?\" = \"boolean\" }]\n",
    "read": {
     "commands": [
      {
-      "allow": [
-       "agent"
-      ],
       "args": {
        "at": {
         "x": "number"
@@ -587,7 +540,6 @@
        "limit?": "integer",
        "path": "string"
       },
-      "effect": "read",
       "name": "go",
       "program": "",
       "result": [
@@ -599,7 +551,8 @@
         ]
        }
       ],
-      "title": ""
+      "title": "",
+      "read_only": true
      }
     ],
     "data": [],
@@ -612,7 +565,7 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"text\", at = { x = 1 }, id = \"string\", \"id?\" = \"string\" }\nresult = [\"string\", \"integer\"]\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\nread_only = true\nargs = { path = \"text\", at = { x = 1 }, id = \"string\", \"id?\" = \"string\" }\nresult = [\"string\", \"integer\"]\n",
    "refusal": {
     "code": "bad_manifest",
     "message": "module.toml: command.go: args.at.x: 1 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types; module.toml: command.go: args: give id or id?, not both; module.toml: command.go: args.path: \"text\" is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types; module.toml: command.go: result: a list type holds the one type of its items, such as [\"string\"]",
@@ -641,7 +594,7 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = \"string\"\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\nread_only = true\nargs = \"string\"\n",
    "refusal": {
     "code": "bad_manifest",
     "message": "module.toml: command.go: args is a table of names to types, such as args = { path = \"string\" }",
@@ -655,7 +608,7 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = 1.5\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\nread_only = true\nargs = 1.5\n",
    "refusal": {
     "code": "bad_manifest",
     "message": "module.toml: command.go: args: 1.5 is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types",
@@ -669,7 +622,7 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = true\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\nread_only = true\nargs = true\n",
    "refusal": {
     "code": "bad_manifest",
     "message": "module.toml: command.go: args: true is not a type; a type is \"string\", \"integer\", \"number\", \"boolean\", a list such as [\"string\"], or a table of names to types",
@@ -683,7 +636,7 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = {}\nresult = []\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\nread_only = true\nargs = {}\nresult = []\n",
    "refusal": {
     "code": "bad_manifest",
     "message": "module.toml: command.go: result: a list type holds the one type of its items, such as [\"string\"]",
@@ -697,7 +650,7 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { \"?\" = \"string\", \"\" = \"string\" }\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\nread_only = true\nargs = { \"?\" = \"string\", \"\" = \"string\" }\n",
    "refusal": {
     "code": "bad_manifest",
     "message": "module.toml: command.go: args: a field needs a name; module.toml: command.go: args: a field needs a name",
@@ -716,20 +669,16 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\nallow = [\"agent\"]\n[command.go.args]\npath = \"string\"\n[command.go.args.at]\nx = \"number\"\n[[command.go.result]]\nid = \"string\"\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\nread_only = true\n[command.go.args]\npath = \"string\"\n[command.go.args.at]\nx = \"number\"\n[[command.go.result]]\nid = \"string\"\n",
    "read": {
     "commands": [
      {
-      "allow": [
-       "agent"
-      ],
       "args": {
        "at": {
         "x": "number"
        },
        "path": "string"
       },
-      "effect": "read",
       "name": "go",
       "program": "",
       "result": [
@@ -737,7 +686,8 @@
         "id": "string"
        }
       ],
-      "title": ""
+      "title": "",
+      "read_only": true
      }
     ],
     "data": [],
@@ -801,29 +751,15 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[command.go]\neffect = \"read\"\n",
-   "refusal": {
-    "code": "bad_manifest",
-    "message": "module.toml: command.go: allow is required, such as allow = [\"person\"]",
-    "problems": [
-     {
-      "file": "module.toml",
-      "line": 0,
-      "text": "command.go: allow is required, such as allow = [\"person\"]"
-     }
-    ]
-   }
-  },
-  {
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nkeep = true\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"keep\" in [data.cards] (valid: saved, allow)",
+    "message": "module.toml: unknown key \"keep\" in [data.cards] (valid: saved)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"keep\" in [data.cards] (valid: saved, allow)"
+      "text": "unknown key \"keep\" in [data.cards] (valid: saved)"
      }
     ]
    }
@@ -832,12 +768,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nby = [\"person\"]\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"by\" in [data.cards] (valid: saved, allow)",
+    "message": "module.toml: unknown key \"by\" in [data.cards] (valid: saved)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"by\" in [data.cards] (valid: saved, allow)"
+      "text": "unknown key \"by\" in [data.cards] (valid: saved)"
      }
     ]
    }
@@ -1098,15 +1034,15 @@
    }
   },
   {
-   "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.x]\nallow = \"person\"\n",
+   "manifest": "name = \"board\"\ntitle = \"Board\"\n[program.x]\nrun = \"person\"\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml:4: (last key \"data.x.allow\"): incompatible types: TOML value has type string; destination has type slice",
+    "message": "module.toml:4: (last key \"program.x.run\"): incompatible types: TOML value has type string; destination has type slice",
     "problems": [
      {
       "file": "module.toml",
       "line": 4,
-      "text": "(last key \"data.x.allow\"): incompatible types: TOML value has type string; destination has type slice"
+      "text": "(last key \"program.x.run\"): incompatible types: TOML value has type string; destination has type slice"
      }
     ]
    }
@@ -1201,9 +1137,6 @@
     "commands": [],
     "data": [
      {
-      "allow": [
-       "person"
-      ],
       "name": "cards",
       "saved": true
      }
@@ -1222,9 +1155,6 @@
     "commands": [],
     "data": [
      {
-      "allow": [
-       "person"
-      ],
       "name": "cards",
       "saved": true
      }

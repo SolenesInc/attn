@@ -55,8 +55,6 @@ run  = ["./fs"]
 when = "always"
 
 [command.select]
-effect  = "record"
-allow   = ["person", "agent"]
 program = "fs"
 args    = { path = "string" }
 result  = { path = "string" }

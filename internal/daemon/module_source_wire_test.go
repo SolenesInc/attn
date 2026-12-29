@@ -323,39 +323,6 @@ func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
 	})
 }
 
-func TestTheAppIsOfferedTheTitledCommandsAPersonRunsWithoutArguments(t *testing.T) {
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
-		folder := newModuleFolder(t, cli, "notes")
-		if err := os.Remove(filepath.Join(folder, "notes.luau")); err != nil {
-			t.Fatal(err)
-		}
-		manifest := notesManifest + "\n[program.desk]\nrun = [\"./desk\"]\nwhen = \"on-call\"\n"
-		for name, declared := range map[string]string{
-			"refresh":  "title = \"Refresh the notes\"\nallow = [\"person\"]\nprogram = \"desk\"\n",
-			"tidy":     "title = \"Tidy the notes\"\nallow = [\"person\", \"agent\"]\nprogram = \"desk\"\nargs = { \"limit?\" = \"integer\" }\n",
-			"rename":   "title = \"Rename a note\"\nallow = [\"person\"]\nprogram = \"desk\"\nargs = { to = \"string\" }\n",
-			"untitled": "allow = [\"person\"]\nprogram = \"desk\"\n",
-			"agents":   "title = \"Agents only\"\nallow = [\"agent\"]\nprogram = \"desk\"\n",
-		} {
-			manifest += "\n[command." + name + "]\neffect = \"read\"\n" + declared
-		}
-		writeModuleFiles(t, folder, map[string]string{"module.toml": manifest})
-		mark := len(app.Log())
-		runFolder(t, cli, "notes")
-		want := []protocol.ModulePersonCommand{{Name: "refresh", Title: "Refresh the notes"}, {Name: "tidy", Title: "Tidy the notes"}}
-		if got := awaitModuleSource(app, mark, "notes", 1).Commands; !reflect.DeepEqual(got, want) {
-			t.Errorf("the pushed module offers the app %+v, want %+v", got, want)
-		}
-		fresh := w.App()
-		if got := awaitLoadedModule(fresh, 0, "notes", 1).Commands; !reflect.DeepEqual(got, want) {
-			t.Errorf("an app that connects is offered %+v, want %+v", got, want)
-		}
-	})
-}
-
 func TestModuleKeysStayInTheirProfile(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()

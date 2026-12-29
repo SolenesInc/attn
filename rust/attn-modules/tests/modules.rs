@@ -41,7 +41,6 @@ fn refusal(result: &Result<impl Sized, Error>) -> Value {
 }
 
 fn dump(manifest: &Manifest) -> Value {
-    let callers = |allow: &[modules::Caller]| allow.iter().map(|c| c.text()).collect::<Vec<_>>();
     let screens: Vec<_> = manifest
         .screens
         .iter()
@@ -57,7 +56,7 @@ fn dump(manifest: &Manifest) -> Value {
         .iter()
         .map(|d| {
             json!({
-                "name": d.name, "saved": d.saved, "allow": callers(&d.allow),
+                "name": d.name, "saved": d.saved,
             })
         })
         .collect();
@@ -72,10 +71,16 @@ fn dump(manifest: &Manifest) -> Value {
         })
         .collect();
     let declared = |of: &Option<modules::Type>| of.as_ref().map(|of| kept(&of.declared()));
-    let commands: Vec<_> = manifest.commands.iter().map(|c| json!({
-        "name": c.name, "title": c.title, "effect": c.effect.text(), "allow": callers(&c.allow),
-        "program": c.program, "args": declared(&c.args), "result": declared(&c.result),
-    })).collect();
+    let commands: Vec<_> = manifest
+        .commands
+        .iter()
+        .map(|c| {
+            json!({
+                "name": c.name, "title": c.title, "read_only": c.read_only,
+                "program": c.program, "args": declared(&c.args), "result": declared(&c.result),
+            })
+        })
+        .collect();
     let events: Vec<_> = manifest
         .events
         .iter()
@@ -173,7 +178,7 @@ fn data_that_names_a_place_is_refused() {
     let told: Vec<_> = refused.problems.iter().map(|p| p.text.as_str()).collect();
     assert_eq!(
         told,
-        [r#"unknown key "in" in [data.filter] (valid: saved, allow)"#]
+        [r#"unknown key "in" in [data.filter] (valid: saved)"#]
     );
 }
 

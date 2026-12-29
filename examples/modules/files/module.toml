@@ -15,22 +15,19 @@ run  = ["python3", "files.py"]
 when = "always"
 
 [command.look]
-effect  = "read"
-allow   = ["person"]
 program = "files"
+read_only = true
 args    = { "folder?" = "string", "version?" = "string" }
 result  = { version = "string", "folder?" = "string", "parent?" = "string", "selected?" = "string", "entries?" = [{ name = "string", path = "string", folder = "boolean", "size?" = "integer" }] }
 
 [command.select]
-effect  = "read"
-allow   = ["person"]
 program = "files"
+read_only = true
 args    = { path = "string" }
 
 [command.selected]
-effect  = "read"
-allow   = ["person", "agent"]
 program = "files"
+read_only = true
 args    = {}
 result  = { path = "string", "size?" = "integer" }
 

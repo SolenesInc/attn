@@ -14,6 +14,7 @@ mod dropped_launches;
 mod ended_sessions;
 mod garden_pages;
 mod late_terminal_state;
+mod module_commands;
 mod module_data;
 mod paused_chat;
 mod pi_go_back;

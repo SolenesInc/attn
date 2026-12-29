@@ -6,9 +6,7 @@ use attn_foundation::command::{
 };
 use attn_markdown::json::Value;
 use attn_modules::modules;
-use attn_modules::modules::{
-    Change, DataName, Manifest, Source, Tree, codes, decode_value, format_path,
-};
+use attn_modules::modules::{Change, Manifest, Source, Tree, codes, decode_value, format_path};
 use attn_protocol::{ChangeModuleDataMessage, ModuleDataChangeResult};
 use attn_rt::files::Fs;
 use attn_rt::gojson::Decoded;
@@ -16,7 +14,6 @@ use attn_rt::receive::{From, Holds, Recovery, Rules, within_profile};
 use serde::Serialize;
 use serde_json::value::RawValue;
 
-use crate::module_programs::{caller_kind, join_callers};
 use crate::module_source::Loaded;
 use crate::prelude::*;
 use attnd_base::modules::module_data::raw;
@@ -308,14 +305,13 @@ impl Daemon {
         caller: &Caller,
         module: &str,
         path: Vec<String>,
-    ) -> Result<(String, Manifest, Change, DataName), HandlerError> {
+    ) -> Result<(String, Manifest, Change), HandlerError> {
         let profile = self.modules_profile(caller).await?;
         let source = self.running_module(&profile, module).await;
         let manifest = source?.manifest;
         let change = Change::remove(path);
-        let declared = manifest.check_change(&change).map_err(refused_module)?;
-        let declared = declared.clone();
-        Ok((profile, manifest, change, declared))
+        manifest.check_change(&change).map_err(refused_module)?;
+        Ok((profile, manifest, change))
     }
 
     async fn run_module_data_get(
@@ -327,7 +323,7 @@ impl Daemon {
         self.named_module(&caller, &a.module).await?;
         let path = parse_data_path(a.path.as_deref())?;
         let target = self.module_data_target(&caller, &a.module, path);
-        let (profile, manifest, change, _) = target.await?;
+        let (profile, manifest, change) = target.await?;
         let read = self.with_module_data(move |d, fs, trees| {
             let tree = trees.tree(d, fs, &profile, &manifest)?;
             let value = tree.get(&change.path).and_then(raw);
@@ -375,18 +371,8 @@ impl Daemon {
     ) -> Result<ModuleDataChangeResult, HandlerError> {
         self.require_active_home_module()?;
         let target = self.module_data_target(caller, module, path);
-        let (profile, manifest, mut change, declared) = target.await?;
+        let (profile, manifest, mut change) = target.await?;
         refuse_surface_write(&manifest, &change.path)?;
-        let kind = caller_kind(caller);
-        if !declared.allow.contains(&kind) {
-            let message = format!(
-                "{module}'s data {} may be written by {}, and this caller is the {}",
-                declared.name,
-                join_callers(&declared.allow),
-                kind.text()
-            );
-            return Err(refuse(codes::NOT_ALLOWED, message).into());
-        }
         change.value = value;
         let path = change.path.clone();
         let changed = self.with_module_data(move |d, fs, trees| {

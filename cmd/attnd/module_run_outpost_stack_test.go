@@ -20,14 +20,11 @@ run  = ["./adapter"]
 when = "always"
 
 [command.unread]
-effect  = "read"
-allow   = ["person", "agent"]
 program = "adapter"
+read_only = true
 result  = { count = "integer" }
 
 [command.send]
-effect  = "act"
-allow   = ["person", "agent"]
 program = "adapter"
 result  = { count = "integer" }
 `

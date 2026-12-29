@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "cb42500512b0";
+pub const PROTOCOL_VERSION: &str = "ffc059bb7644";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -17270,23 +17270,21 @@ read_object!(ModelPrice requires [0, 1] reads [0 "input" input required, 1 "outp
 pub type ModelTier = String;
 pub type ModelTierSource = String;
 pub type ModuleAt = String;
-pub type ModuleCaller = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleCommand {
-    pub allow: Vec<ModuleCaller>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub args: Option<BTreeMap<String, serde_json::Value>>,
-    pub effect: ModuleEffect,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
+    pub read_only: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
 }
 
-read_object!(ModuleCommand requires [0, 2, 3] reads [0 "allow" allow many, 1 "args" args plain, 2 "effect" effect required, 3 "name" name required, 4 "program" program plain, 5 "result" result plain, 6 "title" title plain]);
+read_object!(ModuleCommand requires [1, 3] reads [0 "args" args plain, 1 "name" name required, 2 "program" program plain, 3 "read_only" read_only required, 4 "result" result plain, 5 "title" title plain]);
 pub type ModuleCommandOutcome = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleCommandRunResult {
@@ -17303,12 +17301,11 @@ pub struct ModuleCommandRunResult {
 read_object!(ModuleCommandRunResult requires [0, 1, 2, 5] reads [0 "command" command required, 1 "module" module required, 2 "outcome" outcome required, 3 "reason" reason plain, 4 "result" result plain, 5 "run_id" run_id required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleData {
-    pub allow: Vec<ModuleCaller>,
     pub name: String,
     pub saved: bool,
 }
 
-read_object!(ModuleData requires [0, 1, 2] reads [0 "allow" allow many, 1 "name" name required, 2 "saved" saved required]);
+read_object!(ModuleData requires [0, 1] reads [0 "name" name required, 1 "saved" saved required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleDataChange {
     pub path: Vec<String>,
@@ -17361,7 +17358,6 @@ pub struct ModuleDataResult {
 }
 
 read_object!(ModuleDataResult requires [0, 1] reads [0 "module" module required, 1 "path" path many, 2 "value" value plain]);
-pub type ModuleEffect = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleFile {
     pub content: String,
@@ -29036,7 +29032,7 @@ pub struct TileMethod {
     pub args: Option<BTreeMap<String, serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
-    pub effect: ModuleEffect,
+    pub effect: TileMethodEffect,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<serde_json::Value>,
@@ -29045,6 +29041,7 @@ pub struct TileMethod {
 }
 
 read_object!(TileMethod requires [2, 3] reads [0 "args" args plain, 1 "command" command plain, 2 "effect" effect required, 3 "name" name required, 4 "result" result plain, 5 "summary" summary plain]);
+pub type TileMethodEffect = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TilePoint {
     pub x: f64,

@@ -49,8 +49,6 @@ run  = ["./adapter"]
 when = "on-call"
 
 [command.reply]
-effect  = "act"
-allow   = ["person"]
 program = "adapter"
 `
 

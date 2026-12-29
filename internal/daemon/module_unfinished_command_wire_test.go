@@ -19,9 +19,8 @@ when = "on-call"
 
 [command.preview]
 title   = "Preview the desk"
-effect  = "read"
-allow   = ["person"]
 program = "worker"
+read_only = true
 `
 	handledBy = "program = \"worker\"\n"
 )

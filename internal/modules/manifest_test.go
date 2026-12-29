@@ -28,7 +28,6 @@ place = "tile"
 
 [data.cards]
 saved = true
-allow = ["person", "agent"]
 
 [program.sync]
 run = ["./sync.sh"]
@@ -48,13 +47,10 @@ run = ["./send.sh"]
 when = "on-call"
 
 [command.archive]
-effect = "act"
-allow = ["person", "agent"]
 program = "sync"
+read_only = true
 
 [command.reply]
-effect = "act"
-allow = ["person"]
 program = "send"
 `, nil},
 		{"the folder's name differs", "name = \"other\"\ntitle = \"Board\"\n", []string{`name is "other", but the folder is "board"`}},
@@ -74,21 +70,20 @@ program = "send"
 		{"an unknown when", head + "[program.sync]\nrun = [\"x\"]\nwhen = \"lazy\"\n", []string{`program.sync: when "lazy" is not always, on-call or shown`}},
 		{"a program with no run and a bad every", head + "[program.sync]\nevery = \"often\"\n", []string{
 			"program.sync: run is required", `program.sync: every "often" is not a duration such as 1m`}},
-		{"a command with a bad effect, caller and program", head + "[command.go]\neffect = \"write\"\nallow = [\"robot\"]\nprogram = \"none\"\n", []string{
-			`command.go: effect "write" is not read, record or act`, `command.go: allow "robot" is not person or agent`, `command.go: program "none" is not declared`}},
-		{"data with a caller that is not person or agent", head + "[data.cards]\nallow = [\"robot\"]\n", []string{`data.cards: allow "robot" is not person or agent`}},
+		{"a command of a program that is not declared", head + "[command.go]\nprogram = \"none\"\n", []string{`command.go: program "none" is not declared`}},
+		{"retired allow and effect keys", head + "[data.cards]\nallow = [\"person\"]\n[command.go]\neffect = \"read\"\nallow = [\"person\"]\n", []string{
+			"data.cards.allow is not a key module.toml takes", "command.go.effect is not a key module.toml takes", "command.go.allow is not a key module.toml takes"}},
 		{"data that names a place", head + "[data.filter]\nin = \"window\"\n", []string{"data.filter.in is not a key module.toml takes"}},
-		{"a command with arguments and a result", head + "[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"string\", \"limit?\" = \"integer\", at = { x = \"number\" } }\nresult = [{ id = \"string\", tags = [\"string\"], \"done?\" = \"boolean\" }]\n", nil},
-		{"a command whose arguments and result are not types", head + "[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = { path = \"text\", at = { x = 1 }, id = \"string\", \"id?\" = \"string\" }\nresult = [\"string\", \"integer\"]\n", []string{
+		{"a command with arguments and a result", head + "[command.go]\nargs = { path = \"string\", \"limit?\" = \"integer\", at = { x = \"number\" } }\nresult = [{ id = \"string\", tags = [\"string\"], \"done?\" = \"boolean\" }]\n", nil},
+		{"a command whose arguments and result are not types", head + "[command.go]\nargs = { path = \"text\", at = { x = 1 }, id = \"string\", \"id?\" = \"string\" }\nresult = [\"string\", \"integer\"]\n", []string{
 			`command.go: args.path: "text" is not a type`, "command.go: args.at.x: 1 is not a type", "command.go: args: give id or id?, not both", "command.go: result: a list type holds the one type of its items"}},
-		{"a command whose arguments are not a table", head + "[command.go]\neffect = \"read\"\nallow = [\"agent\"]\nargs = \"string\"\n", []string{"command.go: args is a table of names to types"}},
+		{"a command whose arguments are not a table", head + "[command.go]\nargs = \"string\"\n", []string{"command.go: args is a table of names to types"}},
 		{"an event with a value and one without", head + "[event.selected]\nvalue = { path = \"string\", at = { x = \"number\" } }\n[event.refreshed]\n", nil},
 		{"an event with a bad name, an unknown key and a value that is not a type", head + "[event.Selected]\nkind = \"x\"\n[event.moved]\nvalue = { path = \"text\" }\n", []string{
 			`event.Selected: "Selected" is not a name`, "event.Selected.kind is not a key module.toml takes", `event.moved: value.path: "text" is not a type`}},
-		{"a command nobody may call", head + "[command.go]\neffect = \"read\"\n", []string{"command.go: allow is required"}},
 		{"retired keep key", head + "[data.cards]\nkeep = true\n", []string{"data.cards.keep is not a key module.toml takes"}},
 		{"retired by key on data", head + "[data.cards]\nby = [\"person\"]\n", []string{"data.cards.by is not a key module.toml takes"}},
-		{"retired by key on command", head + "[program.p]\nrun = [\"x\"]\nwhen = \"always\"\n[command.go]\neffect = \"read\"\nby = [\"person\"]\nprogram = \"p\"\n", []string{"command.go.by is not a key module.toml takes"}},
+		{"retired by key on command", head + "[program.p]\nrun = [\"x\"]\nwhen = \"always\"\n[command.go]\nby = [\"person\"]\nprogram = \"p\"\n", []string{"command.go.by is not a key module.toml takes"}},
 		{"retired start key on program", head + "[program.p]\nrun = [\"x\"]\nstart = \"always\"\n", []string{"program.p.start is not a key module.toml takes"}},
 		{"a screen for the shelf", head + "[screen.a]\nscript = \"board.luau\"\nplace = \"shelf\"\n", nil},
 		{"a shelf screen with what only other places take", head + "[screen.a]\nscript = \"board.luau\"\nplace = \"shelf\"\nat = \"middle\"\nopens = [\"csv\"]\n", []string{

@@ -37,21 +37,6 @@ const (
 	AtEnd    At = "end"
 )
 
-type Effect string
-
-const (
-	EffectRead   Effect = "read"
-	EffectRecord Effect = "record"
-	EffectAct    Effect = "act"
-)
-
-type Caller string
-
-const (
-	CallerPerson Caller = "person"
-	CallerAgent  Caller = "agent"
-)
-
 // When is when a program runs: kept running, for each call of its commands, or, for a program that
 // runs every so often, only while a screen of its module is shown. It is empty for a program that
 // gives every alone.
@@ -88,7 +73,6 @@ type Screen struct {
 type Data struct {
 	Name  string
 	Saved bool
-	Allow []Caller
 }
 
 type Program struct {
@@ -99,13 +83,12 @@ type Program struct {
 }
 
 type Command struct {
-	Name    string
-	Title   string
-	Effect  Effect
-	Allow   []Caller
-	Program string
-	Args    *Type
-	Result  *Type
+	Name     string
+	Title    string
+	Program  string
+	ReadOnly bool
+	Args     *Type
+	Result   *Type
 }
 
 type Event struct {
@@ -133,8 +116,7 @@ type rawScreen struct {
 }
 
 type rawData struct {
-	Saved bool     `toml:"saved"`
-	Allow []string `toml:"allow"`
+	Saved bool `toml:"saved"`
 }
 
 type rawProgram struct {
@@ -144,12 +126,11 @@ type rawProgram struct {
 }
 
 type rawCommand struct {
-	Title   string   `toml:"title"`
-	Effect  string   `toml:"effect"`
-	Allow   []string `toml:"allow"`
-	Program string   `toml:"program"`
-	Args    any      `toml:"args"`
-	Result  any      `toml:"result"`
+	Title    string `toml:"title"`
+	Program  string `toml:"program"`
+	ReadOnly bool   `toml:"read_only"`
+	Args     any    `toml:"args"`
+	Result   any    `toml:"result"`
 }
 
 type rawEvent struct {
@@ -238,12 +219,7 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 	for _, key := range sortedKeys(raw.Data) {
 		data, at := raw.Data[key], "data."+key
 		problems = append(problems, badKey(at, key)...)
-		parsed := Data{Name: key, Saved: data.Saved, Allow: []Caller{CallerPerson}}
-		if data.Allow != nil {
-			allow, bad := parseCallers(at, data.Allow)
-			parsed.Allow, problems = allow, append(problems, bad...)
-		}
-		m.Data = append(m.Data, parsed)
+		m.Data = append(m.Data, Data{Name: key, Saved: data.Saved})
 	}
 	for _, key := range sortedKeys(raw.Program) {
 		program, at := raw.Program[key], "program."+key
@@ -278,17 +254,7 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 	for _, key := range sortedKeys(raw.Command) {
 		command, at := raw.Command[key], "command."+key
 		problems = append(problems, badKey(at, key)...)
-		parsed := Command{Name: key, Title: strings.TrimSpace(command.Title), Effect: Effect(strings.TrimSpace(command.Effect)), Program: strings.TrimSpace(command.Program)}
-		switch parsed.Effect {
-		case EffectRead, EffectRecord, EffectAct:
-		default:
-			problems = append(problems, fmt.Sprintf("%s: effect %q is not read, record or act", at, command.Effect))
-		}
-		if len(command.Allow) == 0 {
-			problems = append(problems, at+": allow is required, such as allow = [\"person\"]")
-		}
-		allow, bad := parseCallers(at, command.Allow)
-		parsed.Allow, problems = allow, append(problems, bad...)
+		parsed := Command{Name: key, Title: strings.TrimSpace(command.Title), Program: strings.TrimSpace(command.Program), ReadOnly: command.ReadOnly}
 		if parsed.Program != "" && raw.Program[parsed.Program].Run == nil {
 			problems = append(problems, fmt.Sprintf("%s: program %q is not declared", at, parsed.Program))
 		}
@@ -358,18 +324,6 @@ func parseOpens(at string, place Place, raw []string) (fileTypes, problems []str
 		}
 	}
 	return fileTypes, problems
-}
-
-func parseCallers(at string, raw []string) (callers []Caller, problems []string) {
-	for _, allow := range raw {
-		switch caller := Caller(strings.TrimSpace(allow)); caller {
-		case CallerPerson, CallerAgent:
-			callers = append(callers, caller)
-		default:
-			problems = append(problems, fmt.Sprintf("%s: allow %q is not person or agent", at, allow))
-		}
-	}
-	return callers, problems
 }
 
 func (m Manifest) ProgramNamed(name string) (Program, bool) {

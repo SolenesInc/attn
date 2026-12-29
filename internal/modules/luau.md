@@ -124,7 +124,7 @@ Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`,
 
 Declare `[data.<name>]` in `module.toml`. All module data lives at the home, shared by programs, agents, and every client. Values stay in memory until the home restarts. Set `saved = true` to keep them across restarts, as for search or folds.
 
-Read values with `store.read.value("<name>", ...)`. Store collections as maps keyed by item id so `store.list("<name>", spec)` updates one item at a time. Write with `store.put(...parts, value)` and `store.remove(...parts)` when `allow` lists `"person"`. `attn.now()` has 1-second resolution, so add a counter when a key is taken.
+Read values with `store.read.value("<name>", ...)`. Store collections as maps keyed by item id so `store.list("<name>", spec)` updates one item at a time. Write non-surface data with `store.put(...parts, value)` and `store.remove(...parts)`. `attn.now()` has 1-second resolution, so add a counter when a key is taken.
 
 Keep state for one drawing, such as an open menu, in a local variable instead. Local variables reset on reload. When a field's text is module data, call `attn.setText` only when you have no write in flight, or stale data overwrites typing.
 

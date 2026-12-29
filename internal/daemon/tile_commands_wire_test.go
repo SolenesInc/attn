@@ -77,7 +77,7 @@ func TestAnAgentReadsAndCallsATileByWhatItShows(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ name, tool, script, want string }{
-		{"a module's methods", "attn_record", `return tile_show({tile: "tile-mail"}).methods.map(m => m.name + ":" + m.effect).sort().join()`, "note:record,send:act,unread:read"},
+		{"a module's methods", "attn_record", `return tile_show({tile: "tile-mail"}).methods.map(m => m.name + ":" + m.effect).sort().join()`, "archive:act,note:act,send:act,unread:read"},
 		{"one module method", "attn_record", `return tile_show({tile: "tile-mail", method: "send"}).methods`, `[{"args":{"text":"string","to?":["string"]},"effect":"act","name":"send","result":{"count":"integer","id":"string"}}]`},
 		{"one built-in method", "attn_record", `const [m] = tile_show({tile: "tile-doc", method: "read"}).methods; return [m.command, "path" in m.args, m.args["section?"], m.result.content]`, `["doc read",false,"string","string"]`},
 		{"a seed's method", "attn_record", `return tile_call({tile: "tile-seed", method: "show"}).seed.title`, "Fix the flaky checkout test"},
@@ -93,7 +93,6 @@ func TestAnAgentReadsAndCallsATileByWhatItShows(t *testing.T) {
 		{"a run id for a built-in method", "attn_do", `tile_call({tile: "tile-seed", method: "show", run: "r-2"})`, "attn's own command"},
 		{"an argument the method does not take", "attn_do", `tile_call({tile: "tile-seed", method: "show", args: {colour: "red"}})`, "bad_value"},
 		{"a method the tile lacks", "attn_do", `tile_call({tile: "tile-mail", method: "burn"})`, "no_method"},
-		{"a method only a person may run", "attn_do", `tile_call({tile: "tile-mail", method: "archive"})`, "not_allowed"},
 	} {
 		if text, _ := m.agent.script(t, tc.tool, tc.script); !strings.Contains(text, tc.want) {
 			t.Errorf("%s: %s of %s answered %s, want %s", tc.name, tc.tool, tc.script, text, tc.want)
@@ -113,9 +112,8 @@ func TestAnAgentReadsAndCallsATileByWhatItShows(t *testing.T) {
 func TestAnAgentGetsAModulesAnswerInTheJSONThatItsProgramWrote(t *testing.T) {
 	m := newMailWorld(t, mailManifest+`
 [command.quote]
-effect  = "read"
-allow   = ["agent"]
 program = "adapter"
+read_only = true
 result  = "string"
 `)
 	setSetting(t, m.app, "tile_calls_enabled", "true")

@@ -377,8 +377,6 @@ when = "on-call"
 [command.count]
 title = "Count the rows"
 program = "counter"
-effect = "act"
-allow = ["person"]
 result = { rows = "integer" }
 J
   cat > "$W/drive-keys/counter.py" <<'J'

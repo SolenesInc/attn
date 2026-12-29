@@ -1,8 +1,16 @@
+#![allow(clippy::disallowed_methods)]
+
+use std::fs;
+use std::path::PathBuf;
+
 use attn_protocol::{
-    ModuleDataChangeResult, ModuleDataChangedEvent, ModuleDataResult, ModuleProgramsResult,
+    ChangeModuleDataMessage, ChangeModuleDataResultEvent, ModuleDataChangeResult,
+    ModuleDataChangedEvent, ModuleDataResult, ModuleProgramsResult, ModuleShowResult,
+    ModuleSourcesEvent, ModuleUndoResult, ProfileActionResultMessage, ProfileCreateMessage,
 };
-use attn_testworld::{App, Client, World};
+use attn_testworld::{App, Client, World, register_sessions};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 const CHANGED: &str = "module_data_changed";
 
@@ -29,6 +37,38 @@ const WRITER: &str = r#"#!/bin/sh
 printf '{"changes":[{"put":["c"],"value":2},{"put":["a"],"value":2},{"remove":["b"]}]}\n'
 printf '{"put":["ran"],"value":%s}\n' $$
 cat >/dev/null
+"#;
+
+const AGENT: &str = "s1";
+
+const NOTES: &str = "[data.notes]\nsaved = true\n";
+
+const FEED: &str = r#"
+name  = "feed"
+title = "Feed"
+
+[data.inbox]
+
+[program.adapter]
+run  = ["./adapter"]
+when = "always"
+
+"#;
+
+const ADAPTER: &str = r#"#!/bin/sh
+printf '{"put":["inbox","pid"],"value":%s}\n' "$$"
+cat >/dev/null
+"#;
+
+const TASKS: &str = r#"
+name  = "tasks"
+title = "Tasks"
+
+[data.todo]
+saved = true
+
+[data.done]
+saved = true
 "#;
 
 #[test]
@@ -97,4 +137,182 @@ fn value(cli: &Client, name: &str) -> Option<Value> {
     let args = json!({"module": "ledger", "path": [name]});
     let got: ModuleDataResult = cli.run("module data get", args);
     got.value
+}
+
+#[test]
+fn a_put_reaches_the_app_as_one_change_and_saved_data_survives_a_restart() {
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+    register_sessions(&w, &cli, &[AGENT]);
+    push_feed(&w, NOTES);
+    await_changed(&app, "feed", &["inbox", "pid"], |value| value.is_some());
+    let _: ModuleProgramsResult = cli.run("module stop", json!({"module": "feed"}));
+
+    let chat = json!({"title": "Ada", "messages": {"880": "hi"}});
+    put(&cli, None, "feed", &["inbox", "chats", "12"], &chat);
+    await_changed(&app, "feed", &["inbox", "chats", "12"], |value| {
+        value == Some(&chat)
+    });
+    let _: ModuleProgramsResult = cli.run("module start", json!({"module": "feed"}));
+    let started = await_changed(&app, "feed", &["inbox", "pid"], |value| value.is_some());
+    assert_eq!(started.changes.len(), 1, "{started:?}");
+    let chats = json!({"12": chat});
+    assert_eq!(read(&cli, "feed", &["inbox", "chats"]), Some(chats));
+
+    put(&cli, Some(AGENT), "feed", &["inbox", "seen"], &json!(true));
+    let undeclared = json!({"module": "feed", "path": ["outbox", "x"], "value": "1"});
+    let refused = cli.refusal("module data put", undeclared);
+    assert_eq!(refused.code, "not_declared", "{}", refused.message);
+    let call = json!("call Ada");
+    put(&cli, Some(AGENT), "feed", &["notes", "today"], &call);
+    await_changed(&app, "feed", &["notes", "today"], |value| {
+        value == Some(&call)
+    });
+
+    let _: ModuleProgramsResult = cli.run("module stop", json!({"module": "feed"}));
+    w.restart();
+    let app = w.app();
+    let sent = app.await_event("module_sources", |_: &ModuleSourcesEvent| true);
+    let feed = sent.modules.iter().find(|module| module.module == "feed");
+    let kept = json!(feed.expect("the feed module").data);
+    assert_eq!(kept, json!({"notes": {"today": "call Ada"}}));
+    assert_eq!(read(&cli, "feed", &["notes", "today"]), Some(call.clone()));
+    let shown: ModuleShowResult = cli.run("module show", json!({"module": "feed"}));
+    let folder = PathBuf::from(shown.module.folder.unwrap());
+    let saved = folder.with_file_name(".data").join("feed/notes.json");
+    let saved = fs::read_to_string(saved).unwrap();
+    assert!(saved.contains(r#""today": "call Ada""#), "{saved}");
+
+    push_feed(&w, "");
+    await_changed(&app, "feed", &["notes"], |value| value.is_none());
+    let _: ModuleUndoResult = cli.run("module undo", json!({"module": "feed"}));
+    await_changed(&app, "feed", &["notes"], |value| {
+        value == Some(&json!({"today": "call Ada"}))
+    });
+}
+
+#[test]
+fn a_screen_and_an_agent_change_all_data_that_the_module_declares() {
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+    register_sessions(&w, &cli, &[AGENT]);
+    w.push_module("tasks", &[("module.toml", TASKS)]);
+    let profile = app.selected_profile();
+
+    let at = json!({"at": "2026-12-20T09:05:00Z"});
+    let done = ["done", "water"];
+    let completed = change(&app, &profile, &done, Some(at.clone()));
+    assert!(completed.success, "{completed:?}");
+    await_changed(&app, "tasks", &done, |value| value == Some(&at));
+    let undone = change(&app, &profile, &done, None);
+    assert!(undone.success, "{undone:?}");
+    await_changed(&app, "tasks", &done, |value| value.is_none());
+    let refused = change(&app, &profile, &["later", "water"], Some(json!(true)));
+    assert!(!refused.success, "{refused:?}");
+    let why = refused.error.unwrap();
+    assert!(why.contains("declares no data"), "{why}");
+
+    let check = json!({"title": "check"});
+    for path in [["todo", "-100123"], ["done", "a.b/c"]] {
+        for caller in [None, Some(AGENT)] {
+            put(&cli, caller, "tasks", &path, &check);
+            assert_eq!(read(&cli, "tasks", &path), Some(check.clone()));
+            let args = json!({"module": "tasks", "path": path});
+            let removed: ModuleDataChangeResult = match caller {
+                Some(agent) => cli.run_as(agent, "module data remove", args),
+                None => cli.run("module data remove", args),
+            };
+            assert!(removed.changed, "{caller:?} removed nothing at {path:?}");
+            assert_eq!(read(&cli, "tasks", &path), None);
+        }
+    }
+
+    for path in [
+        json!("todo/milk"),
+        json!([]),
+        json!(["todo", ""]),
+        json!(["todo", 1]),
+    ] {
+        for (command, value) in [
+            ("module data get", None),
+            ("module data put", Some("1")),
+            ("module data remove", None),
+        ] {
+            let mut args = json!({"module": "tasks", "path": path});
+            if let Some(value) = value {
+                args["value"] = value.into();
+            }
+            let refused = cli.refusal(command, args);
+            assert_eq!(refused.code, "bad_path", "{command} {path}: {refused:?}");
+        }
+    }
+
+    let other = ProfileCreateMessage {
+        name: "Other".into(),
+        request_id: Uuid::new_v4().to_string(),
+        ..ProfileCreateMessage::new()
+    };
+    let made = app.request(
+        &other,
+        "profile_action_result",
+        |result: &ProfileActionResultMessage| result.request_id == other.request_id,
+    );
+    let hidden = change(&app, &made.profile.unwrap().id, &done, Some(json!(true)));
+    assert!(!hidden.success, "a screen wrote to a profile not shown");
+}
+
+fn push_feed(w: &World, notes: &str) {
+    let manifest = format!("{FEED}{notes}");
+    let files = [("module.toml", &*manifest), ("adapter", ADAPTER)];
+    w.push_module("feed", &files);
+}
+
+fn put(cli: &Client, caller: Option<&str>, module: &str, path: &[&str], value: &Value) {
+    let args = json!({"module": module, "path": path, "value": value.to_string()});
+    let put: ModuleDataChangeResult = match caller {
+        Some(agent) => cli.run_as(agent, "module data put", args),
+        None => cli.run("module data put", args),
+    };
+    assert!(put.changed, "the put of {path:?} changed nothing");
+}
+
+fn read(cli: &Client, module: &str, path: &[&str]) -> Option<Value> {
+    let args = json!({"module": module, "path": path});
+    let got: ModuleDataResult = cli.run("module data get", args);
+    got.value
+}
+
+fn await_changed(
+    app: &App,
+    module: &str,
+    path: &[&str],
+    matches: impl Fn(Option<&Value>) -> bool,
+) -> ModuleDataChangedEvent {
+    app.await_event(CHANGED, |event: &ModuleDataChangedEvent| {
+        let change = &event.changes[0];
+        event.module == module && change.path == path && matches(change.value.as_ref())
+    })
+}
+
+fn change(
+    app: &App,
+    profile: &str,
+    path: &[&str],
+    value: Option<Value>,
+) -> ChangeModuleDataResultEvent {
+    let request = ChangeModuleDataMessage {
+        profile_id: profile.into(),
+        module: "tasks".into(),
+        path: path.iter().map(|part| (*part).to_owned()).collect(),
+        value,
+        request_id: Some(Uuid::new_v4().to_string()),
+        ..ChangeModuleDataMessage::new()
+    };
+    app.request(
+        &request,
+        "change_module_data_result",
+        |result: &ChangeModuleDataResultEvent| result.request_id == request.request_id,
+    )
 }

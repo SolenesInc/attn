@@ -3,7 +3,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
 use attn_protocol::{
-    DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
+    CommandRefusal, DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
     DelegationOperation, InjectTestSessionMessage, QueryMessage, Response, RunCommandMessage,
     Session, SetSessionResumeIDMessage, StateMessage,
 };
@@ -130,7 +130,7 @@ impl Client {
     }
 
     /// Why the daemon refuses a command of the CLI. An accepted one fails the test.
-    pub fn refusal<A: Serialize>(&self, command: &str, args: A) -> String {
+    pub fn refusal<A: Serialize>(&self, command: &str, args: A) -> CommandRefusal {
         let args = serde_json::to_value(args).unwrap();
         let answer = self.answer(&RunCommandMessage {
             command: command.into(),
@@ -138,8 +138,10 @@ impl Client {
             ..RunCommandMessage::new()
         });
         assert!(!answer.ok, "{command} was accepted");
-        let refused = answer.command_refusal.map(|refusal| refusal.message);
-        refused.or(answer.error).unwrap_or_default()
+        answer.command_refusal.unwrap_or_else(|| CommandRefusal {
+            message: answer.error.unwrap_or_default(),
+            ..CommandRefusal::default()
+        })
     }
 
     fn ended_delegation(&self, delegation: &DelegateMessage) -> DelegationOperation {

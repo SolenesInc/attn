@@ -5047,8 +5047,6 @@ model MachineLoad {
 
 enum ModulePlace { tile, sidebar, title_bar: "title-bar", shelf, chat }
 enum ModuleAt { start, middle, end }
-enum ModuleEffect { read, record, act }
-enum ModuleCaller { person, agent }
 
 // A profile's module as the home keeps it, while modules_enabled is on.
 model ModuleListing {
@@ -5211,7 +5209,6 @@ model ModuleScreenShown {
 model ModuleData {
   name: string;
   saved: boolean; // Saved to files and read back when the home restarts
-  allow: ModuleCaller[]; // The callers that may write it from the command line or a screen
 }
 
 // When a module's program runs. shown goes with every: runs start only while a tile or the sidebar shows a screen of the
@@ -5230,9 +5227,8 @@ model ModuleProgram {
 model ModuleCommand {
   name: string;
   title?: string; // The title module.toml gives it, which offers it to the person in the app; absent when it gives none
-  effect: ModuleEffect;
-  allow: ModuleCaller[];
   program?: string; // The program that carries it out
+  read_only: boolean; // An agent may run it in attn_record, and attn saves no run of it
   args?: Record<unknown>; // The type of each argument, as module.toml declares it: a name ending in ? is optional. Absent when it declares none
   result?: unknown; // The type of the result, as module.toml declares it; absent when it declares none
 }
@@ -5245,7 +5241,7 @@ model ModuleSource {
   built_in?: boolean; // true only when this module runs attn's shipped built-in, unchanged
   files: Record<string>; // module.toml and the scripts, by path in the module's folder
   screens: ModuleScreen[]; // The screens module.toml declares, so an app draws them without reading TOML
-  commands: ModulePersonCommand[]; // The commands the app offers in the palette and for a key: each has a title, is run by a program, allows the person and needs no arguments
+  commands: ModulePersonCommand[]; // The commands the app offers in the palette and for a key: each has a title, is run by a program and needs no arguments
 }
 
 model ModulePersonCommand {
@@ -5533,10 +5529,12 @@ model TileListResult {
   tiles: TileListing[];
 }
 
+enum TileMethodEffect { read, record, act }
+
 // A method of a tile. Types take the forms module.toml declares: a name ending in ? is optional.
 model TileMethod {
   name: string;
-  effect: ModuleEffect;
+  effect: TileMethodEffect;
   summary?: string;
   command?: string; // The attn command a built-in method runs; absent for a module's
   args?: Record<unknown>;

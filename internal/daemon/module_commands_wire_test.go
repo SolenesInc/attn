@@ -14,8 +14,6 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/stepclock"
-	"github.com/victorarias/attn/internal/supervise"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -46,8 +44,6 @@ run  = ["./adapter"]
 when = "always"
 
 [command.reply]
-effect  = "act"
-allow   = ["person"]
 program = "adapter"
 `
 
@@ -97,57 +93,6 @@ func callsOf(t *testing.T, calls, runID string) int {
 	return strings.Count(string(content), fmt.Sprintf(`"run":%q`, runID))
 }
 
-func TestAModuleCommandAnswersOkRefusedOrUnknownAndNeverRunsARunTwice(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-	calls, profile := newDeskModule(t, w, app, cli)
-
-	ranAs(t, runReply(app, profile, "r-ok", "on my way"), protocol.ModuleCommandOutcomeOk, "")
-	ranAs(t, runReply(app, profile, "r-refused", "refuse"), protocol.ModuleCommandOutcomeRefused, "no such chat")
-	ranAs(t, runReply(app, profile, "r-unsure", "unsure"), protocol.ModuleCommandOutcomeUnknown, "Telegram did not confirm the send")
-	ranAs(t, runReply(app, profile, "r-ok", "on my way"), protocol.ModuleCommandOutcomeOk, "")
-	if n := callsOf(t, calls, "r-ok"); n != 1 {
-		t.Fatalf("the program received run r-ok %d times, want once: a repeated run id answers from its record", n)
-	}
-
-	if code, _ := refusedModule(t, cli, "module run", command.ModuleRunArgs{Module: "desk", Command: "reply", Args: `{"text": "hi"}`, Run: "r-agent"}); code != "not_allowed" {
-		t.Fatalf("an agent session ran reply, which names only the person: refusal %q, want not_allowed", code)
-	}
-	if n := callsOf(t, calls, "r-agent"); n != 0 {
-		t.Fatalf("the program received the refused agent's run %d times, want never", n)
-	}
-	viaCLI := asPerson[protocol.ModuleCommandRunResult](t, cli, "module run", command.ModuleRunArgs{Module: "desk", Command: "reply", Args: `{"text": "from the terminal"}`})
-	if viaCLI.Outcome != protocol.ModuleCommandOutcomeOk || viaCLI.RunID == "" {
-		t.Fatalf("attn module run as the person = %+v, want ok under a new run id", viaCLI)
-	}
-
-	armings := w.clock.Armings()
-	ranAs(t, runReply(app, profile, "r-die", "die"), protocol.ModuleCommandOutcomeUnknown, "the program ended before it answered")
-	w.awaitArmedSince(stepclock.Name(supervise.TimerRestart), armings)
-	w.advance(supervise.RestartBackoff[0])
-	ranAs(t, runReply(app, profile, "r-die", "die"), protocol.ModuleCommandOutcomeUnknown, "the program ended before it answered")
-	if n := callsOf(t, calls, "r-die"); n != 1 {
-		t.Fatalf("the program received run r-die %d times, want once: attn repeats nothing by itself", n)
-	}
-
-	mark := len(app.Log())
-	requestID := uuid.NewString()
-	app.Send(protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: profile, Module: "desk", Command: "reply",
-		Args: protocol.RecordUnknown{"text": "hang"}, RunID: "r-hang", RequestID: protocol.Ptr(requestID)})
-	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/hanging" && m.Changes[0].Value == "r-hang"
-	})
-	w.stopMidWork()
-	w.start()
-	app = w.App()
-	ranAs(t, runReply(app, profile, "r-hang", "hang"), protocol.ModuleCommandOutcomeUnknown, "attn restarted while it ran")
-	if n := callsOf(t, calls, "r-hang"); n != 1 {
-		t.Fatalf("the program received run r-hang %d times, want once: a run the home stopped watching is unknown, not run again", n)
-	}
-}
-
 // heldAdapter answers a "hold" only once a "release" comes, and puts the id of the run it holds in its data.
 const heldAdapter = `#!/bin/sh
 while IFS= read -r line; do
@@ -171,19 +116,13 @@ run  = ["./adapter"]
 when = "always"
 
 [command.hold]
-effect  = "record"
-allow   = ["person"]
 program = "adapter"
 result  = "string"
 
 [command.other]
-effect  = "record"
-allow   = ["person"]
 program = "adapter"
 
 [command.release]
-effect  = "record"
-allow   = ["person"]
 program = "adapter"
 `
 

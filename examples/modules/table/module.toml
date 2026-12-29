@@ -11,8 +11,7 @@ run  = ["python3", "table.py"]
 when = "always"
 
 [command.rows]
-effect  = "read"
-allow   = ["person"]
 program = "table"
+read_only = true
 args    = { first = "integer", last = "integer", "left?" = "integer", "right?" = "integer", "version?" = "string" }
 result  = { version = "string", "count?" = "integer", "columns?" = "integer", "header?" = ["string"], "longest?" = ["integer"], "rows?" = [["string"]] }

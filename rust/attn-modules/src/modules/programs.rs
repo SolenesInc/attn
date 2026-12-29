@@ -3,109 +3,29 @@ use std::collections::BTreeMap;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{filepath, json_indent, zero_if_null};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 use super::folder::read_file;
 use super::manifest::is_missing;
-use super::manifest::{Caller, Command, Effect, Error, Manifest, Program};
+use super::manifest::{Error, Program};
 use super::store::{Source, Store, known_name};
 
 /// A program as it was started.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Start {
+    #[serde(default, deserialize_with = "zero_if_null")]
     pub hash: String,
-    /// None in a start that was recorded before attn kept labels.
-    pub commands: Option<Labels>,
-}
-
-#[derive(Deserialize)]
-struct StartFields {
-    #[serde(default, deserialize_with = "zero_if_null")]
-    hash: String,
-    #[serde(default)]
-    commands: Option<Labels>,
-}
-
-impl<'de> Deserialize<'de> for Start {
-    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Start, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Written {
-            HashAlone(Option<String>),
-            Fields(StartFields),
-        }
-        Ok(match Written::deserialize(from)? {
-            Written::HashAlone(hash) => Start {
-                hash: hash.unwrap_or_default(),
-                commands: None,
-            },
-            Written::Fields(fields) => Start {
-                hash: fields.hash,
-                commands: fields.commands,
-            },
-        })
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Label {
-    #[serde(default, deserialize_with = "zero_if_null")]
-    pub effect: String,
-    #[serde(default, deserialize_with = "zero_if_null")]
-    pub allow: Vec<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Labels(pub BTreeMap<String, Label>);
-
-impl Labels {
-    pub fn cover(&self, command: &Command) -> bool {
-        let unknown = Label {
-            effect: Effect::Act.text().into(),
-            allow: vec![Caller::Person.text().into()],
-        };
-        let label = self.0.get(&command.name).unwrap_or(&unknown);
-        command.effect.text() == label.effect
-            && command
-                .allow
-                .iter()
-                .all(|caller| label.allow.iter().any(|allowed| allowed == caller.text()))
-    }
-}
-
-impl Manifest {
-    pub fn labels(&self, program: &str) -> Labels {
-        let commands = self.commands.iter();
-        let of_program = commands.filter(|command| command.program == program);
-        let label = |command: &Command| {
-            let allow = command.allow.iter();
-            let label = Label {
-                effect: command.effect.text().into(),
-                allow: allow.map(|caller| caller.text().into()).collect(),
-            };
-            (command.name.clone(), label)
-        };
-        Labels(of_program.map(label).collect())
-    }
 }
 
 impl Source {
     pub fn start_of(&self, program: &Program) -> Start {
         Start {
             hash: self.program_hash(program),
-            commands: Some(self.manifest.labels(&program.name)),
         }
     }
 
     pub fn keeps(&self, program: &Program, start: &Start) -> bool {
-        if start.hash != self.program_hash(program) {
-            return false;
-        }
-        let none = Labels::default();
-        let labels = start.commands.as_ref().unwrap_or(&none);
-        let commands = self.manifest.commands.iter();
-        let mut of_program = commands.filter(|command| command.program == program.name);
-        of_program.all(|command| labels.cover(command))
+        start.hash == self.program_hash(program)
     }
 }
 
@@ -125,14 +45,13 @@ impl Store {
         profile: &str,
         name: &str,
     ) -> Result<BTreeMap<String, Start>, Error> {
-        let state = self.state();
-        self.starts_of(fs, &state, profile, name)
+        let _state = self.state();
+        self.starts_in_file(fs, profile, name)
     }
 
-    fn starts_of(
+    fn starts_in_file(
         &self,
         fs: &Fs,
-        state: &super::store::State,
         profile: &str,
         name: &str,
     ) -> Result<BTreeMap<String, Start>, Error> {
@@ -143,39 +62,7 @@ impl Store {
         };
         let read: Option<BTreeMap<String, Start>> =
             serde_json::from_slice(&content).map_err(|err| Error::Other(err.to_string()))?;
-        let mut starts = read.unwrap_or_default();
-        self.label_starts(fs, state, profile, name, &mut starts)?;
-        Ok(starts)
-    }
-
-    fn label_starts(
-        &self,
-        fs: &Fs,
-        state: &super::store::State,
-        profile: &str,
-        name: &str,
-        starts: &mut BTreeMap<String, Start>,
-    ) -> Result<(), Error> {
-        if starts.values().all(|start| start.commands.is_some()) {
-            return Ok(());
-        }
-        let Ok(source) = self.running_source(fs, state, profile, name) else {
-            return Ok(());
-        };
-        let mut labeled = false;
-        for program in &source.manifest.programs {
-            let Some(start) = starts.get(&program.name) else {
-                continue;
-            };
-            if start.commands.is_none() && start.hash == source.program_hash(program) {
-                starts.insert(program.name.clone(), source.start_of(program));
-                labeled = true;
-            }
-        }
-        match labeled {
-            true => self.write_starts(fs, profile, name, starts),
-            false => Ok(()),
-        }
+        Ok(read.unwrap_or_default())
     }
 
     fn write_starts(
@@ -199,8 +86,8 @@ impl Store {
         start: Option<Start>,
     ) -> Result<(), Error> {
         known_name(name)?;
-        let state = self.state();
-        let mut starts = self.starts_of(fs, &state, profile, name)?;
+        let _state = self.state();
+        let mut starts = self.starts_in_file(fs, profile, name)?;
         match start {
             None => {
                 starts.remove(program);
