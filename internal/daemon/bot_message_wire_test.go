@@ -343,9 +343,14 @@ func TestQuestionsToSeveralBotsInOneTurnShareAGroupAndOneLineInTheWritersChat(t 
 	p.reads(p.iris, first, "wanted", "When can you?").Answer(noWords)
 	second := p.writes(p.iris, atlas, "And you?", nil)
 	p.reads(p.iris, second, "wanted", "And you?").Answer(noWords)
+	third := p.writes(p.iris, p.bot, "And where?", nil)
+	p.reads(p.iris, third, "wanted", "And where?").Answer(noWords)
 	writing.Answer("I asked both.")
 	p.settle()
 	p.requireLines(p.iris, "Asked 2 bots")
+	if asked := p.exchanges(first)[0].Messages; len(asked) != 2 || asked[0].ID != first || asked[1].ID != third {
+		t.Errorf("the exchange with Ledger has the messages %+v, want both questions to it", asked)
+	}
 	p.requireLines(p.bot, "Iris asked")
 	p.requireLines(atlas, "Iris asked")
 	for _, id := range []string{first, second} {

@@ -20,3 +20,7 @@ place  = "chat"
 [screen.workers]
 script = "workers.luau"
 place  = "chat"
+
+[screen.exchange]
+script = "exchange.luau"
+place  = "chat"

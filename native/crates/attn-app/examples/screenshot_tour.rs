@@ -10,22 +10,22 @@ use attn_protocol::{
     AskReference, AutomationDefinitionResultMessage, AutomationDefinitionSummary,
     AutomationDefinitionsResultMessage, AutomationProvenance, AutomationRunSummary,
     AutomationRunsResultMessage, AutomationSchedulePreviewResultMessage, AutomationState,
-    AutomationStateRun, AutomationStatesMessage, Bot, BrowseDirectoryResultMessage,
-    BusConsumerStatus, BusStatusResultMessage, CalloutShowRequestMessage, CalloutStep,
-    CrewCharterDocument, CrewCharterGetResultMessage, CrewHandoffsGetResultMessage, CrewMember,
-    DelegationChoice, DelegationFallback, DelegationPreferences,
-    DelegationPreferencesResultMessage, DelegationRole, DelegationSelection, Desktop, DesktopPane,
-    DesktopTileContentMessage, DirectoryEntry, DraftSaveResultMessage, FileActivity,
-    FsIndexResultMessage, GardenBed, GardenPlotReadMessage, GardenSearchHit, GardenSearchRange,
-    GardenSearchResultMessage, GetCommandUsageResultMessage, GetRepoInfoResultMessage, Harness,
-    HarnessModel, HarnessModelsResultMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
-    LaunchDesktopResultMessage, LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity,
-    MachineDisk, MachineReading, MachineVitals, MachinesReadResultMessage, ModuleScreen,
-    ModuleSourceEvent, Notification, NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR,
-    PartyView, PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage,
-    RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
-    RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
-    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
+    AutomationStateRun, AutomationStatesMessage, Bot, BotExchange, BotExchangeMessage,
+    BotExchangesMessage, BrowseDirectoryResultMessage, BusConsumerStatus, BusStatusResultMessage,
+    CalloutShowRequestMessage, CalloutStep, CrewCharterDocument, CrewCharterGetResultMessage,
+    CrewHandoffsGetResultMessage, CrewMember, DelegationChoice, DelegationFallback,
+    DelegationPreferences, DelegationPreferencesResultMessage, DelegationRole, DelegationSelection,
+    Desktop, DesktopPane, DesktopTileContentMessage, DirectoryEntry, DraftSaveResultMessage,
+    FileActivity, FsIndexResultMessage, GardenBed, GardenPlotReadMessage, GardenSearchHit,
+    GardenSearchRange, GardenSearchResultMessage, GetCommandUsageResultMessage,
+    GetRepoInfoResultMessage, Harness, HarnessModel, HarnessModelsResultMessage,
+    InitialStateMessage, InstallCodexUpdateResultMessage, LaunchDesktopResultMessage,
+    LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity, MachineDisk, MachineReading,
+    MachineVitals, MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
+    NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView, PhoneLink,
+    PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
+    RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
+    RepoInfo, RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
     ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
     ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
     ReviewRow, ReviewStop, Seed, SeedAnswer, SeedCheck, SeedContinuation, SeedDocument,
@@ -10350,6 +10350,331 @@ fn bot_reply_to_come(dark: bool) {
     }
 }
 
+struct TwoBots {
+    exchanges: Vec<BotExchange>,
+    iris: Vec<Value>,
+    ledger: Vec<Value>,
+    asks: Vec<Ask>,
+    ledger_state: &'static str,
+}
+
+const MILL_LANE: &str = "What can a home cost a month? It is for Mill Lane 12: 16 500 kr for the loan and 4 100 kr for the fee.";
+
+fn exchange_message(id: &str, from: &str, at: &str, text: &str) -> BotExchangeMessage {
+    BotExchangeMessage {
+        id: id.into(),
+        from: from.into(),
+        text: text.into(),
+        answer_wanted: false,
+        sent_at: format!("2026-12-28T{at}:00Z"),
+        error: None,
+    }
+}
+
+fn exchange_with(id: &str, to: &str, messages: Vec<BotExchangeMessage>) -> BotExchange {
+    let name = |bot: &str| bot[..1].to_uppercase() + &bot[1..];
+    BotExchange {
+        id: id.into(),
+        from: "iris".into(),
+        from_name: "Iris".into(),
+        to: to.into(),
+        to_name: name(to),
+        group: None,
+        messages,
+        ask: None,
+    }
+}
+
+impl TwoBots {
+    fn new(exchange: BotExchange) -> TwoBots {
+        TwoBots {
+            exchanges: vec![exchange],
+            iris: Vec::new(),
+            ledger: vec![
+                json!({"_tag": "user", "text": "How much did we save in November?"}),
+                json!({"_tag": "assistant", "text": "9 200 kr, a little more than planned."}),
+            ],
+            asks: Vec::new(),
+            ledger_state: "idle",
+        }
+    }
+
+    fn talk(mut self, user: &str, before: &str, after: &str) -> TwoBots {
+        self.iris = vec![
+            json!({"_tag": "user", "text": user}),
+            json!({"_tag": "assistant", "text": before}),
+            exchange_card("chat-iris"),
+        ];
+        if !after.is_empty() {
+            (self.iris).push(json!({"_tag": "assistant", "text": after}));
+        }
+        self.ledger.push(exchange_card("chat-ledger"));
+        self
+    }
+
+    fn open(self, dark: bool) -> World {
+        let mut state = initial(dark, pane("i"), vec![]);
+        let chat = |id: &str| Session {
+            kind: "chat".into(),
+            bot: Some(id.into()),
+            ..session(
+                &format!("chat-{id}"),
+                if id == "ledger" {
+                    self.ledger_state
+                } else {
+                    "idle"
+                },
+            )
+        };
+        let names = ["iris", "ledger", "fern", "atlas"];
+        let mut sessions: Vec<Session> = names.map(chat).into();
+        if let Some(atlas) = (sessions.last_mut()).filter(|_| self.exchanges.len() > 1) {
+            atlas.state = "working".into();
+        }
+        state.sessions = Some(sessions);
+        state.asks = Some(self.asks);
+        let does = [
+            "Finds you a flat",
+            "Looks after your money",
+            "Knows your calendar",
+            "Plans the week",
+        ];
+        state.bots = Some(
+            (names.iter().zip(does))
+                .map(|(id, does)| Bot {
+                    id: (*id).into(),
+                    profile_id: PROFILE.into(),
+                    name: exchange_with("", id, Vec::new()).to_name,
+                    description: Some(does.into()),
+                    session_id: format!("chat-{id}"),
+                    ..Bot::default()
+                })
+                .collect(),
+        );
+        let desktops = state.desktops.get_or_insert_default();
+        desktops.truncate(1);
+        desktops[0].tree_json = row(vec![pane("i"), pane("l")]).to_string();
+        desktops[0].active_pane_id = "i".into();
+        desktops[0].panes = [("i", "iris", "Iris"), ("l", "ledger", "Ledger")]
+            .map(|(pane, id, title)| DesktopPane {
+                desktop_id: DESKTOP.into(),
+                pane_id: pane.into(),
+                session_id: format!("chat-{id}"),
+                title: title.into(),
+                kind: "chat".into(),
+                ..DesktopPane::default()
+            })
+            .into();
+        let settings = state.settings.get_or_insert_default();
+        for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
+            settings.insert(on.into(), "true".into());
+        }
+        let mut world = World::start_sized(scripted().state(state), (1500.0, 640.0));
+        world.open_desktop();
+        let mut bots = built_in_screen(
+            "bots",
+            "exchange",
+            built_in_files!("bots": "exchange.luau", "question.luau"),
+        );
+        bots.screens[0].place = "chat".into();
+        bots.screens.push(ModuleScreen {
+            name: "question".into(),
+            script: Some("question.luau".into()),
+            ..bots.screens[0].clone()
+        });
+        world.daemon.emit(bots);
+        for watch in world.daemon.sent_of("chat_watch") {
+            let courier = watch["courier"].as_str().expect("the chat is watched");
+            let mut rows = if courier.contains("ledger") {
+                self.ledger.clone()
+            } else {
+                self.iris.clone()
+            };
+            for (n, row) in rows.iter_mut().enumerate() {
+                row["id"] = json!(format!("row/{n}"));
+                row["entry"] = json!(n + 1);
+            }
+            let mut state = chat_state("idle");
+            state["model"]["harness"] = json!("claude");
+            (world.daemon).deliver(courier, 1, true, &chat_timeline(json!(rows), state));
+        }
+        world.settle();
+        for read in world.daemon.sent_of("bot_exchanges_get") {
+            world.daemon.emit(BotExchangesMessage {
+                exchange: read["exchange"].as_str().unwrap_or_default().into(),
+                exchanges: self.exchanges.clone(),
+                ..BotExchangesMessage::new()
+            });
+        }
+        world.settle();
+        world
+    }
+}
+
+fn exchange_card(session: &str) -> Value {
+    json!({"_tag": "card", "module": "bots", "screen": "exchange", "text": "Asked Ledger",
+           "subject": {"exchange": "bm-1", "session": session}})
+}
+
+/// The line of two bots' messages in both chats, in each of its states.
+fn bot_exchange(dark: bool) {
+    let asked = |id: &str, at: &str, text: &str| BotExchangeMessage {
+        answer_wanted: true,
+        ..exchange_message(id, "iris", at, text)
+    };
+    let failed = |message: BotExchangeMessage| BotExchangeMessage {
+        error: Some("Its usage limit is reached until 16:00.".into()),
+        ..message
+    };
+    let shot = |name: &str, bots: TwoBots, open: bool| {
+        let mut world = bots.open(dark);
+        if open {
+            for tile in ["tile.l", "tile.i"] {
+                let lines = world.screen().descendants(Target::key(tile));
+                let head = (lines.into_iter().filter_map(|node| node.key))
+                    .find(|key| key.ends_with("exchange.head"));
+                let head = Target::key(head.expect("the chat has the line"));
+                world.gesture(|app| app.click(head.clone()));
+                world.settle();
+            }
+        }
+        snap(&mut world, name, dark);
+    };
+    let afford = |exchange, after: &str| {
+        TwoBots::new(exchange).talk(
+            "Can we afford Mill Lane 12?",
+            "I'll check that with Ledger.",
+            after,
+        )
+    };
+    let question = asked("bm-1", "10:41", MILL_LANE);
+    let ask = || exchange_with("bm-1", "ledger", vec![question.clone()]);
+    shot(
+        "bot-exchange-1-asked",
+        TwoBots {
+            ledger_state: "working",
+            ..afford(ask(), "")
+        },
+        false,
+    );
+    let answer = exchange_message(
+        "bm-2",
+        "ledger",
+        "10:42",
+        "18 000 kr at most, with electricity. That leaves 9 000 kr a month to save, as agreed in November.",
+    );
+    let limit = "No. Mill Lane 12 costs 20 600 kr a month before electricity, and your limit is 18 000 kr with it.";
+    let answered = || exchange_with("bm-1", "ledger", vec![question.clone(), answer.clone()]);
+    shot("bot-exchange-2-answered", afford(answered(), limit), false);
+    shot(
+        "bot-exchange-2-answered-open",
+        afford(answered(), limit),
+        true,
+    );
+    let move_it = exchange_with(
+        "bm-1",
+        "ledger",
+        vec![asked(
+            "bm-1",
+            "14:20",
+            "Please move 5 000 kr to the flat account. The deposit for Harbour Road 7 is due on Friday.",
+        )],
+    );
+    let mut yours = TwoBots::new(BotExchange {
+        ask: Some("a-backups".into()),
+        ..move_it
+    })
+    .talk(
+        "Make sure the deposit is there on Friday.",
+        "I've asked Ledger to move 5 000 kr. It needs your yes first.",
+        "",
+    );
+    yours.ledger.push(
+        json!({"_tag": "card", "module": "bots", "screen": "question", "text": "Asked you",
+                             "subject": {"ask": "a-backups"}}),
+    );
+    let prompt = "Move 5 000 kr from savings to the flat account?";
+    yours.asks = vec![Ask {
+        subject: prompt.into(),
+        ..asks_about_the_backups("chat-ledger", prompt, ["Yes", "No"])
+    }];
+    shot("bot-exchange-3-needs-the-user", yours, false);
+    let signed = exchange_message(
+        "bm-1",
+        "iris",
+        "14:05",
+        "You bought Harbour Road 7. The first payment, 19 400 kr, is due on 28 February.",
+    );
+    let told = |message| {
+        TwoBots::new(exchange_with("bm-1", "ledger", vec![message])).talk(
+            "We signed for Harbour Road 7!",
+            "Congratulations! The first payment is due on 28 February. Ledger knows about it now.",
+            "",
+        )
+    };
+    shot("bot-exchange-4-told", told(signed.clone()), false);
+    let all = |bots: [&str; 3], answers: [Option<&str>; 3]| {
+        let exchanges = (bots.into_iter().zip(answers).enumerate())
+            .map(|(n, (bot, answer))| {
+                let mut messages = vec![asked(
+                    &format!("bm-{}", n + 1),
+                    "15:02",
+                    "Is anything planned for Saturday 9 January?",
+                )];
+                messages
+                    .extend(answer.map(|text| {
+                        exchange_message(&format!("bm-{}", n + 5), bot, "15:03", text)
+                    }));
+                BotExchange {
+                    group: Some("bm-1".into()),
+                    ..exchange_with(&messages[0].id.clone(), bot, messages)
+                }
+            })
+            .collect();
+        TwoBots {
+            exchanges,
+            ..TwoBots::new(ask()).talk("Can we see three flats on Saturday?", "I'll ask them.", "")
+        }
+    };
+    let three = ["ledger", "fern", "atlas"];
+    let answers = [
+        Some("Nothing from me."),
+        Some("Lunch with Sara at 13:00. The rest of the day is free."),
+        None,
+    ];
+    let two = || all(three, answers);
+    shot("bot-exchange-5-several", two(), false);
+    shot("bot-exchange-5-several-open", two(), true);
+    shot(
+        "bot-exchange-5-several-before-an-answer",
+        all(three, [None, None, None]),
+        false,
+    );
+    shot(
+        "bot-exchange-5-several-of-one-colour",
+        all(["ledger", "fern", "sol"], answers),
+        false,
+    );
+    let unread = || exchange_with("bm-1", "ledger", vec![failed(question.clone())]);
+    let missing = "I can't say yet: Ledger, who knows your monthly limit, isn't running. Mill Lane 12 costs 20 600 kr a month before electricity.";
+    shot("bot-exchange-6-no-answer", afford(unread(), missing), false);
+    shot(
+        "bot-exchange-6-no-answer-open",
+        afford(unread(), missing),
+        true,
+    );
+    shot(
+        "bot-exchange-7-told-not-started",
+        told(failed(signed.clone())),
+        false,
+    );
+    shot(
+        "bot-exchange-7-told-not-started-open",
+        told(failed(signed)),
+        true,
+    );
+}
+
 /// The page of a bot's routine whose worker has not finished when the next times come.
 fn bot_routine_runs(dark: bool) {
     let page = json!({
@@ -14499,6 +14824,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("bot_question_header", || bot_question_header(dark));
         scene("bot_reply_to_come", || bot_reply_to_come(dark));
         scene("bot_workers", || bot_workers(dark));
+        scene("bot_exchange", || bot_exchange(dark));
         scene("bot_routine_runs", || bot_routine_runs(dark));
         scene("bot_details", || bot_details(dark));
         scene("sidebar_automations", || sidebar_automations(dark));

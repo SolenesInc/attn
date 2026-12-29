@@ -185,6 +185,18 @@ Configure chat defaults and compaction in **Settings → Chat** (shown while **C
   visible, while Claude continues from the summary. It skips chats with a
   waiting message, approval, or background task.
 
+### Bots that write to each other
+
+A bot can ask another of your bots for something, or tell it something. You see
+the exchange as one line in both chats. The line says what came last, such as
+"Asked Ledger" and then "Ledger answered", with the start of that message. Press
+it to read every message in place, and press it again to fold them. While the
+other bot needs something from you, the line shows a pink **?**. Press it to go
+to the question.
+
+The line does not count as an unread message and sends no notification. What the
+answer means for you, the bot tells you in its own words.
+
 ### Branches
 
 You can go on from any earlier message of a chat, except in the chat of a bot or

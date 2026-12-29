@@ -169,15 +169,23 @@ impl Store {
             .await
     }
 
+    /// A question that begins an exchange joins the one that the same bot began with a question to the same bot in the
+    /// same turn.
     pub async fn add_bot_message(
         &self,
-        added: BotMessage,
+        mut added: BotMessage,
         at: SystemTime,
         facts: Vec<Event>,
     ) -> Result<()> {
         self.0
             .locked(move |files| {
                 let tx = files.begin()?;
+                if added.id == added.exchange && added.answer_wanted && !added.turn.is_empty() {
+                    let begun = "SELECT id FROM bot_messages WHERE id = exchange_id AND answer_wanted AND from_bot = ? AND to_bot = ? AND turn = ?";
+                    let of_turn = params![added.from, added.to, added.turn];
+                    let begun: Vec<String> = tx.all(begun, of_turn, |row| row.get(0))?;
+                    added.exchange = begun.into_iter().next().unwrap_or(added.exchange);
+                }
                 let begins = added.id == added.exchange;
                 tx.exec(
                     "INSERT INTO bot_messages (id, profile_id, exchange_id, from_bot, from_name, to_bot, to_name, text, answer_wanted, turn, sent_at, in_writers_chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

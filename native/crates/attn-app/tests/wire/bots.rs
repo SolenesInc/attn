@@ -22,6 +22,7 @@ const PAGE: &str = include_str!("../../../../../internal/modules/builtin/bots/pa
 const CHANGE: &str = include_str!("../../../../../internal/modules/builtin/bots/change.luau");
 const QUESTION: &str = include_str!("../../../../../internal/modules/builtin/bots/question.luau");
 const WORKERS: &str = include_str!("../../../../../internal/modules/builtin/bots/workers.luau");
+const EXCHANGE: &str = include_str!("../../../../../internal/modules/builtin/bots/exchange.luau");
 const WORKER: &str = include_str!("../../../../../internal/modules/builtin/bots/worker.luau");
 const WORKER_LIST: &str =
     include_str!("../../../../../internal/modules/builtin/bots/worker_list.luau");
@@ -43,6 +44,7 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
             ("change.luau".to_owned(), CHANGE.to_owned()),
             ("question.luau".to_owned(), QUESTION.to_owned()),
             ("workers.luau".to_owned(), WORKERS.to_owned()),
+            ("exchange.luau".to_owned(), EXCHANGE.to_owned()),
             ("worker.luau".to_owned(), WORKER.to_owned()),
             ("worker_list.luau".to_owned(), WORKER_LIST.to_owned()),
             ("worker_pages.luau".to_owned(), WORKER_PAGES.to_owned()),
@@ -81,6 +83,12 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
                 name: "workers".into(),
                 place: "chat".into(),
                 script: Some("workers.luau".into()),
+                ..ModuleScreen::default()
+            },
+            ModuleScreen {
+                name: "exchange".into(),
+                place: "chat".into(),
+                script: Some("exchange.luau".into()),
                 ..ModuleScreen::default()
             },
         ],

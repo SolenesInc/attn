@@ -71,6 +71,7 @@ mod wire {
     mod automations;
     mod block_width;
     mod bot_change_cards;
+    mod bot_exchange_line;
     mod bot_question_header;
     mod bot_routines;
     mod bot_workers_line;
