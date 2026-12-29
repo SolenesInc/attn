@@ -176,6 +176,17 @@ const Sign = (h: H, said: string, ground: string, color: string, testID: string)
 export const QuestionSign = (h: H, palette: ChatPalette) =>
   Sign(h, '?', palette.waiting, palette.onWaiting, 'bot-question')
 
+export const RingedQuestionSign = (h: H, palette: ChatPalette) =>
+  h.view
+    .style({
+      padding: 3,
+      borderWidth: 1,
+      borderRadius: 14,
+      borderColor: palette.waiting,
+      backgroundColor: `${palette.waiting}2e`,
+    })
+    .children(QuestionSign(h, palette))
+
 const otherStates: Partial<Record<QueueSession['state'], string>> = {
   waiting: 'waiting',
   needs_approval: 'needs approval',

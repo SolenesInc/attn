@@ -44,7 +44,7 @@ import { ReadUploadGallery, chatDraftAttachmentError, type GallerySource } from 
 import { artifactLink } from '../artifactPage'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
-import { BotTop, HeaderButton, QuestionSign } from '../Bots'
+import { BotTop, HeaderButton, RingedQuestionSign } from '../Bots'
 import { mentionedIn, mentionsShown, wordsShown } from '../mentions'
 import { sessionFilesOf } from '../sessionFiles'
 import {
@@ -492,7 +492,7 @@ const BotHeader = (
           h,
           'Go to the question',
           AppMessage.PressedGoToQuestion({ ask: question.id }),
-          QuestionSign(h, palette),
+          RingedQuestionSign(h, palette),
         )
       : null,
     home.api >= homeBotDetailsApi && session.bot !== null
