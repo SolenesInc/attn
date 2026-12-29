@@ -524,6 +524,7 @@ impl Daemon {
         let mut changed = None;
         if let Some(member) = self.crew_member_for_session(id).await
             && equal_fold(session.agent.trim(), &member.harness())
+            && session.kind == member.session_kind()
         {
             let (agent, kind) = (&session.agent, &session.kind);
             changed = Some(self.crew_start_model(&member, agent, kind));
@@ -533,7 +534,6 @@ impl Daemon {
         }
         let unattended = &params.unattended_launch;
         if unattended.is_zero() && options.agent != SHELL {
-            let changed = changed.unwrap_or(ModelChoice::Unset);
             options.model = self.reloaded_model(session, options.model, changed).await?;
         }
         if !unattended.is_zero() {
@@ -562,24 +562,36 @@ impl Daemon {
         Ok(options)
     }
 
-    /// The recorded model, unless the session's crew member was given another one since.
+    /// The recorded model, unless the session's crew member now resolves to another one.
     async fn reloaded_model(
         self: &Arc<Self>,
         session: &Session,
         recorded: LaunchModel,
-        changed: ModelChoice,
+        changed: Option<ModelChoice>,
     ) -> Result<LaunchModel, Error> {
-        let recorded = ModelChoice::from(recorded.id());
-        let kept = changed.named().is_none() || changed == recorded;
         let target = LaunchTarget {
             host: self.session_host(&session.id).await,
             profile: session.profile_id.clone(),
             harness: session.agent.clone(),
             kind: Kind::read(&session.kind).unwrap_or_default(),
         };
+        let recorded = ModelChoice::from(recorded.id());
+        let effective = match (changed, target.kind) {
+            (Some(ModelChoice::Unset), Kind::Terminal) => Some(ModelChoice::from(
+                &*self.default_terminal_model(&target.harness),
+            )),
+            (changed, _) => changed,
+        };
+        let kept = match &effective {
+            None => true,
+            Some(chosen) => chosen.named().is_some() && *chosen == recorded,
+        };
         match recorded.named().filter(|_| kept) {
             Some(recorded) => Ok(LaunchModel::recorded(recorded)),
-            None => self.launch_model(self.life.ctx(), &target, changed).await,
+            None => {
+                let choice = effective.unwrap_or(ModelChoice::Unset);
+                self.launch_model(self.life.ctx(), &target, choice).await
+            }
         }
     }
 

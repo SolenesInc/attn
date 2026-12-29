@@ -5,7 +5,7 @@ use std::fs;
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
     AutomationDefinitionSummary, AutomationRunSummary, Bot, ChatModelMessage, ChatResultMessage,
-    CrewHandoffResult, CrewStartResult, DelegateResult, DocumentRefineMessage,
+    CrewApplyResult, CrewHandoffResult, CrewStartResult, DelegateResult, DocumentRefineMessage,
     DocumentRefineResultMessage, LaunchChoices, RetryLaunchMessage, RetryLaunchResultMessage,
     Routine, SessionReopenMessage, SessionReopenResultMessage,
 };
@@ -396,4 +396,47 @@ fn a_model_call_runs_on_the_harness_s_own_model_when_none_it_lists_is_of_the_tie
     app.send(&ask);
     let call = w.await_chat_turn("a long way to say it");
     assert_eq!(call.flag("--model"), None);
+}
+
+#[test]
+fn a_crew_member_applies_a_cleared_model_and_a_changed_terminal_default_on_reload() {
+    let mut w = World::new(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    let _: Value = cli.run("crew create", json!({"name": "Trellis", "agent": CLAUDE}));
+    let _: Value = cli.run("crew set", json!({"member": "trellis", "model": OTHER}));
+    let id = cli
+        .run::<CrewStartResult>("crew start", json!({"member": "trellis"}))
+        .session_id;
+    assert_eq!(w.launched(&id).flag("--model"), Some(OTHER));
+    assert_eq!(queried_session(&cli, &id).model.as_deref(), Some(OTHER));
+
+    let _: Value = cli.run("crew set", json!({"member": "trellis", "model": ""}));
+    let applied: CrewApplyResult = cli.run("crew apply", json!({"member": "trellis"}));
+    assert_eq!(applied.outcome, "reloaded");
+    assert_eq!(w.launched(&id).flag("--model"), Some(DEFAULT));
+    assert_eq!(queried_session(&cli, &id).model.as_deref(), Some(DEFAULT));
+
+    app.set("default_terminal_model_claude", OTHER);
+    let applied: CrewApplyResult = cli.run("crew apply", json!({"member": "trellis"}));
+    assert_eq!(applied.outcome, "reloaded");
+    assert_eq!(w.launched(&id).flag("--model"), Some(OTHER));
+    assert_eq!(queried_session(&cli, &id).model.as_deref(), Some(OTHER));
+
+    w.claude_lists(&[DEFAULT]);
+    let unlisted = |m: &mut attn_protocol::SpawnSessionMessage| m.model = Some("opus".into());
+    assert!(!w.try_spawn(&app, CLAUDE, &w.path("shop"), unlisted).success);
+    let on_other = |m: &mut attn_protocol::SpawnSessionMessage| m.model = Some(OTHER.into());
+    assert!(
+        !w.try_spawn(&app, CLAUDE, &w.path("shop"), on_other).success,
+        "a new session started on a model that is gone"
+    );
+    app.reload(&id);
+    assert_eq!(w.launched(&id).flag("--model"), Some(OTHER));
+    assert_eq!(queried_session(&cli, &id).model.as_deref(), Some(OTHER));
+
+    app.set("default_terminal_model_claude", "");
+    let applied: CrewApplyResult = cli.run("crew apply", json!({"member": "trellis"}));
+    assert_eq!(applied.outcome, "reloaded");
+    assert_eq!(w.launched(&id).flag("--model"), Some(DEFAULT));
+    assert_eq!(queried_session(&cli, &id).model.as_deref(), Some(DEFAULT));
 }
