@@ -41,7 +41,7 @@ pub async fn play(stage: &mut Stage) {
 pub async fn as_its_model_changes(stage: &mut Stage) {
     recorded::play(stage, &recorded::claude("text"), None).await;
     stage
-        .tell(json!({"do": "model", "harness": "claude", "model": "haiku"}))
+        .tell(json!({"do": "model", "harness": "claude", "model": "claude-haiku-5-5"}))
         .await;
     let deliver =
         json!({"do": "deliver", "harness": "claude", "input": "input-next", "text": "go on"});
