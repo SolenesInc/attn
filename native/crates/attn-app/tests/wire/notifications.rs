@@ -3,15 +3,15 @@ use std::sync::{Arc, Mutex};
 use attn_protocol::{
     DeleteWorktreeResultMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
     Notification, NotificationAction, NotificationListResultMessage, NotificationsUpdatedMessage,
-    SavedWorktree, SessionReopenResult, SessionReopenResultMessage, TaskRetryResultMessage,
-    Worktree, WorktreeKeepResultEvent, WorktreeListResult, WorktreeListResultEvent,
-    WorktreeRecovery,
+    Profile, ProfileArrangementChangedMessage, SavedWorktree, SessionReopenResult,
+    SessionReopenResultMessage, TaskRetryResultMessage, Worktree, WorktreeKeepResultEvent,
+    WorktreeListResult, WorktreeListResultEvent, WorktreeRecovery,
 };
 use attn_testkit::{Answer, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
 
 use super::queue::{ago, one_desktop};
-use super::sidebar::session;
+use super::sidebar::{desktop, session};
 
 const PANEL: &str = "notifications.panel";
 const BELL: &str = "titlebar.notifications";
@@ -510,7 +510,9 @@ fn cleanup_warning(refused: Option<&'static str>) -> World {
         worktree(SEARCH, false),
         worktree(PINNED, true),
     ]));
-    let mut world = start(vec![cleanup_of("home")]);
+    let mut state = one_desktop(vec![session("s1", "idle")]);
+    state.profiles.as_mut().unwrap().push(side_profile());
+    let (mut world, _) = start_on(state, vec![cleanup_of("home")]);
     let listed = held.clone();
     world.daemon.on("worktree_list", move |_| {
         worktrees_listed(WorktreeListResult {
@@ -602,6 +604,85 @@ fn a_refused_keep_stays_listed_with_the_daemons_words_and_undo_leaves_it_alone()
         keeps(&world),
         [(LOGIN, true), (SEARCH, true), (LOGIN, false)].map(|(path, keep)| (path.to_owned(), keep))
     );
+}
+
+fn side_profile() -> Profile {
+    Profile {
+        id: "side".into(),
+        name: "Side".into(),
+        current_desktop_id: "side-1".into(),
+        ..Profile::default()
+    }
+}
+
+fn read_the_warning_in_the_other_profile(world: &mut World) {
+    escape(world);
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: side_profile(),
+        desktops: vec![desktop("side-1", "a", "", vec![])],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    open(world);
+    expand(world, CLEANUP);
+}
+
+#[test]
+fn what_keep_all_kept_in_one_profile_never_shows_in_the_warning_of_another() {
+    let mut world = cleanup_warning(None);
+    world
+        .daemon
+        .answer_in_turn("worktree_keep", [Answer::Hold, Answer::Hold]);
+    click(&mut world, &in_warning("keep-all"));
+    let asked = world.daemon.sent_of("worktree_keep");
+    assert_eq!(asked.len(), 2);
+
+    read_the_warning_in_the_other_profile(&mut world);
+    for request in &asked {
+        world.daemon.reply_to(
+            request,
+            WorktreeKeepResultEvent {
+                success: true,
+                worktrees: Some(vec![worktree(request["path"].as_str().unwrap(), true)]),
+                ..WorktreeKeepResultEvent::new()
+            },
+        );
+    }
+    world.settle();
+
+    assert!(lists(&world, LOGIN) && lists(&world, SEARCH));
+    assert!(!has(&world, &in_warning("kept")) && !has(&world, &in_warning("undo")));
+    assert_eq!(name(&world, &in_warning("keep-all")), "Keep all");
+    assert!(!disabled(&world, &in_warning("keep-all")));
+}
+
+#[test]
+fn a_list_that_one_profile_asked_for_never_shows_in_the_warning_of_another() {
+    const THEIRS: &str = "/projects/attn--theirs";
+    let leaving = |path: &str| {
+        worktrees_listed(WorktreeListResult {
+            worktrees: vec![worktree(path, false)],
+            ..WorktreeListResult::default()
+        })
+    };
+    let read_again = |world: &mut World| {
+        expand(world, CLEANUP);
+        expand(world, CLEANUP);
+        world.daemon.sent_of("worktree_list").pop().unwrap()
+    };
+    let mut world = cleanup_warning(None);
+    world.daemon.answer_in_turn("worktree_list", [Answer::Hold]);
+    let asked = read_again(&mut world);
+
+    let answers = [Answer::Reply(leaving(LOGIN)), Answer::Hold];
+    world.daemon.answer_in_turn("worktree_list", answers);
+    read_the_warning_in_the_other_profile(&mut world);
+    read_again(&mut world);
+    world.daemon.reply_to(&asked, leaving(THEIRS));
+    world.settle();
+
+    assert!(!lists(&world, THEIRS));
+    assert!(lists(&world, LOGIN));
 }
 
 fn cleanup_on_an_outpost() -> World {

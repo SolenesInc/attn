@@ -49,6 +49,12 @@ fn of<'a>(state: &'a mut State, machine: &str) -> &'a mut Leaving {
     leaving.entry(machine.to_owned()).or_default()
 }
 
+fn answered<'a>(state: &'a mut State, machine: &str, asked_in: u64) -> Option<&'a mut Leaving> {
+    let panel = &mut state.window.notifications;
+    let current = panel.profile_switches == asked_in;
+    current.then(|| panel.leaving.get_mut(machine)).flatten()
+}
+
 pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     let seen = state.facts.worktrees.seq;
     let panel = &state.window.notifications;
@@ -69,6 +75,7 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
 
 pub(super) fn read(state: &mut State, machine: String, tx: &mut Tx) {
     let seen = state.facts.worktrees.seq;
+    let asked_in = state.window.notifications.profile_switches;
     let leaving = of(state, &machine);
     leaving.epoch += 1;
     leaving.seen = seen;
@@ -80,7 +87,9 @@ pub(super) fn read(state: &mut State, machine: String, tx: &mut Tx) {
             ..WorktreeListMessage::new()
         },
         move |state, answer, _| {
-            let leaving = of(state, &machine);
+            let Some(leaving) = answered(state, &machine, asked_in) else {
+                return;
+            };
             if leaving.epoch != epoch || matches!(answer, Answer::NotSent | Answer::Dropped) {
                 return;
             }
@@ -103,6 +112,7 @@ pub(super) fn read(state: &mut State, machine: String, tx: &mut Tx) {
 }
 
 fn keep(state: &mut State, machine: &str, paths: Vec<String>, keep: bool, tx: &mut Tx) {
+    let asked_in = state.window.notifications.profile_switches;
     let leaving = of(state, machine);
     if leaving.keeping > 0 {
         return;
@@ -122,7 +132,9 @@ fn keep(state: &mut State, machine: &str, paths: Vec<String>, keep: bool, tx: &m
                 ..WorktreeKeepMessage::new()
             },
             move |state, answer, tx| {
-                let leaving = of(state, &machine);
+                let Some(leaving) = answered(state, &machine, asked_in) else {
+                    return;
+                };
                 leaving.keeping -= 1;
                 let done = answer.parse::<WorktreeKeepResultEvent>();
                 if done.is_some_and(|reply| reply.success) {
