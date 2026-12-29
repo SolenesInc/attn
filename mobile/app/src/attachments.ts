@@ -100,15 +100,17 @@ export class PickAttachments extends Command.Service<PickAttachments>()('attn/Pi
 }
 
 export class DiscardAttachment extends Command.Service<DiscardAttachment>()('attn/DiscardAttachment', {
-  args: { pairingId: Schema.String, attachmentId: Schema.String },
-  success: Schema.Void,
+  args: { pairingId: Schema.String, attachmentId: Schema.String, attempt: Schema.Finite },
+  success: OwnerMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.map(
       Phone,
       (phone) =>
-        ({ pairingId, attachmentId }) =>
-          phone.discardAttachment(pairingId, attachmentId),
+        ({ pairingId, attachmentId, attempt }) =>
+          Effect.map(phone.discardAttachment(pairingId, attachmentId), (outcome) =>
+            OwnerMessage.AnsweredDiscardAttachment({ pairingId, attachmentId, attempt, outcome }),
+          ),
     ),
   )
 }
@@ -127,8 +129,8 @@ export class RemoveUpload extends Command.Service<RemoveUpload>()('attn/RemoveUp
   )
 }
 
-export const discardAttachmentCommand = (pairingId: string, attachmentId: string) =>
-  DiscardAttachment.make({ pairingId, attachmentId }).pipe(Command.asNoop)
+export const discardAttachmentCommand = (pairingId: string, attachmentId: string, attempt: number) =>
+  DiscardAttachment.make({ pairingId, attachmentId, attempt })
 
 export const removeUploadCommand = (localPath: string) =>
   RemoveUpload.make({ localPath }).pipe(Command.asNoop)

@@ -58,7 +58,14 @@ import {
   type ChatDraft,
   type OwnerModel,
 } from '../model'
-import { composerKey, emptyChatDraft, fieldWords } from '../chatDrafts'
+import {
+  activePendingPictures,
+  activePictureOrder,
+  composerKey,
+  emptyChatDraft,
+  fieldWords,
+  orderedPictures,
+} from '../chatDrafts'
 import { Owner, hideKeyboard, pageIn, placeFilesCommand, replyFailure } from '../Owner'
 import { ZoomView, carries, diagramShown, zoomAfter, zoomWidths } from '../Page'
 import { Phone, PhoneError, type HomeCommand } from '../Phone'
@@ -1520,36 +1527,41 @@ export const ChatScreen = Native.component({
       }
       case 'PressedDraftPicture': {
         const words = fieldWords(draft)
+        const slots = orderedPictures(words.pictures, activePendingPictures(draft), activePictureOrder(draft))
         const sources: Array<GallerySource & { readonly id: string }> = []
-        const total = words.pictures.length + draft.pendingPictures.length
-        words.pictures.forEach((pic, index) => {
-          const name = total === 1 ? 'Picture' : `Picture ${index + 1}`
-          const loaded = model.pictures[pic.id]
-          const staged = draft.phoneUploads[pic.id]
-          if (loaded?.status === 'loaded') {
-            sources.push({ id: pic.id, kind: 'url', url: loaded.url, name })
-          } else if (staged !== undefined) {
-            sources.push({
-              id: pic.id,
-              kind: 'upload',
-              path: staged.path,
-              size: staged.size,
-              mediaType: staged.mediaType,
-              name,
-            })
-          }
-        })
-        for (const pending of draft.pendingPictures) {
-          const staged = draft.phoneUploads[pending.id]
-          if (staged !== undefined) {
-            sources.push({
-              id: pending.id,
-              kind: 'upload',
-              path: staged.path,
-              size: staged.size,
-              mediaType: staged.mediaType,
-              name: pending.name,
-            })
+        const total = slots.length
+        for (let index = 0; index < slots.length; index++) {
+          const slot = slots[index]!
+          if (slot.kind === 'ready') {
+            const pic = slot.picture
+            const name = total === 1 ? 'Picture' : `Picture ${index + 1}`
+            const loaded = model.pictures[pic.id]
+            const staged = draft.phoneUploads[pic.id]
+            if (loaded?.status === 'loaded') {
+              sources.push({ id: pic.id, kind: 'url', url: loaded.url, name })
+            } else if (staged !== undefined) {
+              sources.push({
+                id: pic.id,
+                kind: 'upload',
+                path: staged.path,
+                size: staged.size,
+                mediaType: staged.mediaType,
+                name,
+              })
+            }
+          } else {
+            const pending = slot.pending
+            const staged = draft.phoneUploads[pending.id]
+            if (staged !== undefined) {
+              sources.push({
+                id: pending.id,
+                kind: 'upload',
+                path: staged.path,
+                size: staged.size,
+                mediaType: staged.mediaType,
+                name: pending.name,
+              })
+            }
           }
         }
         const at = sources.findIndex((source) => source.id === message.id)
@@ -1659,7 +1671,8 @@ export const ChatScreen = Native.component({
     const brief = local.permission.face.shows !== 'nothing'
     const treeOpen = (state?.branches ?? 0) > 1 ? local.tree === 'open' : undefined
     const looking = local.view?.looking
-    const pictured = words.pictures.length > 0 || draft.pendingPictures.length > 0 || activeFiles.length > 0
+    const pictured =
+      words.pictures.length > 0 || activePendingPictures(draft).length > 0 || activeFiles.length > 0
     const hasDraftContent = words.text.trim() !== '' || pictured
     const returned = look?.edits ? 0 : draft.returned
     const fits = fieldFits(local.permission, {

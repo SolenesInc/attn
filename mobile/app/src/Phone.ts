@@ -46,7 +46,7 @@ import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effe
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
 import type { RecentUse } from 'attn-phone-core/share'
 import type { CardOf, CardShown } from 'attn-phone-core/moduleCards'
-import { KeptComment } from './model'
+import { KeptComment, type DiscardOutcome } from './model'
 import * as native from './native'
 import { tileCards, type CardAnswer } from './tileCards'
 import {
@@ -479,7 +479,7 @@ export class Phone extends Context.Service<
       sessionId: string,
       attachmentId: string,
     ) => Stream.Stream<BringNews>
-    readonly discardAttachment: (pairingId: string, attachmentId: string) => Effect.Effect<void>
+    readonly discardAttachment: (pairingId: string, attachmentId: string) => Effect.Effect<DiscardOutcome>
     readonly removeUpload: (localPath: string) => Effect.Effect<void>
     readonly readUploadDataUrl: (
       localPath: string,
@@ -1110,8 +1110,16 @@ export class Phone extends Context.Service<
           ),
         discardAttachment: (pairingId, attachmentId) =>
           linked(pairingId).pipe(
-            Effect.flatMap((link) => Effect.tryPromise(() => discardAttachment(link, attachmentId))),
-            Effect.ignore,
+            Effect.flatMap((link) =>
+              Effect.tryPromise({
+                try: () => discardAttachment(link, attachmentId),
+                catch: (error) => (error instanceof UploadRefused ? ('refused' as const) : ('lost' as const)),
+              }),
+            ),
+            Effect.as('done' as const),
+            Effect.catch((outcome) =>
+              Effect.succeed(outcome === 'refused' ? ('refused' as const) : ('lost' as const)),
+            ),
           ),
         removeUpload: (localPath) =>
           Effect.try(() => native.files().removeUpload(localPath)).pipe(Effect.ignore),

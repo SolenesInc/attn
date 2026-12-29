@@ -170,9 +170,20 @@ export const StagedUpload = Schema.Struct({
 })
 export type StagedUpload = typeof StagedUpload.Type
 
+export const DiscardOutcome = Schema.Literals(['done', 'refused', 'lost'])
+export type DiscardOutcome = typeof DiscardOutcome.Type
+
+export const PendingDiscard = Schema.Struct({
+  attempt: Schema.Finite,
+  sending: Schema.Boolean,
+})
+export type PendingDiscard = typeof PendingDiscard.Type
+
 export const ChatDraft = Schema.Struct({
   ...Words.fields,
   pendingPictures: Schema.Array(ChatPictureUpload),
+  pictureOrder: Schema.Array(Schema.String),
+  editPictureOrder: Schema.Array(Schema.String),
   files: Schema.Array(ChatFile),
   phoneUploads: Schema.Record(Schema.String, StagedUpload),
   note: Schema.String,
@@ -429,6 +440,7 @@ export const OwnerModel = Schema.Struct({
   attachSheet: Schema.NullOr(AttachTarget),
   askUploads: Schema.Record(Schema.String, StagedUpload),
   askAttachNotes: Schema.Record(Schema.String, Schema.String),
+  pendingDiscards: Schema.Record(Schema.String, Schema.Record(Schema.String, PendingDiscard)),
   drafts: Schema.Record(Schema.String, Draft),
   answering: Schema.Record(Schema.String, AnswerState),
   images: Schema.Record(Schema.String, ImageState),
@@ -601,6 +613,12 @@ const ownerCases = {
   RetriedChatFile: { ...Sessioned, id: Schema.String },
   RemovedAskAttachment: { ...Asked, questionKey: Schema.NullOr(Schema.String), id: Schema.String },
   RetriedAskAttachment: { ...Asked, questionKey: Schema.NullOr(Schema.String), id: Schema.String },
+  AnsweredDiscardAttachment: {
+    pairingId: Schema.String,
+    attachmentId: Schema.String,
+    attempt: Schema.Finite,
+    outcome: DiscardOutcome,
+  },
   PressedDismiss: Asked,
   SucceededDismissAsk: { pairingId: Schema.String, askId: Schema.String },
   FailedDismissAsk: { pairingId: Schema.String, askId: Schema.String, message: Schema.String },

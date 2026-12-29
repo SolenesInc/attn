@@ -55,7 +55,7 @@ import { TestClock } from 'effect/testing'
 import { AppNoDeps, appLayers } from './App'
 import type { DraftCopy } from 'attn-phone-core/chat/draft'
 import { composerKey } from './chatDrafts'
-import type { KeptComment } from './model'
+import type { DiscardOutcome, KeptComment } from './model'
 import { OnScreen } from './onScreen'
 import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
@@ -586,6 +586,7 @@ const makeWorld = (options: Options) =>
     const uploads: Array<ActiveUpload> = []
     const brings: Array<ActiveBring> = []
     const discarded: Array<{ readonly pairingId: string; readonly attachmentId: string }> = []
+    const discardOutcomes = new Map<string, Array<DiscardOutcome>>()
     const removedUploads: Array<string> = []
     const uploadDataUrls = new Map<string, string>()
     const uploadReadFailures = new Map<string, string>()
@@ -962,6 +963,7 @@ const makeWorld = (options: Options) =>
       discardAttachment: (pairingId, attachmentId) =>
         Effect.sync(() => {
           discarded.push({ pairingId, attachmentId })
+          return discardOutcomes.get(attachmentId)?.shift() ?? 'done'
         }),
       removeUpload: (localPath) =>
         Effect.sync(() => {
@@ -1256,6 +1258,11 @@ const makeWorld = (options: Options) =>
       uploads: () => uploads,
       brings: () => brings,
       discarded: () => discarded,
+      failDiscard: (attachmentId: string, outcome: 'lost' | 'refused') => {
+        const queued = discardOutcomes.get(attachmentId) ?? []
+        queued.push(outcome)
+        discardOutcomes.set(attachmentId, queued)
+      },
       removedUploads: () => removedUploads,
       setUploadDataUrl: (localPath: string, dataUrl: string) => {
         uploadDataUrls.set(localPath, dataUrl)

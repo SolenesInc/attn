@@ -3029,4 +3029,339 @@ describe('attaching photos and files in a chat', () => {
         }),
       ),
   )
+
+  it.effect(
+    'preserves picker order in preview, gallery, synced draft, and submit across out-of-order uploads, retries, existing draft pictures, and removal',
+    () =>
+      openedAt(homeAttachmentsApi, (w) =>
+        Effect.gen(function* () {
+          w.setUploadDataUrl('before.jpg', 'data:image/jpeg;base64,BEFORE')
+          w.setUploadDataUrl('after.jpg', 'data:image/jpeg;base64,AFTER')
+          yield* w.home(personal).draft({
+            session_id: ordinary.id,
+            generation: 1,
+            text: '',
+            pictures: [shot('desk-0')],
+          })
+          yield* draw(w, 'Picture')
+          yield* w.answer(loads(w, 'desk-0'), 'shot:desk-0')
+
+          yield* pickWith(w, 'photos', 'Photo Library', [
+            pickedPhoto('before.jpg', 'before.jpg', 2_400_000),
+            pickedPhoto('after.jpg', 'after.jpg', 25_000),
+          ])
+          const beforeUp = w.uploads().find((up) => up.name === 'before.jpg')!
+          const afterUp = w.uploads().find((up) => up.name === 'after.jpg')!
+          const words = 'Compare [Picture 1], [Picture 2] before, [Picture 3] after.'
+          yield* w.type(field, words)
+
+          yield* afterUp.finish({ mediaType: 'image/jpeg', width: 1200, height: 900 })
+          yield* w.expect(button('Remove picture 1')).toExist()
+          yield* w.expect(button('Remove before.jpg')).toExist()
+          yield* w.expect(button('Remove picture 3')).toExist()
+          yield* w.expect(button('Remove picture 2')).toBeAbsent()
+
+          yield* w.press(role('imagebutton', 'Picture 3'))
+          assert.deepStrictEqual(yield* galleryIn(w), {
+            pictures: [
+              { url: 'shot:desk-0', name: 'Picture 1' },
+              { url: 'data:image/jpeg;base64,BEFORE', name: 'before.jpg' },
+              { url: 'data:image/jpeg;base64,AFTER', name: 'Picture 3' },
+            ],
+            at: 2,
+          })
+          yield* w.press(button('Done'))
+
+          const partialSave = w.home(personal).request('chat_draft_save')
+          assert.deepStrictEqual(partialSave.command['pictures'], ['desk-0', afterUp.attachmentId])
+          yield* w.replyTo(partialSave, {
+            event: 'chat_draft_save_result',
+            generation: partialSave.command['generation'],
+          })
+
+          yield* beforeUp.fail(`attachment ${beforeUp.attachmentId} was discarded`, true)
+          yield* w.press(button('Retry before.jpg'))
+          const retriedBefore = w.uploads().at(-1)!
+          assert.notStrictEqual(retriedBefore.attachmentId, beforeUp.attachmentId)
+          yield* retriedBefore.finish({ mediaType: 'image/jpeg', width: 1200, height: 900 })
+
+          yield* w.expect(testId('chat-draft-pending-picture')).toBeAbsent()
+          yield* w.press(role('imagebutton', 'Picture 2'))
+          assert.deepStrictEqual(yield* galleryIn(w), {
+            pictures: [
+              { url: 'shot:desk-0', name: 'Picture 1' },
+              { url: 'data:image/jpeg;base64,BEFORE', name: 'Picture 2' },
+              { url: 'data:image/jpeg;base64,AFTER', name: 'Picture 3' },
+            ],
+            at: 1,
+          })
+          yield* w.press(button('Done'))
+
+          const orderedSave = w.home(personal).request('chat_draft_save')
+          assert.deepStrictEqual(orderedSave.command['pictures'], [
+            'desk-0',
+            retriedBefore.attachmentId,
+            afterUp.attachmentId,
+          ])
+          yield* w.replyTo(orderedSave, {
+            event: 'chat_draft_save_result',
+            generation: orderedSave.command['generation'],
+          })
+
+          yield* w.press(button('Send'))
+          const sent = submitted(w)
+          assert.strictEqual(sent.command['text'], words)
+          assert.deepStrictEqual(sent.command['pictures'], [
+            'desk-0',
+            retriedBefore.attachmentId,
+            afterUp.attachmentId,
+          ])
+          yield* w.replyTo(sent, { event: 'submit_result', delivered: true })
+
+          yield* pickWith(w, 'photos', 'Photo Library', [
+            pickedPhoto('first.jpg', 'first.jpg', 2_400_000),
+            pickedPhoto('second.jpg', 'second.jpg', 25_000),
+          ])
+          const firstUp = w.uploads().find((up) => up.name === 'first.jpg')!
+          const secondUp = w.uploads().find((up) => up.name === 'second.jpg')!
+          yield* w.type(field, 'Use [Picture 1] as before, [Picture 2] as after.')
+          yield* secondUp.finish({ mediaType: 'image/jpeg', width: 1200, height: 900 })
+          yield* firstUp.fail('upload failed', false)
+          yield* w.press(button('Remove first.jpg'))
+          assert.strictEqual(yield* written(w), 'Use  as before, [Picture 1] as after.')
+          yield* w.press(button('Send'))
+          const afterRemove = submitted(w)
+          assert.strictEqual(afterRemove.command['text'], 'Use  as before, [Picture 1] as after.')
+          assert.deepStrictEqual(afterRemove.command['pictures'], [secondUp.attachmentId])
+          yield* w.replyTo(afterRemove, { event: 'submit_result', delivered: true })
+
+          yield* pickWith(w, 'photos', 'Photo Library', [
+            pickedPhoto('keep.jpg', 'keep.jpg', 2_400_000),
+            pickedPhoto('drop.jpg', 'drop.jpg', 25_000),
+          ])
+          const keepUp = w.uploads().find((up) => up.name === 'keep.jpg')!
+          const dropUp = w.uploads().find((up) => up.name === 'drop.jpg')!
+          yield* w.type(field, 'Use [Picture 1] as before, [Picture 2] as after.')
+          yield* dropUp.finish({ mediaType: 'image/jpeg', width: 1200, height: 900 })
+          yield* w.press(button('Remove picture 2'))
+          assert.strictEqual(yield* written(w), 'Use [Picture 1] as before,  as after.')
+          yield* keepUp.finish({ mediaType: 'image/jpeg', width: 1200, height: 900 })
+          yield* w.press(button('Send'))
+          const keptOnly = submitted(w)
+          assert.strictEqual(keptOnly.command['text'], 'Use [Picture 1] as before,  as after.')
+          assert.deepStrictEqual(keptOnly.command['pictures'], [keepUp.attachmentId])
+          yield* w.replyTo(keptOnly, { event: 'submit_result', delivered: true })
+
+          const editTree = treeOf([
+            {
+              entry: 1,
+              after: 0,
+              said: 'First',
+              pictures: 0,
+              added: 0,
+              removed: 0,
+              goesOn: true,
+              whyNot: '',
+            },
+            {
+              entry: 2,
+              after: 1,
+              said: 'Second',
+              pictures: 0,
+              added: 0,
+              removed: 0,
+              goesOn: true,
+              whyNot: '',
+            },
+          ])
+          const firstRows = [asked('u1', 'First', { entry: 1 }), said('a1', 'Done.'), settled('t1')]
+          const secondRows = [asked('u2', 'Second', { entry: 2 }), said('a2', 'Done.'), settled('t2')]
+          const editState = { status: 'idle' as const, place: 2, branches: 1, writesNotes: true }
+          const latestView = chatOf([...firstRows, ...secondRows], { state: editState, tree: editTree })
+          const atFirstView: ChatView = {
+            ...latestView,
+            looked: { place: 1, rows: firstRows, older: { more: false, reading: false } },
+          }
+          yield* w.showChat(latestView)
+
+          yield* pickWith(w, 'photos', 'Photo Library', [
+            pickedPhoto('main-slow.jpg', 'main-slow.jpg', 2_000_000),
+            pickedPhoto('main-fast.jpg', 'main-fast.jpg', 20_000),
+          ])
+          const mainSlow = w.uploads().find((up) => up.name === 'main-slow.jpg')!
+          const mainFast = w.uploads().find((up) => up.name === 'main-fast.jpg')!
+          yield* mainFast.finish({ mediaType: 'image/jpeg', width: 800, height: 600 })
+          for (let round = 0; round < 3; round++) {
+            while (
+              w.pending().some((call) => call.kind === 'request' && call.command.cmd === 'chat_draft_save')
+            ) {
+              const save = w.home(personal).request('chat_draft_save')
+              yield* w.replyTo(save, {
+                event: 'chat_draft_save_result',
+                generation: save.command['generation'],
+              })
+            }
+            yield* Effect.andThen(TestClock.adjust('400 millis'), TestHost.settle)
+          }
+
+          yield* w.press(nth(button('Edit message'), 1))
+          yield* w.showChat(atFirstView)
+          yield* w.press(button('Back to latest'))
+          yield* w.showChat(latestView)
+          yield* w.expect(button('Remove main-slow.jpg')).toExist()
+          yield* w.expect(button('Remove picture 2')).toExist()
+
+          yield* w.press(nth(button('Edit message'), 1))
+          yield* w.showChat(atFirstView)
+          yield* pickWith(w, 'photos', 'Photo Library', [
+            pickedPhoto('edit-before.jpg', 'edit-before.jpg', 2_000_000),
+            pickedPhoto('edit-after.jpg', 'edit-after.jpg', 20_000),
+          ])
+          const editBefore = w.uploads().find((up) => up.name === 'edit-before.jpg')!
+          const editAfter = w.uploads().find((up) => up.name === 'edit-after.jpg')!
+          yield* editAfter.finish({ mediaType: 'image/jpeg', width: 800, height: 600 })
+          yield* w.home(personal).draft({
+            session_id: ordinary.id,
+            generation: 99,
+            text: 'Desktop note',
+            pictures: [shot('desk-99')],
+          })
+          yield* w.expect(button('Remove edit-before.jpg')).toExist()
+          yield* w.expect(button('Remove picture 2')).toExist()
+
+          yield* w.press(button('Back to latest'))
+          yield* w.showChat(latestView)
+          yield* editBefore.finish({ mediaType: 'image/jpeg', width: 800, height: 600 })
+          yield* mainSlow.finish({ mediaType: 'image/jpeg', width: 800, height: 600 })
+          yield* w.press(button('Send'))
+          const mergedSent = submitted(w)
+          assert.deepStrictEqual(mergedSent.command['pictures'], [
+            editBefore.attachmentId,
+            editAfter.attachmentId,
+            'desk-99',
+            mainSlow.attachmentId,
+          ])
+          yield* w.replyTo(mergedSent, { event: 'submit_result', delivered: true })
+        }),
+      ),
+  )
+
+  it.effect(
+    'retries unsent chat file and picture discards on reconnect after offline removal or lost discard, clears on refusal or unpair, and never discards desktop or sent pictures',
+    () =>
+      openedAt(homeAttachmentsApi, (w) =>
+        Effect.gen(function* () {
+          yield* pickWith(w, 'files', 'Choose file', [
+            pickedFile('draft.pdf', 'draft.pdf', 'application/pdf', 4_000_000),
+          ])
+          const pdfUp = w.uploads().at(-1)!
+          yield* pdfUp.progress(1_966_080, 4_000_000)
+
+          yield* pickWith(w, 'photos', 'Photo Library', [
+            pickedPhoto('pending.jpg', 'pending.jpg', 2_000_000),
+            pickedPhoto('ready.jpg', 'ready.jpg', 50_000),
+          ])
+          const pendingUp = w.uploads().find((up) => up.name === 'pending.jpg')!
+          const readyUp = w.uploads().find((up) => up.name === 'ready.jpg')!
+          yield* readyUp.finish({ mediaType: 'image/jpeg', width: 1000, height: 800 })
+          const readySave = w.home(personal).request('chat_draft_save')
+          yield* w.replyTo(readySave, {
+            event: 'chat_draft_save_result',
+            generation: readySave.command['generation'],
+          })
+
+          yield* w.home(personal).offline()
+          yield* w.showChat(
+            chatOf([settled('t')], { status: { _tag: 'Offline', reason: 'Mac went offline' } }),
+          )
+          yield* pdfUp.fail('Mac went offline', false)
+          yield* pendingUp.fail('Mac went offline', false)
+
+          const beforeOfflineRemovals = w.discarded().length
+          yield* w.press(button('Remove draft.pdf'))
+          yield* w.press(button('Remove pending.jpg'))
+          yield* w.press(button('Remove picture'))
+          yield* w.expect(testId('chat-draft-file')).toBeAbsent()
+          yield* w.expect(testId('chat-draft-pending-picture')).toBeAbsent()
+          assert.include(w.removedUploads(), 'draft.pdf')
+          assert.include(w.removedUploads(), 'pending.jpg')
+          assert.include(w.removedUploads(), 'ready.jpg')
+          assert.strictEqual(w.discarded().length, beforeOfflineRemovals)
+
+          yield* w.home(personal).welcome(homeAttachmentsApi)
+          yield* w.home(personal).drafts()
+          yield* w.home(personal).sessions([ordinary])
+          yield* w.showChat(chatOf([settled('t')]))
+          assert.lengthOf(w.uploads(), 3)
+          const flushed = w.discarded().slice(beforeOfflineRemovals)
+          assert.sameDeepMembers(flushed, [
+            { pairingId: personal.id, attachmentId: pdfUp.attachmentId },
+            { pairingId: personal.id, attachmentId: pendingUp.attachmentId },
+            { pairingId: personal.id, attachmentId: readyUp.attachmentId },
+          ])
+
+          const afterFlush = w.discarded().length
+          yield* w.home(personal).welcome(homeAttachmentsApi)
+          yield* w.home(personal).drafts()
+          assert.strictEqual(w.discarded().length, afterFlush)
+
+          yield* pickWith(w, 'files', 'Choose file', [
+            pickedFile('lost-discard.pdf', 'lost-discard.pdf', 'application/pdf', 1_000_000),
+            pickedFile('refused-discard.pdf', 'refused-discard.pdf', 'application/pdf', 1_000_000),
+          ])
+          const lostUp = w.uploads().find((up) => up.name === 'lost-discard.pdf')!
+          const refusedUp = w.uploads().find((up) => up.name === 'refused-discard.pdf')!
+          w.failDiscard(lostUp.attachmentId, 'lost')
+          w.failDiscard(refusedUp.attachmentId, 'refused')
+
+          yield* w.press(button('Remove lost-discard.pdf'))
+          yield* w.press(button('Remove refused-discard.pdf'))
+          assert.strictEqual(w.discarded().length, afterFlush + 2)
+
+          const beforeRetryWelcome = w.discarded().length
+          yield* w.home(personal).lost('dropped')
+          yield* w.home(personal).welcome(homeAttachmentsApi)
+          yield* w.home(personal).drafts()
+          assert.deepStrictEqual(w.discarded().slice(beforeRetryWelcome), [
+            { pairingId: personal.id, attachmentId: lostUp.attachmentId },
+          ])
+
+          const afterRetryWelcome = w.discarded().length
+          yield* w.home(personal).welcome(homeAttachmentsApi)
+          yield* w.home(personal).drafts()
+          assert.strictEqual(w.discarded().length, afterRetryWelcome)
+
+          yield* w.home(personal).draft({
+            session_id: ordinary.id,
+            generation: Number(readySave.command['generation']) + 2,
+            text: '',
+            pictures: [shot('desk-safe')],
+          })
+          yield* w.home(personal).offline()
+          yield* w.press(button('Remove picture'))
+          yield* w.home(personal).welcome(homeAttachmentsApi)
+          yield* w.home(personal).drafts()
+          assert.strictEqual(w.discarded().length, afterRetryWelcome)
+
+          yield* pickWith(w, 'files', 'Choose file', [
+            pickedFile('unpaired.pdf', 'unpaired.pdf', 'application/pdf', 500_000),
+          ])
+          const unpairedUp = w.uploads().at(-1)!
+          yield* w.home(personal).offline()
+          yield* unpairedUp.fail('Mac went offline', false)
+          yield* w.press(button('Remove unpaired.pdf'))
+          yield* w.press(button('Back'))
+          yield* w.press(role('tab', 'Pairings'))
+          yield* w.press(button('Forget'))
+          yield* w.press(button('Forget anyway'))
+          const rePaired = { ...personal, pairedAt: personal.pairedAt + 60_000 }
+          yield* w.type(textbox('Pairing code'), 're-pair-code')
+          yield* w.press(button('Pair'))
+          yield* w.answer(w.take('pair'), rePaired)
+          yield* w.home(rePaired).welcome(homeAttachmentsApi)
+          yield* w.home(rePaired).drafts()
+          assert.strictEqual(w.discarded().length, afterRetryWelcome)
+        }),
+      ),
+  )
 })

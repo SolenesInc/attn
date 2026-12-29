@@ -4,6 +4,7 @@ import * as Command from '@effect/ui/Command'
 import { counted, pictureNames } from 'attn-phone-core/chat/words'
 import { Effect, Schema } from 'effect'
 import type { ChatFile, ChatPicture, ChatPictureUpload } from 'attn-phone-core/chat/draft'
+import { orderedPictures } from '../chatDrafts'
 import { sizeText } from '../FileScreen'
 import { AppMessage, type GalleryPicture, type OpenSession, type StagedUpload, type Zoom } from '../model'
 import { ImageRefusedError, Phone } from '../Phone'
@@ -113,13 +114,14 @@ const Tile = (
   at: number,
   size: { readonly width: number; readonly height: number },
   framed: boolean,
+  override?: { readonly name: string; readonly onPress: AppMessage },
 ) => {
   const id = ids[at]!
   const shown = pictures[id]
-  const name = nameOf(at, ids.length)
+  const name = override?.name ?? nameOf(at, ids.length)
   const loaded = shown?.status === 'loaded'
   return Pressable(h, {
-    onPress: AppMessage.PressedPicture({ ids, id }),
+    onPress: override?.onPress ?? AppMessage.PressedPicture({ ids, id }),
     props: { disabled: !loaded, pressedStyle },
   })
     .prop('accessible', true)
@@ -333,8 +335,11 @@ export const DraftPictures = (
   pendingPictures: ReadonlyArray<ChatPictureUpload> = [],
   files: ReadonlyArray<ChatFile> = [],
   phoneUploads: Readonly<Record<string, StagedUpload>> = {},
+  pictureOrder: ReadonlyArray<string> = [],
 ) => {
-  const ids = attached.map(({ id }) => id)
+  const slots = orderedPictures(attached, pendingPictures, pictureOrder)
+  const readyIds = slots.flatMap((slot) => (slot.kind === 'ready' ? [slot.picture.id] : []))
+  const readyIndexById = new Map(readyIds.map((id, index) => [id, index]))
   return h.scroll
     .prop('horizontal', true)
     .prop('showsHorizontalScrollIndicator', false)
@@ -343,54 +348,66 @@ export const DraftPictures = (
     .prop('accessibilityLabel', files.length > 0 ? 'Attachments' : 'Attached pictures')
     .style({ flexGrow: 0, height: trayHeight })
     .children(
-      ...ids.map((id, at) => {
-        const name = nameOf(at, ids.length)
-        const localUri = phoneUploads[id]?.uri
-        const failed = localUri === undefined && pictures[id]?.status === 'failed'
-        return h.view
-          .key(id)
-          .style({ width: draftSide + removeReach, height: trayHeight, paddingTop: removeReach })
-          .children(
-            localUri !== undefined
-              ? LocalTile(h, palette, localUri, name, AppMessage.PressedDraftPicture({ id }))
-              : Tile(h, palette, pictures, ids, at, { width: draftSide, height: draftSide }, true),
-            failed
-              ? Pressable(h, {
-                  onPress: AppMessage.PressedRetryPictures({ ids: [id] }),
-                  props: { pressedStyle },
-                })
-                  .prop('accessibilityRole', 'button')
-                  .prop('accessibilityLabel', `${name} did not load. Try again`)
-                  .style({
-                    position: 'absolute',
-                    top: removeReach,
-                    left: 0,
-                    width: draftSide,
-                    height: draftSide,
-                    alignItems: 'center',
-                    justifyContent: 'flex-end',
-                    paddingBottom: 8,
+      ...slots.map((slot, at) => {
+        if (slot.kind === 'ready') {
+          const id = slot.picture.id
+          const name = nameOf(at, slots.length)
+          const localUri = phoneUploads[id]?.uri
+          const failed = localUri === undefined && pictures[id]?.status === 'failed'
+          const readyAt = readyIndexById.get(id) ?? 0
+          return h.view
+            .key(id)
+            .style({ width: draftSide + removeReach, height: trayHeight, paddingTop: removeReach })
+            .children(
+              localUri !== undefined
+                ? LocalTile(h, palette, localUri, name, AppMessage.PressedDraftPicture({ id }))
+                : Tile(
+                    h,
+                    palette,
+                    pictures,
+                    readyIds,
+                    readyAt,
+                    { width: draftSide, height: draftSide },
+                    true,
+                    { name, onPress: AppMessage.PressedDraftPicture({ id }) },
+                  ),
+              failed
+                ? Pressable(h, {
+                    onPress: AppMessage.PressedRetryPictures({ ids: [id] }),
+                    props: { pressedStyle },
                   })
-                  .children(
-                    h.text.style({ fontSize: 11, color: palette.error }).children('Not loaded'),
-                    h.text
-                      .style({ fontSize: 11, fontWeight: '600', color: palette.accent })
-                      .children('Try again'),
-                  )
-              : null,
-            RemoveBadge(
-              h,
-              palette,
-              `Remove ${name.toLowerCase()}`,
-              AppMessage.RemovedDraftPicture({ ...open, id }),
-            ),
-          )
-      }),
-      ...pendingPictures.map((pending) => {
+                    .prop('accessibilityRole', 'button')
+                    .prop('accessibilityLabel', `${name} did not load. Try again`)
+                    .style({
+                      position: 'absolute',
+                      top: removeReach,
+                      left: 0,
+                      width: draftSide,
+                      height: draftSide,
+                      alignItems: 'center',
+                      justifyContent: 'flex-end',
+                      paddingBottom: 8,
+                    })
+                    .children(
+                      h.text.style({ fontSize: 11, color: palette.error }).children('Not loaded'),
+                      h.text
+                        .style({ fontSize: 11, fontWeight: '600', color: palette.accent })
+                        .children('Try again'),
+                    )
+                : null,
+              RemoveBadge(
+                h,
+                palette,
+                `Remove ${name.toLowerCase()}`,
+                AppMessage.RemovedDraftPicture({ ...open, id }),
+              ),
+            )
+        }
+        const { pending } = slot
         const uploading = pending.status === 'uploading'
         const failed = pending.status === 'failed'
         return h.view
-          .key(`pending/${pending.id}`)
+          .key(pending.id)
           .prop('testID', 'chat-draft-pending-picture')
           .style({ width: draftSide + removeReach, height: trayHeight, paddingTop: removeReach })
           .children(

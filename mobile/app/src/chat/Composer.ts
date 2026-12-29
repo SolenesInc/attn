@@ -8,7 +8,7 @@ import type { ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted } from 'attn-phone-core/chat/words'
 import { Effect, Option } from 'effect'
 import { isChatDraftUploading } from '../attachments'
-import { fieldWords } from '../chatDrafts'
+import { activePendingPictures, activePictureOrder, fieldWords } from '../chatDrafts'
 import { AppMessage, type ChatDraft, type OpenSession } from '../model'
 import { readable, type ChatPalette, type H } from '../ui'
 import { Icon } from './Marks'
@@ -99,10 +99,12 @@ export const Composer = (
 ) => {
   const { action, place } = options
   const words = fieldWords(draft)
+  const activePending = activePendingPictures(draft)
+  const activeOrder = activePictureOrder(draft)
   const activeFiles = draft.look?.edits ? draft.files.filter((file) => file.status !== 'ready') : draft.files
   const branches = place !== undefined && action !== 'Stop'
-  const uploading = isChatDraftUploading(draft)
-  const sendable = chatDraftSendable(words, activeFiles, draft.pendingPictures)
+  const uploading = isChatDraftUploading({ pendingPictures: activePending, files: activeFiles })
+  const sendable = chatDraftSendable(words, activeFiles, activePending)
   const enabled =
     options.live &&
     (action === 'Stop'
@@ -149,7 +151,7 @@ export const Composer = (
               ),
         ),
     )
-  const pictureCount = words.pictures.length + draft.pendingPictures.length
+  const pictureCount = words.pictures.length + activePending.length
   const fileCount = activeFiles.length
   const attached = pictureCount + fileCount > 0
   const showAttach = options.canAttach && place?.goesOn !== false
@@ -240,9 +242,10 @@ export const Composer = (
                             open,
                             options.pictures,
                             words.pictures,
-                            draft.pendingPictures,
+                            activePending,
                             activeFiles,
                             draft.phoneUploads,
+                            activeOrder,
                           ).key('pictures')
                         : null,
                       place?.goesOn === false

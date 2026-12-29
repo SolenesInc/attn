@@ -1978,4 +1978,52 @@ describe('attaching photos and files in an ask', () => {
       ),
     )
   }
+
+  it.effect('retries unsent ask attachment discards on reconnect after offline removal or lost discard', () =>
+    atApi(homeAttachmentsApi, (w) =>
+      Effect.gen(function* () {
+        const shown = ask(
+          'a-offline-discard',
+          2,
+          [{ markdown: null, question: fileQuestion('q1', 'Attach logs or screenshot') }],
+          'Offline discard',
+        )
+        yield* arrive(w, personal, [shown])
+        yield* openFirstAsk(w)
+
+        yield* pickInto(w, 'ask-attach-q1', 'photos', 'Photo Library', [
+          pickedPhoto('offline-q.png', 'offline-q.png', 1_000_000),
+        ])
+        const qUp = w.uploads().at(-1)!
+        yield* qUp.progress(500_000, 1_000_000)
+
+        yield* pickInto(w, 'ask-attach-note', 'files', 'Choose file', [
+          pickedFile('drop-note.pdf', 'drop-note.pdf', 'application/pdf', 2_000_000),
+        ])
+        const noteUp = w.uploads().at(-1)!
+        w.failDiscard(noteUp.attachmentId, 'lost')
+
+        const beforeNoteRemove = w.discarded().length
+        yield* w.press(role('button', 'Remove drop-note.pdf'))
+        assert.strictEqual(w.discarded().length, beforeNoteRemove + 1)
+
+        yield* w.home(personal).offline()
+        yield* qUp.fail('Mac went offline', false)
+        yield* w.press(role('button', 'Remove offline-q.png'))
+        assert.include(w.removedUploads(), 'offline-q.png')
+        assert.strictEqual(w.discarded().length, beforeNoteRemove + 1)
+
+        const beforeReconnect = w.discarded().length
+        yield* w.home(personal).welcome(homeAttachmentsApi)
+        assert.sameDeepMembers(w.discarded().slice(beforeReconnect), [
+          { pairingId: personal.id, attachmentId: noteUp.attachmentId },
+          { pairingId: personal.id, attachmentId: qUp.attachmentId },
+        ])
+
+        const afterReconnect = w.discarded().length
+        yield* w.home(personal).welcome(homeAttachmentsApi)
+        assert.strictEqual(w.discarded().length, afterReconnect)
+      }),
+    ),
+  )
 })
