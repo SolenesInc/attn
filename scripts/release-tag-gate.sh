@@ -23,6 +23,7 @@ if ! git show-ref --verify --quiet "refs/tags/$tag"; then
   exit 1
 fi
 
+branch="release/$tag"
 tag_sha="$(git rev-parse --verify "${tag}^{commit}")"
 head_sha="$(git rev-parse --verify 'HEAD^{commit}')"
 trusted_sha="${GITHUB_SHA:-$(git rev-parse --verify 'origin/main^{commit}')}"
@@ -30,25 +31,14 @@ if [[ "$head_sha" != "$trusted_sha" ]]; then
   echo "release tag gate: trusted checkout is $head_sha, expected $trusted_sha" >&2
   exit 1
 fi
-if ! git merge-base --is-ancestor "$tag_sha" 'origin/main'; then
-  echo "release tag gate: $tag points to $tag_sha, which is not on main" >&2
-  exit 1
-fi
 
-reviewed_sha="$(git rev-parse --verify 'origin/reviewed^{commit}')"
-if ! git merge-base --is-ancestor "$tag_sha" "$reviewed_sha"; then
-  echo "release tag gate: reviewed $reviewed_sha does not contain $tag at $tag_sha" >&2
-  echo "run the review-main skill, or wait until reviewed reaches $tag_sha" >&2
-  exit 1
-fi
-
-validated_tag="$(go run ./cmd/release-train accepted-main validate --head "$tag_sha")"
+validated_tag="$(go run ./cmd/release-train release validate --head "$tag_sha" --main origin/main --reviewed origin/reviewed)"
 if [[ "$validated_tag" != "$tag" ]]; then
   echo "release tag gate: manifest authorizes $validated_tag, not $tag" >&2
   exit 1
 fi
 
-if "$script_root/workflow-job-gate.sh" ci.yml "$tag_sha" push main 'App acceptance'; then
+if "$script_root/workflow-job-gate.sh" ci.yml "$tag_sha" push "$branch" 'App acceptance'; then
   echo "release tag gate: CI App acceptance is green for $tag_sha"
 else
   "$script_root/workflow-job-gate.sh" \
@@ -57,9 +47,9 @@ else
 fi
 accepted_file="$(mktemp)"
 trap 'rm -f "$accepted_file"' EXIT
-"$script_root/workflow-job-gate.sh" ci.yml "$tag_sha" push main Acceptance "$accepted_file"
+"$script_root/workflow-job-gate.sh" ci.yml "$tag_sha" push "$branch" Acceptance "$accepted_file"
 read -r accepted_run accepted_attempt <"$accepted_file"
-"$script_root/workflow-job-gate.sh" ci-macos.yml "$tag_sha" push main 'Full macOS run'
+"$script_root/workflow-job-gate.sh" ci-macos.yml "$tag_sha" push "$branch" 'Full macOS run'
 
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   {

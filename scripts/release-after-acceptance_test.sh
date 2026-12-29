@@ -23,6 +23,10 @@ if [[ "$1 $2 $3" == "api --method POST" ]] && [[ "$*" == *'/git/refs '* ]]; then
       sha=*) tag_sha="${arg#sha=}" ;;
     esac
   done
+  if [[ "${FAKE_CREATE_REFUSED:-0}" == 1 ]]; then
+    echo 'Resource not accessible by integration' >&2
+    exit 1
+  fi
   if [[ "${FAKE_CREATE_RACE_TAG:-0}" == 1 ]]; then
     $REAL_GIT --git-dir="$FAKE_ORIGIN" update-ref "$tag_ref" "$FAKE_RACE_TAG_SHA"
   fi
@@ -34,6 +38,7 @@ if [[ "$1 $2 $3" == "api --method POST" ]] && [[ "$*" == *'/git/refs '* ]]; then
   exit 0
 fi
 if [[ "$1" == api ]] && [[ "$*" == *'/actions/workflows/ci.yml/runs?event=push'* ]]; then
+  [[ "$*" == *"head_sha=$FAKE_EXPECTED_SHA&branch=release/$FAKE_EXPECTED_TAG "* ]] || exit 0
   if [[ "$FAKE_CI_STATUS" == completed ]]; then
     ci_conclusion=success
   else
@@ -44,6 +49,7 @@ if [[ "$1" == api ]] && [[ "$*" == *'/actions/workflows/ci.yml/runs?event=push'*
   exit 0
 fi
 if [[ "$1" == api ]] && [[ "$*" == *'/actions/workflows/ci-macos.yml/runs?event=push'* ]]; then
+  [[ "$*" == *"head_sha=$FAKE_EXPECTED_SHA&branch=release/$FAKE_EXPECTED_TAG "* ]] || exit 0
   if [[ "$FAKE_MACOS_STATUS" == completed ]]; then
     macos_conclusion=success
   else
@@ -134,7 +140,10 @@ export FAKE_MACOS_STATUS=completed
 
 template="$work/template"
 init_release_fixture "$root" "$template"
+unreviewed_pick_parent="$(git -C "$template" rev-parse HEAD)"
+git -C "$template" commit -q --allow-empty -m 'fix: the picked commit'
 baseline_sha="$(git -C "$template" rev-parse HEAD)"
+git -C "$template" switch -q -c release/v99.98.97
 marker="$(cd "$template" && go run ./cmd/release-train notes range)"
 printf '\n## [2099-01-01]\n\nNo changes users will notice.\n\n%s\n' "$marker" >>"$template/CHANGELOG.md"
 (cd "$template" && go run ./cmd/release-train version set v99.98.97 >/dev/null)
@@ -147,6 +156,12 @@ git -C "$template" add -A
 git -C "$template" commit -q -m 'chore(release): prepare v99.98.97'
 candidate_sha="$(git -C "$template" rev-parse HEAD)"
 candidate_tag="v$version"
+git -C "$template" switch -q main
+printf '%s\n' 'landed after the pick' >"$template/after-pick.txt"
+git -C "$template" add after-pick.txt
+git -C "$template" commit -q -m 'feat: land work after the pick'
+git -C "$template" merge -q --no-ff -m 'Merge pull request #1 from example/release/v99.98.97' release/v99.98.97
+merge_sha="$(git -C "$template" rev-parse HEAD)"
 export FAKE_EXPECTED_SHA="$candidate_sha"
 export FAKE_EXPECTED_TAG="$candidate_tag"
 
@@ -173,7 +188,7 @@ setup_fixture() {
   git -C "$fixture_repo" config user.name 'Release Test'
   git -C "$fixture_repo" config user.email 'release@example.com'
   export FAKE_ORIGIN="$fixture_origin"
-  set_reviewed "$candidate_sha"
+  set_reviewed "$baseline_sha"
 }
 
 set_reviewed() {
@@ -245,7 +260,7 @@ expect_untagged 'a release commit whose macOS jobs did not all run'
 setup_fixture automated-app
 export FAKE_CI_APP_MODE=success
 run_release_after_acceptance >"$work/automated-app.out"
-grep -Fq "CI App acceptance is green for main $candidate_sha" "$work/automated-app.out"
+grep -Fq "CI App acceptance is green for $candidate_sha" "$work/automated-app.out"
 if grep -q 'app-acceptance.yml' "$FAKE_GH_LOG"; then
   echo "green main App acceptance queried the manual receipt" >&2
   exit 1
@@ -298,50 +313,50 @@ run_release_after_acceptance >"$work/success.out"
 [[ "$(git --git-dir="$fixture_origin" rev-parse "refs/tags/$candidate_tag")" == "$candidate_sha" ]]
 grep -Fq "api --method POST repos/example/attn/dispatches -f event_type=release -F client_payload[tag]=$candidate_tag" "$FAKE_GH_LOG"
 
-land_after_release() {
-  printf '%s\n' 'work after the release' >"$fixture_repo/after-release.txt"
-  git -C "$fixture_repo" add after-release.txt
-  git -C "$fixture_repo" commit -q -m 'fix: ordinary work after the release'
-  git -C "$fixture_repo" push -q origin main
-}
-
-land_after_release
-set_reviewed "$(git -C "$fixture_repo" rev-parse HEAD)"
 : >"$FAKE_GH_LOG"
 run_release_after_acceptance >"$work/after-release.out"
-grep -Fq "release commit $candidate_sha is already tagged $candidate_tag; nothing to release" "$work/after-release.out"
+grep -Fq "is already tagged $candidate_tag at $candidate_sha; nothing to release" "$work/after-release.out"
 if [ -s "$FAKE_GH_LOG" ]; then
   echo "a released commit called GitHub again" >&2
   cat "$FAKE_GH_LOG" >&2
   exit 1
 fi
 
-setup_fixture unreviewed
-previous_release_sha="$(git -C "$fixture_repo" rev-list --max-parents=0 HEAD)"
-previous_tag="$(cd "$fixture_repo" && go run ./cmd/release-train accepted-main tag --head "$previous_release_sha")"
-git --git-dir="$fixture_origin" update-ref "refs/tags/$previous_tag" "$previous_release_sha"
-set_reviewed "$baseline_sha"
-run_release_after_acceptance >"$work/unreviewed.out"
-grep -Fq "release commit $previous_release_sha is already tagged $previous_tag; nothing to release" "$work/unreviewed.out"
-expect_untagged 'an unreviewed release commit'
-if [ -s "$FAKE_GH_LOG" ]; then
-  echo "an unreviewed release commit called GitHub" >&2
-  cat "$FAKE_GH_LOG" >&2
+setup_fixture tagged-at-the-merge
+git --git-dir="$fixture_origin" update-ref "refs/tags/$candidate_tag" "$merge_sha"
+run_release_after_acceptance >"$work/tagged-at-the-merge.out"
+grep -Fq "is already tagged $candidate_tag at $merge_sha; nothing to release" "$work/tagged-at-the-merge.out"
+
+setup_fixture unreviewed-pick
+set_reviewed "$unreviewed_pick_parent"
+expect_failure "does not contain the picked commit $baseline_sha" run_release_after_acceptance
+expect_untagged 'a release whose picked commit is not reviewed'
+
+setup_fixture tag-refused
+export FAKE_CREATE_REFUSED=1
+expect_failure "git/refs -f ref=refs/tags/$candidate_tag -f sha=$candidate_sha" run_release_after_acceptance
+expect_untagged 'a refused tag'
+if grep -q '^api --method POST repos/example/attn/dispatches ' "$FAKE_GH_LOG"; then
+  echo "a release without a tag was dispatched" >&2
   exit 1
 fi
-land_after_release
-set_reviewed "$(git -C "$fixture_repo" rev-parse HEAD)"
-run_release_after_acceptance >"$work/reviewed-retry.out"
-[[ "$(git --git-dir="$fixture_origin" rev-parse "refs/tags/$candidate_tag")" == "$candidate_sha" ]]
-grep -Fq "api --method POST repos/example/attn/dispatches -f event_type=release -F client_payload[tag]=$candidate_tag" "$FAKE_GH_LOG"
+export FAKE_CREATE_REFUSED=0
 
-setup_fixture reviewed-before-ci
+setup_fixture squashed
+git -C "$fixture_repo" reset -q --hard "$merge_sha^1"
+git -C "$fixture_repo" merge -q --squash "$candidate_sha" >/dev/null
+git -C "$fixture_repo" commit -q -m 'chore(release): prepare v99.98.97 (#1)'
+git -C "$fixture_repo" push -q -f origin main
+expect_failure 'without a merge commit' run_release_after_acceptance
+expect_untagged 'a squashed release'
+
+setup_fixture merged-before-ci
 export FAKE_CI_STATUS=in_progress
-run_release_after_acceptance >"$work/reviewed-before-ci.out"
-grep -Fq 'ci.yml run 42 is in_progress; release commit stays untagged until it completes' "$work/reviewed-before-ci.out"
+run_release_after_acceptance >"$work/merged-before-ci.out"
+grep -Fq 'ci.yml run 42 is in_progress; release commit stays untagged until it completes' "$work/merged-before-ci.out"
 expect_untagged 'a release commit whose CI is running'
 export FAKE_CI_STATUS=completed
-run_release_after_acceptance >"$work/ci-after-review.out"
+run_release_after_acceptance >"$work/ci-after-merge.out"
 [[ "$(git --git-dir="$fixture_origin" rev-parse "refs/tags/$candidate_tag")" == "$candidate_sha" ]]
 grep -Fq "api --method POST repos/example/attn/dispatches -f event_type=release -F client_payload[tag]=$candidate_tag" "$FAKE_GH_LOG"
 
@@ -351,7 +366,7 @@ run_release_after_acceptance >"$work/macos-running.out"
 grep -Fq 'ci-macos.yml run 44 is in_progress; release commit stays untagged until it completes' "$work/macos-running.out"
 expect_untagged 'a release commit whose macOS CI is running'
 export FAKE_MACOS_STATUS=completed
-run_release_after_acceptance >"$work/macos-after-review.out"
+run_release_after_acceptance >"$work/macos-after-merge.out"
 [[ "$(git --git-dir="$fixture_origin" rev-parse "refs/tags/$candidate_tag")" == "$candidate_sha" ]]
 
 setup_fixture existing-tag-elsewhere
@@ -362,25 +377,19 @@ if grep -q '^api --method POST repos/example/attn/dispatches ' "$FAKE_GH_LOG"; t
   exit 1
 fi
 
-setup_fixture forged-manifest
-(cd "$fixture_repo" && go run ./cmd/release-train version set v99.98.96 >/dev/null)
-(cd "$fixture_repo" && go run ./cmd/release-train manifest write --version v99.98.97 --main HEAD >/dev/null)
-git -C "$fixture_repo" add VERSION .github/release-candidate.yml
-git -C "$fixture_repo" commit -q -m 'forge accepted main versions'
-git -C "$fixture_repo" push -q origin main
-set_reviewed "$(git -C "$fixture_repo" rev-parse HEAD)"
-expect_failure 'expected 99.98.97' run_release_after_acceptance
-expect_untagged 'a forged release manifest'
-
 for value in \
   'workflows: [CI, CI macOS]' \
+  "branches: ['release/v*']" \
   'branches: [main]' \
-  'branches: [reviewed]' \
+  'paths: [.github/release-candidate.yml]' \
   'checks: read' \
   'pull-requests: read' \
   'run: ./scripts/release-after-acceptance.sh'; do
   grep -Fq "$value" "$root/.github/workflows/release-after-acceptance.yml"
 done
+grep -Fq "branches: [main, 'release/v*']" "$root/.github/workflows/restart-lost-macos-jobs.yml"
+grep -Fq "attnd_profile: \${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')) && 'public' || 'release' }}" \
+  "$root/.github/workflows/ci.yml"
 grep -Fq 'run-name: ${{ github.event.client_payload.tag }}' "$root/.github/workflows/release.yml"
 trigger_block="$(sed -n '/^on:/,/^jobs:/p' "$root/.github/workflows/release.yml")"
 grep -Fq 'repository_dispatch:' <<<"$trigger_block"

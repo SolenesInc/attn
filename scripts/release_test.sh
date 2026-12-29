@@ -233,7 +233,7 @@ fi
 for value in "$main_sha" "$candidate_sha" \
   'https://github.com/example/attn/actions/runs/42/job/7' \
   'compiled the commits since the last release' '--ref main' 'candidate_sha=' \
-  '`PR gate`, `macOS PR gate` and `App acceptance` are green'; do
+  '`Acceptance` and `Full macOS run` are green' 'Use a merge commit' 'ship with the next release'; do
   grep -Fq -- "$value" "$FAKE_PR_BODY"
 done
 if grep -Fq 'add candidate fixture' "$FAKE_PR_BODY"; then
@@ -269,11 +269,17 @@ unset FAKE_CLAUDE_FAIL
 [[ "$(git -C "$fixture_repo" worktree list | wc -l | tr -d ' ')" == 1 ]]
 
 setup_fixture unreviewed-release
-printf 'version: 99.98.97\nmain_sha: %s\n' "$(git -C "$fixture_repo" rev-parse HEAD)" \
+printf 'version: 99.98.97\nmain_sha: %s\n' "$(git -C "$fixture_repo" rev-parse HEAD~1)" \
   >"$fixture_repo/.github/release-candidate.yml"
 git -C "$fixture_repo" add .github/release-candidate.yml
 git -C "$fixture_repo" commit -q -m 'chore(release): prepare v99.98.97'
 git -C "$fixture_repo" push -q origin main
-expect_failure 'does not contain the previous release commit' run_release v99.98.98 --dry-run
+expect_failure 'does not contain the merge of the previous release' run_release v99.98.98 --dry-run
+
+merge_sha="$(git -C "$fixture_repo" rev-parse HEAD)"
+git --git-dir="$fixture_origin" update-ref refs/heads/reviewed "$merge_sha"
+export FAKE_ACCEPTANCE_RED="$merge_sha"
+expect_failure 'no commit from the merge of the previous release' run_release v99.98.98 --dry-run
+export FAKE_ACCEPTANCE_RED=
 
 echo "release preparation: OK"

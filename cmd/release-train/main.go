@@ -30,6 +30,7 @@ type candidateManifest struct {
 type candidateValidation struct {
 	manifestPath        string
 	currentMainRef      string
+	reviewedRef         string
 	headRef             string
 	tagStatus           string
 	otherOpenCandidates int
@@ -59,8 +60,8 @@ func run(args []string, stdout io.Writer) error {
 		return runManifest(root, args[1:], stdout)
 	case "candidate":
 		return runCandidate(root, args[1:], stdout)
-	case "accepted-main":
-		return runAcceptedMain(root, args[1:], stdout)
+	case "release":
+		return runRelease(root, args[1:], stdout)
 	case "help", "--help", "-h":
 		_, err := fmt.Fprint(stdout, usage())
 		return err
@@ -79,8 +80,8 @@ commands:
   notes range                print the changelog marker for the commits since the last release
   manifest write [flags]     write .github/release-candidate.yml
   candidate validate [flags] validate a prepared release candidate
-  accepted-main tag          print the manifest's release tag for main
-  accepted-main validate     validate and print the release tag for main
+  release tag [flags]        print the release tag that a commit's manifest names
+  release validate [flags]   validate a release commit on main and print its tag
 `
 }
 
@@ -228,13 +229,14 @@ func validateManifest(manifest candidateManifest) error {
 
 func runCandidate(root string, args []string, stdout io.Writer) error {
 	if len(args) == 0 || args[0] != "validate" {
-		return errors.New("usage: release-train candidate validate --current-main <ref> --tag-status absent --other-open-candidates 0 [--head ref] [--manifest path]")
+		return errors.New("usage: release-train candidate validate --current-main <ref> --reviewed <ref> --tag-status absent --other-open-candidates 0 [--head ref] [--manifest path]")
 	}
 	flags := flag.NewFlagSet("candidate validate", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	input := candidateValidation{headRef: "HEAD", manifestPath: defaultManifestPath, otherOpenCandidates: -1}
 	flags.StringVar(&input.manifestPath, "manifest", input.manifestPath, "candidate manifest")
 	flags.StringVar(&input.currentMainRef, "current-main", "", "current main ref")
+	flags.StringVar(&input.reviewedRef, "reviewed", "", "reviewed ref")
 	flags.StringVar(&input.headRef, "head", input.headRef, "candidate head ref")
 	flags.StringVar(&input.tagStatus, "tag-status", "", "remote candidate tag status")
 	flags.IntVar(&input.otherOpenCandidates, "other-open-candidates", -1, "other open candidate count")
@@ -283,7 +285,18 @@ func validateCandidate(root string, input candidateValidation) error {
 	if err := requireAncestor(root, manifest.MainSHA, currentMainSHA, "recorded main is not on current main"); err != nil {
 		return err
 	}
-	if err := requireAncestor(root, manifest.MainSHA, headSHA, "recorded main is not an ancestor of the candidate head"); err != nil {
+	return requirePickedCommitAndReleaseFiles(root, manifest, headSHA, input.reviewedRef, input.manifestPath)
+}
+
+func requirePickedCommitAndReleaseFiles(root string, manifest candidateManifest, headSHA, reviewedRef, manifestPath string) error {
+	reviewedSHA, err := resolveCommit(root, reviewedRef)
+	if err != nil {
+		return fmt.Errorf("reviewed: %w", err)
+	}
+	if err := requireAncestor(root, manifest.MainSHA, reviewedSHA, fmt.Sprintf("reviewed %s does not contain the picked commit %s", reviewedSHA, manifest.MainSHA)); err != nil {
+		return err
+	}
+	if err := requireAncestor(root, manifest.MainSHA, headSHA, "the picked commit is not an ancestor of the release commit"); err != nil {
 		return err
 	}
 	if err := checkVersions(root, headSHA, manifest.Version); err != nil {
@@ -292,10 +305,7 @@ func validateCandidate(root string, input candidateValidation) error {
 	if err := requireCompiledChangelog(root, manifest.MainSHA, headSHA); err != nil {
 		return err
 	}
-	if err := requireReleaseOnlyChanges(root, manifest.MainSHA, headSHA, input.manifestPath); err != nil {
-		return err
-	}
-	return nil
+	return requireReleaseOnlyChanges(root, manifest.MainSHA, headSHA, manifestPath)
 }
 
 func requireCompiledChangelog(root, source, head string) error {
@@ -337,11 +347,11 @@ func requireReleaseOnlyChanges(root, source, head, manifestPath string) error {
 		}
 		fields := strings.Split(line, "\t")
 		if len(fields) < 2 {
-			return fmt.Errorf("cannot parse candidate change %q", line)
+			return fmt.Errorf("cannot parse release change %q", line)
 		}
 		status, path := fields[0], fields[len(fields)-1]
 		if strings.HasPrefix(status, "R") || strings.HasPrefix(status, "C") {
-			return fmt.Errorf("candidate renames or copies release file %s (%s)", path, status)
+			return fmt.Errorf("release commit renames or copies release file %s (%s)", path, status)
 		}
 		if allowed[path] {
 			continue
@@ -349,82 +359,53 @@ func requireReleaseOnlyChanges(root, source, head, manifestPath string) error {
 		if strings.HasPrefix(path, "changelog.d/") && status == "D" {
 			continue
 		}
-		return fmt.Errorf("candidate changes non-release file %s (%s)", path, status)
+		return fmt.Errorf("release commit changes non-release file %s (%s)", path, status)
 	}
 	return nil
 }
 
-func runAcceptedMain(root string, args []string, stdout io.Writer) error {
+func runRelease(root string, args []string, stdout io.Writer) error {
 	if len(args) == 0 || (args[0] != "tag" && args[0] != "validate") {
-		return errors.New("usage: release-train accepted-main <tag|validate> --head <ref> [--manifest path]")
+		return errors.New("usage: release-train release tag --head <ref> | release validate --head <ref> --main <ref> --reviewed <ref>")
 	}
-	flags := flag.NewFlagSet("accepted-main "+args[0], flag.ContinueOnError)
+	flags := flag.NewFlagSet("release "+args[0], flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	headRef := flags.String("head", "", "accepted main ref")
+	headRef := flags.String("head", "", "release commit")
 	manifestPath := flags.String("manifest", defaultManifestPath, "candidate manifest")
+	var mainRef, reviewedRef string
+	if args[0] == "validate" {
+		flags.StringVar(&mainRef, "main", "", "main ref")
+		flags.StringVar(&reviewedRef, "reviewed", "", "reviewed ref")
+	}
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
-	if *headRef == "" {
-		return errors.New("head ref is required")
-	}
-	manifest, err := readAcceptedMainManifest(root, *headRef, *manifestPath)
-	if args[0] == "validate" && err == nil {
-		manifest, err = validateAcceptedMain(root, *headRef, *manifestPath)
-	}
+	headSHA, err := resolveCommit(root, *headRef)
 	if err != nil {
-		return err
+		return fmt.Errorf("head: %w", err)
+	}
+	manifest, err := readManifestAtRef(root, headSHA, *manifestPath)
+	if err != nil {
+		return fmt.Errorf("manifest: %w", err)
+	}
+	if args[0] == "validate" {
+		if err := validateRelease(root, manifest, headSHA, mainRef, reviewedRef, *manifestPath); err != nil {
+			return err
+		}
 	}
 	_, err = fmt.Fprintln(stdout, "v"+manifest.Version)
 	return err
 }
 
-func readAcceptedMainManifest(root, headRef, manifestPath string) (candidateManifest, error) {
-	headSHA, err := resolveCommit(root, headRef)
+func validateRelease(root string, manifest candidateManifest, headSHA, mainRef, reviewedRef, manifestPath string) error {
+	mainSHA, err := resolveCommit(root, mainRef)
 	if err != nil {
-		return candidateManifest{}, fmt.Errorf("head: %w", err)
+		return fmt.Errorf("main: %w", err)
 	}
-	manifest, err := readManifestAtRef(root, headSHA, manifestPath)
-	if err != nil {
-		return candidateManifest{}, fmt.Errorf("manifest: %w", err)
-	}
-	return manifest, nil
-}
-
-func validateAcceptedMain(root, headRef, manifestPath string) (candidateManifest, error) {
-	headSHA, err := resolveCommit(root, headRef)
-	if err != nil {
-		return candidateManifest{}, fmt.Errorf("head: %w", err)
-	}
-	manifest, err := readAcceptedMainManifest(root, headSHA, manifestPath)
-	if err != nil {
-		return candidateManifest{}, err
-	}
-	if err := requireReleaseCommit(root, headSHA, manifestPath); err != nil {
-		return candidateManifest{}, err
-	}
-	if err := requireAncestor(root, manifest.MainSHA, headSHA, "recorded main is not an ancestor of accepted main"); err != nil {
-		return candidateManifest{}, err
-	}
-	if err := checkVersions(root, headSHA, manifest.Version); err != nil {
-		return candidateManifest{}, err
-	}
-	if err := requireCompiledChangelog(root, manifest.MainSHA, headSHA); err != nil {
-		return candidateManifest{}, err
-	}
-	return manifest, nil
-}
-
-func requireReleaseCommit(root, headSHA, manifestPath string) error {
-	out, err := gitOutput(root, "log", "-1", "--first-parent", "--format=%H", headSHA, "--", manifestPath)
-	if err != nil {
+	if err := requireAncestor(root, headSHA, mainSHA, fmt.Sprintf("release commit %s is not on main", headSHA)); err != nil {
 		return err
 	}
-	releaseSHA := strings.TrimSpace(string(out))
-	if releaseSHA != headSHA {
-		return fmt.Errorf("%s is not a release commit; %s last changed at %s", headSHA, manifestPath, releaseSHA)
-	}
-	return nil
+	return requirePickedCommitAndReleaseFiles(root, manifest, headSHA, reviewedRef, manifestPath)
 }
 
 func normalizeVersion(value string) (string, string, error) {

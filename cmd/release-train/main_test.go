@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,11 +78,17 @@ func (repo *testRepository) prepareCandidate() (mainSHA, headSHA string) {
 	return mainSHA, headSHA
 }
 
-func (repo *testRepository) squashRelease() string {
+func (repo *testRepository) mergeRelease() (mergeSHA string) {
 	repo.t.Helper()
 	repo.git("switch", "-q", "main")
-	repo.git("merge", "--squash", "release/v0.12.0")
-	return repo.commit("chore(release): prepare v0.12.0")
+	repo.git("merge", "-q", "--no-ff", "-m", "Merge release/v0.12.0", "release/v0.12.0")
+	return repo.git("rev-parse", "HEAD")
+}
+
+func (repo *testRepository) validateRelease(head, reviewed string) error {
+	repo.t.Helper()
+	repo.t.Chdir(repo.root)
+	return run([]string{"release", "validate", "--head", head, "--main", "main", "--reviewed", reviewed}, io.Discard)
 }
 
 func TestManifestValidation(t *testing.T) {
@@ -165,6 +172,15 @@ func TestCandidateValidationRejectsUnsafeState(t *testing.T) {
 			wantErr: "expected absent",
 		},
 		{
+			name: "picked commit is not reviewed",
+			input: func(main, head string) candidateValidation {
+				input := validCandidateInput(main, head)
+				input.reviewedRef = main + "~1"
+				return input
+			},
+			wantErr: "does not contain the picked commit",
+		},
+		{
 			name: "version disagreement",
 			mutate: func(repo *testRepository, _, _ string) {
 				repo.write("VERSION", "0.12.1\n")
@@ -223,24 +239,24 @@ func TestCandidateValidationRejectsUnsafeState(t *testing.T) {
 
 func validCandidateInput(main, head string) candidateValidation {
 	return candidateValidation{
-		manifestPath: defaultManifestPath, currentMainRef: main, headRef: head,
+		manifestPath: defaultManifestPath, currentMainRef: main, reviewedRef: main, headRef: head,
 		tagStatus: "absent", otherOpenCandidates: 0,
 	}
 }
 
 func TestTheNextReleaseCompilesWhatLandedDuringThisOne(t *testing.T) {
 	repo := newTestRepository(t)
-	mainSHA, _ := repo.prepareCandidate()
+	mainSHA, releaseSHA := repo.prepareCandidate()
 	repo.git("switch", "-q", "main")
 	repo.write("later.txt", "later work\n")
 	repo.commit("fix(queue): later work")
-	releaseSHA := repo.squashRelease()
-	if _, err := validateAcceptedMain(repo.root, releaseSHA, defaultManifestPath); err != nil {
+	mergeSHA := repo.mergeRelease()
+	if err := repo.validateRelease(releaseSHA, mainSHA); err != nil {
 		t.Fatal(err)
 	}
 	fakeAttn(t, nil)
 
-	if got, want := repo.releaseTrain("notes", "range"), "<!-- changelog-commits: "+mainSHA+".."+releaseSHA+" -->\n"; got != want {
+	if got, want := repo.releaseTrain("notes", "range"), "<!-- changelog-commits: "+mainSHA+".."+mergeSHA+" -->\n"; got != want {
 		t.Fatalf("next release range = %q, want %q", got, want)
 	}
 	parts := repo.noteParts()
@@ -256,54 +272,67 @@ func TestTheNextReleaseCompilesWhatLandedDuringThisOne(t *testing.T) {
 	}
 }
 
-func TestAcceptedMainValidatesAReleaseMergedWithAMergeCommit(t *testing.T) {
+func TestReleaseValidationAcceptsAChangelogEditOnTheReleaseBranch(t *testing.T) {
 	repo := newTestRepository(t)
-	repo.prepareCandidate()
-	repo.git("switch", "-q", "main")
-	repo.git("merge", "-q", "--no-ff", "-m", "Merge release/v0.12.0", "release/v0.12.0")
-	if _, err := validateAcceptedMain(repo.root, repo.git("rev-parse", "HEAD"), defaultManifestPath); err != nil {
+	mainSHA, _ := repo.prepareCandidate()
+	data, err := os.ReadFile(filepath.Join(repo.root, "CHANGELOG.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo.write("CHANGELOG.md", strings.Replace(string(data), "Accepted change.", "Clearer words.", 1))
+	headSHA := repo.commit("reword the changelog")
+	repo.mergeRelease()
+	if err := repo.validateRelease(headSHA, mainSHA); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestAcceptedMainValidationRejectsUnsafeState(t *testing.T) {
+func TestReleaseValidationRejectsUnsafeState(t *testing.T) {
 	cases := []struct {
-		name    string
-		mutate  func(*testRepository)
-		wantErr string
+		name     string
+		mutate   func(repo *testRepository, mainSHA string)
+		reviewed string
+		unmerged bool
+		wantErr  string
 	}{
+		{name: "picked commit is not reviewed", reviewed: "main~2", wantErr: "does not contain the picked commit"},
+		{name: "release commit is not on main", unmerged: true, wantErr: "is not on main"},
+		{
+			name: "main was merged into the release branch",
+			mutate: func(repo *testRepository, _ string) {
+				repo.git("switch", "-q", "main")
+				repo.write("later.txt", "later work\n")
+				repo.commit("fix(queue): later work")
+				repo.git("switch", "-q", "release/v0.12.0")
+				repo.git("merge", "-q", "--no-ff", "-m", "Merge main", "main")
+			},
+			wantErr: "non-release file later.txt",
+		},
 		{
 			name: "version disagreement",
-			mutate: func(repo *testRepository) {
+			mutate: func(repo *testRepository, _ string) {
 				repo.write("VERSION", "0.12.1\n")
+				repo.commit("mismatch version")
 			},
 			wantErr: "expected 0.12.0",
 		},
 		{
-			name: "unrelated recorded main",
-			mutate: func(repo *testRepository) {
-				manifest, err := readManifest(filepath.Join(repo.root, defaultManifestPath))
-				if err != nil {
-					repo.t.Fatal(err)
-				}
+			name: "unrelated picked commit",
+			mutate: func(repo *testRepository, _ string) {
 				emptyTree := repo.git("hash-object", "-t", "tree", "/dev/null")
-				manifest.MainSHA = repo.git("commit-tree", emptyTree, "-m", "unrelated root")
-				repo.writeManifest(manifest)
+				unrelated := repo.git("commit-tree", emptyTree, "-m", "unrelated root")
+				repo.git("tag", "unrelated", unrelated)
+				repo.writeManifest(candidateManifest{Version: "0.12.0", MainSHA: unrelated})
+				repo.commit("record an unrelated commit")
 			},
-			wantErr: "recorded main is not an ancestor",
+			reviewed: "unrelated",
+			wantErr:  "not an ancestor of the release commit",
 		},
 		{
 			name: "changelog does not record the compiled commits",
-			mutate: func(repo *testRepository) {
-				manifest, err := readManifest(filepath.Join(repo.root, defaultManifestPath))
-				if err != nil {
-					repo.t.Fatal(err)
-				}
-				data, err := readRepositoryFile(repo.root, manifest.MainSHA, "CHANGELOG.md")
-				if err != nil {
-					repo.t.Fatal(err)
-				}
-				repo.write("CHANGELOG.md", string(data))
+			mutate: func(repo *testRepository, mainSHA string) {
+				repo.git("checkout", "-q", mainSHA, "--", "CHANGELOG.md")
+				repo.commit("drop the compiled changelog")
 			},
 			wantErr: "does not record the compiled commits",
 		},
@@ -311,12 +340,19 @@ func TestAcceptedMainValidationRejectsUnsafeState(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := newTestRepository(t)
-			repo.prepareCandidate()
-			repo.git("switch", "-q", "main")
-			repo.git("merge", "--squash", "release/v0.12.0")
-			tc.mutate(repo)
-			headSHA := repo.commit("chore(release): prepare v0.12.0")
-			_, err := validateAcceptedMain(repo.root, headSHA, defaultManifestPath)
+			mainSHA, _ := repo.prepareCandidate()
+			if tc.mutate != nil {
+				tc.mutate(repo, mainSHA)
+			}
+			headSHA := repo.git("rev-parse", "HEAD")
+			reviewed := tc.reviewed
+			if reviewed == "" {
+				reviewed = mainSHA
+			}
+			if !tc.unmerged {
+				repo.mergeRelease()
+			}
+			err := repo.validateRelease(headSHA, reviewed)
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("expected %q, got %v", tc.wantErr, err)
 			}

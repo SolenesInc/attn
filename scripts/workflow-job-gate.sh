@@ -1,22 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-workflow="${1:?usage: workflow-job-gate.sh <workflow> <sha> <event> <branch|-> <job> [<file for the run id and attempt>]}"
+workflow="${1:?usage: workflow-job-gate.sh <workflow> <sha> <event> <branch> <job> [<file for the run id and attempt>]}"
 sha="${2:?workflow SHA is required}"
 event="${3:?workflow event is required}"
-branch="${4:?workflow branch or - is required}"
+branch="${4:?workflow branch is required}"
 job="${5:?workflow job is required}"
 accepted_file="${6:-}"
 
-case "$workflow|$event|$branch|$job" in
-  'ci.yml|push|main|Acceptance'|'ci.yml|push|next|Acceptance'|'ci-macos.yml|push|main|Full macOS run'|\
-  'ci.yml|pull_request|-|App acceptance'|'ci.yml|push|main|App acceptance'|\
-  'app-acceptance.yml|workflow_dispatch|main|App acceptance') ;;
-  *)
-    echo "workflow job gate: unsupported receipt $workflow/$event/$branch/$job" >&2
-    exit 2
-    ;;
-esac
+receipt="$workflow|$event|$branch|$job"
+if ! [[ "$receipt" == 'app-acceptance.yml|workflow_dispatch|main|App acceptance' ||
+  "$receipt" =~ ^ci\.yml\|push\|release/v[0-9]+\.[0-9]+\.[0-9]+\|(Acceptance|App\ acceptance)$ ||
+  "$receipt" =~ ^ci-macos\.yml\|push\|release/v[0-9]+\.[0-9]+\.[0-9]+\|Full\ macOS\ run$ ]]; then
+  echo "workflow job gate: unsupported receipt $workflow/$event/$branch/$job" >&2
+  exit 2
+fi
 if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
   echo "workflow job gate: invalid SHA '$sha'" >&2
   exit 2
@@ -38,13 +36,10 @@ if [[ "$workflow" == app-acceptance.yml ]]; then
       sort -t $'\t' -k1,1 | tail -n 1 | cut -f 2-
   } || true)"
 else
-  runs_url+="&head_sha=$sha"
-  if [[ "$branch" != - ]]; then
-    runs_url+="&branch=$branch"
-  fi
+  runs_url+="&head_sha=$sha&branch=$branch"
   run_row="$({
     gh api --paginate "$runs_url" \
-      --jq '.workflow_runs[] | select(.head_sha == "'"$sha"'" and .event == "'"$event"'") | [.created_at, .id, .head_sha, .status, (.conclusion // "none"), .html_url, .run_attempt] | @tsv' |
+      --jq '.workflow_runs[] | select(.head_sha == "'"$sha"'" and .event == "'"$event"'" and .head_branch == "'"$branch"'") | [.created_at, .id, .head_sha, .status, (.conclusion // "none"), .html_url, .run_attempt] | @tsv' |
       sort -t $'\t' -k1,1 | tail -n 1 | cut -f 2-
   } || true)"
 fi
@@ -57,9 +52,7 @@ if [[ "$actual_binding" != "$run_binding" ]]; then
   echo "workflow job gate: $workflow run belongs to $actual_binding, expected $run_binding" >&2
   exit 1
 fi
-if [[ "$workflow|$job|$run_status/$run_conclusion" == 'ci.yml|App acceptance|in_progress/none' ]]; then
-  : # The current candidate run can still be aggregating after this job passed.
-elif [[ "$run_status/$run_conclusion" != "completed/success" ]]; then
+if [[ "$run_status/$run_conclusion" != "completed/success" ]]; then
   echo "workflow job gate: $workflow run is $run_status/${run_conclusion:-none}" >&2
   echo "$run_url" >&2
   exit 1

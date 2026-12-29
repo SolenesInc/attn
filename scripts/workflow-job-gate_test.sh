@@ -36,11 +36,12 @@ if [[ "$1 $2" == "api --paginate" ]] && [[ "$*" == *'/actions/workflows/app-acce
   exit 0
 fi
 if [[ "$1 $2" == "api --paginate" ]] && [[ "$*" == *'/actions/workflows/'*'/runs?'* ]]; then
+  branch="$(sed -E 's/.*[?&]branch=([^& ]+).*/\1/' <<<"$*")"
   event="$(sed -E 's/.*[?&]event=([a-z_]+).*/\1/' <<<"$*")"
-  jq -n --arg mode "${FAKE_RUN_MODE:-success}" --arg sha "$FAKE_RUN_SHA" --arg event "$event" \
+  jq -n --arg mode "${FAKE_RUN_MODE:-success}" --arg sha "$FAKE_RUN_SHA" --arg event "$event" --arg branch "$branch" \
     --arg status "${FAKE_RUN_STATUS:-completed}" --arg conclusion "$run_conclusion" '{workflow_runs: (
       if $mode == "missing" then [] else [
-        {created_at: "2026-08-29T10:00:00Z", id: 42, head_sha: $sha, event: $event, status: $status,
+        {created_at: "2026-08-29T10:00:00Z", id: 42, head_sha: $sha, head_branch: $branch, event: $event, status: $status,
          conclusion: (if $conclusion == "none" then null else $conclusion end),
          run_attempt: 3, html_url: "https://github.com/example/attn/actions/runs/42"}
       ] end)}' | jq -r "$filter"
@@ -70,6 +71,7 @@ export PATH="$work/bin:$PATH"
 export GITHUB_REPOSITORY=example/attn
 export FAKE_GH_LOG="$work/gh.log"
 sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+branch=release/v1.2.3
 export FAKE_RUN_SHA="$sha"
 export FAKE_RUN_STATUS=completed
 export FAKE_RUN_CONCLUSION=success
@@ -92,39 +94,39 @@ expect_failure() {
   fi
 }
 
-"$gate" ci.yml "$sha" push main Acceptance "$work/accepted" >"$work/success.out"
+"$gate" ci.yml "$sha" push "$branch" Acceptance "$work/accepted" >"$work/success.out"
 [[ "$(cat "$work/accepted")" == '42 3' ]] || { echo "the gate named run and attempt '$(cat "$work/accepted")', not '42 3'" >&2; exit 1; }
 grep -Fq 'ci.yml run 42 and Acceptance are green' "$work/success.out"
 grep -Fq 'api --paginate repos/example/attn/actions/workflows/ci.yml/runs?event=push' "$FAKE_GH_LOG"
 grep -Fq 'head_sha=' "$FAKE_GH_LOG"
 grep -Fq 'event=push' "$FAKE_GH_LOG"
-grep -Fq 'branch=main' "$FAKE_GH_LOG"
+grep -Fq 'branch=release/v1.2.3' "$FAKE_GH_LOG"
 
 : >"$FAKE_GH_LOG"
-"$gate" ci-macos.yml "$sha" push main 'Full macOS run' >"$work/full-macos-success.out"
+"$gate" ci-macos.yml "$sha" push "$branch" 'Full macOS run' >"$work/full-macos-success.out"
 grep -Fq 'ci-macos.yml run 42 and Full macOS run are green' "$work/full-macos-success.out"
 grep -Fq 'api --paginate repos/example/attn/actions/workflows/ci-macos.yml/runs?event=push' "$FAKE_GH_LOG"
 status=0
-"$gate" ci.yml "$sha" push main 'Full macOS run' >"$work/full-macos-linux.out" 2>&1 || status=$?
-if [ "$status" -ne 2 ] || ! grep -Fq 'unsupported receipt ci.yml/push/main/Full macOS run' "$work/full-macos-linux.out"; then
+"$gate" ci.yml "$sha" push "$branch" 'Full macOS run' >"$work/full-macos-linux.out" 2>&1 || status=$?
+if [ "$status" -ne 2 ] || ! grep -Fq 'unsupported receipt ci.yml/push/release/v1.2.3/Full macOS run' "$work/full-macos-linux.out"; then
   echo "the gate accepted Full macOS run from ci.yml, which no longer runs macOS jobs" >&2
   exit 1
 fi
 
-: >"$FAKE_GH_LOG"
-"$gate" ci.yml "$sha" pull_request - 'App acceptance' >"$work/pr-success.out"
-grep -Fq 'ci.yml run 42 and App acceptance are green' "$work/pr-success.out"
-grep -Fq 'event=pull_request' "$FAKE_GH_LOG"
-if grep -Fq 'branch=' "$FAKE_GH_LOG"; then
-  echo "pull-request App acceptance gate added a branch filter" >&2
-  exit 1
-fi
+for receipt in 'pull_request release/v1.2.3' 'push main' 'push release/v1.2.3-rc1'; do
+  read -r event other_branch <<<"$receipt"
+  status=0
+  "$gate" ci.yml "$sha" "$event" "$other_branch" Acceptance >"$work/other-receipt.out" 2>&1 || status=$?
+  if [ "$status" -ne 2 ] || ! grep -Fq "unsupported receipt ci.yml/$event/$other_branch/Acceptance" "$work/other-receipt.out"; then
+    echo "the gate accepted a $event run on $other_branch as a release receipt" >&2
+    exit 1
+  fi
+done
 
 export FAKE_RUN_STATUS=in_progress
 export FAKE_RUN_CONCLUSION=none
-"$gate" ci.yml "$sha" pull_request - 'App acceptance' >"$work/current-pr-success.out"
 expect_failure 'ci.yml run is in_progress/none' \
-  "$gate" ci.yml "$sha" push main Acceptance
+  "$gate" ci.yml "$sha" push "$branch" Acceptance
 export FAKE_RUN_STATUS=completed
 export FAKE_RUN_CONCLUSION=success
 
@@ -140,17 +142,17 @@ fi
 
 export FAKE_RUN_CONCLUSION=failure
 expect_failure 'ci.yml run is completed/failure' \
-  "$gate" ci.yml "$sha" push main Acceptance
+  "$gate" ci.yml "$sha" push "$branch" Acceptance
 export FAKE_RUN_CONCLUSION=success
 
 export FAKE_JOB_CONCLUSION=failure
 expect_failure 'Acceptance is completed/failure' \
-  "$gate" ci.yml "$sha" push main Acceptance
+  "$gate" ci.yml "$sha" push "$branch" Acceptance
 export FAKE_JOB_CONCLUSION=success
 
 export FAKE_JOB_MODE=missing
 expect_failure "has 0 'App acceptance' jobs" \
-  "$gate" ci.yml "$sha" pull_request - 'App acceptance'
+  "$gate" ci.yml "$sha" push "$branch" 'App acceptance'
 export FAKE_JOB_MODE=success
 
 export FAKE_RUN_MODE=missing

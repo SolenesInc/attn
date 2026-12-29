@@ -11,7 +11,8 @@ example: $0 v0.12.0
 Cut release/vX.Y.Z from the newest ${remote}/main commit that has green
 Acceptance, a VERSION file, and that ${remote}/reviewed contains, compile its changelog, bump versions, write the release manifest, and open a
 PR to main.
-Once merged, Acceptance on the release commit tags and publishes it. This
+CI checks the release commit on its branch. Once the PR is merged with a merge
+commit and those checks are green, that commit is tagged and published. This
 command never merges, tags, or starts a release.
 EOF
 }
@@ -99,8 +100,9 @@ fi
 
 reviewed_main_sha="$(git merge-base "${remote}/main" "${remote}/reviewed")"
 manifest=.github/release-candidate.yml
-if [[ "$(git rev-parse "${remote}/main:${manifest}")" != "$(git rev-parse "${reviewed_main_sha}:${manifest}")" ]]; then
-  echo "prepare release: ${remote}/reviewed does not contain the previous release commit" >&2
+current_manifest="$(git rev-parse "${remote}/main:${manifest}")"
+if [[ "$current_manifest" != "$(git rev-parse "${reviewed_main_sha}:${manifest}")" ]]; then
+  echo "prepare release: ${remote}/reviewed does not contain the merge of the previous release" >&2
   echo "reviewed: ${reviewed_main_sha}" >&2
   echo "run the review-main skill, or wait until reviewed contains it" >&2
   exit 1
@@ -112,6 +114,9 @@ previous_release_sha="$(
 main_sha=""
 acceptance_url=""
 for commit in $(git rev-list --first-parent "${previous_release_sha}..${reviewed_main_sha}"); do
+  if [[ "$(git rev-parse --verify --quiet "${commit}:${manifest}")" != "$current_manifest" ]]; then
+    break
+  fi
   if ! git cat-file -e "${commit}:VERSION" 2>/dev/null; then
     continue
   fi
@@ -126,7 +131,7 @@ for commit in $(git rev-list --first-parent "${previous_release_sha}..${reviewed
   fi
 done
 if [[ -z "$main_sha" ]]; then
-  echo "prepare release: no commit in ${previous_release_sha:0:12}..${reviewed_main_sha:0:12} has green Acceptance and the VERSION file the release train reads" >&2
+  echo "prepare release: no commit from the merge of the previous release to ${reviewed_main_sha:0:12} has green Acceptance and the VERSION file the release train reads" >&2
   echo "run the review-main skill, or wait for a reviewed commit to pass Acceptance" >&2
   exit 1
 fi
@@ -185,6 +190,7 @@ fi
 
 go run ./cmd/release-train candidate validate \
   --current-main "${remote}/main" \
+  --reviewed "$reviewed_main_sha" \
   --head "$candidate_sha" \
   --tag-status absent \
   --other-open-candidates 0
@@ -192,7 +198,7 @@ go run ./cmd/release-train candidate validate \
 cat >"$body" <<EOF
 ## TL;DR
 
-Releases accepted \`main\` commit [\`${main_sha:0:12}\`](${repo_url}/commit/${main_sha}) as ${version_tag}. Once this PR merges, Acceptance on the release commit tags it and starts publication.
+Releases accepted \`main\` commit [\`${main_sha:0:12}\`](${repo_url}/commit/${main_sha}) as ${version_tag}. The release ships candidate head \`${candidate_sha:0:12}\` and nothing else. Merging this PR approves it.
 
 ## Release
 
@@ -203,7 +209,7 @@ Releases accepted \`main\` commit [\`${main_sha:0:12}\`](${repo_url}/commit/${ma
 | Main Acceptance | [green check](${acceptance_url}) |
 | Candidate head | [\`${candidate_sha}\`](${repo_url}/commit/${candidate_sha}) |
 
-\`main\` may keep moving while this PR is open. Changes that land after the accepted commit ship with this release, and the next release's notes cover them.
+\`main\` may keep moving while this PR is open. Changes that land after the accepted commit ship with the next release.
 
 ## What changed
 
@@ -214,7 +220,8 @@ Releases accepted \`main\` commit [\`${main_sha:0:12}\`](${repo_url}/commit/${ma
 ## App acceptance
 
 CI builds the packaged Linux app and runs the real-app serial matrix on this exact
-candidate. If that job cannot cover the candidate, record a manual override:
+candidate, on the push of \`${release_branch}\`. If that job cannot cover the
+candidate, record a manual override:
 
 \`\`\`bash
 gh workflow run app-acceptance.yml \\
@@ -226,12 +233,15 @@ gh workflow run app-acceptance.yml \\
   -f outcome=passed
 \`\`\`
 
-A manual dispatch does not restart this candidate's CI run. Rerun CI after
-recording the override.
+A manual dispatch does not restart this candidate's CI run. Rerun the push run
+of CI after recording the override.
 
-Do not merge until \`PR gate\`, \`macOS PR gate\` and \`App acceptance\` are green on \`${candidate_sha}\`.
-If App acceptance cannot cover the merged release commit on \`main\` either, record
-the same receipt with \`candidate_sha\` set to that commit and rerun its CI.
+## Merge
+
+Merge once \`Acceptance\` and \`Full macOS run\` are green on \`${candidate_sha}\`.
+
+- Use a merge commit. A squash or a rebase leaves the checked commit off \`main\`, and the release is refused.
+- Do not update this branch from \`main\`. That adds other commits, and the release is refused.
 EOF
 
 echo "Pushing ${release_branch}..."
@@ -240,5 +250,5 @@ pr_url="$(gh pr create --base main --head "$release_branch" \
   --title "chore(release): prepare ${version_tag}" --body-file "$body")"
 
 echo "Opened release candidate ${pr_url}"
-echo "Next: review the changelog and merge once PR gate, macOS PR gate and App acceptance are green."
+echo "Next: review the changelog, wait until Acceptance and Full macOS run are green, and merge with a merge commit."
 echo "This command did not merge, tag, or start a release."

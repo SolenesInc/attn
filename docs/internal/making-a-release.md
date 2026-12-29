@@ -12,9 +12,27 @@ via `Attn-Seed:` trailers):
 
 - If `release.sh` stops because `reviewed` is behind, run
   `.agents/skills/review-main` or wait for review automation.
-- Merge the release PR once `PR gate`, `macOS PR gate`, and `App acceptance` are
-  green (if automated acceptance cannot cover the commit, record the manual
-  receipt printed in the release PR and rerun CI).
+- `release.sh` picks the newest commit of `main` that is in `reviewed` and has
+  green `Acceptance`. It adds one commit with the changelog, the version and the
+  manifest, pushes that commit as `release/vX.Y.Z`, and opens a PR.
+- The release ships the head of that PR. Work that lands on `main` after the
+  pick ships with the next release and needs no review for this one.
+- The changelog covers the commits after the previous pick. Dated sections that
+  someone wrote by hand since the last release are folded into the new one.
+- To reword the changelog, push to the release branch. CI then starts again.
+- Do not press **Update branch** on the PR. A release branch that holds any
+  other change is refused.
+- Wait until `Acceptance` and `Full macOS run` are green on the PR's head. They
+  come from the push of the release branch. The PR's own run checks only the
+  shape of the candidate. If automated acceptance cannot cover the commit,
+  record the manual receipt printed in the release PR and rerun CI's push run.
+- **Merge the PR with a merge commit.** The merge is the approval, and it brings
+  the changelog and the version to `main`. `main` asks for a linear history, so
+  a repository admin has to merge. A squash or a rebase leaves the checked
+  commit off `main`, and the release is refused.
+- After the merge, the workflow `Release merged candidate` tags the PR's head
+  and starts the publication. If you merge before CI finishes, it tags when CI
+  is green.
 - **Hotfix:** fix forward on `main`, then release a patch version.
 - Update What's New (`native/crates/attn-app/src/whats_new/`) for milestones.
 
@@ -27,18 +45,45 @@ via `Attn-Seed:` trailers):
   gh workflow run release-macos-app.yml -f version=0.16.0
   ```
 
-- **Retry a failed publish** (refuses any tag not in `reviewed`):
+- **Retry a failed publish** (runs every gate on the tag again):
 
   ```sh
   gh api --method POST repos/SolenesInc/attn/dispatches \
     -f event_type=release -F 'client_payload[tag]=<tag>'
   ```
 
-- If `Acceptance` or `Full macOS run` fails on the release commit, fix on `main`
-  and re-run `release.sh` with the same version. A macOS job that no runner
-  picked up needs no fix: the workflow `Restart lost macOS jobs` starts it
-  again, within the limits in the `sheriff` skill's Gotchas. If the job is
-  still lost after that, rerun it yourself.
+- **Fix a broken candidate:** land the fix on `main`, and wait until it is in
+  `reviewed` with green `Acceptance`. Close the release PR if it is open, delete
+  its branch, and run `release.sh` again with the same version. The new pick
+  contains the fix and everything that landed before the fix. Do not
+  cherry-pick the fix onto the release branch, because the release is then
+  refused. If you had already merged the PR, `reviewed` must contain that merge
+  first.
+
+- **The PR conflicts with `main`:** this happens when `CHANGELOG.md` changed on
+  `main` after the pick. Do not use GitHub's **Resolve conflicts**, because it
+  merges `main` into the release branch. Once the checks are green, a
+  repository admin resolves it in the merge commit instead. Keep the release's
+  section, and put the entries that landed after the pick in a dated section
+  above it:
+
+  ```sh
+  git fetch origin
+  git switch --detach origin/main
+  git merge --no-ff origin/release/vX.Y.Z
+  git add CHANGELOG.md && git commit --no-edit
+  git push --no-verify origin HEAD:main
+  ```
+
+- **The tag is refused:** GitHub can refuse to let a workflow tag a commit whose
+  workflow files differ from `main`. The log of `Release merged candidate` then
+  prints the two commands that create the tag and start the release. Run them
+  only from that log, because it prints them after every gate has passed.
+
+- **Lost macOS job:** a macOS job that no runner picked up needs no fix. The
+  workflow `Restart lost macOS jobs` starts it again, within the limits in the
+  `sheriff` skill's Gotchas. If the job is still lost after that, rerun it
+  yourself.
 
 - **Rehearse the Linux programs without releasing.** Give it a commit and a
   run whose preflight built that commit with the `public` profile. The
@@ -52,10 +97,10 @@ via `Attn-Seed:` trailers):
 
 ## Where the Linux programs of a release come from
 
-- On the commit that prepares a release, CI's Release Preflight builds attnd
-  and attn with the Cargo profile `public` defined in `rust/Cargo.toml` and
-  `cli/Cargo.toml`. It checks attnd, attn, and attn-pty-host, and uploads them
-  with a `bundle.json` for seven days.
+- On the push of a release branch, CI's Release Preflight builds attnd and attn
+  for both architectures with the Cargo profile `public` defined in
+  `rust/Cargo.toml` and `cli/Cargo.toml`. It checks attnd, attn, and
+  attn-pty-host, and uploads them with a `bundle.json` for seven days.
 - `release-linux.yml` takes the bundle of the CI run and attempt that
   `scripts/release-tag-gate.sh` accepted, writes the release's identity into a
   copy of attnd and runs the checks again.

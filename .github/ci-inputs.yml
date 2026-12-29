@@ -10,7 +10,7 @@
 # scripts/native-host-reads holds native code to, and pty_upgrade_macos only
 # the PTY paths. The nightly run covers the rest.
 #
-# release_preflight decides only for pull requests. On main its jobs run in the
+# release_preflight decides only for pull requests. Its jobs also run in the
 # nightly run, in a run started by hand and on the release commit, and in no
 # other run. The group leaves out the sources its jobs compile and keeps what
 # decides how a release is built. Other jobs compile those sources for amd64

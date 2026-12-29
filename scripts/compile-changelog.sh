@@ -31,13 +31,18 @@ go run ./cmd/release-train notes split "$PARTS"
 MARKER="$(go run ./cmd/release-train notes range)"
 MARKER_PATTERN='^<!-- changelog-(fragments-sha256: [0-9a-f]{64}|commits: [0-9a-f]*\.\.[0-9a-f]+) -->$'
 
-TOP_DATE="$(grep -m1 -o '^## \[[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}\]' CHANGELOG.md | tr -d '#[] ' || true)"
 EXISTING_SECTION=""
 EXISTING_MARKERS=""
-REPLACE_TOP=0
-if [[ "$TOP_DATE" == "$TODAY" ]]; then
-  REPLACE_TOP=1
-  EXISTING_SECTION="$(awk '/^## \[/{n++} n==1 && !/^---$/' CHANGELOG.md)"
+FOLD_COUNT="$(awk -v today="## [${TODAY}]" -v marker='^<!-- changelog-(fragments-sha256|commits): ' '
+  function close_section() {
+    if (n && !stop) { if (!marked || current) folded = n; if (marked) stop = 1 }
+  }
+  /^## \[/ { close_section(); n++; marked = 0; current = ($0 == today) }
+  $0 ~ marker { marked = 1 }
+  END { close_section(); print folded + 0 }
+' CHANGELOG.md)"
+if [[ "$FOLD_COUNT" -gt 0 ]]; then
+  EXISTING_SECTION="$(awk -v count="$FOLD_COUNT" '/^## \[/{n++} n>=1 && n<=count && !/^---$/' CHANGELOG.md)"
   EXISTING_MARKERS="$(printf '%s\n' "$EXISTING_SECTION" | grep -E "$MARKER_PATTERN" || true)"
   EXISTING_SECTION="$(printf '%s\n' "$EXISTING_SECTION" | grep -Ev "$MARKER_PATTERN" || true)"
 fi
@@ -70,11 +75,12 @@ and nothing after the last bullet. No preamble, no code fences.
 If no change merits a user-facing bullet, output exactly: EMPTY"
 
 FOLD_EXISTING=""
-if [[ "$REPLACE_TOP" -eq 1 ]]; then
+if [[ "$FOLD_COUNT" -gt 0 ]]; then
   FOLD_EXISTING="
 
-CHANGELOG.md already has a section for ${TODAY}. Fold its bullets into the
-one section you write (rewriting bullets is fine):
+CHANGELOG.md already describes some of these changes in the text below. Fold
+its bullets into the one section you write, with one bullet for each change
+(rewriting bullets is fine):
 
 ${EXISTING_SECTION}"
 fi
@@ -156,7 +162,7 @@ else
       DRAFTS+=("$draft")
     fi
   done
-  if [[ "${#DRAFTS[@]}" -eq 0 && "$REPLACE_TOP" -eq 0 ]]; then
+  if [[ "${#DRAFTS[@]}" -eq 0 && "$FOLD_COUNT" -eq 0 ]]; then
     SECTION=""
   else
     echo "merging ${#DRAFTS[@]} drafts with claude..."
@@ -165,7 +171,7 @@ else
 fi
 
 if [[ -z "$SECTION" ]]; then
-  if [[ "$REPLACE_TOP" -eq 1 ]]; then
+  if [[ "$FOLD_COUNT" -gt 0 ]]; then
     SECTION="$EXISTING_SECTION"
   else
     SECTION="## [${TODAY}]"$'\n\n'"No changes users will notice."
@@ -177,24 +183,20 @@ if [[ -n "$EXISTING_MARKERS" ]]; then
 fi
 SECTION+=$'\n\n'"$MARKER"
 
-SECTION="$SECTION" REPLACE_TOP="$REPLACE_TOP" python3 - <<'PY'
+SECTION="$SECTION" FOLD_COUNT="$FOLD_COUNT" python3 - <<'PY'
 import os, re
 
 section = os.environ["SECTION"].strip()
-replace_top = os.environ["REPLACE_TOP"] == "1"
+fold_count = int(os.environ["FOLD_COUNT"])
 
 with open("CHANGELOG.md") as fh:
     content = fh.read()
 
-m = re.search(r"(?m)^## \[", content)
-if not m:
+starts = [m.start() for m in re.finditer(r"(?m)^## \[", content)] + [len(content)]
+if len(starts) == 1:
     raise SystemExit("CHANGELOG.md has no dated sections; refusing to guess")
 
-head, rest = content[: m.start()], content[m.start() :]
-if replace_top:
-    # Drop the existing top section up to (and including) its trailing --- line.
-    parts = rest.split("\n---\n", 1)
-    rest = parts[1].lstrip("\n") if len(parts) > 1 else ""
+head, rest = content[: starts[0]], content[starts[fold_count] :]
 
 with open("CHANGELOG.md", "w") as fh:
     fh.write(head + section + "\n\n---\n\n" + rest)

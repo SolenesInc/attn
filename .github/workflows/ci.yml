@@ -6,7 +6,7 @@ env:
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/v*']
   pull_request:
   schedule:
     - cron: '47 2 * * *'
@@ -17,17 +17,13 @@ concurrency:
     ci-${{ github.event.pull_request.number
     || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     && format('full-{0}', github.run_id))
-    || (github.ref == 'refs/heads/main'
-    && (startsWith(github.event.head_commit.message, 'chore(release): prepare v')
-    || (startsWith(github.event.head_commit.message, 'Merge pull request ')
-    && contains(github.event.head_commit.message, '/release/v')))
-    && github.sha)
     || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   changes:
     name: Changes
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release/v')
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -65,16 +61,8 @@ jobs:
       - name: Decide whether every group runs
         id: full
         env:
-          BEFORE: ${{ github.event.before }}
-          FULL_EVENT: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/v')) }}
-          MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        run: |
-          full="$FULL_EVENT"
-          if [ "$MAIN_PUSH" = true ] && [ -n "$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- .github/release-candidate.yml)" ]; then
-            full=true
-          fi
-          echo "full=$full" >> "$GITHUB_OUTPUT"
-          echo "full run: $full"
+          FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')) }}
+        run: echo "full=$FULL" | tee -a "$GITHUB_OUTPUT"
 
       - name: Compute inputs keys
         id: keys
@@ -162,14 +150,8 @@ jobs:
 
   release-candidate:
     name: Release candidate
-    # Waits on app-acceptance because candidate-gate.sh reads that job's result.
-    needs: [app-acceptance]
-    if: >-
-      !cancelled() && github.event_name == 'pull_request' &&
-      startsWith(github.head_ref, 'release/v')
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/v')
     permissions:
-      actions: read
-      checks: read
       contents: read
       pull-requests: read
     runs-on: ubuntu-24.04
@@ -185,7 +167,7 @@ jobs:
 
       - name: Validate the release candidate
         run: >-
-          ./scripts/candidate-gate.sh origin/main
+          ./scripts/candidate-gate.sh origin/main origin/reviewed
           "${{ github.event.pull_request.head.sha }}"
           "${{ github.head_ref }}"
 
@@ -252,12 +234,12 @@ jobs:
 
       - name: Check migration history
         env:
-          MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          MIGRATION_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || github.sha }}
         run: make check-migrations
 
       - name: Regenerate and diff
         env:
-          HOME_GATEWAY_COMPAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          HOME_GATEWAY_COMPAT_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || github.sha }}
         run: make check-types check-schema check-home-gateway-compat
 
       - name: Check, lint and test the Blood tools
@@ -325,7 +307,7 @@ jobs:
 
       - name: Check prompt catalog, scenarios and readers
         env:
-          PROMPT_READERS_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          PROMPT_READERS_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || github.sha }}
         run: make check-prompts
 
   # The one debug attnd of the run, for every Linux job that drives attnd. Release Preflight builds the release ones.
@@ -755,7 +737,6 @@ jobs:
       - name: Gate app acceptance
         env:
           EVENT_NAME: ${{ github.event_name }}
-          HEAD_BRANCH: ${{ github.head_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           NATIVE_RESULT: ${{ needs.changes.outputs.app_acceptance == 'carried' && 'carried' || needs.app-acceptance-native.result }}
         run: |
@@ -763,8 +744,7 @@ jobs:
             echo "app acceptance: for $HEAD_SHA the native Linux serial matrix is $NATIVE_RESULT"
             exit 0
           fi
-          if [[ "$EVENT_NAME/$HEAD_BRANCH" =~ ^pull_request/release/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || \
-            [ "$EVENT_NAME/$GITHUB_REF" = push/refs/heads/main ]; then
+          if [[ "$EVENT_NAME/$GITHUB_REF" =~ ^push/refs/heads/(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             ./scripts/workflow-job-gate.sh \
               app-acceptance.yml "$HEAD_SHA" workflow_dispatch main 'App acceptance'
             echo "app acceptance: manual receipt covers $HEAD_SHA"
@@ -781,13 +761,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/release-preflight.yml
     with:
-      # The commit that prepares a release, as the concurrency group above recognizes it.
-      attnd_profile: >-
-        ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
-        && (startsWith(github.event.head_commit.message, 'chore(release): prepare v')
-        || (startsWith(github.event.head_commit.message, 'Merge pull request ')
-        && contains(github.event.head_commit.message, '/release/v')))
-        && 'public' || 'release' }}
+      attnd_profile: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')) && 'public' || 'release' }}
 
   pr-gate:
     name: PR gate
@@ -828,7 +802,7 @@ jobs:
 
   acceptance:
     name: Acceptance
-    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: always() && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')))
     needs:
       - changes
       - generated-types
@@ -873,11 +847,11 @@ jobs:
       - name: Aggregate exact-SHA acceptance
         env:
           CARRIED_JSON: ${{ needs.changes.outputs.carried }}
-        run: ./scripts/ci-acceptance.sh release-preflight
+        run: ./scripts/ci-acceptance.sh ${{ needs.changes.outputs.full != 'true' && 'release-preflight' || '' }}
 
       - name: Choose the pass records to write
         id: passed
-        if: '!cancelled()'
+        if: "!cancelled() && github.ref == 'refs/heads/main'"
         run: scripts/ci-pass-records passed | tr ' ' '=' >> "$GITHUB_OUTPUT"
 
       - name: Record cli's pass

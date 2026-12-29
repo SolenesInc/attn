@@ -1,20 +1,22 @@
-name: Release accepted main
+name: Release merged candidate
 
 on:
   workflow_run:
     workflows: [CI, CI macOS]
     types: [completed]
-    branches: [main]
+    branches: ['release/v*']
   push:
-    branches: [reviewed]
+    branches: [main]
+    paths: [.github/release-candidate.yml]
 
 concurrency:
-  group: release-accepted-main
+  group: release-merged-candidate
   cancel-in-progress: false
 
 jobs:
   release:
-    name: Release accepted main
+    name: Release merged candidate
+    if: github.event_name == 'push' || github.event.workflow_run.event == 'push'
     permissions:
       actions: write
       checks: read
@@ -31,8 +33,9 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Tag and dispatch the newest reviewed release commit
+      - name: Tag and dispatch the newest merged release commit
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          CHECKED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: ./scripts/release-after-acceptance.sh

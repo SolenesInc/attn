@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-current_main_ref="${1:?usage: candidate-gate.sh <current-main-ref> <head-ref> <head-branch>}"
-head_ref="${2:?candidate head ref is required}"
-head_branch="${3:?candidate head branch is required}"
+current_main_ref="${1:?usage: candidate-gate.sh <current-main-ref> <reviewed-ref> <head-ref> <head-branch>}"
+reviewed_ref="${2:?reviewed ref is required}"
+head_ref="${3:?candidate head ref is required}"
+head_branch="${4:?candidate head branch is required}"
 
-for tool in gh git go jq; do
+for tool in gh git go; do
   command -v "$tool" >/dev/null || {
     echo "candidate gate: missing $tool" >&2
     exit 2
@@ -45,21 +46,13 @@ fi
 
 candidate_args=(
   --current-main "$current_main_ref"
+  --reviewed "$reviewed_ref"
   --head "$head_ref"
   --tag-status absent
   --other-open-candidates "$other_count"
 )
 require_remote_tag_absent "${RELEASE_TRAIN_REMOTE:-origin}" "v${version}" \
   "candidate gate" "tag v${version} already exists"
-candidate_sha="$(git rev-parse --verify "${head_ref}^{commit}")"
-if "$script_root/workflow-job-gate.sh" \
-  ci.yml "$candidate_sha" pull_request - 'App acceptance'; then
-  echo "candidate gate: CI App acceptance is green for $candidate_sha"
-else
-  "$script_root/workflow-job-gate.sh" \
-    app-acceptance.yml "$candidate_sha" workflow_dispatch main 'App acceptance'
-  echo "candidate gate: manual App acceptance override is green for $candidate_sha"
-fi
 
 go run ./cmd/release-train candidate validate "${candidate_args[@]}"
 echo "candidate gate: $head_branch is a valid release candidate"
