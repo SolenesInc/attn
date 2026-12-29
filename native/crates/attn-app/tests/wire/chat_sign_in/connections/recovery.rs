@@ -402,6 +402,31 @@ fn emptying_a_limited_draft_or_answering_a_later_message_retires_send_anyway() {
 }
 
 #[test]
+fn a_prompt_from_history_needs_its_own_attempt_at_the_limit() {
+    let mut world = limited(GO, 600);
+    let mut history = rows();
+    history.as_array_mut().unwrap().push(json!({
+        "_tag":"user", "id":"u2", "entry":5, "text":"Check the fix"
+    }));
+    emit(&mut world, 2, true, timeline(history, at(GO)));
+    send_words(&mut world, "different draft");
+    assert!(shows(&world, ANYWAY));
+    press_chord(&mut world, "ctrl+r");
+    press(&mut world, Key::Enter);
+    assert_eq!(composed(&world), "Check the fix");
+    assert!(!shows(&world, ANYWAY));
+    press_chord(&mut world, "mod+a");
+    press(&mut world, Key::Backspace);
+    press(&mut world, Key::Up);
+    press(&mut world, Key::Enter);
+    assert!(shows(&world, ANYWAY));
+    press(&mut world, Key::Up);
+    assert_eq!(composed(&world), "Fix the bug");
+    assert!(!shows(&world, ANYWAY));
+    assert!(sent(&world, "chat_send").is_empty());
+}
+
+#[test]
 fn a_draft_waiting_at_a_limit_never_offers_to_send_another_chats_words() {
     let daemon = attnx();
     offers(&daemon, FIRST_MODELS);

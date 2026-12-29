@@ -360,7 +360,7 @@ impl Talk {
             }
         }
         rebuilt.into_draft(&mut self.draft);
-        self.drop_empty_attempt();
+        self.attempt = None;
     }
 }
 
@@ -2398,8 +2398,7 @@ fn step_history(state: &mut State, session: &str, up: bool) -> bool {
             });
         } else {
             talk.draft.replace_text(nav.saved_draft);
-            talk.drop_empty_attempt();
-            talk.history_nav = None;
+            talk.forget_typing();
         }
         changed(state);
         true
