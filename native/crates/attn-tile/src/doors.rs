@@ -139,6 +139,7 @@ pub(crate) struct Call {
     pub(crate) args: Data,
     pub(crate) write: Option<Change>,
     pub(crate) agent: Option<Rc<str>>,
+    pub(crate) pressed: bool,
     pub(crate) done: Done,
 }
 
@@ -356,6 +357,7 @@ impl Doors {
             args: Data::Map(BTreeMap::from([("url".to_owned(), Data::from(url))])),
             write: None,
             agent: input_tag::current(),
+            pressed: input_tag::persons_press(),
             done: Done::Surface(Box::new(|_, _| {})),
         });
     }
@@ -650,6 +652,7 @@ pub(crate) fn bind(
             args,
             write: None,
             agent: input_tag::current(),
+            pressed: input_tag::persons_press(),
             done: Done::Script(done),
         });
         Ok(())
@@ -739,6 +742,7 @@ pub(crate) fn bind_store_writes(
                 args: Data::Nil,
                 write: Some(change),
                 agent: input_tag::current(),
+                pressed: input_tag::persons_press(),
                 done: Done::Script(done),
             });
             Ok(())

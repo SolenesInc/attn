@@ -153,6 +153,27 @@ impl Inner {
         f: impl FnOnce(Option<&mut Tx>),
     ) {
         let _tag = tx.as_deref().map(input_tag::of);
+        self.around(s, tx, kind, f);
+    }
+
+    pub(crate) fn around_press<S: 'static>(
+        &self,
+        s: &mut S,
+        tx: &mut Tx,
+        kind: &str,
+        f: impl FnOnce(Option<&mut Tx>),
+    ) {
+        let _tag = input_tag::of_press(tx);
+        self.around(s, Some(tx), kind, f);
+    }
+
+    fn around<S: 'static>(
+        &self,
+        s: &mut S,
+        tx: Option<&mut Tx>,
+        kind: &str,
+        f: impl FnOnce(Option<&mut Tx>),
+    ) {
         let Some(hook) = self.options.around.clone() else {
             return f(tx);
         };

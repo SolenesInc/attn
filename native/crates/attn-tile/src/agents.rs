@@ -383,7 +383,7 @@ fn agent_row<S: 'static>(
         };
         Ok(match args.press_later("onChainHover") {
             Some(p) => row.on_hover_change(move |s: &mut S, entered, tx: &mut Tx| {
-                p.run(s, tx, vec![("entered", Data::Bool(entered))]);
+                p.hear(s, tx, vec![("entered", Data::Bool(entered))]);
             }),
             None => row,
         })

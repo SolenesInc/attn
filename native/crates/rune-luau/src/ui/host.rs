@@ -119,6 +119,15 @@ impl Press {
     pub fn run<S: 'static>(&self, s: &mut S, tx: &mut rune::Tx, fields: Vec<(&'static str, Data)>) {
         super::run_press(s, tx, &self.cb, self.key.as_deref(), &fields.into());
     }
+
+    pub fn hear<S: 'static>(
+        &self,
+        s: &mut S,
+        tx: &mut rune::Tx,
+        fields: Vec<(&'static str, Data)>,
+    ) {
+        super::run_heard(s, tx, &self.cb, self.key.as_deref(), &fields.into());
+    }
 }
 
 impl NodeArgs {

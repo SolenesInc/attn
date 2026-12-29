@@ -4910,6 +4910,116 @@ fn a_handler_that_waits_keeps_whose_press_it_answers_while_another_presses() {
     }
 }
 
+const PRESSES: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local canvas = attn.canvas("pad")
+
+local function from(name)
+	return function() attn.run("reply", { from = name }) end
+end
+
+task.delay(0.05, from("load"))
+
+return {
+	render = function()
+		return ui.keys({ key = "keys", keys = { { "j", "next" } }, onKey = from("key"), onText = from("text") }, {
+			ui.col({ grow = 1 }, {
+				ui.button({ key = "send", label = "Send", onPress = function()
+					task.spawn(from("spawned"))
+					task.defer(from("deferred"))
+					task.delay(0.05, from("timer"))
+					task.spawn(function()
+						task.wait(0.05)
+						attn.run("reply", { from = "waited" })
+					end)
+					attn.run("reply", { from = "press" })
+					attn.run("reply", { from = "press after" })
+				end }),
+				ui.field({ key = "say", label = "Say", onFocus = from("focus"), onChange = from("change"), onSubmit = from("submit") }),
+				ui.box({ w = 80, h = 60 }, { ui.canvas({ key = "pad", grow = 1, onPointer = from("pointer") }) }),
+			}),
+		})
+	end,
+}
+"#;
+
+fn pressed(window: &mut Window) -> BTreeMap<String, bool> {
+    let mut ran = BTreeMap::new();
+    for _ in 0..12 {
+        for call in std::mem::take(&mut window.world_mut().called) {
+            ran.insert(from(&call).to_owned(), call.pressed);
+            call.outcome.ok();
+        }
+        window.frames(1);
+    }
+    ran
+}
+
+fn ran<const N: usize>(from: [(&str, bool); N]) -> BTreeMap<String, bool> {
+    from.map(|(from, pressed)| (from.to_owned(), pressed))
+        .into()
+}
+
+fn after_send(by_press: bool) -> BTreeMap<String, bool> {
+    ran([
+        ("press", by_press),
+        ("spawned", by_press),
+        ("deferred", false),
+        ("timer", false),
+        ("waited", false),
+        ("press after", false),
+    ])
+}
+
+#[test]
+fn only_the_persons_own_click_or_key_runs_a_command_as_their_press_until_the_script_waits() {
+    let mut window = Window::screen("agents", PRESSES);
+    window.update(|world| {
+        (world.scripts).keep_fields(|world: &mut World| world.scripts.fields_mut());
+    });
+    window.frames(2);
+    assert_eq!(pressed(&mut window), ran([("load", false)]));
+
+    press(&mut window, "agents", "send");
+    assert_eq!(pressed(&mut window), after_send(true));
+
+    agent_presses(&mut window, "r1", "send");
+    assert_eq!(pressed(&mut window), after_send(false), "an agent's click");
+
+    let pad = part_key("agents", "pad");
+    let (x, y) = window.rt.find(&pad).expect("the canvas is drawn");
+    window.rt.pointer_move(x, y);
+    window.frames(1);
+    assert_eq!(pressed(&mut window), ran([("pointer", false)]));
+
+    press(&mut window, "agents", "say.input");
+    assert_eq!(pressed(&mut window), ran([("focus", false)]));
+    for key in [rune::Key::Text("h".into()), rune::Key::Enter] {
+        window.rt.key(rune::KeyEvent {
+            key,
+            mods: rune::Mods::default(),
+        });
+        window.frames(1);
+    }
+    assert_eq!(
+        pressed(&mut window),
+        ran([("change", false), ("submit", true)])
+    );
+
+    focus_screen(&mut window, "agents");
+    pressed(&mut window);
+    for key in ["j", "q"] {
+        window.rt.key(rune::KeyEvent {
+            key: rune::Key::Text(key.into()),
+            mods: rune::Mods::default(),
+        });
+        window.frames(1);
+    }
+    assert_eq!(pressed(&mut window), ran([("key", true), ("text", false)]));
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+}
+
 const CONTROLS: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")

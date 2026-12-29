@@ -370,6 +370,7 @@ pub(crate) fn poll(lua: &Lua, now: f64) -> usize {
     }) else {
         return 0;
     };
+    let _no_press = input_tag::scope(None);
     let mut resumed = 0;
     let mut done = done.into_iter();
     while !crate::watchdog::spent()
@@ -399,6 +400,7 @@ pub(crate) fn poll(lua: &Lua, now: f64) -> usize {
 
 /// Runs deferred tasks until none are left, including ones they defer.
 pub(crate) fn drain_defers(lua: &Lua) -> usize {
+    let _no_press = input_tag::scope(None);
     let mut n = 0;
     while let Some((thread, args)) = with(lua, |s| s.defers.pop_front()).flatten() {
         if thread.status() == ThreadStatus::Resumable {

@@ -97,6 +97,7 @@ pub struct Called<K = String> {
     /// The name of the agent whose input led to it, or "" for one without a name; none for the person
     /// or the script itself.
     pub agent: Option<Rc<str>>,
+    pub pressed: bool,
     pub outcome: Outcome,
 }
 
@@ -1278,6 +1279,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 args: call.args,
                 write: call.write,
                 agent: call.agent,
+                pressed: call.pressed,
                 outcome: Outcome {
                     done: Some(call.done),
                     run: None,

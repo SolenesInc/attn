@@ -435,8 +435,9 @@ fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
             let dismiss = args.press_later("onDismiss");
             let modal = dismiss.is_some();
             if let Some(p) = dismiss {
-                shown =
-                    shown.modal_tx(true, move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
+                shown = shown.modal_tx(true, move |s: &mut S, tx: &mut Tx| {
+                    p.hear(s, tx, Vec::new())
+                });
             }
             let shown = args.on_hover(shown, "onHover");
             return Ok(opened(&doors, anchor, modal, None, move |anchor| {
@@ -551,7 +552,9 @@ fn titled<S: 'static>(
     let dismiss = args.press_later("onDismiss");
     let modal = dismiss.is_some();
     if let Some(p) = dismiss {
-        shown = shown.modal_tx(true, move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
+        shown = shown.modal_tx(true, move |s: &mut S, tx: &mut Tx| {
+            p.hear(s, tx, Vec::new())
+        });
     }
     Ok((shown, modal))
 }
@@ -603,7 +606,7 @@ fn menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             built = built.group_label(title.to_owned());
         }
         if let Some(p) = args.press_later("onDismiss") {
-            built = built.on_close_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
+            built = built.on_close_tx(move |s: &mut S, tx: &mut Tx| p.hear(s, tx, Vec::new()));
         }
         let pick = args.press_later("onPick");
         let mut first = None;
@@ -711,13 +714,6 @@ fn snooze_menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         if !wait && on_wait.is_none() {
             return Err("needs onWait, which its \"Wait until…\" runs, or wait = true".into());
         }
-        let runs = |press: Option<Press>| {
-            move |s: &mut S, tx: &mut Tx| {
-                if let Some(press) = &press {
-                    press.run(s, tx, vec![]);
-                }
-            }
-        };
         let (key, anchor) = (doors.borrow().part(&own), doors.borrow().part(&anchor));
         let opened_ms = opened_at(&doors, &own, &screen);
         let t = doors.borrow().tokens(args.dark());
@@ -733,8 +729,16 @@ fn snooze_menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                     ],
                 );
             },
-            wait: runs(on_wait),
-            close: runs(close),
+            wait: move |s: &mut S, tx: &mut Tx| {
+                if let Some(wait) = &on_wait {
+                    wait.run(s, tx, vec![]);
+                }
+            },
+            close: move |s: &mut S, tx: &mut Tx| {
+                if let Some(close) = &close {
+                    close.hear(s, tx, vec![]);
+                }
+            },
         };
         let built = SnoozeMenu {
             key: &key,
@@ -830,7 +834,7 @@ fn field<S: 'static>(
                 let event = vec![("text", Data::from(field.edit.text.clone()))];
                 d.borrow_mut().fields.insert(keyed.clone(), field);
                 if let Some(p) = &on_change {
-                    p.run(s, tx, event);
+                    p.hear(s, tx, event);
                 }
             }));
             let keys = TileKeys {
@@ -892,7 +896,7 @@ fn field<S: 'static>(
                 fields(s).edit(&focus_of.0, &focus_of.1).focused = focused;
             }
             if let Some(p) = &on_focus {
-                p.run(s, tx, vec![("focused", Data::Bool(focused))]);
+                p.hear(s, tx, vec![("focused", Data::Bool(focused))]);
             }
         }));
         if let (Some(p), Some(pastes)) = (args.press_later("onPaste"), pastes.clone()) {
@@ -902,7 +906,7 @@ fn field<S: 'static>(
                         return false;
                     };
                     let event = pastes(s, image, tx);
-                    p.run(s, tx, event);
+                    p.hear(s, tx, event);
                     true
                 },
             ));
@@ -1272,7 +1276,7 @@ impl TileKeys {
         let Some(p) = &self.text else {
             return false;
         };
-        p.run(
+        p.hear(
             s,
             tx,
             vec![("text", Data::from(text)), ("paste", Data::Bool(paste))],
@@ -1295,7 +1299,7 @@ impl TileKeys {
         let Some(p) = &self.paste else {
             return false;
         };
-        p.run(s, tx, pasted);
+        p.hear(s, tx, pasted);
         true
     }
 }
@@ -1473,7 +1477,7 @@ fn drag<S: 'static>() -> HostNode {
                     Phase::Up => "up",
                 };
                 if let Some(p) = &press {
-                    p.run(
+                    p.hear(
                         s,
                         tx,
                         vec![
@@ -1522,7 +1526,7 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
                 moved.borrow_mut().pointer = (e.x, e.y, true, e.pressing);
                 match &handler {
                     Some(p) => {
-                        p.run(
+                        p.hear(
                             s,
                             tx,
                             vec![

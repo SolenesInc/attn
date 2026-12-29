@@ -117,7 +117,7 @@ fn tells<S: 'static>(slid: Rc<RefCell<Slid>>, on_change: Option<Press>) -> Hears
         };
         match (&on_change, chosen) {
             (Some(on_change), Some(value)) => {
-                on_change.run(s, tx, vec![("value", Data::Number(value.into()))])
+                on_change.hear(s, tx, vec![("value", Data::Number(value.into()))])
             }
             _ => tx.live_only(),
         }

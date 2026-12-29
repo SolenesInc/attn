@@ -1430,6 +1430,7 @@ fn dispatch_action(
         args: Data::Map(args),
         write: None,
         agent,
+        pressed: false,
         done,
     });
 }
