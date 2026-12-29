@@ -371,6 +371,13 @@ impl Message {
         self.text.is_empty() && self.pictures.is_empty() && self.files.is_empty()
     }
 
+    fn changes_the_model(&self) -> bool {
+        matches!(
+            self.text.split_whitespace().next(),
+            Some("/model" | "/effort")
+        )
+    }
+
     fn words(&self) -> String {
         let mut names = composer_md::picture_names(self.pictures.len());
         names.extend(self.files.iter().map(|f| composer_md::file_named(&f.id)));
@@ -762,6 +769,7 @@ fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
         return;
     }
     if !message.send_anyway
+        && !message.changes_the_model()
         && (!refuses || !message.pictures.is_empty())
         && let Some(pick) = picked(state, session)
         && super::failure::reached(state, &pick).is_some()

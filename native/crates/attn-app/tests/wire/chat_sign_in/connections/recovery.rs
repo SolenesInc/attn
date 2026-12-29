@@ -439,6 +439,19 @@ fn a_limited_draft_waits_for_enter_on_the_other_model_and_never_approves_the_nex
 }
 
 #[test]
+fn a_command_that_changes_the_model_goes_through_at_the_go_limit() {
+    for command in ["/model opencode/glm", "/effort low"] {
+        let mut world = limited(GO, 600);
+        send_words(&mut world, command);
+        assert!(!shows(&world, ANYWAY), "{command}");
+        let sends = sent(&world, "chat_send");
+        assert_eq!(sends.len(), 1, "{command}");
+        assert_eq!(sends[0]["text"], command);
+        assert!(sends[0].get("send_anyway").is_none());
+    }
+}
+
+#[test]
 fn emptying_a_limited_draft_retires_send_anyway() {
     let mut world = limited(GO, 600);
     send_words(&mut world, "x");
