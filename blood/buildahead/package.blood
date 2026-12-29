@@ -1,5 +1,0 @@
-Package {
-    name: "buildahead"
-    version: "0.1.0"
-    entry: "buildahead.main"
-}

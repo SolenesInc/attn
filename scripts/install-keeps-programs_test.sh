@@ -11,7 +11,7 @@ repo="$work/repo"
 
 mkdir -p "$repo/scripts/lib" "$repo/pty-host/src" "$repo/third_party/ghostty-vt/$platform/"{lib,include}
 cp "$root/Makefile" "$root/go-cgo-cflags" "$root/rust-toolchain.toml" "$repo/"
-cp "$root/scripts/lib/"{rust-build-store,kiln,libghostty-vt,sha256,lock-fd,machine-cargo,rust-build-turn}.sh "$repo/scripts/lib/"
+cp "$root/scripts/lib/"{rust-build-store,kiln,libghostty-vt,sha256,lock-fd,machine-cargo}.sh "$repo/scripts/lib/"
 printf 'fixture\n' >"$repo/ghostty-vt.pin"
 printf '#!/usr/bin/env bash\necho format\n' >"$repo/scripts/snapshot-format.sh"
 printf '[package]\nname = "attn-pty-host"\nversion = "0.0.0"\nedition = "2021"\n' >"$repo/pty-host/Cargo.toml"

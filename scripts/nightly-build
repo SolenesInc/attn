@@ -7,7 +7,6 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-source scripts/lib/libghostty-vt.sh
 
 # A build grows by the versions that nobody uses any more. The largest, Native's, takes 1.1 GB (run 51968219290), and a
 # macos-15 runner has a disk of 14. A larger one stays where it is, and the job starts again from nothing.
@@ -48,7 +47,7 @@ crates_of_this_repository() {
 
 cargo_target_folders() {
   local folder
-  for folder in "$PWD"/{cli,native,pty-host,rust,rust/attnd-linked}/target "$(dirname "$(vt_cache_root)")"/attnd-build-*/rust/target; do
+  for folder in "$PWD"/{cli,native,pty-host,rust,rust/attnd-linked}/target; do
     [ ! -d "$folder" ] || printf '%s\n' "$folder"
   done
 }
@@ -57,7 +56,7 @@ kept_paths() {
   local cargo_home="${CARGO_HOME:-$HOME/.cargo}" path
   # Cargo unpacks the other sources again. A -sys crate's build script runs again when its sources are newer than its result.
   for path in "$cargo_home"/registry/{index,cache} "$cargo_home"/registry/src/*/*-sys-* "$cargo_home"/git/{db,checkouts} \
-    "$(go env GOCACHE)" "$(dirname "$(vt_cache_root)")"/attnd-build-*/rust-toolchain.toml; do
+    "$(go env GOCACHE)"; do
     [ ! -e "$path" ] || printf '%s\n' "$path"
   done
   cargo_target_folders | while IFS= read -r folder; do

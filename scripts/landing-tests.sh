@@ -3,13 +3,11 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 source scripts/lib/gate-steps.sh
-source scripts/lib/gate-clone.sh
 source scripts/lib/kiln.sh
+source scripts/lib/lock-fd.sh
 source scripts/lib/testworld-programs.sh
 
-use_kiln=""
 if kiln_is_configured; then
-  use_kiln=1
   kiln_enable_for_landing
 fi
 
@@ -130,8 +128,7 @@ if [ -n "$whole_workspaces" ] && [ -z "$the_gate_runs_this" ]; then
 fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/attn-landing-tests.XXXXXX")"
-# Each job has a process group of its own, so a run that ends early stops all of it. Left running, it would keep the lock
-# of its clone and the next gate would wait for it.
+# Each job has a process group of its own, so a run that ends early stops all of it.
 jobs=()
 start_job() {
   local log="$work/$1.log"
@@ -265,99 +262,46 @@ while IFS= read -r unit; do
   fi
 done <<<"$entries"
 the_tests_start_attnd() { [ -n "$go_entries" ] || [ "${#world_units[@]}" -gt 0 ]; }
-# The gate builds and runs the tests of rust/ and of native/ in the machine's clones for them. By hand they run in this
-# worktree. The app has a clone of its own, so that a daemon landing does not wait while the app's tests run.
-workspace_in_the_clone=""
-clone_variables=()
-enter_the_clone_for_tests_of() {
-  local variables="" variable
-  if [ -n "$use_kiln" ]; then
-    scripts/build-libghostty-vt.sh
-    export ATTN_TEST_HISTORY_DIR="${ATTN_TEST_HISTORY_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/attn-test-history}"
-    return 0
-  fi
-  [ "$workspace_in_the_clone" != "$1" ] || return 0
-  case "$1" in
-    rust) enter_gate_clone tests ;;
-    native) enter_gate_clone app-tests ;;
-    *) return 0 ;;
-  esac
-  # Git ignores this library, and the app and the PTY host that some Rust tests start need it.
-  in_gate_clone . scripts/build-libghostty-vt.sh
-  workspace_in_the_clone="$1"
-  # With other variables than attnd's own build has, Cargo would build attnd again for its tests, and again for the next gate.
-  clone_variables=()
-  [ "$1" != rust ] || variables="$(cd "$gate_clone" && bash scripts/lib/rust-build-store.sh build-env rust-attnd 8>&- 9>&-)"
-  while IFS= read -r variable; do [ -z "$variable" ] || clone_variables+=("$variable"); done <<<"$variables"
-  # The clone is no place for receipts: they stay with this repository, from where they upload.
+prepare_for_tests_of() {
+  scripts/build-libghostty-vt.sh
   export ATTN_TEST_HISTORY_DIR="${ATTN_TEST_HISTORY_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/attn-test-history}"
 }
-leave_the_clone() {
-  [ -z "$workspace_in_the_clone" ] || exec 9>&-
-  workspace_in_the_clone=""
-}
-
-builds_in_the_clone() { [ "$1" = "$workspace_in_the_clone" ]; }
 
 in_workspace() {
   local workspace="$1"
   shift
-  if builds_in_the_clone "$workspace"; then
-    in_gate_clone "$workspace" env ${clone_variables[@]+"${clone_variables[@]}"} "$@"
-  elif [ "$workspace" = native ] && [ -n "$use_kiln" ]; then
-    (cd "$workspace" && RUST_MIN_STACK="${RUST_MIN_STACK:-8388608}" "$@" 9>&-)
+  if [ "$workspace" = native ]; then
+    (cd "$workspace" && RUST_MIN_STACK="${RUST_MIN_STACK:-8388608}" "$@")
   else
-    (cd "$workspace" && "$@" 9>&-)
+    (cd "$workspace" && "$@")
   fi
 }
 
-# In the worktree these start from nothing in every gate: 288 crates and 46 s for the two drivers on an idle oma (2026-12-27).
 build_the_programs_of_go_tests() {
   local build=(cargo build --locked -p attn-terminals --example backend_driver -p attn-links --example bridge_driver)
   local drivers_wanted="" profile="${ATTN_RUST_CLI_PROFILE:-debug}"
   ! grep -qE '^[^ ]+ [^ ]*internal/(bridge|ptybackend) ' <<<"$go_entries" || drivers_wanted=1
   [ -n "$drivers_wanted" ] || [ ! -f "$(ATTN_RUST_CLI_PROFILE="$profile" bash scripts/lib/rust-build-store.sh entry attn)/attn" ] || return 0
-  if [ -n "$use_kiln" ]; then
-    timed_step "attn for the Go tests" env ATTN_RUST_CLI_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide attn
-    if [ -n "$drivers_wanted" ]; then
-      timed_step "Rust drivers for the Go tests" in_workspace rust "${build[@]}"
-      cp "rust/target/debug/examples/backend_driver" "rust/target/debug/examples/bridge_driver" "$work/"
-      export ATTN_TERMINALS_DRIVER="$work/backend_driver" ATTN_LINKS_DRIVER="$work/bridge_driver"
-    fi
-    return 0
-  fi
-  [ "$workspace_in_the_clone" = rust ] || enter_the_clone_for_tests_of rust
-  take_the_rust_build_turn
-  timed_step "attn for the Go tests" in_gate_clone . env ATTN_RUST_CLI_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide attn
+  timed_step "attn for the Go tests" env ATTN_RUST_CLI_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide attn
   if [ -n "$drivers_wanted" ]; then
     timed_step "Rust drivers for the Go tests" in_workspace rust "${build[@]}"
-    cp "$gate_clone/rust/target/debug/examples/backend_driver" "$gate_clone/rust/target/debug/examples/bridge_driver" "$work/"
+    cp "rust/target/debug/examples/backend_driver" "rust/target/debug/examples/bridge_driver" "$work/"
     export ATTN_TERMINALS_DRIVER="$work/backend_driver" ATTN_LINKS_DRIVER="$work/bridge_driver"
   fi
-  end_the_rust_build_turn
 }
 
 store_the_debug_attnd() {
-  local profile="${ATTN_RUST_ATTND_PROFILE:-debug}" tests_too=""
-  if grep -qxF 'cargo rust' <<<"$entries"; then tests_too="$rust_tests"; fi
+  local profile="${ATTN_RUST_ATTND_PROFILE:-debug}"
   [ ! -f "$(ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh entry rust-attnd)/attnd" ] || return 0
-  if [ -n "$use_kiln" ]; then
-    timed_step "attnd for the Go tests" env ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide rust-attnd
-    return 0
-  fi
-  enter_the_clone_for_tests_of rust
-  take_the_rust_build_turn
-  timed_step "attnd for the Go tests" in_gate_clone . env ATTN_RUST_ATTND_PROFILE="$profile" ATTN_RUST_TESTS_TOO="$tests_too" bash scripts/lib/rust-build-store.sh provide rust-attnd
-  end_the_rust_build_turn
+  timed_step "attnd for the Go tests" env ATTN_RUST_ATTND_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide rust-attnd
 }
 
 # The programs of native/ that the selected Go tests start and this machine's store lacks, by the tests that start them in
-# scripts/test-go.sh. From nothing in a worktree attn-module-check alone took a gate 268 s (ai-sandbox, 2026-12-27).
+# scripts/test-go.sh.
 native_programs_to_build() {
   local program tests profile="${ATTN_RUST_APP_PROFILE:-debug}"
   while read -r program tests; do
     grep -qE "^[^ ]+ [^ ]+ $tests" <<<"$go_entries" || continue
-    # The entry of the app cannot be named before the worktree has libghostty-vt. Then the clone builds it or finds it stored.
     [ -f "$(ATTN_RUST_APP_PROFILE="$profile" bash scripts/lib/rust-build-store.sh entry "$program" 2>/dev/null)/$program" ] || echo "$program"
   done <<<$'attn-module-check TestModules\nattn-app TestTheNativeApp'
 }
@@ -367,19 +311,10 @@ native_programs_lock="$work/native-programs.lock"
 run_the_job_of_the_app() {
   local program profile="${ATTN_RUST_APP_PROFILE:-debug}"
   if [ -n "$native_programs" ]; then
-    if [ -n "$use_kiln" ]; then
-      scripts/build-libghostty-vt.sh 7>&-
-      for program in $native_programs; do
-        timed_step "$program for the Go tests" env ATTN_RUST_APP_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide "$program" 7>&-
-      done
-    else
-      enter_the_clone_for_tests_of native 7>&-
-      take_the_rust_build_turn
-      for program in $native_programs; do
-        timed_step "$program for the Go tests" in_gate_clone . env ATTN_RUST_APP_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide "$program" 7>&-
-      done
-      end_the_rust_build_turn
-    fi
+    scripts/build-libghostty-vt.sh 7>&-
+    for program in $native_programs; do
+      timed_step "$program for the Go tests" env ATTN_RUST_APP_PROFILE="$profile" bash scripts/lib/rust-build-store.sh provide "$program" 7>&-
+    done
   fi
   exec 7>&-
   run_cargo_tests_in native
@@ -412,19 +347,16 @@ run_cargo_units_of() {
     echo "landing tests: cargo test ${args[*]} (in $workspace/)"
     status=0
     if [[ "$unit" != *' --doc' ]]; then
-      if builds_in_the_clone "$workspace"; then take_the_rust_build_turn; fi
       timed_step "$unit build" in_workspace "$workspace" cargo test "${args[@]}" ${targets[@]+"${targets[@]}"} --no-run >"$work/cargo-$run.log" 2>&1 || status=$?
-      if builds_in_the_clone "$workspace"; then end_the_rust_build_turn; fi
     fi
     if [ "$unit" = "$world_target" ]; then
       wait_until_go_may_start
-      timed_step "programs of the testworld" provide_testworld_programs >>"$work/cargo-$run.log" 2>&1 9>&- || status=$?
+      timed_step "programs of the testworld" provide_testworld_programs >>"$work/cargo-$run.log" 2>&1 || status=$?
     fi
     timed_step "$unit run" in_workspace "$workspace" go tool test-history capture cargo ${capture_options[@]+"${capture_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}" ${chosen[@]+"${chosen[@]}"} >>"$work/cargo-$run.log" 2>&1 || status=$?
     echo "$status" >"$work/cargo-$run.status"
   done <"$work/cargo-units"
 }
-# Before the app's clone is left, because it holds the wire suite of this commit.
 run_changed_wire_tests_as_linux() {
   local status=0
   timed_step native-wire-as-linux in_workspace native ../scripts/native-wire-as-linux "$wire_as_linux_since" || status=$?
@@ -480,17 +412,14 @@ runs_tests_of() {
 run_cargo_tests_in() {
   local workspace
   for workspace in "$@"; do
-    runs_tests_of "$workspace" || { leave_the_clone; continue; }
-    if [ -n "$the_gate_runs_this" ]; then enter_the_clone_for_tests_of "$workspace"; fi
+    runs_tests_of "$workspace" || continue
+    if [ -n "$the_gate_runs_this" ]; then prepare_for_tests_of; fi
     run_cargo_units_of "$workspace"
     if [ "$workspace" = native ] && [ -n "$wire_as_linux_since" ]; then run_changed_wire_tests_as_linux; fi
-    leave_the_clone
   done
 }
 
-# The app shares no build folder with the daemon and its tests start no attnd, so its job starts first, before this shell
-# opens a lock that the job would inherit. Jobs and gates cannot wait for each other in a circle: each job holds one clone at
-# most, takes the turn for building only after its clone, and gives the turn back without waiting for anything.
+# The app shares no build folder with the daemon and its tests start no attnd, so its job starts first.
 if [ -n "$the_gate_runs_this" ] && [ -n "$go_entries" ]; then native_programs="$(native_programs_to_build)"; fi
 if [ -n "$native_programs" ]; then exec 7>"$native_programs_lock" && lock_fd 7; fi
 if [ -n "$native_programs" ] || runs_tests_of native; then start_job app run_the_job_of_the_app; fi
@@ -499,9 +428,7 @@ if [ -n "$the_gate_runs_this" ] && the_tests_start_attnd; then
   store_the_debug_attnd
   build_the_programs_of_go_tests
 fi
-# This job inherits the clone in which the lines above built attnd.
 if [ -n "$cargo_entries" ]; then start_job daemon run_cargo_tests_in rust rust/attnd-linked; fi
-leave_the_clone
 
 if [ -n "$go_entries" ]; then
   wait_until_go_may_start

@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-
-[ "$(uname -s)" = Linux ] || exit 0
-commit_before="$1"
-[ -z "${commit_before//0/}" ] || exit 0
-[ -x scripts/build-main-attnd ] || exit 0
-setsid scripts/build-main-attnd &>/dev/null </dev/null &

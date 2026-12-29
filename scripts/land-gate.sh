@@ -16,9 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/kiln.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/lock-fd.sh"
 cd "$(git rev-parse --show-toplevel)"
 
-use_kiln=""
 if kiln_is_configured; then
-  use_kiln=1
   kiln_enable_for_landing
 fi
 
@@ -243,18 +241,10 @@ stop_the_landing_tests() {
 run_landing_tests_beside_the_long_checks() {
   local job status=0
   if touches "$native_paths"; then
-    if [ -n "$use_kiln" ]; then
-      beside_the_landing_tests check-native make check-native
-    else
-      beside_the_landing_tests check-native scripts/in-gate-clone app-clippy make check-native
-    fi
+    beside_the_landing_tests check-native make check-native
   fi
   if check_rust_reads_one <<<"$changed"; then
-    if [ -n "$use_kiln" ]; then
-      beside_the_landing_tests check-rust make check-rust
-    else
-      beside_the_landing_tests check-rust scripts/in-gate-clone clippy make check-rust
-    fi
+    beside_the_landing_tests check-rust make check-rust
   fi
   if [ "${#go_checks[@]}" -gt 0 ]; then exec 6>"$compile_go_lock" && lock_fd 6; fi
   if [ "${#landing_groups[@]}" -gt 0 ]; then start_the_landing_tests; fi
@@ -345,7 +335,7 @@ finish_gate() {
   fi
   write_land_record gate "$gate_started_at" "$status" || echo "land: the record of this gate was not written" >&2
   name_steps_of_a_slow_gate || echo "land: could not tell whether the gate went over its limit" >&2
-  rm -rf "$units_file" "$compile_go_lock" "$logs_beside" "$linux_clippy_log" "$ATTN_LAND_STEPS" "$ATTN_LAND_STEPS.clones"
+  rm -rf "$units_file" "$compile_go_lock" "$logs_beside" "$linux_clippy_log" "$ATTN_LAND_STEPS"
 }
 
 scenario_step=""
@@ -394,4 +384,3 @@ wait "$step"
 take_linux_clippy_verdict
 
 forget_old_records
-if [ -z "$use_kiln" ] && [ "$(uname -s)" = Linux ]; then setsid scripts/build-main-attnd "$PPID" & fi

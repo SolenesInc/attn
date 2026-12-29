@@ -12,7 +12,7 @@ export ATTN_LAND_STEPS
 write_record() { write_land_record recheck "$started_at" "$1" || echo "land: the record of this check was not written" >&2; }
 finish_recheck() {
   write_record "$?"
-  rm -f "$ATTN_LAND_STEPS" "$ATTN_LAND_STEPS.clones"
+  rm -f "$ATTN_LAND_STEPS"
 }
 trap finish_recheck EXIT
 trap 'exit 130' INT TERM HUP
@@ -28,7 +28,5 @@ if ! changes_what_check_rust_reads "$LAND_CHECKED_BASE" "$LAND_BASE" || ! change
 fi
 if kiln_is_configured; then
   kiln_enable_for_landing
-  timed_step check-rust make check-rust
-else
-  timed_step check-rust scripts/in-gate-clone clippy make check-rust
 fi
+timed_step check-rust make check-rust

@@ -153,18 +153,10 @@ For a change to `native/` the gate runs `make check-native`, which compiles the
 whole app and all of its tests. It chooses the tests of the app's crates by the
 same rules, also for a file outside `native/` that the app reads.
 
-The Go tests and the tests of `rust/attn-testworld` need the debug `attnd` of the
-landed commit. On Linux a gate that passed starts `scripts/build-main-attnd`,
-which waits for the push, builds the one of the new `main` once in the background
-and ends. So the next landing without a change to the daemon finds it ready. It builds
-in the clones where the gates compile (`scripts/lib/gate-clone.sh`). There it also
-runs `make check-rust` and `make check-native` and compiles the app's tests, so the
-next gate compiles only what its landing changes. A gate that needs such a clone
-stops the background build and takes the clone over with the crates that were
-finished. A new worktree starts the build too when `main` has moved, because it
-also puts the crates of `main`, the app's included, where `cargo` in a new
-worktree finds them (`rust/.mbx.toml`, `native/.mbx.toml`). Its log is
-`~/.cache/attn/main-clone.log`.
+When `kiln` is configured, `scripts/lib/rust-build-store.sh` routes Rust builds
+through `kiln`, and the landing gate sets `KILN_PRIORITY=landing` for its Rust
+builds and checks. Pass `KILN=local`, or run without `kiln` configured, to
+compile locally with plain `cargo` in the worktree.
 
 CI's `Rust` jobs run every crate's tests: on Linux after the landing, and on macOS
 each night and for a release. Those of `rust/attn-testworld` run in the jobs

@@ -276,10 +276,7 @@ EOF
 chmod +x scripts/landing-tests.sh
 cp "$root/scripts/land-linux.sh" scripts/land-linux.sh
 cp "$root/scripts/lib/github-run.sh" "$root/scripts/lib/gate-steps.sh" "$root/scripts/lib/check-rust-paths.sh" scripts/lib/
-cp "$root/scripts/in-gate-clone" scripts/in-gate-clone
-printf '#!/bin/sh\n' >scripts/build-main-attnd
-chmod +x scripts/build-main-attnd
-cp "$root/scripts/lib/"{gate-clone,kiln,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256}.sh scripts/lib/
+cp "$root/scripts/lib/"{kiln,libghostty-vt,lock-fd,machine-cargo,sha256}.sh scripts/lib/
 cp "$root/scripts/check-limits" scripts/check-limits
 cp "$root/scripts/land-resolve.sh" scripts/land-resolve.sh
 cp "$root/scripts/land-record.sh" scripts/land-record.sh
@@ -565,7 +562,7 @@ expect_no_build() {
 }
 recheck HEAD~2 HEAD~1
 expect_checks check-rust
-grep -qE '"kind": "recheck", .*"clones": \["[^"]+/gate-clone-clippy-[^"]+"\], .*"verdict": "passed", .*"name": "check-rust"' "$(git rev-parse --git-common-dir)"/attn-land-steps/*.json || { echo 'a recheck left no record of its clone and its step' >&2; exit 1; }
+grep -qE '"kind": "recheck", .*"clones": \[\], .*"verdict": "passed", .*"name": "check-rust"' "$(git rev-parse --git-common-dir)"/attn-land-steps/*.json || { echo 'a recheck left no record of its step' >&2; exit 1; }
 recheck HEAD~1 HEAD~1
 expect_no_build 'the landing'
 mkdir -p scripts/harnesslint
@@ -1029,21 +1026,18 @@ mkdir -p "$work/tests-repo/scripts/lib"
 cd "$work/tests-repo"
 git init -q
 cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts/native-wire-as-linux" "$root/scripts/refuse-full-list" scripts/
-cp "$root/scripts/lib/"{gate-clone,gate-steps,kiln,libghostty-vt,lock-fd,machine-cargo,machine-clone,rust-build-turn,sha256,testworld-programs}.sh scripts/lib/
-# The memory of the machine must not decide here whether builds take turns: attnd's stand-in waits for the app's build below.
-sed -i.bak 's/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=0/' scripts/lib/rust-build-turn.sh
+cp "$root/scripts/lib/"{gate-steps,kiln,libghostty-vt,lock-fd,machine-cargo,sha256,testworld-programs}.sh scripts/lib/
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
 [ "$*" != 'entry attn' ] || { echo "$LAND_ATTN_ENTRY"; exit 0; }
 case "$*" in 'entry attn-module-check' | 'entry attn-app') echo "$LAND_NATIVE_ENTRY/${ATTN_RUST_APP_PROFILE:-source}"; exit 0 ;; esac
-[ "$*" != 'build-env rust-attnd' ] || { echo 'ATTN_STORE_VARIABLE=set'; exit 0; }
 case "${2:-}" in
   rust-attnd) profile="${ATTN_RUST_ATTND_PROFILE:-}" ;;
   attn) profile="${ATTN_RUST_CLI_PROFILE:-}" ;;
   attn-module-check | attn-app | attn-cef-helper) profile="${ATTN_RUST_APP_PROFILE:-}" ;;
   *) profile='' ;;
 esac
-printf 'store %s of %s in %s with tests of %s\n' "$*" "$profile" "$PWD" "$ATTN_RUST_TESTS_TOO" >>"$LAND_CHECK_LOG"
+printf 'store %s of %s in %s\n' "$*" "$profile" "$PWD" >>"$LAND_CHECK_LOG"
 case "$*" in 'provide attn-module-check' | 'provide attn-app') mkdir -p "$LAND_NATIVE_ENTRY/${ATTN_RUST_APP_PROFILE:-source}"; : >"$LAND_NATIVE_ENTRY/${ATTN_RUST_APP_PROFILE:-source}/$2" ;; esac
 [ -z "${LAND_COMPILE:-}" ] || echo "$2" >"$LAND_COMPILE/reached"
 [ -n "${LAND_HELD_APP:-}" ] || exit 0
@@ -1064,7 +1058,7 @@ EOF
 cat >scripts/build-libghostty-vt.sh <<'EOF'
 #!/usr/bin/env bash
 echo "library in $PWD" >>"$LAND_CHECK_LOG"
-case "$PWD" in *"${LAND_CLONE_WITHOUT_LIBRARY:-no such clone}"*) echo "no library in $LAND_CLONE_WITHOUT_LIBRARY"; exit 1 ;; esac
+if [ -n "${LAND_LIBRARY_FAIL:-}" ]; then echo "no library in $PWD"; exit 1; fi
 EOF
 chmod +x scripts/build-libghostty-vt.sh
 export LAND_ATTND_ENTRY="$work/attnd-entry" LAND_ATTN_ENTRY="$work/attn-entry" LAND_NATIVE_ENTRY="$work/native-entry"
@@ -1142,45 +1136,42 @@ expect_ran "$testworld_run" --rust-crates 'attn-testworld' --unit 'cargo rust' "
 expect_ran 'native -p attn-ui -p attn-tile' --app-crates 'attn-ui attn-tile' --unit 'cargo .' --unit 'cargo attn-ui --test wire'
 expect_ran '' --app-crates '' --unit 'cargo .'
 
-# In the gate the Rust tests and the debug attnd build in the machine's clone; by hand, and once attnd is stored, they do not.
-tests_clone="$XDG_CACHE_HOME/attn/gate-clone-tests-cargo"
-[ ! -e "$tests_clone" ] || { echo 'landing tests by hand used the clone for gates' >&2; exit 1; }
-app_tests_clone="$XDG_CACHE_HOME/attn/gate-clone-app-tests-cargo"
+# In the gate without kiln, landing-tests.sh builds and runs directly in the worktree (no gate clones).
+real_tests_repo="$(pwd -P)"
 printf '[workspace]\n' >native/Cargo.toml
 git add -A
 git -c user.name=test -c user.email=test@example.invalid commit -qm fixture
-in_the_gate() { ATTN_LAND_STEPS="$work/clone-steps" ran "$@"; }
+in_the_gate() { ATTN_LAND_STEPS="$work/gate-steps" ran "$@"; }
 [ "$(in_the_gate "${testworld_units[@]}")" = "$testworld_run" ]
 for program in rust-attnd attn; do
-  grep -qF "store provide $program of debug in $tests_clone " "$LAND_CHECK_LOG" || { echo "the gate did not build $program for the tests of the testworld" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+  grep -qxF "store provide $program of debug in $real_tests_repo" "$LAND_CHECK_LOG" || { echo "the gate did not build $program for the tests of the testworld" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 done
 [ "$(in_the_gate --rust-crates attn-chats --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne')" = 'rust -p attn-chats' ]
-grep -qxF "store provide rust-attnd of debug in $tests_clone with tests of  -p attn-chats" "$LAND_CHECK_LOG" || { echo 'the gate did not build the debug attnd in its clone with the tests of the changed crate beside it' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-grep -qxF "library in $tests_clone" "$LAND_CHECK_LOG" || { echo 'the clone has no libghostty-vt, which the PTY host needs' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-[ "$(git -C "$tests_clone" rev-parse HEAD)" = "$(git rev-parse HEAD)" ] || { echo 'the clone is not on the commit of the landing' >&2; exit 1; }
+grep -qxF "store provide rust-attnd of debug in $real_tests_repo" "$LAND_CHECK_LOG" || { echo 'the gate did not build the debug attnd in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qxF "library in $real_tests_repo" "$LAND_CHECK_LOG" || { echo 'the gate did not prepare libghostty-vt, which the PTY host needs' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 [ "$(in_the_gate --rust-crates 'attnd attn-chats' --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne')" = 'rust -p attnd -p attn-chats' ]
-grep -qxF "store provide rust-attnd of debug in $tests_clone with tests of  -p attnd -p attn-chats" "$LAND_CHECK_LOG" || { echo "the gate did not build attnd's tests beside attnd" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-grep -qF "store provide attn of debug in $tests_clone " "$LAND_CHECK_LOG" || { echo 'the gate did not build a debug CLI in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qxF "store provide rust-attnd of debug in $real_tests_repo" "$LAND_CHECK_LOG" || { echo 'the gate did not build attnd in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qxF "store provide attn of debug in $real_tests_repo" "$LAND_CHECK_LOG" || { echo 'the gate did not build a debug CLI in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 # The app builds beside attnd. Here attnd's build waits until the app's has started, and then fails.
 mkdir "$work/held-app"
 mkfifo "$work/held-app/alive" "$work/held-app/started" "$work/held-app/release"
 exec 5<>"$work/held-app/alive" 6<"$work/held-app/alive" 5>&-
-if LAND_HELD_APP="$work/held-app" ATTN_LAND_STEPS="$work/clone-steps" bash -c 'echo $$ >"$LAND_HELD_APP/gate"; exec scripts/landing-tests.sh "$@"' gate --unit 'cargo .' --unit 'go ./cmd/attnd TestOne' >/dev/null 2>&1; then echo 'the gate went on without attnd' >&2; exit 1; fi
+if LAND_HELD_APP="$work/held-app" ATTN_LAND_STEPS="$work/gate-steps" bash -c 'echo $$ >"$LAND_HELD_APP/gate"; exec scripts/landing-tests.sh "$@"' gate --unit 'cargo .' --unit 'go ./cmd/attnd TestOne' >/dev/null 2>&1; then echo 'the gate went on without attnd' >&2; exit 1; fi
 [ ! -e "$work/held-app/died" ] || { echo "the app's job ended before its build started" >&2; exit 1; }
 exec 4<>"$work/held-app/release"
 echo release >&4
 after_the_failure="$(cat <&6)"
 exec 4>&- 6<&-
 [ -z "$after_the_failure" ] || { echo "a gate that failed left the app's build running" >&2; exit 1; }
-both_jobs() { ATTN_LAND_STEPS="$work/clone-steps" scripts/landing-tests.sh --unit 'cargo .' --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne' >"$work/output" 2>&1; }
+both_jobs() { ATTN_LAND_STEPS="$work/gate-steps" scripts/landing-tests.sh --unit 'cargo .' --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne' >"$work/output" 2>&1; }
 both_jobs || { echo 'the tests of the app and of the daemon did not pass beside each other' >&2; cat "$work/output" >&2; exit 1; }
 for workspace in native rust; do
   if LAND_BROKEN_WORKSPACE="$workspace" both_jobs; then echo "the gate passed with broken code in $workspace/" >&2; exit 1; fi
   expect_output "the code of $workspace is broken"
   expect_output 'landing tests failed'
 done
-if LAND_CLONE_WITHOUT_LIBRARY=gate-clone-app-tests both_jobs; then echo "the gate passed without a clone for the app's tests" >&2; exit 1; fi
-expect_output 'no library in gate-clone-app-tests'
+if LAND_LIBRARY_FAIL=1 both_jobs; then echo 'the gate passed without libghostty-vt' >&2; exit 1; fi
+expect_output "no library in $real_tests_repo"
 expect_output 'landing tests failed'
 rm -f "$work/compile/ended"
 mkfifo "$work/compile/reached"
@@ -1199,33 +1190,30 @@ if grep -qF 'Go ran before' "$LAND_CHECK_LOG"; then echo 'the landing tests ran 
 mkdir "$LAND_ATTND_ENTRY" "$LAND_ATTN_ENTRY"
 : >"$LAND_ATTND_ENTRY/attnd"
 : >"$LAND_ATTN_ENTRY/attn"
-exec 9>"$tests_clone.lock"
-flock 9 2>/dev/null || perl -MFcntl=:flock -e 'open(my $lock, ">&=", 9) or die; flock($lock, LOCK_EX) or die'
 [ "$(in_the_gate --app-crates attn-ui --unit 'cargo .')" = 'native -p attn-ui' ]
-grep -qxF "library in $app_tests_clone" "$LAND_CHECK_LOG" || { echo "the gate did not build the app's tests in their own clone" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qxF "library in $real_tests_repo" "$LAND_CHECK_LOG" || { echo "the gate did not prepare libghostty-vt for the app's tests" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 in_the_gate --unit 'go ./cmd/attnd TestOne' >/dev/null
-exec 9>&-
 if grep -q '^store provide' "$LAND_CHECK_LOG"; then echo 'the gate built an attnd that is stored' >&2; exit 1; fi
-mkdir -p "$tests_clone/rust/target/debug/examples"
-touch "$tests_clone/rust/target/debug/examples/"{backend_driver,bridge_driver}
+mkdir -p rust/target/debug/examples
+touch rust/target/debug/examples/{backend_driver,bridge_driver}
 in_the_gate --unit 'go ./internal/ptybackend TestOne' >/dev/null
-grep -qE '^cargo in rust: build .*backend_driver.*bridge_driver' "$LAND_CHECK_LOG" || { echo 'the gate did not build the Rust drivers in its clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-if LAND_CARGO_EXIT=101 ATTN_LAND_STEPS="$work/clone-steps" scripts/landing-tests.sh --unit 'go ./internal/ptybackend TestOne' >/dev/null 2>&1; then echo 'the gate went on without the Rust drivers' >&2; exit 1; fi
+grep -qE '^cargo in rust: build .*backend_driver.*bridge_driver' "$LAND_CHECK_LOG" || { echo 'the gate did not build the Rust drivers in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+if LAND_CARGO_EXIT=101 ATTN_LAND_STEPS="$work/gate-steps" scripts/landing-tests.sh --unit 'go ./internal/ptybackend TestOne' >/dev/null 2>&1; then echo 'the gate went on without the Rust drivers' >&2; exit 1; fi
 tests_of_the_apps_programs=(--unit 'go ./internal/daemon TestModulesPass' --unit 'go ./cmd/attnd TestTheNativeAppStarts')
-if LAND_CLONE_WITHOUT_LIBRARY=gate-clone-app-tests ATTN_LAND_STEPS="$work/clone-steps" scripts/landing-tests.sh "${tests_of_the_apps_programs[@]}" >"$work/output" 2>&1; then echo "the gate passed although it could not build the app's programs for the Go tests" >&2; exit 1; fi
-expect_output 'no library in gate-clone-app-tests'
+if LAND_LIBRARY_FAIL=1 ATTN_LAND_STEPS="$work/gate-steps" scripts/landing-tests.sh "${tests_of_the_apps_programs[@]}" >"$work/output" 2>&1; then echo "the gate passed although it could not build the app's programs for the Go tests" >&2; exit 1; fi
+expect_output "no library in $real_tests_repo"
 in_the_gate "${tests_of_the_apps_programs[@]}" >/dev/null
 for program in attn-module-check attn-app; do
-  grep -qF "store provide $program of debug in $app_tests_clone " "$LAND_CHECK_LOG" || { echo "the gate did not build $program for the Go tests in the app's clone" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+  grep -qxF "store provide $program of debug in $real_tests_repo" "$LAND_CHECK_LOG" || { echo "the gate did not build $program for the Go tests in the worktree" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 done
 grep -qxF 'programs of the Go tests with attn-app attn-module-check' "$LAND_CHECK_LOG" || { echo "the Go tests' programs were built before those of the app were stored" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 in_the_gate "${tests_of_the_apps_programs[@]}" >/dev/null
-if grep -qE '^(store provide|library in) ' "$LAND_CHECK_LOG"; then echo 'the gate entered a clone for programs that are stored' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
+if grep -qE '^(store provide|library in) ' "$LAND_CHECK_LOG"; then echo 'the gate built programs that are stored' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; fi
 mkdir -p native/crates/attn-app/tests/wire/settings
 printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
 git add -A
 git -c user.name=test -c user.email=test@example.invalid commit -qm 'Wire test change'
-wire_as_linux() { ATTN_LAND_STEPS="$work/clone-steps" scripts/landing-tests.sh --app-crates "$1" --wire-as-linux-since "$(git rev-parse HEAD~1)" --unit 'cargo .' >"$work/output" 2>"$work/failure"; }
+wire_as_linux() { ATTN_LAND_STEPS="$work/gate-steps" scripts/landing-tests.sh --app-crates "$1" --wire-as-linux-since "$(git rev-parse HEAD~1)" --unit 'cargo .' >"$work/output" 2>"$work/failure"; }
 : >"$LAND_CHECK_LOG"
 wire_as_linux attn-app
 grep -qxF 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' "$LAND_CHECK_LOG" || { echo 'the gate did not run the changed wire tests acting as Linux' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
@@ -1244,8 +1232,8 @@ grep -qF -- "--unit cargo example --test wire --receipt-out" "$LAND_CHECK_LOG" &
 if scripts/landing-tests.sh --unit 'cargo example' >"$work/output" 2>&1; then echo 'a cargo unit without a target ran' >&2; exit 1; fi
 expect_output "'cargo .', 'cargo rust/attnd-linked', 'cargo rust', 'cargo <package> --lib', 'cargo <package> --doc', 'cargo <package> --test|--bin <name>' or 'cargo attn-testworld --test wire <test>'"
 
-# 7. When kiln is configured, land-gate.sh, land-recheck.sh, and landing-tests.sh bypass gate clones,
-# set KILN_PRIORITY=landing, and fall back to local gate clones under KILN=local.
+# 7. When kiln is configured, land-gate.sh, land-recheck.sh, and landing-tests.sh set KILN_PRIORITY=landing
+# and prepend kiln's bin to PATH; under KILN=local they run plain local cargo directly in the worktree.
 mkdir -p "$work/kiln-bin" "$work/kiln-home"
 printf 'https://kiln.invalid\n' >"$work/kiln-home/server"
 printf 'secret-key\n' >"$work/kiln-home/key"
@@ -1257,52 +1245,42 @@ exit 0
 EOF
 chmod +x "$work/kiln-bin/kiln" "$work/kiln-bin/cargo"
 
-rm -rf "$tests_clone" "$app_tests_clone" "$LAND_ATTND_ENTRY" "$LAND_ATTN_ENTRY" "$LAND_NATIVE_ENTRY/debug/attn-app" "$LAND_NATIVE_ENTRY/debug/attn-module-check"
+rm -rf "$LAND_ATTND_ENTRY" "$LAND_ATTN_ENTRY" "$LAND_NATIVE_ENTRY/debug/attn-app" "$LAND_NATIVE_ENTRY/debug/attn-module-check"
 mkdir -p rust/target/debug/examples
 touch rust/target/debug/examples/{backend_driver,bridge_driver}
-real_tests_repo="$(pwd -P)"
 : >"$LAND_CHECK_LOG"
 KILN_HOME="$work/kiln-home" PATH="$PATH:$work/kiln-bin" ATTN_LAND_STEPS="$work/kiln-steps" \
   scripts/landing-tests.sh --rust-crates attn-chats --app-crates attn-ui \
   --unit 'cargo rust' --unit 'cargo .' --unit 'go ./internal/ptybackend TestOne' --unit 'go ./internal/daemon TestModulesPass' >"$work/output" 2>&1 || { cat "$work/output" >&2; exit 1; }
-[ ! -e "$tests_clone" ] && [ ! -e "$app_tests_clone" ] || { echo 'landing-tests with kiln configured created gate clones' >&2; exit 1; }
-grep -qF "store provide rust-attnd of debug in $real_tests_repo with tests of " "$LAND_CHECK_LOG" || { echo 'landing-tests with kiln did not provide debug attnd directly in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-grep -qF "store provide attn-module-check of debug in $real_tests_repo " "$LAND_CHECK_LOG" || { echo 'landing-tests with kiln did not provide attn-module-check directly in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qxF "store provide rust-attnd of debug in $real_tests_repo" "$LAND_CHECK_LOG" || { echo 'landing-tests with kiln did not provide debug attnd directly in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qxF "store provide attn-module-check of debug in $real_tests_repo" "$LAND_CHECK_LOG" || { echo 'landing-tests with kiln did not provide attn-module-check directly in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qF "kiln-cargo in $real_tests_repo/rust (priority=landing): test -p attn-chats --tests --no-run" "$LAND_CHECK_LOG" || { echo 'landing-tests with kiln did not route rust tests through kiln with KILN_PRIORITY=landing and matching --tests order' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qF "kiln-cargo in $real_tests_repo/native (priority=landing): test -p attn-ui --tests --no-run" "$LAND_CHECK_LOG" || { echo 'landing-tests with kiln did not route native tests through kiln with KILN_PRIORITY=landing' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qF "kiln-cargo in $real_tests_repo/rust (priority=landing): build --locked -p attn-terminals --example backend_driver -p attn-links --example bridge_driver" "$LAND_CHECK_LOG" || { echo 'landing-tests with kiln did not route Rust drivers through kiln' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 
-# Under KILN=local, landing-tests falls back cleanly to local gate clones without invoking kiln's cargo wrapper.
+# Under KILN=local, landing-tests falls back cleanly to plain local cargo directly in the worktree without invoking kiln's cargo wrapper.
 : >"$LAND_CHECK_LOG"
 KILN=local KILN_HOME="$work/kiln-home" PATH="$PATH:$work/kiln-bin" ATTN_LAND_STEPS="$work/kiln-steps" \
   scripts/landing-tests.sh --rust-crates attn-chats --unit 'cargo rust' --unit 'go ./cmd/attnd TestOne' >"$work/output" 2>&1 || { cat "$work/output" >&2; exit 1; }
-[ -d "$tests_clone" ] || { echo 'KILN=local did not fall back to the local gate clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 ! grep -qF 'kiln-cargo' "$LAND_CHECK_LOG" || { echo 'KILN=local still invoked kiln cargo wrapper' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-grep -qF 'cargo in ' "$LAND_CHECK_LOG" || { echo 'KILN=local did not run local cargo in the gate clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+grep -qF 'cargo in rust: test -p attn-chats --tests --no-run' "$LAND_CHECK_LOG" || { echo 'KILN=local did not run plain local cargo directly in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 
-# land-gate.sh and land-recheck.sh prepend kiln's bin to PATH, run make check-rust / check-native directly in worktree
-# (no in-gate-clone, no build-main-attnd) when kiln is configured, and restore build-main-attnd under KILN=local.
+# land-gate.sh and land-recheck.sh prepend kiln's bin to PATH with KILN_PRIORITY=landing when kiln is configured,
+# and run plain local cargo directly in the worktree under KILN=local.
 (
   cd "$work/repo"
   real_gate_repo="$(pwd -P)"
-  printf '#!/usr/bin/env bash\necho "in-gate-clone ran: $*" >>"$LAND_CHECK_LOG"\nexit 99\n' >scripts/in-gate-clone
-  printf '#!/usr/bin/env bash\necho "build-main-attnd ran" >>"$LAND_CHECK_LOG"\n' >scripts/build-main-attnd
-  chmod +x scripts/in-gate-clone scripts/build-main-attnd
   mkdir -p "$work/kiln-make-bin"
   cat >"$work/kiln-make-bin/make" <<'EOF'
 #!/usr/bin/env bash
 printf '%s (cwd=%s priority=%s cargo=%s)\n' "$*" "$(pwd -P)" "${KILN_PRIORITY:-}" "$(command -v cargo)" >>"$LAND_CHECK_LOG"
 exit 0
 EOF
-  cat >"$work/kiln-make-bin/setsid" <<'EOF'
-#!/usr/bin/env bash
-exec "$@"
-EOF
   cat >"$work/kiln-make-bin/uname" <<'EOF'
 #!/usr/bin/env bash
 if [ "${1:-}" = -s ]; then echo Linux; else /usr/bin/uname "$@"; fi
 EOF
-  chmod +x "$work/kiln-make-bin/make" "$work/kiln-make-bin/setsid" "$work/kiln-make-bin/uname"
+  chmod +x "$work/kiln-make-bin/make" "$work/kiln-make-bin/uname"
   printf '// kiln gate change\n' >>rust/attnd/src/main.rs
   printf '// kiln native change\n' >>native/crates/demo/src/lib.rs
   git add rust/attnd/src/main.rs native/crates/demo/src/lib.rs
@@ -1310,28 +1288,27 @@ EOF
   : >"$LAND_CHECK_LOG"
   KILN_HOME="$work/kiln-home" PATH="$work/kiln-make-bin:$PATH:$work/kiln-bin" LAND_BASE="$(git rev-parse origin/main)" \
     bash "$root/scripts/land-gate.sh" 2>&1 | tee "$work/output" >/dev/null || { cat "$work/output" >&2; exit 1; }
-  ! grep -qF 'in-gate-clone ran' "$LAND_CHECK_LOG" || { echo 'land-gate.sh with kiln used in-gate-clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
-  ! grep -qF 'build-main-attnd ran' "$LAND_CHECK_LOG" || { echo 'land-gate.sh with kiln started build-main-attnd' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
   grep -qF "check-rust (cwd=$real_gate_repo priority=landing cargo=$work/kiln-bin/cargo)" "$LAND_CHECK_LOG" || { echo 'land-gate.sh with kiln did not run check-rust directly with KILN_PRIORITY=landing and kiln cargo first on PATH' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
   grep -qF "check-native (cwd=$real_gate_repo priority=landing cargo=$work/kiln-bin/cargo)" "$LAND_CHECK_LOG" || { echo 'land-gate.sh with kiln did not run check-native directly with KILN_PRIORITY=landing and kiln cargo first on PATH' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 
-  # Under KILN=local on Linux (without Rust changes that trigger mocked in-gate-clone exit 99), land-gate.sh still starts build-main-attnd.
-  printf '\n' >>README.md
-  git add README.md
-  git commit -qm 'Docs change for build-main-attnd fallback check'
   : >"$LAND_CHECK_LOG"
-  KILN=local KILN_HOME="$work/kiln-home" PATH="$work/kiln-make-bin:$PATH:$work/kiln-bin" LAND_BASE="$(git rev-parse HEAD~1)" \
+  KILN=local KILN_HOME="$work/kiln-home" PATH="$work/kiln-make-bin:$PATH:$work/kiln-bin" LAND_BASE="$(git rev-parse origin/main)" \
     bash "$root/scripts/land-gate.sh" 2>&1 | tee "$work/output" >/dev/null || { cat "$work/output" >&2; exit 1; }
-  grep -qF 'build-main-attnd ran' "$LAND_CHECK_LOG" || { echo 'land-gate.sh under KILN=local did not start build-main-attnd on Linux' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+  grep -qF "check-rust (cwd=$real_gate_repo priority= cargo=$work/bin/cargo)" "$LAND_CHECK_LOG" || { echo 'land-gate.sh under KILN=local did not run plain local cargo directly in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+  grep -qF "check-native (cwd=$real_gate_repo priority= cargo=$work/bin/cargo)" "$LAND_CHECK_LOG" || { echo 'land-gate.sh under KILN=local did not run check-native with plain local cargo directly in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 
   printf '// second kiln gate change\n' >>rust/attnd/src/main.rs
   git add rust/attnd/src/main.rs
   git commit -qm 'Second kiln Rust change for recheck'
   : >"$LAND_CHECK_LOG"
-  KILN_HOME="$work/kiln-home" PATH="$work/kiln-make-bin:$PATH:$work/kiln-bin" LAND_CHECKED_BASE="$(git rev-parse HEAD~3)" LAND_BASE="$(git rev-parse HEAD~2)" \
+  KILN_HOME="$work/kiln-home" PATH="$work/kiln-make-bin:$PATH:$work/kiln-bin" LAND_CHECKED_BASE="$(git rev-parse HEAD~2)" LAND_BASE="$(git rev-parse HEAD~1)" \
     bash "$root/scripts/land-recheck.sh" >"$work/output" 2>&1 || { cat "$work/output" >&2; exit 1; }
-  ! grep -qF 'in-gate-clone ran' "$LAND_CHECK_LOG" || { echo 'land-recheck.sh with kiln used in-gate-clone' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
   grep -qF "check-rust (cwd=$real_gate_repo priority=landing cargo=$work/kiln-bin/cargo)" "$LAND_CHECK_LOG" || { echo 'land-recheck.sh with kiln did not run check-rust directly with KILN_PRIORITY=landing and kiln cargo first on PATH' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+
+  : >"$LAND_CHECK_LOG"
+  KILN=local KILN_HOME="$work/kiln-home" PATH="$work/kiln-make-bin:$PATH:$work/kiln-bin" LAND_CHECKED_BASE="$(git rev-parse HEAD~2)" LAND_BASE="$(git rev-parse HEAD~1)" \
+    bash "$root/scripts/land-recheck.sh" >"$work/output" 2>&1 || { cat "$work/output" >&2; exit 1; }
+  grep -qF "check-rust (cwd=$real_gate_repo priority= cargo=$work/bin/cargo)" "$LAND_CHECK_LOG" || { echo 'land-recheck.sh under KILN=local did not run plain local cargo directly in the worktree' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 )
 
 # Failing Go and cargo units print diagnostic repro and history commands rather than a single-run rerun.

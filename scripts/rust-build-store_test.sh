@@ -6,13 +6,13 @@ work="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-rust-build-store-test.XXXXXX")" &&
 trap 'rm -rf "$work"' EXIT
 export XDG_CACHE_HOME="$work/cache with spaces"
 store="$XDG_CACHE_HOME/attn/rust-builds"
-unset ATTN_BUILD_STORE ATTN_BUILD_STORE_LIMIT_GB ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE CI KILN KILN_HOME KILN_SERVER KILN_PRIORITY
+unset ATTN_BUILD_STORE_LIMIT_GB ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE CI KILN KILN_HOME KILN_SERVER KILN_PRIORITY
 PATH="$(IFS=:; rest=""; for d in $PATH; do [[ -n "$d" && ! -x "$d/kiln" ]] && rest="${rest:+$rest:}$d"; done; printf '%s' "$rest")"
 export PATH
 
 mkdir -p "$work/bin" "$work/repo/scripts/lib" "$work/repo/cli/attn/src"
-cp "$root/scripts/rust-cli.sh" "$root/scripts/rust-zig-linker.sh" "$root/scripts/rust-zig-ar.sh" "$root/scripts/rust-mac-cc.sh" "$root/scripts/rust-mac-cxx.sh" "$root/scripts/rust-link-kit.sh" "$work/repo/scripts/"
-cp "$root/scripts/lib/rust-build-store.sh" "$root/scripts/lib/kiln.sh" "$root/scripts/lib/libghostty-vt.sh" "$root/scripts/lib/sha256.sh" "$root/scripts/lib/lock-fd.sh" "$root/scripts/lib/machine-cargo.sh" "$root/scripts/lib/rust-build-turn.sh" "$work/repo/scripts/lib/"
+cp "$root/scripts/rust-cli.sh" "$root/scripts/rust-zig-linker.sh" "$root/scripts/rust-zig-ar.sh" "$work/repo/scripts/"
+cp "$root/scripts/lib/rust-build-store.sh" "$root/scripts/lib/kiln.sh" "$root/scripts/lib/libghostty-vt.sh" "$root/scripts/lib/sha256.sh" "$root/scripts/lib/lock-fd.sh" "$root/scripts/lib/machine-cargo.sh" "$work/repo/scripts/lib/"
 cp "$root/rust-toolchain.toml" "$work/repo/"
 printf '[workspace]\nmembers = ["attn"]\nresolver = "2"\n\n[profile.public]\ninherits = "release"\n' > "$work/repo/cli/Cargo.toml"
 printf '[package]\nname = "attn"\nversion = "0.0.0"\nedition = "2021"\n' > "$work/repo/cli/attn/Cargo.toml"
@@ -181,24 +181,10 @@ for profile in release debug public; do
   [[ "$("$attnd")" == 'low first' ]]
   PATH="$work/other-bin:$PATH" provide_attnd third "$profile"
   [[ "$("$attnd")" == 'low third' ]]
-  if grep -q 'Compiling attn-low' "$work/attnd.log"; then
-    echo "a worktree built a crate of the $profile attnd again that another worktree had built from the same sources" >&2
-    exit 1
-  fi
-  sed -i.bak "s/^readonly shared_${profile}_limit_gb=.*/readonly shared_${profile}_limit_gb=0/" "$work/repo/scripts/lib/rust-build-store.sh"
-  printf 'pub const WORD: &str = "%s again";\n' "$profile" > "$work/repo/rust/attnd/src/gone.rs"
-  provide_attnd repo "$profile"
-  [[ "$("$attnd")" == "low $profile again" ]] && grep -q 'Compiling attn-low' "$work/attnd.log" || { echo "a folder of $profile builds over its limit was not emptied before the next build" >&2; exit 1; }
-  printf 'pub const WORD: &str = "first";\n' > "$work/repo/rust/attnd/src/gone.rs"
-  [[ ! -e "$work/repo/rust/target" && ! -e "$work/third/rust/target" ]] || { echo "a $profile build of attnd left a build folder in its worktree" >&2; exit 1; }
 done
 printf 'fn main() { println!("{} in CI", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
 attnd="$(GITHUB_ACTIONS=true ATTN_RUST_ATTND_PROFILE=debug bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$("$attnd")" == 'low in CI' && -d "$work/third/rust/target/debug" ]] || { echo 'the debug build of attnd in CI did not use the target folder that the Rust cache keeps' >&2; exit 1; }
-printf 'fn main() { println!("{} in place", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
-rm -rf "$work/third/rust/target"
-attnd="$(ATTN_RUST_ATTND_IN_PLACE=1 ATTN_RUST_ATTND_PROFILE=debug env -u GITHUB_ACTIONS bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
-[[ "$("$attnd")" == 'low in place' && -d "$work/third/rust/target/debug" ]] || { echo 'a build of attnd in place used the folder that gates wait for' >&2; exit 1; }
 stored="$(ls "$store/rust-attnd")"
 printf 'fn main() { println!("{} in its worktree", attn_low::low()); }\n' > "$work/third/rust/attnd/src/main.rs"
 in_worktree() { env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE=debug bash "$work/$1/scripts/lib/rust-build-store.sh" provide-in-worktree rust-attnd 2> "$work/attnd.log"; }
@@ -223,19 +209,16 @@ fn main() {
 }
 EOF
 printf 'fn main() { println!("{} {}", attn_low::low(), env!("ATTN_PTY_HOST_SNAPSHOT_FORMAT")); }\n#[test]\nfn runs() {}\n' > "$work/third/rust/attnd/src/main.rs"
-sed -i.bak 's/^memory_for_two_rust_builds_gb=.*/memory_for_two_rust_builds_gb=0/' "$work/third/scripts/lib/rust-build-turn.sh"
-in_place() { env -u GITHUB_ACTIONS ATTN_RUST_ATTND_IN_PLACE=1 ATTN_RUST_ATTND_PROFILE=debug "$@"; }
-attnd="$(in_place ATTN_RUST_TESTS_TOO='-p attn-low -p attnd' bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+attnd="$(env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE=debug bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$("$attnd")" == 'low format' ]]
-again="$(in_place bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
-[[ "$attnd" == "$store/rust-attnd/"* && "$again" == "$attnd" && ! -s "$work/attnd.log" ]] || { echo 'an attnd built together with tests was not stored for the next one who asks' >&2; cat "$work/attnd.log" >&2; exit 1; }
-variables="$(in_place bash "$work/third/scripts/lib/rust-build-store.sh" build-env rust-attnd)"
+again="$(env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE=debug bash "$work/third/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
+[[ "$attnd" == "$store/rust-attnd/"* && "$again" == "$attnd" && ! -s "$work/attnd.log" ]] || { echo 'a stored attnd was not reused for the next one who asks' >&2; cat "$work/attnd.log" >&2; exit 1; }
+variables="$(env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE=debug bash "$work/third/scripts/lib/rust-build-store.sh" build-env rust-attnd)"
 (
   while IFS= read -r variable; do export "${variable?}"; done <<< "$variables"
   export PATH="$HOME/.local/share/mbx/bin:$PATH" RUSTC_WRAPPER=
   cd "$work/third/rust" && cargo test --no-run -p attn-low -p attnd
 ) > "$work/tests.log" 2>&1 || { cat "$work/tests.log"; exit 1; }
-if grep -q Compiling "$work/tests.log"; then echo 'the tests that a gate builds after attnd compiled again what the store had just built' >&2; cat "$work/tests.log" >&2; exit 1; fi
 attnd_as() { env -u GITHUB_ACTIONS ATTN_RUST_ATTND_PROFILE="$1" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd; }
 public="$(attnd_as public 2> "$work/attnd.log")" || { cat "$work/attnd.log"; exit 1; }
 [[ "$public" != "$(attnd_as release 2>/dev/null)" && "$public" != "$(attnd_as debug 2>/dev/null)" ]] || { echo 'a public attnd shares its store entry with one of another profile' >&2; exit 1; }
@@ -289,98 +272,22 @@ for checkout in "$work/second" "$work/linked"; do
   sed -n '/^error: /,$p' "$work/attn.log" | cmp - "$work/refusal" || { cat "$work/attn.log"; exit 1; }
 done
 
-cat > "$work/bin/ssh" <<EOF
-#!/usr/bin/env bash
-echo ask >> "$work/ssh-asks"
-machine="\${*: -2:1}" command="\${*: -1}"
-case "\$machine" in
-  far) exec bash -c "\$command" ;;
-  away) exit 255 ;;
-  drops) bash -c "\$command" | head -c 1000; exit 255 ;;
-  stalls) bash -c "\$command" | head -c 1000; exec sleep 60 ;;
-esac
-EOF
-chmod +x "$work/bin/ssh"
-ssh_asks() { [[ -f "$work/ssh-asks" ]] && wc -l < "$work/ssh-asks" | tr -d ' ' || echo 0; }
-far="$work/far store"
-mkdir -p "$far/attn" "$work/empty"
 say() { printf 'pub fn greeting() -> &'"'"'static str { "%s" }\n' "$1" > "$work/second/cli/attn/src/lib.rs"; }
 only_finished_programs() {
   local strays
   strays="$(find "$store" -type f ! -name '*.lock' ! -name attn ! -name attnd ! -name attn-pty-host ! -name attn-app ! -name attn-cef-helper ! -name attn-module-check ! -name section)"
   [[ -z "$strays" ]] || { echo "the store holds an unfinished file $1: $strays" >&2; exit 1; }
 }
-built_ahead() {
-  local program
-  say "$1"
-  program="$(provide_attn_at "$work/second" 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
-  mv "$(dirname "$program")" "$far/attn/"
-}
-compiles_after() {
-  local case="$1" word="$2" said="$3" asks="$4" program runs asked
-  shift 4
-  runs="$(cargo_runs)" asked="$(ssh_asks)"
-  program="$(env "$@" bash "$work/second/scripts/lib/rust-build-store.sh" provide attn 2> "$work/attn.log")" || { echo "make failed $case" >&2; cat "$work/attn.log" >&2; exit 1; }
-  [[ "$("$program")" == "$word" && "$(cargo_runs)" == $((runs + 1)) ]] || { echo "the store did not compile attn $case" >&2; cat "$work/attn.log" >&2; exit 1; }
-  [[ "$(ssh_asks)" == $((asked + asks)) ]] || { echo "the store asked the far store $(($(ssh_asks) - asked)) times $case, not $asks" >&2; exit 1; }
-  if [[ -n "$said" ]]; then
-    grep -qF "rust-build-store: $said" "$work/attn.log" || { echo "the store did not say '$said' $case" >&2; cat "$work/attn.log" >&2; exit 1; }
-  elif grep -q '^rust-build-store: ' "$work/attn.log"; then
-    echo "the store spoke of a far store $case" >&2; cat "$work/attn.log" >&2; exit 1
-  fi
-  only_finished_programs "$case"
-}
 triple="$(rustc -vV | sed -n 's/^host: //p')"
-none="has no attn for $triple from this source, so it is compiled here"
 
-built_ahead 'built ahead'
-runs="$(cargo_runs)"
-program="$(ATTN_BUILD_STORE="far:$far" provide_attn_at "$work/second" 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
-[[ "$program" == "$store/attn/"* && "$("$program")" == 'built ahead' && "$(cargo_runs)" == "$runs" ]] || { echo 'the store compiled an attn that the far store held' >&2; cat "$work/attn.log" >&2; exit 1; }
-grep -q "^rust-build-store: attn for $triple was built ahead, fetched from far in [0-9]* s$" "$work/attn.log" || { cat "$work/attn.log"; exit 1; }
-only_finished_programs 'after a fetch'
-
-say edited
-compiles_after 'for an edited source' edited "far $none" 1 ATTN_BUILD_STORE="far:$far"
-say 'no match'
-compiles_after 'when the far store is empty' 'no match' "far $none" 1 ATTN_BUILD_STORE="far:$work/empty"
-say 'no answer'
-compiles_after 'when the far machine is away' 'no answer' 'away did not answer, so attn is compiled here' 1 ATTN_BUILD_STORE="away:$far"
-built_ahead 'ends early'
-compiles_after 'when the transfer ends early' 'ends early' 'drops did not answer, so attn is compiled here' 1 ATTN_BUILD_STORE="drops:$far"
-built_ahead 'too slow'
-sed -i.bak 's/^readonly fetch_limit_seconds=.*/readonly fetch_limit_seconds=2/' "$work/second/scripts/lib/rust-build-store.sh"
-compiles_after 'when the transfer takes too long' 'too slow' 'stalls did not send attn within 2 s, so it is compiled here' 1 ATTN_BUILD_STORE="stalls:$far"
-mv "$work/second/scripts/lib/rust-build-store.sh.bak" "$work/second/scripts/lib/rust-build-store.sh"
-say 'no folder'
-compiles_after 'when the variable names no folder' 'no folder' "ATTN_BUILD_STORE is 'far' and not <ssh destination>:<folder>, so attn is compiled here" 0 ATTN_BUILD_STORE=far
-say debug
-compiles_after 'for a debug build' debug '' 0 ATTN_BUILD_STORE="far:$far" ATTN_RUST_CLI_PROFILE=debug
-say 'no variable'
-compiles_after 'without the variable' 'no variable' '' 0
-
-built_ahead 'the newest'
+say 'the newest'
 [[ "$(find "$store" -mindepth 2 -maxdepth 2 -type d | wc -l)" -gt 1 ]]
-newest="$(ATTN_BUILD_STORE="far:$far" ATTN_BUILD_STORE_LIMIT_GB=0 provide_attn_at "$work/second" 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
+newest="$(ATTN_BUILD_STORE_LIMIT_GB=0 provide_attn_at "$work/second" 2> "$work/attn.log")" || { cat "$work/attn.log"; exit 1; }
 [[ "$("$newest")" == 'the newest' && "$(find "$store" -mindepth 2 -maxdepth 2 -type d)" == "$(dirname "$newest")" ]] || { echo 'a store over the limit that its caller set kept more than the newest entry' >&2; exit 1; }
-
-# Cross-host key parity: Linux --target aarch64-apple-darwin (link_kit=1) must match Mac native key.
-mkdir -p "$work/uname-linux" "$work/uname-mac"
-cat > "$work/uname-linux/uname" <<'SH'
-#!/usr/bin/env bash
-case "${1:-}" in -s) echo Linux ;; -m) echo x86_64 ;; *) echo Linux ;; esac
-SH
-cat > "$work/uname-mac/uname" <<'SH'
-#!/usr/bin/env bash
-case "${1:-}" in -s) echo Darwin ;; -m) echo arm64 ;; *) echo Darwin ;; esac
-SH
-chmod +x "$work/uname-linux/uname" "$work/uname-mac/uname"
-linux_mac_key="$(PATH="$work/uname-linux:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd --target aarch64-apple-darwin)"
-mac_native_key="$(PATH="$work/uname-mac:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
-[[ "$linux_mac_key" == "$mac_native_key" ]] || { echo "Linux link-kit key ($linux_mac_key) differs from Mac native key ($mac_native_key)" >&2; exit 1; }
+only_finished_programs 'after limit eviction'
 
 # Native app recipes (attn-app, attn-cef-helper, attn-module-check): source/release/debug profiles,
-# key parity across hosts (including AppleDouble ._* immunity), CI=true tolerance, and far-store policy.
+# AppleDouble ._* immunity, and CI=true tolerance.
 mkdir -p \
   "$work/repo/native/.cargo" \
   "$work/repo/native/crates/attn-app/src" \
@@ -488,234 +395,12 @@ printf '// luau edit\n' >> "$work/repo/native/vendor/luau0-src/src/lib.rs"
 [[ "$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-module-check)" != "$check_key_before" ]] || { echo 'luau0-src edit did not change attn-module-check key' >&2; exit 1; }
 [[ "$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-cef-helper)" == "$helper_key_before" ]] || { echo 'luau0-src edit invalidated attn-cef-helper key' >&2; exit 1; }
 
-# Cross-host key parity for all three app recipes, even when AppleDouble ._* files exist on Linux.
-for app_recipe in attn-app attn-cef-helper attn-module-check; do
-  mac_app_key="$(PATH="$work/uname-mac:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" key "$app_recipe")"
-  printf 'appledouble\n' > "$work/repo/third_party/ghostty-vt/darwin_arm64/lib/._libghostty-vt.a"
-  linux_app_key="$(PATH="$work/uname-linux:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" key "$app_recipe" --target aarch64-apple-darwin)"
-  rm -f "$work/repo/third_party/ghostty-vt/darwin_arm64/lib/._libghostty-vt.a"
-  [[ "$linux_app_key" == "$mac_app_key" ]] || { echo "Linux key ($linux_app_key) != Mac key ($mac_app_key) for $app_recipe" >&2; exit 1; }
-done
-
-# Debug app builds never ask the far store; source app builds do.
-asked="$(ssh_asks)"
-ATTN_BUILD_STORE="far:$far" ATTN_RUST_APP_PROFILE=debug bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-cef-helper >/dev/null 2> "$work/app.log"
-[[ "$(ssh_asks)" == "$asked" ]] || { echo 'debug app build asked the far store' >&2; exit 1; }
-helper_built="$(bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-cef-helper 2> "$work/app.log")"
-mkdir -p "$far/attn-cef-helper"
-mv "$(dirname "$helper_built")" "$far/attn-cef-helper/"
-runs="$(cargo_runs)" asked="$(ssh_asks)"
-helper_fetched="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-cef-helper 2> "$work/app.log")" || { cat "$work/app.log"; exit 1; }
-[[ "$("$helper_fetched")" == 'helper opt' && "$(cargo_runs)" == "$runs" && "$(ssh_asks)" == $((asked + 1)) ]] || { echo 'source app build did not fetch from far store' >&2; cat "$work/app.log" >&2; exit 1; }
-only_finished_programs 'after fetching source app binary'
-
-# rust-mac-cc.sh / rust-mac-cxx.sh leave no stray files on --version probes, and rust-mac-cxx.sh
-# compiles std::hash<std::string> for aarch64-macos.11.0 without std::__1::__hash_memory.
-if [[ -n "$zig_bin" ]]; then
-  mkdir -p "$work/probe-cwd"
-  (cd "$work/probe-cwd" && ZIG="$zig_bin" ZIG_GLOBAL_CACHE_DIR="$work/zig-cache" bash "$work/repo/scripts/rust-mac-cc.sh" --version >/dev/null)
-  (cd "$work/probe-cwd" && ZIG="$zig_bin" ZIG_GLOBAL_CACHE_DIR="$work/zig-cache" bash "$work/repo/scripts/rust-mac-cxx.sh" --version >/dev/null)
-  if [[ -n "$(ls -A "$work/probe-cwd")" ]]; then
-    echo "rust-mac-cc/cxx --version left stray files in cwd: $(ls -A "$work/probe-cwd")" >&2
-    exit 1
-  fi
-  printf '#include <string>\n#include <functional>\nsize_t h(const std::string& s) { return std::hash<std::string>{}(s); }\n' > "$work/hash.cpp"
-  ZIG="$zig_bin" ZIG_GLOBAL_CACHE_DIR="$work/zig-cache" bash "$work/repo/scripts/rust-mac-cxx.sh" -std=c++17 -O2 -g0 -S "$work/hash.cpp" -o "$work/hash.s" 2> "$work/cxx.log" || { cat "$work/cxx.log" >&2; exit 1; }
-  if grep -q '__hash_memory' "$work/hash.s"; then
-    echo 'rust-mac-cxx.sh emitted std::__1::__hash_memory' >&2
-    grep '__hash_memory' "$work/hash.s" >&2
-    exit 1
-  fi
-fi
-
-# Link kit capture, Mac linking with attn-notebook-sync section, response/filelist/exported_symbols_list, and fallback on damaged kits.
-if [[ "$triple" == aarch64-apple-darwin ]]; then
-  sed -i.bak 's/^readonly stored_attnds_limit_gb=.*/readonly stored_attnds_limit_gb=20/' "$work/repo/scripts/lib/rust-build-store.sh"
-  cat > "$work/repo/scripts/build-notebook-sync.sh" <<EOF
-#!/usr/bin/env bash
-set -euo pipefail
-echo sync-build >> "$work/sync-builds"
-mkdir -p "\$(dirname "\$1")"
-cat "$work/repo/cmd/attn-notebook-sync/input" > "\$1"
-EOF
-  chmod +x "$work/repo/scripts/build-notebook-sync.sh"
-  sync_builds() { [[ -f "$work/sync-builds" ]] && wc -l < "$work/sync-builds" | tr -d ' ' || echo 0; }
-
-  kit_stage="$work/kit-stage"
-  cat > "$work/repo/rust/attnd/src/main.rs" <<'RS'
-fn main() { println!("{} from link kit", attn_low::low()); }
-RS
-  rm -f "$work/repo/rust/attnd/src/gone.rs"
-  kit_key="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
-  rm -rf "$store/rust-attnd/$kit_key" "$store/attn-notebook-sync"
-  (
-    cd "$work/repo/rust"
-    ATTN_LINK_KIT_DIR="$kit_stage" CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$work/repo/scripts/rust-link-kit.sh" \
-      cargo build --locked --release -p attnd --target aarch64-apple-darwin --target-dir "$work/kit-target" >/dev/null 2>&1
-  )
-  rm -rf "$work/kit-target"
-  [[ -f "$kit_stage/args" ]] || { echo 'rust-link-kit.sh wrote no args file' >&2; exit 1; }
-  ! grep -qF "$work/" "$kit_stage/args" || { echo 'rust-link-kit.sh kept a host build path in args' >&2; cat "$kit_stage/args" >&2; exit 1; }
-  mkdir -p "$far/rust-attnd/$kit_key"
-  COPYFILE_DISABLE=1 tar -C "$kit_stage" -czf "$far/rust-attnd/$kit_key/attnd.link-kit.tar.gz" .
-
-  attnd="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
-  [[ "$("$attnd")" == 'low from link kit' ]] || { echo "linked attnd printed wrong output: $("$attnd")" >&2; exit 1; }
-  ! grep -q 'Compiling ' "$work/kit.log" || { echo 'linking a fetched kit ran cargo' >&2; cat "$work/kit.log" >&2; exit 1; }
-  grep -q "^rust-build-store: rust-attnd for $triple was built ahead, fetched from far and linked in [0-9]* s$" "$work/kit.log" || { cat "$work/kit.log"; exit 1; }
-  bash "$root/scripts/check-attnd-carries-sync.sh" "$attnd" || { echo 'linked attnd did not carry attn-notebook-sync' >&2; exit 1; }
-  [[ "$(sync_builds)" == 1 ]] || { echo "expected 1 notebook-sync build, got $(sync_builds)" >&2; exit 1; }
-  only_finished_programs 'after linking a kit'
-
-  # Rust-only change reuses cached attn-notebook-sync section without running build-notebook-sync.sh again.
-  cat > "$work/repo/rust/attnd/src/main.rs" <<'RS'
-fn main() { println!("{} from link kit two", attn_low::low()); }
-RS
-  kit_key2="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
-  (
-    cd "$work/repo/rust"
-    ATTN_LINK_KIT_DIR="$kit_stage" CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$work/repo/scripts/rust-link-kit.sh" \
-      cargo build --locked --release -p attnd --target aarch64-apple-darwin --target-dir "$work/kit-target" >/dev/null 2>&1
-  )
-  rm -rf "$work/kit-target"
-  mkdir -p "$far/rust-attnd/$kit_key2"
-  COPYFILE_DISABLE=1 tar -C "$kit_stage" -czf "$far/rust-attnd/$kit_key2/attnd.link-kit.tar.gz" .
-  attnd2="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
-  [[ "$("$attnd2")" == 'low from link kit two' && "$(sync_builds)" == 1 ]] || { echo "notebook-sync rebuilt when only Rust changed: $(sync_builds)" >&2; exit 1; }
-
-  # Changing cmd/attn-notebook-sync changes the key, rebuilds attn-notebook-sync, and embeds the new sha256.
-  printf 'updated sync\n' > "$work/repo/cmd/attn-notebook-sync/input"
-  updated_sync_sha="$(shasum -a 256 "$work/repo/cmd/attn-notebook-sync/input" | cut -d' ' -f1)"
-  kit_key3="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
-  [[ "$kit_key3" != "$kit_key2" ]] || { echo 'changing cmd/attn-notebook-sync did not change rust-attnd key' >&2; exit 1; }
-  mkdir -p "$far/rust-attnd/$kit_key3"
-  cp "$far/rust-attnd/$kit_key2/attnd.link-kit.tar.gz" "$far/rust-attnd/$kit_key3/attnd.link-kit.tar.gz"
-  attnd3="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
-  [[ "$(sync_builds)" == 2 ]] || { echo "notebook-sync did not rebuild when its input changed: $(sync_builds)" >&2; exit 1; }
-  bash "$root/scripts/check-attnd-carries-sync.sh" "$attnd3" || { echo 'relinked attnd did not carry updated attn-notebook-sync' >&2; exit 1; }
-  LC_ALL=C grep -aqF "attn-notebook-sync sha256:$updated_sync_sha" "$attnd3" || { echo "relinked attnd did not carry updated sync sha256 $updated_sync_sha" >&2; exit 1; }
-
-  # End-to-end capture and link of response file (@rsp), -filelist, -exported_symbols_list, -L/-l static archive, and stripped -L flags.
-  mkdir -p "$work/rsp-src" "$work/rsp-src/lib"
-  cat > "$work/rsp-src/main.c" <<'C'
-#include <stdio.h>
-extern const char *from_filelist(void);
-extern const char *from_static_lib(void);
-int main(void) { printf("%s %s\n", from_filelist(), from_static_lib()); return 0; }
-C
-  cat > "$work/rsp-src/helper.c" <<'C'
-const char *from_filelist(void) { return "via filelist"; }
-C
-  cat > "$work/rsp-src/libhelper.c" <<'C'
-const char *from_static_lib(void) { return "and static lib"; }
-C
-  cc -arch arm64 -c "$work/rsp-src/main.c" -o "$work/rsp-src/main.o"
-  cc -arch arm64 -c "$work/rsp-src/helper.c" -o "$work/rsp-src/helper.o"
-  cc -arch arm64 -c "$work/rsp-src/libhelper.c" -o "$work/rsp-src/libhelper.o"
-  ar rcs "$work/rsp-src/lib/libkitstatic.a" "$work/rsp-src/libhelper.o"
-  printf '_main\n' > "$work/rsp-src/syms.txt"
-  printf '%s\n' "$work/rsp-src/helper.o" > "$work/rsp-src/objects.list"
-  printf '"%s"\n-L\n/linux/only/dir\n-L%s\n-lkitstatic\n-Wl,-filelist,%s\n-Wl,-exported_symbols_list,%s\n-arch\narm64\n-o\n"%s"\n' \
-    "$work/rsp-src/main.o" "$work/rsp-src/lib" "$work/rsp-src/objects.list" "$work/rsp-src/syms.txt" "$work/rsp-src/out-bin" > "$work/rsp-src/rsp"
-  ATTN_LINK_KIT_DIR="$work/rsp-kit" bash "$work/repo/scripts/rust-link-kit.sh" "@$work/rsp-src/rsp"
-  [[ -x "$work/rsp-src/out-bin" ]] || { echo 'rust-link-kit.sh did not write placeholder executable' >&2; exit 1; }
-  rm -rf "$work/rsp-src"
-  cat > "$work/repo/rust/attnd/src/main.rs" <<'RS'
-fn main() { println!("should not compile when rsp kit links"); }
-RS
-  rsp_key="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
-  mkdir -p "$far/rust-attnd/$rsp_key"
-  COPYFILE_DISABLE=1 tar -C "$work/rsp-kit" -czf "$far/rust-attnd/$rsp_key/attnd.link-kit.tar.gz" .
-  attnd_rsp="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
-  [[ "$("$attnd_rsp")" == 'via filelist and static lib' ]] || { echo "rsp/filelist/static-lib kit produced wrong output: $("$attnd_rsp")" >&2; exit 1; }
-  ! grep -q 'Compiling ' "$work/kit.log" || { echo 'linking rsp/filelist kit ran cargo' >&2; cat "$work/kit.log" >&2; exit 1; }
-
-  # Damaged kits (corrupt archive, valid archive missing args, broken link input) fall back to full compile.
-  for damage in garbage no-args bad-link; do
-    cat > "$work/repo/rust/attnd/src/main.rs" <<RS
-fn main() { println!("{} compiled after $damage", attn_low::low()); }
-RS
-    dmg_key="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key rust-attnd)"
-    mkdir -p "$far/rust-attnd/$dmg_key"
-    case "$damage" in
-      garbage) printf 'not a tar gz at all\n' > "$far/rust-attnd/$dmg_key/attnd.link-kit.tar.gz" ;;
-      no-args)
-        rm -rf "$work/empty-kit" && mkdir -p "$work/empty-kit"
-        printf 'no args file here\n' > "$work/empty-kit/README"
-        COPYFILE_DISABLE=1 tar -C "$work/empty-kit" -czf "$far/rust-attnd/$dmg_key/attnd.link-kit.tar.gz" .
-        ;;
-      bad-link)
-        rm -rf "$work/bad-kit" && mkdir -p "$work/bad-kit/in"
-        printf 'IN/1-broken.o\n' > "$work/bad-kit/args"
-        printf 'not an object file\n' > "$work/bad-kit/in/1-broken.o"
-        COPYFILE_DISABLE=1 tar -C "$work/bad-kit" -czf "$far/rust-attnd/$dmg_key/attnd.link-kit.tar.gz" .
-        ;;
-    esac
-    attnd_fb="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kit.log")" || { echo "fallback failed for $damage" >&2; cat "$work/kit.log" >&2; exit 1; }
-    [[ "$("$attnd_fb")" == "low compiled after $damage" ]] && grep -q 'Compiling attnd' "$work/kit.log" || { echo "did not fall back to compile after $damage" >&2; cat "$work/kit.log" >&2; exit 1; }
-    grep -qF "rust-build-store: linking rust-attnd from far failed, so it is compiled here" "$work/kit.log" || { cat "$work/kit.log"; exit 1; }
-    only_finished_programs "after $damage fallback"
-  done
-
-  # Link kit fetch & link for source-profile attn-app (no __attn_sync section attached) and damaged fallback.
-  cat > "$work/repo/native/crates/attn-app/src/main.rs" <<'RS'
-fn main() { println!("app from link kit"); }
-RS
-  app_kit_key="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-app)"
-  rm -rf "$store/attn-app/$app_kit_key"
-  (
-    cd "$work/repo/native"
-    ATTN_LINK_KIT_DIR="$kit_stage" CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$work/repo/scripts/rust-link-kit.sh" \
-      cargo build --locked --profile source -p attn-app --target aarch64-apple-darwin --target-dir "$work/app-kit-target" >/dev/null 2>&1
-  )
-  rm -rf "$work/app-kit-target"
-  mkdir -p "$far/attn-app/$app_kit_key"
-  COPYFILE_DISABLE=1 tar -C "$kit_stage" -czf "$far/attn-app/$app_kit_key/attn-app.link-kit.tar.gz" .
-  runs="$(cargo_runs)"
-  linked_app="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-app 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
-  [[ "$("$linked_app")" == 'app from link kit' && "$(cargo_runs)" == "$runs" ]] || { echo 'linked source attn-app failed or ran cargo' >&2; cat "$work/kit.log" >&2; exit 1; }
-  ! otool -l "$linked_app" | grep -q '__attn_sync' || { echo 'linked attn-app unexpectedly carried __attn_sync' >&2; exit 1; }
-  grep -q "^rust-build-store: attn-app for $triple was built ahead, fetched from far and linked in [0-9]* s$" "$work/kit.log" || { cat "$work/kit.log"; exit 1; }
-  only_finished_programs 'after linking source attn-app kit'
-
-  cat > "$work/repo/native/crates/attn-app/src/main.rs" <<'RS'
-fn main() { println!("app compiled after bad kit"); }
-RS
-  app_dmg_key="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-app)"
-  mkdir -p "$far/attn-app/$app_dmg_key"
-  printf 'not a tar gz\n' > "$far/attn-app/$app_dmg_key/attn-app.link-kit.tar.gz"
-  app_fb="$(ATTN_BUILD_STORE="far:$far" bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-app 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
-  [[ "$("$app_fb")" == 'app compiled after bad kit' ]] && grep -qF 'rust-build-store: linking attn-app from far failed, so it is compiled here' "$work/kit.log" || { cat "$work/kit.log"; exit 1; }
-  only_finished_programs 'after damaged attn-app kit fallback'
-else
-  # On Linux, check rust-link-kit.sh produces a self-contained kit with no host paths or -L flags,
-  # and clear_stale_link_kit_output forces a fresh link kit even under Cargo's build/<pkg>/<hash>/out layout.
-  mkdir -p "$work/kit-args-src/lib1" "$work/kit-args-src/lib2"
-  printf 'obj1' > "$work/kit-args-src/a.o"
-  printf 'obj2' > "$work/kit-args-src/b.o"
-  printf 'archive1' > "$work/kit-args-src/lib1/libkitstatic.a"
-  printf 'archive2' > "$work/kit-args-src/lib2/libkitsep.a"
-  printf '_main\n' > "$work/kit-args-src/syms.txt"
-  printf '%s\n' "$work/kit-args-src/b.o" > "$work/kit-args-src/objects.list"
-  printf '"%s"\n-L\n/linux/only/dir\n-L%s\n-lkitstatic\n-L\n%s\n-l\nkitsep\n-lSystem\n-Wl,-filelist,%s\n-Wl,-exported_symbols_list,%s\n-o\n"%s"\n' \
-    "$work/kit-args-src/a.o" "$work/kit-args-src/lib1" "$work/kit-args-src/lib2" "$work/kit-args-src/objects.list" "$work/kit-args-src/syms.txt" "$work/kit-args-src/out-bin" > "$work/kit-args-src/rsp"
-  ATTN_LINK_KIT_DIR="$work/kit-args-out" bash "$work/repo/scripts/rust-link-kit.sh" "@$work/kit-args-src/rsp"
-  [[ -x "$work/kit-args-src/out-bin" ]] || { echo 'rust-link-kit.sh did not write placeholder executable' >&2; exit 1; }
-  ! grep -qE "/linux/only/dir|$work/|^-L" "$work/kit-args-out/args" || { echo 'rust-link-kit.sh leaked host paths or -L flags' >&2; cat "$work/kit-args-out/args" >&2; exit 1; }
-  grep -qxE 'IN/[0-9]+-libkitstatic\.a' "$work/kit-args-out/args" || { echo 'rust-link-kit.sh did not resolve -lkitstatic to IN/' >&2; cat "$work/kit-args-out/args" >&2; exit 1; }
-  grep -qxE 'IN/[0-9]+-libkitsep\.a' "$work/kit-args-out/args" || { echo 'rust-link-kit.sh did not resolve -l kitsep to IN/' >&2; cat "$work/kit-args-out/args" >&2; exit 1; }
-  grep -qxF -- '-lSystem' "$work/kit-args-out/args" || { echo 'rust-link-kit.sh dropped system -lSystem flag' >&2; cat "$work/kit-args-out/args" >&2; exit 1; }
-  [[ -n "$(find "$work/kit-args-out/in" -name '*-libkitstatic.a')" && -n "$(find "$work/kit-args-out/in" -name '*-libkitsep.a')" ]] || { echo 'rust-link-kit.sh did not copy resolved static archives into in/' >&2; ls -la "$work/kit-args-out/in" >&2; exit 1; }
-
-  # Rebuild link kit cleanly when store entry was evicted while native/target stays warm.
-  if rustup target list --installed 2>/dev/null | grep -qx aarch64-apple-darwin && [[ -n "$zig_bin" ]]; then
-    kit1="$(ZIG="$zig_bin" bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-cef-helper --target aarch64-apple-darwin 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
-    [[ -f "$kit1" ]]
-    rm -rf "$(dirname "$kit1")"
-    kit2="$(ZIG="$zig_bin" bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-cef-helper --target aarch64-apple-darwin 2> "$work/kit.log")" || { cat "$work/kit.log"; exit 1; }
-    [[ -f "$kit2" && "$kit2" == "$kit1" ]]
-  fi
-fi
+# AppleDouble ._* files do not change recipe keys.
+app_key_clean="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-app)"
+printf 'appledouble\n' > "$work/repo/third_party/ghostty-vt/$vt_platform/lib/._libghostty-vt.a"
+app_key_ad="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-app)"
+rm -f "$work/repo/third_party/ghostty-vt/$vt_platform/lib/._libghostty-vt.a"
+[[ "$app_key_ad" == "$app_key_clean" ]] || { echo "AppleDouble ._* file changed attn-app key" >&2; exit 1; }
 
 # Kiln integration in provide: ready (Kept), compiled (Building), fallback (exit 86 via KILN_CARGO without double-asking),
 # compile failure (101 fails fast), KILN=local opt-out, public profile opt-out, Mac sectcreate / Linux notebook-sync cleanup,
@@ -818,15 +503,6 @@ bin_fb="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=fallback PATH="$work/kiln-b
 ! grep -q '^rust-build-store: ' "$work/kiln.log" || { echo 'kiln_try_provide did not yield to provide fallback path' >&2; cat "$work/kiln.log" >&2; exit 1; }
 ! grep -q 'kiln-wrapper-reentered' "$KILN_TEST_LOG" || { echo 'local fallback re-entered kiln cargo wrapper' >&2; exit 1; }
 only_finished_programs 'after kiln fallback'
-
-mkdir -p "$far/attn"
-mv "$(dirname "$bin_fb")" "$far/attn/"
-runs="$(cargo_runs)" asked="$(ssh_asks)"
-: > "$KILN_TEST_LOG"
-bin_fb_far="$(ATTN_BUILD_STORE="far:$far" KILN_HOME="$work/kiln-home" KILN_TEST_MODE=fallback PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
-[[ "$("$bin_fb_far")" == 'kiln fallback' && "$(cargo_runs)" == "$runs" && "$(ssh_asks)" == $((asked + 1)) && "$(kiln_calls)" == 1 ]] || { echo 'kiln fallback did not continue to ATTN_BUILD_STORE far store' >&2; cat "$work/kiln.log" "$KILN_TEST_LOG" >&2; exit 1; }
-grep -q '^rust-build-store: attn for .* was built ahead, fetched from far ' "$work/kiln.log" || { cat "$work/kiln.log" >&2; exit 1; }
-only_finished_programs 'after kiln fallback to far store'
 
 say 'kiln compile fail'
 runs="$(cargo_runs)"
