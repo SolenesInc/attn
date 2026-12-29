@@ -38,6 +38,20 @@ impl Line {
         line
     }
 
+    /// The line with a name in front, with a dot between the two.
+    pub(crate) fn after(mut self, name: &str) -> Line {
+        if self.text.is_empty() {
+            self.text = name.to_owned();
+            return self;
+        }
+        let lead = format!("{name} · ");
+        for (at, _) in &mut self.marks {
+            *at = at.start + lead.len()..at.end + lead.len();
+        }
+        self.text.insert_str(0, &lead);
+        self
+    }
+
     pub(crate) fn plain(source: &str) -> String {
         parsed(source).map_or_else(|| source.to_owned(), |line| line.text)
     }

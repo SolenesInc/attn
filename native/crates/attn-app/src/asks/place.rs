@@ -7,7 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use attn_client::TileKey;
+use attn_client::{Facts, TileKey};
 use attn_protocol::{Ask, AskReply};
 use attn_tile::{AskPart, Data};
 use attn_ui::system::LongText;
@@ -237,6 +237,12 @@ pub(super) fn brief(state: &State, ask: &Ask) -> bool {
             Some(reply) => one_choice(reply),
             None => (state.window.asks.drafts.get(&ask.id)).is_none_or(Draft::only_picks),
         }
+}
+
+/// The name of the routine whose chat asks.
+pub(super) fn routine_asking<'a>(facts: &'a Facts, ask: &Ask) -> Option<&'a str> {
+    let session = facts.sessions.iter().find(|s| s.id == ask.session_id)?;
+    session.routine.map(|_| session.label.as_str())
 }
 
 /// Whether the subject of `ask` says more than its first question does.

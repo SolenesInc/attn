@@ -4,8 +4,9 @@ use std::time::Duration;
 
 use attn_protocol::{
     Ask, AutomationState, AutomationStatesMessage, InitialStateMessage, Profile, Session,
+    SessionsUpdatedMessage,
 };
-use attn_testkit::{Answer, Daemon, World, message};
+use attn_testkit::{Answer, Daemon, Target, World, message};
 use serde_json::{Value, json};
 
 use super::asks::{ask, click, has, name, question, update_asks};
@@ -65,7 +66,8 @@ fn deliver(world: &mut World, rows: Vec<Value>, before: Option<i64>) {
     world.settle();
 }
 
-fn start(daemon: Daemon, asks: Vec<Ask>) -> World {
+/// The sessions of two bots, with the chat of a routine of the first one while it has a `name`.
+fn sessions(name: Option<&str>) -> Vec<Session> {
     let worker = Session {
         worker_of: Some("ledger".into()),
         hidden: Some(true),
@@ -76,6 +78,12 @@ fn start(daemon: Daemon, asks: Vec<Ask>) -> World {
         hidden: Some(true),
         ..session("s-other", "waiting_input")
     };
+    let routine = name.map(|name| routine_chat("s-rent", 7, name, "waiting_input"));
+    let ledger = bot_session("s-ledger", "ledger", "Ledger", "idle");
+    [ledger, worker, pikes].into_iter().chain(routine).collect()
+}
+
+fn start(daemon: Daemon, asks: Vec<Ask>) -> World {
     let state = with_bots(
         InitialStateMessage {
             selected_profile_id: Some("work".into()),
@@ -86,12 +94,7 @@ fn start(daemon: Daemon, asks: Vec<Ask>) -> World {
                 ..Profile::default()
             }]),
             desktops: Some(vec![bot_desktop("s-ledger", "Ledger", &[], 1)]),
-            sessions: Some(vec![
-                bot_session("s-ledger", "ledger", "Ledger", "idle"),
-                routine_chat("s-rent", 7, "Rent check", "waiting_input"),
-                worker,
-                pikes,
-            ]),
+            sessions: Some(sessions(Some("Rent check"))),
             bots: Some(vec![
                 bot("ledger", "Ledger", "s-ledger"),
                 bot("pike", "Pike", "s-pike"),
@@ -269,4 +272,52 @@ fn a_press_on_the_question_of_an_agent_that_is_no_bot_opens_the_asks_panel() {
     click(&mut world, HEADER);
     world.settle();
     assert_eq!(name(&world, "asks.subject"), "Which store?");
+}
+
+#[test]
+fn the_card_of_a_routines_question_names_the_routine_and_follows_its_name() {
+    let titled = |id: &str, session: &str| Ask {
+        subject: "Rent for January".into(),
+        ..asked(id, session, "Pay it today?", 10)
+    };
+    let routines = titled("a-routine", "s-rent");
+    let bots = titled("a-bot", "s-ledger");
+    let mut world = start(
+        Daemon::scripted(),
+        vec![routines.clone(), rent(), bots.clone(), dinner()],
+    );
+    let cards = [&routines, &rent(), &bots, &dinner()];
+    let rows = (1..).zip(cards).map(|(entry, ask)| card(ask, entry));
+    deliver(&mut world, rows.collect(), None);
+    let lines = |world: &World| {
+        cards.map(|ask| {
+            (world
+                .screen()
+                .descendants(Target::key(row_of(ask)))
+                .into_iter())
+            .find(|node| node.key.as_deref() == Some("asks.subject"))
+            .and_then(|node| node.name)
+        })
+    };
+    let own = Some("Rent for January".to_owned());
+    world.settle_until("the cards draw", |world| lines(world)[2].is_some());
+
+    let named = |name: &str| {
+        let with_subject = Some(format!("{name} · Rent for January"));
+        [with_subject, Some(name.to_owned()), own.clone(), None]
+    };
+    assert_eq!(lines(&world), named("Rent check"));
+
+    let update = |world: &mut World, name: Option<&str>| {
+        world.daemon.emit(SessionsUpdatedMessage {
+            sessions: Some(sessions(name)),
+            ..SessionsUpdatedMessage::new()
+        });
+        world.settle();
+    };
+    update(&mut world, Some("Rent and bills"));
+    assert_eq!(lines(&world), named("Rent and bills"));
+
+    update(&mut world, None);
+    assert_eq!(lines(&world), [own.clone(), None, own, None]);
 }

@@ -18,6 +18,7 @@ commands.
 - `routine-question`: the question of an agent that a routine started goes to that routine's chat first, with the same two commands. What that chat passes or leaves goes to the bot chat, in a note that names the routine, and only from there to the user.
 - `unread-count`: a bot has `unread`, the number of its messages, open questions and failed routine runs since the user last saw its chat or settled its turn. Modules read it on the bot, a phone on its chat's session. An answered or withdrawn question no longer counts. The chat counts as seen while a visible app or a connected phone shows it; a phone app out of view is not connected.
 - `routine-asks`: a question that the routine's own chat asks the user is a card in the bot chat, and the bot's last line is "Asked you: …" until it is answered. The answer goes to the routine's chat. A card that comes while the bot writes a reply leaves the reply in place.
+- `routine-question-name`: in the bot chat, the small line of that card has the routine's name before the subject, as "Monday tidy-up · Delete the 2023 backups?". It follows a rename.
 - `bot-remove`: remove a bot and its chat; its folder stays.
 - `bot-page`: the bot's page beside its chat, in a tile titled with the bot's name.
 - `routine-edit`: make, list, read, change, remove or revert a bot's routine, on a cron or once at a set time. It runs on the home's clock unless it names a time zone.

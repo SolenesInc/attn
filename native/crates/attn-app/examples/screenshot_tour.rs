@@ -9603,6 +9603,7 @@ struct IrisChat {
     rows: Vec<Value>,
     read: bool,
     details: bool,
+    routine: Option<&'static str>,
 }
 
 impl IrisChat {
@@ -9683,6 +9684,13 @@ impl IrisChat {
             chat("fern"),
             session("s0", "idle"),
         ]);
+        sessions.extend(self.routine.map(|name| Session {
+            kind: "chat".into(),
+            label: name.into(),
+            routine: Some(7),
+            hidden: Some(true),
+            ..session("chat-tidy", "idle")
+        }));
         state.sessions = Some(sessions);
         state.seeds_total = Some(seeds.len() as i64);
         state.seeds = Some(seeds);
@@ -9740,7 +9748,24 @@ impl IrisChat {
         } else {
             (width, 640.0)
         };
-        let mut world = World::start_sized(scripted().state(state), size);
+        let daemon = scripted().state(state);
+        if let Some(name) = self.routine {
+            daemon.on("automation_states_get", move |_| {
+                message(AutomationStatesMessage {
+                    profile_id: PROFILE.into(),
+                    automations: vec![AutomationState {
+                        id: 7,
+                        name: name.into(),
+                        enabled: true,
+                        bot: Some("iris".into()),
+                        session: Some("chat-tidy".into()),
+                        ..AutomationState::default()
+                    }],
+                    ..AutomationStatesMessage::new()
+                })
+            });
+        }
+        let mut world = World::start_sized(daemon, size);
         world.open_desktop();
         let mut bots = built_in_screen(
             "bots",
@@ -10174,6 +10199,29 @@ fn bot_question_card(dark: bool) {
         ..chat
     };
     snap(&mut chat.open(dark), "bot-question-card", dark);
+    let asked = asks_about_the_backups(
+        "chat-tidy",
+        "May I permanently delete backups/2023?",
+        ["Keep them", "Delete them"],
+    );
+    let chat = iris_chat()
+        .hears("Which backups are old enough to clear out?")
+        .says("The ones from 2023. The Monday tidy-up looks at them this morning and asks before it deletes anything.")
+        .card(
+            "question",
+            json!({"ask": "a-backups"}),
+            "Asked you: Delete the 2023 backups?",
+        );
+    let chat = IrisChat {
+        asks: vec![asked],
+        routine: Some("Monday tidy-up"),
+        ..chat
+    };
+    snap(
+        &mut chat.open(dark),
+        "bot-question-card-from-a-routine",
+        dark,
+    );
 }
 
 fn bot_question_header(dark: bool) {
