@@ -5,6 +5,8 @@ use rune::{Beat, Easing, El, Sequence, Transition, Tx};
 use super::{Tile, view_key};
 use crate::State;
 
+/// The points between the header and a card that the chat scrolled to.
+const ROOM_ABOVE: f32 = 24.0;
 /// How long the border of a question's card stays lit after a press brought the user to it.
 const LIT_SECONDS: f64 = 1.9;
 /// It ends after the light is gone, because with Reduce Motion, and once it ends, the light shows
@@ -96,7 +98,7 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
         Some((row, tile)) => {
             let until = tx.clock() + LIT_SECONDS;
             tx.wake_at(until);
-            crate::scroll::row_into_view(view_key(&pane), row.clone(), tx);
+            crate::scroll::row_below_room(view_key(&pane), row.clone(), ROOM_ABOVE, tx);
             tile.lit = Some(Lit {
                 pane,
                 row,
@@ -116,7 +118,7 @@ fn keep_in_sight(state: &mut State, session: &str, height: f32, tx: &mut Tx) {
         return;
     };
     if lit.height.replace(height).is_some_and(|was| was != height) {
-        crate::scroll::row_into_view(view_key(&lit.pane), lit.row.clone(), tx);
+        crate::scroll::row_below_room(view_key(&lit.pane), lit.row.clone(), ROOM_ABOVE, tx);
     }
 }
 

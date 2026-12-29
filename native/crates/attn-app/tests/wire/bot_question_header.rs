@@ -192,6 +192,8 @@ fn a_press_on_a_bots_question_brings_its_card_into_sight_and_lights_its_border_f
     click(&mut world, HEADER);
     world.settle();
     assert!(in_sight(&mut world, &blurry()));
+    let above = world.rect(&row_of(&blurry()))[1] - world.rect(CHAT)[1];
+    assert!((above - 24.0).abs() < 1.0, "{above} points above the card");
     assert!(lit(&mut world, &blurry()));
     assert!(!has(&world, "asks.subject"));
     world.advance(Duration::from_secs(3));

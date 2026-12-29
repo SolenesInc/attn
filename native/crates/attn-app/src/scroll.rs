@@ -101,6 +101,22 @@ pub(crate) fn row_into_view(scope: impl Into<String>, key: impl Into<String>, tx
     });
 }
 
+/// Shows the row `key` inside `scope` with `room` points above it, unless all of it is in sight.
+pub(crate) fn row_below_room(
+    scope: impl Into<String>,
+    key: impl Into<String>,
+    room: f32,
+    tx: &mut Tx,
+) {
+    let (scope, key) = (scope.into(), key.into());
+    tx.elements_alone(move |elements, tx| {
+        let whole = within(elements, &scope, &key).is_some_and(|row| row.visible == row.rect);
+        if !whole {
+            tx.scroll_key_to(key, room);
+        }
+    });
+}
+
 /// Holds the control with focus where the last frame drew it, when it drew the control whole.
 pub(crate) fn keep_focus_in_place(tx: &mut Tx) {
     let Some(focused) = tx.focused_path().map(str::to_owned) else {
