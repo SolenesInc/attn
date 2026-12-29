@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "a5e7eb3298993048126aec6513502a0655bad4d8",
+  "head": "545ca089d7ecdf89068244d4aff2a57d6a75d33d",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 315.612,
+    "ranOn": "d0908db1c52f0a19c3a970398ead54e03c246ef1"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestModulesRunAWholePushedFolderOrChangeNothing",
+    "owner": "s-dfc839"
+  },
+  "recordings": [
+    {
+      "sha256": "263fef9aed0ca6a1307215a33737062116d5a02fdf2eed11c16003797b0f2e03",
+      "ext": "png",
+      "bytes": 256640
+    },
+    {
+      "sha256": "e548d69e821cc59dd057a9badfb8d5067a1f40149de6585be139632651e63bb8",
+      "ext": "png",
+      "bytes": 449138
+    },
+    {
+      "sha256": "a3c27d1fbb80e3d8a2d139f89f97aa1d9c9dd48320899b7d3168584f35085551",
+      "ext": "png",
+      "bytes": 234388
+    }
+  ]
+}
