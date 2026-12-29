@@ -2,29 +2,13 @@ use pulldown_cmark::{Event, Parser, Tag};
 use rune::{Block, InputCause, Mark, MarkRange, TextEdit};
 
 pub(super) fn new_draft() -> TextEdit {
-    TextEdit::new("")
-        .rich()
-        .allow_marks([
-            Mark::Bold,
-            Mark::Italic,
-            Mark::Strike,
-            Mark::Code,
-            Mark::Link(String::new()),
-        ])
-        .allow_blocks([
-            Block::Paragraph,
-            Block::Heading(1),
-            Block::Heading(2),
-            Block::Heading(3),
-            Block::Heading(4),
-            Block::Heading(5),
-            Block::Heading(6),
-            Block::Bullet(0),
-            Block::Numbered(0),
-            Block::Quote,
-            Block::Code,
-            Block::Rule,
-        ])
+    TextEdit::new("").rich().allow_marks([
+        Mark::Bold,
+        Mark::Italic,
+        Mark::Strike,
+        Mark::Code,
+        Mark::Link(String::new()),
+    ])
 }
 
 pub(super) fn picture_label(number: usize) -> String {
@@ -356,7 +340,12 @@ pub(super) fn handle_shift_enter(edit: &mut TextEdit) -> bool {
             true
         }
         Block::Paragraph => {
-            if !enter_block(edit) {
+            if a == b
+                && a == line_range.end
+                && standalone_block(&edit.text[line_range.clone()]) == Some(Block::Rule)
+            {
+                replace_marker(edit, line_range, Block::Rule);
+            } else {
                 edit.insert("\n");
             }
             true
@@ -368,6 +357,10 @@ pub(super) fn handle_shift_enter(edit: &mut TextEdit) -> bool {
 pub(super) fn apply_live_markdown(edit: &mut TextEdit, cause: Option<InputCause>) -> bool {
     if edit.anchor != edit.focus || edit.is_composing() {
         return false;
+    }
+    if edit.text.is_empty() && edit.active_block() == Block::Rule {
+        edit.set_blocks(Vec::new());
+        return true;
     }
     let focus = edit.focus;
     let line_idx = edit.line_of_byte(focus);

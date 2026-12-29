@@ -133,7 +133,13 @@ impl Talk {
     /// Whether the composer holds the edited message as the chat has it.
     fn untouched(&self) -> bool {
         let edit = self.away.as_ref().and_then(|away| away.edit.as_ref());
-        edit.is_some_and(|edit| edit.untouched.as_deref() == Some(self.draft.text.as_str()))
+        let draft = &self.draft;
+        edit.is_some_and(|edit| edit.untouched.as_deref() == Some(draft.text.as_str()))
+            && draft
+                .blocks()
+                .iter()
+                .all(|block| *block == rune::Block::Paragraph)
+            && draft.marks().iter().all(|m| m.mark.pill_id().is_some())
     }
 
     /// Goes to `start` with `message` in the composer, as a send from there would take it.
