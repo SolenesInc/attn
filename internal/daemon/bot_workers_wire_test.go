@@ -403,4 +403,16 @@ func TestASearchFindsTheSeedsOfTheAgentsThatABotOrAnAgentStartedTheLastCreatedFi
 	}) {
 		t.Errorf("the phone finds the open seeds %+v of those it named, want %s and %s with their agents", open, first, last)
 	}
+
+	b.restart()
+	restarted := testworld.Request(b.App(), protocol.GardenSearchMessage{
+		Cmd: protocol.CmdGardenSearch, RequestID: "restarted", Is: []string{"any"}, WorkerOf: protocol.Ptr(b.bot.ID),
+	}, protocol.EventGardenSearchResult, func(m protocol.GardenSearchResultMessage) bool { return m.RequestID == "restarted" })
+	var kept []string
+	for _, hit := range restarted.Hits {
+		kept = append(kept, hit.Seed.ID)
+	}
+	if want := []string{last, below, first}; !slices.Equal(kept, want) {
+		t.Errorf("after a restart the bot's seeds are %q (%s), want %q", kept, protocol.Deref(restarted.Error), want)
+	}
 }
