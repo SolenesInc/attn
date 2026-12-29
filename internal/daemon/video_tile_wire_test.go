@@ -58,9 +58,14 @@ func TestAVideoTileComesBackOnTheRecordingItWasOpenedOnAndTheMachineThatHoldsIt(
 
 		w.restart()
 		app = w.App()
-		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
-		})
+		connected := func(outposts []protocol.OutpostInfo) bool {
+			return len(outposts) == 1 && outposts[0].State == protocol.OutpostStateConnected
+		}
+		if !connected(app.Initial.Outposts) {
+			testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+				return connected(m.Outposts)
+			})
+		}
 		if got := shown(); got != host+":/far/demo.mp4" {
 			t.Fatalf("after a restart the video tile shows %s, want /far/demo.mp4 on %s", got, host)
 		}
