@@ -18,8 +18,7 @@ use super::wire::{Command, Message, Mode, ModelRef, PROTOCOL_VERSION, Skill};
 use crate::chat::{
     self, Asked, Chat, Compaction, Convergence, Drift, Exit, Got, PumpOptions, Pumping,
     ReconcilePlan, Spawn, Spawning, Step, Tail, TailOptions, Turn, Watching, given_back, is_open,
-    not_started,
-    pump, unsent,
+    not_started, pump, unsent,
 };
 use crate::{approval, points};
 

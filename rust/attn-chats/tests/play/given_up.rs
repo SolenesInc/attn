@@ -3,7 +3,7 @@
 
 use std::fs::{OpenOptions, Permissions};
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -460,9 +460,10 @@ pub async fn on_an_agent_it_cannot_see_the_end_of(stage: &mut Stage) {
     let mut play = Play::begun_and_at_rest(stage).await;
     let journal = play.journal().await;
     let kept = format!("{journal}.kept");
-    std::fs::rename(&journal, &kept).unwrap();
-    std::fs::create_dir(&journal).unwrap();
-    std::fs::write(format!("{journal}/entry"), "").unwrap();
+    std::fs::hard_link(&journal, &kept).unwrap();
+    let folder = format!("{journal}.folder");
+    symlink(&play.stage.root, &folder).unwrap();
+    std::fs::rename(&folder, &journal).unwrap();
     play.attnx.says_text("on it");
     play.until("the run never ended", |play| play.rows("end") == 1)
         .await;
@@ -474,7 +475,6 @@ pub async fn on_an_agent_it_cannot_see_the_end_of(stage: &mut Stage) {
     })
     .await;
     play.breaks_the_journal(&kept);
-    std::fs::remove_dir_all(&journal).unwrap();
     std::fs::rename(&kept, &journal).unwrap();
     play.deliver(false).await;
     play.goes_on_with_the_messages_that_waited().await;
