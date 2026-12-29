@@ -9,7 +9,7 @@ use attn_harness::chatlog::{
     Add, Batch, Change, Data, Desired, Head, Model, Next, Notice, NoticeEvent, TaskStep,
     is_storage_failure, unswitched,
 };
-use attn_harness::harness::{CHAT_SWITCH_TIMER, Choice};
+use attn_harness::harness::{CHAT_SWITCH_TIMER, Choice, PickTurn};
 use attn_ptyhost::harnesshost;
 use attn_rt::{CancelCtx, pausepoint};
 
@@ -32,7 +32,13 @@ fn display_name(id: &str) -> &str {
 }
 
 impl Harness {
-    pub async fn leave(&self, ctx: &CancelCtx, session: &str, mut to: Choice) -> Result<(), Error> {
+    pub async fn leave(
+        &self,
+        ctx: &CancelCtx,
+        session: &str,
+        mut to: Choice,
+        turn: PickTurn,
+    ) -> Result<(), Error> {
         let chat = self.held_chat(session).await?;
         let (id, name) = (self.id(), &self.def().harness.display_name);
         if to.harness == *id {
@@ -64,7 +70,8 @@ impl Harness {
             crashpoint::at(points::CHAT_SWITCH_LEAVING).await;
         }
         chat.disarm_compact_timer().await;
-        chat.start(ctx).await
+        chat.start_batch(ctx, None, Batch::default(), Some(turn))
+            .await
     }
 }
 
@@ -165,10 +172,25 @@ impl Chat {
         to.filter(|to| to.harness != *self.h.id())
     }
 
-    pub(super) async fn claim(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
+    /// The turn that a chat needs before it is given up to another harness. A pick that comes earlier still finds the chat here,
+    /// and a later one finds where it went.
+    pub(super) async fn turn_to_leave(&self, ctx: &CancelCtx) -> Result<Option<PickTurn>, Error> {
+        let head = self.log.head().await?;
+        if self.leaves_for(&head).is_none() {
+            return Ok(None);
+        }
+        let turn = ctx.wait(self.host().events().pick_turn(&self.id)).await?;
+        Ok(Some(turn))
+    }
+
+    pub(super) async fn claim(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        turn: Option<PickTurn>,
+    ) -> Result<(), Error> {
         let goes_back = self.log.going_back().await?.is_some();
         if goes_back || !self.log.due().await?.is_empty() {
-            self.serve(ctx).await?;
+            self.serve_in_turn(ctx, turn).await?;
             let head = self.log.head().await?;
             if head.harness != *self.h.id() && self.leaves_for(&head).is_none() {
                 return Err(self.not_held(&head));
@@ -182,7 +204,7 @@ impl Chat {
         let head = self.log.head().await?;
         if self.leaves_for(&head).is_some() {
             self.go_back(ctx).await?;
-            return self.park(&mut state).await;
+            return self.park(&mut state, turn).await;
         }
         if self.hold(&head).await? {
             return Ok(());
@@ -222,7 +244,11 @@ impl Chat {
     }
 
     /// Gives the chat up to the harness that it goes to.
-    pub(super) async fn park(self: &Arc<Self>, state: &mut State) -> Result<(), Error> {
+    pub(super) async fn park(
+        self: &Arc<Self>,
+        state: &mut State,
+        turn: Option<PickTurn>,
+    ) -> Result<(), Error> {
         state.stop_compact_timer();
         let (left, to) = self.log.park(self.h.id()).await?;
         let Some(to) = to else {
@@ -231,14 +257,25 @@ impl Chat {
         crashpoint::at(points::CHAT_SWITCH_PARKED).await;
         self.remove_journal(&left.host).await;
         self.h.forget(self).await;
-        self.switch_soon(to);
+        self.switch_soon(to, turn);
         Ok(())
     }
 
-    fn switch_soon(self: &Arc<Self>, to: Choice) {
+    /// Keeps the turn until the switch is over, so that a pick that comes meanwhile finds where the chat went.
+    fn switch_soon(self: &Arc<Self>, to: Choice, turn: Option<PickTurn>) {
         let chat = self.clone();
         self.host().life().go("chatSwitch", async move {
             let ctx = chat.host().life().ctx();
+            let _turn = match turn {
+                Some(turn) => turn,
+                None => {
+                    let events = chat.host().events();
+                    let Ok(turn) = ctx.wait(events.pick_turn(&chat.id)).await else {
+                        return;
+                    };
+                    turn
+                }
+            };
             let switch = chat.log.switch(chat.h.id(), &to.harness, chat.clone());
             let Ok(Err(err)) = ctx.wait(switch).await else {
                 return;

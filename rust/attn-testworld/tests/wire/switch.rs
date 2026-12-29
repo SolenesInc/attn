@@ -1,11 +1,12 @@
 use std::time::Duration;
 
-use attn_protocol::ChatState;
-use attn_testworld::{App, CODEX, OPENCODE, PI, World};
+use attn_protocol::{ChatResultMessage, ChatState};
+use attn_testworld::{App, CLAUDE, CODEX, OPENCODE, PI, World};
 
 use crate::go_back::says;
 
 const RESTARTS_THAT_GIVE_A_TASK_UP: usize = 5;
+const IDLE_AFTER: Duration = Duration::from_mins(15);
 const SWITCH_TRIPWIRE: Duration = Duration::from_mins(2);
 
 fn picked(state: &ChatState) -> (String, String) {
@@ -153,7 +154,7 @@ fn a_harness_picked_again_while_the_chat_goes_to_it_takes_the_chat_once_and_keep
     let left = w.pause_at("chat-switch-left");
     app.pick_harness(&chat, OPENCODE);
     let held = left.held();
-    app.pick_harness(&chat, OPENCODE);
+    app.send_harness_pick(&chat, OPENCODE);
     held.release();
     await_harness(&mut w, &chat, OPENCODE);
     says(&w, &app, &chat, "second");
@@ -166,4 +167,78 @@ fn a_harness_picked_again_while_the_chat_goes_to_it_takes_the_chat_once_and_keep
     let picks = shown.iter().filter(|row| row.contains(" switched "));
     assert_eq!(picks.count(), 2, "{shown:?}");
     assert_eq!(shown.last().unwrap(), "assistant: you said: third");
+}
+
+/// A chat that goes to another harness at once, because its agent rested for long enough to end.
+fn a_chat_whose_agent_ended(w: &mut World, app: &App) -> String {
+    let chat = w.claude_chat(app, "");
+    says(w, app, &chat, "first");
+    w.await_resting_agent();
+    let ended = w.pause_at("chat-agent-end-handled");
+    w.advance(IDLE_AFTER);
+    ended.held().release();
+    chat
+}
+
+#[test]
+fn a_harness_picked_while_the_chat_goes_to_another_has_the_chat_after_it() {
+    let mut w = World::new(&[CLAUDE, CODEX]);
+    let app = w.app();
+    let chat = a_chat_whose_agent_ended(&mut w, &app);
+    app.pick_harness(&chat, CODEX);
+    app.pick_harness(&chat, CLAUDE);
+    await_harness(&mut w, &chat, CLAUDE);
+    says(&w, &app, &chat, "second");
+    let shown = app.chat_shows(&chat);
+    assert!(failures(&shown).is_empty(), "{shown:?}");
+    assert_eq!(shown.last().unwrap(), "assistant: done: second");
+}
+
+#[test]
+fn the_last_of_three_quick_picks_has_the_chat() {
+    let mut w = World::new(&[CLAUDE, CODEX, OPENCODE, PI]);
+    let app = w.app();
+    let chat = a_chat_whose_agent_ended(&mut w, &app);
+    the_last_quick_pick_has(&mut w, &app, &chat);
+}
+
+#[test]
+fn the_last_of_three_quick_picks_has_the_chat_whose_agent_rests() {
+    let mut w = World::new(&[CLAUDE, CODEX, OPENCODE, PI]);
+    let app = w.app();
+    let chat = w.claude_chat(&app, "");
+    says(&w, &app, &chat, "first");
+    w.await_resting_agent();
+    the_last_quick_pick_has(&mut w, &app, &chat);
+}
+
+fn the_last_quick_pick_has(w: &mut World, app: &App, chat: &str) {
+    for harness in [CODEX, OPENCODE, PI] {
+        app.send_harness_pick(chat, harness);
+    }
+    let switches = |shown: &[String]| -> Vec<String> {
+        let switched = shown.iter().filter_map(|row| row.split_once(" switched "));
+        switched.map(|(_, to)| to.to_string()).collect()
+    };
+    let all = |shown: &[String]| switches(shown).len() == 3;
+    let shown = app.watch_chat(chat).await_shown(all);
+    let last = switches(&shown).pop().unwrap();
+    assert!(last.contains(" to Pi"), "{shown:?}");
+    await_harness(w, chat, PI);
+}
+
+#[test]
+fn a_pick_beside_a_switch_that_the_disk_fails_is_answered() {
+    let mut w = World::new(&[CLAUDE, CODEX]);
+    let app = w.app();
+    let chat = a_chat_whose_agent_ended(&mut w, &app);
+    let left = w.pause_at("chat-switch-left");
+    app.pick_harness(&chat, CODEX);
+    let held = left.held();
+    app.send_harness_pick(&chat, CLAUDE);
+    w.settle();
+    let _disk = w.fail_chat_log(&chat);
+    held.release();
+    let answered = app.await_event("chat_result", |result: &ChatResultMessage| !result.success);
+    assert_eq!(answered.failure.unwrap().kind, "storage_failed");
 }

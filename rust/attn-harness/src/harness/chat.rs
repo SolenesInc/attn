@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::fmt;
 
 use attn_machine::courier;
@@ -28,6 +29,9 @@ pub const CHAT_SWITCH_TIMER: &str = "chat-switch";
 
 /// The wait until an idle chat compacts before its prompt cache expires.
 pub const CHAT_COMPACT_TIMER: &str = "chat-compact";
+
+/// The turn of a pick of what a chat runs on. The next pick has its turn once this drops.
+pub type PickTurn = Box<dyn Any + Send>;
 
 pub trait ChatAdapter: Adapter + ChatPart {}
 
@@ -142,11 +146,13 @@ pub trait ChatPart: Send + Sync {
         mode: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
+    /// Has the chat go to another harness. When that begins at once, it keeps the turn until the switch is over.
     fn leave<'a>(
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
         to: Choice,
+        turn: PickTurn,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
     fn approve<'a>(

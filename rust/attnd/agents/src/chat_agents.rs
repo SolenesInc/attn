@@ -42,6 +42,7 @@ impl ChatAgents {
             hosts: OnceLock::new(),
             running_agents: Mutex::default(),
             couriers: Couriers::new(life, clock),
+            picking: KeyedLocks::default(),
             switching: KeyedLocks::default(),
         }
     }

@@ -69,8 +69,8 @@ use attn_harness::chatlog::{
     Notice, NoticeEvent, Outcome, TaskStep, Withdrawn, is_storage_failure, sent_alone_end, stays,
 };
 use attn_harness::harness::{
-    self as api, CHAT_END_TIMER, CompactionResult, Host, LaunchRequest, Left, Reporter, STOP_HOLD,
-    SessionID, Stop, StopTargetOver, TurnEvent, TurnUse,
+    self as api, CHAT_END_TIMER, CompactionResult, Host, LaunchRequest, Left, PickTurn, Reporter,
+    STOP_HOLD, SessionID, Stop, StopTargetOver, TurnEvent, TurnUse,
 };
 use attn_harness::{Error, Named as _, cause, timeline};
 use attn_protocol::{ApprovalRule, ChatFrom, ChatStopTarget, Session};
@@ -409,15 +409,17 @@ impl Chat {
     }
 
     async fn start(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
-        self.start_batch(ctx, None, Batch::default()).await
+        self.start_batch(ctx, None, Batch::default(), None).await
     }
 
-    /// Commits the batch and has an agent serve the chat's stored inputs: the one that runs, or a new one.
+    /// Commits the batch and has an agent serve the chat's stored inputs: the one that runs, or a new one. A chat that leaves
+    /// goes in the turn, when the caller has one.
     async fn start_batch(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         launch: Option<&LaunchRequest>,
         extra: Batch,
+        turn: Option<PickTurn>,
     ) -> Result<(), Error> {
         let mut state = self.state.lock().await;
         if state.closing {
@@ -450,7 +452,7 @@ impl Chat {
             if changes_inputs(&extra) {
                 self.log.commit(extra).await?;
             }
-            return self.park(&mut state).await;
+            return self.park(&mut state, turn).await;
         }
         if !self.hold(&head).await? {
             return match extra.inputs.is_empty() {
@@ -884,13 +886,17 @@ impl Chat {
             let _ = self.serve(ctx).await;
             return;
         }
+        let Ok(turn) = self.turn_to_leave(ctx).await else {
+            return;
+        };
         let Ok(head) = self.log.head().await else {
             return;
         };
         if self.leaves_for(&head).is_some() {
-            let _ = self.claim(ctx).await;
+            let _ = self.claim(ctx, turn).await;
             return;
         }
+        drop(turn);
         if head.taken_from(self.h.id()) {
             return;
         }
@@ -1703,7 +1709,15 @@ impl Chat {
     /// Starts an agent for what the chat holds, or shows in the chat why none could start. What the chat holds waits for
     /// the next start when this one was given up.
     async fn serve(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
-        let started = self.start(ctx).await;
+        self.serve_in_turn(ctx, None).await
+    }
+
+    async fn serve_in_turn(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        turn: Option<PickTurn>,
+    ) -> Result<(), Error> {
+        let started = self.start_batch(ctx, None, Batch::default(), turn).await;
         if let Err(reason) = &started {
             self.logf(&format!("start its agent: {reason}"));
             if ctx.err().is_some() {

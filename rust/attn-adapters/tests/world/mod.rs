@@ -679,6 +679,10 @@ impl Events for World {
         unimplemented!()
     }
 
+    fn pick_turn<'a>(&'a self, _: &'a str) -> BoxFuture<'a, attn_harness::harness::PickTurn> {
+        unimplemented!()
+    }
+
     fn left<'a>(
         &'a self,
         _: &'a CancelCtx,

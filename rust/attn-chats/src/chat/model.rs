@@ -144,7 +144,7 @@ impl Harness {
             if let Some(to) = leaves {
                 return Err(switching(session, &to));
             }
-            chat.claim(ctx).await?;
+            chat.claim(ctx, None).await?;
             head = chat.log.head().await?;
             if head.harness != *id {
                 return Err(chat.not_held(&head));
