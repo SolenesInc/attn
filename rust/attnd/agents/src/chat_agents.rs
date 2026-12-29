@@ -11,6 +11,7 @@ use attn_machine::courier::Couriers;
 use attn_ptyhost::harnesshost::{Config, Hosts};
 use attn_rt::golang::filepath;
 use attn_rt::{Clock, KeyedLocks, Lifetime, docstore, files};
+use parking_lot::Mutex;
 use tokio::sync::OnceCell;
 
 use crate::prelude::*;
@@ -39,6 +40,7 @@ impl ChatAgents {
         ChatAgents {
             log: OnceCell::new(),
             hosts: OnceLock::new(),
+            running_agents: Mutex::default(),
             couriers: Couriers::new(life, clock),
             switching: KeyedLocks::default(),
         }
@@ -122,6 +124,25 @@ impl Daemon {
             Arc::new(Hosts::new(config, Arc::new(builds), self.life.clone()))
         };
         self.chats.hosts.get_or_init(open).clone()
+    }
+
+    pub fn chat_host_pids(&self) -> Vec<i32> {
+        self.chats
+            .running_agents
+            .lock()
+            .values()
+            .map(|agent| agent.host_pid)
+            .filter(|pid| *pid > 0)
+            .collect()
+    }
+
+    pub fn chat_agent_pids(&self) -> Vec<(String, i32)> {
+        self.chats
+            .running_agents
+            .lock()
+            .values()
+            .map(|agent| (agent.session.clone(), agent.pid))
+            .collect()
     }
 
     /// The open chats whose log holds the conversation.

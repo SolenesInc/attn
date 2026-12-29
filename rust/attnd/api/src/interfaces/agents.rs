@@ -78,6 +78,8 @@ pub trait AgentsInterface {
     async fn open_chat_log(&self) -> Result<Arc<Log>, Error>;
     async fn copy_chats(&self, to: &str) -> Result<Option<Vec<String>>, String>;
     fn chat_hosts(&self) -> Arc<Hosts>;
+    fn chat_host_pids(&self) -> Vec<i32>;
+    fn chat_agent_pids(&self) -> Vec<(String, i32)>;
     async fn chats_holding(&self, conversation: &str) -> Vec<String>;
     async fn sync_chat_desired(&self, session: &str, refused: Refused);
     fn chat_left(self: &Arc<Self>, session: &str, to: Choice);

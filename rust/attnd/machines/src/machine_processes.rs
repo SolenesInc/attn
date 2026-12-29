@@ -115,9 +115,15 @@ impl Daemon {
         }
         let hosts = self.backend.worker_pids().into_values();
         roots.extend(hosts.map(|pid| (pid, attn.clone())));
+        let chat_hosts = self.chat_host_pids().into_iter();
+        roots.extend(chat_hosts.map(|pid| (pid, attn.clone())));
         let mut sessions = HashMap::new();
         for (terminal, pid) in self.backend.shell_pids() {
             let owner = self.terminal_owner(ctx, &terminal, &mut sessions, profile, &attn);
+            roots.insert(pid, owner.await);
+        }
+        for (session, pid) in self.chat_agent_pids() {
+            let owner = self.session_owner(&session, &mut sessions, profile, &attn);
             roots.insert(pid, owner.await);
         }
         roots
@@ -147,25 +153,35 @@ impl Daemon {
                 },
             });
         };
-        if let Some(owner) = sessions.get(&id) {
+        self.session_owner(&id, sessions, profile, attn).await
+    }
+
+    async fn session_owner(
+        &self,
+        id: &str,
+        sessions: &mut HashMap<String, Owner>,
+        profile: &str,
+        attn: &Owner,
+    ) -> Owner {
+        if let Some(owner) = sessions.get(id) {
             return owner.clone();
         }
         let session = match profile {
-            "" => self.store.session(&id).await,
-            profile => self.store.for_profile(profile).session(&id).await,
+            "" => self.store.session(id).await,
+            profile => self.store.for_profile(profile).session(id).await,
         };
         let owner = match session {
             None if !profile.is_empty() => attn.clone(),
             session => Arc::new(MachineProcessOwner {
                 kind: OWNER_SESSION.into(),
                 name: session.map_or_else(
-                    || sessionref::short(&id).into(),
+                    || sessionref::short(id).into(),
                     |found| display_name(&found),
                 ),
-                id: Some(id.clone()),
+                id: Some(id.into()),
             }),
         };
-        sessions.insert(id, owner.clone());
+        sessions.insert(id.into(), owner.clone());
         owner
     }
 

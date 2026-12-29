@@ -4,7 +4,7 @@ use std::sync::{Arc, Weak};
 
 use attn_adapters::plugin;
 use attn_chats::builtin;
-use attn_chats::chat::Deps;
+use attn_chats::chat::{Deps, ProcessTracker};
 use attn_harness::harness::{
     Adapter, AdapterFacts, CallerResolver, Conversation, ConversationRef, ConversationStore,
     Executable, Health, Host, Installation, KINDS, Kind, PluginHost, Reach, RecoverPoint, Request,
@@ -17,6 +17,7 @@ use attn_rt::receive::PartError;
 
 use crate::prelude::*;
 use attnd_macros::methods;
+use attnd_state::agents::chat_agents::RunningChatAgent;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::steps::Step;
@@ -41,6 +42,29 @@ pub fn register(f: &mut Features) {
     });
 }
 
+struct DaemonChatProcesses(Weak<Daemon>);
+
+impl ProcessTracker for DaemonChatProcesses {
+    fn started(&self, journal: &str, session: &str, pid: i32, host_pid: i32) {
+        if let Some(d) = self.0.upgrade() {
+            d.chats.running_agents.lock().insert(
+                journal.into(),
+                RunningChatAgent {
+                    session: session.into(),
+                    pid,
+                    host_pid,
+                },
+            );
+        }
+    }
+
+    fn ended(&self, journal: &str) {
+        if let Some(d) = self.0.upgrade() {
+            d.chats.running_agents.lock().remove(journal);
+        }
+    }
+}
+
 /// What the chats of a harness open once one of them needs it.
 pub fn chats(d: &Weak<Daemon>) -> Deps {
     let (hosts, log) = (d.clone(), d.clone());
@@ -55,6 +79,7 @@ pub fn chats(d: &Weak<Daemon>) -> Deps {
             Box::pin(async move { d.open_chat_log().await })
         }),
     )
+    .with_tracker(Arc::new(DaemonChatProcesses(d.clone())))
 }
 
 #[methods]

@@ -44,11 +44,18 @@ pub type Opening<T> = Arc<dyn Fn() -> attn_rt::BoxFuture<Result<Arc<T>, Error>> 
 /// Makes the mapper of a chat's next agent, or of a question about the chat.
 pub type Mappers = Arc<dyn Fn(&Arc<Chat>) -> Box<dyn Mapper> + Send + Sync>;
 
+/// Reports live chat agent processes so the host can attribute them to their sessions.
+pub trait ProcessTracker: Send + Sync {
+    fn started(&self, journal: &str, session: &str, pid: i32, host_pid: i32);
+    fn ended(&self, journal: &str);
+}
+
 #[derive(Clone)]
 pub struct Deps {
     pub hosts: Opening<Hosts>,
     pub log: Opening<chatlog::Log>,
     pub(super) gate: Arc<ShortMutex<Gate>>,
+    pub(super) tracker: Option<Arc<dyn ProcessTracker>>,
 }
 
 impl Deps {
@@ -57,7 +64,13 @@ impl Deps {
             hosts,
             log,
             gate: Arc::default(),
+            tracker: None,
         }
+    }
+
+    pub fn with_tracker(mut self, tracker: Arc<dyn ProcessTracker>) -> Deps {
+        self.tracker = Some(tracker);
+        self
     }
 }
 

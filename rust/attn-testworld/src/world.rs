@@ -511,6 +511,15 @@ impl World {
         self.settle();
     }
 
+    pub fn clock_armings(&self) -> u64 {
+        self.clock.armings()
+    }
+
+    pub fn fire_when_armed(&self, timer: &str, since: u64) {
+        self.clock.await_armed_since(timer, since);
+        self.clock.fire(timer);
+    }
+
     /// Returns once the daemon has done all that it can without the test, and each app holds what it was sent.
     pub fn settle(&self) {
         self.sync_apps();

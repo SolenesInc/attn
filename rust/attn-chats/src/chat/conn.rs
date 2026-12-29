@@ -27,6 +27,7 @@ pub struct Agent {
     pub(crate) credentials: Option<u64>,
     pub host: Arc<Host>,
     pub id: String,
+    pub pid: i32,
 }
 
 impl Agent {
@@ -35,6 +36,24 @@ impl Agent {
             credentials: None,
             host,
             id: id.into(),
+            pid: 0,
+        }
+    }
+
+    pub(super) async fn read_pid(&self) -> i32 {
+        if self.pid > 0 {
+            return self.pid;
+        }
+        let journal = journal_path(&self.dir());
+        let Ok(Some(lines)) = files::run(move |fs| read_journal(fs, &journal, 0, 1)).await else {
+            return 0;
+        };
+        match lines.first() {
+            Some(JournalLine {
+                event: JournalEvent::Started { pid },
+                ..
+            }) => i32::try_from(*pid).unwrap_or_default(),
+            _ => 0,
         }
     }
 

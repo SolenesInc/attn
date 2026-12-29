@@ -334,6 +334,17 @@ fn next_turn(last: u64, position: i64) -> u64 {
     (position as u64).max(last + 1)
 }
 
+struct RunningAgent {
+    tracker: Arc<dyn ProcessTracker>,
+    journal: String,
+}
+
+impl Drop for RunningAgent {
+    fn drop(&mut self) {
+        self.tracker.ended(&self.journal);
+    }
+}
+
 /// What a chat found when it went on with what was left of its agent.
 #[derive(Default)]
 struct WentOn {
@@ -538,6 +549,18 @@ impl Chat {
         Ok(Some(Agent::on(hosts.find(incarnation).await?, id)))
     }
 
+    fn track_running(&self, journal: &str, pid: i32, host_pid: i32) -> Option<RunningAgent> {
+        if pid <= 0 {
+            return None;
+        }
+        let tracker = self.h.deps().tracker.clone()?;
+        tracker.started(journal, &self.id, pid, host_pid);
+        Some(RunningAgent {
+            tracker,
+            journal: journal.into(),
+        })
+    }
+
     /// Starts to watch the chat's agent. False when it has none.
     async fn follow(self: &Arc<Self>, state: &mut State) -> Result<bool, Error> {
         if state.follows.is_some() {
@@ -563,13 +586,17 @@ impl Chat {
             self.log.commit(gone).await?;
             return Ok(false);
         }
+        let pid = agent.read_pid().await;
+        let running = self.track_running(journal, pid, agent.host.pid());
         state.follows = Some(journal.into());
         *self.first_step_over.lock() = watch::Sender::new(false);
-        self.host().life().go("chat", self.clone().watch(agent));
+        self.host()
+            .life()
+            .go("chat", self.clone().watch(agent, running));
         Ok(true)
     }
 
-    fn watch(self: Arc<Self>, agent: Agent) -> BoxFuture<()> {
+    fn watch(self: Arc<Self>, agent: Agent, running: Option<RunningAgent>) -> BoxFuture<()> {
         Box::pin(async move {
             let life = self.host().life().clone();
             let ctx = life.ctx();
@@ -591,6 +618,7 @@ impl Chat {
                     break;
                 }
             }
+            drop(running);
             *self.conn.lock().await = None;
             if ctx.err().is_none() {
                 self.agent_ended(ctx, &agent).await;
@@ -768,7 +796,7 @@ impl Chat {
             env: spawn.env,
             cwd: spawn.dir,
         };
-        let (host, _) = hosts
+        let (host, pid) = hosts
             .start(ctx, &started)
             .await
             .map_err(|err| doing(format!("start {program}"), err))?;
@@ -776,6 +804,7 @@ impl Chat {
             host,
             id,
             credentials,
+            pid,
         };
         let batch = Batch {
             journal: Some(Mark {
