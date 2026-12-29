@@ -6,24 +6,24 @@ use std::time::Duration;
 use attn_protocol::{
     AppPerformanceResultMessage, AskReadMessage, AsksUpdatedMessage, AttachResultMessage,
     AuthorsUpdatedMessage, AutomationStatesMessage, AutomationVersionsMessage,
-    AutomationsChangedMessage, BotExchangesMessage, BotVersionsMessage, BotsUpdatedMessage,
-    ClientHelloMessage, CommandErrorMessage, CourierEndedEvent, CrewUpdatedMessage,
-    DraftUpdatedMessage, DraftsUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage,
-    GardenPlotReadMessage, GardenSeedsChangedMessage, GardenSeedsUpdatedMessage,
-    GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage, GitOperationStartedMessage,
-    HarnessCatalogMessage, HarnessModelsChangedMessage, HomePathsResult, HomePathsResultMessage,
-    HomeUnreachableMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
-    KittyImageResultMessage, KittyPlacementsMessage, ModuleDataChangedEvent, ModuleFolderEvent,
-    ModuleProgramsEvent, ModuleRemovedEvent, ModuleSourceEvent, ModuleSourcesEvent,
-    NotificationListResultMessage, NotificationsUpdatedMessage, OutpostsUpdatedMessage,
-    PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage, ProfileArrangementChangedMessage,
-    ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage,
-    QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage,
-    SessionClosedMessage, SessionExitedMessage, SessionMessagesChangedMessage,
-    SessionRegisteredMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
-    SettingsUpdatedMessage, SharedCodexChangedMessage, TerminalBindingsUpdatedMessage,
-    UpdateChangedMessage, VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent,
-    go_values,
+    AutomationsChangedMessage, BotExchangesMessage, BotSkillChangeMessage, BotSkillsMessage,
+    BotVersionsMessage, BotsUpdatedMessage, ClientHelloMessage, CommandErrorMessage,
+    CourierEndedEvent, CrewUpdatedMessage, DraftUpdatedMessage, DraftsUpdatedMessage,
+    FsChangedMessage, GardenBedsUpdatedMessage, GardenPlotReadMessage, GardenSeedsChangedMessage,
+    GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage,
+    GitOperationStartedMessage, HarnessCatalogMessage, HarnessModelsChangedMessage,
+    HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage, InitialStateMessage,
+    InstallCodexUpdateResultMessage, KittyImageResultMessage, KittyPlacementsMessage,
+    ModuleDataChangedEvent, ModuleFolderEvent, ModuleProgramsEvent, ModuleRemovedEvent,
+    ModuleSourceEvent, ModuleSourcesEvent, NotificationListResultMessage,
+    NotificationsUpdatedMessage, OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage,
+    PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
+    PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage, QuickCaptureUnreadMessage,
+    RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage, SessionClosedMessage,
+    SessionExitedMessage, SessionMessagesChangedMessage, SessionRegisteredMessage,
+    SessionUnregisteredMessage, SessionsUpdatedMessage, SettingsUpdatedMessage,
+    SharedCodexChangedMessage, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
+    VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent, go_values,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -1209,6 +1209,21 @@ impl Task {
             "bot_exchanges" => {
                 let message: BotExchangesMessage = parse(&header.event, text)?;
                 (self.store).set_bot_exchanges(message.exchanges);
+                None
+            }
+            "bot_skills" => {
+                let message: BotSkillsMessage = parse(&header.event, text)?;
+                self.store.set_bot_skills(message.bot, message.skills);
+                None
+            }
+            "bot_skill_change" => {
+                let message: BotSkillChangeMessage = parse(&header.event, text)?;
+                let asked = crate::store::SkillChangeRef {
+                    bot: message.bot,
+                    skill: message.skill,
+                    version: message.version,
+                };
+                self.store.set_bot_skill_change(asked, message.change);
                 None
             }
             "home_paths_result" => {

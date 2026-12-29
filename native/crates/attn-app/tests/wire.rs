@@ -74,6 +74,7 @@ mod wire {
     mod bot_exchange_line;
     mod bot_question_header;
     mod bot_routines;
+    mod bot_skills;
     mod bot_workers_line;
     mod bot_workers_tab;
     mod bots;

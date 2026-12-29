@@ -201,6 +201,10 @@ fn arrived(facts: &Facts, subject: &Value) -> bool {
     if automation.is_some_and(|id| !facts.automation_versions.contains_key(&id)) {
         return false;
     }
+    let skill_change = crate::module::skill_change_named(subject);
+    if skill_change.is_some_and(|change| !facts.bot_skills.changes.contains_key(&change)) {
+        return false;
+    }
     names.iter().all(|(kind, id)| {
         let id = id.as_str().unwrap_or_default();
         match kind.as_str() {

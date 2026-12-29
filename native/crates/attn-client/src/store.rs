@@ -4,14 +4,14 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
-    Ask, AuthorState, AutomationState, AutomationVersion, Bot, BotExchange, BotVersion, CrewMember,
-    DaemonWarning, DesktopTileContentMessage, Draft, GardenBed, GardenClosedCounts,
-    GardenPlotReadMessage, GitOperation, Harness, HomePathsResult, InitialStateMessage,
-    ModuleDataChangedEvent, ModuleFolderEvent, ModulePersonCommand, ModuleProgramsEvent,
-    ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR,
-    PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed,
-    SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState,
-    TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
+    Ask, AuthorState, AutomationState, AutomationVersion, Bot, BotExchange, BotSkillChange,
+    BotSkillShown, BotVersion, CrewMember, DaemonWarning, DesktopTileContentMessage, Draft,
+    GardenBed, GardenClosedCounts, GardenPlotReadMessage, GitOperation, Harness, HomePathsResult,
+    InitialStateMessage, ModuleDataChangedEvent, ModuleFolderEvent, ModulePersonCommand,
+    ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent,
+    OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile,
+    RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry,
+    SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -139,6 +139,23 @@ const PROFILE_SETTINGS: &[&str] = &[
     "browser.favorites",
 ];
 
+/// One change of a skill, by the version it made.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SkillChangeRef {
+    pub bot: String,
+    pub skill: String,
+    pub version: i64,
+}
+
+/// What this process asked for of the bots' skills.
+#[derive(Clone, Default)]
+pub struct BotSkills {
+    /// What each bot's skills hold, by the bot's id.
+    pub shown: BTreeMap<String, Vec<BotSkillShown>>,
+    /// None when the home does not keep the versions that show the change.
+    pub changes: BTreeMap<SkillChangeRef, Option<BotSkillChange>>,
+}
+
 /// The daemon's facts as this process last heard them. Each slice sits behind its own `Arc`,
 /// so a slice that did not change keeps its pointer and a view's `memo` can key on it.
 #[derive(Clone, Default)]
@@ -214,6 +231,7 @@ pub struct Facts {
     pub bot_exchanges: Arc<BTreeMap<String, BotExchange>>,
     /// Rises each time the daemon says that a bot of the selected profile changed, also when `bots` stays the same.
     pub bots_changed: u64,
+    pub bot_skills: Arc<BotSkills>,
     /// When the daemon last said an agent retrieved a quick capture from its inbox, by capture
     /// id; `None` once it said the capture is unread again.
     pub capture_reads: Arc<BTreeMap<String, Option<String>>>,
@@ -1677,6 +1695,17 @@ impl Store {
                 Arc::make_mut(&mut facts.bot_versions)
                     .retain(|id, _| bots.iter().any(|b| b.id == *id));
             }
+            let is_there = |id: &String| bots.iter().any(|b| b.id == *id);
+            let held = &facts.bot_skills;
+            let ids = held
+                .shown
+                .keys()
+                .chain(held.changes.keys().map(|change| &change.bot));
+            if !ids.clone().all(is_there) {
+                let held = Arc::make_mut(&mut facts.bot_skills);
+                held.shown.retain(|id, _| is_there(id));
+                held.changes.retain(|change, _| is_there(&change.bot));
+            }
             facts.bots = Arc::new(bots);
             Slices::BOTS
         });
@@ -1693,6 +1722,32 @@ impl Store {
             }
             let read = (exchanges.into_iter()).map(|exchange| (exchange.id.clone(), exchange));
             Arc::make_mut(&mut facts.bot_exchanges).extend(read);
+            Slices::BOTS
+        });
+    }
+
+    pub(crate) fn set_bot_skills(&self, bot: String, skills: Vec<BotSkillShown>) {
+        self.change_bot_skills(&bot.clone(), |held| {
+            held.shown.insert(bot, skills);
+        });
+    }
+
+    pub(crate) fn set_bot_skill_change(
+        &self,
+        asked: SkillChangeRef,
+        change: Option<BotSkillChange>,
+    ) {
+        self.change_bot_skills(&asked.bot.clone(), |held| {
+            held.changes.insert(asked, change);
+        });
+    }
+
+    fn change_bot_skills(&self, bot: &str, change: impl FnOnce(&mut BotSkills)) {
+        self.change(|facts| {
+            if !facts.bots.iter().any(|b| b.id == bot) {
+                return Slices::NONE;
+            }
+            change(Arc::make_mut(&mut facts.bot_skills));
             Slices::BOTS
         });
     }
@@ -1924,6 +1979,7 @@ impl Store {
                 facts.bots = Arc::default();
                 facts.bot_versions = Arc::default();
                 facts.bot_exchanges = Arc::default();
+                facts.bot_skills = Arc::default();
                 facts.automations = Arc::default();
                 facts.automation_versions = Arc::default();
                 changed |= Slices::SETTINGS
@@ -2104,6 +2160,7 @@ fn same_bot(a: &Bot, b: &Bot) -> bool {
         && a.instructions == b.instructions
         && a.instructions_version == b.instructions_version
         && a.description_version == b.description_version
+        && a.skills_version == b.skills_version
         && a.folder == b.folder
         && a.session_id == b.session_id
         && a.last_line == b.last_line

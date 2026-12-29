@@ -2,12 +2,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use attn_client::{Facts, ModuleData, TileKey};
+use attn_client::{Facts, ModuleData, SkillChangeRef, TileKey};
 use attn_protocol::{
     AskGetMessage, AutomationStatesGetMessage, AutomationVersionsGetMessage,
-    BotExchangesGetMessage, BotVersionsGetMessage, ChangeModuleDataMessage,
-    ChangeModuleDataResultEvent, GardenPlotGetMessage, ModuleRunTile, RunModuleCommandMessage,
-    RunModuleCommandResultEvent, Seed, SeedAnswer, Session,
+    BotExchangesGetMessage, BotSkillChangeGetMessage, BotSkillsGetMessage, BotVersionsGetMessage,
+    ChangeModuleDataMessage, ChangeModuleDataResultEvent, GardenPlotGetMessage, ModuleRunTile,
+    RunModuleCommandMessage, RunModuleCommandResultEvent, Seed, SeedAnswer, Session,
 };
 use attn_tile::give_way;
 use attn_tile::store::Change;
@@ -962,12 +962,15 @@ pub(crate) struct Feed {
     dragged_over: Option<TileKey>,
     notifications: Option<attn_client::Notifications>,
     crew_at: usize,
-    bots_at: (usize, usize),
+    bots_at: (usize, usize, usize),
     exchanges_at: usize,
     /// What `Facts::bots_changed` was when the app last asked for each exchange between bots.
     exchanges_asked: BTreeMap<String, u64>,
     bot_maker_at: Option<u64>,
     versions_asked: BTreeMap<String, (i64, i64)>,
+    /// The count of changes a bot's skills had when the app last asked for them.
+    skills_asked: BTreeMap<String, i64>,
+    skill_changes_asked: BTreeMap<SkillChangeRef, i64>,
     asks_asked: BTreeSet<String>,
     /// The seeds that the subjects of the shown screens name.
     plots_named: BTreeSet<String>,
@@ -1196,7 +1199,11 @@ impl Feed {
         let automations_moved = automations_at != self.automations_at;
         self.automations_at = automations_at;
         let bots_on = crate::sidebar::bots::enabled(facts);
-        let bots_at = (at(&facts.bots), at(&facts.bot_versions));
+        let bots_at = (
+            at(&facts.bots),
+            at(&facts.bot_versions),
+            at(&facts.bot_skills),
+        );
         if asks_moved
             || automations_moved
             || bots_at != self.bots_at
@@ -1503,7 +1510,10 @@ pub(crate) fn feed(
     ran_attns: bool,
 ) -> bool {
     let bots = &state.facts.bots;
-    (state.modules.versions_asked).retain(|id, _| bots.iter().any(|bot| bot.id == *id));
+    let is_there = |id: &String| bots.iter().any(|bot| bot.id == *id);
+    (state.modules.versions_asked).retain(|id, _| is_there(id));
+    (state.modules.skills_asked).retain(|id, _| is_there(id));
+    (state.modules.skill_changes_asked).retain(|change, _| is_there(&change.bot));
     if !enabled(&state.facts) {
         return false;
     }
@@ -1574,6 +1584,7 @@ pub(crate) fn feed(
         let _ = state.daemon.send(&attn_protocol::PhonesGetMessage::new());
     }
     ask_bot_versions(state, vis);
+    ask_bot_skills(state, vis);
     if profile_changed {
         state.modules.exchanges_asked.clear();
     }
@@ -1827,11 +1838,70 @@ fn ask_bot_exchanges(state: &mut State, vis: &crate::visibility::SurfaceVisibili
     }
 }
 
-/// Lets the automations, the versions of the bots and automations in view, the exchanges between bots, and the asks
-/// their screens name, be asked for again on a new connection.
+/// The bot whose skills a screen reads: one that its subject names, unless that is about one change or a routine.
+fn bot_with_skills_named(subject: &serde_json::Value) -> Option<String> {
+    let names = |field| subject.get(field).is_some_and(|named| !named.is_null());
+    id_named(subject, "bot").filter(|_| !names("what") && !names("routine"))
+}
+
+pub(crate) fn skill_change_named(subject: &serde_json::Value) -> Option<SkillChangeRef> {
+    Some(SkillChangeRef {
+        bot: id_named(subject, "bot")?,
+        skill: id_named(subject, "skill")?,
+        version: subject.get("version")?.as_i64()?,
+    })
+}
+
+/// Asks the home for the skills and the changes of skills that shown screens' subjects name, and
+/// again once a skill of the bot has changed.
+fn ask_bot_skills(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
+    if !crate::sidebar::bots::enabled(&state.facts) {
+        return;
+    }
+    let changes_of = |state: &State, bot: &str| {
+        let bot = state.facts.bots.iter().find(|b| b.id == bot);
+        bot.map(|bot| bot.skills_version)
+    };
+    for bot in named_by_subjects(state, vis, bot_with_skills_named) {
+        let Some(now) = changes_of(state, &bot) else {
+            continue;
+        };
+        if state.modules.skills_asked.get(&bot) == Some(&now) {
+            continue;
+        }
+        let asked = state.daemon.send(&BotSkillsGetMessage {
+            bot: bot.clone(),
+            ..BotSkillsGetMessage::new()
+        });
+        if asked.is_ok() {
+            state.modules.skills_asked.insert(bot, now);
+        }
+    }
+    for change in named_by_subjects(state, vis, skill_change_named) {
+        let Some(now) = changes_of(state, &change.bot) else {
+            continue;
+        };
+        if state.modules.skill_changes_asked.get(&change) == Some(&now) {
+            continue;
+        }
+        let asked = state.daemon.send(&BotSkillChangeGetMessage {
+            bot: change.bot.clone(),
+            skill: change.skill.clone(),
+            version: change.version,
+            ..BotSkillChangeGetMessage::new()
+        });
+        if asked.is_ok() {
+            state.modules.skill_changes_asked.insert(change, now);
+        }
+    }
+}
+
+/// Lets the automations and all that the screens in view name be asked for again on a new connection.
 pub(crate) fn reconnected(state: &mut State) {
     state.modules.versions_asked.clear();
     state.modules.exchanges_asked.clear();
+    state.modules.skills_asked.clear();
+    state.modules.skill_changes_asked.clear();
     state.modules.automations_asked = None;
     state.modules.automation_versions_asked.clear();
     state.modules.asks_asked.clear();

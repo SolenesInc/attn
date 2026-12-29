@@ -4,11 +4,13 @@ local store = require("@attn/store")
 local from_attn = store.of("attn")
 local attn = require("@attn/attn")
 local routines = require("./routines")
+local skills = require("./skills")
 local worker_list = require("./worker_list")
 
 local TABS = {
 	{ id = "profile", label = "Profile" },
 	{ id = "instructions", label = "Instructions" },
+	{ id = "skills", label = "Skills" },
 	{ id = "routines", label = "Routines" },
 	{ id = "workers", label = "Workers" },
 }
@@ -201,13 +203,15 @@ local function step_tab(by: number)
 end
 
 local function go_to(asked: string)
-	local name, routine = string.match(asked, "^(%a+)/?(%d*)$")
+	local name, item = string.match(asked, "^(%a+)/?([%w-]*)$")
 	for _, each in TABS do
 		if each.id == name then
 			asked_for_tab = true
 			switch_tab(name)
-			if routine ~= "" then
-				routines.show(tonumber(routine))
+			if name == "routines" and item ~= "" then
+				routines.show(tonumber(item))
+			elseif name == "skills" and item ~= "" then
+				skills.show(item)
 			end
 		end
 	end
@@ -479,11 +483,10 @@ local function render_instructions(bot: any)
 		}))
 	end
 	local children: { any } = {
-		ui.field({
+		ui.editor({
 			key = "instructions",
 			label = "Instructions",
 			placeholder = "Write what " .. (bot.name or "this bot") .. " should do and avoid.",
-			lines = 12,
 			onChange = function()
 				instr_saved = false
 				instr_error = nil
@@ -552,6 +555,7 @@ return {
 
 		local body = if tab == "instructions"
 			then if view_only then show_instructions(bot) else render_instructions(bot)
+			elseif tab == "skills" then skills.render(bot)
 			elseif tab == "routines" then routines.render(bot)
 			elseif tab == "workers" then worker_list.render(bot)
 			elseif view_only then show_profile(bot)

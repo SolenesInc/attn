@@ -270,6 +270,13 @@ const CHANGES: &[(&str, &str)] = &[
     ("bot.cancel", ""),
     ("bot.set", "bot = 'ada', name = 'Ida'"),
     ("bot.revert", "bot = 'ada', what = 'instructions'"),
+    (
+        "skill.new",
+        "bot = 'ada', title = 'Sum up', description = 'After a call'",
+    ),
+    ("skill.set", "bot = 'ada', skill = 'sum-up', steps = 'Go'"),
+    ("skill.remove", "bot = 'ada', skill = 'sum-up'"),
+    ("skill.revert", "bot = 'ada', skill = 'sum-up'"),
     ("routine.new", "bot = 'ada', name = 'Daily', prompt = 'Go'"),
     ("routine.set", "routine = 1, prompt = 'Go'"),
     ("routine.remove", "routine = 1"),

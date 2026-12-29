@@ -81,6 +81,9 @@ export type Bot = {
 	instructions: string,
 	instructions_version: number,
 	description_version: number,
+	skills_version: number, -- goes up with each change of a skill
+	skills: { BotSkill }?, -- while a shown screen's subject names the bot and has no what: its skills, by title
+	skill_changes: { [string]: BotSkillChange }?, -- key: skill/version. The change that a shown screen's subject names with bot, skill and version, while attn keeps it
 	versions: { BotVersion }?, -- while a shown screen's subject names the bot: the newest 10 versions of each text, newest first
 	folder: string,
 	session_id: string,
@@ -119,6 +122,25 @@ export type BotMessage = {
 	answer_wanted: boolean, -- false when the message needs no answer
 	sent_at: string,
 	error: string?, -- why the other bot could not start for it; nil once that bot has read it
+}
+
+export type BotSkill = {
+	skill: string, -- its folder's name, which commands take
+	title: string,
+	description: string, -- when the bot uses it
+	steps: string, -- markdown
+	version: number,
+	files: { { path: string, full_path: string, size: number, text: string? } }, -- its other files. path is in the skill's folder, full_path on the home's machine; text is absent when the file is not text or is over 256 KB
+}
+
+export type BotSkillChange = {
+	skill: string,
+	version: number, -- the version that the change made
+	saved_at: string,
+	newest: boolean, -- true while the skill has not changed since
+	reverted: boolean, -- true once the next change took this one back
+	removed: boolean, -- true while the skill is gone
+	files: { { path: string, before: string?, after: string? } }, -- each file that changed, SKILL.md first. before or after is absent when the file was not there, is not text or is over 256 KB
 }
 
 export type Automation = {
@@ -588,7 +610,13 @@ declare attn: {
 	--   bot.revert               { bot, what, version? }  brings back the bot's instructions or description from before its newest change; what: instructions or description; version: refused unless it is the newest
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
 	--   bot.page                 { bot, tab? }    opens or focuses the bot's page beside its chat
-	--                                              (tab: profile, instructions, routines, routines/<id>, or workers)
+	--                                              (tab: profile, instructions, skills, skills/<skill>, routines, routines/<id>, or workers)
+	-- On a bot's skills, while bots are on as above (skill is the skill's folder name; version: refused unless it is the newest):
+	--   skill.new                { bot, title, description, steps? }
+	--   skill.set                { bot, skill, version?, title?, description?, steps? }  changes what is given
+	--   skill.set                { bot, skill, version?, file, text }  gives one of its other files that text
+	--   skill.remove             { bot, skill, version?, file? }  removes the skill, or only that file
+	--   skill.revert             { bot, skill, version? }  takes back its newest change in all its files, a removal included
 	-- On routines, while bots are on as above (routine is the routine's id in automations; revision: refused unless it is the newest):
 	--   routine.new              { bot, name, prompt, cron?, at?, time_zone?, catch_up? }  gives the bot a routine; cron or at;
 	--                                              time_zone: the home's clock when absent; catch_up, for runs that

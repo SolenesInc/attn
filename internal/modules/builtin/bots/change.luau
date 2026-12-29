@@ -6,14 +6,15 @@ local attn = require("@attn/attn")
 local diff = require("./diff")
 
 local subject = attn.subject() or {}
-local ROUTINE_TITLES = { made = "Made", changed = "Changed", removed = "Removed", restored = "Restored" }
+local DONE = { made = "Made", changed = "Changed", removed = "Removed", restored = "Restored" }
+
+type ChangedText = { path: string?, before: string?, after: string? }
 
 type Change = {
 	title: string,
 	saved_at: string,
 	state: string,
-	before: string,
-	after: string,
+	texts: { ChangedText },
 	revert: { command: string, args: { [string]: any } }?,
 	open: { label: string, tab: string }?,
 }
@@ -43,8 +44,7 @@ local function text_change(): Change?
 		title = change.title,
 		saved_at = change.saved_at,
 		state = state,
-		before = before.text,
-		after = change.text,
+		texts = { { before = before.text, after = change.text } },
 		revert = if state == "applied"
 			then {
 				command = "bot.revert",
@@ -80,11 +80,10 @@ local function routine_change(): Change?
 	local newer = versions[at - 1]
 	local undone = newer and before and routine_text(newer) == routine_text(before)
 	return {
-		title = ROUTINE_TITLES[subject.change] .. " the routine " .. subject.name,
+		title = DONE[subject.change] .. " the routine " .. subject.name,
 		saved_at = versions[at].saved_at,
 		state = if not newer then "applied" elseif undone then "reverted" else "changed since",
-		before = if before then routine_text(before) else "",
-		after = routine_text(versions[at]),
+		texts = { { before = if before then routine_text(before) else "", after = routine_text(versions[at]) } },
 		revert = if subject.version == routine.revision
 			then { command = "routine.revert", args = { routine = subject.routine, revision = subject.version } }
 			else nil,
@@ -94,26 +93,74 @@ local function routine_change(): Change?
 	}
 end
 
-local function run_of_lines(i: number, run: any)
+local function skill_change(): Change?
+	local changes = subject.bot and from_attn.read.value("bots", subject.bot, "skill_changes") or {}
+	local change = changes[subject.skill .. "/" .. subject.version]
+	if not change then
+		return nil
+	end
+	local texts: { ChangedText } = {}
+	for _, file in change.files do
+		local only_steps = #change.files == 1 and file.path == "SKILL.md"
+		table.insert(texts, { path = if only_steps then nil else file.path, before = file.before, after = file.after })
+	end
+	return {
+		title = DONE[subject.change] .. " the skill " .. subject.name,
+		saved_at = change.saved_at,
+		state = if change.newest then "applied" elseif change.reverted then "reverted" else "changed since",
+		texts = texts,
+		revert = if change.newest
+			then {
+				command = "skill.revert",
+				args = { bot = subject.bot, skill = subject.skill, version = subject.version },
+			}
+			else nil,
+		open = if not change.removed and subject.change ~= "removed"
+			then { label = "Open skill", tab = "skills/" .. subject.skill }
+			else nil,
+	}
+end
+
+local function run_of_lines(key: string, run: any)
 	local tint = INK[run.sign]
 	local said: { any } = {}
 	for n, line in run.lines do
 		table.insert(said, (if n > 1 then "\n" else "") .. SIGN[run.sign])
 		table.insert(said, { text = line, strike = run.sign == "removed" })
 	end
-	return ui.col({ key = "change.run." .. i }, {
+	return ui.col({ key = "change.run." .. key }, {
 		if run.sign == "added" or run.sign == "removed"
 			then ui.box({ fill = tint, opacity = 0.11, pin = { left = 0, right = 0, top = 0, bottom = 0 } })
 			else nil,
-		ui.rich(said, { key = "change.words." .. i, size = 12, mono = true, color = tint, px = 10, wrap = true }),
+		ui.rich(said, { key = "change.words." .. key, size = 12, mono = true, color = tint, px = 10, wrap = true }),
 	})
 end
 
-local function changed_lines(before: string, after: string)
-	drawn_lines = drawn_lines or diff.changed(before, after)
+local function changed_lines(texts: { ChangedText }): any?
+	drawn_lines = drawn_lines or {}
 	local runs: { any } = {}
-	for i, run in drawn_lines do
-		table.insert(runs, run_of_lines(i, run))
+	for i, text in texts do
+		if text.path then
+			table.insert(runs, ui.text(text.path, {
+				key = "change.path." .. i,
+				size = 12,
+				weight = "medium",
+				color = "text-2",
+				px = 10,
+				pt = if i > 1 then 8 else 0,
+				pb = 2,
+				truncate = true,
+			}))
+		end
+		if text.before ~= text.after then
+			drawn_lines[i] = drawn_lines[i] or diff.changed(text.before or "", text.after or "")
+			for n, run in drawn_lines[i] do
+				table.insert(runs, run_of_lines(i .. "." .. n, run))
+			end
+		end
+	end
+	if #runs == 0 then
+		return nil
 	end
 	return ui.col({
 		key = "change.lines",
@@ -155,7 +202,10 @@ end
 
 return {
 	render = function()
-		local change = if subject.what == "routine" then routine_change() else text_change()
+		local change = if subject.what == "routine"
+			then routine_change()
+			elseif subject.what == "skill" then skill_change()
+			else text_change()
 		if not change then
 			return nil
 		end
@@ -168,10 +218,8 @@ return {
 				ui.spacer(),
 				mark(change.state),
 			}),
+			changed_lines(change.texts),
 		}
-		if change.before ~= change.after then
-			table.insert(parts, changed_lines(change.before, change.after))
-		end
 		local how, open = change.revert, change.open
 		if how or open then
 			table.insert(parts, ui.row({ key = "change.actions", gap = 8, align = "center" }, {

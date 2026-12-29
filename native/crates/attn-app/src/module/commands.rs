@@ -2,11 +2,12 @@ use std::collections::HashSet;
 
 use attn_client::{REFRESH_PRS_ID, TileKey, pr_action_id};
 use attn_protocol::{
-    ApprovePRMessage, BotNewMessage, BotRevertMessage, BotSetMessage, CancelCountdownMessage,
-    ChatModelMessage, CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage, PR,
-    RefreshPRsMessage, ReloadSessionMessage, RenameSessionMessage, RoutineNewMessage,
-    RoutineRemoveMessage, RoutineRevertMessage, RoutineRunMessage, RoutineSetMessage,
-    SeedResumeMessage, SeedWaitEndMessage, Session, SessionPushBellClearMessage,
+    ApprovePRMessage, BotNewMessage, BotRevertMessage, BotSetMessage, BotSkillFileText,
+    BotSkillNewMessage, BotSkillRemoveMessage, BotSkillRevertMessage, BotSkillSetMessage,
+    CancelCountdownMessage, ChatModelMessage, CommandOutcomeEvent, CrewCloseMessage,
+    CrewStartMessage, PR, RefreshPRsMessage, ReloadSessionMessage, RenameSessionMessage,
+    RoutineNewMessage, RoutineRemoveMessage, RoutineRevertMessage, RoutineRunMessage,
+    RoutineSetMessage, SeedResumeMessage, SeedWaitEndMessage, Session, SessionPushBellClearMessage,
     SessionPushBellSetMessage, SetSessionPriorityMessage, SetSettingMessage, SettleTurnMessage,
     SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
 };
@@ -35,6 +36,7 @@ enum Target {
     Agent,
     Member,
     Bot,
+    Skill,
     Routine,
     PullRequest,
     Desktop,
@@ -144,6 +146,10 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("bot.revert", Target::Bot, On::Attn),
     cmd("bot.remove", Target::Bot, On::Window),
     cmd("bot.page", Target::Bot, On::Window),
+    cmd("skill.new", Target::Skill, On::Attn),
+    cmd("skill.set", Target::Skill, On::Attn),
+    cmd("skill.remove", Target::Skill, On::Attn),
+    cmd("skill.revert", Target::Skill, On::Attn),
     cmd("routine.new", Target::Routine, On::Attn),
     cmd("routine.set", Target::Routine, On::Attn),
     cmd("routine.remove", Target::Routine, On::Attn),
@@ -378,6 +384,10 @@ fn execute(
                 );
             }
             let ran = on_bot(state, command, &args, tx);
+            ask_home(state, press, ran, outcome, tx);
+        }
+        Target::Skill => {
+            let ran = on_skill(state, command, &args);
             ask_home(state, press, ran, outcome, tx);
         }
         Target::Routine => {
@@ -814,6 +824,73 @@ fn bots_on(state: &State) -> Result<(), String> {
         return Ok(());
     }
     Err("Bots is off. Turn it on in Settings → Experimental → Bots (bots_enabled)".into())
+}
+
+fn on_skill(state: &mut State, command: &str, args: &Args) -> Result<Ran, String> {
+    bots_on(state)?;
+    let request_id = state.next_request_id();
+    let asked = request_id.clone();
+    let needs = |name: &str, what: &str| {
+        let missing = || format!("attn.run(\"{command}\") needs {name}, {what}");
+        args.text(name).ok_or_else(missing)
+    };
+    let bot = needs("bot", "the bot's id or name")?;
+    if command == "skill.new" {
+        return at_home(
+            asked,
+            BotSkillNewMessage {
+                bot,
+                title: needs("title", "the skill's name")?,
+                description: needs("description", "when to use the skill")?,
+                steps: args.text("steps").unwrap_or_default(),
+                request_id,
+                ..BotSkillNewMessage::new()
+            },
+        );
+    }
+    let skill = needs("skill", "the skill's folder name")?;
+    let version = args.whole("version");
+    match command {
+        "skill.set" => at_home(
+            asked,
+            BotSkillSetMessage {
+                bot,
+                skill,
+                version,
+                title: args.text("title"),
+                description: args.text("description"),
+                steps: args.text("steps"),
+                file: args.text("file").map(|path| BotSkillFileText {
+                    path,
+                    text: args.text("text").unwrap_or_default(),
+                }),
+                request_id,
+                ..BotSkillSetMessage::new()
+            },
+        ),
+        "skill.remove" => at_home(
+            asked,
+            BotSkillRemoveMessage {
+                bot,
+                skill,
+                version,
+                file: args.text("file"),
+                request_id,
+                ..BotSkillRemoveMessage::new()
+            },
+        ),
+        "skill.revert" => at_home(
+            asked,
+            BotSkillRevertMessage {
+                bot,
+                skill,
+                version,
+                request_id,
+                ..BotSkillRevertMessage::new()
+            },
+        ),
+        _ => Err(format!("a screen cannot run {command}")),
+    }
 }
 
 fn on_routine(state: &mut State, command: &str, args: &Args) -> Result<Ran, String> {

@@ -374,6 +374,7 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
                     "description_version".to_owned(),
                     Data::Integer(b.description_version),
                 ),
+                ("skills_version".to_owned(), Data::Integer(b.skills_version)),
                 ("folder".to_owned(), Data::from(b.folder.as_str())),
                 ("session_id".to_owned(), Data::from(b.session_id.as_str())),
                 ("index".to_owned(), Data::Integer(index as i64)),
@@ -401,6 +402,20 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
             if let Some(versions) = facts.bot_versions.get(&b.id) {
                 let versions = serde_json::json!(versions);
                 fields.insert("versions".to_owned(), crate::scripts::data_of(&versions));
+            }
+            if let Some(skills) = facts.bot_skills.shown.get(&b.id) {
+                let skills = serde_json::json!(skills);
+                fields.insert("skills".to_owned(), crate::scripts::data_of(&skills));
+            }
+            let changes: BTreeMap<String, Data> = (facts.bot_skills.changes.iter())
+                .filter(|(change, _)| change.bot == b.id)
+                .filter_map(|(of, change)| {
+                    let change = crate::scripts::data_of(&serde_json::json!(change.as_ref()?));
+                    Some((format!("{}/{}", of.skill, of.version), change))
+                })
+                .collect();
+            if !changes.is_empty() {
+                fields.insert("skill_changes".to_owned(), Data::Map(changes));
             }
             (b.id.clone(), Data::Map(fields))
         })

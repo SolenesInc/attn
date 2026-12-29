@@ -28,6 +28,7 @@ const WORKER_LIST: &str =
     include_str!("../../../../../internal/modules/builtin/bots/worker_list.luau");
 const WORKER_PAGES: &str =
     include_str!("../../../../../internal/modules/builtin/bots/worker_pages.luau");
+const SKILLS: &str = include_str!("../../../../../internal/modules/builtin/bots/skills.luau");
 const DIFF: &str = include_str!("../../../../../internal/modules/builtin/bots/diff.luau");
 const ROUTINES: &str = include_str!("../../../../../internal/modules/builtin/bots/routines.luau");
 const WHEN: &str = include_str!("../../../../../internal/modules/builtin/bots/when.luau");
@@ -48,6 +49,7 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
             ("worker.luau".to_owned(), WORKER.to_owned()),
             ("worker_list.luau".to_owned(), WORKER_LIST.to_owned()),
             ("worker_pages.luau".to_owned(), WORKER_PAGES.to_owned()),
+            ("skills.luau".to_owned(), SKILLS.to_owned()),
             ("diff.luau".to_owned(), DIFF.to_owned()),
             ("routines.luau".to_owned(), ROUTINES.to_owned()),
             ("when.luau".to_owned(), WHEN.to_owned()),
@@ -113,6 +115,7 @@ pub(super) fn bot(id: &str, name: &str, session_id: &str) -> Bot {
         instructions: String::new(),
         instructions_version: 0,
         description_version: 0,
+        skills_version: 0,
         versions: None,
         folder: format!("/notebook/bots/{id}"),
         session_id: session_id.into(),

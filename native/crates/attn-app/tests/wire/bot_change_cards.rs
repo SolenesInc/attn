@@ -30,6 +30,7 @@ fn ledger(instructions: i64, description: i64) -> Bot {
         instructions: FIRST.into(),
         instructions_version: instructions,
         description_version: description,
+        skills_version: 0,
         ..bot("ledger", "Ledger", "s-ledger")
     }
 }
