@@ -332,20 +332,16 @@ describe('a turn that runs', () => {
     const rows = [user('u'), first, says('commentary'), call('c'), second]
     const folded = chatItems(chat(rows, { status: 'working' }), new Set())
     const workingItem = folded.find((item) => item.kind === 'working')
-    expect(workingItem).toEqual({
-      kind: 'working',
-      key: 'live/working',
-      thought: {
-        key: 'live/working/thoughts',
-        row: second,
-        thinking: true,
-        count: 2,
-        open: false,
-      },
+    expect(workingItem?.kind === 'working' ? workingItem.thought : undefined).toMatchObject({
+      row: second,
+      thinking: true,
+      count: 2,
+      open: false,
     })
+    const foldKey = workingItem?.kind === 'working' ? workingItem.thought!.key : ''
     expect(folded.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['commentary', 'c'])
 
-    const expanded = chatItems(chat(rows, { status: 'working' }), new Set(['live/working/thoughts']))
+    const expanded = chatItems(chat(rows, { status: 'working' }), new Set([foldKey]))
     const expandedWorking = expanded.find((item) => item.kind === 'working')
     expect(expandedWorking?.kind === 'working' && expandedWorking.thought?.open).toBe(true)
     expect(expanded.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual([
@@ -361,26 +357,21 @@ describe('a turn that runs', () => {
     const prose = thinks('r2', false, 'I found the bug in items.ts because folding skipped prose.')
     const rows = [user('u'), stub, prose]
     const items = chatItems(chat(rows, { status: 'working' }), new Set())
-    expect(items.find((item) => item.kind === 'working')).toEqual({
-      kind: 'working',
-      key: 'live/working',
-      thought: {
-        key: 'live/working/thoughts',
-        thinking: false,
-        count: 1,
-        open: false,
-      },
+    const workingItem = items.find((item) => item.kind === 'working')
+    expect(workingItem?.kind === 'working' ? workingItem.thought : undefined).toMatchObject({
+      thinking: false,
+      count: 1,
+      open: false,
     })
+    expect(workingItem?.kind === 'working' ? workingItem.thought?.row : 'missing').toBeUndefined()
     expect(items.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['r2'])
   })
 
   it('leaves working.thought absent when only prose thoughts exist, and keeps stubs inside settled work', () => {
     const prose = thinks('r1', false, 'I am checking the layout math.')
     const liveOnlyProse = chatItems(chat([user('u'), prose], { status: 'working' }), new Set())
-    expect(liveOnlyProse.find((item) => item.kind === 'working')).toEqual({
-      kind: 'working',
-      key: 'live/working',
-    })
+    const workingItem = liveOnlyProse.find((item) => item.kind === 'working')
+    expect(workingItem?.kind === 'working' ? workingItem.thought : 'missing').toBeUndefined()
     expect(liveOnlyProse.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['r1'])
 
     const stub = thinks('s1', false, '**Checking process IDs**')

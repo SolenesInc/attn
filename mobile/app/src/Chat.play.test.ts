@@ -709,6 +709,11 @@ describe('a live chat', () => {
 
         yield* w.press(pulse)
         yield* w.expect(testId('chat-reasoning')).toBeAbsent()
+
+        yield* w.showChat(chatOf([asked('u', 'Check the scripts'), first, said('a', 'Done.'), settled('t')]))
+        yield* w.expect(pulse).toBeAbsent()
+        yield* w.press(testId('chat-worked'))
+        yield* sees(w, 'Ensuring Linux output test …')
       }),
     ),
   )
@@ -731,14 +736,21 @@ describe('a live chat', () => {
             text: 'The layout looks right, but **Enter** on the focused button does nothing.\n\nChecking `flat_core`.',
           }
           const empty: ChatRow = { _tag: 'reasoning', id: 'r3', streaming: true, text: '' }
+          const pulse = testId('chat-working-thought')
+
           yield* shows(
             w,
+            chatOf([asked('u', 'Debug Enter key'), prose], { state: { status: 'working', since: now } }),
+          )
+          yield* w.expect(pulse).toBeAbsent()
+          yield* sees(w, 'The layout looks right, but Enter on the focused button does nothing. …')
+
+          yield* w.showChat(
             chatOf([asked('u', 'Debug Enter key'), stub, prose, empty], {
               state: { status: 'working', since: now },
             }),
           )
 
-          const pulse = testId('chat-working-thought')
           yield* w.expect(pulse).toExist()
           yield* w.expect(Locator.inside(pulse, Locator.text('1 thought'))).toExist()
           yield* lacks(w, 'Checking handler')

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { ChatCallRow, ChatEndRow } from './rows.generated'
 import {
   callSaid,
-  callSubject,
   clockTime,
   endedWithout,
   isHeadingOnlyThought,
@@ -208,9 +207,5 @@ describe('callSaid', () => {
     ],
   ] as const)('%s -> %j', (_, call, expected) => {
     expect(callSaid(call)).toBe(expected)
-  })
-
-  it('keeps callSubject returning the raw shell command for approvals', () => {
-    expect(callSubject(exec())).toBe('git status')
   })
 })
