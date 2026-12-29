@@ -197,7 +197,7 @@ impl Talk {
     }
 
     fn drop_empty_attempt(&mut self) {
-        if self.attempt.is_some() && self.draft.text.trim().is_empty() {
+        if self.attempt.is_some() && !composer_md::has_message(&self.draft) {
             self.attempt = None;
         }
     }
@@ -1215,7 +1215,7 @@ fn follow_attempt(state: &mut State, session: &str, tx: &mut Tx) {
     let Some(mut attempt) = talk.attempt.take() else {
         return;
     };
-    if talk.draft.text.trim().is_empty() || !attempt.current(state, session) {
+    if !composer_md::has_message(&talk.draft) || !attempt.current(state, session) {
         changed(state);
         return;
     }

@@ -276,12 +276,17 @@ fn send_anyway_takes_the_edited_draft_once_and_the_next_message_asks_again() {
     click(&mut world, ANYWAY);
     assert!(!shows(&world, ANYWAY));
     assert_eq!(composed(&world), "");
-    send_words(&mut world, "second");
+    send_words(&mut world, "--- ");
+    changed(&mut world);
     assert!(shows(&world, ANYWAY));
-    let sent = sent(&world, "chat_send");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["text"], "first draft");
-    assert_eq!(sent[0]["send_anyway"], true);
+    let first = sent(&world, "chat_send");
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0]["text"], "first draft");
+    assert_eq!(first[0]["send_anyway"], true);
+    click(&mut world, ANYWAY);
+    let both = sent(&world, "chat_send");
+    assert_eq!(both[1]["text"], "---");
+    assert_eq!(both[1]["send_anyway"], true);
 }
 
 #[test]
