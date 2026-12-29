@@ -1,158 +1,59 @@
 # Notebook
 
-The notebook is the user's folder of plain markdown files—a dated daily journal and a knowledge base of notes—edited in a tile or fullscreen and shared with the chief. Each profile has its own folder setting, falling back to the default folder when blank. Every markdown file across the Notebook, local folders, and outposts opens in attn's unified editor in Solo mode by default (direct editing with inline Refine and batched annotations); starting Collab invites same-profile agents to propose or apply edits and hold anchored discussion threads in the right margin rail.
+The Notebook is your folder of plain markdown files: a daily journal with one file a day, and notes on what you know. You read and write the Notebook in attn, either over the whole window or in an editor tile beside your agents, and every agent can read and write the Notebook too. The same editor opens any markdown file, including files in a repository or on an outpost, and lets you invite agents into a file to edit and discuss it together.
 
-## Sub-features
+- **People:**
+  - `notebook.openFullscreen`, the book button in the title bar (`titlebar.notebook`), and the palette's "Open the notebook" open the Notebook over the whole window.
+  - `notebook.openTile` and the palette's "Open Editor tile" open an editor tile beside the agents. The tile opens on the folder of the agent on screen, or on the Notebook when no agent is on screen.
+  - `note.new` and Note in the launcher create a new note and open it beside the agent.
+  - Inside the Notebook or an editor tile, `file.open` finds a note by name. Everywhere else, `file.open` opens the finder for all files ([markdown.md](markdown.md)).
+  - `notebook.toggleFiles` shows the files pane with the files, the headings of the current note, and the notes that link to it.
+  - "+ Collab" on a note or a markdown tile invites agents into the file. A rail beside the text then holds the agents' suggestions, their threads, and the user's replies.
+  - The status line counts the agents' edits that the user has not reviewed. `notebook.nextReview` moves to each edit and each suggestion in turn.
+  - Selecting text offers Refine, which asks a model for rewrites. The other actions on a selection are in [annotations.md](annotations.md).
+  - **Settings → Files and locations** holds the Notebook folder and the policy for agents' edits.
+- **Agents:**
+  - Agents read and write Notebook files with their own tools. `attn settings get notebook.root.effective` prints the Notebook folder, and `attn skill --reference notebook` prints how the Notebook is organized.
+  - `attn journal append` writes to the journal.
+  - `attn doc` reads any markdown file or attn doc. `attn doc` also edits and discusses a file that the user invited the agent to.
+- **Triggers:** outposts keep a copy of the Notebook in sync on their own ([outposts.md](outposts.md)).
 
-- `journal-append`: append a dated entry to the day's journal file (creating journal frontmatter as needed), merging live as the session's edit when the file is open in Collab.
-- `attn-docs`: with `attn_docs_enabled` (experimental, off by default), `.attndoc` block documents for Seeds, launcher notes and Notebook notes converted with `doc.convert-to-attndoc`, which `attn doc read|edit|patch` work on without a Collab session (`native/crates/attn-app/src/attndoc/`).
-- `doc-collab`: start a Collab session on any markdown file (Notebook, local folder, or outpost) to invite same-profile agents under an edit policy and hold anchored margin threads, batching user drafts until sent.
-- `notebook-fullscreen`: the notebook over the whole window: the open note on a page under a bar with its path, over a status line.
-- `notebook-files`: the files pane of the notebook or an editor tile, hidden until shown, listing the folder's files, "On this page" headings, and backlinks.
-- `editor-tile`: an editor docked beside the terminals, opened on the notebook or any other folder.
-- `live-editor`: unified in-place markdown editor rendering frontmatter, tables, fenced code blocks, disclosures, Mermaid diagrams, alerts, footnotes, task checkboxes, images, and links while editing raw source at the caret.
-- `editor-tile-drafts`: an editor tile on a folder outside the Notebook saves unsaved edits when leaving the screen and brings back the edit and message if saving fails or conflicts.
-- `new-note`: create a note in the chosen Notebook folder via the launcher (or open an existing note of that name) in a markdown tile beside the active agent.
-- `note-agent`: annotate a selection with comments, quick labels, or deletion marks and send them in one batch to the note's agent in Solo mode or as anchored threads in Collab mode.
-- `note-finder`: press ⌘P in fullscreen Notebook or a folder editor tile to search notes with profile-scoped recents first; inside a pinned markdown tile, ⌘P opens the global recent-files opener.
-- `note-history`: per-surface Back and Forward note navigation (`⌘[` and `⌘]`) in fullscreen Notebook and folder editor tiles, falling through to tile history when empty on a tile.
-- `notebook-links`: follow root-absolute links between notes in place inside fullscreen Notebook and folder editor tiles (or in a new markdown tile from pinned tiles) and browse backlinks.
-- `editor-undo`: native ⌘Z and ⇧⌘Z undo and redo in the editor.
-- `review-marks`: highlight another writer's unreviewed additions and removals by author, tint on hover or Alt, and step through review cards with `⌥N` to mark reviewed, revert, or open the agent.
-- `refine`: press ⌘K or "Refine" on a selection to stream two rewrite or diagram alternatives, preview word diffs in place, and step through cards with `⌥N` to accept (`Tab`), switch (`←`/`→`), or drop (`Esc`).
-- `profile-notebook`: each profile sets its Notebook folder via `notebook.root`, using the default folder (`~/attn-notebook` or the instance folder) when blank.
-- `notebook-sync`: an outpost keeps a synced copy of every Notebook folder the home's profiles use.
+## Differs
 
-## How to get to it
+- **Collab:** without Collab, the file on disk is the only copy, so a change on disk while the editor holds an unsaved edit creates a conflict that the user settles. In Collab, the daemon merges what the user types with what agents write, and marks each agent's edit until the user reviews it.
+- **Who wrote a passage:** under "Suggest on yours", text counts as the user's unless attn knows that an agent or another program wrote it. Everything that was in the file before Collab started counts as the user's too.
+- **Narrow windows and tiles:** where the editor tile or the fullscreen Notebook is under 860 points wide, the Collab rail stays hidden behind a Rail button. When there is room, the rail always shows during Collab.
+- **Links:** in the Notebook and in an editor tile, pressing a link places the caret inside the link, and holding the modifier while pressing follows the link. In a markdown tile, a plain press follows the link.
+- **Attn docs:** with `attn_docs_enabled` on, new notes and converted notes are `.attndoc` files made of blocks. Agents edit `.attndoc` files without an invitation, and `.attndoc` files have no Collab.
+- **Refine:** Refine needs a model for background calls set in `model_calls.agent`, and headless tasks turned on ([model-calls.md](model-calls.md)).
+- **Durability:** notes are plain files on disk and do not need attn. An editor saves within a second of the last key. The editor also saves when its tile closes, when another note opens, and when the profile changes, writing to the profile where the text was typed. If a save fails while the editor is out of sight, attn shows a notice.
+- **Profiles:** each profile has a Notebook folder setting. Leaving the setting empty uses the default folder, which profiles with an empty setting then share. attn refuses any folder that lies inside or contains another profile's Notebook, and changing the folder moves no files.
+- **Outposts:** an agent on an outpost works in that machine's copy of the Notebook, while `attn journal append` still writes at home. If an outpost's folder already holds files when its first sync starts, attn renames that folder with `.before-sync-` and the date in its name.
+- **Dates:** a journal entry goes to the day of the home's clock, not the outpost's clock.
+- **Accessibility:** the editor is a text area named "Note", whose value is the markdown, not the drawn page.
 
-### People
+## Traps
 
-- **Keys** (`native/crates/attn-app/src/keymap.rs`):
-  - Open and navigate: ⌥⌘N opens an editor tile (`notebook.openTile`), ⇧⌥⌘N opens fullscreen Notebook (`notebook.openFullscreen`), ⌘\ toggles the files pane (`notebook.toggleFiles`, fullscreen and folder editor tiles), ⌘P opens the note finder (`file.open`, fullscreen and folder editor tiles), ⌘[ / ⌘] walk note history, and Esc closes fullscreen (or collapses selection then blurs a tile editor).
-  - Notes and editing: ⌥⌘W (also ⌘N inside Notebook and ⌥N in the launcher) opens the launcher on Note (`note.new`; Tab / ⇧Tab cycle Notebook folders), ⌘Z / ⇧⌘Z undo/redo, and PageUp / PageDown scroll by 16 lines.
-  - Review, Refine, and annotations: ⌥N (`notebook.nextReview`) moves to the next review or suggestion card (`R` marks reviewed, Tab/Space activate Revert or Open session, Tab accepts a suggestion, ←/→ pick alternatives, Esc drops or returns to text; holding Alt tints authors); ⌘K opens the Refine menu on a selection; ⌥⌘/ opens the comment bar (`notebook.comment`; Enter or ⌘↩ saves, Shift+Enter adds a newline); ⌘↩ submits batched annotations or Collab drafts; ⌥⌘T chooses the note's agent (`notebook.chooseAgent`, fullscreen and folder editor tiles).
-- **Palette** (`native/crates/attn-app/src/palette/commands.rs`): `notebook` ("Open the notebook"), `notebook-tile` ("Open Editor tile"), `note-new` ("New note"), `notebook-next-review` ("Next edit or suggestion to review"), `notebook-comment` ("Add comment on selection"), `notebook-files` ("Toggle Notebook files"), and `notebook-choose-agent` ("Choose the note's agent").
-- **Title bar** (`native/crates/attn-app/src/title_bar.rs`): `titlebar.notebook` ("Open Notebook (⇧⌥⌘N)").
-- **Fullscreen and editor surfaces** (`native/crates/attn-app/src/notebook/view.rs`):
-  - Header bar (fullscreen and folder editor tiles): files toggle `fold.tree`, Back/Forward `history.back` / `history.forward`, path `title` / `document.title`, find `search`, and fullscreen `chief: active`/`chief: idle` status plus "Close".
-  - Editor controls: prose gutter `editor.marks`, task checkboxes `<editor>.line.<n>.task`, frontmatter card (click/Enter/Space edits raw YAML), hover `Copy code` / `Edit disclosure` / `Edit image` buttons, image lightbox, links (plain click in pinned tiles, ⌘/Ctrl-click in fullscreen and folder tiles, right-click menu), and `ag-`/`s-` entity hover previews (`⌘I`, `⌘L`).
-  - Block documents (`attn-docs`; `native/crates/attn-app/src/attndoc/editor/view.rs`): a gutter while the pointer is over a block, whose `<editor>.block.<id>.add` adds an empty block below with the insert menu open and whose `<editor>.block.<id>.handle` opens the block menu (`<editor>.block-menu.<action>`) or drags the block (a block in a quote has only the handle, whose menu adds a block below); `/` in an empty paragraph opens the insert menu (`<editor>.slash-menu.<kind>`; ↑/↓, Enter, Esc); selecting text opens the format bar (`<editor>.format-bar.<tag>`).
-  - Selection toolbar and marks: `editor.annotate` (`editor.delete-chip`, `editor.comment-chip`, `editor.label-picker` → `editor.label.menu-menu` / `editor.label.pick.<id>`, promoted `editor.label.<id>`, and Refine `editor.refine.button` for Tighten, Clarify, Make a list, Diagram, Ask…), comment popover (`comment`, `comment.field`), and Solo mark inspection card (`editor.mark-card.<id>`, `editor.mark-card.remove`).
-  - Collab and margin rail: `+ Collab` (`<surface>.collab.button`) to invite same-profile sessions with an edit policy (`suggest_on_yours`, `suggest_all`, `apply_all`); steady right margin rail (`collab.rail`) holding suggestion cards, anchored threads (per-reply `Send` or batch `Send <n>`), and the focused review card (`editor.review`, `.reviewed`, `.session`, `.revert`).
-  - Files pane and status line: "Notebook files" with files, "On this page" (`outline.<n>`), and Backlinks; status line with `editor.to-review`, `editor.author.<author>`, queued notes (`notes`, `notes.menu-menu`, `notes.remove.<id>`, `notes.clear`), batch `send`, `agent` (`agent.menu-menu`, `agent.session.<id>`, `agent.sent`), `words`, and `status`. Pinned markdown tiles omit the bar, files pane, finder, and status-line `notes`/`send`/`agent` controls.
-- **Editor tile controls**: "Editor root" picker (`native/crates/attn-app/src/notebook/root_picker.rs`) and note finder "Find a note…" (`native/crates/attn-app/src/notebook/finder.rs`).
-- **Settings** (`native/crates/attn-app/src/settings/desktop.rs`): **Settings → Notebook Folder** (`notebook.root`, effective display `notebook.root.effective`) and **Settings → Files and locations → Agent edits to your notes** (`settings.choice.notebook.agent_edits`, setting `notebook.agent_edits`: "Suggest all", "Suggest on my text", "Apply all").
-- **Where people see what agents do**: journal entries and notes appear live as files change, and fullscreen shows whether the chief is active.
-- **Their own shell**: the markdown files directly, and the verbs below.
+- A new instance has no Notebook folder until something writes to the Notebook. `attn journal append` creates the folder.
+- Prove an edit by checking the file on disk, not what appears on screen.
+- A failed save does not retry on its own. Pressing the next key or leaving the note tries saving again.
+- A note with an unsettled conflict stays open: opening another note does nothing until the user overwrites or reloads the conflicting note.
+- A new editor tile opens with its finder in front. Close the finder before pressing anything in the tile.
+- The Collab menu can open with an agent already selected, such as the agent invited last. Check the selection marks before pressing a name, because pressing an already selected name removes that agent.
+- The daemon knows that an agent wrote to a file only from the agent's harness hook. Because the mock harness runs no hooks, call `attn _hook-tool-use` after the write, as a real harness would. Without that hook call, the edit counts as made outside attn.
+- When creating a note, the launcher offers only folders that already hold a note, and remembers the folder picked last.
+- When a table cell changes, attn pads the table's columns, so compare words rather than whole lines.
+- The buttons beside a block of an attn doc show only while the pointer is on the block.
+- After pressing "Overwrite anyway", nothing has keyboard focus. Press inside the note before typing again.
+- **Known fault:** an opened `<details>` block stays open in the next note too if that note has a `<details>` block on the same line. Close the block again after opening it.
+- The palette and the screen say "Editor tile", while attn's own state calls the tile `notebook`.
 
-### Agents
+## By hand
 
-- `attn journal append (--entry <text> | --entry-file <path>) [--date YYYY-MM-DD] [--session <id>] [--json]` (`internal/catalog/content/journal.yaml`) and MCP tool `journal_append`.
-- `attn doc read <file> [--blocks] [--section <text>]` (markdown or attn doc) and `attn doc patch <file> --ops <json>` (attn docs only).
-- `attn doc edit <file> --old <text> --new <text> [--note <why>] [--mode policy|suggest] [--session <id>] [--json]` (`internal/catalog/content/doc.yaml`) and MCP tool `doc_edit`: replaces or suggests a passage during an active Collab session the caller was invited to (uninvited or cross-profile callers are refused with `not_collaborator`).
-- `attn doc comment <file> [--quote <text>] --text <text> [--kind comment|question] [--session <id>] [--json]` (`doc_comment`), `attn doc reply <file> --thread <id> --text <text> [--resolve] [--session <id>] [--json]` (`doc_reply`), and `attn doc threads <file> [--all] [--session <id>] [--json]` (`doc_threads`): manage anchored two-way discussion threads during an active Collab session.
-- `attn open <note.md>` and daemon tools `open`, `open_markdown`, `open_sent_files` (`rust/attnd/desktops_files/src/tilecontent.rs`, `file-open` in [markdown.md](markdown.md)): opens a pinned markdown tile in Solo mode, or joins an active Collab session on that file.
-- `attn settings set notebook.agent_edits <suggest_all|suggest_on_yours|apply_all>`, `attn settings get notebook.root.effective [--profile <name|id>]`, and `attn settings set notebook.root <path> [--profile <name|id>]`.
-- Prompts: the Chief's guidance (`internal/prompts/content/crew/v2/chief.md`) and `attn skill --reference notebook` (`internal/prompts/content/agents/references/notebook.md`).
-
-### Triggers
-
-- Outposts sync copies of every home profile's Notebook folder on connect and whenever profiles or `notebook.root` change, automatically retrying after a rejected folder list or dropped sync stream while the bridge stays up (`rust/attnd/documents/src/notebook_sync.rs`).
-
-## Driving it
-
-Preconditions:
-
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
-- The steps press the macOS chords. On Linux press `mod+alt+shift+n` for the editor tile (`mod+alt+n`), `mod+alt+shift+f` for fullscreen (`mod+alt+shift+n`), `mod+shift+p` for the finder (`mod+p`) and `mod+shift+\` for the files pane (`mod+\`).
-- Name the instance's notebook, `~/attn-notebook-<name>`, with `NB=$(./attn settings get notebook.root.effective) && printf 'export NB=%q\n' "$NB" >> "$DRIVE_ENV"`.
-- Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-notebook-proof.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
-- Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-notebook.XXXX) && echo "export A=$A" >> $DRIVE_ENV`, and save this fixture as `$A/.attn-mock-agent.json`:
-
-```json
-{"version": 1, "turns": [
-  {"includes": "journal-entry", "actions": [
-    {"type": "attn", "args": ["journal", "append", "--entry", "The mock agent wrote this."]}]}
-]}
-```
-
-- Start the agent on the current desktop with `wsctl add-session --cwd $A --agent claude --label nb-agent --id nb-agent --place`. `<agent>` is its `runtime_id` in `wsctl list`.
-
-- **Journal from the person's shell.** Run `./attn journal append --entry "drive-attn journal"`. It prints `appended to journal/<date>.md` and exits 0. `cat $NB/journal/<date>.md` starts with frontmatter holding `type: journal` and holds the entry. `./attn journal append --entry "dated" --date 2026-01-02 --json` prints `rel_path` `journal/2026-01-02.md` and a `hash`.
-- **Journal from an agent.** Run `wsctl input --id <agent> --text "journal-entry" --enter`. `./attn agent peek nb-agent` shows `appended to journal/<date>.md`, and the day's file holds `The mock agent wrote this.` below the first entry.
-- **Fullscreen with the shortcut.** Run `bridge key '{"chord":"mod+alt+shift+n"}'` and `bridge wait '{"target":{"key":"notebook.panel"}}'`. `bridge find '{"target":{"key":"notebook.title"}}'` is named `Notebook`, and `notebook.files` is not in `bridge tree`. Run `bridge key '{"chord":"mod+\\"}'`: `notebook.file.journal` is in `bridge tree`, and the keyboard is on `notebook.outline.0` when the open note has a heading, else on the "On this page" part, `notebook.outline`. Press Escape: `bridge wait '{"target":{"key":"notebook.panel"},"gone":true}'` answers.
-- **Fullscreen from the palette and the title bar.** Run `bridge key '{"chord":"mod+shift+k"}'`, `bridge type '{"text":"Open the notebook"}'` and `bridge key '{"chord":"enter"}'`: `notebook.panel` answers. Close it and run `bridge press '{"target":{"key":"titlebar.notebook"}}'`: it answers again.
-- **Find a note and read it.** With the notebook open, run `bridge run '{"name":"file.open"}'`, `bridge wait '{"target":{"key":"notebook.finder.field"}}'`, `bridge type '{"text":"<date>"}'` and `bridge key '{"chord":"enter"}'`. `notebook.document.title` is named `<date>`, and `bridge tree` holds `drive-attn journal` and `The mock agent wrote this.` as `notebook.editor.line.<n>` text. The markdown opener did not open: `opener` is not in `bridge tree`.
-- **It follows the disk.** Run `./attn journal append --entry "appended while open"`. `bridge wait '{"target":{"role":"label","name":"appended while open"}}'` answers.
-- **Refine a passage.** With `ATTN_HEADLESS_TASKS=on` and a signed-in `claude` as [model-calls.md](model-calls.md)'s preconditions say, open any markdown document with a paragraph, press `notebook.editor`, select the paragraph with `shift+down`, and press `mod+k`: `notebook.editor.refine.menu-menu` answers. Press `notebook.editor.refine.tighten`: `notebook.editor.suggestion.<id>` appears with `notebook.editor.suggestion.<id>.working` while the model runs, and typing elsewhere in the note goes on. Within about 8 s `notebook.editor.suggestion.<id>.alternative` answers. Press the next-review key: the card takes the keyboard and the passage shows its word changes. Press Tab: the passage reads the alternative, `cat` shows it in the file, and `./attn model log --task editor-refine` lists the call. Refine again and press Escape on the card: it leaves `bridge tree` and the text stays.
-- **Edit and undo.** Run `bridge press '{"target":{"key":"notebook.editor"}}'`, `bridge key '{"chord":"mod+down"}'` and `bridge type '{"text":"\nTyped in attn."}'`. Within a second `cat $NB/journal/<date>.md` ends with `Typed in attn.`. Run `bridge key '{"chord":"mod+z"}'`: the line leaves `bridge tree`, and then the file. `bridge key '{"chord":"mod+shift+z"}'` brings it back.
-- **Write together with an agent.** Start Collab on the open note (`notebook.collab.button` → pick `nb-agent` → `notebook.collab.start`). Add a turn to `$A/.attn-mock-agent.json` on `write-note` that writes the open note with its file tool: an `exec` action that rewrites `$NB/journal/<date>.md` with a line `Written by the agent.` under its first line, then `{"type": "attn", "args": ["_hook-tool-use", "nb-agent"], "input": "<the hook's JSON>"}`, where the JSON holds `"tool_name": "Write"` and `"tool_input": {"file_path": "<the file>"}` written out. Type in the note, run `wsctl input --id <agent> --text "write-note" --enter`, and type again at once. The note shows `Written by the agent.`, no `notice.text` or `notebook.document.conflict` is in `bridge tree`, and `cat` shows the agent's line and all the typing. `mod+z` takes back the last typing and leaves the agent's line.
-- **Review an agent's edits.** With Collab active against `nb-agent`, add turns to `$A/.attn-mock-agent.json` like the one above that each rewrite the open note with an `exec` action, one adding words and one removing some, each followed by `{"type": "attn", "args": ["_hook-tool-use"], "input": "<the hook's JSON>"}`. With no argument the hook names the agent's own terminal, so the daemon credits the edit to the agent; an argument must be a terminal id. With the note open and its files pane shown, run each turn: `bridge wait '{"target":{"role":"button","name":"2 to review"}}'` answers, `notebook.editor.author.agent:<session>` is in `bridge tree`, and each heading over an edit has the description `Holds an edit to review`. Press `alt+n` (`mod+alt+.` on Linux): the keyboard is on `notebook.editor.review`, named `Edit by <the agent's name>`. Press `r`: the count drops to `1 to review` and that edit's heading loses its description. Run `bridge hold '{"mods":"alt"}'`, take a `bridge shot` of the tint, and `bridge hold '{"mods":""}'`. Press it again and `bridge press '{"target":{"key":"notebook.editor.review.revert"}}'`: the removed words are back in the note and in `cat`, and `notebook.editor.to-review` leaves `bridge tree`.
-- **Editor tile.** A tile's keys under `notebook.tile.<tile>.` exist only while the tile is on screen, not shelved.
-  - Close the notebook, go Home with `bridge press '{"target":{"key":"sidebar.home"}}'`, and run `bridge key '{"chord":"mod+alt+n"}'`: the window leaves Home for the current desktop with the tile on it. `bridge state '{"of":"desktops"}'` holds a tile whose `tile_kind` is `notebook`, and `wsctl list` shows it on the current desktop. With no agent on screen it opens on the notebook, and its finder opens: `notebook.finder.field` answers. Press Escape.
-  - `bridge press '{"target":{"key":"notebook.tile.<tile>.root-trigger"}}'` lists `Notebook` and `Browse…` as options. Press Escape.
-  - Close the tile: press `notebook.tile.<tile>.surface`, then run `bridge run '{"name":"session.close"}'`, which is what ⌘W's menu item runs. Open it again from the palette: type `Open Editor tile`.
-  - Press nb-agent's sidebar row, `sidebar.session.nb-agent`, and press ⌥⌘N again: the tile opens on `$A`, and `bridge state '{"of":"desktops"}'` shows its `tile_params` `{"root":"$A"}` written out. Press `notebook.tile.<tile>.fold.tree`: its files pane lists no Backlinks, because it is not the notebook.
-  - Press `notebook.tile.<tile>.surface`, then run `bridge run '{"name":"file.open"}'`: `notebook.finder.field` answers inside the tile, and the markdown opener does not.
-- **Drafts leave the screen with the tile**, on the tile rooted at `$A`. With `narrowest_tile_cols` at 150, so only one tile fits, type in the editor tile and press another tile's shelf entry within 700 ms: `cat` shows the edit on disk, and pressing the tile's entry brings it back. Append to the file from a shell between typing and pressing: the tile returns with the edit and `notebook.tile.<tile>.document.conflict`, and pressing `notebook.tile.<tile>.document.overwrite` saves it. Run `chmod 555` on the folder before typing: the tile returns with the edit and an alert naming the error, and after `chmod 755` `notebook.tile.<tile>.status` reads `Saved`.
-- **An edit survives a profile switch.** Create a second profile as [profiles.md](profiles.md) says, point its `notebook.root` at a folder of its own with `./attn settings set notebook.root <folder> --profile <name>`, and switch back.
-  - Open a note in an editor tile. Type in it and switch with `mod+shift+u` (`mod+alt+u` on Linux), Down and Enter, all within 700 ms: send the steps from one script over one `UiAutomationClient` (`app/scripts/real-app-harness/uiAutomationClient.mjs`), because separate `bridge` commands can take longer. `<data-dir>/daemon.log` shows `fs_write` after `profile_select`, which proves the save came late. `cat` shows the text in the first profile's file, and the second profile's folder has nothing new.
-  - Type in the fullscreen Notebook and switch from the palette, because the switcher's chord does not work over it. `cat` shows the text in the first profile's file. Open the Notebook again: it shows the second profile's folder.
-  - Open an `.attndoc` in an editor tile and repeat the first step: `cat` shows all the typing in the first profile's file, and `daemon.log` shows `doc_block_close` after the last `doc_block_op`. With `attn_docs_enabled` on, the same goes for a seed's plan in a seed tile.
-- **Two edits of one tile**, on the tile rooted at `$A`. With the folder at `chmod 555`, type `MAIN` in the tile, pop it out with `tile.<tile>.popout`, type `POPPED` in its window, bring it back with `bridge run '{"name":"tile.popOut"}'`, then pop it out and back once more. After `chmod 755`, `cat` shows `MAIN`, the tile then shows `POPPED` with `notebook.tile.<tile>.document.conflict`, and pressing `notebook.tile.<tile>.document.overwrite` saves it.
-- **Change the editor root.** Press `notebook.tile.<tile>.root-trigger`, then the option `Notebook`, key `option0`: `wsctl list` shows the tile's params empty.
-- **The Chief's status.**
-  - Run `./attn crew set chief --agent claude --cwd $A`, then `./attn crew start chief --json`, and note its `session_id` as `<chief>`.
-  - Open the notebook: `notebook.chief` reads `chief: idle`.
-  - Run `wsctl input --id <chief> --text "journal-entry" --enter`: `bridge wait '{"target":{"key":"notebook.chief"}}'` reads `chief: active`, then `chief: idle`, and the open journal shows one more `The mock agent wrote this.` without a reload.
-  - Press `notebook.close`: `notebook.panel` goes.
-  - Run `./attn crew close chief`. An agent cannot close the Chief's session.
-- **Notebook Folder in Settings.**
-  - Open Settings as [settings.md](settings.md) says and press `settings.nav.desktop`.
-  - Run `bridge type '{"target":{"key":"settings.setting.notebook.root"},"text":"<folder>"}'` with a folder under the home folder, such as `$HOME/attn-nbprof-<name>` written out, and press Enter: `settings.notebook.effective` reads `This profile uses:` that folder, and `./attn settings get notebook.root` prints it.
-  - Clear the field (`mod+a`, Backspace, Enter): the effective folder is `$NB` again and the setting is empty.
-  - Set and clear the folder from the shell with `./attn settings set notebook.root <folder>` and `""`: the open field and `This profile uses:` follow without reopening Settings.
-  - Press Escape.
-- **Settings and an entry file from an agent.**
-  - Make a folder for a second agent with `A2=$(mktemp -d /tmp/drive-attn-notebook2.XXXX)` and append it to the env file. Save `Entry from a file.` as `$A2/entry.md`.
-  - Save a fixture in `$A2` whose turns run `["settings","get","notebook.root.effective"]` on `nb-root`, `["settings","set","notebook.root","<home>/attn-nbagent-<name>"]` on `nb-set`, `["settings","set","notebook.root",""]` on `nb-clear` and `["journal","append","--entry-file","<A2>/entry.md","--json"]` on `nb-file`, with the paths written out.
-  - Start a second agent in `$A2`. Type each trigger through `wsctl input`. Peek then shows `$NB`, then `notebook.root = <folder>` (and `./attn settings get notebook.root.effective` from the shell prints that folder, since both are in the Default profile), then an empty `notebook.root`, then `rel_path` `journal/<date>.md`, and the day's file holds `Entry from a file.`.
-- **The person's shell with a profile and a session.** `./attn settings get notebook.root.effective --profile Default` prints `$NB`. `./attn settings set notebook.root <folder> --profile Default` changes it and `""` clears it. `./attn journal append --entry "with session flag" --session <second agent's session id>` exits 0 and appends the entry.
-- **Collaborate on a note as an agent.** Write `$NB/agent-edit.md` holding `The quick brown fox. The end, the end.`, open it, click `+ Collab`, invite `<second agent's session id>`, pick `apply_all`, and start Collab. Run `./attn doc edit $NB/agent-edit.md --old quick --new slow --session <second agent's session id>`: it prints `applied to agent-edit.md`, `cat` shows `slow`, and the note marks `slow` as the agent's edit to review. Switch to `suggest_all` and replace `brown` with `--note "darker tone"`: it prints `suggested in agent-edit.md; …`, shows the note in the right margin rail, and `cat` still shows `brown`. An uninvited session is refused with `not_collaborator`. Run `./attn doc comment`, `./attn doc threads`, and `./attn doc reply --resolve` to verify anchored threads.
-- **What agents are told.** `./attn crew prime` in the Chief's session prints the Chief's guidance, `## You are the Chief` (`internal/prompts/content/crew/v2/chief.md`), and `./attn skill --reference notebook` prints the notebook reference with `attn doc edit`, `attn journal append` and `attn settings get notebook.root.effective`.
-- **Proof.** In `$P`, keep each `./attn` command's output and exit code, the day's journal file after each append and after the edit and undo, `./attn agent peek nb-agent` after the agent's append, `bridge tree` after each way in, and `wsctl list` with the editor tile open. Capture `bridge shot '{"path":"<P>/notebook-fullscreen.png"}'` with the journal open and `<P>/notebook-tile.png` with the editor tile, `<P>` written out. Name each file for its way in, such as `notebook-agent-journal-peek.txt`.
-
-## Contexts
-
-- **Durability across restarts**: the notebook is plain files on disk and does not depend on attn running; open editor tiles come back with their desktop.
-  - Live notes: typing is durable once confirmed by the daemon (written to disk within a second) and buffered across disconnects, note switches, shelving, or closing a popped-out window until delivered. If the daemon cannot accept typing (file gone, journal error, or Notebook folder changed), the editor keeps the text with `notebook.save-error` (never writing to a same-named file in another folder), or surfaces a window notice with Show (`notice.offer`) if no editor still shows that note.
-  - Disk-saved files: only edits not yet saved to disk can be lost on a crash (save status shows unsaved state); unsaved edits in flight finish before closing, switching notes, or shelving, and off-screen save failures or conflicts restore the edit with a notice when the tile returns (keeping concurrent main-window and popped-out edits queued without dropping either).
-- **Linux**: `attn journal append`, `attn doc`, and notebook files work the same on Linux. Linux bindings: Ctrl+Shift+Alt+N editor tile, Ctrl+Shift+Alt+F fullscreen Notebook, Ctrl+Alt+W new note, Ctrl+Shift+P note finder, Ctrl+Shift+\ files pane, Ctrl+Alt+. next review, Ctrl+K Refine menu, Ctrl+Alt+/ comment (Ctrl+Enter to save comment), Ctrl+Alt+Shift+T choose agent, Ctrl+Shift+[ and Ctrl+Shift+] note history, and Ctrl+Shift+Enter batch send.
-- **Outposts**: outposts keep synced copies of each home profile's Notebook folder at `~/attn-notebook-<name>-<key>` (showing conflict copies on the Outposts row in Settings and pausing sync while offline). Outpost agents work in their profile's synced copy (`notebook.root.effective`), `attn journal append` and seed attachments write at the home, and Collab plus `attn doc` work identically across Notebook, local folder, and outpost files. Changing a profile's folder while paired syncs the new folder separately and leaves the old copy unsynced (renaming it to `<copy>.before-sync-<date>` if pointed back later).
-- **Profiles**: each profile has its own `notebook.root` (blank uses the default folder); the app, editor tiles, chief guidance, `attn journal append`, and seed files all follow the active profile. An edit made just before a switch is still saved for the profile it was made in ([markdown.md](markdown.md)). Repointing never moves files; setting a folder nested inside or around another profile's folder or the default folder is refused, while matching another profile's exact folder shares one synced copy. A Notebook the profile does not share is closed to it (`rust/attnd/desktops_files/src/notebooks_of_others.rs`):
-  - An editor tile, the files pane, the note finder and the file opener's search refuse its folder and say why.
-  - The file opener and the New Agent picker refuse a typed path in it and say why, also on an outpost, which refuses its own copy. A recent folder in the picker is not checked.
-  - A folder around it lists and indexes none of it.
-  - A tile on a folder that becomes such a Notebook hears no more changes.
-- **Performance and idle cost**: the open notebook and folder editor tiles watch their folder while pinned markdown tiles outside the Notebook avoid per-tile folder watchers; large rewrites stay responsive on the UI thread, and idle notes with review marks do not trigger extra ticks. Check layout or repaint changes with `docs/internal/perf-testing.md`.
-- **Harnesses**: any harness edits files with its own tools, appends journal entries with `attn journal append`, and uses `attn doc` (`doc_edit`, `doc_comment`, `doc_reply`, `doc_threads`) during an active Collab session.
-- **Keyboard and native input**: ⌥⌘N, ⇧⌥⌘N, ⌘P inside Notebook/folder tiles, ⌘\ for the files pane (↑/↓ and Return walk "On this page"), Esc to close fullscreen, ⌘Z/⇧⌘Z undo/redo, ⌥N for next review (even inside the note), Tab inserts a tab and Shift+Tab leaves backward, and ⌘E stays free for inline code.
-- **Compatibility across versions**: unknown YAML frontmatter keys are preserved as written, and `index.md` and `log.md` carry no frontmatter.
-- **Accessibility**: the finder's field names the highlighted note as its active descendant (`notebook.finder.row.<path>`). The editor (`notebook.editor`) is a multiline text input named "Note" exposing markdown value and caret selection (`[run + 1, character, run + 1, character]`, with the caret's paragraph wrapped line by line). In review mode, the details card is a focusable group named `Edit by <author>`, the count is a button named `<n> to review`, and headings over unreviewed edits carry the description `Holds an edit to review`.
-
-## Tests
-
-- Wire: `native/crates/attn-app/tests/wire/notebook.rs`, `native/crates/attn-app/tests/wire/notebook/`, `native/crates/attn-app/tests/wire/settings/desktop.rs`, `internal/daemon/notebook_open_wire_test.go`, `internal/daemon/livedoc_wire_test.go`, `internal/daemon/notebook_wire_test.go`, `internal/daemon/notebook_profiles_wire_test.go`, `internal/daemon/notebook_containment_wire_test.go`, `internal/daemon/journal_wire_test.go`, `internal/daemon/fs_watch_wire_test.go`, `internal/daemon/fs_profiles_wire_test.go`.
-- Stack: `cmd/attnd/notebook_sync_stack_test.go`, `cmd/attnd/live_doc_stack_test.go`.
-- Scenario: `native-notebook-review-marks`.
-- Kernel: `native/crates/attn-app/src/notebook/**`.
-
-## Gotchas
-
-- On a fresh instance the notebook folder does not exist until something writes to it. The first `attn journal append` creates the folder. `instance clean` removes `~/attn-notebook-<name>` but not a folder a profile's `notebook.root` names, so a later instance with the same name starts with that folder's old entries. Read the day's file before counting entries.
-- Entries are dated by the home's clock. A run across midnight writes two files.
-- Profiles with a blank `notebook.root` all use the default folder. A run in a second such profile sees the first profile's notes, by design.
-- ⌘P opens the note finder while focus is inside the fullscreen notebook or a folder editor tile, and the global markdown opener everywhere else (including inside a pinned markdown tile). A freshly docked editor tile is not focused until you press it.
-- The files pane is hidden until shown, in every notebook and tile. Steps that press `notebook.file.<path>` or `notebook.outline.<n>` show it first.
-- `bridge shot` shows the editor, but only the file on disk proves that an edit landed.
-- Working but wrong: the palette calls the tile "Editor tile" while the tile kind in `tree_json` reads `notebook`. They are the same thing. Fullscreen and the tile share one editor, so a key that works in one and not the other is a bug.
+- **Rewrites by a real model:** with headless tasks on and a harness signed in, refine a paragraph and pick Diagram. The card draws the diagram, and `attn model log --task editor-refine` lists the call.
+- **Who wrote what:** in a note with an agent's edits, hold Alt. Each author's text takes that author's color until you let go.
+- **Choosing a folder:** "Browse…" in an editor tile's list of roots opens the system's own dialog. Pick a folder, and the tile lists its files. Cancel, and the tile keeps its root.
+- **Two edits of one tile:** because `bridge` drives only the main window, type in the popped-out tile's window using the platform's input tools ([desktops.md](desktops.md)).
+  - Make the note's folder read-only and type a first line in an editor tile. Pop the tile out, press in the note, type a second line in the popped-out window, and bring the tile back. The tile shows the first line.
+  - Make the folder writable, then pop the tile out and bring it back. The file on disk holds the first line, and the tile shows the second line.
+  - Type one more letter. The tile reports the conflict, and "Overwrite anyway" saves the second line.

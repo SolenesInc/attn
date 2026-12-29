@@ -126,7 +126,7 @@ _reads() {
 app() {
   _bridge --wait-ready ping || _fail "the app does not answer; launch it with: bridge --launch --wait-ready ping" "$OUT"
   APP=1
-  if _bridge find "$(_target whats-new-dialog)"; then
+  if _bridge find "$(_target whats-new-dialog)" && [ "$OUT" != null ]; then
     key escape
     hides whats-new-dialog
   fi

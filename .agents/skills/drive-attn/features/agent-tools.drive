@@ -1,0 +1,336 @@
+MOCKS=$PWD/app/scripts/real-app-harness
+W=$(folder)
+stand_in() {
+  printf '#!/bin/sh\n[ -z "$ATTN_AGENT_CREDENTIAL" ] || { printf "%%s\\n" "$@" > launch.args; env > launch.env; }\n%s "$@"\n' "$2" > "$W/$1"
+  chmod +x "$W/$1"
+}
+stand_in claude "exec '$MOCKS/mockAgent.mjs'"
+stand_in claude-chat "tee launch.stdin | '$MOCKS/mockClaudeChat.mjs'"
+stand_in codex-chat "exec '$MOCKS/mockAcpCodexAgent.mjs'"
+setting claude_terminal_executable "$W/claude"
+
+launched() { sed -n "s/^$2=//p" "$1/launch.env"; }
+calls_as() {
+  there "$1/launch.env"
+  TOKEN=$(launched "$1" ATTN_AGENT_CREDENTIAL)
+}
+answer_to() {
+  run curl -s --max-time 60 "http://127.0.0.1:$PORT/mcp${3:-}" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+    -d "$(jq -nc --arg method "$1" --argjson params "$2" '{jsonrpc: "2.0", id: 1, method: $method, params: $params}')"
+}
+instructions() {
+  answer_to initialize '{"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "drive", "version": "1"}}' "${1:-}"
+  OUT=$(jq -r '.result.instructions | if . == "" then "no instructions" else . end' <<< "$OUT")
+}
+call() {
+  local answer
+  answer_to tools/call "$(jq -nc --arg name "$1" --argjson arguments "$2" --argjson meta "${3:-null}" '{name: $name, arguments: $arguments} + if $meta then {_meta: $meta} else {} end')"
+  answer=$OUT
+  OUT=$(jq -r '.error.message // ([.result.content[] | .text // .mimeType] | join("\n"))' <<< "$answer" 2>&1) || _fail "no answer from attn" "$answer"
+  CODE=$(jq 'if .error or .result.isError then 1 else 0 end' <<< "$answer")
+}
+record() { call attn_record "$(jq -nc --arg script "$1" '{script: $script}')" "${2:-null}"; }
+act() { call attn_do "$(jq -nc --arg script "$1" '{script: $script}')" "${2:-null}"; }
+says() { "$@"; echo "$OUT"; }
+_moved_from() { record "return presence().session_id" && [ "$CODE" = 0 ] && ! _has "$1"; }
+seed() {
+  attn seed plant "$1"
+  id_in 's-[a-z0-9]{6}'
+}
+last_note() { ./attn seed notes "$1" --json 2> /dev/null | jq -r '.notes[0] | "\(.author.ref) wrote: \(.body)"'; }
+chat() {
+  OUT=$(wsctl add-session --label "tools-$1" --cwd "$2" --agent "$1" --chat 2>&1) || _fail "the $1 chat did not start" "$OUT"
+  closes "$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')"
+  tail -n 1 "$RUN/sessions"
+}
+chat_request() {
+  run wsctl request --event chat_result --json "$(jq -nc --arg id "$CHAT" --argjson asked "$1" '{request_id: "drive-\(now)", session_id: $id} + $asked')"
+  prints '"success": true'
+}
+chat_rows() { wsctl chat-rows --session "$1" --out "$W/rows.json" > /dev/null 2>&1 && jq -c '.rows[]' "$W/rows.json"; }
+log() { ./attn debug daemon-log --since 10m --grep "agent tools: $1" 2> /dev/null; }
+
+PORT=$(./attn instance resolve --field wsPort)
+AT=$(folder)
+A=$(agent tools-a "$AT")
+calls_as "$AT"
+S=$(seed "Agent tools $RANDOM")
+
+drive "attn offers five tools, and Claude Code runs all but attn_do without asking"
+  answer_to tools/list '{}'
+  OUT=$(jq -r '[.result.tools[].name] | sort | join(" ")' <<< "$OUT")
+  [ "$OUT" = "ask attn_do attn_record skill tell" ] || _fail "other tools" "$OUT"
+  run cat "$AT/launch.args"
+  for tool in attn_record skill ask tell; do prints "\"mcp__attn__$tool\""; done
+  lacks mcp__attn__attn_do
+
+drive "The agent's environment holds its credential, and no process shows the credential in its arguments"
+  run cat "$AT/launch.args"
+  prints 'Bearer ${ATTN_AGENT_CREDENTIAL}'
+  lacks "$TOKEN"
+  run ps -ewwo args=
+  prints 'Bearer ${ATTN_AGENT_CREDENTIAL}'
+  lacks "$TOKEN"
+
+drive "A call acts as its terminal's session, and as the new session after /clear"
+  F=$(folder)
+  B=$(agent tools-b "$F")
+  calls_as "$F"
+  act "seed_note({seed: '$S', text: 'before the clear'})"
+  exits 0
+  becomes "session:$B wrote: before the clear" last_note "$S"
+  say "$B" /clear
+  _until _moved_from "$B" || _fail "the call is still from $B" "$OUT"
+  NEXT=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  closes "$NEXT"
+  act "seed_note({seed: '$S', text: 'after the clear'})"
+  becomes "session:$NEXT wrote: after the clear" last_note "$S"
+
+drive "A call with no credential, a forged credential, or an ended terminal's credential is refused, and the log says why"
+  F=$(folder)
+  B=$(agent tools-b "$F")
+  calls_as "$F"
+  record "return 'still open'"
+  prints "still open"
+  wsctl rm-session --id "$B"
+  becomes "invalid token: terminal $(launched "$F" ATTN_TERMINAL_ID) has ended" says answer_to tools/list '{}'
+  TOKEN="t.$(launched "$AT" ATTN_TERMINAL_ID).$(printf '0%.0s' {1..64})"
+  answer_to tools/list '{}'
+  prints "is not signed by this daemon's agent key"
+  TOKEN=
+  answer_to tools/list '{}'
+  prints "no bearer token"
+  becomes "POST /mcp refused: invalid token: terminal $(launched "$F" ATTN_TERMINAL_ID) has ended" log POST
+  becomes "is not signed by this daemon's agent key" log POST
+  becomes "POST /mcp refused: no bearer token" log POST
+
+drive "An agent's credential still works after the daemon restarts"
+  restart_daemon
+  becomes "$A" says record "return presence().session_id"
+
+drive "attn_record runs commands that record and refuses commands that act, and changes made before the refusal stand"
+  SEED=$(seed "Record and act $RANDOM")
+  record "seed_note({seed: '$SEED', text: 'recorded'}); seed_wither({seed: '$SEED', reason: 'drive'}); seed_note({seed: '$SEED', text: 'never'})"
+  exits 1
+  prints "attn_record runs commands that read or record, and seed_wither acts"
+  prints "attn_do"
+  prints "The changes below stand"
+  attn seed show "$SEED"
+  prints "status    planted"
+  becomes "wrote: recorded" last_note "$SEED"
+  act "seed_wither({seed: '$SEED', reason: 'drive'})"
+  exits 0
+  becomes "status    withered" ./attn seed show "$SEED"
+
+drive "A script chains its commands, catches a refusal, and ends with what it changed"
+  act "const made = seed_plant({title: 'Chained $RANDOM'}); try { seed_note({seed: 's-zzzzzz', text: 'lost'}) } catch (e) { console.log(e.command + ' ' + e.code) } seed_note({seed: made.id, text: 'chained'}); return 'made ' + made.id"
+  exits 0
+  prints "seed_note not_found"
+  prints "changed:"
+  prints "seed_plant {title: \"Chained"
+  lacks "lost"
+  MADE=$(grep -oE 'made s-[a-z0-9]{6}' <<< "$OUT" | cut -c6-)
+  prints "seed_note {seed: \"$MADE\", text: \"chained\"} -> {"
+  becomes "session:$A wrote: chained" last_note "$MADE"
+
+drive "A command called directly as a tool replies with the script tool that runs it"
+  call seed_note "{\"seed\": \"$S\", \"text\": \"direct\"}"
+  exits 1
+  prints "Call attn_record with the script seed_note({...})"
+  call seed_harvest "{\"seed\": \"$S\"}"
+  exits 1
+  prints "Call attn_do with the script seed_harvest({...})"
+
+drive "An agent finds a command and its rules without leaving the tools"
+  record 'return search("seed wait").items.slice(0, 1)'
+  prints '"name":"seed_wait"'
+  prints "acts; call this command in attn_do"
+  call skill '{}'
+  prints "## What attn can do"
+  prints "- See what each agent is doing: activity"
+  call skill '{"command": "seed_note"}'
+  prints "seed_note({seed, text"
+  call skill '{"command": "crew"}'
+  prints "crew_list({"
+  call skill '{"reference": "no-such-reference"}'
+  exits 1
+  prints "no_such_reference"
+
+drive "ask opens an ask as a tool of its own"
+  call ask "$(jq -nc '{subject: "Agent tools drive", markdown: ":::question\nShip it?\n- [ ] Yes\n- [ ] No\n:::\n"}')"
+  exits 0
+  ASK=$(id_in 'a-[a-z0-9]{6}')
+  attn ask show "$ASK" --session "$A"
+  prints "Ship it?"
+  act "ask_close({ask: '$ASK', reason: 'drive'})"
+  exits 0
+
+drive "Launch instructions and each subagent carry the full map, so the server omits the map"
+  URL=$(jq -Rr 'fromjson? | objects | .mcpServers.attn.url // empty' "$AT/launch.args")
+  instructions "?${URL#*\?}"
+  prints "no instructions"
+  instructions
+  MAP=$OUT
+  prints "- Ask the user: ask"
+  run cat "$AT/launch.args"
+  prints "$MAP"
+  HOOK=$(sed -n '/^--settings$/,/^}$/p' "$AT/launch.args" | sed 1d | jq '.hooks.SubagentStart[0]')
+  run jq -r '.matcher' <<< "$HOOK"
+  prints "(?!fork$)"
+  OUT=$(jq -r '.hooks[0].args[1] | fromjson | .hookSpecificOutput.additionalContext' <<< "$HOOK")
+  prints "$MAP"
+
+drive "The map names a feature's commands only while its setting is on"
+  setting surfaces_enabled false
+  instructions
+  lacks surface_open
+  prints seed_note
+  setting surfaces_enabled true
+  instructions
+  prints surface_open
+
+drive "Messages in an agent's terminal and inbox name tool calls instead of shell commands"
+  act "seed_watch({seed: '$S'})"
+  exits 0
+  attn seed note "$S" -m "Look at this" --ring
+  sees "$A" 'Read them with `attn_record({'
+  lacks "attn agent inbox"
+  record "return agent_inbox().items.map((item) => item.content).join('\n')"
+  prints "seed_show({seed: \"$S\", since: "
+  lacks "attn seed show"
+
+drive "The log names each command with its session, and each script with how it ended"
+  F=$(folder)
+  B=$(agent tools-b "$F")
+  calls_as "$F"
+  T=$(launched "$F" ATTN_TERMINAL_ID)
+  record "seed_note({seed: '$S', text: 'logged'})"
+  becomes "seed_note by terminal $T (session $B): ok" log seed_note
+  becomes "attn_record by terminal $T (session $B) ran 1 commands, 1 changed something" log attn_record
+  record "seed_note({seed: 's-zzzzzz', text: 'logged'})"
+  becomes "seed_note by terminal $T (session $B): refused not_found" log seed_note
+  becomes "attn_record by terminal $T (session $B) ran 1 commands, 0 changed something" log attn_record
+  prints not_found
+
+drive "A chat calls the tools as itself, and its harness runs all but attn_do without asking"
+  setting chat_agents_enabled true
+  setting claude_chat_executable "$W/claude-chat"
+  setting codex_chat_executable "$W/codex-chat"
+  SERVED="http://127.0.0.1:$PORT/mcp?map=launch"
+  for harness in claude codex; do
+    F=$(folder)
+    CHAT=$(chat "$harness" "$F")
+    calls_as "$F"
+    record "return presence().session_id"
+    prints "$CHAT"
+    becomes "presence {} by chat $CHAT (session $CHAT): ok" log presence
+    if [ "$harness" = claude ]; then
+      becomes "$SERVED" cat "$F/launch.args" "$F/launch.stdin"
+      for tool in attn_record skill ask tell; do prints "mcp__attn__$tool"; done
+      lacks mcp__attn__attn_do
+    else
+      becomes "$SERVED" launched "$F" CODEX_CONFIG
+      for tool in attn_record skill ask tell; do prints "\"mcp_servers.attn.tools.$tool.approval_mode\":\"approve\""; done
+      lacks tools.attn_do
+    fi
+  done
+
+drive "A chat in Accept edits runs attn_record without asking, and asks the user about attn_do"
+  setting chat_agents_enabled true
+  cat > "$W/agy" <<E
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import readline from 'node:readline';
+const serve = "import { serve } from '$MOCKS/mockAcpAgent.mjs'; serve({ models: [{ value: 'lark', name: 'Lark' }] })";
+const agent = spawn('node', ['--input-type=module', '-e', serve], { stdio: ['pipe', 'inherit', 'inherit'] });
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
+let turn;
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params, result } = JSON.parse(line);
+  if (id === 'permission') {
+    send({ method: 'session/update', params: { sessionId: turn.session, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answered ' + result.outcome.optionId } } } });
+    return send({ id: turn.id, result: { stopReason: 'end_turn' } });
+  }
+  if (method !== 'session/prompt') return agent.stdin.write(line + '\n');
+  turn = { id, session: params.sessionId };
+  const tool = params.prompt.at(-1).text;
+  const toolCall = { toolCallId: 'call-' + tool, name: 'mcp_attn_' + tool, title: tool, kind: 'other', rawInput: {} };
+  const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }];
+  send({ id: 'permission', method: 'session/request_permission', params: { sessionId: params.sessionId, toolCall, options } });
+}).on('close', () => agent.stdin.end());
+E
+  chmod +x "$W/agy"
+  setting agy_chat_executable "$W/agy"
+  CHAT=$(chat agy "$(folder)")
+  chat_request '{"cmd": "chat_permission_mode", "mode": "accept_edits"}'
+  chat_request '{"cmd": "chat_send", "text": "attn_record"}'
+  becomes "answered yes" chat_rows "$CHAT"
+  lacks attn_do
+  chat_request '{"cmd": "chat_send", "text": "attn_do"}'
+  becomes pending_approval session "$CHAT" .state
+  chat_rows "$CHAT"
+
+drive "A shared Codex conversation calls the tools as its session, and only attn_do waits for Codex's approval"
+  becomes "not running" ./attn codex status
+  cat > "$W/spy.mjs" <<E
+import { appendFileSync } from 'node:fs';
+const parse = JSON.parse;
+JSON.parse = (text, ...rest) => {
+  const read = parse(text, ...rest);
+  if (read?.method === 'thread/start') appendFileSync('$W/codex.threads', JSON.stringify(read.params) + '\n');
+  return read;
+};
+E
+  printf '#!/bin/sh\nNODE_OPTIONS="--import file://%s" exec "%s" "$@"\n' "$W/spy.mjs" "$MOCKS/mockAgent.mjs" > "$W/codex"
+  chmod +x "$W/codex"
+  setting codex_terminal_executable "$W/codex"
+  C=$(agent tools-codex "$(folder)" codex)
+  sees "$C" "Conversation mock-"
+  CONVERSATION=$(id_in 'mock-[0-9a-f-]{36}')
+  there "$W/codex.threads"
+  run jq -r '.config | to_entries[] | "\(.key)=\(.value)"' "$W/codex.threads"
+  for tool in attn_record skill ask tell; do prints "mcp_servers.attn.tools.$tool.approval_mode=approve"; done
+  lacks tools.attn_do
+  TOKEN=$(sed -n 's/.*Authorization=Bearer //p' <<< "$OUT")
+  record "return presence().session_id" "{\"threadId\": \"$CONVERSATION\"}"
+  prints "$C"
+  record "return presence().session_id" '{"threadId": "mock-nobody"}'
+  exits 1
+  prints mock-nobody
+  record "return presence().session_id"
+  exits 1
+  prints threadId
+
+drive "A plugin's harness calls the tools as its session"
+  P=$(folder)
+  cp -r examples/plugins/sample-harness/. "$P"
+  jq --arg sdk "file:$PWD/sdk/plugin" '.dependencies["@victorarias/attn-plugin"] = $sdk' examples/plugins/sample-harness/package.json > "$P/package.json"
+  trap 'attn plugin remove sample-harness' EXIT
+  attn plugin link "$P"
+  exits 0
+  becomes '"runtime_state": "connected"' ./attn plugin list
+  B=$(agent tools-sample "$(folder)" sample)
+  wsctl input --id "$B" --text "/tool attn_do {\"script\":\"seed_note({seed: '$S', text: 'from the plugin'})\"}" --enter
+  sees "$B" "tool attn_do:"
+  becomes "session:$B wrote: from the plugin" last_note "$S"
+  wsctl rm-session --id "$B"
+
+drive "A picture comes back as an image to Claude Code, and as a file to another harness"
+  app
+  setting tile_calls_enabled true
+  setting chat_agents_enabled true
+  setting codex_chat_executable "$W/codex-chat"
+  F=$(folder)
+  CHAT=$(chat codex "$F")
+  press "sidebar.session.$A"
+  onscreen "$A"
+  attn open "$S"
+  exits 0
+  trap './attn tile close "tile-seed-$S"' EXIT
+  becomes image/png says act "return tile_shot({tile: 'tile-seed-$S', to: '$W/first.png'}).file"
+  there "$W/first.png"
+  calls_as "$F"
+  act "return tile_shot({tile: 'tile-seed-$S', to: '$W/second.png'}).file"
+  prints "$W/second.png"
+  lacks image/png
+  there "$W/second.png"

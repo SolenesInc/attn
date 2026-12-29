@@ -1,0 +1,289 @@
+app
+DATA=$(./attn instance resolve --field dataDir)
+APP_CLI=$(./attn instance resolve --field appCli)
+CONSUMER=garden-seed-bells
+SWITCH=settings.bus.consumer.$CONSUMER.switch
+A=$(shell diag-a "$(folder)")
+B=$(shell diag-b "$(folder)")
+shows "sidebar.session.$B"
+pane_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].panes[] | select(.session_id == $id) | .'"$2"; }
+consumer() { ./attn bus status --json 2> /dev/null | jq -r --arg name "$CONSUMER" '.consumers[] | select(.name == $name) | .'"$1" | sed 's/.*/[&]/'; }
+newest() { ls "$DATA/backups" | grep -E '^attn-[0-9]{8}-[0-9]{6}\.db$' | tail -1; }
+backed_up_since() { [ "$(newest)" != "$1" ] && ./attn debug daemon-log --grep "database backup written to .*$(newest)" 2> /dev/null | grep -q .; }
+take_backup() {
+  local before
+  before=$(newest)
+  restart_daemon
+  _until backed_up_since "$before" || _fail "no backup after $before"
+}
+clipboard() { if command -v pbpaste > /dev/null; then pbpaste; else xclip -o -selection clipboard; fi; }
+stop_attn() {
+  attn instance stop-app
+  exits 0
+  attn daemon stop
+  prints "stopped daemon (pid "
+}
+start_attn() {
+  run "$APP_CLI" daemon ensure
+  exits 0
+  relaunch
+}
+into_scratch_downloads() {
+  mkdir -p "$RUN/rune/downloads"
+  export RUNE_DIRS_ROOT=$RUN/rune
+  trap 'unset RUNE_DIRS_ROOT; relaunch' EXIT
+  relaunch
+  app
+}
+
+drive "Preflight passes on a sound instance, and names the cause and the action of a failure"
+  attn preflight --agent claude
+  exits 0
+  prints "attn preflight: PASS (0 failed"
+  prints "instance=$ATTN_INSTANCE socket="
+  prints "daemon headless tasks off (ATTN_HEADLESS_TASKS)"
+  attn preflight --agent claude --app-path "$RUN/no-app"
+  exits 1
+  prints "attn preflight: FAIL"
+  prints "FAIL protocol.cli_app"
+  prints "action: "
+  attn preflight
+  exits 2
+  prints "name the harness to check with --agent"
+
+drive "The daemon log is filtered by a pattern, an age, and a number of lines"
+  restart_daemon
+  attn debug daemon-log --grep "daemon started: "
+  exits 0
+  prints "] INFO: daemon started: "
+  lacks "client hello"
+  becomes "[]" eval 'echo "[$(./attn debug daemon-log --since 1s --grep "daemon started: " 2> /dev/null)]"'
+  attn debug daemon-log --since 1h --grep "daemon started: "
+  prints "] INFO: daemon started: "
+  [ "$(./attn debug daemon-log --tail 2 2> /dev/null | wc -l)" = 2 ] || _fail "--tail 2 does not print two lines"
+
+drive "The app records how a terminal took a typed key, and attn debug prints the record"
+  press "sidebar.session.$A"
+  onscreen "$A"
+  text "echo hello"
+  key enter
+  RUNTIME=$(pane_of "$A" runtime_id)
+  becomes "\"session\":\"$A\"" ./attn debug input --tail 0 --grep "$RUNTIME"
+  prints '"kind":"input"'
+  prints '"event":"keydown"'
+  prints '"outcome":'
+  attn debug ls
+  prints "terminal-diagnostics.jsonl"
+  prints "daemon.log: $DATA/daemon.log"
+
+drive "A diagnostic report holds the output of the checked tile and how its keys traveled, with no typed text elsewhere"
+  into_scratch_downloads
+  open_report() {
+    pick "diagnostic report" create-diagnostic-report
+    shows diagnostic-report-dialog
+    is diagnostic-report.save focused
+  }
+  press "sidebar.session.$A"
+  onscreen "$A"
+  text "echo ready"
+  key enter
+  sees "$A" "ready"
+  text 'echo marker-$((40+2))-end'
+  key enter
+  sees "$A" "marker-42-end"
+  open_report
+  PANE=$(pane_of "$A" pane_id)
+  is "diagnostic-report.pane.$PANE" checked
+  shows "diagnostic-report.pane.$(pane_of "$B" pane_id)"
+  key enter
+  hides diagnostic-report-dialog
+  REPORT=$(ls "$RUN"/rune/downloads/attn-*Z.attn-report.json)
+  in_report() { jq -e --arg pane "$PANE" --arg session "$A" --arg instance "$ATTN_INSTANCE" "$1" "$REPORT" > /dev/null || _fail "the report does not hold: $1" "$(jq -c "del(.paneContent) | keys" "$REPORT")"; }
+  in_report '.consent.paneContent == "selected_panes" and .build.instance == $instance and (.daemons | length) > 0'
+  in_report '[.paneContent[].paneId] == [$pane]'
+  in_report '.paneContent[0].text | contains("marker-42-end")'
+  in_report '[.diagnostics.input.journeys[] | select(.terminalOutcome == "sent" and .daemonWrite.result == "accepted")] | length > 20'
+  in_report 'del(.paneContent) | tostring | contains("marker-") | not'
+  rm "$REPORT"
+  open_report
+  press diagnostic-report.clear
+  press diagnostic-report.save
+  hides diagnostic-report-dialog
+  REPORT=$(ls "$RUN"/rune/downloads/attn-*Z.attn-report.json)
+  in_report '.consent.paneContent == "metadata_only" and .paneContent == []'
+
+drive "A consumer disabled from the shell gets no facts until it is enabled again"
+  trap './attn bus enable "$CONSUMER"' EXIT
+  becomes "[0]" consumer lag
+  attn bus disable "$CONSUMER"
+  prints "consumer \"$CONSUMER\" disabled"
+  restart_daemon
+  [ "$(consumer enabled)" = "[false]" ] || _fail "the consumer came back enabled"
+  CURSOR=$(consumer cursor)
+  attn seed plant "Bus drive $RANDOM"
+  attn bus status
+  prints "WARN: consumer $CONSUMER is disabled"
+  [ "$(consumer lag)" != "[0]" ] || _fail "the disabled consumer read the fact"
+  [ "$(consumer cursor)" = "$CURSOR" ] || _fail "the disabled consumer moved"
+  attn bus enable "$CONSUMER"
+  prints "consumer \"$CONSUMER\" enabled"
+  becomes "[0]" consumer lag
+  attn bus disable nope
+  exits 1
+  prints "bus disable: no consumer named \"nope\""
+
+drive "Settings shows the event log and its consumers, and the button of garden-seed-bells disables and enables that consumer"
+  trap './attn bus enable "$CONSUMER"' EXIT
+  attn seed plant "Bus drive $RANDOM"
+  becomes "[0]" consumer lag
+  page eventBus
+  shows "settings.bus.consumer.$CONSUMER"
+  shows "settings.bus.producer.$(./attn bus status --json 2> /dev/null | jq -r '.producers[0].name')"
+  named "$SWITCH" "Disable"
+  press "$SWITCH"
+  named "settings.bus.consumer.$CONSUMER" "*Disabled*"
+  holds settings.bus.health "consumer $CONSUMER is disabled"
+  becomes "[false]" consumer enabled
+  named "$SWITCH" "Enable"
+  press "$SWITCH"
+  named "$SWITCH" "Disable"
+  becomes "[true]" consumer enabled
+  omits settings.bus.health "consumer $CONSUMER is disabled"
+  key escape
+  hides settings-dialog
+
+drive "A trim removes facts older than the window, while keeping anything an enabled consumer has not read"
+  trap 'start_attn' EXIT
+  becomes "[0]" consumer lag
+  attn bus disable "$CONSUMER"
+  attn seed plant "Bus drive $RANDOM"
+  LAG=$(consumer lag)
+  stop_attn
+  attn bus enable "$CONSUMER"
+  ATTN_BUS_PIN_ALARM_AGE=1s becomes "$CONSUMER (PINNING " ./attn bus status
+  ATTN_BUS_RETENTION=1s becomes "log now holds $(tr -d '[]' <<< "$LAG") of " ./attn bus trim
+  start_attn
+  trap - EXIT
+  becomes "[0]" consumer lag
+  ATTN_BUS_RETENTION=1s becomes "log now holds 0 of " ./attn bus trim
+
+drive "A background task that failed says why in Settings, and Retry runs it again"
+  D=$(folder)
+  cat > "$D/claude.mjs" <<E
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import readline from 'node:readline';
+const args = process.argv.slice(2);
+const say = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
+const answers = (line) => {
+  const { type, request_id } = JSON.parse(line);
+  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id, response: { models: [{ value: 'stand-in', displayName: 'Stand-in' }] } } });
+  if (type !== 'user') return;
+  if (!existsSync('$D/title')) {
+    console.error('the stand-in has no title');
+    process.exit(1);
+  }
+  say({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, duration_ms: 1, duration_api_ms: 1, total_cost_usd: 0, session_id: 'stand-in', uuid: 'stand-in', usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], result: readFileSync('$D/title', 'utf8').trim() });
+};
+if (args.includes('--input-format')) readline.createInterface({ input: process.stdin }).on('line', answers);
+else spawn('$ATTN_CLAUDE_EXECUTABLE', args, { stdio: 'inherit' }).on('exit', (code) => process.exit(code ?? 1));
+E
+  chmod +x "$D/claude.mjs"
+  setting claude_terminal_executable "$D/claude.mjs"
+  trap 'restart_daemon ATTN_HEADLESS_TASKS=off' EXIT
+  restart_daemon ATTN_HEADLESS_TASKS=on
+  OUT=$(wsctl add-session --cwd "$(folder)" --agent claude 2>&1) || _fail "the agent did not start" "$OUT"
+  C=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  closes "$C"
+  say "$C" hello
+  page backgroundTasks
+  task() { bridge tree | jq -r --arg name "session_title:$C" '[.. | objects | select((.key // "" | startswith("settings.task.")) and .name == $name) | .key][0]'; }
+  becomes "settings.task." task
+  TASK=$(task)
+  named "$TASK.state" failed
+  named "$TASK.error" "*title run failed*"
+  unfold "$TASK.diagnostics"
+  named "$TASK.diagnostic" "*the stand-in has no title*"
+  echo "Named by a retry" > "$D/title"
+  press "$TASK.retry"
+  named "$TASK.state" "done"
+  hides "$TASK.retry"
+  becomes "Named by a retry" session "$C" .label
+
+drive "The daemon backs up its database at each start and keeps the newest 12 backups"
+  trap 'rm -f "$DATA"/backups/attn-2020*.db' EXIT
+  for n in {10..23}; do : > "$DATA/backups/attn-20200101-0000$n.db"; done
+  take_backup
+  becomes "[12]" eval 'echo "[$(ls "$DATA/backups" | grep -cE "^attn-[0-9]{8}-[0-9]{6}\.db$")]"'
+  gone "$DATA/backups/attn-20200101-000010.db"
+
+drive "A restore brings back the newest backup, and keeps the database that it replaced"
+  trap 'start_attn' EXIT
+  KEPT="Restore kept $RANDOM"
+  LOST="Restore lost $RANDOM"
+  attn seed plant "$KEPT"
+  take_backup
+  BACKUP=$(newest)
+  attn seed plant "$LOST"
+  attn db restore
+  exits 1
+  prints "attn db restore: the attn daemon is running; stop it first"
+  stop_attn
+  attn db restore
+  exits 0
+  prints "restored home.db from: $DATA/backups/$BACKUP"
+  prints "previous home.db preserved as: $DATA/home.db.pre-restore-"
+  OLD=$(id_in "$DATA/home\.db\.pre-restore-[0-9-]+")
+  there "$OLD"
+  start_attn
+  trap - EXIT
+  attn seed ls
+  prints "$KEPT"
+  lacks "$LOST"
+  shows "sidebar.session.$A"
+  rm -f "$OLD" "$OLD-wal" "$OLD-shm"
+
+drive "A database that cannot be upgraded stops the daemon, and the app shows why"
+  repair() {
+    ./attn instance stop-app
+    rmdir "$DATA/home.db"
+    for part in "" -wal -shm; do [ ! -e "$RUN/home.db$part" ] || mv "$RUN/home.db$part" "$DATA/home.db$part"; done
+    start_attn
+  }
+  stop_attn
+  trap repair EXIT
+  for part in "" -wal -shm; do [ ! -e "$DATA/home.db$part" ] || mv "$DATA/home.db$part" "$RUN/home.db$part"; done
+  mkdir "$DATA/home.db"
+  run "$APP_CLI" daemon ensure
+  exits 1
+  there "$DATA/migration-failure.json"
+  run bridge --launch ping
+  shows migration-failure
+  named migration-failure.title "attn seems broken after migration"
+  holds migration-failure.facts "Error: "
+  holds migration-failure.facts "Failure marker: $DATA/migration-failure.json"
+  press migration-failure.copy
+  named migration-failure.copy "Copied"
+  becomes "attn failed to migrate its data at startup." clipboard
+  prints "Failure marker: $DATA/migration-failure.json"
+  repair
+  trap - EXIT
+  gone "$DATA/migration-failure.json"
+  hides migration-failure
+  shows "sidebar.session.$A"
+
+drive "The diagnostics endpoint is open only when the daemon starts with ATTN_PPROF"
+  endpoints() { ./attn debug daemon-log --tail 0 --grep "diagnostics endpoint listening" 2> /dev/null | wc -l; }
+  PORT=$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })')
+  trap 'restart_daemon' EXIT
+  restart_daemon ATTN_PPROF="$PORT"
+  becomes '"worker_pids"' curl -s "http://127.0.0.1:$PORT/debug/vars"
+  attn debug daemon-log --tail 0 --grep "diagnostics endpoint listening on http://127.0.0.1:$PORT/"
+  prints "$PORT"
+  STARTS=$(endpoints)
+  restart_daemon
+  trap - EXIT
+  run curl -s "http://127.0.0.1:$PORT/debug/vars"
+  exits 7
+  [ "$(endpoints)" = "$STARTS" ] || _fail "the daemon opened another diagnostics endpoint" "$(./attn debug daemon-log --tail 0 --grep "diagnostics endpoint listening")"

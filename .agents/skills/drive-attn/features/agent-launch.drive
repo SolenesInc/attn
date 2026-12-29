@@ -1,0 +1,676 @@
+app
+W=$(cd "$(folder)" && pwd -P)
+ATTN=$PWD/attn
+PROFILE=$(wsctl list 2> /dev/null | jq -r '.desktops[0].profile_id')
+mkdir "$W/projects"
+setting new_session_agent claude
+setting new_session_yolo_local false
+setting chat_agents_enabled false
+setting projects_directory "$W/projects"
+banner() {
+  cat > "$HERE/next.json" <<J
+{"version": 1, "resumable": true, "banner": "$1", "turns": [
+  {"includes": "hello", "actions": [{"type": "reply", "text": "hello back"}]},
+  {"includes": "run ", "actions": [
+    {"type": "capture", "name": "command", "pattern": "run (.*)"},
+    {"type": "exec", "cmd": "sh", "args": ["-c", "{{command}}"], "allowFailure": true}
+  ]}
+]}
+J
+  mv "$HERE/next.json" "$HERE/.attn-mock-agent.json"
+}
+work() {
+  HERE=${2:-$W}/$1
+  mkdir "$HERE"
+  banner "The first start"
+}
+tells() {
+  local id=$1
+  shift
+  rm -f "$W/said" "$W/code"
+  say "$id" "run ($*) > $W/said 2>&1; echo \$? > $W/code"
+  _until test -s "$W/code" || _fail "the agent never ran: $*"
+  OUT=$(cat "$W/said")
+  CODE=$(cat "$W/code")
+}
+as() { tells "$1" "\$ATTN_WRAPPER_PATH ${*:2}"; }
+command_of() { tells "$1" "ps -ww -o args= -p \$PPID"; }
+in_folder() { wsctl list 2> /dev/null | jq -r --arg folder "$1" '.sessions[] | select(.directory == $folder) | .id'; }
+_joins() {
+  STARTED=$(in_folder "$1" | grep -vxF "${2:-none}")
+  [ -n "$STARTED" ]
+}
+started() {
+  _until _joins "$@" || _fail "no session starts in $1" "$(wsctl list 2> /dev/null | jq -r '.sessions[] | "\(.id) \(.directory)"')"
+  closes "$STARTED"
+  onscreen "$STARTED"
+  settle "$STARTED"
+}
+_launches() {
+  STARTED=$(wsctl list 2> /dev/null | jq -r --arg want "$2" ".sessions[] | select($1 == \$want) | .id")
+  [ -n "$STARTED" ]
+}
+launching() {
+  _until _launches "$@" || _fail "no launch of $2" "$(wsctl list 2> /dev/null | jq -c '.sessions[].launch')"
+  closes "$STARTED"
+}
+fails_to_start() {
+  run wsctl add-session --cwd "$1" --agent claude --place
+  exits 1
+  launching .launch.cwd "$1"
+  FAILED=$STARTED
+}
+last_try() { session "$FAILED" '[.launch.steps[].started_at] | max'; }
+_fails_again() { [[ "$(last_try)" > "$TRIED" ]] && [ -n "$(session "$FAILED" '.launch.steps[] | select(.state == "failed") | .state')" ]; }
+fails_again() { _until _fails_again || _fail "the start is not tried again"; }
+runs_on() { [ "$(session "$STARTED" .agent)" = "$1" ] || _fail "the launcher starts $(session "$STARTED" .agent), not $1"; }
+empty_desktop() {
+  run wsctl request --event profile_action_result --json "{\"cmd\": \"desktop_create\", \"request_id\": \"drive\", \"profile_id\": \"$PROFILE\"}"
+  D=$(jq -r .profile.current_desktop_id <<< "${OUT#*]}")
+  press "sidebar.desktop.$D"
+  state window ".view == \"Desktop\" and .current_desktop == \"$D\""
+  shows launcher.path.field
+}
+desktop() {
+  empty_desktop
+  SHELL_TILE=$(shell launch-shell "$W")
+  onscreen "$SHELL_TILE"
+}
+launcher() {
+  key session.new
+  shows new-session
+  [ -z "${1:-}" ] || text "$1"
+}
+launch() {
+  launcher "$1"
+  key enter
+  hides new-session
+}
+_opens() {
+  OPENED=$(wsctl list 2> /dev/null | jq -r --arg failed "$1" '[.desktops[] | select(any(.panes[]; .session_id == $failed)) | .panes[].session_id | select(. != $failed)] - [$ARGS.positional[]] | first // empty' --args "$SHELL_TILE")
+  [ -n "$OPENED" ]
+}
+tile_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].panes[] | select(.session_id == $id) | .pane_id'; }
+terminal_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].panes[] | select(.session_id == $id) | .runtime_id'; }
+tree() { state desktops ".[] | select(.id == \"$D\") | .tree_json | fromjson | $1"; }
+open() {
+  press "sidebar.session.$1"
+  onscreen "$1"
+}
+menu() {
+  hover "sidebar.session.$1"
+  press "sidebar.session.$1.actions"
+  press "session.menu.$2"
+}
+recorded() { becomes "$2" eval "./attn session show '$1' 2>&1 | tr -s ' '"; }
+_is_live() { wsctl list 2> /dev/null | jq -e --arg id "$1" 'any(.sessions[]; .id == $id)' > /dev/null; }
+_is_unlisted() { ! _is_live "$1"; }
+live() { _is_live "$1" || _fail "$1 is not live"; }
+ends() { _until _is_unlisted "$1" || _fail "$1 is still live"; }
+repository() {
+  git init -q -b main "$1"
+  git -C "$1" config user.name Ada
+  git -C "$1" config user.email ada@example.com
+  git -C "$1" commit -q --allow-empty -m first
+}
+other_trees() { wsctl list 2> /dev/null | jq -r --arg tree "$W/projects/till--" '.sessions[].directory | select(startswith($tree) and (endswith("--first-tree") | not))'; }
+PLACE_DEFAULT=mod+shift+d
+if [ "$(uname -s)" = Darwin ]; then PLACE_DEFAULT=mod+d; fi
+
+drive "The launcher starts an agent in the folder you type, beside the active tile or below it"
+  work beside
+  desktop
+  launch "$HERE"
+  started "$HERE"
+  runs_on claude
+  BESIDE=$STARTED
+  tree ".direction == \"vertical\" and [.children[].pane_id] == [\"$(tile_of "$SHELL_TILE")\", \"$(tile_of "$BESIDE")\"]"
+  key session.newHorizontal
+  shows new-session
+  text "$HERE/"
+  key enter
+  started "$HERE" "$BESIDE"
+  tree ".children[1] | .direction == \"horizontal\" and [.children[].pane_id] == [\"$(tile_of "$BESIDE")\", \"$(tile_of "$STARTED")\"]"
+
+drive "On Linux, an agent started while the login shell is still running waits for the shell and gets its variables"
+  [ "$(uname -s)" = Linux ] || exit 0
+  work early
+  printf '#!/bin/sh\nuntil [ -e "%s/go" ] || [ ! -d "%s" ]; do sleep 0.1; done\nLAUNCH_MARK=from-the-shell exec /bin/sh "$@"\n' "$W" "$W" > "$W/slow-shell"
+  chmod +x "$W/slow-shell"
+  desktop
+  trap restart_daemon EXIT
+  restart_daemon "SHELL=$W/slow-shell"
+  launcher "$HERE"
+  shows new-session.agent.claude.checking
+  key enter
+  hides new-session
+  [ -z "$(in_folder "$HERE")" ] || _fail "the agent starts before the shell has ended"
+  touch "$W/go"
+  started "$HERE"
+  tells "$STARTED" 'echo "mark=$LAUNCH_MARK"'
+  prints mark=from-the-shell
+  launcher
+  hides new-session.agent.claude.checking
+  key escape
+  hides new-session
+
+drive "The palette and the title bar open the launcher too"
+  desktop
+  pick "New agent" new-agent
+  shows new-session
+  key escape
+  hides new-session
+  press titlebar.new
+  shows new-session
+  key escape
+  hides new-session
+
+drive "An empty desktop shows the launcher in place with its field focused, and the launcher shortcut opens no dialog"
+  work in-place
+  empty_desktop
+  press titlebar.commands
+  shows palette
+  key escape
+  hides palette
+  key session.new
+  is launcher.path.field focused
+  state window '.layer == null'
+  text "nowhere"
+  key escape
+  reads launcher.path.field ""
+  key alt+t
+  named launcher.title "New terminal"
+  text "$HERE"
+  key enter
+  started "$HERE"
+  hides launcher
+  runs_on shell
+  [ "$(desktop_of "$STARTED")" = "$D" ] || _fail "the terminal is on another desktop"
+
+drive "With nothing typed, Enter starts in the folder used last"
+  work earlier
+  desktop
+  launch "$HERE"
+  started "$HERE"
+  work later
+  launch "$HERE"
+  started "$HERE"
+  launcher
+  marked new-session.row.0
+  named new-session.row.0 later
+  named new-session.row.1 earlier
+  key enter
+  hides new-session
+  started "$HERE" "$STARTED"
+
+drive "Enter with the modifier opens a terminal in the same folder and keeps the selected harness"
+  work terminal
+  desktop
+  launcher "$HERE"
+  key mod+enter
+  hides new-session
+  started "$HERE"
+  runs_on shell
+  launcher
+  is new-session.agent.claude checked
+  key escape
+  hides new-session
+
+drive "The YOLO switch starts the agent without approvals and stays remembered, while a terminal has no YOLO switch"
+  setting new_session_yolo_local false
+  work yolo
+  desktop
+  launcher
+  is new-session.yolo unchecked
+  key alt+q
+  is new-session.yolo checked
+  becomes true ./attn settings get new_session_yolo_local
+  key alt+t
+  named new-session.title "New terminal"
+  hides new-session.yolo
+  key alt+1
+  text "$HERE"
+  key enter
+  started "$HERE"
+  command_of "$STARTED"
+  prints "--dangerously-skip-permissions"
+  launcher
+  is new-session.yolo checked
+  key alt+q
+  is new-session.yolo unchecked
+  becomes false ./attn settings get new_session_yolo_local
+  text "$HERE"
+  key enter
+  started "$HERE" "$STARTED"
+  command_of "$STARTED"
+  prints "mockAgent.mjs"
+  lacks "--dangerously-skip-permissions"
+
+drive "When the typed folder does not exist, the launcher stays open and says so"
+  desktop
+  launcher "$W/none"
+  key enter
+  named new-session.error "Directory not found: $W/none"
+  [ -z "$(in_folder "$W/none")" ] || _fail "a session starts in a folder that does not exist"
+  key escape
+  key escape
+  hides new-session
+
+drive "Tab on a repository offers a new worktree, the main checkout, and each other worktree"
+  repository "$W/projects/shop"
+  git -C "$W/projects/shop" worktree add -q -b older "$W/projects/shop--older"
+  desktop
+  launcher "$W/projects/shop"
+  key tab
+  shows new-session.where
+  named new-session.where.new "New worktree · * · type to rename"
+  named new-session.where.row.0 "from main"
+  named new-session.where.row.1 "main checkout"
+  named new-session.where.row.2 older
+  marked new-session.where.row.1
+  key escape
+  hides new-session.where
+  reads new-session.path.field "$W/projects/shop"
+  key tab
+  marked new-session.where.row.1
+  key down
+  marked new-session.where.row.2
+  key enter
+  started "$W/projects/shop--older"
+  launcher "$W/projects/shop"
+  key tab
+  marked new-session.where.row.1
+  text "fix-cart"
+  named new-session.where.new "New worktree · fix-cart"
+  marked new-session.where.row.0
+  key enter
+  started "$W/projects/shop--fix-cart"
+  [ "$(git -C "$W/projects/shop--fix-cart" branch --show-current)" = fix-cart ] || _fail "the worktree is on another branch"
+
+drive "Enter on a repository goes where its last start went, either a new worktree or the main checkout"
+  repository "$W/projects/till"
+  desktop
+  launch "$W/projects/till"
+  started "$W/projects/till"
+  launcher "$W/projects/till"
+  key tab
+  text "first-tree"
+  marked new-session.where.row.0
+  key enter
+  started "$W/projects/till--first-tree"
+  launch "$W/projects/till"
+  becomes "$W/projects/till--" other_trees
+  started "$OUT"
+  launcher "$W/projects/till"
+  key tab
+  named new-session.where.row.1 "main checkout"
+  BEFORE=$(in_folder "$W/projects/till")
+  press new-session.where.row.1
+  started "$W/projects/till" "$BEFORE"
+  BEFORE=$(in_folder "$W/projects/till")
+  launch "$W/projects/till"
+  started "$W/projects/till" "$BEFORE"
+
+drive "The right arrow on a repository lists its clones, and Enter starts in the clone set as default"
+  repository "$W/projects/mint"
+  git -C "$W/projects/mint" remote add origin https://example.invalid/ada/mint.git
+  cp -r "$W/projects/mint" "$W/projects/mint-two"
+  desktop
+  launcher mint
+  marked new-session.row.0
+  named new-session.row.0 mint
+  key right
+  shows new-session.places
+  named new-session.places.row.0 Auto
+  named new-session.places.row.1 mint
+  named new-session.places.row.2 mint-two
+  key down
+  key down
+  marked new-session.places.row.2
+  key "$PLACE_DEFAULT"
+  shows new-session.places.row.1.default
+  named new-session.places.row.1 mint-two
+  key escape
+  hides new-session.places
+  key enter
+  hides new-session
+  started "$W/projects/mint-two"
+
+drive "A repository that no folder holds is cloned first, and the tile reports when the clone fails"
+  desktop
+  launcher example.invalid/ada/novel
+  marked new-session.row.0
+  shows new-session.row.0.badge
+  key enter
+  hides new-session
+  launching .launch.repository example.invalid/ada/novel
+  named "launch.$STARTED.title" "Claude Code did not start"
+  named "launch.$STARTED.step.1" "Cloning https://example.invalid/ada/novel.git to $W/projects/novel on *, failed"
+  holds "launch.$STARTED.failed" "Could not resolve host"
+  gone "$W/projects/novel"
+
+drive "The launcher's tips go away for good, and a question mark or the palette brings them back"
+  desktop
+  pick "Launcher tips" launcher-tips
+  shows new-session.tips
+  press new-session.tips.got-it
+  hides new-session.tips
+  holds new-session.hints "? tips"
+  text "?"
+  shows new-session.tips
+  reads new-session.path.field ""
+  text "a?"
+  reads new-session.path.field "a?"
+  shows new-session.tips
+  key escape
+  text "?"
+  hides new-session.tips
+  reads new-session.path.field ""
+  relaunch
+  open "$SHELL_TILE"
+  launcher
+  holds new-session.hints "? tips"
+  hides new-session.tips
+  key escape
+  hides new-session
+  pick "Launcher tips" launcher-tips
+  shows new-session.tips
+  key escape
+  hides new-session
+
+drive "On Linux, running attn in a folder starts an agent there without YOLO and goes to that agent the next time"
+  [ "$(uname -s)" = Linux ] || exit 0
+  setting new_session_yolo_local true
+  work linked
+  desktop
+  (cd "$HERE" && "$ATTN" -s "from a shell")
+  started "$HERE"
+  LINKED=$STARTED
+  [ "$(session "$LINKED" .label)" = "from a shell" ] || _fail "the agent has another name"
+  command_of "$LINKED"
+  prints mockAgent.mjs
+  lacks "--dangerously-skip-permissions"
+  open "$SHELL_TILE"
+  (cd "$HERE" && "$ATTN" -s "a second name")
+  onscreen "$LINKED"
+  [ "$(in_folder "$HERE")" = "$LINKED" ] || _fail "a second agent starts in the folder"
+
+drive "On Linux, running attn in a folder opens the launcher for that folder when no harness is chosen"
+  [ "$(uname -s)" = Linux ] || exit 0
+  work unchosen
+  desktop
+  setting new_session_agent ""
+  (cd "$HERE" && "$ATTN")
+  shows new-session
+  reads new-session.path.field "*/unchosen*"
+  [ -z "$(in_folder "$HERE")" ] || _fail "an agent starts with no harness chosen"
+  key escape
+  key escape
+  hides new-session
+
+drive "A slow launch shows its steps, and text typed during the launch reaches the agent"
+  repository "$W/projects/slow"
+  HERE=$W/projects/slow
+  banner "The first start"
+  git -C "$HERE" add -f .attn-mock-agent.json
+  git -C "$HERE" commit -q -m fixture
+  printf '#!/bin/sh\nuntil [ -e "%s/checked-out" ] || [ ! -d "%s" ]; do sleep 0.1; done\n' "$W" "$W" > "$HERE/.git/hooks/post-checkout"
+  chmod +x "$HERE/.git/hooks/post-checkout"
+  desktop
+  launcher "$HERE"
+  key tab
+  text "held"
+  marked new-session.where.row.0
+  key enter
+  hides new-session
+  launching .launch.worktree.branch held
+  LAUNCHING=$STARTED
+  named "launch.$LAUNCHING.title" "Starting *"
+  named "launch.$LAUNCHING.step.2" "Create worktree held from main, *"
+  text "hello"
+  key enter
+  touch "$W/checked-out"
+  hides "launch.$LAUNCHING"
+  sees "$LAUNCHING" "hello back"
+
+drive "A failed launch keeps its tile, and Change and Retry continue with the same session"
+  HERE=$W/unmade
+  desktop
+  fails_to_start "$HERE"
+  holds "launch.$FAILED.failed" "$HERE"
+  becomes true session "$FAILED" .turn_owed
+  press "launch.$FAILED.change"
+  shows new-session
+  reads new-session.path.field "$HERE"
+  is new-session.agent.claude checked
+  key escape
+  key escape
+  hides new-session
+  TRIED=$(last_try)
+  press "launch.$FAILED.retry"
+  fails_again
+  work unmade
+  press "launch.$FAILED.change"
+  shows new-session
+  key enter
+  started "$HERE"
+  [ "$STARTED" = "$FAILED" ] || _fail "another session starts in the folder"
+  hides "launch.$FAILED"
+
+drive "While a failed launch tile has keyboard focus, C changes it, T opens a terminal, Enter retries, and Escape closes it"
+  HERE=$W/keys
+  desktop
+  fails_to_start "$HERE"
+  press "launch.$FAILED.title"
+  key c
+  shows new-session
+  key escape
+  key escape
+  hides new-session
+  press "launch.$FAILED.title"
+  key t
+  OPENED=
+  _until _opens "$FAILED" || _fail "T opens no terminal"
+  closes "$OPENED"
+  open "$FAILED"
+  press "launch.$FAILED.title"
+  TRIED=$(last_try)
+  key enter
+  fails_again
+  press "launch.$FAILED.title"
+  key escape
+  ends "$FAILED"
+
+drive "A harness that attn does not know starts nothing"
+  work unknown
+  run wsctl add-session --cwd "$HERE" --agent absent --label launch-absent
+  exits 1
+  prints 'agent "absent" is not available'
+  [ -z "$(in_folder "$HERE")" ] || _fail "a session is left behind"
+
+drive "Reload, from the palette and the row's menu, starts the agent anew on the same conversation"
+  work reloaded
+  desktop
+  A=$(agent launch-reloaded "$HERE")
+  say "$A" hello
+  sees "$A" "hello back"
+  onscreen "$A"
+  banner "The second start"
+  pick "Reload this agent" reload-active-session
+  sees "$A" "The second start"
+  sees "$A" "hello back"
+  banner "The third start"
+  menu "$A" reload
+  sees "$A" "The third start"
+  sees "$A" "hello back"
+  [ "$(in_folder "$HERE")" = "$A" ] || _fail "the reload makes another session"
+
+drive "An agent can reload itself, but cannot reload an agent beside it or a shell"
+  work reloads
+  A=$(agent launch-reloads "$HERE")
+  B=$(agent launch-beside "$HERE")
+  S=$(shell launch-plain)
+  as "$A" agent reload "$B"
+  prints "delegation-chain rule"
+  as "$A" agent reload "$S"
+  prints "is a shell, not an agent"
+  as "$A" agent reload --all
+  prints "only the profile's chief may reload --all"
+  banner "The second start"
+  say "$A" "run \$ATTN_WRAPPER_PATH agent reload $A"
+  sees "$A" "The second start"
+  _peek "$B"
+  lacks "The second start"
+
+drive "Closing an agent with the shortcut or the row's menu leaves a closed row in the ledger"
+  work closed
+  desktop
+  A=$(agent launch-key "$HERE")
+  B=$(agent launch-menu "$HERE")
+  open "$A"
+  key session.close
+  ends "$A"
+  recorded "$A" "state closed"
+  menu "$B" close
+  ends "$B"
+  recorded "$B" "state closed"
+  recorded "$B" "by user"
+
+drive "An agent closes itself with a reason, and the ledger keeps that reason"
+  work closes
+  A=$(agent launch-closes "$HERE")
+  as "$A" agent close "$A" --self -m done
+  [ "$CODE" = 2 ] || _fail "exits $CODE, not 2" "$OUT"
+  prints "closes the caller and cannot take a target"
+  as "$A" agent close --self
+  prints "a close needs a reason"
+  as "$A" agent close "$A" --compact -m done
+  prints "only goes with --self"
+  live "$A"
+  say "$A" "run \$ATTN_WRAPPER_PATH agent close --self -m 'the work is done'"
+  ends "$A"
+  recorded "$A" "state closed"
+  recorded "$A" "because the work is done"
+
+drive "An agent that still tends a growing seed cannot close itself, and it cannot close an agent outside its delegation chain"
+  work held
+  A=$(agent launch-held "$HERE")
+  B=$(agent launch-other "$HERE")
+  as "$A" seed plant "'Fold the maps'" --json
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  as "$A" seed tend "$SEED"
+  as "$A" agent close --self -m done
+  prints "leaves 1 growing seed(s) untended: $SEED"
+  as "$A" agent close "$B" -m done
+  prints "delegation-chain rule"
+  live "$A"
+  live "$B"
+  as "$A" seed park "$SEED" -m later
+  say "$A" "run \$ATTN_WRAPPER_PATH agent close --self -m done"
+  ends "$A"
+
+drive "Reloading or closing from a shell outside attn requires naming the calling session"
+  work asks
+  A=$(agent launch-asks "$HERE")
+  run env -u ATTN_SESSION_ID ./attn agent reload "$A"
+  exits 2
+  prints "no caller; run inside a session or pass --source-session"
+  run env -u ATTN_SESSION_ID ./attn agent close "$A" -m done
+  exits 2
+  prints "pass --source-session"
+  live "$A"
+  attn agent close "$A" -m "closed from outside" --source-session "$A"
+  exits 0
+  recorded "$A" "because closed from outside"
+
+drive "With --compact, an agent closes itself once its harness answers the compact request"
+  work compacts
+  A=$(agent launch-compacts "$HERE")
+  say "$A" "run \$ATTN_WRAPPER_PATH agent close --self --compact -m 'compacted and done' > $W/said"
+  becomes "closes after this turn, once its conversation is compacted" cat "$W/said"
+  ends "$A"
+  recorded "$A" "because compacted and done"
+  lacks "the compact did not run"
+
+drive "A shell that exits with 0 closes by itself, and one that fails keeps its last screen"
+  desktop
+  A=$(shell launch-clean "$W")
+  B=$(shell launch-fails "$W")
+  onscreen "$B"
+  say "$A" exit
+  ends "$A"
+  recorded "$A" "because exited normally"
+  say "$B" "exec sh -c 'echo the last words; exit 3'"
+  WITHIN=15 state "terminal:$(terminal_of "$B")" '. | tostring | contains("[Process exited with code 3]")'
+  live "$B"
+  _peek "$B"
+  prints "the last words"
+
+drive "A killed agent's tile keeps its last screen across restarts, and Reload starts the agent again"
+  work killed
+  desktop
+  A=$(agent launch-killed "$HERE")
+  say "$A" hello
+  sees "$A" "hello back"
+  settle "$A"
+  run wsctl kill-session --id "$A"
+  WITHIN=15 state "terminal:$(terminal_of "$A")" '. | tostring | contains("[Session ended]")'
+  restart_daemon
+  relaunch
+  open "$A"
+  WITHIN=15 state "terminal:$(terminal_of "$A")" '. | tostring | contains("hello back")'
+  banner "The second start"
+  menu "$A" reload
+  sees "$A" "The second start"
+  sees "$A" "hello back"
+
+drive "attn trusts a folder inside the projects folder for Claude, and leaves the trust question for folders elsewhere"
+  if [ ! -e "$ATTN_TOOL_HOME/.claude.json" ]; then
+    trap 'rm "$ATTN_TOOL_HOME/.claude.json"' EXIT
+    echo '{}' > "$ATTN_TOOL_HOME/.claude.json"
+  fi
+  work trusted "$W/projects"
+  INSIDE=$HERE
+  agent launch-inside "$INSIDE" > /dev/null
+  becomes true jq --arg folder "$INSIDE" '.projects[$folder].hasTrustDialogAccepted' "$ATTN_TOOL_HOME/.claude.json"
+  work asked
+  agent launch-elsewhere "$HERE" > /dev/null
+  run jq --arg folder "$HERE" '.projects[$folder].hasTrustDialogAccepted' "$ATTN_TOOL_HOME/.claude.json"
+  prints null
+
+drive "Claude starts without its agent view, and a shell keeps it"
+  work view
+  A=$(agent launch-view "$HERE")
+  tells "$A" 'echo "view=$CLAUDE_CODE_DISABLE_AGENT_VIEW"'
+  prints view=1
+  S=$(shell launch-shell "$HERE")
+  say "$S" "echo \"view=<\$CLAUDE_CODE_DISABLE_AGENT_VIEW>\""
+  sees "$S" "view=<>"
+
+drive "With background tasks on, a model names a new session after its first prompt"
+  work titled
+  cat > "$W/claude.mjs" <<J
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import readline from 'node:readline';
+const args = process.argv.slice(2);
+const say = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
+const answers = (line) => {
+  const { type, request_id } = JSON.parse(line);
+  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id, response: { models: [{ value: 'stand-in', displayName: 'Stand-in' }] } } });
+  if (type === 'user') say({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, duration_ms: 1, duration_api_ms: 1, total_cost_usd: 0, session_id: 'stand-in', uuid: 'stand-in', usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], result: 'Greet the reader' });
+};
+if (args.includes('--input-format')) readline.createInterface({ input: process.stdin }).on('line', answers);
+else spawn('$ATTN_CLAUDE_EXECUTABLE', args, { stdio: 'inherit' }).on('exit', (code) => process.exit(code ?? 1));
+J
+  chmod +x "$W/claude.mjs"
+  setting claude_terminal_executable "$W/claude.mjs"
+  trap 'restart_daemon ATTN_HEADLESS_TASKS=off' EXIT
+  restart_daemon ATTN_HEADLESS_TASKS=on
+  desktop
+  launch "$HERE"
+  started "$HERE"
+  [ "$(session "$STARTED" .label)" = titled ] || _fail "the session does not start with its folder's name"
+  say "$STARTED" hello
+  WITHIN=40 becomes "Greet the reader" session "$STARTED" .label
+  named "sidebar.session.$STARTED" "*Greet the reader*"

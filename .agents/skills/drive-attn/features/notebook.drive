@@ -1,0 +1,685 @@
+app
+opened() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1700, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
+opened
+W=$(folder)
+NB=$W/notes
+mkdir -p "$NB/journal" "$NB/knowledge/areas" "$NB/writing-inbox"
+setting notebook.root "$NB"
+N=notebook
+E=notebook.editor
+MOD=mod
+[ "$(uname -s)" = Darwin ] || MOD=ctrl
+SAVE=$MOD+Enter
+cat > "$W/writes.sh" <<'S'
+sed -i.bak "$2" "$1" && rm "$1.bak"
+jq -nc --arg path "$1" '{tool_name: "Write", tool_input: {file_path: $path}}' | "$ATTN_WRAPPER_PATH" _hook-tool-use
+S
+
+turns() {
+  local home=$1
+  jq -n --arg writes "$W/writes.sh" --arg note "${2:-}" --arg entry "$home/entry.md" '{version: 1, minimumWorkingMs: 500, turns: [
+    {includes: "Markdown Annotations", actions: [{type: "reply", text: "Read the annotations."}]},
+    {includes: "log this", actions: [{type: "attn", args: ["journal", "append", "--entry-file", $entry]}]},
+    {includes: "add words", actions: [{type: "exec", cmd: "bash", args: [$writes, $note, "s/quick/very quick/"]}]},
+    {includes: "drop words", actions: [{type: "exec", cmd: "bash", args: [$writes, $note, "s/lazy //"]}]},
+    {includes: "take a while", actions: [{type: "delay", ms: 3000}, {type: "reply", text: "Done."}]}
+  ]}' > "$home/.attn-mock-agent.json"
+}
+writer() {
+  turns "$1" "${3:-}"
+  agent "$2" "$1"
+}
+note() { printf "$2" > "$NB/$1"; }
+opens() {
+  trap tidies EXIT
+  _has_panel || key notebook.openFullscreen
+  shows notebook.panel
+  [ -z "${1:-}" ] || finds "$1"
+}
+_has_panel() { _bridge find "$(_target notebook.panel)" && jq -e . <<< "$OUT" > /dev/null; }
+profiles() { ./attn list 2> /dev/null | jq -r --arg id "${2:-}" ".profiles[] | $1"; }
+HERE=$(bridge state '{"of": "profiles"}' | jq -r .selected)
+HERE_NAME=$(profiles 'select(.id == $id) | .name' "$HERE")
+asks() { run wsctl request --event profile_action_result --json "$(jq -nc --arg cmd "$1" --argjson more "$2" '{cmd: $cmd, request_id: "drive"} + $more')"; }
+deletes() { asks profile_delete "{\"profile_id\": \"$1\", \"expected_revision\": $(profiles 'select(.id == $id) | .revision' "$1")}"; echo "$OUT"; }
+another() {
+  THEIRS=$(folder)
+  asks profile_create '{"name": "Notes side"}'
+  prints '"success": true'
+  THERE=$(jq -r .profile.id <<< "${OUT#*]}")
+  trap tidies EXIT
+  attn settings set notebook.root "$THEIRS" --profile "$THERE"
+  exits 0
+}
+switches() {
+  pick "switch to Notes side" "profile-$THERE"
+  state profiles ".selected == \"$THERE\""
+}
+closes_notebook() { ! _has_panel || press notebook.close; }
+finds() {
+  key file.open
+  shows notebook.finder.field
+  text "$1"
+  press "notebook.finder.row.$1.md"
+  named notebook.document.title "$(basename "$1")"
+}
+saved() { becomes "$2" cat "$NB/$1"; }
+clipboard() { if [ "$(uname -s)" = Darwin ]; then pbpaste; else xclip -o -selection clipboard; fi; }
+_blocks() { [ "$(jq -r '[.blocks[].c[0]] | join(",")' "$NB/pieces.attndoc")" = "$1" ]; }
+blocks_are() { _until _blocks "$1" || _fail "the blocks are not: $1" "$(cat "$NB/pieces.attndoc")"; }
+option() { keyed "" "$1"; }
+invites() {
+  local picked
+  press "$N.collab.button"
+  shows "$N.collab.session.$1"
+  for picked in $(bridge tree | jq -r --arg own "$N.collab.session.$1" '.. | objects | select((.key? // "" | contains(".collab.session.")) and ((.name | startswith("[x]")) != (.key == $own))) | .key'); do press "$picked"; done
+  named "$N.collab.session.$1" "\[x\]*"
+  press "$N.collab.policy.$2"
+  press "$N.collab.start"
+  hides "$N.collab.start"
+  if _bridge find "$(_target "$N.collab.rail-toggle")" && jq -e . <<< "$OUT" > /dev/null; then press "$N.collab.rail-toggle"; fi
+  shows "$N.collab.rail"
+}
+_has_card() { _bridge tree && CARD=$(jq -er 'first(.. | objects | .key? // "" | select(test("^notebook.editor.suggestion.[^.]+$")))' <<< "$OUT"); }
+shows_card() { _until _has_card || _fail "no card shows"; }
+card_with() {
+  holds "$N.collab.rail" "$1"
+  jq -er --arg text "$1" 'first(.. | objects | select((.key? // "" | test("editor.suggestion.[^.]+$")) and any(.. | objects; (.name // "" | contains($text)))) | .key)' <<< "$OUT"
+}
+params_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].tree_json | select(. != "" and . != null) | fromjson | .. | objects | select(.tile_id? == $id) | .tile_params // ""'; }
+_root_is() { [ "$(params_of "$TILE")" = "$1" ]; }
+_tile_named() { _bridge tree && TILE=$(jq -er --arg name "$1" 'first(.. | objects | select((.key? // "" | test("^tile.tile-[^.]+$")) and .name == $name) | .key | ltrimstr("tile."))' <<< "$OUT"); }
+_folder_is_another() { _bridge find "$(_target new-session.note-folder)" && [ "$(jq -r .name <<< "$OUT")" != "writing-inbox/" ]; }
+_editor_is() { _bridge tree && TILE=$(jq -er 'first(.. | objects | .key? // "" | select(test("^notebook.tile.[^.]+.root-trigger$"))) | split(".")[2]' <<< "$OUT"); }
+opened_tile() {
+  T=notebook.tile.$TILE
+  E=$T.editor
+  OPENED="${OPENED:-} $TILE"
+  trap tidies EXIT
+}
+tile_opens() {
+  _until _tile_named "$1" || _fail "no tile is named $1" "$(jq -c '[.. | objects | select(.key? // "" | startswith("tile.tile-")) | [.key, .name]]' <<< "$OUT")"
+  opened_tile
+}
+editor_opens() {
+  _until _editor_is || _fail "no editor tile opened"
+  shows "notebook.tile.$TILE.surface"
+  opened_tile
+}
+tidies() {
+  local id
+  closes_notebook
+  if [ -n "${THERE:-}" ]; then
+    _state_is profiles ".selected == \"$HERE\"" || pick "switch to $HERE_NAME" "profile-$HERE"
+    state profiles ".selected == \"$HERE\""
+    [ -z "${CHIEF:-}" ] || attn handoff -m "The check is done." --session "$CHIEF"
+    for id in $(WSCTL_PROFILE=$THERE wsctl list 2> /dev/null | jq -r '.sessions[]?.id'); do WSCTL_PROFILE=$THERE wsctl rm-session --id "$id"; done
+    becomes '"success": true' deletes "$THERE"
+  fi
+  for tile in ${OPENED:-}; do
+    press "sidebar.tile.$(bridge state '{"of": "window"}' | jq -r .current_desktop).$tile"
+    press "tile.$tile.close"
+  done
+}
+_lost() { ! grep -qF "$2" "$NB/$1"; }
+loses() { _until _lost "$1" "$2" || _fail "$1 still holds: $2" "$(cat "$NB/$1")"; }
+keyed() { bridge tree | jq -er --arg start "$1" --arg name "$2" 'first(.. | objects | select((.key? // "" | startswith($start)) and (.name // "" | contains($name))) | .key)' || _fail "nothing under $1 is named $2"; }
+
+drive "attn journal append writes the day's file with its frontmatter, and an agent's entry appends below the earlier entry"
+  TODAY=$NB/journal/$(date +%F).md
+  attn journal append --entry "Written by the user"
+  prints "appended to journal/$(date +%F).md"
+  [ "$(head -1 "$TODAY")" = --- ] || _fail "no frontmatter" "$(cat "$TODAY")"
+  grep -q '^type: journal' "$TODAY" || _fail "not a journal" "$(cat "$TODAY")"
+  echo "Written by an agent" > "$W/entry.md"
+  A=$(writer "$W" nb-journal)
+  say "$A" "log this"
+  becomes "Written by an agent" cat "$TODAY"
+  [ "$(grep -n "Written by" "$TODAY" | cut -d: -f2 | tr '\n' ',')" = "Written by the user,Written by an agent," ] || _fail "the order is wrong" "$(cat "$TODAY")"
+  [ "$(grep -c '^type: journal' "$TODAY")" = 1 ] || _fail "the frontmatter is there twice" "$(cat "$TODAY")"
+  attn journal append --entry "Dated" --date 2026-01-02 --json
+  prints '"rel_path": "journal/2026-01-02.md"'
+  grep -q Dated "$NB/journal/2026-01-02.md"
+
+drive "The shortcut, the palette, and the title bar button open the Notebook over the window, and Escape and Close close it"
+  trap tidies EXIT
+  key notebook.openFullscreen
+  shows notebook.panel
+  key escape
+  hides notebook.panel
+  pick "open the notebook" notebook
+  shows notebook.panel
+  press notebook.close
+  hides notebook.panel
+  press titlebar.notebook
+  shows notebook.panel
+
+drive "The files pane goes to the note's headings, lists the notes that link to it, and opens a note"
+  note knowledge/areas/start.md '# Start\n\nWords.\n\n## Second part\n\nMore.\n'
+  note knowledge/areas/linking.md '# Linking\n\nSee [start](/knowledge/areas/start.md).\n'
+  opens knowledge/areas/start
+  hides notebook.files
+  key notebook.toggleFiles
+  shows notebook.files
+  is notebook.outline.0 focused
+  key down
+  named notebook.outline.1 "Second part"
+  key enter
+  is notebook.editor focused
+  text "zzz"
+  becomes zzz grep -E 'zzz.*Second part|Second part.*zzz' "$NB/knowledge/areas/start.md"
+  press notebook.backlink.knowledge/areas/linking.md
+  named notebook.document.title linking
+  key notebook.toggleFiles
+  hides notebook.files
+
+drive "The finder opens a note by name and lists recently opened notes first"
+  note journal/2026-03-01.md '# First of March\n'
+  note journal/2026-03-02.md '# Second of March\n'
+  note journal/2026-03-03.md '# Third of March\n'
+  opens journal/2026-03-03
+  hides opener.dialog
+  finds journal/2026-03-02
+  press notebook.search
+  shows notebook.finder.row.journal/2026-03-03.md
+  above notebook.finder.row.journal/2026-03-03.md notebook.finder.row.journal/2026-03-01.md
+  key escape
+  hides notebook.finder.field
+  shows notebook.panel
+
+drive "An open note follows changes on disk, and typing saves to the file until undone"
+  note typing.md '# Typing\n\nBefore.\n'
+  opens typing
+  echo "Appended by a shell." >> "$NB/typing.md"
+  reads "$E" "*Appended by a shell.*"
+  press "$E"
+  key "$MOD+End"
+  text "Typed in attn."
+  saved typing.md "Typed in attn."
+  named notebook.status Saved
+  key "$MOD+z"
+  loses typing.md "Typed in attn."
+  grep -q "Appended by a shell." "$NB/typing.md"
+  key "$MOD+shift+z"
+  saved typing.md "Typed in attn."
+
+drive "A file that changes under an unsaved edit keeps both until the user overwrites or reloads it"
+  note clash.md '# Clash\n\nBefore.\n'
+  opens clash
+  press "$E"
+  key "$MOD+End"
+  text "Mine."
+  echo "Theirs." >> "$NB/clash.md"
+  shows notebook.document.conflict
+  reads "$E" "*Mine.*"
+  grep -q "Theirs." "$NB/clash.md"
+  press notebook.document.overwrite
+  saved clash.md "Mine."
+  hides notebook.document.conflict
+  press "$E"
+  key "$MOD+End"
+  text "Later."
+  echo "Theirs again." >> "$NB/clash.md"
+  shows notebook.document.conflict
+  press notebook.document.reload
+  hides notebook.document.conflict
+  reads "$E" "*Theirs again.*"
+  omits "$E" "Later."
+
+drive "A task box, table cells, a collapsible details block, and a code block work inside the note"
+  note blocks.md '# Blocks\n\n- [ ] A task\n\n| Name | Count |\n| --- | --- |\n| Pears | 3 |\n\n```sh\necho hello\n```\n\n<details><summary>More</summary>\n\nHidden words.\n\n</details>\n\nThe end.\n'
+  opens blocks
+  press "$E.line.2.task"
+  saved blocks.md "- [x] A task"
+  _bridge press "$(_target "$E.line.4" '{"at": [0.08, 0.8], "timeout_ms": 5000}')"
+  press "$E.table.4.cell.1.1"
+  text "4"
+  key tab
+  saved blocks.md "| Pears | 34"
+  omits "$E.line.12" "Hidden words."
+  _bridge press "$(_target "$E.line.12" '{"at": [0.02, 0.2], "timeout_ms": 5000}')"
+  holds "$E.line.12" "Hidden words."
+  hover "$E.line.8"
+  _bridge press '{"target": {"role": "button", "name": "Copy code"}, "timeout_ms": 5000}'
+  becomes "echo hello" clipboard
+  _bridge press "$(_target "$E.line.12" '{"at": [0.02, 0.2], "timeout_ms": 5000}')"
+  omits "$E.line.12" "Hidden words."
+
+drive "A link opens its note with the modifier held, a plain press edits it, and Back and Forward go between notes"
+  note knowledge/areas/one.md '# One\n\n[Two](two.md)\n\n[Gone](missing.md)\n'
+  note knowledge/areas/two.md '# Two\n\nThe second.\n'
+  opens knowledge/areas/one
+  _bridge press "$(_target "$E.line.2" '{"at": [0.005, 0.5], "timeout_ms": 5000}')"
+  is "$E" focused
+  text zz
+  saved knowledge/areas/one.md zz
+  key "$MOD+z"
+  loses knowledge/areas/one.md zz
+  named notebook.document.title one
+  _bridge hold "{\"mods\": \"$MOD\"}"
+  _bridge press "$(_target "$E.line.2" '{"at": [0.005, 0.5], "timeout_ms": 5000}')"
+  _bridge hold '{"mods": ""}'
+  named notebook.document.title two
+  key session.historyBack
+  named notebook.document.title one
+  press notebook.history.forward
+  named notebook.document.title two
+
+drive "Find in a note counts the matches and goes from one to the next"
+  note search.md '# Search\n\nPears and pears.\n\nApples.\n\nMore pears.\n'
+  opens search
+  press "$E"
+  key "$MOD+Home"
+  key "$MOD+f"
+  shows "$E.findbar"
+  text pears
+  named "$E.findcount" "3 matches"
+  key enter
+  key enter
+  key escape
+  hides "$E.findbar"
+  text plums
+  saved search.md "Pears and plums."
+
+drive "New note writes a note to the chosen folder and opens it beside the agent, or opens the existing note if the name is already in use"
+  note writing-inbox/old-note.md '# Old note\n\nKept.\n'
+  note knowledge/areas/folder.md '# Folder\n'
+  A=$(writer "$W" nb-note)
+  press "sidebar.session.$A"
+  onscreen "$A"
+  key note.new
+  named new-session.note-folder "writing-inbox/"
+  text "Launch post"
+  key enter
+  saved writing-inbox/launch-post.md "# Launch post"
+  tile_opens "Launch post"
+  is "$E" focused
+  text "First words."
+  saved writing-inbox/launch-post.md "First words."
+  key note.new
+  shows new-session.note-folder
+  text "Old note"
+  key enter
+  tile_opens "Old note"
+  reads "$E" "*Kept.*"
+  key note.new
+  named new-session.note-folder "writing-inbox/"
+  text "Old note"
+  named new-session.note.0.subtitle "opens writing-inbox/old-note.md"
+  key tab
+  _until _folder_is_another || _fail "Tab kept the folder" "$OUT"
+  key shift+tab
+  named new-session.note-folder "writing-inbox/"
+  key escape
+  reads new-session.path.field ""
+  key escape
+  hides new-session
+
+drive "An editor tile opens on the agent's folder, or on the Notebook when no agent is on screen, and lets you change its root"
+  H=$(folder)
+  printf '# Readme\n\nOf the agent.\n' > "$H/readme.md"
+  note root.md '# Root\n'
+  A=$(writer "$H" nb-tile)
+  press "sidebar.session.$A"
+  onscreen "$A"
+  key notebook.openTile
+  editor_opens
+  becomes "{\"root\":\"$H\"}" params_of "$TILE"
+  shows notebook.finder.field
+  text readme
+  key enter
+  named "$T.document.title" readme
+  press "$T.fold.tree"
+  shows "$T.files"
+  omits "$T.files" Backlinks
+  press "$T.root-trigger"
+  press "$(option Notebook)"
+  _until _root_is "" || _fail "the tile kept its root" "$(params_of "$TILE")"
+  press "tile.$TILE.close"
+  OPENED=
+  wsctl rm-session --id "$A" > /dev/null
+  key session.goToDashboard
+  pick "open editor tile" notebook-tile
+  editor_opens
+  [ -z "$(params_of "$TILE")" ] || _fail "the tile did not open on the Notebook" "$(params_of "$TILE")"
+  shows notebook.finder.field
+  text root
+  key enter
+  named "$T.document.title" root
+
+drive "An editor tile saves an edit typed before closing, and brings back an unsaved edit that a change on disk held up"
+  H=$(folder)
+  printf '# Draft\n\nBefore.\n' > "$H/draft.md"
+  A=$(writer "$H" nb-draft)
+  press "sidebar.session.$A"
+  onscreen "$A"
+  key notebook.openTile
+  editor_opens
+  shows notebook.finder.field
+  text draft
+  key enter
+  named "$T.document.title" draft
+  press "$E"
+  key "$MOD+End"
+  text "Held up."
+  echo "From a shell." >> "$H/draft.md"
+  press sidebar.home
+  state window '.view == "Home"'
+  press "sidebar.session.$A"
+  shows "$T.document.conflict"
+  reads "$E" "*Held up.*"
+  grep -q "From a shell." "$H/draft.md"
+  press "$T.document.overwrite"
+  becomes "Held up." cat "$H/draft.md"
+  hides "$T.document.conflict"
+  press "$E"
+  key "$MOD+End"
+  text "Just in time."
+  press "tile.$TILE.close"
+  OPENED=
+  becomes "Just in time." cat "$H/draft.md"
+
+drive "The user invites an agent to Collab so its edits apply or wait according to the policy, while uninvited agents cannot edit"
+  note plan.md '# Plan\n\nThe quick brown fox jumps over the lazy dog.\n\nThe last line.\n'
+  A=$(writer "$W" nb-collab "$NB/plan.md")
+  B=$(writer "$(folder)" nb-other)
+  attn doc edit "$NB/plan.md" --old quick --new slow --session "$A"
+  exits 1
+  prints "not invited to an active Collab session"
+  opens plan
+  invites "$A" apply_all
+  named "$N.collab.button" "Collab: nb-collab"
+  attn doc edit "$NB/plan.md" --old quick --new slow --session "$A"
+  prints "applied to"
+  saved plan.md "The slow brown fox"
+  named "$E.to-review" "1 to review"
+  attn doc edit "$NB/plan.md" --old brown --new red --session "$B"
+  exits 1
+  prints "not invited to an active Collab session"
+  attn doc edit "$NB/plan.md" --old brown --new grey --note "Darker" --mode suggest --session "$A"
+  prints "suggested in"
+  CARD=$(card_with "Darker")
+  grep -q "slow brown fox" "$NB/plan.md" || _fail "a suggestion reached the file" "$(cat "$NB/plan.md")"
+  press "$CARD.accept"
+  saved plan.md "slow grey fox"
+  hides "$CARD"
+  press "$N.collab.button"
+  press "$N.collab.policy.suggest_all"
+  press "$N.collab.start"
+  hides "$N.collab.start"
+  attn doc edit "$NB/plan.md" --old lazy --new sleepy --note "Politer" --session "$A"
+  prints "suggested in"
+  press "$(card_with "Politer").dismiss"
+  omits "$N.collab.rail" "Politer"
+  grep -q "lazy dog" "$NB/plan.md" || _fail "a dismissed suggestion reached the file" "$(cat "$NB/plan.md")"
+  press "$N.collab.button"
+  press "$N.collab.end"
+  hides "$N.collab.rail"
+  attn doc edit "$NB/plan.md" --old lazy --new sleepy --session "$A"
+  prints "not invited to an active Collab session"
+
+drive "In a repository file under Suggest on yours, an edit to the user's words waits and an edit to the agent's words lands"
+  H=$(folder)
+  F=$H/mine.md
+  printf '# Mine\n\nWritten by the user.\n\nThe end.\n' > "$F"
+  A=$(writer "$H" nb-policy)
+  press "sidebar.session.$A"
+  onscreen "$A"
+  attn open "$F" --session "$A"
+  tile_opens Mine
+  N=notebook.tile.$TILE
+  invites "$A" suggest_on_yours
+  press "$E"
+  key "$MOD+End"
+  text "Typed by the user."
+  becomes "Typed by the user." cat "$F"
+  attn doc edit "$F" --old "Typed by" --new "Kept by" --session "$A"
+  prints "suggested in"
+  prints "suggested in"
+  grep -q "Typed by the user." "$F" || _fail "an edit to the user's words landed" "$(cat "$F")"
+  press "$(card_with "Kept by").accept"
+  becomes "Kept by the user." cat "$F"
+  attn doc edit "$F" --old "Kept by" --new "Held by" --session "$A"
+  prints "applied to"
+  becomes "Held by the user." cat "$F"
+
+drive "What an agent writes with its own tools waits for review, where a key marks it reviewed and Revert takes it back"
+  note review.md '# Review\n\nThe quick fox jumps over the lazy dog.\n\n## Below\n\nThe last line.\n'
+  A=$(writer "$W" nb-review "$NB/review.md")
+  opens review
+  invites "$A" apply_all
+  say "$A" "add words"
+  saved review.md "very quick"
+  named "$E.to-review" "1 to review"
+  say "$A" "drop words"
+  loses review.md lazy
+  named "$E.to-review" "2 to review"
+  press "$E"
+  key notebook.nextReview
+  is "$E.review" focused
+  named "$E.review" "Edit by nb-review"
+  key r
+  named "$E.to-review" "1 to review"
+  key notebook.nextReview
+  press "$E.review.session"
+  hides notebook.panel
+  onscreen "$A"
+  opens review
+  key notebook.nextReview
+  is "$E.review" focused
+  press "$E.review.revert"
+  hides "$E.to-review"
+  saved review.md "lazy dog"
+  grep -q "very quick" "$NB/review.md" || _fail "Revert took back the reviewed edit too" "$(cat "$NB/review.md")"
+
+drive "While an agent edits the note, the user's typing stays, and undo takes back only the user's typing"
+  note together.md '# Together\n\nThe quick fox.\n\nThe last line.\n'
+  A=$(writer "$W" nb-both "$NB/together.md")
+  opens together
+  invites "$A" apply_all
+  press "$E"
+  key "$MOD+End"
+  text "First."
+  say "$A" "add words"
+  text " Second."
+  saved together.md "very quick"
+  saved together.md "First. Second."
+  hides notebook.document.conflict
+  key "$MOD+z"
+  loses together.md "Second."
+  grep -q "very quick" "$NB/together.md" || _fail "undo took back the agent's words" "$(cat "$NB/together.md")"
+
+drive "Refine offers two rewrites beside the text, and Tab takes the one shown while Escape drops them"
+  cat > "$W/claude.mjs" <<J
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import readline from 'node:readline';
+const args = process.argv.slice(2);
+const say = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
+const alternatives = { alternatives: ['Short words.', 'Other words.'] };
+const answers = (line) => {
+  const { type, request_id } = JSON.parse(line);
+  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id, response: { models: [{ value: 'stand-in', displayName: 'Stand-in' }] } } });
+  if (type === 'user') say({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, duration_ms: 1, duration_api_ms: 1, total_cost_usd: 0, session_id: 'stand-in', uuid: 'stand-in', usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], structured_output: alternatives, result: JSON.stringify(alternatives) });
+};
+if (args.includes('--input-format')) readline.createInterface({ input: process.stdin }).on('line', answers);
+else spawn('$ATTN_CLAUDE_EXECUTABLE', args, { stdio: 'inherit' }).on('exit', (code) => process.exit(code ?? 1));
+J
+  chmod +x "$W/claude.mjs"
+  setting claude_terminal_executable "$W/claude.mjs"
+  setting model_calls.agent claude
+  note refine.md '# Refine\n\nA great many words, all told.\n\nThe end.\n'
+  trap 'tidies; restart_daemon ATTN_HEADLESS_TASKS=off' EXIT
+  restart_daemon ATTN_HEADLESS_TASKS=on
+  opens refine
+  trap 'tidies; restart_daemon ATTN_HEADLESS_TASKS=off' EXIT
+  _bridge drag "$(_target "$E.line.2" '{"at": [0.002, 0.5], "by": [500, 0], "timeout_ms": 5000}')"
+  key "$MOD+k"
+  press "$E.refine.tighten"
+  shows_card
+  WITHIN=40 named "$CARD.alternative" "Short words."
+  saved refine.md "A great many words"
+  key notebook.nextReview
+  key right
+  named "$CARD.alternative" "Other words."
+  key tab
+  saved refine.md "Other words."
+  loses refine.md "A great many words"
+  hides "$CARD"
+  _bridge drag "$(_target "$E.line.2" '{"at": [0.002, 0.5], "by": [500, 0], "timeout_ms": 5000}')"
+  key "$MOD+k"
+  press "$E.refine.clarify"
+  shows_card
+  WITHIN=40 named "$CARD.alternative" "Short words."
+  key notebook.nextReview
+  key escape
+  hides "$CARD"
+  saved refine.md "Other words."
+
+drive "Agent and user talk in threads beside the text, and the user's replies wait until Send"
+  note talk.md '# Talk\n\nIt retries forever.\n\nThe last line.\n'
+  A=$(writer "$W" nb-talk)
+  opens talk
+  invites "$A" suggest_all
+  attn doc comment "$NB/talk.md" --quote "retries forever" --text "Cap it?" --kind question --session "$A"
+  exits 0
+  THREAD=$(id_in 't-[0-9a-z]+')
+  CARD=$N.collab.thread.$THREAD
+  holds "$CARD" "Cap it?"
+  holds "$CARD" "Question"
+  press "$CARD.reply"
+  text "At thirty seconds."
+  key enter
+  holds "$CARD" "At thirty seconds."
+  attn doc threads "$NB/talk.md" --session "$A"
+  prints "Cap it?"
+  lacks "At thirty seconds."
+  named "$N.collab.send" "Send 1"
+  press "$N.collab.send"
+  hides "$N.collab.send"
+  sees "$A" "Read the annotations."
+  attn doc threads "$NB/talk.md" --session "$A"
+  prints "At thirty seconds."
+  attn doc reply "$NB/talk.md" --thread "$THREAD" --text "Done." --resolve --session "$A"
+  exits 0
+  hides "$CARD"
+  named "$N.collab.resolved-toggle" "Resolved (1)"
+  press "$N.collab.resolved-toggle"
+  press "$CARD.reopen"
+  shows "$CARD.reply"
+  grep -q "Cap it" "$NB/talk.md" && _fail "the thread is in the file" || true
+
+drive "The setting for agent edits is the policy a new Collab starts with"
+  note fresh.md '# Fresh\n\nWords.\n'
+  setting notebook.agent_edits suggest_all
+  opens fresh
+  press "$N.collab.button"
+  named "$N.collab.policy.suggest_all" "* Suggest all"
+  key escape
+  hides "$N.collab.start"
+  press notebook.close
+  page desktop
+  press settings.choice.notebook.agent_edits
+  press "$(option "Apply all")"
+  becomes apply_all ./attn settings get notebook.agent_edits
+  key escape
+
+drive "An edit typed before the profile changes stays in the note of its own profile"
+  another
+  note same.md '# Same\n\nOf the first.\n'
+  printf '# Same\n\nOf the second.\n' > "$THEIRS/same.md"
+  opens same
+  press "$E"
+  key "$MOD+End"
+  text "Typed late."
+  switches
+  saved same.md "Typed late."
+  opens same
+  reads "$E" "*Of the second.*"
+  ! grep -q "Typed late." "$THEIRS/same.md" || _fail "the edit landed in the other profile's note" "$(cat "$THEIRS/same.md")"
+
+drive "Another profile's Notebook is blocked from an editor tile, its files pane, and its finder"
+  another
+  echo "# Secret" > "$THEIRS/secret.md"
+  A=$(writer "$THEIRS" nb-outsider)
+  press "sidebar.session.$A"
+  onscreen "$A"
+  key notebook.openTile
+  editor_opens
+  holds notebook.finder "is in another profile's Notebook"
+  omits notebook.finder "secret"
+  key escape
+  press "$T.fold.tree"
+  holds "$T.files" "is in another profile's Notebook"
+  omits "$T.files" "secret"
+
+drive "The Notebook says whether the Chief is working, and has no mark while there is no Chief"
+  another
+  H=$(folder)
+  turns "$H"
+  switches
+  opens
+  shows notebook.search
+  hides notebook.chief
+  attn crew set chief --agent claude --cwd "$H" --profile "$THERE"
+  exits 0
+  attn crew start chief --profile "$THERE" --json
+  exits 0
+  CHIEF=$(jq -r .session_id <<< "${OUT#*]}")
+  settle "$CHIEF"
+  named notebook.chief "chief: idle"
+  say "$CHIEF" "take a while"
+  named notebook.chief "chief: active"
+  named notebook.chief "chief: idle"
+
+drive "With attn docs on, a note converts to blocks that an agent edits without an invitation, and converts back"
+  setting attn_docs_enabled true
+  note blockish.md '# Blockish\n\nThe quick fox.\n\n- One\n- Two\n'
+  A=$(writer "$W" nb-blocks)
+  opens blockish
+  press notebook.doc.convert-to-attndoc
+  there "$NB/blockish.attndoc"
+  gone "$NB/blockish.md"
+  attn doc read "$NB/blockish.attndoc" --session "$A"
+  prints "The quick fox."
+  attn doc edit "$NB/blockish.attndoc" --old quick --new slow --session "$A"
+  exits 0
+  holds "$E" "slow"
+  press notebook.doc.convert-to-markdown
+  there "$NB/blockish.md"
+  saved blockish.md "The slow fox."
+
+drive "In an attn doc, the plus button and a slash insert a block, and the block's handle moves it"
+  setting attn_docs_enabled true
+  cat > "$NB/pieces.attndoc" <<J
+{"v":1,"blocks":[
+  {"id":"b_00000001","t":"h1","c":["Pieces"]},
+  {"id":"b_00000002","t":"p","c":["The first."]},
+  {"id":"b_00000003","t":"p","c":["The last."]}
+]}
+J
+  opens
+  key file.open
+  text pieces
+  press notebook.finder.row.pieces.attndoc
+  press "$E.block.b_00000002.input"
+  press "$E.block.b_00000002.add"
+  shows "$E.slash-menu"
+  press "$E.slash-menu.h2"
+  text "A new part"
+  becomes "## A new part" ./attn doc read "$NB/pieces.attndoc"
+  ADDED=$(jq -r '.blocks[] | select(.t == "h2") | .id' "$NB/pieces.attndoc")
+  hover "$E.block.$ADDED"
+  press "$E.block.$ADDED.handle"
+  press "$E.block-menu.move.up"
+  blocks_are "Pieces,A new part,The first.,The last."
+  hover "$E.block.b_00000003"
+  press "$E.block.b_00000003.add"
+  shows "$E.slash-menu"
+  key escape
+  hides "$E.slash-menu"
+  text "/quo"
+  shows "$E.slash-menu.quote"
+  key enter
+  text "Said."
+  becomes "> Said." ./attn doc read "$NB/pieces.attndoc"

@@ -1,0 +1,558 @@
+app
+W=$(cd "$(folder)" && pwd -P)
+PROFILE=$(wsctl list 2> /dev/null | jq -r '.desktops[0].profile_id')
+setting sessions.filters '{"scope":"all","range":"any"}'
+setting chat_agents_enabled false
+work() {
+  HERE=$W/$1
+  mkdir -p "$HERE"
+  cat > "$HERE/.attn-mock-agent.json" <<J
+{"version": 1, "resumable": ${2:-true}, "minimumWorkingMs": 300, "turns": [
+  {"includes": "hello", "actions": [{"type": "reply", "text": "hello back"}]},
+  {"includes": "charter", "actions": [{"type": "reply", "text": "ready"}]},
+  {"includes": "run ", "actions": [
+    {"type": "capture", "name": "command", "pattern": "run (.*)"},
+    {"type": "exec", "cmd": "sh", "args": ["-c", "{{command}}"], "allowFailure": true}
+  ]}
+]}
+J
+}
+tells() {
+  local id=$1
+  shift
+  rm -f "$W/said" "$W/code"
+  say "$id" "run ($*) > $W/said 2>&1; echo \$? > $W/code"
+  _until test -s "$W/code" || _fail "the agent never ran: $*"
+  OUT=$(cat "$W/said")
+  CODE=$(cat "$W/code")
+}
+as() { tells "$1" "\$ATTN_WRAPPER_PATH ${*:2}"; }
+talked() {
+  A=$(agent "$1" "$HERE" "${2:-claude}")
+  say "$A" hello
+  sees "$A" "hello back"
+  settle "$A"
+}
+close() { run wsctl rm-session --id "$1"; _until _is_closed "$1" || _fail "$1 is still open"; }
+_is_closed() { ! wsctl list 2> /dev/null | jq -e --arg id "$1" 'any(.sessions[]; .id == $id)' > /dev/null; }
+_is_open() { ! _is_closed "$1"; }
+opens() { _until _is_open "$1" || _fail "$1 does not come back"; }
+shown() { ./attn session show "$1" 2>&1 | tr -s ' '; }
+short_of() {
+  attn session show "$1"
+  id_in 'ag-[0-9a-z]{6}'
+}
+ledger() {
+  key sessions.open
+  shows ledger.panel
+  [ -z "${1:-}" ] || press "ledger.scope.$1"
+}
+leave() {
+  key escape
+  hides ledger.panel
+}
+types_query() {
+  key /
+  is ledger.query.field focused
+  text "$1"
+}
+transcripts() { ls "$ATTN_TOOL_HOME/.claude/projects/${HERE//[^a-zA-Z0-9]/-}/"*.jsonl; }
+repository() {
+  git init -q -b main "$1"
+  git -C "$1" config user.name Ada
+  git -C "$1" config user.email ada@example.com
+}
+terminal_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].panes[] | select(.session_id == $id) | .pane_id'; }
+session_in() { wsctl list 2> /dev/null | jq -r --arg pane "$1" '.desktops[].panes[] | select(.pane_id == $pane) | .session_id'; }
+_moved_on() { NEXT=$(session_in "$1") && [ -n "$NEXT" ] && [ "$NEXT" != "$2" ]; }
+moves_on() {
+  _until _moved_on "$@" || _fail "the terminal still shows $2"
+  closes "$NEXT"
+}
+kept() { ./attn conversation list --all --json 2> /dev/null | jq -c --arg id "$1" '.rows[] | select(any(.session_ids[]?; . == $id))'; }
+_copied() { kept "$1" | jq -e '.kept and (.kept.deleted_at | not)' > /dev/null; }
+copied() { WITHIN=40 _until _copied "$1" || _fail "attn never copies the conversation of $1" "$(kept "$1")"; }
+row_of() { kept "$1" | jq -r '"ledger.row.\(.agent):\(.resume_id)"'; }
+
+_works_below() {
+  BELOW=$(wsctl list 2> /dev/null | jq -r '.sessions[] | select(.label == "ledger-below") | .id')
+  [ -n "$BELOW" ]
+}
+delegates() {
+  say "$A" "run \$ATTN_WRAPPER_PATH delegate --agent claude --model default --brief 'Fold maps' --cwd $HERE --name ledger-below"
+  WITHIN=30 _until _works_below || _fail "the delegate does not start"
+  closes "$BELOW"
+  settle "$BELOW"
+}
+writes_letter() {
+  attn crew start Ledgerhand
+  exits 0
+  MEMBER=$(wsctl list 2> /dev/null | jq -r --arg folder "$HERE" '.sessions[] | select(.directory == $folder) | .id')
+  closes "$MEMBER"
+  say "$MEMBER" "run \$ATTN_WRAPPER_PATH handoff -m 'Keep the reasons.'"
+  _until _is_closed "$MEMBER" || _fail "the member's session is still open"
+  copied "$MEMBER"
+  LETTER=$LETTERS/$(kept "$MEMBER" | jq -r '.crew_letters[0].filename')
+  there "$LETTER"
+}
+
+drive "The shortcut, the palette, and the title bar open the ledger, and the title bar opens the list used last"
+  key sessions.open
+  reads ledger.tab.sessions pressed
+  is ledger.list focused
+  key ]
+  reads ledger.tab.worktrees pressed
+  leave
+  press titlebar.ledger
+  reads ledger.tab.worktrees pressed
+  key ]
+  reads ledger.tab.conversations pressed
+  leave
+  pick "Open the sessions list" sessions
+  reads ledger.tab.sessions pressed
+  leave
+  pick "Open worktrees" worktrees
+  reads ledger.tab.worktrees pressed
+  leave
+
+drive "Enter on a live row goes to its agent"
+  work live
+  A=$(agent ledger-live "$HERE")
+  B=$(shell ledger-shell "$W")
+  onscreen "$B"
+  ledger live
+  press "ledger.row.$A"
+  reads "ledger.row.$A" selected
+  named "ledger.row.$A.verb" Focus
+  key enter
+  hides ledger.panel
+  onscreen "$A"
+
+drive "A closed row says who closed the session and why, in the ledger and in the shell"
+  work closed
+  talked ledger-itself
+  B=$(agent ledger-yours "$HERE")
+  attn agent close "$A" -m "the work is done" --source-session "$A"
+  exits 0
+  close "$B"
+  ledger closed
+  holds "ledger.row.$A.meta" "closed by itself: the work is done"
+  holds "ledger.row.$B.meta" "closed by you"
+  press ledger.scope.live
+  hides "ledger.row.$A"
+  leave
+  attn session list --closed
+  prints "closed because: the work is done"
+  attn session list
+  lacks ledger-itself
+  run shown "$A"
+  prints "state closed"
+  prints "by itself"
+  prints "because the work is done"
+
+drive "Reopen brings a closed agent back as itself with its conversation, from the ledger and from the shell"
+  work reopened
+  talked ledger-reopened
+  close "$A"
+  ledger closed
+  press "ledger.row.$A"
+  named "ledger.row.$A.verb" Reopen
+  press "ledger.row.$A.verb"
+  hides ledger.panel
+  opens "$A"
+  onscreen "$A"
+  sees "$A" "hello back"
+  settle "$A"
+  close "$A"
+  attn session reopen "$A"
+  exits 0
+  prints "reopened in"
+  opens "$A"
+  sees "$A" "hello back"
+
+drive "A session whose conversation is gone stays closed, and the ledger and the shell say why"
+  work forgotten false
+  talked ledger-forgotten
+  close "$A"
+  run shown "$A"
+  prints "reopen no: conversation"
+  attn session reopen "$A"
+  exits 1
+  prints "is no longer in claude's storage"
+  ledger closed
+  press "ledger.row.$A.verb"
+  shows "ledger.row.$A.note"
+  holds "ledger.row.$A.meta" "is no longer in claude's storage"
+  named "ledger.row.$A.verb" "Keep conversation"
+  _is_closed "$A" || _fail "the session is open"
+  leave
+
+drive "Reopen puts a deleted worktree back, and offers to fetch a branch that only a remote has"
+  work shop
+  repository "$HERE"
+  git -C "$HERE" add -f .attn-mock-agent.json
+  git -C "$HERE" commit -q -m fixture
+  git clone -q --bare "$HERE" "$W/remote.git"
+  git -C "$HERE" remote add origin "$W/remote.git"
+  git -C "$HERE" worktree add -q -b till "$W/shop--till"
+  TREE=$W/shop--till
+  HERE=$TREE
+  talked ledger-tree
+  close "$A"
+  git -C "$W/shop" worktree remove --force "$TREE"
+  ledger closed
+  press "ledger.row.$A.verb"
+  hides ledger.panel
+  opens "$A"
+  there "$TREE/.git"
+  sees "$A" "hello back"
+  settle "$A"
+  ledger live
+  press "ledger.row.$A"
+  key .
+  named "ledger.row.$A.menu.1" "Show worktree"
+  key 2
+  reads ledger.tab.worktrees pressed
+  reads "ledger.row.$TREE" selected
+  leave
+  close "$A"
+  git -C "$W/shop" push -q origin till
+  git -C "$W/shop" fetch -q origin
+  git -C "$W/shop" worktree remove --force "$TREE"
+  git -C "$W/shop" branch -q -D till
+  attn session reopen "$A"
+  exits 1
+  prints fetch_recreate_and_reopen
+  ledger closed
+  press "ledger.row.$A.verb"
+  named "ledger.row.$A.verb" "Fetch, recreate, reopen"
+  press "ledger.row.$A.verb"
+  hides ledger.panel
+  opens "$A"
+  there "$TREE/.git"
+  sees "$A" "hello back"
+
+drive "The query finds a session by its short id, words, folder, and repository, and marks what it does not recognize"
+  SHOP=sought-${W##*.}
+  work "$SHOP"
+  repository "$HERE"
+  A=$(agent ledger-needle "$HERE")
+  work elsewhere
+  B=$(agent ledger-hay "$HERE")
+  SHORT=$(short_of "$A")
+  ledger all
+  shows "ledger.row.$B"
+  for words in "$SHORT" "ledger-needle claude" "dir:$W/$SHOP" "repo:$SHOP"; do
+    types_query "$words"
+    hides "ledger.row.$B"
+    shows "ledger.row.$A"
+    key escape
+    reads ledger.query.field ""
+    shows "ledger.row.$B"
+    key escape
+    is ledger.list focused
+  done
+  types_query "$SHORT"
+  holds ledger.counts "hidden by the query"
+  key escape
+  text "profile:nope"
+  named ledger.chip.0 "profile:nope"
+  reads ledger.chip.0 unresolved
+  shows "ledger.row.$A"
+  press ledger.chip.0
+  reads ledger.query.field ""
+  leave
+
+drive "The ledger opens on the sessions it showed last"
+  setting sessions.filters '{"scope":"all","range":"any"}'
+  work scope
+  A=$(agent ledger-scope "$HERE")
+  close "$A"
+  ledger closed
+  shows "ledger.row.$A"
+  key /
+  text today
+  shows ledger.chip.0
+  press ledger.close
+  hides ledger.panel
+  relaunch
+  ledger
+  reads ledger.scope.closed pressed
+  reads ledger.query.field "today*"
+  shows "ledger.row.$A"
+  leave
+
+drive "A row's menu opens the seed that its agent tends, and keeps its conversation"
+  work menu
+  talked ledger-menu
+  as "$A" seed plant "'Fold the maps'" --json
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  as "$A" seed tend "$SEED"
+  ledger live
+  press "ledger.row.$A"
+  key .
+  named "ledger.row.$A.menu.0" Focus
+  named "ledger.row.$A.menu.1" "Seed · Fold the maps"
+  named "ledger.row.$A.menu.2" "Keep conversation"
+  key 3
+  hides "ledger.row.$A.menu.0"
+  named ledger.inspector.keep Unkeep
+  becomes true eval "kept $A | jq '.pinned_at != null'"
+  key .
+  key 2
+  hides ledger.panel
+  shows "tile.tile-seed-$SEED"
+
+drive "Pressing y copies the folder of the highlighted row"
+  work copied
+  A=$(agent ledger-copied "$HERE")
+  ledger live
+  press "ledger.row.$A"
+  key y
+  shows ledger.copied
+  key /
+  key mod+v
+  reads ledger.query.field "$HERE"
+  press ledger.close
+
+drive "An agent names its session, and a person names a session from the palette or a shell"
+  work named
+  A=$(agent ledger-named "$HERE")
+  as "$A" session rename "'folds the maps'"
+  exits 0
+  named "sidebar.session.$A" "*folds the maps*"
+  press "sidebar.session.$A"
+  onscreen "$A"
+  pick "Rename this session" rename-active-session
+  is session.rename.field focused
+  key mod+a
+  text "named by hand"
+  key enter
+  becomes "named by hand" session "$A" .label
+  attn session rename "named from outside" --session "$A"
+  exits 0
+  becomes "named from outside" session "$A" .label
+  ledger live
+  named "ledger.row.$A" "*named from outside*"
+  leave
+
+drive "A session transcript can be read newest first, forward from a cursor, filtered by a word, and followed while it grows"
+  work read
+  talked ledger-read
+  attn session transcript "$A"
+  [[ "$OUT" == *"hello back"*"hello"* ]] || _fail "the newest event does not come first" "$OUT"
+  attn session transcript "$A" --after start --json
+  FIRST=$(grep '^{' <<< "$OUT" | head -1 | jq -r .cursor)
+  attn session transcript "$A" --after "$FIRST" --json
+  prints "hello back"
+  grep '^{' <<< "$OUT" | jq -se --arg first "$FIRST" 'length > 0 and all(.[]; .cursor != $first)' > /dev/null || _fail "the event at the cursor comes again" "$OUT"
+  attn session transcript "$A" --query "HELLO BACK"
+  prints "hello back"
+  attn session transcript "$A" --query "nothing like it"
+  lacks hello
+  ./attn session transcript "$A" --follow > "$W/followed" 2>&1 &
+  FOLLOW=$!
+  trap 'kill "$FOLLOW"' EXIT
+  becomes "hello back" cat "$W/followed"
+  say "$A" "hello once more"
+  becomes "hello once more" cat "$W/followed"
+
+drive "A closed shell leaves the ledger, and its id still finds it"
+  work gone
+  A=$(agent ledger-stays "$HERE")
+  close "$A"
+  S=$(shell ledger-gone "$W")
+  attn session list
+  prints ledger-gone
+  close "$S"
+  attn session list --all
+  lacks ledger-gone
+  run shown "$S"
+  prints "state closed"
+  ledger all
+  shows "ledger.row.$A"
+  hides "ledger.row.$S"
+  leave
+
+drive "/clear puts a new session in the terminal and closes the old one, and /resume brings the old one back"
+  work moved
+  talked ledger-moved
+  PANE=$(terminal_of "$A")
+  CONVERSATION=$(basename "$(transcripts)" .jsonl)
+  say "$A" /clear
+  moves_on "$PANE" "$A"
+  FRESH=$NEXT
+  run shown "$A"
+  prints "state closed"
+  prints "by attn"
+  say "$FRESH" "/resume $CONVERSATION"
+  moves_on "$PANE" "$FRESH"
+  [ "$NEXT" = "$A" ] || _fail "the terminal shows $NEXT, not $A"
+  sees "$A" "hello back"
+  run shown "$FRESH"
+  prints "state closed"
+
+drive "After a fork, the tile offers to open the original beside the fork, or you can dismiss the offer for good"
+  work forked
+  talked ledger-forked codex
+  PANE=$(terminal_of "$A")
+  press "sidebar.session.$A"
+  onscreen "$A"
+  text /fork
+  key enter
+  moves_on "$PANE" "$A"
+  FORK=$NEXT
+  named "session.$FORK.fork-offer" "Forked from “ledger-forked”."
+  press "session.$FORK.fork-offer.open"
+  onscreen "$A"
+  hides "session.$FORK.fork-offer"
+  [ "$(desktop_of "$A")" = "$(desktop_of "$FORK")" ] || _fail "the original opens on another desktop"
+  settle "$A"
+  PANE=$(terminal_of "$A")
+  text /fork
+  key enter
+  moves_on "$PANE" "$A"
+  shows "session.$NEXT.fork-offer"
+  pick "Dismiss fork offer" dismiss-fork-offer
+  hides "session.$NEXT.fork-offer"
+  relaunch
+  press "sidebar.session.$NEXT"
+  onscreen "$NEXT"
+  hides "session.$NEXT.fork-offer"
+
+drive "Keeping a conversation saves a copy in attn, and forgetting deletes only that copy"
+  work keep
+  talked ledger-keep
+  close "$A"
+  attn conversation keep "session:$A"
+  prints "attn keeps it forever"
+  copied "$A"
+  ROW=$(row_of "$A")
+  FILE=$(transcripts)
+  ledger
+  key [
+  reads ledger.tab.conversations pressed
+  holds "$ROW.meta" "Forever · pinned"
+  press "$ROW"
+  key enter
+  holds "$ROW.meta" "Deletes 2"
+  key 2
+  holds ledger.inspector.confirm "Delete attn’s copy of"
+  key enter
+  hides ledger.inspector.confirm
+  _copied "$A" || _fail "the copy is gone"
+  key 2
+  key 2
+  hides "$ROW"
+  leave
+  becomes user eval "kept $A | jq -r .kept.deleted_by"
+  there "$FILE"
+  attn session reopen "$A"
+  exits 0
+  sees "$A" "hello back"
+
+drive "Resume works from attn's copy when the harness has deleted the conversation"
+  work saved
+  talked ledger-saved
+  close "$A"
+  attn conversation keep "session:$A"
+  copied "$A"
+  rm "$(transcripts)"
+  attn session reopen "$A"
+  exits 0
+  opens "$A"
+  sees "$A" "hello back"
+
+drive "The open seed of a closed delegate keeps a copy of its conversation, which attn refuses to forget"
+  work seeded
+  A=$(agent ledger-above "$HERE")
+  delegates
+  close "$BELOW"
+  copied "$BELOW"
+  SEED=$(kept "$BELOW" | jq -r '.seeds[0].id')
+  attn conversation forget "session:$BELOW" --unlink-crew-letters
+  exits 1
+  prints "is kept by open seeds"
+  attn seed wither "$SEED" -m "only a check"
+  exits 0
+  attn conversation forget "session:$BELOW"
+  exits 0
+  prints "Claude's own files are untouched"
+
+drive "A copy that a crew letter points at can be forgotten only with consent, and the letter stays"
+  work crew
+  attn crew create Ledgerhand --agent claude
+  attn crew restore Ledgerhand
+  attn crew set Ledgerhand --cwd "$HERE" --launch-desktop 1
+  exits 0
+  LETTERS=$(sed -n 's/^home: //p' <<< "$OUT")/handoffs
+  writes_letter
+  FIRST_LETTER=$LETTER
+  attn conversation forget "session:$MEMBER"
+  exits 1
+  prints "is kept by crew letters: ledgerhand"
+  prints "rerun with --unlink-crew-letters"
+  attn conversation forget "session:$MEMBER" --unlink-crew-letters
+  exits 0
+  prints "letters that lost their transcript"
+  there "$FIRST_LETTER"
+  gone "$FIRST_LETTER.json"
+  writes_letter
+  ROW=$(row_of "$MEMBER")
+  ledger
+  key [
+  holds "$ROW.meta" "Crew letter: Ledgerhand"
+  press "$ROW"
+  key 2
+  holds ledger.inspector.letters-stay "These letters stay, but will no longer point to this transcript"
+  key 2
+  hides "$ROW"
+  leave
+  there "$LETTER"
+  gone "$LETTER.json"
+  attn crew retire Ledgerhand
+
+drive "The tree keeps a closed agent whose seed waits, with the agents it dispatched below it"
+  work tree
+  A=$(agent ledger-waits "$HERE")
+  as "$A" seed plant "'Fold the maps'" --json
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  as "$A" seed tend "$SEED"
+  delegates
+  say "$A" "run \$ATTN_WRAPPER_PATH seed wait $SEED -m 'fold them' --in 5h"
+  _until _is_closed "$A" || _fail "$A is still open"
+  attn session list --tree
+  [[ "$OUT" == *ledger-waits*waiting*"└─"*ledger-below* ]] || _fail "the delegate is not below the agent that waits" "$OUT"
+
+drive "The list comes in pages, narrows by day and repository, and says what would bring a session back"
+  work listed
+  A=$(agent ledger-older "$HERE")
+  B=$(agent ledger-newer "$HERE")
+  close "$A"
+  close "$B"
+  attn session list --closed --limit 1
+  prints ledger-newer
+  lacks ledger-older
+  prints "paginate with --before"
+  attn session list --closed --limit 1 --before "$(id_in 'before ag-[0-9a-z]{6}' | cut -d ' ' -f 2)"
+  prints ledger-older
+  attn session list --closed --last today
+  prints ledger-newer
+  attn session list --closed --until 2020-01-01
+  lacks ledger-newer
+  attn session list --closed --repository "$W/none"
+  prints "no sessions match those filters"
+  attn session list --closed --limit 2 --reopen
+  prints REOPEN
+  attn session list --last 1h
+  exits 2
+
+drive "attn session instructions refuses a session that is not Codex, and one that does not exist"
+  work asked
+  A=$(agent ledger-asked "$HERE")
+  attn session instructions "$A" --question "What did the user ask?"
+  exits 1
+  prints "The target transcript is unavailable"
+  attn session instructions nobody --question "What did the user ask?"
+  exits 1
+  prints "The target session was not found"

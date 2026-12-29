@@ -1,0 +1,542 @@
+app
+_state_is window '.current_desktop | endswith("desktop_1")' || key desktop.select1
+state window '.current_desktop | endswith("desktop_1")'
+PROSE="A retry wrapper protects idempotent operations."
+OTHER="The cache keeps its layout until the next paint."
+SAVE=mod+Enter
+[ "$(uname -s)" = Darwin ] || SAVE=ctrl+Enter
+
+talker() {
+  local home=$1 name=$2
+  jq -n --arg prose "$PROSE" --arg other "$OTHER" '{version: 1, turns: [
+    {includes: "Feedback on your last message", actions: [{type: "reply", text: "Read the feedback."}]},
+    {includes: "Markdown Annotations", actions: [{type: "reply", text: "Read the annotations."}]},
+    {includes: "ask me", actions: [{type: "reply", text: "Deployed.", approval: true}]},
+    {includes: "show the plan", actions: [{type: "attn", args: ["open", "plan.md"]}]},
+    {includes: "permit", actions: [
+      {type: "exec", cmd: "sh", args: ["-c", "printf \u0027\\033]7501;state=blocked:kind=permission:msg=deploy?\\007\u0027 > /dev/tty; until [ -e permitted ]; do sleep 0.1; done; printf \u0027\\033]7501;state=clear\\007\u0027 > /dev/tty"]},
+      {type: "reply", text: "Permitted."}
+    ]},
+    {includes: "tend ", actions: [{type: "capture", name: "seed", pattern: "tend (s-[0-9a-z]+)"}, {type: "attn", args: ["seed", "tend", "{{seed}}"]}]},
+    {includes: "say prose", actions: [{type: "reply", text: $prose}]},
+    {includes: "say other", actions: [{type: "reply", text: $other}]}
+  ]}' > "$home/.attn-mock-agent.json"
+  agent "$name" "$home" "${3:-claude}"
+}
+terminal_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.terminal_bindings[] | select(.session_id == $id) | .terminal_id'; }
+on() {
+  shows "sidebar.session.$1"
+  press "sidebar.session.$1"
+  onscreen "$1"
+  R=$(terminal_of "$1")
+  T=terminal.$R.annotation
+}
+answered() {
+  local before
+  before=$(bridge state "{\"of\": \"terminal-view:$R\"}" | jq '.annotations.messages | length')
+  say "$1" "$2"
+  sees "$1" "$3"
+  settle "$1"
+  annotations ".messages | length > $before"
+}
+annotations() { WITHIN=5 _until _state_is "terminal-view:$R" ".annotations | $1" || _fail "the annotations are not: $1" "$(jq -c .annotations <<< "$OUT" | fold -w 280)"; }
+_shows_words() { _bridge state "{\"of\": \"terminal:$R\"}" && jq -e --arg words "$1" 'any(.[]; contains($words))' <<< "$OUT" > /dev/null; }
+on_words() {
+  local rows view rect
+  _until _shows_words "$2" || _fail "the terminal does not show: $2" "$OUT"
+  rows=$OUT
+  view=$(bridge state "{\"of\": \"terminal-view:$R\"}")
+  rect=$(bridge find "$(_target "terminal.$R")")
+  _bridge "$1" "$(jq -nc --arg act "$1" --arg key "terminal.$R" --arg words "$2" --argjson rows "$rows" --argjson view "$view" --argjson found "$rect" '
+    ($view.caret) as [$x, $y, $w, $h] | ($view.cursor) as [$column, $row] | ($found.rect) as [$left, $top, $width, $height]
+    | first(range($rows | length) | select($rows[.] | contains($words))) as $at
+    | ($rows[$at] | split($words)[0] | length) as $from
+    | {target: {key: $key}, at: [($x + ($from - $column + 0.5) * $w) / $width, ($y + ($at - $row + 0.5) * $h) / $height]}
+    + if $act == "drag" then {by: [(($words | length) - 1) * $w, 0]} else {} end')" || _fail "$1 on $2" "$OUT"
+}
+with_alt() {
+  _bridge hold '{"mods": "alt"}'
+  on_words "$1" "$2"
+  _bridge hold '{"mods": ""}'
+}
+mark() {
+  with_alt drag "$1"
+  annotations "any(.marks[]; .quote == \"$1\") and .popup != null"
+}
+label() {
+  press "$T.label.$1"
+  annotations ".popup == null"
+}
+card_of() { bridge state "{\"of\": \"terminal-view:$R\"}" | jq -r --arg quote "$1" '.annotations.marks[] | select(.quote == $quote) | .id'; }
+got() { cat "$1"/.attn-mock-agent/*.jsonl | jq -rs '[.[] | (.message // .payload) | select(.role? == "user") | .content | if type == "array" then map(.text? // empty) | join("\n") else . end] | last'; }
+widen() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1900, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
+opened() { widen; }
+plant() {
+  attn seed plant "$1" -m "$2"
+  exits 0
+  SEED=$(id_in 's-[0-9a-z]{6}')
+}
+write_plan() { printf '# %s\n\nCache the layout before the first paint.\n\n- A list item takes a label.\n\nThe last paragraph names no owner.\n' "$2" > "$1"; }
+_tile_named() { _bridge tree && TILE=$(jq -er --arg name "$1" 'first(.. | objects | select((.key? // "" | startswith("tile.tile-")) and .name == $name) | .key | ltrimstr("tile."))' <<< "$OUT"); }
+tile_opens() {
+  _until _tile_named "$1" || _fail "no tile is named $1" "$(jq -c '[.. | objects | select(.key? // "" | startswith("tile.tile-")) | [.key, .name]]' <<< "$OUT")"
+  D=tile.$TILE.document
+  E=notebook.tile.$TILE.editor
+  OPENED="${OPENED:-} $TILE"
+  trap _close_tiles EXIT
+}
+to_tile() {
+  press "sidebar.tile.$(bridge state '{"of": "window"}' | jq -r .current_desktop).$1"
+  shows "tile.$1.close"
+}
+_close_tiles() {
+  local tile
+  for tile in $OPENED; do
+    to_tile "$tile"
+    press "tile.$tile.close"
+  done
+}
+select_line() {
+  _bridge drag "$(_target "$1" '{"at": [0.002, 0.5], "by": [400, 0], "timeout_ms": 5000}')" || _fail "drag over $1" "$OUT"
+}
+keyed() { bridge tree | jq -er --arg start "$1" --arg name "$2" 'first(.. | objects | select((.key? // "" | startswith($start)) and (.name // "" | contains($name))) | .key)' || _fail "nothing under $1 is named $2"; }
+note_of() { keyed "$D.notes.card." "$1" | sed 's/.*[.]//'; }
+widen
+
+drive "Labeled marks and a note reach the agent as one message with the terminal's shortcut"
+  W=$(folder)
+  A=$(talker "$W" marks-a)
+  on "$A"
+  answered "$A" "say prose" "$PROSE"
+  mark "retry wrapper"
+  named "$T.hint" "Pick a label, or write a comment"
+  label clarify-this
+  mark "idempotent"
+  label this-is-wrong
+  press "$T.note.field"
+  text "Keep it short."
+  annotations '.note == "Keep it short."'
+  press "terminal.$R"
+  key terminal.sendAnnotations
+  annotations '.outcome == {kind: "sent", count: 2, kept: 0}'
+  annotations '.marks == [] and .note == ""'
+  sees "$A" "Read the feedback."
+  run got "$W"
+  prints "Keep it short."
+  prints "## 1. ❓ Clarify this"
+  prints "> retry wrapper"
+  prints "## 2. ❌ This is wrong"
+  prints "> idempotent"
+
+drive "Only an Alt-drag creates a mark, and only on words the agent wrote"
+  W=$(folder)
+  A=$(talker "$W" marks-b)
+  on "$A"
+  answered "$A" "say prose" "$PROSE"
+  on_words drag "retry wrapper"
+  annotations '.marks == [] and .popup == null and .notice == null'
+  with_alt drag "say prose"
+  named "$T.notice" "Only what the agent wrote*"
+  annotations '.marks == [] and .popup == null'
+
+drive "More labels opens the picker, where a digit picks a label and its instruction goes to the agent"
+  W=$(folder)
+  A=$(talker "$W" marks-c)
+  on "$A"
+  answered "$A" "say prose" "$PROSE"
+  mark "retry wrapper"
+  press "$T.more"
+  shows "$T.pick.exactly-this"
+  shows "$T.pick.ask-me-first"
+  key 4
+  annotations '.marks[0].label == "show-the-receipt" and .popup == null'
+  press "$T.send"
+  sees "$A" "Read the feedback."
+  becomes "Show the receipt" got "$W"
+  prints "Name what backs it"
+
+drive "The save shortcut saves a comment, and Escape restores the earlier comment"
+  W=$(folder)
+  A=$(talker "$W" marks-d)
+  on "$A"
+  answered "$A" "say prose" "$PROSE"
+  mark "retry wrapper"
+  press "$T.write"
+  text "Which one?"
+  key "$SAVE"
+  annotations '.marks[0].comment == "Which one?" and .popup == null'
+  with_alt press "wrapper"
+  shows "$T.field"
+  text " Name it."
+  key escape
+  annotations '.popup == null and .marks[0].comment == "Which one?"'
+
+drive "A mark without a label or comment disappears when its popup closes, and both the popup and the panel can remove a mark"
+  W=$(folder)
+  A=$(talker "$W" marks-e)
+  on "$A"
+  answered "$A" "say prose" "$PROSE"
+  mark "retry wrapper"
+  key escape
+  annotations '.marks == [] and .popup == null'
+  hides "$T.panel"
+  mark "retry wrapper"
+  label i-agree
+  mark "idempotent"
+  label this-is-wrong
+  press "$T.card.$(card_of "retry wrapper").remove"
+  annotations '[.marks[].quote] == ["idempotent"]'
+  press "$T.card.$(card_of "idempotent")"
+  press "$T.remove"
+  annotations '.marks == []'
+  hides "$T.panel"
+
+drive "Marks and the note stay through the agent's next turn and a relaunch, and belong to one session"
+  W=$(folder)
+  A=$(talker "$W" marks-f)
+  B=$(talker "$W" marks-g)
+  on "$A"
+  answered "$A" "say prose" "$PROSE"
+  mark "retry wrapper"
+  label clarify-this
+  press "$T.note.field"
+  text "Keep it short."
+  answered "$A" "say other" "$OTHER"
+  relaunch
+  on "$A"
+  annotations '[.marks[] | .quote] == ["retry wrapper"]'
+  on "$B"
+  annotations '.marks == [] and .note == ""'
+  on "$A"
+  annotations '[.marks[] | [.quote, .label]] == [["retry wrapper", "clarify-this"]] and .note == "Keep it short."'
+  press "$T.note.field"
+  key "$SAVE"
+  sees "$A" "Read the feedback."
+  becomes "Keep it short." got "$W"
+
+drive "While Codex waits on an approval, marks are not sent and stay ready to send after you answer"
+  setting auto_approve_enabled false
+  W=$(folder)
+  A=$(talker "$W" marks-h codex)
+  on "$A"
+  answered "$A" "say prose" "$PROSE"
+  mark "retry wrapper"
+  label clarify-this
+  say "$A" "ask me"
+  becomes "state: pending_approval" ./attn agent peek "$A"
+  press "$T.send"
+  annotations '.outcome.kind == "skipped" and (.marks | length) == 1'
+  named "$T.outcome" "Not sent*waiting on an approval*"
+  sees "$A" "Allow the command to run?"
+  wsctl input --id "$A" --enter
+  sees "$A" "Deployed."
+  settle "$A"
+  press "$T.send"
+  annotations '.marks == []'
+  sees "$A" "Read the feedback."
+
+drive "While a permission prompt blocks Claude Code's turn, marks are sent and the agent reads them after the turn"
+  W=$(folder)
+  A=$(talker "$W" marks-t)
+  on "$A"
+  answered "$A" "say prose" "$PROSE"
+  mark "retry wrapper"
+  label clarify-this
+  say "$A" permit
+  becomes "state: pending_approval" ./attn agent peek "$A"
+  press "$T.send"
+  annotations '.marks == []'
+  touch "$W/permitted"
+  sees "$A" "Read the feedback."
+  run got "$W"
+  prints "Clarify this"
+
+drive "In a document the agent opened, a selection takes a label, a comment, or a deletion, and one press sends them all"
+  W=$(folder)
+  write_plan "$W/plan.md" "Plan one"
+  A=$(talker "$W" marks-i)
+  on "$A"
+  say "$A" "show the plan"
+  tile_opens "Plan one"
+  named "$D.send.to" "Annotation destination: marks-i"
+  select_line "$E.line.2.text"
+  shows "$E.annotate"
+  press "$E.label.clarify-this"
+  named "$D.notes" "Notes 1"
+  select_line "$E.line.4.text"
+  press "$E.comment-chip"
+  text "Which label?"
+  key "$SAVE"
+  named "$D.notes" "Notes 2"
+  select_line "$E.line.6.text"
+  press "$E.delete-chip"
+  named "$D.notes" "Notes 3"
+  press "$D.overall"
+  text "Looks right."
+  key "$SAVE"
+  named "$D.send" "Send 4 to marks-i"
+  press "$D.send"
+  named "$D.notes" "Notes 0"
+  sees "$A" "Read the annotations."
+  run got "$W"
+  prints 'File: '"$W/plan.md"
+  prints '[❓ Clarify this] Feedback on: "Cache the layout before the first paint."'
+  prints "> Which label?"
+  prints "Remove this"
+  prints "> Looks right."
+
+drive "The notes list opens a mark, removes a mark, and clears all marks"
+  W=$(folder)
+  write_plan "$W/plan.md" "Plan two"
+  A=$(talker "$W" marks-j)
+  on "$A"
+  attn open "$W/plan.md" --session "$A"
+  tile_opens "Plan two"
+  for line in 2 4 6; do
+    select_line "$E.line.$line.text"
+    press "$E.label.this-is-wrong"
+  done
+  named "$D.notes" "Notes 3"
+  press "$D.notes"
+  holds "$D.notes.dialog" "Cache the layout"
+  holds "$D.notes.dialog" "This is wrong"
+  ITEM=$(note_of "A list item")
+  hover "$D.notes.card.$ITEM"
+  press "$D.notes.remove.$ITEM"
+  named "$D.notes" "Notes 2"
+  omits "$D.notes.dialog" "A list item"
+  LAST=$(note_of "The last paragraph")
+  press "$D.notes.card.$LAST"
+  hides "$D.notes.dialog"
+  shows "$E.mark-card.$LAST"
+  press "$E.mark-card.remove"
+  named "$D.notes" "Notes 1"
+  press "$D.notes"
+  press "$D.notes.clear"
+  named "$D.notes.clear" "Confirm*"
+  named "$D.notes" "Notes 1"
+  press "$D.notes.clear"
+  named "$D.notes" "Notes 0"
+  shows "$D.notes.dialog"
+  key escape
+  hides "$D.notes.dialog"
+
+drive "The header sends a document's marks to the session the user picks, and the document's shortcut sends them too"
+  W=$(folder)
+  O=$(folder)
+  write_plan "$W/plan.md" "Plan three"
+  A=$(talker "$W" marks-k)
+  B=$(talker "$O" marks-l)
+  on "$A"
+  attn open "$W/plan.md" --session "$A"
+  tile_opens "Plan three"
+  named "$D.send.to" "Annotation destination: marks-k"
+  press "$D.send.to"
+  shows "$D.send.menu.0"
+  press "$(keyed "$D.send.menu." marks-l)"
+  named "$D.send.to" "Annotation destination: marks-l"
+  select_line "$E.line.2.text"
+  press "$E.label.this-is-wrong"
+  named "$D.send" "Send 1 to marks-l"
+  press "$D.send"
+  named "$D.notes" "Notes 0"
+  sees "$B" "Read the annotations."
+  becomes "Cache the layout before the first paint." got "$O"
+  settle "$B"
+  select_line "$E.line.4.text"
+  press "$E.label.this-is-wrong"
+  named "$D.send" "Send 1 to marks-l"
+  key markdown.sendAnnotations
+  named "$D.notes" "Notes 0"
+  becomes "A list item" got "$O"
+  _peek "$A"
+  lacks "Read the annotations."
+
+drive "The comment shortcut and the palette open the comment box, Enter saves the comment, and the picker offers the other labels"
+  W=$(folder)
+  write_plan "$W/plan.md" "Plan four"
+  A=$(talker "$W" marks-m)
+  on "$A"
+  attn open "$W/plan.md" --session "$A"
+  tile_opens "Plan four"
+  C=notebook.tile.$TILE.comment.field
+  select_line "$E.line.2.text"
+  key notebook.comment
+  shows "$C"
+  text "By the key."
+  key enter
+  hides "$C"
+  named "$D.notes" "Notes 1"
+  select_line "$E.line.4.text"
+  pick "add comment on selection" notebook-comment
+  shows "$C"
+  text "By the palette."
+  key escape
+  hides "$C"
+  named "$D.notes" "Notes 1"
+  select_line "$E.line.6.text"
+  press "$E.label-picker"
+  shows "$E.label.pick.verify-this"
+  press "$E.label.pick.verify-this"
+  named "$D.notes" "Notes 2"
+  press "$D.notes"
+  holds "$D.notes.dialog" "By the key."
+  holds "$D.notes.dialog" "Verify this"
+
+drive "The Notebook and a tile share a note's marks through a relaunch, and the Notebook sends them to the agent chosen there"
+  W=$(folder)
+  O=$(folder)
+  write_plan "$W/plan.md" "Plan five"
+  A=$(talker "$W" marks-n)
+  B=$(talker "$O" marks-o)
+  on "$A"
+  attn open "$W/plan.md" --session "$A"
+  tile_opens "Plan five"
+  select_line "$E.line.2.text"
+  press "$E.label.clarify-this"
+  named "$D.notes" "Notes 1"
+  relaunch
+  on "$A"
+  to_tile "$TILE"
+  named "$D.notes" "Notes 1"
+  setting notebook.root "$W"
+  key notebook.openFullscreen
+  shows notebook.panel
+  key file.open
+  text plan
+  key enter
+  named notebook.document.title plan
+  named notebook.notes "Notes 1"
+  select_line notebook.editor.line.6.text
+  press notebook.editor.label.i-agree
+  named notebook.notes "Notes 2"
+  key notebook.chooseAgent
+  press "notebook.agent.session.$B"
+  named notebook.send "Send 2 to marks-o"
+  press notebook.send
+  hides notebook.notes
+  sees "$B" "Read the annotations."
+  run got "$O"
+  prints "Clarify this"
+  prints "I agree"
+  press notebook.close
+  named "$D.notes" "Notes 0"
+
+drive "Marks on a seed that nobody tends go to its log, and typing over a selection starts a comment"
+  W=$(folder)
+  A=$(talker "$W" marks-p)
+  on "$A"
+  plant "Marks without a tender" "The seed opens with a paragraph."
+  attn open "$SEED" --session "$A"
+  tile_opens "Marks without a tender"
+  select_line b0
+  press "$D.toolbar.label.clarify-this"
+  named "$D.send" "Note on seed 1"
+  select_line b0
+  shows "$D.toolbar"
+  text "Says who?"
+  shows "$D.composer.field"
+  key "$SAVE"
+  named "$D.send" "Note on seed 2"
+  select_line b0
+  shows "$D.toolbar"
+  key alt+3
+  named "$D.send" "Note on seed 3"
+  press "$D.send"
+  named "$D.notes" "Notes 0"
+  becomes "Clarify this" ./attn seed notes "$SEED"
+  prints "Says who?"
+  prints "Verify this"
+
+drive "Marks on a seed go to the session that tends it, and the menu leaves them on the log instead"
+  W=$(folder)
+  A=$(talker "$W" marks-q)
+  on "$A"
+  plant "Marks for a tender" "The seed opens with a paragraph."
+  say "$A" "tend $SEED"
+  becomes "tended" ./attn seed show "$SEED"
+  attn open "$SEED" --session "$A"
+  tile_opens "Marks for a tender"
+  select_line b0
+  press "$D.toolbar.label.this-is-wrong"
+  named "$D.send" "Send 1*"
+  press "$D.send"
+  named "$D.notes" "Notes 0"
+  sees "$A" "Read the annotations."
+  run got "$W"
+  prints "This is wrong"
+  prints "$SEED"
+  select_line b0
+  press "$D.toolbar.label.i-agree"
+  press "$D.send.menu"
+  named "$D.send.menu.0" "Note on seed"
+  press "$D.send.menu.0"
+  named "$D.notes" "Notes 0"
+  becomes "I agree" ./attn seed notes "$SEED"
+
+drive "A drawn diagram takes a comment as a whole, in a seed and in a markdown file"
+  W=$(folder)
+  A=$(talker "$W" marks-r)
+  on "$A"
+  FENCE=$(printf '```mermaid\nflowchart LR\n  a --> b\n```')
+  plant "Marks on a diagram" "$FENCE"$'\n\n'"$FENCE"
+  attn open "$SEED" --session "$A"
+  tile_opens "Marks on a diagram"
+  hover b1
+  press "$(bridge tree | jq -r --arg start "$D.diagram." '[.. | objects | .key? // empty | select(startswith($start) and endswith(".comment"))] | last')"
+  text "Name the arrow."
+  key "$SAVE"
+  named "$D.notes" "Notes 1"
+  press b1
+  holds "$D.notes.dialog" "Name the arrow."
+  key escape
+  hides "$D.notes.dialog"
+  press "$D.send"
+  named "$D.notes" "Notes 0"
+  becomes "Name the arrow." ./attn seed notes "$SEED"
+  printf '# Plan six\n\n%s\n' "$FENCE" > "$W/plan.md"
+  attn open "$W/plan.md" --session "$A"
+  tile_opens "Plan six"
+  hover "$E.line.2"
+  press "$E.line.2.comment"
+  text "Name the box."
+  key "$SAVE"
+  named "$D.notes" "Notes 1"
+  press "$D.send"
+  sees "$A" "Read the annotations."
+  run got "$W"
+  prints "Name the box."
+  prints "flowchart LR"
+
+drive "With attn docs on, a seed's Annotate button comments on the block with the cursor, and a diagram still takes a comment"
+  setting attn_docs_enabled true
+  W=$(folder)
+  A=$(talker "$W" marks-s)
+  on "$A"
+  plant "Marks in attn docs" "The seed opens with a paragraph."$'\n\n'"A second one follows."$'\n\n'"$(printf '```mermaid\nflowchart LR\n  a --> b\n```')"
+  attn open "$SEED" --session "$A"
+  tile_opens "Marks in attn docs"
+  P=seed-tile.$TILE.plan.editor
+  shows "$P.annotate"
+  press "$(bridge tree | jq -r '.. | objects | select(.value? == "A second one follows.") | .key')"
+  press "$P.annotate"
+  holds "$P.annotate.composer" "A second one follows."
+  text "Which one?"
+  key "$SAVE"
+  named "$P.annotations.count" "1 annotation"
+  press "$P.annotate"
+  shows "$P.annotate.input"
+  text "Not this."
+  key escape
+  hides "$P.annotate.input"
+  DRAWING=$(keyed "$P.block." "Toggle Mermaid diagram source")
+  hover "${DRAWING%.mermaid-toggle}"
+  press "$(keyed "$D.diagram." "Comment on diagram")"
+  text "Name the arrow."
+  key "$SAVE"
+  named "$D.send" "Note on seed 2"
+  press "$D.send"
+  becomes 'Feedback on: "A second one follows."' ./attn seed notes "$SEED"
+  prints "> Which one?"
+  prints "> Name the arrow."
+  lacks "Not this."

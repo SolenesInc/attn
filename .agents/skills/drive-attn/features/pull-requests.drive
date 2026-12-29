@@ -1,0 +1,592 @@
+app
+opened() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1600, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
+W=$(folder)
+MOCK=mock.github.local
+mock() { run node app/scripts/real-app-harness/mock-github-cli.mjs "$1"; }
+mock ensure
+exits 0
+mkdir "$W/bin" "$W/projects"
+printf '#!/bin/sh\necho "$1" >> "%s/opened"\n' "$W" > "$W/bin/xdg-open"
+printf '#!/bin/sh\necho "$@" >> "%s/gh-asked"\ncat "%s/gh-answer"\n' "$W" "$W" > "$W/bin/gh"
+chmod +x "$W/bin/xdg-open" "$W/bin/gh"
+export PATH=$W/bin:$PATH
+relaunch
+cat > "$W/tools.sh" <<'S'
+curl -s -H "Authorization: Bearer $ATTN_AGENT_CREDENTIAL" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' "http://127.0.0.1:$ATTN_WS_PORT/mcp" -d "$(jq -nc --arg name "$1" --arg script "$2" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: $name, arguments: {script: $script}}}')" | jq -r '.result.content[].text'
+S
+jq -n --arg tools "$W/tools.sh" '
+  def url: {type: "capture", name: "url", pattern: "(https://\\S+)"};
+  def pr($words; $args): {includes: $words, actions: [url, {type: "attn", args: (["pr"] + $args)}]};
+  def script($words; $tool; $verb): {includes: $words, actions: [url, {type: "exec", cmd: "bash", args: [$tools, $tool, ("return " + $verb + "({url: \"{{url}}\"})")]}]};
+  {version: 1, minimumWorkingMs: 300, turns: [
+    pr("record it"; ["record", "{{url}}"]),
+    pr("forget it"; ["forget", "{{url}}"]),
+    pr("stop watching"; ["unwatch", "{{url}}"]),
+    pr("watch for Codex"; ["watch", "{{url}}", "--mode", "codex"]),
+    pr("watch for Dana"; ["watch", "{{url}}", "--mode", "formal-review", "--reviewer", "dana-park"]),
+    pr("watch wrongly"; ["watch", "{{url}}", "--mode", "codex", "--reviewer", "dana-park"]),
+    pr("watch it"; ["watch", "{{url}}"]),
+    script("script records"; "attn_record"; "pr_record"),
+    script("script forgets quietly"; "attn_record"; "pr_forget"),
+    script("script forgets"; "attn_do"; "pr_forget")
+  ]}' > "$W/.attn-mock-agent.json"
+
+control() { curl -sS --fail -H 'content-type: application/json' "$ATTN_MOCK_GH_URL/__control$1" "${@:2}"; }
+requests() { control "" | jq -r '.requests[] | "\(.method) \(.path)"'; }
+repo() { REPO=drive$RANDOM/$1; }
+pulls() {
+  run control /seed -d "$(jq -nc --arg repo "$REPO" --argjson prs "$1" '{prs: ($prs | map({repo: $repo, roles: ["author"], author: "harness-user"} + .))}')"
+  exits 0
+}
+url() { echo "https://$MOCK/$REPO/pull/$1"; }
+row() { echo "home.pr.$MOCK:$REPO#$1"; }
+button() {
+  hover "$(row "$1")"
+  press "$(row "$1").$2"
+}
+go_home() {
+  key session.goToDashboard
+  state window '.view == "Home"'
+}
+refreshed() { WITHIN=30 named home.prs.refresh "Refresh PRs"; }
+polls() {
+  refreshed
+  key session.refreshPRs
+  refreshed
+}
+lists() {
+  go_home
+  pulls "$1"
+  polls
+}
+opens() {
+  [ "$(uname -s)" = Linux ] || return 0
+  becomes "$1" cat "$W/opened"
+}
+pane_of() { bridge state '{"of": "desktops"}' | jq -r --arg id "$1" '.[].panes[] | select(.session_id == $id) | "tile." + .pane_id'; }
+starts() {
+  local earlier
+  earlier=$(cat "$W/started" 2> /dev/null || true)
+  [ -z "$earlier" ] || wsctl rm-session --id "$earlier"
+  A=$(agent "$1" "$W")
+  echo "$A" > "$W/started"
+  press "sidebar.session.$A"
+  onscreen "$A"
+  T=$(pane_of "$A").details
+}
+_described() { _bridge tree && jq -e --arg key "$1" --arg text "$2" 'any(.. | objects; .key == $key and ((.description // "") | contains($text)))' <<< "$OUT" > /dev/null; }
+described() { WITHIN=${WITHIN:-5} _until _described "$1" "$2" || _fail "$1 is not described as: $2" "$(jq -r --arg key "$1" '.. | objects | select(.key? == $key) | .description' <<< "$OUT")"; }
+clone_of() {
+  git clone -q "$W/origin.git" "$1"
+  git -C "$1" remote set-url origin "https://$MOCK/$2.git"
+  git -C "$1" config "url.$W/origin.git.insteadOf" "https://$MOCK/$2.git"
+}
+_newest_in() { STARTED=$(wsctl list 2> /dev/null | jq -er --arg cwd "$1" --arg known "${STARTED:-}" 'first(.sessions[] | select(.directory == $cwd and .id != $known) | .id)'); }
+started_at() {
+  _until _newest_in "$1" || _fail "no session started in $1" "$(wsctl list 2> /dev/null | jq -c '.sessions[] | [.label, .directory, .state]')"
+  closes "$STARTED"
+}
+labels() { wsctl list 2> /dev/null | jq -r '.sessions[].label'; }
+watch() { ./attn pr status --session "$A" --json 2> /dev/null | jq -r '.[] | "\(.watch_mode),\(.watch_health) \(.watch_mode) by \(.watch_reviewer)"'; }
+clipboard() { if [ "$(uname -s)" = Darwin ]; then pbpaste; else xclip -o -selection clipboard; fi; }
+
+drive "Home lists the user's own pull requests, then the review requests by repository, and leaves drafts out"
+  repo atlas
+  lists '[{"number": 1, "title": "Mine"}, {"number": 2, "title": "Not ready"}, {"number": 3, "title": "Theirs", "roles": ["review-requested"], "author": "dana-park"}, {"number": 4, "title": "Machine", "roles": ["review-requested"], "author": "renovate-bot"}]'
+  shows "$(row 2)"
+  named "$(row 1).open" "atlas #1: Mine"
+  named "$(row 1).role" "Yours"
+  named "$(row 3).open" "#3: Theirs"
+  named "$(row 3).role" "Review requested"
+  named "$(row 4).role" "Review requested by a bot"
+  holds home.prs.yours "Mine"
+  omits home.prs.yours "Theirs"
+  holds "home.prs.repo.$REPO" "Theirs"
+  above home.prs.yours "home.prs.repo.$REPO"
+  named home.prs.count "4 need attention"
+  lists '[{"number": 1, "title": "Mine"}, {"number": 2, "title": "Not ready", "draft": true}]'
+  hides "$(row 2)"
+  shows "$(row 1)"
+  named home.prs.count "1 need attention"
+
+drive "The refresh key and the card's button poll GitHub, and a failed poll marks the button until a poll succeeds"
+  repo refresh
+  lists '[{"number": 1, "title": "First"}]'
+  shows "$(row 1)"
+  pulls '[{"number": 1, "title": "First"}, {"number": 2, "title": "Second"}]'
+  press home.prs.refresh
+  refreshed
+  shows "$(row 2)"
+  trap 'mock ensure' EXIT
+  mock stop
+  prints '"stopped": true'
+  polls
+  described home.prs.refresh "failed to fetch PRs"
+  shows "$(row 2)"
+  mock ensure
+  exits 0
+  pulls '[{"number": 3, "title": "Third"}]'
+  polls
+  shows "$(row 3)"
+  hides "$(row 2)"
+  described home.prs.refresh "Refresh PRs ("
+
+drive "Without pressing a key, attn lists a new pull request and its checks within 90 seconds"
+  repo timer
+  go_home
+  pulls '[{"number": 1, "mergeableState": "clean"}, {"number": 2, "mergeableState": "blocked"}, {"number": 3, "mergeableState": "dirty"}]'
+  WITHIN=100 named "$(row 1).ci" "CI success"
+  named "$(row 2).ci" "CI pending"
+  named "$(row 3).ci" "CI failure"
+
+drive "Approving a pull request reaches GitHub, confirms the approval, marks the row, and removes it from the count"
+  repo approve
+  lists '[{"number": 1, "roles": ["review-requested"], "author": "dana-park"}, {"number": 2, "roles": ["review-requested"], "author": "dana-park"}]'
+  named home.prs.count "2 need attention"
+  button 1 approve
+  named "$(row 1).approve" "Approved"
+  named "$(row 1).approve" "Approve"
+  shows "$(row 1).approved"
+  named home.prs.count "1 need attention"
+  hides "$(row 2).approved"
+  becomes "POST /repos/$REPO/pulls/1/reviews" requests
+
+drive "Merge asks for confirmation, Escape returns focus to the button, and a confirmed merge removes the row"
+  repo merge
+  lists '[{"number": 1}, {"number": 2}]'
+  button 1 merge
+  named home.prs.merge-dialog "Merge PR #1?"
+  key escape
+  hides home.prs.merge-dialog
+  is "$(row 1).merge" focused
+  button 1 merge
+  press home.prs.merge.cancel
+  hides home.prs.merge-dialog
+  run requests
+  lacks "/repos/$REPO/pulls/1/merge"
+  button 1 merge
+  press home.prs.merge.confirm
+  named "$(row 1).merge" "Merged"
+  hides "$(row 1)"
+  shows "$(row 2)"
+  becomes "PUT /repos/$REPO/pulls/1/merge" requests
+  run requests
+  lacks DELETE
+
+drive "A muted pull request disappears at once and stays hidden after a poll"
+  repo mute
+  lists '[{"number": 1}, {"number": 2}]'
+  button 1 mute
+  hides "$(row 1)"
+  pulls '[{"number": 1}, {"number": 2}, {"number": 3}]'
+  polls
+  shows "$(row 3)"
+  hides "$(row 1)"
+  relaunch
+  go_home
+  shows "$(row 3)"
+  hides "$(row 1)"
+
+drive "A muted repository and a muted author leave Home, and Settings brings both back"
+  repo loud
+  LOUD=$REPO
+  THEIRS=$(row 1)
+  OWN=$(row 2)
+  repo calm
+  AUTHOR=author$RANDOM
+  lists "[{\"repo\": \"$LOUD\", \"number\": 1, \"roles\": [\"review-requested\"], \"author\": \"dana-park\"}, {\"repo\": \"$LOUD\", \"number\": 2}, {\"number\": 3, \"roles\": [\"review-requested\"], \"author\": \"$AUTHOR\"}, {\"number\": 4}]"
+  shows "$OWN"
+  press "home.prs.repo.$LOUD.mute"
+  hides "$THEIRS"
+  hides "$OWN"
+  button 3 mute-author
+  hides "$(row 3)"
+  shows "$(row 4)"
+  page hygiene
+  shows "settings.muted.repo.$LOUD"
+  shows "settings.muted.author.$AUTHOR"
+  press "settings.unmute.repo.$LOUD"
+  hides "settings.muted.repo.$LOUD"
+  press "settings.unmute.author.$AUTHOR"
+  hides "settings.muted.author.$AUTHOR"
+  key escape
+  shows "$THEIRS"
+  shows "$OWN"
+  shows "$(row 3)"
+
+drive "A repository's group folds and unfolds"
+  repo folds
+  lists '[{"number": 1, "roles": ["review-requested"]}]'
+  shows "$(row 1)"
+  press "home.prs.repo.$REPO.fold"
+  hides "$(row 1)"
+  named "home.prs.repo.$REPO.fold" "folds, 1 review"
+  press "home.prs.repo.$REPO.fold"
+  shows "$(row 1)"
+
+drive "A row opens the pull request, and new comments after that visit mark the row Updated until the next visit"
+  repo visit
+  lists '[{"number": 1, "comments": 1}]'
+  press "$(row 1).open"
+  opens "$(url 1)"
+  hides "$(row 1).updated"
+  pulls '[{"number": 1, "comments": 2}]'
+  polls
+  shows "$(row 1).updated"
+  press "$(row 1).open"
+  hides "$(row 1).updated"
+
+drive "A row says where its pull request is in the merge queue"
+  repo queue
+  lists '[{"number": 1, "mergeQueueEntry": {"state": "AWAITING_CHECKS", "position": 2}}, {"number": 2}]'
+  named "$(row 1).queue" "In the merge queue #2: awaiting checks (AWAITING_CHECKS)"
+  hides "$(row 2).queue"
+  pulls '[{"number": 1, "mergeQueueEntry": {"state": "UNMERGEABLE", "position": 1}}, {"number": 2}]'
+  polls
+  named "$(row 1).queue" "In the merge queue #1: cannot merge (UNMERGEABLE)"
+  pulls '[{"number": 1}, {"number": 2}]'
+  polls
+  hides "$(row 1).queue"
+
+drive "An agent records a pull request, and its tile and sidebar row name that pull request until the agent forgets it"
+  repo record
+  pulls '[{"number": 1, "title": "Record me", "mergeableState": "clean"}]'
+  starts pr-record
+  hides "$T"
+  say "$A" "record it $(url 1)"
+  sees "$A" "recorded https://"
+  named "$T" "Pull request record#1 details"
+  named "sidebar.session.$A.pr" "$MOCK/$REPO#1 · open*"
+  say "$A" "forget it $(url 1)"
+  sees "$A" "forgot https://"
+  hides "$T"
+  hides "sidebar.session.$A.pr"
+  attn pr ls --session "$A"
+  prints "has opened no pull requests"
+
+drive "The tile follows the pull request on GitHub until it is merged"
+  repo follow
+  pulls '[{"number": 1, "title": "Follow me", "mergeableState": "blocked"}]'
+  starts pr-follow
+  attn pr record "$(url 1)" --session "$A"
+  prints "recorded $(url 1)"
+  press "$T"
+  holds "$T.popover.verdict" "Waiting for GitHub"
+  WITHIN=40 holds "$T.popover.verdict" "Checks running"
+  named "$T.popover.title" "Follow me"
+  named "$T.popover.gates.0" "Checks running"
+  named "$T.popover.gates.1" "Review none requested"
+  named "$T.popover.gates.2" "Merge blocked"
+  pulls '[{"number": 1, "title": "Follow me", "mergeableState": "clean", "reviews": [{"state": "APPROVED"}]}]'
+  WITHIN=40 holds "$T.popover.verdict" "Ready to merge"
+  pulls '[{"number": 1, "title": "Follow me", "state": "closed", "merged": true}]'
+  WITHIN=40 holds "$T.popover.verdict" "Merged"
+  named "sidebar.session.$A.pr" "* · merged · Follow me"
+  key escape
+  hides "$T.popover"
+
+drive "Pull request details open from the tile button, the shortcut, and the palette, and the keyboard selects, opens, and copies a pull request"
+  repo details
+  starts pr-details
+  attn pr record "$(url 1)" --session "$A"
+  exits 0
+  attn pr record "$(url 2)" --session "$A"
+  exits 0
+  named "$T" "Pull request details#2 details"
+  press "$T"
+  is "$T.popover" focused
+  key escape
+  hides "$T.popover"
+  pick "show pull requests" show-pull-requests
+  is "$T.popover" focused
+  key escape
+  hides "$T.popover"
+  key session.details
+  named "$T.popover" "Pull request details#2"
+  key down
+  named "$T.popover" "Pull request details#1"
+  key enter
+  opens "$(url 1)"
+  key c
+  becomes "$(url 1)" clipboard
+  key session.details
+  hides "$T.popover"
+
+drive "Resting the pointer on the tile button shows the pull request details while keeping keyboard focus in the terminal until the details shortcut pins them"
+  repo rest
+  starts pr-rest
+  attn pr record "$(url 1)" --session "$A"
+  hover "$T"
+  shows "$T.popover"
+  text "still typing"
+  sees "$A" "still typing"
+  key session.details
+  is "$T.popover" focused
+  hover "sidebar.session.$A"
+  shows "$T.popover"
+  key escape
+  hides "$T.popover"
+
+drive "A watch keeps its mode, says that it is delayed while GitHub does not answer, and ends with unwatch"
+  repo watch
+  starts pr-watch
+  say "$A" "watch it $(url 1)"
+  sees "$A" "watching https://"
+  becomes "green,delayed" watch
+  say "$A" "watch for Codex $(url 1)"
+  becomes "codex" watch
+  say "$A" "watch for Dana $(url 1)"
+  becomes "formal-review by dana-park" watch
+  press "$T"
+  holds "$T.popover.verdict" "Waiting for GitHub"
+  holds "$T.popover.watch" "Watch delayed: "
+  key escape
+  say "$A" "watch wrongly $(url 1)"
+  sees "$A" "--reviewer is"
+  becomes "formal-review by dana-park" watch
+  say "$A" "stop watching $(url 1)"
+  sees "$A" "stopped watching https://"
+  attn pr status --session "$A"
+  prints "has no watched pull requests"
+  attn pr ls --session "$A"
+  prints "$REPO#1"
+
+drive "An agent's script records a pull request, and forgetting it needs the tool that acts"
+  repo script
+  starts pr-script
+  say "$A" "script records $(url 1)"
+  becomes "$REPO#1" ./attn pr ls --session "$A"
+  say "$A" "script forgets quietly $(url 1)"
+  sees "$A" "attn_do"
+  attn pr ls --session "$A"
+  prints "$REPO#1"
+  say "$A" "script forgets $(url 1)"
+  becomes "has opened no pull requests" ./attn pr ls --session "$A"
+
+drive "The output of gh pr create in a harness records the pull request"
+  repo hook
+  starts pr-hook
+  TERMINAL=$(wsctl list 2> /dev/null | jq -r --arg id "$A" '.terminal_bindings[] | select(.session_id == $id) | .terminal_id')
+  report() { jq -nc --arg command "$1" --arg url "$2" '{tool_name: "Bash", tool_input: {command: $command}, tool_response: {stdout: $url}}' | ./attn _hook-tool-use "$TERMINAL"; }
+  run report "gh pr view" "$(url 1)"
+  exits 0
+  run report "gh pr create --fill" "$(url 2)"
+  exits 0
+  named "$T" "Pull request hook#2 details"
+  attn pr ls --session "$A"
+  prints "$REPO#2"
+  lacks "$REPO#1"
+
+drive "A watch for a seed is listed under the seed and not under the session, and ends when the seed closes"
+  repo seed
+  starts pr-seed
+  attn seed plant "Pull request drive $RANDOM"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  trap './attn seed wither "$SEED" -m "Pull request drive" --force' EXIT
+  attn pr watch "$(url 1)" --seed "$SEED" --session "$A"
+  exits 0
+  attn pr ls --seed "$SEED" --session "$A"
+  prints "$REPO#1"
+  attn pr status --session "$A"
+  prints "has no watched pull requests"
+  attn seed wither "$SEED" -m "Pull request drive"
+  exits 0
+  attn pr ls --seed "$SEED" --session "$A"
+  lacks "$REPO#1"
+  attn pr watch "$(url 1)" --seed "$SEED" --session "$A"
+  exits 5
+  prints "a closed seed cannot watch a pull request"
+
+drive "The watch of a closed session can still be read and stopped from a shell"
+  repo closed
+  starts pr-closed
+  attn pr watch "$(url 1)" --session "$A"
+  exits 0
+  attn agent close "$A" -m "Pull request drive" --source-session "$A"
+  exits 0
+  becomes gone eval '[ -n "$(session "$A" .id)" ] || echo gone'
+  attn pr ls --session "$A"
+  prints "green"
+  attn pr unwatch "$(url 1)" --session "$A"
+  prints "stopped watching $(url 1)"
+  attn pr status --session "$A"
+  prints "has no watched pull requests"
+
+drive "A shell outside a session must name a session, and an unknown session is refused"
+  repo shell
+  attn pr record "$(url 1)"
+  exits 2
+  prints "no session"
+  attn pr ls --session 00000000-0000-4000-8000-000000000000
+  exits 5
+  prints "unknown session"
+
+drive "The switch in Settings and the shell change the same setting for the user's own comments"
+  setting pull_requests.own_comments quiet
+  page agents
+  SWITCH=settings.toggle.pull_requests.own_comments
+  press "$SWITCH"
+  is "$SWITCH" checked
+  becomes ring ./attn settings get pull_requests.own_comments
+  press "$SWITCH"
+  becomes quiet ./attn settings get pull_requests.own_comments
+  attn settings set pull_requests.own_comments ring
+  is "$SWITCH" checked
+  key escape
+
+drive "The launch text of a harness that cannot report pull requests asks the agent to record them"
+  attn prompts render session launch --set self_report_pull_requests=true
+  prints "attn pr record <url>"
+  attn prompts render session launch
+  exits 0
+  lacks "attn pr record <url>"
+
+drive "wait-ready ends with an exit code of its own for each kind of news"
+  repo wait
+  github() { jq -nc --arg url "$(url 1)" --argjson pr "$1" '{data: {repository: {pullRequest: ({number: 1, url: $url, title: "Wait", state: "OPEN", headRefOid: "abc", headRefName: "wait", mergeStateStatus: "CLEAN", commits: {nodes: [{commit: {statusCheckRollup: {contexts: {nodes: [{__typename: "StatusContext", id: "c", context: "ci", state: "SUCCESS"}]}}}}]}} + $pr)}}}' > "$W/gh-answer"; }
+  waits() { attn pr wait-ready "$(url 1)" --reset --timeout 2s --interval 1s "$@"; }
+  attn pr wait-ready 1
+  exits 2
+  prints "--repo is required when the target is a number"
+  github '{}'
+  waits
+  exits 0
+  prints "ready: "
+  grep -q "pullRequest(number:" "$W/gh-asked"
+  github '{"mergeStateStatus": "BLOCKED", "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [{"__typename": "StatusContext", "id": "c", "context": "ci", "state": "FAILURE"}]}}}}]}}'
+  waits
+  exits 1
+  github '{"mergeStateStatus": "BLOCKED", "reviewDecision": "CHANGES_REQUESTED"}'
+  waits
+  exits 3
+  github '{"state": "MERGED", "merged": true}'
+  waits
+  exits 5
+  github '{"mergeStateStatus": "BLOCKED", "reviewDecision": "REVIEW_REQUIRED"}'
+  waits
+  exits 124
+  github '{"mergeStateStatus": "BLOCKED", "reviewDecision": "REVIEW_REQUIRED", "comments": {"nodes": [{"id": "news", "bodyText": "Please look", "createdAt": "2026-01-01T00:00:00Z", "author": {"__typename": "User", "login": "dana-park"}}]}}'
+  attn pr wait-ready "$(url 1)" --timeout 2s --interval 1s
+  exits 4
+  prints "dana-park: Please look"
+  attn pr wait-ready "$(url 1)" --timeout 2s --interval 1s
+  exits 124
+
+drive "New worktree session starts on the pull request's branch in the user's clone, and a second session shares that worktree"
+  repo tree
+  setting new_session_agent ""
+  setting projects_directory "$W/projects"
+  git init -q -b main "$W/seed"
+  git -C "$W/seed" -c user.name=Drive -c user.email=drive@example.com commit -q --allow-empty -m Start
+  git -C "$W/seed" branch topic
+  git clone -q --bare "$W/seed" "$W/origin.git"
+  CLONE=$W/projects/my-clone
+  clone_of "$CLONE" "$REPO"
+  clone_of "$W/projects/tree" "drive/other"
+  lists '[{"number": 1, "headRef": "topic"}]'
+  button 1 new
+  shows harness-menu-menu
+  press harness-menu.codex
+  started_at "$CLONE--topic"
+  FIRST=$STARTED
+  becomes "codex tree#1" session "$FIRST" '"\(.agent) \(.label)"'
+  onscreen "$FIRST"
+  go_home
+  hover "$(row 1)"
+  press "$(row 1).new"
+  hides harness-menu-menu
+  started_at "$CLONE--topic"
+  [ "$(git -C "$CLONE" worktree list | wc -l)" = 2 ] || _fail "the clone has more than one worktree"
+  [ "$(git -C "$W/projects/tree" worktree list | wc -l)" = 1 ] || _fail "the other clone got a worktree"
+  attn worktree delete --close-sessions "$CLONE--topic"
+  exits 0
+
+drive "H on a focused row asks for the harness of a new worktree session"
+  repo harness
+  setting new_session_agent codex
+  lists '[{"number": 1}]'
+  button 1 merge
+  key escape
+  is "$(row 1).merge" focused
+  key h
+  is harness-menu.codex checked
+  key escape
+  hides harness-menu-menu
+
+drive "With no clone on any machine, the launch clones the repository and shows the reason in the launch tile when cloning fails"
+  repo absent
+  setting new_session_agent codex
+  setting projects_directory "$W/projects"
+  lists '[{"number": 1, "headRef": "topic"}]'
+  button 1 new
+  becomes "absent#1" labels
+  FAILED=$(wsctl list 2> /dev/null | jq -r '.sessions[] | select(.label == "absent#1") | .id')
+  closes "$FAILED"
+  WITHIN=15 holds "launch.$FAILED" "Cloning https://$MOCK/$REPO.git"
+  named "launch.$FAILED.failed" "cloning https://$MOCK/$REPO.git*Could not resolve host*"
+  shows "launch.$FAILED.retry"
+  shows "launch.$FAILED.change"
+  press "launch.$FAILED.close"
+  hides "launch.$FAILED"
+
+drive "With no clone on any machine, the launch clones the repository into the projects directory"
+  repo fresh
+  setting new_session_agent codex
+  setting projects_directory "$W/projects"
+  mkdir "$W/git"
+  git init -q -b main "$W/new"
+  git -C "$W/new" -c user.name=Drive -c user.email=drive@example.com commit -q --allow-empty -m Start
+  git -C "$W/new" branch topic
+  git clone -q --bare "$W/new" "$W/new.git"
+  printf '#!/bin/sh\nexport GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.%s.insteadOf" GIT_CONFIG_VALUE_0="https://%s.git"\nexec "%s" "$@"\n' "$W/new.git" "$MOCK/$REPO" "$(command -v git)" > "$W/git/git"
+  chmod +x "$W/git/git"
+  trap restart_daemon EXIT
+  restart_daemon "PATH=$W/git:$PATH"
+  lists '[{"number": 1, "headRef": "topic"}]'
+  button 1 new
+  started_at "$W/projects/fresh--topic"
+  there "$W/projects/fresh/.git"
+  attn worktree delete --close-sessions "$W/projects/fresh--topic"
+  exits 0
+
+drive "A daemon that does not poll GitHub says so on Home and in Settings, and keeps what agents recorded"
+  repo off
+  starts pr-off
+  attn pr watch "$(url 1)" --session "$A"
+  exits 0
+  page connectivity
+  holds settings.github.hosts "$MOCK"
+  key escape
+  trap restart_daemon EXIT
+  restart_daemon ATTN_MOCK_GH_URL=
+  go_home
+  named home.prs.empty "GitHub polling is off for instance $ATTN_INSTANCE.*"
+  hides home.prs.count
+  polls
+  described home.prs.refresh "GitHub client not available"
+  page connectivity
+  named settings.github.polling-off "GitHub polling is off for instance $ATTN_INSTANCE.*"
+  key escape
+  attn pr ls --session "$A"
+  prints "$REPO#1"
+  prints "green"
+  attn pr unwatch "$(url 1)" --session "$A"
+  exits 0
+
+drive "On the Home desktop, the Pull requests tile lists the same rows and approves with a key"
+  repo tile
+  setting surfaces_enabled true
+  setting modules_enabled true
+  state desktops 'any(.[]; .kind == "home")'
+  key session.goToDashboard
+  pulls '[{"number": 1, "roles": ["review-requested"], "author": "dana-park", "mergeQueueEntry": {"state": "QUEUED", "position": 2}}]'
+  TILE=tile.tile-module-pull-requests-pull-requests
+  press "$TILE:refresh"
+  ROW="$TILE:pr.$MOCK:$REPO#1"
+  WITHIN=30 named "$ROW" "#1: *"
+  named "$ROW.queue" "Queue #2"
+  key j
+  key j
+  key a
+  shows "$ROW.approved"
+  becomes "POST /repos/$REPO/pulls/1/reviews" requests
