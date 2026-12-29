@@ -157,6 +157,7 @@ const (
 	OutpostRemoveClosingSession    = "outpost-remove-closing-session"
 	HomeMoveFinished               = "home-move-finished"
 	HomeMoveChecking               = "home-move-checking"
+	HomeMoveNotebookFreezing       = "home-move-notebook-freezing"
 	HomeMoveTargetInstallingUnit   = "home-move-target-installing-unit"
 	OutpostViewsSending            = "outpost-views-sending"
 	OutpostBridgeDialed            = "outpost-bridge-dialed"

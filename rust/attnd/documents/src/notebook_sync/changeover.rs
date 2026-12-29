@@ -4,6 +4,7 @@
 use std::io::ErrorKind;
 use std::time::SystemTime;
 
+use attn_foundation::crashpoint;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 
@@ -101,7 +102,9 @@ impl Daemon {
             state.go_index = Some(mark);
             Ok(())
         };
-        self.change_notebook_state(change).await
+        self.change_notebook_state(change).await?;
+        crashpoint::at("notebook-sync-changed-over").await;
+        Ok(())
     }
 
     /// From the first time that two machines are in sync, the tables know more than the Go index. A machine that lost its

@@ -35,6 +35,7 @@ use crate::home_move::archive::MovedDatabases;
 use crate::home_move::checks::{Plan, SSH};
 use crate::home_move_wrap_up::{MoveEnding, waits_for_letter_of, wire_agents};
 use crate::prelude::*;
+use attnd_base::home::home_move::target::FrozenFolder;
 use attnd_base::home::home_move::{Answer, Answered, exit_for_move, home_move_result};
 use attnd_base::pausepoints;
 use attnd_macros::methods;
@@ -82,6 +83,8 @@ gojson::from_json! {
     pub struct Stage {
         pub record: Record,
         pub home: MovedHome,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub notebook: Vec<FrozenFolder>,
     }
 
     #[derive(serde::Serialize)]
@@ -707,10 +710,19 @@ impl Daemon {
             }
         };
         steps.begin("fence");
+        self.sync_notebook_while_held();
         let held = self.hold_home(&id).await;
         self.home.moves.end_wrap_up();
-        let (mut steps, staged) = match held {
-            Ok(()) => self.stage_on_target(ctx, plan, &conn, &ending, steps).await,
+        let frozen = match held {
+            Ok(()) => self.freeze_notebook(ctx, &conn, &ending.to).await,
+            Err(err) => Err(err),
+        };
+        let (mut steps, staged) = match frozen {
+            Ok(notebook) => {
+                crashpoint::at("home-move-notebook-frozen").await;
+                self.stage_on_target(ctx, plan, notebook, &conn, &ending, steps)
+                    .await
+            }
             Err(err) => (steps, Err(err)),
         };
         let record = match staged {
@@ -768,6 +780,7 @@ impl Daemon {
     }
 
     async fn end_home_hold(self: &Arc<Self>) {
+        self.end_notebook_move();
         if let Err(err) = self.resume_home().await {
             self.logf(&format!("home: {err}"));
         }
@@ -778,15 +791,17 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         plan: Plan,
+        notebook: Vec<FrozenFolder>,
         conn: &Conn,
         ending: &MoveEnding,
         mut steps: Steps,
     ) -> (Steps, Result<Record, String>) {
         let copied = self.copy_of_the_home(ctx, plan, conn, ending).await;
-        let (mut record, stage, databases) = match copied {
+        let (mut record, mut stage, databases) = match copied {
             Ok(copied) => copied,
             Err(err) => return (steps, Err(err)),
         };
+        stage.notebook = notebook;
         steps.begin("copy");
         let snapshot = databases.home.clone();
         let (steps, sent) = self
@@ -916,6 +931,7 @@ impl Daemon {
                 target_stream: String::new(),
                 home_dir: own.home,
             },
+            notebook: Vec::new(),
         };
         let databases = MovedDatabases {
             home: snapshot,

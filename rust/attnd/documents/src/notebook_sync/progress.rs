@@ -18,7 +18,7 @@ use attnd_state::documents::sync_engine::Stands;
 
 pub const IN_SYNC: &str = "in_sync";
 
-const SYNCING: &str = "syncing";
+pub const SYNCING: &str = "syncing";
 
 const FIRST_SYNC: &str = "first_sync";
 

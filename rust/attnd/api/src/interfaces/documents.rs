@@ -13,6 +13,7 @@ use attnd_base::desktops_files::file_copies::LinkedFile;
 use attnd_base::documents::file_comments::{CommentReceiver, Commented, FileComment};
 use attnd_base::documents::live_docs::{Holder, Opening};
 use attnd_base::garden::file_transfers::Receipt;
+use attnd_base::home::home_move::target::FrozenFolder;
 use attnd_macros::interface;
 use attnd_state::daemon::Daemon;
 use attnd_state::documents::doc_backing::DocBacking;
@@ -121,4 +122,15 @@ pub trait DocumentsInterface {
     fn notebook_sync(&self) -> &Arc<attnd_state::documents::notebook_sync::NotebookSync>;
     async fn keep_notebook_stream(self: &Arc<Self>, ctx: &CancelCtx, conn: &Conn);
     async fn push_notebook_verdicts(&self, ctx: &CancelCtx, dial: &Arc<Dial>, conn: &Conn);
+    fn check_notebook_for_move(&self, daemon: &str, name: &str) -> Result<(), String>;
+    fn sync_notebook_while_held(&self);
+    fn close_notebook_sync(&self);
+    fn end_notebook_move(&self);
+    async fn freeze_notebook(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        conn: &Conn,
+        name: &str,
+    ) -> Result<Vec<FrozenFolder>, String>;
+    async fn take_over_notebook(self: &Arc<Self>, frozen: Vec<FrozenFolder>) -> Result<(), String>;
 }

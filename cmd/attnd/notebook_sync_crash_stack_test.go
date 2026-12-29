@@ -42,8 +42,11 @@ type syncedNotebook struct {
 }
 
 func newSyncedNotebook(t *testing.T) *syncedNotebook {
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	return newSyncedNotebookOn(t, testworld.PrepareOutpostPair(t, testworld.NewStack(t), testworld.NewStack(t)))
+}
+
+func newSyncedNotebookOn(t *testing.T, pair *testworld.OutpostPair) *syncedNotebook {
+	home, outpost := pair.Home, pair.Outpost
 	n := &syncedNotebook{t: t, pair: pair, home: notebookPath(home, "work"), texts: map[string]string{}}
 	n.outpost = filepath.Join(outpostCopyPlacement(outpost, "notebook", notebookPath(home)), "work")
 	names := []string{"both.md", "nested/note.md"}
@@ -206,7 +209,7 @@ func (n *syncedNotebook) start() {
 	n.pair.App = n.pair.Home.App()
 	state := awaitNotebookState(n.t, n.pair, protocol.OutpostNotebookStateInSync)
 	if got, want := protocol.Deref(state.Conflicts), len(n.conflicts)/2; got != want {
-		n.t.Fatalf("the first in_sync after a start counts %d conflict copies, not %d", got, want)
+		n.t.Fatalf("the first in_sync after a start counts %d conflict copies, not %d; the home has %q, the outpost %q", got, want, notes(n.t, n.home), notes(n.t, n.outpost))
 	}
 }
 

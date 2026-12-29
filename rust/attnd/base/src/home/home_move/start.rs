@@ -143,6 +143,7 @@ fn keep_notebook_as_copy(fs: &Fs, root: &str) -> Result<(), String> {
             .map_err(at("mkdir", &marks))?;
         write_private(fs, &filepath::join(&[&marks, "notebook-sync"]), b"")?;
         folder.initialized = true;
+        folder.go_home.clear();
     }
     let written = golang::json(&state).map_err(|err| err.to_string())?;
     let unfinished = format!("{path}.tmp");

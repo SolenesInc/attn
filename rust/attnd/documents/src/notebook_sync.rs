@@ -5,6 +5,7 @@ pub(crate) mod changeover;
 pub(crate) mod conflicts;
 pub(crate) mod copies;
 pub(crate) mod folder_list;
+pub(crate) mod moves;
 pub(crate) mod progress;
 pub(crate) mod state;
 pub(crate) mod streams;
@@ -32,7 +33,7 @@ use attnd_state::daemon::features::Features;
 use attnd_state::daemon::steps::Step;
 use attnd_state::documents::notebook_folders::NotebookFolder;
 use attnd_state::documents::notebook_sync::state::{FolderState, NotebookState};
-use attnd_state::documents::notebook_sync::{Folders, Known, NotebookSync, Run};
+use attnd_state::documents::notebook_sync::{Folders, ForMove, Known, NotebookSync, Run};
 use attnd_state::documents::sync_engine::{FolderStatus, Stands, Statuses, SyncEngine};
 
 const TRASH_DAYS: u32 = 30;
@@ -204,6 +205,9 @@ impl Daemon {
 
     /// None when there is no machine to sync with.
     async fn wanted_notebook_sync(&self) -> Result<Option<Wanted>, String> {
+        if self.notebook_sync().known.lock().for_move == ForMove::Closed {
+            return Ok(None);
+        }
         let status = self.enrollment_status();
         let (home, is_home) = (self.notebook_home(&status), status.is_home());
         let (mut peers, mut listed) = (Vec::new(), Vec::new());
@@ -252,6 +256,9 @@ impl Daemon {
     async fn configure_notebook_sync_now(self: &Arc<Self>) {
         let sync = self.notebook_sync();
         let _configuring = sync.configuring.lock().await;
+        if sync.known.lock().for_move == ForMove::GoesOn {
+            return;
+        }
         let waiting = sync.known.lock().restart.take();
         drop(waiting);
         let applied = self.apply_notebook_sync().await;
@@ -397,24 +404,30 @@ impl Daemon {
             }
             return Ok(Some((engine, ready, failed)));
         }
-        let Some(parent) = self.notebook_sync_parent(wanted) else {
+        let config = self.attnsync_config(wanted, folders);
+        let opened = SyncEngine::open_attnsync(&self.life, config).await?;
+        let Some(engine) = opened else {
             return Ok(None);
         };
-        let root = self.data_root.to_string_lossy().into_owned();
-        let config = attnsync::Config {
+        let parent = self.life.ctx().clone();
+        let follows = self.follow_engine(parent, engine, wanted, &ready).await;
+        Ok(follows.map(|engine| (engine, ready, failed)))
+    }
+
+    fn attnsync_config(
+        &self,
+        wanted: &Wanted,
+        folders: BTreeMap<String, attnsync_engine::FolderSpec>,
+    ) -> attnsync::Config {
+        let root = self.data_root.to_string_lossy();
+        attnsync::Config {
             tables: self.attnsync_dir(),
             trash: filepath::join(&[&root, "notebook-trash"]),
             device: self.daemon_instance_id.clone(),
             report_every: report_every(),
             folders,
             peers: wanted.peers.clone(),
-        };
-        let opened = SyncEngine::open_attnsync(&self.life, config).await?;
-        let Some(engine) = opened else {
-            return Ok(None);
-        };
-        let follows = self.follow_engine(parent, engine, wanted, &ready).await;
-        Ok(follows.map(|engine| (engine, ready, failed)))
+        }
     }
 
     fn attnsync_folders(

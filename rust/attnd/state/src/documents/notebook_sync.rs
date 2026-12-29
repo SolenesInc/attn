@@ -40,6 +40,17 @@ pub struct Run {
     pub statuses: Statuses,
 }
 
+/// What a move of the home asks of the sync.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ForMove {
+    #[default]
+    Nothing,
+    /// The home is held, and the engine goes on until the next home has everything.
+    GoesOn,
+    /// No engine may run: it could meet a machine that is not yet what the move makes of it.
+    Closed,
+}
+
 #[derive(Default)]
 pub struct Known {
     pub state: Option<NotebookState>,
@@ -53,6 +64,7 @@ pub struct Known {
     pub rejections: HashMap<String, String>,
     /// The faults of the engine that this daemon has told of: the folder, and the kind.
     pub told: HashSet<(String, String)>,
+    pub for_move: ForMove,
     pub reporting: Weak<BridgeSession>,
     pub home_verdict: OutpostNotebook,
     pub shown: (String, String),

@@ -25,7 +25,7 @@ use crate::home_move::checks::CheckRequest;
 use crate::home_move::{MoveRequest, Stage, Staged, TARGET_BUSY};
 use crate::prelude::*;
 use attnd_base::home::home_move::exit_for_move;
-use attnd_base::home::home_move::target::moved_home_path;
+use attnd_base::home::home_move::target::{frozen_notebook, keep_frozen_notebook, moved_home_path};
 use attnd_base::home::home_move_unit::write_private;
 use attnd_base::pausepoints;
 use attnd_macros::methods;
@@ -163,7 +163,11 @@ impl Daemon {
         stage: Stage,
         stream: BufReader<Blocking>,
     ) -> Result<(), String> {
-        let Stage { record, home } = stage;
+        let Stage {
+            record,
+            home,
+            notebook,
+        } = stage;
         let status = self.enrollment_status();
         let id = record.id.clone();
         if record.side != Side::To || record.to.id != self.store.machine_id() {
@@ -202,6 +206,8 @@ impl Daemon {
                 files::outside(move |fs| receive_files(fs, &at, &record, stream).map(|()| record))
                     .await?;
             self.build_staged_home(&id, home).await?;
+            let (at, of) = (root.clone(), id.clone());
+            files::run(move |fs| keep_frozen_notebook(fs, &at, &of, &notebook)).await?;
             record.step = Step::Staged;
             self.write_home_move(&record).await
         };
@@ -272,7 +278,7 @@ impl Daemon {
     }
 
     /// From here on this machine is the home, from its next start.
-    async fn commit_staged_home(&self, id: &str) -> Result<(), String> {
+    async fn commit_staged_home(self: &Arc<Self>, id: &str) -> Result<(), String> {
         let Ok(_target) = self.home.moves.target.try_lock() else {
             return Err(TARGET_BUSY.into());
         };
@@ -295,9 +301,10 @@ impl Daemon {
         self.install_home_unit(&ctx)
             .await
             .map_err(|err| format!("install the systemd unit that starts the home: {err}"))?;
-        if was_staged {
-            record.step = Step::Committed;
-            self.write_home_move(&record).await?;
+        if was_staged && let Err(err) = self.become_home(&mut record).await {
+            self.end_notebook_move();
+            self.configure_notebook_sync().await;
+            return Err(err);
         }
         if let Err(err) = self.start_home_unit(&ctx).await {
             self.logf(&format!(
@@ -308,6 +315,16 @@ impl Daemon {
             "home move {id}: committed; restarting as the home"
         ));
         Ok(())
+    }
+
+    async fn become_home(self: &Arc<Self>, record: &mut Record) -> Result<(), String> {
+        let (root, id) = (self.root(), record.id.clone());
+        let frozen = files::run(move |fs| frozen_notebook(fs, &root, &id)).await?;
+        let taken = self.take_over_notebook(frozen).await;
+        taken.map_err(|err| format!("take over the Notebook: {err}"))?;
+        crashpoint::at("home-move-notebook-taken-over").await;
+        record.step = Step::Committed;
+        self.write_home_move(record).await
     }
 
     /// Why this machine is not an outpost of a daemon that says it is the home. None when it is no home itself, or another
@@ -416,6 +433,7 @@ impl Daemon {
         if let Err(err) = self.write_home_move(&record).await {
             return self.logf(&format!("home move {id}: record it done: {err}"));
         }
+        self.end_notebook_move();
         if let Err(err) = forget_secrets_in_keychain(&self.daemon_instance_id).await {
             self.logf(&format!(
                 "home move {id}: forget the moved home's secrets in the keychain: {err}"

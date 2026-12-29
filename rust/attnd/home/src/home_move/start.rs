@@ -34,6 +34,7 @@ impl Daemon {
                     ));
                 }
             }
+            (Side::From, Step::Applied) => self.close_notebook_sync(),
             (Side::From, Step::RolledBack) if !record.target_returned => {
                 self.logf(&format!(
                     "home move {id}: rolled back; running no home role until {to} is an outpost again"

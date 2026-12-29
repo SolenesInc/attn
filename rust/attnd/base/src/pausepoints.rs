@@ -335,6 +335,8 @@ pub const HOME_MOVE_FINISHED: &str = "home-move-finished";
 
 pub const HOME_MOVE_CHECKING: &str = "home-move-checking";
 
+pub const HOME_MOVE_NOTEBOOK_FREEZING: &str = "home-move-notebook-freezing";
+
 pub const HOME_MOVE_TARGET_INSTALLING_UNIT: &str = "home-move-target-installing-unit";
 
 pub const OUTPOST_ADOPTION_DEFERRED: &str = "outpost-adoption-deferred";

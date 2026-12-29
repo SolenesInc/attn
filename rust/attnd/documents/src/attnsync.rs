@@ -11,8 +11,9 @@ use attn_rt::{CancelCtx, CancelGuard, Lifetime, files};
 use attnsync_clock::Random;
 use attnsync_disk::{IgnoreRule, RealDisk};
 use attnsync_engine::{
-    AuditError, AuditFound, Engine, FolderSpec, FolderState, GoEra, GoIndex, RoleSpec, SyncState,
-    catch_in, go_device_id, is_catching, panic_message,
+    AuditError, AuditFound, ClosedFolder, Engine, EngineConfig, FolderSpec, FolderState,
+    FreezeRefused, Frozen, GoEra, GoIndex, MoveError, RoleSpec, SyncState, catch_in, go_device_id,
+    is_catching, panic_message,
 };
 use attnsync_kernel::MachineTag;
 use attnsync_link::{Ended, Link, Problem};
@@ -27,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::prelude::*;
+use attnd_base::home::home_move::target::FrozenFolder;
 use attnd_base::home::home_move_unit::at;
 use attnd_macros::methods;
 use attnd_state::documents::sync_engine::{
@@ -217,7 +219,7 @@ impl Attnsync {
     }
 
     /// Why the engine ended by itself.
-    fn failure(&self) -> Option<String> {
+    pub fn failure(&self) -> Option<String> {
         let caught = self
             .engine
             .failed()
@@ -257,6 +259,70 @@ impl Attnsync {
     }
 }
 
+impl Config {
+    fn of_engine(&self) -> Result<EngineConfig, String> {
+        let tag: String = go_device(&self.device).chars().take(7).collect();
+        Ok(EngineConfig {
+            data_dir: self.tables.clone().into(),
+            trash_dir: self.trash.clone().into(),
+            machine: MachineTag::parse(&tag).map_err(|err| format!("{err:?}"))?,
+            random: Random::system(),
+        })
+    }
+
+    /// Work with the table of a folder that no engine has open. Nothing has it open afterwards either.
+    async fn with_closed<T>(
+        &self,
+        spec: &FolderSpec,
+        work: impl AsyncFnOnce(ClosedFolder<'_, RealDisk>) -> Result<T, MoveError>,
+    ) -> Result<Result<T, MoveError>, String> {
+        #[expect(clippy::disallowed_types, reason = "it is waited for right here")]
+        let tracker = TaskTracker::new();
+        let (cfg, disk) = (self.of_engine()?, RealDisk::new());
+        let ctx = CancellationToken::new();
+        let works = catch_in(async {
+            let closed = ClosedFolder {
+                cfg: &cfg,
+                spec,
+                disk: &disk,
+                tracker: &tracker,
+                ctx: &ctx,
+            };
+            work(closed).await
+        });
+        let done = works.await;
+        ctx.cancel();
+        tracker.close();
+        tracker.wait().await;
+        done.map_err(|panic| format!("it panicked: {}", panic_message(&*panic)))
+    }
+
+    /// Gives each table the role that this machine has. A move of the home that ended early can have left it another one.
+    async fn settle_roles(&self) -> Result<(), String> {
+        for spec in self.folders.values() {
+            let is_home = spec.role == RoleSpec::Home;
+            let settle = async |closed: ClosedFolder<'_, RealDisk>| match is_home {
+                true => closed.resume_home().await,
+                false => closed.give_back().await,
+            };
+            // The last home is refused, and rightly stays frozen until it meets the next one. Whatever else is wrong with
+            // the table, the engine finds and tells too, for this folder alone.
+            let _ = self.with_closed(spec, settle).await?;
+        }
+        Ok(())
+    }
+
+    /// Makes this machine the home of the folder.
+    pub async fn take_over(&self, frozen: &FrozenFolder) -> Result<(), String> {
+        let spec = self.folders.values().find(|spec| spec.id == frozen.id);
+        let spec = spec.ok_or_else(|| format!("this machine does not sync {}", frozen.id))?;
+        let from_last = Frozen::from_bytes(&frozen.frozen)?;
+        let taken = self.with_closed(spec, async |closed| closed.take_over(from_last).await);
+        let taken = taken.await?;
+        taken.map_err(|err| format!("{}: {err}", spec.root.display()))
+    }
+}
+
 #[methods]
 impl SyncEngine {
     /// Opens the folders. Nothing of the engine runs any more once the engine is `gone`.
@@ -270,13 +336,9 @@ impl SyncEngine {
                 .map_err(at("mkdir", &tables))
         })
         .await?;
-        let tag: String = go_device(&config.device).chars().take(7).collect();
-        let engine_config = attnsync_engine::EngineConfig {
-            data_dir: config.tables.into(),
-            trash_dir: config.trash.into(),
-            machine: MachineTag::parse(&tag).map_err(|err| format!("{err:?}"))?,
-            random: Random::system(),
-        };
+        let engine_config = config.of_engine()?;
+        PANICKED.lock().take();
+        config.settle_roles().await?;
         let (ctx, ends) = life.ctx().without_cancel().with_cancel();
         #[expect(
             clippy::disallowed_types,
@@ -296,7 +358,6 @@ impl SyncEngine {
                 &stops,
             )
         };
-        PANICKED.lock().take();
         let opened = catch_in(opens).await;
         let engine = opened.map_err(|panic| format!("it panicked: {}", panic_message(&*panic)))?;
         let gone = CancellationToken::new();
@@ -328,6 +389,40 @@ impl SyncEngine {
             peers.clone_into(&mut of.peers.lock());
             of.look_again.notify_one();
         }
+    }
+
+    /// Ends this machine's role as the home of the folder, once `next` has all that is in it. Why not, otherwise.
+    pub async fn freeze_folder(
+        &self,
+        of: &Attnsync,
+        spec: &FolderSpec,
+        next: &str,
+        stops: &CancellationToken,
+    ) -> Result<FrozenFolder, String> {
+        let freezes = async { of.engine.freeze(&spec.id, next, stops).await };
+        let frozen = self.call(of, freezes).await?;
+        let why = match frozen.ok_or("the engine does not have it")? {
+            Ok(frozen) => {
+                return Ok(FrozenFolder {
+                    id: spec.id.clone(),
+                    frozen: frozen.to_bytes(),
+                });
+            }
+            Err(FreezeRefused::Trouble(problems)) => in_words(&problems),
+            Err(FreezeRefused::Unknown(why)) => why,
+            Err(FreezeRefused::Cancelled) => match of.engine.status(&spec.id, next) {
+                Some(FolderState {
+                    state: SyncState::Syncing { left },
+                    ..
+                }) if left > 0 => format!("{left} items left"),
+                Some(FolderState {
+                    state: SyncState::Away,
+                    ..
+                }) => "it is not connected".into(),
+                _ => "it has not said so yet".into(),
+            },
+        };
+        Err(of.failure().unwrap_or(why))
     }
 
     /// Work of the engine that the daemon waits for. A panic in it ends the engine, and is an error like any other here.

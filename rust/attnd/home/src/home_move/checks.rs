@@ -22,8 +22,6 @@ use attnd_state::daemon::Daemon;
 
 pub(super) const SSH: &str = "ssh";
 
-const NOTEBOOK_IN_SYNC: &str = "in_sync";
-
 const STOPPING: &str = "daemon is stopping";
 
 gojson::from_json! {
@@ -130,13 +128,7 @@ impl Daemon {
             false => Err(peer.against(&name, &own.build, "this home")),
         };
         plan.checks.push(check("build", build));
-        let state = self.notebook_peer_state(&conn.peer().daemon_id, &name);
-        let notebook = match state.state.as_str() {
-            NOTEBOOK_IN_SYNC => Ok(()),
-            state => Err(format!(
-                "the Notebook on {name} is {state}; wait until it is in sync"
-            )),
-        };
+        let notebook = self.check_notebook_for_move(&conn.peer().daemon_id, &name);
         plan.checks.push(check("notebook", notebook));
         let rows = match self.store.list_outposts().await {
             Ok(rows) => rows,

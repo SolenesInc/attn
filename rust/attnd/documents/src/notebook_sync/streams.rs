@@ -130,6 +130,7 @@ impl Daemon {
             "notebookStream",
             incoming,
             move |ctx, incoming| async move {
+                d.notebook_move_over(&ctx).await;
                 d.configure_notebook_sync().await;
                 d.start_notebook_sync_reports(&serving);
                 if of_attnsync == uses_attnsync() {
