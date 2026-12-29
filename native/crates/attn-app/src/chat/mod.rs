@@ -1055,6 +1055,8 @@ pub(crate) fn body(
         .key(format!("tile.{pane}.chat.stage"))
         .w_full()
         .grow(1.0)
+        .flex_basis_frac(1.0 / 3.0)
+        .shrink()
         .min_h(0.0)
         .on_layout_tx(move |state: &mut State, [_, y, w, h], tx: &mut Tx| {
             record_viewport(state, &measure_session, y, w, h, tx)

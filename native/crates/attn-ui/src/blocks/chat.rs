@@ -1213,6 +1213,7 @@ pub fn chat_dock(key: impl Into<String>, parts: Vec<El>, t: &Tokens) -> El {
             .key(key.into())
             .w_full()
             .shrink()
+            .scroll(rune::ScrollSpec::stick_bottom())
             .items_center()
             .fill(t.bg_tile)
             .child(lane),
