@@ -371,7 +371,7 @@ const isBotsOwn = ({ state }: Shown): boolean => state?.bot === true
 
 /** Whether the chat still works on a message of the user, also when it has said something about it. */
 const replyComes = (shown: Shown): boolean =>
-  shown.state?.status === 'working' &&
+  (shown.state?.status === 'working' || shown.state?.status === 'compacting') &&
   !worksUnseen(shown) &&
   shown.waiting.calls.length === 0 &&
   (shown.state.inbox?.some(({ author }) => author?.id !== 'attn') === true ||

@@ -233,6 +233,16 @@ describe('a bot’s own chat', () => {
       true,
     ],
     ['while it works on after its first words', bot([user('u'), says('a')], { status: 'working' }), true],
+    [
+      'while it compacts the chat in the turn of the user',
+      bot([user('u'), says('a'), notice('n', 'compacting')], { status: 'compacting' }),
+      true,
+    ],
+    [
+      'not while it compacts the chat after the turn of the user',
+      bot([user('u'), says('a'), turn('t'), notice('n', 'compacting')], { status: 'compacting' }),
+      false,
+    ],
     ['not once it rests after its words', bot([user('u'), says('a'), turn('t')]), false],
     [
       'not in the turn that attn starts after the one of the user',
