@@ -7,13 +7,13 @@ exclude = ["cli", "rust", "vendor"]
 edition = "2024"
 
 [workspace.dependencies]
-rune = { git = "https://github.com/SolenesInc/rune", rev = "db7e058d857acd4129059af9c7b9bc14ef19bfa5" }
-rune-core = { git = "https://github.com/SolenesInc/rune", rev = "db7e058d857acd4129059af9c7b9bc14ef19bfa5" }
+rune = { git = "https://github.com/SolenesInc/rune", rev = "9995f1dcd82a61f1aff2d0073d80e958ad3be8ff" }
+rune-core = { git = "https://github.com/SolenesInc/rune", rev = "9995f1dcd82a61f1aff2d0073d80e958ad3be8ff" }
 rune-luau = { path = "crates/rune-luau" }
-rune-kit = { git = "https://github.com/SolenesInc/rune", rev = "db7e058d857acd4129059af9c7b9bc14ef19bfa5" }
-rune-mac = { git = "https://github.com/SolenesInc/rune", rev = "db7e058d857acd4129059af9c7b9bc14ef19bfa5" }
-rune-perf = { git = "https://github.com/SolenesInc/rune", rev = "db7e058d857acd4129059af9c7b9bc14ef19bfa5" }
-procwatch = { git = "https://github.com/SolenesInc/rune", rev = "db7e058d857acd4129059af9c7b9bc14ef19bfa5" }
+rune-kit = { git = "https://github.com/SolenesInc/rune", rev = "9995f1dcd82a61f1aff2d0073d80e958ad3be8ff" }
+rune-mac = { git = "https://github.com/SolenesInc/rune", rev = "9995f1dcd82a61f1aff2d0073d80e958ad3be8ff" }
+rune-perf = { git = "https://github.com/SolenesInc/rune", rev = "9995f1dcd82a61f1aff2d0073d80e958ad3be8ff" }
+procwatch = { git = "https://github.com/SolenesInc/rune", rev = "9995f1dcd82a61f1aff2d0073d80e958ad3be8ff" }
 
 # rune-luau's C++, patched so that its watchdog can stop a long built-in.
 # scripts/vendor-luau0-src re-makes it. Cargo ignores a dependency's [patch], so
