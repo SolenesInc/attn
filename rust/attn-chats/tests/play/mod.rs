@@ -1154,7 +1154,7 @@ impl Stage {
                     }
                     return false;
                 }
-                if (self.dies_at.is_some() || self.restarts) && !self.rests(position).await {
+                if !self.comes_to_rest(position).await {
                     return false;
                 }
                 if !self.ends_handled().await {
@@ -1185,6 +1185,13 @@ impl Stage {
                 }
             }
         }
+    }
+
+    /// Waits for the chat to rest in a play that ends daemons, whose next one can take longer to go on than the play is
+    /// quiet. False when the daemon died.
+    async fn comes_to_rest(&mut self, position: i64) -> bool {
+        let ends_daemons = self.dies_at.is_some() || self.restarts;
+        !ends_daemons || self.rests(position).await
     }
 
     /// Waits until the chat's loop has nothing left to do. After each batch it makes one more pass, which gets to the points
@@ -1271,6 +1278,9 @@ impl Stage {
                     let Some(before) = self.at().await else {
                         break false;
                     };
+                    if !self.comes_to_rest(before.0).await {
+                        break false;
+                    }
                     self.quiet().await;
                     if self.at().await == Some(before) {
                         self.step.timers = self.timers();
