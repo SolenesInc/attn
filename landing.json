@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "bb8c24e6a14ebcc394773e1a70ade7e9c6479d4c",
+  "head": "1b94df12ae06f81a3a942e2ca35ec5c0a9c6961c",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 283.214,
+    "ranOn": "1b94df12ae06f81a3a942e2ca35ec5c0a9c6961c"
+  },
+  "recordings": [
+    {
+      "sha256": "24eb816e40088206224a69201da5650b3d958ad823d1530468d82400e97ce597",
+      "ext": "png",
+      "bytes": 70893
+    },
+    {
+      "sha256": "da073b15c4cbf17ffbcf8296059fd7785e16e7eea96e14d545a498633e8aff29",
+      "ext": "png",
+      "bytes": 74340
+    },
+    {
+      "sha256": "6f1518380bed8cd2b61dbdf931c441d6dfccff899027e0b4ddf4401de20bf232",
+      "ext": "png",
+      "bytes": 77987
+    },
+    {
+      "sha256": "5f72cf5a05161c74110de71c4f6f7eb604109ef12917a4117845a35f318c4076",
+      "ext": "png",
+      "bytes": 87382
+    },
+    {
+      "sha256": "450aacd971748938fd0e1f23dd4e0d94b02613df59f892ede1c56648caa25d7b",
+      "ext": "png",
+      "bytes": 112305
+    },
+    {
+      "sha256": "d1d670056bad4beb9797fbcb8f373f54060a50781b730dc4655876779ad75408",
+      "ext": "png",
+      "bytes": 120519
+    }
+  ]
+}
