@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use attn_protocol::{
-    ModuleFilesResult, ModuleListResult, ModulePushResult, ModuleShowResult, ModuleSourceEvent,
+    ModuleFilesResult, ModuleInstallResult, ModuleListResult, ModuleShowResult, ModuleSourceEvent,
     ModuleSourcesEvent, ModuleUndoResult,
 };
 use attn_testworld::World;
@@ -51,7 +51,7 @@ fn a_command_without_a_program_never_replaces_the_running_module() {
 
     for (what, manifest) in &unfinished {
         fs::write(copied.join("module.toml"), manifest).unwrap();
-        let refused = cli.refusal("module push", json!({"folder": copied}));
+        let refused = cli.refusal("module install", json!({"source": copied}));
         assert_eq!(refused.code, "bad_manifest", "{what}: {}", refused.message);
         assert!(
             names_previews_missing_program(&refused.message),
@@ -66,12 +66,12 @@ fn a_command_without_a_program_never_replaces_the_running_module() {
     }
 
     fs::write(copied.join("module.toml"), HANDLED_MANIFEST).unwrap();
-    let v1: ModulePushResult = cli.run("module push", json!({"folder": copied}));
+    let v1: ModuleInstallResult = cli.run("module install", json!({"source": copied}));
     assert_eq!(v1.version, 1);
 
     for (what, manifest) in &unfinished {
         fs::write(copied.join("module.toml"), manifest).unwrap();
-        let refused = cli.refusal("module push", json!({"folder": copied}));
+        let refused = cli.refusal("module install", json!({"source": copied}));
         assert_eq!(refused.code, "bad_manifest", "{what}: {}", refused.message);
         assert!(
             names_previews_missing_program(&refused.message),
@@ -88,7 +88,7 @@ fn a_command_without_a_program_never_replaces_the_running_module() {
         HANDLED_MANIFEST.replacen("Preview the desk", "Preview it", 1),
     )
     .unwrap();
-    let v2: ModulePushResult = cli.run("module push", json!({"folder": copied}));
+    let v2: ModuleInstallResult = cli.run("module install", json!({"source": copied}));
     assert_eq!(v2.version, 2);
     let src = app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "desk" && event.version == 2
@@ -104,10 +104,10 @@ fn a_module_running_a_command_without_a_program_stays_across_an_upgrade() {
     app.set("modules_enabled", "true");
 
     let copied = w.write_folder("desk-copy", &[("module.toml", HANDLED_MANIFEST)]);
-    let _: ModulePushResult = cli.run("module push", json!({"folder": copied}));
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": copied}));
     let second = HANDLED_MANIFEST.replacen("\"Desk\"", "\"Desk 2\"", 1);
     fs::write(copied.join("module.toml"), &second).unwrap();
-    let _: ModulePushResult = cli.run("module push", json!({"folder": copied}));
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": copied}));
 
     let files: ModuleFilesResult = cli.run("module files", json!({"module": "desk"}));
     let versions_dir = Path::new(&files.path)

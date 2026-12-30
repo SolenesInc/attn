@@ -5,9 +5,10 @@ use std::path::Path;
 
 use attn_protocol::{
     InstallPluginMessage, ModuleDataChangeResult, ModuleDataResult, ModuleFilesResult,
-    ModuleListResult, ModuleProblemsEvent, ModuleProgramsResult, ModulePullResult,
-    ModulePushResult, ModuleRemoveResult, ModuleRemovedEvent, ModuleShowResult, ModuleSourceEvent,
-    ModuleSourcesEvent, ModuleUndoResult, PluginActionResultMessage, ReloadPluginMessage,
+    ModuleForkResult, ModuleInstallResult, ModuleListResult, ModuleProblemsEvent,
+    ModuleProgramsResult, ModuleRemoveResult, ModuleRemovedEvent, ModuleShowResult,
+    ModuleSourceEvent, ModuleSourcesEvent, ModuleUndoResult, PluginActionResultMessage,
+    ReloadPluginMessage,
 };
 use attn_testworld::{App, World};
 use serde_json::json;
@@ -72,8 +73,8 @@ fn unsupported_api_is_refused_on_push_and_plugin_while_keeping_prior_version_and
         &[("module.toml", BASELINE_MANIFEST), ("worker", WORKER_V1)],
     );
 
-    let pushed: ModulePushResult = cli.run("module push", json!({"folder": src}));
-    assert_eq!(pushed.version, 1);
+    let installed: ModuleInstallResult = cli.run("module install", json!({"source": src}));
+    assert_eq!(installed.version, 1);
 
     app.await_event(
         "module_data_changed",
@@ -86,7 +87,7 @@ fn unsupported_api_is_refused_on_push_and_plugin_while_keeping_prior_version_and
     );
 
     let copy = w.path("copy");
-    let _: ModulePullResult = cli.run("module pull", json!({"module": "apicheck", "to": copy}));
+    let _: ModuleForkResult = cli.run("module fork", json!({"module": "apicheck", "to": copy}));
     w.write_folder(
         "copy",
         &[
@@ -96,7 +97,7 @@ fn unsupported_api_is_refused_on_push_and_plugin_while_keeping_prior_version_and
         ],
     );
 
-    let refused = cli.refusal("module push", json!({"folder": copy}));
+    let refused = cli.refusal("module install", json!({"source": copy}));
     assert_eq!(refused.code, "unsupported_api");
     assert_eq!(
         refused.message,
@@ -191,7 +192,7 @@ fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
     let (app, cli) = (w.app(), w.client());
     app.set("modules_enabled", "true");
 
-    w.push_module(
+    w.install_module(
         "feed",
         &[
             (
@@ -203,8 +204,8 @@ fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
     );
     let notes_v1 = "name  = \"notes\"\ntitle = \"Notes\"\n\n[data.notes]\nsaved = true\n";
     let notes_src = w.write_folder("notes-src", &[("module.toml", notes_v1)]);
-    let pushed: ModulePushResult = cli.run("module push", json!({"folder": notes_src}));
-    assert_eq!(pushed.version, 1);
+    let installed: ModuleInstallResult = cli.run("module install", json!({"source": notes_src}));
+    assert_eq!(installed.version, 1);
     let notes_files: ModuleFilesResult = cli.run("module files", json!({"module": "notes"}));
     let notes_versions = Path::new(&notes_files.path)
         .parent()
@@ -275,8 +276,8 @@ fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
 
     let notes_v2 = notes_v1.replace("\"Notes\"", "\"Notes 2\"");
     fs::write(notes_src.join("module.toml"), &notes_v2).expect("write v2");
-    let pushed2: ModulePushResult = cli.run("module push", json!({"folder": notes_src}));
-    assert_eq!(pushed2.version, 2);
+    let installed2: ModuleInstallResult = cli.run("module install", json!({"source": notes_src}));
+    assert_eq!(installed2.version, 2);
     let recovered: ModuleShowResult = cli.run("module show", json!({"module": "notes"}));
     assert_eq!(recovered.module.running, 2);
     assert!(recovered.module.problems.is_empty());
@@ -291,8 +292,8 @@ fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
 
     let notes_v3 = notes_v1.replace("title = \"Notes\"", "title = \"Notes 3\"");
     fs::write(notes_src.join("module.toml"), &notes_v3).expect("write v3");
-    let pushed3: ModulePushResult = cli.run("module push", json!({"folder": notes_src}));
-    assert_eq!(pushed3.version, 3);
+    let installed3: ModuleInstallResult = cli.run("module install", json!({"source": notes_src}));
+    assert_eq!(installed3.version, 3);
     change_stored_file(&notes_versions, &notes_v3, &broken);
     w.stop();
     w.start();
@@ -320,8 +321,8 @@ fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
     change_stored_file(&notes_versions, &notes_v2, &broken);
     let notes_v4 = notes_v1.replace("title = \"Notes\"", "title = \"Notes 4\"");
     fs::write(notes_src.join("module.toml"), &notes_v4).expect("write v4");
-    let pushed4: ModulePushResult = cli.run("module push", json!({"folder": notes_src}));
-    assert_eq!(pushed4.version, 4);
+    let installed4: ModuleInstallResult = cli.run("module install", json!({"source": notes_src}));
+    assert_eq!(installed4.version, 4);
     app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "notes" && event.version == 4
     });

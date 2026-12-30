@@ -1,0 +1,107 @@
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::PathBuf;
+
+use attn_protocol::{AddOutpostMessage, OutpostsUpdatedMessage, RepairOutpostMessage};
+use attn_test_programs::write_program;
+
+use crate::{App, World};
+
+/// A paired outpost connected to a home world over a local fake `ssh` script.
+pub struct PairedOutpost {
+    pub id: String,
+    pub name: String,
+    master: PathBuf,
+    offline: PathBuf,
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', r"'\''"))
+}
+
+impl World {
+    /// Connects `outpost` to this home world under `name` using a local `ssh` shim on the home's PATH.
+    pub fn pair_outpost(&self, app: &App, name: &str, outpost: &World) -> PairedOutpost {
+        let local_bin = outpost.home().join(".local/bin");
+        fs::create_dir_all(&local_bin).unwrap();
+        for (target, bin) in [
+            (local_bin.join("attn"), World::attn_bin()),
+            (local_bin.join("attnd"), World::attnd_bin()),
+            (local_bin.join("attn-pty-host"), World::pty_host_bin()),
+        ] {
+            if !target.exists() {
+                symlink(bin, &target).unwrap();
+            }
+        }
+        let state_dir = self.data().join(format!("ssh-{name}"));
+        fs::create_dir_all(&state_dir).unwrap();
+        let master = state_dir.join("master");
+        let offline = state_dir.join("offline");
+        let mut env_args = String::new();
+        for (k, v) in outpost.env_vars() {
+            env_args.push(' ');
+            env_args.push_str(&shell_quote(&format!("{k}={v}")));
+        }
+        let script = format!(
+            "#!/bin/sh\nfor last; do :; done\nMASTER={master}\nOFFLINE={offline}\ncase \"$*\" in\n  *\"-O check\"*) [ -e \"$MASTER\" ] || {{ echo \"Control socket connect: No such file\" >&2; exit 255; }};;\n  *\"-O exit\"*) [ -e \"$MASTER\" ] || {{ echo \"Control socket connect: No such file\" >&2; exit 255; }}; rm -f \"$MASTER\";;\n  *\" -N \"*)\n    [ -e \"$OFFLINE\" ] && {{ echo \"ssh: connect to host {name} port 22: No route to host\" >&2; exit 255; }}\n    echo up > \"$MASTER\";;\n  *)\n    [ -e \"$OFFLINE\" ] && {{ echo \"ssh: connect to host {name} port 22: No route to host\" >&2; exit 255; }}\n    exec env -i{env_args} /bin/sh -c \"$last\";;\nesac\n",
+            master = shell_quote(master.to_str().unwrap()),
+            offline = shell_quote(offline.to_str().unwrap()),
+        );
+        write_program(self.data().join("bin/ssh"), script, 0o755);
+
+        app.send(&AddOutpostMessage {
+            name: name.into(),
+            destination: name.into(),
+            ..AddOutpostMessage::new()
+        });
+        let listed = app.await_event("outposts_updated", |m: &OutpostsUpdatedMessage| {
+            m.outposts.iter().any(|o| {
+                o.name == name
+                    && o.state == "connected"
+                    && o.notebook.as_ref().is_some_and(|n| n.state == "in_sync")
+            })
+        });
+        let id = listed
+            .outposts
+            .iter()
+            .find(|o| o.name == name)
+            .unwrap()
+            .id
+            .clone();
+        PairedOutpost {
+            id,
+            name: name.into(),
+            master,
+            offline,
+        }
+    }
+}
+
+impl PairedOutpost {
+    pub fn disconnect(&self, app: &App, outpost: &mut World) {
+        app.take_events::<OutpostsUpdatedMessage>("outposts_updated");
+        fs::write(&self.offline, "offline").unwrap();
+        let _ = fs::remove_file(&self.master);
+        outpost.stop();
+        app.await_event("outposts_updated", |m: &OutpostsUpdatedMessage| {
+            m.outposts
+                .iter()
+                .any(|o| o.id == self.id && o.state != "connected")
+        });
+    }
+
+    pub fn reconnect(&self, app: &App, outpost: &mut World) {
+        app.take_events::<OutpostsUpdatedMessage>("outposts_updated");
+        let _ = fs::remove_file(&self.offline);
+        outpost.start();
+        app.send(&RepairOutpostMessage {
+            id: self.id.clone(),
+            ..RepairOutpostMessage::new()
+        });
+        app.await_event("outposts_updated", |m: &OutpostsUpdatedMessage| {
+            m.outposts
+                .iter()
+                .any(|o| o.id == self.id && o.state == "connected")
+        });
+    }
+}

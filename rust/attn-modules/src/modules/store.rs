@@ -105,6 +105,23 @@ pub struct Maker {
     pub session: String,
 }
 
+/// Where a committed module version came from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Origin {
+    Git {
+        url: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        git_ref: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        commit: String,
+    },
+    Folder {
+        machine: String,
+        path: String,
+    },
+}
+
 /// One saved version of a module.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Version {
@@ -116,6 +133,8 @@ pub struct Version {
     pub made_by: Maker,
     #[serde(default)]
     pub hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
     #[serde(default)]
     pub files: Option<BTreeMap<String, StoredFile>>,
 }
@@ -160,15 +179,32 @@ impl Module {
     pub fn runs(&self) -> bool {
         self.running > 0 || self.built_in || !self.plugin.is_empty()
     }
+
+    pub fn running_origin(&self) -> Option<&Origin> {
+        (self.running > 0)
+            .then(|| self.versions.iter().find(|v| v.number == self.running))
+            .flatten()
+            .and_then(|v| v.origin.as_ref())
+    }
 }
 
-/// What a push or an undo did: `ran` says that another version runs than before, and `made` says that a push made a
-/// version.
+/// What an undo or restore did: `ran` says that another version runs than before.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Taken {
     pub module: Module,
     pub ran: bool,
     pub made: bool,
+}
+
+/// What committing a module version did, including the prior running version and origin.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CommitResult {
+    pub module: Module,
+    pub version: i64,
+    pub made: bool,
+    pub ran: bool,
+    pub previous_origin: Option<Origin>,
+    pub previous_running: Option<i64>,
 }
 
 /// Runs the script checker over a module's staging folder and gives the problems of its scripts.
@@ -186,6 +222,7 @@ pub struct Source {
     pub name: String,
     pub plugin: String,
     pub version: i64,
+    pub origin: Option<Origin>,
     pub manifest: Manifest,
     pub files: Files,
     pub executables: Executables,
@@ -350,11 +387,9 @@ impl Store {
                 files: entry.files,
                 executables: entry.executables,
             };
-            let hash = contents.hash();
             let module = ShippedModule {
                 plugin: entry.plugin,
                 contents,
-                hash,
             };
             (name, Arc::new(module))
         };
@@ -507,10 +542,14 @@ impl Store {
             Some(shipped) if version == 0 => shipped.plugin.clone(),
             _ => String::new(),
         };
+        let origin = (version > 0)
+            .then(|| history.version(version).and_then(|v| v.origin.clone()))
+            .flatten();
         Ok(Source {
             name: name.to_owned(),
             plugin,
             version,
+            origin,
             manifest,
             files: running.files,
             executables: running.executables,
@@ -529,7 +568,8 @@ impl Store {
     }
 
     /// Deletes one of the profile's own modules and its versions, leaving any legacy home folder untouched.
-    pub fn remove(&self, fs: &Fs, profile: &str, name: &str) -> Result<(), Error> {
+    /// Returns the removed module's running origin, when one was recorded.
+    pub fn remove(&self, fs: &Fs, profile: &str, name: &str) -> Result<Option<Origin>, Error> {
         let state = self.state();
         state.access(name)?;
         if state.is_built_in(name) {
@@ -544,7 +584,8 @@ impl Store {
             );
             return Err(refused(codes::BUILT_IN, message).into());
         }
-        self.module(fs, &state, profile, name)?;
+        let existing = self.module(fs, &state, profile, name)?;
+        let origin = existing.running_origin().cloned();
         for owned in [
             self.versions_folder(profile, name),
             self.data_folder(profile, name),
@@ -554,7 +595,7 @@ impl Store {
         ] {
             remove_all(fs, &owned)?;
         }
-        Ok(())
+        Ok(origin)
     }
 
     pub fn remove_profile(&self, fs: &Fs, profile: &str) -> Result<(), Error> {
@@ -574,20 +615,22 @@ impl Store {
         state.built_in_refusal(name)?;
         if state.is_built_in(name) {
             let message = format!(
-                "{name} is a built-in module: to change it, pull it and push the changed copy"
+                "{name} is a built-in module; run {{attn module fork {name}}} to copy it to a local folder, or pick another name"
             );
             return Err(refused(codes::EXISTS, message).into());
         }
         if let Some(shipped) = state.plugin_module(name) {
             let message = format!(
-                "{name} comes from plugin {}: to change it, pull it and push the changed copy",
+                "{name} comes from plugin {}; run {{attn module fork {name}}} to copy it to a local folder, or pick another name",
                 shipped.plugin
             );
             return Err(refused(codes::EXISTS, message).into());
         }
         match self.module(fs, &state, profile, name) {
             Ok(_) => {
-                let message = format!("this profile already has a module {name}");
+                let message = format!(
+                    "this profile already has a module named {name}; pick another name, or run {{attn module fork {name}}} to copy it"
+                );
                 Err(refused(codes::EXISTS, message).into())
             }
             Err(Error::Refused(refusal)) if refusal.code == codes::NOT_FOUND => Ok(()),
@@ -602,24 +645,6 @@ pub(super) fn read_dir_or_none(fs: &Fs, dir: &str) -> Result<Vec<std::fs::DirEnt
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(err) => Err(attn_rt::golang::text::PathError::new("open", dir, err).into()),
     }
-}
-
-pub(super) fn running_hash(
-    state: &State,
-    name: &str,
-    history: &super::versions::History,
-) -> String {
-    let running = history.running();
-    if running == 0 {
-        let shipped = state.shipped(name);
-        return shipped
-            .map(|shipped| shipped.hash.clone())
-            .unwrap_or_default();
-    }
-    let version = history.version(running);
-    version
-        .map(|version| version.hash.clone())
-        .unwrap_or_default()
 }
 
 pub(super) fn known_name(name: &str) -> Result<(), Error> {
@@ -639,14 +664,11 @@ pub(super) fn not_found(name: &str) -> Refusal {
 pub(super) fn refuse_bad_name(name: &str) -> Result<(), Error> {
     let message = if !valid_name(name) {
         format!(
-            "{} is not a module name: use lowercase letters, digits and dashes, starting with a letter",
+            "{} is not a valid module name: use lowercase letters, digits, and dashes, starting with a letter",
             quote(name)
         )
     } else if name == RESERVED_NAME {
-        format!(
-            "{} is where screens read attn's own data; name the module otherwise",
-            quote(name)
-        )
+        "\"attn\" is reserved for attn's own screen data; pick another module name".to_owned()
     } else {
         return Ok(());
     };

@@ -375,7 +375,7 @@ HEAD.
 - [Profiles](profiles.md) (people): Separate your work into isolated worlds where nothing in one profile exists in another.
 - [Outposts](outposts.md) (both): Run agents and terminals on other machines and drive them from the home's app.
 - [Bots](bots.md) (both): Permanent agents you can message at any time, behind an experimental setting.
-- [Modules](modules.md) (both): Luau screens over attn's data in the sidebar or a tile, written and pushed by agents, behind an experimental setting.
+- [Modules](modules.md) (both): Luau screens over attn's data in the sidebar or a tile, written and installed by agents, behind an experimental setting.
 - [Machine health](machines.md) (both): Check each machine's load and health word in a tile, a title-bar button, Settings, and `attn machine ls`.
 - [Phones](phones.md) (people): Pair a phone to see one profile's agents through the Home Gateway.
 

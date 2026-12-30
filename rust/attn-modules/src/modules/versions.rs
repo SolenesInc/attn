@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use super::folder::{Contents, hex, read_file, read_folder};
 use super::manifest::{Error, Manifest, Refusal, codes, is_missing, parse_manifest, refused};
 use super::programs::write_durably;
-use super::store::{State, Store, StoredFile, Taken, Version, not_found};
+use super::store::{Origin, State, Store, StoredFile, Taken, Version, not_found};
 
 /// A module's versions.json. `ran` is the order in which versions ran, newest last, 0 being the shipped module, which
 /// also runs before the first of them.
@@ -53,10 +53,18 @@ impl History {
             .find(|version| version.number == number)
     }
 
-    pub(super) fn holding(&self, hash: &str) -> Option<usize> {
+    pub(super) fn holding(&self, hash: &str, origin: &Origin) -> Option<usize> {
         self.versions
             .iter()
-            .position(|version| version.hash == hash)
+            .position(|version| version.hash == hash && version.origin.as_ref() == Some(origin))
+    }
+
+    pub(super) fn newest_git(&self) -> Option<i64> {
+        self.versions
+            .iter()
+            .filter(|version| matches!(version.origin, Some(Origin::Git { .. })))
+            .map(|version| version.number)
+            .max()
     }
 
     pub(super) fn newest(&self) -> i64 {
@@ -254,6 +262,37 @@ impl Store {
         })
     }
 
+    /// Restores a built-in or plugin module to version 0, or a locally forked Git module to its newest Git-sourced
+    /// version in history.
+    pub fn restore(&self, fs: &Fs, profile: &str, name: &str) -> Result<Taken, Error> {
+        let target = {
+            let state = self.state();
+            state.access(name)?;
+            let _ = self.module(fs, &state, profile, name)?;
+            let history = self.history(fs, profile, name)?;
+            restore_target(&state, name, &history)?
+        };
+        if let Some(manifest) = self.undo_runs(fs, profile, name, Some(target))? {
+            self.may_run(fs, profile, &manifest)?;
+        }
+        let state = self.state();
+        state.access(name)?;
+        let before = self.module(fs, &state, profile, name)?;
+        let mut history = self.history(fs, profile, name)?;
+        let target = restore_target(&state, name, &history)?;
+        let target = go_to(&state, name, &mut history, target)?;
+        let ran = target != before.running;
+        if ran {
+            self.write_history(fs, profile, name, &history)?;
+        }
+        let module = self.module(fs, &state, profile, name)?;
+        Ok(Taken {
+            module,
+            ran,
+            made: false,
+        })
+    }
+
     /// The manifest of the version an undo runs at once, when it runs one that reads.
     fn undo_runs(
         &self,
@@ -308,6 +347,20 @@ fn undo_one(state: &State, name: &str, history: &mut History) -> Result<i64, Err
         return Ok(before);
     };
     Err(refused(codes::NOTHING_TO_UNDO, message).into())
+}
+
+fn restore_target(state: &State, name: &str, history: &History) -> Result<i64, Error> {
+    if state.shipped(name).is_some() {
+        return Ok(0);
+    }
+    if let Some(number) = history.newest_git() {
+        return Ok(number);
+    }
+    Err(refused(
+        codes::NOT_BUILT_IN,
+        format!("{name} has no built-in, plugin, or Git version in its history to restore"),
+    )
+    .into())
 }
 
 fn go_to(state: &State, name: &str, history: &mut History, number: i64) -> Result<i64, Error> {

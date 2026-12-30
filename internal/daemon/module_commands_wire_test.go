@@ -137,7 +137,7 @@ func TestACommandThatComesWhileAChangedProgramStartsAgainIsAnsweredByItsNewProce
 	}
 	adapter := fmt.Sprintf(callAdapter, ctl)
 	writeModuleFiles(t, folder, map[string]string{"module.toml": deskManifest, "adapter": adapter})
-	pushModule(t, cli, folder)
+	installModule(t, cli, folder)
 	profile := awaitModuleSource(app, 0, "desk", 1).ProfileID
 	ranAs(t, runReply(app, profile, "r-1", "hello"), protocol.ModuleCommandOutcomeOk, "")
 	if err := os.WriteFile(filepath.Join(ctl, "linger"), nil, 0o644); err != nil {
@@ -163,7 +163,7 @@ func TestACommandThatComesWhileAChangedProgramStartsAgainIsAnsweredByItsNewProce
 	}
 
 	writeModuleFiles(t, folder, map[string]string{"adapter": adapter + "# changed\n"})
-	pushModule(t, cli, folder)
+	installModule(t, cli, folder)
 	ranAs(t, askWhileItEnds("r-2"), protocol.ModuleCommandOutcomeOk, "")
 	if pids := callPIDs(t, ctl); len(pids) != 2 || procreap.ProcessAlive(pids[0]) || !procreap.ProcessAlive(pids[1]) {
 		t.Fatalf("after a push that changed the adapter its processes were %v, want a new one that answered and the first one ended", pids)

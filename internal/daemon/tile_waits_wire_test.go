@@ -73,7 +73,7 @@ type filesModule struct {
 func (m filesModule) push(t *testing.T, manifest string) {
 	t.Helper()
 	writeModuleFiles(t, m.folder, map[string]string{"module.toml": manifest, "fs": fmt.Sprintf(sayingAdapter, m.pipe)})
-	asPerson[protocol.ModulePushResult](t, m.person, "module push", command.ModulePushArgs{Folder: m.folder})
+	asPerson[protocol.ModuleInstallResult](t, m.person, "module install", command.ModuleInstallArgs{Source: m.folder})
 }
 
 func (m filesModule) say(t *testing.T, lines ...string) {

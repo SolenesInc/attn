@@ -191,7 +191,8 @@ impl Daemon {
         let mut loaded = Vec::with_capacity(sources.len());
         for source in &sources {
             let programs = self.module_programs_event(profile, source).await.programs;
-            loaded.push(Loaded::new(source, programs));
+            let wire = self.module_source_wire(source).await;
+            loaded.push(Loaded::new(wire, programs));
         }
         let (client, profile) = (client.clone(), profile.to_owned());
         self.with_module_data(move |d, fs, trees| {

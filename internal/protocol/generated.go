@@ -13833,9 +13833,6 @@ type ModuleFolderRead struct {
 	// Folder corresponds to the JSON schema field "folder".
 	Folder string `json:"folder"`
 
-	// Pulled corresponds to the JSON schema field "pulled".
-	Pulled *ModulePulled `json:"pulled,omitempty,omitzero"`
-
 	// Refused corresponds to the JSON schema field "refused".
 	Refused *ModuleFolderRefusal `json:"refused,omitempty,omitzero"`
 }
@@ -13864,16 +13861,13 @@ type ModuleFolderWriteMessage struct {
 	Cmd string `json:"cmd"`
 
 	// Files corresponds to the JSON schema field "files".
-	Files []ModuleFile `json:"files,omitempty,omitzero"`
+	Files []ModuleFile `json:"files"`
 
 	// Folder corresponds to the JSON schema field "folder".
 	Folder string `json:"folder"`
 
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
-
-	// Pulled corresponds to the JSON schema field "pulled".
-	Pulled *ModulePulled `json:"pulled,omitempty,omitzero"`
 }
 
 type ModuleFolderWritten struct {
@@ -13882,6 +13876,46 @@ type ModuleFolderWritten struct {
 
 	// Refused corresponds to the JSON schema field "refused".
 	Refused *ModuleFolderRefusal `json:"refused,omitempty,omitzero"`
+}
+
+type ModuleForkResult struct {
+	// Files corresponds to the JSON schema field "files".
+	Files int `json:"files"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+}
+
+type ModuleInstallResult struct {
+	// HasTileScreen corresponds to the JSON schema field "has_tile_screen".
+	HasTileScreen *bool `json:"has_tile_screen,omitempty,omitzero"`
+
+	// Made corresponds to the JSON schema field "made".
+	Made bool `json:"made"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// PreviousSource corresponds to the JSON schema field "previous_source".
+	PreviousSource *ModuleOrigin `json:"previous_source,omitempty,omitzero"`
+
+	// Ran corresponds to the JSON schema field "ran".
+	Ran bool `json:"ran"`
+
+	// Source corresponds to the JSON schema field "source".
+	Source ModuleOrigin `json:"source"`
+
+	// Started corresponds to the JSON schema field "started".
+	Started []string `json:"started"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+
+	// Waiting corresponds to the JSON schema field "waiting".
+	Waiting []string `json:"waiting"`
 }
 
 type ModuleListResult struct {
@@ -13904,6 +13938,9 @@ type ModuleListing struct {
 
 	// Running corresponds to the JSON schema field "running".
 	Running int `json:"running"`
+
+	// Source corresponds to the JSON schema field "source".
+	Source *ModuleOrigin `json:"source,omitempty,omitzero"`
 
 	// StoredBytes corresponds to the JSON schema field "stored_bytes".
 	StoredBytes int `json:"stored_bytes"`
@@ -13930,6 +13967,9 @@ type ModuleLoaded struct {
 
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
+
+	// Origin corresponds to the JSON schema field "origin".
+	Origin *ModuleOrigin `json:"origin,omitempty,omitzero"`
 
 	// Programs corresponds to the JSON schema field "programs".
 	Programs []ModuleScreenProgram `json:"programs"`
@@ -13973,6 +14013,36 @@ type ModuleOpenResult struct {
 	// TileID corresponds to the JSON schema field "tile_id".
 	TileID string `json:"tile_id"`
 }
+
+type ModuleOrigin struct {
+	// Commit corresponds to the JSON schema field "commit".
+	Commit *string `json:"commit,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind ModuleOriginKind `json:"kind"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine *string `json:"machine,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path *string `json:"path,omitempty,omitzero"`
+
+	// Plugin corresponds to the JSON schema field "plugin".
+	Plugin *string `json:"plugin,omitempty,omitzero"`
+
+	// Ref corresponds to the JSON schema field "ref".
+	Ref *string `json:"ref,omitempty,omitzero"`
+
+	// URL corresponds to the JSON schema field "url".
+	URL *string `json:"url,omitempty,omitzero"`
+}
+
+type ModuleOriginKind string
+
+const ModuleOriginKindBuiltIn ModuleOriginKind = "built_in"
+const ModuleOriginKindFolder ModuleOriginKind = "folder"
+const ModuleOriginKindGit ModuleOriginKind = "git"
+const ModuleOriginKindPlugin ModuleOriginKind = "plugin"
 
 type ModulePersonCommand struct {
 	// Name corresponds to the JSON schema field "name".
@@ -14155,48 +14225,12 @@ type ModuleProgramsResult struct {
 	Programs []ModuleProgramListing `json:"programs"`
 }
 
-type ModulePullResult struct {
-	// Files corresponds to the JSON schema field "files".
-	Files int `json:"files"`
-
-	// Folder corresponds to the JSON schema field "folder".
-	Folder string `json:"folder"`
-
-	// Module corresponds to the JSON schema field "module".
-	Module string `json:"module"`
-}
-
-type ModulePulled struct {
-	// Hash corresponds to the JSON schema field "hash".
-	Hash string `json:"hash"`
-
-	// Module corresponds to the JSON schema field "module".
-	Module string `json:"module"`
-}
-
-type ModulePushResult struct {
-	// Made corresponds to the JSON schema field "made".
-	Made bool `json:"made"`
-
-	// Module corresponds to the JSON schema field "module".
-	Module string `json:"module"`
-
-	// Ran corresponds to the JSON schema field "ran".
-	Ran bool `json:"ran"`
-
-	// Started corresponds to the JSON schema field "started".
-	Started []string `json:"started"`
-
-	// Version corresponds to the JSON schema field "version".
-	Version int `json:"version"`
-
-	// Waiting corresponds to the JSON schema field "waiting".
-	Waiting []string `json:"waiting"`
-}
-
 type ModuleRemoveResult struct {
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
+
+	// Source corresponds to the JSON schema field "source".
+	Source *ModuleOrigin `json:"source,omitempty,omitzero"`
 }
 
 type ModuleRemovedEvent struct {
@@ -14346,6 +14380,9 @@ type ModuleSource struct {
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
 
+	// Origin corresponds to the JSON schema field "origin".
+	Origin *ModuleOrigin `json:"origin,omitempty,omitzero"`
+
 	// Screens corresponds to the JSON schema field "screens".
 	Screens []ModuleScreen `json:"screens"`
 
@@ -14371,6 +14408,9 @@ type ModuleSourceEvent struct {
 
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`
+
+	// Origin corresponds to the JSON schema field "origin".
+	Origin *ModuleOrigin `json:"origin,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
@@ -14410,6 +14450,9 @@ type ModuleVersion struct {
 
 	// MadeBy corresponds to the JSON schema field "made_by".
 	MadeBy *ModuleVersionMaker `json:"made_by,omitempty,omitzero"`
+
+	// Source corresponds to the JSON schema field "source".
+	Source *ModuleOrigin `json:"source,omitempty,omitzero"`
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`

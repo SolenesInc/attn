@@ -385,7 +385,7 @@ for line in sys.stdin:
     print(json.dumps({"run": run, "outcome": "ok", "result": {"rows": 3}}))
 J
   trap './attn module remove drive-keys > /dev/null 2>&1' EXIT
-  attn module push "$W/drive-keys"
+  attn module install "$W/drive-keys"
   exits 0
   open_editor
   record module.drive-keys/count ctrl+alt+b

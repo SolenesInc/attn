@@ -69,7 +69,7 @@ func pushFilesOfModule(t *testing.T, w *world, cli *client.Client, copyName stri
 	t.Helper()
 	folder := w.Path("copies", copyName)
 	writeModuleFiles(t, folder, files)
-	pushModule(t, cli, folder)
+	installModule(t, cli, folder)
 	return folder
 }
 

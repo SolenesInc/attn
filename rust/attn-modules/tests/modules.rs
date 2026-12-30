@@ -8,7 +8,8 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use attn_markdown::json::Value as Kept;
 use attn_modules::modules::{
-    self, Change, Copy, Error, Event, Files, Maker, MakerKind, Manifest, Problem, Store, Tree,
+    self, Change, Copy, Error, Event, Files, Maker, MakerKind, Manifest, Origin, Problem, Store,
+    Tree,
 };
 use attn_rt::files::Fs;
 use serde_json::{Value, json};
@@ -217,31 +218,35 @@ fn a_version_is_heard_before_it_runs_and_not_when_its_script_is_refused() {
                 ("board.luau".to_owned(), script.as_bytes().to_vec()),
             ]),
             executables: Default::default(),
-            pulled: None,
+        };
+        let origin = Origin::Folder {
+            machine: "m1".into(),
+            path: "/tmp/board".into(),
         };
         let check = |dir: &str, manifest: &Manifest| check_bad(fs, dir, manifest);
-        let push = |saved: bool, script: &str| {
-            store.push(
+        let commit = |saved: bool, script: &str| {
+            store.commit(
                 fs,
                 "work",
                 "board",
                 &copy(saved, script),
+                origin.clone(),
                 Maker::default(),
                 &check,
                 UNIX_EPOCH,
             )
         };
-        push(false, "return {}").expect("the first version runs");
+        commit(false, "return {}").expect("the first version runs");
         let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
         let hears = heard.clone();
         store.set_before_run(Arc::new(move |_, _, to| {
             hears.lock().expect("a lock").push(to.data[0].saved);
             Ok(())
         }));
-        let refused = push(true, "BAD");
+        let refused = commit(true, "BAD");
         assert_eq!(refusal(&refused)["code"], modules::codes::BAD_SCRIPT);
         assert_eq!(*heard.lock().expect("a lock"), Vec::<bool>::new());
-        push(true, "return {}").expect("the next version runs");
+        commit(true, "return {}").expect("the next version runs");
         assert_eq!(*heard.lock().expect("a lock"), vec![true]);
     });
 }
@@ -463,7 +468,7 @@ fn check_bad(fs: &Fs, dir: &str, manifest: &Manifest) -> Result<Vec<Problem>, Er
 }
 
 #[test]
-fn pure_store_pull_push_undo_restore_remove_and_legacy_folder_preservation() {
+fn pure_store_commit_origin_export_undo_restore_remove_and_legacy_folder_preservation() {
     let temp = tempfile::tempdir().expect("a folder");
     let root = temp.path().to_str().expect("a path").to_owned();
     let now = UNIX_EPOCH + Duration::from_secs(1_798_099_200);
@@ -479,7 +484,19 @@ fn pure_store_pull_push_undo_restore_remove_and_legacy_folder_preservation() {
             ("main.luau".to_owned(), script.as_bytes().to_vec()),
         ]),
         executables: Default::default(),
-        pulled: None,
+    };
+    let folder_a = Origin::Folder {
+        machine: "m1".into(),
+        path: "/work/board-a".into(),
+    };
+    let folder_b = Origin::Folder {
+        machine: "m2".into(),
+        path: "/work/board-b".into(),
+    };
+    let git_v1 = Origin::Git {
+        url: "https://github.com/acme/board".into(),
+        git_ref: "v1".into(),
+        commit: "1111111111111111111111111111111111111111".into(),
     };
 
     attn_rt::files::here(|fs| {
@@ -510,55 +527,127 @@ fn pure_store_pull_push_undo_restore_remove_and_legacy_folder_preservation() {
         );
 
         let v1 = store
-            .push(
+            .commit(
                 fs,
                 profile,
                 "board",
                 &copy_of("return 1"),
+                folder_a.clone(),
                 by.clone(),
                 &check,
                 now,
             )
-            .expect("push v1");
+            .expect("commit v1");
         assert!(v1.made && v1.ran);
-        assert_eq!(v1.module.running, 1);
+        assert_eq!(v1.version, 1);
+        assert_eq!(v1.previous_running, None);
+        assert_eq!(v1.previous_origin, None);
+        assert_eq!(v1.module.running_origin(), Some(&folder_a));
         assert_eq!(
             refusal(&store.can_create(fs, profile, "board"))["code"],
             modules::codes::EXISTS
         );
 
-        let mut pulled = store.pull(fs, profile, "board").expect("pull v1");
-        let stale = pulled.clone();
-        pulled
-            .files
-            .insert("main.luau".into(), b"return 2".to_vec());
-        let v2 = store
-            .push(fs, profile, "board", &pulled, by.clone(), &check, now)
-            .expect("push v2");
-        assert!(v2.made && v2.ran);
-        assert_eq!(v2.module.running, 2);
+        let same = store
+            .commit(
+                fs,
+                profile,
+                "board",
+                &copy_of("return 1"),
+                folder_a.clone(),
+                by.clone(),
+                &check,
+                now,
+            )
+            .expect("commit unchanged same origin");
+        assert!(!same.made && !same.ran);
+        assert_eq!(same.version, 1);
 
-        let mut stale_edit = stale;
-        stale_edit
-            .files
-            .insert("main.luau".into(), b"return 3".to_vec());
+        let moved = store
+            .commit(
+                fs,
+                profile,
+                "board",
+                &copy_of("return 1"),
+                folder_b.clone(),
+                by.clone(),
+                &check,
+                now,
+            )
+            .expect("commit identical files different origin");
+        assert!(moved.made && moved.ran);
+        assert_eq!(moved.version, 2);
+        assert_eq!(moved.previous_running, Some(1));
+        assert_eq!(moved.previous_origin, Some(folder_a.clone()));
+        assert_eq!(moved.module.running_origin(), Some(&folder_b));
+
         assert_eq!(
-            refusal(&store.push(fs, profile, "board", &stale_edit, by.clone(), &check, now))["code"],
-            modules::codes::STALE_PULL
+            refusal(&store.restore(fs, profile, "board"))["code"],
+            modules::codes::NOT_BUILT_IN
         );
 
-        let undone = store.undo(fs, profile, "board", None).expect("undo to v1");
+        let mut exported = store
+            .export_running(fs, profile, "board")
+            .expect("export running");
+        exported
+            .files
+            .insert("main.luau".into(), b"return 2".to_vec());
+        let v3 = store
+            .commit(
+                fs,
+                profile,
+                "board",
+                &exported,
+                git_v1.clone(),
+                by.clone(),
+                &check,
+                now,
+            )
+            .expect("commit git v3");
+        assert!(v3.made && v3.ran);
+        assert_eq!(v3.version, 3);
+        assert_eq!(v3.previous_origin, Some(folder_b.clone()));
+
+        let v4 = store
+            .commit(
+                fs,
+                profile,
+                "board",
+                &copy_of("return 3"),
+                folder_b.clone(),
+                by.clone(),
+                &check,
+                now,
+            )
+            .expect("commit forked folder v4");
+        assert_eq!(v4.version, 4);
+
+        let restored_git = store
+            .restore(fs, profile, "board")
+            .expect("restore forked git");
+        assert!(restored_git.ran);
+        assert_eq!(restored_git.module.running, 3);
+        assert_eq!(restored_git.module.running_origin(), Some(&git_v1));
+
+        let restored_again = store
+            .restore(fs, profile, "board")
+            .expect("restore git again");
+        assert!(!restored_again.ran);
+        assert_eq!(restored_again.module.running, 3);
+
+        let undone = store.undo(fs, profile, "board", None).expect("undo to v4");
         assert!(undone.ran);
-        assert_eq!(undone.module.running, 1);
+        assert_eq!(undone.module.running, 4);
+        assert_eq!(undone.module.running_origin(), Some(&folder_b));
         let redone = store
             .undo(fs, profile, "board", Some(2))
             .expect("undo to v2");
         assert!(redone.ran);
         assert_eq!(redone.module.running, 2);
-        let same = store
+        let same_undo = store
             .undo(fs, profile, "board", Some(2))
             .expect("undo to already running");
-        assert!(!same.ran);
+        assert!(!same_undo.ran);
 
         let plugin_files = Files::from([
             (
@@ -577,23 +666,33 @@ fn pure_store_pull_push_undo_restore_remove_and_legacy_folder_preservation() {
                 executables: ["run.sh".to_owned()].into(),
             },
         )]));
-        let mut p_copy = store.pull(fs, profile, "extra").expect("pull plugin");
+        let p_copy = store
+            .export_running(fs, profile, "extra")
+            .expect("export plugin");
         assert!(p_copy.executables.contains("run.sh"));
-        p_copy
-            .files
-            .insert("main.luau".into(), b"return 2".to_vec());
         let p_v1 = store
-            .push(fs, profile, "extra", &p_copy, by.clone(), &check, now)
-            .expect("push plugin override");
-        assert_eq!(p_v1.module.running, 1);
-        let restored = store
-            .undo(fs, profile, "extra", Some(0))
-            .expect("restore plugin");
+            .commit(
+                fs,
+                profile,
+                "extra",
+                &p_copy,
+                folder_a.clone(),
+                by.clone(),
+                &check,
+                now,
+            )
+            .expect("commit unmodified plugin fork creates version 1 with folder origin");
+        assert!(p_v1.made && p_v1.ran);
+        assert_eq!(p_v1.version, 1);
+        assert_eq!(p_v1.previous_running, Some(0));
+        assert_eq!(p_v1.module.running_origin(), Some(&folder_a));
+        let restored = store.restore(fs, profile, "extra").expect("restore plugin");
         assert!(restored.ran);
         assert_eq!(restored.module.running, 0);
         assert_eq!(restored.module.versions.len(), 1);
 
-        store.remove(fs, profile, "board").expect("remove board");
+        let removed_origin = store.remove(fs, profile, "board").expect("remove board");
+        assert_eq!(removed_origin, Some(folder_b));
         assert_eq!(
             fs.read(legacy_board.join("draft.txt"))
                 .expect("legacy untouched"),
@@ -708,7 +807,10 @@ fn module_api_store_checks_additive_too_new_and_retired() {
             ("a.luau".to_owned(), body.as_bytes().to_vec()),
         ]),
         executables: Default::default(),
-        pulled: None,
+    };
+    let origin = Origin::Folder {
+        machine: "m1".into(),
+        path: "/tmp/notes".into(),
     };
 
     attn_rt::files::here(|fs| {
@@ -719,18 +821,19 @@ fn module_api_store_checks_additive_too_new_and_retired() {
             Ok(Vec::new())
         };
 
-        let pushed = store1
-            .push(
+        let committed = store1
+            .commit(
                 fs,
                 profile,
                 "notes",
                 &copy_of("", "return 1"),
+                origin.clone(),
                 maker.clone(),
                 &check,
                 now,
             )
             .expect("unmarked module accepted under 1..=1");
-        assert_eq!(pushed.module.running, 1);
+        assert_eq!(committed.module.running, 1);
         assert!(checked.swap(false, Ordering::SeqCst));
 
         let mut tree = Tree::default();
@@ -745,11 +848,12 @@ fn module_api_store_checks_additive_too_new_and_retired() {
             .expect("save data");
 
         let err = store1
-            .push(
+            .commit(
                 fs,
                 profile,
                 "notes",
                 &copy_of("api = 2\n", "broken syntax"),
+                origin.clone(),
                 maker.clone(),
                 &check,
                 now,
@@ -781,18 +885,19 @@ fn module_api_store_checks_additive_too_new_and_retired() {
                 .version,
             1
         );
-        let pushed2 = store12
-            .push(
+        let committed2 = store12
+            .commit(
                 fs,
                 profile,
                 "notes",
                 &copy_of("api = 2\n", "return 2"),
+                origin.clone(),
                 maker.clone(),
                 &check,
                 now,
             )
             .expect("api = 2 accepted under 1..=2");
-        assert_eq!(pushed2.module.running, 2);
+        assert_eq!(committed2.module.running, 2);
         assert!(checked.swap(false, Ordering::SeqCst));
 
         let store24 = Store::with_supported_api(&root, modules::ApiRange::new(2, 4));
@@ -820,7 +925,7 @@ fn module_api_store_checks_additive_too_new_and_retired() {
         );
 
         store12
-            .push(
+            .commit(
                 fs,
                 profile,
                 "legacy",
@@ -835,13 +940,13 @@ fn module_api_store_checks_additive_too_new_and_retired() {
                         ("a.luau".to_owned(), b"return 1".to_vec()),
                     ]),
                     executables: Default::default(),
-                    pulled: None,
                 },
+                origin.clone(),
                 maker.clone(),
                 &check,
                 now,
             )
-            .expect("legacy v1 pushed under 1..=2");
+            .expect("legacy v1 committed under 1..=2");
         store12
             .save(fs, profile, "legacy", &tree, &["items".into()])
             .expect("save legacy data");
@@ -865,7 +970,7 @@ fn module_api_store_checks_additive_too_new_and_retired() {
         assert!(!active_names.contains(&"legacy".to_owned()));
 
         store24
-            .push(
+            .commit(
                 fs,
                 profile,
                 "legacy",
@@ -880,8 +985,8 @@ fn module_api_store_checks_additive_too_new_and_retired() {
                         ("a.luau".to_owned(), b"return 2".to_vec()),
                     ]),
                     executables: Default::default(),
-                    pulled: None,
                 },
+                origin,
                 maker.clone(),
                 &check,
                 now,
@@ -968,33 +1073,45 @@ fn program_hash_counts_luau_files_only_when_module_runs_luau() {
             if !runner_body.is_empty() {
                 files.insert("run".to_owned(), runner_body.as_bytes().to_vec());
             }
+            let origin = Origin::Folder {
+                machine: "m1".into(),
+                path: format!("/tmp/{name}"),
+            };
             let copy = Copy {
                 files: files.clone(),
                 executables: Default::default(),
-                pulled: None,
             };
             store
-                .push(fs, "p1", name, &copy, maker.clone(), &check, now)
-                .expect("push v1");
+                .commit(
+                    fs,
+                    "p1",
+                    name,
+                    &copy,
+                    origin.clone(),
+                    maker.clone(),
+                    &check,
+                    now,
+                )
+                .expect("commit v1");
             let v1 = store.running(fs, "p1", name).expect("v1");
             let h1 = v1.program_hash(&v1.manifest.programs[0]);
 
             files.insert("helper.luau".to_owned(), b"return 2\n".to_vec());
             store
-                .push(
+                .commit(
                     fs,
                     "p1",
                     name,
                     &Copy {
                         files,
                         executables: Default::default(),
-                        pulled: None,
                     },
+                    origin,
                     maker.clone(),
                     &check,
                     now,
                 )
-                .expect("push v2");
+                .expect("commit v2");
             let v2 = store.running(fs, "p1", name).expect("v2");
             let h2 = v2.program_hash(&v2.manifest.programs[0]);
             assert_eq!(h1 != h2, should_change, "case {name}");
@@ -1019,8 +1136,12 @@ fn versions_deduplicate_shared_files_report_stored_bytes_and_repair_truncated_bl
 
     attn_rt::files::here(|fs| {
         let store = Store::new(&root);
+        let origin = Origin::Folder {
+            machine: "m1".into(),
+            path: "/tmp/dedup".into(),
+        };
         let p1 = store
-            .push(
+            .commit(
                 fs,
                 "p1",
                 "dedup",
@@ -1031,8 +1152,8 @@ fn versions_deduplicate_shared_files_report_stored_bytes_and_repair_truncated_bl
                         ("note.txt".to_owned(), first_only.clone()),
                     ]),
                     executables: Default::default(),
-                    pulled: None,
                 },
+                origin.clone(),
                 maker.clone(),
                 &check,
                 now,
@@ -1052,7 +1173,7 @@ fn versions_deduplicate_shared_files_report_stored_bytes_and_repair_truncated_bl
         std::fs::write(&blob_path, b"").expect("truncate blob");
 
         let p2 = store
-            .push(
+            .commit(
                 fs,
                 "p1",
                 "dedup",
@@ -1063,8 +1184,8 @@ fn versions_deduplicate_shared_files_report_stored_bytes_and_repair_truncated_bl
                         ("note.txt".to_owned(), second_only.clone()),
                     ]),
                     executables: Default::default(),
-                    pulled: None,
                 },
+                origin,
                 maker.clone(),
                 &check,
                 now,
@@ -1095,8 +1216,12 @@ fn run_folder_preserves_and_clears_executable_modes_across_push_and_undo() {
 
     attn_rt::files::here(|fs| {
         let store = Store::new(&root);
+        let origin = Origin::Folder {
+            machine: "m1".into(),
+            path: "/tmp/execs".into(),
+        };
         store
-            .push(
+            .commit(
                 fs,
                 "p1",
                 "execs",
@@ -1106,8 +1231,8 @@ fn run_folder_preserves_and_clears_executable_modes_across_push_and_undo() {
                         ("tool".to_owned(), script.clone()),
                     ]),
                     executables: std::collections::BTreeSet::from(["tool".to_owned()]),
-                    pulled: None,
                 },
+                origin.clone(),
                 maker.clone(),
                 &check,
                 now,
@@ -1124,7 +1249,7 @@ fn run_folder_preserves_and_clears_executable_modes_across_push_and_undo() {
         assert_ne!(mode1 & 0o111, 0, "v1 tool must be executable");
 
         store
-            .push(
+            .commit(
                 fs,
                 "p1",
                 "execs",
@@ -1134,8 +1259,8 @@ fn run_folder_preserves_and_clears_executable_modes_across_push_and_undo() {
                         ("tool".to_owned(), script),
                     ]),
                     executables: Default::default(),
-                    pulled: None,
                 },
+                origin,
                 maker,
                 &check,
                 now,

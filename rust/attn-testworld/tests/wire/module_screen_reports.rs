@@ -3,7 +3,7 @@
 use std::fs;
 
 use attn_protocol::{
-    ModulePushResult, ModuleScreenReportMessage, ModuleScreenShown, ModuleShowResult,
+    ModuleInstallResult, ModuleScreenReportMessage, ModuleScreenShown, ModuleShowResult,
     ModuleSourceEvent, ProfileActionResultMessage, ProfileCreateMessage, ProfileSelectMessage,
     ScreenProblem,
 };
@@ -87,8 +87,8 @@ fn modules_show_whether_an_app_shows_each_screen_and_list_its_problems() {
             ("feed.luau", BROKEN_HANDLER),
         ],
     );
-    let pushed: ModulePushResult = cli.run("module push", json!({"folder": folder}));
-    assert_eq!(pushed.version, 1);
+    let installed: ModuleInstallResult = cli.run("module install", json!({"source": folder}));
+    assert_eq!(installed.version, 1);
     app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "feed" && event.version == 1
     });
@@ -139,8 +139,8 @@ fn modules_show_whether_an_app_shows_each_screen_and_list_its_problems() {
     );
 
     fs::write(folder.join("feed.luau"), FIXED_HANDLER).unwrap();
-    let pushed2: ModulePushResult = cli.run("module push", json!({"folder": folder}));
-    assert_eq!(pushed2.version, 2);
+    let installed2: ModuleInstallResult = cli.run("module reload", json!({"module": "feed"}));
+    assert_eq!(installed2.version, 2);
     app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "feed" && event.version == 2
     });
@@ -185,7 +185,7 @@ fn modules_show_each_warning_of_the_running_version_once() {
             ),
         ],
     );
-    let _: ModulePushResult = cli.run("module push", json!({"folder": folder}));
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": folder}));
     app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "feed" && event.version == 1
     });
@@ -225,7 +225,7 @@ fn modules_show_each_warning_of_the_running_version_once() {
         "local ui = require(\"@rune/ui\")\nreturn { render = function() return ui.text(\"two\") end }\n",
     )
     .unwrap();
-    let _: ModulePushResult = cli.run("module push", json!({"folder": folder}));
+    let _: ModuleInstallResult = cli.run("module reload", json!({"module": "feed"}));
     app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "feed" && event.version == 2
     });
@@ -278,8 +278,8 @@ fn modules_refuse_a_screen_report_for_a_module_of_another_profile() {
             ("feed.luau", BROKEN_HANDLER),
         ],
     );
-    let _: ModulePushResult =
-        cli.run_in_profile(&other_id, "module push", json!({"folder": folder}));
+    let _: ModuleInstallResult =
+        cli.run_in_profile(&other_id, "module install", json!({"source": folder}));
 
     let shown_in_other = || {
         let show: ModuleShowResult =

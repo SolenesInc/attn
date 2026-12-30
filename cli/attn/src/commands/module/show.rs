@@ -8,7 +8,7 @@ use attn_protocol::{
 use serde_json::{Map, Value};
 use std::fmt::Write as _;
 
-use super::{Column, table_lines};
+use super::{Column, format_source_compact, format_source_full, table_lines};
 
 const NOTHING: &str = "—";
 const VERSIONS_LISTED_WHOLE: usize = 6;
@@ -62,6 +62,7 @@ fn header(module: &ModuleListing) -> String {
         ),
     )];
     fields.push(("Running", runs.unwrap_or_else(|| "none".to_owned())));
+    fields.push(("Source", format_source_full(module.source.as_ref())));
     if !module.versions.is_empty() {
         fields.push(("Versions", module.versions.len().to_string()));
         fields.push(("Stored", format_bytes(module.stored_bytes)));
@@ -338,6 +339,9 @@ fn versions(versions: &[ModuleVersion], running: i64) -> Vec<String> {
         column("VERSION", listed, |version| version.version.to_string()),
         column("SAVED", listed, |version| short_stamp(&version.applied_at)),
         column("BY", listed, |version| maker(version)),
+        column("SOURCE", listed, |version| {
+            format_source_compact(version.source.as_ref(), NOTHING)
+        }),
         column("STATUS", listed, |version| {
             if version.version == running {
                 "running"

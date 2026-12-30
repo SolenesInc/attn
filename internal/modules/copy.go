@@ -1,7 +1,0 @@
-package modules
-
-// MaxCopyBytes bounds the files of one pull or push, which cross to the caller's machine in one
-// message (protocol.MaxSocketFrameBytes, 8 MiB, carries 6 MiB as base64).
-// Measured 2026-12-22: the largest module in use, messages, is 459,996 bytes in 39 files; Glance is
-// 187,685 bytes and the largest built-in, sessions, 105,624.
-const MaxCopyBytes = 4 << 20

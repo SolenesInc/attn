@@ -128,7 +128,7 @@ func (d *outpostDesk) push(module string, files map[string]string) {
 	d.module, d.folder = module, filepath.Join(d.t.TempDir(), module)
 	mark := len(d.app.Log())
 	writeModuleFiles(d.t, d.folder, files)
-	d.attn("module", "push", d.folder)
+	d.attn("module", "install", d.folder)
 	d.profile = awaitModuleSource(d.app, mark, module, 1).ProfileID
 }
 
@@ -341,7 +341,7 @@ func TestModulesStopTheirProgramOnAnOutpostWithTheOneAtTheHomeAndKeepItWhenAScre
 	d := newOutpostDesk(t, nil, map[string]string{"shown.luau": "return { word = \"one\" }\n"})
 	first := d.who()
 	writeModuleFiles(t, d.folder, map[string]string{"shown.luau": "return { word = \"two\" }\n"})
-	d.attn("module", "push", d.folder)
+	d.attn("module", "install", d.folder)
 	if again := d.who(); again != first {
 		t.Errorf("after a change of a .luau file alone process %d answered, want %d as before", again, first)
 	}
@@ -374,7 +374,7 @@ func TestAChangedProgramOnAnOutpostStartsOnceItsOldProcessIsGoneAndLosesNothing(
 		t.Fatal(err)
 	}
 	writeModuleFiles(t, d.folder, map[string]string{"worker": string(worker) + "# changed\n"})
-	d.attn("module", "push", d.folder)
+	d.attn("module", "install", d.folder)
 
 	if by := d.answeredBy(held()); by != first {
 		t.Errorf("the run that was open at the change was answered by process %d, want %d", by, first)
@@ -447,7 +447,7 @@ func TestAStopOrAChangeWhileTheLinkIsAwayEndsTheRunsAtOnceAndTheProgramWhenItIsB
 				d.t.Fatal(err)
 			}
 			writeModuleFiles(d.t, d.folder, map[string]string{"worker": string(worker) + "# changed\n"})
-			d.attn("module", "push", d.folder)
+			d.attn("module", "install", d.folder)
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

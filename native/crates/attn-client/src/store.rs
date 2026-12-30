@@ -8,7 +8,7 @@ use attn_protocol::{
     BotSkillChange, BotSkillShown, BotVersion, CrewMember, DaemonWarning,
     DesktopTileContentMessage, Draft, GardenBed, GardenClosedCounts, GardenPlotReadMessage,
     GitOperation, Harness, HomePathsResult, InitialStateMessage, ModuleDataChangedEvent,
-    ModulePersonCommand, ModuleProblemsEvent, ModuleProgramsEvent, ModuleScreen,
+    ModuleOrigin, ModulePersonCommand, ModuleProblemsEvent, ModuleProgramsEvent, ModuleScreen,
     ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR, PairedSender,
     PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest,
     SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState, TerminalBinding,
@@ -336,9 +336,26 @@ pub struct ModuleSource {
     pub title: String,
     pub version: i64,
     pub built_in: bool,
+    pub origin: Option<ModuleOrigin>,
     pub files: Arc<BTreeMap<String, String>>,
     pub screens: Vec<ModuleScreen>,
     pub commands: Vec<ModulePersonCommand>,
+}
+
+fn same_origin(a: Option<&ModuleOrigin>, b: Option<&ModuleOrigin>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => {
+            a.kind == b.kind
+                && a.plugin == b.plugin
+                && a.url == b.url
+                && a.r#ref == b.r#ref
+                && a.commit == b.commit
+                && a.machine == b.machine
+                && a.path == b.path
+        }
+        _ => false,
+    }
 }
 
 impl ModuleSource {
@@ -1533,12 +1550,21 @@ impl Store {
                 title: event.title,
                 version: event.version,
                 built_in: event.built_in == Some(true) && event.version == 0,
+                origin: event.origin,
                 files: Arc::new(event.files),
                 screens: event.screens,
                 commands: event.commands,
             };
-            if (facts.modules.get(&event.module)).is_some_and(|had| had.runs_as(&source)) {
-                return Slices::NONE;
+            if let Some(had) = facts.modules.get(&event.module)
+                && had.runs_as(&source)
+            {
+                if same_origin(had.origin.as_ref(), source.origin.as_ref()) {
+                    return Slices::NONE;
+                }
+                let mut updated = (**had).clone();
+                updated.origin = source.origin;
+                Arc::make_mut(&mut facts.modules).insert(event.module, Arc::new(updated));
+                return Slices::MODULES;
             }
             Arc::make_mut(&mut facts.module_problems).remove(&event.module);
             Arc::make_mut(&mut facts.modules).insert(event.module, Arc::new(source));
@@ -1565,14 +1591,23 @@ impl Store {
                     title: loaded.title,
                     version: loaded.version,
                     built_in: loaded.built_in == Some(true) && loaded.version == 0,
+                    origin: loaded.origin,
                     files: Arc::new(loaded.files),
                     screens: loaded.screens,
                     commands: loaded.commands,
                 };
-                let source = (facts.modules.get(&loaded.module))
-                    .filter(|had| had.runs_as(&source))
-                    .cloned()
-                    .unwrap_or_else(|| Arc::new(source));
+                let source = match facts.modules.get(&loaded.module) {
+                    Some(had) if had.runs_as(&source) => {
+                        if same_origin(had.origin.as_ref(), source.origin.as_ref()) {
+                            had.clone()
+                        } else {
+                            let mut updated = (**had).clone();
+                            updated.origin = source.origin;
+                            Arc::new(updated)
+                        }
+                    }
+                    _ => Arc::new(source),
+                };
                 modules.insert(loaded.module.clone(), source);
                 programs.insert(loaded.module.clone(), states(loaded.programs));
                 if !loaded.data.is_empty() {

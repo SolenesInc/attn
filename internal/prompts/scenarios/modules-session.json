@@ -12,6 +12,6 @@
     "self_report_pull_requests": "false",
     "tool_vents_enabled": "false",
     "modules_enabled": "true",
-    "shell_hints": "- Build or change a module (sidebar, title bar, tile): `attn module <guide|pull|push|show>`"
+    "shell_hints": "- Build, install, or change a module (sidebar, title bar, tile): `attn module <guide|install|update|reload|fork|show>`"
   }
 }

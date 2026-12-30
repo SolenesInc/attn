@@ -18,7 +18,7 @@ fn a_launch_without_attns_tools_lists_a_features_commands_only_while_its_setting
         (
             "modules_enabled",
             &[
-                "`attn module <guide|pull|push|show>`",
+                "`attn module <guide|install|update|reload|fork|show>`",
                 "`attn tile <ls|show|call>`",
                 "show a surface (`attn surface guide`)",
                 "`attn surface <open|read|guide|shot>`",

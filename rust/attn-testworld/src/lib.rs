@@ -19,6 +19,7 @@ mod daemon;
 mod door;
 mod faults;
 mod modules;
+mod outposts;
 mod pauses;
 mod providers;
 mod steps;
@@ -33,6 +34,7 @@ pub use chats::{AGY, CODEX, FailingChatLog, FileBeingRewritten, Gate, OPENCODE, 
 pub use client::Client;
 pub use faults::Fault;
 pub use modules::{FailingModuleData, can_be_run};
+pub use outposts::PairedOutpost;
 pub use pauses::{Held, Pause};
 pub use providers::HeldUsage;
 pub use steps::{

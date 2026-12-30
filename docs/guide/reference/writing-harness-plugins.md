@@ -328,9 +328,11 @@ time.
   the same name. The modules of enabled plugins run while **Modules** is
   on in **Settings → Experimental**. `attn module ls` lists
   them, and `attn module open` shows a screen. A module follows plugin updates until
-  it is changed: an agent copies it with `attn module pull`, changes the copy and
-  runs it with `attn module push`. From then on the profile's version runs, and
-  `attn module restore <name>` goes back to the plugin's files. An unmodified
+  you install a profile copy: copy it with `attn module fork <name>`, edit the
+  copy, and run it with `attn module install <folder>` (then
+  `attn module reload <name>` for later edits). From then on the profile's
+  version runs, and `attn module restore <name>` switches back to the plugin's
+  files. An unmodified
   plugin module goes away when the plugin is disabled or uninstalled.
 - **Skills (`skills`)**: a list of relative directories inside the plugin, each
   holding `<skill>/SKILL.md` subdirectories without symlinks (they cannot shadow

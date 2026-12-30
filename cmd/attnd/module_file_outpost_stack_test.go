@@ -54,7 +54,7 @@ func TestAModuleScreenShowsAnOutpostsFileFromThere(t *testing.T) {
 	}
 	person("settings", "set", "modules_enabled", "true")
 	writeFileAt(t, filepath.Join(folder, "module.toml"), tablesManifest)
-	person("module", "push", folder)
+	person("module", "install", folder)
 
 	shop := o.outpost.Path("shop")
 	started, desktop, _ := o.home.RequestSpawn(o.pair.App, fakeagent.Claude, shop, func(m *protocol.SpawnSessionMessage) { m.Host = &o.pair.Host })

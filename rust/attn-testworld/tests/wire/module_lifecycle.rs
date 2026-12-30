@@ -1,0 +1,1357 @@
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{self, JoinHandle};
+
+use attn_protocol::{
+    Desktop, DesktopCreateMessage, DesktopSetCurrentMessage, InstallPluginMessage,
+    ModuleDataChangedEvent, ModuleForkResult, ModuleInstallResult, ModuleListResult,
+    ModuleNewResult, ModuleOpenResult, ModuleProgramsResult, ModuleRemoveResult, ModuleShowResult,
+    ModuleSourceEvent, ModuleSourcesEvent, ModuleUndoResult, PluginActionResultMessage,
+    ProfileActionResultMessage, ProfileCreateMessage, ProfileSelectMessage, SurfaceShotResult,
+    TileRequestMessage, TileResultMessage,
+};
+use attn_test_programs::write_program;
+use attn_testworld::{App, CLAUDE, World, can_be_run, git, register_sessions};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+struct GitHttpServer {
+    addr: String,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl GitHttpServer {
+    fn start(root: PathBuf) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_flag = stop.clone();
+        let handle = thread::spawn(move || {
+            for incoming in listener.incoming() {
+                if stop_flag.load(Ordering::SeqCst) {
+                    break;
+                }
+                let Ok(stream) = incoming else {
+                    break;
+                };
+                let root = root.clone();
+                thread::spawn(move || serve_git_http(stream, &root));
+            }
+        });
+        Self {
+            addr,
+            stop,
+            thread: Some(handle),
+        }
+    }
+
+    fn url(&self, repo: &str) -> String {
+        format!("http://{}/{repo}", self.addr)
+    }
+
+    fn url_with_credentials(&self, user: &str, pass: &str, repo: &str) -> String {
+        format!("http://{user}:{pass}@{}/{repo}", self.addr)
+    }
+
+    fn stop(mut self) {
+        self.shutdown();
+    }
+
+    fn shutdown(&mut self) {
+        if !self.stop.swap(true, Ordering::SeqCst) {
+            let _ = TcpStream::connect(&self.addr);
+        }
+        if let Some(handle) = self.thread.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for GitHttpServer {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+fn serve_git_http(mut stream: TcpStream, root: &Path) {
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+        return;
+    }
+    let parts: Vec<&str> = request_line.trim_end().split(' ').collect();
+    if parts.len() < 2 {
+        return;
+    }
+    let method = parts[0];
+    let target = parts[1];
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+
+    let mut content_length = 0usize;
+    let mut content_type = String::new();
+    let mut has_auth = false;
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" || line == "\n" {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            let name = name.trim().to_ascii_lowercase();
+            let value = value.trim();
+            match name.as_str() {
+                "content-length" => content_length = value.parse().unwrap_or(0),
+                "content-type" => content_type = value.to_owned(),
+                "authorization" => has_auth = true,
+                _ => {}
+            }
+        }
+    }
+    let mut body = vec![0u8; content_length];
+    if content_length > 0 && reader.read_exact(&mut body).is_err() {
+        return;
+    }
+    if path.starts_with("/private") && !has_auth {
+        let _ = stream.write_all(
+            b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"test\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        return;
+    }
+
+    let mut cmd = Command::new("git");
+    cmd.arg("http-backend")
+        .env("GIT_PROJECT_ROOT", root)
+        .env("GIT_HTTP_EXPORT_ALL", "1")
+        .env("PATH_INFO", path)
+        .env("QUERY_STRING", query)
+        .env("REQUEST_METHOD", method)
+        .env("REMOTE_ADDR", "127.0.0.1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    if !content_type.is_empty() {
+        cmd.env("CONTENT_TYPE", &content_type);
+    }
+    if !body.is_empty() {
+        cmd.env("CONTENT_LENGTH", body.len().to_string());
+    }
+    let Ok(mut child) = cmd.spawn() else {
+        return;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(&body);
+    }
+    let Ok(output) = child.wait_with_output() else {
+        return;
+    };
+    let raw = output.stdout;
+    let sep = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map(|pos| (pos, 4))
+        .or_else(|| {
+            raw.windows(2)
+                .position(|w| w == b"\n\n")
+                .map(|pos| (pos, 2))
+        });
+    let Some((header_end, skip)) = sep else {
+        return;
+    };
+    let header_text = String::from_utf8_lossy(&raw[..header_end]);
+    let resp_body = &raw[header_end + skip..];
+    let mut status = "200 OK".to_owned();
+    let mut headers = String::new();
+    for line in header_text.lines() {
+        if let Some(rest) = line.strip_prefix("Status:") {
+            status = rest.trim().to_owned();
+        } else if !line.trim().is_empty() {
+            headers.push_str(line.trim_end());
+            headers.push_str("\r\n");
+        }
+    }
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n",
+        resp_body.len()
+    );
+    let _ = stream.write_all(resp_body);
+}
+
+fn init_bare_repo(root: &Path, name: &str) -> (PathBuf, PathBuf) {
+    let bare = root.join(name);
+    fs::create_dir_all(&bare).unwrap();
+    git(&bare, &["init", "--bare", "-b", "main"]);
+    let work = root.join(format!("{name}-work"));
+    fs::create_dir_all(&work).unwrap();
+    git(&work, &["init", "-b", "main"]);
+    git(&work, &["config", "user.email", "test@example.com"]);
+    git(&work, &["config", "user.name", "Test"]);
+    git(&work, &["remote", "add", "origin", bare.to_str().unwrap()]);
+    (bare, work)
+}
+
+fn commit_and_push(work: &Path, branch: &str, files: &[(&str, &str)], message: &str) -> String {
+    for (rel, content) in files {
+        let path = work.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if content.starts_with("#!") {
+            write_program(path, content, 0o755);
+        } else {
+            fs::write(path, content).unwrap();
+        }
+    }
+    git(work, &["add", "-A"]);
+    git(work, &["commit", "-m", message]);
+    git(
+        work,
+        &["push", "origin", &format!("HEAD:refs/heads/{branch}")],
+    );
+    git(work, &["rev-parse", "HEAD"]).trim().to_owned()
+}
+
+fn read_folder_snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    collect_folder_snapshot(dir, dir, &mut out);
+    out
+}
+
+fn collect_folder_snapshot(root: &Path, current: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+    for entry in fs::read_dir(current).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+        if path.is_dir() {
+            collect_folder_snapshot(root, &path, out);
+            continue;
+        }
+        let mut rel = path
+            .strip_prefix(root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        if fs::metadata(&path).unwrap().permissions().mode() & 0o111 != 0 {
+            rel.push('*');
+        }
+        out.insert(rel, fs::read(&path).unwrap());
+    }
+}
+
+fn profile_act(app: &App, command: &impl Serialize, request: &str) -> ProfileActionResultMessage {
+    let result = |told: &ProfileActionResultMessage| told.request_id == request;
+    let told = app.request(command, "profile_action_result", result);
+    assert!(told.success, "{request}: {:?}", told.error);
+    told
+}
+
+fn current_desktop(w: &mut World) -> Desktop {
+    let probe = w.app();
+    let id = probe
+        .initial
+        .profiles
+        .as_deref()
+        .unwrap()
+        .iter()
+        .find(|p| p.id == probe.selected_profile())
+        .unwrap()
+        .current_desktop_id
+        .clone();
+    let desktop = probe
+        .initial
+        .desktops
+        .as_deref()
+        .unwrap()
+        .iter()
+        .find(|d| d.id == id)
+        .unwrap()
+        .clone();
+    probe.close();
+    desktop
+}
+
+#[test]
+fn an_install_and_reload_name_the_programs_started_and_those_that_stay_stopped() {
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+
+    let manifest = r#"name = "feed"
+title = "Feed"
+
+[data.inbox]
+
+[program.adapter]
+run  = ["./adapter"]
+when = "always"
+
+[program.sweeper]
+run  = ["./adapter"]
+when = "always"
+"#;
+    let adapter = |note: &str| {
+        format!(
+            "#!/bin/sh\necho '{{\"put\":[\"inbox\",\"note\"],\"value\":\"{note}\"}}'\nexec cat >/dev/null\n"
+        )
+    };
+    let folder = w.write_folder(
+        "feed",
+        &[("module.toml", manifest), ("adapter", &adapter("one"))],
+    );
+    let first: ModuleInstallResult = cli.run("module install", json!({"source": folder}));
+    assert_eq!(first.started, vec!["adapter", "sweeper"]);
+    assert!(first.waiting.is_empty());
+
+    let _: ModuleProgramsResult = cli.run(
+        "module stop",
+        json!({"module": "feed", "program": "sweeper"}),
+    );
+
+    w.write_folder(
+        "feed",
+        &[("module.toml", manifest), ("adapter", &adapter("two"))],
+    );
+    let reloaded: ModuleInstallResult = cli.run("module reload", json!({"module": "feed"}));
+    assert_eq!(reloaded.started, vec!["adapter"]);
+    assert_eq!(reloaded.waiting, vec!["sweeper"]);
+
+    w.write_folder(
+        "feed",
+        &[("module.toml", manifest), ("adapter", &adapter("three"))],
+    );
+    let reinstalled: ModuleInstallResult = cli.run("module install", json!({"source": folder}));
+    assert_eq!(reinstalled.started, vec!["adapter"]);
+    assert_eq!(reinstalled.waiting, vec!["sweeper"]);
+}
+
+#[test]
+fn modules_open_a_screen_on_the_current_desktop_once() {
+    let mut w = World::with_fake_terminals();
+    let app = w.trusted_app();
+    let cli = w.client();
+    register_sessions(&w, &cli, &["s1"]);
+    app.set("modules_enabled", "true");
+    let here = current_desktop(&mut w);
+
+    let one_manifest = r#"name = "one"
+title = "One"
+
+[data.shown]
+
+[screen.list]
+surface = "shown"
+place = "sidebar"
+
+[screen.bar]
+surface = "shown"
+place = "title-bar"
+"#;
+    let two_manifest = r#"name = "two"
+title = "Two"
+
+[data.shown]
+
+[screen.left]
+surface = "shown"
+place = "tile"
+
+[screen.right]
+surface = "shown"
+place = "tile"
+"#;
+    w.install_module("one", &[("module.toml", one_manifest)]);
+    w.install_module("two", &[("module.toml", two_manifest)]);
+
+    let first: ModuleOpenResult = cli.run("module open", json!({"module": "one"}));
+    assert!(first.added);
+    assert_eq!(first.screen, "one/list");
+    assert_eq!(first.desktop_id, here.id);
+
+    let arranged = current_desktop(&mut w);
+    assert_eq!(arranged.id, here.id);
+    assert_eq!(arranged.active_pane_id, here.active_pane_id);
+
+    let again: ModuleOpenResult =
+        cli.run("module open", json!({"module": "one", "screen": "list"}));
+    assert!(!again.added);
+    assert_eq!(again.tile_id, first.tile_id);
+    let now = current_desktop(&mut w);
+    assert_eq!(
+        serde_json::to_value(&now).unwrap(),
+        serde_json::to_value(&arranged).unwrap()
+    );
+
+    for (args, code, said) in [
+        (json!({"module": "two"}), "no_target", vec!["left", "right"]),
+        (
+            json!({"module": "one", "screen": "bar"}),
+            "not_allowed",
+            vec!["one/bar", "list"],
+        ),
+        (
+            json!({"module": "one", "screen": "gone"}),
+            "not_found",
+            vec!["gone", "list"],
+        ),
+        (json!({"module": "gone"}), "not_found", vec!["gone"]),
+    ] {
+        let refused = cli.refusal("module open", args);
+        assert_eq!(refused.code, code);
+        for want in said {
+            assert!(
+                refused.message.contains(want),
+                "expected {:?} in {:?}",
+                want,
+                refused.message
+            );
+        }
+    }
+
+    let profile_id = app.selected_profile();
+    let elsewhere = profile_act(
+        &app,
+        &DesktopCreateMessage {
+            profile_id: profile_id.clone(),
+            request_id: "new-desk".into(),
+            ..DesktopCreateMessage::default()
+        },
+        "new-desk",
+    )
+    .profile
+    .unwrap()
+    .current_desktop_id;
+    profile_act(
+        &app,
+        &DesktopSetCurrentMessage {
+            desktop_id: here.id.clone(),
+            profile_id: profile_id.clone(),
+            request_id: "back-here".into(),
+            ..DesktopSetCurrentMessage::default()
+        },
+        "back-here",
+    );
+    let away: ModuleOpenResult = cli.run(
+        "module open",
+        json!({"module": "two", "screen": "left", "desktop": elsewhere}),
+    );
+    assert!(away.added);
+    assert_eq!(away.desktop_id, elsewhere);
+    assert_eq!(current_desktop(&mut w).id, here.id);
+
+    let other_id = profile_act(
+        &app,
+        &ProfileCreateMessage {
+            name: "Other".into(),
+            request_id: "mk-other".into(),
+            ..ProfileCreateMessage::new()
+        },
+        "mk-other",
+    )
+    .profile
+    .unwrap()
+    .id;
+    profile_act(
+        &app,
+        &ProfileSelectMessage {
+            profile_id: other_id.clone(),
+            request_id: "sel-other".into(),
+            ..ProfileSelectMessage::new()
+        },
+        "sel-other",
+    );
+    let theirs = profile_act(
+        &app,
+        &DesktopCreateMessage {
+            profile_id: other_id,
+            request_id: "other-desk".into(),
+            ..DesktopCreateMessage::default()
+        },
+        "other-desk",
+    )
+    .profile
+    .unwrap()
+    .current_desktop_id;
+    profile_act(
+        &app,
+        &ProfileSelectMessage {
+            profile_id,
+            request_id: "sel-home".into(),
+            ..ProfileSelectMessage::new()
+        },
+        "sel-home",
+    );
+    let refused = cli.refusal_as(
+        "s1",
+        "module open",
+        json!({"module": "two", "screen": "left", "desktop": theirs}),
+    );
+    assert!(
+        refused.message.contains("belongs to profile \"Other\""),
+        "got {:?}",
+        refused.message
+    );
+
+    let tiny_png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    let shot_to = w.path("one.png");
+    let shot_cli = w.client();
+    let screen = first.screen.clone();
+    let shot_path = shot_to.clone();
+    let shot_thread = thread::spawn(move || {
+        shot_cli.run_as::<SurfaceShotResult>(
+            "s1",
+            "surface shot",
+            json!({"surface": screen, "to": shot_path}),
+        )
+    });
+    let req: TileRequestMessage = app.await_event("tile_request", |m: &TileRequestMessage| {
+        m.tile_id == first.tile_id
+    });
+    app.send(&TileResultMessage {
+        request_id: req.request_id,
+        success: true,
+        png: Some(tiny_png_b64.into()),
+        ..TileResultMessage::new()
+    });
+    let shot = shot_thread.join().unwrap();
+    assert_eq!(shot.file, shot_to.to_str().unwrap());
+    assert!(shot_to.exists());
+}
+
+#[test]
+fn module_commands_are_refused_while_modules_are_off() {
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    register_sessions(&w, &cli, &["s1"]);
+
+    for (name, args) in [
+        ("module guide", json!({})),
+        ("module ls", json!({})),
+        ("module new", json!({"module": "notes"})),
+        ("module fork", json!({"module": "sessions"})),
+        ("module install", json!({"source": "sessions"})),
+        ("module update", json!({"module": "sessions"})),
+        ("module reload", json!({"module": "sessions"})),
+        ("module programs", json!({})),
+        ("module run", json!({"module": "notes", "command": "go"})),
+        (
+            "module data get",
+            json!({"module": "notes", "path": ["cards"]}),
+        ),
+    ] {
+        let refused = cli.refusal(name, args);
+        assert!(
+            refused.message.contains("modules_enabled"),
+            "{name}: {:?}",
+            refused.message
+        );
+    }
+
+    app.set("modules_enabled", "true");
+    app.await_event("module_sources", |event: &ModuleSourcesEvent| {
+        event
+            .modules
+            .iter()
+            .any(|m| m.module == "sessions" && m.version == 0)
+    });
+
+    app.set("modules_enabled", "false");
+    app.await_event("module_sources", |event: &ModuleSourcesEvent| {
+        event.modules.is_empty()
+    });
+}
+
+#[test]
+fn the_module_guide_teaches_screens_and_the_types_of_what_they_read() {
+    let mut w = World::new(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+
+    let guide: String = cli.run("module guide", json!({}));
+    for want in [
+        "attn module fork",
+        "attn module install",
+        "attn module reload",
+        "attn module open",
+        "attn module guide luau",
+        "attn module guide programs",
+        "attn module guide types",
+        "attn module guide surface",
+        "## module.toml",
+    ] {
+        assert!(guide.contains(want), "overview lacks {want:?}");
+    }
+    assert!(!guide.contains("module pull"));
+    assert!(!guide.contains("module push"));
+
+    let luau: String = cli.run("module guide", json!({"part": "luau"}));
+    for want in [
+        "store.list(...parts, { order, row?, head? })",
+        "## Draw with @rune/ui\n",
+        "## When it goes wrong",
+    ] {
+        assert!(luau.contains(want), "luau lacks {want:?}");
+    }
+
+    let programs: String = cli.run("module guide", json!({"part": "programs"}));
+    for want in ["ATTN_MODULE_FILES", r#"{"put":"#, r#"{"run":"#] {
+        assert!(programs.contains(want), "programs lacks {want:?}");
+    }
+
+    let types: String = cli.run("module guide", json!({"part": "types"}));
+    for want in [
+        "export type Session = {",
+        "\tseed_id: string?,",
+        "\tturn_owed: boolean?,",
+        "export type Seed = {",
+        "export type Bed = {",
+        "export type Desktop = {",
+    ] {
+        assert!(types.contains(want), "types lacks {want:?}");
+    }
+
+    let session = w.spawn(&app, CLAUDE, &w.path("guide-agent"), |_| {});
+    let run = w.launched(&session);
+    let raw_cfg = run.flag("--mcp-config").expect("mcp config");
+    let cfg: Value = serde_json::from_str(raw_cfg).unwrap();
+    let url = cfg["mcpServers"]["attn"]["url"].as_str().unwrap();
+    let addr = url
+        .strip_prefix("http://")
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap();
+    let raw_auth = cfg["mcpServers"]["attn"]["headers"]["Authorization"]
+        .as_str()
+        .unwrap();
+    let auth = match raw_auth
+        .strip_prefix("Bearer ${")
+        .and_then(|s| s.strip_suffix('}'))
+    {
+        Some(var) => format!("Bearer {}", run.env(var).unwrap()),
+        None => raw_auth.to_owned(),
+    };
+    for (name, script) in [
+        ("overview", "return module_guide()"),
+        ("luau", "return module_guide({part = \"luau\"})"),
+        ("programs", "return module_guide({part = \"programs\"})"),
+        ("surface", "return module_guide({part = \"surface\"})"),
+    ] {
+        let to_agents = mcp_record_call(addr, &auth, script);
+        assert!(
+            !to_agents.contains("attn module"),
+            "agent tool text for {name} still holds CLI form:\n{to_agents}"
+        );
+    }
+
+    let refused = cli.refusal("module guide", json!({"part": "colors"}));
+    assert_eq!(refused.code, "not_found");
+}
+
+fn mcp_record_call(addr: &str, authorization: &str, script: &str) -> String {
+    let body = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "attn_record",
+            "arguments": {"script": script}
+        }
+    })
+    .to_string();
+    let mut stream = TcpStream::connect(addr).unwrap();
+    let req = format!(
+        "POST /mcp HTTP/1.1\r\nHost: {addr}\r\nAuthorization: {authorization}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(req.as_bytes()).unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    let (head, payload_body) = response.split_once("\r\n\r\n").unwrap();
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}\n{payload_body}");
+    let payload = payload_body
+        .lines()
+        .find_map(|line| line.strip_prefix("data: "))
+        .unwrap_or(payload_body.trim());
+    let parsed: Value = serde_json::from_str(payload).unwrap();
+    parsed["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
+    let mut home = World::new(&[]);
+    let mut outpost = World::new(&[CLAUDE]);
+    let app = home.app();
+    let paired = home.pair_outpost(&app, "studio", &outpost);
+    app.set("modules_enabled", "true");
+
+    let manifest = "name = \"feed\"\ntitle = \"Feed\"\n\n[data.inbox]\n\n[data.kept]\nsaved = true\n\n[program.fetch]\nrun = [\"bin/fetch\"]\nwhen = \"on-call\"\n";
+    let home_src = home.path("source");
+    fs::create_dir_all(home_src.join("bin/data")).unwrap();
+    fs::write(home_src.join("module.toml"), manifest).unwrap();
+    write_program(home_src.join("bin/fetch"), "#!/bin/sh\nexit 0\n", 0o755);
+    fs::write(home_src.join("bin/data/bytes"), [0x00u8, 0xffu8]).unwrap();
+
+    let installed = home.attn(&["module", "install", home_src.to_str().unwrap()], "");
+    assert!(installed.accepted, "{}", installed.stderr);
+    assert!(installed.stdout.contains("feed: installed version 1 from "));
+    assert!(installed.stdout.contains("started: fetch\n"));
+
+    let listed: ModuleProgramsResult = home
+        .client()
+        .run("module programs", json!({"module": "feed"}));
+    let progs_out = home.attn(&["module", "programs", "feed"], "");
+    assert!(progs_out.accepted);
+    assert!(progs_out.stdout.contains("LOG"));
+    assert!(progs_out.stdout.contains(&listed.programs[0].log));
+
+    let mut expected_files: BTreeMap<String, Vec<u8>> = BTreeMap::from([
+        ("module.toml".into(), manifest.as_bytes().to_vec()),
+        ("bin/fetch*".into(), b"#!/bin/sh\nexit 0\n".to_vec()),
+        ("bin/data/bytes".into(), vec![0x00, 0xff]),
+    ]);
+
+    let work = outpost.path("work");
+    fs::create_dir_all(&work).unwrap();
+    let session = home.spawn(&app, CLAUDE, &work, |spawn| {
+        spawn.host = Some(paired.id.clone());
+    });
+    let terminal = app.terminal(&session);
+    let _launched = outpost.next_launched();
+
+    let forked =
+        outpost.attn_in_terminal(&work, &terminal, &["module", "fork", "feed", "--to", "cli"]);
+    assert!(forked.accepted, "{}", forked.stderr);
+    assert!(forked.stdout.contains("feed: forked 3 files to "));
+    assert!(
+        forked
+            .stdout
+            .contains("next: edit them, then run attn module install ")
+    );
+    let copied = work.join("cli");
+    assert_eq!(read_folder_snapshot(&copied), expected_files);
+
+    let shown_after_fork: ModuleShowResult =
+        home.client().run("module show", json!({"module": "feed"}));
+    assert_eq!(shown_after_fork.module.running, 1);
+    assert_eq!(
+        shown_after_fork
+            .module
+            .source
+            .as_ref()
+            .and_then(|s| s.path.as_deref()),
+        Some(home_src.to_str().unwrap())
+    );
+
+    let v2_fetch = "#!/bin/sh\n# outpost first\n";
+    write_program(copied.join("bin/fetch"), v2_fetch, 0o755);
+    let switched = outpost.attn_in_terminal(&work, &terminal, &["module", "install", "cli"]);
+    assert!(switched.accepted, "{}", switched.stderr);
+    assert!(switched.stdout.contains("feed: version 2 now runs from "));
+    assert!(switched.stdout.contains("replaced: "));
+
+    let shown_v2: ModuleShowResult = home.client().run("module show", json!({"module": "feed"}));
+    assert_eq!(shown_v2.module.running, 2);
+    let newest = shown_v2.module.versions.last().unwrap();
+    assert_eq!(newest.version, 2);
+    let maker = newest.made_by.as_ref().unwrap();
+    assert_eq!(maker.kind, "agent");
+    assert_eq!(maker.session_id.as_deref(), Some(session.as_str()));
+    let src_v2 = shown_v2.module.source.as_ref().unwrap();
+    assert_eq!(src_v2.kind, "folder");
+    assert_eq!(src_v2.machine.as_deref(), Some("studio"));
+    assert_eq!(src_v2.path.as_deref(), Some(copied.to_str().unwrap()));
+
+    let show_text = home.attn(&["module", "show", "feed"], "");
+    assert!(show_text.accepted);
+    assert!(
+        show_text.stdout.contains("Source:")
+            && show_text
+                .stdout
+                .contains(&format!("studio:{}", copied.display())),
+        "show:\n{}",
+        show_text.stdout
+    );
+
+    let v3_fetch = "#!/bin/sh\n# outpost reload\n";
+    write_program(copied.join("bin/fetch"), v3_fetch, 0o755);
+    let reloaded = home.attn(&["module", "reload", "feed"], "");
+    assert!(reloaded.accepted, "{}", reloaded.stderr);
+    assert!(
+        reloaded.stdout.contains("feed: reloaded version 3 from "),
+        "reload:\n{}",
+        reloaded.stdout
+    );
+
+    let unchanged = home.attn(&["module", "reload", "feed"], "");
+    assert!(unchanged.accepted, "{}", unchanged.stderr);
+    assert!(
+        unchanged
+            .stdout
+            .contains("feed: already up to date at version 3 from ")
+    );
+
+    expected_files.insert("bin/fetch*".into(), v3_fetch.as_bytes().to_vec());
+    let verify = home.path("verify-v3");
+    let _: ModuleForkResult = home
+        .client()
+        .run("module fork", json!({"module": "feed", "to": verify}));
+    assert_eq!(read_folder_snapshot(&verify), expected_files);
+
+    paired.disconnect(&app, &mut outpost);
+    let offline = home
+        .client()
+        .refusal("module reload", json!({"module": "feed"}));
+    assert_eq!(offline.code, "offline");
+    assert!(offline.message.contains("studio"));
+    assert!(offline.message.contains("offline"));
+
+    paired.reconnect(&app, &mut outpost);
+    let back_online: ModuleInstallResult = home
+        .client()
+        .run("module reload", json!({"module": "feed"}));
+    assert!(!back_online.ran);
+    assert_eq!(back_online.version, 3);
+
+    let made = outpost.attn_in_terminal(&work, &terminal, &["module", "new", "draft-cli"]);
+    assert!(made.accepted, "{}", made.stderr);
+    assert!(made.stdout.contains("draft-cli: created 2 files in "));
+    assert!(made.stdout.contains("next: attn module install "));
+    let draft_files = read_folder_snapshot(&work.join("draft-cli"));
+    assert!(draft_files.contains_key("module.toml"));
+    assert!(draft_files.contains_key("draft-cli.luau"));
+
+    let listed_after_new: ModuleListResult = home.client().run("module ls", json!({}));
+    assert!(
+        !listed_after_new
+            .modules
+            .iter()
+            .any(|m| m.name == "draft-cli")
+    );
+
+    for refused_args in [
+        vec!["module", "new", "draft-cli"],
+        vec!["module", "new", "feed", "--to", "collide-feed"],
+        vec!["module", "new", "sessions", "--to", "collide-sessions"],
+    ] {
+        let ran = outpost.attn_in_terminal(&work, &terminal, &refused_args);
+        assert!(!ran.accepted, "{refused_args:?} should be refused");
+    }
+}
+
+#[test]
+fn module_install_update_fork_and_restore_from_git_repositories() {
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+
+    let git_root = w.path("git-repos");
+    fs::create_dir_all(&git_root).unwrap();
+    let (_bare, work) = init_bare_repo(&git_root, "pulse.git");
+
+    let manifest = |title: &str, name: &str| {
+        format!(
+            "name = \"{name}\"\ntitle = \"{title}\"\n\n[data.view]\n\n[data.state]\nsaved = true\n\n[screen.view]\nsurface = \"view\"\nplace = \"tile\"\n\n[program.worker]\nrun = [\"./worker\"]\nwhen = \"always\"\n"
+        )
+    };
+    let worker = |ver: &str| {
+        format!(
+            "#!/bin/sh\necho '{{\"put\":[\"state\",\"ver\"],\"value\":\"{ver}\"}}'\nexec cat >/dev/null\n"
+        )
+    };
+
+    let c1 = commit_and_push(
+        &work,
+        "main",
+        &[
+            ("module.toml", &manifest("Pulse v1", "pulse")),
+            ("worker", &worker("v1")),
+        ],
+        "v1",
+    );
+    git(&work, &["tag", "v1.0.0"]);
+    git(&work, &["push", "origin", "v1.0.0"]);
+
+    git(&work, &["checkout", "-b", "feature"]);
+    let c_feat_1 = commit_and_push(
+        &work,
+        "feature",
+        &[
+            ("module.toml", &manifest("Pulse Feature 1", "pulse")),
+            ("worker", &worker("feat1")),
+        ],
+        "feature 1",
+    );
+    git(&work, &["checkout", "main"]);
+
+    let server = GitHttpServer::start(git_root.clone());
+    let repo_url = server.url("pulse.git");
+
+    let installed: ModuleInstallResult = cli.run("module install", json!({"source": repo_url}));
+    assert_eq!(installed.module, "pulse");
+    assert_eq!(installed.version, 1);
+    assert!(installed.ran);
+    assert!(installed.made);
+    assert!(installed.previous_source.is_none());
+    assert_eq!(installed.has_tile_screen, Some(true));
+    assert_eq!(installed.started, vec!["worker"]);
+    assert_eq!(installed.source.kind, "git");
+    assert_eq!(installed.source.url.as_deref(), Some(repo_url.as_str()));
+    assert_eq!(installed.source.r#ref, None);
+    assert_eq!(installed.source.commit.as_deref(), Some(c1.as_str()));
+
+    app.await_event("module_data_changed", |event: &ModuleDataChangedEvent| {
+        event.module == "pulse"
+            && event
+                .changes
+                .iter()
+                .any(|c| c.value == Some(Value::from("v1")))
+    });
+
+    let ls_text = w.attn(&["module", "ls"], "");
+    assert!(ls_text.accepted);
+    assert!(ls_text.stdout.contains("SOURCE"));
+    assert!(ls_text.stdout.contains(&repo_url));
+    let show_text = w.attn(&["module", "show", "pulse"], "");
+    assert!(show_text.accepted);
+    assert!(
+        show_text.stdout.contains("Source:")
+            && show_text
+                .stdout
+                .contains(&format!("{repo_url} ({})", &c1[..7])),
+        "show:\n{}",
+        show_text.stdout
+    );
+
+    let same: ModuleInstallResult = cli.run("module update", json!({"module": "pulse"}));
+    assert!(!same.ran);
+    assert!(!same.made);
+    assert_eq!(same.version, 1);
+
+    let git_reload = cli.refusal("module reload", json!({"module": "pulse"}));
+    assert_eq!(git_reload.code, "wrong_source");
+    assert!(git_reload.message.contains("was installed from Git"));
+
+    let c2 = commit_and_push(
+        &work,
+        "main",
+        &[
+            ("module.toml", &manifest("Pulse v2", "pulse")),
+            ("worker", &worker("v2")),
+        ],
+        "v2",
+    );
+    let updated: ModuleInstallResult = cli.run("module update", json!({"module": "pulse"}));
+    assert!(updated.ran);
+    assert_eq!(updated.version, 2);
+    assert_eq!(updated.source.commit.as_deref(), Some(c2.as_str()));
+    assert_eq!(updated.started, vec!["worker"]);
+
+    let on_branch: ModuleInstallResult = cli.run(
+        "module install",
+        json!({"source": repo_url, "ref": "feature"}),
+    );
+    assert!(on_branch.ran);
+    assert_eq!(on_branch.version, 3);
+    assert_eq!(on_branch.source.r#ref.as_deref(), Some("feature"));
+    assert_eq!(on_branch.source.commit.as_deref(), Some(c_feat_1.as_str()));
+    assert!(on_branch.previous_source.is_some());
+
+    git(&work, &["checkout", "feature"]);
+    let c_feat_2 = commit_and_push(
+        &work,
+        "feature",
+        &[
+            ("module.toml", &manifest("Pulse Feature 2", "pulse")),
+            ("worker", &worker("feat2")),
+        ],
+        "feature 2",
+    );
+    let feat_updated: ModuleInstallResult = cli.run("module update", json!({"module": "pulse"}));
+    assert!(feat_updated.ran);
+    assert_eq!(feat_updated.version, 4);
+    assert_eq!(feat_updated.source.r#ref.as_deref(), Some("feature"));
+    assert_eq!(
+        feat_updated.source.commit.as_deref(),
+        Some(c_feat_2.as_str())
+    );
+
+    let on_tag: ModuleInstallResult = cli.run(
+        "module install",
+        json!({"source": repo_url, "ref": "v1.0.0"}),
+    );
+    assert!(on_tag.ran);
+    assert_eq!(on_tag.version, 5);
+    assert_eq!(on_tag.source.r#ref.as_deref(), Some("v1.0.0"));
+    assert_eq!(on_tag.source.commit.as_deref(), Some(c1.as_str()));
+
+    let fork_dir = w.path("pulse-fork");
+    let forked: ModuleForkResult =
+        cli.run("module fork", json!({"module": "pulse", "to": fork_dir}));
+    assert_eq!(forked.module, "pulse");
+    assert!(can_be_run(&fork_dir.join("worker")));
+    let shown_after_fork: ModuleShowResult = cli.run("module show", json!({"module": "pulse"}));
+    assert_eq!(shown_after_fork.module.running, 5);
+    assert_eq!(
+        shown_after_fork
+            .module
+            .source
+            .as_ref()
+            .map(|s| s.kind.as_str()),
+        Some("git")
+    );
+
+    fs::write(
+        fork_dir.join("module.toml"),
+        manifest("Pulse Local Fork", "pulse"),
+    )
+    .unwrap();
+    let local_install: ModuleInstallResult = cli.run("module install", json!({"source": fork_dir}));
+    assert_eq!(local_install.version, 6);
+    assert_eq!(local_install.source.kind, "folder");
+    assert_eq!(
+        local_install
+            .previous_source
+            .as_ref()
+            .map(|s| s.kind.as_str()),
+        Some("git")
+    );
+    let source_evt = app.await_event("module_source", |event: &ModuleSourceEvent| {
+        event.module == "pulse" && event.version == 6
+    });
+    assert_eq!(
+        source_evt.origin.as_ref().map(|o| o.kind.as_str()),
+        Some("folder")
+    );
+
+    let wrong_update = cli.refusal("module update", json!({"module": "pulse"}));
+    assert_eq!(wrong_update.code, "wrong_source");
+    assert!(
+        wrong_update
+            .message
+            .contains("was installed from local folder")
+    );
+
+    let private_refused = cli.refusal(
+        "module install",
+        json!({"source": server.url("private.git")}),
+    );
+    assert_eq!(private_refused.code, "clone_failed");
+
+    let cred_url = server.url_with_credentials("alice", "s3cr3t-tok", "pulse.git");
+    let cred_install: ModuleInstallResult = cli.run("module install", json!({"source": cred_url}));
+    assert_eq!(cred_install.source.kind, "git");
+    let recorded_url = cred_install.source.url.as_deref().unwrap();
+    assert!(recorded_url.contains("REDACTED"));
+    assert!(!recorded_url.contains("s3cr3t-tok"));
+    let redacted_refused = cli.refusal("module update", json!({"module": "pulse"}));
+    assert_eq!(redacted_refused.code, "clone_failed");
+    assert!(redacted_refused.message.contains("REDACTED"));
+    assert!(!redacted_refused.message.contains("s3cr3t-tok"));
+
+    let renamed_repo_work = init_bare_repo(&git_root, "renamed.git").1;
+    commit_and_push(
+        &renamed_repo_work,
+        "main",
+        &[("module.toml", "name = \"shape\"\ntitle = \"Shape\"\n")],
+        "initial",
+    );
+    let renamed_url = server.url("renamed.git");
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": renamed_url}));
+    commit_and_push(
+        &renamed_repo_work,
+        "main",
+        &[("module.toml", "name = \"other-shape\"\ntitle = \"Other\"\n")],
+        "rename",
+    );
+    let bad_name = cli.refusal("module update", json!({"module": "shape"}));
+    assert_eq!(bad_name.code, "bad_manifest");
+    assert!(bad_name.message.contains("other-shape"));
+    assert!(bad_name.message.contains("shape"));
+
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": fork_dir}));
+    server.stop();
+
+    let restored: ModuleUndoResult = cli.run("module restore", json!({"module": "pulse"}));
+    assert_eq!(restored.module.name, "pulse");
+    let shown_restored: ModuleShowResult = cli.run("module show", json!({"module": "pulse"}));
+    assert_eq!(
+        shown_restored
+            .module
+            .source
+            .as_ref()
+            .map(|s| s.kind.as_str()),
+        Some("git")
+    );
+    let undone: ModuleUndoResult = cli.run("module undo", json!({"module": "pulse"}));
+    assert_eq!(undone.module.name, "pulse");
+    let shown_undone: ModuleShowResult = cli.run("module show", json!({"module": "pulse"}));
+    assert_eq!(
+        shown_undone.module.source.as_ref().map(|s| s.kind.as_str()),
+        Some("folder")
+    );
+
+    let builtin_update = cli.refusal("module update", json!({"module": "sessions"}));
+    assert_eq!(builtin_update.code, "wrong_source");
+    assert!(builtin_update.message.contains("built-in module"));
+
+    let removed: ModuleRemoveResult = cli.run("module remove", json!({"module": "shape"}));
+    assert_eq!(
+        removed.source.as_ref().map(|s| s.kind.as_str()),
+        Some("git")
+    );
+}
+
+#[test]
+fn module_and_plugin_install_refuse_each_others_repositories() {
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+
+    let plugin_toml = "name = \"kit\"\nversion = \"0.1.0\"\nattn_api_version = 7\n";
+    let module_toml = "name = \"tilemod\"\ntitle = \"Tile Mod\"\n";
+
+    let plugin_folder = w.write_folder("plugin-folder", &[("attn-plugin.toml", plugin_toml)]);
+    let module_folder = w.write_folder("module-folder", &[("module.toml", module_toml)]);
+
+    let refused_mod_folder = cli.refusal("module install", json!({"source": plugin_folder}));
+    assert_eq!(refused_mod_folder.code, "wrong_kind");
+    assert!(
+        refused_mod_folder
+            .message
+            .contains("is a plugin, not a module")
+    );
+
+    app.send(&InstallPluginMessage {
+        source: module_folder.to_str().unwrap().into(),
+        ..InstallPluginMessage::new()
+    });
+    let plugin_folder_res = app
+        .await_event("plugin_action_result", |r: &PluginActionResultMessage| {
+            r.action == "install"
+        });
+    assert!(!plugin_folder_res.success);
+    assert!(
+        plugin_folder_res
+            .error
+            .as_deref()
+            .unwrap_or("")
+            .contains("is a module, not a plugin")
+    );
+
+    let git_root = w.path("cross-kind-git");
+    fs::create_dir_all(&git_root).unwrap();
+    let (_b1, p_work) = init_bare_repo(&git_root, "kit.git");
+    commit_and_push(
+        &p_work,
+        "main",
+        &[("attn-plugin.toml", plugin_toml)],
+        "init",
+    );
+    let (_b2, m_work) = init_bare_repo(&git_root, "tilemod.git");
+    commit_and_push(&m_work, "main", &[("module.toml", module_toml)], "init");
+    let server = GitHttpServer::start(git_root);
+
+    let refused_mod_git = cli.refusal("module install", json!({"source": server.url("kit.git")}));
+    assert_eq!(refused_mod_git.code, "wrong_kind");
+    assert!(
+        refused_mod_git
+            .message
+            .contains("is a plugin, not a module")
+    );
+
+    app.send(&InstallPluginMessage {
+        source: server.url("tilemod.git"),
+        ..InstallPluginMessage::new()
+    });
+    let plugin_git_res = app
+        .await_event("plugin_action_result", |r: &PluginActionResultMessage| {
+            r.action == "install"
+        });
+    assert!(!plugin_git_res.success);
+    assert!(
+        plugin_git_res
+            .error
+            .as_deref()
+            .unwrap_or("")
+            .contains("is a module, not a plugin")
+    );
+}
+
+#[test]
+fn module_reload_fork_source_replacement_undo_and_restore_edge_cases() {
+    let checker_dir = tempfile::tempdir().unwrap();
+    let checker = checker_dir.path().join("checker");
+    write_program(&checker, "#!/bin/sh\nexit 0\n", 0o755);
+    let mut w = World::with_env(&[], &[("ATTN_MODULE_CHECK_BIN", checker.to_str().unwrap())]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+
+    let starter = w.path("notes");
+    let made: ModuleNewResult = cli.run("module new", json!({"module": "notes", "to": starter}));
+    assert_eq!(made.module, "notes");
+    assert_eq!(made.files, 2);
+
+    let bad_ref = cli.refusal("module install", json!({"source": starter, "ref": "main"}));
+    assert_eq!(bad_ref.code, "bad_value");
+    assert!(
+        bad_ref.message.contains("Git ref") && bad_ref.message.contains("Git URL"),
+        "bad_ref: {:?}",
+        bad_ref.message
+    );
+
+    let first_cli = w.attn(&["module", "install", starter.to_str().unwrap()], "");
+    assert!(first_cli.accepted, "{}", first_cli.stderr);
+    assert!(
+        first_cli
+            .stdout
+            .contains("notes: installed version 1 from "),
+        "install:\n{}",
+        first_cli.stdout
+    );
+    assert!(
+        first_cli.stdout.contains(
+            "next: run attn module open notes to show it, and attn module reload notes after edits"
+        ),
+        "install:\n{}",
+        first_cli.stdout
+    );
+
+    let unchanged_reload: ModuleInstallResult =
+        cli.run("module reload", json!({"module": "notes"}));
+    assert!(!unchanged_reload.ran);
+    assert_eq!(unchanged_reload.version, 1);
+
+    let original_toml = fs::read_to_string(starter.join("module.toml")).unwrap();
+    fs::write(
+        starter.join("module.toml"),
+        format!("{original_toml}\n# edited\n"),
+    )
+    .unwrap();
+    let changed_reload: ModuleInstallResult = cli.run("module reload", json!({"module": "notes"}));
+    assert!(changed_reload.ran);
+    assert_eq!(changed_reload.version, 2);
+
+    fs::write(
+        starter.join("module.toml"),
+        original_toml.replace("\"notes\"", "\"other\""),
+    )
+    .unwrap();
+    let bad_name = cli.refusal("module reload", json!({"module": "notes"}));
+    assert_eq!(bad_name.code, "bad_manifest");
+    assert!(bad_name.message.contains("other"));
+    assert!(bad_name.message.contains("notes"));
+
+    fs::remove_dir_all(&starter).unwrap();
+    let missing = cli.refusal("module reload", json!({"module": "notes"}));
+    assert_eq!(missing.code, "not_found");
+    assert!(missing.message.contains("was not found"));
+
+    let non_empty = w.write_folder("non-empty", &[("keep.txt", "stay")]);
+    let refused_fork = cli.refusal("module fork", json!({"module": "notes", "to": non_empty}));
+    assert_eq!(refused_fork.code, "exists");
+
+    let recovered = w.path("notes-recovered");
+    let forked: ModuleForkResult =
+        cli.run("module fork", json!({"module": "notes", "to": recovered}));
+    assert_eq!(forked.files, 2);
+    let shown_before_switch: ModuleShowResult = cli.run("module show", json!({"module": "notes"}));
+    assert_eq!(
+        shown_before_switch
+            .module
+            .source
+            .as_ref()
+            .and_then(|s| s.path.as_deref()),
+        Some(starter.to_str().unwrap())
+    );
+
+    let switched = w.attn(&["module", "install", recovered.to_str().unwrap()], "");
+    assert!(switched.accepted, "{}", switched.stderr);
+    assert!(switched.stdout.contains("notes: version 3 now runs from "));
+    assert!(switched.stdout.contains("replaced: "));
+    assert!(!switched.stdout.contains("next: run attn module open"));
+
+    let _: ModuleUndoResult = cli.run("module undo", json!({"module": "notes"}));
+    let shown_undone: ModuleShowResult = cli.run("module show", json!({"module": "notes"}));
+    assert_eq!(shown_undone.module.running, 2);
+    assert_eq!(
+        shown_undone
+            .module
+            .source
+            .as_ref()
+            .and_then(|s| s.path.as_deref()),
+        Some(starter.to_str().unwrap())
+    );
+
+    let no_upstream = cli.refusal("module restore", json!({"module": "notes"}));
+    assert_eq!(no_upstream.code, "not_built_in");
+    assert!(
+        no_upstream
+            .message
+            .contains("no built-in, plugin, or Git version")
+    );
+
+    let builtin_reload = cli.refusal("module reload", json!({"module": "sessions"}));
+    assert_eq!(builtin_reload.code, "wrong_source");
+    assert!(builtin_reload.message.contains("built-in module"));
+
+    let sessions_fork = w.path("sessions-fork");
+    let _: ModuleForkResult = cli.run(
+        "module fork",
+        json!({"module": "sessions", "to": sessions_fork}),
+    );
+    let sessions_toml = fs::read_to_string(sessions_fork.join("module.toml")).unwrap();
+    fs::write(
+        sessions_fork.join("module.toml"),
+        sessions_toml.replace("Sessions", "My Sessions"),
+    )
+    .unwrap();
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": sessions_fork}));
+    let restored = w.attn(&["module", "restore", "sessions"], "");
+    assert!(restored.accepted, "{}", restored.stderr);
+    assert!(restored.stdout.contains("sessions: restored to built-in"));
+
+    let removed_out = w.attn(&["module", "remove", "notes"], "");
+    assert!(removed_out.accepted, "{}", removed_out.stderr);
+    assert!(removed_out.stdout.contains("its files stay in "));
+
+    let legacy_folder = w.write_folder(
+        "legacy",
+        &[("module.toml", "name = \"legacy\"\ntitle = \"Legacy\"\n")],
+    );
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": legacy_folder}));
+    let profile_id = app.selected_profile();
+    let history_path = w
+        .data()
+        .join("modules")
+        .join(&profile_id)
+        .join(".versions")
+        .join("legacy")
+        .join("versions.json");
+    let mut history: Value =
+        serde_json::from_str(&fs::read_to_string(&history_path).unwrap()).unwrap();
+    for version in history["versions"].as_array_mut().unwrap() {
+        version.as_object_mut().unwrap().remove("origin");
+    }
+    fs::write(
+        &history_path,
+        serde_json::to_string_pretty(&history).unwrap(),
+    )
+    .unwrap();
+    w.restart();
+    let cli = w.client();
+    let legacy_reload = cli.refusal("module reload", json!({"module": "legacy"}));
+    assert_eq!(legacy_reload.code, "wrong_source");
+    assert!(legacy_reload.message.contains("has no recorded source"));
+    let legacy_update = cli.refusal("module update", json!({"module": "legacy"}));
+    assert_eq!(legacy_update.code, "wrong_source");
+    assert!(legacy_update.message.contains("has no recorded source"));
+}

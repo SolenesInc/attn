@@ -75,7 +75,7 @@ impl Client {
         self.send(&QueryMessage::new()).sessions.unwrap_or_default()
     }
 
-    /// Runs a command of the CLI as the person, such as `module push`.
+    /// Runs a command of the CLI as the person, such as `module install`.
     pub fn run<T: DeserializeOwned>(&self, command: &str, args: Value) -> T {
         self.run_from(None, command, args)
     }

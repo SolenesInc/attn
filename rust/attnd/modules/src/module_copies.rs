@@ -3,21 +3,23 @@ use std::path::{Component, Path};
 use std::sync::Arc;
 
 use attn_foundation::command::{
-    Caller, HandlerError, ModuleNewArgs, ModuleOpenArgs, ModulePullArgs, ModulePushArgs, Then,
-    refuse,
+    Caller, HandlerError, ModuleForkArgs, ModuleInstallArgs, ModuleNewArgs, ModuleOpenArgs,
+    ModuleReloadArgs, ModuleUpdateArgs, Then, refuse,
 };
 use attn_foundation::config;
 use attn_garden::layouttree::{Node, TILE_KIND_MODULE, TileLeaf};
 use attn_garden::profiles::Code;
+use attn_modules::git_source::{
+    REDACTED_SECRET, clone_git_source, git_head, is_git_source, redact_git_source,
+};
 use attn_modules::modules;
 use attn_modules::modules::{
-    Copy, Error, Files, MANIFEST_NAME, Pulled, Start, codes, part_of_module, read_copy,
-    record_pull, write_copy,
+    Copy, Error, Files, MANIFEST_NAME, Origin, Start, codes, part_of_module, read_copy, write_copy,
 };
 use attn_protocol::{
     ModuleFile, ModuleFolderRead, ModuleFolderReadMessage, ModuleFolderRefusal,
-    ModuleFolderWriteMessage, ModuleFolderWritten, ModuleNewResult, ModuleOpenResult,
-    ModulePullResult, ModulePulled, ModulePushResult,
+    ModuleFolderWriteMessage, ModuleFolderWritten, ModuleForkResult, ModuleInstallResult,
+    ModuleNewResult, ModuleOpenResult,
 };
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::PartError;
@@ -25,6 +27,7 @@ use attn_rt::{CancelCtx, files, gojson, golang};
 use attn_store::Kind;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use uuid::Uuid;
 
 use crate::module_programs::STARTED;
 use crate::module_source::{filled, maker_of};
@@ -42,20 +45,6 @@ const CODE_NOT_FOUND: &str = "not_found";
 const CODE_NO_TARGET: &str = "no_target";
 
 const CODE_WRITE_FAILED: &str = "write_failed";
-
-fn on_the_wire(pulled: Pulled) -> ModulePulled {
-    ModulePulled {
-        hash: pulled.hash,
-        module: pulled.module,
-    }
-}
-
-fn off_the_wire(pulled: ModulePulled) -> Pulled {
-    Pulled {
-        hash: pulled.hash,
-        module: pulled.module,
-    }
-}
 
 fn wire_module_files(copy: &Copy) -> Vec<ModuleFile> {
     let files = copy.files.iter();
@@ -171,12 +160,10 @@ impl Daemon {
         let copy = Copy {
             files: starter_module(&a.module),
             executables: Default::default(),
-            pulled: None,
         };
         let write = ModuleFolderWriteMessage {
             folder: to,
-            files: Some(wire_module_files(&copy)),
-            pulled: None,
+            files: wire_module_files(&copy),
             ..ModuleFolderWriteMessage::default()
         };
         let folder = self.write_caller_module(&ctx, write).await?;
@@ -187,95 +174,394 @@ impl Daemon {
         })
     }
 
-    async fn run_module_pull(
+    async fn run_module_fork(
         self: Arc<Self>,
         ctx: CancelCtx,
         caller: Caller,
-        a: ModulePullArgs,
+        a: ModuleForkArgs,
     ) -> Result<Then, HandlerError> {
-        let copy = self.pull_module(&caller, &a.module).await?;
+        let copy = self.export_running_module(&caller, &a.module).await?;
         let to = if a.to.is_empty() { &a.module } else { &a.to };
-        let to = self.caller_path(&ctx, &caller, caller_destination("to", to));
-        let (to, _) = to.await?;
+        let (to, _) = self
+            .caller_path(&ctx, &caller, caller_destination("to", to))
+            .await?;
         let write = ModuleFolderWriteMessage {
             folder: to,
-            files: Some(wire_module_files(&copy)),
-            pulled: copy.pulled.clone().map(on_the_wire),
+            files: wire_module_files(&copy),
             ..ModuleFolderWriteMessage::default()
         };
         let folder = self.write_caller_module(&ctx, write).await?;
-        Then::answer(&ModulePullResult {
+        Then::answer(&ModuleForkResult {
             module: a.module,
             folder,
             files: copy.files.len() as i64,
         })
     }
 
-    async fn pull_module(
+    async fn export_running_module(
         self: &Arc<Self>,
         caller: &Caller,
         module: &str,
     ) -> Result<Copy, HandlerError> {
         let (key, _turn) = self.module_turn(caller, module).await?;
-        let pulled = self
+        let exported = self
             .modules
-            .on_disk(move |store, fs| store.pull(fs, &key.profile, &key.module));
-        pulled.await.map_err(refused_module)
+            .on_disk(move |store, fs| store.export_running(fs, &key.profile, &key.module));
+        exported.await.map_err(refused_module)
     }
 
-    async fn run_module_push(
+    async fn run_module_install(
         self: Arc<Self>,
         ctx: CancelCtx,
         caller: Caller,
-        a: ModulePushArgs,
+        a: ModuleInstallArgs,
     ) -> Result<Then, HandlerError> {
+        self.require_active_home_module()?;
         self.modules_profile(&caller).await?;
-        let read = self.read_caller_module(&ctx, &caller, &a.folder);
-        let (folder, copy) = read.await?;
-        let name = copy.module_name().map_err(refused_module)?;
-        let record = copy.pulled.is_some().then(|| copy.record(&name));
-        let result = self.push_module(&caller, &name, copy).await?;
-        if let Some(pulled) = record {
-            let record = ModuleFolderWriteMessage {
-                folder: folder.clone(),
-                pulled: Some(on_the_wire(pulled)),
-                ..ModuleFolderWriteMessage::default()
-            };
-            if let Err(err) = self.write_caller_module(&ctx, record).await {
-                let version = result.version;
-                let message = format!(
-                    "{name} runs the pushed files as version {version}, but attn could not record the push in {folder}: {err}"
-                );
-                return Err(refuse(CODE_WRITE_FAILED, message).into());
+        let source = a.source.trim();
+        let git_ref = a.ref_.trim();
+        let (copy, origin) = if is_git_source(source) {
+            self.clone_module_git(&ctx, source, git_ref).await?
+        } else {
+            if !git_ref.is_empty() {
+                return Err(refuse(
+                    codes::BAD_VALUE,
+                    format!(
+                        "Git ref \"{git_ref}\" can be used only with a Git URL, not local folder {source}"
+                    ),
+                )
+                .into());
             }
-        }
+            let (folder, copy) = self.read_caller_module(&ctx, &caller, source).await?;
+            copy.check_not_plugin(&folder).map_err(refused_module)?;
+            let machine = self.machine_id_of(&self.origin_host(&ctx));
+            (
+                copy,
+                Origin::Folder {
+                    machine,
+                    path: folder,
+                },
+            )
+        };
+        let name = copy.module_name().map_err(refused_module)?;
+        let (key, _turn) = self.module_turn(&caller, &name).await?;
+        let result = self
+            .commit_module_in_turn(&caller, &key, copy, origin)
+            .await?;
         Then::answer(&result)
     }
 
-    async fn push_module(
+    async fn run_module_update(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        caller: Caller,
+        a: ModuleUpdateArgs,
+    ) -> Result<Then, HandlerError> {
+        let (key, _turn) = self.module_turn(&caller, &a.module).await?;
+        let of = key.clone();
+        let module = self
+            .modules
+            .on_disk(move |store, fs| store.get(fs, &of.profile, &of.module))
+            .await
+            .map_err(refused_module)?;
+        let (url, git_ref) = if module.running == 0 && module.built_in {
+            return Err(refuse(
+                codes::WRONG_SOURCE,
+                format!("{} is a built-in module and updates with attn", key.module),
+            )
+            .into());
+        } else if module.running == 0 && !module.plugin.is_empty() {
+            return Err(refuse(
+                codes::WRONG_SOURCE,
+                format!(
+                    "{} comes from plugin {}. Run attn plugin update {} instead",
+                    key.module, module.plugin, module.plugin
+                ),
+            )
+            .into());
+        } else {
+            match module.running_origin() {
+                Some(Origin::Git { url, git_ref, .. }) => (url.clone(), git_ref.clone()),
+                Some(Origin::Folder { machine, path }) => {
+                    let machine_name = self.module_machine_name(machine).await;
+                    return Err(refuse(
+                        codes::WRONG_SOURCE,
+                        format!(
+                            "{} was installed from local folder {machine_name}:{path}. Run {{attn module reload {}}} instead",
+                            key.module, key.module
+                        ),
+                    )
+                    .into());
+                }
+                None => {
+                    return Err(refuse(
+                        codes::WRONG_SOURCE,
+                        format!(
+                            "{} has no recorded source. Install it again from a folder or a Git URL with {{attn module install <git-url|folder>}}",
+                            key.module
+                        ),
+                    )
+                    .into());
+                }
+            }
+        };
+        if url.contains(REDACTED_SECRET) {
+            return Err(refuse(
+                codes::CLONE_FAILED,
+                format!(
+                    "{url} was saved without its credentials. Run {{attn module install <git-url>}} with the authenticated URL to update {}",
+                    key.module
+                ),
+            )
+            .into());
+        }
+        let (copy, origin) = self.clone_module_git(&ctx, &url, &git_ref).await?;
+        let found = copy.module_name().map_err(refused_module)?;
+        if found != key.module {
+            return Err(refuse(
+                codes::BAD_MANIFEST,
+                format!(
+                    "{url} now declares name \"{found}\" in {MANIFEST_NAME}, not \"{}\"",
+                    key.module
+                ),
+            )
+            .into());
+        }
+        let result = self
+            .commit_module_in_turn(&caller, &key, copy, origin)
+            .await?;
+        Then::answer(&result)
+    }
+
+    async fn run_module_reload(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        caller: Caller,
+        a: ModuleReloadArgs,
+    ) -> Result<Then, HandlerError> {
+        let (key, _turn) = self.module_turn(&caller, &a.module).await?;
+        let of = key.clone();
+        let module = self
+            .modules
+            .on_disk(move |store, fs| store.get(fs, &of.profile, &of.module))
+            .await
+            .map_err(refused_module)?;
+        let (machine, path) = if module.running == 0 && module.built_in {
+            return Err(refuse(
+                codes::WRONG_SOURCE,
+                format!(
+                    "{} is a built-in module and updates with attn. To edit a local copy, run {{attn module fork {}}} and install that folder",
+                    key.module, key.module
+                ),
+            )
+            .into());
+        } else if module.running == 0 && !module.plugin.is_empty() {
+            return Err(refuse(
+                codes::WRONG_SOURCE,
+                format!(
+                    "{} comes from plugin {}. Run attn plugin reload {} to reload the plugin, or {{attn module fork {}}} to edit a profile copy",
+                    key.module, module.plugin, module.plugin, key.module
+                ),
+            )
+            .into());
+        } else {
+            match module.running_origin() {
+                Some(Origin::Folder { machine, path }) => (machine.clone(), path.clone()),
+                Some(Origin::Git { url, .. }) => {
+                    return Err(refuse(
+                        codes::WRONG_SOURCE,
+                        format!(
+                            "{} was installed from Git ({url}). Run {{attn module update {}}} instead",
+                            key.module, key.module
+                        ),
+                    )
+                    .into());
+                }
+                None => {
+                    return Err(refuse(
+                        codes::WRONG_SOURCE,
+                        format!(
+                            "{} has no recorded source. Install it again from a folder or a Git URL with {{attn module install <git-url|folder>}}",
+                            key.module
+                        ),
+                    )
+                    .into());
+                }
+            }
+        };
+        let machine_name = self.module_machine_name(&machine).await;
+        let host = (!self.is_here(&machine)).then(|| machine.clone());
+        let read = ModuleFolderReadMessage {
+            folder: path.clone(),
+            host,
+            ..ModuleFolderReadMessage::default()
+        };
+        let answer: ModuleFolderRead = match self.call(&ctx, read).await {
+            Ok(answer) => answer,
+            Err(_) => {
+                return Err(refuse(
+                    codes::OFFLINE,
+                    format!(
+                        "source machine {machine_name} is offline. Bring {machine_name} online and try again, or install a copy from another machine with {{attn module install <folder>}}"
+                    ),
+                )
+                .into());
+            }
+        };
+        if let Some(refused) = answer.refused {
+            if refused.code == codes::NOT_FOUND {
+                return Err(refuse(
+                    codes::NOT_FOUND,
+                    format!(
+                        "source folder {machine_name}:{path} was not found. If you moved it, run {{attn module install <new-path>}}; to recreate it from the running version, run {{attn module fork {}}}",
+                        key.module
+                    ),
+                )
+                .into());
+            }
+            return Err(refuse(&refused.code, refused.message).into());
+        }
+        let copy = module_copy(answer.files).map_err(refused_module)?;
+        let label = format!("{machine_name}:{path}");
+        copy.check_not_plugin(&label).map_err(refused_module)?;
+        let found = copy.module_name().map_err(refused_module)?;
+        if found != key.module {
+            return Err(refuse(
+                codes::BAD_MANIFEST,
+                format!(
+                    "{label} declares name \"{found}\" in {MANIFEST_NAME}, not \"{}\". Put name = \"{}\" back, or install it as {found} with {{attn module install <folder>}}",
+                    key.module, key.module
+                ),
+            )
+            .into());
+        }
+        let origin = Origin::Folder { machine, path };
+        let result = self
+            .commit_module_in_turn(&caller, &key, copy, origin)
+            .await?;
+        Then::answer(&result)
+    }
+
+    async fn clone_module_git(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        url: &str,
+        git_ref: &str,
+    ) -> Result<(Copy, Origin), HandlerError> {
+        let scratch = filepath::join(&[
+            &files::temp_dir().to_string_lossy(),
+            &format!("attn-module-git-{}", Uuid::new_v4()),
+        ]);
+        let checkout = filepath::join(&[&scratch, "checkout"]);
+        let make = scratch.clone();
+        files::run(move |fs| fs.create_dir_all(&make, 0o700))
+            .await
+            .map_err(|err| {
+                refuse(
+                    codes::CLONE_FAILED,
+                    format!("create module clone directory: {err}"),
+                )
+            })?;
+        let env = self.plugin_command_env(&[]).await;
+        let cloner = self.git_source_cloner();
+        let ref_arg = (!git_ref.is_empty()).then_some(git_ref);
+        let outcome = async {
+            clone_git_source(
+                ctx,
+                url,
+                &checkout,
+                ref_arg,
+                Some(&env),
+                &cloner,
+                "clone module repository",
+            )
+            .await
+            .map_err(|err| HandlerError::from(refuse(codes::CLONE_FAILED, err)))?;
+            let commit = git_head(ctx, &checkout, Some(&env), "read cloned module commit")
+                .await
+                .map_err(|err| HandlerError::from(refuse(codes::CLONE_FAILED, err)))?;
+            let read_dir = checkout.clone();
+            let copy = files::run(move |fs| read_copy(fs, &read_dir))
+                .await
+                .map_err(refused_module)?;
+            let redacted = redact_git_source(url);
+            copy.check_not_plugin(&redacted).map_err(refused_module)?;
+            Ok::<_, HandlerError>((
+                copy,
+                Origin::Git {
+                    url: redacted,
+                    git_ref: git_ref.to_owned(),
+                    commit,
+                },
+            ))
+        }
+        .await;
+        let cleanup = scratch.clone();
+        let _ = files::run(move |fs| fs.remove_dir_all(&cleanup)).await;
+        outcome
+    }
+
+    async fn commit_module_in_turn(
         self: &Arc<Self>,
         caller: &Caller,
-        name: &str,
+        key: &ModuleKey,
         copy: Copy,
-    ) -> Result<ModulePushResult, HandlerError> {
-        let (key, _turn) = self.module_turn(caller, name).await?;
-        let before = self.programs_before(&key).await;
+        origin: Origin,
+    ) -> Result<ModuleInstallResult, HandlerError> {
+        let before = self.programs_before(key).await;
         let (of, by, now) = (key.clone(), maker_of(caller), self.clock.wall());
         let check = self.module_check().await;
-        let push = self.modules.checking(move |store, fs| {
-            store.push(fs, &of.profile, &of.module, &copy, by, &*check, now)
-        });
-        let pushed = push.await.map_err(refused_module)?;
-        let started = match pushed.ran {
-            true => self.module_version_changed(&key, &before).await,
+        let committed = self
+            .modules
+            .checking(move |store, fs| {
+                store.commit(fs, &of.profile, &of.module, &copy, origin, by, &*check, now)
+            })
+            .await
+            .map_err(refused_module)?;
+        let started = match committed.ran {
+            true => self.module_version_changed(key, &before).await,
             false => Vec::new(),
         };
-        let waiting = self.waiting_programs(&key).await?;
-        Ok(ModulePushResult {
-            module: name.into(),
-            version: pushed.module.running,
-            made: pushed.made,
-            ran: pushed.ran,
+        let waiting = self.waiting_programs(key).await?;
+        let has_tile_screen = self
+            .running_module(&key.profile, &key.module)
+            .await
+            .is_ok_and(|source| {
+                source
+                    .manifest
+                    .screens
+                    .iter()
+                    .any(|screen| screen.opens_in_a_tile() && screen.opens.is_empty())
+            });
+        let source = self
+            .wire_source_origin(
+                committed.version,
+                committed.module.built_in,
+                &committed.module.plugin,
+                committed.module.running_origin(),
+            )
+            .await
+            .unwrap_or_default();
+        let previous_source = match committed.previous_running {
+            None => None,
+            Some(previous) => {
+                self.wire_source_origin(
+                    previous,
+                    committed.module.built_in,
+                    &committed.module.plugin,
+                    committed.previous_origin.as_ref(),
+                )
+                .await
+            }
+        };
+        Ok(ModuleInstallResult {
+            module: key.module.clone(),
+            version: committed.version,
+            made: committed.made,
+            ran: committed.ran,
+            source,
+            previous_source,
+            has_tile_screen: has_tile_screen.then_some(true),
             started,
             waiting,
         })
@@ -365,8 +651,7 @@ impl Daemon {
             let refused = Err(refuse(&refused.code, refused.message).into());
             return explain(&absent, refused);
         }
-        let mut copy = module_copy(answer.files).map_err(refused_module)?;
-        copy.pulled = answer.pulled.map(off_the_wire);
+        let copy = module_copy(answer.files).map_err(refused_module)?;
         Ok((answer.folder, copy))
     }
 
@@ -403,10 +688,7 @@ impl Daemon {
             ..ModuleFolderRead::default()
         };
         match files::outside(move |fs| read_copy(fs, &at)).await {
-            Ok(copy) => {
-                answer.files = wire_module_files(&copy);
-                answer.pulled = copy.pulled.map(on_the_wire);
-            }
+            Ok(copy) => answer.files = wire_module_files(&copy),
             Err(err) => answer.refused = Some(wire_module_refusal(err)?),
         }
         Ok(answer)
@@ -418,20 +700,13 @@ impl Daemon {
         msg: ModuleFolderWriteMessage,
     ) -> Result<ModuleFolderWritten, PartError> {
         let folder = caller_folder_path(&msg.folder);
-        let (at, pulled) = (folder.clone(), msg.pulled.map(off_the_wire));
+        let at = folder.clone();
         let mut answer = ModuleFolderWritten {
             folder,
             ..ModuleFolderWritten::default()
         };
-        let sent = msg.files.unwrap_or_default();
-        if sent.is_empty() {
-            if let Some(pulled) = pulled {
-                files::outside(move |fs| record_pull(fs, &at, &pulled)).await?;
-            }
-            return Ok(answer);
-        }
-        let copy = module_copy(sent)?;
-        let written = files::outside(move |fs| write_copy(fs, &at, &copy, pulled.as_ref()));
+        let copy = module_copy(msg.files)?;
+        let written = files::outside(move |fs| write_copy(fs, &at, &copy));
         if let Err(err) = written.await {
             answer.refused = Some(wire_module_refusal(err)?);
         }
@@ -567,8 +842,10 @@ impl Daemon {
 
 pub fn register(f: &mut Features) {
     f.catalog("module new", Daemon::run_module_new);
-    f.catalog("module pull", Daemon::run_module_pull);
-    f.catalog("module push", Daemon::run_module_push);
+    f.catalog("module fork", Daemon::run_module_fork);
+    f.catalog("module install", Daemon::run_module_install);
+    f.catalog("module update", Daemon::run_module_update);
+    f.catalog("module reload", Daemon::run_module_reload);
     f.catalog("module open", Daemon::run_module_open);
     f.commands.machine(true, Daemon::read_module_folder);
     f.commands.machine(false, Daemon::write_module_folder);

@@ -163,7 +163,7 @@ func TestAnAppThatConnectsWhileAProgramStartsGetsWhatTheProgramPuts(t *testing.T
 	launched := w.PauseAt(pausepoint.ModuleProgramLaunched)
 	pushed := make(chan error, 1)
 	go func() {
-		pushed <- cli.RunCommand("module push", "", command.ModulePushArgs{Folder: folder}, &protocol.ModulePushResult{})
+		pushed <- cli.RunCommand("module install", "", command.ModuleInstallArgs{Source: folder}, &protocol.ModuleInstallResult{})
 	}()
 	launched.Await()
 	connecting := w.App()

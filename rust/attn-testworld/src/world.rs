@@ -219,6 +219,22 @@ impl World {
         self.home.path()
     }
 
+    pub(crate) fn env_vars(&self) -> &[(String, String)] {
+        &self.vars
+    }
+
+    pub(crate) fn attn_bin() -> &'static Path {
+        &PROGRAMS.attn
+    }
+
+    pub(crate) fn attnd_bin() -> &'static Path {
+        &PROGRAMS.attnd
+    }
+
+    pub(crate) fn pty_host_bin() -> &'static Path {
+        &PROGRAMS.pty_host
+    }
+
     fn pid(&self) -> u32 {
         self.daemon.as_ref().expect("a running daemon").pid
     }
@@ -303,11 +319,31 @@ impl World {
 
     /// What the `attn` command answers the person who gives it the input.
     pub fn attn(&self, args: &[&str], input: &str) -> Ran {
+        self.attn_in(self.home(), args, input)
+    }
+
+    /// What the `attn` command answers from `dir`.
+    pub fn attn_in(&self, dir: &Path, args: &[&str], input: &str) -> Ran {
+        self.attn_with_env(dir, args, input, &[])
+    }
+
+    /// What the `attn` command answers when run inside a session's terminal in `dir`.
+    pub fn attn_in_terminal(&self, dir: &Path, terminal: &str, args: &[&str]) -> Ran {
+        self.attn_with_env(
+            dir,
+            args,
+            "",
+            &[("ATTN_TERMINAL_ID", terminal), ("ATTN_INSIDE_APP", "1")],
+        )
+    }
+
+    fn attn_with_env(&self, dir: &Path, args: &[&str], input: &str, extra: &[(&str, &str)]) -> Ran {
         let mut attn = Command::new(&PROGRAMS.attn)
             .args(args)
-            .current_dir(self.home())
+            .current_dir(dir)
             .env_clear()
             .envs(self.vars.iter().cloned())
+            .envs(extra.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

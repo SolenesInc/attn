@@ -11,29 +11,29 @@ Read the part you need before editing:
 
 ## Change a module
 
-Change a module by editing a pulled copy and pushing it: each push creates one version and one undo step, and the user never sees a half-done change.
+Install modules from a Git URL or a local folder. Each install, update, or reload validates all files atomically, records the source on the new version, and keeps the running version untouched on error.
 
-1. Find the module with `attn module ls`.
-2. Copy it with `attn module pull <module> --to <folder>`. The folder must be new or empty.
-3. Change the copy. In Luau screens, keep the path of each `store.list` call and the `key` of each `ui.list`, so the user's cursor and scroll position stay put. Script-local variables reset with each version, so keep lasting state in `[data]`.
-4. Run `attn module push <folder>`. attn reads `module.toml`, compiles every script, and starts each screen once without drawing it. A copy with no problem runs at once, and the answer names its version. Otherwise the answer lists the problems and nothing changes. attn starts new programs on push. Do not start a stopped program unless the user asks. To change the module again, change the same copy and push it: you need no new pull.
+1. List modules and their sources with `attn module ls`.
+2. To edit an existing module, copy its running files to a local folder with `attn module fork <module> --to <folder>`. The folder must be new or empty. The running module and its source stay untouched until you install the folder.
+3. Edit the files. In Luau screens, keep the path of each `store.list` call and the `key` of each `ui.list`, so the user's cursor and scroll position stay put. Script-local variables reset with each version, so keep lasting state in `[data]`.
+4. Run `attn module install <folder>` (or `attn module reload <module>` once `<module>` already runs from that folder). attn reads `module.toml`, checks the API target, compiles every script, and starts each screen once without drawing it. A valid copy runs immediately and starts new or changed programs. Do not start a stopped program unless the user asks.
 5. Run `attn module open <module> [<screen>]` to put the screen in a tile on the user's current desktop. To see a screen with `opens`, open a file of its type with `attn open <file>` instead. To see a `sidebar` screen in the sidebar, ask the user to pick **Show \<Screen\> in the sidebar** in the command palette, in attention queue flow; for a `shelf` screen, **Show \<Screen\> as the shelf**. attn cannot open a `title-bar`, `shelf` or `chat` screen in a tile.
 6. Look at the tile with `attn surface shot <module>/<screen>`. Try it with `attn surface press <module>/<screen> <key>` for the keys of its `ui.keys`, or with `--at x,y`, a point of the picture. An open menu or popover is not in the picture.
 7. Run `attn module show <module>` for the errors a screen raised while someone used it, and for its warnings: props or colours that the screen ignored.
 
-To make a new module, write a folder with a `module.toml` and push it. The `name` in `module.toml` becomes the module's name, whatever the folder is called. Before you change it again, pull it into a new folder: a push from a folder that was not pulled replaces what the user changed since.
+To create a new module, run `attn module new <name> --to <folder>` (or write a folder with `module.toml`), edit it, and run `attn module install <folder>`. To install from Git, run `attn module install <git-url> [--ref <branch|tag>]`, and fetch newer commits with `attn module update <module>`. The `name` in `module.toml` becomes the module's name, whatever the folder or repository is called.
 
-A push carries every file in the folder, except dotfiles other than `.luaurc`, folders whose names start with a dot, and the copies that editors make (`name~`, `#name#`).
+Installing or reloading from a folder carries every file in the folder (up to 4 MiB), except dotfiles other than `.luaurc`, folders whose names start with a dot, and editor backups (`name~`, `#name#`).
 
 A `chat` screen is a chat card that an agent places with `attn chat place`. Its script restarts each time the card scrolls into view. On a phone, the card fills the chat width and has no hover or key shortcuts, so let rows wrap. Desktop-window commands, such as `file.open`, are refused there with a reason, and attn's own data omits `shown`, `bot_maker`, `keys`, `drag`, and `window`.
 
 ### Go back to an earlier version
 
-Run `attn module undo <module>` to run the version that ran before. Before a built-in module's first version, the built-in ran. To run any other version, older or newer, pass `--to <version>` with a number that `attn module show` lists. To run a built-in module as attn ships it, run `attn module restore <module>`. Your versions stay.
+Run `attn module undo <module>` to run the previous version and restore its source. Before a built-in or plugin module's first custom version, version `0` ran. Pass `--to <version>` with any number `attn module show` lists to switch to that version. Run `attn module restore <module>` to return a built-in or plugin module to version `0`, or to return a locally forked Git module to its newest Git version in history offline (then run `attn module update <module>` for newer commits). Saved versions stay in history.
 
 ### When it goes wrong
 
-- **The module changed since you pulled it.** Pull it into another new folder and make your change again there. Do not copy your old files over it: that drops the change made since.
+- **Reload says the source folder is missing or its machine is offline.** If you moved the folder, run `attn module install <new-path>`. To recreate it from the running version, run `attn module fork <module>`. If the source machine is offline, bring it online or install a copy from another machine.
 - **A program does not run.** `attn module programs <module>` gives its state and the path of its log.
 
 ## module.toml

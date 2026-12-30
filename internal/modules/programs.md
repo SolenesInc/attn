@@ -4,9 +4,9 @@ A module program is a process declared under `[program.<name>]` that writes modu
 
 ## Lifecycle and files
 
-- New programs start by themselves, except in a plugin's version. Stopped ones stay stopped across pushes and restarts. Start with `attn module start <module> [<program>]`, stop with `attn module stop`. Check state and stderr log paths with `attn module programs`.
+- New programs start by themselves, except in a plugin's version. Stopped ones stay stopped across installs, updates, reloads, and restarts. Start with `attn module start <module> [<program>]`, stop with `attn module stop`. Check state and stderr log paths with `attn module programs`.
 - Each program runs in a fresh copy of the running version's files. At the home, store durable state (caches, sessions, pictures its screens draw) in the folder named by `ATTN_MODULE_FILES`; a user-run setup script can locate that folder with `attn module files <module>`. On an outpost that folder starts empty and lasts only for that process.
-- A push or undo starts new programs and restarts a started one when `[program.<name>]` or any non-Luau file besides `module.toml` changes. Other `module.toml` edits never restart a program. `.luau` and `.luaurc` edits restart none unless `run` or another non-Luau file mentions `luau`.
+- An install, update, reload, or undo starts new programs and restarts a started one when `[program.<name>]` or any non-Luau file besides `module.toml` changes. Other `module.toml` edits never restart a program. `.luau` and `.luaurc` edits restart none unless `run` or another non-Luau file mentions `luau`.
 - `when`: `"always"` restarts on crash at the home (stopping in `crashed` if it crashes repeatedly). `when`: `"on-call"` spawns only while a command run is open and closes stdin when idle (never running two instances at once on one machine). `every`: `"1m"` runs periodically, only at the home, and cannot handle `[command]` entries.
 - With `every` and `when = "shown"`, a run whose time comes while no tile or sidebar shows the module starts as soon as one does, and a run already going finishes.
 - On stop, attn closes stdin and terminates the process 3 seconds later; stdout lines written before exit still apply.

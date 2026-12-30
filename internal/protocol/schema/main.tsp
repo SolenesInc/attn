@@ -5050,6 +5050,18 @@ model MachineLoad {
 
 enum ModulePlace { tile, sidebar, title_bar: "title-bar", shelf, chat }
 enum ModuleAt { start, middle, end }
+enum ModuleOriginKind { built_in, plugin, git, folder }
+
+// Where a module version came from.
+model ModuleOrigin {
+  kind: ModuleOriginKind;
+  plugin?: string;
+  url?: string;
+  ref?: string;
+  commit?: string;
+  machine?: string;
+  path?: string;
+}
 
 // A profile's module as the home keeps it, while modules_enabled is on.
 model ModuleListing {
@@ -5058,6 +5070,7 @@ model ModuleListing {
   problems: ModuleProblem[]; // Why the running version failed to load
   built_in: boolean;
   plugin?: string; // The enabled plugin that provides this module, when shipped by a plugin
+  source?: ModuleOrigin; // Where the running version came from; absent for a pre-source version
   running: int32; // The version that runs; 0 for a shipped built-in or plugin module, and for a module no version of runs
   versions: ModuleVersion[]; // Oldest first
   stored_bytes: safeint; // What the files of the versions hold on disk, each file once
@@ -5067,6 +5080,7 @@ model ModuleVersion {
   version: int32;
   applied_at: string; // RFC3339, when it was made
   made_by?: ModuleVersionMaker; // Absent for a version made before attn recorded it
+  source?: ModuleOrigin; // Absent for a pre-source version
 }
 
 // person and agent: a command, by a caller outside an agent session or in one.
@@ -5101,18 +5115,21 @@ model ModuleOpenResult {
   added: boolean; // False when a tile of the desktop showed the screen already
 }
 
-model ModulePullResult {
+model ModuleForkResult {
   module: string;
   folder: string; // On the caller's machine
   files: int32;
 }
 
-model ModulePushResult {
+model ModuleInstallResult {
   module: string;
-  version: int32; // The version that runs, with the pushed files; 0 for the module as attn or its plugin ships it
-  made: boolean; // The pushed files are a new version; false when a version held them already
-  ran: boolean; // False when the version with the pushed files ran already
-  started: string[]; // Programs the push started: new or restarted
+  version: int32; // The version that runs
+  made: boolean; // True when a new version was saved; false when an existing version matched files and source
+  ran: boolean; // False when the matching version ran already
+  source: ModuleOrigin;
+  previous_source?: ModuleOrigin; // Absent on a brand-new module or a pre-source module
+  has_tile_screen?: boolean; // True when the installed manifest declares a screen that opens in a tile
+  started: string[]; // Programs started: new or restarted
   waiting: string[]; // Stopped, crashed, or changed by a plugin
 }
 
@@ -5123,19 +5140,13 @@ model ModuleFile {
   executable: boolean;
 }
 
-// What a pull records in the folder it writes, so a push knows whether the module changed since.
-model ModulePulled {
-  module: string;
-  hash: string; // Over the names, the content and the executable marks of the module's files
-}
-
 // Why a machine did not read or write a module's folder, as a command refuses it.
 model ModuleFolderRefusal {
   code: string;
   message: string;
 }
 
-// The home reads the folder a caller pushes, on the caller's machine.
+// The home reads a local module folder on a connected machine.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model ModuleFolderReadMessage {
   cmd: "module_folder_read";
@@ -5146,18 +5157,16 @@ model ModuleFolderReadMessage {
 model ModuleFolderRead {
   folder: string;
   files: ModuleFile[];
-  pulled?: ModulePulled; // Absent for a folder no pull wrote
   refused?: ModuleFolderRefusal;
 }
 
-// The home writes module files on the caller's machine, or records a push in the folder pushed.
+// The home writes module files into a new or empty folder on the caller's machine.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model ModuleFolderWriteMessage {
   cmd: "module_folder_write";
   host?: string;
   folder: string;
-  files?: ModuleFile[]; // Files for a folder that is new or empty; absent after a push, whose folder holds them
-  pulled?: ModulePulled;
+  files: ModuleFile[];
 }
 
 model ModuleFolderWritten {
@@ -5172,6 +5181,7 @@ model ModuleUndoResult {
 
 model ModuleRemoveResult {
   module: string;
+  source?: ModuleOrigin; // The removed module's running source, when recorded
 }
 
 model ModuleShowResult {
@@ -5238,6 +5248,7 @@ model ModuleSource {
   title: string; // The module's title, as module.toml gives it
   version: int32; // 0: as shipped by attn or a plugin
   built_in?: boolean; // true only when this module runs attn's shipped built-in, unchanged
+  origin?: ModuleOrigin; // Where the running version came from
   files: Record<string>; // module.toml and the scripts, by path in the module's folder
   screens: ModuleScreen[]; // The screens module.toml declares, so an app draws them without reading TOML
   commands: ModulePersonCommand[]; // The commands the app offers in the palette and for a key: each has a title, is run by a program and needs no arguments

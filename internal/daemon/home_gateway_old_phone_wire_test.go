@@ -204,7 +204,7 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 		t.Fatal(err)
 	}
 	writeFileAt(t, filepath.Join(folder, "module.toml"), []byte(oldPhonesModule))
-	asPerson[protocol.ModulePushResult](t, cli, "module push", command.ModulePushArgs{Folder: folder})
+	asPerson[protocol.ModuleInstallResult](t, cli, "module install", command.ModuleInstallArgs{Source: folder})
 	return &oldPhoneConversation{
 		t: t, phone: connectPhone(t, w, "phone", app.SelectedProfile()),
 		ids: map[string]string{

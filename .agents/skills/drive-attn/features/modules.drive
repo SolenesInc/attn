@@ -175,7 +175,7 @@ forget() {
 } > /dev/null 2>&1
 lab() {
   trap 'forget drive-lab' EXIT
-  attn module push "$W/lab"
+  attn module install "$W/lab"
   exits 0
 }
 open_lab() {
@@ -186,9 +186,9 @@ open_lab() {
   named "$LAB:version" "Version one"
 }
 planted() { ./attn seed plant "$@" --json 2> /dev/null | jq -r .id; }
-pulled() {
+forked() {
   COPY=$(folder)
-  attn module pull drive-lab --to "$COPY"
+  attn module fork drive-lab --to "$COPY"
   exits 0
 }
 edit() { sed -i.old "$2" "$1" && rm "$1.old"; }
@@ -209,7 +209,7 @@ owe() {
 SIDE=tile.sidebar
 _has_no_state() { _bridge find "$(_target "$1")" && [ "$OUT" != null ] && ! _has_state "$1" "$2"; }
 is_not() { WITHIN=${WITHIN:-5} _until _has_no_state "$1" "$2" || _fail "$1 is still $2" "$OUT"; }
-example() { ./attn module push "examples/modules/$1" > /dev/null 2>&1 || _fail "the example $1 does not run"; }
+example() { ./attn module install "examples/modules/$1" > /dev/null 2>&1 || _fail "the example $1 does not run"; }
 point() { bridge find "$(_target "$1")" | jq -r --argjson body "$(bridge find "$(_target "module.$TILE.body")" | jq .rect)" '.rect as $r | "\($r[0] + $r[2] / 2 - $body[0] | round),\($r[1] + $r[3] / 2 - $body[1] | round)"'; }
 left_of() { bridge find "$(_target "$1")" | jq '.rect[0] | round'; }
 surface_of() { ./attn surface ls 2> /dev/null | grep -F "$1" | grep -oE 'sf-[a-z0-9]{6}' | head -1; }
@@ -386,17 +386,17 @@ drive "The palette puts a module screen on the shelf, and brings attn's own shel
   key escape
   hides palette
 
-drive "module new writes a local starter folder without registering until push, and attn module open shows a screen without moving keyboard focus"
+drive "module new writes a local starter folder without registering until install, and attn module open shows a screen without moving keyboard focus"
   trap 'forget drive-mine' EXIT
   to_c
   MINE=$(folder)
   attn module new drive-mine --to "$MINE"
   prints "drive-mine: created 2 files in"
-  prints "next: attn module push"
+  prints "next: attn module install"
   attn module ls
   lacks drive-mine
-  attn module push "$MINE"
-  prints "drive-mine: version 1 runs now"
+  attn module install "$MINE"
+  prints "drive-mine: installed version 1 from"
   attn module open drive-mine
   prints "put drive-mine/drive-mine on desktop"
   shows tile.tile-module-drive-mine-drive-mine
@@ -404,28 +404,24 @@ drive "module new writes a local starter folder without registering until push, 
   attn module open drive-mine
   prints "shows drive-mine/drive-mine already"
 
-drive "Pushing a pulled copy runs it as a version while keeping what the user typed, and undo goes back to the version that ran before, or to any version"
+drive "Forking, installing, and reloading a copy runs it as a version while keeping what the user typed, and undo goes back to the version that ran before, or to any version"
   open_lab
-  pulled
-  OLD=$(folder)
-  attn module pull drive-lab --to "$OLD"
+  forked
   press "$LAB:write.input"
   text "half a note"
   edit "$COPY/lab.luau" 's/Version one/Version two/'
-  attn module push "$COPY"
-  prints "drive-lab: version 2 runs now"
+  attn module install "$COPY"
+  prints "drive-lab: version 2 now runs from"
+  prints "replaced:"
   lacks "started: worker"
   named "$LAB:version" "Version two"
   reads "$LAB:write.input" "half a note"
   edit "$COPY/lab.luau" 's/Version two/Version three/'
-  attn module push "$COPY"
-  prints "drive-lab: version 3 runs now"
+  attn module reload drive-lab
+  prints "drive-lab: reloaded version 3 from"
   named "$LAB:version" "Version three"
-  attn module push "$OLD"
-  exits 1
-  prints "changed since this folder was pulled"
   attn module undo drive-lab
-  prints "drive-lab: version 2 runs"
+  prints "drive-lab: version 2 now runs from"
   named "$LAB:version" "Version two"
   attn module undo drive-lab
   named "$LAB:version" "Version one"
@@ -434,27 +430,27 @@ drive "Pushing a pulled copy runs it as a version while keeping what the user ty
   attn module undo drive-lab
   named "$LAB:version" "Version one"
 
-drive "A push with a problem names the file and line of each problem, and changes nothing"
+drive "An install with a problem names the file and line of each problem, and changes nothing"
   open_lab
-  pulled
+  forked
   edit "$COPY/lab.luau" 's/Version one/Version two/'
   edit "$COPY/strip.luau" 's/^return {/retrn {/'
-  attn module push "$COPY"
+  attn module install "$COPY"
   exits 1
   prints "strip.luau:2: "
   edit "$COPY/strip.luau" 's/^retrn {/return {/'
   edit "$COPY/module.toml" 's/^place = "shelf"/place = "cellar"/'
-  attn module push "$COPY"
+  attn module install "$COPY"
   exits 1
   prints "screen.strip"
   becomes "Versions: 1" shown
   named "$LAB:version" "Version one"
 
-drive "A push that needs a newer module API than attn has is refused and keeps the running version"
+drive "An install that needs a newer module API than attn has is refused and keeps the running version"
   open_lab
-  pulled
+  forked
   edit "$COPY/module.toml" 's/^title = "Drive lab"$/&\napi = 99/'
-  attn module push "$COPY"
+  attn module install "$COPY"
   exits 1
   prints "Drive lab needs module API 99, but this attn supports "
   named "$LAB:version" "Version one"
@@ -465,16 +461,16 @@ drive "Changing a built-in module gives the profile its own version, and restore
   trap './attn module restore sessions > /dev/null 2>&1; ./attn tile close tile-module-sessions-sessions > /dev/null 2>&1' EXIT
   named tile.tile-module-sessions-sessions "Sessions"
   COPY=$(folder)
-  attn module pull sessions --to "$COPY"
+  attn module fork sessions --to "$COPY"
   edit "$COPY/module.toml" 's/^title *= *"Sessions"$/title = "Drive sessions"/'
-  attn module push "$COPY"
+  attn module install "$COPY"
   exits 0
   named tile.tile-module-sessions-sessions "Drive sessions*"
   attn module remove sessions
   exits 1
   prints "restore"
   attn module restore sessions
-  prints "sessions: built in runs"
+  prints "sessions: restored to built-in"
   named tile.tile-module-sessions-sessions "Sessions*"
 
 drive "An error in a handler shows above the screen until the script is fixed, and attn module show gives the error, its line, and the warnings that no tile shows"
@@ -487,9 +483,9 @@ drive "An error in a handler shows above the screen until the script is fixed, a
   hides "$LAB.module.script"
   press "$LAB:break"
   shows "$LAB.module.script"
-  pulled
+  forked
   edit "$COPY/lab.luau" 's/store.read.value("notes", "none").text/"mended"/; s/key = "said"/color = "nosuch", key = "said"/'
-  attn module push "$COPY"
+  attn module install "$COPY"
   hides "$LAB.module.script"
   press "$LAB:break"
   named "$LAB:said" "mended"
@@ -545,7 +541,7 @@ drive "A module, its data, and the chosen sidebar belong to one profile"
   exits 0
   attn module data get drive-lab '["notes", "first"]' --profile "$MINE"
   prints mine
-  attn module push "$W/lab" --profile "$OTHER"
+  attn module install "$W/lab" --profile "$OTHER"
   exits 0
   attn module data get drive-lab '["notes", "first"]' --profile "$OTHER"
   exits 0
@@ -585,7 +581,7 @@ drive "Repeating a run id returns the saved result even after a restart, while a
   attn module run drive-lab count --run "$RUN_ID"
   prints '"rows": 1'
 
-drive "A stopped program stays stopped through a push and a restart, and its tile offers Start"
+drive "A stopped program stays stopped through an install and a restart, and its tile offers Start"
   open_lab
   becomes running ./attn module programs drive-lab
   press "$LAB:count"
@@ -595,10 +591,10 @@ drive "A stopped program stays stopped through a push and a restart, and its til
   attn module run drive-lab count
   exits 1
   prints "is not running"
-  pulled
+  forked
   edit "$COPY/worker.py" 's/^rows = 0/rows = 100/'
-  attn module push "$COPY"
-  prints "not running: attn module start drive-lab worker"
+  attn module install "$COPY"
+  prints "not running: worker (run attn module start drive-lab worker)"
   restart_daemon
   becomes stopped ./attn module programs drive-lab
   shows "$LAB.module.programs"
@@ -613,13 +609,13 @@ drive "A stopped program stays stopped through a push and a restart, and its til
   hides "$LAB.module.programs"
   becomes running ./attn module programs drive-lab
 
-drive "A push that changes a program's file restarts the program"
+drive "An install that changes a program's file restarts the program"
   lab
   attn module run drive-lab count
   prints '"rows": 1'
-  pulled
+  forked
   edit "$COPY/worker.py" 's/^rows = 0/rows = 100/'
-  attn module push "$COPY"
+  attn module install "$COPY"
   prints "started: worker"
   becomes '"rows": 10' ./attn module run drive-lab count
 
@@ -640,7 +636,7 @@ drive "A program that runs only while its module is shown starts when its tile c
   echo 'print("{\"put\": [\"seen\", \"last\"], \"value\": \"ticked\"}")' > "$W/timed/tick.py"
   printf '%s\n' 'local ui, store = require("@rune/ui"), require("@attn/store")' 'return { render = function() return ui.text("It " .. (store.read.value("seen", "last") or "waits"), { key = "seen" }) end }' > "$W/timed/timed.luau"
   trap 'forget drive-timed' EXIT
-  attn module push "$W/timed"
+  attn module install "$W/timed"
   exits 0
   becomes '"state": "waiting"' ./attn module programs drive-timed --json
   lacks next_start_at
@@ -675,7 +671,7 @@ for line in sys.stdin:
     print(json.dumps({"run": asked["run"], "outcome": "ok", "result": {"found": found.stdout + found.stderr}}))
 J
   trap 'forget drive-beds' EXIT
-  attn module push "$W/beds"
+  attn module install "$W/beds"
   exits 0
   attn module open drive-beds
   holds tile.tile-module-drive-beds-beds "In the plot: Plant the bulbs"
@@ -765,7 +761,7 @@ drive "An ask drawn inside a module screen can be answered there"
   printf '%s\n' 'name = "drive-asker"' 'title = "Drive asker"' '[screen.asker]' 'script = "asker.luau"' 'place = "tile"' > "$W/asker/module.toml"
   echo "return { render = function() return require(\"@rune/ui\").ask({ key = \"ask\", ask = \"$ASK\" }) end }" > "$W/asker/asker.luau"
   trap 'forget drive-asker; ./attn ask close "$ASK" -m drive --session "$C" > /dev/null 2>&1 || :' EXIT
-  attn module push "$W/asker"
+  attn module install "$W/asker"
   exits 0
   attn module open drive-asker
   press "tile.tile-module-drive-asker-asker:ask/$ASK.asks.q.q1.choice.1"
@@ -1058,7 +1054,7 @@ end }
 J
   CHAT=
   trap 'forget drive-card; wsctl rm-session --id "$CHAT" > /dev/null 2>&1 || :' EXIT
-  attn module push "$W/card"
+  attn module install "$W/card"
   exits 0
   OUT=$(wsctl add-session --label mod-chat --cwd "$W" --agent claude --chat 2>&1)
   CHAT=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')

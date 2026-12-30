@@ -163,6 +163,20 @@ func newModuleFolder(t *testing.T, cli *client.Client, name string) string {
 	return made.Folder
 }
 
+func forkModule(t *testing.T, cli *client.Client, name, to string) string {
+	t.Helper()
+	forked := runModule[protocol.ModuleForkResult](t, cli, "module fork", command.ModuleForkArgs{Module: name, To: to})
+	if forked.Folder != to {
+		t.Fatalf("module fork %s wrote %s, want %s", name, forked.Folder, to)
+	}
+	return forked.Folder
+}
+
+func installModule(t *testing.T, cli *client.Client, source string) protocol.ModuleInstallResult {
+	t.Helper()
+	return runModule[protocol.ModuleInstallResult](t, cli, "module install", command.ModuleInstallArgs{Source: source})
+}
+
 func moduleFolder(t *testing.T, cli *client.Client, name string) string {
 	t.Helper()
 	moduleFoldersMu.Lock()
@@ -172,92 +186,20 @@ func moduleFolder(t *testing.T, cli *client.Client, name string) string {
 		return folder
 	}
 	dir := filepath.Join(t.TempDir(), name)
-	folder = pullModule(t, cli, name, dir)
+	folder = forkModule(t, cli, name, dir)
 	trackModuleFolder(t, name, folder)
 	return folder
 }
 
 func runFolder(t *testing.T, cli *client.Client, name string) protocol.ModuleListing {
 	t.Helper()
-	pushModule(t, cli, moduleFolder(t, cli, name))
+	installModule(t, cli, moduleFolder(t, cli, name))
 	return shownModule(t, cli, name)
 }
 
 func refusedFolder(t *testing.T, cli *client.Client, name string) (code, message string) {
 	t.Helper()
-	return refusedModule(t, cli, "module push", command.ModulePushArgs{Folder: moduleFolder(t, cli, name)})
-}
-
-func TestModuleCommandsAreRefusedWhileModulesAreOff(t *testing.T) {
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		for name, args := range map[string]any{
-			"module guide":    command.ModuleGuideArgs{},
-			"module ls":       command.ModuleLsArgs{},
-			"module new":      command.ModuleNewArgs{Module: "notes"},
-			"module pull":     command.ModulePullArgs{Module: "sessions"},
-			"module push":     command.ModulePushArgs{Folder: "sessions"},
-			"module programs": command.ModuleProgramsArgs{},
-			"module run":      command.ModuleRunArgs{Module: "notes", Command: "go"},
-			"module data get": command.ModuleDataGetArgs{Module: "notes", Path: json.RawMessage(`["cards"]`)},
-		} {
-			if _, message := refusedModule(t, cli, name, args); !strings.Contains(message, "modules_enabled") {
-				t.Errorf("%s with modules off: %q, want a refusal naming modules_enabled", name, message)
-			}
-		}
-		mark := len(app.Log())
-		setSetting(t, app, "modules_enabled", "true")
-		awaitLoadedModule(app, mark, "sessions", 0)
-
-		mark = len(app.Log())
-		setSetting(t, app, "modules_enabled", "false")
-		if left := awaitEveryModule(app, mark); len(left) != 0 {
-			t.Fatalf("turning modules off left the app %d modules, want none", len(left))
-		}
-	})
-}
-
-func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
-		guide := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{})
-		for _, want := range []string{"attn module pull", "attn module push", "attn module open", "attn module guide luau", "attn module guide programs", "attn module guide types", "attn module guide surface", "## module.toml"} {
-			if !strings.Contains(guide, want) {
-				t.Errorf("the module guide lacks %q", want)
-			}
-		}
-		luau := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "luau"})
-		for _, want := range []string{"store.list(...parts, { order, row?, head? })", "## Draw with @rune/ui\n", "## When it goes wrong"} {
-			if !strings.Contains(luau, want) {
-				t.Errorf("the module luau guide lacks %q", want)
-			}
-		}
-		programs := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "programs"})
-		for _, want := range []string{"ATTN_MODULE_FILES", `{"put":`, `{"run":`} {
-			if !strings.Contains(programs, want) {
-				t.Errorf("the module programs guide lacks %q", want)
-			}
-		}
-		types := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "types"})
-		for _, want := range []string{"export type Session = {", "\tseed_id: string?,", "\tturn_owed: boolean?,", "export type Seed = {", "export type Bed = {", "export type Desktop = {"} {
-			if !strings.Contains(types, want) {
-				t.Errorf("the module guide's types lack %q", want)
-			}
-		}
-		surfaceGuide := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "surface"})
-		for name, text := range map[string]string{"overview": guide, "luau": luau, "programs": programs, "surface": surfaceGuide} {
-			toAgents := toolWords(t, text)
-			if strings.Contains(toAgents, "attn module") {
-				t.Errorf("the module %s guide an agent reads through its tools holds a command as the CLI takes it", name)
-			}
-		}
-		if code, _ := refusedModule(t, cli, "module guide", command.ModuleGuideArgs{Part: "colors"}); code != "not_found" {
-			t.Errorf("an unknown part was refused with %q, want not_found", code)
-		}
-	})
+	return refusedModule(t, cli, "module install", command.ModuleInstallArgs{Source: moduleFolder(t, cli, name)})
 }
 
 func TestModuleKeysStayInTheirProfile(t *testing.T) {

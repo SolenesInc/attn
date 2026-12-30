@@ -45,7 +45,7 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
-        name: "pull",
+        name: "fork",
         result: true,
         runs_without_daemon: false,
         usage: &[],
@@ -55,12 +55,31 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
-        name: "push",
+        name: "install",
         result: true,
         runs_without_daemon: false,
         usage: &[],
         args: &[
-            Arg { name: "folder", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "source", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "ref", cli: Cli::Flag("ref"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
+        name: "update",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+        ],
+    },
+    Command {
+        name: "reload",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
         ],
     },
     Command {

@@ -131,7 +131,7 @@ Keep state for one drawing, such as an open menu, in a local variable instead. L
 
 ## When it goes wrong
 
-- A push with a problem changes nothing and lists each problem with its file and line. When a running module fails to load, `attn module show <module>` lists its problems.
+- An install, update, or reload with a problem changes nothing and lists each problem with its file and line. When a running module fails to load, `attn module show <module>` lists its problems.
 - An error in a handler or an `order` function leaves the screen drawn. A tile and the sidebar show the error above the screen; the title bar, its shelf and a chat card do not. `attn module show <module>` lists a script's errors and warnings only while a desktop window shows the screen.
 - An `order` function that errors omits its item and reports the error once.
 - A warning names a prop or colour that the screen ignored, such as ``unknown prop `p` (ignored)``, or holds text the script passed to `warn`. The screen still draws, and only `attn module show` lists warnings.

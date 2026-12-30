@@ -823,9 +823,28 @@ async fn stage_dir(
     Ok(staged)
 }
 
-fn load_source_manifest(fs: &Fs, source_dir: &str) -> Result<Manifest, Error> {
-    let manifest = load_manifest(fs, &filepath::join(&[source_dir, MANIFEST_NAME]))
-        .map_err(|err| Error::new(format!("load source manifest: {err}")))?;
+fn load_source_manifest(
+    fs: &Fs,
+    source_dir: &str,
+    display_source: &str,
+) -> Result<Manifest, Error> {
+    let manifest_path = filepath::join(&[source_dir, MANIFEST_NAME]);
+    let manifest = match load_manifest(fs, &manifest_path) {
+        Ok(manifest) => manifest,
+        Err(err) => {
+            if err.not_exist
+                && fs
+                    .metadata(filepath::join(&[source_dir, crate::modules::MANIFEST_NAME]))
+                    .is_ok_and(|info| info.is_file())
+            {
+                return Err(Error::new(format!(
+                    "{display_source} contains {}, not {MANIFEST_NAME}: this is a module, not a plugin. Install it into a profile with attn module install {display_source}",
+                    crate::modules::MANIFEST_NAME
+                )));
+            }
+            return Err(Error::new(format!("load source manifest: {err}")));
+        }
+    };
     if !is_install_name(&manifest.name) {
         return Err(Error::new(format!(
             "name {} cannot be used as an install directory",
@@ -846,7 +865,7 @@ fn copy_to_staging(
     plugin_dir: &str,
     mut provenance: Provenance,
 ) -> Result<Staged, Error> {
-    let source_manifest = load_source_manifest(fs, source_dir)?;
+    let source_manifest = load_source_manifest(fs, source_dir, &provenance.source)?;
     make_plugin_directory(fs, plugin_dir)?;
     let prefix = format!(".{}.install-", source_manifest.name);
     let mut staging = Scratch::make(fs, plugin_dir, &prefix)
@@ -956,7 +975,7 @@ async fn stage_link(
     let source_dir = resolve_source_directory(source_dir.trim())?;
     let (source, installed) = (source_dir.clone(), plugin_dir.to_owned());
     let manifest = files::outside(move |fs| {
-        let manifest = load_source_manifest(fs, &source)?;
+        let manifest = load_source_manifest(fs, &source, &source)?;
         make_plugin_directory(fs, &installed)?;
         if path_within_dir(&installed, &source) {
             return Err(Error::new(format!(

@@ -165,7 +165,7 @@ fn push_desk(w: &World, commands: &[&str]) {
     let calls = w.path("calls");
     let adapter = ADAPTER.replace("CALLS", calls.to_str().unwrap());
     let manifest = format!("{DESK}\n{}", commands.join("\n"));
-    w.push_module("desk", &[("module.toml", &manifest), ("adapter", &adapter)]);
+    w.install_module("desk", &[("module.toml", &manifest), ("adapter", &adapter)]);
 }
 
 fn calls_of(w: &World, run: &str) -> usize {

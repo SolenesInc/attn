@@ -2,7 +2,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use attn_protocol::{ModuleFilesResult, ModulePushResult};
+use attn_protocol::{ModuleFilesResult, ModuleInstallResult};
 use attn_test_programs::write_program;
 use serde_json::json;
 
@@ -40,11 +40,12 @@ impl World {
         folder
     }
 
-    /// Pushes a module from a folder of the person's own. A file that starts with `#!` can be run.
-    pub fn push_module(&self, name: &str, files: &[(&str, &str)]) {
+    /// Installs a module from a folder of the person's own. A file that starts with `#!` can be run.
+    pub fn install_module(&self, name: &str, files: &[(&str, &str)]) {
         let folder = self.write_folder(name, files);
-        let push = json!({"folder": folder});
-        self.client().run::<ModulePushResult>("module push", push);
+        let install = json!({"source": folder});
+        self.client()
+            .run::<ModuleInstallResult>("module install", install);
     }
 
     /// The name must have a saved value.

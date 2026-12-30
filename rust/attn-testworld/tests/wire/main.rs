@@ -35,6 +35,7 @@ mod model_saves;
 mod module_api;
 mod module_commands;
 mod module_data;
+mod module_lifecycle;
 mod module_messages;
 mod module_programs;
 mod module_screen_reports;

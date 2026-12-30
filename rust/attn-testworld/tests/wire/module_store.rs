@@ -6,7 +6,7 @@ use std::process::Command;
 use std::thread;
 
 use attn_protocol::{
-    ModuleListResult, ModuleListing, ModuleNewResult, ModulePullResult, ModulePushResult,
+    ModuleForkResult, ModuleInstallResult, ModuleListResult, ModuleListing, ModuleNewResult,
     ModuleRemoveResult, ModuleRemovedEvent, ModuleSourceEvent, ModuleSourcesEvent,
     ModuleUndoResult, ProfileActionResultMessage, ProfileCreateMessage, ProfileSelectMessage,
 };
@@ -59,7 +59,7 @@ fn listed(cli: &attn_testworld::Client, name: &str) -> Option<ModuleListing> {
 }
 
 #[test]
-fn local_module_new_writes_starter_files_without_registering_until_push() {
+fn local_module_new_writes_starter_files_without_registering_until_install() {
     let (mut w, _guard) = world_with_checker(ok_checker());
     let (app, cli) = (w.app(), w.client());
     app.set("modules_enabled", "true");
@@ -94,9 +94,12 @@ fn local_module_new_writes_starter_files_without_registering_until_push() {
         assert_eq!(refused.code, "bad_name", "{bad}: {}", refused.message);
     }
 
-    let pushed: ModulePushResult = cli.run("module push", json!({"folder": target}));
-    assert!(pushed.made && pushed.ran);
-    assert_eq!(pushed.version, 1);
+    let installed: ModuleInstallResult = cli.run("module install", json!({"source": target}));
+    assert!(installed.made && installed.ran);
+    assert_eq!(installed.version, 1);
+    assert_eq!(installed.source.kind, "folder");
+    assert!(installed.previous_source.is_none());
+    assert_eq!(installed.has_tile_screen, Some(true));
     assert_eq!(listed(&cli, "demo").unwrap().running, 1);
 
     let again_dir = w.path("demo-again");
@@ -134,13 +137,13 @@ fn legacy_home_module_folder_is_preserved_untouched_across_lifecycle() {
     );
 
     let src = w.write_folder("notes-src", &[("module.toml", NOTES_MANIFEST)]);
-    let _: ModulePushResult = cli.run("module push", json!({"folder": src}));
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": src}));
     fs::write(
         src.join("module.toml"),
         NOTES_MANIFEST.replace("Notes", "Notes 2"),
     )
     .unwrap();
-    let _: ModulePushResult = cli.run("module push", json!({"folder": src}));
+    let _: ModuleInstallResult = cli.run("module reload", json!({"module": "notes"}));
     let _: ModuleUndoResult = cli.run("module undo", json!({"module": "notes"}));
     let _: ModuleRemoveResult = cli.run("module remove", json!({"module": "notes"}));
     assert_eq!(
@@ -149,10 +152,10 @@ fn legacy_home_module_folder_is_preserved_untouched_across_lifecycle() {
     );
 
     let copy = w.path("sessions-copy");
-    let _: ModulePullResult = cli.run("module pull", json!({"module": "sessions", "to": copy}));
+    let _: ModuleForkResult = cli.run("module fork", json!({"module": "sessions", "to": copy}));
     let luau = fs::read_to_string(copy.join("sessions.luau")).unwrap();
     fs::write(copy.join("sessions.luau"), format!("{luau}\n-- edited\n")).unwrap();
-    let _: ModulePushResult = cli.run("module push", json!({"folder": copy}));
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": copy}));
     let _: ModuleUndoResult = cli.run("module restore", json!({"module": "sessions"}));
     assert_eq!(
         fs::read_to_string(legacy_sessions.join("draft.txt")).unwrap(),
@@ -168,14 +171,14 @@ fn undo_goes_back_and_forth_and_refuses_invalid_targets() {
 
     let src = w.path("board-src");
     let _: ModuleNewResult = cli.run("module new", json!({"module": "board", "to": src}));
-    let _: ModulePushResult = cli.run("module push", json!({"folder": src}));
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": src}));
     app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "board" && event.version == 1
     });
 
     fs::write(src.join("board.luau"), screen_script("second")).unwrap();
     fs::write(src.join("rows.luau"), "return {}\n").unwrap();
-    let _: ModulePushResult = cli.run("module push", json!({"folder": src}));
+    let _: ModuleInstallResult = cli.run("module reload", json!({"module": "board"}));
     app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "board" && event.version == 2
     });
@@ -226,10 +229,10 @@ fn restore_keeps_the_profiles_versions() {
     let shipped_luau = shipped.files["sessions.luau"].clone();
 
     let copy = w.path("sessions-copy");
-    let _: ModulePullResult = cli.run("module pull", json!({"module": "sessions", "to": copy}));
+    let _: ModuleForkResult = cli.run("module fork", json!({"module": "sessions", "to": copy}));
     let edited = format!("{shipped_luau}\n-- mine\n");
     fs::write(copy.join("sessions.luau"), &edited).unwrap();
-    let _: ModulePushResult = cli.run("module push", json!({"folder": copy}));
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": copy}));
     let v1 = app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "sessions" && event.version == 1
     });
@@ -293,15 +296,16 @@ fn while_a_module_is_checked_others_answer_and_its_undo_waits() {
     let other = w.path("other-src");
     let _: ModuleNewResult = cli.run("module new", json!({"module": "board", "to": board}));
     let _: ModuleNewResult = cli.run("module new", json!({"module": "other", "to": other}));
-    let _: ModulePushResult = cli.run("module push", json!({"folder": board}));
-    let _: ModulePushResult = cli.run("module push", json!({"folder": other}));
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": board}));
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": other}));
 
     let awaits_turn = w.pause_at("module-awaits-turn");
     fs::write(board.join("board.luau"), screen_script("HOLD_CHECK")).unwrap();
-    let push_cli = w.client();
-    let board_for_push = board.clone();
-    let pushing = thread::spawn(move || {
-        push_cli.run::<ModulePushResult>("module push", json!({"folder": board_for_push}))
+    let install_cli = w.client();
+    let board_for_install = board.clone();
+    let installing = thread::spawn(move || {
+        install_cli
+            .run::<ModuleInstallResult>("module install", json!({"source": board_for_install}))
     });
 
     let who = fs::read_to_string(&holding).unwrap();
@@ -309,7 +313,7 @@ fn while_a_module_is_checked_others_answer_and_its_undo_waits() {
 
     assert_eq!(listed(&cli, "board").unwrap().running, 1);
     fs::write(other.join("other.luau"), screen_script("meanwhile")).unwrap();
-    let other_v2: ModulePushResult = cli.run("module push", json!({"folder": other}));
+    let other_v2: ModuleInstallResult = cli.run("module reload", json!({"module": "other"}));
     assert_eq!(other_v2.version, 2);
 
     let undo_cli = w.client();
@@ -319,15 +323,15 @@ fn while_a_module_is_checked_others_answer_and_its_undo_waits() {
     awaits_turn.held().release();
 
     let _ = OpenOptions::new().write(true).open(&released).unwrap();
-    let pushed = pushing.join().unwrap();
-    assert_eq!(pushed.version, 2);
+    let installed = installing.join().unwrap();
+    assert_eq!(installed.version, 2);
     let undone = undoing.join().unwrap();
     assert_eq!(undone.module.running, 1);
     assert_eq!(undone.module.versions.len(), 2);
 }
 
 #[test]
-fn modules_run_a_whole_pushed_folder_or_change_nothing() {
+fn modules_run_a_whole_installed_folder_or_change_nothing() {
     let (mut w, _guard) = world_with_checker(rejecting_bad_checker());
     let (app, cli) = (w.app(), w.client());
     app.set("modules_enabled", "true");
@@ -340,26 +344,29 @@ fn modules_run_a_whole_pushed_folder_or_change_nothing() {
             ("board.luau", &screen_script("one")),
         ],
     );
-    let made: ModulePushResult = cli.run_as("s1", "module push", json!({"folder": kept}));
+    let made: ModuleInstallResult = cli.run_as("s1", "module install", json!({"source": kept}));
     assert!(made.made && made.ran && made.module == "board" && made.version == 1);
 
-    let stale = w.path("stale");
-    let _: ModulePullResult =
-        cli.run_as("s1", "module pull", json!({"module": "board", "to": stale}));
+    let first_fork = w.path("first-fork");
+    let _: ModuleForkResult = cli.run_as(
+        "s1",
+        "module fork",
+        json!({"module": "board", "to": first_fork}),
+    );
     assert_eq!(
-        cli.refusal("module pull", json!({"module": "board", "to": stale}))
+        cli.refusal("module fork", json!({"module": "board", "to": first_fork}))
             .code,
         "exists"
     );
 
     let copied = w.path("copy");
-    let _: ModulePullResult = cli.run_as(
+    let _: ModuleForkResult = cli.run_as(
         "s1",
-        "module pull",
+        "module fork",
         json!({"module": "board", "to": copied}),
     );
     fs::write(copied.join("board.luau"), "BAD_SCRIPT\n").unwrap();
-    let refused = cli.refusal("module push", json!({"folder": copied}));
+    let refused = cli.refusal("module install", json!({"source": copied}));
     assert_eq!(refused.code, "bad_script");
     assert!(
         refused.message.contains("board.luau:2"),
@@ -374,37 +381,27 @@ fn modules_run_a_whole_pushed_folder_or_change_nothing() {
         board_manifest().replace("tile", "window"),
     )
     .unwrap();
-    let refused = cli.refusal("module push", json!({"folder": copied}));
+    let refused = cli.refusal("module install", json!({"source": copied}));
     assert_eq!(refused.code, "bad_manifest");
     assert!(refused.message.contains("window"), "{}", refused.message);
 
-    fs::write(
-        copied.join("module.toml"),
-        board_manifest().replace("\"board\"", "\"other\""),
-    )
-    .unwrap();
-    let refused = cli.refusal("module push", json!({"folder": copied}));
-    assert_eq!(refused.code, "bad_manifest");
-    assert!(
-        refused.message.contains("pulled from board"),
-        "{}",
-        refused.message
-    );
-
     fs::write(copied.join("module.toml"), board_manifest()).unwrap();
     fs::write(copied.join("board.luau"), screen_script("two")).unwrap();
-    let second: ModulePushResult = cli.run_as("s1", "module push", json!({"folder": copied}));
+    let second: ModuleInstallResult = cli.run_as("s1", "module install", json!({"source": copied}));
     assert!(second.made && second.ran && second.version == 2);
+    assert_eq!(
+        second
+            .previous_source
+            .as_ref()
+            .and_then(|s| s.path.as_deref()),
+        kept.to_str()
+    );
 
     fs::write(copied.join("board.luau"), screen_script("three")).unwrap();
-    let third: ModulePushResult = cli.run_as("s1", "module push", json!({"folder": copied}));
+    let third: ModuleInstallResult = cli.run_as("s1", "module reload", json!({"module": "board"}));
     assert!(third.made && third.ran && third.version == 3);
 
-    fs::write(stale.join("board.luau"), screen_script("stale")).unwrap();
-    let refused = cli.refusal("module push", json!({"folder": stale}));
-    assert_eq!(refused.code, "stale_pull");
-
-    let again: ModulePushResult = cli.run_as("s1", "module push", json!({"folder": kept}));
+    let again: ModuleInstallResult = cli.run_as("s1", "module install", json!({"source": kept}));
     assert!(!again.made && again.ran && again.version == 1);
     let board = listed(&cli, "board").unwrap();
     assert_eq!(board.versions.len(), 3);
@@ -420,13 +417,13 @@ fn modules_run_a_whole_pushed_folder_or_change_nothing() {
             &[("module.toml", &format!("name = \"{bad}\"\ntitle = \"X\"\n"))],
         );
         assert_eq!(
-            cli.refusal("module push", json!({"folder": dir})).code,
+            cli.refusal("module install", json!({"source": dir})).code,
             "bad_name"
         );
     }
 
     fs::write(kept.join("model.bin"), vec![b'x'; 4 << 20]).unwrap();
-    let refused = cli.refusal("module push", json!({"folder": kept}));
+    let refused = cli.refusal("module install", json!({"source": kept}));
     assert_eq!(refused.code, "too_large");
     assert!(
         refused.message.contains("attn module files"),
@@ -443,22 +440,26 @@ fn applied_module_reaches_app_stays_in_profile_and_ignores_dotfiles_except_luaur
     app.set("modules_enabled", "true");
 
     let src = w.write_folder("notes-src", &[("module.toml", NOTES_MANIFEST)]);
-    let v1: ModulePushResult = cli.run_as("s1", "module push", json!({"folder": src}));
+    let v1: ModuleInstallResult = cli.run_as("s1", "module install", json!({"source": src}));
     assert_eq!(v1.version, 1);
     let sent = app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "notes" && event.version == 1
     });
     assert_eq!(sent.files["module.toml"], NOTES_MANIFEST);
+    assert_eq!(
+        sent.origin.as_ref().map(|o| o.kind.as_str()),
+        Some("folder")
+    );
 
     fs::write(src.join(".DS_Store"), "finder").unwrap();
     fs::write(src.join(".draft.luau"), "return {}").unwrap();
     fs::create_dir_all(src.join(".git")).unwrap();
     fs::write(src.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
-    let same: ModulePushResult = cli.run_as("s1", "module push", json!({"folder": src}));
+    let same: ModuleInstallResult = cli.run_as("s1", "module reload", json!({"module": "notes"}));
     assert!(!same.made && !same.ran && same.version == 1);
 
     fs::write(src.join(".luaurc"), r#"{"languageMode":"strict"}"#).unwrap();
-    let v2: ModulePushResult = cli.run_as("s1", "module push", json!({"folder": src}));
+    let v2: ModuleInstallResult = cli.run_as("s1", "module reload", json!({"module": "notes"}));
     assert!(v2.made && v2.ran && v2.version == 2);
     let sent2 = app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "notes" && event.version == 2
@@ -471,7 +472,7 @@ fn applied_module_reaches_app_stays_in_profile_and_ignores_dotfiles_except_luaur
         &[("module.toml", "name = \"keep\"\ntitle = \"Keep\"\n")],
     );
     symlink("/etc/hostname", bad_src.join("link")).unwrap();
-    let refused = cli.refusal("module push", json!({"folder": bad_src}));
+    let refused = cli.refusal("module install", json!({"source": bad_src}));
     assert_eq!(refused.code, "bad_folder");
     assert!(refused.message.starts_with("link: "), "{}", refused.message);
 
@@ -487,7 +488,7 @@ fn applied_module_reaches_app_stays_in_profile_and_ignores_dotfiles_except_luaur
     );
 
     assert!(listed(&cli, "bots").is_none());
-    for cmd in ["module show", "module pull", "module new"] {
+    for cmd in ["module show", "module fork", "module new"] {
         let refused = cli.refusal(cmd, json!({"module": "bots"}));
         assert!(
             refused.message.contains("bots_enabled"),

@@ -18,16 +18,16 @@ use attn_foundation::setting::{
 use attn_garden::profiles;
 use attn_garden::profiles::Code;
 use attn_modules::modules::{
-    CHECKER_NAME, Error, Maker, MakerKind, Manifest, Module, Problem, Source, Store, When, codes,
-    wire_files,
+    CHECKER_NAME, Error, Maker, MakerKind, Manifest, Module, Origin, Problem, Source, Store, When,
+    codes, wire_files,
 };
 use attn_modules::{modules, surface};
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_protocol::{
-    AttachmentOwner, ModuleData, ModuleListResult, ModuleListing, ModulePersonCommand,
-    ModuleProblem, ModuleProblemsEvent, ModuleProgram, ModuleRemoveResult, ModuleRemovedEvent,
-    ModuleScreen, ModuleScreenProgram, ModuleScreenShown, ModuleSource, ModuleUndoResult,
-    ModuleVersion, ModuleVersionMaker,
+    AttachmentOwner, ModuleData, ModuleListResult, ModuleListing, ModuleOrigin,
+    ModulePersonCommand, ModuleProblem, ModuleProblemsEvent, ModuleProgram, ModuleRemoveResult,
+    ModuleRemovedEvent, ModuleScreen, ModuleScreenProgram, ModuleScreenShown, ModuleSource,
+    ModuleUndoResult, ModuleVersion, ModuleVersionMaker,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
@@ -131,9 +131,9 @@ pub struct Loaded {
 }
 
 impl Loaded {
-    pub fn new(source: &Source, programs: Vec<ModuleScreenProgram>) -> Loaded {
+    pub fn new(source: ModuleSource, programs: Vec<ModuleScreenProgram>) -> Loaded {
         Loaded {
-            source: module_source(source),
+            source,
             data: BTreeMap::new(),
             programs,
         }
@@ -141,22 +141,14 @@ impl Loaded {
 }
 
 #[derive(Serialize)]
-struct SourceEvent<'a> {
+pub struct SourceEvent<'a> {
     event: &'static str,
     profile_id: &'a str,
     #[serde(flatten)]
     source: ModuleSource,
 }
 
-fn module_source_event<'a>(profile: &'a str, source: &Source) -> SourceEvent<'a> {
-    SourceEvent {
-        event: "module_source",
-        profile_id: profile,
-        source: module_source(source),
-    }
-}
-
-fn module_source(source: &Source) -> ModuleSource {
+fn module_source_with_origin(source: &Source, origin: Option<ModuleOrigin>) -> ModuleSource {
     let manifest = &source.manifest;
     let commands = manifest.commands_for_person().into_iter();
     let commands = commands.map(|command| ModulePersonCommand {
@@ -168,6 +160,7 @@ fn module_source(source: &Source) -> ModuleSource {
         title: manifest.title.clone(),
         version: source.version,
         built_in: is_shipped(source).then_some(true),
+        origin,
         files: wire_files(&source.files),
         screens: manifest.screens.iter().map(module_screen).collect(),
         commands: commands.collect(),
@@ -272,6 +265,7 @@ fn module_listing(store: &Store, fs: &Fs, profile: &str, module: Module) -> Modu
             version: version.number,
             applied_at: golang::rfc3339(version.applied_at),
             made_by,
+            source: None,
         }
     });
     ModuleListing {
@@ -280,6 +274,7 @@ fn module_listing(store: &Store, fs: &Fs, profile: &str, module: Module) -> Modu
         running: module.running,
         stored_bytes: module.stored_bytes,
         plugin: filled(&module.plugin),
+        source: None,
         title,
         problems,
         versions: versions.collect(),
@@ -578,6 +573,102 @@ impl Daemon {
         }
     }
 
+    pub(super) async fn module_machine_name(&self, machine_id: &str) -> String {
+        if self.is_here(machine_id) {
+            self.name_of_this_machine().await
+        } else {
+            self.outpost_name(machine_id).await
+        }
+    }
+
+    pub(super) async fn wire_origin(&self, origin: &Origin) -> ModuleOrigin {
+        match origin {
+            Origin::Git {
+                url,
+                git_ref,
+                commit,
+            } => ModuleOrigin {
+                kind: "git".into(),
+                url: Some(url.clone()),
+                r#ref: filled(git_ref),
+                commit: filled(commit),
+                ..Default::default()
+            },
+            Origin::Folder { machine, path } => ModuleOrigin {
+                kind: "folder".into(),
+                machine: Some(self.module_machine_name(machine).await),
+                path: Some(path.clone()),
+                ..Default::default()
+            },
+        }
+    }
+
+    pub(super) async fn wire_source_origin(
+        &self,
+        version: i64,
+        built_in: bool,
+        plugin: &str,
+        origin: Option<&Origin>,
+    ) -> Option<ModuleOrigin> {
+        if version == 0 {
+            if built_in {
+                return Some(ModuleOrigin {
+                    kind: "built_in".into(),
+                    ..Default::default()
+                });
+            }
+            if !plugin.is_empty() {
+                return Some(ModuleOrigin {
+                    kind: "plugin".into(),
+                    plugin: Some(plugin.to_owned()),
+                    ..Default::default()
+                });
+            }
+            return None;
+        }
+        match origin {
+            Some(origin) => Some(self.wire_origin(origin).await),
+            None => None,
+        }
+    }
+
+    pub(super) async fn module_source_wire(&self, source: &Source) -> ModuleSource {
+        let origin = self
+            .wire_source_origin(
+                source.version,
+                is_shipped(source),
+                &source.plugin,
+                source.origin.as_ref(),
+            )
+            .await;
+        module_source_with_origin(source, origin)
+    }
+
+    async fn module_source_event<'a>(&self, profile: &'a str, source: &Source) -> SourceEvent<'a> {
+        SourceEvent {
+            event: "module_source",
+            profile_id: profile,
+            source: self.module_source_wire(source).await,
+        }
+    }
+
+    async fn fill_listing_sources(&self, listing: &mut ModuleListing, module: &Module) {
+        listing.source = self
+            .wire_source_origin(
+                module.running,
+                module.built_in,
+                &module.plugin,
+                module.running_origin(),
+            )
+            .await;
+        for (wire, stored) in listing.versions.iter_mut().zip(&module.versions) {
+            wire.source = match stored.origin.as_ref() {
+                Some(origin) => Some(self.wire_origin(origin).await),
+                None => None,
+            };
+        }
+    }
+
     async fn run_module_ls(
         self: Arc<Self>,
         _: CancelCtx,
@@ -586,12 +677,21 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let profile = self.modules_profile(&caller).await?;
         let listed = self.modules.on_disk(move |store, fs| {
-            let modules = store.list(fs, &profile)?.into_iter();
+            let modules = store.list(fs, &profile)?;
             Ok(modules
-                .map(|module| module_listing(store, fs, &profile, module))
-                .collect())
+                .into_iter()
+                .map(|module| {
+                    let listing = module_listing(store, fs, &profile, module.clone());
+                    (listing, module)
+                })
+                .collect::<Vec<_>>())
         });
-        let modules = listed.await.map_err(refused_module)?;
+        let pairs = listed.await.map_err(refused_module)?;
+        let mut modules = Vec::with_capacity(pairs.len());
+        for (mut listing, module) in pairs {
+            self.fill_listing_sources(&mut listing, &module).await;
+            modules.push(listing);
+        }
         Then::answer(&ModuleListResult { modules })
     }
 
@@ -599,9 +699,12 @@ impl Daemon {
         let key = key.clone();
         let listed = self.modules.on_disk(move |store, fs| {
             let module = store.get(fs, &key.profile, &key.module)?;
-            Ok(module_listing(store, fs, &key.profile, module))
+            let listing = module_listing(store, fs, &key.profile, module.clone());
+            Ok((listing, module))
         });
-        listed.await.map_err(refused_module)
+        let (mut listing, module) = listed.await.map_err(refused_module)?;
+        self.fill_listing_sources(&mut listing, &module).await;
+        Ok(listing)
     }
 
     async fn run_module_show(
@@ -615,13 +718,14 @@ impl Daemon {
         let read = self.modules.on_disk(move |store, fs| {
             let module = store.get(fs, &of, &a.module)?;
             let runs = module.runs();
-            let listing = module_listing(store, fs, &of, module);
+            let listing = module_listing(store, fs, &of, module.clone());
             let source = runs
                 .then(|| store.running(fs, &of, &a.module).ok())
                 .flatten();
-            Ok::<_, Error>((listing, source))
+            Ok::<_, Error>((listing, module, source))
         });
-        let (module, source) = read.await.map_err(refused_module)?;
+        let (mut module, stored, source) = read.await.map_err(refused_module)?;
+        self.fill_listing_sources(&mut module, &stored).await;
         let mut shown = ModuleShown {
             module,
             screens: Vec::new(),
@@ -687,30 +791,12 @@ impl Daemon {
         caller: Caller,
         a: ModuleUndoArgs,
     ) -> Result<Then, HandlerError> {
-        self.undo_module(&caller, &a.module, a.to).await
-    }
-
-    async fn run_module_restore(
-        self: Arc<Self>,
-        _: CancelCtx,
-        caller: Caller,
-        a: ModuleRestoreArgs,
-    ) -> Result<Then, HandlerError> {
-        self.undo_module(&caller, &a.module, Some(0)).await
-    }
-
-    async fn undo_module(
-        self: &Arc<Self>,
-        caller: &Caller,
-        module: &str,
-        to: Option<i64>,
-    ) -> Result<Then, HandlerError> {
-        let (key, _turn) = self.module_turn(caller, module).await?;
+        let (key, _turn) = self.module_turn(&caller, &a.module).await?;
         let before = self.programs_before(&key).await;
         let of = key.clone();
         let undone = self
             .modules
-            .on_disk(move |store, fs| store.undo(fs, &of.profile, &of.module, to))
+            .on_disk(move |store, fs| store.undo(fs, &of.profile, &of.module, a.to))
             .await
             .map_err(refused_module)?;
         if undone.ran {
@@ -722,6 +808,29 @@ impl Daemon {
         })
     }
 
+    async fn run_module_restore(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        a: ModuleRestoreArgs,
+    ) -> Result<Then, HandlerError> {
+        let (key, _turn) = self.module_turn(&caller, &a.module).await?;
+        let before = self.programs_before(&key).await;
+        let of = key.clone();
+        let restored = self
+            .modules
+            .on_disk(move |store, fs| store.restore(fs, &of.profile, &of.module))
+            .await
+            .map_err(refused_module)?;
+        if restored.ran {
+            self.module_version_changed(&key, &before).await;
+        }
+        Then::answer(&ModuleUndoResult {
+            module: self.module_result(&key).await?,
+            ran: restored.ran,
+        })
+    }
+
     async fn run_module_remove(
         self: Arc<Self>,
         _: CancelCtx,
@@ -730,10 +839,15 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let (key, _turn) = self.module_turn(&caller, &a.module).await?;
         let of = key.clone();
-        let removed = self
+        let removed_origin = self
             .modules
-            .on_disk(move |store, fs| store.remove(fs, &of.profile, &of.module));
-        removed.await.map_err(refused_module)?;
+            .on_disk(move |store, fs| store.remove(fs, &of.profile, &of.module))
+            .await
+            .map_err(refused_module)?;
+        let source = match removed_origin.as_ref() {
+            Some(origin) => Some(self.wire_origin(origin).await),
+            None => None,
+        };
         let profile = &key.profile;
         self.sync_module_programs(profile, &a.module).await;
         self.forget_module_data(profile, &a.module).await;
@@ -750,7 +864,10 @@ impl Daemon {
         self.to_profile_clients(profile, &module_removed(profile, &a.module));
         self.card_module_changed(&a.module);
         self.send_file_openers().await;
-        Then::answer(&ModuleRemoveResult { module: a.module })
+        Then::answer(&ModuleRemoveResult {
+            module: a.module,
+            source,
+        })
     }
 
     /// Tells the apps of the version that runs now and runs its programs. The answer names those that it started, the new
@@ -772,7 +889,8 @@ impl Daemon {
                 self.to_profile_clients(profile, &module_removed(profile, name));
             }
             Ok(source) => {
-                self.to_profile_clients(profile, &module_source_event(profile, &source));
+                let event = self.module_source_event(profile, &source).await;
+                self.to_profile_clients(profile, &event);
                 self.reconcile_module_data(profile, &source.manifest).await;
                 self.sync_module_programs(profile, name).await;
             }
@@ -876,7 +994,8 @@ impl Daemon {
             }
             match self.running_module(&profile, name).await {
                 Ok(source) => {
-                    self.send_while_on(&client, &profile, &module_source_event(&profile, &source));
+                    let event = self.module_source_event(&profile, &source).await;
+                    self.send_while_on(&client, &profile, &event);
                     self.send_module_data(&client, &profile, &source.manifest)
                         .await;
                     let programs = self.module_programs_event(&profile, &source).await;
@@ -923,7 +1042,8 @@ impl Daemon {
         for name in active {
             match self.running_module(&profile, name).await {
                 Ok(source) => {
-                    self.send_while_on(client, &profile, &module_source_event(&profile, &source));
+                    let event = self.module_source_event(&profile, &source).await;
+                    self.send_while_on(client, &profile, &event);
                     self.send_module_data(client, &profile, &source.manifest)
                         .await;
                     let programs = self.module_programs_event(&profile, &source).await;

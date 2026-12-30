@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use attn_protocol::{
     ChangeModuleDataMessage, ChangeModuleDataResultEvent, ModuleDataChangeResult,
-    ModuleDataChangedEvent, ModuleDataResult, ModuleFilesResult, ModuleProgramsResult,
-    ModulePushResult, ModuleShowResult, ModuleSourcesEvent, ModuleUndoResult,
+    ModuleDataChangedEvent, ModuleDataResult, ModuleFilesResult, ModuleInstallResult,
+    ModuleProgramsResult, ModuleShowResult, ModuleSourcesEvent, ModuleUndoResult,
     ProfileActionResultMessage, ProfileCreateMessage,
 };
 use attn_testworld::{App, CLAUDE, Client, World, register_sessions};
@@ -77,7 +77,7 @@ fn a_programs_changes_to_several_saved_names_are_all_kept_or_none() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
     app.set("modules_enabled", "true");
-    w.push_module("ledger", &[("module.toml", LEDGER), ("writer", WRITER)]);
+    w.install_module("ledger", &[("module.toml", LEDGER), ("writer", WRITER)]);
     await_change(&app, "ran", |_| true);
     let _: ModuleProgramsResult = cli.run("module stop", writer());
     for name in ["a", "b", "c"] {
@@ -202,7 +202,7 @@ fn a_screen_and_an_agent_change_all_data_that_the_module_declares() {
     let (app, cli) = (w.app(), w.client());
     app.set("modules_enabled", "true");
     register_sessions(&w, &cli, &[AGENT]);
-    w.push_module("tasks", &[("module.toml", TASKS)]);
+    w.install_module("tasks", &[("module.toml", TASKS)]);
     let profile = app.selected_profile();
 
     let at = json!({"at": "2026-12-20T09:05:00Z"});
@@ -330,7 +330,7 @@ cat >/dev/null
 "#
     );
     let folder = w.write_folder("reader", &[("module.toml", manifest), ("worker", &script)]);
-    run_in(&first_id, "module push", json!({"folder": folder}));
+    run_in(&first_id, "module install", json!({"source": folder}));
 
     await_changed(&app, "reader", &["out", "done"], |v| {
         v == Some(&json!(true))
@@ -388,7 +388,7 @@ fn a_module_value_is_kept_when_a_version_starts_saving_its_name() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
     app.set("modules_enabled", "true");
-    w.push_module("journal-v1", &[("module.toml", journal_manifest)]);
+    w.install_module("journal-v1", &[("module.toml", journal_manifest)]);
     put(&cli, None, "journal", &["permanent"], &json!(7));
     put(&cli, None, "journal", &["draft"], &json!(11));
 
@@ -401,7 +401,7 @@ fn a_module_value_is_kept_when_a_version_starts_saving_its_name() {
         .join("journal/draft.json");
     fs::create_dir_all(draft_path.join("in-the-way")).unwrap();
 
-    let refused = cli.refusal("module push", json!({"folder": second}));
+    let refused = cli.refusal("module install", json!({"source": second}));
     assert_eq!(refused.code, "not_saved", "{}", refused.message);
     assert!(
         refused
@@ -417,8 +417,8 @@ fn a_module_value_is_kept_when_a_version_starts_saving_its_name() {
     assert_eq!(read(&cli, "journal", &["permanent"]), Some(json!(7)));
 
     fs::remove_dir_all(&draft_path).unwrap();
-    let pushed: ModulePushResult = cli.run("module push", json!({"folder": second}));
-    assert!(pushed.ran, "{pushed:?}");
+    let installed: ModuleInstallResult = cli.run("module install", json!({"source": second}));
+    assert!(installed.ran, "{installed:?}");
     let repeat: ModuleDataChangeResult = cli.run(
         "module data put",
         json!({"module": "journal", "path": ["draft"], "value": "11"}),
@@ -453,7 +453,7 @@ fn a_module_value_is_kept_when_a_version_starts_saving_its_name() {
 fn push_feed(w: &World, notes: &str) {
     let manifest = format!("{FEED}{notes}");
     let files = [("module.toml", &*manifest), ("adapter", ADAPTER)];
-    w.push_module("feed", &files);
+    w.install_module("feed", &files);
 }
 
 fn put(cli: &Client, caller: Option<&str>, module: &str, path: &[&str], value: &Value) {

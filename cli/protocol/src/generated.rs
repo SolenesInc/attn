@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "60c1318ce810";
+pub const PROTOCOL_VERSION: &str = "6f4e2c9dcd25";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -18240,12 +18240,10 @@ pub struct ModuleFolderRead {
     pub files: Vec<ModuleFile>,
     pub folder: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub pulled: Option<ModulePulled>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub refused: Option<ModuleFolderRefusal>,
 }
 
-read_object!(ModuleFolderRead requires [0, 1] reads [0 "files" files many, 1 "folder" folder required, 2 "pulled" pulled plain, 3 "refused" refused plain]);
+read_object!(ModuleFolderRead requires [0, 1] reads [0 "files" files many, 1 "folder" folder required, 2 "refused" refused plain]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ModuleFolderReadMessage {
     pub cmd: String,
@@ -18286,13 +18284,10 @@ read_object!(ModuleFolderRefusal requires [0, 1] reads [0 "code" code required, 
 #[derive(Debug, Clone, Serialize)]
 pub struct ModuleFolderWriteMessage {
     pub cmd: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub files: Option<Vec<ModuleFile>>,
+    pub files: Vec<ModuleFile>,
     pub folder: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pulled: Option<ModulePulled>,
 }
 
 impl Default for ModuleFolderWriteMessage {
@@ -18302,12 +18297,11 @@ impl Default for ModuleFolderWriteMessage {
             files: Default::default(),
             folder: Default::default(),
             host: Default::default(),
-            pulled: Default::default(),
         }
     }
 }
 
-read_object!(ModuleFolderWriteMessage requires [0, 2] reads [0 "cmd" cmd required, 1 "files" files many_or_none, 2 "folder" folder required, 3 "host" host plain, 4 "pulled" pulled plain]);
+read_object!(ModuleFolderWriteMessage requires [0, 1, 2] reads [0 "cmd" cmd required, 1 "files" files many, 2 "folder" folder required, 3 "host" host plain]);
 
 impl ModuleFolderWriteMessage {
     #[must_use]
@@ -18328,6 +18322,30 @@ pub struct ModuleFolderWritten {
 
 read_object!(ModuleFolderWritten requires [0] reads [0 "folder" folder required, 1 "refused" refused plain]);
 #[derive(Debug, Clone, Default, Serialize)]
+pub struct ModuleForkResult {
+    pub files: i64,
+    pub folder: String,
+    pub module: String,
+}
+
+read_object!(ModuleForkResult requires [0, 1, 2] reads [0 "files" files required, 1 "folder" folder required, 2 "module" module required]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ModuleInstallResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_tile_screen: Option<bool>,
+    pub made: bool,
+    pub module: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous_source: Option<ModuleOrigin>,
+    pub ran: bool,
+    pub source: ModuleOrigin,
+    pub started: Vec<String>,
+    pub version: i64,
+    pub waiting: Vec<String>,
+}
+
+read_object!(ModuleInstallResult requires [1, 2, 4, 5, 6, 7, 8] reads [0 "has_tile_screen" has_tile_screen plain, 1 "made" made required, 2 "module" module required, 3 "previous_source" previous_source plain, 4 "ran" ran required, 5 "source" source required, 6 "started" started many, 7 "version" version required, 8 "waiting" waiting many]);
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleListResult {
     pub modules: Vec<ModuleListing>,
 }
@@ -18341,13 +18359,15 @@ pub struct ModuleListing {
     pub plugin: Option<String>,
     pub problems: Vec<ModuleProblem>,
     pub running: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<ModuleOrigin>,
     pub stored_bytes: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub versions: Vec<ModuleVersion>,
 }
 
-read_object!(ModuleListing requires [0, 1, 3, 4, 5, 7] reads [0 "built_in" built_in required, 1 "name" name required, 2 "plugin" plugin plain, 3 "problems" problems many, 4 "running" running required, 5 "stored_bytes" stored_bytes required, 6 "title" title plain, 7 "versions" versions many]);
+read_object!(ModuleListing requires [0, 1, 3, 4, 6, 8] reads [0 "built_in" built_in required, 1 "name" name required, 2 "plugin" plugin plain, 3 "problems" problems many, 4 "running" running required, 5 "source" source plain, 6 "stored_bytes" stored_bytes required, 7 "title" title plain, 8 "versions" versions many]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleLoaded {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -18356,13 +18376,15 @@ pub struct ModuleLoaded {
     pub data: BTreeMap<String, serde_json::Value>,
     pub files: BTreeMap<String, String>,
     pub module: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<ModuleOrigin>,
     pub programs: Vec<ModuleScreenProgram>,
     pub screens: Vec<ModuleScreen>,
     pub title: String,
     pub version: i64,
 }
 
-read_object!(ModuleLoaded requires [1, 2, 3, 4, 5, 6, 7, 8] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "data" data null_as_default, 3 "files" files many, 4 "module" module required, 5 "programs" programs many, 6 "screens" screens many, 7 "title" title required, 8 "version" version required]);
+read_object!(ModuleLoaded requires [1, 2, 3, 4, 6, 7, 8, 9] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "data" data null_as_default, 3 "files" files many, 4 "module" module required, 5 "origin" origin plain, 6 "programs" programs many, 7 "screens" screens many, 8 "title" title required, 9 "version" version required]);
 pub type ModuleMakerKind = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleNewResult {
@@ -18381,6 +18403,25 @@ pub struct ModuleOpenResult {
 }
 
 read_object!(ModuleOpenResult requires [0, 1, 2, 3] reads [0 "added" added required, 1 "desktop_id" desktop_id required, 2 "screen" screen required, 3 "tile_id" tile_id required]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ModuleOrigin {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    pub kind: ModuleOriginKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+read_object!(ModuleOrigin requires [1] reads [0 "commit" commit plain, 1 "kind" kind required, 2 "machine" machine plain, 3 "path" path plain, 4 "plugin" plugin plain, 5 "ref" r#ref plain, 6 "url" url plain]);
+pub type ModuleOriginKind = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModulePersonCommand {
     pub name: String,
@@ -18568,37 +18609,13 @@ pub struct ModuleProgramsResult {
 
 read_object!(ModuleProgramsResult requires [0] reads [0 "programs" programs many]);
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct ModulePullResult {
-    pub files: i64,
-    pub folder: String,
-    pub module: String,
-}
-
-read_object!(ModulePullResult requires [0, 1, 2] reads [0 "files" files required, 1 "folder" folder required, 2 "module" module required]);
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct ModulePulled {
-    pub hash: String,
-    pub module: String,
-}
-
-read_object!(ModulePulled requires [0, 1] reads [0 "hash" hash required, 1 "module" module required]);
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct ModulePushResult {
-    pub made: bool,
-    pub module: String,
-    pub ran: bool,
-    pub started: Vec<String>,
-    pub version: i64,
-    pub waiting: Vec<String>,
-}
-
-read_object!(ModulePushResult requires [0, 1, 2, 3, 4, 5] reads [0 "made" made required, 1 "module" module required, 2 "ran" ran required, 3 "started" started many, 4 "version" version required, 5 "waiting" waiting many]);
-#[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleRemoveResult {
     pub module: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<ModuleOrigin>,
 }
 
-read_object!(ModuleRemoveResult requires [0] reads [0 "module" module required]);
+read_object!(ModuleRemoveResult requires [0] reads [0 "module" module required, 1 "source" source plain]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ModuleRemovedEvent {
     pub event: String,
@@ -18740,12 +18757,14 @@ pub struct ModuleSource {
     pub commands: Vec<ModulePersonCommand>,
     pub files: BTreeMap<String, String>,
     pub module: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<ModuleOrigin>,
     pub screens: Vec<ModuleScreen>,
     pub title: String,
     pub version: i64,
 }
 
-read_object!(ModuleSource requires [1, 2, 3, 4, 5, 6] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "files" files many, 3 "module" module required, 4 "screens" screens many, 5 "title" title required, 6 "version" version required]);
+read_object!(ModuleSource requires [1, 2, 3, 5, 6, 7] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "files" files many, 3 "module" module required, 4 "origin" origin plain, 5 "screens" screens many, 6 "title" title required, 7 "version" version required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ModuleSourceEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -18754,6 +18773,8 @@ pub struct ModuleSourceEvent {
     pub event: String,
     pub files: BTreeMap<String, String>,
     pub module: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<ModuleOrigin>,
     pub profile_id: String,
     pub screens: Vec<ModuleScreen>,
     pub title: String,
@@ -18768,6 +18789,7 @@ impl Default for ModuleSourceEvent {
             event: "module_source".to_string(),
             files: Default::default(),
             module: Default::default(),
+            origin: Default::default(),
             profile_id: Default::default(),
             screens: Default::default(),
             title: Default::default(),
@@ -18776,7 +18798,7 @@ impl Default for ModuleSourceEvent {
     }
 }
 
-read_object!(ModuleSourceEvent requires [1, 2, 3, 4, 5, 6, 7, 8] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "event" event required, 3 "files" files many, 4 "module" module required, 5 "profile_id" profile_id required, 6 "screens" screens many, 7 "title" title required, 8 "version" version required]);
+read_object!(ModuleSourceEvent requires [1, 2, 3, 4, 6, 7, 8, 9] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "event" event required, 3 "files" files many, 4 "module" module required, 5 "origin" origin plain, 6 "profile_id" profile_id required, 7 "screens" screens many, 8 "title" title required, 9 "version" version required]);
 
 impl ModuleSourceEvent {
     #[must_use]
@@ -18821,10 +18843,12 @@ pub struct ModuleVersion {
     pub applied_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub made_by: Option<ModuleVersionMaker>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<ModuleOrigin>,
     pub version: i64,
 }
 
-read_object!(ModuleVersion requires [0, 2] reads [0 "applied_at" applied_at required, 1 "made_by" made_by plain, 2 "version" version required]);
+read_object!(ModuleVersion requires [0, 3] reads [0 "applied_at" applied_at required, 1 "made_by" made_by plain, 2 "source" source plain, 3 "version" version required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleVersionMaker {
     pub kind: ModuleMakerKind,

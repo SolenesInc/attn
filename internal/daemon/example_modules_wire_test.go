@@ -37,7 +37,7 @@ func TestModulesInExamplesBrowseFilesAndShowATableThroughTheirTiles(t *testing.T
 		t.Fatal(err)
 	}
 	for _, name := range []string{"files", "table"} {
-		asPerson[protocol.ModulePushResult](t, person, "module push", command.ModulePushArgs{Folder: filepath.Join(examples, name)})
+		asPerson[protocol.ModuleInstallResult](t, person, "module install", command.ModuleInstallArgs{Source: filepath.Join(examples, name)})
 	}
 	folder, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

@@ -11,7 +11,7 @@ Home shows what needs the user's attention across all agents in a profile: agent
   - For the Home desktop, the palette offers "Put Home back to its default".
 - **Agents:** agents reach Home through what they do.
   - `attn ask` adds a row to Home ([asks.md](asks.md)), `attn turn open` puts the agent under "Your turn" ([queue-flow.md](queue-flow.md)), and `attn seed wait` adds a seed to the waiting list.
-  - `attn module open` with `--desktop <profile>/home` puts a screen on the Home desktop, and `attn module push`, `undo`, and `restore` change the modules on the Home desktop ([modules.md](modules.md)).
+  - `attn module open` with `--desktop <profile>/home` puts a screen on the Home desktop, and `attn module install`, `reload`, `update`, `undo`, and `restore` change the modules on the Home desktop ([modules.md](modules.md)).
   - `attn callout` can point at Home and at its gear button ([callouts.md](callouts.md)).
 - **Triggers:** What's new opens by itself on the first start after a release that includes it. attn raises a notification in these cases:
   - **Critical:** a plugin or module program that attn stopped restarting, and a seed whose tender could not be resumed.

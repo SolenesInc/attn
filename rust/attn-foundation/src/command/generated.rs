@@ -33,6 +33,7 @@ pub const CODE_CLEAR_WITH_PR: &str = "clear_with_pr";
 pub const CODE_CLEAR_WITH_REASON: &str = "clear_with_reason";
 pub const CODE_CLEAR_WITH_WAIT: &str = "clear_with_wait";
 pub const CODE_CLEAR_WITHOUT_WHEN_MERGED: &str = "clear_without_when_merged";
+pub const CODE_CLONE_FAILED: &str = "clone_failed";
 pub const CODE_CLOSE_REASON_REQUIRED: &str = "close_reason_required";
 pub const CODE_CONFLICT: &str = "conflict";
 pub const CODE_CONVERSATION_TOO_LARGE: &str = "conversation_too_large";
@@ -104,6 +105,7 @@ pub const CODE_NOTHING_TO_REVERT: &str = "nothing_to_revert";
 pub const CODE_NOTHING_TO_SET: &str = "nothing_to_set";
 pub const CODE_NOTHING_TO_UNDO: &str = "nothing_to_undo";
 pub const CODE_OFF: &str = "off";
+pub const CODE_OFFLINE: &str = "offline";
 pub const CODE_OLD_AND_BODY: &str = "old_and_body";
 pub const CODE_OTHER_SEED: &str = "other_seed";
 pub const CODE_PASSAGE_NOT_FOUND: &str = "passage_not_found";
@@ -124,7 +126,6 @@ pub const CODE_SESSION_NOT_FOUND: &str = "session_not_found";
 pub const CODE_SESSION_OR_CREW_MEMBER_NOT_FOUND: &str = "session_or_crew_member_not_found";
 pub const CODE_SINCE_AND_BLOCKS: &str = "since_and_blocks";
 pub const CODE_SINCE_AND_SECTION: &str = "since_and_section";
-pub const CODE_STALE_PULL: &str = "stale_pull";
 pub const CODE_STALE_STAMP: &str = "stale_stamp";
 pub const CODE_STEER_AND_INTERRUPT: &str = "steer_and_interrupt";
 pub const CODE_STEP_NEEDS_TEXT: &str = "step_needs_text";
@@ -154,6 +155,8 @@ pub const CODE_WINDOW_WITHOUT_STALE: &str = "window_without_stale";
 pub const CODE_WORDS_AND_CLEAR: &str = "words_and_clear";
 pub const CODE_WORKING: &str = "working";
 pub const CODE_WRITE_FAILED: &str = "write_failed";
+pub const CODE_WRONG_KIND: &str = "wrong_kind";
+pub const CODE_WRONG_SOURCE: &str = "wrong_source";
 
 pub(super) static SPECS: &[Spec] = &[
     Spec { name: "activity", needs_session: false, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[] },
@@ -271,20 +274,22 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "module data put", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("not_declared", "Start the path with a data name module_show lists for the module."), ("bad_path", "Write the path as a JSON list of non-empty text, such as [\"todo\",\"milk\"]."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."), ("bad_value", "Pass one JSON value; to clear a path, use module_data_remove."), ("not_allowed", "Surface data changes only through its program's surface lines.")] },
     Spec { name: "module data remove", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("not_declared", "Start the path with a data name module_show lists for the module."), ("bad_path", "Write the path as a JSON list of non-empty text, such as [\"todo\",\"milk\"]."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."), ("not_allowed", "Surface data changes only through its program's surface lines.")] },
     Spec { name: "module files", needs_session: false, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls.")] },
+    Spec { name: "module fork", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("exists", "Fork into another folder: pass a new or empty folder as {to}."), ("too_large", "Move files that exceed the 4 MiB transfer limit out of the module; keep large program files in the folder module_files prints."), ("write_failed", "Pass a {to} in a folder you can write to.")] },
     Spec { name: "module guide", needs_session: false, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: true, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name luau, programs, types, or surface, or leave the part out.")] },
+    Spec { name: "module install", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Pass an existing local folder containing module.toml, or a reachable Git repository URL."), ("wrong_kind", "This repository declares a plugin (attn-plugin.toml), not a module. Install it with {attn plugin install}."), ("bad_value", "Omit {ref} when installing from a local folder, or pass a Git URL."), ("bad_name", "Give module.toml a name of lowercase letters, digits, and dashes, starting with a letter, and not attn."), ("bad_manifest", "Fix each problem the message names in module.toml and install again. The running version stays."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."), ("bad_script", "Fix the script the message names and install again. The running version stays."), ("bad_folder", "Remove or replace each file the message names, then install again."), ("too_large", "Move large files out of the module folder (keep large program files in the folder module_files prints) and install again."), ("no_checker", "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."), ("clone_failed", "Check the Git URL, {ref}, network access, and credentials on the home's machine, then install again.")] },
     Spec { name: "module ls", needs_session: false, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
-    Spec { name: "module new", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("bad_name", "Use lowercase letters, digits, and dashes, starting with a letter, and not attn."), ("exists", "When the target folder is not empty, pass a new or empty folder as {to}. When this profile already has a module of that name, pick another {module}, or change the existing module with module_pull and module_push."), ("write_failed", "Pass a {to} in a folder you can write to.")] },
+    Spec { name: "module new", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("bad_name", "Use lowercase letters, digits, and dashes, starting with a letter, and not attn."), ("exists", "When the target folder is not empty, pass a new or empty folder as {to}. When this profile already has a module of that name, pick another {module}, or copy the existing module with module_fork."), ("write_failed", "Pass a {to} in a folder you can write to.")] },
     Spec { name: "module open", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls, a screen module_show lists for it, and a desktop in your profile."), ("no_target", "When the message lists screens, pass one of them as {screen}. Otherwise none of the module's screens opens in a tile."), ("not_allowed", "Pass a {screen} whose place is tile or sidebar and that declares no opens. For a screen that opens files, open a file of a type module_show lists."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version.")] },
     Spec { name: "module programs", needs_session: false, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version.")] },
-    Spec { name: "module pull", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("exists", "Pull into another folder: pass one that is new or empty as {to}."), ("too_large", "The running version exceeds the pull limit."), ("write_failed", "Pass a {to} in a folder you can write to.")] },
-    Spec { name: "module push", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Pass a folder that holds module.toml. When the message says this profile has no such module, delete .attn-pull from the folder to push it as a new module."), ("stale_pull", "Pull the module again into a new folder, make your change there, and push that folder."), ("bad_name", "Give module.toml a name of lowercase letters, digits and dashes, starting with a letter, and not attn."), ("bad_manifest", "Fix each problem the message names in module.toml and push again. The running version stays."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."), ("bad_script", "Fix the script the message names and push again. The running version stays."), ("bad_folder", "Remove or replace each file the message names. When it names .attn-pull, pull the module into a new folder, make your change there, and push that folder."), ("too_large", "Take the large files out of the folder and push again."), ("no_checker", "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."), ("write_failed", "The module runs your files. Make the folder writable, then push it again to record that: pushing the same files changes nothing.")] },
-    Spec { name: "module remove", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("built_in", "A built-in module cannot be removed: run it as attn ships it with module_restore.")] },
-    Spec { name: "module restore", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("not_built_in", "Only a module that attn or a plugin ships has a shipped version. Remove your own module with module_remove."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version.")] },
+    Spec { name: "module reload", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "When this profile has no such module, name one listed by module_ls. When the recorded folder is missing, install a new path with module_install or export the running files with module_fork."), ("wrong_source", "For a Git module, run module_update. For a built-in module, copy it to a local folder with module_fork and install that folder. For a plugin module, run {attn plugin reload} or copy it with module_fork. For a module with no recorded source, install it again from a folder or a Git URL with module_install."), ("offline", "Bring the source machine back online and reload again, or install a copy from another machine with module_install."), ("bad_manifest", "Fix each problem the message names in module.toml (and keep name matching this module), then reload again. The running version stays."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."), ("bad_script", "Fix the script the message names and reload again. The running version stays."), ("bad_folder", "Remove or replace each file the message names in the source folder, then reload again."), ("too_large", "Move large files out of the source folder (keep large program files in the folder module_files prints) and reload again."), ("no_checker", "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it.")] },
+    Spec { name: "module remove", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("built_in", "A built-in or plugin module cannot be removed here. Restore it with module_restore, or remove its plugin with {attn plugin remove}.")] },
+    Spec { name: "module restore", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("not_built_in", "Only a built-in module, a plugin module, or a module with a Git-sourced version in history can be restored. Remove a profile-only module with module_remove."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version.")] },
     Spec { name: "module run", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("not_declared", "Name a command module_show lists for the module."), ("not_running", "Start the command's program with module_start."), ("bad_value", "Pass the arguments as one JSON object of the names and types module_show lists for the command."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version.")] },
     Spec { name: "module show", needs_session: false, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls.")] },
-    Spec { name: "module start", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("not_declared", "Name a program module_programs lists for the module."), ("built_in", "Change the module with module_pull and module_push first: a program runs from a version of the profile's own."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version.")] },
+    Spec { name: "module start", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("not_declared", "Name a program module_programs lists for the module."), ("built_in", "Copy the module with module_fork and install your copy with module_install first: a program runs from a version of the profile's own."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version.")] },
     Spec { name: "module stop", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("not_declared", "Name a program module_programs lists for the module.")] },
-    Spec { name: "module undo", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls, and a version module_show lists for it."), ("nothing_to_undo", "No version ran before the running one. To run another version, pass one module_show lists as {to}."), ("not_built_in", "Your own module has no version 0: pass a version module_show lists."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version.")] },
+    Spec { name: "module undo", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls, and a version module_show lists for it."), ("nothing_to_undo", "No version ran before the running one. To run another saved version, pass one module_show lists as {to}."), ("not_built_in", "This module has no version 0: pass a version module_show lists."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version.")] },
+    Spec { name: "module update", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a module listed by module_ls."), ("wrong_source", "For a folder module, run module_reload. For a plugin module, run {attn plugin update}. Built-in modules update with attn. For a module with no recorded source, install it from a Git URL with module_install or copy it with module_fork."), ("bad_manifest", "Fix the problem in the upstream repository (or verify that module.toml still names this module) and update again. The running version stays."), ("unsupported_api", "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."), ("bad_script", "Fix the script in the upstream repository and update again. The running version stays."), ("too_large", "Keep the module repository within the 4 MiB limit (store large program files in the folder module_files prints) and update again."), ("no_checker", "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."), ("clone_failed", "Check network access and credentials on the home's machine. If the recorded URL had redacted credentials, re-install with module_install.")] },
     Spec { name: "nav check", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: true, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "nav link", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: true, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "nav rm", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: true, external: false, caller: "", session_target: false, fixes: &[] },
@@ -1532,9 +1537,28 @@ pub struct ModuleFilesArgs {
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+pub struct ModuleForkArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub module: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub to: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct ModuleGuideArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub part: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ModuleInstallArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub source: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    #[serde(rename = "ref")]
+    pub ref_: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -1571,18 +1595,9 @@ pub struct ModuleProgramsArgs {
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct ModulePullArgs {
+pub struct ModuleReloadArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub module: String,
-    #[serde(deserialize_with = "zero_if_null")]
-    pub to: String,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct ModulePushArgs {
-    #[serde(deserialize_with = "zero_if_null")]
-    pub folder: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -1643,6 +1658,13 @@ pub struct ModuleUndoArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub module: String,
     pub to: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ModuleUpdateArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub module: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

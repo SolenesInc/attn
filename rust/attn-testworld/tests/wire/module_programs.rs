@@ -6,9 +6,9 @@ use std::path::Path;
 use std::process::Command;
 
 use attn_protocol::{
-    ModuleDataChangedEvent, ModuleProgramSetMessage, ModuleProgramSetResultEvent,
-    ModuleProgramsEvent, ModuleProgramsResult, ModulePullResult, ModulePushResult,
-    ModuleSourceEvent, ModuleSourcesEvent, ModuleUndoResult,
+    ModuleDataChangedEvent, ModuleForkResult, ModuleInstallResult, ModuleProgramSetMessage,
+    ModuleProgramSetResultEvent, ModuleProgramsEvent, ModuleProgramsResult, ModuleSourceEvent,
+    ModuleSourcesEvent, ModuleUndoResult,
 };
 use attn_test_programs::write_program;
 use attn_testworld::{App, Client, World};
@@ -143,7 +143,7 @@ fn a_started_program_runs_the_new_files_after_a_push_and_an_undo() {
             ("adapter", &feed_adapter(&ctl, "initial")),
         ],
     );
-    let _: ModulePushResult = cli.run("module push", json!({"folder": src}));
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": src}));
     app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "feed" && event.version == 1
     });
@@ -163,12 +163,12 @@ fn a_started_program_runs_the_new_files_after_a_push_and_an_undo() {
     );
 
     let copy1 = w.path("copy1");
-    let _: ModulePullResult = cli.run("module pull", json!({"module": "feed", "to": copy1}));
+    let _: ModuleForkResult = cli.run("module fork", json!({"module": "feed", "to": copy1}));
     let copy2 = w.path("copy2");
 
     for (what, note, step, want_version) in [
-        ("first push", "pushed-one", 1_u8, 2_i64),
-        ("second push", "pushed-two", 2_u8, 3_i64),
+        ("first install", "pushed-one", 1_u8, 2_i64),
+        ("second install", "pushed-two", 2_u8, 3_i64),
         ("undo", "pushed-one", 3_u8, 2_i64),
     ] {
         let ended = w.pause_at("module-program-ended");
@@ -179,17 +179,17 @@ fn a_started_program_runs_the_new_files_after_a_push_and_an_undo() {
                     feed_adapter(&ctl, "pushed-one"),
                     0o755,
                 );
-                let _: ModulePushResult = cli.run("module push", json!({"folder": copy1}));
+                let _: ModuleInstallResult = cli.run("module install", json!({"source": copy1}));
             }
             2 => {
-                let _: ModulePullResult =
-                    cli.run("module pull", json!({"module": "feed", "to": copy2}));
+                let _: ModuleForkResult =
+                    cli.run("module fork", json!({"module": "feed", "to": copy2}));
                 write_program(
                     copy2.join("adapter"),
                     feed_adapter(&ctl, "pushed-two"),
                     0o755,
                 );
-                let _: ModulePushResult = cli.run("module push", json!({"folder": copy2}));
+                let _: ModuleInstallResult = cli.run("module install", json!({"source": copy2}));
             }
             _ => {
                 let _: ModuleUndoResult = cli.run("module undo", json!({"module": "feed"}));
@@ -215,10 +215,7 @@ fn a_started_program_runs_the_new_files_after_a_push_and_an_undo() {
         assert_eq!(prog.state, "starting", "{what} after exit: {prog:?}");
         assert_eq!(prog.pid, None, "{what} after exit: {prog:?}");
 
-        let again_dir = w.path(&format!("again-{step}"));
-        let _: ModulePullResult =
-            cli.run("module pull", json!({"module": "feed", "to": again_dir}));
-        let again: ModulePushResult = cli.run("module push", json!({"folder": again_dir}));
+        let again: ModuleInstallResult = cli.run("module reload", json!({"module": "feed"}));
         assert!(again.waiting.is_empty(), "{what}: {again:?}");
 
         held.release();
@@ -293,7 +290,7 @@ fn modules_start_a_new_program_in_the_version_that_adds_it_and_leave_a_stopped_o
             ("adapter", pair_adapter()),
         ],
     );
-    let _: ModulePushResult = cli.run("module push", json!({"folder": src}));
+    let _: ModuleInstallResult = cli.run("module install", json!({"source": src}));
     await_put(&app, "one");
     await_put(&app, "two");
 
@@ -325,8 +322,8 @@ fn modules_start_a_new_program_in_the_version_that_adds_it_and_leave_a_stopped_o
     let with_three =
         format!("{PAIR_MANIFEST}\n[program.three]\nrun  = [\"./adapter\"]\nwhen = \"always\"\n");
     fs::write(src.join("module.toml"), &with_three).unwrap();
-    let pushed: ModulePushResult = cli.run("module push", json!({"folder": src}));
-    assert_eq!(pushed.version, 2);
+    let installed: ModuleInstallResult = cli.run("module reload", json!({"module": "feed"}));
+    assert_eq!(installed.version, 2);
     await_put(&app, "three");
     require_one_stopped(&cli, "push adding three", &["two", "three"]);
 

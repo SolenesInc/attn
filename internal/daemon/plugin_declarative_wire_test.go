@@ -580,136 +580,6 @@ func TestAnOpenCodeServerStartedBeforeAPluginsMCPServersIsReplacedOnceNoSessionU
 	}
 }
 
-func TestDeclarativePluginManagesModulesOverridesAndGating(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-
-	manifestV1 := `name = "acme-status"
-title = "Acme Status v1"
-
-[data.status]
-
-[data.temp]
-
-[screen.status]
-surface = "status"
-place = "tile"
-`
-	manifestV2 := `name = "acme-status"
-title = "Acme Status v2"
-
-[data.status]
-
-[data.notes]
-
-[screen.status]
-surface = "status"
-place = "tile"
-`
-	checkout := writeDeclarativePlugin(t, w.Path("checkouts", "acme-mod-kit"), `name = "acme-mod-kit"
-version = "0.1.0"
-attn_api_version = 7
-description = "Acme module plugin"
-
-[[modules]]
-name = "acme-status"
-path = "modules/acme-status"
-`, map[string]string{
-		"modules/acme-status/module.toml": manifestV1,
-	})
-
-	mark := len(app.Log())
-	pluginsAct(t, app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: checkout, Link: protocol.Ptr(true)}, "link", "acme-mod-kit")
-	pluginsListed(app, "acme-mod-kit loaded with modules surface", func(plugins []protocol.PluginInfo) bool {
-		p, ok := pluginsNamed(plugins, "acme-mod-kit")
-		return ok && p.RuntimeState == "loaded" && !p.Running && slices.Equal(p.Surfaces, []string{"modules"})
-	})
-
-	src := awaitModuleSource(app, mark, "acme-status", 0)
-	if protocol.Deref(src.BuiltIn) || src.Title != "Acme Status v1" {
-		t.Fatalf("plugin module source = %+v, want built_in=false Acme Status v1", src)
-	}
-	listed, ok := listedModule(t, cli, "acme-status")
-	if !ok || listed.BuiltIn || protocol.Deref(listed.Plugin) != "acme-mod-kit" {
-		t.Fatalf("listed module = %+v (ok=%v), want plugin acme-mod-kit", listed, ok)
-	}
-
-	runModule[protocol.ModuleDataResult](t, cli, "module data put", command.ModuleDataPutArgs{
-		Module: "acme-status", Path: json.RawMessage(`["temp","note"]`), Value: `"ephemeral"`,
-	})
-	gotTemp := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{
-		Module: "acme-status", Path: json.RawMessage(`["temp","note"]`),
-	})
-	if gotTemp.Value != "ephemeral" {
-		t.Fatalf("temp/note before disable = %+v, want ephemeral", gotTemp)
-	}
-
-	folder := copyShippedModule(t, w, cli, "acme-status")
-	overrideManifest := strings.ReplaceAll(manifestV1, "Acme Status v1", "Acme Override")
-	if err := os.WriteFile(filepath.Join(folder, "module.toml"), []byte(overrideManifest), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	mark = len(app.Log())
-	runFolder(t, cli, "acme-status")
-	overrideSrc := awaitModuleSource(app, mark, "acme-status", 1)
-	if overrideSrc.Title != "Acme Override" {
-		t.Fatalf("applied override = %+v, want Acme Override", overrideSrc)
-	}
-
-	mark = len(app.Log())
-	runModule[protocol.ModuleUndoResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "acme-status"})
-	restoredSrc := awaitModuleSource(app, mark, "acme-status", 0)
-	if restoredSrc.Title != "Acme Status v1" {
-		t.Fatalf("restored source = %+v, want Acme Status v1", restoredSrc)
-	}
-
-	if err := os.WriteFile(filepath.Join(checkout, "modules", "acme-status", "module.toml"), []byte(manifestV2), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	mark = len(app.Log())
-	pluginsAct(t, app, protocol.ReloadPluginMessage{Cmd: protocol.CmdReloadPlugin, Name: "acme-mod-kit"}, "reload", "acme-mod-kit")
-	reloadedSrc := awaitModuleSource(app, mark, "acme-status", 0)
-	if reloadedSrc.Title != "Acme Status v2" {
-		t.Fatalf("reloaded source = %+v, want Acme Status v2", reloadedSrc)
-	}
-	var afterDrop protocol.ModuleDataResult
-	if err := cli.RunCommand("module data get", "s1", command.ModuleDataGetArgs{
-		Module: "acme-status", Path: json.RawMessage(`["temp","note"]`),
-	}, &afterDrop); err == nil && afterDrop.Value != nil {
-		t.Fatalf("temp/note survived reload after [data.temp] was dropped: %+v", afterDrop)
-	}
-
-	runModule[protocol.ModuleDataResult](t, cli, "module data put", command.ModuleDataPutArgs{
-		Module: "acme-status", Path: json.RawMessage(`["notes","banner"]`), Value: `"live"`,
-	})
-	mark = len(app.Log())
-	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "acme-mod-kit", Enabled: false}, "disable", "acme-mod-kit")
-	testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
-		return m.Module == "acme-status"
-	})
-	if listed, _ := listedModule(t, cli, "acme-status"); listed.Running != 0 || listed.Title != nil || listed.Plugin != nil {
-		t.Fatalf("after its plugin is disabled acme-status is listed as %+v, want nothing of it running", listed)
-	}
-
-	mark = len(app.Log())
-	pluginsAct(t, app, protocol.SetPluginEnabledMessage{Cmd: protocol.CmdSetPluginEnabled, Name: "acme-mod-kit", Enabled: true}, "enable", "acme-mod-kit")
-	awaitModuleSource(app, mark, "acme-status", 0)
-	afterDisable := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{
-		Module: "acme-status", Path: json.RawMessage(`["notes","banner"]`),
-	})
-	if afterDisable.Value != nil {
-		t.Fatalf("non-kept notes/banner survived plugin disable/re-enable: %+v", afterDisable)
-	}
-
-	mark = len(app.Log())
-	setSetting(t, app, "modules_enabled", "false")
-	testworld.AwaitSince(app, mark, protocol.EventModuleSources, func(m protocol.ModuleSourcesEvent) bool {
-		return len(m.Modules) == 0
-	})
-}
-
 func TestDeclarativePluginMCPServersReachChatHarnessesAndReconcileOnDisable(t *testing.T) {
 	const (
 		apiSecret    = "chat-api-secret-99"
@@ -934,10 +804,10 @@ func TestModulesOfAPluginWaitForAStartWhenARestoreBringsTheirVersionBack(t *test
 		linkFeedPlugin(t, w, app)
 
 		own := w.Path("own-feed")
-		pushOwn := func(manifest, version string) protocol.ModulePushResult {
+		installOwn := func(manifest, version string) protocol.ModuleInstallResult {
 			t.Helper()
 			writeModuleFiles(t, own, map[string]string{"module.toml": manifest, "status.luau": feedPluginScreen, "adapter": feedPluginAdapter(version)})
-			return pushModule(t, cli, own)
+			return installModule(t, cli, own)
 		}
 		restoreShipped := func() {
 			t.Helper()
@@ -950,7 +820,7 @@ func TestModulesOfAPluginWaitForAStartWhenARestoreBringsTheirVersionBack(t *test
 			return asPerson[protocol.ModuleProgramsResult](t, cli, "module programs", command.ModuleProgramsArgs{Module: "acme-feed"}).Programs[0].State
 		}
 		withoutProgram, _, _ := strings.Cut(feedPluginModule, "[program.adapter]")
-		pushOwn(withoutProgram, "none")
+		installOwn(withoutProgram, "none")
 		restoreShipped()
 		if state := adapterState(); state != protocol.ModuleProgramStateStopped {
 			t.Fatalf("a restore of the plugin's version, whose program the own version did not have, left it %s, want it waiting for a start", state)
@@ -961,8 +831,8 @@ func TestModulesOfAPluginWaitForAStartWhenARestoreBringsTheirVersionBack(t *test
 		awaitFeedPluginVersion(app, mark, "v1")
 
 		mark = len(app.Log())
-		if pushed := pushOwn(feedPluginModule, "own"); !slices.Equal(pushed.Started, []string{"adapter"}) {
-			t.Fatalf("a push of an own version that changes the started program = %+v, want it started", pushed)
+		if installed := installOwn(feedPluginModule, "own"); !slices.Equal(installed.Started, []string{"adapter"}) {
+			t.Fatalf("an install of an own version that changes the started program = %+v, want it started", installed)
 		}
 		awaitFeedPluginVersion(app, mark, "own")
 		restoreShipped()

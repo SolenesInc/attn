@@ -10,8 +10,8 @@ use std::fmt::Write as _;
 
 use attn_protocol::{
     ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult, ModuleFilesResult,
-    ModuleListResult, ModuleListing, ModuleNewResult, ModuleOpenResult, ModuleProblem,
-    ModuleProgramListing, ModuleProgramsResult, ModulePullResult, ModulePushResult,
+    ModuleForkResult, ModuleInstallResult, ModuleListResult, ModuleListing, ModuleNewResult,
+    ModuleOpenResult, ModuleOrigin, ModuleProblem, ModuleProgramListing, ModuleProgramsResult,
     ModuleRemoveResult, ModuleShowResult, ModuleUndoResult,
 };
 
@@ -68,32 +68,45 @@ impl Family for Module {
                 let made: ModuleNewResult = command::decode(run, self, cmd, &result)?;
                 let unit = if made.files == 1 { "file" } else { "files" };
                 format!(
-                    "{}: created {} {unit} in {}\nnext: attn module push {}\n",
+                    "{}: created {} {unit} in {}\nnext: attn module install {}\n",
                     made.module, made.files, made.folder, made.folder
                 )
             }
-            "pull" => {
-                let pulled: ModulePullResult = command::decode(run, self, cmd, &result)?;
+            "fork" => {
+                let forked: ModuleForkResult = command::decode(run, self, cmd, &result)?;
+                let unit = if forked.files == 1 { "file" } else { "files" };
                 format!(
-                    "{}: {} files in {}\nchange them, then: attn module push {}\n",
-                    pulled.module, pulled.files, pulled.folder, pulled.folder
+                    "{}: forked {} {unit} to {}\nnext: edit them, then run attn module install {}\n",
+                    forked.module, forked.files, forked.folder, forked.folder
                 )
             }
-            "push" => {
-                let pushed: ModulePushResult = command::decode(run, self, cmd, &result)?;
-                pushed_module(&pushed)
+            "install" => {
+                let installed: ModuleInstallResult = command::decode(run, self, cmd, &result)?;
+                installed_module(&installed)
+            }
+            "update" => {
+                let updated: ModuleInstallResult = command::decode(run, self, cmd, &result)?;
+                refreshed_module(&updated, "updated to version")
+            }
+            "reload" => {
+                let reloaded: ModuleInstallResult = command::decode(run, self, cmd, &result)?;
+                refreshed_module(&reloaded, "reloaded version")
             }
             "open" => {
                 let opened: ModuleOpenResult = command::decode(run, self, cmd, &result)?;
                 opened_screen(&opened)
             }
-            "undo" | "restore" => {
+            "undo" => {
                 let undone: ModuleUndoResult = command::decode(run, self, cmd, &result)?;
                 undone_module(&undone)
             }
+            "restore" => {
+                let restored: ModuleUndoResult = command::decode(run, self, cmd, &result)?;
+                restored_module(&restored)
+            }
             "remove" => {
                 let removed: ModuleRemoveResult = command::decode(run, self, cmd, &result)?;
-                format!("{}: removed\n", removed.module)
+                removed_module(&removed)
             }
             "programs" | "start" | "stop" => {
                 let listed: ModuleProgramsResult = command::decode(run, self, cmd, &result)?;
@@ -134,6 +147,87 @@ impl Family for Module {
         };
         print_stdout(&out);
         Ok(())
+    }
+}
+
+fn collapse_home(path: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let home = home.trim_end_matches('/');
+    if !home.is_empty() {
+        if path == home {
+            return "~".to_owned();
+        }
+        if let Some(rest) = path.strip_prefix(home)
+            && rest.starts_with('/')
+        {
+            return format!("~{rest}");
+        }
+    }
+    path.to_owned()
+}
+
+fn short_commit(commit: &str) -> &str {
+    commit.get(..7).unwrap_or(commit)
+}
+
+pub(super) fn format_source_compact(origin: Option<&ModuleOrigin>, none: &str) -> String {
+    let Some(origin) = origin else {
+        return none.to_owned();
+    };
+    match origin.kind.as_str() {
+        "built_in" => "built-in".to_owned(),
+        "plugin" => format!("plugin {}", origin.plugin.as_deref().unwrap_or_default()),
+        "git" => origin.url.clone().unwrap_or_default(),
+        "folder" => format!(
+            "{}:{}",
+            origin.machine.as_deref().unwrap_or_default(),
+            collapse_home(origin.path.as_deref().unwrap_or_default())
+        ),
+        _ => none.to_owned(),
+    }
+}
+
+pub(super) fn format_source_full(origin: Option<&ModuleOrigin>) -> String {
+    let Some(origin) = origin else {
+        return "none".to_owned();
+    };
+    match origin.kind.as_str() {
+        "built_in" => "built-in".to_owned(),
+        "plugin" => format!("plugin {}", origin.plugin.as_deref().unwrap_or_default()),
+        "git" => {
+            let url = origin.url.as_deref().unwrap_or_default();
+            let git_ref = origin.r#ref.as_deref().filter(|s| !s.is_empty());
+            let commit = origin
+                .commit
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .map(short_commit);
+            match (git_ref, commit) {
+                (Some(r), Some(c)) => format!("{url} ({r}, {c})"),
+                (None, Some(c)) => format!("{url} ({c})"),
+                (Some(r), None) => format!("{url} ({r})"),
+                (None, None) => url.to_owned(),
+            }
+        }
+        "folder" => format!(
+            "{}:{}",
+            origin.machine.as_deref().unwrap_or_default(),
+            collapse_home(origin.path.as_deref().unwrap_or_default())
+        ),
+        _ => "none".to_owned(),
+    }
+}
+
+fn same_source_target(a: &ModuleOrigin, b: &ModuleOrigin) -> bool {
+    if a.kind != b.kind {
+        return false;
+    }
+    match a.kind.as_str() {
+        "built_in" => true,
+        "plugin" => a.plugin == b.plugin,
+        "folder" => a.machine == b.machine && a.path == b.path,
+        "git" => a.url == b.url && a.r#ref == b.r#ref,
+        _ => false,
     }
 }
 
@@ -208,23 +302,11 @@ fn programs(listed: &[ModuleProgramListing]) -> String {
 
 fn runs(module: &ModuleListing) -> String {
     match (module.running, module.built_in, module.plugin.as_deref()) {
-        (0, true, _) => "built in".to_string(),
+        (0, true, _) => "built-in".to_string(),
         (0, false, Some(plugin)) => format!("plugin {plugin}"),
         (0, false, None) => "nothing".to_string(),
         (version, _, _) => format!("version {version}"),
     }
-}
-
-fn summary(module: &ModuleListing) -> String {
-    let mut out = if module.running == 0 && !module.built_in && module.plugin.is_none() {
-        format!("{}: no version runs\n", module.name)
-    } else {
-        format!("{}: {} runs\n", module.name, runs(module))
-    };
-    for problem in &module.problems {
-        let _ = writeln!(out, "problem: {}", placed(problem));
-    }
-    out
 }
 
 fn placed(problem: &ModuleProblem) -> String {
@@ -246,31 +328,148 @@ fn first_problem(module: &ModuleListing) -> String {
     }
 }
 
-fn undone_module(undone: &ModuleUndoResult) -> String {
-    let module = &undone.module;
-    if undone.ran || !module.problems.is_empty() {
-        summary(module)
-    } else {
-        format!("{}: {} runs already\n", module.name, runs(module))
+fn append_program_lines(out: &mut String, module: &str, started: &[String], waiting: &[String]) {
+    if !started.is_empty() {
+        let _ = writeln!(out, "started: {}", started.join(", "));
+    }
+    for program in waiting {
+        let _ = writeln!(
+            out,
+            "not running: {program} (run attn module start {module} {program})"
+        );
     }
 }
 
-fn pushed_module(pushed: &ModulePushResult) -> String {
-    let module = &pushed.module;
-    let version = match pushed.version {
-        0 => "the shipped module".to_string(),
-        version => format!("version {version}"),
+fn installed_module(installed: &ModuleInstallResult) -> String {
+    let module = &installed.module;
+    let source = format_source_full(Some(&installed.source));
+    let version = installed.version;
+    let mut out = if !installed.made && !installed.ran {
+        format!("{module}: version {version} from {source} is already running\n")
+    } else if installed.made && installed.previous_source.is_none() {
+        format!("{module}: installed version {version} from {source}\n")
+    } else if installed.made {
+        format!("{module}: version {version} now runs from {source}\n")
+    } else {
+        format!("{module}: version {version} runs again from {source}\n")
     };
-    let mut out = match (pushed.made, pushed.ran) {
-        (true, _) => format!("{module}: {version} runs now\n"),
-        (false, true) => format!("{module}: these files are {version}, which runs again\n"),
-        (false, false) => format!("{module}: these files are {version}, which runs already\n"),
-    };
-    if !pushed.started.is_empty() {
-        let _ = writeln!(out, "started: {}", pushed.started.join(", "));
+    if let Some(prev) = &installed.previous_source
+        && !same_source_target(prev, &installed.source)
+    {
+        let prev = format_source_full(Some(prev));
+        let _ = writeln!(
+            out,
+            "replaced: {prev} (run attn module undo {module} to switch back)"
+        );
     }
-    for program in &pushed.waiting {
-        let _ = writeln!(out, "not running: attn module start {module} {program}");
+    append_program_lines(&mut out, module, &installed.started, &installed.waiting);
+    if version == 1
+        && installed.previous_source.is_none()
+        && installed.made
+        && installed.has_tile_screen == Some(true)
+    {
+        if installed.source.kind == "folder" {
+            let _ = writeln!(
+                out,
+                "next: run attn module open {module} to show it, and attn module reload {module} after edits"
+            );
+        } else {
+            let _ = writeln!(out, "next: run attn module open {module} to show it");
+        }
+    }
+    out
+}
+
+fn refreshed_module(refreshed: &ModuleInstallResult, updated_verb: &str) -> String {
+    let module = &refreshed.module;
+    let source = format_source_full(Some(&refreshed.source));
+    let version = refreshed.version;
+    if !refreshed.ran {
+        return format!("{module}: already up to date at version {version} from {source}\n");
+    }
+    let mut out = format!("{module}: {updated_verb} {version} from {source}\n");
+    append_program_lines(&mut out, module, &refreshed.started, &refreshed.waiting);
+    out
+}
+
+fn undone_module(undone: &ModuleUndoResult) -> String {
+    let module = &undone.module;
+    let mut out = if undone.ran {
+        match (module.running, module.built_in, module.plugin.as_deref()) {
+            (0, true, _) => format!("{}: built-in now runs\n", module.name),
+            (0, false, Some(plugin)) => format!("{}: plugin {plugin} now runs\n", module.name),
+            (0, false, None) => format!("{}: no version runs\n", module.name),
+            (version, _, _) => match module.source.as_ref() {
+                Some(source) => format!(
+                    "{}: version {version} now runs from {}\n",
+                    module.name,
+                    format_source_full(Some(source))
+                ),
+                None => format!(
+                    "{}: version {version} now runs (no recorded source)\n",
+                    module.name
+                ),
+            },
+        }
+    } else {
+        match (module.running, module.built_in, module.plugin.as_deref()) {
+            (0, true, _) => format!("{}: built-in is already running\n", module.name),
+            (0, false, Some(plugin)) => {
+                format!("{}: plugin {plugin} is already running\n", module.name)
+            }
+            (0, false, None) => format!("{}: no version runs\n", module.name),
+            (version, _, _) => format!("{}: version {version} is already running\n", module.name),
+        }
+    };
+    for problem in &module.problems {
+        let _ = writeln!(out, "problem: {}", placed(problem));
+    }
+    out
+}
+
+fn restored_module(restored: &ModuleUndoResult) -> String {
+    let module = &restored.module;
+    let mut out = match (
+        restored.ran,
+        module.running,
+        module.built_in,
+        module.plugin.as_deref(),
+    ) {
+        (true, 0, true, _) => format!("{}: restored to built-in\n", module.name),
+        (false, 0, true, _) => format!("{}: built-in is already running\n", module.name),
+        (true, 0, false, Some(plugin)) => format!("{}: restored to plugin {plugin}\n", module.name),
+        (false, 0, false, Some(plugin)) => {
+            format!("{}: plugin {plugin} is already running\n", module.name)
+        }
+        (true, version, _, _) => format!(
+            "{}: restored to version {version} from {}\nnext: run attn module update {} to fetch newer commits\n",
+            module.name,
+            format_source_full(module.source.as_ref()),
+            module.name
+        ),
+        (false, version, _, _) => format!(
+            "{}: version {version} from {} is already running\nnext: run attn module update {} to fetch newer commits\n",
+            module.name,
+            format_source_full(module.source.as_ref()),
+            module.name
+        ),
+    };
+    for problem in &module.problems {
+        let _ = writeln!(out, "problem: {}", placed(problem));
+    }
+    out
+}
+
+fn removed_module(removed: &ModuleRemoveResult) -> String {
+    let mut out = format!("{}: removed\n", removed.module);
+    if let Some(source) = &removed.source
+        && source.kind == "folder"
+    {
+        let _ = writeln!(
+            out,
+            "its files stay in {}",
+            format_source_compact(Some(source), "")
+        );
     }
     out
 }
@@ -284,7 +483,9 @@ fn opened_screen(opened: &ModuleOpenResult) -> String {
     }
 }
 
-const HEADER: [&str; 6] = ["MODULE", "TITLE", "RUNS", "VERSIONS", "STORED", "PROBLEM"];
+const HEADER: [&str; 7] = [
+    "MODULE", "TITLE", "RUNS", "VERSIONS", "STORED", "SOURCE", "PROBLEM",
+];
 
 fn table(modules: &[ModuleListing]) -> String {
     let rows = modules
@@ -296,6 +497,7 @@ fn table(modules: &[ModuleListing]) -> String {
                 runs(module),
                 module.versions.len().to_string(),
                 format_bytes(module.stored_bytes),
+                format_source_compact(module.source.as_ref(), "none"),
                 first_problem(module),
             ]
         })

@@ -60,7 +60,6 @@ pub(super) fn hex(sum: &[u8]) -> String {
 pub(super) struct ShippedModule {
     pub(super) plugin: String,
     pub(super) contents: Contents,
-    pub(super) hash: String,
 }
 
 pub(super) static SHIPPED_BUILT_INS: LazyLock<BTreeMap<&'static str, ShippedModule>> =
@@ -70,16 +69,8 @@ pub(super) static SHIPPED_BUILT_INS: LazyLock<BTreeMap<&'static str, ShippedModu
                 files: shipped(name).unwrap_or_default(),
                 executables: Executables::new(),
             };
-            let hash = contents.hash();
             let plugin = String::new();
-            (
-                name,
-                ShippedModule {
-                    plugin,
-                    contents,
-                    hash,
-                },
-            )
+            (name, ShippedModule { plugin, contents })
         };
         built_ins().into_iter().map(module).collect()
     });

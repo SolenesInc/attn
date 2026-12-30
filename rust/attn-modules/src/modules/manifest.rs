@@ -825,7 +825,10 @@ pub mod codes {
     pub const NOT_ALLOWED: &str = "not_allowed";
     pub const NOT_RUNNING: &str = "not_running";
     pub const TOO_LARGE: &str = "too_large";
-    pub const STALE_PULL: &str = "stale_pull";
+    pub const WRONG_KIND: &str = "wrong_kind";
+    pub const WRONG_SOURCE: &str = "wrong_source";
+    pub const CLONE_FAILED: &str = "clone_failed";
+    pub const OFFLINE: &str = "offline";
     pub const NOT_SAVED: &str = "not_saved";
 }
 

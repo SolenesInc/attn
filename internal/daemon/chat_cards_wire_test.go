@@ -46,9 +46,9 @@ func notesModule(t *testing.T, cli *client.Client, session string) {
 	t.Helper()
 	folder := filepath.Join(t.TempDir(), "notes")
 	writeModuleFiles(t, folder, map[string]string{"module.toml": cardsManifest, "pinned.luau": cardsScript, "board.luau": cardsScript})
-	var pushed protocol.ModulePushResult
-	if err := cli.RunCommand("module push", protocol.SessionID(session), command.ModulePushArgs{Folder: folder}, &pushed); err != nil {
-		t.Fatalf("module push: %v", err)
+	var installed protocol.ModuleInstallResult
+	if err := cli.RunCommand("module install", protocol.SessionID(session), command.ModuleInstallArgs{Source: folder}, &installed); err != nil {
+		t.Fatalf("module install: %v", err)
 	}
 }
 
