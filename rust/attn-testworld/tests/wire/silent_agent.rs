@@ -9,6 +9,7 @@ const OPEN_TRIPWIRE: Duration = Duration::from_mins(10);
 const ANSWER_TRIPWIRE: Duration = Duration::from_mins(2);
 const END_TRIPWIRE: Duration = Duration::from_mins(2);
 const IDLE_AFTER: Duration = Duration::from_mins(15);
+const COMPACTS_AFTER: Duration = Duration::from_mins(58);
 const HALF: u32 = 2;
 
 fn failures(shown: Vec<String>) -> Vec<String> {
@@ -96,7 +97,7 @@ fn a_restart_does_not_let_a_resting_agent_run_longer() {
 }
 
 #[test]
-fn an_agent_that_does_not_end_is_given_up_also_when_a_restart_comes_between() {
+fn a_resting_agent_that_does_not_end_is_no_failure_also_when_a_restart_comes_between() {
     let mut w = World::new(&[CLAUDE]);
     let app = w.app();
     let chat = w.claude_chat(&app, "");
@@ -104,16 +105,34 @@ fn an_agent_that_does_not_end_is_given_up_also_when_a_restart_comes_between() {
     w.restart_crashing_at("chat-agent-stopping");
     w.advance(IDLE_AFTER);
     w.await_crash();
-    let stopping = w.pause_every("chat-agent-stopping");
+    let stopping = w.pause_at("chat-agent-stopping");
     w.start();
     let app = w.app();
     let held = stopping.held();
-    w.advance(END_TRIPWIRE / HALF);
+    w.advance(END_TRIPWIRE);
     has_not_failed(&app, &chat);
-    w.advance(END_TRIPWIRE / HALF);
-    let why = "Claude Code did not end within 2 minutes of being told to.";
-    fails_once(&app, &chat, why);
     held.release();
+    says(&w, &app, &chat, "again");
+    has_not_failed(&app, &chat);
+}
+
+#[test]
+fn a_chat_compacts_before_its_cache_expires_also_when_its_resting_agent_did_not_end() {
+    let mut w = World::new(&[CLAUDE]);
+    let app = w.app();
+    let chat = w.claude_chat(&app, "");
+    w.claude_caches(200_000);
+    says(&w, &app, &chat, "fill");
+    w.await_resting_agent();
+    let stopping = w.pause_at("chat-agent-stopping");
+    w.advance(IDLE_AFTER);
+    let held = stopping.held();
+    w.advance(END_TRIPWIRE);
+    has_not_failed(&app, &chat);
+    held.release();
+    w.advance(COMPACTS_AFTER - IDLE_AFTER - END_TRIPWIRE);
+    w.await_chat_turn("/compact");
+    has_not_failed(&app, &chat);
 }
 
 #[test]

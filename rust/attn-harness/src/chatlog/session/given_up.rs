@@ -123,7 +123,7 @@ impl Kept {
     }
 
     /// Ends all that is open for the agent with that journal, with why as the reason. The next agent finds no state of a mapper,
-    /// so that it does not go on with the run.
+    /// so that it does not go on with the run. An agent that had nothing to do, and only did not end in time, failed at nothing.
     pub(in super::super) async fn give_up(
         &mut self,
         journal: &str,
@@ -194,10 +194,13 @@ impl Kept {
             end.outcome = Outcome::ANSWERED;
             end.failure = None;
         }
-        entries.push(Change::Add(Add {
-            id: format!("end/{agent}/given-up/{}", head.position),
-            data: Data::End(end),
-        }));
+        let had_done_all = head.ending.is_some() && head.still.idle_since != 0;
+        if !had_done_all || kind != FailureKind::AgentSilent {
+            entries.push(Change::Add(Add {
+                id: format!("end/{agent}/given-up/{}", head.position),
+                data: Data::End(end),
+            }));
+        }
         let batch = Batch {
             entries,
             journal_ended: journal.into(),

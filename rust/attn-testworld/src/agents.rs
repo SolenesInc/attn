@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use serde::Deserialize;
@@ -54,6 +55,7 @@ struct State {
     chat_opens: VecDeque<ChatRead>,
     chat_turns: Vec<ChatTurn>,
     claude_goes_over_to: Option<String>,
+    claude_caches: Option<i64>,
     model_answers: Vec<(String, String)>,
     finished: bool,
     failures: Vec<String>,
@@ -291,6 +293,12 @@ impl Agents {
             .change(|state| state.claude_goes_over_to = Some(model.into()));
     }
 
+    /// The next turn of a Claude chat ends with that many tokens in a prompt cache that holds for an hour.
+    pub fn claude_caches(&self, tokens: i64) {
+        self.state
+            .change(|state| state.claude_caches = Some(tokens));
+    }
+
     /// What the model answers from then on when a prompt has the words.
     pub fn model_answers(&self, words: &str, answer: &str) {
         self.state
@@ -501,7 +509,7 @@ fn answer(
         }
         "headless" => {
             let turn: ChatTurn = serde_json::from_value(params).map_err(|err| err.to_string())?;
-            let (answer, goes_over_to) = state.change(|state| {
+            let (answer, goes_over_to, cached) = state.change(|state| {
                 let mut answers = state.model_answers.iter();
                 let answer = answers.find(|(words, _)| turn.prompt.contains(words));
                 let answer = match answer {
@@ -509,9 +517,16 @@ fn answer(
                     None => format!("done: {}", turn.prompt),
                 };
                 state.chat_turns.push(turn);
-                (answer, state.claude_goes_over_to.take())
+                let cached = state.claude_caches.take();
+                (answer, state.claude_goes_over_to.take(), cached)
             });
-            return Ok(json!({"text": answer, "goes_over_to": goes_over_to.unwrap_or_default()}));
+            let holds = cached.map_or(Duration::ZERO, |_| Duration::from_hours(1));
+            return Ok(json!({
+                "text": answer,
+                "goes_over_to": goes_over_to.unwrap_or_default(),
+                "used": cached.unwrap_or_default(),
+                "cache_ttl": holds.as_nanos() as u64,
+            }));
         }
         "exiting" | "compacted" | "model_discovery" => {}
         _ => {

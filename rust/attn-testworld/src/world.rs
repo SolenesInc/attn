@@ -527,6 +527,11 @@ impl World {
     }
 
     /// The Claude chat that answers next runs the model from then on, though nobody asked it to.
+    /// The next turn of a Claude chat ends with that many tokens in a prompt cache that holds for an hour.
+    pub fn claude_caches(&self, tokens: i64) {
+        self.agents.claude_caches(tokens);
+    }
+
     pub fn claude_goes_over_to(&self, model: &str) {
         self.agents.claude_goes_over_to(model);
     }
