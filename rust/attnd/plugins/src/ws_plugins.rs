@@ -1,13 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
-use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::sync::Arc;
 
 use attn_foundation::{crashpoint, setting};
-use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_machine::supervise::Phase;
 use attn_modules::plugins;
-use attn_modules::plugins::{Cloned, InstallOptions, Manifest, ReloadOptions, SwapHandle};
+use attn_modules::plugins::{InstallOptions, Manifest, ReloadOptions, SwapHandle};
 use attn_protocol::{
     InstallPluginMessage, ListPluginsMessage, PluginActionResultMessage, PluginInfo, PluginIssue,
     PluginsUpdatedMessage, ReloadPluginMessage, RemovePluginMessage, SetPluginEnabledMessage,
@@ -15,7 +13,7 @@ use attn_protocol::{
 };
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::{Beside, From, Holds, Recovery, Rules, everyone};
-use attn_rt::{CancelCtx, files, gojson, golang};
+use attn_rt::{files, gojson, golang};
 
 use crate::prelude::*;
 use crate::runtime;
@@ -227,43 +225,10 @@ impl Daemon {
     }
 
     async fn plugin_install_options(self: &Arc<Self>) -> InstallOptions {
-        let d = self.clone();
         InstallOptions {
             env: Some(self.plugin_command_env(&[]).await),
-            clone_git: Some(Arc::new(move |ctx, source, target, env| {
-                let d = d.clone();
-                let env = env.unwrap_or_default();
-                let env = env.iter().filter_map(|entry| entry.split_once('='));
-                let env = env.map(|(name, value)| (OsString::from(name), OsString::from(value)));
-                let env = env.collect();
-                Box::pin(async move { d.clone_plugin(&ctx, &source, &target, env).await })
-            })),
+            clone_git: self.git_source_cloner(),
         }
-    }
-
-    async fn clone_plugin(
-        &self,
-        ctx: &CancelCtx,
-        source: &str,
-        target: &str,
-        env: Vec<(OsString, OsString)>,
-    ) -> Cloned {
-        let task = GitTask::interactive(GitTaskKind::PluginInstall);
-        let mut printed = Vec::new();
-        let output = &mut printed;
-        let git = &self.repositories.git;
-        let cloned = git.run(ctx, task, |ctx, client| async move {
-            match client.clone_depth_one(&ctx, source, target, env).await {
-                Ok(all) => *output = all,
-                Err(failed) => {
-                    *output = failed.output;
-                    return Err(failed.error);
-                }
-            }
-            Ok(())
-        });
-        let cloned = cloned.await.map_err(|err| err.to_string());
-        (printed, cloned)
     }
 
     /// The app has the result before the fact, which sends it the plugins.

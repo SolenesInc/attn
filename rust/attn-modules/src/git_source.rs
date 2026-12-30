@@ -9,25 +9,27 @@ use attn_rt::{BoxFuture, CancelCtx, process};
 use tokio::io::AsyncReadExt;
 use tokio::net::unix::pipe::Receiver;
 
-use super::Error;
-
 /// What a clone printed, and why it failed.
 pub type Cloned = (Vec<u8>, Result<(), String>);
 
-/// Clones a source into a folder, with an environment of `KEY=VALUE` entries or, for None, the process's own.
-pub type CloneGit =
-    Arc<dyn Fn(CancelCtx, String, String, Option<Vec<String>>) -> BoxFuture<Cloned> + Send + Sync>;
+/// Clones a source (at an optional branch or tag) into a folder, with an environment of
+/// `KEY=VALUE` entries or, for None, the process's own.
+pub type CloneGit = Arc<
+    dyn Fn(CancelCtx, String, String, Option<String>, Option<Vec<String>>) -> BoxFuture<Cloned>
+        + Send
+        + Sync,
+>;
 
-pub(super) const REDACTED_SECRET: &str = "REDACTED";
+pub const REDACTED_SECRET: &str = "REDACTED";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Keep {
+pub enum Keep {
     Output,
     OutputAndErrors,
 }
 
 /// Runs a program that `/usr/bin/env` finds, to its end, or kills it when the context ends.
-pub(super) async fn env_command(
+pub async fn env_command(
     ctx: &CancelCtx,
     args: &[&str],
     dir: Option<&str>,
@@ -83,14 +85,15 @@ pub(super) async fn env_command(
     (output, ended)
 }
 
-pub(super) async fn git_head(
+pub async fn git_head(
     ctx: &CancelCtx,
     checkout_dir: &str,
     env: Option<&[String]>,
-) -> Result<String, Error> {
+    context: &str,
+) -> Result<String, String> {
     let args = ["git", "-C", checkout_dir, "rev-parse", "HEAD"];
     let (output, ended) = env_command(ctx, &args, None, env, Keep::Output).await;
-    ended.map_err(|err| Error::new(format!("read cloned plugin commit: {err}")))?;
+    ended.map_err(|err| format!("{context}: {err}"))?;
     Ok(tolerant_text(&output).trim().to_owned())
 }
 
@@ -103,38 +106,33 @@ pub fn is_git_source(source: &str) -> bool {
     })
 }
 
-pub(super) async fn clone_git_source(
+pub async fn clone_git_source(
     ctx: &CancelCtx,
     source: &str,
     target_dir: &str,
+    git_ref: Option<&str>,
     env: Option<&[String]>,
-    clone: Option<&CloneGit>,
-) -> Result<(), Error> {
-    let (output, ended) = match clone {
-        Some(clone) => {
-            let env = env.map(<[String]>::to_vec);
-            clone(ctx.clone(), source.to_owned(), target_dir.to_owned(), env).await
-        }
-        None => direct_git_clone(ctx, source, target_dir, env).await,
-    };
+    clone: &CloneGit,
+    context: &str,
+) -> Result<(), String> {
+    let git_ref = git_ref.map(str::trim).filter(|git_ref| !git_ref.is_empty());
+    let env = env.map(<[String]>::to_vec);
+    let (output, ended) = clone(
+        ctx.clone(),
+        source.to_owned(),
+        target_dir.to_owned(),
+        git_ref.map(str::to_owned),
+        env,
+    )
+    .await;
     let Err(err) = ended else {
         return Ok(());
     };
     let details = redact_git_output(&tolerant_text(&output), source);
-    Err(Error::new(match details.trim() {
-        "" => format!("clone plugin repository: {err}"),
-        details => format!("clone plugin repository: {err}: {details}"),
-    }))
-}
-
-async fn direct_git_clone(
-    ctx: &CancelCtx,
-    source: &str,
-    target_dir: &str,
-    env: Option<&[String]>,
-) -> Cloned {
-    let args = ["git", "clone", "--depth", "1", source, target_dir];
-    env_command(ctx, &args, None, env, Keep::OutputAndErrors).await
+    Err(match details.trim() {
+        "" => format!("{context}: {err}"),
+        details => format!("{context}: {err}: {details}"),
+    })
 }
 
 fn absolute_url(source: &str) -> Option<Url> {
@@ -142,7 +140,7 @@ fn absolute_url(source: &str) -> Option<Url> {
     (!url.scheme.is_empty() && !url.host.is_empty()).then_some(url)
 }
 
-pub(super) fn redact_git_output(output: &str, source: &str) -> String {
+pub fn redact_git_output(output: &str, source: &str) -> String {
     let mut output = output.replace(source, &redact_git_source(source));
     let Some(url) = absolute_url(source) else {
         return output;
@@ -158,7 +156,7 @@ pub(super) fn redact_git_output(output: &str, source: &str) -> String {
     output
 }
 
-pub(super) fn redact_git_source(source: &str) -> String {
+pub fn redact_git_source(source: &str) -> String {
     let Some(mut url) = absolute_url(source) else {
         return source.to_owned();
     };

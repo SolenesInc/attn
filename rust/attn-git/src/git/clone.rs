@@ -18,15 +18,28 @@ impl Client {
         ctx: &CancelCtx,
         source: &str,
         target: &str,
-        environment: Vec<(OsString, OsString)>,
+        git_ref: Option<&str>,
+        mut environment: Vec<(OsString, OsString)>,
     ) -> Result<Vec<u8>, Failed> {
+        if !environment
+            .iter()
+            .any(|(name, _)| name == "GIT_TERMINAL_PROMPT")
+        {
+            environment.push((OsString::from("GIT_TERMINAL_PROMPT"), OsString::from("0")));
+        }
         let process = GitProcess {
             combined: true,
             env: Some(environment),
             resolve_git_on_env_path: true,
             ..GitProcess::default()
         };
-        let args = args_of(&["clone", "--depth", "1", source, target]);
+        let git_ref = git_ref.map(str::trim).filter(|git_ref| !git_ref.is_empty());
+        let args = match git_ref {
+            Some(git_ref) => {
+                args_of(&["clone", "--depth", "1", "--branch", git_ref, source, target])
+            }
+            None => args_of(&["clone", "--depth", "1", source, target]),
+        };
         let limit = Operation::Clone.timeout();
         launch(ctx, Operation::Clone, limit, process, args).await
     }

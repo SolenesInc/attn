@@ -58,6 +58,7 @@ pub use crate::plugins::harness_models::DaemonMethods as _;
 pub use crate::plugins::skill_dirs::DaemonMethods as _;
 pub use crate::plugins::worktree::DaemonMethods as _;
 pub use crate::repositories::git_operation::RunningGitOperationMethods as _;
+pub use crate::repositories::git_source::DaemonMethods as _;
 pub use crate::sessions::session_close::DaemonMethods as _;
 pub use crate::sessions::session_lifecycle::DaemonMethods as _;
 pub use crate::terminals::terminal_commands::DaemonMethods as _;

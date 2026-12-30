@@ -346,7 +346,7 @@ impl Run {
                 json!({"Head": changes.head, "Dirty": changes.dirty, "Moved": changes.moved})
             }
             "cloneShallow" => {
-                let cloned = client.clone_depth_one(ctx, a[0], a[1], self.base.clone());
+                let cloned = client.clone_depth_one(ctx, a[0], a[1], None, self.base.clone());
                 done(cloned.await.map(|_| ()).map_err(Error::from))?
             }
             "clone" => done(

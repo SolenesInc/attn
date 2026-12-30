@@ -3,7 +3,6 @@
 
 mod archive;
 mod declarative;
-mod git;
 mod provenance;
 mod registry;
 
@@ -20,14 +19,14 @@ use attn_rt::{CancelCtx, clock};
 use serde::Serialize;
 
 use self::archive::{archive_plugin_root, extract_archive, is_archive_source};
-use self::git::{
+use self::provenance::{read_provenance, write_provenance};
+use crate::git_source::{
     Keep, REDACTED_SECRET, clone_git_source, env_command, git_head, redact_git_source,
 };
-use self::provenance::{read_provenance, write_provenance};
 use crate::toml_read::{self, Data as Toml, Decoder, Failed};
 
+pub use crate::git_source::{CloneGit, Cloned, is_git_source};
 pub use declarative::{BundledSkill, McpServerDeclaration, ModuleDeclaration};
-pub use git::{CloneGit, Cloned, is_git_source};
 pub use provenance::{
     PROVENANCE_NAME, Provenance, SOURCE_KIND_ARCHIVE, SOURCE_KIND_GIT, SOURCE_KIND_PATH,
 };
@@ -118,11 +117,11 @@ impl fmt::Display for ManifestIssue {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct InstallOptions {
     /// `KEY=VALUE` entries for git and bun, or None for the process's own environment.
     pub env: Option<Vec<String>>,
-    pub clone_git: Option<CloneGit>,
+    pub clone_git: CloneGit,
 }
 
 fn read_all(fs: &Fs, path: &str) -> Result<Vec<u8>, PathError> {
@@ -766,8 +765,20 @@ async fn stage_git(
 ) -> Result<Staged, Error> {
     let checkout_dir = filepath::join(&[clone_root, "checkout"]);
     let env = opts.env.as_deref();
-    clone_git_source(ctx, source, &checkout_dir, env, opts.clone_git.as_ref()).await?;
-    let commit = git_head(ctx, &checkout_dir, env).await?;
+    clone_git_source(
+        ctx,
+        source,
+        &checkout_dir,
+        None,
+        env,
+        &opts.clone_git,
+        "clone plugin repository",
+    )
+    .await
+    .map_err(Error::new)?;
+    let commit = git_head(ctx, &checkout_dir, env, "read cloned plugin commit")
+        .await
+        .map_err(Error::new)?;
     let provenance = provenance_of(redact_git_source(source), SOURCE_KIND_GIT, commit);
     stage_dir(checkout_dir, plugin_dir, provenance, opts).await
 }

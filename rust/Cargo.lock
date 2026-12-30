@@ -483,6 +483,7 @@ name = "attn-modules"
 version = "0.0.0"
 dependencies = [
  "attn-foundation",
+ "attn-git",
  "attn-machine",
  "attn-markdown",
  "attn-protocol",

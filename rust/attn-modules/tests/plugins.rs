@@ -1,6 +1,6 @@
 //! What manifests, plugin folders, archives and git sources give, against recorded answers.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::OpenOptions;
 use std::io::Write as _;
 use std::os::unix::ffi::OsStrExt as _;
@@ -11,7 +11,8 @@ use std::sync::Arc;
 use std::task::{Context, Wake, Waker};
 use std::time::Duration;
 
-use attn_modules::plugins::{self, InstallOptions, ReloadOptions, SwapHandle};
+use attn_git::git::Client;
+use attn_modules::plugins::{self, CloneGit, InstallOptions, ReloadOptions, SwapHandle};
 use attn_rt::CancelCtx;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath::{self, Walk};
@@ -337,6 +338,33 @@ const WORDED_OTHERWISE: &[(&str, &str)] = &[
     ),
 ];
 
+fn real_git_cloner() -> CloneGit {
+    Arc::new(|ctx, source, target, git_ref, env| {
+        let env = env
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|entry| entry.split_once('='))
+            .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+            .collect();
+        Box::pin(async move {
+            match Client
+                .clone_depth_one(&ctx, &source, &target, git_ref.as_deref(), env)
+                .await
+            {
+                Ok(output) => (output, Ok(())),
+                Err(failed) => (failed.output, Err(failed.error.to_string())),
+            }
+        })
+    })
+}
+
+fn default_install_options() -> InstallOptions {
+    InstallOptions {
+        env: None,
+        clone_git: real_git_cloner(),
+    }
+}
+
 #[allow(clippy::disallowed_methods)]
 async fn differences(scenario: &Value) -> Vec<String> {
     let temp = tempfile::tempdir().expect("a folder");
@@ -353,7 +381,7 @@ async fn differences(scenario: &Value) -> Vec<String> {
         root,
         options: InstallOptions {
             env: Some(env),
-            clone_git: None,
+            clone_git: real_git_cloner(),
         },
         swap: None,
     };
@@ -457,7 +485,7 @@ async fn an_archive_with_a_sparse_entry_is_refused() {
         .expect("written");
 
     let installed = format!("{root}/installed");
-    let options = InstallOptions::default();
+    let options = default_install_options();
     let never = CancelCtx::background();
     let refusal = plugins::replace_source(&never, &source, &installed, &options)
         .await
@@ -484,7 +512,7 @@ async fn archive_refusal(root: &str, gzipped: Vec<u8>) -> String {
         .await
         .expect("written");
     let installed = format!("{root}/installed");
-    let options = InstallOptions::default();
+    let options = default_install_options();
     let never = CancelCtx::background();
     plugins::replace_source(&never, &source, &installed, &options)
         .await
@@ -567,7 +595,7 @@ fn a_replacement_that_its_caller_left_is_rolled_back() {
     for installed_before in [false, true] {
         let source = format!("{root}/src");
         let installed = format!("{root}/installed-{installed_before}");
-        let options = InstallOptions::default();
+        let options = default_install_options();
         let never = CancelCtx::background();
         let written = source.clone();
         runtime.block_on(on_disk(move |fs| {
