@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "a8d66682cf3716e88a7f3617286274b2b7775824",
+  "head": "d7edac0d6bd55534723c65a65d6b5c5e43603c97",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 10.175,
+    "ranOn": "d7edac0d6bd55534723c65a65d6b5c5e43603c97"
+  },
+  "noMediaReason": "Only CI workflow files change; the note has a diagram",
+  "recordings": []
+}
