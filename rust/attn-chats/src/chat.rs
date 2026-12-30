@@ -272,20 +272,7 @@ pub fn given_back(stored: &[Input], end: &End, at: i64) -> (Vec<InputChange>, Ve
         if input.compact.is_empty() {
             return Change::Add(handed(input, false, at));
         }
-        let failed = Notice {
-            event: NoticeEvent::COMPACTION_FAILED,
-            compaction: Some(chatlog::Compaction {
-                trigger: input.compact.clone(),
-                message: end.why(),
-                ..chatlog::Compaction::default()
-            }),
-            at,
-            ..Notice::default()
-        };
-        Change::Add(Add {
-            id: format!("n/unsent/c/{}", input.id),
-            data: Data::Notice(failed),
-        })
+        chatlog::compaction_given_back(input, &end.why(), at)
     });
     let inputs = stored.iter().map(|input| moved(input, InputState::UNSENT));
     (inputs.collect(), entries.collect())

@@ -6,6 +6,24 @@ use super::super::{
 };
 use super::Kept;
 
+/// Says of a stored compaction that no agent did it, and why.
+pub fn compaction_given_back(input: &Input, why: &str, at: i64) -> Change {
+    let failed = Notice {
+        event: NoticeEvent::COMPACTION_FAILED,
+        compaction: Some(Compaction {
+            trigger: input.compact.clone(),
+            message: why.into(),
+            ..Compaction::default()
+        }),
+        at,
+        ..Notice::default()
+    };
+    Change::Add(Add {
+        id: format!("n/unsent/c/{}", input.id),
+        data: Data::Notice(failed),
+    })
+}
+
 /// Gives the words of an input whose go-back failed back to the person, and says why.
 pub fn stays(input: &Input, why: &str, at: i64) -> Batch {
     let words = !input.text.is_empty() || !input.pictures.is_empty();
@@ -190,9 +208,22 @@ impl Kept {
                 _ => {}
             }
         }
-        if compact_on_request && !has_work && !end.compact_has_own_fix() {
-            end.outcome = Outcome::ANSWERED;
-            end.failure = None;
+        let mut inputs = Vec::new();
+        if !has_work && !end.compact_has_own_fix() {
+            let due = self.due().await?;
+            let only_compacts = due.iter().all(|input| !input.compact.is_empty());
+            for input in due.iter().filter(|_| only_compacts) {
+                entries.push(compaction_given_back(input, &message, at));
+                inputs.push(InputChange::Move(Move {
+                    id: input.id.clone(),
+                    to: InputState::UNSENT,
+                    ..Move::default()
+                }));
+            }
+            if compact_on_request || !inputs.is_empty() {
+                end.outcome = Outcome::ANSWERED;
+                end.failure = None;
+            }
         }
         let had_done_all = head.ending.is_some() && head.still.idle_since != 0;
         if !had_done_all || kind != FailureKind::AgentSilent {
@@ -202,6 +233,7 @@ impl Kept {
             }));
         }
         let batch = Batch {
+            inputs,
             entries,
             journal_ended: journal.into(),
             passed: head.out_seq,

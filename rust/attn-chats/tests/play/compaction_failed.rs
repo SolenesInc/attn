@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use super::Stage;
 use super::attnx::Attnx;
 use super::given_up::{next, rows_of};
+use super::silent::OPEN_TRIPWIRE;
 
 const RUNNING: Option<u64> = Some(Turn::Running as u64);
 const FAILED: Option<u64> = Some(Turn::Failed as u64);
@@ -311,6 +312,16 @@ async fn assert_own_fix_stands(stage: &mut Stage, kind: &str, steps: Value) {
         1,
         "waiting message was released after {kind} compact"
     );
+}
+
+fn offers_attnx_models(stage: &mut Stage) {
+    stage.change_world(&json!({
+        "secrets": {"attnx.openai_key": "sk-openai", "attnx.anthropic_key": "sk-anthropic"},
+        "binaries": {
+            "models --all": {"output": super::attnx::offers().to_string()},
+            "account": {"output": r#"{"chatgpt":null}"#},
+        },
+    }));
 }
 
 async fn switch_to_attnx(stage: &mut Stage) {
@@ -798,14 +809,48 @@ pub async fn claude_queued_compact_before_failure_waits(stage: &mut Stage) {
     assert_waiting_never_sent(stage);
 }
 
+async fn never_opens_for_a_compact(stage: &mut Stage, harness: &str) {
+    let (ends, programs) = (rows_of(stage, "end"), stage.started());
+    stage
+        .tell(json!({"do": "compact", "harness": harness, "input": "compact-1"}))
+        .await;
+    while stage.started() == programs {
+        next(stage, "no agent started for the compact").await;
+    }
+    while !stage
+        .timers()
+        .iter()
+        .any(|timer| timer.starts_with("chat-answer"))
+    {
+        next(stage, "no answer is awaited").await;
+    }
+    stage.pass(OPEN_TRIPWIRE).await;
+    while rows_of(stage, "end") == ends && rows_of(stage, "notice") == 0 || stage.runs() {
+        next(stage, "the silent agent was never given up").await;
+    }
+    let position = stage.position();
+    assert!(stage.rests(position).await, "the daemon ended");
+    assert_still_context_full(stage, "within 10 minutes").await;
+    assert_waiting_never_sent(stage);
+}
+
+pub async fn attnx_that_never_opens(stage: &mut Stage) {
+    stage.sees_rests = true;
+    offers_attnx_models(stage);
+    fail_too_long_with_waiting_message(stage).await;
+    switch_to_attnx(stage).await;
+    never_opens_for_a_compact(stage, "attnx").await;
+}
+
+pub async fn acp_that_never_opens(stage: &mut Stage) {
+    stage.sees_rests = true;
+    fail_too_long_with_waiting_message(stage).await;
+    switch_to_acp(stage).await;
+    never_opens_for_a_compact(stage, "opencode").await;
+}
+
 pub async fn attnx(stage: &mut Stage) {
-    stage.change_world(&json!({
-        "secrets": {"attnx.openai_key": "sk-openai", "attnx.anthropic_key": "sk-anthropic"},
-        "binaries": {
-            "models --all": {"output": super::attnx::offers().to_string()},
-            "account": {"output": r#"{"chatgpt":null}"#},
-        },
-    }));
+    offers_attnx_models(stage);
     fail_too_long_with_waiting_message(stage).await;
     switch_to_attnx(stage).await;
     run_attnx_compact(stage, None, WHY).await;
@@ -860,13 +905,7 @@ pub async fn claude_signed_out(stage: &mut Stage) {
 }
 
 pub async fn attnx_overloaded(stage: &mut Stage) {
-    stage.change_world(&json!({
-        "secrets": {"attnx.openai_key": "sk-openai", "attnx.anthropic_key": "sk-anthropic"},
-        "binaries": {
-            "models --all": {"output": super::attnx::offers().to_string()},
-            "account": {"output": r#"{"chatgpt":null}"#},
-        },
-    }));
+    offers_attnx_models(stage);
     fail_too_long_with_waiting_message(stage).await;
     switch_to_attnx(stage).await;
     run_attnx_compact(stage, Some("unavailable"), OVERLOADED).await;

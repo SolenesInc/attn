@@ -7,7 +7,7 @@ use serde_json::json;
 use super::given_up::{next, rows_of};
 use super::{Stage, recorded};
 
-const OPEN_TRIPWIRE: Duration = Duration::from_mins(10);
+pub const OPEN_TRIPWIRE: Duration = Duration::from_mins(10);
 const ANSWER_TRIPWIRE: Duration = Duration::from_mins(2);
 
 /// Claude Code's setup has a limit of its own, which the chat wakes for.

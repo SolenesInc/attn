@@ -657,6 +657,20 @@ async fn claude_queued_compact_before_failure_waits_across_restart_and_take_firs
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn attnx_that_never_opens_for_a_compact_keeps_context_full_standing() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::attnx_that_never_opens(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn acp_that_never_opens_for_a_compact_keeps_context_full_standing() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::acp_that_never_opens(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn attnx_failed_compact_keeps_context_full_standing() {
     let mut stage = Stage::new("claude", None);
     play::compaction_failed::attnx(&mut stage).await;
