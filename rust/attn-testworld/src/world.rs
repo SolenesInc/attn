@@ -245,6 +245,14 @@ impl World {
         self.faults.end_run();
     }
 
+    /// Ends the daemon as it stands, with what it holds at a pause point still held. The terminals live on, and
+    /// [`World::start`] starts the next daemon.
+    pub fn kill(&mut self) {
+        self.daemon.take().expect("a running daemon").kill();
+        self.close_apps();
+        self.faults.end_run();
+    }
+
     /// Restarts the daemon so that it kills itself when it reaches the crash point, one that the daemon passes to
     /// `crashpoint::at`. Follow the step that leads there with [`World::await_crash`].
     pub fn restart_crashing_at(&mut self, point: &str) {

@@ -138,6 +138,8 @@ pub struct ConversationProgress {
     pub last_model_request_at: Option<SystemTime>,
     #[serde(with = "go_time")]
     pub judged_through: Option<SystemTime>,
+    #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
+    pub judgement_waits: bool,
     #[serde(skip_serializing_if = "Option::is_none", with = "observation")]
     pub verdict: Option<Observation>,
     #[serde(skip_serializing_if = "Option::is_none", with = "observation")]
@@ -245,6 +247,7 @@ impl Monitor {
             turn: locked.turn.clone(),
             last_model_request_at: locked.last_model_request_at,
             judged_through: locked.judged.observed,
+            judgement_waits: locked.judged.waits_to_apply(),
             verdict: standing.verdict.cloned(),
             harness_event: standing.harness_event.cloned(),
         }
@@ -512,6 +515,9 @@ impl Monitor {
                 updated: progress.updated,
                 ..StateView::default()
             };
+            if progress.judgement_waits {
+                locked.judged.applied = None;
+            }
             locked.turn = progress.turn;
             locked.last_model_request_at = progress.last_model_request_at;
             locked.evidence.last_classifier = progress.verdict;

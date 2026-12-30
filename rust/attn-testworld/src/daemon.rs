@@ -97,6 +97,11 @@ impl Daemon {
         );
     }
 
+    pub fn kill(self) {
+        unsafe { libc::kill(self.pid.cast_signed(), libc::SIGKILL) };
+        self.await_crash();
+    }
+
     pub fn stop(self) {
         if let Ok(status) = self.exited.try_recv() {
             panic!("the daemon ended before its stop: {status}");

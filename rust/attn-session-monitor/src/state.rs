@@ -235,7 +235,8 @@ impl Locked<'_> {
             self.state.silent || self.policy.quiet_notifications && self.notification_stop();
         let quiet_stop = self.evidence.idle_compaction || quiet;
         let now = self.wall();
-        let rests_as_before = resumed_since.is_some() || self.bot_rests_without_run(&previous);
+        let rested_there = resumed_since.is_some() && !self.judged.waits_to_apply();
+        let rests_as_before = rested_there || self.bot_rests_without_run(&previous);
         let opened_turn = !rests_as_before && self.open_turn(now, quiet_stop);
         if deadline.is_some() && self.turn.snoozed_until.is_none() {
             ended.snooze = deadline;

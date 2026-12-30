@@ -30,6 +30,10 @@ impl JudgedReplies {
         self.observed = self.observed.max(through);
     }
 
+    pub fn waits_to_apply(&self) -> bool {
+        self.observed > self.applied
+    }
+
     pub fn apply(&mut self, through: Option<SystemTime>) -> bool {
         let applies = through > self.applied;
         self.applied = self.applied.max(through);

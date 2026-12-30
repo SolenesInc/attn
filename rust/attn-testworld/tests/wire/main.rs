@@ -45,6 +45,7 @@ mod snooze;
 mod stopped_documents;
 mod tended_seeds;
 mod terminal_model;
+mod unapplied_verdicts;
 mod uninstalled_plugins;
 mod unknown_arguments;
 mod unused_chat;

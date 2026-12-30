@@ -610,6 +610,7 @@ impl Replayer {
                         turn: self.turn(&progress["Turn"]),
                         last_model_request_at: self.at(&progress["LastModelRequestAt"]),
                         judged_through: self.at(&progress["JudgedThrough"]),
+                        judgement_waits: yes(&progress["JudgementWaits"]),
                         verdict: self.seen(&progress["Verdict"]),
                         harness_event: self.seen(&progress["HarnessEvent"]),
                     }),

@@ -6,7 +6,7 @@ use attn_protocol::{
     CommandRefusal, DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
     DelegationOperation, InjectTestSessionMessage, QueryMessage, QuickCaptureSendMessage, Response,
     RunCommandMessage, SenderPairMessage, SenderPairingRequest, Session, SetSessionResumeIDMessage,
-    StateMessage, UnregisterMessage,
+    StateMessage, StopMessage, UnregisterMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -51,6 +51,14 @@ impl Client {
             id: terminal.into(),
             state: state.into(),
             ..StateMessage::new()
+        });
+    }
+
+    /// The agent in the terminal says that its turn ended.
+    pub fn end_turn(&self, terminal: &str) {
+        self.send(&StopMessage {
+            id: terminal.into(),
+            ..StopMessage::new()
         });
     }
 

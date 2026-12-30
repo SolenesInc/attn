@@ -32,6 +32,12 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   Attn's editor for Markdown. Choices you saved before keep working. It needs
   **Modules** in **Settings → Experimental**.
 
+### Fixed
+- **An agent that asked you something just as attn stopped is in your queue after
+  the restart.** After `/clear` or a resume in its terminal, such an agent could
+  come back as waiting without attn telling you, most often on an outpost that
+  was away from its home.
+
 ## [2026-12-29]
 
 ### Added

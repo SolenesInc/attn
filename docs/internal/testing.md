@@ -28,7 +28,8 @@ moment, `pausepoint.Done(name, err)` for a completed step) and `ATTN_CRASH_AT`
 reach a point between two steps of one operation. `internal/faultpoint`
 (`Stack.Refuse(name)`) switches a named storage failure on and off while the
 daemon runs. A test in `rust/attn-testworld` reaches the same points through
-`World`: `pause_at`, `restart_crashing_at` and `refuse`.
+`World`: `pause_at`, `restart_crashing_at` and `refuse`. `World::kill` ends the
+daemon while a step is still held at its pause point.
 
 For pause points:
 
