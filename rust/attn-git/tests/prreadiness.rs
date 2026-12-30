@@ -1,4 +1,5 @@
 //! The answers recorded in internal/prreadiness/testdata.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::time::SystemTime;
 

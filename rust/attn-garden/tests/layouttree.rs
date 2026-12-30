@@ -1,4 +1,5 @@
 //! What holds of every layout, whatever was done to it. The values that Go prints say what each step does.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 

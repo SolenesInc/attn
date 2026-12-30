@@ -2,6 +2,7 @@
     clippy::disallowed_methods,
     reason = "test code exercises runtime and filesystem primitives directly"
 )]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::fs;
 use std::path::Path;

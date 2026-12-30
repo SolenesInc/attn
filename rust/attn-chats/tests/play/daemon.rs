@@ -1,5 +1,10 @@
 //! A daemon of which only the chats are real. Each other part answers what the play's world says, and prints what the chats
 //! ask of it.
+#![expect(
+    clippy::unimplemented,
+    reason = "play daemon double stubs unexercised host trait methods"
+)]
+
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, Write};
 use std::os::unix::net::UnixStream;

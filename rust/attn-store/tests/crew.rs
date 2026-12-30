@@ -1,4 +1,5 @@
 //! What the values from Go cannot show of the crew's files: what a hook that refuses leaves behind.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 mod play;
 

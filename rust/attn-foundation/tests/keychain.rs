@@ -4,6 +4,7 @@
     clippy::disallowed_types,
     reason = "test code exercises runtime and filesystem primitives directly"
 )]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;

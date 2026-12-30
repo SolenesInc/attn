@@ -9,6 +9,7 @@
     clippy::print_stderr,
     reason = "corpus test reports case output and diagnostics"
 )]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::io::{BufRead, BufReader, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};

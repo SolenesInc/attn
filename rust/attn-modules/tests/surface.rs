@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use attn_markdown::json::{Value, json};
 use attn_modules::surface::{self, In, MAX_DEPTH, ROOT, Surface};
 

@@ -3,6 +3,7 @@
     clippy::disallowed_methods,
     reason = "test code exercises runtime and filesystem primitives directly"
 )]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::future::poll_fn;
 use std::sync::Arc;

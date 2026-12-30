@@ -7,6 +7,7 @@
     clippy::print_stdout,
     reason = "subprocess test role reports output over stdout"
 )]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 mod world;
 

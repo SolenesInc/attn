@@ -6,6 +6,7 @@
     clippy::print_stderr,
     reason = "a test's end of the sockets blocks threads of its own"
 )]
+#![expect(clippy::unwrap_used, reason = "test harness crate")]
 
 use attn_features as _;
 

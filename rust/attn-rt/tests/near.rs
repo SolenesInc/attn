@@ -4,6 +4,7 @@
     reason = "test code exercises runtime and filesystem primitives directly"
 )]
 //! What work that stays near the database may count on.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 mod world;
 

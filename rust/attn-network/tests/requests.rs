@@ -3,6 +3,7 @@
     clippy::disallowed_methods,
     reason = "test code exercises runtime and filesystem primitives directly"
 )]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use attn_foundation::http::Proxies;
 use attn_network::download::{self, Archive};

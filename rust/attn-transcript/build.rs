@@ -16,28 +16,43 @@ fn main() {
     let mut files = Vec::new();
     collect(&Path::new(PROMPTS).join("content"), &mut files);
     files.sort();
-    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
-    fs::remove_dir_all(&out).unwrap();
-    fs::create_dir(&out).unwrap();
+    let out = PathBuf::from(env::var("OUT_DIR").expect("Cargo sets OUT_DIR for build scripts"));
+    fs::remove_dir_all(&out).expect("Cargo OUT_DIR is removable before regeneration");
+    fs::create_dir(&out).expect("Cargo OUT_DIR can be recreated");
     let mut table = String::from("&[\n");
     for file in files {
-        let name = file.strip_prefix(PROMPTS).unwrap();
-        fs::create_dir_all(out.join(name).parent().unwrap()).unwrap();
-        fs::write(out.join(name), fs::read(&file).unwrap()).unwrap();
+        let name = file
+            .strip_prefix(PROMPTS)
+            .expect("collected prompt path lies under PROMPTS");
+        fs::create_dir_all(
+            out.join(name)
+                .parent()
+                .expect("relative prompt path under OUT_DIR has a parent directory"),
+        )
+        .expect("prompt parent directory in OUT_DIR is creatable");
+        fs::write(
+            out.join(name),
+            fs::read(&file).expect("collected prompt file is readable"),
+        )
+        .expect("prompt copy path in OUT_DIR is writable");
         writeln!(
             table,
             "    ({name:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), \"/\", {name:?}))),"
         )
-        .unwrap();
+        .expect("writing to a String is infallible");
     }
     table.push_str("]\n");
-    fs::write(out.join("content.rs"), table).unwrap();
+    fs::write(out.join("content.rs"), table).expect("content.rs in OUT_DIR is writable");
 }
 
 fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap().to_str().unwrap();
+    for entry in fs::read_dir(dir).expect("prompts content directory exists and is readable") {
+        let path = entry.expect("prompts directory entry is readable").path();
+        let name = path
+            .file_name()
+            .expect("directory entry path has a file name")
+            .to_str()
+            .expect("prompt filename is valid UTF-8");
         if name.starts_with(['.', '_']) {
             continue;
         }

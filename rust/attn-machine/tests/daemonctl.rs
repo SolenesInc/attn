@@ -9,6 +9,7 @@
     clippy::print_stdout,
     reason = "subprocess test role reports results to parent over stdout"
 )]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};

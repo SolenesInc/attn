@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::time::Duration;

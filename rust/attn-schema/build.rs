@@ -13,13 +13,19 @@ fn main() {
     println!("cargo::rerun-if-changed={SQL}");
     let mut names: Vec<String> = std::fs::read_dir(SQL)
         .unwrap_or_else(|err| panic!("read {SQL}: {err}"))
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .map(|entry| {
+            entry
+                .expect("migration directory entry is readable")
+                .file_name()
+                .into_string()
+                .expect("migration filename is valid UTF-8")
+        })
         .collect();
     names.sort();
-    let out_dir = std::env::var("OUT_DIR").unwrap();
+    let out_dir = std::env::var("OUT_DIR").expect("Cargo sets OUT_DIR for build scripts");
     let copies = Path::new(&out_dir).join("migrations");
-    std::fs::remove_dir_all(&out_dir).unwrap();
-    std::fs::create_dir_all(&copies).unwrap();
+    std::fs::remove_dir_all(&out_dir).expect("Cargo OUT_DIR is removable before regeneration");
+    std::fs::create_dir_all(&copies).expect("Cargo OUT_DIR is writable for migration copies");
     let mut out = String::from("&[\n");
     for name in names {
         let Some(stem) = name.strip_suffix(".sql") else {
@@ -39,18 +45,18 @@ fn main() {
             parts.unwrap_or_else(|| panic!("malformed migration filename {name:?}"));
         std::fs::write(
             copies.join(&name),
-            std::fs::read(format!("{SQL}/{name}")).unwrap(),
+            std::fs::read(format!("{SQL}/{name}")).expect("enumerated migration file is readable"),
         )
-        .unwrap();
+        .expect("migration copy path in OUT_DIR is writable");
         writeln!(
             out,
             "    ({version}, {:?}, include_str!(concat!(env!(\"OUT_DIR\"), {:?}))),",
             slug.replace('_', " "),
             format!("/migrations/{name}")
         )
-        .unwrap();
+        .expect("writing to a String is infallible");
     }
     out.push_str("]\n");
     let target = Path::new(&out_dir).join("sql_migrations.rs");
-    std::fs::write(target, out).unwrap();
+    std::fs::write(target, out).expect("sql_migrations.rs in OUT_DIR is writable");
 }

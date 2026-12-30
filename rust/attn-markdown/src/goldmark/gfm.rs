@@ -315,10 +315,12 @@ pub(super) fn parse_strikethrough(
 }
 
 static URL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r##"^(?-u)(?:http|https|ftp)://[-a-zA-Z0-9@:%._\+~\#=]{1,256}\.[a-z]+(?::\d+)?(?:[/\#?][-a-zA-Z0-9@:%_+.\~\#$!?\&/=\(\);,'">\^{}\[\]`]*)?"##).unwrap()
+    Regex::new(r##"^(?-u)(?:http|https|ftp)://[-a-zA-Z0-9@:%._\+~\#=]{1,256}\.[a-z]+(?::\d+)?(?:[/\#?][-a-zA-Z0-9@:%_+.\~\#$!?\&/=\(\);,'">\^{}\[\]`]*)?"##)
+        .expect("static URL regex literal is valid")
 });
 static WWW_URL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r##"^(?-u)www\.[-a-zA-Z0-9@:%._\+~\#=]{1,256}\.[a-z]+(?:[/\#?][-a-zA-Z0-9@:%_\+.\~\#!?\&/=\(\);,'">\^{}\[\]`]*)?"##).unwrap()
+    Regex::new(r##"^(?-u)www\.[-a-zA-Z0-9@:%._\+~\#=]{1,256}\.[a-z]+(?:[/\#?][-a-zA-Z0-9@:%_\+.\~\#!?\&/=\(\);,'">\^{}\[\]`]*)?"##)
+        .expect("static www URL regex literal is valid")
 });
 
 fn find_link(line: &[u8]) -> Option<(usize, Option<&'static str>)> {

@@ -2,6 +2,7 @@
     clippy::print_stderr,
     reason = "bridge test logs diagnostic output to stderr"
 )]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::collections::HashMap;
 use std::future::poll_fn;

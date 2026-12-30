@@ -1,5 +1,6 @@
 //! A daemon of made-up machines behind Go's tests of the bridge. internal/bridge writes one order a line, and reads what
 //! came of it and what the bridge does by itself.
+#![expect(clippy::unwrap_used, reason = "bridge test driver example")]
 
 use std::collections::HashMap;
 use std::path::PathBuf;

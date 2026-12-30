@@ -3,6 +3,7 @@
     clippy::disallowed_methods,
     reason = "test helper writes executable test programs directly"
 )]
+#![expect(clippy::unwrap_used, reason = "test helper crate")]
 
 use std::fs::Permissions;
 use std::io::Write;

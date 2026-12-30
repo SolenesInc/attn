@@ -2,6 +2,7 @@
     clippy::disallowed_methods,
     reason = "test code exercises runtime and filesystem primitives directly"
 )]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use attn_rt::files::here;
 use attn_schema::migrations::open_db_at_schema_version;

@@ -185,7 +185,8 @@ pub(super) fn find_url_index(bytes: &[u8]) -> isize {
 
 pub(super) fn find_email_index(bytes: &[u8]) -> isize {
     static DOMAIN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(?-u)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*").unwrap()
+        Regex::new(r"^(?-u)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*")
+            .expect("static domain regex literal is valid")
     });
     let local = |b: u8| b.is_ascii_alphanumeric() || b".!#$%&'*+/=?^_`{|}~-".contains(&b);
     let i = bytes.iter().take_while(|&&b| local(b)).count();

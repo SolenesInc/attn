@@ -1,4 +1,5 @@
 //! Asks the attnd of this build what its features register.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;

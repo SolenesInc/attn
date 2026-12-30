@@ -356,16 +356,17 @@ fn repair_block_ids(blocks: &mut [Block], seen: &mut HashSet<String>, repairs: &
     deep(|| {
         for blk in blocks {
             if blk.id.is_empty() || seen.contains(&blk.id) {
-                let next = if blk.id.is_empty() {
-                    (1usize..)
-                        .map(|n| format!("b_missing_{n}"))
-                        .find(|cand| !seen.contains(cand))
-                        .unwrap()
-                } else {
-                    (2usize..)
-                        .map(|n| format!("{}_dup{n}", blk.id))
-                        .find(|cand| !seen.contains(cand))
-                        .unwrap()
+                let mut n = if blk.id.is_empty() { 1usize } else { 2usize };
+                let next = loop {
+                    let cand = if blk.id.is_empty() {
+                        format!("b_missing_{n}")
+                    } else {
+                        format!("{}_dup{n}", blk.id)
+                    };
+                    if !seen.contains(&cand) {
+                        break cand;
+                    }
+                    n += 1;
                 };
                 repairs.push(IdRepair {
                     old_id: blk.id.clone(),

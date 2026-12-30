@@ -1,9 +1,9 @@
 //! What this invocation was and how it ended, told to the daemon as the process exits.
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
 
 use attn::go::flag::{FlagError, FlagErrorKind, FlagSet};
+use parking_lot::Mutex;
 use serde_json::Value;
 
 use crate::client::{Client, last_refusal};
@@ -36,7 +36,7 @@ static INVOCATION: Mutex<Invocation> = Mutex::new(Invocation {
 });
 
 pub fn set_command_path(path: &str) {
-    INVOCATION.lock().unwrap().path = path.into();
+    INVOCATION.lock().path = path.into();
 }
 
 /// Names the subcommand, unless it is a word of the user's that no command has.
@@ -47,16 +47,16 @@ pub fn set_command_path_in(group: &str, word: &str, known: &[&str]) {
 }
 
 pub fn command_path() -> String {
-    let path = INVOCATION.lock().unwrap().path.clone();
+    let path = INVOCATION.lock().path.clone();
     if path.is_empty() { "attn".into() } else { path }
 }
 
 pub fn leave_invocation_unrecorded() {
-    INVOCATION.lock().unwrap().unrecorded = true;
+    INVOCATION.lock().unrecorded = true;
 }
 
 pub fn record_usage_error(path: &str, kind: &'static str) {
-    let mut invocation = INVOCATION.lock().unwrap();
+    let mut invocation = INVOCATION.lock();
     invocation.path = path.into();
     invocation.usage_error = Some(kind);
 }
@@ -69,7 +69,7 @@ pub fn exit(code: i32) -> ! {
 
 fn record_invocation(code: i32) {
     let (unrecorded, usage_error) = {
-        let invocation = INVOCATION.lock().unwrap();
+        let invocation = INVOCATION.lock();
         (invocation.unrecorded, invocation.usage_error)
     };
     if unrecorded {

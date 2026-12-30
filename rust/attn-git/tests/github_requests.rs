@@ -1,4 +1,5 @@
 //! Requests to GitHub that end before their answer.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::sync::Arc;
 

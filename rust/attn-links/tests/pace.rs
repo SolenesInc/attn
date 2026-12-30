@@ -10,6 +10,7 @@
     clippy::print_stderr,
     reason = "pace test prints benchmark and diagnostic output"
 )]
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 mod way;
 

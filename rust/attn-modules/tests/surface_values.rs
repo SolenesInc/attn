@@ -1,4 +1,5 @@
 //! What surfaces answer, against recorded answers.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use attn_markdown::json::{Value, serde_json};
 use attn_modules::modules::Change;

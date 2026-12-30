@@ -1,4 +1,5 @@
 //! What the harnesses state of themselves, against the recorded facts.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::collections::BTreeMap;
 

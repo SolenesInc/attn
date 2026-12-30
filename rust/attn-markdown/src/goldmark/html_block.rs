@@ -79,7 +79,9 @@ fn is_block_tag(name: &str) -> bool {
 
 macro_rules! pattern {
     ($name:ident, $pattern:expr) => {
-        static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new($pattern).unwrap());
+        static $name: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new($pattern).expect("static HTML block regex literal is valid")
+        });
     };
 }
 

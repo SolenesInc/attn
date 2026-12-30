@@ -1,4 +1,5 @@
 //! A session keeps why its newest run failed through each signal that is not of a newer run.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use attn_session_monitor::*;
 use support::world::{Session, session};

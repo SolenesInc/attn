@@ -1,5 +1,6 @@
 //! What the values from Go cannot show of delegations: who waits for an operation is woken by its writes, and a seed's
 //! change that lost to another says which document it lost on.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 mod play;
 

@@ -1,4 +1,5 @@
 //! Restarting a monitor replaces its launch state and evidence together so the resolver never reads a previous run's exit.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use attn_rt::clock;
 use attn_session_monitor::*;

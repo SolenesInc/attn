@@ -6,7 +6,6 @@ use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
-use std::sync::Mutex;
 use std::time::Duration;
 use std::{fmt, io, mem};
 
@@ -23,6 +22,7 @@ use attn_protocol::{
 };
 use attn_rt::golang::text::os_error;
 use attn_rt::{gojson, golang};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -62,12 +62,12 @@ fn error<T>(message: impl Into<String>) -> Result<T> {
 static LAST_REFUSAL: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn last_refusal() -> Option<String> {
-    LAST_REFUSAL.lock().unwrap().clone()
+    LAST_REFUSAL.lock().clone()
 }
 
 fn note_reply(reply: &Response) {
     let refusal = reply.refusal.as_ref().map(ToString::to_string);
-    *LAST_REFUSAL.lock().unwrap() = match reply.ok {
+    *LAST_REFUSAL.lock() = match reply.ok {
         true => None,
         false => Some(refusal.unwrap_or_else(|| REFUSAL_UNCLASSIFIED.to_string())),
     };

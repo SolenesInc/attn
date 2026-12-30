@@ -1,4 +1,5 @@
 //! A fresh session that is offered two conversations before the first is settled goes on in the first alone.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use std::sync::Arc;
 

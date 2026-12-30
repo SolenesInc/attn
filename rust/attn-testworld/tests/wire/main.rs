@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 mod agent_tools_hints;
 mod analytics_mirror;
 mod attnx_chat;

@@ -1,4 +1,5 @@
 //! A commit that fails is retried, and `After` runs after `publish_lock` is dropped.
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
 use attn_session_monitor::*;
 use support::world::{HUB, Session, session};
