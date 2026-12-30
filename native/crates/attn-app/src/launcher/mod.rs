@@ -1,6 +1,7 @@
 mod address;
 pub(crate) mod board;
 pub(crate) mod note;
+pub(crate) mod other;
 pub(crate) mod routed;
 mod view;
 
@@ -39,12 +40,6 @@ const ASKING_TICK: f64 = 0.1;
 /// seconds count up.
 const STARTING_TICK: f64 = 1.0;
 
-/// What the launcher makes when it starts neither an agent nor a terminal.
-pub(crate) enum Other {
-    Note(note::Note),
-    Board(board::Boards),
-}
-
 pub(crate) struct Launcher {
     pub(crate) which: Which,
     pub(crate) choosing: Option<Chooser>,
@@ -53,7 +48,7 @@ pub(crate) struct Launcher {
     anchor: Option<String>,
     direction: Direction,
     pub(crate) choice: Choice,
-    pub(crate) other: Option<Other>,
+    pub(crate) other: Option<other::Other>,
     pub(crate) query: TextEdit,
     fresh: bool,
     highlight: Option<RowId>,
@@ -446,20 +441,6 @@ impl Launcher {
             names: BTreeMap::new(),
             replaces: None,
             now_ms: 0,
-        }
-    }
-
-    pub(crate) fn note(&self) -> Option<&note::Note> {
-        match &self.other {
-            Some(Other::Note(note)) => Some(note),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn board(&self) -> Option<&board::Boards> {
-        match &self.other {
-            Some(Other::Board(boards)) => Some(boards),
-            _ => None,
         }
     }
 
@@ -1394,7 +1375,7 @@ pub(crate) fn field_mut(state: &mut State, which: Which) -> &mut TextEdit {
 }
 
 pub(crate) fn edited(state: &mut State, which: Which, tx: &mut Tx) {
-    if note::edited(state, which) || board::edited(state, which) {
+    if other::edited(state, which) {
         return;
     }
     let memory = match state
@@ -1486,9 +1467,7 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
     if agent_key(state, which, ev, tx) {
         return true;
     }
-    if let Some(taken) =
-        note::on_key(state, which, ev, tx).or_else(|| board::on_key(state, which, ev, tx))
-    {
+    if let Some(taken) = other::on_key(state, which, ev, tx) {
         return taken;
     }
     if toggles_tips(state.window.launching.launcher(which), &ev.key) {

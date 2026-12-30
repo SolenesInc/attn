@@ -1,9 +1,9 @@
 # In-app browser
 
-The in-app browser shows a web page in a tile beside your agents. You and your agents can both drive the tile. When a site asks for a sign-in, you sign in inside the tile yourself, and the sign-in survives restarts. Only the macOS app shows pages.
+The in-app browser shows a web page in a tile beside your agents. You and your agents can both drive the tile. When a site asks for a sign-in, you sign in inside the tile, and it survives restarts. Only the macOS app shows pages.
 
 - **People:**
-  - `browser.openTile` and the palette command "Open the browser" go to the address field of the current desktop's browser tile. If the desktop has none, they create one first.
+  - `browser.openTile`, Browser page in the launcher, and the palette's "Open the browser" go to the address field of the desktop's browser tile, creating it if needed.
   - ⇧⌘-click on a web link in attn opens it in the browser tile, as does "Open in browser tile" in the link's menu ([markdown.md](markdown.md), [terminals.md](terminals.md)). A module can also open a link in the browser tile ([modules.md](modules.md)).
   - When the tile's header is too narrow, it leaves out DevTools (Chromium) first, then find, pin, and favorite.
   - The sidebar has a row for each browser tile and each of its tabs ([sidebar.md](sidebar.md)).
@@ -22,7 +22,7 @@ The in-app browser shows a web page in a tile beside your agents. You and your a
 
 ## Differs
 
-- **Linux:** the Linux app draws the browser tile, its tabs, and its address field, but shows no page. `browser.openTile` and `browser.reopenTab` do nothing on Linux. `attn browser open` places the tile, and every other browser command fails unless a macOS app is connected to the same daemon.
+- **Linux:** the Linux app draws the browser tile, its tabs, and its address field, but shows no page. There, `browser.openTile` and `browser.reopenTab` do nothing, and the launcher has no Browser page. `attn browser open` places the tile, and every other browser command fails unless a macOS app is connected to the same daemon.
 - **Outposts:** an agent on an outpost cannot run `attn browser`. Because pages load in the app on the user's machine, `localhost` refers to the user's machine.
 - **Profiles:** each profile keeps its own sign-ins, history, favorites, and extensions. If a command targets a browser tile in a profile that the window is not showing, and no agent used the page before, it fails with "is not loaded" until the user opens the tile's desktop once.
 - **Which pages stay loaded:** attn keeps pages loaded for the current desktop, the previous desktop, and popped-out tiles. It also keeps up to eight other pages that agents used, each for eight hours after its last use. When attn unloads an agent's page, anything typed in the page is lost. If the agent's next command is not `open`, that command fails once with the reason, and the command after it runs on the reloaded page.

@@ -51,6 +51,20 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ### Changed
 
+- **⌘⌥N opens or makes a note.** It lists **New note**, then the notes you used
+  recently. Type to find any note or to name a new one, as with boards
+  (⌘⌥B). A title is now optional, and a new note never takes the place of another.
+  On Linux the key is **Ctrl+Alt+Shift+N**. The editor tile that these keys opened
+  is one step away, as **Open the Notebook** in the list. ⌘⌥W no longer does
+  anything.
+- **⌘⌥P opens the browser, and ⇧⌘B no longer does.** The launcher (⌘N) has
+  **Browser page** too, on ⌥P. One rule now covers them all: ⌘⌥ and a letter
+  opens or makes a thing, and ⌥ with that letter picks it in the launcher. The
+  cheat sheet (⌘/) shows them together under **Open or make**. On Linux,
+  **Ctrl+Shift+B** opens boards.
+- **Your own shortcuts stay as you set them.** A key that you gave an action or a
+  module's command wins when attn starts using that key for something else. A
+  module's command used to lose it without a word.
 - **Agents can work in a pinned browser tab.** An agent now acts on the browser
   tab you see, also when it is pinned: it can click, type and scroll there. A
   page it opens from a pinned tab still goes to another tab, and attn refuses its

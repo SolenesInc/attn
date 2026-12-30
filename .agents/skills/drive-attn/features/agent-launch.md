@@ -28,7 +28,7 @@ The launcher starts an agent or a shell in a terminal tile. You choose a folder 
 - **Outposts:** while an agent's outpost is offline, attn refuses to reload or close that agent, unless the agent is already recoverable.
 - **Profiles:** an agent belongs for life to the profile of the desktop where it started.
 - **Linux:** in the list of places, the keys that pin a machine and make a clone the default also need Shift.
-- **Keyboard:** the launcher's field keeps keyboard focus, and the keys shown beside the harnesses, Terminal, Note, and YOLO work from that field. Pressing Escape steps back one list, then clears the text, and then closes the dialog.
+- **Keyboard:** the launcher's field keeps keyboard focus, and the keys shown beside the harnesses, Terminal, Note, Board, Browser page, and YOLO work from that field. Pressing Escape steps back one list, then clears the text, and then closes the dialog.
 - **Accessibility:** the launcher's field names the highlighted row as its active descendant. The app announces each harness choice and each change to the YOLO switch.
 
 ## Traps

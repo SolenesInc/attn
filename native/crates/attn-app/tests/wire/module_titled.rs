@@ -209,6 +209,47 @@ fn a_key_the_person_sets_runs_the_command_once_however_long_it_is_held() {
 }
 
 #[test]
+fn a_commands_key_wins_over_a_default_but_not_over_one_attn_requires_or_the_person_set() {
+    for (held, set_by_person, wins) in [
+        (attn_app::Action::BrowserOpenTile, false, true),
+        (attn_app::Action::BrowserOpenTile, true, false),
+        (attn_app::Action::UiOpenSettings, false, false),
+    ] {
+        let chord = default_chord(&held);
+        let mut key = json!({"key": letter(&chord), "meta": true});
+        key["alt"] = json!(chord.has(rune::ChordMod::Alt));
+        key["shift"] = json!(chord.has(rune::ChordMod::Shift));
+        let mut state = showing(&["g1"], "g1");
+        let settings = state.settings.as_mut().unwrap();
+        if set_by_person {
+            let rebound = json!({"version": 1, "overrides": {held.id(): key}});
+            settings.insert("keybindings_config".into(), rebound.to_string());
+        }
+        settings.insert(
+            "module.keys".into(),
+            json!({"tables/count": key}).to_string(),
+        );
+        let mut world = started(Daemon::scripted().state(state));
+        world
+            .daemon
+            .on("run_module_command", |r| ended(r, "ok", None, None));
+        press(&mut world, &chord.to_string());
+        assert_eq!(
+            runs(&world).len(),
+            usize::from(wins),
+            "{held:?} {set_by_person}"
+        );
+    }
+}
+
+fn letter(chord: &Chord) -> String {
+    match chord.key() {
+        rune::ChordKey::Char(c) => c.to_string(),
+        other => panic!("{other:?} is no letter"),
+    }
+}
+
+#[test]
 fn a_command_and_its_key_stay_in_their_profile_even_with_the_palette_open() {
     let mut state = showing(&["g1"], "g1");
     let keys = |key: &str| json!({"tables/count": {"key": key, "meta": true, "alt": true}});

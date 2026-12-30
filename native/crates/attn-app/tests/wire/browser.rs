@@ -3815,6 +3815,64 @@ fn the_browser_key_docks_a_browser_tile_without_an_address_and_the_typed_one_ope
 }
 
 #[test]
+fn browser_page_in_the_launcher_leaves_it_for_the_address_field_of_the_desktops_browser() {
+    for (row_of, opens) in [
+        ("new-session", vec![pane("a")]),
+        ("new-session", vec![pane("a"), tile(TILE, "browser")]),
+        ("launcher", vec![]),
+    ] {
+        for by_key in [true, false] {
+            let daemon = daemon(match opens.is_empty() {
+                true => Value::Null,
+                false => row(opens.clone()),
+            });
+            docks(&daemon);
+            let (mut world, _engine) = start_on(daemon);
+            if opens.is_empty() {
+                let empty = Desktop {
+                    tree_json: String::new(),
+                    panes: vec![],
+                    active_pane_id: String::new(),
+                    ..desktop(row(vec![pane("a")]), 2)
+                };
+                arrange(&mut world, empty);
+                world.gesture(|app| app.click(Target::key("launcher.path.field")));
+            } else {
+                press(&mut world, Action::SessionNew);
+            }
+            let browser = Target::key(format!("{row_of}.kind.browser"));
+            assert_eq!(
+                world.screen().get(browser.clone()).name.as_deref(),
+                Some("Browser page")
+            );
+            if by_key {
+                world.gesture(|app| app.press("alt+p"));
+            } else {
+                world.gesture(|app| app.click(browser));
+            }
+            world.settle();
+            let docked = world.daemon.sent_of("desktop_dock_tile").len();
+            let had_one = opens.len() == 2;
+            assert_eq!(docked, usize::from(!had_one), "{row_of} {by_key}");
+            if !had_one {
+                let tree = match opens.is_empty() {
+                    true => row(vec![tile(TILE, "browser")]),
+                    false => row(vec![pane("a"), tile(TILE, "browser")]),
+                };
+                lay_out(&mut world, tree, 3);
+            }
+            assert!(world.screen().find(Target::key("new-session")).is_none());
+            assert_eq!(
+                focused(&world),
+                Some(format!("tile.{TILE}.address.{DESKTOP}")),
+                "{row_of} {by_key}"
+            );
+            rest(&mut world);
+        }
+    }
+}
+
+#[test]
 fn opening_a_popped_out_browser_gives_its_window_the_keyboard_with_the_address_selected() {
     #[derive(Debug)]
     enum Open {

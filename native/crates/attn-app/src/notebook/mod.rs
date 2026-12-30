@@ -5,7 +5,7 @@ pub(crate) mod collab;
 pub(crate) mod convert;
 pub(crate) mod editor;
 pub(crate) mod file_kind;
-mod finder;
+pub(crate) mod finder;
 mod io;
 pub(crate) mod links;
 pub(crate) mod live;

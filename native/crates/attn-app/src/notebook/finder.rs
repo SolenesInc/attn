@@ -22,6 +22,8 @@ const RECENT_LIMIT: i64 = crate::opener::RECENTS;
 pub(crate) struct Touch {
     edited: bool,
     at: Option<String>,
+    /// When the note was last used, in this window too.
+    pub(crate) used_ms: Option<i64>,
 }
 
 pub(crate) struct Finder {
@@ -79,6 +81,7 @@ fn merge_recents(
                     Touch {
                         edited: false,
                         at: None,
+                        used_ms: None,
                     },
                     *at_ms,
                     order,
@@ -89,8 +92,63 @@ fn merge_recents(
     entries.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.3.cmp(&b.3)));
     entries
         .into_iter()
-        .map(|(rel, touch, _, _)| (rel, touch))
+        .map(|(rel, touch, used_ms, _)| {
+            let used_ms = (used_ms != i64::MIN).then_some(used_ms);
+            (rel, Touch { used_ms, ..touch })
+        })
         .collect()
+}
+
+/// The notes under `root` that this window showed, the last one first.
+pub(crate) fn visited(state: &State, root: Option<&str>) -> Vec<(String, Touch)> {
+    let visited = state.notebook.visited_for(&state.facts.profiles.selected);
+    merge_recents(Vec::new(), visited, root)
+}
+
+/// Asks for the files used last and gives `then` those under `root`, with what this window showed.
+pub(crate) fn ask_recents(
+    state: &mut State,
+    root: Option<String>,
+    then: impl FnOnce(&mut State, Vec<(String, Touch)>, &mut Tx) + 'static,
+    tx: &mut Tx,
+) {
+    state.ask(
+        move |request_id| RecentFilesMessage {
+            request_id: Some(request_id),
+            limit: Some(RECENT_LIMIT),
+            ..RecentFilesMessage::new()
+        },
+        move |state, answer, tx| {
+            let files = answer
+                .parse::<RecentFilesResultMessage>()
+                .map(|result| result.files)
+                .unwrap_or_default();
+            let mut daemon: Vec<(String, Touch)> = Vec::new();
+            for entry in files {
+                if entry.host.as_deref().is_some_and(|h| !h.is_empty()) {
+                    continue;
+                }
+                let Some(rel) = (root.as_deref()).and_then(|r| relative_to(r, &entry.path)) else {
+                    continue;
+                };
+                if daemon.iter().any(|(p, _)| p == &rel) {
+                    continue;
+                }
+                daemon.push((
+                    rel,
+                    Touch {
+                        edited: entry.source == "edited",
+                        at: (!entry.last_at.is_empty()).then_some(entry.last_at),
+                        used_ms: None,
+                    },
+                ));
+            }
+            let visited = state.notebook.visited_for(&state.facts.profiles.selected);
+            let merged = merge_recents(daemon, visited, root.as_deref());
+            then(state, merged, tx);
+        },
+        tx,
+    );
 }
 
 pub(crate) fn open(state: &mut State, id: SurfaceId, tx: &mut Tx) {
@@ -100,12 +158,7 @@ pub(crate) fn open(state: &mut State, id: SurfaceId, tx: &mut Tx) {
         .notebook
         .surface(&id)
         .and_then(|s| s.path().map(str::to_owned));
-    let profile = state.facts.profiles.selected.clone();
-    let initial_recents = merge_recents(
-        Vec::new(),
-        state.notebook.visited_for(&profile),
-        base_root.as_deref(),
-    );
+    let initial_recents = visited(state, base_root.as_deref());
     let mut query = TextEdit::new("");
     query.focused = true;
     state.notebook.revision += 1;
@@ -146,49 +199,13 @@ pub(crate) fn open(state: &mut State, id: SurfaceId, tx: &mut Tx) {
         },
         tx,
     );
-    if let Some(base_root) = base_root {
-        let recent_id = id;
-        state.ask(
-            move |request_id| RecentFilesMessage {
-                request_id: Some(request_id),
-                limit: Some(RECENT_LIMIT),
-                ..RecentFilesMessage::new()
-            },
-            move |state, answer, _| {
-                let Some(result) = answer.parse::<RecentFilesResultMessage>() else {
-                    return;
-                };
-                let mut daemon = Vec::new();
-                for entry in result.files {
-                    if entry.host.as_deref().is_some_and(|h| !h.is_empty()) {
-                        continue;
-                    }
-                    let Some(rel) = relative_to(&base_root, &entry.path) else {
-                        continue;
-                    };
-                    if daemon.iter().any(|(p, _): &(String, Touch)| p == &rel) {
-                        continue;
-                    }
-                    daemon.push((
-                        rel,
-                        Touch {
-                            edited: entry.source == "edited",
-                            at: (!entry.last_at.is_empty()).then_some(entry.last_at),
-                        },
-                    ));
-                }
-                let merged = merge_recents(
-                    daemon,
-                    state.notebook.visited_for(&state.facts.profiles.selected),
-                    Some(&base_root),
-                );
-                if let Some(finder) = state
-                    .notebook
-                    .finder
-                    .as_mut()
-                    .filter(|f| f.surface == recent_id)
-                {
-                    finder.recents = merged;
+    if base_root.is_some() {
+        ask_recents(
+            state,
+            base_root,
+            move |state, recents, _| {
+                if let Some(finder) = state.notebook.finder.as_mut().filter(|f| f.surface == id) {
+                    finder.recents = recents;
                     state.notebook.revision += 1;
                 }
             },

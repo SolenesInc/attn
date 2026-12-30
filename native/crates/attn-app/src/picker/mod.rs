@@ -13,7 +13,8 @@ use rune::{Chord, KeyEvent, LiveRegion, Tx};
 
 use crate::State;
 use crate::launcher::Launcher;
-use crate::launcher::board::{self, Aim};
+use crate::launcher::other::Aim;
+use crate::launcher::{board, note};
 pub(crate) use agents::{Agents, LAUNCHER_LISTS, Lists, Runs, TERMINAL};
 pub(crate) use memory::{Memory, remember, remembered};
 pub(crate) use paths::display as display_path;
@@ -226,9 +227,10 @@ pub(crate) fn new_session(
     open_dialog(state, direction, agent, tx);
 }
 
-pub(crate) fn new_note(state: &mut State, tx: &mut Tx) {
+/// Opens the launcher on the notes of this profile.
+pub(crate) fn notes(state: &mut State, aim: Aim, tx: &mut Tx) {
     let which = launcher_in_front(state, tx);
-    crate::launcher::note::enter(state, which, tx);
+    note::enter(state, which, aim, tx);
 }
 
 /// Opens the launcher on the boards of this profile. False while the Board is off.
@@ -358,13 +360,17 @@ pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut
         return true;
     }
     if pressed("alt+n") {
-        crate::launcher::note::enter(state, which, tx);
+        note::enter(state, which, Aim::New, tx);
         tx.announce("Note", LiveRegion::Polite);
         return true;
     }
     if pressed("alt+b") && board::is_offered(&state.facts) {
         board::enter(state, which, Aim::New, tx);
         tx.announce("Board", LiveRegion::Polite);
+        return true;
+    }
+    if pressed("alt+p") && offers_browser(state) {
+        open_browser(state, which, tx);
         return true;
     }
     let listed = agents.listed(state.facts.harnesses_loaded);
@@ -378,6 +384,18 @@ pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut
         }
     }
     (1..=9).any(|n| pressed(&format!("alt+{n}")))
+}
+
+pub(crate) fn offers_browser(state: &State) -> bool {
+    crate::browser::hosts_pages() && state.facts.current_desktop().is_some()
+}
+
+/// Leaves the launcher for the desktop's browser tile, with its address field ready.
+pub(crate) fn open_browser(state: &mut State, which: Which, tx: &mut Tx) {
+    if which == Which::Dialog {
+        close(state, tx);
+    }
+    crate::browser::open_for_address(state, tx);
 }
 
 pub(crate) fn show_chosen(state: &State, which: Which, tx: &mut Tx) {

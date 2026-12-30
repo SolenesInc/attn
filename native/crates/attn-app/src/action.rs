@@ -366,6 +366,7 @@ actions! {
     NotebookNextReview = "notebook.nextReview", App, "Next edit or suggestion to review";
     NotebookComment = "notebook.comment", App, "Add comment on selection";
     NotebookChooseAgent = "notebook.chooseAgent", App, "Choose the note's agent";
+    NoteOpen = "note.open", App, "Open or make a note";
     NoteNew = "note.new", App, "New note";
     FileOpen = "file.open", App, "Open a markdown file";
     DrawingOpen = "drawing.open", App, "Open or make a board";
@@ -417,6 +418,7 @@ impl Action {
                     | Action::NotebookNextReview
                     | Action::NotebookComment
                     | Action::NotebookChooseAgent
+                    | Action::NoteOpen
                     | Action::NoteNew
                     | Action::DrawingOpen
                     | Action::BoardOpen

@@ -3,7 +3,7 @@ use super::*;
 const INDEX: &str = "# Index\n";
 
 /// The Notebook's markdown files, as the daemon indexes them.
-fn serve_index(world: &World, disk: &Disk) {
+pub(super) fn serve_index(world: &World, disk: &Disk) {
     let disk = disk.clone();
     world.daemon.on("fs_index", move |r| {
         let files: Vec<String> = disk
@@ -30,7 +30,7 @@ fn serve_index(world: &World, disk: &Disk) {
     });
 }
 
-fn run(world: &mut World, action: &str) {
+pub(super) fn run(world: &mut World, action: &str) {
     world.automate("run", json!({ "name": action })).unwrap();
     world.settle();
 }

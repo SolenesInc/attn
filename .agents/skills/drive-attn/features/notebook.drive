@@ -293,7 +293,7 @@ drive "New note writes a note to the chosen folder and opens it beside the agent
   A=$(writer "$W" nb-note)
   press "sidebar.session.$A"
   onscreen "$A"
-  key note.new
+  key note.open
   named new-session.note-folder "writing-inbox/"
   text "Launch post"
   key enter
@@ -302,16 +302,17 @@ drive "New note writes a note to the chosen folder and opens it beside the agent
   is "$E" focused
   text "First words."
   saved writing-inbox/launch-post.md "First words."
-  key note.new
+  key note.open
   shows new-session.note-folder
   text "Old note"
   key enter
   tile_opens "Old note"
   reads "$E" "*Kept.*"
-  key note.new
+  key note.open
   named new-session.note-folder "writing-inbox/"
   text "Old note"
-  named new-session.note.0.subtitle "opens writing-inbox/old-note.md"
+  named new-session.note.0 "New note*Old note*"
+  named new-session.note.1 "old-note"
   key tab
   _until _folder_is_another || _fail "Tab kept the folder" "$OUT"
   key shift+tab
@@ -328,7 +329,9 @@ drive "An editor tile opens on the agent's folder, or on the Notebook when no ag
   A=$(writer "$H" nb-tile)
   press "sidebar.session.$A"
   onscreen "$A"
-  key notebook.openTile
+  key note.open
+  named new-session.note.1 "Open the Notebook"
+  press new-session.note.1
   editor_opens
   becomes "{\"root\":\"$H\"}" params_of "$TILE"
   shows notebook.finder.field
@@ -359,7 +362,7 @@ drive "An editor tile saves an edit typed before closing, and brings back an uns
   A=$(writer "$H" nb-draft)
   press "sidebar.session.$A"
   onscreen "$A"
-  key notebook.openTile
+  pick "open editor tile" notebook-tile
   editor_opens
   shows notebook.finder.field
   text draft
@@ -610,7 +613,7 @@ drive "Another profile's Notebook is blocked from an editor tile, its files pane
   A=$(writer "$THEIRS" nb-outsider)
   press "sidebar.session.$A"
   onscreen "$A"
-  key notebook.openTile
+  pick "open editor tile" notebook-tile
   editor_opens
   holds notebook.finder "is in another profile's Notebook"
   omits notebook.finder "secret"

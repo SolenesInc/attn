@@ -91,27 +91,33 @@ covers machine paths and what happens when a machine is unreachable.
 With the Board on, **Board** in the left pane opens or makes a board
 ([The Board](desktops.md#the-board)).
 
-### Start a note
+### Open or make a note
 
-The launcher also starts a note in your profile's Notebook. Option+N (Alt+N on
-Linux), or **Note** in the launcher's left pane, switches it to Note, and
-picking a harness switches it back. Cmd+Option+W (Ctrl+Alt+W on Linux) and
-**New note** in the command palette open the launcher on Note, and so does
-Cmd+N (Ctrl+Shift+N on Linux) inside the Notebook.
+Press Cmd+Option+N (Ctrl+Alt+Shift+N on Linux) to open or make a note in your
+profile's Notebook.
 
-Type a title and press Enter. Attn writes a note named after the title, such
-as `writing-inbox/launch-post.md` for "Launch post", with the title as its
-heading. It opens the note in a markdown tile beside the agent you
+The list starts with **New note** and **Open the Notebook**, which opens an editor
+tile beside your agents. Below them are the notes you used recently, the last one
+first. Type to search every note by the words in its name, and press Enter to
+open the best match. To make a note with the title you typed, choose **New note** above the
+matches. When no note matches, Enter makes it.
+
+To go straight to a new note, choose **Note** in the launcher (Cmd+N, then
+Option+N; Ctrl+Shift+N, then Alt+N on Linux), type a title if you want one, and
+press Enter. When a note already has that name, Enter opens it instead.
+Cmd+N (Ctrl+Shift+N on Linux) inside the Notebook starts there too. The command
+palette has both as **Open a note** and **New note**.
+
+Attn names the note after its title, such as `writing-inbox/launch-post.md` for
+"Launch post", with the title as its heading. A new note never replaces another:
+when the name is taken in that folder, it gets a number, such as
+`launch-post-2.md`. The note opens in a markdown tile beside the agent you
 were on. The caret waits under the heading, and the tile binds annotations to
 that agent ([In a Notebook note](annotations.md#in-a-notebook-note)).
 
-- The chip before the field shows the folder the note goes in,
-  `writing-inbox/` at first. Tab and Shift+Tab move to the next Notebook
-  folder, and the launcher starts in the last folder you chose.
-- When a note with that name exists in any folder, Enter opens it instead of
-  writing a second one.
-- The list also offers notes whose paths match the title. ↑ and ↓ move
-  through it.
+The chip before the field shows the folder the note goes in, `writing-inbox/` at
+first. Tab and Shift+Tab move to the next Notebook folder, and the launcher starts
+in the last folder you chose.
 
 ## Worktrees
 

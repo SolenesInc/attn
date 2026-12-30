@@ -3,7 +3,7 @@ use rune::Tx;
 
 use crate::State;
 use crate::action::Action;
-use crate::launcher::board::Aim;
+use crate::launcher::other::Aim;
 use crate::palette::Face;
 use crate::picker::{self, Direction};
 use crate::shell::{Layer, Palette};
@@ -240,10 +240,11 @@ fn dispatch_global(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
             });
         }
         Action::SessionNew if crate::notebook::in_notebook(state, tx) => {
-            picker::new_note(state, tx)
+            picker::notes(state, Aim::New, tx)
         }
         Action::SessionNew => picker::new_session(state, Direction::Vertical, None, tx),
-        Action::NoteNew => picker::new_note(state, tx),
+        Action::NoteOpen => picker::notes(state, Aim::Latest, tx),
+        Action::NoteNew => picker::notes(state, Aim::New, tx),
         Action::NewDrawing => return Outcome::from_bool(picker::boards(state, Aim::New, tx)),
         Action::SessionNewHorizontal => picker::new_session(state, Direction::Horizontal, None, tx),
         Action::SessionNewTerminal => {

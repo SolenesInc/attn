@@ -72,9 +72,10 @@ editor, recordings and browsers all appear in a tile.
 Cmd+N (Ctrl+Shift+N on Linux) opens a new agent or shell on the current desktop,
 and Cmd+T (Ctrl+Shift+T on Linux) starts with **Terminal** picked. Cmd+D (Ctrl+Shift+D
 on Linux) opens a shell beside the tile you're looking at, and Cmd+Shift+D
-(Ctrl+Alt+D on Linux) opens one below it. On macOS, Cmd+Shift+B puts you in the
-address field of the desktop's browser tile, opening one beside the active tile
-when the desktop has none. A desktop has one browser tile.
+(Ctrl+Alt+D on Linux) opens one below it. On macOS, Cmd+Option+P, or **Browser
+page** in the launcher (Option+P), puts you in the address field of the desktop's
+browser tile, opening one beside the active tile when the desktop has none. A
+desktop has one browser tile.
 
 On macOS, Cmd+Shift-click opens a web link in that tile instead of your default
 browser. It works on links in a markdown file, a seed, the Notebook, review prose
@@ -344,7 +345,7 @@ recording does.
 
 The Board is a tile where you and your agents draw on the same diagram. Turn on
 **Modules** and **Board** in **Settings → Experimental**, then press Cmd+Option+B
-(Ctrl+Alt+Shift+D on Linux) to open or make a board.
+(Ctrl+Shift+B on Linux) to open or make a board.
 
 The list starts with **New board**, then shows your boards, the one you used last
 first. Type to find a board, and press Enter to open the best match. To make a

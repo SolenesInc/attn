@@ -19,6 +19,7 @@ mod live;
 mod long_lines;
 mod mode;
 mod new_note;
+mod note_picker;
 mod profile_switch;
 mod refine;
 mod review;

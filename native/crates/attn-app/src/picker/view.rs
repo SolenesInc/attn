@@ -6,8 +6,8 @@ use rune::{El, IconSource, Tx, col, el};
 
 use super::{Offer, Runs, Which, agents};
 use crate::State;
-use crate::launcher::board::{self, Aim};
-use crate::launcher::{Launcher, Other};
+use crate::launcher::other::{Aim, Words};
+use crate::launcher::{Launcher, board, note};
 
 pub(crate) fn dialog(state: &State, t: &Tokens) -> Vec<El> {
     let Some(launcher) = state.window.launching.dialog.as_ref() else {
@@ -179,6 +179,7 @@ fn harnesses(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let others: Vec<El> = [terminal_row(state, launcher, t), note_row(launcher, t)]
         .into_iter()
         .chain(board::is_offered(&state.facts).then(|| board_row(launcher, t)))
+        .chain(super::offers_browser(state).then(|| browser_row(launcher, t)))
         .collect();
     let n = agents + others.len();
     let others =
@@ -258,18 +259,15 @@ fn harnesses(state: &State, launcher: &Launcher, t: &Tokens) -> El {
 }
 
 const TERMINAL_ROW: &str = "terminal";
-const NOTE_ROW: &str = "note";
-const BOARD_ROW: &str = "board";
+const BROWSER_ROW: &str = "browser";
 
 fn other_key(which: Which, row: &str) -> String {
     format!("{}.kind.{row}", which.key())
 }
 
 pub(crate) fn chosen_key(state: &State, launcher: &Launcher) -> String {
-    match launcher.other {
-        Some(Other::Note(_)) => return other_key(launcher.which, NOTE_ROW),
-        Some(Other::Board(_)) => return other_key(launcher.which, BOARD_ROW),
-        None => {}
+    if let Some(other) = &launcher.other {
+        return other_key(launcher.which, other.words().key);
     }
     match launcher.agent(state).as_str() {
         agents::TERMINAL => other_key(launcher.which, TERMINAL_ROW),
@@ -295,28 +293,28 @@ fn terminal_row(state: &State, launcher: &Launcher, t: &Tokens) -> El {
 
 fn note_row(launcher: &Launcher, t: &Tokens) -> El {
     let which = launcher.which;
-    other_row(
-        other_key(which, NOTE_ROW),
-        "Note",
-        (&attn_ui::icon::NOTEBOOK).into(),
-        "alt+n",
-        launcher.note().is_some(),
-        t,
-    )
-    .on_press(move |state: &mut State, tx: &mut Tx| crate::launcher::note::enter(state, which, tx))
+    thing_row(launcher, &note::WORDS, "Note", "alt+n", t)
+        .on_press(move |state: &mut State, tx: &mut Tx| note::enter(state, which, Aim::New, tx))
 }
 
 fn board_row(launcher: &Launcher, t: &Tokens) -> El {
     let which = launcher.which;
-    other_row(
-        other_key(which, BOARD_ROW),
-        "Board",
-        (&attn_ui::icon::PENCIL).into(),
-        "alt+b",
-        launcher.board().is_some(),
-        t,
-    )
-    .on_press(move |state: &mut State, tx: &mut Tx| board::enter(state, which, Aim::New, tx))
+    thing_row(launcher, &board::WORDS, "Board", "alt+b", t)
+        .on_press(move |state: &mut State, tx: &mut Tx| board::enter(state, which, Aim::New, tx))
+}
+
+fn thing_row(launcher: &Launcher, words: &Words, label: &str, chord: &str, t: &Tokens) -> El {
+    let chosen = (launcher.other.as_ref()).is_some_and(|other| other.words().key == words.key);
+    let key = other_key(launcher.which, words.key);
+    other_row(key, label, words.mark.into(), chord, chosen, t)
+}
+
+fn browser_row(launcher: &Launcher, t: &Tokens) -> El {
+    let which = launcher.which;
+    let key = other_key(which, BROWSER_ROW);
+    let mark = (&attn_ui::icon::BROWSER).into();
+    other_row(key, "Browser page", mark, "alt+p", false, t)
+        .on_press(move |state: &mut State, tx: &mut Tx| super::open_browser(state, which, tx))
 }
 
 fn other_row(

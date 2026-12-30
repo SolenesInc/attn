@@ -8,13 +8,12 @@ use attn_ui::{Tokens, icon};
 use rune::{El, KeyPlatform, Span, Tx, col, row};
 use rune_kit::{ScrollBar, Spinner};
 
-use super::board::{self, BoardRow, Boards};
-use super::note::{Note, NoteRow};
+use super::other::{self, Other, OtherRow};
 use super::routed::{self, PlaceRow};
 use super::{
-    Address, Busy, Kind, Launcher, Listing, Memory, Other, Row, Showing, WhereRow, address_of,
-    completion, machine_name, machine_of, machine_prefix, memory, offered, outpost, outposts,
-    reachable, split_browse,
+    Address, Busy, Kind, Launcher, Listing, Memory, Row, Showing, WhereRow, address_of, completion,
+    machine_name, machine_of, machine_prefix, memory, offered, outpost, outposts, reachable,
+    split_browse,
 };
 use crate::State;
 use crate::picker::{TERMINAL, Which, desktop_label, paths, rail};
@@ -62,8 +61,7 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         .then(|| (launcher.rows(state), launcher.address(state)));
     let listed_ref = listed.as_ref().map(|(rows, addr)| (rows.as_slice(), addr));
     let body = match (&launcher.other, &launcher.place, listed_ref) {
-        (Some(Other::Note(note)), _, _) => note_list(state, launcher, note, t),
-        (Some(Other::Board(boards)), _, _) => board_list(state, launcher, boards, t),
+        (Some(other), _, _) => other_list(state, launcher, other, t),
         (None, Some(place), _) => where_list(state, launcher, place, t),
         (None, None, Some((rows, address))) => {
             locations(state, launcher, terminal, rows, address, t)
@@ -71,8 +69,10 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         (None, None, None) => places_list(state, launcher, t),
     };
     let footer = match &launcher.other {
-        Some(Other::Note(_)) => other_hints(launcher, Some(Hint::keys("", "Tab", " folder")), t),
-        Some(Other::Board(_)) => other_hints(launcher, None, t),
+        Some(other) => {
+            let folder = (other.note().is_some()).then(|| Hint::keys("", "Tab", " folder"));
+            other_hints(launcher, folder, t)
+        }
         None => hints(state, launcher, terminal, listed_ref, t),
     };
     let only_unread = unread(launcher, listed_ref).is_some()
@@ -314,8 +314,7 @@ fn header(
     let w = which.key();
     let outposts = outposts(state);
     let title = match (terminal, which) {
-        _ if launcher.note().is_some() => "New note".to_owned(),
-        _ if launcher.board().is_some() => "Boards".to_owned(),
+        _ if let Some(other) = &launcher.other => other.words().title.to_owned(),
         _ if let Some(chooser) = &launcher.choosing => format!(
             "{} on {}",
             chooser.purpose.title(),
@@ -329,8 +328,7 @@ fn header(
         ),
     };
     let (edit, placeholder) = match (&launcher.place, &launcher.places) {
-        _ if launcher.note().is_some() => (&launcher.query, "Title, or a note's name"),
-        _ if launcher.board().is_some() => (&launcher.query, "Find a board, or name a new one"),
+        _ if let Some(other) = &launcher.other => (&launcher.query, other.words().placeholder),
         (Some(place), _) => (&place.branch, "name a new worktree, or pick below"),
         (None, Some(places)) if outposts.is_empty() => (&places.filter, "clone or branch"),
         (None, Some(places)) => (&places.filter, "machine, clone or branch"),
@@ -340,13 +338,14 @@ fn header(
     };
     let ghost = listed.and_then(|(rows, address)| ghost(state, launcher, rows, address));
     let chipped = match (&launcher.place, &launcher.places) {
-        _ if launcher.board().is_some() => None,
-        _ if let Some(note) = launcher.note() => Some(format!("{}/", note.folder)),
+        _ if let Some(other) = &launcher.other => {
+            other.note().map(|note| format!("{}/", note.folder))
+        }
         (Some(place), _) => Some(paths::basename(&place.repo).to_owned()),
         (None, Some(places)) => Some(places.name.clone()),
         (None, None) => None,
     };
-    let chip = chipped.map(|name| match launcher.note() {
+    let chip = chipped.map(|name| match launcher.other {
         Some(_) => finder::chip(t, format!("{w}.note-folder"), name),
         None => finder::chip(t, format!("{w}.repo-chip"), format!("{name} ›")),
     });
@@ -361,15 +360,10 @@ fn header(
             .key(launcher.field_key())
             .plain()
             .width(None)
-            .label(match launcher.other {
-                Some(Other::Note(_)) => "Note title",
-                Some(Other::Board(_)) => "Board name",
-                None => "Path",
-            })
+            .label((launcher.other.as_ref()).map_or("Path", |other| other.words().field))
             .placeholder(placeholder)
             .active_descendant(match &launcher.other {
-                Some(Other::Note(note)) => note_row_key(state, launcher, note),
-                Some(Other::Board(boards)) => Some(board_row_key(state, launcher, boards)),
+                Some(other) => Some(other_row_key(state, launcher, other)),
                 None => launcher.active_row_key(state, listed.map(|(rows, _)| rows)),
             })
             .on_edit(move |state: &mut State| super::field_mut(state, which))
@@ -615,109 +609,61 @@ fn locations(
         .scroll_bar_styled(attn_ui::scroll_bar(t))
 }
 
-fn note_list(state: &State, launcher: &Launcher, note: &Note, t: &Tokens) -> El {
+fn other_list(state: &State, launcher: &Launcher, other: &Other, t: &Tokens) -> El {
     let which = launcher.which;
     let w = which.key();
-    let rows = note.rows(
-        &launcher.query.text,
-        crate::attndoc::is_enabled(&state.facts),
-    );
-    let highlighted = note.highlighted(&rows);
-    let mut children = Vec::new();
-    for (i, row) in rows.iter().enumerate() {
-        let on = highlighted == Some(i);
-        let (name, detail, mark) = match row {
-            NoteRow::New { path, title } => (
-                format!("New note “{title}”"),
-                format!("creates {path}"),
-                &icon::PLUS,
-            ),
-            NoteRow::Existing { path } => (
-                paths::basename(path).to_owned(),
-                format!("opens {path}"),
-                &icon::NOTEBOOK,
-            ),
-        };
-        if i == 1 || (i == 0 && matches!(row, NoteRow::Existing { .. })) {
-            children.push(section(format!("{w}.note.section.{i}"), "Notes", t));
-        }
-        let picked = row.clone();
-        let line = list_row(format!("{w}.note.{i}"), &name, on)
-            .lead(glyph(mark, on, t))
-            .subtitle(Said::parts([Part::Code(detail.clone())]), t)
-            .build(t)
-            .description(detail)
-            .on_press(move |state: &mut State, tx: &mut Tx| {
-                super::note::pick(state, which, picked.clone(), tx)
-            });
-        children.push(line);
-    }
-    if rows.is_empty() {
-        children.push(finder::empty(
-            t,
-            format!("{w}.empty"),
-            "Type a title. Enter creates the note, or opens the note of that name.",
-        ));
-    }
-    finder::grouped(format!("{w}.notes"), "Notes", children, LIST_H)
-        .drawn_rect_into(&launcher.drawn.list)
-        .scroll_bar_styled(attn_ui::scroll_bar(t))
-}
-
-fn note_row_key(state: &State, launcher: &Launcher, note: &Note) -> Option<String> {
-    let rows = note.rows(
-        &launcher.query.text,
-        crate::attndoc::is_enabled(&state.facts),
-    );
-    note.highlighted(&rows)
-        .map(|i| format!("{}.note.{i}", launcher.which.key()))
-}
-
-fn board_list(state: &State, launcher: &Launcher, boards: &Boards, t: &Tokens) -> El {
-    let which = launcher.which;
-    let w = which.key();
-    let rows = board::rows(&state.facts, &launcher.query.text);
-    let highlighted = boards.highlighted(&rows);
+    let words = other.words();
+    let rows = other.rows(&state.facts, &launcher.query.text);
+    let highlighted = other.highlighted(&rows);
     let now_ms = state.wall_ms();
     let mut children = Vec::new();
+    let mut headed = false;
     for (i, row) in rows.iter().enumerate() {
         let on = highlighted == i;
-        if i == 1 {
-            children.push(section(format!("{w}.board.section"), "Recent", t));
+        if matches!(row, OtherRow::Existing(_)) && !std::mem::replace(&mut headed, true) {
+            children.push(section(format!("{w}.{}.section", words.key), "Recent", t));
         }
-        let key = format!("{w}.board.{i}");
+        let key = format!("{w}.{}.{i}", words.key);
         let line = match row {
-            BoardRow::New { name } => {
+            OtherRow::New { name } => {
                 let said = match name.as_str() {
-                    "" => "New board".to_owned(),
-                    name => format!("New board “{name}”"),
+                    "" => words.new.to_owned(),
+                    name => format!("{} “{name}”", words.new),
                 };
                 list_row(key, &said, on).lead(glyph(&icon::PLUS, on, t))
             }
-            BoardRow::Existing(board) => list_row(key, &board.name, on)
-                .lead(glyph(&icon::PENCIL, on, t))
-                .aside(age_column(age(&board.used, now_ms), t)),
+            OtherRow::Notebook => {
+                list_row(key, "Open the Notebook", on).lead(glyph(&icon::OPENED, on, t))
+            }
+            OtherRow::Existing(kept) => {
+                let used = kept
+                    .used_ms
+                    .map_or_else(String::new, |at| since(at, now_ms));
+                let row = list_row(key, &kept.name, on).lead(glyph(words.mark, on, t));
+                match &kept.folder {
+                    Some(folder) => row.aside(quiet(folder.clone(), t).truncate().shrink()),
+                    None => row,
+                }
+                .aside(age_column(used, t))
+            }
         };
         let picked = row.clone();
         children.push(
             line.build(t)
                 .on_press(move |state: &mut State, tx: &mut Tx| {
-                    board::pick(state, which, picked.clone(), tx)
+                    other::pick(state, which, picked.clone(), tx)
                 }),
         );
     }
-    finder::grouped(format!("{w}.boards"), "Boards", children, LIST_H)
+    finder::grouped(format!("{w}.{}", words.list), words.title, children, LIST_H)
         .drawn_rect_into(&launcher.drawn.list)
         .scroll_bar_styled(attn_ui::scroll_bar(t))
 }
 
-fn board_row_key(state: &State, launcher: &Launcher, boards: &Boards) -> String {
-    let rows = board::rows(&state.facts, &launcher.query.text);
-    format!(
-        "{}.board.{}",
-        launcher.which.key(),
-        boards.highlighted(&rows)
-    )
+fn other_row_key(state: &State, launcher: &Launcher, other: &Other) -> String {
+    let rows = other.rows(&state.facts, &launcher.query.text);
+    let (w, key) = (launcher.which.key(), other.words().key);
+    format!("{w}.{key}.{}", other.highlighted(&rows))
 }
 
 fn other_hints(launcher: &Launcher, more: Option<Hint>, t: &Tokens) -> El {
@@ -1334,7 +1280,11 @@ pub(crate) fn age(time: &str, now_ms: i64) -> String {
     let Some(then) = crate::calendar::seconds_of_rfc3339(time) else {
         return String::new();
     };
-    let minutes = ((now_ms as f64 / 1000.0 - then) / 60.0).floor().max(0.0) as i64;
+    since((then * 1000.0) as i64, now_ms)
+}
+
+fn since(then_ms: i64, now_ms: i64) -> String {
+    let minutes = (now_ms - then_ms).max(0) / 60_000;
     match minutes {
         0 => "now".into(),
         m if m < 60 => format!("{m}m"),

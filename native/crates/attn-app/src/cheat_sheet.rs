@@ -45,16 +45,21 @@ struct Section {
 
 const SECTIONS: &[Section] = &[
     Section {
+        key: "Make",
+        title: "Open or make",
+        lines: &[
+            line("Note", &[Of(Action::NoteOpen)]),
+            line("Board", &[Of(Action::DrawingOpen)]),
+            line("Browser page", &[Of(Action::BrowserOpenTile)]),
+            line("Terminal", &[Of(Action::SessionNewTerminal)]),
+        ],
+    },
+    Section {
         key: "Sessions",
         title: "Desktops & Sessions",
         lines: &[
-            line(
-                "New terminal on this desktop",
-                &[Of(Action::SessionNewTerminal)],
-            ),
             line("New session on this desktop", &[Of(Action::SessionNew)]),
             line("New session below", &[Of(Action::SessionNewHorizontal)]),
-            line("Open or make a board", &[Of(Action::DrawingOpen)]),
             line(
                 "Close session, focused pane or empty desktop",
                 &[Of(Action::SessionClose)],
@@ -172,7 +177,6 @@ const SECTIONS: &[Section] = &[
             line("Zoom active pane", &[Of(Action::TerminalToggleZoom)]),
             line("Focus active pane", &[Of(Action::TerminalToggleMaximize)]),
             line("Focus utility terminal", &[Of(Action::TerminalOpen)]),
-            line("Open the browser", &[Of(Action::BrowserOpenTile)]),
             line("New browser tab", &[Of(Action::BrowserNewTab)]),
             line("Reopen closed tab", &[Of(Action::BrowserReopenTab)]),
             line("Find in the browser page", &[Of(Action::BrowserFind)]),
@@ -350,7 +354,7 @@ fn spoken(keymap: &Keymap, caps: &[String]) -> String {
 pub(crate) fn columns(keymap: &Keymap, facts: &attn_client::Facts, t: &Tokens) -> [Vec<Block>; 2] {
     let vim = crate::vim::enabled(&facts.settings);
     let sections: Vec<&Section> = SECTIONS.iter().chain(vim.then_some(&VIM)).collect();
-    let (left, right) = sections.split_at(1);
+    let (left, right) = sections.split_at(2);
     [left, right].map(|sections| {
         sections
             .iter()

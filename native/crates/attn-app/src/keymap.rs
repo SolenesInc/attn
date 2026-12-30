@@ -212,6 +212,7 @@ pub(crate) fn layer_holds(layer: Layer, action: &Action) -> bool {
                 | Action::NotebookNextReview
                 | Action::NotebookComment
                 | Action::NotebookChooseAgent
+                | Action::NoteOpen
                 | Action::NoteNew
                 | Action::SessionNew
                 | Action::SessionHistoryBack
@@ -564,8 +565,9 @@ impl Keymap {
         }
     }
 
-    /// This keymap with each command in `offered` on the key that `stored` gives it, unless a
-    /// shortcut already here has that key.
+    /// This keymap with each command in `offered` on the key that `stored` gives it. The key a person
+    /// gave a command wins over attn's defaults, except the ones attn requires, and not over a
+    /// shortcut the person set.
     pub(crate) fn with_module_keys(
         mut self,
         stored: Option<&str>,
@@ -581,7 +583,13 @@ impl Keymap {
             let Some(binding) = binding else {
                 continue;
             };
-            if self.holders(&binding, &action).is_empty() {
+            let holders = self.holders(&binding, &action);
+            let gives_way = |held: &Action| {
+                held.module_command().is_none() && !held.is_protected() && !self.is_customized(held)
+            };
+            if holders.iter().all(gives_way) {
+                self.entries
+                    .retain(|entry| !holders.contains(&entry.action));
                 self.entries.push(Entry {
                     action,
                     binding,
@@ -1164,7 +1172,7 @@ const MAC: &[(Action, &str)] = &[
     (Action::UiIncreaseFontSize, "mod+="),
     (Action::UiDecreaseFontSize, "mod+-"),
     (Action::UiResetFontSize, "mod+0"),
-    (Action::BrowserOpenTile, "mod+shift+b"),
+    (Action::BrowserOpenTile, "mod+alt+p"),
     (Action::BrowserNewTab, "mod+t"),
     (Action::BrowserReopenTab, "mod+shift+t"),
     (Action::BrowserFind, "mod+f"),
@@ -1172,13 +1180,12 @@ const MAC: &[(Action, &str)] = &[
     (Action::BrowserNextTab, "mod+shift+]"),
     (Action::BrowserTogglePin, "mod+alt+shift+p"),
     (Action::BrowserDevTools, "mod+alt+i"),
-    (Action::NotebookOpenTile, "mod+alt+n"),
     (Action::NotebookOpenFullscreen, "mod+alt+shift+n"),
     (Action::NotebookToggleFiles, "mod+\\"),
     (Action::NotebookNextReview, "alt+n"),
     (Action::NotebookComment, "mod+alt+/"),
     (Action::NotebookChooseAgent, "mod+alt+t"),
-    (Action::NoteNew, "mod+alt+w"),
+    (Action::NoteOpen, "mod+alt+n"),
     (Action::DrawingOpen, "mod+alt+b"),
     (Action::FileOpen, "mod+p"),
     (Action::BoardOpen, "mod+shift+t"),
@@ -1274,7 +1281,7 @@ const LINUX: &[(Action, &str)] = &[
     (Action::UiIncreaseFontSize, "mod+shift+="),
     (Action::UiDecreaseFontSize, "mod+shift+-"),
     (Action::UiResetFontSize, "mod+shift+0"),
-    (Action::BrowserOpenTile, "mod+shift+b"),
+    (Action::BrowserOpenTile, "mod+alt+p"),
     (Action::BrowserNewTab, "mod+shift+t"),
     (Action::BrowserReopenTab, "mod+alt+shift+b"),
     (Action::BrowserFind, "mod+shift+f"),
@@ -1282,14 +1289,13 @@ const LINUX: &[(Action, &str)] = &[
     (Action::BrowserNextTab, "mod+alt+pagedown"),
     (Action::BrowserTogglePin, "mod+alt+shift+p"),
     (Action::BrowserDevTools, "mod+alt+shift+i"),
-    (Action::NotebookOpenTile, "mod+alt+shift+n"),
     (Action::NotebookOpenFullscreen, "mod+alt+shift+f"),
     (Action::NotebookToggleFiles, "mod+shift+\\"),
     (Action::NotebookNextReview, "mod+alt+."),
     (Action::NotebookComment, "mod+alt+/"),
     (Action::NotebookChooseAgent, "mod+alt+shift+t"),
-    (Action::NoteNew, "mod+alt+w"),
-    (Action::DrawingOpen, "mod+alt+shift+d"),
+    (Action::NoteOpen, "mod+alt+shift+n"),
+    (Action::DrawingOpen, "mod+shift+b"),
     (Action::FileOpen, "mod+shift+p"),
     (Action::BoardOpen, "mod+alt+g"),
     (Action::SessionsOpen, "mod+alt+l"),

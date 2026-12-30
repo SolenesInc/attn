@@ -2,49 +2,30 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 
 use attn_client::{Facts, ModuleData};
-use rune::{Key, KeyEvent, Tx};
+use rune::Tx;
 
-use super::Other;
+use super::other::{self, Aim, Kept, Thing, Words};
 use crate::picker::Which;
 use crate::{Action, State};
 
 const MODULE: &str = "draw";
 const SCREEN: &str = "board";
 
-/// Which row Enter takes before the person types or moves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Aim {
-    New,
-    Latest,
-}
+pub(crate) const WORDS: Words = Words {
+    key: "board",
+    list: "boards",
+    title: "Boards",
+    new: "New board",
+    field: "Board name",
+    placeholder: "Find a board, or name a new one",
+    mark: &attn_ui::icon::PENCIL,
+};
 
-pub(crate) struct Boards {
-    aim: Aim,
-    highlight: Option<usize>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum BoardRow {
-    New { name: String },
-    Existing(Board),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Board {
+struct Board {
     id: String,
-    pub(crate) name: String,
+    name: String,
     /// When it was last opened, or made when it was not opened since attn keeps that.
-    pub(crate) used: String,
-}
-
-impl Boards {
-    pub(crate) fn highlighted(&self, rows: &[BoardRow]) -> usize {
-        let aimed = match self.aim {
-            Aim::New => 0,
-            Aim::Latest => 1,
-        };
-        self.highlight.unwrap_or(aimed).min(rows.len() - 1)
-    }
+    used: String,
 }
 
 /// Whether this profile runs the Board, so that its actions show.
@@ -98,9 +79,8 @@ fn kept(facts: &Facts) -> Vec<Board> {
     kept
 }
 
-/// A new board, then the boards that `query` finds, the best match first.
-pub(crate) fn rows(facts: &Facts, query: &str) -> Vec<BoardRow> {
-    let name = query.trim();
+/// The boards that `name` finds, the best match first, or all of them when it is empty.
+pub(crate) fn found(facts: &Facts, name: &str) -> Vec<Kept> {
     let mut found = kept(facts);
     if !name.is_empty() {
         let mut scored: Vec<(f64, Board)> = (found.into_iter())
@@ -110,87 +90,29 @@ pub(crate) fn rows(facts: &Facts, query: &str) -> Vec<BoardRow> {
         scored.sort_by(|a, b| b.0.total_cmp(&a.0));
         found = scored.into_iter().map(|(_, board)| board).collect();
     }
-    std::iter::once(BoardRow::New {
-        name: name.to_owned(),
-    })
-    .chain(found.into_iter().map(BoardRow::Existing))
-    .collect()
-}
-
-fn boards_mut(state: &mut State, which: Which) -> Option<&mut Boards> {
-    match &mut state.window.launching.launcher_mut(which)?.other {
-        Some(Other::Board(boards)) => Some(boards),
-        _ => None,
-    }
+    (found.into_iter())
+        .map(|board| Kept {
+            used_ms: crate::calendar::seconds_of_rfc3339(&board.used)
+                .map(|seconds| (seconds * 1000.0) as i64),
+            id: board.id,
+            name: board.name,
+            folder: None,
+            is_named: false,
+        })
+        .collect()
 }
 
 pub(crate) fn enter(state: &mut State, which: Which, aim: Aim, tx: &mut Tx) {
-    if !is_offered(&state.facts) {
-        return;
+    if is_offered(&state.facts) {
+        other::show(state, which, Thing::Board, aim, tx);
     }
-    let Some(launcher) = state.window.launching.launcher_mut(which) else {
-        return;
-    };
-    launcher.problem = None;
-    launcher.leave_steps();
-    launcher.other = Some(Other::Board(Boards {
-        aim,
-        highlight: None,
-    }));
-    crate::picker::show_chosen(state, which, tx);
 }
 
-pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx) -> Option<bool> {
-    let launcher = state.window.launching.launcher(which)?;
-    let boards = launcher.board()?;
-    let rows = rows(&state.facts, &launcher.query.text);
-    let on = boards.highlighted(&rows);
-    let plain = ev.mods == rune::Mods::default();
-    let last = rows.len() - 1;
-    let to = match ev.key {
-        Key::Down if plain => (on + 1) % rows.len(),
-        Key::Up if plain => on.checked_sub(1).unwrap_or(last),
-        Key::Tab if plain => return Some(true),
-        Key::Right if plain => return Some(false),
-        Key::Enter => {
-            pick(state, which, rows[on].clone(), tx);
-            return Some(true);
-        }
-        _ => return None,
-    };
-    boards_mut(state, which)?.highlight = Some(to);
-    tx.scroll_into_view_in(
-        format!("{}.boards", which.key()),
-        format!("{}.board.{to}", which.key()),
-    );
-    Some(true)
-}
-
-pub(crate) fn edited(state: &mut State, which: Which) -> bool {
-    let Some(boards) = boards_mut(state, which) else {
-        return false;
-    };
-    boards.highlight = None;
-    true
-}
-
-/// Shows the Board, whose screen makes or opens the board that `row` names.
-pub(crate) fn pick(state: &mut State, which: Which, row: BoardRow, tx: &mut Tx) {
-    let action = match row {
-        BoardRow::New { name } => format!("new:{name}"),
-        BoardRow::Existing(board) => format!("open:{}", board.id),
-    };
-    match which {
-        Which::Dialog => crate::picker::close(state, tx),
-        Which::Inline => {
-            if let Some(launcher) = state.window.launching.launcher_mut(which) {
-                launcher.other = None;
-                launcher.query = super::replaced(&launcher.query, String::new());
-            }
-        }
-    }
+/// Shows the Board, whose screen makes or opens the board that `action` names.
+pub(crate) fn show(state: &mut State, which: Which, action: &str, tx: &mut Tx) {
+    other::leave(state, which, tx);
     let shown =
-        crate::module::show_tile_beside(state, MODULE, SCREEN, None, None, Some(&action), tx);
+        crate::module::show_tile_beside(state, MODULE, SCREEN, None, None, Some(action), tx);
     if let Err(why) = shown {
         state.window.notify(why, tx);
     }

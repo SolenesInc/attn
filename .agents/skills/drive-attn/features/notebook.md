@@ -4,8 +4,8 @@ The Notebook is your folder of plain markdown files: a daily journal with one fi
 
 - **People:**
   - `notebook.openFullscreen`, the book button in the title bar (`titlebar.notebook`), and the palette's "Open the notebook" open the Notebook over the whole window.
-  - `notebook.openTile` and the palette's "Open Editor tile" open an editor tile beside the agents. The tile opens on the folder of the agent on screen, or on the Notebook when no agent is on screen.
-  - `note.new` and Note in the launcher create a new note and open it beside the agent.
+  - "Open the Notebook" in the launcher's list of notes, the palette's "Open Editor tile", and `notebook.openTile`, which has no key by default, open an editor tile beside the agents. The tile opens on the folder of the agent on screen, or on the Notebook when no agent is on screen.
+  - `note.open` and the palette's "Open a note" list the recently used notes in the launcher and highlight the one used last. Note in the launcher, the palette's "New note", and `note.new`, which has no key by default, open the same list on "New note". Typing searches every note. A note opens beside the agent.
   - Inside the Notebook or an editor tile, `file.open` finds a note by name. Everywhere else, `file.open` opens the finder for all files ([markdown.md](markdown.md)).
   - `notebook.toggleFiles` shows the files pane with the files, the headings of the current note, and the notes that link to it.
   - "+ Collab" on a note or a markdown tile invites agents into the file. A rail beside the text then holds the agents' suggestions, their threads, and the user's replies.
@@ -41,6 +41,7 @@ The Notebook is your folder of plain markdown files: a daily journal with one fi
 - A new editor tile opens with its finder in front. Close the finder before pressing anything in the tile.
 - The Collab menu can open with an agent already selected, such as the agent invited last. Check the selection marks before pressing a name, because pressing an already selected name removes that agent.
 - The daemon knows that an agent wrote to a file only from the agent's harness hook. Because the mock harness runs no hooks, call `attn _hook-tool-use` after the write, as a real harness would. Without that hook call, the edit counts as made outside attn.
+- The launcher finds a note only when its file name holds every typed word, while the Notebook's own finder also matches folders and scattered letters.
 - When creating a note, the launcher offers only folders that already hold a note, and remembers the folder picked last.
 - When a table cell changes, attn pads the table's columns, so compare words rather than whole lines.
 - The buttons beside a block of an attn doc show only while the pointer is on the block.

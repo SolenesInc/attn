@@ -210,9 +210,11 @@ fn every_shortcut_runs_its_own_action(category: Category) {
         })
     });
     let mut without = World::start(without_daemon);
+    let keymap = Keymap::from_setting(None, attn_testkit::platform());
     for action in Action::ALL
         .iter()
         .filter(|a| a.category() == category && !needs_a_browser_tile(a))
+        .filter(|a| keymap.binding(a).is_some())
     {
         let world = if needs_no_terminal(action) {
             &mut without

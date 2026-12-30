@@ -312,6 +312,21 @@ fn a_rebound_row_shows_its_keys_marked_customized_and_its_reset_drops_the_rebind
 }
 
 #[test]
+fn resetting_an_action_that_has_no_default_key_leaves_it_unassigned() {
+    let mut world = start(Some(
+        json!({"note.new": {"key": "w", "code": "KeyW", "meta": true, "alt": true}}),
+    ));
+    open_editor(&mut world);
+    assert!(badge(&world, &Action::NoteNew, "customized"));
+
+    click(&mut world, "shortcut-editor.reset.note.new");
+
+    assert_eq!(overrides(&world), json!({}));
+    assert_eq!(shown(&world, &Action::NoteNew), "Unassigned");
+    assert!(!badge(&world, &Action::NoteNew, "customized"));
+}
+
+#[test]
 fn unbinding_a_shortcut_frees_its_keys_for_another_action() {
     let mut world = start(None);
     open_editor(&mut world);

@@ -448,6 +448,16 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .describe("Names a note and opens it in the live editor beside the active session")
         .shortcut(Some(Action::NoteNew)),
     );
+    commands.push(
+        Command::new(
+            "note-open",
+            "Open a note",
+            &["note", "notebook", "recent", "find", "write", "inbox"],
+            Action::NoteOpen,
+        )
+        .describe("The notes used recently, the last one first")
+        .shortcut(Some(Action::NoteOpen)),
+    );
     if crate::launcher::board::is_offered(facts) {
         let words = [
             "board",

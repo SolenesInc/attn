@@ -1,91 +1,132 @@
+use std::collections::HashMap;
+
 use attn_client::layout::LeafKind;
 use attn_protocol::{FsIndexMessage, FsIndexResultMessage, FsWriteMessage, FsWriteResultMessage};
-use rune::{Key, KeyEvent, Tx};
+use rune::Tx;
 
-use super::Other;
+use super::other::{self, Aim, Kept, Thing, Words, note_mut};
 use crate::State;
+use crate::notebook::finder::{self, LIMIT, Touch};
 use crate::picker::Which;
 
 /// Where a new note goes until the user picks another folder.
 pub(crate) const INBOX: &str = "writing-inbox";
 const FOLDER_PREF: &str = "attn.launcher.note_folder";
-/// How many existing notes the list offers under the new one.
-const MATCHES: usize = 8;
+const EXTENSIONS: [&str; 2] = ["md", "attndoc"];
+
+pub(crate) const WORDS: Words = Words {
+    key: "note",
+    list: "notes",
+    title: "Notes",
+    new: "New note",
+    field: "Note title",
+    placeholder: "Find a note, or name a new one",
+    mark: &attn_ui::icon::NOTEBOOK,
+};
 
 pub(crate) struct Note {
     pub(crate) folder: String,
+    /// The notes of the Notebook in order, once they arrive.
     files: Option<Vec<String>>,
-    highlight: usize,
+    recents: Vec<(String, Touch)>,
+    recents_arrived: bool,
+    found: Vec<Kept>,
     writing: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum NoteRow {
-    New { path: String, title: String },
-    Existing { path: String },
-}
-
 impl Note {
-    fn remembered(chosen: Option<String>) -> Note {
+    fn remembered(chosen: Option<String>, recents: Vec<(String, Touch)>) -> Note {
         Note {
             folder: chosen
                 .or_else(|| crate::frame::pref_string(FOLDER_PREF))
                 .filter(|f| !f.is_empty())
                 .unwrap_or_else(|| INBOX.to_owned()),
             files: None,
-            highlight: 0,
+            recents,
+            recents_arrived: false,
+            found: Vec::new(),
             writing: false,
         }
     }
 
-    pub(crate) fn rows(&self, query: &str, attn_docs: bool) -> Vec<NoteRow> {
-        let title = query.trim();
-        if title.is_empty() {
-            return Vec::new();
+    pub(crate) fn found(&self) -> &[Kept] {
+        &self.found
+    }
+
+    /// Whether what Enter does still rests on an answer: which notes there are, and which one was
+    /// used last when it opens that one.
+    pub(crate) fn is_waiting(&self, opens_the_latest: bool) -> bool {
+        self.files.is_none() || (opens_the_latest && !self.recents_arrived)
+    }
+
+    /// Finds the notes that hold each word of `query` in their name, the best match first, or the
+    /// notes used last when it is empty.
+    pub(crate) fn find(&mut self, query: &str) {
+        let files = self.files.as_deref();
+        if query.trim().is_empty() {
+            self.found = (self.recents.iter())
+                .filter(|(path, _)| is_note(path))
+                .filter(|(path, _)| files.is_none_or(|files| holds(files, path)))
+                .take(LIMIT)
+                .map(|(path, touch)| kept(path, Some(touch), false))
+                .collect();
+            return;
         }
+        let words = words(query);
+        if words.is_empty() {
+            self.found = Vec::new();
+            return;
+        }
+        let slug = slug(query);
+        let recents: HashMap<&str, (usize, &Touch)> = (self.recents.iter().enumerate())
+            .map(|(rank, (path, touch))| (path.as_str(), (rank, touch)))
+            .collect();
+        let mut scored: Vec<(bool, f64, usize, &String)> = (files.unwrap_or_default().iter())
+            .filter_map(|path| {
+                let name = stem(path).to_lowercase();
+                (words.iter().all(|word| name.contains(word))).then(|| {
+                    let rank = recents.get(path.as_str()).map_or(usize::MAX, |(at, _)| *at);
+                    let score = crate::opener::rank::score(&name, &slug);
+                    (self::slug(&name) == slug, score, rank, path)
+                })
+            })
+            .collect();
+        scored.sort_by(|a, b| {
+            (b.0.cmp(&a.0))
+                .then_with(|| b.1.total_cmp(&a.1))
+                .then_with(|| a.2.cmp(&b.2))
+                .then_with(|| a.3.cmp(b.3))
+        });
+        self.found = (scored.into_iter().take(LIMIT))
+            .map(|(is_named, _, _, path)| {
+                let touch = recents.get(path.as_str()).map(|(_, touch)| *touch);
+                kept(path, touch, is_named)
+            })
+            .collect();
+    }
+
+    /// A path in the chosen folder that no note has, named after `title`.
+    fn free_path(&self, title: &str, extension: &str) -> String {
         let files = self.files.as_deref().unwrap_or_default();
-        let base = slug(title);
-        let md_name = format!("{base}.md");
-        let attndoc_name = format!("{base}.attndoc");
-        let named = |f: &&String| {
-            let file_name = f.rsplit('/').next();
-            file_name == Some(md_name.as_str()) || file_name == Some(attndoc_name.as_str())
+        let base = format!("{}/{}", self.folder, slug(title));
+        let is_free = |stem: &String| {
+            (EXTENSIONS.iter()).all(|extension| !holds(files, &format!("{stem}.{extension}")))
         };
-        let mut rows: Vec<NoteRow> = files
-            .iter()
-            .filter(named)
-            .map(|path| NoteRow::Existing { path: path.clone() })
-            .collect();
-        let new_name = if attn_docs { &attndoc_name } else { &md_name };
-        let here = format!("{}/{new_name}", self.folder);
-        let here_md = format!("{}/{md_name}", self.folder);
-        if !files.contains(&here) && !(attn_docs && files.contains(&here_md)) {
-            rows.push(NoteRow::New {
-                path: here,
-                title: title.to_owned(),
-            });
+        let stem = std::iter::once(base.clone())
+            .chain((2..).map(|n| format!("{base}-{n}")))
+            .find(is_free)
+            .unwrap_or(base);
+        format!("{stem}.{extension}")
+    }
+
+    fn learn(&mut self, path: String) {
+        let files = self.files.get_or_insert_default();
+        if let Err(at) = files.binary_search(&path) {
+            files.insert(at, path);
         }
-        let mut scored: Vec<(f64, &String)> = files
-            .iter()
-            .filter(|f| !named(f))
-            .map(|f| (crate::opener::rank::score(f, title), f))
-            .filter(|(score, _)| *score > 0.0)
-            .collect();
-        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(b.1)));
-        rows.extend(
-            scored
-                .into_iter()
-                .take(MATCHES)
-                .map(|(_, path)| NoteRow::Existing { path: path.clone() }),
-        );
-        rows
     }
 
-    pub(crate) fn highlighted(&self, rows: &[NoteRow]) -> Option<usize> {
-        (!rows.is_empty()).then(|| self.highlight.min(rows.len() - 1))
-    }
-
-    pub(crate) fn folders(&self) -> Vec<String> {
+    fn folders(&self) -> Vec<String> {
         let mut folders: Vec<String> = self
             .files
             .iter()
@@ -99,7 +140,39 @@ impl Note {
     }
 }
 
-pub(crate) fn slug(title: &str) -> String {
+fn holds(files: &[String], path: &str) -> bool {
+    files.binary_search_by(|f| f.as_str().cmp(path)).is_ok()
+}
+
+fn is_note(path: &str) -> bool {
+    path.rsplit_once('.')
+        .is_some_and(|(_, extension)| EXTENSIONS.contains(&extension))
+}
+
+fn stem(path: &str) -> &str {
+    let name = crate::opener::rank::basename(path);
+    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn kept(path: &str, touch: Option<&Touch>, is_named: bool) -> Kept {
+    Kept {
+        id: path.to_owned(),
+        name: stem(path).to_owned(),
+        folder: path.rsplit_once('/').map(|(folder, _)| folder.to_owned()),
+        used_ms: touch.and_then(|touch| touch.used_ms),
+        is_named,
+    }
+}
+
+fn slug(title: &str) -> String {
     let mut slug = String::new();
     for c in title.chars().flat_map(char::to_lowercase) {
         if c.is_alphanumeric() {
@@ -116,122 +189,84 @@ pub(crate) fn slug(title: &str) -> String {
     }
 }
 
-fn note_mut(state: &mut State, which: Which) -> Option<&mut Note> {
-    match &mut state.window.launching.launcher_mut(which)?.other {
-        Some(Other::Note(note)) => Some(note),
-        _ => None,
-    }
-}
-
-pub(crate) fn enter(state: &mut State, which: Which, tx: &mut Tx) {
-    let Some(launcher) = state.window.launching.launcher_mut(which) else {
+pub(crate) fn enter(state: &mut State, which: Which, aim: Aim, tx: &mut Tx) {
+    let Some(launcher) = state.window.launching.launcher(which) else {
         return;
     };
-    launcher.problem = None;
-    if launcher.note().is_some() {
+    if (launcher.other.as_ref())
+        .and_then(|other| other.note())
+        .is_some_and(|note| note.writing)
+    {
         return;
     }
-    let opening = launcher.opening;
+    let (opening, query) = (launcher.opening, launcher.query.text.clone());
+    let root = crate::notebook::notebook_root(state);
     let chosen = state.window.launching.note_folder.clone();
-    if let Some(launcher) = state.window.launching.launcher_mut(which) {
-        launcher.leave_steps();
-        launcher.other = Some(Other::Note(Note::remembered(chosen)));
-    }
-    crate::picker::show_chosen(state, which, tx);
+    let mut note = Note::remembered(chosen, finder::visited(state, root.as_deref()));
+    note.find(&query);
+    other::show(state, which, Thing::Note(note), aim, tx);
     state.ask(
         |request_id| FsIndexMessage {
-            extensions: Some(vec!["md".to_owned(), "attndoc".to_owned()]),
+            extensions: Some(EXTENSIONS.map(str::to_owned).to_vec()),
             request_id: Some(request_id),
             ..FsIndexMessage::new()
         },
-        move |state, answer, _| {
-            let files = answer
+        move |state, answer, tx| {
+            let mut files = answer
                 .parse::<FsIndexResultMessage>()
                 .filter(|r| r.success)
                 .map(|r| r.files)
                 .unwrap_or_default();
-            if let Some(launcher) = state
-                .window
-                .launching
-                .launcher_mut(which)
-                .filter(|l| l.opening == opening)
-                && let Some(Other::Note(note)) = &mut launcher.other
-            {
-                note.files = Some(files);
-            }
+            files.sort();
+            let take_in = move |note: &mut Note| note.files = Some(files);
+            other::arrived(state, which, opening, take_in, tx);
+        },
+        tx,
+    );
+    finder::ask_recents(
+        state,
+        root,
+        move |state, recents, tx| {
+            let take_in = move |note: &mut Note| {
+                note.recents = recents;
+                note.recents_arrived = true;
+            };
+            other::arrived(state, which, opening, take_in, tx);
         },
         tx,
     );
 }
 
-pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx) -> Option<bool> {
-    let attn_docs = crate::attndoc::is_enabled(&state.facts);
-    let launcher = state.window.launching.launcher(which)?;
-    let note = launcher.note()?;
-    let rows = note.rows(&launcher.query.text, attn_docs);
-    let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt);
-    match ev.key {
-        Key::Down | Key::Up if plain && !ev.mods.shift => {
-            if let Some(at) = note.highlighted(&rows) {
-                let len = rows.len();
-                let next = if ev.key == Key::Down {
-                    (at + 1) % len
-                } else {
-                    (at + len - 1) % len
-                };
-                note_mut(state, which)?.highlight = next;
-            }
-            Some(true)
-        }
-        Key::Enter if plain => {
-            let row = note.highlighted(&rows).and_then(|i| rows.get(i)).cloned();
-            if let Some(row) = row {
-                pick(state, which, row, tx);
-            }
-            Some(true)
-        }
-        Key::Tab if plain => {
-            let folders = note.folders();
-            let at = folders.iter().position(|f| *f == note.folder).unwrap_or(0);
-            let next = if ev.mods.shift {
-                (at + folders.len() - 1) % folders.len()
-            } else {
-                (at + 1) % folders.len()
-            };
-            let folder = folders[next].clone();
-            crate::frame::set_pref_string(FOLDER_PREF, &folder);
-            state.window.launching.note_folder = Some(folder.clone());
-            let note = note_mut(state, which)?;
-            note.folder = folder;
-            note.highlight = 0;
-            Some(true)
-        }
-        _ => None,
-    }
-}
-
-pub(crate) fn edited(state: &mut State, which: Which) -> bool {
+pub(crate) fn step_folder(state: &mut State, which: Which, forward: bool) {
     let Some(note) = note_mut(state, which) else {
-        return false;
+        return;
     };
-    note.highlight = 0;
-    true
+    let folders = note.folders();
+    let at = folders.iter().position(|f| *f == note.folder).unwrap_or(0);
+    let step = if forward { 1 } else { folders.len() - 1 };
+    let folder = folders[(at + step) % folders.len()].clone();
+    note.folder = folder.clone();
+    crate::frame::set_pref_string(FOLDER_PREF, &folder);
+    state.window.launching.note_folder = Some(folder);
 }
 
-pub(crate) fn pick(state: &mut State, which: Which, row: NoteRow, tx: &mut Tx) {
+const UNTITLED: &str = "Untitled";
+
+/// Writes a note named after `title` and opens it. A note that another program wrote there
+/// meanwhile stays as it is: it opens when it was asked for by name, and otherwise the new one
+/// takes the next name.
+pub(crate) fn create(state: &mut State, which: Which, title: String, tx: &mut Tx) {
+    let is_attndoc = crate::attndoc::is_enabled(&state.facts);
     let Some(note) = note_mut(state, which).filter(|n| !n.writing) else {
         return;
     };
-    let (path, title) = match row {
-        NoteRow::Existing { path } => return open(state, which, path, None, tx),
-        NoteRow::New { path, title } => (path, title),
-    };
     note.writing = true;
-    let is_attndoc = crate::attndoc::is_attndoc_path(&path);
+    let path = note.free_path(&title, if is_attndoc { "attndoc" } else { "md" });
+    let heading = if title.is_empty() { UNTITLED } else { &title };
     let content = if is_attndoc {
-        initial_attndoc(&title)
+        initial_attndoc(heading)
     } else {
-        format!("# {title}\n\n")
+        format!("# {heading}\n\n")
     };
     let written = path.clone();
     let profile = state.facts.profiles.selected.clone();
@@ -250,7 +285,13 @@ pub(crate) fn pick(state: &mut State, which: Which, row: NoteRow, tx: &mut Tx) {
             }
             match answer {
                 Some(r) if r.success && r.result.as_ref().is_some_and(|w| w.conflict) => {
-                    open(state, which, path, None, tx)
+                    if !title.is_empty() {
+                        return open(state, which, path, None, tx);
+                    }
+                    if let Some(note) = note_mut(state, which) {
+                        note.learn(path);
+                        create(state, which, title, tx);
+                    }
                 }
                 Some(r) if r.success => {
                     let caret = (!is_attndoc).then_some(2);
@@ -301,7 +342,13 @@ fn agent_beside(desktop: &attn_client::Desktop) -> Option<String> {
     }
 }
 
-fn open(state: &mut State, which: Which, path: String, caret: Option<usize>, tx: &mut Tx) {
+pub(crate) fn open(
+    state: &mut State,
+    which: Which,
+    path: String,
+    caret: Option<usize>,
+    tx: &mut Tx,
+) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
     };
@@ -324,15 +371,7 @@ fn open(state: &mut State, which: Which, path: String, caret: Option<usize>, tx:
     let shown = crate::notebook::show_note(state, &path, tx);
     let full = crate::notebook::notebook_root(state)
         .map(|root| format!("{}/{}", root.trim_end_matches('/'), path));
-    match which {
-        Which::Dialog => crate::picker::close(state, tx),
-        Which::Inline => {
-            if let Some(launcher) = state.window.launching.launcher_mut(which) {
-                launcher.other = None;
-                launcher.query = rune::TextEdit::default();
-            }
-        }
-    }
+    other::leave(state, which, tx);
     if !shown && let Some(full) = full {
         crate::opener::open_markdown(state, full, None, session, tx);
     }

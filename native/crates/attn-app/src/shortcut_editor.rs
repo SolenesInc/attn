@@ -378,6 +378,9 @@ fn unbind(state: &mut State, action: &Action, tx: &mut Tx) {
 
 fn reset(state: &mut State, action: &Action, tx: &mut Tx) {
     state.window.shortcut_editor.pending = None;
+    if keymap(state).default_binding(action).is_none() {
+        return write_overrides(state, vec![(action.clone(), None)], tx);
+    }
     let refused = apply(state, action, None, tx).err();
     if let Some(error) = refused {
         state.window.notify(message(&error, None), tx);
@@ -1081,7 +1084,7 @@ fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit
     }));
     if keymap.is_customized(action) {
         let action = action.clone();
-        let said = format!("Reset to {}", default.clone().unwrap_or_default());
+        let said = format!("Reset to {}", default.as_deref().unwrap_or("Unassigned"));
         out.push(El::from(
             icon_button(
                 format!("shortcut-editor.reset.{id}"),

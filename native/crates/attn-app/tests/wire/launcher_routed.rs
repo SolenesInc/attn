@@ -592,6 +592,18 @@ fn right_lists_auto_each_clone_under_its_machine_and_clone_here_and_typing_filte
 }
 
 #[test]
+fn right_in_the_list_of_notes_leaves_typing_there_and_not_in_the_places_behind_it() {
+    let mut world = world();
+    world.gesture(|app| app.press("alt+n"));
+
+    press(&mut world, Key::Right);
+    type_text(&mut world, "Launch post");
+
+    let listed = options(&world, "new-session.note.");
+    assert_eq!(listed[0].name.as_deref(), Some("New note “Launch post”"));
+}
+
+#[test]
 fn clone_here_starts_the_repository_on_that_machine() {
     let mut world = world();
     press(&mut world, Key::Right);
