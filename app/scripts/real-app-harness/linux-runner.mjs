@@ -120,7 +120,7 @@ Actions:
   test        Sync, reinstall a fresh guest instance and run the serial app matrix under Xvfb;
               collect artifacts even on failure
   soak        Sync, build the app once, then run each --scenario once under
-              Xvfb in a freshly installed guest instance, as CI's Acceptance soak does; print a
+              Xvfb in a freshly installed guest instance; print a
               "Scenario <id> passed|failed in <n>s" line per scenario; collect artifacts even on failure
   artifacts   Copy the guest artifacts directory to --out
   clean       Remove the installed guest instance using its own CLI
@@ -188,7 +188,7 @@ Examples:
   if (options.action === 'artifacts') return collect(provider, root, destination);
 }
 
-// A release attnd took up to 15.7 GB in one rustc, and the kernel stopped it on the 16 GB landing runner (2026-12-26).
+// A release attnd took up to 15.7 GB in one rustc, and the kernel stopped it on a 16 GB Linux runner (2026-12-26).
 // With CI set, Cargo keeps no compiler state. A small edit in attnd, 2026-12-27: 152 to 176 s with CI, 15 s without.
 function buildApp(execute, instance) {
   const profile = process.env.ATTN_RUST_ATTND_PROFILE || 'debug';

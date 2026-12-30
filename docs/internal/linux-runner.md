@@ -14,9 +14,6 @@ pnpm --dir app real-app:linux soak --provider ssh --target attn-linux --scenario
 
 ## Traps
 
-- **Keep diagnostic runs off the landing runner:** send repeat runs, soaks, and
-  reproductions to `attn-linux` (`--provider ssh --target attn-linux`), never to
-  the primary landing runner, which landings queue for.
 - **Edit on the host:** `sync` overwrites guest edits in
   `~/.local/share/attn-linux-runner/<checkout>/source`.
 - **Apple Silicon Lima/OrbStack VMs run ARM64 Linux:** leave x86_64
@@ -33,15 +30,3 @@ pnpm --dir app real-app:linux soak --provider ssh --target attn-linux --scenario
   `MBX_DISABLE=1` for a build with plain Cargo.
 - **Shell operators in `run`:** pass an explicit shell, e.g.
   `run -- bash -c 'cmd1 && cmd2'`.
-
-## Landing runner
-
-`scripts/land-linux.sh` runs the scenarios a landing changes on a warm SSH
-machine that `attn.landRunner` names, instead of GitHub's Acceptance soak
-workflow.
-
-```sh
-git config attn.landRunner ssh:<target>          # first choice (applies to all worktrees of the clone)
-git config --add attn.landRunner ssh:<target2>   # fallback machine (put shared/busy hosts last)
-git config --unset-all attn.landRunner           # scenarios return to GitHub Actions
-```

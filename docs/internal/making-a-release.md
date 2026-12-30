@@ -42,9 +42,7 @@ and comes back in the notes of the release that ships it.
 
 Then follow the run with `gh run list --workflow release.yml`, which gives its
 id, and `gh run watch <run id>`. With `--mac local`, a green run is not yet a
-release: the version is public when the command prints `published`. If the run
-fails, GitHub gets an issue `Release health: vX.Y.Z`, which closes when a later
-run of the version succeeds. Close it yourself if you publish from your machine.
+release: the version is public when the command prints `published`.
 
 **To release another commit**, pass `--commit <ref>`, such as a commit that
 nobody has reviewed yet, or a branch with one fix on top of the last release.

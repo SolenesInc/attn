@@ -16,10 +16,10 @@ repository root.
 - Instance precedence: `ATTN_HARNESS_INSTANCE`, then `ATTN_INSTANCE`, then `dev`.
   Production requires empty `ATTN_HARNESS_INSTANCE=`, `--run-against-prod`, and
   explicit approval.
-- Hunt CI flakes with
-  `gh workflow run acceptance-soak.yml --ref main -f scenarios=<ids>` and
-  the [flaky tests page](https://attn-test-history.int.caketroll.cloud/flaky). For Linux runs and the diagnostic runner rule,
-  see [linux-runner](../../../docs/internal/linux-runner.md).
+- Check CI flake history on the
+  [flaky tests page](https://attn-test-history.int.caketroll.cloud/flaky), and
+  run Linux reproductions or soaks with `pnpm --dir app real-app:linux` (see
+  [linux-runner](../../../docs/internal/linux-runner.md)).
 - Platform skips go in `scenarioCatalog.mjs` as `skipOn` with a reason. A
   product failure on Linux is a finding, not a skip.
 

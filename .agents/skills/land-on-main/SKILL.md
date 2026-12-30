@@ -29,10 +29,7 @@ skill's feature map lists every way into a feature.
 
 When the machine has the capacity, you may run the scenarios that cover an
 app-observable change on a non-production instance. When no scenario covers the
-change, add one or tell the user. `land`'s gate (`scripts/land-gate.sh`) runs
-on Linux each scenario you add or change, so a scenario you ran on a Mac still
-gets its Linux run before the push. Every other scenario runs on `main` after
-the landing.
+change, add one or tell the user. Scenarios run on `main` after the landing.
 
 Before you land, clean every instance the check started, as the `drive-attn`
 skill's Cleanup says.
@@ -122,12 +119,9 @@ clone shares. It says `running` until the gate ends. `runlog why <commit>` shows
 a run against the usual, and what ran beside it. A step that failed has
 `"failed": true`. Steps overlap, so they do not add up
 to the total: `landing-tests` holds the `go` and `cargo` steps, and
-`scenarios`, `check-go`, `check-mobile`, `check-native`, `check-rust` and
+`check-go`, `check-mobile`, `check-native`, `check-rust` and
 `test-scripts` run beside others. A gate over its limit in
 `scripts/check-limits` names its longest steps, and the limit never fails it.
-
-The gate prints the run's URL while checks run, cancels the scenario run if checks fail,
-and skips any scenario that already passed for the same diff.
 
 When a native landing comes from a Mac, the gate also pushes it to a temporary
 `land-clippy/` branch, where GitHub runs the clippy of CI's Linux Native job

@@ -12,8 +12,8 @@ rare breaks.
 
 You triage failures, route small fixes to live authors, and delegate Builders
 or Pathfinders. Never edit code, reproduce bugs, commit, or re-run CI yourself.
-Keep failure records in the matching Branch health issue and on your own seed,
-not in the conversation.
+Keep failure records on repair seeds and on your own seed, not in the
+conversation.
 
 ## Pass
 
@@ -27,15 +27,16 @@ and recorded.
 
 - Fetch `origin/main` (`git fetch origin main`).
 - Review each finished delegate on your plot (`seed_ls({plot: "<your seed>"})`)
-  and any delegate recorded on an open Branch health issue from an earlier
-  Sheriff run: check its landed commits and check reports against its brief,
-  report only P0 and P1 findings, and say when you and the delegate ran on one
-  model or two models from one vendor. Record check verdicts with
+  and each finished delegate on a repair seed from an earlier Sheriff run,
+  including harvested repair seeds with unconfirmed checks. Check its landed
+  commits and check reports against its brief, report only P0 and P1 findings,
+  and say when you and the delegate ran on one model or two models from one
+  vendor. Record check verdicts with
   `seed_check_confirm({seed: "<seed>", id: "<C#>"})` or
-  `seed_check_reject({seed: "<seed>", id: "<C#>", proof: "<what would prove it>", ring: true})`. Once
-  every check is confirmed (or when abandoning the delegate), record the landed
-  repair SHA and close the delegate, because a closed seed has no tender. Close
-  a delegate of this run by session id
+  `seed_check_reject({seed: "<seed>", id: "<C#>", proof: "<what would prove it>", ring: true})`.
+  Once every check is confirmed (or when abandoning the delegate), record the
+  landed repair SHA and close the delegate, because a closed seed has no
+  tender. Close a delegate of this run by session id
   (`agent_close({target: "<session>", reason: "<why>"})`). A delegate of an
   earlier run is outside your delegation chain, so `agent_close` refuses it:
   tell it to close itself
@@ -98,24 +99,15 @@ git rev-parse origin/main
 
 ### 2. Decide which failures need action
 
-**Outcome**: each real failure is tracked once on its own track's Branch health
-issue, nothing gets dispatched twice, stale runs predating a repair are
-ignored, and repeated failed repairs stop patching and question the premise.
+**Outcome**: each real failure is tracked once on a repair seed, nothing gets
+dispatched twice, stale runs predating a repair are ignored, and repeated
+failed repairs stop patching and question the premise.
 
-| Workflow | Run kind | Branch health issue |
-|---|---|---|
-| `CI` (`ci.yml`) | push | `Branch health: main acceptance` |
-| `CI` (`ci.yml`) | full (nightly, dispatch) | `Branch health: main CI full run` |
-| `CI macOS` (`ci-macos.yml`) | every run (nightly, dispatch) | `Branch health: main full run` |
-
-Find the matching issue, including closed issues, and read its recent
-comments. Reopen it (`gh issue reopen <number>`) only when acting on an
-in-progress run of that track. For both current and recovered failures,
-search the Garden for a repair seed. An earlier pass may have assigned the
-repair before CI opened the issue. Use `(job, test, error)` to match each
-failure. Skip an attempt you already recorded unless its repair needs
-follow-up. When there is no matching issue, keep the owner and evidence on
-the repair seed, including when routing to a live author.
+For both current and recovered failures, search the Garden for a repair seed
+and read its notes. Use `(job, test, error)` to match each failure. Skip an
+attempt you already recorded unless its repair needs follow-up. Keep the failed
+run, owner, and evidence on the repair seed, including when routing to a live
+author.
 
 - **Owned or already escalated, no landed repair**: log the new run and skip
   this failure. Do not open a second turn for an already escalated failure or
@@ -183,7 +175,7 @@ self-contained for a reader with no context.
   session with `agent_peek({target: "<session>"})`. If live and not waiting on
   an approval prompt, send the failure and repair bar below with
   `agent_msg({target: "<session>", text: "<failure and repair bar>"})` and ask the author to land the fix or note a
-  decline on the matching Branch health issue or on their seed. If the session
+  decline on the repair seed or on their own seed. If the session
   is gone (`"no session or crew member matches"` or `"is between sessions"`),
   closed, or blocked, delegate a Builder.
 - **Revert** (large or unclear break, or blocks everyone, and
@@ -204,8 +196,7 @@ self-contained for a reader with no context.
   is not small, a runner or service outage, an owner who
   rejects a premise-attack redesign, or no clear path): never revert a merged
   database migration ([Database migrations](../../../docs/internal/db-migrations.md)).
-  Record findings on the matching Branch health issue, or on the repair seed
-  when there is no issue. Call `turn_open()` ([Asking the user](#asking-the-user)).
+  Record findings on the repair seed. Call `turn_open()` ([Asking the user](#asking-the-user)).
 
 **Delegation constraints**:
 
@@ -226,8 +217,8 @@ self-contained for a reader with no context.
   - Reproduce the failing test alone on the failing platform before fixing
     (control timing with `synctest`, `-race`, `-count`, or load). For Linux
     reproductions that need CI's Ubuntu 24.04 environment, run on `attn-linux`
-    per [Local Linux runner](../../../docs/internal/linux-runner.md), never the
-    primary landing runner. Record receipts through `scripts/test-go.sh
+    per [Local Linux runner](../../../docs/internal/linux-runner.md). Record
+    receipts through `scripts/test-go.sh
     --packages`, `scripts/landing-tests.sh --unit`, or app test commands. Stop
     and report if the failure will not reproduce.
   - Add the catching test to `scripts/landing-tests` only when it runs in
@@ -239,14 +230,12 @@ self-contained for a reader with no context.
 
 ### 5. Leave a clean trail and guard zero-tax repeat classes
 
-**Outcome**: GitHub shows current branch health without noise, your seed holds
-the scorecard record, and recurring failure classes only produce Correction
-seeds that keep landings fast.
+**Outcome**: each repair seed holds its state transitions, your seed holds the
+scorecard record, and recurring failure classes only produce Correction seeds
+that keep landings fast.
 
-- **Branch health issue**: when CI has created one, post state transitions
-  only (job, test and error, failing SHA, owner, re-land owner for reverts,
-  and repair SHA). `scripts/ci-branch-health.sh` posts recovery and closes the
-  issue. Without an issue, keep the failed run, owner and repair on the seed.
+- **Repair seed**: record state transitions (job, test and error, failing SHA,
+  owner, re-land owner for reverts, and repair SHA).
 - **Your own seed**: write one concise note with
   `seed_note({seed: "<your seed>", text: "<note>"})` when a red `main` traces
   to a commit, when the repair lands, and when the first completed CI run
@@ -258,7 +247,7 @@ seeds that keep landings fast.
   and when the failure traced to a real defect in `<culprit-sha>` (not a flake
   or runner outage), also record
   `land bug <culprit-sha> --title "<failure>" --severity p1 --source ci --fixed-by <repair-sha> --url <failed-run>`.
-  If posting fails, note it on the Branch health issue and continue.
+  If posting fails, note it on the repair seed and continue.
 - **Recurring classes**: when the exact same failure mechanism repeats, follow
   [Corrected failure classes](corrected-classes.md). Never dispatch unsolicited
   Pathfinders to propose slower landing gates.
@@ -285,7 +274,7 @@ Step 0 reclaims a live-author repair that stalled.
 
 Finish the pass according to its state:
 
-- **Settled**: write every seed note and issue comment first. Then harvest your
+- **Settled**: write every seed note first. Then harvest your
   seed and close yourself in one `attn_do` script, without stopping after
   the harvest to write a conversation summary:
 

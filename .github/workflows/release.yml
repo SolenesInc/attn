@@ -68,7 +68,6 @@ jobs:
     permissions:
       actions: read
       contents: read
-      issues: write
       pull-requests: read
     uses: ./.github/workflows/ci.yml
 
@@ -79,7 +78,6 @@ jobs:
     permissions:
       actions: read
       contents: read
-      issues: write
     uses: ./.github/workflows/ci-macos.yml
     with:
       runner: ${{ inputs.mac == 'blacksmith' && 'blacksmith-6vcpu-macos-15' || 'macos-15' }}

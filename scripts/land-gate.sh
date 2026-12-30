@@ -310,7 +310,6 @@ run_checks() {
 forget_old_records() {
   local records
   records="$(git rev-parse --git-common-dir)"
-  [ ! -d "$records/attn-land-scenarios" ] || find "$records/attn-land-scenarios" -type f -mtime +7 -delete 2>/dev/null || true
   # 473 landings in 4 days over all machines at about 1 KB each is 4 MB in 30 days (2026-12-26).
   [ ! -d "$records/attn-land-steps" ] || find "$records/attn-land-steps" -type f -mtime +30 -delete 2>/dev/null || true
 }
@@ -326,19 +325,13 @@ name_steps_of_a_slow_gate() {
 }
 
 finish_gate() {
-  local status=$? stops_the_scenarios=""
-  [ -z "$scenario_step" ] || ! kill -TERM "$scenario_step" 2>/dev/null || stops_the_scenarios=1
+  local status=$?
   tell_all_to_stop_and_then_wait "$linux_clippy" "$landing_tests_job" ${jobs_beside[@]+"${jobs_beside[@]}"}
-  if [ -n "$stops_the_scenarios" ]; then
-    wait "$scenario_step" 2>/dev/null || true
-    echo "land: stopped the scenario step, because the checks failed or the land was interrupted" >&2
-  fi
   write_land_record gate "$gate_started_at" "$status" || echo "land: the record of this gate was not written" >&2
   name_steps_of_a_slow_gate || echo "land: could not tell whether the gate went over its limit" >&2
   rm -rf "$units_file" "$compile_go_lock" "$logs_beside" "$linux_clippy_log" "$ATTN_LAND_STEPS"
 }
 
-scenario_step=""
 linux_clippy=""
 
 take_linux_clippy_verdict() {
@@ -371,16 +364,11 @@ changed="$(git diff --no-renames --name-only "$base...HEAD")"
 choose_landing_groups
 
 timed_step choose-tests choose_landing_tests "$units_file"
-scripts/land-linux.sh "$base" &
-scenario_step=$!
 if touches "$native_paths" && [ "$(uname -s)" != Linux ]; then
   perl -e 'setpgrp; exec @ARGV' scripts/native-clippy-on-linux >"$linux_clippy_log" 2>&1 &
   linux_clippy=$!
 fi
 run_checks
-step="$scenario_step"
-scenario_step=""
-wait "$step"
 take_linux_clippy_verdict
 
 forget_old_records
