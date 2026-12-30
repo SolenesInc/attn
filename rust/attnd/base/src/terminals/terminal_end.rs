@@ -8,7 +8,7 @@ pub fn no_such_terminal(err: &PartError) -> bool {
         return err.is(Kind::SessionNotFound);
     }
     let rejected = err.downcast_ref::<bridge::Error>().map(bridge::Error::kind);
-    matches!(rejected, Some(bridge::Kind::Rejected(call)) if call.reason.contains("session not found"))
+    matches!(rejected, Some(bridge::Kind::Rejected(call)) if call.is_session_not_found())
 }
 
 pub fn gone(err: &PartError) -> bool {

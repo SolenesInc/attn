@@ -317,6 +317,15 @@ impl World {
         self.faults.end_run();
     }
 
+    /// Ends the PTY hosts that outlived a stopped daemon, simulating a machine reboot while leaving persisted state.
+    pub fn end_hosts(&self) {
+        assert!(
+            self.daemon.is_none(),
+            "stop the daemon before ending its hosts"
+        );
+        self.end_what_the_daemon_left();
+    }
+
     /// Ends the daemon as it stands, with what it holds at a pause point still held. The terminals live on, and
     /// [`World::start`] starts the next daemon.
     pub fn kill(&mut self) {

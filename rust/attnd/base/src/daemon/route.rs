@@ -14,9 +14,19 @@ pub struct Nothing {}
 /// What an outpost says of a terminal it no longer has is the same error as for one that is gone here.
 pub fn terminal_bridge_error(err: bridge::Error) -> PartError {
     match err.kind() {
-        bridge::Kind::Rejected(call) if call.reason.contains("session not found") => {
+        bridge::Kind::Rejected(call) if call.is_session_not_found() => {
             ptybackend::Error::says(Kind::SessionNotFound, &err.to_string()).into()
         }
         _ => err.into(),
+    }
+}
+
+pub fn call_error_code(err: &PartError) -> bridge::CallErrorCode {
+    if attn_harness::cause::<ptybackend::Error>(&**err)
+        .is_some_and(|err| err.is(Kind::SessionNotFound))
+    {
+        bridge::CallErrorCode::SessionNotFound
+    } else {
+        bridge::CallErrorCode::Other
     }
 }

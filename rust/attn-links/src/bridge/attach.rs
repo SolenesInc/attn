@@ -7,7 +7,7 @@ use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use super::conn::{Conn, line, write_line};
-use super::error::Error;
+use super::error::{CallErrorCode, CallRejected, Error, Unanswerable};
 use super::lines::Lines;
 use super::output_credit::Flow;
 use super::output_frame::{Info, encode_output_event, read_output_event};
@@ -29,6 +29,8 @@ gojson::from_json! {
         terminal: String,
         subscriber: String,
         options: Options,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        structured_errors: bool,
     }
 
     #[derive(Serialize)]
@@ -36,8 +38,17 @@ gojson::from_json! {
     struct Options {
         omit_replay: bool,
     }
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct AttachError {
+        #[serde(skip_serializing_if = "String::is_empty")]
+        error: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error_code: Option<CallErrorCode>,
+    }
 }
-gojson::to_json!(Asked, Options);
+gojson::to_json!(Asked, Options, AttachError);
 
 /// A terminal of the peer. Each event has to be acknowledged before the next one comes, and dropping it hangs up.
 pub struct Attached {
@@ -86,12 +97,25 @@ impl Conn {
             options: Options {
                 omit_replay: request.options.omit_replay,
             },
+            structured_errors: true,
         };
         let (channel, _) = self.open(ctx, ATTACH_CHANNEL, &line(&asked)?).await?;
         let channel = Arc::new(channel);
         let mut lines = Lines::new(channel.clone());
-        let info = ctx.wait(lines.next()).await??;
-        let info: Info = gojson::parse(&info).map_err(|err| Error::new(err.to_string()))?;
+        let first = ctx.wait(lines.next()).await??;
+        let failed: AttachError =
+            gojson::parse(&first).map_err(|err| Error::new(err.to_string()))?;
+        if !failed.error.is_empty() || failed.error_code.is_some() {
+            channel.close();
+            return Err(Error::rejected(CallRejected {
+                kind: ATTACH_CHANNEL.into(),
+                reason: failed.error,
+                code: None,
+                error_code: failed.error_code,
+                failure: None,
+            }));
+        }
+        let info: Info = gojson::parse(&first).map_err(|err| Error::new(err.to_string()))?;
         let (publish, events) = mpsc::channel(1);
         let stream = AttachStream {
             channel: channel.clone(),
@@ -114,30 +138,45 @@ impl Conn {
     }
 
     /// Shows a terminal of this machine to the peer until either side leaves.
-    pub async fn serve_attach<F: Future<Output = Result<Opened, String>>>(
+    pub async fn serve_attach<F: Future<Output = Result<Opened, Unanswerable>>>(
         &self,
         parent: &CancelCtx,
         incoming: NewChannel,
         open: impl FnOnce(AttachRequest) -> F,
     ) -> Result<(), Error> {
-        let opened = match gojson::parse::<Asked>(incoming.header()) {
-            Err(err) => Err(err.to_string()),
+        let (structured_errors, opened) = match gojson::parse::<Asked>(incoming.header()) {
+            Err(err) => (false, Err(Unanswerable::from(err.to_string()))),
             Ok(asked) => {
+                let structured_errors = asked.structured_errors;
                 let options = AttachOptions {
                     omit_replay: asked.options.omit_replay,
                 };
-                open(AttachRequest {
+                let opened = open(AttachRequest {
                     terminal: asked.terminal,
                     subscriber: asked.subscriber,
                     options,
                 })
-                .await
+                .await;
+                (structured_errors, opened)
             }
         };
         let opened = match opened {
             Ok(opened) => opened,
-            Err(why) => {
-                incoming.reject(RejectReason::Prohibited, why.clone());
+            Err(unanswerable) => {
+                let why = unanswerable.reason;
+                if structured_errors {
+                    let (channel, _) = incoming.accept();
+                    let failed = AttachError {
+                        error: why.clone(),
+                        error_code: unanswerable.error_code,
+                    };
+                    if write_line(&channel, &failed).await.is_ok() {
+                        channel.close_write();
+                    }
+                    channel.close();
+                } else {
+                    incoming.reject(RejectReason::Prohibited, why.clone());
+                }
                 return Err(Error::new(why));
             }
         };

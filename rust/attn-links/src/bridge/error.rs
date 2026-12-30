@@ -4,6 +4,7 @@ use std::sync::Arc;
 use attn_harness::chatlog::Failure;
 use attn_rt::CtxError;
 use attn_rt::golang::text::os_error;
+use serde::{Deserialize, Serialize};
 
 use super::hello::Refusal;
 use super::transport::RejectReason;
@@ -33,12 +34,21 @@ pub enum Kind {
     Other,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CallErrorCode {
+    SessionNotFound,
+    #[serde(other)]
+    Other,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallRejected {
     pub kind: String,
     pub reason: String,
     /// None when the call ran and answered with an error.
     pub code: Option<RejectReason>,
+    pub error_code: Option<CallErrorCode>,
     /// What a chat failed with, when the call was one to a chat.
     pub failure: Option<Failure>,
 }
@@ -47,6 +57,7 @@ pub struct CallRejected {
 #[derive(Debug)]
 pub struct Unanswerable {
     pub reason: String,
+    pub error_code: Option<CallErrorCode>,
     pub failure: Option<Failure>,
 }
 
@@ -54,6 +65,7 @@ impl From<String> for Unanswerable {
     fn from(reason: String) -> Unanswerable {
         Unanswerable {
             reason,
+            error_code: None,
             failure: None,
         }
     }
@@ -65,6 +77,14 @@ impl CallRejected {
             self.code,
             Some(RejectReason::ConnectionFailed | RejectReason::ResourceShortage)
         )
+    }
+
+    pub fn is_session_not_found(&self) -> bool {
+        match self.error_code {
+            Some(CallErrorCode::SessionNotFound) => true,
+            Some(CallErrorCode::Other) => false,
+            None => self.reason.contains("session not found"),
+        }
     }
 }
 

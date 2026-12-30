@@ -9,7 +9,7 @@ use serde_json::value::RawValue;
 use tokio::sync::{Notify, mpsc};
 
 use super::conn::{Conn, write_line};
-use super::error::{CallRejected, Error};
+use super::error::{CallErrorCode, CallRejected, Error, Unanswerable};
 use super::lines::Lines;
 use super::transport::{Channel, NewChannel};
 
@@ -36,6 +36,8 @@ gojson::from_json! {
         id: u64,
         #[serde(skip_serializing_if = "String::is_empty")]
         error: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error_code: Option<CallErrorCode>,
     }
 }
 gojson::to_json!(Answer);
@@ -103,13 +105,14 @@ impl InputSender {
             };
             let answered = self.state.lock().pending.remove(&answer.id);
             let Some(answered) = answered else { continue };
-            answered(if answer.error.is_empty() {
+            answered(if answer.error.is_empty() && answer.error_code.is_none() {
                 Ok(())
             } else {
                 Err(Error::rejected(CallRejected {
                     kind: INPUT_CHANNEL.into(),
                     reason: answer.error,
                     code: None,
+                    error_code: answer.error_code,
                     failure: None,
                 }))
             });
@@ -179,9 +182,18 @@ pub struct InputAnswer {
 }
 
 impl InputAnswer {
-    pub fn answer(self, done: Result<(), String>) {
-        let error = done.err().unwrap_or_default();
-        let _ = self.answers.send(Some(Answer { id: self.id, error }));
+    pub fn answer(self, done: Result<(), Unanswerable>) {
+        let (error, error_code) = match done {
+            Ok(()) => (String::new(), None),
+            Err(Unanswerable {
+                reason, error_code, ..
+            }) => (reason, error_code),
+        };
+        let _ = self.answers.send(Some(Answer {
+            id: self.id,
+            error,
+            error_code,
+        }));
     }
 }
 

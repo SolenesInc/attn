@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 
 use super::conn::{Conn, Serves, write_line};
-use super::error::{CallRejected, Error, Unanswerable};
+use super::error::{CallErrorCode, CallRejected, Error, Unanswerable};
 use super::lines::Lines;
 use super::transport::{Channel, NewChannel, OpenError, RejectReason, Requests};
 
@@ -67,6 +67,7 @@ gojson::from_json! {
 
     struct Reply {
         error: String,
+        error_code: Option<CallErrorCode>,
         failure: Option<ChatFailure>,
         |
         response,
@@ -79,6 +80,8 @@ struct Answered {
     response: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "String::is_empty")]
     error: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error_code: Option<CallErrorCode>,
     #[serde(skip_serializing_if = "Option::is_none")]
     failure: Option<ChatFailure>,
 }
@@ -107,6 +110,7 @@ impl Conn {
                     kind: kind.into(),
                     reason: message,
                     code: Some(reason),
+                    error_code: None,
                     failure: None,
                 }),
             }),
@@ -153,13 +157,14 @@ impl Conn {
             gojson::parse::<Reply>(&line).map_err(|err| read(Error::new(words(err))))
         };
         let reply = ctx.wait(exchange).await??;
-        if reply.error.is_empty() {
+        if reply.error.is_empty() && reply.error_code.is_none() {
             return Ok(reply.response);
         }
         Err(Error::rejected(CallRejected {
             kind: kind.into(),
             reason: reply.error,
             code: None,
+            error_code: reply.error_code,
             failure: reply.failure.map(Failure::of_wire),
         }))
     }
@@ -213,11 +218,17 @@ pub async fn answer<T: Serialize, E: Into<Unanswerable>, F: Future<Output = Resu
             Ok(response) => Answered {
                 response: Some(response),
                 error: String::new(),
+                error_code: None,
                 failure: None,
             },
-            Err(Unanswerable { reason, failure }) => Answered {
+            Err(Unanswerable {
+                reason,
+                error_code,
+                failure,
+            }) => Answered {
                 response: None,
                 error: reason,
+                error_code,
                 failure: failure.as_ref().map(Failure::wire),
             },
         };

@@ -9,10 +9,11 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::Poll;
 
+use attn_harness::chatlog::{Failure, FailureKind};
 use attn_links::bridge::{
-    ATTACH_CHANNEL, AttachRequest, Build, BulkStream, Conn, CourierHold, CourierRequest,
-    DialConfig, Handler, Handlers, Identity, Opened, Raw, ServerConfig, dial, serve_conn,
-    serve_input,
+    ATTACH_CHANNEL, AttachRequest, Build, BulkStream, CallErrorCode, Conn, CourierHold,
+    CourierRequest, DialConfig, Handler, Handlers, INPUT_CHANNEL, Identity, Opened, Raw,
+    RejectReason, Route, ServerConfig, Unanswerable, answer, dial, serve_conn, serve_input,
 };
 use attn_machine::courier::{Message, Screen};
 use attn_rt::{Clock, Lifetime};
@@ -318,7 +319,7 @@ async fn inputs_are_answered_though_nothing_readable_follows_them() {
         let handler: Handler = Arc::new(|_, incoming| {
             Box::pin(serve_input(incoming, |request, answer| {
                 let request: Value = serde_json::from_str(request.text()).unwrap();
-                answer.answer(Err(format!("input {request}")));
+                answer.answer(Err(format!("input {request}").into()));
                 Box::pin(async {})
             }))
         });
@@ -340,4 +341,344 @@ async fn inputs_are_answered_though_nothing_readable_follows_them() {
         );
         pair.end().await;
     }
+}
+
+#[tokio::test]
+async fn call_carries_typed_error_codes_legacy_compat_and_chat_failure() {
+    let expected_failure = Failure {
+        kind: FailureKind::RateLimited,
+        details: "429 too many requests".into(),
+        model: "claude-opus".into(),
+        limit: "daily".into(),
+        resets_at: 1_700_000_000,
+    };
+    let failure_for_handler = expected_failure.clone();
+    let handler: Handler = Arc::new(move |conn, incoming| {
+        let failure = failure_for_handler.clone();
+        Box::pin(async move {
+            let ctx = conn.ctx().clone();
+            let raw_case = serde_json::from_slice::<Value>(incoming.header())
+                .ok()
+                .and_then(|v| v["case"].as_str().map(String::from));
+            if raw_case.as_deref() == Some("unknown_code") {
+                let (channel, _) = incoming.accept();
+                let line =
+                    b"{\"error\":\"session not found: future\",\"error_code\":\"future_code\"}\n";
+                channel.write(line).await.unwrap();
+                channel.close_write();
+                return;
+            }
+            if raw_case.as_deref() == Some("prohibited_reject") {
+                incoming.reject(RejectReason::Prohibited, "session not found: rejected");
+                return;
+            }
+            answer(&ctx, incoming, async move |_, frame| {
+                let request: Value = serde_json::from_slice(&frame).unwrap();
+                match request["case"].as_str().unwrap() {
+                    "rewritten_not_found" => Err(Unanswerable {
+                        reason: "remote pty vanished completely".into(),
+                        error_code: Some(CallErrorCode::SessionNotFound),
+                        failure: None,
+                    }),
+                    "other_with_phrase" => Err(Unanswerable {
+                        reason: "session not found in database".into(),
+                        error_code: Some(CallErrorCode::Other),
+                        failure: None,
+                    }),
+                    "legacy_omitted_match" => {
+                        Err(Unanswerable::from("session not found: t-old".to_string()))
+                    }
+                    "legacy_omitted_other" => {
+                        Err(Unanswerable::from("permission denied".to_string()))
+                    }
+                    "chat_failure" => Err(Unanswerable {
+                        reason: "session not found in provider log".into(),
+                        error_code: Some(CallErrorCode::Other),
+                        failure: Some(failure),
+                    }),
+                    other => Ok::<Value, Unanswerable>(json!({"echo": other})),
+                }
+            })
+            .await;
+        })
+    });
+    let pair = joined("call", handler).await;
+    let ctx = pair.home.ctx();
+    let route = Route::default();
+
+    let call_err = |case: &'static str| {
+        let home = pair.home.clone();
+        let route = route.clone();
+        async move {
+            home.call(home.ctx(), "call", &json!({"case": case}), &route)
+                .await
+                .unwrap_err()
+        }
+    };
+
+    let err = call_err("rewritten_not_found").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.reason, "remote pty vanished completely");
+    assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
+    assert!(rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = call_err("other_with_phrase").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.error_code, Some(CallErrorCode::Other));
+    assert!(!rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = call_err("unknown_code").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.error_code, Some(CallErrorCode::Other));
+    assert!(!rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = call_err("legacy_omitted_match").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.error_code, None);
+    assert!(rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = call_err("legacy_omitted_other").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.error_code, None);
+    assert!(!rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = call_err("prohibited_reject").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.code, Some(RejectReason::Prohibited));
+    assert_eq!(rejected.error_code, None);
+    assert!(rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = call_err("chat_failure").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.error_code, Some(CallErrorCode::Other));
+    assert!(!rejected.is_session_not_found());
+    assert_eq!(rejected.failure, Some(expected_failure));
+
+    let ok = pair
+        .home
+        .call(ctx, "call", &json!({"case": "ok"}), &route)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(ok.text()).unwrap()["echo"],
+        "ok"
+    );
+    pair.end().await;
+}
+
+#[tokio::test]
+async fn input_carries_typed_error_codes_and_legacy_compat() {
+    let handler: Handler = Arc::new(|_, incoming| {
+        Box::pin(serve_input(incoming, |request, answer| {
+            let request: Value = serde_json::from_str(request.text()).unwrap();
+            let done = match request["case"].as_str().unwrap() {
+                "rewritten_not_found" => Err(Unanswerable {
+                    reason: "terminal vanished on remote host".into(),
+                    error_code: Some(CallErrorCode::SessionNotFound),
+                    failure: None,
+                }),
+                "other_with_phrase" => Err(Unanswerable {
+                    reason: "session not found in audit log".into(),
+                    error_code: Some(CallErrorCode::Other),
+                    failure: None,
+                }),
+                "legacy_omitted_match" => {
+                    Err(Unanswerable::from("session not found: t-old".to_string()))
+                }
+                "legacy_omitted_other" => Err(Unanswerable::from("queue full".to_string())),
+                _ => Ok(()),
+            };
+            answer.answer(done);
+            Box::pin(async {})
+        }))
+    });
+    let pair = joined(INPUT_CHANNEL, handler).await;
+
+    let send = |case: &str| {
+        let (tell, told) = oneshot::channel();
+        pair.home.send(
+            &json!({"case": case}),
+            Box::new(move |done| {
+                let _ = tell.send(done);
+            }),
+        );
+        told
+    };
+
+    let err = send("rewritten_not_found").await.unwrap().unwrap_err();
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.reason, "terminal vanished on remote host");
+    assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
+    assert!(rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = send("other_with_phrase").await.unwrap().unwrap_err();
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.error_code, Some(CallErrorCode::Other));
+    assert!(!rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = send("legacy_omitted_match").await.unwrap().unwrap_err();
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.error_code, None);
+    assert!(rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = send("legacy_omitted_other").await.unwrap().unwrap_err();
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.error_code, None);
+    assert!(!rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    send("ok").await.unwrap().unwrap();
+    pair.end().await;
+}
+
+#[tokio::test]
+async fn attach_carries_structured_error_codes_and_rolling_upgrade_compat() {
+    let handler: Handler = Arc::new(|conn, incoming| {
+        Box::pin(async move {
+            let ctx = conn.ctx().clone();
+            let terminal = serde_json::from_slice::<Value>(incoming.header())
+                .ok()
+                .and_then(|v| v["Terminal"].as_str().map(String::from));
+            if terminal.as_deref() == Some("legacy_server_match") {
+                incoming.reject(RejectReason::Prohibited, "session not found: legacy");
+                return;
+            }
+            if terminal.as_deref() == Some("legacy_server_other") {
+                incoming.reject(RejectReason::Prohibited, "permission denied");
+                return;
+            }
+            if terminal.as_deref() == Some("structured_unknown_code") {
+                let (channel, _) = incoming.accept();
+                let line =
+                    b"{\"Error\":\"session not found: future\",\"ErrorCode\":\"future_code\"}\n";
+                channel.write(line).await.unwrap();
+                channel.close_write();
+                return;
+            }
+            let _ = conn
+                .serve_attach(&ctx, incoming, async |asked| {
+                    match asked.terminal.as_str() {
+                        "rewritten_not_found" => Err(Unanswerable {
+                            reason: "pty disappeared on remote host".into(),
+                            error_code: Some(CallErrorCode::SessionNotFound),
+                            failure: None,
+                        }),
+                        "other_with_phrase" => Err(Unanswerable {
+                            reason: "session not found in workspace".into(),
+                            error_code: Some(CallErrorCode::Other),
+                            failure: None,
+                        }),
+                        "omitted_code_match" => {
+                            Err(Unanswerable::from("session not found: omitted".to_string()))
+                        }
+                        "legacy_client_not_found" => Err(Unanswerable {
+                            reason: "session not found: old-peer".into(),
+                            error_code: Some(CallErrorCode::SessionNotFound),
+                            failure: None,
+                        }),
+                        _ => {
+                            let (_events, received) = mpsc::channel(1);
+                            Ok(Opened {
+                                info: AttachInfo::default(),
+                                events: received,
+                                close: Box::pin(async {}),
+                            })
+                        }
+                    }
+                })
+                .await;
+        })
+    });
+    let pair = joined(ATTACH_CHANNEL, handler).await;
+    let ctx = pair.home.ctx();
+
+    let attach_err = |terminal: &str| {
+        let home = pair.home.clone();
+        let req = AttachRequest {
+            terminal: terminal.into(),
+            ..AttachRequest::default()
+        };
+        async move { home.attach(home.ctx(), req).await.err().unwrap() }
+    };
+
+    let err = attach_err("rewritten_not_found").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.reason, "pty disappeared on remote host");
+    assert_eq!(rejected.code, None);
+    assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
+    assert!(rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = attach_err("other_with_phrase").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.code, None);
+    assert_eq!(rejected.error_code, Some(CallErrorCode::Other));
+    assert!(!rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = attach_err("structured_unknown_code").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.code, None);
+    assert_eq!(rejected.error_code, Some(CallErrorCode::Other));
+    assert!(!rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = attach_err("omitted_code_match").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.code, None);
+    assert_eq!(rejected.error_code, None);
+    assert!(rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = attach_err("legacy_server_match").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.code, Some(RejectReason::Prohibited));
+    assert_eq!(rejected.error_code, None);
+    assert!(rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let err = attach_err("legacy_server_other").await;
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.code, Some(RejectReason::Prohibited));
+    assert_eq!(rejected.error_code, None);
+    assert!(!rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let legacy_header =
+        b"{\"Terminal\":\"legacy_client_not_found\",\"Subscriber\":\"\",\"Options\":{\"OmitReplay\":false}}\n";
+    let err = pair
+        .home
+        .open(ctx, ATTACH_CHANNEL, legacy_header)
+        .await
+        .err()
+        .unwrap();
+    let rejected = err.call_rejected().unwrap();
+    assert_eq!(rejected.code, Some(RejectReason::Prohibited));
+    assert_eq!(rejected.error_code, None);
+    assert_eq!(rejected.reason, "session not found: old-peer");
+    assert!(rejected.is_session_not_found());
+    assert!(!rejected.transient());
+
+    let attached = pair
+        .home
+        .attach(
+            ctx,
+            AttachRequest {
+                terminal: "ok".into(),
+                ..AttachRequest::default()
+            },
+        )
+        .await
+        .unwrap();
+    attached.stream.close();
+    pair.end().await;
 }

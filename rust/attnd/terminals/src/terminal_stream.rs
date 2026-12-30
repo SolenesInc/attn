@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use attn_links::bridge::{ATTACH_CHANNEL, AttachRequest, Attached, Opened};
+use attn_links::bridge::{
+    ATTACH_CHANNEL, AttachRequest, Attached, CallErrorCode, CallRejected, Opened, Unanswerable,
+};
 use attn_rt::CancelCtx;
 use attn_terminals::ptybackend::{AttachOptions, Error, Kind, OutputEvent};
 use tokio::sync::mpsc;
@@ -39,7 +41,7 @@ pub fn register(f: &mut Features) {
 fn terminal_bridge_error(err: attn_links::bridge::Error) -> Error {
     let unknown = err
         .call_rejected()
-        .is_some_and(|rejected| rejected.reason.contains(Kind::SessionNotFound.says()));
+        .is_some_and(CallRejected::is_session_not_found);
     match unknown {
         true => Error::says(Kind::SessionNotFound, &err.to_string()),
         false => Error::new(err.to_string()),
@@ -86,15 +88,28 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         asked: AttachRequest,
-    ) -> Result<Opened, String> {
-        self.recovered().await?;
+    ) -> Result<Opened, Unanswerable> {
+        let other = |reason: String| Unanswerable {
+            reason,
+            error_code: Some(CallErrorCode::Other),
+            failure: None,
+        };
+        self.recovered().await.map_err(other)?;
         let AttachRequest {
             terminal,
             subscriber,
             options,
         } = asked;
         let attached = self.backend.attach(ctx, &terminal, &subscriber, options);
-        let (info, stream, source) = attached.await.map_err(|err| err.to_string())?;
+        let (info, stream, source) = attached.await.map_err(|err| Unanswerable {
+            reason: err.to_string(),
+            error_code: Some(if err.is(Kind::SessionNotFound) {
+                CallErrorCode::SessionNotFound
+            } else {
+                CallErrorCode::Other
+            }),
+            failure: None,
+        })?;
         let stream = Arc::new(stream);
         let (events, received) = mpsc::channel(1);
         let (d, watched, watching) = (self.clone(), stream.clone(), self.life.ctx().clone());

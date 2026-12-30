@@ -31,4 +31,6 @@ uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
 attn-harness = { path = "../attn-harness" }
+attn-links = { path = "../attn-links" }
 attn-rt = { path = "../attn-rt" }
+tokio = { version = "=1.55.0", features = ["net", "rt-multi-thread", "sync"] }
