@@ -1142,7 +1142,9 @@ func TestAnACPChatAndAChatSwitchedFromClaudeToACPStayUncompacted(t *testing.T) {
 	w.HeadlessTask().AnswerWithCache("filled", 300_000, 5*time.Minute)
 	idleRows(t, app, switched, 0)
 
+	done := w.PassesOf(pausepoint.ChatSwitchDone)
 	switchTo(t, app, switched, "switch-1", fakeagent.Codex, "gpt-6.2-astra")
+	<-done
 	w.advance(6 * time.Minute)
 	mark = sendToChat(t, app, switched, "after-switch", "first on codex")
 	got := w.AwaitACPRead(acpPrompt)

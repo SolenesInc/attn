@@ -73,7 +73,7 @@ impl Daemon {
         if let Some(copy) = saved.copy.filter(|copy| !copy.is_empty()) {
             self.apply_session_copy(ctx, copy).await?;
         }
-        self.relearn_monitor_adapter(session).await;
+        self.relearn_monitor_adapter_locked(session).await;
         pausepoint::at(pausepoints::CHAT_SWITCH_SAVED).await;
         let still = self.chat_leaves_for(session, to).await?;
         if !still || self.agent_of(session).await != to.harness {
@@ -111,6 +111,9 @@ impl Daemon {
         let facts = vec![Event::new(SESSION_REREGISTERED, session)];
         self.store.set_session_agent(session, to, facts).await?;
         crashpoint::at(pausepoints::CHAT_SWITCH_SAVED).await;
+        if !remote {
+            self.relearn_monitor_adapter_locked(session).await;
+        }
         self.announce_committed().await;
         let copy = match remote {
             true => Some(self.store.home().session_copy(session).await?),
@@ -119,11 +122,49 @@ impl Daemon {
         Ok(SessionAgentSaveResult { copy })
     }
 
-    async fn relearn_monitor_adapter(&self, session: &str) {
+    pub async fn chat_switch_failed(&self, session: &str) {
+        if let Err(err) = self.relearn_monitor_adapter(self.life.ctx(), session).await {
+            self.logf(&format!(
+                "chat {session}: sync monitor after a switch that failed: {err}"
+            ));
+            return;
+        }
+        let Ok(chat) = self.chat_of(session).await else {
+            return;
+        };
+        if let Err(err) = chat.goes_on_with(session).await {
+            self.logf(&format!(
+                "chat {session}: go on after a switch that failed: {err}"
+            ));
+        }
+    }
+
+    pub async fn relearn_monitor_adapter(
+        &self,
+        ctx: &CancelCtx,
+        session: &str,
+    ) -> Result<(), Error> {
+        let Some(monitor) = self.session_monitor(session) else {
+            return Ok(());
+        };
+        let agent = self.agent_of(session).await;
+        if agent.is_empty() || monitor.agent() == agent {
+            return Ok(());
+        }
+        let _switching = ctx.wait(self.chats.switching.lock(session.into())).await?;
+        self.relearn_monitor_adapter_locked(session).await;
+        Ok(())
+    }
+
+    pub async fn relearn_monitor_adapter_locked(&self, session: &str) {
         let Some(monitor) = self.session_monitor(session) else {
             return;
         };
-        monitor.switched(&self.agent_of(session).await).await;
+        let agent = self.agent_of(session).await;
+        if agent.is_empty() || monitor.agent() == agent {
+            return;
+        }
+        monitor.switched(&agent).await;
         self.push_monitor_policy(session).await;
     }
 }

@@ -94,6 +94,9 @@ pub trait AgentsInterface {
         session: &str,
         to: &Choice,
     ) -> Result<(), Error>;
+    async fn chat_switch_failed(&self, session: &str);
+    async fn relearn_monitor_adapter(&self, ctx: &CancelCtx, session: &str) -> Result<(), Error>;
+    async fn relearn_monitor_adapter_locked(&self, session: &str);
     async fn send_to_chat(
         self: &Arc<Self>,
         ctx: &CancelCtx,

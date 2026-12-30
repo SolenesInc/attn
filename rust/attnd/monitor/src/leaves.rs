@@ -194,6 +194,11 @@ impl Daemon {
         let terminal = self.primary_terminal(&session).await;
         let monitor = self.monitor_in_terminal(&terminal, &session).await;
         let monitor = monitor.ok_or_else(|| format!("session {session}: no monitor runs it"))?;
+        if _switching.is_some() {
+            self.relearn_monitor_adapter_locked(&session).await;
+        } else {
+            self.relearn_monitor_adapter(ctx, &session).await?;
+        }
         let placed = monitor.place(ctx, delivery).await;
         if rings {
             pausepoint::at(pausepoints::RING_PLACEMENT_ANSWERING).await;

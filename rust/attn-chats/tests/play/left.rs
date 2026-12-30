@@ -79,6 +79,7 @@ pub async fn play(stage: &mut Stage) {
     }
     assert!(stage.runs(), "the program ended before its chat was taken");
     let left = Left::of(stage).await;
+    stage.change_world(&json!({"agent": "opencode"}));
     stage.spawn().await;
     let launch =
         json!({"do": "launch", "harness": "opencode", "reason": "start", "out_of_time": true});

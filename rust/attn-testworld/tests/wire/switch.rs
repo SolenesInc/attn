@@ -443,3 +443,51 @@ fn pick_failure_sync_under_concurrent_dismiss_matches_chat_head() {
         "Session.pick_failure must match cleared Head.pick_failure: {after:?}"
     );
 }
+
+#[test]
+fn waiting_words_and_later_words_go_to_the_new_harness_after_takeover_fails_past_save() {
+    let mut w = World::new(&[CLAUDE, CODEX]);
+    let app = w.app();
+    let chat = w.claude_chat(&app, "");
+    says(&w, &app, &chat, "first");
+    let left = w.pause_at("chat-switch-left");
+    let saved = w.pause_at("chat-switch-saved");
+    app.pick_harness(&chat, CODEX);
+    let held_left = left.held();
+    app.say_to_chat(&chat, "waiting after save");
+    held_left.release();
+    let held_saved = saved.held();
+    w.advance(SWITCH_TRIPWIRE);
+    app.watch_chat(&chat)
+        .await_shown(|shown| !failures(shown).is_empty());
+    held_saved.release();
+    app.await_chat_row(&chat, "assistant: you said: waiting after save");
+    await_harness(&mut w, &chat, CODEX);
+    assert_eq!(
+        app.chat_state(&chat)
+            .pick_failure
+            .as_ref()
+            .map(|f| f.kind.as_str()),
+        Some("switch_failed")
+    );
+
+    let mut w2 = World::new(&[CLAUDE, CODEX]);
+    let app2 = w2.app();
+    let chat2 = w2.claude_chat(&app2, "");
+    says(&w2, &app2, &chat2, "first");
+    let delivering = w2.pause_at("session-input-delivering");
+    let awaits_input = w2.pause_at("chat-switch-awaits-input");
+    app2.send_to_chat(&chat2, "in flight");
+    let held_delivering = delivering.held();
+    app2.pick_harness(&chat2, CODEX);
+    let held_awaits = awaits_input.held();
+    w2.advance(SWITCH_TRIPWIRE);
+    app2.watch_chat(&chat2)
+        .await_shown(|shown| !failures(shown).is_empty());
+    held_awaits.release();
+    held_delivering.release();
+    app2.await_chat_row(&chat2, "assistant: you said: in flight");
+    app2.say_to_chat(&chat2, "after failed takeover");
+    app2.await_chat_row(&chat2, "assistant: you said: after failed takeover");
+    await_harness(&mut w2, &chat2, CODEX);
+}

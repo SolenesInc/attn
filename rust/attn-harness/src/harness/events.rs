@@ -205,6 +205,11 @@ pub trait Events: Send + Sync {
         session: &'a str,
         to: Choice,
     ) -> BoxFuture<'a, Result<(), Error>>;
+
+    /// A switch failed after another harness already owns the session; that harness takes it on.
+    fn switch_failed<'a>(&'a self, _session: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

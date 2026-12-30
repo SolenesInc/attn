@@ -363,7 +363,7 @@ async fn switch_to_attnx(stage: &mut Stage) {
     while !stage.step.said.iter().any(|said| said.contains("left")) {
         next(stage, "claude never left for attnx").await;
     }
-    stage.change_world(&json!({"agent": "attnx"}));
+    stage.put(json!({"agent": "attnx"})).await;
     stage.harness = "attnx".into();
     stage.is_attnx = true;
     stage
@@ -382,7 +382,7 @@ async fn switch_to_acp(stage: &mut Stage) {
     while !stage.step.said.iter().any(|said| said.contains("left")) {
         next(stage, "claude never left for opencode").await;
     }
-    stage.change_world(&json!({"agent": "opencode"}));
+    stage.put(json!({"agent": "opencode"})).await;
     stage.harness = "opencode".into();
     stage
         .tell(json!({"do": "model", "harness": "opencode"}))

@@ -161,6 +161,9 @@ pub trait ChatPart: Send + Sync {
         turn: PickTurn,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
+    /// Takes the chat on after a switch failed, holding it and serving anything waiting.
+    fn goes_on_with<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Result<(), Error>>;
+
     fn approve<'a>(
         &'a self,
         ctx: &'a CancelCtx,

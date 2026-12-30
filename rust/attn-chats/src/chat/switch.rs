@@ -158,8 +158,8 @@ impl Harness {
 }
 
 impl Harness {
-    /// Takes a chat back that no other harness took over, and reports that.
-    async fn goes_on_with(&self, session: &str) -> Result<(), Error> {
+    /// Takes a chat on after a switch failed, and reports that.
+    pub async fn goes_on_with(&self, session: &str) -> Result<(), Error> {
         let chat = self.chat(session).await?;
         let has_it = self.host().sessions().get(session).await;
         let stays = has_it.is_none_or(|session| session.agent == *self.id());
@@ -326,6 +326,10 @@ impl Chat {
         if head.harness == *id {
             return Ok(true);
         }
+        let owner = self.host().sessions().get(&self.id).await;
+        if owner.is_some_and(|session| !session.agent.is_empty() && session.agent != *id) {
+            return Ok(false);
+        }
         let Some(left) = self.log.hold(id).await? else {
             return Ok(false);
         };
@@ -375,7 +379,10 @@ impl Chat {
                 return;
             };
             chat.logf(&format!("switch to {}: {err}", to.harness));
-            if let Err(err) = chat.h.goes_on_with(&chat.id).await {
+            let has_it = chat.host().sessions().get(&chat.id).await;
+            if has_it.is_some_and(|session| session.agent != *chat.h.id()) {
+                chat.host().events().switch_failed(&chat.id).await;
+            } else if let Err(err) = chat.h.goes_on_with(&chat.id).await {
                 chat.logf(&format!("go on after a switch that failed: {err}"));
             }
         });

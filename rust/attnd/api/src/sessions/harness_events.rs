@@ -242,4 +242,8 @@ impl Events for HarnessEvents {
     ) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async move { self.d().chat_left(ctx, session, &to).await })
     }
+
+    fn switch_failed<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.d().chat_switch_failed(session).await })
+    }
 }

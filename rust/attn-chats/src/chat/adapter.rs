@@ -300,6 +300,13 @@ impl ChatPart for Chats {
         })
     }
 
+    fn goes_on_with<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Result<(), Error>> {
+        let session = session.to_string();
+        self.0
+            .chats()
+            .to_the_end(|chats| async move { chats.goes_on_with(&session).await })
+    }
+
     fn approve<'a>(
         &'a self,
         ctx: &'a CancelCtx,
