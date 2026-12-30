@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A failed start after going back hides the later turns of the chat",
+  "at": "2026-12-30T12:15:27.402Z",
+  "detail": "Trigger: in a chat with one branch, the user goes back to an earlier message or edits it, sends, and the agent does not start or ends before it reads the message.\n\nEffect: the turns after that point disappear from the chat, and the app hides the tree that leads back to them. A daemon restart does not bring them back. The turns stay stored. From the code, they become reachable again once a later message in that chat is read.\n\nCause: Kept::turn (rust/attn-harness/src/chatlog/session/tree.rs) makes the new branch live before the agent starts. Kept::set (writer.rs:477) then calls leave_place for the message that went back, so tree_at counts 1 branch, and has_branches (native/crates/attn-app/src/chat/tree.rs:308) and the phone hide the tree.\n\nFix: keep the way back to the earlier branch when the first message of a new branch goes back unread.\n\nFound by reading the code at 36d9996a2e. Not reproduced in an app. v0.19.0 kept the row, so it has no such problem.\n"
+}
