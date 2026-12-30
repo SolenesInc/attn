@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "7fbd59b3f8e79730e0cf4f05b67f837faf37ed55",
+  "head": "c40095118cc5d02f993cc17837c217bed4406f24",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 249.661,
+    "ranOn": "c40095118cc5d02f993cc17837c217bed4406f24"
+  },
+  "noMediaReason": "Crash fix and disconnected idle-rest fix with no visual change; flow shown in mermaid diagram",
+  "recordings": []
+}
