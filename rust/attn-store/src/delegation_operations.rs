@@ -116,7 +116,9 @@ fn record(row: &Row) -> rusqlite::Result<(DelegationOperationRecord, String, Str
         session_id: row.get(5)?,
         created_at: row.get(22)?,
         updated_at: row.get(23)?,
-        directory: Some(directory).filter(|text| !text.is_empty()),
+        directory: Some(directory)
+            .filter(|text| !text.is_empty())
+            .map(Into::into),
         branch: Some(branch).filter(|text| !text.is_empty()),
         worktree_path: Some(worktree_path).filter(|text| !text.is_empty()),
         ..DelegationOperation::default()

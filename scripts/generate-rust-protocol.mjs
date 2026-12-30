@@ -83,10 +83,15 @@ function fieldType(model, name, schema) {
   return isModelReference(schema) && isInCycle(modelName(schema.$ref), model) ? `Box<${type}>` : type;
 }
 
+const privateFields = new Map([
+  ['CheckoutInspection', new Set(['exists', 'is_directory'])],
+]);
+
 function renderField(model, name, schema, required) {
   const type = fieldType(model, name, schema);
-  if (required) return `    pub ${fieldName(name)}: ${type},`;
-  return `    #[serde(skip_serializing_if = "Option::is_none")]\n    pub ${fieldName(name)}: Option<${type}>,`;
+  const visibility = privateFields.get(model)?.has(name) ? 'pub(crate) ' : 'pub ';
+  if (required) return `    ${visibility}${fieldName(name)}: ${type},`;
+  return `    #[serde(skip_serializing_if = "Option::is_none")]\n    ${visibility}${fieldName(name)}: Option<${type}>,`;
 }
 
 function readerOf(type, required) {
@@ -183,9 +188,11 @@ pub trait Command {
 }
 `;
 
+const customTypes = new Set(['DisplayReason', 'SavedPath']);
+
 const items = [...models].map(([name, schema]) => {
   if (isStruct(schema)) return renderStruct(name, structs.get(name));
-  if (name === 'DisplayReason') return 'pub use crate::DisplayReason;';
+  if (customTypes.has(name)) return `pub use crate::${name};`;
   if (schema.type === 'string') return `pub type ${name} = String;`;
   throw new Error(`${name}: unsupported top-level schema`);
 });

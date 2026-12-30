@@ -11,6 +11,7 @@ use attn_git::git::{Operation, generate_worktree_path};
 use attn_git::{Error, Result};
 use attn_protocol::{
     CheckoutDirectory, CheckoutInspectMessage, CheckoutInspection, CheckoutRef, DelegateCheckout,
+    PathPresence, SavedPath,
 };
 use attn_rt::golang::{filepath, quote, rfc3339_nano};
 use attn_rt::{CancelCtx, CtxError};
@@ -80,10 +81,10 @@ impl Daemon {
                 .await
                 .is_some()
         {
-            return Ok(CheckoutInspection {
-                cwd,
-                ..CheckoutInspection::default()
-            });
+            return Ok(CheckoutInspection::new(
+                SavedPath::new(cwd),
+                PathPresence::Missing,
+            ));
         }
         self.inspect_checkout(ctx, msg).await
     }
@@ -99,12 +100,8 @@ impl Daemon {
             return Err(err.clone());
         }
         self.require_finished_checkout(&cwd).await?;
-        let mut result = CheckoutInspection {
-            cwd,
-            exists: !local.missing(),
-            is_directory: local.present(),
-            ..CheckoutInspection::default()
-        };
+        let mut result =
+            CheckoutInspection::new(SavedPath::new(cwd.clone()), local.inspection().presence());
         if !local.present() {
             return Ok(result);
         }
@@ -116,17 +113,17 @@ impl Daemon {
                 let out = out.unwrap_or_else(|failed| failed.output);
                 String::from_utf8_lossy(&out).trim().to_string()
             };
-            let Ok(root) = client.repo_root(&ctx, &result.cwd).await else {
+            let Ok(root) = client.repo_root(&ctx, &cwd).await else {
                 return Ok(result);
             };
             result.repo_root = canonical(&root).await;
             let main_repo = client.resolve_main_repo_path(&ctx, &root).await;
             result.main_repo = canonical(&main_repo).await;
-            let below = filepath::rel(&result.repo_root, &result.cwd);
+            let below = filepath::rel(&result.repo_root, &cwd);
             if let Some(below) = below.ok().filter(|below| below != ".") {
                 result.repository_subdir = below;
             }
-            result.branch = output(&result.cwd, &["symbolic-ref", "--short", "HEAD"]).await;
+            result.branch = output(&cwd, &["symbolic-ref", "--short", "HEAD"]).await;
             let repo = &result.main_repo;
             if let Ok(Some(id)) = client.origin_identity(&ctx, repo).await
                 && !id.name.is_empty()
@@ -255,7 +252,7 @@ impl Daemon {
             session_id: session.into(),
             machine: Some(host.into()),
             agent: agent.into(),
-            cwd: inspection.cwd.clone(),
+            cwd: inspection.cwd.as_unverified_str().into(),
             branch: inspection.branch.clone(),
             repository_root: inspection.main_repo.clone(),
             repository_subdir: inspection.repository_subdir.clone(),
@@ -307,7 +304,7 @@ impl Daemon {
 /// The folder that a request to this machine asks about.
 async fn asked_folder(msg: &CheckoutInspectMessage) -> Result<String> {
     let path = saved_here(
-        &msg.cwd,
+        msg.cwd.as_unverified_str(),
         "the request came to the machine that it asks about",
     );
     canonical_checkout_path(path).await

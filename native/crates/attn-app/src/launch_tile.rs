@@ -207,7 +207,8 @@ fn made_worktree(session: &Session, launch: &SessionLaunch, facts: &Facts) -> Op
     let used = facts.sessions.iter().any(|other| {
         other.id != session.id
             && other.host.is_none()
-            && (other.directory == made || other.directory.starts_with(&inside))
+            && (other.directory.as_unverified_str() == made
+                || other.directory.as_unverified_str().starts_with(&inside))
     });
     let said = if used {
         "Close keeps this worktree while a terminal runs in it:"
@@ -219,12 +220,15 @@ fn made_worktree(session: &Session, launch: &SessionLaunch, facts: &Facts) -> Op
 
 fn place(session: &Session, facts: &Facts) -> String {
     let outpost = crate::desktop::host::outpost_of(session, &facts.outposts);
-    [Some(session.directory.clone()), outpost]
-        .into_iter()
-        .flatten()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ")
+    [
+        Some(session.directory.as_unverified_str().to_owned()),
+        outpost,
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join(" · ")
 }
 
 fn steps(session: &Session, launch: &SessionLaunch, facts: &Facts, now_ms: i64) -> Checklist {
@@ -312,7 +316,7 @@ fn open_terminal(state: &mut State, session: &str, tx: &mut Tx) {
     let Some(failed) = state.facts.sessions.iter().find(|s| s.id == session) else {
         return;
     };
-    let path = failed.directory.clone();
+    let path = failed.directory.as_unverified_str().to_owned();
     let host = failed.host.clone();
     let (desktop, anchor) = state
         .facts

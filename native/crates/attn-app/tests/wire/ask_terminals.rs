@@ -781,7 +781,7 @@ fn cmd_clicking_a_markdown_link_in_an_ask_shell_shows_the_shells_file_in_a_tab()
 
     let mut state = one_desktop(vec![Session {
         host: Some("mac".into()),
-        directory: root.clone(),
+        directory: root.clone().into(),
         ..api_working()
     }]);
     state.settings = Some(

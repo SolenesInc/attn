@@ -999,7 +999,7 @@ impl Daemon {
                 Some((host, false)) => host,
             };
             if !self.same_machine(&host, target)
-                || !path_at_or_below(&place(&session.directory).await, &wanted)
+                || !path_at_or_below(&place(session.directory.as_unverified_str()).await, &wanted)
             {
                 continue;
             }
@@ -1038,8 +1038,8 @@ impl Daemon {
             }
             let directory = match here {
                 true => normalized(&self.local_directory(&session).await).await,
-                false if session.directory.trim().is_empty() => continue,
-                false => filepath::clean(session.directory.trim()),
+                false if session.directory.trimmed().is_empty() => continue,
+                false => filepath::clean(session.directory.trimmed().as_unverified_str()),
             };
             if !path_at_or_below(&directory, &root) {
                 continue;

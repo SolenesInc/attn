@@ -504,7 +504,7 @@ impl PluginConversations {
                 "agent {agent} does not resume conversations, so conversation {id} cannot be picked up"
             )));
         }
-        let ask = !of.dir_missing && declares(&driver, "resume_availability");
+        let ask = !of.dir_missing.is_missing() && declares(&driver, "resume_availability");
         (!ask).then(|| Availability {
             resumable: true,
             ..Availability::default()

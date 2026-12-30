@@ -311,7 +311,7 @@ impl Files<'_> {
             label: labels.shown(&id, &directory, &agent),
             id,
             agent,
-            directory,
+            directory: directory.into(),
             member_name: match member_key {
                 Some(_) => Some(row.get(1)?),
                 None => None,

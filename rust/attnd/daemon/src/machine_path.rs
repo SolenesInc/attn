@@ -43,7 +43,7 @@ impl Daemon {
         let place = self.store.session_host(&session.id).await;
         let here = place.is_some_and(|(host, copied)| copied || self.is_here(&host));
         match here && !session.id.is_empty() {
-            true => session.directory.trim().into(),
+            true => session.directory.trimmed().into_unverified_string(),
             false => String::new(),
         }
     }

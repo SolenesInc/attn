@@ -47,7 +47,7 @@ func TestResumingASeedPreservesItsConversationAndProjectAssignment(t *testing.T)
 	if profile := protocol.Deref(resumed.ProfileID); profile != protocol.Deref(delegated.ProfileID) {
 		t.Errorf("the resume came back in profile %s, want the tender's own %s", profile, protocol.Deref(delegated.ProfileID))
 	}
-	if relaunched := sessionOfDelegate(t, w, string(session)); relaunched.Directory != delegated.Directory {
+	if relaunched := sessionOfDelegate(t, w, string(session)); string(relaunched.Directory) != delegated.Directory {
 		t.Errorf("the relaunched session works in %s, want %s", relaunched.Directory, delegated.Directory)
 	}
 	if reopened := showSession(t, cli, string(session)); protocol.Deref(reopened.ClosedAt) != "" {

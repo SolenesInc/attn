@@ -300,7 +300,7 @@ impl Daemon {
             let store = self.store.for_profile(&profile.unwrap_or_default());
             let session = store.session(&caller.session).await;
             if let Some(session) = session.filter(|session| !session.directory.is_empty()) {
-                return Ok(session.directory);
+                return Ok(session.directory.into_unverified_string());
             }
         }
         Err("this caller has no session folder to resolve the ask's images against; name each image by its absolute path".into())

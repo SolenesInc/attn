@@ -1677,7 +1677,7 @@ fn tab_name(state: &State, machines: &crate::machine::Machines, tab: &Reference)
         Reference::Terminal(session) => (state.facts.sessions.iter())
             .find(|s| s.id == *session)
             .map(|s| {
-                let folder = s.directory.trim_end_matches('/');
+                let folder = s.directory.as_unverified_str().trim_end_matches('/');
                 let folder = folder
                     .rsplit('/')
                     .next()

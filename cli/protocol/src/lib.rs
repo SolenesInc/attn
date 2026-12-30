@@ -1,3 +1,4 @@
+mod checkout;
 pub mod display_reason;
 #[rustfmt::skip]
 mod generated;
@@ -6,11 +7,14 @@ pub mod go_values;
 mod object;
 #[rustfmt::skip]
 mod placements;
+mod saved_path;
 pub mod session_id;
 
+pub use checkout::PathPresence;
 pub use display_reason::DisplayReason;
 pub use generated::*;
 pub use placements::*;
+pub use saved_path::SavedPath;
 
 impl HarnessAdapter {
     /// Whether a launch may try the adapter: installed, or still being checked.

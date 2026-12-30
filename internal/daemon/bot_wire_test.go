@@ -128,7 +128,7 @@ func TestABotIsMadeWithItsChatAndFolderAndItsChatClosesOnlyWhenTheBotIsRemoved(t
 		t.Fatalf("the bot folder %s: %v", made.Folder, err)
 	}
 	chat := testworld.AwaitSession(app, string(made.SessionID), func(s protocol.Session) bool {
-		return s.Kind == protocol.SessionKindChat && s.Label == "Ledger" && protocol.Deref(s.Bot) == made.ID && s.Directory == made.Folder
+		return s.Kind == protocol.SessionKindChat && s.Label == "Ledger" && protocol.Deref(s.Bot) == made.ID && string(s.Directory) == made.Folder
 	})
 	if chat.Agent != "claude" {
 		t.Errorf("the bot chat runs %s, want the new chat default, claude", chat.Agent)

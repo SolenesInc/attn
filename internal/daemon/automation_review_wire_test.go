@@ -34,7 +34,7 @@ func TestAReviewRequestStartsOneReviewerOnTheHeadGitHubNames(t *testing.T) {
 		t.Errorf("the run's provenance = %+v, want the validated pull request github.test/acme/shop#42 at %s", first.Automation, r.head)
 	}
 	reviewer := testworld.AwaitSession(r.app, string(session), func(s protocol.Session) bool { return s.Label == "shop#42 · claude-sonnet-fake" })
-	if head := strings.TrimSpace(runGit(t, reviewer.Directory, "rev-parse", "HEAD")); head != r.head {
+	if head := strings.TrimSpace(runGit(t, string(reviewer.Directory), "rev-parse", "HEAD")); head != r.head {
 		t.Errorf("the reviewer's checkout is at %s, want the requested head %s", head, r.head)
 	}
 	if shown, err := r.cli.SeedShow("", seed); err != nil || shown.Seed.Title != "Review shop#42 · claude-sonnet-fake" {
@@ -318,7 +318,7 @@ func TestEachManualReviewChecksOutItsOwnHead(t *testing.T) {
 			t.Fatal(err)
 		}
 		reviewer := testworld.AwaitSession(r.app, string(protocol.Deref(run.SessionID)), func(s protocol.Session) bool { return s.Directory != "" })
-		if got := strings.TrimSpace(runGit(t, reviewer.Directory, "rev-parse", "HEAD")); got != head {
+		if got := strings.TrimSpace(runGit(t, string(reviewer.Directory), "rev-parse", "HEAD")); got != head {
 			t.Errorf("review %d checked out %s in %s, want %s", i, got, reviewer.Directory, head)
 		}
 		r.w.Launched(string(reviewer.ID))
@@ -421,7 +421,7 @@ func TestAReviewWithNoOverrideFetchesIntoTheRepositoryStoreOverThePersonsOwnRemo
 
 	delivered := r.awaitNewRun(1, "delivered")
 	reviewer := testworld.AwaitSession(r.app, string(protocol.Deref(delivered.SessionID)), func(s protocol.Session) bool { return s.Label == "shop#42 · claude-sonnet-fake" })
-	if got := strings.TrimSpace(runGit(t, reviewer.Directory, "rev-parse", "HEAD")); got != r.head {
+	if got := strings.TrimSpace(runGit(t, string(reviewer.Directory), "rev-parse", "HEAD")); got != r.head {
 		t.Errorf("the reviewer's checkout is at %s, want %s", got, r.head)
 	}
 	if origin := strings.TrimSpace(runGit(t, store, "config", "remote.origin.url")); origin != "git@github.test:acme/shop.git" {
@@ -607,7 +607,7 @@ func TestAFailedAutomationContinuationCannotQuietlyCloseAPlotOverOpenWork(t *tes
 	r.stop(reviewer)
 	child := gardenNudgePlant(t, r.cli, "", "follow-up review", seed)
 	worktree := testworld.AwaitSession(r.app, string(session), func(s protocol.Session) bool { return s.Directory != "" }).Directory
-	if err := os.Rename(worktree, filepath.Join(r.w.Dir, "removed-worktree")); err != nil {
+	if err := os.Rename(string(worktree), filepath.Join(r.w.Dir, "removed-worktree")); err != nil {
 		t.Fatal(err)
 	}
 	r.rerequest(42)

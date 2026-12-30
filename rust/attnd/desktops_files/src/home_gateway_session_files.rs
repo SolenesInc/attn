@@ -108,7 +108,7 @@ impl Daemon {
         let host = self.session_place(session).await.outpost().to_owned();
         let folder = match host.is_empty() {
             true => self.local_directory(&shown).await,
-            false => shown.directory,
+            false => shown.directory.into_unverified_string(),
         };
         let mut folders = vec![folder.clone()];
         if host.is_empty() {

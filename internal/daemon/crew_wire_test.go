@@ -209,7 +209,7 @@ func TestWakingAMemberStartsOneDayWhereItWorksAndBindsItOnTheRoster(t *testing.T
 	}
 	w.Launched(string(woken.SessionID))
 	session := testworld.AwaitSession(app, string(woken.SessionID), func(s protocol.Session) bool { return protocol.Deref(s.CrewMember) == "trellis" })
-	if session.Directory != workDir || session.Label != "Trellis" || session.ProfileID != woken.ProfileID {
+	if string(session.Directory) != workDir || session.Label != "Trellis" || session.ProfileID != woken.ProfileID {
 		t.Errorf("day = dir %q label %q profile %q, want %q, Trellis, %q", session.Directory, session.Label, session.ProfileID, workDir, woken.ProfileID)
 	}
 	testworld.Await(app, protocol.EventCrewUpdated, func(e protocol.CrewUpdatedMessage) bool {
@@ -229,7 +229,7 @@ func TestWakingAMemberStartsOneDayWhereItWorksAndBindsItOnTheRoster(t *testing.T
 	keel := startCrew(t, cli, "keel", "")
 	w.Launched(string(keel.SessionID))
 	homeDay := testworld.AwaitSession(app, string(keel.SessionID), func(s protocol.Session) bool { return s.Directory != "" })
-	if homeDay.Directory != crewHome(w, "keel") {
+	if string(homeDay.Directory) != crewHome(w, "keel") {
 		t.Errorf("a member with no recorded cwd launched in %q, want its home %q", homeDay.Directory, crewHome(w, "keel"))
 	}
 

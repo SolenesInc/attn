@@ -398,7 +398,7 @@ func TestADelegationByOwnerAndNameFollowsOnlyThePinOfTheRepositoryItResolvesTo(t
 		}
 		held[pausepoint.LaunchStepRunning].Await()
 		delegate := testworld.AwaitSession(app, string(operation.SessionID), func(s protocol.Session) bool { return s.Directory != "" })
-		if delegate.Host != nil || delegate.Directory != shop {
+		if delegate.Host != nil || string(delegate.Directory) != shop {
 			t.Errorf("delegating acme/shop, held only as other.test/acme/shop at the home while forge.test/acme/shop is pinned to far, placed the delegate in %s on %q; want the home's clone %s", delegate.Directory, protocol.Deref(delegate.Host), shop)
 		}
 		app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: operation.SessionID})
@@ -429,7 +429,7 @@ func TestADelegationOfAFullIdentityPinnedToTheHomeGoesThereWhileTheCallersMachin
 		}
 		held[pausepoint.LaunchStepRunning].Await()
 		delegate := testworld.AwaitSession(app, string(operation.SessionID), func(s protocol.Session) bool { return s.Directory != "" })
-		if delegate.Host != nil || delegate.Directory != shop {
+		if delegate.Host != nil || string(delegate.Directory) != shop {
 			t.Errorf("the delegation of %s pinned to the home started in %s on %q; want the home's clone %s", routedRepository, delegate.Directory, protocol.Deref(delegate.Host), shop)
 		}
 		app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: operation.SessionID})

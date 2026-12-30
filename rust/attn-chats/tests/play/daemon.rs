@@ -985,7 +985,7 @@ impl HostSessions for Daemon {
         let world = self.now();
         soon((id == self.cfg.session).then(|| Session {
             id: id.into(),
-            directory: world.dir,
+            directory: world.dir.into(),
             agent: world.agent,
             kind: Kind::Chat.as_str().into(),
             state: world.state,

@@ -18,7 +18,7 @@ fn session(id: &str, label: &str, usage: Option<SessionUsage>) -> Session {
     Session {
         id: format!("s-{id}"),
         label: label.into(),
-        directory: format!("/work/{id}"),
+        directory: format!("/work/{id}").into(),
         profile_id: "work".into(),
         usage,
         ..Session::default()
@@ -1093,7 +1093,7 @@ fn closed_orchestrator(id: &str, label: &str, dispatcher: &str) -> ClosedDispatc
             id: format!("s-{id}"),
             label: label.into(),
             agent: "claude".into(),
-            directory: format!("/work/{id}"),
+            directory: format!("/work/{id}").into(),
             profile_id: "work".into(),
             closed_at: Some("2026-11-27T18:00:00Z".into()),
             ..SessionLedgerEntry::default()

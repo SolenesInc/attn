@@ -902,7 +902,7 @@ impl Chat {
         if starting.dir.is_empty()
             && let Some(session) = self.host().sessions().get(&self.id).await
         {
-            starting.dir = session.directory;
+            starting.dir = session.directory.into_unverified_string();
         }
         let ctx = &starting.ctx;
         let head = self.log.head().await?;

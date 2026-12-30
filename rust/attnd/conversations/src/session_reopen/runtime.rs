@@ -179,7 +179,7 @@ impl Daemon {
             )
         })?;
         let host = text(&entry.host).to_string();
-        let directory = entry.directory.clone();
+        let directory = entry.directory.as_unverified_str().to_string();
         let verdict = self.resolve_reopen(protection.ctx(), &entry).await;
         let verdict =
             verdict.map_err(|err| format!("resolve reopen eligibility for session {id}: {err}"))?;
@@ -348,7 +348,7 @@ impl Daemon {
             let closed = attn_protocol::Session {
                 id: id.into(),
                 host: entry.host.clone(),
-                directory: directory.clone(),
+                directory: directory.clone().into(),
                 agent: entry.agent.clone(),
                 kind: entry.kind.clone(),
                 profile_id: profile.clone(),
@@ -437,7 +437,7 @@ impl Daemon {
             .session(id)
             .await;
         let mut session = session.ok_or_else(|| format!("session {id} did not open again"))?;
-        session.directory = directory;
+        session.directory = directory.into();
         self.store
             .add_checked_unless_teardown(session.clone(), "")
             .await?;

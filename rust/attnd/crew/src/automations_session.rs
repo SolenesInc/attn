@@ -128,7 +128,8 @@ impl Daemon {
             .for_profile(&request.ids.profile_id)
             .session_ledger_entry(session)
             .await
-            && (filepath::clean(&existing.directory) != filepath::clean(directory)
+            && (filepath::clean(existing.directory.as_unverified_str())
+                != filepath::clean(directory)
                 || existing.agent != request.launch.agent)
         {
             return Err("persisted session does not match automation snapshot".into());
@@ -388,7 +389,8 @@ impl Daemon {
             .await;
         let agrees = session.is_some_and(|session| {
             session.profile_id == ids.profile_id
-                && filepath::clean(&session.directory) == filepath::clean(directory)
+                && filepath::clean(session.directory.as_unverified_str())
+                    == filepath::clean(directory)
         });
         match agrees {
             true => Ok(()),

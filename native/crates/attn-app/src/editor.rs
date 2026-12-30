@@ -30,7 +30,7 @@ pub fn take_editor_launches() -> Vec<EditorLaunch> {
 pub(crate) fn unavailable(session: Option<&attn_protocol::Session>) -> Option<&'static str> {
     match session {
         None => Some("No active session"),
-        Some(s) if s.directory.trim().is_empty() => Some("No session folder"),
+        Some(s) if s.directory.trimmed().is_empty() => Some("No session folder"),
         Some(_) => None,
     }
 }
@@ -42,7 +42,7 @@ pub(crate) fn open_session(state: &mut State, session: &str, tx: &mut Tx) {
         return;
     }
     let session = session.expect("unavailable without a session");
-    let folder = session.directory.trim().to_owned();
+    let folder = session.directory.trimmed().into_unverified_string();
     let refused =
         crate::machine::Machines::of(&state.facts).refuse_open(&folder, session.host.as_deref());
     if let Some(refusal) = refused {

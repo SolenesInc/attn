@@ -41,7 +41,7 @@ fn agent(id: &str, label: &str) -> Session {
         id: format!("s-{id}"),
         label: label.into(),
         agent: "claude".into(),
-        directory: format!("/work/{id}"),
+        directory: format!("/work/{id}").into(),
         profile_id: "work".into(),
         ..Session::default()
     }

@@ -206,7 +206,7 @@ impl Daemon {
         let host = self.machine_id_of(machine);
         let ctx = CancelCtx::background();
         let seen = self.inspect_remote_checkout(&ctx, &host, path).await?;
-        Ok(seen.cwd)
+        Ok(seen.cwd.into_unverified_string())
     }
 
     /// The state of this outpost's connection to its home, the home's name, and the last error.

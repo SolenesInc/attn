@@ -99,7 +99,7 @@ func TestARetriedOutpostLaunchAdoptsTheWorktreeWhoseAfterHookFailedAndRunsTheHoo
 	failed := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
 		return strings.Contains(launchShape(s.Launch), " worktree:failed(")
 	})
-	if failed.Directory != path {
+	if string(failed.Directory) != path {
 		t.Errorf("after the outpost after hook failed, session directory = %q, want the created worktree %s", failed.Directory, path)
 	}
 
@@ -108,7 +108,7 @@ func TestARetriedOutpostLaunchAdoptsTheWorktreeWhoseAfterHookFailedAndRunsTheHoo
 		t.Fatalf("retry_launch after the hook was fixed = %s, want the launch to adopt its worktree and start", protocol.Deref(retried.Error))
 	}
 	started := testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil })
-	if started.Directory != path {
+	if string(started.Directory) != path {
 		t.Errorf("the retried session runs in %s, want the worktree the first run made at %s", started.Directory, path)
 	}
 	after := fakeagent.PlugWorktreeHookCall{Surface: "worktree.after_create", MainRepo: repo, Path: path, Branch: "brisk-heron"}
@@ -126,7 +126,7 @@ func TestARetriedOutpostLaunchAdoptsTheWorktreeWhoseAfterHookFailedAndRunsTheHoo
 		t.Fatalf("second checkout of existing branch on outpost = %s, want it started in the existing worktree", protocol.Deref(result.Error))
 	}
 	reused := testworld.AwaitSession(app, second, func(s protocol.Session) bool { return s.Launch == nil })
-	if reused.Directory != path {
+	if string(reused.Directory) != path {
 		t.Errorf("the second outpost checkout runs in %s, want the existing worktree %s", reused.Directory, path)
 	}
 	if calls := outpost.PlugWorktreeHookCalls(); len(calls) != 3 {

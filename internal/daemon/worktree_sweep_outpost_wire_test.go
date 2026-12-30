@@ -69,7 +69,7 @@ func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
 				return protocol.CheckoutInspection{
 					Exists:      true,
 					IsDirectory: true,
-					Cwd:         alias,
+					Cwd:         protocol.SavedPath(alias),
 					RepoRoot:    alias,
 					MainRepo:    repoAlias,
 					Branch:      "feat-other",

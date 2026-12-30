@@ -275,7 +275,9 @@ impl Daemon {
             .session(old)
             .await;
         let (name, data_root, of) = (&member.name, self.data_root_text(), member.clone());
-        let recorded = session.as_ref().map(|session| session.directory.clone());
+        let recorded = session
+            .as_ref()
+            .map(|session| session.directory.as_unverified_str().to_string());
         let short = session_id::short(old).into_owned();
         let directory = files::outside(move |fs| {
             require_crew_files(fs, &data_root, &of)?;

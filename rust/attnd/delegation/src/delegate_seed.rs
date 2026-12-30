@@ -104,7 +104,7 @@ impl Daemon {
             return Ok(String::new());
         };
         let repo = match launch.inspection.main_repo.trim() {
-            "" => launch.inspection.cwd.trim(),
+            "" => launch.inspection.cwd.as_unverified_str().trim(),
             repo => repo,
         };
         let repo = self.place(host, repo).await;

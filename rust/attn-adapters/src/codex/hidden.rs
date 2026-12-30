@@ -388,7 +388,7 @@ impl CodexShared {
         set(&mut resume, "threadId", conversation);
         set(&mut resume, "excludeTurns", &true);
         if let Some(shown) = sessions.get(session).await {
-            let (profile, dir) = (&shown.profile_id, &shown.directory);
+            let (profile, dir) = (&shown.profile_id, shown.directory.as_unverified_str());
             let cap = info.context_cap;
             let tools = self
                 .load_config(ctx, &mut config, cap, profile, dir)

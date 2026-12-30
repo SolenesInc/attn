@@ -345,8 +345,10 @@ pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
     let host = failed.host.clone();
     let folder = launch
         .cwd
-        .clone()
-        .unwrap_or_else(|| failed.directory.clone());
+        .as_ref()
+        .unwrap_or(&failed.directory)
+        .as_unverified_str()
+        .to_owned();
     let (runs, agent) = (Runs::of_kind(&failed.kind), failed.agent.to_string());
     let worktree = launch.worktree.clone().filter(|w| w.existing != Some(true));
     let mut launcher = Launcher::open(
@@ -2386,9 +2388,19 @@ fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
     }
     let same_place = match (&spawn.worktree, &launch.worktree) {
         (None, _) if launch.made_worktree.as_deref() == Some(spawn.path.as_str()) => true,
-        (None, None) => launch.cwd.as_deref() == Some(spawn.path.as_str()),
+        (None, None) => {
+            launch
+                .cwd
+                .as_ref()
+                .map(attn_protocol::SavedPath::as_unverified_str)
+                == Some(spawn.path.as_str())
+        }
         (Some(wanted), Some(was)) => {
-            launch.cwd.as_deref() == Some(spawn.path.as_str())
+            launch
+                .cwd
+                .as_ref()
+                .map(attn_protocol::SavedPath::as_unverified_str)
+                == Some(spawn.path.as_str())
                 && wanted.branch == was.branch
                 && wanted.starting_from == was.starting_from
                 && wanted.existing.unwrap_or(false) == was.existing.unwrap_or(false)

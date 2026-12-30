@@ -267,7 +267,7 @@ impl Daemon {
                 profile = owner.unwrap_or_default();
             }
             let caller = self.store.for_profile(&profile).session(&c.session).await;
-            let base = caller.map(|caller| caller.directory);
+            let base = caller.map(|caller| caller.directory.into_unverified_string());
             request.cwd_base = base.filter(|base| !base.is_empty());
         }
         let by = self.caller_actor(&c).await;

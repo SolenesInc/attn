@@ -907,7 +907,7 @@ pub(super) fn split_at(
     let id = uuid::Uuid::new_v4().to_string();
     let spawn = SpawnSessionMessage {
         id: id.clone(),
-        cwd: base.directory.clone(),
+        cwd: base.directory.as_unverified_str().to_owned(),
         host: base.host.clone().filter(|h| !h.is_empty()),
         placement: Some(SessionPlacement {
             desktop_id: Some(desktop.id.clone()),

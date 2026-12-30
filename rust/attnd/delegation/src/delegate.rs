@@ -384,9 +384,10 @@ impl Daemon {
             {
                 continue;
             }
-            let there = candidates.entry(other.directory.clone()).or_default();
+            let dir = other.directory.into_unverified_string();
+            let there = candidates.entry(dir.clone()).or_default();
             if there.is_empty() {
-                target.directories.push(other.directory);
+                target.directories.push(dir);
             }
             there.push(Occupant {
                 session: other.id,
@@ -519,7 +520,7 @@ impl Daemon {
         let placement = start.placement.filter(|_| !off_desktop);
         let msg = SpawnSessionMessage {
             id: start.session,
-            cwd: start.admission.inspection().cwd.clone(),
+            cwd: start.admission.inspection().cwd.as_unverified_str().into(),
             profile_id: start.profile_id,
             agent: worker.agent.clone(),
             kind: Some(worker.kind.as_str().into()),
@@ -607,7 +608,7 @@ impl Daemon {
                     agent: worker.agent.clone(),
                     from_chief: !record.chief_session_id.is_empty(),
                     profile_id: existing.profile_id.clone(),
-                    checkout: Err(existing.directory.clone()),
+                    checkout: Err(existing.directory.as_unverified_str().into()),
                     launch,
                 };
                 self.recover_delegate(protection, existing, record, &worker, &terms, tending)
@@ -813,7 +814,8 @@ impl Daemon {
             self.finish_started_launch(session_id).await;
             recovered
         } else {
-            let (profile, directory) = (&existing.profile_id, &existing.directory);
+            let (profile, directory) =
+                (&existing.profile_id, existing.directory.as_unverified_str());
             self.note_delegation_progress_or_log(
                 id,
                 "recovering delegated runtime",
@@ -830,7 +832,7 @@ impl Daemon {
             Some(watch)
         };
         let worktree = match launch.worktree {
-            Some(_) => &*existing.directory,
+            Some(_) => existing.directory.as_unverified_str(),
             None => "",
         };
         self.note_delegation_progress_or_log(
@@ -869,7 +871,7 @@ impl Daemon {
             let resumed = self.resume_delegated_launch(protection, &existing.id, tending);
             return resumed.await;
         }
-        let directory = &existing.directory;
+        let directory = existing.directory.as_unverified_str();
         let host = existing.host.as_deref().unwrap_or_default();
         let admission = self.admit_recorded_start(protection.ctx(), &existing.id, host, directory);
         let seed_title = match tending.launch.seed_title.as_str() {
@@ -933,7 +935,7 @@ impl Daemon {
         if !name.is_empty() {
             self.validate_delegation_name(&name, &placement).await?;
         }
-        let mut directory = launch.inspection.cwd.clone();
+        let mut directory = launch.inspection.cwd.as_unverified_str().to_string();
         let mut worktree = String::new();
         if let Some(asked) = &launch.worktree {
             worktree = self
@@ -966,7 +968,7 @@ impl Daemon {
                 .into());
             }
             if name.is_empty() {
-                let (title, cwd) = (&launch.seed_title, &inspection.cwd);
+                let (title, cwd) = (&launch.seed_title, inspection.cwd.as_unverified_str());
                 name = self.derived_delegation_name(title, cwd, &placement).await?;
             }
             let tending = Tending {
@@ -1029,7 +1031,7 @@ impl Daemon {
             seed_id,
             session_id: session.id,
             profile_id: Some(profile.id),
-            directory: session.directory,
+            directory: session.directory.into_unverified_string(),
             checkout: if created { CREATED } else { REUSED }.into(),
             worktree_created: created.then_some(true),
             agent: worker.agent.clone(),
@@ -1145,7 +1147,7 @@ impl Daemon {
         DelegateResult {
             session_id: session.id.clone(),
             profile_id: Some(session.profile_id.clone()),
-            directory: session.directory.clone(),
+            directory: session.directory.as_unverified_str().into(),
             checkout: if worktree_created { CREATED } else { REUSED }.into(),
             worktree_created: worktree_created.then_some(true),
             agent: session.agent.clone(),

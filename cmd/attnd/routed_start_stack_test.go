@@ -57,7 +57,7 @@ func TestRoutedStartsSpreadOverTheMachinesCloneWhereTheyLandAndFollowAPin(t *tes
 			return s.Launch == nil || strings.Contains(launchSteps(s.Launch), "failed")
 		})
 		host := protocol.Deref(started.Host)
-		if want := filepath.Join(projectsOf[host], clone); started.Launch != nil || started.Directory != want || started.Label != clone {
+		if want := filepath.Join(projectsOf[host], clone); started.Launch != nil || string(started.Directory) != want || started.Label != clone {
 			t.Fatalf("%s: the start on %s = %q in %s, launch %s; want it launched in %s", why, names[host], started.Label, started.Directory, launchSteps(started.Launch), want)
 		}
 		return host

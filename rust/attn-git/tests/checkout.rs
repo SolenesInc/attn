@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use attn_git::Error;
 use attn_git::checkout::{Admission, Inspector, Ready, Resolver, Target, Verdict, with_ready};
-use attn_protocol::{CheckoutInspectMessage, CheckoutInspection};
+use attn_protocol::{CheckoutInspectMessage, CheckoutInspection, PathPresence, SavedPath};
 use attn_rt::CancelCtx;
 use attn_rt::golang::json;
 use serde_json::{Value, json as value};
@@ -42,21 +42,16 @@ impl Record {
 
 type Asked = Arc<Mutex<Vec<CheckoutInspectMessage>>>;
 
-fn inspector(asked: &Asked, exists: bool, is_directory: bool, down: bool) -> Inspector {
+fn inspector(asked: &Asked, presence: PathPresence, down: bool) -> Inspector {
     let asked = asked.clone();
     Arc::new(move |_, message| {
-        let cwd = format!("{}/", message.cwd);
+        let cwd = SavedPath::new(format!("{}/", message.cwd));
         asked.lock().unwrap().push(message);
         Box::pin(async move {
             if down {
                 return Err(Error::new("bridge down"));
             }
-            Ok(CheckoutInspection {
-                cwd,
-                exists,
-                is_directory,
-                ..CheckoutInspection::default()
-            })
+            Ok(CheckoutInspection::new(cwd, presence))
         })
     })
 }
@@ -70,14 +65,19 @@ async fn looks(record: &mut Record, root: &Path) {
         let path = format!("{}/{name}", root.display());
         let local = Verdict::local(&path).await;
         let inspection = local.inspection();
+        let (exists, is_directory) = match inspection.presence() {
+            PathPresence::Missing => (false, false),
+            PathPresence::NotDirectory => (true, false),
+            PathPresence::Directory => (true, true),
+        };
         record.got(
             &format!("local {name}"),
             [
                 local.present(),
                 local.missing(),
                 local.error().is_some(),
-                inspection.exists,
-                inspection.is_directory,
+                exists,
+                is_directory,
             ],
         );
         record.outcome(&format!("require {name}"), local.require().map(|_| ""));
@@ -98,11 +98,14 @@ async fn admissions(record: &mut Record) {
         ..Target::default()
     };
     let asked = Asked::default();
-    let there = inspector(&asked, true, true, false);
-    let gone = inspector(&asked, false, false, false);
+    let there = inspector(&asked, PathPresence::Directory, false);
+    let gone = inspector(&asked, PathPresence::Missing, false);
     let found = Resolver::new(there, gone);
-    let unreachable = inspector(&asked, true, true, true);
-    let down = Resolver::new(unreachable, inspector(&asked, true, false, false));
+    let unreachable = inspector(&asked, PathPresence::Directory, true);
+    let down = Resolver::new(
+        unreachable,
+        inspector(&asked, PathPresence::NotDirectory, false),
+    );
     let ctx = &CancelCtx::background();
     let mut admitted = |name: &str, admission: Result<Admission, Error>| {
         let asked = std::mem::take(&mut *asked.lock().unwrap());

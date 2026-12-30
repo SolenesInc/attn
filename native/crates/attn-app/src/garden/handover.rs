@@ -75,17 +75,17 @@ impl Handover {
         let reuse = c.handover_placement == "reuse_cwd";
         let root = c
             .repository_root
-            .as_deref()
-            .map(|r| r.trim_end_matches('/'));
+            .as_ref()
+            .map(|r| r.as_unverified_str().trim_end_matches('/'));
         let recreated = match (root, c.repository_subdir.as_deref()) {
             (Some(root), Some(subdir)) => format!("{root}/{subdir}"),
             (Some(root), None) => root.to_owned(),
-            (None, _) => c.cwd.clone(),
+            (None, _) => c.cwd.as_unverified_str().to_owned(),
         };
         let cwd = if recreate {
             recreated
         } else if reuse {
-            c.cwd.clone()
+            c.cwd.as_unverified_str().to_owned()
         } else {
             String::new()
         };

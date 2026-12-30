@@ -50,7 +50,7 @@ func TestRemoteShellRunsThroughTheHome(t *testing.T) {
 	got.JSON(t, &opened)
 	app.AwaitScreen(string(opened.SessionID), "host=outpost")
 	session := testworld.AwaitSession(app, string(opened.SessionID), func(s protocol.Session) bool { return protocol.Deref(s.Host) == host })
-	if session.Directory != remote.Path("shell") {
+	if string(session.Directory) != remote.Path("shell") {
 		t.Fatalf("directory=%s", session.Directory)
 	}
 	got = run("run", string(opened.TerminalID), "printf input-reached-outpost", "--wait")
@@ -61,13 +61,13 @@ func TestRemoteShellRunsThroughTheHome(t *testing.T) {
 	local := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), home.Path("local"))
 	app.TypeLine(local, "printf 'local-host=%s\\n' \"${ATTN_HOST-unset}\"")
 	app.AwaitScreen(local, "local-host=unset")
-	split := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), session.Directory, func(msg *protocol.SpawnSessionMessage) {
+	split := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), string(session.Directory), func(msg *protocol.SpawnSessionMessage) {
 		msg.Host = protocol.Ptr(host)
 		msg.SpawnedFrom = &opened.SessionID
 	})
 	app.TypeLine(split, "printf 'split-host=%s\\n' \"$ATTN_HOST\"; pwd")
 	app.AwaitScreen(split, "split-host=outpost")
-	app.AwaitScreen(split, session.Directory)
+	app.AwaitScreen(split, string(session.Directory))
 	got = run("run", string(opened.TerminalID), interruptibleBlock)
 	if got.Code != 0 {
 		t.Fatalf("start blocking shell command: %+v", got)
@@ -116,7 +116,7 @@ func TestRemoteShellRunsThroughTheHome(t *testing.T) {
 	}
 	app.Send(protocol.KillSessionMessage{Cmd: protocol.CmdKillSession, ID: protocol.SessionID(split)})
 	testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == split })
-	clean := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), session.Directory, func(msg *protocol.SpawnSessionMessage) { msg.Host = protocol.Ptr(host) })
+	clean := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), string(session.Directory), func(msg *protocol.SpawnSessionMessage) { msg.Host = protocol.Ptr(host) })
 	app.TypeLine(clean, "exit 0")
 	testworld.Await(app, protocol.EventSessionUnregistered, func(e protocol.WebSocketEvent) bool { return e.Session != nil && string(e.Session.ID) == clean })
 

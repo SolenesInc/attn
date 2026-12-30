@@ -103,7 +103,10 @@ fn a_delegation_stopped_once_its_worktree_is_made_goes_on_in_that_worktree() {
     let answer = delegate(&app, &repo);
     assert!(answer.success, "{:?}", answer.error);
     let sessions = w.client().query();
-    let folders: Vec<&str> = sessions.iter().map(|s| s.directory.as_str()).collect();
+    let folders: Vec<&str> = sessions
+        .iter()
+        .map(|s| s.directory.as_unverified_str())
+        .collect();
     assert_eq!(folders, [worktree.to_str().unwrap()]);
     assert_eq!(fs::read_to_string(&price).unwrap(), "10");
     let listed = git(&repo, &["worktree", "list", "--porcelain"]);

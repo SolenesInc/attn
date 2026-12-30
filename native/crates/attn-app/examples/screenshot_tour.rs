@@ -7821,7 +7821,7 @@ fn ledger_seeded_world(dark: bool, smallest: bool) -> World {
         id: id.into(),
         label: label.into(),
         agent: "claude".into(),
-        directory: format!("/home/me/projects/{label}"),
+        directory: format!("/home/me/projects/{label}").into(),
         profile_id: PROFILE.into(),
         profile_name: "Work".into(),
         state: state.into(),

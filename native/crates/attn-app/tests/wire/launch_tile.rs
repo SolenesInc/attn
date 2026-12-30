@@ -622,13 +622,13 @@ fn change_on_a_failed_routed_start_of_one_repository_starts_the_repository_typed
             },
             step("terminal", "Start Claude Code", "pending"),
         ],
-        cwd: Some(String::new()),
+        cwd: Some(attn_protocol::SavedPath::default()),
         repository: Some("github.com/acme/shop".into()),
         ..SessionLaunch::default()
     };
     let mut state = state(launch);
     for session in state.sessions.iter_mut().flatten() {
-        session.directory = String::new();
+        session.directory = attn_protocol::SavedPath::default();
     }
     state.settings = Some([("new_session_agent".to_owned(), "claude".to_owned())].into());
     let daemon = Daemon::scripted().state(state);

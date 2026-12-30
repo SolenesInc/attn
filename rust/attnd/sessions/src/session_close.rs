@@ -438,8 +438,9 @@ impl Daemon {
         }
         if let Some(session) = session.as_ref().filter(|row| row.agent == SHELL) {
             let titled = self.session_terminal_title(id);
-            closed.fallback_label =
-                titled.unwrap_or_else(|| default_session_label(&session.directory, id));
+            closed.fallback_label = titled.unwrap_or_else(|| {
+                default_session_label(session.directory.as_unverified_str(), id)
+            });
         }
         let mut asked = store.open_asks_from(&id.into()).await?;
         let commit = async {

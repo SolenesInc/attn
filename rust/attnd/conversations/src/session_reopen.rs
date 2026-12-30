@@ -11,7 +11,7 @@ use attn_git::git::{Client, generate_worktree_path, repository_top};
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result};
-use attn_harness::harness::{Availability, ConversationRef, Kind};
+use attn_harness::harness::{Availability, ConversationRef, DirMissing, Kind};
 use attn_protocol::{
     Command, ReopenInspectMessage, ReopenInspection, ReopenTarget, ReopenWorktreeMessage,
     ReopenWorktreeResult, SessionLedgerEntry, SessionReopen,
@@ -147,7 +147,7 @@ impl SessionReopenVerdict {
         ReopenTarget {
             session_id: self.session_id.clone(),
             conversation: self.resume.clone(),
-            cwd: of.cwd.clone(),
+            cwd: of.cwd.clone().into(),
             agent: of.agent.clone(),
             kind: self.kind.clone(),
             branch: of.branch.clone(),
@@ -289,7 +289,7 @@ impl Daemon {
         let mut execution = self.garden_dispatch(&entry.id).await.unwrap_or_default();
         execution.session_id = entry.id.clone();
         for (at, known) in [
-            (&mut execution.cwd, &entry.directory[..]),
+            (&mut execution.cwd, entry.directory.as_unverified_str()),
             (&mut execution.agent, &entry.agent),
             (&mut execution.branch, text(&entry.branch)),
             (&mut execution.repository_root, text(&entry.main_repo)),
@@ -320,7 +320,7 @@ impl Daemon {
         verdict: &mut SessionReopenVerdict,
         has_launch_intent: bool,
     ) -> Result<()> {
-        let missing = verdict.directory.missing();
+        let missing = DirMissing::from_verdict(&verdict.directory);
         let conversation = self
             .reopen_conversation(verdict, missing, has_launch_intent)
             .await;
@@ -552,7 +552,7 @@ impl Daemon {
     pub async fn reopen_conversation(
         &self,
         verdict: &mut SessionReopenVerdict,
-        dir_missing: bool,
+        dir_missing: DirMissing,
         has_launch_intent: bool,
     ) -> std::result::Result<(), String> {
         let id = &verdict.session_id;
@@ -604,7 +604,7 @@ impl Daemon {
         let entry =
             entry.ok_or_else(|| Error::new(format!("session {id} is not in the ledger")))?;
         let directory = match directory.trim() {
-            "" => &entry.directory,
+            "" => entry.directory.as_unverified_str(),
             _ => directory,
         };
         let host = entry.host.as_deref().unwrap_or_default();
@@ -656,7 +656,7 @@ impl Daemon {
             target: ReopenTarget {
                 session_id: execution.session_id.clone(),
                 conversation: conversation.into(),
-                cwd: execution.cwd.clone(),
+                cwd: execution.cwd.clone().into(),
                 agent: execution.agent.clone(),
                 kind,
                 branch: execution.branch.clone(),

@@ -28,7 +28,7 @@ impl LaunchRecord for Recorded {
             };
             let id = session.id.clone();
             let session = Session {
-                directory: cwd,
+                directory: cwd.into(),
                 ..session
             };
             let moved = d.store.add_checked_unless_teardown(session, &label).await;

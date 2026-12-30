@@ -82,7 +82,7 @@ impl Daemon {
                     .across_profiles("relative place lookup reads asking session directory")
                     .session(session)
                     .await
-                    .map(|session| session.directory),
+                    .map(|session| session.directory.into_unverified_string()),
                 (directory, _) => Some(directory.into()),
             };
             let Some(folder) = folder.filter(|folder| !folder.is_empty()) else {

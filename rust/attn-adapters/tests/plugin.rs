@@ -269,20 +269,54 @@ fn shown_custody(custody: &Custody) -> Value {
 }
 
 async fn shown_check(adapter: Arc<dyn Adapter>, clock: &mut StepClock, deadline: bool) -> Value {
-    let conversation = |harness: &str, dir: &str, id: &str, dir_missing: bool| ConversationRef {
-        harness: harness.into(),
-        dir: dir.into(),
-        id: id.into(),
-        dir_missing,
-        ..ConversationRef::default()
-    };
+    let conversation =
+        |harness: &str, dir: &str, id: &str, dir_missing: attn_harness::harness::DirMissing| {
+            ConversationRef {
+                harness: harness.into(),
+                dir: dir.into(),
+                id: id.into(),
+                dir_missing,
+                ..ConversationRef::default()
+            }
+        };
+    let missing_dir = attn_harness::harness::DirMissing::from_verdict(
+        &attn_git::checkout::Verdict::decide(Ok(attn_protocol::CheckoutInspection::new(
+            attn_protocol::SavedPath::new("/gone"),
+            attn_protocol::PathPresence::Missing,
+        ))),
+    );
     let refs = [
-        conversation(AGENT, "/w", "c-1", false),
-        conversation(AGENT, "/w", "c-2", false),
-        conversation(AGENT, "/v", "c-1", false),
-        conversation(AGENT, "/w", "c-3", false),
-        conversation(AGENT, "/gone", "c-4", true),
-        conversation("an \"other\"", "/w", "c-1", false),
+        conversation(
+            AGENT,
+            "/w",
+            "c-1",
+            attn_harness::harness::DirMissing::Present,
+        ),
+        conversation(
+            AGENT,
+            "/w",
+            "c-2",
+            attn_harness::harness::DirMissing::Present,
+        ),
+        conversation(
+            AGENT,
+            "/v",
+            "c-1",
+            attn_harness::harness::DirMissing::Present,
+        ),
+        conversation(
+            AGENT,
+            "/w",
+            "c-3",
+            attn_harness::harness::DirMissing::Present,
+        ),
+        conversation(AGENT, "/gone", "c-4", missing_dir),
+        conversation(
+            "an \"other\"",
+            "/w",
+            "c-1",
+            attn_harness::harness::DirMissing::Present,
+        ),
     ];
     let timer = "resume-availability";
     let armings = clock.armings(timer).await;

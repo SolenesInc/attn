@@ -102,7 +102,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     let folder = session
         .as_ref()
         .filter(|s| s.host.as_deref().is_none_or(str::is_empty))
-        .map(|s| s.directory.clone())
+        .map(|s| s.directory.as_unverified_str().to_owned())
         .filter(|d| !d.is_empty());
     let root = folder.or_else(|| {
         state

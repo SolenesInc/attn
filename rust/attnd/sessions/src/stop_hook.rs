@@ -21,7 +21,8 @@ impl Daemon {
         let session = self.session_in_terminal(terminal).await;
         let monitor = self.monitor_in_terminal(terminal, &session).await;
         let own = self.session_monitor(&session);
-        let reported = stop.transcript_path.trim();
+        let reported = stop.transcript_path.trimmed();
+        let reported = reported.as_unverified_str();
         let row = self
             .store
             .across_profiles("load terminal session for stop hook")

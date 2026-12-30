@@ -922,7 +922,7 @@ impl Daemon {
                 protection.ctx(),
                 &session.id,
                 deref(&session.host),
-                &session.directory,
+                session.directory.as_unverified_str(),
             )
             .await?;
         let (mut msg, policy) = stored_intent_spawn(&session, intent, start, cols, rows);
@@ -956,7 +956,7 @@ impl Daemon {
             return Err(format!("session {id} holds no linked conversation to show").into());
         };
         let background = CancelCtx::background();
-        let directory = &session.directory;
+        let directory = session.directory.as_unverified_str();
         let start = self
             .admit_recorded_start(&background, &session.id, deref(&session.host), directory)
             .await?;

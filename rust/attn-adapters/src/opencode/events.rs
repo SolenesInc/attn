@@ -712,7 +712,7 @@ impl Follower {
         if let Some(session) = host.sessions().get(&holder).await
             && !is_abs(&path)
         {
-            path = join(&[&session.directory, &path]);
+            path = join(&[session.directory.as_unverified_str(), &path]);
         }
         let used = ToolUse {
             edited_files: vec![path.clone()],

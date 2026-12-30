@@ -658,7 +658,11 @@ impl Daemon {
             if session.id != id
                 && place.is_some_and(|(host, copied)| copied || self.is_here(&host))
                 && path_at_or_below(
-                    &normalized(saved_here(&session.directory, "is_here read its host")).await,
+                    &normalized(saved_here(
+                        session.directory.as_unverified_str(),
+                        "is_here read its host",
+                    ))
+                    .await,
                     &wanted,
                 )
             {

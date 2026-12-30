@@ -10,6 +10,7 @@ const MODULE_API_NEWEST = 2;
 
 scalar SessionID extends string;
 scalar TerminalID extends string;
+scalar SavedPath extends string;
 // session:<id> or member:<key>.
 scalar PartyRef extends string;
 model PartyView { ref: PartyRef; name: string; session_id?: SessionID; }
@@ -240,7 +241,7 @@ model Session {
   agent: string;                // Built-in ID or registered plugin driver ID
   `model`?: string;             // The exact model a terminal session launched with, by its HarnessModel id. Absent while the harness has not named one, and for a chat, which names its model in its own rows.
   kind: SessionKind;            // What draws the session, set by the launch that creates it and never changed
-  directory: string;
+  directory: SavedPath;
   profile_id: string;           // The profile this agent belongs to; set at creation for life
   branch?: string;              // Optional: might not be in git repo
   is_worktree?: boolean;        // Optional: false if not worktree
@@ -309,7 +310,7 @@ model SessionDelegatesTo {
 // starts. A failed step stays failed until retry_launch or a close.
 model SessionLaunch {
   steps: LaunchStep[];
-  cwd?: string;               // The folder the spawn asked for: for a new worktree, the repository it is made from
+  cwd?: SavedPath;            // The folder the spawn asked for: for a new worktree, the repository it is made from
   worktree?: LaunchWorktree;  // The worktree the spawn asked for
   repository?: string;        // The repository the spawn named, host/owner/name
   made_worktree?: string;     // The worktree this launch made on this machine, which closing the unfinished launch removes
@@ -937,7 +938,7 @@ model SetSessionResumeIDMessage {
   cmd: "set_session_resume_id";
   id: TerminalID;
   resume_session_id: string;
-  transcript_path?: string;
+  transcript_path?: SavedPath;
   lifecycle_id?: string; // The run whose hook reports this, from ATTN_RUNTIME_LIFECYCLE
   source?: string; // SessionStart's source as the harness reports it: startup, resume, clear, compact or fork
 }
@@ -1396,7 +1397,7 @@ model QuickCaptureUnreadMessage {
 model StopMessage {
   cmd: "stop";
   id: TerminalID;
-  transcript_path: string;
+  transcript_path: SavedPath;
   background_tasks?: BackgroundTask[];
   scheduled_work?: int32;
 }
@@ -2719,18 +2720,18 @@ model WorktreeSweepStart {
   at?: string; // ISO timestamp
 }
 model WorktreeSessionUse {
-  directory: string;
+  directory: SavedPath;
   profile_id: string;
   last_at?: string; // ISO timestamp
 }
 model WorktreeLiveSession {
   id: string;
-  directory: string;
+  directory: SavedPath;
   last_seen?: string; // ISO timestamp
 }
 model WorktreeSeedExecution {
-  cwd: string;
-  repository_root: string;
+  cwd: SavedPath;
+  repository_root: SavedPath;
   branch: string;
   // False for an execution older than machine records: it may have run on
   // any machine, so its paths are compared as written, never resolved.
@@ -4668,7 +4669,7 @@ model AgentCatalogResultMessage {
 
 model ReopenTarget {
   session_id: SessionID;
-  cwd: string;
+  cwd: SavedPath;
   agent: string;
   kind: SessionKind;
   conversation: string;
@@ -4713,7 +4714,7 @@ model ReopenWorktreeResult {
 model CheckoutInspectMessage {
   cmd: "checkout_inspect";
   host: string;
-  cwd: string;
+  cwd: SavedPath;
   refs?: string[];
   worktree_branch?: string;
   worktree_path?: string;
@@ -4882,7 +4883,7 @@ model RepositoryChoiceResultMessage {
 }
 
 model CheckoutInspection {
-  cwd: string;
+  cwd: SavedPath;
   exists: boolean;
   is_directory: boolean;
   repo_root: string;
@@ -9505,10 +9506,10 @@ model SeedContinuation {
   "session_live": boolean;
   "native_conversation_id"?: string;
   "agent": string;
-  "cwd": string;
+  "cwd": SavedPath;
   // The outpost's name when the session ran on an outpost.
   "outpost"?: string;
-  "repository_root"?: string;
+  "repository_root"?: SavedPath;
   "repository_subdir"?: string;
   "branch"?: string;
   // present | missing | unavailable | unknown | unchecked | unreachable.
@@ -11796,7 +11797,7 @@ model SessionInstructionsResult {
   answer: string;
   evidence: EvidenceExcerpt[];
   session_id: SessionID;
-  transcript_path: string;
+  transcript_path: SavedPath;
   transcript_fingerprint: string;
   `model`: string;
   reasoning_effort: string;
@@ -11842,7 +11843,7 @@ model SessionLedgerEntry {
   label: string;
   agent: string;
   kind: SessionKind;
-  directory: string;
+  directory: SavedPath;
   // The profile the session belongs to; a closed row keeps the profile it
   // closed in, even after that profile is deleted.
   profile_id: string;
@@ -12061,7 +12062,7 @@ model DelegationOperation {
   progress: string;
   session_id: SessionID;
   seed_id?: string;
-  directory?: string;
+  directory?: SavedPath;
   branch?: string;
   worktree_path?: string;
   off_desktop?: boolean; // The agent is a bot's worker and sits on no desktop.
