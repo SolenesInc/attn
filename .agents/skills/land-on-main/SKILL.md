@@ -104,11 +104,10 @@ land
 `scripts/land-gate.sh` yourself.
 
 When `main` moves during the gate, `scripts/land-recheck.sh` checks the
-rebased commits. For each of `make check-rust` and `make check-workspace-lints`,
-it reruns the check if both the landing and the arriving commits changed
-files that check reads. It runs `make lint-harness` if either side changed
-`scripts/harnesslint`. If a recheck fails, follow `land guide` on a failed
-recheck.
+rebased commits. It reruns `make check-rust` if both the landing and the
+arriving commits changed files that check reads, and runs `make lint-harness`
+if either side changed `scripts/harnesslint`. If a recheck fails, follow
+`land guide` on a failed recheck.
 
 The gate compiles all of the app or the daemon that a change touches, and runs
 only the tests that the change can break: `docs/internal/testing.md` names them.

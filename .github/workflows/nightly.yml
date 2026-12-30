@@ -107,10 +107,6 @@ jobs:
         if: "!cancelled() && steps.setup.outcome == 'success'"
         run: make check-blood
 
-      - name: Check that Rust crates inherit their workspace lints
-        if: "!cancelled() && steps.setup.outcome == 'success'"
-        run: make check-workspace-lints
-
       - name: Check Go formatting
         if: "!cancelled() && steps.setup.outcome == 'success'"
         run: |
@@ -208,8 +204,7 @@ jobs:
       - name: CLI fmt, clippy, and test
         if: "!cancelled() && steps.setup.outcome == 'success'"
         run: |
-          cargo fmt --manifest-path cli/Cargo.toml --all -- --check
-          cargo clippy --manifest-path cli/Cargo.toml --locked --all-targets -- -D warnings
+          make check-cli
           cargo test --manifest-path cli/Cargo.toml --locked
 
       - name: Rust feature check, rustfmt and clippy

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Fails when building one package of a Cargo workspace asks for other features of a crate than
-building the whole workspace: Cargo then compiles that crate, and every crate above it, again.
+building the whole workspace (which makes Cargo compile that crate, and every crate above it,
+again), or when a workspace member fails to inherit the workspace lints.
 
 usage: cargo-feature-drift native|rust
 
 Every member reaches its workspace's attn-features crate, whose manifest names the features that
-only some members ask for, so any selection of members turns them all on.
+only some members ask for, so any selection of members turns them all on. Every member except
+attn-features must also set `[lints]\nworkspace = true` with no local lint overrides.
 """
 import collections
 import concurrent.futures
@@ -15,6 +17,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tomllib
 
 # Members that may ask for other features when built alone.
 EXEMPT = {
@@ -79,11 +82,35 @@ def drift(workspace, target, members, pool):
     return drifted
 
 
+def check_workspace_lints(workspace, packages):
+    root = ROOT.resolve()
+    problems = []
+    for package in sorted(packages, key=lambda p: p["manifest_path"]):
+        if package["name"] == "attn-features":
+            continue
+        manifest_path = pathlib.Path(package["manifest_path"])
+        try:
+            display = manifest_path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            display = str(manifest_path)
+        with manifest_path.open("rb") as f:
+            lints = tomllib.load(f).get("lints")
+        if lints != {"workspace": True} or lints["workspace"] is not True:
+            problems.append(display)
+    if problems:
+        sys.exit("\n".join([
+            f"cargo-feature-drift: these manifests in {workspace}/ do not inherit the workspace lints:",
+            *(f"  {path}" for path in problems),
+            "Use `[lints]\\nworkspace = true` in place of any local lint settings.",
+        ]))
+
+
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 2 or sys.argv[1] not in EXEMPT:
         sys.exit(__doc__)
     workspace = sys.argv[1]
     metadata = json.loads(cargo(workspace, "metadata", "--locked", "--no-deps", "--format-version", "1"))
+    check_workspace_lints(workspace, metadata["packages"])
     members = sorted({package["name"] for package in metadata["packages"]} - EXEMPT[workspace].keys())
     problems = []
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:

@@ -325,6 +325,7 @@ check-browser-runtime: $(BROWSER_RUNTIME_NODE_MODULES)
 	}
 
 check-cli:
+	python3 -c 'import json, pathlib, subprocess, sys, tomllib; pkgs = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd="cli"))["packages"]; bad = [p["manifest_path"] for p in pkgs if (l := tomllib.loads(pathlib.Path(p["manifest_path"]).read_text("utf-8")).get("lints")) != {"workspace": True} or l["workspace"] is not True]; sys.exit("cli manifests do not inherit [lints] workspace = true:\n" + "\n".join(f"  {p}" for p in sorted(bad))) if bad else None'
 	cd cli && cargo fmt --all -- --check
 	cd cli && cargo clippy --locked --all-targets -- -D warnings
 
@@ -336,10 +337,6 @@ check-native: $(NATIVE_VT_DEP)
 	scripts/cargo-feature-drift native
 	cd native && cargo fmt --all --check
 	cd native && cargo clippy --locked --workspace --all-targets -- -D warnings
-
-.PHONY: check-workspace-lints
-check-workspace-lints:
-	./scripts/blood run rustlints.main
 
 check-rust:
 	scripts/cargo-feature-drift rust

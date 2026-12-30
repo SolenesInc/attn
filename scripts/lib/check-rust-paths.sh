@@ -12,7 +12,3 @@ check_rust_reads_one() {
   group="$(awk '$1 == "group" && $2 == "rust" { print $3 }' scripts/landing-tests)"
   grep -E "$group|$paths_check_rust_also_reads" | grep -vE "$paths_check_rust_never_reads" >/dev/null
 }
-
-check_workspace_lints_reads_one() {
-  grep -E '^(rust|native|cli)/(.*/)?Cargo\.toml$|^blood/rustlints/|^(workspace\.blood|package\.lock|scripts/blood|rust-toolchain\.toml)$' >/dev/null
-}

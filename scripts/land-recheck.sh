@@ -23,9 +23,6 @@ source scripts/lib/check-rust-paths.sh
 source scripts/lib/kiln.sh
 arrived="$(git diff --no-renames --name-only "$LAND_CHECKED_BASE" "$LAND_BASE")"
 landing="$(git diff --no-renames --name-only "$LAND_BASE" HEAD)"
-if check_workspace_lints_reads_one <<<"$arrived" && check_workspace_lints_reads_one <<<"$landing"; then
-  timed_step check-workspace-lints make check-workspace-lints
-fi
 if ! check_rust_reads_one <<<"$arrived" || ! check_rust_reads_one <<<"$landing"; then
   echo "land: this landing and what arrived on main do not both change what make check-rust reads, so it was checked as it is now"
   exit 0
