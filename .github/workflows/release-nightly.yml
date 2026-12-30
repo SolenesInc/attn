@@ -277,10 +277,13 @@ jobs:
       - name: Set up Blood
         uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
 
+      # A draft that a failed night left has no tag yet.
       - name: Delete the nightlies of more than 30 days ago
+        shell: bash
         run: |
           ./scripts/blood run nightlies.main -- outdated "$(date -d '30 days ago' +%Y%m%d)" | while read -r tag; do
-            gh release delete "$tag" --yes --cleanup-tag
+            gh release delete "$tag" --yes
+            if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null; then git push origin --delete "refs/tags/$tag"; fi
           done
 
   report:
