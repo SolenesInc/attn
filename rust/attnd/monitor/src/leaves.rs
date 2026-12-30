@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_harness::Error;
+use attn_harness::chatlog::{Failure, FailureKind, RequestStatus, StoredRequest};
 use attn_harness::harness::{AssistantWindow, ConversationRef, Kind};
 use attn_protocol::{
     LinkRenameMessage, MonitorAssistantWindowMessage, MonitorAssistantWindowResult,
@@ -15,7 +16,7 @@ use attn_protocol::{
 };
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_session_monitor::{
-    AgentTurnAction, Attempt, CommandKind, Delivery, InputError, Monitor, PullRequest,
+    AgentTurnAction, Attempt, CommandKind, Delivery, InputError, Monitor, PullRequest, Stage,
 };
 use attn_store::SessionPullRequestRecord;
 use attn_transcript::transcript;
@@ -173,7 +174,19 @@ impl Daemon {
         m: SessionPlaceMessage,
     ) -> Result<SessionPlaceResult, Error> {
         let (session, rings) = (m.session_id.clone(), m.ring.is_some());
-        let _switching = match m.place {
+        let delivery = Delivery::from_message(m);
+        if let Some(request_id) = delivery.client_request_id()
+            && self.chat_of(&session).await.is_ok()
+            && let Some(existing) = self
+                .open_chat_log()
+                .await?
+                .chat(&session)
+                .request(request_id)
+                .await?
+        {
+            return Ok(attempt_of_stored(existing).result());
+        }
+        let _switching = match delivery.place {
             Some(_) => Some(
                 ctx.wait(self.chats.switching.lock(session.to_string()))
                     .await?,
@@ -183,7 +196,7 @@ impl Daemon {
         let terminal = self.primary_terminal(&session).await;
         let monitor = self.monitor_in_terminal(&terminal, &session).await;
         let monitor = monitor.ok_or_else(|| format!("session {session}: no monitor runs it"))?;
-        let placed = monitor.place(ctx, Delivery::from_message(m)).await;
+        let placed = monitor.place(ctx, delivery).await;
         if rings {
             pausepoint::at(pausepoints::RING_PLACEMENT_ANSWERING).await;
         }
@@ -452,4 +465,22 @@ impl Daemon {
         let conversations = self.conversations_of(&conversation).await;
         conversations.window(ctx, &conversation).await
     }
+}
+
+fn attempt_of_stored(req: StoredRequest) -> Attempt {
+    let mut attempt = Attempt::default();
+    match req.status {
+        RequestStatus::Done | RequestStatus::Pending => {
+            attempt.stage = Stage::Placed;
+        }
+        RequestStatus::Refused | RequestStatus::Failed => {
+            let failure = req
+                .failure
+                .clone()
+                .unwrap_or_else(|| Failure::new(FailureKind::Unknown, req.error().to_string()));
+            attempt.stage = Stage::Failed;
+            attempt.err = Some(InputError::Refused(failure.to_string(), failure));
+        }
+    }
+    attempt
 }

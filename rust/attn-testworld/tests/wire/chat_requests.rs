@@ -4,12 +4,20 @@ use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     ChatApproveMessage, ChatContinueMessage, ChatDismissFailureMessage, ChatFailure,
     ChatModelMessage, ChatPermissionModeMessage, ChatRequest, ChatResultMessage, ChatSendMessage,
-    ChatState, ChatStopMessage, Session,
+    ChatState, ChatStopMessage, Session, SessionAnnotationsSubmitMessage,
+    SessionAnnotationsSubmitResultMessage,
 };
-use attn_testworld::{App, CLAUDE, CODEX, Gate, World};
+use attn_testworld::{App, CLAUDE, CODEX, Gate, OPENCODE, PI, World, git_repository};
 use serde::Serialize;
+use serde_json::{Value, json};
 
 use crate::connections::{OPEN_AI, enable_attnx, idle_attnx_chat};
+use crate::go_back::says;
+
+const ANSWER_TRIPWIRE: Duration = Duration::from_mins(2);
+const END_TRIPWIRE: Duration = Duration::from_mins(2);
+const RESTARTS_THAT_GIVE_A_TASK_UP: usize = 5;
+const SWITCH_TRIPWIRE: Duration = Duration::from_mins(2);
 
 fn attnx_chat(w: &mut World) -> (App, Session) {
     let app = enable_attnx(w);
@@ -683,5 +691,1013 @@ fn a_stop_after_daemon_restart_before_chat_recovery_stays_pending_and_stops_the_
                 .unwrap_or_default()
                 .contains("you said:")),
         "recovered agent must stop instead of answering the turn: {rows:?}"
+    );
+}
+
+#[test]
+fn a_switch_request_stays_pending_settles_done_on_handoff_and_dedupes_on_retry() {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    says(&w, &app, &chat, "first");
+
+    let left = w.pause_at("chat-switch-left");
+    let switch_id = "req-switch-ok";
+    let switch = ChatModelMessage {
+        request_id: switch_id.into(),
+        session_id: chat.clone(),
+        harness: Some(OPENCODE.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    let reply = send_with_id(&app, switch_id, &switch);
+    assert!(reply.success, "{reply:?}");
+    let held = left.held();
+
+    let state = app.chat_state(&chat);
+    let pending = request_of(&state, switch_id).expect("pending switch request");
+    assert_eq!(pending.command, "model");
+    assert_eq!(pending.status, "pending", "{pending:?}");
+
+    let reconnected = w.app();
+    let reconnected_state = reconnected.chat_state(&chat);
+    let seen =
+        request_of(&reconnected_state, switch_id).expect("pending switch visible after reconnect");
+    assert_eq!(seen.status, "pending", "{seen:?}");
+
+    held.release();
+    app.await_shown(&chat, |session| session.agent == OPENCODE);
+    let settled_state = app
+        .watch_chat(&chat)
+        .await_state(|state| request_of(state, switch_id).is_some_and(|req| req.status == "done"));
+    let settled = request_of(&settled_state, switch_id).unwrap();
+    assert_eq!(settled.command, "model");
+    assert!(settled.failure.is_none(), "{settled:?}");
+
+    let retry = send_with_id(&app, switch_id, &switch);
+    assert!(retry.success, "{retry:?}");
+    let model_notices = app
+        .chat_shows(&chat)
+        .into_iter()
+        .filter(|row| row.starts_with("notice: ") && row.contains("switched"))
+        .count();
+    assert_eq!(
+        model_notices, 1,
+        "retrying settled switch request id must not emit a second model notice"
+    );
+
+    let bad_id = "req-switch-invalid-harness";
+    let bad = ChatModelMessage {
+        request_id: bad_id.into(),
+        session_id: chat.clone(),
+        harness: Some("no-such-harness".into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    let first_bad = send_with_id(&app, bad_id, &bad);
+    assert!(!first_bad.success, "{first_bad:?}");
+    let bad_state = app.chat_state(&chat);
+    let stored_bad = request_of(&bad_state, bad_id).expect("stored refused switch");
+    assert_eq!(stored_bad.command, "model");
+    assert_eq!(stored_bad.status, "refused", "{stored_bad:?}");
+    assert!(stored_bad.failure.is_some(), "{stored_bad:?}");
+    let second_bad = send_with_id(&app, bad_id, &bad);
+    assert!(!second_bad.success, "{second_bad:?}");
+    assert_eq!(
+        failure_key(&second_bad.failure),
+        failure_key(&stored_bad.failure)
+    );
+}
+
+#[test]
+fn a_switch_cancelled_by_picking_the_old_model_settles_done() {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    let gate = Gate::new(&w, "switch-cancel");
+
+    app.say_to_chat(&chat, &gate.words());
+    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
+    w.await_chat_prompt(&gate.words());
+
+    let switch_id = "req-switch-to-cancel";
+    let switch = ChatModelMessage {
+        request_id: switch_id.into(),
+        session_id: chat.clone(),
+        harness: Some(OPENCODE.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    let reply = send_with_id(&app, switch_id, &switch);
+    assert!(reply.success, "{reply:?}");
+    let pending_state = app.chat_state(&chat);
+    let pending = request_of(&pending_state, switch_id).expect("pending switch");
+    assert_eq!(pending.status, "pending", "{pending:?}");
+
+    let cancel_id = "req-switch-cancel-pick-old";
+    let cancel = ChatModelMessage {
+        request_id: cancel_id.into(),
+        session_id: chat.clone(),
+        harness: Some(CODEX.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    let cancel_reply = send_with_id(&app, cancel_id, &cancel);
+    assert!(cancel_reply.success, "{cancel_reply:?}");
+
+    let state = app.chat_state(&chat);
+    let settled = request_of(&state, switch_id).expect("cancelled switch settled");
+    assert_eq!(settled.status, "done", "{settled:?}");
+    assert!(settled.failure.is_none(), "{settled:?}");
+    let cancel_req = request_of(&state, cancel_id).expect("cancel pick stored");
+    assert_eq!(cancel_req.status, "done", "{cancel_req:?}");
+
+    gate.open();
+    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    app.await_shown(&chat, |session| session.agent == CODEX);
+}
+
+#[test]
+fn a_switch_request_that_fails_settles_failed_with_failure_and_replays_on_retry() {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    says(&w, &app, &chat, "first");
+
+    let left = w.pause_at("chat-switch-left");
+    let switch_id = "req-switch-fail";
+    let switch = ChatModelMessage {
+        request_id: switch_id.into(),
+        session_id: chat.clone(),
+        harness: Some(OPENCODE.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    let reply = send_with_id(&app, switch_id, &switch);
+    assert!(reply.success, "{reply:?}");
+    let held = left.held();
+    assert_eq!(
+        request_of(&app.chat_state(&chat), switch_id)
+            .unwrap()
+            .status,
+        "pending"
+    );
+
+    w.advance(SWITCH_TRIPWIRE);
+    held.release();
+
+    let state = app.watch_chat(&chat).await_state(|state| {
+        request_of(state, switch_id).is_some_and(|req| req.status == "failed")
+    });
+    let failed = request_of(&state, switch_id).unwrap();
+    assert_eq!(failed.command, "model");
+    let failure = failed.failure.as_ref().expect("failed switch failure");
+    assert_eq!(failure.kind, "attn_failed", "{failure:?}");
+    assert!(
+        failure
+            .details
+            .as_deref()
+            .unwrap_or_default()
+            .contains("The switch to OpenCode failed"),
+        "{failure:?}"
+    );
+
+    let reconnected = w.app();
+    let reconnected_state = reconnected.chat_state(&chat);
+    let seen =
+        request_of(&reconnected_state, switch_id).expect("failed switch visible after reconnect");
+    assert_eq!(seen.status, "failed");
+    assert_eq!(failure_key(&seen.failure), failure_key(&failed.failure));
+
+    let retry = send_with_id(&reconnected, switch_id, &switch);
+    assert!(!retry.success, "{retry:?}");
+    assert_eq!(failure_key(&retry.failure), failure_key(&failed.failure));
+    assert_eq!(
+        app.chat_shows(&chat)
+            .into_iter()
+            .filter(|row| row.starts_with("end: "))
+            .count(),
+        1,
+        "retrying failed switch request id must not start another switch"
+    );
+}
+
+#[test]
+fn a_go_back_request_stays_pending_settles_done_and_dedupes_on_retry() {
+    let mut w = World::new(&[OPENCODE]);
+    let app = w.app();
+    let chat = w.chat_on(OPENCODE, "", &app);
+    says(&w, &app, &chat, "first");
+    says(&w, &app, &chat, "second");
+
+    let second_place = app.place_in_chat(&chat, "second");
+    let refused_id = "req-gb-stays-there";
+    let refused_cmd = ChatSendMessage {
+        request_id: refused_id.into(),
+        session_id: chat.clone(),
+        text: "same place".into(),
+        place: Some(second_place),
+        note: Some("note on current place".into()),
+        ..ChatSendMessage::new()
+    };
+    let refused_reply = send_with_id(&app, refused_id, &refused_cmd);
+    assert!(!refused_reply.success, "{refused_reply:?}");
+    let refused_state = app.chat_state(&chat);
+    let refused_req = request_of(&refused_state, refused_id).expect("stored refused go-back");
+    assert_eq!(refused_req.command, "send");
+    assert_eq!(refused_req.status, "refused", "{refused_req:?}");
+    assert!(refused_req.failure.is_some(), "{refused_req:?}");
+    let retry_refused = send_with_id(&app, refused_id, &refused_cmd);
+    assert!(!retry_refused.success, "{retry_refused:?}");
+    assert_eq!(
+        failure_key(&retry_refused.failure),
+        failure_key(&refused_req.failure)
+    );
+
+    let first_place = app.place_in_chat(&chat, "first");
+    let going_back = w.pause_at("chat-going-back");
+    let ok_id = "req-gb-ok";
+    let ok_cmd = ChatSendMessage {
+        request_id: ok_id.into(),
+        session_id: chat.clone(),
+        text: "another way".into(),
+        place: Some(first_place),
+        ..ChatSendMessage::new()
+    };
+    let ok_reply = send_with_id(&app, ok_id, &ok_cmd);
+    assert!(ok_reply.success, "{ok_reply:?}");
+    let held = going_back.held();
+
+    let reconnected = w.app();
+    let reconnected_state = reconnected.chat_state(&chat);
+    let pending =
+        request_of(&reconnected_state, ok_id).expect("pending go-back visible after reconnect");
+    assert_eq!(pending.command, "send");
+    assert_eq!(pending.status, "pending", "{pending:?}");
+
+    held.release();
+    app.await_chat_row(&chat, "assistant: you said: another way");
+    let ok_state = app
+        .watch_chat(&chat)
+        .await_state(|state| request_of(state, ok_id).is_some_and(|req| req.status == "done"));
+    let done_req = request_of(&ok_state, ok_id).unwrap();
+    assert!(done_req.failure.is_none(), "{done_req:?}");
+
+    let retry_ok = send_with_id(&app, ok_id, &ok_cmd);
+    assert!(retry_ok.success, "{retry_ok:?}");
+    assert_eq!(
+        app.chat_shows(&chat)
+            .iter()
+            .filter(|row| row.as_str() == "user: another way")
+            .count(),
+        1,
+        "retrying settled go-back request id must act once"
+    );
+}
+
+#[test]
+fn a_go_back_request_that_fails_settles_failed_with_failure_and_replays_on_retry() {
+    let mut w = World::new(&[OPENCODE]);
+    let app = w.app();
+    let chat = w.chat_on(OPENCODE, "", &app);
+    says(&w, &app, &chat, "first");
+    says(&w, &app, &chat, "second");
+
+    let first_place = app.place_in_chat(&chat, "first");
+    let fail_id = "req-gb-fail";
+    let fail_cmd = ChatSendMessage {
+        request_id: fail_id.into(),
+        session_id: chat.clone(),
+        text: "doomed branch".into(),
+        place: Some(first_place),
+        ..ChatSendMessage::new()
+    };
+    w.restart_crashing_at("chat-going-back");
+    let app = w.app();
+    app.send(&fail_cmd);
+    w.await_crash();
+    for _ in 1..RESTARTS_THAT_GIVE_A_TASK_UP {
+        w.start_into_crash("chat-going-back");
+    }
+    w.start();
+    let app = w.app();
+    let failed_state = app
+        .watch_chat(&chat)
+        .await_state(|state| request_of(state, fail_id).is_some_and(|req| req.status == "failed"));
+    let failed_req = request_of(&failed_state, fail_id).unwrap();
+    assert_eq!(failed_req.command, "send");
+    let failure = failed_req.failure.as_ref().expect("failed go-back failure");
+    assert_eq!(failure.kind, "attn_failed", "{failure:?}");
+    assert!(
+        failure
+            .details
+            .as_deref()
+            .unwrap_or_default()
+            .contains("The chat did not go on from there"),
+        "{failure:?}"
+    );
+    let retry_fail = send_with_id(&app, fail_id, &fail_cmd);
+    assert!(!retry_fail.success, "{retry_fail:?}");
+    assert_eq!(
+        failure_key(&retry_fail.failure),
+        failure_key(&failed_req.failure)
+    );
+}
+
+#[test]
+fn a_same_daemon_retry_of_a_failed_go_back_returns_stored_failure() {
+    let mut w = World::new(&[CODEX]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    says(&w, &app, &chat, "first");
+    says(&w, &app, &chat, "second");
+
+    let first_place = app.place_in_chat(&chat, "first");
+    let stopping = w.pause_at("chat-agent-stopping");
+    let fail_id = "req-gb-same-daemon-fail";
+    let cmd = ChatSendMessage {
+        request_id: fail_id.into(),
+        session_id: chat.clone(),
+        text: "another way".into(),
+        place: Some(first_place),
+        ..ChatSendMessage::new()
+    };
+    let reply = send_with_id(&app, fail_id, &cmd);
+    assert!(reply.success, "{reply:?}");
+    let held = stopping.held();
+    assert_eq!(
+        request_of(&app.chat_state(&chat), fail_id).unwrap().status,
+        "pending"
+    );
+
+    w.advance(END_TRIPWIRE);
+    held.release();
+
+    let state = app
+        .watch_chat(&chat)
+        .await_state(|state| request_of(state, fail_id).is_some_and(|req| req.status == "failed"));
+    let failed = request_of(&state, fail_id).unwrap();
+    assert_eq!(failed.command, "send");
+    let failure = failed.failure.as_ref().expect("failed go-back failure");
+    assert_eq!(failure.kind, "attn_failed", "{failure:?}");
+
+    let retry = send_with_id(&app, fail_id, &cmd);
+    assert!(
+        !retry.success,
+        "same-daemon retry of failed go-back must return stored failure, got {retry:?}"
+    );
+    assert_eq!(failure_key(&retry.failure), failure_key(&failed.failure));
+}
+
+#[test]
+fn repeating_a_pending_switch_id_while_parked_returns_without_blocking() {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    says(&w, &app, &chat, "first");
+
+    let left = w.pause_at("chat-switch-left");
+    let switch_id = "req-sw-repeat-pending";
+    let switch = ChatModelMessage {
+        request_id: switch_id.into(),
+        session_id: chat.clone(),
+        harness: Some(OPENCODE.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    let first = send_with_id(&app, switch_id, &switch);
+    assert!(first.success, "{first:?}");
+    let held = left.held();
+
+    let repeat = send_with_id(&app, switch_id, &switch);
+    assert!(
+        repeat.success,
+        "repeat of pending switch while parked must reply without blocking: {repeat:?}"
+    );
+    let pending_state = app.chat_state(&chat);
+    assert_eq!(
+        request_of(&pending_state, switch_id).unwrap().status,
+        "pending"
+    );
+
+    held.release();
+    app.await_shown(&chat, |session| session.agent == OPENCODE);
+    app.watch_chat(&chat)
+        .await_state(|state| request_of(state, switch_id).is_some_and(|req| req.status == "done"));
+}
+
+#[test]
+fn a_failed_go_back_does_not_strand_a_queued_switch() {
+    let mut w = World::new(&[OPENCODE, CODEX]);
+    let repo = git_repository(&w, "shop");
+    let app = w.app();
+    app.set("chat_agents_enabled", "true");
+    let chat = w.spawn(&app, OPENCODE, &repo, |m| {
+        m.kind = Some("chat".into());
+    });
+    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    says(&w, &app, &chat, "first");
+    says(&w, &app, &chat, "second");
+
+    let first_place = app.place_in_chat(&chat, "first");
+    let stopping = w.pause_at("chat-agent-stopping");
+    let gb_id = "req-gb-fails-in-step";
+    let gb_cmd = ChatSendMessage {
+        request_id: gb_id.into(),
+        session_id: chat.clone(),
+        text: "another way".into(),
+        place: Some(first_place),
+        restore_files: Some(true),
+        ..ChatSendMessage::new()
+    };
+    let gb_reply = send_with_id(&app, gb_id, &gb_cmd);
+    assert!(gb_reply.success, "{gb_reply:?}");
+    let held = stopping.held();
+
+    let sw_id = "req-sw-queued-beside-gb";
+    let sw_cmd = ChatModelMessage {
+        request_id: sw_id.into(),
+        session_id: chat.clone(),
+        harness: Some(CODEX.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    let sw_reply = send_with_id(&app, sw_id, &sw_cmd);
+    assert!(sw_reply.success, "{sw_reply:?}");
+
+    let _other = w.spawn(&app, CODEX, &repo, |m| {
+        m.kind = Some("chat".into());
+    });
+    held.release();
+
+    let state = app.watch_chat(&chat).await_state(|state| {
+        request_of(state, gb_id).is_some_and(|req| req.status == "failed")
+            && request_of(state, sw_id).is_some_and(|req| req.status == "done")
+    });
+    let gb_req = request_of(&state, gb_id).unwrap();
+    assert_eq!(gb_req.failure.as_ref().unwrap().kind, "attn_failed");
+    let sw_req = request_of(&state, sw_id).unwrap();
+    assert!(sw_req.failure.is_none(), "{sw_req:?}");
+    app.await_shown(&chat, |session| session.agent == CODEX);
+}
+
+#[test]
+fn a_second_switch_to_same_harness_and_a_newer_switch_replacing_pending() {
+    let mut w = World::new(&[CODEX, OPENCODE, PI]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+
+    let gate_same = Gate::new(&w, "sw-same-target");
+    app.say_to_chat(&chat, &gate_same.words());
+    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
+    w.await_chat_prompt(&gate_same.words());
+
+    let same_1 = "req-sw-same-1";
+    let same_2 = "req-sw-same-2";
+    for id in [same_1, same_2] {
+        let cmd = ChatModelMessage {
+            request_id: id.into(),
+            session_id: chat.clone(),
+            harness: Some(OPENCODE.into()),
+            model: String::new(),
+            ..ChatModelMessage::new()
+        };
+        let reply = send_with_id(&app, id, &cmd);
+        assert!(reply.success, "{id}: {reply:?}");
+    }
+    let state = app.chat_state(&chat);
+    assert_eq!(request_of(&state, same_1).unwrap().status, "pending");
+    assert_eq!(request_of(&state, same_2).unwrap().status, "pending");
+
+    gate_same.open();
+    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    app.await_shown(&chat, |session| session.agent == OPENCODE);
+    app.watch_chat(&chat).await_state(|state| {
+        request_of(state, same_1).is_some_and(|req| req.status == "done")
+            && request_of(state, same_2).is_some_and(|req| req.status == "done")
+    });
+
+    app.pick_harness(&chat, CODEX);
+    app.await_shown(&chat, |session| session.agent == CODEX);
+
+    let gate_replace = Gate::new(&w, "sw-replace-target");
+    app.say_to_chat(&chat, &gate_replace.words());
+    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
+    w.await_chat_prompt(&gate_replace.words());
+
+    let old_id = "req-sw-replaced-old";
+    let old_cmd = ChatModelMessage {
+        request_id: old_id.into(),
+        session_id: chat.clone(),
+        harness: Some(OPENCODE.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    assert!(send_with_id(&app, old_id, &old_cmd).success);
+    assert_eq!(
+        request_of(&app.chat_state(&chat), old_id).unwrap().status,
+        "pending"
+    );
+
+    let new_id = "req-sw-replacing-new";
+    let new_cmd = ChatModelMessage {
+        request_id: new_id.into(),
+        session_id: chat.clone(),
+        harness: Some(PI.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    assert!(send_with_id(&app, new_id, &new_cmd).success);
+
+    let state = app.chat_state(&chat);
+    assert_eq!(request_of(&state, old_id).unwrap().status, "done");
+    assert_eq!(request_of(&state, new_id).unwrap().status, "pending");
+
+    gate_replace.open();
+    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    app.await_shown(&chat, |session| session.agent == PI);
+    app.watch_chat(&chat)
+        .await_state(|state| request_of(state, new_id).is_some_and(|req| req.status == "done"));
+}
+
+#[test]
+fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let repo = git_repository(&w, "shop");
+    let app = w.app();
+    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+        app.set(setting, "true");
+    }
+    app.set("new_chat_harness", CODEX);
+    let chat = w.spawn(&app, CODEX, &repo, |m| {
+        m.kind = Some("chat".into());
+    });
+    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    says(&w, &app, &chat, "first");
+    says(&w, &app, &chat, "second");
+
+    let first_place = app.place_in_chat(&chat, "first");
+    let second_place = app.place_in_chat(&chat, "second");
+
+    let assert_refused = |label: &str, target: &str, id: &str, command: &str, msg: &Value| {
+        let first = send_with_id(&app, id, msg);
+        assert!(!first.success, "{label}: expected refusal, got {first:?}");
+        assert!(first.failure.is_some(), "{label}: missing failure");
+        let state = app.chat_state(target);
+        let stored = request_of(&state, id).unwrap_or_else(|| panic!("{label}: not stored"));
+        assert_eq!(stored.command, command, "{label}");
+        assert_eq!(stored.status, "refused", "{label}: {stored:?}");
+        assert_eq!(
+            failure_key(&stored.failure),
+            failure_key(&first.failure),
+            "{label}"
+        );
+        let retry = send_with_id(&app, id, msg);
+        assert!(!retry.success, "{label}: retry must replay refusal");
+        assert_eq!(
+            failure_key(&retry.failure),
+            failure_key(&stored.failure),
+            "{label}: retry failure mismatch"
+        );
+    };
+
+    let cases: [(&str, &str, &str, Value); 5] = [
+        (
+            "switch invalid harness",
+            "req-ref-sw-harness",
+            "model",
+            serde_json::to_value(ChatModelMessage {
+                request_id: "req-ref-sw-harness".into(),
+                session_id: chat.clone(),
+                harness: Some("no-such-harness".into()),
+                model: String::new(),
+                ..ChatModelMessage::new()
+            })
+            .unwrap(),
+        ),
+        (
+            "switch invalid model",
+            "req-ref-sw-model",
+            "model",
+            serde_json::to_value(ChatModelMessage {
+                request_id: "req-ref-sw-model".into(),
+                session_id: chat.clone(),
+                harness: Some(OPENCODE.into()),
+                model: "no-such-model".into(),
+                ..ChatModelMessage::new()
+            })
+            .unwrap(),
+        ),
+        (
+            "switch invalid effort",
+            "req-ref-sw-effort",
+            "model",
+            serde_json::to_value(ChatModelMessage {
+                request_id: "req-ref-sw-effort".into(),
+                session_id: chat.clone(),
+                harness: Some(OPENCODE.into()),
+                model: String::new(),
+                effort: Some("bogus-effort".into()),
+                ..ChatModelMessage::new()
+            })
+            .unwrap(),
+        ),
+        (
+            "go-back stays at current place",
+            "req-ref-gb-stays",
+            "send",
+            serde_json::to_value(ChatSendMessage {
+                request_id: "req-ref-gb-stays".into(),
+                session_id: chat.clone(),
+                text: "same place".into(),
+                place: Some(second_place),
+                note: Some("note".into()),
+                ..ChatSendMessage::new()
+            })
+            .unwrap(),
+        ),
+        (
+            "go-back unknown place",
+            "req-ref-gb-missing",
+            "send",
+            serde_json::to_value(ChatSendMessage {
+                request_id: "req-ref-gb-missing".into(),
+                session_id: chat.clone(),
+                text: "missing place".into(),
+                place: Some(9999),
+                ..ChatSendMessage::new()
+            })
+            .unwrap(),
+        ),
+    ];
+    for (label, id, command, msg) in &cases {
+        assert_refused(label, &chat, id, command, msg);
+    }
+
+    let other = w.spawn(&app, CODEX, &repo, |m| {
+        m.kind = Some("chat".into());
+    });
+    app.await_session(&other, |s| s.state == STATE_IDLE);
+    assert_refused(
+        "go-back preview_files shared folder",
+        &chat,
+        "req-ref-gb-files",
+        "send",
+        &serde_json::to_value(ChatSendMessage {
+            request_id: "req-ref-gb-files".into(),
+            session_id: chat.clone(),
+            text: "shared folder".into(),
+            place: Some(first_place),
+            restore_files: Some(true),
+            ..ChatSendMessage::new()
+        })
+        .unwrap(),
+    );
+
+    let gate = Gate::new(&w, "refuse-working-gb");
+    app.say_to_chat(&chat, &gate.words());
+    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
+    w.await_chat_prompt(&gate.words());
+    assert_refused(
+        "go-back while working",
+        &chat,
+        "req-ref-gb-working",
+        "send",
+        &serde_json::to_value(ChatSendMessage {
+            request_id: "req-ref-gb-working".into(),
+            session_id: chat.clone(),
+            text: "while working".into(),
+            place: Some(first_place),
+            ..ChatSendMessage::new()
+        })
+        .unwrap(),
+    );
+    gate.open();
+    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+
+    let cli = w.client();
+    let bot: Value = cli.run("bot new", json!({"name": "Ledger"}));
+    let bot_chat = bot["session_id"].as_str().unwrap().to_owned();
+    app.await_session(&bot_chat, |s| s.state == STATE_IDLE);
+    assert_refused(
+        "go-back on bot chat without branches",
+        &bot_chat,
+        "req-ref-gb-bot",
+        "send",
+        &serde_json::to_value(ChatSendMessage {
+            request_id: "req-ref-gb-bot".into(),
+            session_id: bot_chat.clone(),
+            text: "branch on bot".into(),
+            place: Some(1),
+            ..ChatSendMessage::new()
+        })
+        .unwrap(),
+    );
+}
+
+#[test]
+fn a_refused_send_from_check_model_stores_refusal_and_replays_on_retry() {
+    let mut w = World::with_attnx_providers();
+    let app = enable_attnx(&mut w);
+    let chat = w.spawn(&app, "attnx", &w.path("shop"), |m| {
+        m.kind = Some("chat".into());
+    });
+    app.await_session(&chat, |s| s.state == STATE_IDLE);
+
+    let req_id = "req-ref-check-model";
+    let cmd = ChatSendMessage {
+        request_id: req_id.into(),
+        session_id: chat.clone(),
+        text: "hello without model".into(),
+        ..ChatSendMessage::new()
+    };
+    let first = send_with_id(&app, req_id, &cmd);
+    assert!(!first.success, "expected check_model refusal: {first:?}");
+    assert_eq!(
+        first.failure.as_ref().unwrap().kind,
+        "model_not_offered",
+        "{first:?}"
+    );
+    let state = app.chat_state(&chat);
+    let stored = request_of(&state, req_id).expect("stored check_model refusal");
+    assert_eq!(stored.command, "send");
+    assert_eq!(stored.status, "refused");
+    assert_eq!(failure_key(&stored.failure), failure_key(&first.failure));
+
+    app.set(OPEN_AI, "sk-attnx");
+    let retry = send_with_id(&app, req_id, &cmd);
+    assert!(!retry.success, "retry must replay refusal: {retry:?}");
+    assert_eq!(failure_key(&retry.failure), failure_key(&stored.failure));
+}
+
+#[test]
+fn a_switch_refused_during_recovery_stores_refusal_and_replays_on_retry() {
+    let mut w = World::new(&[CODEX, OPENCODE, PI]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    says(&w, &app, &chat, "first");
+
+    w.restart_crashing_at("chat-switch-left");
+    let app = w.app();
+    let first_id = "req-sw-gs4-first";
+    let first_switch = ChatModelMessage {
+        request_id: first_id.into(),
+        session_id: chat.clone(),
+        harness: Some(OPENCODE.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    app.send(&first_switch);
+    w.await_crash();
+
+    let recovery = w.pause_at("daemon-startup-recovery");
+    w.start();
+    let held = recovery.held();
+    let app = w.app_during_recovery();
+
+    let second_id = "req-sw-gs4-second";
+    let second_switch = ChatModelMessage {
+        request_id: second_id.into(),
+        session_id: chat.clone(),
+        harness: Some(PI.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    let refused = send_with_id(&app, second_id, &second_switch);
+    assert!(!refused.success, "expected switching refusal: {refused:?}");
+    assert!(
+        refused
+            .failure
+            .as_ref()
+            .and_then(|f| f.details.as_deref())
+            .unwrap_or_default()
+            .contains("is switching to OpenCode"),
+        "{refused:?}"
+    );
+    let state = app.chat_state(&chat);
+    let stored = request_of(&state, second_id).expect("stored recovery refusal");
+    assert_eq!(stored.command, "model");
+    assert_eq!(stored.status, "refused");
+    assert_eq!(failure_key(&stored.failure), failure_key(&refused.failure));
+
+    held.release();
+    app.await_shown(&chat, |session| session.agent == OPENCODE);
+    app.watch_chat(&chat)
+        .await_state(|state| request_of(state, first_id).is_some_and(|req| req.status == "done"));
+
+    let retry = send_with_id(&app, second_id, &second_switch);
+    assert!(
+        !retry.success,
+        "retry must replay stored refusal: {retry:?}"
+    );
+    assert_eq!(failure_key(&retry.failure), failure_key(&stored.failure));
+    assert_eq!(
+        app.chat_state(&chat).model.as_ref().unwrap().harness,
+        OPENCODE
+    );
+}
+
+#[test]
+fn a_switch_whose_start_batch_fails_unswitches_settles_failed_and_replays_on_retry() {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let app = w.app();
+    app.set("chat_agents_enabled", "true");
+    let chat = w.spawn(&app, CODEX, &w.path("shop"), |m| {
+        m.kind = Some("chat".into());
+        m.model = Some("gpt-6.1-terra".into());
+    });
+    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    says(&w, &app, &chat, "first");
+    says(&w, &app, &chat, "second");
+    let first_place = app.place_in_chat(&chat, "first");
+
+    app.say_to_chat(&chat, "stubborn");
+    w.await_chat_prompt("stubborn");
+    app.stop_chat(&chat);
+    w.await_cancel();
+
+    let refusing = w.refuse_for_chat_hosts();
+    w.advance(ANSWER_TRIPWIRE);
+    app.await_session(&chat, |s| s.failure.is_some());
+
+    let gb_id = "req-gb-stuck-before-sw";
+    let gb_cmd = ChatSendMessage {
+        request_id: gb_id.into(),
+        session_id: chat.clone(),
+        text: "branch while host refuses".into(),
+        place: Some(first_place),
+        ..ChatSendMessage::new()
+    };
+    let gb_reply = send_with_id(&app, gb_id, &gb_cmd);
+    assert!(gb_reply.success, "{gb_reply:?}");
+
+    let sw_id = "req-sw-start-batch-fails";
+    let sw_cmd = ChatModelMessage {
+        request_id: sw_id.into(),
+        session_id: chat.clone(),
+        harness: Some(OPENCODE.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    let first = send_with_id(&app, sw_id, &sw_cmd);
+    assert!(
+        !first.success,
+        "switch whose start_batch fails must settle failed and reply error: {first:?}"
+    );
+    let failure = first.failure.as_ref().expect("switch failure");
+    assert_eq!(failure.kind, "attn_failed", "{failure:?}");
+    assert!(
+        failure
+            .details
+            .as_deref()
+            .unwrap_or_default()
+            .contains("the agent cannot be stopped"),
+        "{failure:?}"
+    );
+
+    let state = app.chat_state(&chat);
+    let stored = request_of(&state, sw_id).expect("stored failed switch");
+    assert_eq!(stored.command, "model");
+    assert_eq!(stored.status, "failed");
+    assert_eq!(failure_key(&stored.failure), failure_key(&first.failure));
+    let model = state.model.as_ref().expect("restored model");
+    assert_eq!(model.harness, CODEX);
+    assert_eq!(model.model.as_deref(), Some("gpt-6.1-terra"));
+
+    let retry = send_with_id(&app, sw_id, &sw_cmd);
+    assert!(!retry.success, "retry must replay failed switch: {retry:?}");
+    assert_eq!(failure_key(&retry.failure), failure_key(&stored.failure));
+
+    refusing.let_go();
+    let sw2_id = "req-sw-after-host-recovers";
+    let sw2_cmd = ChatModelMessage {
+        request_id: sw2_id.into(),
+        session_id: chat.clone(),
+        harness: Some(OPENCODE.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    let sw2 = send_with_id(&app, sw2_id, &sw2_cmd);
+    assert!(sw2.success, "{sw2:?}");
+
+    app.await_shown(&chat, |session| session.agent == OPENCODE);
+    app.watch_chat(&chat).await_state(|state| {
+        request_of(state, sw2_id).is_some_and(|req| req.status == "done")
+            && request_of(state, gb_id).is_some_and(|req| req.status == "done")
+    });
+    let shown = app.await_chat_row(&chat, "assistant: you said: branch while host refuses");
+    assert!(
+        !shown.iter().any(|row| row.contains("second")),
+        "turned branch should not contain abandoned turn: {shown:?}"
+    );
+}
+
+#[test]
+fn concurrent_duplicate_switch_ids_wait_on_picking_and_return_stored_outcome() {
+    let mut w = World::new(&[CODEX, OPENCODE, PI]);
+    let app = w.app();
+    let app2 = w.app();
+    let app3 = w.app();
+    let chat = w.codex_chat(&app);
+    says(&w, &app, &chat, "first");
+
+    let left = w.pause_at("chat-switch-left");
+    let blocker_id = "req-sw-race-blocker";
+    app.send(&ChatModelMessage {
+        request_id: blocker_id.into(),
+        session_id: chat.clone(),
+        harness: Some(OPENCODE.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    });
+    let held = left.held();
+
+    let race_id = "req-sw-race-dup";
+    app2.send(&ChatModelMessage {
+        request_id: race_id.into(),
+        session_id: chat.clone(),
+        harness: Some("no-such-harness".into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    });
+    w.settle();
+    app3.send(&ChatModelMessage {
+        request_id: race_id.into(),
+        session_id: chat.clone(),
+        harness: Some(PI.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    });
+    w.settle();
+
+    held.release();
+    let first_reply = app2.await_event("chat_result", |r: &ChatResultMessage| {
+        r.request_id == race_id
+    });
+    let second_reply = app3.await_event("chat_result", |r: &ChatResultMessage| {
+        r.request_id == race_id
+    });
+    assert!(!first_reply.success, "{first_reply:?}");
+    assert!(
+        !second_reply.success,
+        "concurrent duplicate switch id must return stored refusal, not succeed: {second_reply:?}"
+    );
+    assert_eq!(
+        failure_key(&second_reply.failure),
+        failure_key(&first_reply.failure)
+    );
+
+    app.await_shown(&chat, |session| session.agent == OPENCODE);
+    assert_eq!(
+        app.chat_state(&chat).model.as_ref().unwrap().harness,
+        OPENCODE
+    );
+}
+
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn non_chat_terminal_commands_do_not_open_chat_log() {
+    let mut w = World::new(&[]);
+    let app = w.app();
+    let term = w.spawn(&app, "shell", &w.path("shop"), |_| {});
+    let chat_sessions = w.data().join("chat-sessions");
+    assert!(
+        !chat_sessions.exists(),
+        "terminal-only daemon should start without chat-sessions dir"
+    );
+
+    let model_id = "req-term-model";
+    let model_reply = send_with_id(
+        &app,
+        model_id,
+        &ChatModelMessage {
+            request_id: model_id.into(),
+            session_id: term.clone(),
+            harness: Some(CODEX.into()),
+            model: String::new(),
+            ..ChatModelMessage::new()
+        },
+    );
+    assert!(!model_reply.success, "{model_reply:?}");
+    assert!(
+        !chat_sessions.exists(),
+        "chat_model on a terminal session must not open chatlog"
+    );
+
+    let ann_id = "req-term-ann";
+    let ann_reply: SessionAnnotationsSubmitResultMessage = app.request(
+        &SessionAnnotationsSubmitMessage {
+            request_id: ann_id.into(),
+            session_id: term,
+            text: "review note".into(),
+            ..SessionAnnotationsSubmitMessage::default()
+        },
+        "session_annotations_submit_result",
+        |r: &SessionAnnotationsSubmitResultMessage| r.request_id == ann_id,
+    );
+    assert_eq!(ann_reply.request_id, ann_id);
+    assert!(
+        !chat_sessions.exists(),
+        "place_session_input on a terminal session must not open chatlog"
     );
 }

@@ -6,8 +6,8 @@ use attn_foundation::crashpoint;
 use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, Batch, Change, Data, Desired, Head, Model, Next, Notice, NoticeEvent, TaskStep,
-    is_storage_failure, unswitched,
+    Add, AdmitRequest, Batch, Change, Data, Desired, Head, Model, Next, Notice, NoticeEvent,
+    RequestCommand, RequestOutcome, TaskStep, is_storage_failure, unswitched,
 };
 use attn_harness::harness::{CHAT_SWITCH_TIMER, Choice, PickTurn};
 use attn_ptyhost::harnesshost;
@@ -34,8 +34,9 @@ fn display_name(id: &str) -> &str {
 impl Harness {
     pub async fn leave(
         &self,
-        ctx: &CancelCtx,
+        _ctx: &CancelCtx,
         session: &str,
+        request: &str,
         mut to: Choice,
         turn: PickTurn,
     ) -> Result<(), Error> {
@@ -60,18 +61,98 @@ impl Harness {
             let holder = display_name(&head.harness);
             return Err(format!("{holder} holds chat {session}, not {name}").into());
         }
-        if waits != Some(&to) {
+        let leaving = waits != Some(&to);
+        let outcome = if leaving {
             if let Some(waits) = waits
                 && head.harness.is_empty()
             {
-                return Err(switching(session, waits));
+                return chat
+                    .refuse_request(request, RequestCommand::Model, switching(session, waits))
+                    .await;
             }
-            chat.record_leaving(&head, to).await?;
+            Some(chat.record_leaving(&head, request, to).await?)
+        } else if !request.is_empty() {
+            let batch = Batch {
+                request: Some(AdmitRequest::pending(request, RequestCommand::Model)),
+                ..Batch::default()
+            };
+            let (_, outcome) = chat.log.commit_request(batch).await?;
+            Some(outcome)
+        } else {
+            None
+        };
+        if let Some(outcome) = &outcome
+            && outcome.is_existing()
+        {
+            return outcome.request().into_result();
+        }
+        if leaving {
             crashpoint::at(points::CHAT_SWITCH_LEAVING).await;
         }
         chat.disarm_compact_timer().await;
-        chat.start_batch(ctx, None, Batch::default(), Some(turn))
+        let life = chat.host().life().ctx();
+        let Err(err) = chat
+            .start_batch(life, None, Batch::default(), Some(turn))
             .await
+        else {
+            return Ok(());
+        };
+        chat.logf(&format!("start switch after commit: {err}"));
+        let reply_for_stored = |stored: &attn_harness::chatlog::StoredRequest, fallback: Error| {
+            if request.is_empty() {
+                Err(fallback)
+            } else {
+                stored.into_result()
+            }
+        };
+        let Some(outcome) = outcome else {
+            return Err(err);
+        };
+        if is_storage_failure(&err) || life.err().is_some() {
+            return reply_for_stored(outcome.request(), err);
+        }
+        let failed = {
+            let state = chat.state.lock().await;
+            if state.closing || state.follows.is_some() {
+                None
+            } else {
+                match chat.log.head().await {
+                    Ok(head) => match chat.leaves_for(&head) {
+                        Some(waits) => {
+                            let wanted = display_name(&waits.harness);
+                            let why = format!(
+                                "{name} still has this chat. The switch to {wanted} failed: {err}"
+                            );
+                            let mut batch = unswitched(&head, id, why, chat.now());
+                            batch.desired = head.picked_before.clone();
+                            match chat.log.commit(batch).await {
+                                Ok(head) => Some(head),
+                                Err(err) => {
+                                    chat.logf(&format!("unswitch after start error: {err}"));
+                                    None
+                                }
+                            }
+                        }
+                        None => None,
+                    },
+                    Err(err) => {
+                        chat.logf(&format!("read chat head after start error: {err}"));
+                        None
+                    }
+                }
+            }
+        };
+        if let Some(head) = failed {
+            if head.open_journal().is_none() {
+                chat.report(&head, false, true, false).await;
+            }
+            if !request.is_empty()
+                && let Ok(Some(stored)) = chat.log.request(request).await
+            {
+                return stored.into_result();
+            }
+        }
+        reply_for_stored(outcome.request(), err)
     }
 }
 
@@ -125,7 +206,12 @@ impl Chat {
         format!("{} runs {now} instead of {before}", display_name(id))
     }
 
-    async fn record_leaving(&self, head: &Head, to: Choice) -> Result<(), Error> {
+    async fn record_leaving(
+        &self,
+        head: &Head,
+        request: &str,
+        to: Choice,
+    ) -> Result<RequestOutcome, Error> {
         let picked = Model {
             harness: to.harness.clone(),
             id: to.model.clone(),
@@ -160,10 +246,12 @@ impl Chat {
             })],
             leaving: Some(to),
             desired: Some(next),
+            request: (!request.is_empty())
+                .then(|| AdmitRequest::pending(request, RequestCommand::Model)),
             ..Batch::default()
         };
-        self.log.commit(batch).await?;
-        Ok(())
+        let (_, outcome) = self.log.commit_request(batch).await?;
+        Ok(outcome)
     }
 
     /// The harness that the chat goes to, when it is not this one.

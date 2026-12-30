@@ -284,13 +284,14 @@ impl ChatPart for Chats {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
         to: Choice,
         turn: PickTurn,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        let (ctx, session) = (ctx.clone(), session.to_string());
-        self.0
-            .chats()
-            .to_the_end(|chats| async move { chats.leave(&ctx, &session, to, turn).await })
+        let (ctx, session, request) = (ctx.clone(), session.to_string(), request.to_string());
+        self.0.chats().to_the_end(|chats| async move {
+            chats.leave(&ctx, &session, &request, to, turn).await
+        })
     }
 
     fn approve<'a>(

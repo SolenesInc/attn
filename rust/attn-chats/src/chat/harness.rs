@@ -709,23 +709,30 @@ impl ChatConversation {
         }
     }
 
+    async fn refuse_custody(
+        &self,
+        chat: &Chat,
+        is_client: bool,
+        request_id: &str,
+        command: RequestCommand,
+        refused: Custody,
+    ) -> Result<Custody, Error> {
+        if !is_client || refused.outcome != Outcome::Rejected {
+            return Ok(refused);
+        }
+        let failure = refused
+            .failure
+            .clone()
+            .unwrap_or_else(|| Failure::new(FailureKind::Unknown, refused.reason.clone()));
+        let stored = chat
+            .log
+            .record_request(AdmitRequest::refused(request_id, command, failure))
+            .await?;
+        Ok(self.custody_of(&stored, TurnUse::Queue))
+    }
+
     async fn try_deliver(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
         let chat = self.h.held_chat(&self.session).await?;
-        match input.go_on_from.clone() {
-            Some(from) if !self.knows(&chat, &input).await? => {
-                if let Some(refused) = self.refused(ctx, &chat, &input).await? {
-                    return Ok(refused);
-                }
-                if from.place != chat.log.place().await? {
-                    return self.go_on(ctx, &chat, from, input).await;
-                }
-                if from.restore_files || !from.note.is_empty() {
-                    return Ok(rejected(&STAYS_THERE.into()));
-                }
-            }
-            Some(_) => return Ok(self.taken(TurnUse::Queue)),
-            None => {}
-        }
         let users = input.voice == Voice::User;
         let the_persons = users && input.ring.is_none();
         let is_client = the_persons && input.from.is_none() && !input.request_id.is_empty();
@@ -733,22 +740,31 @@ impl ChatConversation {
             return Ok(self.custody_of(&existing, TurnUse::Queue));
         }
         if let Some(refused) = self.refused(ctx, &chat, &input).await? {
-            if is_client && refused.outcome == Outcome::Rejected {
-                let failure = refused
-                    .failure
-                    .clone()
-                    .unwrap_or_else(|| Failure::new(FailureKind::Unknown, refused.reason.clone()));
-                let stored = chat
-                    .log
-                    .record_request(AdmitRequest::refused(
+            return self
+                .refuse_custody(
+                    &chat,
+                    is_client,
+                    &input.request_id,
+                    RequestCommand::Send,
+                    refused,
+                )
+                .await;
+        }
+        if let Some(from) = input.go_on_from.clone() {
+            if from.place != chat.log.place().await? {
+                return self.go_on(ctx, &chat, from, input, is_client).await;
+            }
+            if from.restore_files || !from.note.is_empty() {
+                return self
+                    .refuse_custody(
+                        &chat,
+                        is_client,
                         &input.request_id,
                         RequestCommand::Send,
-                        failure,
-                    ))
-                    .await?;
-                return Ok(self.custody_of(&stored, TurnUse::Queue));
+                        rejected(&STAYS_THERE.into()),
+                    )
+                    .await;
             }
-            return Ok(refused);
         }
         if input.comes_back {
             chat.return_words().await;
@@ -809,12 +825,6 @@ impl ChatConversation {
         }
     }
 
-    /// Whether the chat took the input before.
-    async fn knows(&self, chat: &Chat, input: &Input) -> Result<bool, Error> {
-        let mut known = chat.log.inputs_with_prefix(&input.id).await?.into_iter();
-        Ok(known.any(|known| known.id == input.id))
-    }
-
     /// Goes on from a place that the live branch does not end with.
     async fn go_on(
         &self,
@@ -822,17 +832,28 @@ impl ChatConversation {
         chat: &Arc<Chat>,
         from: GoOnFrom,
         input: Input,
+        is_client: bool,
     ) -> Result<Custody, Error> {
-        if !chat.keeps_branches().await {
-            return Ok(rejected(&no_place(from.place).into()));
-        }
-        if let Err(err) = chat.log.require_way(from.place).await {
-            return Ok(rejected(&for_the_person(err)));
-        }
-        if from.restore_files
-            && let Err(err) = chat.preview_files(ctx, from.place).await
-        {
-            return Ok(rejected(&err));
+        let request_id = input.request_id.clone();
+        let refusal = if !chat.keeps_branches().await {
+            Some(no_place(from.place).into())
+        } else if let Err(err) = chat.log.require_way(from.place).await {
+            Some(for_the_person(err))
+        } else if from.restore_files {
+            chat.preview_files(ctx, from.place).await.err()
+        } else {
+            None
+        };
+        if let Some(err) = refusal {
+            return self
+                .refuse_custody(
+                    chat,
+                    is_client,
+                    &request_id,
+                    RequestCommand::Send,
+                    rejected(&err),
+                )
+                .await;
         }
         if input.comes_back {
             chat.return_words().await;
@@ -858,10 +879,15 @@ impl ChatConversation {
             comes_back: input.comes_back,
             ..chatlog::Input::default()
         };
-        let kept = chat.keep_go_back(ctx, input, send_anyway).await;
-        match kept.map_err(for_the_person) {
+        let request = is_client.then(|| AdmitRequest::pending(&request_id, RequestCommand::Send));
+        match chat
+            .keep_go_back(ctx, input, request, send_anyway)
+            .await
+            .map_err(for_the_person)
+        {
             Err(err) if cause::<CannotGoBack>(&*err).is_some() => Ok(rejected(&err)),
-            kept => kept.map(|()| self.taken(TurnUse::Queue)),
+            Ok(outcome) => Ok(self.custody_of(outcome.request(), TurnUse::Queue)),
+            Err(err) => Err(err),
         }
     }
 
@@ -873,22 +899,15 @@ impl ChatConversation {
             return Ok(self.custody_of(&existing, TurnUse::Queue));
         }
         if let Some(refused) = self.refused(ctx, &chat, &input).await? {
-            if is_client && refused.outcome == Outcome::Rejected {
-                let failure = refused
-                    .failure
-                    .clone()
-                    .unwrap_or_else(|| Failure::new(FailureKind::Unknown, refused.reason.clone()));
-                let stored = chat
-                    .log
-                    .record_request(AdmitRequest::refused(
-                        &input.request_id,
-                        RequestCommand::Compact,
-                        failure,
-                    ))
-                    .await?;
-                return Ok(self.custody_of(&stored, TurnUse::Queue));
-            }
-            return Ok(refused);
+            return self
+                .refuse_custody(
+                    &chat,
+                    is_client,
+                    &input.request_id,
+                    RequestCommand::Compact,
+                    refused,
+                )
+                .await;
         }
         if the_persons {
             chat.clear_start_refusal();
@@ -956,16 +975,17 @@ impl Chat {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         input: chatlog::Input,
+        request: Option<AdmitRequest>,
         send_anyway: bool,
-    ) -> Result<(), Error> {
+    ) -> Result<RequestOutcome, Error> {
         let batch = Batch {
             inputs: vec![InputChange::Take(Box::new(input))],
             cancel_holds: true,
             stopped_at: Some(0),
+            request,
             ..Batch::default()
         };
-        self.keep_and_serve(ctx, batch, send_anyway).await?;
-        Ok(())
+        self.keep_and_serve(ctx, batch, send_anyway).await
     }
 }
 

@@ -199,18 +199,20 @@ impl Delivery {
         }
     }
 
-    fn input(&self, pending_approval: bool, asked_in_turn: bool) -> Input {
-        let request_id = match (self.comes_back || self.compact)
+    pub fn client_request_id(&self) -> Option<&str> {
+        let is_client = (self.comes_back || self.compact)
             && self.origin.user
             && self.ring.is_none()
             && self.from.is_none()
             && matches!(
                 self.id.domain.as_str(),
                 "user-conversation" | "chat-compact"
-            ) {
-            true => self.id.key().into(),
-            false => String::new(),
-        };
+            );
+        is_client.then(|| self.id.key())
+    }
+
+    fn input(&self, pending_approval: bool, asked_in_turn: bool) -> Input {
+        let request_id = self.client_request_id().unwrap_or_default().into();
         Input {
             id: self.id.to_string(),
             request_id,

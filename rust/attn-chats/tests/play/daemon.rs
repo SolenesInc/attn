@@ -516,7 +516,10 @@ impl Daemon {
                 h.permission_mode(ctx, &id, &order.request, &order.mode)
                     .await,
             ),
-            "leave" => done(h.leave(ctx, &id, order.to.clone(), Box::new(())).await),
+            "leave" => done(
+                h.leave(ctx, &id, &order.request, order.to.clone(), Box::new(()))
+                    .await,
+            ),
             "approve" => {
                 let approval = Approval {
                     choice: match &order.choice[..] {

@@ -446,15 +446,15 @@ impl Chat {
             return Ok(());
         }
         let turned = self.go_back(ctx).await?;
-        if turned && extra.inputs.is_empty() && self.log.stored().await?.is_empty() {
-            return Ok(());
-        }
         let head = self.log.head().await?;
         if self.leaves_for(&head).is_some() {
             if changes_inputs(&extra) {
                 self.log.commit(extra).await?;
             }
             return self.park(&mut state, turn).await;
+        }
+        if turned && extra.inputs.is_empty() && self.log.stored().await?.is_empty() {
+            return Ok(());
         }
         if !self.hold(&head).await? {
             return match extra.inputs.is_empty() {
