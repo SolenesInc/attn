@@ -1432,11 +1432,7 @@ impl<'a> Fx<'a> {
             desired_gen: before.desired_gen,
             instructions_in_session: with.instructions_in_session,
             agent_mode: self.config.current(CATEGORY_MODE),
-            permission_mode: if before.harness.is_empty() || before.harness == harness {
-                before.permission_mode.clone()
-            } else {
-                String::new()
-            },
+            permission_mode: before.carried_permission_mode(&harness),
             ..Applied::default()
         };
         if is_new {

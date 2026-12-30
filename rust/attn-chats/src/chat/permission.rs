@@ -148,6 +148,14 @@ impl Step {
     pub fn confirm_permission_mode(&mut self, agent_mode: &str, final_step: bool) {
         let mut applied = self.applied.clone();
         applied.agent_mode = agent_mode.into();
+        self.apply_permission_mode(applied, final_step);
+    }
+
+    pub fn apply_permission_mode(
+        &mut self,
+        mut applied: attn_harness::chatlog::Applied,
+        final_step: bool,
+    ) {
         applied.mode_tried.clear();
         if final_step {
             applied.permission_mode = self.permission_mode().into();

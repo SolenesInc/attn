@@ -216,6 +216,16 @@ pub struct Applied {
     pub mode_tried: String,
 }
 
+impl Applied {
+    pub fn carried_permission_mode(&self, harness: &harness::ID) -> ChatPermissionMode {
+        if self.harness.is_empty() || self.harness == *harness {
+            self.permission_mode.clone()
+        } else {
+            ChatPermissionMode::default()
+        }
+    }
+}
+
 stored_names! {
     pub struct BackgroundKind {
         COMMAND = "command",

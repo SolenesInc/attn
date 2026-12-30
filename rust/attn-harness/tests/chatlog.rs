@@ -1577,11 +1577,8 @@ async fn stored_requests_settle_cross_harness_switch_and_go_back() {
         .await
         .unwrap();
     let failed_sw = chat.request("req-sw-fail").await.unwrap().unwrap();
-    assert_eq!(failed_sw.status, RequestStatus::Failed);
-    assert_eq!(
-        failed_sw.failure.as_ref().unwrap().kind,
-        FailureKind::SwitchFailed
-    );
+    assert_eq!(failed_sw.status, RequestStatus::Done);
+    assert!(failed_sw.failure.is_none());
     assert_eq!(
         chat.head()
             .await

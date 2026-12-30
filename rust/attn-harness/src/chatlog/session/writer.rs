@@ -221,7 +221,6 @@ impl Kept {
                 changed = true;
             }
         }
-        let mut unswitch_failure = None;
         if let Some(pick) = batch.pick {
             match pick {
                 PickChange::OpenModel(notice) => {
@@ -257,48 +256,36 @@ impl Kept {
                         ) {
                             head.desired_gen += 1;
                         }
-                        let replace_id = head.mode_pick.close();
-                        head.pick_failure = Some(Failure::new(FailureKind::ModeFailed, reason));
-                        let fallback = format!("mode/failed/{}", head.position);
-                        self.replace_or_add(
-                            replace_id,
-                            Add {
-                                id: fallback,
-                                data: Data::Notice(Notice {
-                                    event: NoticeEvent::INFO,
-                                    text,
-                                    at,
-                                    ..Notice::default()
-                                }),
-                            },
-                        )?;
+                        let notice = Add {
+                            id: format!("mode/failed/{}", head.position),
+                            data: Data::Notice(Notice {
+                                event: NoticeEvent::INFO,
+                                text,
+                                at,
+                                ..Notice::default()
+                            }),
+                        };
+                        self.fail_pick(FailureKind::ModeFailed, reason, Some(notice))?;
                         changed = true;
                     }
                 }
                 PickChange::Unswitch { why, at } => {
-                    let failure = Failure::new(FailureKind::SwitchFailed, why.clone());
-                    head.pick_failure = Some(failure.clone());
-                    unswitch_failure = Some(failure);
-                    let replace_id = head.model_pick.close();
                     let restored = Model {
                         harness: head.desired.harness.clone(),
                         id: head.desired.model.id().into(),
                         effort: head.desired.effort.clone(),
                     };
-                    let fallback = format!("switch/failed/{}", head.position);
-                    self.replace_or_add(
-                        replace_id,
-                        Add {
-                            id: fallback,
-                            data: Data::Notice(Notice {
-                                event: NoticeEvent::MODEL,
-                                text: why,
-                                model: Some(restored),
-                                at,
-                                ..Notice::default()
-                            }),
-                        },
-                    )?;
+                    let notice = Add {
+                        id: format!("switch/failed/{}", head.position),
+                        data: Data::Notice(Notice {
+                            event: NoticeEvent::MODEL,
+                            text: why.clone(),
+                            model: Some(restored),
+                            at,
+                            ..Notice::default()
+                        }),
+                    };
+                    self.fail_pick(FailureKind::SwitchFailed, why, Some(notice))?;
                     changed = true;
                 }
                 PickChange::ClearFailure => {
@@ -332,11 +319,7 @@ impl Kept {
                     changed = true;
                 }
                 if let Some((_, why)) = settle.failed {
-                    let replace_id = head.model_pick.close();
-                    head.pick_failure = Some(Failure::new(FailureKind::SwitchFailed, why));
-                    if let Some(add) = settle.notice {
-                        self.replace_or_add(replace_id, add)?;
-                    }
+                    self.fail_pick(FailureKind::SwitchFailed, why, settle.notice)?;
                     changed = true;
                 } else if let Some(notice) = settle.notice {
                     self.add(notice)?;
@@ -555,15 +538,8 @@ impl Kept {
         {
             head.applied.desired_gen = head.desired_gen;
         }
-        if replaced_switch {
+        if replaced_switch || stayed {
             changed |= self.settle_pending(RequestCommand::Model, RequestStatus::Done, None);
-        }
-        if stayed {
-            let (status, failure) = match unswitch_failure {
-                Some(failure) => (RequestStatus::Failed, Some(failure)),
-                None => (RequestStatus::Done, None),
-            };
-            changed |= self.settle_pending(RequestCommand::Model, status, failure);
         }
         Ok((changed, dropped_compactions, returned_words))
     }
@@ -707,6 +683,18 @@ impl Kept {
             said.pictures.clear();
         }
         self.set(id, data);
+        Ok(())
+    }
+
+    fn fail_pick(&mut self, kind: FailureKind, why: String, notice: Option<Add>) -> Result<()> {
+        let replace_id = match kind {
+            FailureKind::ModeFailed => self.small.head.mode_pick.close(),
+            _ => self.small.head.model_pick.close(),
+        };
+        self.small.head.pick_failure = Some(Failure::new(kind, why));
+        if let Some(add) = notice {
+            self.replace_or_add(replace_id, add)?;
+        }
         Ok(())
     }
 

@@ -334,12 +334,7 @@ impl DriverStep<'_> {
         if !model_waits && same_tools {
             applied.desired_gen = self.st.head.desired_gen;
         }
-        applied.permission_mode = self.st.permission_mode().into();
-        let agent_mode = applied.agent_mode.clone();
-        self.st.set_applied(applied);
-        if self.st.head.mode_pick.open {
-            self.st.confirm_permission_mode(&agent_mode, true);
-        }
+        self.st.apply_permission_mode(applied, true);
         self.st.send(Command::Configure { setup }.encode());
         Ok(())
     }

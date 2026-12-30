@@ -1647,3 +1647,44 @@ fn pick_failure_stands_beside_run_failure_card_and_working_chat_with_esc_priorit
     assert_eq!(sent.len(), 3, "{sent:?}");
     assert_eq!(sent[2]["target"], "pick", "{sent:?}");
 }
+
+#[test]
+fn accepted_switch_that_fails_shows_one_pick_bar_and_dismisses_on_one_esc() {
+    let why = "Codex still has this chat. The switch to OpenCode failed: host offline";
+    let daemon = with_two_providers("ready");
+    daemon.on("chat_model", |_| talked());
+    let mut world = start_as(daemon, chat_session(None));
+    emit(&mut world, 1, true, timeline(json!([said()]), on_north()));
+
+    click(&mut world, COMPOSER);
+    press_chord(&mut world, "mod+shift+m");
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Enter);
+    assert_eq!(world.daemon.sent_of("chat_model").len(), 1);
+    assert!(!has(&world, PRESS_BAR), "{}", world.screen());
+
+    let mut state = on_north();
+    state["pick_failure"] = failure("switch_failed", "", why);
+    emit(&mut world, 2, true, timeline(json!([said()]), state));
+
+    assert!(
+        has(&world, &format!("{PICK_BAR}.says")),
+        "pick_failure bar must show: {}",
+        world.screen()
+    );
+    assert!(
+        !has(&world, PRESS_BAR),
+        "accepted switch failure must show only pick_bar: {}",
+        world.screen()
+    );
+
+    click(&mut world, COMPOSER);
+    press(&mut world, Key::Escape);
+    let sent = world.daemon.sent_of("chat_dismiss_failure");
+    assert_eq!(
+        sent.len(),
+        1,
+        "one Esc must dismiss the single visible bar: {sent:?}"
+    );
+    assert_eq!(sent[0]["target"], "pick", "{sent:?}");
+}

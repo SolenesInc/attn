@@ -724,7 +724,7 @@ fn a_switch_cancelled_by_picking_the_old_model_settles_done() {
 }
 
 #[test]
-fn a_switch_request_that_fails_settles_failed_with_failure_and_replays_on_retry() {
+fn a_switch_request_that_fails_stays_accepted_on_retry_and_keeps_pick_failure() {
     let mut w = World::new(&[CODEX, OPENCODE]);
     let app = w.app();
     let chat = w.codex_chat(&app);
@@ -753,28 +753,32 @@ fn a_switch_request_that_fails_settles_failed_with_failure_and_replays_on_retry(
             .as_ref()
             .is_some_and(|f| f.kind == "switch_failed")
     });
-    assert_eq!(
-        state.pick_failure.as_ref().map(|f| f.kind.as_str()),
-        Some("switch_failed"),
-        "{state:?}"
-    );
-
-    let reconnected = w.app();
-    let retry = send_with_id(&reconnected, switch_id, &switch);
-    assert!(!retry.success, "{retry:?}");
-    let failure = retry.failure.as_ref().expect("failed switch failure");
-    assert_eq!(failure.kind, "switch_failed", "{failure:?}");
+    let pick_failure = state.pick_failure.as_ref().expect("stored pick failure");
+    assert_eq!(pick_failure.kind, "switch_failed", "{state:?}");
     assert!(
-        failure
+        pick_failure
             .details
             .as_deref()
             .unwrap_or_default()
             .contains("The switch to OpenCode failed"),
-        "{failure:?}"
+        "{pick_failure:?}"
     );
+
+    let reconnected = w.app();
+    let retry = send_with_id(&reconnected, switch_id, &switch);
+    assert!(retry.success, "retry must stay accepted: {retry:?}");
+    assert!(retry.failure.is_none(), "{retry:?}");
     let retry2 = send_with_id(&reconnected, switch_id, &switch);
-    assert!(!retry2.success, "{retry2:?}");
-    assert_eq!(failure_key(&retry2.failure), failure_key(&retry.failure));
+    assert!(
+        retry2.success,
+        "second retry must stay accepted: {retry2:?}"
+    );
+    assert!(retry2.failure.is_none(), "{retry2:?}");
+    assert_eq!(
+        failure_key(&app.chat_state(&chat).pick_failure),
+        failure_key(&state.pick_failure),
+        "retry must keep pick_failure as it was"
+    );
     assert_eq!(
         app.chat_shows(&chat)
             .into_iter()
@@ -1350,7 +1354,7 @@ fn a_switch_refused_during_recovery_stores_refusal_and_replays_on_retry() {
 }
 
 #[test]
-fn a_switch_whose_start_batch_fails_unswitches_settles_failed_and_replays_on_retry() {
+fn a_switch_whose_start_batch_fails_stays_accepted_on_retry_and_keeps_pick_failure() {
     let mut w = World::new(&[CODEX, OPENCODE]);
     let app = w.app();
     app.set("chat_agents_enabled", "true");
@@ -1393,10 +1397,12 @@ fn a_switch_whose_start_batch_fails_unswitches_settles_failed_and_replays_on_ret
     };
     let first = send_with_id(&app, sw_id, &sw_cmd);
     assert!(
-        !first.success,
-        "switch whose start_batch fails must settle failed and reply error: {first:?}"
+        first.success,
+        "switch whose failure is stored as pick_failure answers accepted so the failure is told once: {first:?}"
     );
-    let failure = first.failure.as_ref().expect("switch failure");
+
+    let state = app.chat_state(&chat);
+    let failure = state.pick_failure.as_ref().expect("stored pick failure");
     assert_eq!(failure.kind, "switch_failed", "{failure:?}");
     assert!(
         failure
@@ -1406,15 +1412,29 @@ fn a_switch_whose_start_batch_fails_unswitches_settles_failed_and_replays_on_ret
             .contains("the agent cannot be stopped"),
         "{failure:?}"
     );
-
-    let state = app.chat_state(&chat);
     let model = state.model.as_ref().expect("restored model");
     assert_eq!(model.harness, CODEX);
     assert_eq!(model.model.as_deref(), Some("gpt-6.1-terra"));
 
     let retry = send_with_id(&app, sw_id, &sw_cmd);
-    assert!(!retry.success, "retry must replay failed switch: {retry:?}");
-    assert_eq!(failure_key(&retry.failure), failure_key(&first.failure));
+    assert!(
+        retry.success,
+        "retry must stay accepted with the same answer as first: {retry:?}"
+    );
+    assert!(retry.failure.is_none(), "{retry:?}");
+    assert_eq!(
+        failure_key(&app.chat_state(&chat).pick_failure),
+        failure_key(&state.pick_failure),
+        "retry must keep pick_failure as it was"
+    );
+    assert_eq!(
+        app.chat_shows(&chat)
+            .into_iter()
+            .filter(|row| row.contains("The switch to OpenCode failed"))
+            .count(),
+        1,
+        "retry must not run the pick a second time"
+    );
 
     refusing.let_go();
     let sw2_id = "req-sw-after-host-recovers";

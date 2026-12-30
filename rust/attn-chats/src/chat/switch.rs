@@ -73,7 +73,7 @@ impl Harness {
             Some(chat.record_leaving(&head, request, to).await?)
         } else if !request.is_empty() {
             let batch = Batch {
-                request: Some(AdmitRequest::pending(request, RequestCommand::Model)),
+                request: Some(AdmitRequest::done(request, RequestCommand::Model)),
                 ..Batch::default()
             };
             let (_, outcome) = chat.log.commit_request(batch).await?;
@@ -146,11 +146,6 @@ impl Harness {
             chat.sync_pick_failure().await;
             if head.open_journal().is_none() {
                 chat.report(&head, false, true, false).await;
-            }
-            if !request.is_empty()
-                && let Ok(Some(stored)) = chat.log.request(request).await
-            {
-                return stored.into_result();
             }
         }
         reply_for_stored(outcome.request(), err)
@@ -253,7 +248,7 @@ impl Chat {
             desired: Some(next),
             pick: Some(PickChange::OpenModel(Some(notice_id))),
             request: (!request.is_empty())
-                .then(|| AdmitRequest::pending(request, RequestCommand::Model)),
+                .then(|| AdmitRequest::done(request, RequestCommand::Model)),
             ..Batch::default()
         };
         let (_, outcome) = self.log.commit_request(batch).await?;
