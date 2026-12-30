@@ -211,7 +211,12 @@ func (c *codexRemote) stayConnected(client *codexshared.Client) {
 			c.mu.Lock()
 			shown := c.conversation
 			c.mu.Unlock()
-			if err := call(next, "thread/resume", map[string]any{"threadId": shown, "excludeTurns": true}, nil); err != nil {
+			err = call(next, "thread/resume", map[string]any{"threadId": shown, "excludeTurns": true}, nil)
+			if codexRetriesResume(err) {
+				next.Close()
+				continue
+			}
+			if err != nil {
 				c.mu.Lock()
 				c.unavailable = true
 				c.mu.Unlock()
@@ -228,6 +233,14 @@ func (c *codexRemote) stayConnected(client *codexshared.Client) {
 			break
 		}
 	}
+}
+
+func codexRetriesResume(err error) bool {
+	if err == nil {
+		return false
+	}
+	var refused *codexshared.RPCError
+	return !errors.As(err, &refused) || strings.Contains(string(refused.Reply), codexDrainRefusal)
 }
 
 func (c *codexRemote) request(method string, params, result any) error {
