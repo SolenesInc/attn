@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Going back at the usage limit refuses a message the user chose to send anyway",
+  "at": "2026-12-30T12:15:30.886Z",
+  "detail": "Trigger: an attnx chat whose plan is at 100% of its limit. The user closes the limit warning, goes back to an earlier message, and sends.\n\nEffect: the chat goes back, and restores files when asked, but the message is refused for the limit and returns to the message box. In a chat with one branch this also triggers the bug that hides the earlier turns.\n\nCause: try_deliver uses input.send_anyway, then go_on calls keep_go_back, which calls keep_and_serve(ctx, batch, false) (rust/attn-chats/src/chat/harness.rs:916-966), so the id is never allowed.\n\nFix: carry send_anyway through go_on and keep_go_back, and forget the allowed id when the go-back fails.\n\nFound by reading the code at 36d9996a2e. Not reproduced in an app. The daemon code is older, but no v0.19.0 app sends send_anyway.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-chats/src/chat/harness.rs",
+    "line": 916
+  },
+  "culprit": "fc475c58c4f3649ce9ff9006425c01957c1e40b9"
+}
