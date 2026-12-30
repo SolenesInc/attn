@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Opening a bot's skill on a v0.19.0 phone shows a script error",
+  "at": "2026-12-30T12:13:20.270Z",
+  "detail": "Trigger: a phone with the v0.19.0 app (Home Gateway API 54) on a v0.20.0 home. The bots module names no api, so home_gateway_cards.rs sends its page to every phone from API 53. Opening a bot's skill, or \"Open skill\" on a change card in the chat, runs ui.editor in internal/modules/builtin/bots/skills.luau:346 and :369. The v0.19.0 app has no ui.editor.\n\nEffect: the bot's details are replaced by a Luau error card.\n\nFix: in the two read-only places, use parts that v0.19.0 has when ui.editor is nil.\n\nFound by reading the code at 36d9996a2e and v0.19.0. Not reproduced on a phone.\n"
+}
