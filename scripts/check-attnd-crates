@@ -3,7 +3,7 @@
 # against has grown past its limit. rust/attnd/AGENTS.md says how one feature calls another.
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)/rust/attnd"
+cd -P "$(git rev-parse --show-toplevel)/rust/attnd"
 
 # 2026-12-27, landing-runner, debug: a fix in a feature takes 5 s, one in these crates 8 to 9. Lines that day: 4,485 in
 # state, 10,571 in base and 8,058 in api.
@@ -18,14 +18,23 @@ limits() {
 }
 
 problems=()
+packages="$(cargo metadata --locked --no-deps --format-version 1 | jq -c '.packages[] | {manifest_path, names: [.dependencies[].name]}')"
 for manifest in */Cargo.toml; do
   crate="${manifest%/Cargo.toml}"
   limits "$crate"
-  while IFS= read -r other; do
+  if ! names="$(jq -er --arg file "$PWD/$manifest" 'select(.manifest_path == $file) | .names | unique | join(" ")' <<<"$packages")"; then
+    problems+=("rust/attnd/$manifest is missing from the Rust workspace")
+    continue
+  fi
+  for name in $names; do
+    if [[ "$name" == attn-chats && -n "$most_lines" ]]; then
+      problems+=("rust/attnd/$crate declares attn-chats, which changes often: every feature compiles again after a change in it. Let the feature that needs it declare it")
+    fi
+    [[ "$name" == attnd-* ]] || continue
+    other="${name#attnd-}"
     [[ " $may_know " == *" $other "* ]] || problems+=("rust/attnd/$crate declares attnd-$other. It may declare only: $may_know")
-  done < <(sed '/^name *=/d' "$manifest" | grep -oE '\battnd-[a-z-]+' | sed 's/^attnd-//' | sort -u)
+  done
   [ -n "$most_lines" ] || continue
-  ! grep -q '^attn-chats\b' "$manifest" || problems+=("rust/attnd/$crate declares attn-chats, which changes often: every feature compiles again after a change in it. Let the feature that needs it declare it")
   lines="$(find "$crate/src" -name '*.rs' -exec cat {} + | wc -l)"
   ((lines <= most_lines)) || problems+=("rust/attnd/$crate has $lines lines, over its limit of $most_lines: every feature compiles again after a change in it. Move what one feature uses into that feature")
 done
