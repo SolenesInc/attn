@@ -29,11 +29,6 @@ pub enum Address {
     Brought {
         path: String,
     },
-    /// A file in the folder a person edits a module in.
-    ModuleSource {
-        module: String,
-        path: String,
-    },
 }
 
 pub fn parse_address(wire: FileAddress) -> Result<Address, String> {

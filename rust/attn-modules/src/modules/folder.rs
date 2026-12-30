@@ -30,12 +30,6 @@ pub fn part_of_module(name: &str) -> bool {
     })
 }
 
-/// A path in a module's folder whose change is a change of the module, "." being the folder itself. None for one that is
-/// no part of the module.
-pub fn watched_path(name: &str) -> Option<&str> {
-    (name == "." || part_of_module(name)).then_some(name)
-}
-
 /// A module's files with the ones that may be executed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Contents {
@@ -56,11 +50,6 @@ impl Contents {
             sum.update(content);
         }
         hex(&sum.finalize())
-    }
-
-    fn any_under(&self, folder: &str) -> bool {
-        let under = format!("{folder}/");
-        self.files.keys().any(|name| name.starts_with(&under))
     }
 }
 
@@ -231,97 +220,19 @@ pub(super) fn read_file(fs: &Fs, path: &str) -> Result<Vec<u8>, PathError> {
     }
 }
 
-pub(super) fn set_mode(fs: &Fs, path: &str, mode: u32) -> Result<(), PathError> {
-    fs.set_permissions(path, std::fs::Permissions::from_mode(mode))
-        .map_err(|err| PathError::new("chmod", path, err))
-}
-
-/// Makes a folder that holds the module files `held` hold the files `with` instead. It leaves what is no part of the
-/// module, and removes a subfolder it empties.
-pub(super) fn write_folder(
-    fs: &Fs,
-    dir: &str,
-    held: &Contents,
-    with: &Contents,
-) -> Result<(), PathError> {
+/// Writes a module's files into a new or empty folder.
+pub(super) fn write_contents(fs: &Fs, dir: &str, with: &Contents) -> Result<(), PathError> {
     filepath::mkdir_all(fs, dir, 0o755)?;
     let dir = filepath::clean(dir);
-    for name in held.files.keys() {
-        if with.files.contains_key(name) {
-            continue;
-        }
-        let gone = filepath::join(&[&dir, name]);
-        match remove(fs, &gone) {
-            Err(err) if err.err.kind() != ErrorKind::NotFound => return Err(err),
-            _ => {}
-        }
-        let mut parent = filepath::dir(&gone);
-        while parent != dir && remove(fs, &parent).is_ok() {
-            parent = filepath::dir(&parent);
-        }
-    }
     for (name, content) in &with.files {
         let target = filepath::join(&[&dir, name]);
-        let executable = with.executables.contains(name);
-        let mode = if executable { 0o755 } else { 0o644 };
-        if held.files.get(name) != Some(content) {
-            filepath::mkdir_all(fs, &filepath::dir(&target), 0o755)?;
-            match remove(fs, &target) {
-                Err(err) if err.err.kind() != ErrorKind::NotFound => return Err(err),
-                _ => {}
-            }
-            write_file(fs, &target, content, mode)?;
-        } else if held.executables.contains(name) != executable {
-            set_mode(fs, &target, mode)?;
-        }
+        let mode = if with.executables.contains(name) {
+            0o755
+        } else {
+            0o644
+        };
+        filepath::mkdir_all(fs, &filepath::dir(&target), 0o755)?;
+        write_file(fs, &target, content, mode)?;
     }
     Ok(())
-}
-
-/// What stays in the folders a write replaces with files: what is no part of the module, and empty folders.
-pub(super) fn left_in_folders(
-    fs: &Fs,
-    dir: &str,
-    held: &Contents,
-    with: &Contents,
-) -> Result<Vec<String>, Error> {
-    let mut left = Vec::new();
-    for name in with.files.keys() {
-        let target = filepath::join(&[dir, name]);
-        if !is_folder(fs, &target) {
-            continue;
-        }
-        filepath::walk_dir(fs, &target, &mut |at, entry| {
-            let kind = entry?;
-            if at == target {
-                return Ok::<Walk, Error>(Walk::On);
-            }
-            let found = relative(dir, at)?;
-            if held.files.contains_key(&found)
-                || kind.is_dir() && part_of_module(&found) && held.any_under(&found)
-            {
-                return Ok(Walk::On);
-            }
-            left.push(found);
-            Ok(match kind.is_dir() {
-                true => Walk::PastDir,
-                false => Walk::On,
-            })
-        })?;
-    }
-    Ok(left)
-}
-
-/// Whether a folder holds something that is no part of a module, at any depth.
-pub(super) fn holds_others(fs: &Fs, dir: &str) -> bool {
-    let dir = filepath::clean(dir);
-    let mut found = false;
-    let _ = filepath::walk_dir(fs, &dir, &mut |at, entry| {
-        if entry.is_ok() && at != dir && !part_of_module(filepath::base(at)) {
-            found = true;
-            return Ok::<Walk, ()>(Walk::Stop);
-        }
-        Ok(Walk::On)
-    });
-    found
 }

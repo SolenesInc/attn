@@ -5,8 +5,9 @@ use std::path::PathBuf;
 
 use attn_protocol::{
     ChangeModuleDataMessage, ChangeModuleDataResultEvent, ModuleDataChangeResult,
-    ModuleDataChangedEvent, ModuleDataResult, ModuleProgramsResult, ModuleShowResult,
-    ModuleSourcesEvent, ModuleUndoResult, ProfileActionResultMessage, ProfileCreateMessage,
+    ModuleDataChangedEvent, ModuleDataResult, ModuleFilesResult, ModuleProgramsResult,
+    ModulePushResult, ModuleShowResult, ModuleSourcesEvent, ModuleUndoResult,
+    ProfileActionResultMessage, ProfileCreateMessage,
 };
 use attn_testworld::{App, CLAUDE, Client, World, register_sessions};
 use serde_json::{Value, json};
@@ -178,9 +179,12 @@ fn a_put_reaches_the_app_as_one_change_and_saved_data_survives_a_restart() {
     let kept = json!(feed.expect("the feed module").data);
     assert_eq!(kept, json!({"notes": {"today": "call Ada"}}));
     assert_eq!(read(&cli, "feed", &["notes", "today"]), Some(call.clone()));
-    let shown: ModuleShowResult = cli.run("module show", json!({"module": "feed"}));
-    let folder = PathBuf::from(shown.module.folder.unwrap());
-    let saved = folder.with_file_name(".data").join("feed/notes.json");
+    let files: ModuleFilesResult = cli.run("module files", json!({"module": "feed"}));
+    let saved = PathBuf::from(files.path)
+        .parent()
+        .unwrap()
+        .with_file_name(".data")
+        .join("feed/notes.json");
     let saved = fs::read_to_string(saved).unwrap();
     assert!(saved.contains(r#""today": "call Ada""#), "{saved}");
 
@@ -374,6 +378,76 @@ cat >/dev/null
             .is_some_and(|path| path.ends_with("/attn")),
         "ATTN_WRAPPER_PATH should name attn, got {wrapper:?}"
     );
+}
+
+#[test]
+fn a_module_value_is_kept_when_a_version_starts_saving_its_name() {
+    let journal_manifest = "name = \"journal\"\ntitle = \"Journal test\"\n\n[data.permanent]\nsaved = true\n\n[data.draft]\n";
+    let journal_saving_drafts = format!("{journal_manifest}saved = true\n");
+
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+    w.push_module("journal-v1", &[("module.toml", journal_manifest)]);
+    put(&cli, None, "journal", &["permanent"], &json!(7));
+    put(&cli, None, "journal", &["draft"], &json!(11));
+
+    let second = w.write_folder("journal-v2", &[("module.toml", &journal_saving_drafts)]);
+    let files: ModuleFilesResult = cli.run("module files", json!({"module": "journal"}));
+    let draft_path = PathBuf::from(files.path)
+        .parent()
+        .unwrap()
+        .with_file_name(".data")
+        .join("journal/draft.json");
+    fs::create_dir_all(draft_path.join("in-the-way")).unwrap();
+
+    let refused = cli.refusal("module push", json!({"folder": second}));
+    assert_eq!(refused.code, "not_saved", "{}", refused.message);
+    assert!(
+        refused
+            .message
+            .starts_with("Could not save \"draft\" in Journal test. ")
+            && refused.message.ends_with(". The running version stays."),
+        "{}",
+        refused.message
+    );
+    let shown: ModuleShowResult = cli.run("module show", json!({"module": "journal"}));
+    assert_eq!(shown.module.running, 1);
+    assert_eq!(read(&cli, "journal", &["draft"]), Some(json!(11)));
+    assert_eq!(read(&cli, "journal", &["permanent"]), Some(json!(7)));
+
+    fs::remove_dir_all(&draft_path).unwrap();
+    let pushed: ModulePushResult = cli.run("module push", json!({"folder": second}));
+    assert!(pushed.ran, "{pushed:?}");
+    let repeat: ModuleDataChangeResult = cli.run(
+        "module data put",
+        json!({"module": "journal", "path": ["draft"], "value": "11"}),
+    );
+    assert!(!repeat.changed);
+
+    w.restart();
+    let cli = w.client();
+    assert_eq!(read(&cli, "journal", &["draft"]), Some(json!(11)));
+    assert_eq!(read(&cli, "journal", &["permanent"]), Some(json!(7)));
+
+    let _: ModuleUndoResult = cli.run("module undo", json!({"module": "journal"}));
+    put(&cli, None, "journal", &["draft"], &json!(12));
+    let failing = w.fail_module_data("journal", "draft");
+    let refused = cli.refusal("module undo", json!({"module": "journal", "to": 2}));
+    assert_eq!(refused.code, "not_saved", "{}", refused.message);
+    assert!(
+        refused.message.ends_with(". The running version stays."),
+        "{}",
+        refused.message
+    );
+    let shown: ModuleShowResult = cli.run("module show", json!({"module": "journal"}));
+    assert_eq!(shown.module.running, 1);
+    failing.mend();
+
+    let _: ModuleUndoResult = cli.run("module undo", json!({"module": "journal", "to": 2}));
+    w.restart();
+    let cli = w.client();
+    assert_eq!(read(&cli, "journal", &["draft"]), Some(json!(12)));
 }
 
 fn push_feed(w: &World, notes: &str) {

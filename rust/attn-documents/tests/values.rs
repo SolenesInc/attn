@@ -726,7 +726,7 @@ fn files_are_opened_and_handed_out_as_go_does() {
     });
     go.agrees("files.address", |wire| {
         use files::Address::{
-            AskPicture, Attachment, Brought, ModuleFile, ModuleSource, NotebookFile, Path, SeedFile,
+            AskPicture, Attachment, Brought, ModuleFile, NotebookFile, Path, SeedFile,
         };
         let address = files::parse_address(serde_json::from_str(wire).unwrap());
         told(address.map(|address| match address {
@@ -744,7 +744,7 @@ fn files_are_opened_and_handed_out_as_go_does() {
             ModuleFile { module, path } => {
                 format!("files.ModuleFile{{Module:{module} Path:{path}}}")
             }
-            Brought { .. } | ModuleSource { .. } => panic!("no client names one"),
+            Brought { .. } => panic!("no client names one"),
         }))
     });
     let kept = tempfile::tempdir().unwrap();

@@ -19,7 +19,6 @@ use rune::{El, Tx, col};
 
 use crate::State;
 use crate::setting;
-use crate::shell::Holder;
 
 mod app_data;
 pub(crate) mod editor;
@@ -560,8 +559,7 @@ pub(crate) fn sidebar(state: &State, t: &Tokens) -> Option<El> {
     let islands = crate::desktop::shows_islands(state);
     let key = sidebar_key(&screen);
     let drawn = screen.draw(state, &key, "sidebar", Data::Nil, t);
-    let nowhere = Holder::default();
-    let notices = problems::notices(state, &screen.module, &key, "sidebar", &nowhere, t);
+    let notices = problems::notices(state, &key, "sidebar", t);
     let column = col()
         .key("module.sidebar")
         .role("navigation")
@@ -710,19 +708,8 @@ fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Token
             let subject = subject.map_or(Data::Nil, |s| crate::scripts::data_of(&s));
             let drawn = screen.draw(state, &key, leaf, subject, t);
             let drawn = typing::composing(state, drawn, &key);
-            let tile = Holder {
-                desktop: key.desktop.clone(),
-                pane: leaf.to_owned(),
-            };
             let notices = (programs::notice(state, &screen.module, leaf, t).into_iter())
-                .chain(problems::notices(
-                    state,
-                    &screen.module,
-                    &key,
-                    leaf,
-                    &tile,
-                    t,
-                ))
+                .chain(problems::notices(state, &key, leaf, t))
                 .collect();
             let body = col()
                 .key(body_key(leaf))
@@ -749,13 +736,9 @@ fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Token
             file_drop::taken(state, body, key, &screen, t)
         }
         Err(why) => {
-            let tile = Holder {
-                desktop: key.desktop.clone(),
-                pane: leaf.to_owned(),
-            };
             if enabled(&state.facts)
                 && let Some(module) = tile_module(params)
-                && let Some(notice) = problems::folder(state, &module, leaf, &tile, t)
+                && let Some(notice) = problems::module(state, &module, leaf, t)
             {
                 return col()
                     .key(body_key(leaf))

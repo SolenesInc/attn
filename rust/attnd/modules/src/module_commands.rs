@@ -147,7 +147,7 @@ impl Daemon {
         caller: Caller,
         a: ModuleRunArgs,
     ) -> Result<Then, HandlerError> {
-        let profile = self.named_module(&caller, &a.module).await?;
+        let profile = self.modules_profile(&caller).await?;
         let call = ModuleCall {
             args: argument_object(&a.args)?,
             module: a.module,

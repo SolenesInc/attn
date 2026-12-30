@@ -1,13 +1,15 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use attn_foundation::command::{
-    Caller, HandlerError, ModuleGuideArgs, ModuleLsArgs, ModuleNewArgs, ModuleRemoveArgs,
-    ModuleRestoreArgs, ModuleShowArgs, ModuleUndoArgs, Then, refuse,
+    Caller, HandlerError, ModuleGuideArgs, ModuleLsArgs, ModuleRemoveArgs, ModuleRestoreArgs,
+    ModuleShowArgs, ModuleUndoArgs, Then, refuse,
 };
 use attn_foundation::config;
 use attn_foundation::setting::{
@@ -16,39 +18,96 @@ use attn_foundation::setting::{
 use attn_garden::profiles;
 use attn_garden::profiles::Code;
 use attn_modules::modules::{
-    CHECKER_NAME, Error, Files, MANIFEST_NAME, Manifest, Module, Problem, Source, Store, When,
-    codes, wire_files,
+    CHECKER_NAME, Error, Maker, MakerKind, Manifest, Module, Problem, Source, Store, When, codes,
+    wire_files,
 };
 use attn_modules::{modules, surface};
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_protocol::{
     AttachmentOwner, ModuleData, ModuleListResult, ModuleListing, ModulePersonCommand,
-    ModuleProblem, ModuleProgram, ModuleRemoveResult, ModuleRemovedEvent, ModuleResult,
+    ModuleProblem, ModuleProblemsEvent, ModuleProgram, ModuleRemoveResult, ModuleRemovedEvent,
     ModuleScreen, ModuleScreenProgram, ModuleScreenShown, ModuleSource, ModuleUndoResult,
     ModuleVersion, ModuleVersionMaker,
 };
 use attn_rt::files::Fs;
-use attn_rt::golang::{filepath, quote};
-use attn_rt::{CancelCtx, CtxError, files, golang, process};
+use attn_rt::golang::filepath;
+use attn_rt::{BoxFuture, CancelCtx, CtxError, KeyedGuard, files, golang, pausepoint, process};
 use attn_store::StoreError;
 use serde::Serialize;
 use serde_json::value::RawValue;
 use tokio::sync::oneshot;
 
 use crate::module_copies::ProgramsBefore;
-use crate::module_folders::{maker_of, wire_problems};
 use crate::module_programs::is_person;
 use crate::prelude::*;
 use attnd_base::modules::module_data::raw;
 use attnd_base::modules::module_source::{
     ModuleTile, is_shipped, module_tile_of, parse_module_screen, refused_module,
 };
+use attnd_base::pausepoints;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
+use attnd_state::daemon::steps::Step;
 use attnd_state::daemon::websocket::WsClient;
 use attnd_state::modules::module_data::ModuleKey;
 use attnd_state::modules::module_screen_reports::ScreenRun;
+use attnd_state::modules::module_turns::ModuleTurns;
+
+pub type Turn = KeyedGuard<ModuleKey>;
+
+/// A place in the queue for a module's turns, taken before the caller goes on.
+pub enum Queued {
+    Now(Turn),
+    Behind(BoxFuture<Turn>),
+}
+
+impl Queued {
+    pub async fn turn(self) -> Turn {
+        match self {
+            Queued::Now(turn) => turn,
+            Queued::Behind(before) => {
+                pausepoint::at(pausepoints::MODULE_AWAITS_TURN).await;
+                before.await
+            }
+        }
+    }
+}
+
+#[methods]
+impl ModuleTurns {
+    pub fn queue(&self, key: &ModuleKey) -> Queued {
+        let (turns, key) = (self.turns.clone(), key.clone());
+        let mut turn: BoxFuture<Turn> = Box::pin(async move { turns.lock(key).await });
+        let first_look = Pin::new(&mut turn).poll(&mut Context::from_waker(Waker::noop()));
+        match first_look {
+            Poll::Ready(turn) => Queued::Now(turn),
+            Poll::Pending => Queued::Behind(turn),
+        }
+    }
+}
+
+pub fn wire_problems(problems: &[Problem]) -> Vec<ModuleProblem> {
+    let wire = |problem: &Problem| ModuleProblem {
+        text: problem.text.clone(),
+        file: Some(problem.file.clone()).filter(|file| !file.is_empty()),
+        line: Some(problem.line).filter(|line| *line > 0),
+    };
+    problems.iter().map(wire).collect()
+}
+
+pub fn maker_of(caller: &Caller) -> Maker {
+    match is_person(caller) {
+        true => Maker {
+            kind: MakerKind::Person,
+            session: String::new(),
+        },
+        false => Maker {
+            kind: MakerKind::Agent,
+            session: caller.session.clone(),
+        },
+    }
+}
 
 // The checker compiles a module's scripts and starts each screen once, each start fenced at 150 ms by attn-tile. Sessions
 // checks in 0.1 s on ai-sandbox (2026-12-19); this is a tripwire for a checker that hangs.
@@ -162,21 +221,6 @@ struct CommandShown {
     title: Option<String>,
 }
 
-fn starter_module(name: &str) -> Files {
-    let script = format!("{name}.luau");
-    let (named, of_script) = (quote(name), quote(&script));
-    let manifest = format!(
-        "name  = {named}\ntitle = {named}\n\n[screen.{name}]\nscript = {of_script}\nplace  = \"tile\"\n"
-    );
-    let source = format!(
-        "local ui = require(\"@rune/ui\")\n\nreturn {{\n\trender = function()\n\t\treturn ui.text({named})\n\tend,\n}}\n"
-    );
-    Files::from([
-        (MANIFEST_NAME.into(), manifest.into_bytes()),
-        (script, source.into_bytes()),
-    ])
-}
-
 fn module_listing(store: &Store, fs: &Fs, profile: &str, module: Module) -> ModuleListing {
     let mut problems = wire_problems(&module.problems);
     let mut title = None;
@@ -213,14 +257,19 @@ fn module_listing(store: &Store, fs: &Fs, profile: &str, module: Module) -> Modu
         }
     }
     let versions = module.versions.into_iter().map(|version| {
-        let kind = String::from(version.made_by.kind);
-        let made_by = (!kind.is_empty()).then(|| ModuleVersionMaker {
-            kind,
-            session_id: filled(&version.made_by.session),
-        });
+        let made_by = match version.made_by.kind {
+            MakerKind::Person => Some(ModuleVersionMaker {
+                kind: "person".into(),
+                session_id: None,
+            }),
+            MakerKind::Agent => Some(ModuleVersionMaker {
+                kind: "agent".into(),
+                session_id: filled(&version.made_by.session),
+            }),
+            MakerKind::Other(_) => None,
+        };
         ModuleVersion {
             version: version.number,
-            ran: !version.not_run,
             applied_at: golang::rfc3339(version.applied_at),
             made_by,
         }
@@ -230,9 +279,7 @@ fn module_listing(store: &Store, fs: &Fs, profile: &str, module: Module) -> Modu
         built_in: module.built_in,
         running: module.running,
         stored_bytes: module.stored_bytes,
-        changed: module.changed,
         plugin: filled(&module.plugin),
-        folder: filled(&module.folder),
         title,
         problems,
         versions: versions.collect(),
@@ -389,14 +436,65 @@ impl Daemon {
         })
     }
 
+    /// Starts saved programs for every module in every profile without holding up the caller.
+    pub async fn start_saved_module_programs(self: &Arc<Self>) {
+        if self.life.ended() || !self.role.active() || !self.on(&MODULES_ENABLED) {
+            return;
+        }
+        let profiles = match self.store.list_profiles(false).await {
+            Ok(all) => all,
+            Err(err) => {
+                self.logf(&format!("list profiles to start module programs: {err}"));
+                return;
+            }
+        };
+        for profile in profiles {
+            let of = profile.id.clone();
+            let listed = self.modules.on_disk(move |store, fs| store.list(fs, &of));
+            let listed = match listed.await {
+                Ok(listed) => listed,
+                Err(err) => {
+                    self.logf(&format!("modules of profile {}: {err}", profile.id));
+                    continue;
+                }
+            };
+            for module in listed {
+                let (d, key) = (self.clone(), ModuleKey::new(&profile.id, &module.name));
+                self.life.go("startModulePrograms", async move {
+                    let _turn = d.modules.turns.queue(&key).turn().await;
+                    d.start_module_programs(&key).await;
+                });
+            }
+        }
+    }
+
+    /// The caller's turn to change the module it names.
+    pub async fn module_turn(
+        self: &Arc<Self>,
+        caller: &Caller,
+        module: &str,
+    ) -> Result<(ModuleKey, Turn), HandlerError> {
+        let key = self.changed_module(caller, module).await?;
+        let turn = self.modules.turns.queue(&key).turn().await;
+        self.changed_module(caller, module).await?;
+        Ok((key, turn))
+    }
+
+    /// The module the caller may change now, or why it may not: modules may be turned off, or the home held, while the
+    /// caller waits for its turn.
+    async fn changed_module(
+        &self,
+        caller: &Caller,
+        module: &str,
+    ) -> Result<ModuleKey, HandlerError> {
+        self.require_active_home_module()?;
+        let profile = self.modules_profile(caller).await?;
+        Ok(ModuleKey::new(&profile, module))
+    }
+
     /// Where the module's programs keep their own files, across versions and restarts.
     pub fn module_files_folder(&self, profile: &str, name: &str) -> PathBuf {
         self.modules.store.files_folder(profile, name).into()
-    }
-
-    /// The folder that a person edits the module in. Without a name it is the folder of all of the profile's modules.
-    pub fn module_folder(&self, profile: &str, name: &str) -> String {
-        self.modules.store.folder(profile, name)
     }
 
     /// Refuses a module that the profile does not run.
@@ -512,7 +610,7 @@ impl Daemon {
         caller: Caller,
         a: ModuleShowArgs,
     ) -> Result<Then, HandlerError> {
-        let profile = self.named_module(&caller, &a.module).await?;
+        let profile = self.modules_profile(&caller).await?;
         let of = profile.clone();
         let read = self.modules.on_disk(move |store, fs| {
             let module = store.get(fs, &of, &a.module)?;
@@ -583,38 +681,6 @@ impl Daemon {
         Then::answer(&shown)
     }
 
-    async fn run_module_new(
-        self: Arc<Self>,
-        _: CancelCtx,
-        caller: Caller,
-        a: ModuleNewArgs,
-    ) -> Result<Then, HandlerError> {
-        let (key, _turn) = self.module_turn(&caller, &a.module).await?;
-        let of = key.clone();
-        let made = self.modules.on_disk(move |store, fs| {
-            store.create(fs, &of.profile, &of.module, starter_module(&of.module))
-        });
-        made.await.map_err(refused_module)?;
-        let (_, taken) = self.take_module(&key, maker_of(&caller)).await;
-        if let Err(err) = &taken {
-            self.logf(&format!("new module {}: {err}", a.module));
-        }
-        let mut made = ModuleResult {
-            module: self.module_result(&key).await?,
-            opened: None,
-        };
-        if taken.is_ok() && is_person(&caller) {
-            let desktop = self
-                .store
-                .get_profile(&key.profile)
-                .await?
-                .current_desktop_id;
-            let opened = self.open_module_screen(&key.profile, &desktop, &key.module, "");
-            made.opened = Some(opened.await?);
-        }
-        Then::answer(&made)
-    }
-
     async fn run_module_undo(
         self: Arc<Self>,
         _: CancelCtx,
@@ -640,26 +706,19 @@ impl Daemon {
         to: Option<i64>,
     ) -> Result<Then, HandlerError> {
         let (key, _turn) = self.module_turn(caller, module).await?;
-        self.settle_module_in_turn(&key).await;
         let before = self.programs_before(&key).await;
-        let check = self.module_check().await;
-        let (of, now) = (key.clone(), self.clock.wall());
-        let undo = self
+        let of = key.clone();
+        let undone = self
             .modules
-            .checking(move |store, fs| store.undo(fs, &of.profile, &of.module, to, &*check, now));
-        let (undone, result) = undo.await;
+            .on_disk(move |store, fs| store.undo(fs, &of.profile, &of.module, to))
+            .await
+            .map_err(refused_module)?;
         if undone.ran {
             self.module_version_changed(&key, &before).await;
         }
-        if undone.problems_changed {
-            self.to_profile_clients(&key.profile, &self.module_folder_event(&key));
-        }
-        result.map_err(refused_module)?;
-        self.settle_module_in_turn(&key).await;
         Then::answer(&ModuleUndoResult {
             module: self.module_result(&key).await?,
             ran: undone.ran,
-            kept: Some(undone.kept).filter(|kept| *kept > 0),
         })
     }
 
@@ -675,7 +734,6 @@ impl Daemon {
             .modules
             .on_disk(move |store, fs| store.remove(fs, &of.profile, &of.module));
         removed.await.map_err(refused_module)?;
-        self.modules.folders.forget(|other| *other == key).await;
         let profile = &key.profile;
         self.sync_module_programs(profile, &a.module).await;
         self.forget_module_data(profile, &a.module).await;
@@ -724,7 +782,7 @@ impl Daemon {
         started
     }
 
-    /// The modules that the client's profile shows, with what is wrong with the folder of each.
+    /// The modules that the client's profile shows, with any load problem of each.
     pub async fn send_module_sources(self: &Arc<Self>, client: &Arc<WsClient>) {
         self.send_session_surfaces(client);
         let profile = client.selected_profile();
@@ -761,15 +819,14 @@ impl Daemon {
             Ok(listed) => {
                 for listing in listed
                     .into_iter()
-                    .filter(|listing| listing.folder.is_some() || !listing.problems.is_empty())
+                    .filter(|listing| !listing.problems.is_empty())
                 {
                     self.send_while_on(
                         client,
                         &profile,
-                        &attn_protocol::ModuleFolderEvent {
+                        &ModuleProblemsEvent {
                             profile_id: profile.clone(),
                             module: listing.name,
-                            folder: listing.folder.unwrap_or_default(),
                             problems: listing.problems,
                             ..Default::default()
                         },
@@ -801,7 +858,6 @@ impl Daemon {
     async fn show_or_remove_built_in(self: &Arc<Self>, name: &str) {
         let is_on = self.modules.store.built_in_refusal(name).is_ok();
         if !is_on {
-            self.modules.folders.forget(|key| key.module == name).await;
             self.stop_module_programs(|key| key.module == name).await;
         }
         #[expect(
@@ -832,7 +888,7 @@ impl Daemon {
             }
         }
         if is_on {
-            self.set_up_modules().await;
+            self.start_saved_module_programs().await;
         }
     }
 
@@ -844,7 +900,7 @@ impl Daemon {
         self.send_module_sources_to_all().await;
         self.every_card_module_changed();
         if on {
-            self.set_up_modules().await;
+            self.start_saved_module_programs().await;
         }
     }
 
@@ -877,15 +933,14 @@ impl Daemon {
                     self.send_while_on(client, &profile, &module_removed(&profile, name));
                     let key = ModuleKey::new(&profile, name);
                     if let Ok(listing) = self.module_result(&key).await
-                        && (listing.folder.is_some() || !listing.problems.is_empty())
+                        && !listing.problems.is_empty()
                     {
                         self.send_while_on(
                             client,
                             &profile,
-                            &attn_protocol::ModuleFolderEvent {
+                            &ModuleProblemsEvent {
                                 profile_id: profile.clone(),
                                 module: listing.name,
-                                folder: listing.folder.unwrap_or_default(),
                                 problems: listing.problems,
                                 ..Default::default()
                             },
@@ -981,10 +1036,13 @@ pub fn register(f: &mut Features) {
     f.catalog("module guide", Daemon::run_module_guide);
     f.catalog("module ls", Daemon::run_module_ls);
     f.catalog("module show", Daemon::run_module_show);
-    f.catalog("module new", Daemon::run_module_new);
     f.catalog("module undo", Daemon::run_module_undo);
     f.catalog("module restore", Daemon::run_module_restore);
     f.catalog("module remove", Daemon::run_module_remove);
+    f.step(Step::StartModulePrograms, |d, _| async move {
+        d.start_saved_module_programs().await;
+        Ok(())
+    });
     for picked in [&SIDEBAR_SCREEN, &SHELF_SCREEN] {
         f.setting_check(picked, |_, _, value| async move {
             match value.trim() {

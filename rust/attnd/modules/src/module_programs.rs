@@ -911,7 +911,7 @@ impl Daemon {
             return Ok(());
         }
         let of = ModuleKey::new(&key.profile, &key.module);
-        let _turn = ctx.wait(self.modules.folders.queue(&of).turn()).await?;
+        let _turn = ctx.wait(self.modules.turns.queue(&of).turn()).await?;
         self.sync_module_programs(&key.profile, &key.module).await;
         Ok(())
     }
@@ -991,7 +991,7 @@ impl Daemon {
             return Ok(true);
         }
         let of = ModuleKey::new(&key.profile, &key.module);
-        let _turn = ctx.wait(self.modules.folders.queue(&of).turn()).await?;
+        let _turn = ctx.wait(self.modules.turns.queue(&of).turn()).await?;
         let Some((source, started)) = self.started_programs(&key.profile, &key.module).await else {
             return Ok(false);
         };
@@ -1236,10 +1236,8 @@ impl Daemon {
         module: &str,
     ) -> Option<(Arc<Source>, Vec<Program>)> {
         let source = self.running_module(profile, module).await.ok()?;
-        let of = ModuleKey::new(profile, module);
         let is_own = source.version > 0 || !source.plugin.is_empty();
-        let is_set_up = self.modules.folders.is_set_up(&of);
-        if !is_own || !is_set_up || !self.role.active() || !self.on(&MODULES_ENABLED) {
+        if !is_own || !self.role.active() || !self.on(&MODULES_ENABLED) {
             return None;
         }
         let starts = self.program_starts(profile, module).await;
@@ -1255,7 +1253,7 @@ impl Daemon {
     /// is stopped and not missed.
     pub async fn sync_module_programs_in_turn(self: &Arc<Self>, profile: &str, module: &str) {
         let of = ModuleKey::new(profile, module);
-        let _turn = self.modules.folders.queue(&of).turn().await;
+        let _turn = self.modules.turns.queue(&of).turn().await;
         self.sync_module_programs(profile, module).await;
     }
 
@@ -1308,7 +1306,6 @@ impl Daemon {
     }
 
     pub async fn stop_modules(self: &Arc<Self>) {
-        self.modules.folders.forget(|_| true).await;
         self.stop_module_programs(|_| true).await;
         self.recheck_tile_waits();
     }
@@ -1423,7 +1420,7 @@ impl Daemon {
         caller: command::Caller,
         a: ModuleProgramsArgs,
     ) -> Result<Then, HandlerError> {
-        let profile = self.named_module(&caller, &a.module).await?;
+        let profile = self.modules_profile(&caller).await?;
         let of = profile.clone();
         let read = self.modules.on_disk(move |store, fs| {
             let sources = match a.module.is_empty() {
@@ -1458,7 +1455,7 @@ impl Daemon {
         caller: command::Caller,
         a: ModuleFilesArgs,
     ) -> Result<Then, HandlerError> {
-        let profile = self.named_module(&caller, &a.module).await?;
+        let profile = self.modules_profile(&caller).await?;
         let (of, name) = (profile.clone(), a.module.clone());
         let found = self
             .modules
@@ -1625,7 +1622,6 @@ impl Daemon {
         program: &str,
     ) -> Result<ModuleProgramsResult, HandlerError> {
         let (key, _turn) = self.module_turn(caller, module).await?;
-        self.settle_module_in_turn(&key).await;
         let named = self.named_programs(caller, module, program).await?;
         let NamedPrograms {
             profile, source, ..
@@ -1657,7 +1653,6 @@ impl Daemon {
         program: &str,
     ) -> Result<ModuleProgramsResult, HandlerError> {
         let (key, _turn) = self.module_turn(caller, module).await?;
-        self.settle_module_in_turn(&key).await;
         let named = self.named_programs(caller, module, program).await?;
         let mut result = ModuleProgramsResult::default();
         for program in &named.programs {

@@ -40,7 +40,7 @@ pub(crate) use find::{Finding, Toward, find_field_key};
 pub(crate) use ids::{Answer, Known, Mark, Subject, ask_about_unresolved};
 pub(crate) use input_trace::{Decision, Heard, InputTrace, Target, TraceId, Write};
 pub(crate) use latency::type_into;
-pub(crate) use links::{accelerator, open_path, show_opened};
+pub(crate) use links::{accelerator, show_opened};
 pub(crate) use selection::Release;
 pub(crate) use snapshots::miniature_mark;
 use wheel::{Turn, WheelGesture};

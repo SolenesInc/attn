@@ -67,35 +67,6 @@ func TestAPathThatStartsAtTheHomeFolderOpensThere(t *testing.T) {
 	}
 }
 
-func TestAFileInAModuleFolderOpensByItsPathOnlyInTheModulesProfile(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.TrustedApp(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-	folder := newModuleFolder(t, cli, "notes")
-	manifest := filepath.Join(folder, "module.toml")
-	kept := filepath.Join(filepath.Dir(folder), ".files", "notes", "session.json")
-	writeFileAt(t, kept, []byte("{}"))
-	linked := filepath.Join(folder, "linked.json")
-	if err := os.Symlink(kept, linked); err != nil {
-		t.Fatal(err)
-	}
-
-	opened := openedFile(t, app, testworld.PathOn("", manifest))
-	if opened.Place == nil || opened.Place.Path != manifest || protocol.Deref(opened.PathHere) != manifest {
-		t.Errorf("the module's manifest opened as %+v, want it at %s, where a person edits it", opened, manifest)
-	}
-	for _, path := range []string{kept, linked} {
-		if opened := testworld.OpenFile(app, testworld.PathOn("", path)); opened.Success || protocol.Deref(opened.Error) == "" {
-			t.Errorf("%s, which the module's programs keep, opened as %+v, want it refused with a reason", path, opened)
-		}
-	}
-	outside := w.TrustedApp(createProfile(app, "Other").ID)
-	if opened := testworld.OpenFile(outside, testworld.PathOn("", manifest)); opened.Success || !strings.Contains(protocol.Deref(opened.Error), "data folder") {
-		t.Errorf("another profile opening it answered success=%v %q, want it refused", opened.Success, protocol.Deref(opened.Error))
-	}
-}
-
 func TestAFileLargerThanOneMessageOpensByItsAddressAndStreamsAnyRange(t *testing.T) {
 	w := newWorld(t)
 	app := w.TrustedApp()

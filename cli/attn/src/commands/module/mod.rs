@@ -10,9 +10,9 @@ use std::fmt::Write as _;
 
 use attn_protocol::{
     ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult, ModuleFilesResult,
-    ModuleListResult, ModuleListing, ModuleOpenResult, ModuleProblem, ModuleProgramListing,
-    ModuleProgramsResult, ModulePullResult, ModulePushResult, ModuleRemoveResult, ModuleResult,
-    ModuleShowResult, ModuleUndoResult,
+    ModuleListResult, ModuleListing, ModuleNewResult, ModuleOpenResult, ModuleProblem,
+    ModuleProgramListing, ModuleProgramsResult, ModulePullResult, ModulePushResult,
+    ModuleRemoveResult, ModuleShowResult, ModuleUndoResult,
 };
 
 struct Module;
@@ -62,7 +62,15 @@ impl Family for Module {
             }
             "show" => {
                 let shown: ModuleShowResult = command::decode(run, self, cmd, &result)?;
-                show::shown_module(run.paths, &shown)
+                show::shown_module(&shown)
+            }
+            "new" => {
+                let made: ModuleNewResult = command::decode(run, self, cmd, &result)?;
+                let unit = if made.files == 1 { "file" } else { "files" };
+                format!(
+                    "{}: created {} {unit} in {}\nnext: attn module push {}\n",
+                    made.module, made.files, made.folder, made.folder
+                )
             }
             "pull" => {
                 let pulled: ModulePullResult = command::decode(run, self, cmd, &result)?;
@@ -122,11 +130,7 @@ impl Family for Module {
                 let changed: ModuleDataChangeResult = command::decode(run, self, cmd, &result)?;
                 changed_data(cmd.name, &changed)
             }
-            _ => {
-                let changed: ModuleResult = command::decode(run, self, cmd, &result)?;
-                let opened = changed.opened.as_ref().map(opened_screen);
-                summary(&changed.module) + &opened.unwrap_or_default()
-            }
+            other => unreachable!("module {other} has no renderer"),
         };
         print_stdout(&out);
         Ok(())
@@ -213,17 +217,10 @@ fn runs(module: &ModuleListing) -> String {
 
 fn summary(module: &ModuleListing) -> String {
     let mut out = if module.running == 0 && !module.built_in && module.plugin.is_none() {
-        format!("{}: no version runs", module.name)
+        format!("{}: no version runs\n", module.name)
     } else {
-        format!("{}: {} runs", module.name, runs(module))
+        format!("{}: {} runs\n", module.name, runs(module))
     };
-    if module.changed && runs(module) != "nothing" {
-        out.push_str("; the folder holds other files");
-    }
-    out.push('\n');
-    if let Some(folder) = &module.folder {
-        let _ = writeln!(out, "folder: {folder}");
-    }
     for problem in &module.problems {
         let _ = writeln!(out, "problem: {}", placed(problem));
     }
@@ -251,19 +248,11 @@ fn first_problem(module: &ModuleListing) -> String {
 
 fn undone_module(undone: &ModuleUndoResult) -> String {
     let module = &undone.module;
-    let mut out = if undone.ran || !module.problems.is_empty() {
+    if undone.ran || !module.problems.is_empty() {
         summary(module)
     } else {
         format!("{}: {} runs already\n", module.name, runs(module))
-    };
-    if let Some(kept) = undone.kept {
-        let _ = writeln!(
-            out,
-            "kept: the folder's files, as version {kept}; attn module undo {} --to {kept} puts them back",
-            module.name
-        );
     }
-    out
 }
 
 fn pushed_module(pushed: &ModulePushResult) -> String {
@@ -277,12 +266,6 @@ fn pushed_module(pushed: &ModulePushResult) -> String {
         (false, true) => format!("{module}: these files are {version}, which runs again\n"),
         (false, false) => format!("{module}: these files are {version}, which runs already\n"),
     };
-    if let Some(kept) = pushed.kept {
-        let _ = writeln!(
-            out,
-            "kept: the files the module's folder held, as version {kept}; attn module undo {module} --to {kept} puts them back"
-        );
-    }
     if !pushed.started.is_empty() {
         let _ = writeln!(out, "started: {}", pushed.started.join(", "));
     }
@@ -301,9 +284,7 @@ fn opened_screen(opened: &ModuleOpenResult) -> String {
     }
 }
 
-const HEADER: [&str; 8] = [
-    "MODULE", "TITLE", "RUNS", "VERSIONS", "STORED", "CHANGED", "FOLDER", "PROBLEM",
-];
+const HEADER: [&str; 6] = ["MODULE", "TITLE", "RUNS", "VERSIONS", "STORED", "PROBLEM"];
 
 fn table(modules: &[ModuleListing]) -> String {
     let rows = modules
@@ -315,8 +296,6 @@ fn table(modules: &[ModuleListing]) -> String {
                 runs(module),
                 module.versions.len().to_string(),
                 format_bytes(module.stored_bytes),
-                if module.changed { "yes" } else { "" }.to_string(),
-                module.folder.clone().unwrap_or_default(),
                 first_problem(module),
             ]
         })

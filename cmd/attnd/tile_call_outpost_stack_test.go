@@ -25,18 +25,18 @@ func TestAnAgentOnAnOutpostCallsTheHomesTilesByTheEffectTheHomeDecides(t *testin
 		return ran
 	}
 	person("settings", "set", "modules_enabled", "true")
-	var made protocol.ModuleResult
-	person("module", "new", "mail", "--json").JSON(t, &made)
-	if err := os.Remove(filepath.Join(*made.Module.Folder, "mail.luau")); err != nil {
+	var made protocol.ModuleNewResult
+	person("module", "new", "mail", "--to", o.home.Path("mail"), "--json").JSON(t, &made)
+	if err := os.Remove(filepath.Join(made.Folder, "mail.luau")); err != nil {
 		t.Fatal(err)
 	}
 	manifest := countingManifest + "\n[screen.inbox]\nsurface = \"inbox\"\nplace = \"tile\"\n\n[data.inbox]\n"
 	for name, content := range map[string]string{"module.toml": manifest, "adapter": countingAdapter} {
-		if err := fakeagent.WriteExecutable(filepath.Join(*made.Module.Folder, name), []byte(content), 0o755); err != nil {
+		if err := fakeagent.WriteExecutable(filepath.Join(made.Folder, name), []byte(content), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	person("module", "push", *made.Module.Folder)
+	person("module", "push", made.Folder)
 	person("module", "start", "mail")
 	started, desktop, _ := o.home.RequestSpawn(o.pair.App, fakeagent.Claude, o.outpost.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Host = &o.pair.Host })
 	claude := o.outpost.LaunchedCarrying(o.pair.App.Terminal(string(started.ID)))

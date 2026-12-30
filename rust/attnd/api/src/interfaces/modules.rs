@@ -49,13 +49,6 @@ pub trait ModulesInterface {
         path: Vec<String>,
         value: Option<Value>,
     ) -> Result<ModuleDataChangeResult, HandlerError>;
-    async fn set_up_again(self: &Arc<Self>, names: &[String]);
-    async fn set_up_modules_of(self: &Arc<Self>, profiles: &[String]);
-    async fn named_module(
-        self: &Arc<Self>,
-        caller: &Caller,
-        module: &str,
-    ) -> Result<String, HandlerError>;
     async fn sync_module_programs_in_turn(self: &Arc<Self>, profile: &str, module: &str);
     fn programs_held_for_home(&self) -> Vec<String>;
     async fn end_programs_for_home(&self);
@@ -65,7 +58,6 @@ pub trait ModulesInterface {
     async fn runs_a_module_program(&self, profile: &str, source: &Source) -> bool;
     async fn module_programs_event(&self, profile: &str, source: &Source) -> ModuleProgramsEvent;
     fn module_files_folder(&self, profile: &str, name: &str) -> PathBuf;
-    fn module_folder(&self, profile: &str, name: &str) -> String;
     async fn require_running_module(&self, profile: &str, name: &str) -> Result<(), HandlerError>;
     async fn running_modules(&self, profile: &str) -> Result<Vec<Source>, HandlerError>;
     async fn modules_profile_of(&self, profile: &str) -> Result<String, HandlerError>;

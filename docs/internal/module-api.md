@@ -27,7 +27,7 @@ Raise the newest supported version when you add a module API feature that a modu
 
 ## Retire the oldest version for a breaking change
 
-Raise the oldest supported version only when you remove or break an older module API contract. After an attn update, the home refuses modules that need the retired version (including folders with no `api` line, which count as `1`) and keeps their folder files, version history, and saved data intact.
+Raise the oldest supported version only when you remove or break an older module API contract. After an attn update, the home refuses modules that need the retired version (including manifests with no `api` line, which count as `1`) and keeps their version history and saved data intact.
 
 1. Update every built-in module under `internal/modules/builtin/` that still depends on the retired version, and set its `api` to a supported version.
 2. Raise the oldest module API version in `internal/protocol/schema/main.tsp` (for example from `1` to `2`, so attn supports `2` to `4`).
@@ -39,5 +39,5 @@ Raise the oldest supported version only when you remove or break an older module
 Run these checks before landing a change to the supported module API versions:
 
 - **Generated types and protocol version**: run `make check-types` and `make check-home-gateway-compat`. Confirm that `internal/protocol/protocol_version.go` changed so a desktop app and a home with different supported versions cannot connect.
-- **Store acceptance and refusal**: in `rust/attn-modules`, pass the new supported versions to `Store` in tests. Verify acceptance at the oldest and newest versions and refusal (`unsupported_api`) above the newest version. When the oldest version is above `1`, also verify refusal below the oldest version for both an explicit `api` and a manifest with no `api` line. Confirm that refused scripts do not compile or run, refused programs do not start, and folder files, saved data, and any prior running version stay intact.
+- **Store acceptance and refusal**: in `rust/attn-modules`, pass the new supported versions to `Store` in tests. Verify acceptance at the oldest and newest versions and refusal (`unsupported_api`) above the newest version. When the oldest version is above `1`, also verify refusal below the oldest version for both an explicit `api` and a manifest with no `api` line. Confirm that refused scripts do not compile or run, refused programs do not start, and saved data and any prior running version stay intact.
 - **Diagnostics and phones**: verify `attn module ls`, `attn module show`, and the desktop tile notice for each mismatch direction. For an addition, verify that a phone below the new `HOME_GATEWAY_API_VERSION` receives `gone` for a module that needs the new API and keeps the chat card's fallback text on connect, update, and reconnect.

@@ -4,13 +4,13 @@ use std::fs;
 use std::path::Path;
 
 use attn_protocol::{
-    InstallPluginMessage, ModuleDataChangeResult, ModuleDataResult, ModuleFolderEvent,
-    ModuleListResult, ModuleProgramsResult, ModulePullResult, ModulePushResult, ModuleRemoveResult,
-    ModuleRemovedEvent, ModuleShowResult, ModuleSourceEvent, ModuleSourcesEvent, ModuleUndoResult,
-    PluginActionResultMessage, ReloadPluginMessage,
+    InstallPluginMessage, ModuleDataChangeResult, ModuleDataResult, ModuleFilesResult,
+    ModuleListResult, ModuleProblemsEvent, ModuleProgramsResult, ModulePullResult,
+    ModulePushResult, ModuleRemoveResult, ModuleRemovedEvent, ModuleShowResult, ModuleSourceEvent,
+    ModuleSourcesEvent, ModuleUndoResult, PluginActionResultMessage, ReloadPluginMessage,
 };
 use attn_testworld::{App, World};
-use serde_json::{Value, json};
+use serde_json::json;
 
 const BASELINE_MANIFEST: &str = r#"
 name = "apicheck"
@@ -62,7 +62,7 @@ exec cat
 "#;
 
 #[test]
-fn unsupported_api_is_refused_on_push_edit_and_plugin_while_keeping_prior_version_and_data() {
+fn unsupported_api_is_refused_on_push_and_plugin_while_keeping_prior_version_and_data() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
     app.set("modules_enabled", "true");
@@ -116,30 +116,6 @@ fn unsupported_api_is_refused_on_push_edit_and_plugin_while_keeping_prior_versio
     );
     assert_eq!(ran_by.value, Some(json!("v1")));
 
-    let folder = Path::new(shown.module.folder.as_deref().expect("folder"));
-    w.change_watched_files(|| {
-        fs::write(folder.join("panel.luau"), "this is invalid luau (((((").expect("write bad luau");
-        fs::write(folder.join("module.toml"), TOO_NEW_MANIFEST).expect("edit live folder");
-    });
-    app.await_event("module_folder", |event: &ModuleFolderEvent| {
-        event.module == "apicheck" && !event.problems.is_empty()
-    });
-
-    let shown_after_edit: ModuleShowResult = cli.run("module show", json!({"module": "apicheck"}));
-    assert_eq!(shown_after_edit.module.running, 1);
-    assert!(
-        shown_after_edit
-            .module
-            .problems
-            .iter()
-            .any(|p| p.file.as_deref() == Some("module.toml") && p.line == Some(4))
-    );
-
-    let _: Value = cli.run("module undo", json!({"module": "apicheck", "to": 1}));
-    let recovered: ModuleShowResult = cli.run("module show", json!({"module": "apicheck"}));
-    assert_eq!(recovered.module.running, 1);
-    assert!(recovered.module.problems.is_empty());
-
     let plugin_dir = w.write_folder(
         "plugin-too-new",
         &[
@@ -157,7 +133,7 @@ fn unsupported_api_is_refused_on_push_edit_and_plugin_while_keeping_prior_versio
     );
     install_plugin(&app, &plugin_dir);
 
-    app.await_event("module_folder", |event: &ModuleFolderEvent| {
+    app.await_event("module_problems", |event: &ModuleProblemsEvent| {
         event.module == "future-mod"
             && event.problems.iter().any(|p| {
                 p.text.contains("plugin future-kit does not load: module.toml:3: Future needs module API 3, but this attn supports 1 to 2: update attn on the home's machine.")
@@ -229,9 +205,12 @@ fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
     let notes_src = w.write_folder("notes-src", &[("module.toml", notes_v1)]);
     let pushed: ModulePushResult = cli.run("module push", json!({"folder": notes_src}));
     assert_eq!(pushed.version, 1);
-    let notes_shown: ModuleShowResult = cli.run("module show", json!({"module": "notes"}));
-    let notes_folder =
-        Path::new(notes_shown.module.folder.as_deref().expect("notes folder")).to_path_buf();
+    let notes_files: ModuleFilesResult = cli.run("module files", json!({"module": "notes"}));
+    let notes_versions = Path::new(&notes_files.path)
+        .parent()
+        .expect(".files dir")
+        .with_file_name(".versions")
+        .join("notes");
 
     let _: ModuleDataChangeResult = cli.run(
         "module data put",
@@ -239,8 +218,7 @@ fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
     );
 
     let broken = notes_v1.replace("saved = true", "keep = true");
-    change_stored_file(&notes_folder, notes_v1, &broken);
-    fs::write(notes_folder.join("module.toml"), &broken).expect("write broken manifest");
+    change_stored_file(&notes_versions, notes_v1, &broken);
 
     w.stop();
     w.start();
@@ -296,8 +274,8 @@ fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
     assert!(prog_refused.message.contains("keep"));
 
     let notes_v2 = notes_v1.replace("\"Notes\"", "\"Notes 2\"");
-    fs::write(notes_folder.join("module.toml"), &notes_v2).expect("write v2");
-    let pushed2: ModulePushResult = cli.run("module push", json!({"folder": notes_folder}));
+    fs::write(notes_src.join("module.toml"), &notes_v2).expect("write v2");
+    let pushed2: ModulePushResult = cli.run("module push", json!({"folder": notes_src}));
     assert_eq!(pushed2.version, 2);
     let recovered: ModuleShowResult = cli.run("module show", json!({"module": "notes"}));
     assert_eq!(recovered.module.running, 2);
@@ -312,10 +290,10 @@ fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
     assert_eq!(kept.value, Some(json!("kept value")));
 
     let notes_v3 = notes_v1.replace("title = \"Notes\"", "title = \"Notes 3\"");
-    fs::write(notes_folder.join("module.toml"), &notes_v3).expect("write v3");
-    let pushed3: ModulePushResult = cli.run("module push", json!({"folder": notes_folder}));
+    fs::write(notes_src.join("module.toml"), &notes_v3).expect("write v3");
+    let pushed3: ModulePushResult = cli.run("module push", json!({"folder": notes_src}));
     assert_eq!(pushed3.version, 3);
-    change_stored_file(&notes_folder, &notes_v3, &broken);
+    change_stored_file(&notes_versions, &notes_v3, &broken);
     w.stop();
     w.start();
     let (app, cli) = (w.app(), w.client());
@@ -339,10 +317,10 @@ fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
     );
     assert_eq!(kept_after_undo.value, Some(json!("kept value")));
 
-    change_stored_file(&notes_folder, &notes_v2, &broken);
+    change_stored_file(&notes_versions, &notes_v2, &broken);
     let notes_v4 = notes_v1.replace("title = \"Notes\"", "title = \"Notes 4\"");
-    fs::write(notes_folder.join("module.toml"), &notes_v4).expect("write v4");
-    let pushed4: ModulePushResult = cli.run("module push", json!({"folder": notes_folder}));
+    fs::write(notes_src.join("module.toml"), &notes_v4).expect("write v4");
+    let pushed4: ModulePushResult = cli.run("module push", json!({"folder": notes_src}));
     assert_eq!(pushed4.version, 4);
     app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "notes" && event.version == 4
@@ -365,14 +343,9 @@ fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
     assert!(!listed_final.modules.iter().any(|m| m.name == "notes"));
 }
 
-fn change_stored_file(folder: &Path, from: &str, to: &str) {
-    let versions_dir = folder
-        .parent()
-        .expect("modules dir")
-        .join(".versions")
-        .join(folder.file_name().expect("module name"));
+fn change_stored_file(versions_dir: &Path, from: &str, to: &str) {
     let mut changed = 0;
-    let mut stack = vec![versions_dir];
+    let mut stack = vec![versions_dir.to_path_buf()];
     while let Some(dir) = stack.pop() {
         for entry in fs::read_dir(&dir).expect("read versions dir") {
             let path = entry.expect("dir entry").path();

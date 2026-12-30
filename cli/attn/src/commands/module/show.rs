@@ -1,5 +1,4 @@
 use crate::commands::support::{format_bytes, short_stamp};
-use crate::instance::Paths;
 use attn::go::quote::quote;
 use attn_protocol::session_id::short;
 use attn_protocol::{
@@ -15,10 +14,10 @@ const NOTHING: &str = "—";
 const VERSIONS_LISTED_WHOLE: usize = 6;
 const NEWEST_VERSIONS: usize = 5;
 
-pub fn shown_module(paths: &Paths<'_>, shown: &ModuleShowResult) -> String {
+pub fn shown_module(shown: &ModuleShowResult) -> String {
     let module = &shown.module;
     let sections = [
-        header(paths, module),
+        header(module),
         problems(&module.problems, &shown.screens),
         section("Screens", &shown.screens, screens),
         section("Programs", &shown.programs, programs),
@@ -52,7 +51,7 @@ fn what_runs(module: &ModuleListing) -> Option<String> {
     }
 }
 
-fn header(paths: &Paths<'_>, module: &ModuleListing) -> String {
+fn header(module: &ModuleListing) -> String {
     let title = module.title.as_ref().filter(|title| **title != module.name);
     let runs = what_runs(module);
     let mut fields = vec![(
@@ -62,13 +61,7 @@ fn header(paths: &Paths<'_>, module: &ModuleListing) -> String {
             |title| format!("{title} ({})", module.name),
         ),
     )];
-    fields.push(("Running", runs.clone().unwrap_or_else(|| "none".to_owned())));
-    if let Some(folder) = &module.folder {
-        fields.push(("Folder", paths.collapse_home(folder)));
-    }
-    if module.changed && runs.is_some() {
-        fields.push(("Changes", "unapplied".to_owned()));
-    }
+    fields.push(("Running", runs.unwrap_or_else(|| "none".to_owned())));
     if !module.versions.is_empty() {
         fields.push(("Versions", module.versions.len().to_string()));
         fields.push(("Stored", format_bytes(module.stored_bytes)));
@@ -83,12 +76,12 @@ fn header(paths: &Paths<'_>, module: &ModuleListing) -> String {
         })
 }
 
-fn problems(of_folder: &[ModuleProblem], screens: &[ModuleScreenShown]) -> String {
+fn problems(of_module: &[ModuleProblem], screens: &[ModuleScreenShown]) -> String {
     let of_screens = screens.iter().flat_map(|screen| {
         let problems = screen.problems.iter();
         problems.map(|problem| screen_problem(&screen.name, problem))
     });
-    let mut lines: Vec<String> = of_folder.iter().map(folder_problem).collect();
+    let mut lines: Vec<String> = of_module.iter().map(module_problem).collect();
     lines.extend(of_screens);
     let heading = if lines.is_empty() {
         "Warnings"
@@ -106,13 +99,12 @@ fn hung(text: &str, indent: usize) -> String {
     text.replace('\n', &format!("\n{}", " ".repeat(indent)))
 }
 
-fn folder_problem(problem: &ModuleProblem) -> String {
-    let place = match (&problem.file, problem.line) {
-        (Some(file), Some(line)) => format!(" ({file}:{line})"),
-        (Some(file), None) => format!(" ({file})"),
-        (None, _) => String::new(),
-    };
-    format!("Folder{place}: {}", hung(&problem.text, 2))
+fn module_problem(problem: &ModuleProblem) -> String {
+    match (&problem.file, problem.line) {
+        (Some(file), Some(line)) => format!("Module ({file}:{line}): {}", hung(&problem.text, 2)),
+        (Some(file), None) => format!("Module ({file}): {}", hung(&problem.text, 2)),
+        (None, _) => format!("Module: {}", hung(&problem.text, 2)),
+    }
 }
 
 fn screen_problem(screen: &str, problem: &ScreenProblem) -> String {
@@ -120,11 +112,7 @@ fn screen_problem(screen: &str, problem: &ScreenProblem) -> String {
         0 => String::new(),
         line => format!(" (line {line})"),
     };
-    let mut out = format!("Screen {screen}{line}: {}", hung(&problem.text, 2));
-    if !problem.fix.is_empty() {
-        let _ = write!(out, "\n  Fix: {}", hung(&problem.fix, 4));
-    }
-    out
+    format!("Screen {screen}{line}: {}", hung(&problem.text, 2))
 }
 
 fn column<T>(header: &'static str, items: &[T], cell: impl Fn(&T) -> String) -> Column {
@@ -351,10 +339,10 @@ fn versions(versions: &[ModuleVersion], running: i64) -> Vec<String> {
         column("SAVED", listed, |version| short_stamp(&version.applied_at)),
         column("BY", listed, |version| maker(version)),
         column("STATUS", listed, |version| {
-            match (version.version == running, version.ran) {
-                (true, _) => "running",
-                (false, false) => "not run",
-                (false, true) => "",
+            if version.version == running {
+                "running"
+            } else {
+                ""
             }
             .to_owned()
         }),
@@ -376,7 +364,6 @@ fn maker(version: &ModuleVersion) -> String {
         return NOTHING.to_owned();
     };
     match (maker.kind.as_str(), maker.session_id.as_deref()) {
-        ("folder", _) => "folder save".to_owned(),
         ("agent", Some(session)) => format!("agent {}", short(session)),
         (kind, _) => kind.to_owned(),
     }

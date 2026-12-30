@@ -1,8 +1,6 @@
-use std::path::Path;
-
 use attn_protocol::{
     InstallPluginMessage, ModuleDataChangedEvent, ModuleProgramsEvent, ModuleProgramsResult,
-    ModulePullResult, ModulePushResult, ModuleShowResult, ModuleSourceEvent, ModuleSourcesEvent,
+    ModulePullResult, ModulePushResult, ModuleSourceEvent, ModuleSourcesEvent,
     PluginActionResultMessage, ReloadPluginMessage, SetPluginEnabledMessage,
 };
 use attn_testworld::{App, Client, World, can_be_run};
@@ -49,10 +47,11 @@ fn a_plugins_module_program_waits_for_a_start_and_stops_when_the_plugin_changes_
     let copy = w.path("copy");
     let pull = json!({"module": MODULE, "to": copy});
     let _: ModulePullResult = cli.run("module pull", pull);
+    assert!(
+        can_be_run(&copy.join("adapter")),
+        "pulled adapter cannot be run"
+    );
     let _: ModulePushResult = cli.run("module push", json!({"folder": copy}));
-    let shown: ModuleShowResult = cli.run("module show", json!({"module": MODULE}));
-    let own = Path::new(&shown.module.folder.unwrap()).join("adapter");
-    assert!(can_be_run(&own), "the module's own adapter cannot be run");
     let listed: ModuleProgramsResult = cli.run("module programs", json!({"module": MODULE}));
     let [program] = &listed.programs[..] else {
         panic!("the module lists {:?}, want its adapter", listed.programs);

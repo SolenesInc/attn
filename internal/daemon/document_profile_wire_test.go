@@ -2,14 +2,12 @@ package daemon_test
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -18,43 +16,6 @@ func readDocumentAs(app *testworld.Peer, path string) protocol.TileDocumentReadR
 	id := uuid.NewString()
 	return testworld.Request(app, protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, ProfileID: app.SelectedProfile(), Path: path, RequestID: &id},
 		protocol.EventTileDocumentReadResult, func(r protocol.TileDocumentReadResultMessage) bool { return protocol.Deref(r.RequestID) == id })
-}
-
-func TestTheDocumentsAProfileKeepsInAttnsDataFolderOpenInThatProfileAlone(t *testing.T) {
-	w := newCrewWorld(t)
-	app, cli := w.TrustedApp(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-	readme := filepath.Join(newModuleFolder(t, cli, "notes"), "README.md")
-	writeFileAt(t, readme, []byte("# notes\n"))
-	other := w.TrustedApp(createProfile(app, "Other").ID)
-
-	for path, content := range map[string]string{
-		readme: "# notes\n",
-		filepath.Join(crewHome(w, "keel"), crew.CharterFileName): "# keel\n\nWhat I care about.\n",
-	} {
-		if read := readDocumentAs(app, path); !read.Success || protocol.Deref(read.Content) != content {
-			t.Errorf("%s read as %q (%s), want %q", path, protocol.Deref(read.Content), protocol.Deref(read.Error), content)
-		}
-		id := uuid.NewString()
-		opened := testworld.Request(app, protocol.OpenMarkdownMessage{Cmd: protocol.CmdOpenMarkdown, Path: path, RequestID: &id},
-			protocol.EventOpenMarkdownResult, func(r protocol.OpenMarkdownResultMessage) bool { return protocol.Deref(r.RequestID) == id })
-		if !opened.Success {
-			t.Errorf("opening a tile of %s: %s", path, protocol.Deref(opened.Error))
-		}
-		if read := readDocumentAs(other, path); read.Success || !strings.Contains(protocol.Deref(read.Error), "data folder") {
-			t.Errorf("another profile reading %s answered success=%v %q, want it refused", path, read.Success, protocol.Deref(read.Error))
-		}
-	}
-	linked := filepath.Join(crewHome(w, "keel"), "linked.md")
-	kept := filepath.Join(w.Dir, "kept.md")
-	writeFileAt(t, kept, []byte("# kept\n"))
-	if err := os.Symlink(kept, linked); err != nil {
-		t.Fatal(err)
-	}
-	if read := readDocumentAs(app, linked); read.Success {
-		t.Errorf("a link from a member's home to %s read as %q, want it refused", kept, protocol.Deref(read.Content))
-	}
 }
 
 func TestADocumentOfAnAutomationsCheckoutOpensInItsProfileAloneAlsoOnceItsAgentClosed(t *testing.T) {

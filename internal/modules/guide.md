@@ -1,6 +1,6 @@
 # Write or change a module
 
-A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. Its screens show in the desktop app, and its `chat` screens also on the user's phone.
+A module, declared by `module.toml`, adds screens, data, commands, and programs to one profile. Its screens show in the desktop app, and its `chat` screens also on the user's phone.
 
 Read the part you need before editing:
 
@@ -11,7 +11,7 @@ Read the part you need before editing:
 
 ## Change a module
 
-Always change a pulled copy and push it, even on the home's machine: one change is then one version and one undo, and the user never sees a half-done step.
+Change a module by editing a pulled copy and pushing it: each push creates one version and one undo step, and the user never sees a half-done change.
 
 1. Find the module with `attn module ls`.
 2. Copy it with `attn module pull <module> --to <folder>`. The folder must be new or empty.

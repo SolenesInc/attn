@@ -128,7 +128,6 @@ return { render = function() return ui.text("Lab strip here", { key = "strip" })
 J
 cat > "$W/.attn-mock-agent.json" <<J
 {"version": 1, "turns": [
-  {"includes": "make a module", "actions": [{"type": "attn", "args": ["module", "new", "drive-made"]}]},
   {"includes": "open the form", "actions": [{"type": "attn", "args": ["surface", "open", "$W/form.json"]}]},
   {"includes": "link the form", "actions": [{"type": "attn", "args": ["ask", "--file", "$W/ask.md"]}]},
   {"includes": "Hold still", "actions": [{"type": "reply", "text": "I hold still."}]},
@@ -187,8 +186,6 @@ open_lab() {
   named "$LAB:version" "Version one"
 }
 planted() { ./attn seed plant "$@" --json 2> /dev/null | jq -r .id; }
-home_of() { ./attn module ls --json 2> /dev/null | jq -r --arg name "$1" '.modules[] | select(.name == $name) | .path // .folder'; }
-at_home() { FOLDER=$(home_of drive-lab); }
 pulled() {
   COPY=$(folder)
   attn module pull drive-lab --to "$COPY"
@@ -389,26 +386,23 @@ drive "The palette puts a module screen on the shelf, and brings attn's own shel
   key escape
   hides palette
 
-drive "A user's new module opens in a tile at once, while an agent's new module opens only with attn module open without moving keyboard focus"
-  trap 'forget drive-made drive-mine' EXIT
+drive "module new writes a local starter folder without registering until push, and attn module open shows a screen without moving keyboard focus"
+  trap 'forget drive-mine' EXIT
   to_c
-  attn module new drive-mine
+  MINE=$(folder)
+  attn module new drive-mine --to "$MINE"
+  prints "drive-mine: created 2 files in"
+  prints "next: attn module push"
+  attn module ls
+  lacks drive-mine
+  attn module push "$MINE"
+  prints "drive-mine: version 1 runs now"
+  attn module open drive-mine
   prints "put drive-mine/drive-mine on desktop"
-  holds tile.tile-module-drive-mine-drive-mine.content drive-mine
-  say "$B" "make a module"
-  becomes "version 1" ./attn module ls
-  sees "$B" "drive-made: version 1 runs"
-  lacks "on desktop"
-  attn tile ls
-  prints tile-module-drive-mine
-  lacks tile-module-drive-made
-  forget drive-mine
-  attn module open drive-made
-  prints "put drive-made/drive-made on desktop"
-  shows tile.tile-module-drive-made-drive-made
+  shows tile.tile-module-drive-mine-drive-mine
   on_c
-  attn module open drive-made
-  prints "shows drive-made/drive-made already"
+  attn module open drive-mine
+  prints "shows drive-mine/drive-mine already"
 
 drive "Pushing a pulled copy runs it as a version while keeping what the user typed, and undo goes back to the version that ran before, or to any version"
   open_lab
@@ -433,9 +427,6 @@ drive "Pushing a pulled copy runs it as a version while keeping what the user ty
   attn module undo drive-lab
   prints "drive-lab: version 2 runs"
   named "$LAB:version" "Version two"
-  at_home
-  run cat "$FOLDER/lab.luau"
-  prints "Version two"
   attn module undo drive-lab
   named "$LAB:version" "Version one"
   attn module undo drive-lab --to 3
@@ -445,7 +436,6 @@ drive "Pushing a pulled copy runs it as a version while keeping what the user ty
 
 drive "A push with a problem names the file and line of each problem, and changes nothing"
   open_lab
-  at_home
   pulled
   edit "$COPY/lab.luau" 's/Version one/Version two/'
   edit "$COPY/strip.luau" 's/^return {/retrn {/'
@@ -457,51 +447,17 @@ drive "A push with a problem names the file and line of each problem, and change
   attn module push "$COPY"
   exits 1
   prints "screen.strip"
-  run cat "$FOLDER/lab.luau"
-  prints "Version one"
   becomes "Versions: 1" shown
   named "$LAB:version" "Version one"
 
-drive "Saving a file in a module's folder runs the change, and a save with a problem keeps the previous version and shows the problem above the screen"
+drive "A push that needs a newer module API than attn has is refused and keeps the running version"
   open_lab
-  at_home
-  edit "$FOLDER/lab.luau" 's/Version one/Version two/'
-  named "$LAB:version" "Version two"
-  becomes "folder save running" shown
-  edit "$FOLDER/lab.luau" 's/^return {/retrn {/; s/Version two/Version three/'
-  named "$LAB.module.folder" "*lab.luau:*"
-  named "$LAB.module.folder.open" "lab.luau:*"
-  named "$LAB:version" "Version two"
-  becomes "Folder (lab.luau:" shown
-  prints "Changes: unapplied"
-  attn module undo drive-lab --to 2
-  prints "kept: the folder's files, as version 3"
-  hides "$LAB.module.folder"
-  attn module undo drive-lab --to 3
-  prints "lab.luau:"
-  edit "$FOLDER/lab.luau" 's/^retrn {/return {/'
-  named "$LAB:version" "Version three"
-  hides "$LAB.module.folder"
-
-drive "A module that needs a newer module API than attn has keeps its running version, and a push, attn module ls and the tile say to update attn"
-  open_lab
-  at_home
   pulled
   edit "$COPY/module.toml" 's/^title = "Drive lab"$/&\napi = 99/'
   attn module push "$COPY"
   exits 1
   prints "Drive lab needs module API 99, but this attn supports "
-  edit "$FOLDER/module.toml" 's/^title = "Drive lab"$/&\napi = 99/'
-  named "$LAB.module.folder" "*Drive lab needs module API 99*update attn on the home's machine*"
-  edit "$FOLDER/lab.luau" 's/Version one/Version two/'
-  edit "$FOLDER/module.toml" 's/^api = 99$/api = 98/'
-  named "$LAB.module.folder" "*Drive lab needs module API 98*"
   named "$LAB:version" "Version one"
-  attn module ls
-  prints "Drive lab needs module API 98"
-  edit "$FOLDER/module.toml" 's/^api = 98$/api = 1/'
-  named "$LAB:version" "Version two"
-  hides "$LAB.module.folder"
 
 drive "Changing a built-in module gives the profile its own version, and restore runs attn's version again"
   to_c

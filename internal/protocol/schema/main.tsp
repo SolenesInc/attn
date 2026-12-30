@@ -5055,34 +5055,31 @@ enum ModuleAt { start, middle, end }
 model ModuleListing {
   name: string;
   title?: string; // From the running version's module.toml; absent for a module no version of runs, or whose running version failed to load
-  problems: ModuleProblem[]; // What keeps the folder from running as the next version, and why the running version failed to load
+  problems: ModuleProblem[]; // Why the running version failed to load
   built_in: boolean;
   plugin?: string; // The enabled plugin that provides this module, when shipped by a plugin
   running: int32; // The version that runs; 0 for a shipped built-in or plugin module, and for a module no version of runs
-  changed: boolean; // The folder held other files than the running version when the home last read it
-  folder?: string; // The folder to edit, on the home's machine; absent once it was deleted, and until the profile has a copy of a plugin's module
   versions: ModuleVersion[]; // Oldest first
   stored_bytes: safeint; // What the files of the versions hold on disk, each file once
 }
 
 model ModuleVersion {
   version: int32;
-  ran: boolean; // False for files attn kept before it wrote over them in the folder, until they pass a check
   applied_at: string; // RFC3339, when it was made
   made_by?: ModuleVersionMaker; // Absent for a version made before attn recorded it
 }
 
-// folder: a save in the module's folder; person and agent: a command, by a caller outside an agent session or in one.
-enum ModuleMakerKind { folder, person, agent }
+// person and agent: a command, by a caller outside an agent session or in one.
+enum ModuleMakerKind { person, agent }
 
 model ModuleVersionMaker {
   kind: ModuleMakerKind;
   session_id?: string; // The agent's session
 }
 
-// What is wrong with a module's folder.
+// What is wrong with a module.
 model ModuleProblem {
-  file?: string; // By its path in the folder; absent when it is not known
+  file?: string; // By its path in the module; absent when it is not known
   line?: int32; // Absent when it is not known
   text: string;
 }
@@ -5091,9 +5088,10 @@ model ModuleListResult {
   modules: ModuleListing[]; // By name
 }
 
-model ModuleResult {
-  module: ModuleListing;
-  opened?: ModuleOpenResult; // The new module's screen in a tile, when the person made the module
+model ModuleNewResult {
+  module: string;
+  folder: string; // On the caller's machine
+  files: int32;
 }
 
 model ModuleOpenResult {
@@ -5114,7 +5112,6 @@ model ModulePushResult {
   version: int32; // The version that runs, with the pushed files; 0 for the module as attn or its plugin ships it
   made: boolean; // The pushed files are a new version; false when a version held them already
   ran: boolean; // False when the version with the pushed files ran already
-  kept?: int32; // The version that now holds the files the folder held, when no version held them before
   started: string[]; // Programs the push started: new or restarted
   waiting: string[]; // Stopped, crashed, or changed by a plugin
 }
@@ -5153,14 +5150,14 @@ model ModuleFolderRead {
   refused?: ModuleFolderRefusal;
 }
 
-// The home writes a pulled module on the caller's machine, or records a push in the folder pushed.
+// The home writes module files on the caller's machine, or records a push in the folder pushed.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model ModuleFolderWriteMessage {
   cmd: "module_folder_write";
   host?: string;
   folder: string;
-  files?: ModuleFile[]; // A pull's, for a folder that is new or empty; absent after a push, whose folder holds them
-  pulled: ModulePulled;
+  files?: ModuleFile[]; // Files for a folder that is new or empty; absent after a push, whose folder holds them
+  pulled?: ModulePulled;
 }
 
 model ModuleFolderWritten {
@@ -5170,8 +5167,7 @@ model ModuleFolderWritten {
 
 model ModuleUndoResult {
   module: ModuleListing;
-  ran: boolean; // False when the version asked for ran already, or has a problem now, so the one before still runs
-  kept?: int32; // The version that now holds the files the folder held, when no version held them before
+  ran: boolean; // False when the version asked for ran already
 }
 
 model ModuleRemoveResult {
@@ -5200,13 +5196,12 @@ model ModuleScreen {
 model ScreenProblem {
   line: int32;
   text: string;
-  fix: string;
 }
 
 model ModuleScreenShown {
   ...ModuleScreen;
   shown: boolean; // A window runs this screen of the running version now
-  problems: ScreenProblem[]; // What each window that shows it last said went wrong in its script, with the line and how to fix it
+  problems: ScreenProblem[]; // What each window that shows it last said went wrong in its script, with the line
   warnings: string[]; // Each distinct warning its script logged in a window that shows it, such as a prop or a colour the screen was drawn without
 }
 
@@ -5296,14 +5291,13 @@ model ModuleProgramsEvent {
   programs: ModuleScreenProgram[];
 }
 
-// A module's folder at the home and what keeps it from running, sent to the profile's apps on connect, when they switch
-// to the profile, and whenever its problems change, while modules_enabled is on. The version before keeps running.
-model ModuleFolderEvent {
-  event: "module_folder";
+// Load problems of a module that failed to load, sent to the profile's apps on connect, when they switch
+// to the profile, and when a plugin reloads, while modules_enabled is on.
+model ModuleProblemsEvent {
+  event: "module_problems";
   profile_id: string;
   module: string;
-  folder: string; // On the home's machine
-  problems: ModuleProblem[]; // Empty when the home took the folder as it is
+  problems: ModuleProblem[];
 }
 
 // A profile's own module was removed.
@@ -13293,7 +13287,7 @@ alias DaemonEvent =
   | KeptConversationForgetResultEvent
   | KeptConversationsChangedEvent
   | ModuleSourceEvent
-  | ModuleFolderEvent
+  | ModuleProblemsEvent
   | ModuleSourcesEvent
   | ModuleRemovedEvent
   | ModuleProgramsEvent

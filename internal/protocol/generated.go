@@ -13777,23 +13777,6 @@ type ModuleFilesResult struct {
 	Path string `json:"path"`
 }
 
-type ModuleFolderEvent struct {
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// Folder corresponds to the JSON schema field "folder".
-	Folder string `json:"folder"`
-
-	// Module corresponds to the JSON schema field "module".
-	Module string `json:"module"`
-
-	// Problems corresponds to the JSON schema field "problems".
-	Problems []ModuleProblem `json:"problems"`
-
-	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
-}
-
 type ModuleFolderRead struct {
 	// Files corresponds to the JSON schema field "files".
 	Files []ModuleFile `json:"files"`
@@ -13841,7 +13824,7 @@ type ModuleFolderWriteMessage struct {
 	Host *string `json:"host,omitempty,omitzero"`
 
 	// Pulled corresponds to the JSON schema field "pulled".
-	Pulled ModulePulled `json:"pulled"`
+	Pulled *ModulePulled `json:"pulled,omitempty,omitzero"`
 }
 
 type ModuleFolderWritten struct {
@@ -13860,12 +13843,6 @@ type ModuleListResult struct {
 type ModuleListing struct {
 	// BuiltIn corresponds to the JSON schema field "built_in".
 	BuiltIn bool `json:"built_in"`
-
-	// Changed corresponds to the JSON schema field "changed".
-	Changed bool `json:"changed"`
-
-	// Folder corresponds to the JSON schema field "folder".
-	Folder *string `json:"folder,omitempty,omitzero"`
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
@@ -13921,8 +13898,18 @@ type ModuleLoaded struct {
 type ModuleMakerKind string
 
 const ModuleMakerKindAgent ModuleMakerKind = "agent"
-const ModuleMakerKindFolder ModuleMakerKind = "folder"
 const ModuleMakerKindPerson ModuleMakerKind = "person"
+
+type ModuleNewResult struct {
+	// Files corresponds to the JSON schema field "files".
+	Files int `json:"files"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+}
 
 type ModuleOpenResult struct {
 	// Added corresponds to the JSON schema field "added".
@@ -13963,6 +13950,20 @@ type ModuleProblem struct {
 
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
+}
+
+type ModuleProblemsEvent struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Problems corresponds to the JSON schema field "problems".
+	Problems []ModuleProblem `json:"problems"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
 }
 
 type ModuleProgram struct {
@@ -14125,9 +14126,6 @@ type ModulePulled struct {
 }
 
 type ModulePushResult struct {
-	// Kept corresponds to the JSON schema field "kept".
-	Kept *int `json:"kept,omitempty,omitzero"`
-
 	// Made corresponds to the JSON schema field "made".
 	Made bool `json:"made"`
 
@@ -14161,14 +14159,6 @@ type ModuleRemovedEvent struct {
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
-}
-
-type ModuleResult struct {
-	// Module corresponds to the JSON schema field "module".
-	Module ModuleListing `json:"module"`
-
-	// Opened corresponds to the JSON schema field "opened".
-	Opened *ModuleOpenResult `json:"opened,omitempty,omitzero"`
 }
 
 type ModuleRunTile struct {
@@ -14358,9 +14348,6 @@ type ModuleSourcesEvent struct {
 }
 
 type ModuleUndoResult struct {
-	// Kept corresponds to the JSON schema field "kept".
-	Kept *int `json:"kept,omitempty,omitzero"`
-
 	// Module corresponds to the JSON schema field "module".
 	Module ModuleListing `json:"module"`
 
@@ -14374,9 +14361,6 @@ type ModuleVersion struct {
 
 	// MadeBy corresponds to the JSON schema field "made_by".
 	MadeBy *ModuleVersionMaker `json:"made_by,omitempty,omitzero"`
-
-	// Ran corresponds to the JSON schema field "ran".
-	Ran bool `json:"ran"`
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
@@ -17991,9 +17975,6 @@ type SayResult struct {
 }
 
 type ScreenProblem struct {
-	// Fix corresponds to the JSON schema field "fix".
-	Fix string `json:"fix"`
-
 	// Line corresponds to the JSON schema field "line".
 	Line int `json:"line"`
 

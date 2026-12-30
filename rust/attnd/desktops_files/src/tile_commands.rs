@@ -321,7 +321,7 @@ impl Daemon {
             let params = &tile.params;
             format!("module tile_params {params} are not {{\"module\", \"screen\"}}")
         })?;
-        self.named_module(caller, &shown.module).await?;
+        self.modules_profile(caller).await?;
         let source = self.running_module(&tile.profile_id, &shown.module).await?;
         let mut screens = source.manifest.screens.iter();
         let screen = screens.find(|screen| screen.name == shown.screen).cloned();

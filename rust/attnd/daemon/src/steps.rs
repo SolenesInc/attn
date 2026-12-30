@@ -79,7 +79,7 @@ pub const START: Order = &[
     (FollowLoginEnv, Always),
     (RunDesktopTileContent, Always),
     (TileDocumentsHere, Always),
-    (SetUpModules, AtHome),
+    (StartModulePrograms, AtHome),
     (SetTerminalHooks, Always),
     (ServeHttp, Always),
     (ServeDiagnostics, Always),
@@ -144,7 +144,7 @@ pub const PREPARE_HOME: Order = &[
 ];
 
 pub const ACTIVATE_HOME: Order = &[
-    (SetUpModules, AtHome),
+    (StartModulePrograms, AtHome),
     (RecoverChatHarnesses, AtHome),
     (SettleAskTerminals, AtHome),
     (SettleStartupMoveCheckTerminals, AtHome),

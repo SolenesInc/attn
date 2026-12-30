@@ -20,6 +20,14 @@ const ManifestName = "module.toml"
 
 const BaselineAPI = 1
 
+// Files holds a module's files by path in its folder.
+type Files map[string][]byte
+
+func (f Files) Has(name string) bool {
+	_, ok := f[name]
+	return ok
+}
+
 type Place string
 
 const (
@@ -346,19 +354,6 @@ func (m Manifest) ProgramNamed(name string) (Program, bool) {
 	return Program{}, false
 }
 
-func (m Manifest) refuseCallsToTimedPrograms() error {
-	var problems []string
-	for _, command := range m.Commands {
-		if program, ok := m.ProgramNamed(command.Program); ok && program.Every > 0 {
-			problems = append(problems, fmt.Sprintf("command.%s: program %q runs every %s and takes no calls; give it when = \"on-call\" to start it for each call, or when = \"always\"", command.Name, program.Name, program.Every))
-		}
-	}
-	if len(problems) > 0 {
-		return badManifest(inManifest(problems))
-	}
-	return nil
-}
-
 func badKey(at, key string) []string {
 	if ValidName(key) {
 		return nil
@@ -394,10 +389,6 @@ type Refusal struct {
 }
 
 func (r *Refusal) Error() string { return r.Message }
-
-func refused(code, format string, args ...any) *Refusal {
-	return &Refusal{Code: code, Message: fmt.Sprintf(format, args...)}
-}
 
 func AsRefusal(err error) (*Refusal, bool) {
 	var r *Refusal

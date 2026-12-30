@@ -77,7 +77,7 @@ pub enum Step {
     ServeHttp,
     ServeSocket,
     SetTerminalHooks,
-    SetUpModules,
+    StartModulePrograms,
     SettleAllRoutines,
     SettleAskTerminals,
     SettleBotMessages,

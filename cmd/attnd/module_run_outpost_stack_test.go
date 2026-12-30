@@ -50,17 +50,17 @@ func TestAnAgentOnAnOutpostReadsThroughAttnRecordAndActsOnlyThroughAttnDo(t *tes
 		return ran
 	}
 	person("settings", "set", "modules_enabled", "true")
-	var made protocol.ModuleResult
-	person("module", "new", "mail", "--json").JSON(t, &made)
-	if err := os.Remove(filepath.Join(*made.Module.Folder, "mail.luau")); err != nil {
+	var made protocol.ModuleNewResult
+	person("module", "new", "mail", "--to", o.home.Path("mail"), "--json").JSON(t, &made)
+	if err := os.Remove(filepath.Join(made.Folder, "mail.luau")); err != nil {
 		t.Fatal(err)
 	}
 	for name, content := range map[string]string{"module.toml": countingManifest, "adapter": countingAdapter} {
-		if err := fakeagent.WriteExecutable(filepath.Join(*made.Module.Folder, name), []byte(content), 0o755); err != nil {
+		if err := fakeagent.WriteExecutable(filepath.Join(made.Folder, name), []byte(content), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	person("module", "push", *made.Module.Folder)
+	person("module", "push", made.Folder)
 	person("module", "start", "mail")
 	_, claude := o.spawn(fakeagent.Claude, o.outpost.Path("shop"))
 	tools := claudeToolEndpoint(t, claude)

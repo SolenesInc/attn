@@ -65,8 +65,6 @@ func TestModulesKeepWhatAScreenWritesAfterTheHomeRestarts(t *testing.T) {
 
 const journalManifest = "name  = \"journal\"\ntitle = \"Journal test\"\n\n[data.draft]\n\n[data.permanent]\nsaved = true\n"
 
-var journalSavingDrafts = strings.Replace(journalManifest, "[data.draft]\n", "[data.draft]\nsaved = true\n", 1)
-
 func pushFilesOfModule(t *testing.T, w *world, cli *client.Client, copyName string, files map[string]string) string {
 	t.Helper()
 	folder := w.Path("copies", copyName)
@@ -95,7 +93,8 @@ func wantModuleValue(t *testing.T, cli *client.Client, when, module, name string
 // read-only disk would refuse the write also when the test runs as root. The returned function puts back what was there.
 func keepModuleFileFromBeingWritten(t *testing.T, cli *client.Client, module, name string) (allow func()) {
 	t.Helper()
-	path := filepath.Join(filepath.Dir(moduleFolder(t, cli, module)), ".data", module, name+".json")
+	files := runModule[protocol.ModuleFilesResult](t, cli, "module files", command.ModuleFilesArgs{Module: module}).Path
+	path := filepath.Join(filepath.Dir(filepath.Dir(files)), ".data", module, name+".json")
 	aside := filepath.Join(t.TempDir(), "aside")
 	had := os.Rename(path, aside) == nil
 	if err := os.MkdirAll(filepath.Join(path, "in-the-way"), 0o755); err != nil {
@@ -112,71 +111,6 @@ func keepModuleFileFromBeingWritten(t *testing.T, cli *client.Client, module, na
 			}
 		}
 	}
-}
-
-func TestAModuleValueIsKeptWhenAVersionStartsSavingItsName(t *testing.T) {
-	w := newWorld(t)
-	w.closeWatchWindows()
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-	pushFilesOfModule(t, w, cli, "first", map[string]string{"module.toml": journalManifest})
-	putModuleValue(t, cli, "journal", "permanent", 7)
-	putModuleValue(t, cli, "journal", "draft", 11)
-
-	second := w.Path("copies", "second")
-	writeModuleFiles(t, second, map[string]string{"module.toml": journalSavingDrafts})
-	allow := keepModuleFileFromBeingWritten(t, cli, "journal", "draft")
-	code, message := refusedModule(t, cli, "module push", command.ModulePushArgs{Folder: second})
-	if code != "not_saved" || !strings.HasPrefix(message, "Could not save \"draft\" in Journal test. ") || !strings.HasSuffix(message, ". The running version stays.") {
-		t.Fatalf("a push of a version whose newly saved name cannot be written = %s %q, want not_saved naming draft and saying the running version stays", code, message)
-	}
-	if shown := shownModule(t, cli, "journal"); shown.Running != 1 {
-		t.Fatalf("after the refused push version %d runs, want 1", shown.Running)
-	}
-	wantModuleValue(t, cli, "after the refused push", "journal", "draft", 11)
-	wantModuleValue(t, cli, "after the refused push", "journal", "permanent", 7)
-
-	folder := moduleFolder(t, cli, "journal")
-	mark := len(app.Log())
-	writeModuleFiles(t, folder, map[string]string{"module.toml": journalSavingDrafts})
-	problem := awaitModuleFolder(app, mark, "journal", hasProblems).Problems[0].Text
-	if !strings.HasPrefix(problem, "Could not save \"draft\" in Journal test. ") || !strings.HasSuffix(problem, ". The running version stays.") {
-		t.Fatalf("the problem of a folder whose newly saved name cannot be written = %q, want it to name draft and say the running version stays", problem)
-	}
-	if shown := shownModule(t, cli, "journal"); shown.Running != 1 {
-		t.Fatalf("after the folder's refused version %d runs, want 1", shown.Running)
-	}
-	mark = len(app.Log())
-	writeModuleFiles(t, folder, map[string]string{"module.toml": journalManifest})
-	awaitModuleFolder(app, mark, "journal", hasNoProblem)
-	allow()
-
-	if pushed := pushModule(t, cli, second); !pushed.Ran {
-		t.Fatalf("the same push once the file can be written = %s, want it to run", jsonOf(t, pushed))
-	}
-	if putModuleValue(t, cli, "journal", "draft", 11) {
-		t.Fatal("a put of the value that draft holds says that it changed")
-	}
-	w.restart()
-	wantModuleValue(t, cli, "after a restart", "journal", "draft", 11)
-	wantModuleValue(t, cli, "after a restart", "journal", "permanent", 7)
-
-	placeSessions(t, w, w.App(), cli, "s1")
-	asPerson[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "journal"})
-	putModuleValue(t, cli, "journal", "draft", 12)
-	allow = keepModuleFileFromBeingWritten(t, cli, "journal", "draft")
-	backToSecond := command.ModuleUndoArgs{Module: "journal", To: protocol.Ptr(int64(2))}
-	if code, message := refusedModule(t, cli, "module undo", backToSecond); code != "not_saved" || !strings.HasSuffix(message, ". The running version stays.") {
-		t.Fatalf("an undo to a version whose newly saved name cannot be written = %s %q, want not_saved saying the running version stays", code, message)
-	}
-	if shown := shownModule(t, cli, "journal"); shown.Running != 1 {
-		t.Fatalf("after the refused undo version %d runs, want 1", shown.Running)
-	}
-	allow()
-	asPerson[protocol.ModuleUndoResult](t, cli, "module undo", backToSecond)
-	w.restart()
-	wantModuleValue(t, cli, "after undos to a version that does not save draft, a put and back", "journal", "draft", 12)
 }
 
 func TestAModuleValueThatCannotBeSavedIsRefusedAndLeavesTheOneBefore(t *testing.T) {

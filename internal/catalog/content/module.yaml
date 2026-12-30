@@ -1,4 +1,4 @@
-# The module family: a profile's modules, their source folders and the versions that run.
+# The module family: a profile's modules and the versions that run.
 groups:
   - name: module
     usage: "<command>"
@@ -8,7 +8,7 @@ groups:
       rows:
         - {need: "Build or change a module (sidebar, title bar, tile)", tools: [module_guide], cli_extra: [module pull, module push, module show]}
     doc: |
-      A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. Start with `module_guide`. To change one, copy it with `module_pull`, change the copy, and run it with `module_push`, which answers with the version or the problems. Revert with `module_undo` or `module_restore`.
+      A module, declared by `module.toml`, adds screens, data, commands, and programs to one profile. Start with `module_guide`. To change one, copy it with `module_pull`, change the copy, and run it with `module_push`, which answers with the version or the problems. Revert with `module_undo` or `module_restore`.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the modules of this profile; required outside attn when several profiles exist"}
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
@@ -41,7 +41,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Lists the built-in modules and this profile's own, each with its title, the version that runs (0 for a built-in as it ships), whether its folder holds other files than that version, its folder on the home's machine, each problem that keeps the folder from running, with its file and line, how many versions it has, and the bytes their files take on disk.
+      Lists the built-in modules and this profile's own, each with its title, the version that runs (0 for a built-in as it ships), any problem keeping the running version from loading, how many versions it has, and the bytes their files take on disk.
     result: ModuleListResult
 
   - name: module show
@@ -50,7 +50,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Reads a module as it runs: its screens (with their places and any file types they open), its programs, its commands (which program runs each, whether it is `read_only`, and its arguments and results), its data, and its saved versions, from the running version's `module.toml`. All module data lives at the home. For each screen, `show` says whether a window shows it now and lists any script problems (with line and fix) and warnings (ignored props or colors, or text passed to `warn`); a screen no window shows has unknown errors and warnings until one does. A problem or warning clears when a version without it runs, the screen hides, or the app closes. `Programs` shows declarations only; run `{attn module programs <module>}` for live process state and logs. `Versions` lists when each version was saved, who saved it (folder save, person, or agent), whether it ran, and total disk size (files shared across versions are stored once). Plain output shows the newest 5 when more than 6 versions exist; pass `--json` for the full list. When the latest folder save has a problem, `show` lists each problem with its file and line and the previous version keeps running. Naming a folder copied in by hand loads it as version 1.
+      Reads a module as it runs: its screens (with their places and any file types they open), its programs, its commands (which program runs each, whether it is `read_only`, and its arguments and results), its data, and its saved versions, from the running version's `module.toml`. All module data lives at the home. For each screen, `show` says whether a window shows it now and lists any script problems (with line) and warnings (ignored props or colors, or text passed to `warn`); a screen no window shows has unknown errors and warnings until one does. A problem or warning clears when a version without it runs, the screen hides, or the app closes. `Programs` shows declarations only; run `{attn module programs <module>}` for live process state and logs. `Versions` lists when each version was saved, who saved it (person or agent), and total disk size (files shared across versions are stored once). Plain output shows the newest 5 when more than 6 versions exist; pass `--json` for the full list.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleShowResult
@@ -58,18 +58,20 @@ commands:
       - {code: not_found, fix: "Name a module listed by module_ls."}
 
   - name: module new
-    summary: make a new module's folder with a starting screen
+    summary: create a starter module folder on your machine
     runs: home
     grant: full
     effect: act
     doc: |
-      Makes the folder of a new module in this profile, with a `module.toml` and one screen, `<module>.luau`, shown in a tile, and runs it as version 1. From then on each save in the folder runs. Returns the folder on the home's machine. For a person it also opens the screen in a tile on the current desktop; an agent opens it with `module_open`.
+      Writes a starter `module.toml` and one screen, `<module>.luau`, into a new or empty folder on your machine (`./<module>` by default). Nothing runs in the profile until you push the folder with `module_push`. Refuses a non-empty folder, or a name that collides with an existing, built-in, or plugin module in this profile.
     args:
-      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>", doc: "the module's name: lowercase letters, digits and dashes, starting with a letter, and not attn"}
-    result: ModuleResult
+      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>", doc: "the module's name: lowercase letters, digits, and dashes, starting with a letter, and not attn"}
+      - {name: to, type: path, cli: "--to", placeholder: "<folder>", doc: "the new or empty folder to write; ./<module> by default"}
+    result: ModuleNewResult
     errors:
-      - {code: bad_name, fix: "Use lowercase letters, digits and dashes, starting with a letter, and not attn."}
-      - {code: exists, fix: "Pick another {module}, or change the module with module_pull and module_push."}
+      - {code: bad_name, fix: "Use lowercase letters, digits, and dashes, starting with a letter, and not attn."}
+      - {code: exists, fix: "When the target folder is not empty, pass a new or empty folder as {to}. When this profile already has a module of that name, pick another {module}, or change the existing module with module_pull and module_push."}
+      - {code: write_failed, fix: "Pass a {to} in a folder you can write to."}
 
   - name: module pull
     summary: copy a module's files to your machine, to change and push back
@@ -77,7 +79,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Writes the files of the module's folder into a new folder on your machine, subfolders included, with executable files executable. A module whose folder was deleted gives the files of the version that runs. Beside them it writes `.attn-pull`, which is no part of the module: `module_push` reads it to tell whether the module changed since. Change the copy, then send it back with `module_push`. Pull never writes over a folder that holds files. Returns the folder.
+      Writes the files of the module's running version into a new folder on your machine, subfolders included, with executable files executable. Beside them it writes `.attn-pull`, which is no part of the module: `module_push` reads it to tell whether the module changed since. Change the copy, then send it back with `module_push`. Pull never writes over a folder that holds files. Returns the folder.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: to, type: path, cli: "--to", placeholder: "<folder>", doc: "the folder to write, new or empty; <module> in your folder by default"}
@@ -85,8 +87,7 @@ commands:
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: exists, fix: "Pull into another folder: pass one that is new or empty as {to}."}
-      - {code: too_large, fix: "Take the large files out of the module's folder and pull again."}
-      - {code: bad_folder, fix: "Ask the user to take what the message names out of the module's folder, or to make it readable."}
+      - {code: too_large, fix: "The running version exceeds the pull limit."}
       - {code: write_failed, fix: "Pass a {to} in a folder you can write to."}
 
   - name: module push
@@ -95,9 +96,9 @@ commands:
     grant: full
     effect: act
     doc: |
-      Sends a folder on your machine to the home, which checks it, makes the module's folder hold exactly its files, and runs them. The module is the one `name` in the folder's `module.toml` gives, whatever the folder is called; a name the profile does not have makes a new module, and a built-in's name makes this profile's own version of it. Nothing changes until the check passes: it reads `module.toml`, compiles every script and starts each screen once against empty data, and a push with problems is refused with each of them.
+      Sends a folder on your machine to the home, which checks it and runs its files as the module's version. The module is the one `name` in the folder's `module.toml` gives, whatever the folder is called; a name the profile does not have makes a new module, and a built-in's name makes this profile's own version of it. Nothing changes until the check passes: it reads `module.toml`, compiles every script and starts each screen once against empty data, and a push with problems is refused with each of them.
 
-      A folder that `module_pull` wrote is refused when the module changed since. After a push, the same folder can be pushed again without a new pull. A folder with no `.attn-pull`, such as one kept in a repository, replaces whatever the module holds. When no version holds the files the module's folder held, attn first keeps them as a version that did not run, and `kept` names it. Files the same as an earlier version run that version again.
+      A folder that `module_pull` wrote is refused when the module changed since. After a push, the same folder can be pushed again without a new pull. A folder with no `.attn-pull`, such as one kept in a repository, replaces whatever the module holds. Files the same as an earlier version run that version again.
 
       attn starts each new program, restarts each started program that the push changed, and lists them in `started`. An unchanged program keeps running. `waiting` lists each program that needs `module_start` because it is stopped, crashed, or changed by a plugin update or restore.
     args:
@@ -110,7 +111,7 @@ commands:
       - {code: bad_manifest, fix: "Fix each problem the message names in module.toml and push again. The running version stays."}
       - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
       - {code: bad_script, fix: "Fix the script the message names and push again. The running version stays."}
-      - {code: bad_folder, fix: "Remove or replace each file the message names. When it names a folder that still holds something, that is the module's folder on the home: ask the user to take it out there, then push again. When it names .attn-pull, pull the module into a new folder, make your change there, and push that folder."}
+      - {code: bad_folder, fix: "Remove or replace each file the message names. When it names .attn-pull, pull the module into a new folder, make your change there, and push that folder."}
       - {code: too_large, fix: "Take the large files out of the folder and push again."}
       - {code: no_checker, fix: "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."}
       - {code: write_failed, fix: "The module runs your files. Make the folder writable, then push it again to record that: pushing the same files changes nothing."}
@@ -140,9 +141,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Makes the version that ran before the running one run again, writes its files into the module's folder, and sends it to every app showing this profile. Before a built-in module's first version, the built-in ran, so it runs again. Pass `to` to run any version `module_show` lists, which is also how to go forward again: undo without `to` then returns to where you were.
-
-      When no version holds the folder's files, such as a save with a problem, attn first keeps them as a version that did not run, and the answer names it. A file that is no part of a module, such as `.env` or `.git`, stays as it is. A version that did not run goes back into the folder and is checked as a save is: it runs when it has no problem, and otherwise the answer lists its problems and the running version stays. For the version that runs already, undo only puts its files back into the folder.
+      Makes the version that ran before the running one run again and sends it to every app showing this profile. Before a built-in module's first version, the built-in ran, so it runs again. Pass `to` to run any version `module_show` lists, which is also how to go forward again: undo without `to` then returns to where you were.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: to, type: module_version, cli: "--to", doc: "the version to run, as module_show lists it, or 0 for the module as attn or its plugin ships it; the version that ran before by default"}
@@ -152,7 +151,6 @@ commands:
       - {code: nothing_to_undo, fix: "No version ran before the running one. To run another version, pass one module_show lists as {to}."}
       - {code: not_built_in, fix: "Your own module has no version 0: pass a version module_show lists."}
       - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
-      - {code: bad_folder, fix: "attn keeps the folder's files before it writes there. Take what the message names out of the folder, or make it readable, and call this again."}
 
   - name: module restore
     summary: run a built-in module as attn ships it again
@@ -160,7 +158,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Runs a built-in module as attn ships it and writes the shipped files into its folder, which then follows attn's updates again. For a plugin's module it does the same with the plugin's files. It is `module_undo` to version 0, so the profile's versions stay, and attn first keeps files in the folder that no version holds, as a version that did not run. `module_undo` then brings the version that ran before back.
+      Runs a built-in module as attn ships it. For a plugin's module it does the same with the plugin's files. It is `module_undo` to version 0, so the profile's versions stay. `module_undo` then brings the version that ran before back.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleUndoResult
@@ -168,7 +166,6 @@ commands:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_built_in, fix: "Only a module that attn or a plugin ships has a shipped version. Remove your own module with module_remove."}
       - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
-      - {code: bad_folder, fix: "attn keeps the folder's files before it writes there. Take what the message names out of the folder, or make it readable, and call this again."}
 
   - name: module remove
     summary: delete one of the profile's own modules
@@ -176,7 +173,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Deletes one of this profile's own modules, its folder and every version, and tells every app showing this profile that it is gone.
+      Deletes one of this profile's own modules and every version, and tells every app showing this profile that it is gone.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleRemoveResult

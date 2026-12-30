@@ -5,18 +5,18 @@ use attn_rt::golang::{filepath, json};
 use serde::{Deserialize, Serialize};
 
 use super::folder::{
-    Contents, Executables, Files, is_folder, read_file, read_folder, read_folder_within,
-    write_file, write_folder,
+    Contents, Executables, Files, is_folder, read_file, read_folder_within, remove_all,
+    write_contents, write_file,
 };
 use super::manifest::{
-    Error, MANIFEST_NAME, Refusal, bad_toml, codes, is_missing, parsed, refused,
+    Error, MANIFEST_NAME, Manifest, Refusal, bad_toml, codes, is_missing, parsed, refused,
 };
 use super::problem::{Problem, bad_manifest, in_manifest, refused_for};
 use super::store::{
-    FoundFolder, Maker, State, Store, Version, not_found, read_dir_or_none, refuse_bad_name,
+    Check, Maker, State, Store, Taken, Version, has_scripts, not_found, read_dir_or_none,
+    refuse_bad_name, running_hash,
 };
-use super::take::{Check, Taken};
-use super::versions::{History, replaceable};
+use super::versions::History;
 use crate::toml_read::Decoder;
 
 /// Bounds the files of one pull or push, which cross to the caller's machine in one message
@@ -125,14 +125,17 @@ pub fn read_copy(fs: &Fs, dir: &str) -> Result<Copy, Error> {
     }
 }
 
-/// Writes a pulled module into `dir`, which is new or empty, so it never writes over a copy someone changed.
-pub fn write_copy(fs: &Fs, dir: &str, copy: &Copy, pulled: &Pulled) -> Result<(), Error> {
+/// Writes module files into `dir`, which is new or empty, so it never writes over a folder someone changed.
+pub fn write_copy(fs: &Fs, dir: &str, copy: &Copy, pulled: Option<&Pulled>) -> Result<(), Error> {
     if !read_dir_or_none(fs, dir)?.is_empty() {
         let message = format!("{dir} is not empty, so attn wrote nothing");
         return Err(refused(codes::EXISTS, message).into());
     }
-    write_folder(fs, dir, &Contents::default(), &copy.contents())?;
-    record_pull(fs, dir, pulled)
+    write_contents(fs, dir, &copy.contents())?;
+    if let Some(pulled) = pulled {
+        record_pull(fs, dir, pulled)?;
+    }
+    Ok(())
 }
 
 /// Records in `dir` the files the module has now.
@@ -144,12 +147,16 @@ pub fn record_pull(fs: &Fs, dir: &str, pulled: &Pulled) -> Result<(), Error> {
 }
 
 impl Store {
-    /// A copy of the module's folder, or of the version that runs when it has no folder.
+    /// A copy of the version of the module that runs.
     pub fn pull(&self, fs: &Fs, profile: &str, name: &str) -> Result<Copy, Error> {
         let state = self.state();
         state.access(name)?;
         let history = self.history(fs, profile, name)?;
-        let now = self.present_files(fs, &state, profile, name, &history)?;
+        let running = history.running();
+        if running == 0 && state.shipped(name).is_none() {
+            return Err(not_found(name).into());
+        }
+        let now = self.version_contents(fs, &state, profile, name, &history, running)?;
         let size = now.files.values().map(|content| content.len() as u64).sum();
         if size > MAX_COPY_BYTES {
             return Err(too_large(size, MAX_COPY_BYTES).into());
@@ -163,27 +170,9 @@ impl Store {
         Ok(pulled)
     }
 
-    fn present_files(
-        &self,
-        fs: &Fs,
-        state: &State,
-        profile: &str,
-        name: &str,
-        history: &History,
-    ) -> Result<Contents, Error> {
-        let folder = self.folder(profile, name);
-        if is_folder(fs, &folder) {
-            return read_folder(fs, &folder);
-        }
-        if history.running() == 0 && state.shipped(name).is_none() {
-            return Err(not_found(name).into());
-        }
-        self.version_contents(fs, state, profile, name, history, history.running())
-    }
-
-    /// Makes the module's folder hold exactly the copy's files, and runs them. It checks them first: a problem, or a
-    /// module that changed since the copy was pulled, changes nothing. Files the same as an earlier version make that
-    /// version run again. The turns of one module must not overlap, as for take.
+    /// Checks a copy's files and runs them as the module's version. A problem, or a module that changed since the copy
+    /// was pulled, changes nothing. Files the same as an earlier version make that version run again. The turns of one
+    /// module must not overlap.
     #[allow(clippy::too_many_arguments)]
     pub fn push(
         &self,
@@ -194,24 +183,7 @@ impl Store {
         by: Maker,
         check: Check<'_>,
         now: SystemTime,
-    ) -> (Taken, Result<(), Error>) {
-        let mut taken = Taken::default();
-        let result = self.pushed(fs, profile, name, copy, by, check, now, &mut taken);
-        (taken, result)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn pushed(
-        &self,
-        fs: &Fs,
-        profile: &str,
-        name: &str,
-        copy: &Copy,
-        by: Maker,
-        check: Check<'_>,
-        now: SystemTime,
-        taken: &mut Taken,
-    ) -> Result<(), Error> {
+    ) -> Result<Taken, Error> {
         if let Some(pulled) = &copy.pulled
             && pulled.module != name
         {
@@ -226,7 +198,6 @@ impl Store {
             number: 0,
             applied_at: now,
             made_by: by,
-            not_run: false,
             hash: folder.hash(),
             files: None,
         };
@@ -236,7 +207,39 @@ impl Store {
             self.check_scripts(fs, profile, name, &folder, &manifest, check)?;
         }
         self.may_run(fs, profile, &manifest)?;
-        self.run_pushed(fs, profile, name, copy, version, now, taken)
+        self.run_pushed(fs, profile, name, copy, version)
+    }
+
+    /// Checks the scripts of files that are no version's yet, in a staging folder of their own.
+    fn check_scripts(
+        &self,
+        fs: &Fs,
+        profile: &str,
+        name: &str,
+        folder: &Contents,
+        manifest: &Manifest,
+        check: Check<'_>,
+    ) -> Result<(), Error> {
+        if !has_scripts(&folder.files) {
+            return Ok(());
+        }
+        let staging = filepath::join(&[
+            self.root(),
+            profile,
+            ".versions",
+            &format!(".staging-{name}"),
+        ]);
+        remove_all(fs, &staging)?;
+        let problems = write_contents(fs, &staging, folder)
+            .map_err(Error::from)
+            .and_then(|()| check(&staging, manifest));
+        let _ = remove_all(fs, &staging);
+        let problems = problems?;
+        if !problems.is_empty() {
+            let intro = "a script failed its check, so the running version stays:\n";
+            return Err(refused_for(codes::BAD_SCRIPT, intro, "\n", problems).into());
+        }
+        Ok(())
     }
 
     /// Refuses a stale copy, and says whether a version that ran holds the files that hash to `hash`.
@@ -251,42 +254,11 @@ impl Store {
         let state = self.state();
         state.access(name)?;
         let history = self.history(fs, profile, name)?;
-        let holding = version_holding(&state, name, &history, hash);
-        let ran_before = holding.is_some_and(|number| {
-            let version = history.version(number);
-            !version.is_some_and(|version| version.not_run)
-        });
-        self.refuse_stale(fs, &state, profile, name, &history, hash, pulled)?;
+        let ran_before = version_holding(&state, name, &history, hash).is_some();
+        refuse_stale(&state, name, &history, hash, pulled)?;
         Ok(ran_before)
     }
 
-    /// Refuses a copy pulled from files the module no longer has, unless the module already holds the copy's own, as
-    /// when the answer to a push was lost.
-    #[allow(clippy::too_many_arguments)]
-    fn refuse_stale(
-        &self,
-        fs: &Fs,
-        state: &State,
-        profile: &str,
-        name: &str,
-        history: &History,
-        hash: &str,
-        pulled: Option<&Pulled>,
-    ) -> Result<(), Error> {
-        let Some(pulled) = pulled else {
-            return Ok(());
-        };
-        let present = self.present_files(fs, state, profile, name, history)?;
-        let now = present.hash();
-        if now != pulled.hash && now != hash {
-            let message =
-                format!("{name} changed since this folder was pulled, so nothing was pushed");
-            return Err(refused(codes::STALE_PULL, message).into());
-        }
-        Ok(())
-    }
-
-    #[allow(clippy::too_many_arguments)]
     fn run_pushed(
         &self,
         fs: &Fs,
@@ -294,27 +266,17 @@ impl Store {
         name: &str,
         copy: &Copy,
         version: Version,
-        now: SystemTime,
-        taken: &mut Taken,
-    ) -> Result<(), Error> {
+    ) -> Result<Taken, Error> {
         let state = self.state();
         if state.removed_profiles.contains(profile) {
             return Err(not_found(name).into());
         }
         let mut history = self.history(fs, profile, name)?;
         let pulled = copy.pulled.as_ref();
-        self.refuse_stale(fs, &state, profile, name, &history, &version.hash, pulled)?;
+        refuse_stale(&state, name, &history, &version.hash, pulled)?;
         let folder = copy.contents();
-        let present = replaceable(fs, &self.folder(profile, name), &folder)?;
-        let (mut kept, mut made) = (0, false);
-        if present.hash() != version.hash {
-            let newest = history.newest();
-            self.keep_held(fs, &state, profile, name, &mut history, &present, now)?;
-            if history.newest() > newest {
-                kept = history.newest();
-            }
-        }
         let hash = version.hash.clone();
+        let mut made = false;
         let number = match version_holding(&state, name, &history, &hash) {
             Some(number) => number,
             None => {
@@ -323,30 +285,40 @@ impl Store {
                 history.newest()
             }
         };
-        if number > 0
-            && let Some(at) = history.holding(&hash)
-        {
-            history.versions[at].not_run = false;
-        }
         let before = history.running();
-        if number != before {
+        let ran = number != before;
+        if ran {
             history.run(number);
         }
-        (taken.kept, taken.made) = (kept, made);
-        let written = self.write_version(fs, &state, profile, name, &mut history, number, now);
-        let after = self.history(fs, profile, name);
-        taken.ran = after.is_ok_and(|after| after.running() != before);
-        written?;
-        let key = (profile.to_owned(), name.to_owned());
-        let found = FoundFolder {
-            hash,
-            problems: Vec::new(),
-        };
-        let replaced = self.found.lock().insert(key, found);
-        taken.problems_changed = replaced.is_some_and(|found| !found.problems.is_empty());
-        taken.module = self.module(fs, &state, profile, name)?;
-        Ok(())
+        if made || ran {
+            self.write_history(fs, profile, name, &history)?;
+        }
+        let module = self.module(fs, &state, profile, name)?;
+        Ok(Taken { module, ran, made })
     }
+}
+
+/// Refuses a copy pulled from files the module no longer has, unless the module already holds the copy's own, as
+/// when the answer to a push was lost.
+fn refuse_stale(
+    state: &State,
+    name: &str,
+    history: &History,
+    hash: &str,
+    pulled: Option<&Pulled>,
+) -> Result<(), Error> {
+    let Some(pulled) = pulled else {
+        return Ok(());
+    };
+    let now = running_hash(state, name, history);
+    if now.is_empty() {
+        return Err(not_found(name).into());
+    }
+    if now != pulled.hash && now != hash {
+        let message = format!("{name} changed since this folder was pulled, so nothing was pushed");
+        return Err(refused(codes::STALE_PULL, message).into());
+    }
+    Ok(())
 }
 
 fn version_holding(state: &State, name: &str, history: &History, hash: &str) -> Option<i64> {

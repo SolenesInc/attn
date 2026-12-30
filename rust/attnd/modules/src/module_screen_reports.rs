@@ -39,7 +39,7 @@ impl ModuleScreenReports {
         })
     }
 
-    fn said(&self, profile: &str, run: &ScreenRun, fix: &str) -> ScreenState {
+    fn said(&self, profile: &str, run: &ScreenRun) -> ScreenState {
         let clients = self.0.lock();
         let (mut said, mut warnings) = (ScreenState::default(), BTreeSet::new());
         for report in clients.values().flat_map(HashMap::values) {
@@ -56,7 +56,6 @@ impl ModuleScreenReports {
                 said.problems.push(ScreenProblem {
                     line: report.line,
                     text: report.problem.clone(),
-                    fix: fix.into(),
                 });
             }
         }
@@ -115,11 +114,7 @@ impl Daemon {
     }
 
     pub fn module_screen_state(&self, profile: &str, run: &ScreenRun) -> ScreenState {
-        let fix = format!(
-            "Fix the script in a copy from attn module pull {}, then push the copy: each window runs the new version at once, and this problem goes once it runs well.",
-            run.module
-        );
-        self.modules.screen_reports.said(profile, run, &fix)
+        self.modules.screen_reports.said(profile, run)
     }
 }
 

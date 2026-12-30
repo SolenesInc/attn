@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -40,20 +41,15 @@ func cardsChat(t *testing.T, w *world, h fakeagent.Harness) (*testworld.Peer, *c
 	return app, cli, session
 }
 
-// notesModule gives the session's profile the module notes, with the chat screen pinned and the tile screen board, in a
-// folder the home has not taken yet, as one copied in by hand.
+// notesModule gives the session's profile the module notes, with the chat screen pinned and the tile screen board.
 func notesModule(t *testing.T, cli *client.Client, session string) {
 	t.Helper()
-	var made protocol.ModuleResult
-	if err := cli.RunCommand("module new", protocol.SessionID(session), command.ModuleNewArgs{Module: "notes"}, &made); err != nil {
-		t.Fatalf("module new: %v", err)
-	}
-	folder := protocol.Deref(made.Module.Folder)
-	var removed protocol.ModuleRemoveResult
-	if err := cli.RunCommand("module remove", protocol.SessionID(session), command.ModuleRemoveArgs{Module: "notes"}, &removed); err != nil {
-		t.Fatalf("module remove: %v", err)
-	}
+	folder := filepath.Join(t.TempDir(), "notes")
 	writeModuleFiles(t, folder, map[string]string{"module.toml": cardsManifest, "pinned.luau": cardsScript, "board.luau": cardsScript})
+	var pushed protocol.ModulePushResult
+	if err := cli.RunCommand("module push", protocol.SessionID(session), command.ModulePushArgs{Folder: folder}, &pushed); err != nil {
+		t.Fatalf("module push: %v", err)
+	}
 }
 
 func placeCard(cli *client.Client, session, card, subject, text string) (protocol.ChatPlaceResult, error) {

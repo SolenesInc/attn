@@ -204,7 +204,6 @@ impl Daemon {
             }
             Err(err) => self.logf(&format!("list profiles to reconcile plugin modules: {err}")),
         }
-        self.set_up_again(active).await;
         self.every_card_module_changed();
         if !self.on(&setting::MODULES_ENABLED) {
             return;

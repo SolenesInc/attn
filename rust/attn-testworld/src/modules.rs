@@ -2,7 +2,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use attn_protocol::{ModulePushResult, ModuleShowResult};
+use attn_protocol::{ModuleFilesResult, ModulePushResult};
 use attn_test_programs::write_program;
 use serde_json::json;
 
@@ -49,10 +49,12 @@ impl World {
 
     /// The name must have a saved value.
     pub fn fail_module_data(&self, module: &str, name: &str) -> FailingModuleData {
-        let show = json!({"module": module});
-        let shown: ModuleShowResult = self.client().run("module show", show);
-        let folder = PathBuf::from(shown.module.folder.unwrap());
-        let data = folder.with_file_name(".data").join(module);
+        let files: ModuleFilesResult = self.client().run("module files", json!({"module": module}));
+        let data = PathBuf::from(files.path)
+            .parent()
+            .unwrap()
+            .with_file_name(".data")
+            .join(module);
         let saved = data.join(format!("{name}.json"));
         let aside = self.path(&format!("{module}-{name}.json"));
         fs::rename(&saved, &aside).unwrap();

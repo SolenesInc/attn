@@ -103,9 +103,13 @@ impl App {
         self.out.lock().send(Message::text(text)).unwrap();
     }
 
-    pub(crate) fn close(&self) {
+    pub fn close(&self) {
         let _ = self.out.lock().close(None);
         let _ = self.out.lock().flush();
+        self.received.wait(
+            |_: &Received| "the closed connection".into(),
+            |received| received.closed.as_ref().map(|_| ()),
+        );
     }
 
     pub fn request<T: DeserializeOwned>(
@@ -281,6 +285,9 @@ impl App {
 
     /// Returns once every event that the daemon queued for this app before the call has arrived.
     pub(crate) fn sync(&self) {
+        if self.received.change(|received| received.closed.is_some()) {
+            return;
+        }
         let id = format!("sync-{}", Uuid::new_v4());
         self.received
             .change(|received| received.syncs.insert(id.clone()));

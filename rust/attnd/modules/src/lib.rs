@@ -6,7 +6,6 @@ mod artifacts;
 mod module_commands;
 mod module_copies;
 mod module_data;
-mod module_folders;
 mod module_programs;
 mod module_screen_reports;
 mod module_source;
@@ -55,7 +54,7 @@ impl Modules {
         Modules {
             store: Arc::new(store),
             data: Arc::default(),
-            folders: Default::default(),
+            turns: Default::default(),
             screen_reports: Default::default(),
             surfaces: Arc::default(),
             opened_at: clock.now(),
@@ -100,9 +99,6 @@ fn needs<const N: usize>(d: &Weak<Daemon>, settings: [&'static Setting; N]) -> G
 impl Daemon {
     /// Ends the programs of a profile that is gone, and removes its modules with their files.
     pub async fn remove_modules_of_profile(self: &Arc<Self>, profile: &str) {
-        let of_profile =
-            |key: &attnd_state::modules::module_data::ModuleKey| key.profile == profile;
-        self.modules.folders.forget(of_profile).await;
         self.stop_module_programs(|key| key.profile == profile)
             .await;
         self.drop_profile_module_data(profile).await;
@@ -124,7 +120,6 @@ pub fn register(f: &mut Features) {
     module_commands::register(f);
     module_copies::register(f);
     module_data::register(f);
-    module_folders::register(f);
     module_programs::register(f);
     module_screen_reports::register(f);
     module_source::register(f);

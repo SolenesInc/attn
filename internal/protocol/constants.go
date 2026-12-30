@@ -605,7 +605,7 @@ const (
 	EventModuleSources                   = "module_sources"
 	EventModuleRemoved                   = "module_removed"
 	EventModulePrograms                  = "module_programs"
-	EventModuleFolder                    = "module_folder"
+	EventModuleProblems                  = "module_problems"
 	EventModuleDataChanged               = "module_data_changed"
 	EventModuleProgramSetResult          = "module_program_set_result"
 	EventRunModuleCommandResult          = "run_module_command_result"

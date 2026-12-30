@@ -470,12 +470,6 @@ impl Daemon {
     }
 
     async fn open_document_here(&self, profile: &str, path: &str) -> held::Opened {
-        if let Some(held::Address::ModuleSource { module, path }) =
-            self.module_source_at(profile, path)
-        {
-            let folder = self.module_folder(profile, &module);
-            return super::files::open_inside(folder, path).await;
-        }
         if let Some((folder, inside)) = self.own_folder_in_data(profile, path).await {
             return super::files::open_inside(folder, inside).await;
         }
@@ -509,7 +503,7 @@ impl Daemon {
         profile: &str,
         paths: Vec<String>,
     ) -> Result<(), String> {
-        let mut own = vec![self.module_folder(profile, "")];
+        let mut own = Vec::new();
         own.extend(self.notebook_root(profile).await);
         for path in &paths {
             let folder = self.own_folder_in_data(profile, path).await;

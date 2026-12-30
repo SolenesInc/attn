@@ -230,10 +230,6 @@ impl Daemon {
             Address::ModuleFile { module, path } => {
                 self.open_module_file(profile, module, path).await
             }
-            Address::ModuleSource { module, path } => {
-                let profile = self.modules_profile_of(profile).await.map_err(other)?;
-                open_inside(self.module_folder(&profile, module), path.clone()).await
-            }
             Address::SeedFile { seed_id, filename } => {
                 self.open_seed_file(profile, seed_id, filename).await
             }
@@ -306,20 +302,8 @@ impl Daemon {
         {
             return Ok(Address::Brought { path: expanded });
         }
-        if let Some(source) = self.module_source_at(profile, &expanded) {
-            return Ok(source);
-        }
         let host = String::new();
         Ok(Address::Path { host, path })
-    }
-
-    pub(super) fn module_source_at(&self, profile: &str, path: &str) -> Option<Address> {
-        let in_modules = path_under(&self.module_folder(profile, ""), path)?;
-        let (module, path) = in_modules.split_once('/')?;
-        (!module.starts_with('.')).then(|| Address::ModuleSource {
-            module: module.into(),
-            path: path.into(),
-        })
     }
 
     /// The file's path on the machine, empty when it has none there.

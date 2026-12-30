@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use attn_protocol::go_values::{
     DOCUMENT_FILE_TYPES, MAX_EDITOR_TILE_FILE_BYTES, SCRIPT_FILE_TYPES, VIDEO_FILE_TYPES,
 };
@@ -240,7 +238,7 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
         with => with,
     };
     let with = match with {
-        With::Editor if editor_tile_reads(state, &file, &place, text_at) => With::Editor,
+        With::Editor if editor_tile_reads(&file, &place, text_at) => With::Editor,
         With::Editor if links::is_one_of(&file.name, SCRIPT_FILE_TYPES) => With::ItsFolder,
         With::Editor => With::SystemApp,
         with => with,
@@ -306,23 +304,15 @@ fn show(state: &mut State, link: Link, file: OpenedFile, tx: &mut Tx) {
 }
 
 /// An editor tile takes text up to a size. The home's own file also needs a name that starts with no
-/// dot, and a place outside attn's data folder, where the home keeps its modules.
-fn editor_tile_reads(state: &State, file: &OpenedFile, place: &PathAddress, text_at: &str) -> bool {
+/// dot.
+fn editor_tile_reads(file: &OpenedFile, place: &PathAddress, text_at: &str) -> bool {
     let elsewhere = place.host.is_some();
     let hidden = text_at
         .rsplit('/')
         .next()
         .unwrap_or(text_at)
         .starts_with('.');
-    file.text
-        && file.bytes <= MAX_EDITOR_TILE_FILE_BYTES
-        && (elsewhere || !hidden && !is_module_source(state, place))
-}
-
-fn is_module_source(state: &State, place: &PathAddress) -> bool {
-    place.host.is_none()
-        && (state.facts.module_folders.values())
-            .any(|folder| Path::new(&place.path).starts_with(&folder.path))
+    file.text && file.bytes <= MAX_EDITOR_TILE_FILE_BYTES && (elsewhere || !hidden)
 }
 
 fn show_in_folder(path: &str, tx: &mut Tx) -> Result<(), String> {

@@ -320,7 +320,7 @@ impl Daemon {
         caller: Caller,
         a: ModuleDataGetArgs,
     ) -> Result<Then, HandlerError> {
-        self.named_module(&caller, &a.module).await?;
+        self.modules_profile(&caller).await?;
         let path = parse_data_path(a.path.as_deref())?;
         let target = self.module_data_target(&caller, &a.module, path);
         let (profile, manifest, change) = target.await?;
@@ -343,7 +343,7 @@ impl Daemon {
         caller: Caller,
         a: ModuleDataPutArgs,
     ) -> Result<Then, HandlerError> {
-        self.named_module(&caller, &a.module).await?;
+        self.modules_profile(&caller).await?;
         let path = parse_data_path(a.path.as_deref())?;
         let value = decode_value(a.value.as_bytes()).map_err(refused_module)?;
         let written = self.write_module_data(&caller, &a.module, path, Some(value));
@@ -356,7 +356,7 @@ impl Daemon {
         caller: Caller,
         a: ModuleDataRemoveArgs,
     ) -> Result<Then, HandlerError> {
-        self.named_module(&caller, &a.module).await?;
+        self.modules_profile(&caller).await?;
         let path = parse_data_path(a.path.as_deref())?;
         let written = self.write_module_data(&caller, &a.module, path, None);
         Then::answer(&written.await?)

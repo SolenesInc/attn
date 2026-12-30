@@ -10,8 +10,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 
 use super::folder::{
-    Contents, Executables, Files, SHIPPED_BUILT_INS, ShippedModule, hex, is_folder, part_of_module,
-    remove_all, write_folder,
+    Contents, Executables, Files, SHIPPED_BUILT_INS, ShippedModule, hex, part_of_module,
+    remove_all, write_contents,
 };
 use super::manifest::{
     ApiRange, Error, MANIFEST_NAME, Manifest, Program, RESERVED_NAME, Refusal, When, codes,
@@ -64,7 +64,6 @@ pub fn shipped(name: &str) -> Option<Files> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
 pub enum MakerKind {
-    Folder,
     Person,
     Agent,
     /// A kind another attn wrote, empty in a version from before versions named their maker.
@@ -80,7 +79,6 @@ impl Default for MakerKind {
 impl From<String> for MakerKind {
     fn from(kind: String) -> MakerKind {
         match kind.as_str() {
-            "folder" => MakerKind::Folder,
             "person" => MakerKind::Person,
             "agent" => MakerKind::Agent,
             _ => MakerKind::Other(kind),
@@ -91,7 +89,6 @@ impl From<String> for MakerKind {
 impl From<MakerKind> for String {
     fn from(kind: MakerKind) -> String {
         match kind {
-            MakerKind::Folder => "folder".into(),
             MakerKind::Person => "person".into(),
             MakerKind::Agent => "agent".into(),
             MakerKind::Other(kind) => kind,
@@ -99,7 +96,7 @@ impl From<MakerKind> for String {
     }
 }
 
-/// Who made a version: a save in the folder, or the person or agent session that asked.
+/// Who made a version: the person or agent session that asked.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Maker {
     #[serde(default)]
@@ -108,8 +105,7 @@ pub struct Maker {
     pub session: String,
 }
 
-/// One state of a module's folder. `not_run` marks one that attn kept before it wrote over the folder, until a check of
-/// the same files passes.
+/// One saved version of a module.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Version {
     #[serde(default, rename = "version")]
@@ -118,8 +114,6 @@ pub struct Version {
     pub applied_at: SystemTime,
     #[serde(default)]
     pub made_by: Maker,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub not_run: bool,
     #[serde(default)]
     pub hash: String,
     #[serde(default)]
@@ -156,11 +150,9 @@ pub struct Module {
     pub name: String,
     pub built_in: bool,
     pub plugin: String,
-    pub folder: String,
     pub running: i64,
     pub versions: Vec<Version>,
     pub stored_bytes: i64,
-    pub changed: bool,
     pub problems: Vec<Problem>,
 }
 
@@ -169,6 +161,18 @@ impl Module {
         self.running > 0 || self.built_in || !self.plugin.is_empty()
     }
 }
+
+/// What a push or an undo did: `ran` says that another version runs than before, and `made` says that a push made a
+/// version.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Taken {
+    pub module: Module,
+    pub ran: bool,
+    pub made: bool,
+}
+
+/// Runs the script checker over a module's staging folder and gives the problems of its scripts.
+pub type Check<'a> = &'a dyn Fn(&str, &Manifest) -> Result<Vec<Problem>, Error>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PluginModule {
@@ -190,15 +194,8 @@ pub struct Source {
 /// Refuses, or lets a module through.
 pub type Gate = Arc<dyn Fn() -> Result<(), Error> + Send + Sync>;
 
-/// Hears the manifest of a version before a take, push or undo may run it, and can refuse it.
+/// Hears the manifest of a version before a push or undo may run it, and can refuse it.
 pub type BeforeRun = Arc<dyn Fn(&Fs, &str, &Manifest) -> Result<(), Error> + Send + Sync>;
-
-/// What the last take of a module's folder found in it.
-#[derive(Clone, Debug, Default)]
-pub(super) struct FoundFolder {
-    pub(super) hash: String,
-    pub(super) problems: Vec<Problem>,
-}
 
 /// What attn and plugins ship, and whether each may be used now.
 #[derive(Clone, Default)]
@@ -253,15 +250,13 @@ impl Shipped {
     }
 }
 
-/// Keeps each profile's modules: the folder a person or agent edits at `<root>/<profile>/<name>/`, and its history at
-/// `<root>/<profile>/.versions/<name>/versions.json`, beside files/, which holds each file of the versions once, named
-/// by the hash of its content. Its calls block.
+/// Keeps each profile's modules: their history at `<root>/<profile>/.versions/<name>/versions.json`, beside `files/`,
+/// which holds each file of the versions once, named by the hash of its content. Its calls block.
 pub struct Store {
     root: String,
     supported_api: ApiRange,
     state: Mutex<BTreeSet<String>>,
     shipped: RwLock<Shipped>,
-    pub(super) found: Mutex<BTreeMap<(String, String), FoundFolder>>,
     before_run: RwLock<Option<BeforeRun>>,
 }
 
@@ -275,7 +270,7 @@ pub fn fill_run_folder(
     remove_all(fs, dir)?;
     let contents = Contents { files, executables };
     let _none_starts = attn_rt::process::hold_starts();
-    write_folder(fs, dir, &Contents::default(), &contents)?;
+    write_contents(fs, dir, &contents)?;
     Ok(())
 }
 
@@ -290,7 +285,6 @@ impl Store {
             supported_api,
             state: Mutex::default(),
             shipped: RwLock::default(),
-            found: Mutex::default(),
             before_run: RwLock::default(),
         }
     }
@@ -368,10 +362,6 @@ impl Store {
         self.shipped.write().plugin_modules = modules;
     }
 
-    pub fn folder(&self, profile: &str, name: &str) -> String {
-        filepath::join(&[&self.root, profile, name])
-    }
-
     pub(super) fn versions_folder(&self, profile: &str, name: &str) -> String {
         filepath::join(&[&self.root, profile, ".versions", name])
     }
@@ -434,14 +424,11 @@ impl Store {
                 .filter(|name| state.plugin_module(name).is_some())
                 .cloned(),
         );
-        let profile_folder = filepath::join(&[&self.root, profile]);
         let versions = filepath::join(&[&self.root, profile, ".versions"]);
-        for dir in [profile_folder, versions] {
-            for entry in read_dir_or_none(fs, &dir)? {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if entry.file_type().is_ok_and(|kind| kind.is_dir()) && valid_name(&name) {
-                    names.insert(name);
-                }
+        for entry in read_dir_or_none(fs, &versions)? {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) && valid_name(&name) {
+                names.insert(name);
             }
         }
         let mut modules = Vec::new();
@@ -452,19 +439,12 @@ impl Store {
             let module = match self.module(fs, &state, profile, &name) {
                 Ok(module) => module,
                 Err(Error::Refused(refusal)) if refusal.code == codes::NOT_FOUND => continue,
-                Err(err) => {
-                    let folder = self.folder(profile, &name);
-                    Module {
-                        built_in: state.is_built_in(&name),
-                        problems: problems_of(&err),
-                        folder: match is_folder(fs, &folder) {
-                            true => folder,
-                            false => String::new(),
-                        },
-                        name,
-                        ..Module::default()
-                    }
-                }
+                Err(err) => Module {
+                    built_in: state.is_built_in(&name),
+                    problems: problems_of(&err),
+                    name,
+                    ..Module::default()
+                },
             };
             modules.push(module);
         }
@@ -485,7 +465,6 @@ impl Store {
         name: &str,
     ) -> Result<Module, Error> {
         let history = self.history(fs, profile, name)?;
-        let folder = self.folder(profile, name);
         let mut module = Module {
             name: name.to_owned(),
             built_in: state.is_built_in(name),
@@ -496,20 +475,8 @@ impl Store {
         if let Some(shipped) = state.plugin_module(name) {
             module.plugin = shipped.plugin.clone();
         }
-        if is_folder(fs, &folder) {
-            module.folder = folder;
-        }
-        if module.folder.is_empty() && !module.runs() && history.versions.is_empty() {
+        if !module.runs() && history.versions.is_empty() {
             return Err(not_found(name).into());
-        }
-        let key = (profile.to_owned(), name.to_owned());
-        let found = self.found.lock().get(&key).cloned();
-        if let Some(found) = found
-            && !module.folder.is_empty()
-        {
-            module.problems = found.problems.clone();
-            module.changed =
-                !found.problems.is_empty() || found.hash != running_hash(state, name, &history);
         }
         module.versions = history.versions;
         Ok(module)
@@ -561,7 +528,7 @@ impl Store {
             .collect())
     }
 
-    /// Deletes one of the profile's own modules, its folder and its versions.
+    /// Deletes one of the profile's own modules and its versions, leaving any legacy home folder untouched.
     pub fn remove(&self, fs: &Fs, profile: &str, name: &str) -> Result<(), Error> {
         let state = self.state();
         state.access(name)?;
@@ -579,7 +546,6 @@ impl Store {
         }
         self.module(fs, &state, profile, name)?;
         for owned in [
-            self.folder(profile, name),
             self.versions_folder(profile, name),
             self.data_folder(profile, name),
             self.files_folder(profile, name),
@@ -588,9 +554,6 @@ impl Store {
         ] {
             remove_all(fs, &owned)?;
         }
-        self.found
-            .lock()
-            .remove(&(profile.to_owned(), name.to_owned()));
         Ok(())
     }
 
@@ -601,18 +564,11 @@ impl Store {
         }
         let mut state = self.state();
         state.removed_profiles.insert(profile.to_owned());
-        self.found.lock().retain(|(of, _), _| of != profile);
         Ok(remove_all(fs, &filepath::join(&[&self.root, profile]))?)
     }
 
-    /// Writes a new module's folder. A take of the folder runs it.
-    pub fn create(
-        &self,
-        fs: &Fs,
-        profile: &str,
-        name: &str,
-        files: Files,
-    ) -> Result<Module, Error> {
+    /// Checks that `name` is valid and does not collide with a built-in, plugin, or existing module in `profile`.
+    pub fn can_create(&self, fs: &Fs, profile: &str, name: &str) -> Result<(), Error> {
         refuse_bad_name(name)?;
         let state = self.state();
         state.built_in_refusal(name)?;
@@ -632,22 +588,11 @@ impl Store {
         match self.module(fs, &state, profile, name) {
             Ok(_) => {
                 let message = format!("this profile already has a module {name}");
-                return Err(refused(codes::EXISTS, message).into());
+                Err(refused(codes::EXISTS, message).into())
             }
-            Err(Error::Refused(refusal)) if refusal.code == codes::NOT_FOUND => {}
-            Err(err) => return Err(err),
+            Err(Error::Refused(refusal)) if refusal.code == codes::NOT_FOUND => Ok(()),
+            Err(err) => Err(err),
         }
-        let contents = Contents {
-            files,
-            executables: Executables::new(),
-        };
-        write_folder(
-            fs,
-            &self.folder(profile, name),
-            &Contents::default(),
-            &contents,
-        )?;
-        self.module(fs, &state, profile, name)
     }
 }
 
@@ -659,7 +604,11 @@ pub(super) fn read_dir_or_none(fs: &Fs, dir: &str) -> Result<Vec<std::fs::DirEnt
     }
 }
 
-fn running_hash(state: &State, name: &str, history: &super::versions::History) -> String {
+pub(super) fn running_hash(
+    state: &State,
+    name: &str,
+    history: &super::versions::History,
+) -> String {
     let running = history.running();
     if running == 0 {
         let shipped = state.shipped(name);

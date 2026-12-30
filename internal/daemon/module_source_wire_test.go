@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
@@ -16,7 +17,37 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-const notesManifest = "name  = \"notes\"\ntitle = \"Notes\"\n\n[data.notes]\nsaved = true\n"
+func newModulesWorld(t *testing.T) (*world, *testworld.Peer, *client.Client) {
+	t.Helper()
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	return w, app, cli
+}
+
+func shownModule(t *testing.T, cli *client.Client, name string) protocol.ModuleListing {
+	t.Helper()
+	return runModule[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: name}).Module
+}
+
+func awaitPass(t *testing.T, passes <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-passes:
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatalf("no process passed the awaited pause point within %s", fakeagent.HangGuard)
+	}
+}
+
+func jsonOf(t *testing.T, value any) string {
+	t.Helper()
+	content, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(content)
+}
 
 func runModule[T any](t *testing.T, cli *client.Client, name string, args any) T {
 	t.Helper()
@@ -101,26 +132,51 @@ func loadedModule(t testing.TB, modules []protocol.ModuleLoaded, module string, 
 	return protocol.ModuleLoaded{}
 }
 
-// newModuleFolder gives a folder with the starting module that the home has not taken yet, as one
-// copied in by hand, so the first command that names it makes version 1.
+var (
+	moduleFoldersMu     sync.Mutex
+	moduleFoldersByTest = map[string]map[string]string{}
+)
+
+func trackModuleFolder(t *testing.T, name, folder string) {
+	t.Helper()
+	moduleFoldersMu.Lock()
+	defer moduleFoldersMu.Unlock()
+	byName := moduleFoldersByTest[t.Name()]
+	if byName == nil {
+		byName = map[string]string{}
+		moduleFoldersByTest[t.Name()] = byName
+		testName := t.Name()
+		t.Cleanup(func() {
+			moduleFoldersMu.Lock()
+			delete(moduleFoldersByTest, testName)
+			moduleFoldersMu.Unlock()
+		})
+	}
+	byName[name] = folder
+}
+
 func newModuleFolder(t *testing.T, cli *client.Client, name string) string {
 	t.Helper()
-	made := runModule[protocol.ModuleResult](t, cli, "module new", command.ModuleNewArgs{Module: name})
-	folder := protocol.Deref(made.Module.Folder)
-	files := readModuleFiles(t, folder)
-	runModule[protocol.ModuleRemoveResult](t, cli, "module remove", command.ModuleRemoveArgs{Module: name})
-	writeModuleFiles(t, folder, files)
-	return folder
+	dir := filepath.Join(t.TempDir(), name)
+	made := runModule[protocol.ModuleNewResult](t, cli, "module new", command.ModuleNewArgs{Module: name, To: dir})
+	trackModuleFolder(t, name, made.Folder)
+	return made.Folder
 }
 
 func moduleFolder(t *testing.T, cli *client.Client, name string) string {
 	t.Helper()
-	listed, _ := listedModule(t, cli, name)
-	return protocol.Deref(listed.Folder)
+	moduleFoldersMu.Lock()
+	folder := moduleFoldersByTest[t.Name()][name]
+	moduleFoldersMu.Unlock()
+	if folder != "" {
+		return folder
+	}
+	dir := filepath.Join(t.TempDir(), name)
+	folder = pullModule(t, cli, name, dir)
+	trackModuleFolder(t, name, folder)
+	return folder
 }
 
-// runFolder pushes the module's own folder, so the files it holds now run whether or not the home
-// has seen them saved, and gives the module as it is after.
 func runFolder(t *testing.T, cli *client.Client, name string) protocol.ModuleListing {
 	t.Helper()
 	pushModule(t, cli, moduleFolder(t, cli, name))
@@ -130,23 +186,6 @@ func runFolder(t *testing.T, cli *client.Client, name string) protocol.ModuleLis
 func refusedFolder(t *testing.T, cli *client.Client, name string) (code, message string) {
 	t.Helper()
 	return refusedModule(t, cli, "module push", command.ModulePushArgs{Folder: moduleFolder(t, cli, name)})
-}
-
-func readModuleFiles(t *testing.T, folder string) map[string]string {
-	t.Helper()
-	entries, err := os.ReadDir(folder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := map[string]string{}
-	for _, entry := range entries {
-		content, err := os.ReadFile(filepath.Join(folder, entry.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[entry.Name()] = string(content)
-	}
-	return files
 }
 
 func TestModuleCommandsAreRefusedWhileModulesAreOff(t *testing.T) {
@@ -221,107 +260,6 @@ func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
 	})
 }
 
-func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
-		folder := newModuleFolder(t, cli, "notes")
-		if err := os.Remove(filepath.Join(folder, "notes.luau")); err != nil {
-			t.Fatal(err)
-		}
-		writeModuleFiles(t, folder, map[string]string{"module.toml": notesManifest})
-
-		mark := len(app.Log())
-		first := runFolder(t, cli, "notes")
-		if first.Running != 1 {
-			t.Fatalf("first apply = %+v, want version 1 applied", first)
-		}
-		if got := awaitModuleSource(app, mark, "notes", 1).Files["module.toml"]; got != notesManifest {
-			t.Fatalf("the app received module.toml %q, want %q", got, notesManifest)
-		}
-
-		if err := os.Chmod(filepath.Join(folder, "module.toml"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if listed, _ := listedModule(t, cli, "notes"); listed.Changed {
-			t.Fatal("module ls shows changes not applied after only a file's permissions changed")
-		}
-		again := runFolder(t, cli, "notes")
-		if again.Running != 1 || len(again.Versions) != 1 {
-			t.Fatalf("applying the unchanged folder = %+v, want version 1 still and no new version", again)
-		}
-
-		changed := strings.Replace(notesManifest, "Notes", "Notebook", 1)
-		writeModuleFiles(t, folder, map[string]string{"module.toml": changed})
-		mark = len(app.Log())
-		second := runFolder(t, cli, "notes")
-		if second.Running != 2 || protocol.Deref(second.Title) != "Notebook" {
-			t.Fatalf("second apply = %+v, want version 2 titled Notebook", second)
-		}
-		awaitModuleSource(app, mark, "notes", 2)
-
-		mark = len(app.Log())
-		undone := runModule[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "notes"})
-		if !undone.Ran || undone.Module.Running != 1 || undone.Module.Changed || readModuleFiles(t, folder)["module.toml"] != notesManifest {
-			t.Fatalf("undo = %+v, want version 1 running and its files in the folder", undone)
-		}
-		if got := awaitModuleSource(app, mark, "notes", 1).Files["module.toml"]; got != notesManifest {
-			t.Fatalf("after undo the app received module.toml %q, want version 1's", got)
-		}
-
-		mark = len(app.Log())
-		writeModuleFiles(t, folder, map[string]string{"module.toml": changed})
-		redone := runFolder(t, cli, "notes")
-		if redone.Running != 2 || len(redone.Versions) != 2 {
-			t.Fatalf("applying version 2's files again = %+v, want version 2 running again and no version 3", redone)
-		}
-		awaitModuleSource(app, mark, "notes", 2)
-
-		writeModuleFiles(t, folder, map[string]string{"module.toml": changed + "\n[screen.board]\nplace = \"window\"\n"})
-		code, message := refusedFolder(t, cli, "notes")
-		if code != "bad_manifest" || !strings.Contains(message, "screen.board: script or surface is required") || !strings.Contains(message, "place \"window\" is not") {
-			t.Fatalf("a broken manifest was refused with %s %q, want bad_manifest naming the screen's problems", code, message)
-		}
-		if listed, _ := listedModule(t, cli, "notes"); listed.Running != 2 || len(listed.Versions) != 2 {
-			t.Fatalf("after the refused push module ls shows %+v, want version 2 still running", listed)
-		}
-
-		fresh := w.App()
-		sent := awaitEveryModule(fresh, 0)
-		if got := loadedModule(t, sent, "notes", 2).Files["module.toml"]; got != changed {
-			t.Fatalf("an app connecting now received module.toml %q, want version 2's", got)
-		}
-		loadedModule(t, sent, "sessions", 0)
-
-		home := fresh.SelectedProfile()
-		side := createProfile(app, "Side")
-		inProfile := func(profileID string) []protocol.ModuleLoaded {
-			mark := len(fresh.Log())
-			selectProfile(fresh, profileID)
-			return testworld.AwaitSince(fresh, mark, protocol.EventModuleSources, func(m protocol.ModuleSourcesEvent) bool {
-				return m.ProfileID == profileID
-			}).Modules
-		}
-		there := inProfile(side.ID)
-		loadedModule(t, there, "sessions", 0)
-		if slices.ContainsFunc(there, func(m protocol.ModuleLoaded) bool { return m.Module == "notes" }) {
-			t.Fatal("an app that changed profile was sent notes, a module of the profile it left")
-		}
-		loadedModule(t, inProfile(home), "notes", 2)
-
-		mark = len(app.Log())
-		runModule[protocol.ModuleRemoveResult](t, cli, "module remove", command.ModuleRemoveArgs{Module: "notes"})
-		testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool { return m.Module == "notes" })
-		if _, ok := listedModule(t, cli, "notes"); ok {
-			t.Fatal("module ls still lists notes after it was removed")
-		}
-		if _, err := os.Stat(folder); !os.IsNotExist(err) {
-			t.Fatalf("the removed module's folder is still there: %v", err)
-		}
-	})
-}
-
 func TestModuleKeysStayInTheirProfile(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
@@ -346,70 +284,6 @@ func TestModuleKeysStayInTheirProfile(t *testing.T) {
 	if got := keysAfterSelecting(other); got != there {
 		t.Fatalf("the other profile's module.keys = %v, want %s", got, there)
 	}
-}
-
-func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndone(t *testing.T) {
-	requireModuleChecker(t)
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		mark := len(app.Log())
-		setSetting(t, app, "modules_enabled", "true")
-		shippedEvent := awaitLoadedModule(app, mark, "sessions", 0)
-		if !protocol.Deref(shippedEvent.BuiltIn) {
-			t.Fatalf("shipped built-in sessions source = %+v, want built_in=true", shippedEvent)
-		}
-		shipped := shippedEvent.Files
-		folder := moduleFolder(t, cli, "sessions")
-		edited := strings.Replace(shipped["sessions.luau"].(string), "Nothing owed", "All clear", 1)
-		writeModuleFiles(t, folder, map[string]string{"sessions.luau": edited})
-		mark = len(app.Log())
-		runFolder(t, cli, "sessions")
-		if applied := awaitModuleSource(app, mark, "sessions", 1); protocol.Deref(applied.BuiltIn) {
-			t.Fatalf("edited built-in sessions source = %+v, want built_in=false", applied)
-		}
-
-		mark = len(app.Log())
-		undone := runModule[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "sessions"})
-		if undone.Module.Running != 0 || undone.Module.Changed || readModuleFiles(t, folder)["sessions.luau"] != shipped["sessions.luau"] {
-			t.Fatalf("module undo = %+v, want the built-in running and the shipped files in the folder", undone.Module)
-		}
-		undoneEvent := awaitModuleSource(app, mark, "sessions", 0)
-		if !protocol.Deref(undoneEvent.BuiltIn) || undoneEvent.Files["sessions.luau"] != shipped["sessions.luau"] {
-			t.Fatal("after undo the app received a sessions source other than the shipped built-in")
-		}
-		if code, _ := refusedModule(t, cli, "module undo", command.ModuleUndoArgs{Module: "sessions"}); code != "nothing_to_undo" {
-			t.Errorf("a second undo = %s, want nothing_to_undo", code)
-		}
-
-		mark = len(app.Log())
-		again := runModule[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "sessions", To: protocol.Ptr(int64(1))})
-		if !again.Ran || again.Module.Running != 1 || len(again.Module.Versions) != 1 || readModuleFiles(t, folder)["sessions.luau"] != edited {
-			t.Fatalf("undo to version 1 = %+v, want version 1 running again and the edits in the folder", again)
-		}
-		awaitModuleSource(app, mark, "sessions", 1)
-	})
-}
-
-func TestABuiltInModuleCannotBeRemovedAndAnOwnModuleCannotBeRestored(t *testing.T) {
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
-		newModuleFolder(t, cli, "notes")
-		if code, message := refusedModule(t, cli, "module remove", command.ModuleRemoveArgs{Module: "sessions"}); code != "built_in" || !strings.Contains(message, "restore") {
-			t.Errorf("module remove sessions = %s %q, want built_in naming restore", code, message)
-		}
-		if code, _ := refusedModule(t, cli, "module restore", command.ModuleRestoreArgs{Module: "notes"}); code != "not_built_in" {
-			t.Errorf("module restore notes = %s, want not_built_in", code)
-		}
-		if code, _ := refusedModule(t, cli, "module undo", command.ModuleUndoArgs{Module: "notes"}); code != "nothing_to_undo" {
-			t.Errorf("module undo of a module never applied = %s, want nothing_to_undo", code)
-		}
-		if code, _ := refusedModule(t, cli, "module new", command.ModuleNewArgs{Module: "sessions"}); code != "exists" {
-			t.Errorf("module new sessions = %s, want exists", code)
-		}
-	})
 }
 
 func TestAHomeWithoutTheScriptCheckerAppliesNothing(t *testing.T) {
@@ -473,127 +347,6 @@ func requireModuleChecker(t *testing.T) {
 		t.Skip("CI's App acceptance build runs the module checker tests, with ATTN_MODULE_CHECK_BIN")
 	}
 	t.Fatal("ATTN_MODULE_CHECK_BIN is unset: run module tests through scripts/test-go.sh, which provides attn-module-check")
-}
-
-const changedModuleScript = "local ui = require(\"@rune/ui\")\n\nreturn {\n\trender = function()\n\t\treturn ui.text(\"version two\")\n\tend,\n}\n"
-
-func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
-	requireModuleChecker(t)
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
-		folder := newModuleFolder(t, cli, "board")
-
-		mark := len(app.Log())
-		runFolder(t, cli, "board")
-		first := awaitModuleSource(app, mark, "board", 1).Files["board.luau"]
-		if !strings.Contains(first.(string), "render") {
-			t.Fatalf("the app received board.luau %q, want the starting screen", first)
-		}
-
-		writeModuleFiles(t, folder, map[string]string{"board.luau": changedModuleScript})
-		mark = len(app.Log())
-		runFolder(t, cli, "board")
-		if got := awaitModuleSource(app, mark, "board", 2).Files["board.luau"]; got != changedModuleScript {
-			t.Fatalf("the app received board.luau %q, want the changed script", got)
-		}
-
-		for _, broken := range []struct{ script, reason string }{
-			{"local x = = 1\nreturn {}\n", "board.luau:1: Expected identifier"},
-			{"local missing = nil\nreturn { render = function() end, value = missing.field }\n", "board.luau:2: attempt to index nil"},
-			{"return { draw = function() end }\n", "returns no render function"},
-			{"local kept = require(\"@attn/kept\")\nreturn { render = function() end }\n", "@attn/kept"},
-		} {
-			writeModuleFiles(t, folder, map[string]string{"board.luau": broken.script})
-			code, message := refusedFolder(t, cli, "board")
-			if code != "bad_script" || !strings.Contains(message, broken.reason) {
-				t.Errorf("applying %q = %s %q, want bad_script naming %q", broken.script, code, message, broken.reason)
-			}
-			if listed, _ := listedModule(t, cli, "board"); listed.Running != 2 || len(listed.Versions) != 2 {
-				t.Fatalf("after the refused apply module ls shows %+v, want version 2 still running", listed)
-			}
-		}
-
-		mark = len(app.Log())
-		runModule[protocol.ModuleUndoResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "board"})
-		if got := awaitModuleSource(app, mark, "board", 1).Files["board.luau"]; got != first {
-			t.Fatalf("after undo the app received board.luau %q, want version 1's", got)
-		}
-
-		sessions := moduleFolder(t, cli, "sessions")
-		unchanged := runFolder(t, cli, "sessions")
-		if unchanged.Running != 0 || len(unchanged.Versions) != 0 {
-			t.Fatalf("applying an unedited copy of sessions = %+v, want the built-in still running", unchanged)
-		}
-		shipped, err := os.ReadFile(filepath.Join(sessions, "sessions.luau"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeModuleFiles(t, sessions, map[string]string{"sessions.luau": string(shipped) + "-- edited\n"})
-		mark = len(app.Log())
-		runFolder(t, cli, "sessions")
-		awaitModuleSource(app, mark, "sessions", 1)
-
-		mark = len(app.Log())
-		restored := runModule[protocol.ModuleUndoResult](t, cli, "module restore", command.ModuleRestoreArgs{Module: "sessions"})
-		if restored.Module.Running != 0 || restored.Module.Changed || !reflect.DeepEqual(readModuleFiles(t, sessions)["sessions.luau"], string(shipped)) {
-			t.Fatalf("restore = %+v, want the built-in running and its folder holding the shipped files", restored.Module)
-		}
-		builtIn := awaitModuleSource(app, mark, "sessions", 0)
-		if got := builtIn.Files["sessions.luau"]; got != string(shipped) {
-			t.Fatal("after restore the app did not receive sessions.luau as it ships")
-		}
-		want := []protocol.ModuleScreen{
-			{Name: "bar", Script: protocol.Ptr("bar.luau"), Place: protocol.ModulePlaceTitleBar, At: protocol.Ptr(protocol.ModuleAtMiddle)},
-			{Name: "home", Script: protocol.Ptr("home.luau"), Place: protocol.ModulePlaceTile},
-			{Name: "sessions", Script: protocol.Ptr("sessions.luau"), Place: protocol.ModulePlaceSidebar},
-		}
-		if !reflect.DeepEqual(builtIn.Screens, want) {
-			t.Fatalf("the app received the screens %+v, want %+v so it draws them without reading module.toml", builtIn.Screens, want)
-		}
-	})
-}
-
-func TestModuleNamesStayInTheProfileAndOneBrokenModuleSpoilsNoOther(t *testing.T) {
-	t.Setenv("ATTN_MODULE_CHECK_BIN", filepath.Join(t.TempDir(), "no-checker-here"))
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
-		keep := newModuleFolder(t, cli, "keep")
-		for _, name := range []string{"..", "../keep", "keep/../keep"} {
-			if code, _ := refusedModule(t, cli, "module remove", command.ModuleRemoveArgs{Module: name}); code != "not_found" {
-				t.Errorf("module remove %q = %s, want not_found", name, code)
-			}
-		}
-		if _, err := os.Stat(keep); err != nil {
-			t.Fatalf("a module outside the named path is gone: %v", err)
-		}
-
-		gone := newModuleFolder(t, cli, "gone")
-		refusedFolder(t, cli, "gone")
-		if err := os.RemoveAll(gone); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink("/etc/hostname", filepath.Join(keep, "link")); err != nil {
-			t.Fatal(err)
-		}
-
-		if code, message := refusedFolder(t, cli, "keep"); code != "bad_folder" || !strings.HasPrefix(message, "link: ") {
-			t.Errorf("pushing a folder with a link = %s %q, want bad_folder naming link", code, message)
-		}
-		shownModule(t, cli, "keep")
-		listed, ok := listedModule(t, cli, "keep")
-		if !ok || !listed.Changed || len(listed.Problems) != 1 || protocol.Deref(listed.Problems[0].File) != "link" {
-			t.Fatalf("module ls with a link in keep's folder shows %+v, want keep listed with the link as its problem", listed)
-		}
-		if _, ok := listedModule(t, cli, "gone"); ok {
-			t.Fatal("module ls lists gone, whose folder was deleted before any version applied")
-		}
-		fresh := w.App()
-		awaitLoadedModule(fresh, 0, "sessions", 0)
-	})
 }
 
 func TestAModuleScreenOpensInATileAndTheSidebarOnlyWhileModulesAreOn(t *testing.T) {
@@ -797,131 +550,4 @@ func TestHomeIsADesktopOfModuleScreensOnlyWhileModulesAreOn(t *testing.T) {
 		setSetting(t, app, "modules_enabled", "true")
 		requireHome("with modules_enabled on again", ownTiles)
 	})
-}
-
-func TestAGatedBuiltInModuleShowsOnlyWhileItsFeatureIsOn(t *testing.T) {
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
-
-		if _, ok := listedModule(t, cli, "bots"); ok {
-			t.Fatal("module ls lists bots while bots_enabled is off")
-		}
-		for _, check := range []struct {
-			cmd  string
-			args any
-		}{
-			{"module show", command.ModuleShowArgs{Module: "bots"}},
-			{"module pull", command.ModulePullArgs{Module: "bots"}},
-			{"module new", command.ModuleNewArgs{Module: "bots"}},
-		} {
-			if _, message := refusedModule(t, cli, check.cmd, check.args); !strings.Contains(message, "bots_enabled") {
-				t.Fatalf("%s bots while bots_enabled is off = %q, want refusal naming bots_enabled", check.cmd, message)
-			}
-		}
-
-		setSetting(t, app, "bots_enabled", "true")
-		if _, ok := listedModule(t, cli, "bots"); ok {
-			t.Fatal("module ls lists bots while chat_agents_enabled is still off")
-		}
-		if _, message := refusedModule(t, cli, "module show", command.ModuleShowArgs{Module: "bots"}); !strings.Contains(message, "chat_agents_enabled") {
-			t.Fatalf("module show bots while chat_agents_enabled is off = %q, want refusal naming chat_agents_enabled", message)
-		}
-
-		mark := len(app.Log())
-		setSetting(t, app, "chat_agents_enabled", "true")
-		awaitModuleSource(app, mark, "bots", 0)
-		if _, ok := listedModule(t, cli, "bots"); !ok {
-			t.Fatal("module ls lacks bots after bots_enabled and chat_agents_enabled turned on")
-		}
-		folder := moduleFolder(t, cli, "bots")
-		if folder == "" {
-			t.Fatal("module show bots names no folder")
-		}
-
-		mark = len(app.Log())
-		setSetting(t, app, "bots_enabled", "false")
-		testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
-			return m.Module == "bots"
-		})
-		if _, ok := listedModule(t, cli, "bots"); ok {
-			t.Fatal("module ls still lists bots after bots_enabled turned off")
-		}
-		if _, err := os.Stat(folder); err != nil {
-			t.Fatalf("turning bots_enabled off removed the profile's bots folder: %v", err)
-		}
-
-		mark = len(app.Log())
-		setSetting(t, app, "bots_enabled", "true")
-		awaitModuleSource(app, mark, "bots", 0)
-		if listed, ok := listedModule(t, cli, "bots"); !ok || protocol.Deref(listed.Folder) != folder {
-			t.Fatalf("after turning bots_enabled back on, module ls shows %+v, want folder %q kept", listed, folder)
-		}
-	})
-}
-
-// changeStoredFile changes a file in the versions of the module of folder, wherever the home stores it.
-func changeStoredFile(t *testing.T, folder, from, to string) {
-	t.Helper()
-	changed := 0
-	err := filepath.WalkDir(filepath.Join(filepath.Dir(folder), ".versions", filepath.Base(folder)), func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		content, err := os.ReadFile(path)
-		if err != nil || string(content) != from {
-			return err
-		}
-		changed++
-		return os.WriteFile(path, []byte(to), 0o600)
-	})
-	if err != nil || changed != 1 {
-		t.Fatalf("changed %d stored files (%v), want one", changed, err)
-	}
-}
-
-func TestModulesIgnoreDotfilesExceptLuaurc(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-	mark := len(app.Log())
-	newFeedModule(t, w, cli)
-	folder := moduleFolder(t, cli, "feed")
-	pid := awaitAdapterPID(app, mark)
-
-	writeModuleFiles(t, folder, map[string]string{
-		".DS_Store":        "finder junk",
-		".draft.luau":      "return {}",
-		".git/HEAD":        "ref: refs/heads/main\n",
-		".git/hidden.luau": "return {}",
-		"sub/.hidden":      "ignore me",
-	})
-	if listed, _ := listedModule(t, cli, "feed"); listed.Changed {
-		t.Fatal("module ls reports changed after writing dotfiles (.DS_Store, .draft.luau, .git/HEAD, .git/hidden.luau, sub/.hidden)")
-	}
-	again := runFolder(t, cli, "feed")
-	if again.Running != 1 {
-		t.Fatalf("after writing dotfiles module show = %+v, want no new version", again)
-	}
-	if prog := feedProgram(t, cli); prog.State != protocol.ModuleProgramStateRunning || protocol.Deref(prog.Pid) != pid {
-		t.Fatalf("after dotfiles, program = %+v, want still running as pid %d", prog, pid)
-	}
-
-	writeModuleFiles(t, folder, map[string]string{".luaurc": `{"languageMode":"strict"}`})
-	mark = len(app.Log())
-	applied := runFolder(t, cli, "feed")
-	if applied.Running != 2 {
-		t.Fatalf("with .luaurc module show = %+v, want version 2 running", applied)
-	}
-	src := awaitModuleSource(app, mark, "feed", 2)
-	if _, has := src.Files[".luaurc"]; !has {
-		t.Fatalf("applied files %v lack .luaurc", src.Files)
-	}
-	for _, hidden := range []string{".draft.luau", ".git/hidden.luau"} {
-		if _, has := src.Files[hidden]; has {
-			t.Fatalf("applied files unexpectedly contain dotfile %s", hidden)
-		}
-	}
 }

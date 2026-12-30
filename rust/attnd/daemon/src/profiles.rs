@@ -61,13 +61,11 @@ impl Daemon {
             let created = self.store.create_profile(&m.name, PROFILE_CREATED).await;
             let (profile, desktop) = created?;
             let chief_profiles = self.ensure_chiefs_deferred().await;
-            let id = profile.id.clone();
             Ok(ProfileActionOutcome {
                 profile: Some(profile),
                 desktops: vec![desktop],
                 publish: Some(Box::pin(async move {
                     d.notebook_folders_changed().await;
-                    d.set_up_modules_of(std::slice::from_ref(&id)).await;
                     d.announce_committed().await;
                     d.publish_arrangements_changed(&chief_profiles).await;
                 })),

@@ -198,8 +198,8 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	form := filepath.Join(t.TempDir(), "form.json")
 	writeFileAt(t, form, []byte(`{"title":"Release","nodes":[{"id":"f","k":"form","p":{"submit":"Send"},"c":[{"id":"tag","k":"field"}]}]}`))
 	surface := runSurface[protocol.SurfaceOpenResult](t, cli, protocol.SessionID(session), "surface open", command.SurfaceOpenArgs{Path: form})
-	made := asPerson[protocol.ModuleResult](t, cli, "module new", command.ModuleNewArgs{Module: "answers"})
-	folder := protocol.Deref(made.Module.Folder)
+	made := asPerson[protocol.ModuleNewResult](t, cli, "module new", command.ModuleNewArgs{Module: "answers", To: filepath.Join(t.TempDir(), "answers")})
+	folder := made.Folder
 	if err := os.Remove(filepath.Join(folder, "answers.luau")); err != nil {
 		t.Fatal(err)
 	}

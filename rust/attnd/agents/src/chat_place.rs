@@ -40,7 +40,7 @@ impl Daemon {
         args: ChatPlaceArgs,
     ) -> Result<Then, HandlerError> {
         let (module, screen) = args.card.split_once('/').unwrap_or((&args.card, ""));
-        let profile = self.named_module(&caller, module).await?;
+        let profile = self.modules_profile(&caller).await?;
         if self.chat_of(&caller.session).await.is_err() {
             let why = format!(
                 "chat place puts a card in the chat of the session running it, and {} is not an attn chat",

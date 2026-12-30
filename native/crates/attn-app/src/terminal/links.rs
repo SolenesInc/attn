@@ -315,24 +315,6 @@ pub(crate) fn show_opened(
     }
 }
 
-/// Opens the home's file at `path`, on `line` where one is given, as a press on that path in a
-/// terminal of the home does, beside `tile`.
-pub(crate) fn open_path(
-    state: &mut State,
-    path: String,
-    line: Option<u32>,
-    tile: &Holder,
-    tx: &mut Tx,
-) {
-    let file = InApp::File {
-        path,
-        line,
-        cwd: None,
-        host: None,
-    };
-    show_opened(state, Ok(Some(file)), tile, "", tx);
-}
-
 fn home() -> Option<String> {
     std::env::var("HOME").ok().filter(|h| !h.is_empty())
 }

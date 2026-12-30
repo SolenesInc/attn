@@ -110,8 +110,12 @@ func TestAnAgentOnAnotherMachineChangesAModuleWithPullAndPush(t *testing.T) {
 				t.Fatalf("after the %s's %s push the home runs version %d, made by %+v; want version %d by session %s", way.name, change, shown.Module.Running, newest.MadeBy, version, session)
 			}
 			pulled["bin/fetch*"] = "#!/bin/sh\n# " + way.name + " " + change + "\n"
-			if held := moduleFolder(t, protocol.Deref(shown.Module.Folder)); !maps.Equal(held, pulled) {
-				t.Fatalf("after the %s's %s push the home's folder holds %q, want exactly the pushed files %q", way.name, change, slices.Sorted(maps.Keys(held)), slices.Sorted(maps.Keys(pulled)))
+			verify := o.home.Path("verify", way.name+"-"+change)
+			o.home.Attn("module", "pull", "feed", "--to", verify)
+			held := moduleFolder(t, verify)
+			delete(held, ".attn-pull")
+			if !maps.Equal(held, pulled) {
+				t.Fatalf("after the %s's %s push the home's stored files are %q, want exactly the pushed files %q", way.name, change, slices.Sorted(maps.Keys(held)), slices.Sorted(maps.Keys(pulled)))
 			}
 		}
 	}
@@ -119,5 +123,39 @@ func TestAnAgentOnAnotherMachineChangesAModuleWithPullAndPush(t *testing.T) {
 	stale := o.outpost.Run(testworld.Invocation{Args: []string{"module", "push", "cli"}, Terminal: o.pair.App.Terminal(session), Dir: work})
 	if stale.Code == 0 || !strings.Contains(stale.Stderr, "feed changed since this folder was pulled") {
 		t.Fatalf("a push of the copy the tool's push overtook exited %d with %q, want a refusal", stale.Code, stale.Stderr)
+	}
+
+	out := cli("module", "new", "draft-cli")
+	if !strings.Contains(out, "draft-cli: created 2 files in ") || !strings.Contains(out, "next: attn module push ") {
+		t.Fatalf("outpost module new CLI printed %q, want created 2 files and next push hint", out)
+	}
+	draftCLI := moduleFolder(t, filepath.Join(work, "draft-cli"))
+	if _, ok := draftCLI["module.toml"]; !ok {
+		t.Fatalf("outpost module new CLI wrote %q, want module.toml", slices.Sorted(maps.Keys(draftCLI)))
+	}
+	if _, ok := draftCLI["draft-cli.luau"]; !ok {
+		t.Fatalf("outpost module new CLI wrote %q, want draft-cli.luau", slices.Sorted(maps.Keys(draftCLI)))
+	}
+	var madeTool protocol.ModuleNewResult
+	tools.structured(t, "module_new", map[string]any{"module": "draft-tool", "to": "starter"}, &madeTool)
+	if madeTool.Module != "draft-tool" || madeTool.Files != 2 || madeTool.Folder != filepath.Join(work, "starter") {
+		t.Fatalf("outpost module_new tool = %+v, want draft-tool with 2 files in %s", madeTool, filepath.Join(work, "starter"))
+	}
+	var listedAfterNew protocol.ModuleListResult
+	o.home.Attn("module", "ls", "--json").JSON(t, &listedAfterNew)
+	for _, m := range listedAfterNew.Modules {
+		if m.Name == "draft-cli" || m.Name == "draft-tool" {
+			t.Fatalf("module new registered %s before push", m.Name)
+		}
+	}
+	for _, refused := range [][]string{
+		{"module", "new", "draft-cli"},
+		{"module", "new", "feed", "--to", "collide-feed"},
+		{"module", "new", "sessions", "--to", "collide-sessions"},
+	} {
+		ran := o.outpost.Run(testworld.Invocation{Args: refused, Terminal: o.pair.App.Terminal(session), Dir: work})
+		if ran.Code == 0 {
+			t.Fatalf("attn %q on the outpost exited 0, want refusal", refused)
+		}
 	}
 }

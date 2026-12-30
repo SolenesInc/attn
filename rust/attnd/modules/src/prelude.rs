@@ -15,7 +15,6 @@ pub(crate) use crate::artifacts::DaemonMethods as _;
 pub(crate) use crate::module_commands::{CommandRunMethods as _, DaemonMethods as _};
 pub(crate) use crate::module_copies::DaemonMethods as _;
 pub(crate) use crate::module_data::DaemonMethods as _;
-pub(crate) use crate::module_folders::{DaemonMethods as _, ModuleFoldersMethods as _};
 pub(crate) use crate::module_programs::{
     DaemonMethods as _, LocalProcessMethods as _, ProgramKeyMethods as _,
     ProgramProcessMethods as _, ProgramsMethods as _,
@@ -23,7 +22,7 @@ pub(crate) use crate::module_programs::{
 pub(crate) use crate::module_screen_reports::{
     DaemonMethods as _, ModuleScreenReportsMethods as _,
 };
-pub(crate) use crate::module_source::DaemonMethods as _;
+pub(crate) use crate::module_source::{DaemonMethods as _, ModuleTurnsMethods as _};
 pub(crate) use crate::module_surfaces::DaemonMethods as _;
 pub(crate) use crate::program_channel::KeptMethods as _;
 pub(crate) use crate::program_home::{DaemonMethods as _, OutpostProcessMethods as _};

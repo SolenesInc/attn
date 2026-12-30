@@ -2634,6 +2634,52 @@ return {
 }
 
 #[test]
+fn check_rejects_broken_luau_scripts_with_file_line_and_reason() {
+    let dir = std::env::temp_dir().join(format!(
+        "attn-tile-check-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cases = [
+        (
+            "local x = = 1\nreturn {}\n",
+            Some(1_u32),
+            "Expected identifier",
+        ),
+        (
+            "local missing = nil\nreturn { render = function() end, value = missing.field }\n",
+            Some(2_u32),
+            "attempt to index nil",
+        ),
+        (
+            "return { draw = function() end }\n",
+            None,
+            "returns no render function",
+        ),
+        (
+            "local kept = require(\"@attn/kept\")\nreturn { render = function() end }\n",
+            None,
+            "@attn/kept",
+        ),
+    ];
+    for (script, want_line, want_reason) in cases {
+        std::fs::write(dir.join("board.luau"), script).unwrap();
+        let problems = attn_tile::module::check(&dir, "board", &["board.luau".to_owned()]);
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.file.as_deref() == Some("board.luau")
+                    && p.line == want_line
+                    && p.text.contains(want_reason)),
+            "checking {script:?} gave {problems:?}, want board.luau:{want_line:?} containing {want_reason:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn reference_modules_check_and_run_their_frames_keys_and_drags_with_no_strike() {
     let root = std::path::PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),

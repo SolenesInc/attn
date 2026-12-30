@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"image"
 	"image/png"
-	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,7 +14,6 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
-	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -38,170 +35,10 @@ func pushModule(t *testing.T, cli *client.Client, folder string) protocol.Module
 // files the plugin ships.
 func copyShippedModule(t *testing.T, w *world, cli *client.Client, name string) (folder string) {
 	t.Helper()
-	pushModule(t, cli, pullModule(t, cli, name, w.Path("copies", name)))
-	return moduleFolder(t, cli, name)
-}
-
-func pathsUnder(t *testing.T, dir string) []string {
-	t.Helper()
-	var paths []string
-	err := filepath.WalkDir(dir, func(at string, _ fs.DirEntry, err error) error {
-		paths = append(paths, at)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return paths
-}
-
-func boardFiles(text string) map[string]string {
-	return map[string]string{
-		"module.toml": "name  = \"board\"\ntitle = \"Board\"\n\n[screen.board]\nscript = \"board.luau\"\nplace  = \"tile\"\n",
-		"board.luau":  screenScript(text),
-	}
-}
-
-func TestModulesRunAWholePushedFolderOrChangeNothing(t *testing.T) {
-	requireModuleChecker(t)
-	w, app, cli := newModulesWorld(t)
-	w.closeWatchWindows()
-	kept := w.Path("repository", "a-board")
-	writeModuleFiles(t, kept, boardFiles("one"))
-	made := pushModule(t, cli, kept)
-	if !made.Made || !made.Ran || made.Module != "board" || made.Version != 1 || made.Kept != nil {
-		t.Fatalf("a push of a name the profile lacks = %s, want version 1 of board", jsonOf(t, made))
-	}
-	folder := protocol.Deref(shownModule(t, cli, "board").Folder)
-	unchanged := func(what, folder string, want map[string]string, code string, said ...string) {
-		t.Helper()
-		before := shownModule(t, cli, "board")
-		got, message := refusedModule(t, cli, "module push", command.ModulePushArgs{Folder: folder})
-		if got != code || slices.ContainsFunc(said, func(want string) bool { return !strings.Contains(message, want) }) {
-			t.Fatalf("a push %s: %s %q, want %s saying %q", what, got, message, code, said)
-		}
-		after := shownModule(t, cli, "board")
-		if jsonOf(t, after) != jsonOf(t, before) || !maps.Equal(readModuleFiles(t, protocol.Deref(after.Folder)), want) {
-			t.Fatalf("a refused push %s left %s holding %q, want %s", what, jsonOf(t, after), readModuleFiles(t, protocol.Deref(after.Folder)), jsonOf(t, before))
-		}
-	}
-
-	stale := pullModule(t, cli, "board", w.Path("stale"))
-	if code, _ := refusedModule(t, cli, "module pull", command.ModulePullArgs{Module: "board", To: stale}); code != "exists" {
-		t.Fatalf("a pull over a pulled copy is refused as %s, want exists", code)
-	}
-	mark := len(app.Log())
-	writeModuleFiles(t, folder, map[string]string{"board.luau": "local x = = 1\n"})
-	awaitModuleFolder(app, mark, "board", hasProblems)
-	broken := boardFiles("one")
-	broken["board.luau"] = "local x = = 1\n"
-	writeModuleFiles(t, stale, map[string]string{"board.luau": screenScript("from a stale copy")})
-	unchanged("after a save in the folder that does not run", stale, broken, "stale_pull", "board changed")
-
-	replaced := pushModule(t, cli, kept)
-	if replaced.Made || replaced.Ran || replaced.Version != 1 || protocol.Deref(replaced.Kept) != 2 {
-		t.Fatalf("a push of a folder no pull wrote = %s, want version 1 as before and the broken save kept as version 2", jsonOf(t, replaced))
-	}
-	if shown := shownModule(t, cli, "board"); shown.Changed || len(shown.Problems) != 0 || shown.Versions[1].Ran || !maps.Equal(readModuleFiles(t, folder), boardFiles("one")) {
-		t.Fatalf("after that push module show says %s, want version 1's files in the folder and no problem", jsonOf(t, shown))
-	}
-
-	copied := pullModule(t, cli, "board", w.Path("copy"))
-	writeModuleFiles(t, copied, map[string]string{"board.luau": "local ui = require(\"@rune/ui\")\nlocal x = = 1\nreturn {}\n"})
-	unchanged("with a broken script", copied, boardFiles("one"), "bad_script", "board.luau:2")
-	writeModuleFiles(t, copied, map[string]string{"board.luau": screenScript("two"), "module.toml": strings.Replace(boardFiles("")["module.toml"], "tile", "window", 1)})
-	unchanged("with a place that is none", copied, boardFiles("one"), "bad_manifest", "module.toml", "window")
-	writeModuleFiles(t, copied, map[string]string{"module.toml": strings.Replace(boardFiles("")["module.toml"], "\"board\"", "\"other\"", 1)})
-	unchanged("of a pull renamed", copied, boardFiles("one"), "bad_manifest", "pulled from board")
-	writeModuleFiles(t, copied, boardFiles("two"))
-	if second := pushModule(t, cli, copied); !second.Made || second.Version != 3 || second.Kept != nil {
-		t.Fatalf("a push of a changed copy = %s, want version 3", jsonOf(t, second))
-	}
-	writeModuleFiles(t, copied, boardFiles("three"))
-	if third := pushModule(t, cli, copied); !third.Made || third.Version != 4 {
-		t.Fatalf("a second push from the same copy = %s, want version 4", jsonOf(t, third))
-	}
-	if again := pushModule(t, cli, kept); again.Made || !again.Ran || again.Version != 1 {
-		t.Fatalf("a push of version 1's files = %s, want version 1 running again", jsonOf(t, again))
-	}
-	if got, want := madeBy(shownModule(t, cli, "board")), []string{"agent s1", "folder", "agent s1", "agent s1"}; !slices.Equal(got, want) {
-		t.Fatalf("the versions were made by %q, want %q", got, want)
-	}
-
-	store := filepath.Dir(filepath.Dir(folder))
-	before := pathsUnder(t, store)
-	for _, name := range []string{"../x", "attn", "Board", ""} {
-		named := w.Path("named")
-		writeModuleFiles(t, named, map[string]string{"module.toml": fmt.Sprintf("name = %q\ntitle = \"X\"\n", name)})
-		if code, _ := refusedModule(t, cli, "module push", command.ModulePushArgs{Folder: named}); code != "bad_name" {
-			t.Fatalf("a push of a module named %q is refused as %s, want bad_name", name, code)
-		}
-	}
-	if after := pathsUnder(t, store); !slices.Equal(after, before) {
-		t.Fatalf("a push with a bad name changed the home's module folders from %q to %q", before, after)
-	}
-
-	writeModuleFiles(t, kept, map[string]string{"model.bin": strings.Repeat("x", modules.MaxCopyBytes)})
-	unchanged("over the size limit", kept, boardFiles("one"), "too_large", "attn module files")
-	writeModuleFiles(t, folder, map[string]string{"model.bin": strings.Repeat("x", modules.MaxCopyBytes)})
-	if code, _ := refusedModule(t, cli, "module pull", command.ModulePullArgs{Module: "board", To: w.Path("large")}); code != "too_large" {
-		t.Fatalf("a pull over the size limit is refused as %s, want too_large", code)
-	}
-}
-
-func TestModulesReplaceNoFolderThatHoldsWhatIsNoPartOfThem(t *testing.T) {
-	requireModuleChecker(t)
-	w, app, cli := newModulesWorld(t)
-	w.closeWatchWindows()
-	withFile, withFolder := boardFiles("one"), boardFiles("one")
-	withFile["parts"] = "one file\n"
-	withFolder["parts/row.txt"] = "a row\n"
-	flat, nested := w.Path("flat"), w.Path("nested")
-	writeModuleFiles(t, flat, withFile)
-	writeModuleFiles(t, nested, withFolder)
-	pushModule(t, cli, flat)
-	pushModule(t, cli, nested)
-	folder := protocol.Deref(shownModule(t, cli, "board").Folder)
-	store := filepath.Dir(filepath.Dir(folder))
-	newer := maps.Clone(withFile)
-	newer["parts"] = "another file\n"
-	writeModuleFiles(t, flat, newer)
-
-	for left, leave := range map[string]func(string) error{
-		"parts/.DS_Store": func(at string) error { return os.WriteFile(at, []byte("finder"), 0o644) },
-		"parts/empty":     func(at string) error { return os.Mkdir(at, 0o755) },
-	} {
-		at := filepath.Join(folder, filepath.FromSlash(left))
-		if err := leave(at); err != nil {
-			t.Fatal(err)
-		}
-		shown, paths := jsonOf(t, shownModule(t, cli, "board")), pathsUnder(t, store)
-		for command, args := range map[string]any{
-			"module push": command.ModulePushArgs{Folder: flat},
-			"module undo": command.ModuleUndoArgs{Module: "board"},
-		} {
-			if code, message := refusedModule(t, cli, command, args); code != "bad_folder" || !strings.Contains(message, left) {
-				t.Fatalf("%s of a file parts over a folder that holds %s: %s %q, want bad_folder naming it", command, left, code, message)
-			}
-			if after := jsonOf(t, shownModule(t, cli, "board")); after != shown {
-				t.Fatalf("the refused %s left %s, want %s", command, after, shown)
-			}
-			if after := pathsUnder(t, store); !slices.Equal(after, paths) {
-				t.Fatalf("the refused %s changed the home's module folders from %q to %q", command, paths, after)
-			}
-		}
-		if err := os.Remove(at); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if err := os.WriteFile(filepath.Join(folder, "parts", ".DS_Store"), []byte("finder"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	refusedModule(t, cli, "module push", command.ModulePushArgs{Folder: flat})
-	mark := len(app.Log())
-	writeModuleFiles(t, folder, map[string]string{"board.luau": screenScript("saved after")})
-	awaitModuleSource(app, mark, "board", 3)
+	folder = pullModule(t, cli, name, w.Path("copies", name))
+	pushModule(t, cli, folder)
+	trackModuleFolder(t, name, folder)
+	return folder
 }
 
 func TestAPushNamesTheProgramsItStartedAndThoseThatStayStopped(t *testing.T) {
@@ -312,21 +149,4 @@ func TestModulesOpenAScreenOnTheCurrentDesktopOnce(t *testing.T) {
 			t.Fatalf("surface shot %s: %v", first.Screen, err)
 		}
 	})
-}
-
-func TestModulesThePersonMakesOpenTheirStartingScreen(t *testing.T) {
-	requireModuleChecker(t)
-	w, _, cli := newModulesWorld(t)
-	here, _ := placedPane(t, w, "s1")
-	made := asPerson[protocol.ModuleResult](t, cli, "module new", command.ModuleNewArgs{Module: "mine"})
-	if made.Opened == nil || !made.Opened.Added || made.Opened.Screen != "mine/mine" || made.Opened.DesktopID != here.ID {
-		t.Fatalf("module new by the person = %s, want mine/mine opened on the current desktop %s", jsonOf(t, made), here.ID)
-	}
-	arranged := currentDesktop(t, w)
-	if made := runModule[protocol.ModuleResult](t, cli, "module new", command.ModuleNewArgs{Module: "theirs"}); made.Opened != nil {
-		t.Fatalf("module new by an agent = %s, want nothing opened", jsonOf(t, made))
-	}
-	if now := currentDesktop(t, w); jsonOf(t, now) != jsonOf(t, arranged) {
-		t.Fatalf("module new by an agent changed the desktop from %s to %s", jsonOf(t, arranged), jsonOf(t, now))
-	}
 }

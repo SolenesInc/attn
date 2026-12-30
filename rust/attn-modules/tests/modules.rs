@@ -4,15 +4,14 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Barrier};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 use attn_markdown::json::Value as Kept;
 use attn_modules::modules::{
-    self, Change, Copy, Error, Event, Files, Maker, MakerKind, Manifest, Module, Problem, Store,
-    Taken, Tree,
+    self, Change, Copy, Error, Event, Files, Maker, MakerKind, Manifest, Problem, Store, Tree,
 };
 use attn_rt::files::Fs;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use sha2::Digest as _;
 
 fn manifest_dir() -> String {
@@ -212,34 +211,37 @@ fn a_version_is_heard_before_it_runs_and_not_when_its_script_is_refused() {
                 "name = \"board\"\ntitle = \"Board\"\n[screen.main]\ntitle = \"Board\"\nscript = \"board.luau\"\nplace = \"tile\"\n[data.draft]\nsaved = {saved}\n"
             )
         };
-        let files = Files::from([
-            ("module.toml".to_owned(), manifest(false).into_bytes()),
-            ("board.luau".to_owned(), b"return {}".to_vec()),
-        ]);
-        store.create(fs, "work", "board", files).expect("a module");
+        let copy = |saved: bool, script: &str| Copy {
+            files: Files::from([
+                ("module.toml".to_owned(), manifest(saved).into_bytes()),
+                ("board.luau".to_owned(), script.as_bytes().to_vec()),
+            ]),
+            executables: Default::default(),
+            pulled: None,
+        };
         let check = |dir: &str, manifest: &Manifest| check_bad(fs, dir, manifest);
-        let take = || store.take(fs, "work", "board", Maker::default(), &check, UNIX_EPOCH);
-        let (_, first) = take();
-        first.expect("the first version runs");
+        let push = |saved: bool, script: &str| {
+            store.push(
+                fs,
+                "work",
+                "board",
+                &copy(saved, script),
+                Maker::default(),
+                &check,
+                UNIX_EPOCH,
+            )
+        };
+        push(false, "return {}").expect("the first version runs");
         let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
         let hears = heard.clone();
         store.set_before_run(Arc::new(move |_, _, to| {
             hears.lock().expect("a lock").push(to.data[0].saved);
             Ok(())
         }));
-        let folder = store.folder("work", "board");
-        let put = |name: &str, content: &str| {
-            let path = format!("{folder}/{name}");
-            fs.write(&path, content, 0o644).expect("a file");
-        };
-        put("module.toml", &manifest(true));
-        put("board.luau", "BAD");
-        let (_, refused) = take();
+        let refused = push(true, "BAD");
         assert_eq!(refusal(&refused)["code"], modules::codes::BAD_SCRIPT);
         assert_eq!(*heard.lock().expect("a lock"), Vec::<bool>::new());
-        put("board.luau", "return {}");
-        let (_, ran) = take();
-        ran.expect("the next version runs");
+        push(true, "return {}").expect("the next version runs");
         assert_eq!(*heard.lock().expect("a lock"), vec![true]);
     });
 }
@@ -250,18 +252,19 @@ fn a_file_whose_name_is_not_utf_8_is_never_left_out_unsaid() {
     use std::os::unix::ffi::OsStrExt;
     let temp = tempfile::tempdir().expect("a folder");
     attn_rt::files::here(|fs| {
-        let store = Store::new(temp.path().to_str().expect("a path"));
-        let manifest = b"name = \"board\"\ntitle = \"Board\"\n".to_vec();
-        let files = Files::from([("module.toml".to_owned(), manifest)]);
-        store.create(fs, "work", "board", files).expect("a module");
-        let odd = std::path::Path::new(&store.folder("work", "board"))
-            .join(std::ffi::OsStr::from_bytes(b"caf\xe9.csv"));
+        let dir = temp.path().join("board");
+        fs.create_dir_all(&dir, 0o755).expect("a folder");
+        fs.write(
+            dir.join("module.toml"),
+            b"name = \"board\"\ntitle = \"Board\"\n",
+            0o644,
+        )
+        .expect("a manifest");
+        let odd = dir.join(std::ffi::OsStr::from_bytes(b"caf\xe9.csv"));
         fs.write(&odd, "kept", 0o644).expect("a file");
-        let check = |_: &str, _: &Manifest| Ok(Vec::new());
-        let by = Maker::default();
-        let (taken, result) = store.take(fs, "work", "board", by, &check, UNIX_EPOCH);
-        let Err(Error::Refused(refused)) = result else {
-            panic!("taken: {taken:?}");
+        let Err(Error::Refused(refused)) = modules::read_copy(fs, dir.to_str().expect("a path"))
+        else {
+            panic!("expected read_copy refusal");
         };
         assert_eq!(refused.code, modules::codes::BAD_FOLDER);
         assert_eq!(refused.problems[0].file, "caf\u{fffd}.csv");
@@ -297,7 +300,6 @@ fn a_call_that_reads_no_folder_answers_while_the_store_is_held() {
             .expect("the built-in module is on");
         store.set_built_in_gate(name, gate.clone());
         store.set_plugin_modules(BTreeMap::new());
-        assert_eq!(store.problems("work", name), Vec::new());
 
         release.wait();
         held.join().expect("the held call").expect("the module");
@@ -441,28 +443,6 @@ fn shortened(content: &[u8]) -> String {
     }
 }
 
-fn summarize_built_ins(value: &mut Value) {
-    match value {
-        Value::Array(items) => items.iter_mut().for_each(summarize_built_ins),
-        Value::Object(fields) if fields.get("builtIn") == Some(&Value::Bool(true)) => {
-            let versions = fields["versions"].as_array().map_or(0, Vec::len);
-            fields.insert("versions".into(), json!(versions));
-            fields.remove("storedBytes");
-            fields.remove("plugin");
-        }
-        Value::Object(fields) => fields.values_mut().for_each(summarize_built_ins),
-        _ => {}
-    }
-}
-
-struct Run<'a> {
-    fs: &'a Fs,
-    root: String,
-    store: Store,
-    copy: Copy,
-    now: SystemTime,
-}
-
 fn check_bad(fs: &Fs, dir: &str, manifest: &Manifest) -> Result<Vec<Problem>, Error> {
     let mut scripts = manifest.scripts();
     scripts.sort();
@@ -482,271 +462,148 @@ fn check_bad(fs: &Fs, dir: &str, manifest: &Manifest) -> Result<Vec<Problem>, Er
     Ok(found)
 }
 
-fn module(m: &Module) -> Value {
-    let versions: Vec<_> = m.versions.iter()
-        .map(|v| json!({ "version": v.number, "hash": v.hash, "made_by": v.made_by, "not_run": v.not_run }))
-        .collect();
-    json!({
-        "name": m.name, "builtIn": m.built_in, "plugin": m.plugin, "folder": m.folder, "running": m.running,
-        "versions": versions, "storedBytes": m.stored_bytes, "changed": m.changed, "problems": problems(&m.problems),
-    })
-}
-
-fn taken((taken, result): (Taken, Result<(), Error>)) -> Value {
-    json!({
-        "module": module(&taken.module), "ran": taken.ran, "made": taken.made,
-        "problemsChanged": taken.problems_changed, "kept": taken.kept, "refusal": refusal(&result),
-    })
-}
-
-impl Run<'_> {
-    fn tree(&self, dir: &str) -> Value {
-        use std::os::unix::fs::PermissionsExt;
-        let mut files = Map::new();
-        attn_rt::golang::filepath::walk_dir(self.fs, dir, &mut |at, kind| {
-            if let Ok(kind) = kind
-                && !kind.is_dir()
-            {
-                let mut name = at[dir.len() + 1..].to_owned();
-                if self.fs.metadata(at).expect("a file").permissions().mode() & 0o111 != 0 {
-                    name.push_str(" (executable)");
-                }
-                let content = self.fs.read(at).expect("a file");
-                files.insert(name, json!(shortened(&content)));
-            }
-            Ok::<_, ()>(attn_rt::golang::filepath::Walk::On)
-        })
-        .expect("the walk");
-        Value::Object(files)
-    }
-
-    fn read(&self, path: String) -> Value {
-        json!(String::from_utf8_lossy(
-            &self.fs.read(path).unwrap_or_default()
-        ))
-    }
-
-    fn step(&mut self, step: &Value) -> Value {
-        const PROFILE: &str = "work";
-        let fs = self.fs;
-        let name = step["name"].as_str().unwrap_or_default();
-        let kind = text(&step["do"]);
-        self.now += Duration::from_secs(1) + Duration::from_nanos(1500);
-        let now = self.now;
-        let folder = self.store.folder(PROFILE, name);
-        let by = Maker {
-            kind: MakerKind::Agent,
-            session: "s-1".into(),
-        };
-        let check = |dir: &str, manifest: &Manifest| check_bad(fs, dir, manifest);
-        let given = || {
-            step["files"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(file, content)| (file.clone(), text(content).to_owned()))
-        };
-        let to = step["to"].as_i64();
-        let value = step["value"].as_str().unwrap_or_default();
-        let store = &self.store;
-        let outcome = match kind {
-            "create" => {
-                let files = given()
-                    .map(|(file, content)| (file, content.into_bytes()))
-                    .collect();
-                let made = store.create(fs, PROFILE, name, files);
-                json!({ "module": module(&made.as_ref().cloned().unwrap_or_default()), "refusal": refusal(&made) })
-            }
-            "write" => {
-                for (file, content) in given() {
-                    let target = format!("{folder}/{}", file.trim_end_matches(" (executable)"));
-                    let _ = fs.remove_file(&target);
-                    if content.is_empty() {
-                        continue;
-                    }
-                    let parent = attn_rt::golang::filepath::dir(&target);
-                    attn_rt::golang::filepath::mkdir_all(fs, &parent, 0o755).expect("folders");
-                    let mode = if file.ends_with(" (executable)") {
-                        0o755
-                    } else {
-                        0o644
-                    };
-                    fs.write(&target, content, mode).expect("a file");
-                }
-                Value::Null
-            }
-            "plant" => {
-                for (file, content) in given() {
-                    let target = format!("{}/{PROFILE}/{file}", self.root);
-                    let parent = attn_rt::golang::filepath::dir(&target);
-                    attn_rt::golang::filepath::mkdir_all(fs, &parent, 0o755).expect("folders");
-                    fs.write(&target, content, 0o644).expect("a file");
-                }
-                Value::Null
-            }
-            "stored" => {
-                let kept = [
-                    name.to_owned(),
-                    format!(".next-{name}"),
-                    format!(".last-{name}"),
-                ];
-                let versions = format!("{}/{PROFILE}/.versions", self.root);
-                kept.into_iter()
-                    .map(|kept| {
-                        let held = self.tree(&format!("{versions}/{kept}"));
-                        (kept, held)
-                    })
-                    .collect()
-            }
-            "take" => taken(store.take(fs, PROFILE, name, by, &check, now)),
-            "undo" => taken(store.undo(fs, PROFILE, name, to, &check, now)),
-            "pull" => {
-                let pulled = store.pull(fs, PROFILE, name);
-                if let Ok(copy) = &pulled {
-                    self.copy = copy.clone();
-                }
-                let record = pulled.as_ref().ok().and_then(|copy| copy.pulled.clone());
-                json!({ "pulled": record, "refusal": refusal(&pulled) })
-            }
-            "edit" => {
-                for (file, content) in given() {
-                    match content.is_empty() {
-                        true => self.copy.files.remove(&file),
-                        false => self.copy.files.insert(file, content.into_bytes()),
-                    };
-                }
-                Value::Null
-            }
-            "push" => taken(store.push(fs, PROFILE, name, &self.copy, by, &check, now)),
-            "pushFails" => {
-                let (did, result) = store.push(fs, PROFILE, name, &self.copy, by, &check, now);
-                let mut outcome = taken((did, Ok(())));
-                outcome["refusal"] = json!(result.is_err());
-                outcome
-            }
-            "remove" => refusal(&store.remove(fs, PROFILE, name)),
-            "removeProfile" => refusal(&store.remove_profile(fs, PROFILE)),
-            "setUp" => refusal(&store.set_up(fs, PROFILE, name, now)),
-            "get" => {
-                let got = store.get(fs, PROFILE, name);
-                json!({ "module": module(&got.as_ref().cloned().unwrap_or_default()), "refusal": refusal(&got) })
-            }
-            "list" => {
-                let listed = store.list(fs, PROFILE);
-                let modules: Vec<_> = listed.iter().flatten().map(module).collect();
-                json!({ "modules": modules, "refusal": refusal(&listed) })
-            }
-            "start" => {
-                let source = store.running(fs, PROFILE, name);
-                match &source {
-                    Err(_) => refusal(&source),
-                    Ok(source) => source.manifest.programs.iter()
-                        .map(|program| {
-                            let start = source.start_of(program);
-                            let set = store.set_start(fs, PROFILE, name, &program.name, Some(start.clone()));
-                            set.expect("a start");
-                            json!({ "program": program.name, "hash": start.hash, "keeps": source.keeps(program, &start) })
-                        })
-                        .collect(),
-                }
-            }
-            "stop" => refusal(&store.set_start(fs, PROFILE, name, value, None)),
-            "starts" => {
-                let starts = store.starts(fs, PROFILE, name);
-                let held: BTreeMap<_, _> = starts.as_ref().cloned().unwrap_or_default();
-                json!({ "starts": held, "refusal": refusal(&starts) })
-            }
-            "save" => {
-                let mut tree = Tree::default();
-                if value != "{}" {
-                    tree.0.insert(
-                        "cards".into(),
-                        modules::decode_value(value.as_bytes()).expect(value),
-                    );
-                }
-                refusal(&store.save(fs, PROFILE, name, &tree, &["cards".into()]))
-            }
-            "saveDeep" => {
-                let mut tree = Tree::default();
-                let mut path = vec!["cards".to_owned()];
-                path.extend((0..to.expect("a depth")).map(|_| "a".to_owned()));
-                tree.apply(Change::put(path, Kept::Bool(true)));
-                refusal(&store.save(fs, PROFILE, name, &tree, &["cards".into()]))
-            }
-            "load" => {
-                let source = store.running(fs, PROFILE, name);
-                match &source {
-                    Err(_) => refusal(&source),
-                    Ok(source) => {
-                        let loaded = store.load_saved(fs, PROFILE, &source.manifest);
-                        let tree = loaded.as_ref().cloned().unwrap_or_default();
-                        let tree = attn_rt::golang::compact_json(&Kept::Object(tree.0).to_string());
-                        json!({ "tree": tree, "refusal": refusal(&loaded) })
-                    }
-                }
-            }
-            other => panic!("no step {other}"),
-        };
-        let mut expected = json!({ "outcome": outcome });
-        if !name.is_empty() && !modules::built_in(name) {
-            expected["folder"] = self.tree(&folder);
-            expected["versions"] = self.read(format!(
-                "{}/{PROFILE}/.versions/{name}/versions.json",
-                self.root
-            ));
-            expected["starts"] =
-                self.read(format!("{}/{PROFILE}/.programs/{name}.json", self.root));
-            expected["data"] = self.tree(&self.store.data_folder(PROFILE, name));
-        }
-        let cleaned = expected.to_string().replace(&self.root, "<root>");
-        let mut cleaned: Value = serde_json::from_str(&cleaned).expect("JSON");
-        summarize_built_ins(&mut cleaned["outcome"]);
-        cleaned
-    }
-}
-
 #[test]
-fn the_store_does_what_gos_does() {
-    let printed = values("store.json");
+fn pure_store_pull_push_undo_restore_remove_and_legacy_folder_preservation() {
     let temp = tempfile::tempdir().expect("a folder");
     let root = temp.path().to_str().expect("a path").to_owned();
+    let now = UNIX_EPOCH + Duration::from_secs(1_798_099_200);
+    let profile = "work";
+    let by = Maker {
+        kind: MakerKind::Agent,
+        session: "s-1".into(),
+    };
+    let manifest = "name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"main.luau\"\nplace = \"tile\"\n";
+    let copy_of = |script: &str| Copy {
+        files: Files::from([
+            ("module.toml".to_owned(), manifest.as_bytes().to_vec()),
+            ("main.luau".to_owned(), script.as_bytes().to_vec()),
+        ]),
+        executables: Default::default(),
+        pulled: None,
+    };
+
     attn_rt::files::here(|fs| {
         let store = Store::new(&root);
-        let manifest = "name = \"extra\"\ntitle = \"Extra\"\n[screen.a]\nscript = \"main.luau\"\nplace = \"tile\"\n";
-        let files = [
-            ("module.toml", manifest),
-            ("main.luau", "return 1"),
-            ("run.sh", "#!/bin/sh\n"),
-        ];
+        let check = |dir: &str, manifest: &Manifest| check_bad(fs, dir, manifest);
+
+        let legacy_dir = temp.path().join(profile).join("legacy-only");
+        fs.create_dir_all(&legacy_dir, 0o755).expect("legacy dir");
+        fs.write(legacy_dir.join("notes.txt"), "keep me", 0o644)
+            .expect("legacy file");
+        let listed = store.list(fs, profile).expect("list");
+        assert!(!listed.iter().any(|m| m.name == "legacy-only"));
+
+        let legacy_board = temp.path().join(profile).join("board");
+        fs.create_dir_all(&legacy_board, 0o755)
+            .expect("legacy board dir");
+        fs.write(legacy_board.join("draft.txt"), "user edit", 0o644)
+            .expect("legacy board file");
+
+        store.can_create(fs, profile, "board").expect("can create");
+        assert_eq!(
+            refusal(&store.can_create(fs, profile, "sessions"))["code"],
+            modules::codes::EXISTS
+        );
+        assert_eq!(
+            refusal(&store.can_create(fs, profile, "attn"))["code"],
+            modules::codes::BAD_NAME
+        );
+
+        let v1 = store
+            .push(
+                fs,
+                profile,
+                "board",
+                &copy_of("return 1"),
+                by.clone(),
+                &check,
+                now,
+            )
+            .expect("push v1");
+        assert!(v1.made && v1.ran);
+        assert_eq!(v1.module.running, 1);
+        assert_eq!(
+            refusal(&store.can_create(fs, profile, "board"))["code"],
+            modules::codes::EXISTS
+        );
+
+        let mut pulled = store.pull(fs, profile, "board").expect("pull v1");
+        let stale = pulled.clone();
+        pulled
+            .files
+            .insert("main.luau".into(), b"return 2".to_vec());
+        let v2 = store
+            .push(fs, profile, "board", &pulled, by.clone(), &check, now)
+            .expect("push v2");
+        assert!(v2.made && v2.ran);
+        assert_eq!(v2.module.running, 2);
+
+        let mut stale_edit = stale;
+        stale_edit
+            .files
+            .insert("main.luau".into(), b"return 3".to_vec());
+        assert_eq!(
+            refusal(&store.push(fs, profile, "board", &stale_edit, by.clone(), &check, now))["code"],
+            modules::codes::STALE_PULL
+        );
+
+        let undone = store.undo(fs, profile, "board", None).expect("undo to v1");
+        assert!(undone.ran);
+        assert_eq!(undone.module.running, 1);
+        let redone = store
+            .undo(fs, profile, "board", Some(2))
+            .expect("undo to v2");
+        assert!(redone.ran);
+        assert_eq!(redone.module.running, 2);
+        let same = store
+            .undo(fs, profile, "board", Some(2))
+            .expect("undo to already running");
+        assert!(!same.ran);
+
+        let plugin_files = Files::from([
+            (
+                "module.toml".to_owned(),
+                b"name = \"extra\"\ntitle = \"Extra\"\n[screen.a]\nscript = \"main.luau\"\nplace = \"tile\"\n"
+                    .to_vec(),
+            ),
+            ("main.luau".to_owned(), b"return 1".to_vec()),
+            ("run.sh".to_owned(), b"#!/bin/sh\n".to_vec()),
+        ]);
         store.set_plugin_modules(BTreeMap::from([(
             "extra".to_owned(),
             modules::PluginModule {
                 plugin: "maker".into(),
-                files: files
-                    .iter()
-                    .map(|(name, content)| ((*name).to_owned(), content.as_bytes().to_vec()))
-                    .collect(),
+                files: plugin_files,
                 executables: ["run.sh".to_owned()].into(),
             },
         )]));
-        let mut run = Run {
-            fs,
-            store,
-            root,
-            copy: Copy::default(),
-            now: UNIX_EPOCH + Duration::from_secs(1_798_099_200),
-        };
-        for (at, step) in each(&printed).enumerate() {
-            let ours = run.step(step);
-            let gos = &step["expected"];
-            for part in ["outcome", "folder", "versions", "starts", "data"] {
-                same(
-                    &ours[part],
-                    &gos[part],
-                    &format!("step {at} {} {}: {part}", step["do"], step["name"]),
-                );
-            }
-        }
+        let mut p_copy = store.pull(fs, profile, "extra").expect("pull plugin");
+        assert!(p_copy.executables.contains("run.sh"));
+        p_copy
+            .files
+            .insert("main.luau".into(), b"return 2".to_vec());
+        let p_v1 = store
+            .push(fs, profile, "extra", &p_copy, by.clone(), &check, now)
+            .expect("push plugin override");
+        assert_eq!(p_v1.module.running, 1);
+        let restored = store
+            .undo(fs, profile, "extra", Some(0))
+            .expect("restore plugin");
+        assert!(restored.ran);
+        assert_eq!(restored.module.running, 0);
+        assert_eq!(restored.module.versions.len(), 1);
+
+        store.remove(fs, profile, "board").expect("remove board");
+        assert_eq!(
+            fs.read(legacy_board.join("draft.txt"))
+                .expect("legacy untouched"),
+            b"user edit"
+        );
+        assert_eq!(
+            fs.read(legacy_dir.join("notes.txt"))
+                .expect("legacy-only untouched"),
+            b"keep me"
+        );
     });
 }
 
@@ -862,16 +719,17 @@ fn module_api_store_checks_additive_too_new_and_retired() {
             Ok(Vec::new())
         };
 
-        let (pushed, res) = store1.push(
-            fs,
-            profile,
-            "notes",
-            &copy_of("", "return 1"),
-            maker.clone(),
-            &check,
-            now,
-        );
-        res.expect("unmarked module accepted under 1..=1");
+        let pushed = store1
+            .push(
+                fs,
+                profile,
+                "notes",
+                &copy_of("", "return 1"),
+                maker.clone(),
+                &check,
+                now,
+            )
+            .expect("unmarked module accepted under 1..=1");
         assert_eq!(pushed.module.running, 1);
         assert!(checked.swap(false, Ordering::SeqCst));
 
@@ -886,16 +744,17 @@ fn module_api_store_checks_additive_too_new_and_retired() {
             .save(fs, profile, "notes", &tree, &["items".into()])
             .expect("save data");
 
-        let (_, res) = store1.push(
-            fs,
-            profile,
-            "notes",
-            &copy_of("api = 2\n", "broken syntax"),
-            maker.clone(),
-            &check,
-            now,
-        );
-        let err = res.expect_err("api = 2 refused under 1..=1");
+        let err = store1
+            .push(
+                fs,
+                profile,
+                "notes",
+                &copy_of("api = 2\n", "broken syntax"),
+                maker.clone(),
+                &check,
+                now,
+            )
+            .expect_err("api = 2 refused under 1..=1");
         let refusal = err.refusal().expect("refusal");
         assert_eq!(refusal.code, modules::codes::UNSUPPORTED_API);
         assert_eq!(
@@ -914,35 +773,6 @@ fn module_api_store_checks_additive_too_new_and_retired() {
             1
         );
 
-        let folder = store1.folder(profile, "notes");
-        fs.write(
-            format!("{folder}/module.toml"),
-            manifest_with("api = 2\n").as_bytes(),
-            0o644,
-        )
-        .expect("edit manifest");
-        let (taken, res) = store1.take(fs, profile, "notes", maker.clone(), &check, now);
-        assert!(!taken.ran);
-        assert_eq!(
-            res.expect_err("take refuses api = 2")
-                .refusal()
-                .expect("refusal")
-                .code,
-            modules::codes::UNSUPPORTED_API
-        );
-        assert!(
-            !checked.load(Ordering::SeqCst),
-            "checker must not run on take"
-        );
-        assert!(!store1.problems(profile, "notes").is_empty());
-        assert_eq!(
-            store1
-                .running(fs, profile, "notes")
-                .expect("v1 stays")
-                .version,
-            1
-        );
-
         let store12 = Store::with_supported_api(&root, modules::ApiRange::new(1, 2));
         assert_eq!(
             store12
@@ -951,29 +781,29 @@ fn module_api_store_checks_additive_too_new_and_retired() {
                 .version,
             1
         );
-        let (pushed2, res) = store12.push(
-            fs,
-            profile,
-            "notes",
-            &copy_of("api = 2\n", "return 2"),
-            maker.clone(),
-            &check,
-            now,
-        );
-        res.expect("api = 2 accepted under 1..=2");
-        assert_eq!(pushed2.kept, 2);
-        assert_eq!(pushed2.module.running, 3);
+        let pushed2 = store12
+            .push(
+                fs,
+                profile,
+                "notes",
+                &copy_of("api = 2\n", "return 2"),
+                maker.clone(),
+                &check,
+                now,
+            )
+            .expect("api = 2 accepted under 1..=2");
+        assert_eq!(pushed2.module.running, 2);
         assert!(checked.swap(false, Ordering::SeqCst));
 
         let store24 = Store::with_supported_api(&root, modules::ApiRange::new(2, 4));
         assert_eq!(
             store24
                 .running(fs, profile, "notes")
-                .expect("v3 runs under 2..=4")
+                .expect("v2 runs under 2..=4")
                 .version,
-            3
+            2
         );
-        let (_, res) = store24.undo(fs, profile, "notes", Some(1), &check, now);
+        let res = store24.undo(fs, profile, "notes", Some(1));
         assert_eq!(
             res.expect_err("undo to retired v1 refused")
                 .refusal()
@@ -984,33 +814,34 @@ fn module_api_store_checks_additive_too_new_and_retired() {
         assert_eq!(
             store24
                 .running(fs, profile, "notes")
-                .expect("v3 stays after refused undo")
+                .expect("v2 stays after refused undo")
                 .version,
-            3
+            2
         );
 
-        let (_, res) = store12.push(
-            fs,
-            profile,
-            "legacy",
-            &Copy {
-                files: Files::from([
-                    (
-                        "module.toml".to_owned(),
-                        "name = \"legacy\"\ntitle = \"Legacy\"\n[data.items]\nsaved = true\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
-                            .as_bytes()
-                            .to_vec(),
-                    ),
-                    ("a.luau".to_owned(), b"return 1".to_vec()),
-                ]),
-                executables: Default::default(),
-                pulled: None,
-            },
-            maker.clone(),
-            &check,
-            now,
-        );
-        res.expect("legacy v1 pushed under 1..=2");
+        store12
+            .push(
+                fs,
+                profile,
+                "legacy",
+                &Copy {
+                    files: Files::from([
+                        (
+                            "module.toml".to_owned(),
+                            "name = \"legacy\"\ntitle = \"Legacy\"\n[data.items]\nsaved = true\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+                                .as_bytes()
+                                .to_vec(),
+                        ),
+                        ("a.luau".to_owned(), b"return 1".to_vec()),
+                    ]),
+                    executables: Default::default(),
+                    pulled: None,
+                },
+                maker.clone(),
+                &check,
+                now,
+            )
+            .expect("legacy v1 pushed under 1..=2");
         store12
             .save(fs, profile, "legacy", &tree, &["items".into()])
             .expect("save legacy data");
@@ -1033,28 +864,29 @@ fn module_api_store_checks_additive_too_new_and_retired() {
         assert!(active_names.contains(&"notes".to_owned()));
         assert!(!active_names.contains(&"legacy".to_owned()));
 
-        let (_, res) = store24.push(
-            fs,
-            profile,
-            "legacy",
-            &Copy {
-                files: Files::from([
-                    (
-                        "module.toml".to_owned(),
-                        "name = \"legacy\"\ntitle = \"Legacy\"\napi = 2\n[data.items]\nsaved = true\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
-                            .as_bytes()
-                            .to_vec(),
-                    ),
-                    ("a.luau".to_owned(), b"return 2".to_vec()),
-                ]),
-                executables: Default::default(),
-                pulled: None,
-            },
-            maker.clone(),
-            &check,
-            now,
-        );
-        res.expect("legacy recovered at api = 2");
+        store24
+            .push(
+                fs,
+                profile,
+                "legacy",
+                &Copy {
+                    files: Files::from([
+                        (
+                            "module.toml".to_owned(),
+                            "name = \"legacy\"\ntitle = \"Legacy\"\napi = 2\n[data.items]\nsaved = true\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n"
+                                .as_bytes()
+                                .to_vec(),
+                        ),
+                        ("a.luau".to_owned(), b"return 2".to_vec()),
+                    ]),
+                    executables: Default::default(),
+                    pulled: None,
+                },
+                maker.clone(),
+                &check,
+                now,
+            )
+            .expect("legacy recovered at api = 2");
         let recovered = store24.running(fs, profile, "legacy").expect("legacy runs");
         let loaded = store24
             .load_saved(fs, profile, &recovered.manifest)
@@ -1096,5 +928,270 @@ fn module_api_store_checks_additive_too_new_and_retired() {
                 .iter()
                 .any(|s| s.name == "plug")
         );
+    });
+}
+
+#[test]
+fn program_hash_counts_luau_files_only_when_module_runs_luau() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_string_lossy().into_owned();
+    let maker = Maker {
+        kind: MakerKind::Person,
+        session: String::new(),
+    };
+    let check = |_: &str, _: &Manifest| Ok(Vec::new());
+    let now = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let cases = [
+        ("non-luau", r#"["./run"]"#, "#!/bin/sh\necho ok\n", false),
+        (
+            "wrapper-mentions-luau",
+            r#"["./run"]"#,
+            "#!/bin/sh\nluau helper.luau\n",
+            true,
+        ),
+        ("run-invokes-luau", r#"["luau", "helper.luau"]"#, "", true),
+    ];
+    attn_rt::files::here(|fs| {
+        let store = Store::new(&root);
+        for (name, run_cmd, runner_body, should_change) in cases {
+            let manifest = format!(
+                "name = \"{name}\"\ntitle = \"T\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"tile\"\n[program.p]\nrun = {run_cmd}\nwhen = \"always\"\n"
+            );
+            let mut files = Files::from([
+                ("module.toml".to_owned(), manifest.into_bytes()),
+                (
+                    "a.luau".to_owned(),
+                    b"return { render = function() end }\n".to_vec(),
+                ),
+                ("helper.luau".to_owned(), b"return 1\n".to_vec()),
+            ]);
+            if !runner_body.is_empty() {
+                files.insert("run".to_owned(), runner_body.as_bytes().to_vec());
+            }
+            let copy = Copy {
+                files: files.clone(),
+                executables: Default::default(),
+                pulled: None,
+            };
+            store
+                .push(fs, "p1", name, &copy, maker.clone(), &check, now)
+                .expect("push v1");
+            let v1 = store.running(fs, "p1", name).expect("v1");
+            let h1 = v1.program_hash(&v1.manifest.programs[0]);
+
+            files.insert("helper.luau".to_owned(), b"return 2\n".to_vec());
+            store
+                .push(
+                    fs,
+                    "p1",
+                    name,
+                    &Copy {
+                        files,
+                        executables: Default::default(),
+                        pulled: None,
+                    },
+                    maker.clone(),
+                    &check,
+                    now,
+                )
+                .expect("push v2");
+            let v2 = store.running(fs, "p1", name).expect("v2");
+            let h2 = v2.program_hash(&v2.manifest.programs[0]);
+            assert_eq!(h1 != h2, should_change, "case {name}");
+        }
+    });
+}
+
+#[test]
+fn versions_deduplicate_shared_files_report_stored_bytes_and_repair_truncated_blobs() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_string_lossy().into_owned();
+    let maker = Maker {
+        kind: MakerKind::Person,
+        session: String::new(),
+    };
+    let check = |_: &str, _: &Manifest| Ok(Vec::new());
+    let now = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let manifest = b"name = \"dedup\"\ntitle = \"Dedup\"\n".to_vec();
+    let shared = vec![b'a'; 1024];
+    let first_only = b"one".to_vec();
+    let second_only = b"two!".to_vec();
+
+    attn_rt::files::here(|fs| {
+        let store = Store::new(&root);
+        let p1 = store
+            .push(
+                fs,
+                "p1",
+                "dedup",
+                &Copy {
+                    files: Files::from([
+                        ("module.toml".to_owned(), manifest.clone()),
+                        ("shared.txt".to_owned(), shared.clone()),
+                        ("note.txt".to_owned(), first_only.clone()),
+                    ]),
+                    executables: Default::default(),
+                    pulled: None,
+                },
+                maker.clone(),
+                &check,
+                now,
+            )
+            .expect("v1");
+        let expected_v1 = (manifest.len() + shared.len() + first_only.len()) as i64;
+        assert_eq!(p1.module.stored_bytes, expected_v1);
+
+        let shared_hash: String = sha2::Sha256::digest(&shared)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let blob_path = dir
+            .path()
+            .join("p1/.versions/dedup/files")
+            .join(&shared_hash);
+        std::fs::write(&blob_path, b"").expect("truncate blob");
+
+        let p2 = store
+            .push(
+                fs,
+                "p1",
+                "dedup",
+                &Copy {
+                    files: Files::from([
+                        ("module.toml".to_owned(), manifest.clone()),
+                        ("shared.txt".to_owned(), shared.clone()),
+                        ("note.txt".to_owned(), second_only.clone()),
+                    ]),
+                    executables: Default::default(),
+                    pulled: None,
+                },
+                maker.clone(),
+                &check,
+                now,
+            )
+            .expect("v2");
+        assert_eq!(
+            p2.module.stored_bytes,
+            expected_v1 + second_only.len() as i64
+        );
+        assert_eq!(std::fs::read(&blob_path).expect("repaired blob"), shared);
+    });
+}
+
+#[test]
+fn run_folder_preserves_and_clears_executable_modes_across_push_and_undo() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_string_lossy().into_owned();
+    let maker = Maker {
+        kind: MakerKind::Person,
+        session: String::new(),
+    };
+    let check = |_: &str, _: &Manifest| Ok(Vec::new());
+    let now = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let manifest = b"name = \"execs\"\ntitle = \"Execs\"\n".to_vec();
+    let script = b"#!/bin/sh\necho hi\n".to_vec();
+
+    attn_rt::files::here(|fs| {
+        let store = Store::new(&root);
+        store
+            .push(
+                fs,
+                "p1",
+                "execs",
+                &Copy {
+                    files: Files::from([
+                        ("module.toml".to_owned(), manifest.clone()),
+                        ("tool".to_owned(), script.clone()),
+                    ]),
+                    executables: std::collections::BTreeSet::from(["tool".to_owned()]),
+                    pulled: None,
+                },
+                maker.clone(),
+                &check,
+                now,
+            )
+            .expect("v1");
+        let src1 = store.running(fs, "p1", "execs").expect("running v1");
+        let run1 = store
+            .run_folder(fs, "p1", "prog", &src1)
+            .expect("run folder v1");
+        let mode1 = std::fs::metadata(std::path::Path::new(&run1).join("tool"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_ne!(mode1 & 0o111, 0, "v1 tool must be executable");
+
+        store
+            .push(
+                fs,
+                "p1",
+                "execs",
+                &Copy {
+                    files: Files::from([
+                        ("module.toml".to_owned(), manifest),
+                        ("tool".to_owned(), script),
+                    ]),
+                    executables: Default::default(),
+                    pulled: None,
+                },
+                maker,
+                &check,
+                now,
+            )
+            .expect("v2");
+        let src2 = store.running(fs, "p1", "execs").expect("running v2");
+        let run2 = store
+            .run_folder(fs, "p1", "prog", &src2)
+            .expect("run folder v2");
+        let mode2 = std::fs::metadata(std::path::Path::new(&run2).join("tool"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode2 & 0o111, 0, "v2 tool must clear executable bit");
+
+        store.undo(fs, "p1", "execs", None).expect("undo to v1");
+        let src3 = store.running(fs, "p1", "execs").expect("running v1 again");
+        let run3 = store
+            .run_folder(fs, "p1", "prog", &src3)
+            .expect("run folder after undo");
+        let mode3 = std::fs::metadata(std::path::Path::new(&run3).join("tool"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_ne!(mode3 & 0o111, 0, "undo must restore executable bit");
+    });
+}
+
+#[test]
+fn numbered_folder_history_migrates_running_version_and_keeps_started_programs() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().to_string_lossy().into_owned();
+    let vroot = dir.path().join("p1/.versions/old");
+    std::fs::create_dir_all(vroot.join("2")).unwrap();
+    let manifest =
+        "name = \"old\"\ntitle = \"Old\"\n[program.p]\nrun = [\"./p\"]\nwhen = \"always\"\n";
+    std::fs::write(vroot.join("2/module.toml"), manifest).unwrap();
+    std::fs::write(vroot.join("2/p"), "#!/bin/sh\n").unwrap();
+    std::fs::write(
+        vroot.join("versions.json"),
+        r#"{"running":2,"versions":[{"version":1,"applied_at":"2026-01-01T00:00:00Z"},{"version":2,"applied_at":"2026-01-02T00:00:00Z"}]}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.path().join("p1/.programs")).unwrap();
+    std::fs::write(
+        dir.path().join("p1/.programs/old.json"),
+        r#"{"p":{"hash":"abc"}}"#,
+    )
+    .unwrap();
+
+    attn_rt::files::here(|fs| {
+        let store = Store::new(&root);
+        let src = store.running(fs, "p1", "old").expect("migrated running");
+        assert_eq!(src.version, 1);
+        assert_eq!(src.manifest.title, "Old");
+        let starts = store.starts(fs, "p1", "old").expect("started kept");
+        assert!(starts.contains_key("p"));
     });
 }

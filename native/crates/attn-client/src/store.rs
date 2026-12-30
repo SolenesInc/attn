@@ -8,11 +8,11 @@ use attn_protocol::{
     BotSkillChange, BotSkillShown, BotVersion, CrewMember, DaemonWarning,
     DesktopTileContentMessage, Draft, GardenBed, GardenClosedCounts, GardenPlotReadMessage,
     GitOperation, Harness, HomePathsResult, InitialStateMessage, ModuleDataChangedEvent,
-    ModuleFolderEvent, ModulePersonCommand, ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram,
-    ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR, PairedSender, PhonesUpdatedMessage,
-    PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage,
-    Session, SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
-    WorktreeSweepEntry,
+    ModulePersonCommand, ModuleProblemsEvent, ModuleProgramsEvent, ModuleScreen,
+    ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR, PairedSender,
+    PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest,
+    SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState, TerminalBinding,
+    UpdateRun, Vent, Worktree, WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -179,9 +179,8 @@ pub struct Facts {
     /// Each program's state as screens read it, by module and then program, for the selected
     /// profile.
     pub module_programs: Arc<BTreeMap<String, BTreeMap<String, String>>>,
-    /// Each module's folder at the home and what keeps it from running, by module, for the selected
-    /// profile.
-    pub module_folders: Arc<BTreeMap<String, ModuleFolder>>,
+    /// Load problems of modules in the selected profile, by module.
+    pub module_problems: Arc<BTreeMap<String, Vec<ModuleLoadProblem>>>,
     pub desktops: Arc<Vec<Desktop>>,
     /// The tiles the last arrangement moved between the selected profile's desktops, each from
     /// where it was to where it is, as the daemon said; each arrangement replaces them.
@@ -322,17 +321,9 @@ impl SessionRevisions {
 /// The name session surfaces travel under in `Facts::module_data`, beside the modules' own data.
 pub const SURFACES: &str = "_surface";
 
-/// A module's folder at the home.
+/// One problem that keeps a module from loading, in a file and on a line where known.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ModuleFolder {
-    pub path: String,
-    pub problems: Vec<FolderProblem>,
-}
-
-/// One problem that keeps a module's folder from running, in a file of the folder and on a line of
-/// it where they are known.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct FolderProblem {
+pub struct ModuleLoadProblem {
     pub file: Option<String>,
     pub line: Option<i64>,
     pub text: String,
@@ -1137,7 +1128,7 @@ impl Store {
                 facts.modules = Arc::default();
                 facts.module_data = Arc::default();
                 facts.module_programs = Arc::default();
-                facts.module_folders = Arc::default();
+                facts.module_problems = Arc::default();
             } else if facts.module_data.contains_key(SURFACES) {
                 Arc::make_mut(&mut facts.module_data).remove(SURFACES);
             }
@@ -1549,6 +1540,7 @@ impl Store {
             if (facts.modules.get(&event.module)).is_some_and(|had| had.runs_as(&source)) {
                 return Slices::NONE;
             }
+            Arc::make_mut(&mut facts.module_problems).remove(&event.module);
             Arc::make_mut(&mut facts.modules).insert(event.module, Arc::new(source));
             Slices::MODULES
         });
@@ -1599,7 +1591,7 @@ impl Store {
             facts.modules = Arc::new(modules);
             facts.module_data = Arc::new(data);
             facts.module_programs = Arc::new(programs);
-            facts.module_folders = Arc::default();
+            facts.module_problems = Arc::default();
             Slices::MODULES
         });
     }
@@ -1607,11 +1599,11 @@ impl Store {
     pub(crate) fn remove_module(&self, profile: &str, module: &str) {
         self.change(|facts| {
             let known =
-                facts.modules.contains_key(module) || facts.module_folders.contains_key(module);
+                facts.modules.contains_key(module) || facts.module_problems.contains_key(module);
             if profile != facts.profiles.selected || !known {
                 return Slices::NONE;
             }
-            Arc::make_mut(&mut facts.module_folders).remove(module);
+            Arc::make_mut(&mut facts.module_problems).remove(module);
             Arc::make_mut(&mut facts.modules).remove(module);
             Arc::make_mut(&mut facts.module_data).remove(module);
             if facts.module_programs.contains_key(module) {
@@ -1621,25 +1613,22 @@ impl Store {
         });
     }
 
-    pub(crate) fn set_module_folder(&self, event: ModuleFolderEvent) {
+    pub(crate) fn set_module_problems(&self, event: ModuleProblemsEvent) {
         self.change(|facts| {
             if event.profile_id != facts.profiles.selected {
                 return Slices::NONE;
             }
-            let folder = ModuleFolder {
-                path: event.folder,
-                problems: (event.problems.into_iter())
-                    .map(|problem| FolderProblem {
-                        file: problem.file,
-                        line: problem.line,
-                        text: problem.text,
-                    })
-                    .collect(),
-            };
-            if facts.module_folders.get(&event.module) == Some(&folder) {
+            let problems: Vec<ModuleLoadProblem> = (event.problems.into_iter())
+                .map(|problem| ModuleLoadProblem {
+                    file: problem.file,
+                    line: problem.line,
+                    text: problem.text,
+                })
+                .collect();
+            if facts.module_problems.get(&event.module) == Some(&problems) {
                 return Slices::NONE;
             }
-            Arc::make_mut(&mut facts.module_folders).insert(event.module, folder);
+            Arc::make_mut(&mut facts.module_problems).insert(event.module, problems);
             Slices::MODULES
         });
     }
@@ -1991,7 +1980,7 @@ impl Store {
                 facts.modules = Arc::default();
                 facts.module_data = Arc::default();
                 facts.module_programs = Arc::default();
-                facts.module_folders = Arc::default();
+                facts.module_problems = Arc::default();
                 facts.bots = Arc::default();
                 facts.bot_versions = Arc::default();
                 facts.bot_exchanges = Arc::default();

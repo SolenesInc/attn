@@ -1,8 +1,8 @@
 pub mod module_commands;
 pub mod module_data;
-pub mod module_folders;
 pub mod module_programs;
 pub mod module_screen_reports;
+pub mod module_turns;
 pub mod surface_session;
 pub mod surface_stream;
 
@@ -15,7 +15,7 @@ pub struct Modules {
     pub store: Arc<Store>,
     /// Held from reading a module's data until the clients have been told of the change.
     pub data: Arc<tokio::sync::Mutex<module_data::Trees>>,
-    pub folders: module_folders::ModuleFolders,
+    pub turns: module_turns::ModuleTurns,
     pub screen_reports: module_screen_reports::ModuleScreenReports,
     pub programs: module_programs::Programs,
     pub surfaces: Arc<surface_session::SessionSurfaces>,

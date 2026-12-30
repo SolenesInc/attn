@@ -14,7 +14,7 @@ use attn_protocol::{
     GitHubHostsUpdatedMessage, GitOperationStartedMessage, HarnessCatalogMessage,
     HarnessModelsChangedMessage, HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage,
     InitialStateMessage, InstallCodexUpdateResultMessage, KittyImageResultMessage,
-    KittyPlacementsMessage, ModuleDataChangedEvent, ModuleFolderEvent, ModuleProgramsEvent,
+    KittyPlacementsMessage, ModuleDataChangedEvent, ModuleProblemsEvent, ModuleProgramsEvent,
     ModuleRemovedEvent, ModuleSourceEvent, ModuleSourcesEvent, NotificationListResultMessage,
     NotificationsUpdatedMessage, OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage,
     PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
@@ -1170,9 +1170,9 @@ impl Task {
                     .set_module_programs(parse::<ModuleProgramsEvent>(&header.event, text)?);
                 None
             }
-            "module_folder" => {
+            "module_problems" => {
                 self.store
-                    .set_module_folder(parse::<ModuleFolderEvent>(&header.event, text)?);
+                    .set_module_problems(parse::<ModuleProblemsEvent>(&header.event, text)?);
                 None
             }
             "module_removed" => {

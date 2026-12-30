@@ -1,33 +1,33 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::ErrorKind;
 use std::path::{Component, Path};
 use std::sync::Arc;
 
 use attn_foundation::command::{
-    Caller, HandlerError, ModuleOpenArgs, ModulePullArgs, ModulePushArgs, Then, refuse,
+    Caller, HandlerError, ModuleNewArgs, ModuleOpenArgs, ModulePullArgs, ModulePushArgs, Then,
+    refuse,
 };
 use attn_foundation::config;
 use attn_garden::layouttree::{Node, TILE_KIND_MODULE, TileLeaf};
 use attn_garden::profiles::Code;
 use attn_modules::modules;
 use attn_modules::modules::{
-    Copy, Error, Pulled, Start, codes, part_of_module, read_copy, record_pull, write_copy,
+    Copy, Error, Files, MANIFEST_NAME, Pulled, Start, codes, part_of_module, read_copy,
+    record_pull, write_copy,
 };
 use attn_protocol::{
     ModuleFile, ModuleFolderRead, ModuleFolderReadMessage, ModuleFolderRefusal,
-    ModuleFolderWriteMessage, ModuleFolderWritten, ModuleOpenResult, ModulePullResult,
-    ModulePulled, ModulePushResult,
+    ModuleFolderWriteMessage, ModuleFolderWritten, ModuleNewResult, ModuleOpenResult,
+    ModulePullResult, ModulePulled, ModulePushResult,
 };
-use attn_rt::golang::filepath;
+use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, files, gojson, golang};
 use attn_store::Kind;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
-use crate::module_folders::maker_of;
 use crate::module_programs::STARTED;
-use crate::module_source::filled;
+use crate::module_source::{filled, maker_of};
 use crate::prelude::*;
 use attnd_base::desktops_files::caller_paths::{caller_destination, caller_file, explain};
 use attnd_base::modules::module_source::{ModuleTile, refused_module};
@@ -128,6 +128,21 @@ fn caller_folder_path(path: &str) -> String {
     }
 }
 
+fn starter_module(name: &str) -> Files {
+    let script = format!("{name}.luau");
+    let (named, of_script) = (quote(name), quote(&script));
+    let manifest = format!(
+        "name  = {named}\ntitle = {named}\n\n[screen.{name}]\nscript = {of_script}\nplace  = \"tile\"\n"
+    );
+    let source = format!(
+        "local ui = require(\"@rune/ui\")\n\nreturn {{\n\trender = function()\n\t\treturn ui.text({named})\n\tend,\n}}\n"
+    );
+    Files::from([
+        (MANIFEST_NAME.into(), manifest.into_bytes()),
+        (script, source.into_bytes()),
+    ])
+}
+
 #[derive(Default)]
 pub struct ProgramsBefore {
     declared: BTreeSet<String>,
@@ -136,6 +151,42 @@ pub struct ProgramsBefore {
 
 #[methods]
 impl Daemon {
+    async fn run_module_new(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        caller: Caller,
+        a: ModuleNewArgs,
+    ) -> Result<Then, HandlerError> {
+        self.require_active_home_module()?;
+        let profile = self.modules_profile(&caller).await?;
+        let (of, name) = (profile, a.module.clone());
+        self.modules
+            .on_disk(move |store, fs| store.can_create(fs, &of, &name))
+            .await
+            .map_err(refused_module)?;
+        let to = if a.to.is_empty() { &a.module } else { &a.to };
+        let (to, _) = self
+            .caller_path(&ctx, &caller, caller_destination("to", to))
+            .await?;
+        let copy = Copy {
+            files: starter_module(&a.module),
+            executables: Default::default(),
+            pulled: None,
+        };
+        let write = ModuleFolderWriteMessage {
+            folder: to,
+            files: Some(wire_module_files(&copy)),
+            pulled: None,
+            ..ModuleFolderWriteMessage::default()
+        };
+        let folder = self.write_caller_module(&ctx, write).await?;
+        Then::answer(&ModuleNewResult {
+            module: a.module,
+            folder,
+            files: copy.files.len() as i64,
+        })
+    }
+
     async fn run_module_pull(
         self: Arc<Self>,
         ctx: CancelCtx,
@@ -149,7 +200,7 @@ impl Daemon {
         let write = ModuleFolderWriteMessage {
             folder: to,
             files: Some(wire_module_files(&copy)),
-            pulled: copy.pulled.clone().map(on_the_wire).unwrap_or_default(),
+            pulled: copy.pulled.clone().map(on_the_wire),
             ..ModuleFolderWriteMessage::default()
         };
         let folder = self.write_caller_module(&ctx, write).await?;
@@ -166,7 +217,6 @@ impl Daemon {
         module: &str,
     ) -> Result<Copy, HandlerError> {
         let (key, _turn) = self.module_turn(caller, module).await?;
-        self.settle_module_in_turn(&key).await;
         let pulled = self
             .modules
             .on_disk(move |store, fs| store.pull(fs, &key.profile, &key.module));
@@ -188,7 +238,7 @@ impl Daemon {
         if let Some(pulled) = record {
             let record = ModuleFolderWriteMessage {
                 folder: folder.clone(),
-                pulled: on_the_wire(pulled),
+                pulled: Some(on_the_wire(pulled)),
                 ..ModuleFolderWriteMessage::default()
             };
             if let Err(err) = self.write_caller_module(&ctx, record).await {
@@ -209,31 +259,17 @@ impl Daemon {
         copy: Copy,
     ) -> Result<ModulePushResult, HandlerError> {
         let (key, _turn) = self.module_turn(caller, name).await?;
-        self.settle_module_in_turn(&key).await;
-        let folder = self.modules.store.folder(&key.profile, name);
-        let looked = files::run(move |fs| match fs.metadata(folder) {
-            Err(err) => {
-                err.kind() == ErrorKind::NotFound || !matches!(err.kind(), ErrorKind::Other)
-            }
-            Ok(_) => false,
-        });
-        let had_no_folder = looked.await;
         let before = self.programs_before(&key).await;
         let (of, by, now) = (key.clone(), maker_of(caller), self.clock.wall());
         let check = self.module_check().await;
         let push = self.modules.checking(move |store, fs| {
             store.push(fs, &of.profile, &of.module, &copy, by, &*check, now)
         });
-        let (pushed, result) = push.await;
+        let pushed = push.await.map_err(refused_module)?;
         let started = match pushed.ran {
             true => self.module_version_changed(&key, &before).await,
             false => Vec::new(),
         };
-        result.map_err(refused_module)?;
-        self.settle_module_in_turn(&key).await;
-        if pushed.problems_changed || had_no_folder {
-            self.to_profile_clients(&key.profile, &self.module_folder_event(&key));
-        }
         let waiting = self.waiting_programs(&key).await?;
         Ok(ModulePushResult {
             module: name.into(),
@@ -242,7 +278,6 @@ impl Daemon {
             ran: pushed.ran,
             started,
             waiting,
-            kept: Some(pushed.kept).filter(|kept| *kept > 0),
         })
     }
 
@@ -383,18 +418,20 @@ impl Daemon {
         msg: ModuleFolderWriteMessage,
     ) -> Result<ModuleFolderWritten, PartError> {
         let folder = caller_folder_path(&msg.folder);
-        let (at, pulled) = (folder.clone(), off_the_wire(msg.pulled));
+        let (at, pulled) = (folder.clone(), msg.pulled.map(off_the_wire));
         let mut answer = ModuleFolderWritten {
             folder,
             ..ModuleFolderWritten::default()
         };
         let sent = msg.files.unwrap_or_default();
         if sent.is_empty() {
-            files::outside(move |fs| record_pull(fs, &at, &pulled)).await?;
+            if let Some(pulled) = pulled {
+                files::outside(move |fs| record_pull(fs, &at, &pulled)).await?;
+            }
             return Ok(answer);
         }
         let copy = module_copy(sent)?;
-        let written = files::outside(move |fs| write_copy(fs, &at, &copy, &pulled));
+        let written = files::outside(move |fs| write_copy(fs, &at, &copy, pulled.as_ref()));
         if let Err(err) = written.await {
             answer.refused = Some(wire_module_refusal(err)?);
         }
@@ -407,7 +444,7 @@ impl Daemon {
         caller: Caller,
         a: ModuleOpenArgs,
     ) -> Result<Then, HandlerError> {
-        let id = self.named_module(&caller, &a.module).await?;
+        let id = self.modules_profile(&caller).await?;
         let profile = self.store.get_profile(&id).await?;
         let mut desktop = profile.current_desktop_id.clone();
         if !a.desktop.is_empty() {
@@ -529,6 +566,7 @@ impl Daemon {
 }
 
 pub fn register(f: &mut Features) {
+    f.catalog("module new", Daemon::run_module_new);
     f.catalog("module pull", Daemon::run_module_pull);
     f.catalog("module push", Daemon::run_module_push);
     f.catalog("module open", Daemon::run_module_open);

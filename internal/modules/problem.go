@@ -1,7 +1,6 @@
 package modules
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 )
@@ -43,17 +42,4 @@ func inManifest(texts []string) []Problem {
 		problems[i] = Problem{File: ManifestName, Text: text}
 	}
 	return problems
-}
-
-// problemsOf is what err says is wrong with a folder: each problem of a refusal that lists them,
-// or err itself, so a folder attn could not take never looks fine.
-func problemsOf(err error) []Problem {
-	if err == nil {
-		return nil
-	}
-	var refusal *Refusal
-	if errors.As(err, &refusal) && len(refusal.Problems) > 0 {
-		return refusal.Problems
-	}
-	return []Problem{{Text: err.Error()}}
 }
