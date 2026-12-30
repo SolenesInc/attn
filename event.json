@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "paused_chat::a_chat_whose_log_cannot_be_written_shows_its_run_as_failed_until_it_works_again",
+  "at": "2026-12-30T14:22:54.484Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52763282404",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "9245484e624d9af4ff0bbb2bf09a0bce3c8ca11a"
+}
