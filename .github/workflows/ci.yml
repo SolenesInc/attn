@@ -99,21 +99,21 @@ jobs:
       matrix:
         include:
           - group: 1
-            jobs: packages daemon-1 daemon-2 attn-1 attn-2
+            jobs: packages daemon-1 daemon-2 daemon-3 daemon-4 daemon-5 daemon-6 attn-1 attn-2
           - group: 2
-            jobs: daemon-3 daemon-4 daemon-5 attn-3
+            jobs: daemon-7 daemon-8 daemon-9 daemon-10 daemon-11 daemon-12 daemon-13 attn-3
             attnsync: true
           - group: 3
-            jobs: daemon-6 daemon-7 daemon-8 attn-4 attn-5
+            jobs: daemon-14 daemon-15 daemon-16 daemon-17 daemon-18 daemon-19 daemon-20 daemon-21 attn-4 attn-5
           - group: 4
-            jobs: daemon-9 daemon-10 attn-6
+            jobs: daemon-22 daemon-23 daemon-24 attn-6
             drivers: true
             testworld: true
     env:
-      # Ten shards on four machines keep four or five shards running at once on four cores. Six at once took
-      # 172 to 422 s each (2026-12-27, run 52057507009). Twelve shards on five machines took 161 to 270 s each
-      # (run 52064013358).
-      ATTN_GO_TEST_SHARDS: '10'
+      # Twenty-four shards queued at most four at a time keep the four cores busy without straggling on one long
+      # shard. With ten shards, run 52763282404 (2026-12-30) took 20.3 min because daemon-7 ran alone for the last
+      # 160 s of Daemon (3) on an AMD EPYC while Daemon (2) and (4) got Intel 6975P runners at twice the speed.
+      ATTN_GO_TEST_SHARDS: '24'
     steps:
       - uses: actions/checkout@v4
         with:

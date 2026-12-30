@@ -26,6 +26,7 @@ bridge_package="github.com/victorarias/attn/internal/bridge"
 ptybackend_package="github.com/victorarias/attn/internal/ptybackend"
 shard_count="${ATTN_GO_TEST_SHARDS:-4}"
 cli_shard_count=6
+max_jobs="${ATTN_GO_TEST_MAX_JOBS:-4}"
 package_parallelism="${ATTN_GO_TEST_PACKAGE_PARALLELISM:-4}"
 test_gomaxprocs="${ATTN_GO_TEST_GOMAXPROCS:-${GOMAXPROCS:-3}}"
 # -p 4 packages at GOMAXPROCS=3 on a 4-vCPU runner, and Go's -timeout counts
@@ -34,6 +35,10 @@ test_timeout="${ATTN_GO_TEST_TIMEOUT:-1200s}"
 
 if ! [[ "$shard_count" =~ ^[1-9][0-9]*$ ]]; then
   echo "ATTN_GO_TEST_SHARDS must be a positive integer, got: $shard_count" >&2
+  exit 2
+fi
+if ! [[ "$max_jobs" =~ ^[1-9][0-9]*$ ]]; then
+  echo "ATTN_GO_TEST_MAX_JOBS must be a positive integer, got: $max_jobs" >&2
   exit 2
 fi
 if ! [[ "$package_parallelism" =~ ^[1-9][0-9]*$ ]]; then
@@ -418,17 +423,23 @@ list_tests() {
   fi
 }
 
-pids=()
 names=()
 logs=()
 
-run_job() {
+queue_job() {
   local name="$1"
   shift
   job_selected "$name" || return 0
+  local index="${#names[@]}"
   local log="$test_root/$name.log"
-  (cd "$root" && "$test_root/test-history" capture go --shard "$name" -- "$@") >"$log" 2>&1 &
-  pids+=("$!")
+  local job_script="$test_root/job-$index.sh"
+  {
+    printf 'cd %q && exec %q capture go --shard %q --' "$root" "$test_root/test-history" "$name"
+    if [ "$#" -gt 0 ]; then
+      printf ' %q' "$@"
+    fi
+    printf '\n'
+  } >"$job_script"
   names+=("$name")
   logs+=("$log")
 }
@@ -441,10 +452,10 @@ if job_selected packages; then
   while IFS= read -r package; do
     packages+=("$package")
   done <"$packages_file"
-  run_job packages -timeout "$test_timeout" -p "$package_parallelism" "$@" "${packages[@]}"
+  queue_job packages -timeout "$test_timeout" -p "$package_parallelism" "$@" "${packages[@]}"
 fi
 
-run_shards() {
+queue_shards() {
   local name_prefix="$1" count="$2" package_dir="$3"
   shift 3
   any_job_selected "$name_prefix" "$count" || return 0
@@ -458,21 +469,52 @@ run_shards() {
       }
       END { print "^(" tests ")$" }
     ' "$tests_file")"
-    run_job "$name_prefix-$((shard + 1))" -vet=off -timeout "$test_timeout" "$@" -run "$regex" "$package_dir"
+    queue_job "$name_prefix-$((shard + 1))" -vet=off -timeout "$test_timeout" "$@" -run "$regex" "$package_dir"
     shard=$((shard + 1))
   done
 }
 
-run_shards daemon "$shard_count" ./internal/daemon "$@"
-run_shards attn "$cli_shard_count" ./cmd/attnd "$@"
+queue_shards attn "$cli_shard_count" ./cmd/attnd "$@"
+queue_shards daemon "$shard_count" ./internal/daemon "$@"
+
+run_worker() {
+  local index=0 status
+  while [ "$index" -lt "${#names[@]}" ]; do
+    if mkdir "$test_root/claim-$index" 2>/dev/null; then
+      status=0
+      "${BASH:-bash}" "$test_root/job-$index.sh" </dev/null >"${logs[$index]}" 2>&1 || status=$?
+      printf '%s\n' "$status" >"$test_root/status-$index"
+    fi
+    index=$((index + 1))
+  done
+}
+
+worker_count="$max_jobs"
+if [ "${#names[@]}" -lt "$worker_count" ]; then
+  worker_count="${#names[@]}"
+fi
+worker_pids=()
+worker=0
+while [ "$worker" -lt "$worker_count" ]; do
+  run_worker &
+  worker_pids+=("$!")
+  worker=$((worker + 1))
+done
 
 failed=0
+worker=0
+while [ "$worker" -lt "${#worker_pids[@]}" ]; do
+  wait "${worker_pids[$worker]}" || failed=1
+  worker=$((worker + 1))
+done
+
 index=0
-while [ "$index" -lt "${#pids[@]}" ]; do
-  if wait "${pids[$index]}"; then
+while [ "$index" -lt "${#names[@]}" ]; do
+  status="$(cat "$test_root/status-$index" 2>/dev/null || echo 1)"
+  if [ "$status" = "0" ]; then
     cat "${logs[$index]}"
   else
-    cat "${logs[$index]}" >&2
+    [ ! -f "${logs[$index]}" ] || cat "${logs[$index]}" >&2
     echo "Go test job failed: ${names[$index]}" >&2
     failed=1
   fi
