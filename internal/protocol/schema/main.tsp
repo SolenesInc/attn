@@ -14386,7 +14386,8 @@ model ChatState {
   // Absent, with branches and writesNotes, in the chat of a bot or of its
   // routine, which only goes on from its end.
   place?: safeint;
-  // How many places nothing follows.
+  // How many places nothing follows, and one more while the live branch ends
+  // with a place that others follow.
   branches?: int32;
   // Beside place: whether the harness that runs the chat answers chat_note.
   writesNotes?: boolean;

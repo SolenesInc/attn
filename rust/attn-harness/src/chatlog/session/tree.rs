@@ -381,10 +381,13 @@ impl Kept {
     }
 
     pub(in super::super) fn tree_at(&self) -> TreeAt {
-        let followed = self.timeline.next.keys().filter(|place| **place != 0);
+        let next = &self.timeline.next;
+        let followed = next.keys().filter(|place| **place != 0).count();
+        let place = self.live_place();
+        let live_is_no_end = next.contains_key(&place);
         TreeAt {
-            place: self.live_place(),
-            branches: (self.timeline.after.len() - followed.count()) as i64,
+            place,
+            branches: (self.timeline.after.len() - followed) as i64 + i64::from(live_is_no_end),
         }
     }
 

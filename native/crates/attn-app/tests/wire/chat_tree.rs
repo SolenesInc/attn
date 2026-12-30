@@ -693,3 +693,33 @@ fn a_failure_stays_in_sight_at_another_place_and_its_key_sends_from_there() {
     assert_eq!(world.daemon.sent_of("chat_dismiss_failure").len(), 1);
     draft_saves(&mut world);
 }
+
+#[test]
+fn a_failed_start_that_is_all_of_the_live_branch_gives_way_to_the_place_that_the_person_looks_at() {
+    let mut world = opened(Daemon::scripted());
+    let failed = json!({"_tag": "end", "id": "end", "entry": 10, "outcome": "failed",
+                        "notStarted": true, "harness": "codex",
+                        "failure": {"kind": "not_started", "text": "", "details": "", "steps": []}});
+    holds(&mut world, 2, "c2", (vec![failed], stands(0, "idle")));
+    world.daemon.emit(SessionStateChangedMessage {
+        session: Session {
+            agent: "codex".into(),
+            state: "idle".into(),
+            failure: Some("not_started".into()),
+            ..chat_session(None)
+        },
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+    let card = "tile.c.chat.failed.end.card";
+    assert!(has(&world, card), "{}", world.screen());
+
+    looks_at(&mut world, 5);
+    assert!(
+        says(&world, "Rename it") && says(&world, "Done.") && !has(&world, card),
+        "{}",
+        world.screen()
+    );
+    press(&mut world, Key::Escape);
+    assert!(has(&world, card) && !says(&world, "Done."));
+}

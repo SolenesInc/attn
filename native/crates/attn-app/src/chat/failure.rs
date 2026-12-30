@@ -743,7 +743,7 @@ impl Failure {
         )
     }
 
-    /// The card of a failed start that is all the chat holds, high in the chat's place.
+    /// The card of a failed start that is all the screen shows of the chat, high in the chat's place.
     pub(super) fn alone(
         &self,
         chat: &Chat,
@@ -751,8 +751,8 @@ impl Failure {
         tiles: &Tiles,
         t: &Tokens,
     ) -> Option<El> {
-        let mut rows = chat.rows();
-        let (Some(row), None, true) = (rows.next(), rows.next(), chat.whole()) else {
+        let mut rows = chat.shown();
+        let (Some(row), None, true) = (rows.next(), rows.next(), chat.shown_whole()) else {
             return None;
         };
         let open = (tiles.tiles.get(at.1)).is_some_and(|tile| self.is_open(tile, at.1));
