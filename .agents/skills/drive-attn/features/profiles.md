@@ -5,7 +5,7 @@ A profile keeps one part of your work separate from the rest. Everything belongs
 | Belongs to one profile | Shared by every profile |
 | --- | --- |
 | Desktops and their tiles, agents and shells, and the ledger | The flow, the keyboard shortcuts except those of module commands, and every setting that `attn settings list` does not mark as a profile setting |
-| The garden, the crew (each profile has its own Chief), automations, asks, notifications, and bots | Outposts |
+| The garden, the crew (each profile has its own Chief), automations, asks, notifications, bots, and instructions for its agents ([agent-guidance.md](agent-guidance.md)) | Outposts |
 | Drafts, quick captures, Recent folders, and the order of the palette's commands | The list of GitHub pull requests, with its muted repositories and authors |
 | Paired phones, senders, and MCP clients, modules, surfaces, artifacts, and the log of model calls | The default Notebook folder, until a profile gets a folder of its own |
 

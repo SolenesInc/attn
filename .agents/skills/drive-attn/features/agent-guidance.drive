@@ -245,6 +245,22 @@ drive "A crew member's launch instructions name the member and its member home"
   told launch_told "$HOME_FOLDER"
   [[ "${TOLD//"$HOME_FOLDER"/}" == *"$NAME"* ]] || _fail "only the path of the member home names the member"
 
+drive "A new agent reads the instructions of its profile while the profile has its own, and none after the profile goes back to the shared ones"
+  FILE=$(./attn settings get profile.instructions.file)
+  RULE="Merge nothing on day $RANDOM."
+  mkdir -p "${FILE%/*}"
+  trap 'attn settings set profile.instructions shared; rm -f "$FILE"' EXIT
+  echo "$RULE" > "$FILE"
+  attn settings set profile.instructions own
+  exits 0
+  starts guide-profile
+  told launch_told "$RULE"
+  attn settings set profile.instructions shared
+  exits 0
+  starts guide-profile-shared
+  told launch_told seed_tend
+  [[ "$TOLD" != *"$RULE"* ]] || _fail "an agent of a profile with the shared instructions is told its text"
+
 drive "attn prompts shows what each input adds to launch instructions, and an agent receives every section of that preview"
   attn prompts list
   prints "session: "
