@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rust testworld outposts cannot pair on macOS: 7 tests fail",
+  "at": "2026-12-30T23:21:54.883Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52839611179",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "a5643fee9586a724a97567e653c3ea37e0892eb8"
+}
