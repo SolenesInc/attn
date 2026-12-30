@@ -23284,6 +23284,9 @@ type TileDocument struct {
 	// Hash corresponds to the JSON schema field "hash".
 	Hash *string `json:"hash,omitempty,omitzero"`
 
+	// NotFound corresponds to the JSON schema field "not_found".
+	NotFound *bool `json:"not_found,omitempty,omitzero"`
+
 	// Review corresponds to the JSON schema field "review".
 	Review *ReviewBundle `json:"review,omitempty,omitzero"`
 

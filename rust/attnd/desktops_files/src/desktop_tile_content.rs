@@ -544,8 +544,8 @@ impl Daemon {
         };
         let read = self.call_tile_documents::<_, Answered>(self.life.ctx(), conn, message);
         let (answer, err) = match read.await {
-            Ok(mut answer) => {
-                let err = answer.error.take();
+            Ok(answer) => {
+                let err = self.tile_document_read_error(&document.host, &answer).await;
                 (answer, err)
             }
             Err(err) => {
@@ -587,6 +587,18 @@ impl Daemon {
             }
             _ => err.to_string(),
         }
+    }
+
+    pub async fn tile_document_read_error(
+        &self,
+        host: &str,
+        document: &Answered,
+    ) -> Option<String> {
+        let err = document.error.as_deref()?;
+        if document.not_found.unwrap_or_default() && !host.is_empty() {
+            return Some(format!("{}: {err}", self.outpost_name(host).await));
+        }
+        Some(err.to_owned())
     }
 
     /// Shows the reviews of the repository again, whose setups changed.

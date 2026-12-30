@@ -370,6 +370,13 @@ impl Daemon {
             Ok(opened) => opened,
             Err(err) => return Err(self.tile_document_error(&host, &err).await.into()),
         };
+        if opened.not_found.unwrap_or_default() {
+            return Err(self
+                .tile_document_read_error(&host, &opened)
+                .await
+                .unwrap_or_default()
+                .into());
+        }
         let problems = opened.review.map(|review| review.problems);
         if host.is_empty() {
             self.bump_local_tile_document(&document.path).await;

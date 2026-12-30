@@ -42,6 +42,8 @@ pub const DOC_CONVERSION_WRITTEN: &str = "doc-conversion-written";
 
 pub const DOC_CONVERSION_REPLACED: &str = "doc-conversion-replaced";
 
+pub const TILE_DOCUMENT_READ_STAT_DONE: &str = "tile-document-read-stat-done";
+
 pub const SEED_BODIES_ADOPTING: &str = "seed-bodies-adopting";
 
 pub const SEED_WAIT_READ: &str = "seed-wait-read";

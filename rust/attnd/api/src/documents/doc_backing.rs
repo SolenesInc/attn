@@ -7,9 +7,7 @@ use attn_protocol::{TileDocumentReadMessage, TileDocumentWriteMessage};
 use attn_rt::{CancelCtx, files};
 
 use crate::prelude::*;
-use attnd_base::documents::doc_backing::{
-    CALL_LIMIT, DocWrite, is_tile_doc_not_found, seed_backing_canonical,
-};
+use attnd_base::documents::doc_backing::{CALL_LIMIT, DocWrite, seed_backing_canonical};
 use attnd_base::garden::error as garden;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -72,18 +70,13 @@ impl DocBacking {
                     profile_id: profile_id.clone(),
                     ..TileDocumentReadMessage::default()
                 };
-                let answer = d.call_tile_document_read(&ctx, asked).await;
-                let refused = match answer {
-                    Ok(document) => match document.error {
-                        None => return Ok(Some(document.content.into_bytes())),
-                        Some(err) => err,
-                    },
-                    Err(err) => err,
-                };
-                if is_tile_doc_not_found(&refused) {
-                    Ok(None)
-                } else {
-                    Err(refused)
+                let document = d.call_tile_document_read(&ctx, asked).await?;
+                if document.not_found.unwrap_or_default() {
+                    return Ok(None);
+                }
+                match document.error {
+                    None => Ok(Some(document.content.into_bytes())),
+                    Some(err) => Err(err),
                 }
             }
             DocBacking::Seed {

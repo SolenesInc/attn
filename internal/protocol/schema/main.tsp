@@ -6051,6 +6051,7 @@ model TileDocument {
   hash?: string;
   version: safeint;
   error?: string;
+  not_found?: boolean;
   // Present for a review document.
   review?: ReviewBundle;
 }

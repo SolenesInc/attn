@@ -14,10 +14,6 @@ pub enum DocWrite {
     Conflict,
 }
 
-pub fn is_tile_doc_not_found(message: &str) -> bool {
-    message.contains("file not found:") || message.contains("no such file or directory")
-}
-
 pub fn seed_backing_doc(body: &SeedBody) -> attndoc::Doc {
     let mut doc = body.resolve_doc();
     if doc.blocks.is_empty() {

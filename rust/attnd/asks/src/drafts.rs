@@ -209,7 +209,7 @@ impl Daemon {
         };
         #[expect(
             clippy::disallowed_methods,
-            reason = "it is a projection: the fact came first"
+            reason = "project_draft runs directly rather than via a desktop-only projection so phone-only drafts sync when no desktop app is open"
         )]
         self.publish_to_profile(&profile, &json!(message));
     }

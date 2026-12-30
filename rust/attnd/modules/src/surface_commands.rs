@@ -124,7 +124,7 @@ impl Daemon {
             Ok(doc) => doc,
             Err(err) => return Err(self.tile_document_error(&host, &err).await.into()),
         };
-        if let Some(reason) = doc.error {
+        if let Some(reason) = self.tile_document_read_error(&host, &doc).await {
             return Err(refuse(CODE_NOT_FOUND, reason).into());
         }
         let parsed = surface::parse_input(doc.content.as_bytes());

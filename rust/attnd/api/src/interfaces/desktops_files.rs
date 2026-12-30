@@ -77,6 +77,8 @@ pub trait DesktopsFilesInterface {
         version: i64,
     );
     async fn tile_document_error(&self, host: &str, err: &PartError) -> String;
+    async fn tile_document_read_error(&self, host: &str, document: &TileDocument)
+    -> Option<String>;
     async fn show_session(
         self: &Arc<Self>,
         client: &Arc<WsClient>,

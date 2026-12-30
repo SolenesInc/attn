@@ -5,13 +5,15 @@
 
 use std::fs;
 use std::os::unix::fs::symlink;
+use std::thread;
 
 use attn_protocol::{
     OpenMarkdownMessage, OpenMarkdownResultMessage, ProfileActionResultMessage,
-    ProfileCreateMessage, ProfileSelectMessage, TileDocumentReadMessage,
+    ProfileCreateMessage, ProfileSelectMessage, Session, TileDocumentReadMessage,
     TileDocumentReadResultMessage,
 };
 use attn_testworld::{App, World};
+use serde_json::json;
 use uuid::Uuid;
 
 fn read_doc(app: &App, profile_id: &str, path: &str) -> TileDocumentReadResultMessage {
@@ -122,4 +124,123 @@ fn the_documents_a_profile_keeps_in_attns_data_folder_open_in_that_profile_alone
     symlink(&kept, &linked).unwrap();
     let refused_link = read_doc(&app, &home_profile, linked.to_str().unwrap());
     assert!(!refused_link.success, "{refused_link:?}");
+}
+
+#[test]
+fn remote_tile_document_missing_errors_classify_by_not_found_alone() {
+    let mut home = World::new(&[]);
+    let outpost = World::new(&[]);
+    let app = home.trusted_app();
+    let paired = home.pair_outpost(&app, "studio", &outpost);
+    let profile_id = app.selected_profile();
+
+    let shop = outpost.path("shop");
+    fs::create_dir_all(&shop).unwrap();
+
+    let cli = home.client();
+    cli.inject_session(Session {
+        id: "s-outpost".into(),
+        label: "s-outpost".into(),
+        directory: shop.to_str().unwrap().into(),
+        agent: "claude".into(),
+        state: "idle".into(),
+        host: Some(paired.id.clone()),
+        profile_id,
+        ..Session::default()
+    });
+
+    let absent = shop.join("absent.md");
+    let refused_absent = cli.refusal_as(
+        "s-outpost",
+        "doc read",
+        json!({"path": absent.to_str().unwrap()}),
+    );
+    assert_eq!(refused_absent.code, "not_found", "{refused_absent:?}");
+
+    let raced = shop.join("raced.md");
+    fs::write(&raced, "# raced\n").unwrap();
+    let stat_done = outpost.pause_at("tile-document-read-stat-done");
+    let raced_arg = raced.to_str().unwrap().to_owned();
+    let cli_for_race = home.client();
+    let reader = thread::spawn(move || {
+        cli_for_race.refusal_as("s-outpost", "doc read", json!({"path": raced_arg}))
+    });
+    let held = stat_done.held();
+    fs::remove_file(&raced).unwrap();
+    held.release();
+    let refused_raced = reader.join().unwrap();
+    assert_eq!(refused_raced.code, "not_found", "{refused_raced:?}");
+
+    let refused_path = outpost.data().join("file not found: secret.md");
+    fs::write(&refused_path, "# secret\n").unwrap();
+    let refused_data = cli.refusal_as(
+        "s-outpost",
+        "doc read",
+        json!({"path": refused_path.to_str().unwrap()}),
+    );
+    assert_ne!(refused_data.code, "not_found", "{refused_data:?}");
+    assert!(
+        refused_data.message.contains("data folder"),
+        "{refused_data:?}"
+    );
+
+    let folder = shop.join("folder.md");
+    fs::create_dir_all(&folder).unwrap();
+    let refused_dir = cli.refusal_as(
+        "s-outpost",
+        "doc read",
+        json!({"path": folder.to_str().unwrap()}),
+    );
+    assert_ne!(refused_dir.code, "not_found", "{refused_dir:?}");
+    assert!(
+        refused_dir.message.contains("not a regular file"),
+        "{refused_dir:?}"
+    );
+
+    let huge = shop.join("too-large.md");
+    fs::write(&huge, vec![b'a'; (1 << 20) + 16]).unwrap();
+    let refused_huge = cli.refusal_as(
+        "s-outpost",
+        "doc read",
+        json!({"path": huge.to_str().unwrap()}),
+    );
+    assert_ne!(refused_huge.code, "not_found", "{refused_huge:?}");
+    assert!(
+        refused_huge.message.contains("too large"),
+        "{refused_huge:?}"
+    );
+
+    let open_missing = OpenMarkdownMessage {
+        host: Some(paired.id.clone()),
+        path: absent.to_str().unwrap().into(),
+        request_id: Some(Uuid::new_v4().to_string()),
+        ..OpenMarkdownMessage::new()
+    };
+    let opened = app.request(
+        &open_missing,
+        "open_markdown_result",
+        |r: &OpenMarkdownResultMessage| r.request_id == open_missing.request_id,
+    );
+    assert!(!opened.success, "{opened:?}");
+
+    let read_req = TileDocumentReadMessage {
+        host: Some(paired.id),
+        profile_id: app.selected_profile(),
+        path: absent.to_str().unwrap().into(),
+        request_id: Some(Uuid::new_v4().to_string()),
+        ..TileDocumentReadMessage::new()
+    };
+    let read_missing = app.request(
+        &read_req,
+        "tile_document_read_result",
+        |r: &TileDocumentReadResultMessage| r.request_id == read_req.request_id,
+    );
+    assert!(!read_missing.success, "{read_missing:?}");
+
+    let open_err = opened.error.as_deref().unwrap_or_default();
+    let read_err = read_missing.error.as_deref().unwrap_or_default();
+    assert!(
+        open_err.starts_with("studio: ") && read_err.starts_with("studio: "),
+        "open_markdown error={open_err:?}, tile_document_read error={read_err:?}"
+    );
 }

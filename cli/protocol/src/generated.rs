@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "227413013ec5";
+pub const PROTOCOL_VERSION: &str = "10d90ea7dee9";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -29825,11 +29825,13 @@ pub struct TileDocument {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_found: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub review: Option<ReviewBundle>,
     pub version: i64,
 }
 
-read_object!(TileDocument requires [0, 4] reads [0 "content" content required, 1 "error" error plain, 2 "hash" hash plain, 3 "review" review plain, 4 "version" version required]);
+read_object!(TileDocument requires [0, 5] reads [0 "content" content required, 1 "error" error plain, 2 "hash" hash plain, 3 "not_found" not_found plain, 4 "review" review plain, 5 "version" version required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct TileDocumentChangedMessage {
     pub cmd: String,

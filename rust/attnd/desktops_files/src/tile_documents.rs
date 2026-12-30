@@ -21,7 +21,7 @@ use attn_rt::clock::FuncTimer;
 use attn_rt::files::{Fs, outside};
 use attn_rt::golang::filepath;
 use attn_rt::receive::{Beside, From, PartError, Recovery, Rules};
-use attn_rt::{BoxFuture, CancelCtx, golang};
+use attn_rt::{BoxFuture, CancelCtx, golang, pausepoint};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -31,6 +31,7 @@ use crate::fs::of_shown_profile;
 use crate::prelude::*;
 use attnd_base::daemon::settings_registry::{canonicalize_for_comparison, normalize_external_root};
 use attnd_base::desktops_files::files::path_under;
+use attnd_base::pausepoints;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -289,42 +290,96 @@ impl TileDocumentWatch {
     }
 }
 
-/// Without waiting for a pipe that nobody writes to.
-pub(super) fn read_text_file(fs: &Fs, path: &str, limit: u64) -> Result<Vec<u8>, String> {
+enum ReadFileError {
+    NotFound(String),
+    Other(String),
+}
+
+impl ReadFileError {
+    fn into_message(self) -> String {
+        match self {
+            ReadFileError::NotFound(err) | ReadFileError::Other(err) => err,
+        }
+    }
+}
+
+fn not_found_document(version: i64, error: String) -> TileDocument {
+    TileDocument {
+        version,
+        error: Some(error),
+        not_found: Some(true),
+        ..TileDocument::default()
+    }
+}
+
+fn read_text_file_checked(fs: &Fs, path: &str, limit: u64) -> Result<Vec<u8>, ReadFileError> {
     if path.trim().is_empty() {
-        return Err("no file is associated with this tile".into());
+        return Err(ReadFileError::Other(
+            "no file is associated with this tile".into(),
+        ));
     }
     let mut how = OpenOptions::new();
     how.read(true).custom_flags(libc::O_NONBLOCK);
     let mut file = fs.open(&how, path).map_err(|err| match err.kind() {
-        std::io::ErrorKind::NotFound => format!("file not found: {path}"),
-        _ => format!("open {path}: {}", golang::text::os_error(&err)),
+        std::io::ErrorKind::NotFound => ReadFileError::NotFound(format!("file not found: {path}")),
+        _ => ReadFileError::Other(format!("open {path}: {}", golang::text::os_error(&err))),
     })?;
-    let failed = |err| format!("read {path}: {}", golang::text::os_error(&err));
+    let failed =
+        |err| ReadFileError::Other(format!("read {path}: {}", golang::text::os_error(&err)));
     let info = file.metadata().map_err(failed)?;
     if !info.is_file() {
-        return Err(format!("not a regular file: {path}"));
+        return Err(ReadFileError::Other(format!("not a regular file: {path}")));
     }
     if info.len() > limit {
-        return Err(format!(
+        return Err(ReadFileError::Other(format!(
             "file is too large to preview ({} bytes, max {limit})",
             info.len()
-        ));
+        )));
     }
     let mut content = Vec::new();
     let read = file.by_ref().take(limit + 1).read_to_end(&mut content);
     read.map_err(failed)?;
     if content.len() as u64 > limit {
-        return Err(format!(
+        return Err(ReadFileError::Other(format!(
             "file is too large to preview (more than {limit} bytes)"
-        ));
+        )));
     }
     Ok(content)
 }
 
-pub(super) async fn read_markdown_file(path: &str) -> Result<Vec<u8>, String> {
+/// Without waiting for a pipe that nobody writes to.
+pub(super) fn read_text_file(fs: &Fs, path: &str, limit: u64) -> Result<Vec<u8>, String> {
+    read_text_file_checked(fs, path, limit).map_err(ReadFileError::into_message)
+}
+
+async fn read_markdown_file_checked(path: &str) -> Result<Vec<u8>, ReadFileError> {
     let path = path.to_owned();
-    outside(move |fs| read_text_file(fs, &path, MAX_MARKDOWN_BYTES)).await
+    outside(move |fs| read_text_file_checked(fs, &path, MAX_MARKDOWN_BYTES)).await
+}
+
+async fn check_document_read(d: &Daemon, profile: &str, path: &str) -> Result<(), ReadFileError> {
+    if profile.is_empty() {
+        return Err(ReadFileError::Other(DOCUMENT_OF_NO_PROFILE.into()));
+    }
+    match d.open_document_here(profile, path).await {
+        Ok(_) => Ok(()),
+        Err(Error::NoFile(none)) => {
+            let is_missing = !none.irregular;
+            let machine = d.name_of_this_machine().await;
+            let message = Error::NoFile(held::NoFile { machine, ..none }).to_string();
+            match is_missing {
+                true => Err(ReadFileError::NotFound(message)),
+                false => Err(ReadFileError::Other(message)),
+            }
+        }
+        Err(err) => Err(ReadFileError::Other(err.to_string())),
+    }
+}
+
+pub(super) async fn read_markdown_file(path: &str) -> Result<Vec<u8>, String> {
+    read_markdown_file_checked(path)
+        .await
+        .map_err(ReadFileError::into_message)
 }
 
 #[methods]
@@ -391,14 +446,27 @@ impl Daemon {
         ctx: CancelCtx,
         msg: TileDocumentReadMessage,
     ) -> Result<TileDocument, PartError> {
+        if msg.profile_id.is_empty() {
+            return Err(DOCUMENT_OF_NO_PROFILE.into());
+        }
         let path = msg.path;
         let named = path.clone();
         let there = outside(move |fs| fs.metadata(&named).map(drop)).await;
-        there.map_err(|err| match err.kind() {
-            std::io::ErrorKind::NotFound => format!("file not found: {path}"),
-            _ => format!("stat {path}: {}", golang::text::os_error(&err)),
-        })?;
-        self.allowed_document_read(&msg.profile_id, &path).await?;
+        if let Err(err) = there {
+            return match err.kind() {
+                std::io::ErrorKind::NotFound => {
+                    Ok(not_found_document(0, format!("file not found: {path}")))
+                }
+                _ => Err(format!("stat {path}: {}", golang::text::os_error(&err)).into()),
+            };
+        }
+        pausepoint::at(pausepoints::TILE_DOCUMENT_READ_STAT_DONE).await;
+        if let Err(err) = check_document_read(&self, &msg.profile_id, &path).await {
+            return match err {
+                ReadFileError::NotFound(err) => Ok(not_found_document(0, err)),
+                ReadFileError::Other(err) => Err(err.into()),
+            };
+        }
         if msg.editor.unwrap_or_default() {
             return Ok(self.read_editor_document(&path).await);
         }
@@ -406,9 +474,12 @@ impl Daemon {
             version: self.desktops_files.tile_documents.version(&path).await,
             ..TileDocument::default()
         };
-        let content = match read_markdown_file(&path).await {
+        let content = match read_markdown_file_checked(&path).await {
             Ok(content) => content,
-            Err(err) => {
+            Err(ReadFileError::NotFound(err)) => {
+                return Ok(not_found_document(answer.version, err));
+            }
+            Err(ReadFileError::Other(err)) => {
                 answer.error = Some(err);
                 return Ok(answer);
             }
@@ -433,8 +504,9 @@ impl Daemon {
         let named = path.to_owned();
         let limit = fsdoc::MAX_FILE_SIZE;
         let read = outside(move |fs| {
-            let content = read_text_file(fs, &named, limit)?;
-            String::from_utf8(content).map_err(|_| format!("{named} is not UTF-8 text"))
+            let content = read_text_file_checked(fs, &named, limit)?;
+            String::from_utf8(content)
+                .map_err(|_| ReadFileError::Other(format!("{named} is not UTF-8 text")))
         });
         match read.await {
             Ok(content) => TileDocument {
@@ -443,7 +515,8 @@ impl Daemon {
                 content,
                 ..TileDocument::default()
             },
-            Err(err) => TileDocument {
+            Err(ReadFileError::NotFound(err)) => not_found_document(version, err),
+            Err(ReadFileError::Other(err)) => TileDocument {
                 version,
                 error: Some(err),
                 ..TileDocument::default()
@@ -456,17 +529,9 @@ impl Daemon {
         profile: &str,
         path: &str,
     ) -> Result<(), String> {
-        if profile.is_empty() {
-            return Err(DOCUMENT_OF_NO_PROFILE.into());
-        }
-        match self.open_document_here(profile, path).await {
-            Ok(_) => Ok(()),
-            Err(Error::NoFile(none)) => {
-                let machine = self.name_of_this_machine().await;
-                Err(Error::NoFile(held::NoFile { machine, ..none }).to_string())
-            }
-            Err(err) => Err(err.to_string()),
-        }
+        check_document_read(self, profile, path)
+            .await
+            .map_err(ReadFileError::into_message)
     }
 
     async fn open_document_here(&self, profile: &str, path: &str) -> held::Opened {
@@ -586,18 +651,18 @@ impl Daemon {
             return;
         }
         let (asked, host) = (msg.profile_id.clone(), msg.host.clone());
+        let host = host.as_deref().unwrap_or_default();
         let read = self.call_for_shown_profile::<_, TileDocument>(&from.profile, &asked, msg);
         match read.await {
-            Err(err) => {
-                let host = host.as_deref().unwrap_or_default();
-                result.error = Some(self.tile_document_error(host, &err).await);
-            }
-            Ok(document) if document.error.is_some() => result.error = document.error,
-            Ok(document) => {
-                result.success = true;
-                result.content = Some(document.content);
-                result.hash = document.hash;
-            }
+            Err(err) => result.error = Some(self.tile_document_error(host, &err).await),
+            Ok(document) => match self.tile_document_read_error(host, &document).await {
+                Some(err) => result.error = Some(err),
+                None => {
+                    result.success = true;
+                    result.content = Some(document.content);
+                    result.hash = document.hash;
+                }
+            },
         }
         self.send_to_client(&from.client, &result);
     }
