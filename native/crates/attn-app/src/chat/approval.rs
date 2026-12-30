@@ -424,6 +424,7 @@ fn answer(
         words: words.clone(),
         ..ChatApproveMessage::new()
     };
+    super::talk::clear_refused(state, session);
     let owner = session.to_owned();
     let then = move |state: &mut State, answer: Answer, tx: &mut Tx| {
         let Err(why) = answer.outcome() else {
@@ -435,9 +436,8 @@ fn answer(
         if let Some(words) = words {
             super::talk::give_back_words(state, &owner, words);
         }
-        state
-            .window
-            .notify(format!("Could not answer the call: {why}"), tx);
+        super::talk::refuse(state, &owner, "Could not send your answer", why);
+        state.tick(tx);
     };
     state.ask_as(message.request_id.clone(), &message, then, tx);
 }

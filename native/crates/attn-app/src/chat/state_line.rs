@@ -134,23 +134,32 @@ fn live_line(
         Some(since) => format!("{doing} for {}", elapsed(now_ms - since as i64)),
         None => doing.to_owned(),
     };
-    let (status, ink, mark) = match state.get("status").and_then(Value::as_str) {
-        Some("working") if super::approval::waits(tile) => {
-            ("Needs your OK".to_owned(), t.warning, LiveMark::None)
-        }
-        Some("working") if bots_own => return None,
-        Some("working") => (
-            busy("Working"),
-            t.state_working,
-            if still {
-                LiveMark::Still
-            } else {
-                LiveMark::Moving
-            },
-        ),
-        Some("compacting") => (busy("Compacting"), t.state_working, LiveMark::None),
-        _ => return None,
-    };
+    let (status, ink, mark) =
+        if let Some(since) = state.get("stoppingSince").and_then(Value::as_f64) {
+            (
+                format!("Stopping for {}", elapsed(now_ms - since as i64)),
+                t.text_secondary,
+                LiveMark::None,
+            )
+        } else {
+            match state.get("status").and_then(Value::as_str) {
+                Some("working") if super::approval::waits(tile) => {
+                    ("Needs your OK".to_owned(), t.warning, LiveMark::None)
+                }
+                Some("working") if bots_own => return None,
+                Some("working") => (
+                    busy("Working"),
+                    t.state_working,
+                    if still {
+                        LiveMark::Still
+                    } else {
+                        LiveMark::Moving
+                    },
+                ),
+                Some("compacting") => (busy("Compacting"), t.state_working, LiveMark::None),
+                _ => return None,
+            }
+        };
     let has_live = tile.live.current.is_some() || tile.live.thoughts > 0;
     let calls = has_live.then(|| LiveCalls {
         count: tile.live.count,
@@ -279,14 +288,23 @@ fn working_next_change(state: &State, now_ms: i64, window_visible: bool) -> Opti
             .facts
             .chats
             .get(session)
-            .filter(|chat| !super::approval::waits(tile) && tile.works(chat))
+            .filter(|chat| tile.works(chat))
             .and_then(|chat| chat.state())
             .filter(|chat_state| {
+                let stopping = chat_state
+                    .get("stoppingSince")
+                    .and_then(Value::as_f64)
+                    .is_some();
                 let compacts =
                     chat_state.get("status").and_then(Value::as_str) == Some("compacting");
-                compacts || super::bot_of(&state.facts, session).is_none()
+                stopping
+                    || !super::approval::waits(tile)
+                        && (compacts || super::bot_of(&state.facts, session).is_none())
             })
-            .is_some_and(|state| state.get("since").and_then(Value::as_f64).is_some())
+            .is_some_and(|state| {
+                state.get("stoppingSince").and_then(Value::as_f64).is_some()
+                    || state.get("since").and_then(Value::as_f64).is_some()
+            })
     });
     working.then(|| (now_ms / 1000 + 1) * 1000)
 }

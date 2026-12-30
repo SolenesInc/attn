@@ -1790,6 +1790,25 @@ pub fn chat_icon_action(
         .focusable(true)
 }
 
+/// Disabled circular button shown in place of Stop while waiting for the agent to stop.
+pub fn chat_stopping_action(key: impl Into<String>, still: bool, t: &Tokens) -> El {
+    let ring = icon(&crate::icon::WORKING, IconSize::Small, t.text_dimmed);
+    let ring = match still {
+        true => ring,
+        false => ring.looping(LoopSpec::rotation(RING_TURN).fps(RING_FPS)),
+    };
+    let circle = row()
+        .size(CIRCLE_ACTION, CIRCLE_ACTION)
+        .center()
+        .fill(t.bg_elevated)
+        .child(ring);
+    door::corner(circle, Radius::Round)
+        .key(key.into())
+        .role("button")
+        .label("Stopping")
+        .disabled(true)
+}
+
 pub enum ComposerTop {
     Away(El),
     Offer(El),

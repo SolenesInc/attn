@@ -10,9 +10,9 @@ use attn_protocol::{
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     ActionTone, Block, Chipped, ComposerTop, Popover, Waiting, WaitingAs, chat_command_drawer,
-    chat_command_row, chat_composer_card, chat_composer_offer, chat_dock, chat_field,
-    chat_icon_action, chat_queue_tray, chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
-    chat_writing_area,
+    chat_command_row, chat_composer_card, chat_composer_offer, chat_dock, chat_failure_bar,
+    chat_field, chat_icon_action, chat_queue_tray, chat_stash_drawer, chat_stash_row,
+    chat_stash_shoulder, chat_stopping_action, chat_writing_area,
 };
 use attn_ui::glyph;
 use attn_ui::icon;
@@ -33,7 +33,7 @@ use crate::accounts::Harness;
 use crate::draft_keeping::Kept;
 use crate::harness::catalog::CHAT_KIND;
 use crate::markdown::images;
-use crate::requests::{Answer, Failure, Refused};
+use crate::requests::{Answer, Failure};
 use crate::settings::catalogs;
 use crate::settings::chat::{StartOffer, StartTaken};
 use crate::settings::route::providers::{self, Availability};
@@ -116,6 +116,13 @@ impl Attempt {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RefusedPress {
+    sentence: String,
+    details: Option<String>,
+    open: bool,
+}
+
 pub(crate) struct Talk {
     pub(super) draft: TextEdit,
     /// Every picture pasted since the last send. The chips in `draft` say which of them go.
@@ -127,6 +134,8 @@ pub(crate) struct Talk {
     attempt: Option<Attempt>,
     /// The limit whose warning the person closed. Until it resets, a message goes without another.
     closed_limit: Option<LimitPeriod>,
+    /// The press in this chat that did not work, until dismissed or the next action in this chat.
+    refused: Option<RefusedPress>,
     stops: Vec<String>,
     /// The sends from another place, until the chat went on there or gave the words back.
     moves: Vec<String>,
@@ -157,6 +166,7 @@ impl Default for Talk {
             pending_sends: PendingMutations::new(0, 1),
             attempt: None,
             closed_limit: None,
+            refused: None,
             stops: Vec::new(),
             moves: Vec::new(),
             writing: false,
@@ -489,6 +499,15 @@ pub(super) fn idle(chat: &Chat) -> bool {
     status(chat) == Some("idle")
 }
 
+pub(super) fn stopping(chat: &Chat) -> bool {
+    working(chat)
+        && chat
+            .state()
+            .and_then(|state| state.get("stoppingSince"))
+            .and_then(Value::as_f64)
+            .is_some()
+}
+
 fn slash_commands(chat: &Chat) -> Vec<SlashCommand> {
     let Some(items) = chat.state().and_then(|s| s.get("commands")?.as_array()) else {
         return Vec::new();
@@ -778,16 +797,139 @@ pub(super) fn close_limit(state: &mut State, session: &str, limit: LimitPeriod, 
     state.tick(tx);
 }
 
+pub(super) fn refuse(
+    state: &mut State,
+    session: &str,
+    sentence: impl Into<String>,
+    details: impl Into<String>,
+) {
+    let sentence = sentence.into();
+    let details = details.into();
+    let details = (!details.is_empty() && details != sentence).then_some(details);
+    talk_of(state, session).refused = Some(RefusedPress {
+        sentence,
+        details,
+        open: false,
+    });
+    changed(state);
+}
+
+pub(super) fn clear_refused(state: &mut State, session: &str) -> bool {
+    let cleared = state
+        .window
+        .desk
+        .chats
+        .talks
+        .get_mut(session)
+        .is_some_and(|talk| talk.refused.take().is_some());
+    if cleared {
+        changed(state);
+    }
+    cleared
+}
+
+pub(super) fn close_refused(state: &mut State, session: &str, tx: &mut Tx) -> bool {
+    let closed = clear_refused(state, session);
+    if closed {
+        focus_composer(state, session, tx);
+    }
+    closed
+}
+
+fn toggle_refused_details(state: &mut State, session: &str) {
+    if let Some(refused) = state
+        .window
+        .desk
+        .chats
+        .talks
+        .get_mut(session)
+        .and_then(|talk| talk.refused.as_mut())
+    {
+        refused.open = !refused.open;
+        changed(state);
+    }
+}
+
+pub(super) fn act_or_refuse<M: serde::Serialize>(
+    state: &mut State,
+    session: &str,
+    sentence: &'static str,
+    build: impl FnOnce(String) -> M,
+    ok: impl FnOnce(&mut State, &mut Tx) + 'static,
+    tx: &mut Tx,
+) {
+    clear_refused(state, session);
+    let owner = session.to_owned();
+    state.ask(
+        build,
+        move |state, answer, tx| match answer.outcome() {
+            Ok(_) => ok(state, tx),
+            Err(why) => {
+                refuse(state, &owner, sentence, why);
+                state.tick(tx);
+            }
+        },
+        tx,
+    );
+}
+
+fn refused_bar(pane: &str, session: &str, talk: &Talk, t: &Tokens) -> Option<El> {
+    let refused = talk.refused.as_ref()?;
+    let key = format!("tile.{pane}.chat.refused");
+    let details = refused.details.as_ref().map(|_| {
+        let session = session.to_owned();
+        let label = match refused.open {
+            true => "Hide details",
+            false => "Details",
+        };
+        let toggle = Button::new(label)
+            .look(Look::Quiet)
+            .size(Size::Compact)
+            .on_press(move |state: &mut State| toggle_refused_details(state, &session))
+            .build(t);
+        El::from(toggle).key(format!("{key}.details"))
+    });
+    let error = refused
+        .details
+        .clone()
+        .filter(|_| refused.open)
+        .map(|details| (format!("{key}.error"), details));
+    let close_session = session.to_owned();
+    let close = icon_button(
+        format!("{key}.dismiss"),
+        "Dismiss",
+        &rune_kit::glyphs::CLOSE,
+        IconSize::Small,
+    )
+    .on_press(move |state: &mut State, tx: &mut Tx| {
+        close_refused(state, &close_session, tx);
+        state.tick(tx);
+    })
+    .build(t)
+    .into();
+    Some(chat_failure_bar(
+        key,
+        refused.sentence.clone(),
+        None,
+        (details, error),
+        Vec::new(),
+        Some(close),
+        t,
+    ))
+}
+
 pub(super) fn dismiss_failure(state: &mut State, session: &str, tx: &mut Tx) {
     let of = session.to_owned();
-    state.act(
+    act_or_refuse(
+        state,
+        session,
+        "Could not close this card",
         |request_id| ChatDismissFailureMessage {
             request_id,
             session_id: of,
             ..ChatDismissFailureMessage::new()
         },
-        Refused::Prefixed("Could not dismiss the failure"),
-        |_, _, _| {},
+        |_, _| {},
         tx,
     );
     focus_composer(state, session, tx);
@@ -799,6 +941,7 @@ pub(super) fn closed_limit(state: &State, session: &str, limit: &LimitPeriod) ->
 }
 
 fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
+    clear_refused(state, session);
     let from = talk_of(state, session).start();
     let composed = talk_of(state, session).composed();
     if let Some(command) = bare_command(&from, &composed)
@@ -939,6 +1082,7 @@ pub(super) fn uploading(state: &mut State, session: &str, id: &str) {
 }
 
 pub(super) fn attach(state: &mut State, session: &str, held: Held) {
+    clear_refused(state, session);
     let talk = talk_of(state, session);
     let used = talk.attached();
     let number = (1..)
@@ -953,6 +1097,7 @@ pub(super) fn attach(state: &mut State, session: &str, held: Held) {
 }
 
 pub(super) fn attach_file(state: &mut State, session: &str, file: files::Attached) {
+    clear_refused(state, session);
     let talk = talk_of(state, session);
     talk.writing = false;
     talk.history_nav = None;
@@ -1018,7 +1163,13 @@ fn file_failed(state: &mut State, session: &str, id: &str, why: &str, tx: &mut T
     if !wanted {
         return;
     }
-    (state.window).notify(format!("Could not attach {}: {why}", file.name), tx);
+    refuse(
+        state,
+        session,
+        format!("Could not attach {}", file.name),
+        why,
+    );
+    state.tick(tx);
 }
 
 fn take_back_button(row: &str, session: &str, file: &str, t: &Tokens) -> El {
@@ -1097,7 +1248,7 @@ pub(super) fn uploaded(
         talk.remove_chip(id);
         talk.pictures.retain(|at| at.held.picture.id != id);
         images::forget_chat(state, session, id);
-        (state.window).notify(format!("Could not attach the picture: {why}"), tx);
+        refuse(state, session, "Could not attach the picture", why);
         restore::ask(state, session, tx);
     }
     send_uploaded(state, session, tx);
@@ -1229,9 +1380,7 @@ fn answered(
     changed(state);
     restore::ask(state, session, tx);
     if !needs_model {
-        state
-            .window
-            .notify(format!("Could not send to the chat: {why}"), tx);
+        refuse(state, session, "Could not send", why);
         let Some((h, _)) = &pick else { return };
         if !recheck || providers::connections(state, h).is_empty() {
             return;
@@ -1317,6 +1466,15 @@ fn follow_attempt(state: &mut State, session: &str, tx: &mut Tx) {
 }
 
 pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
+    if state
+        .facts
+        .chats
+        .get(session)
+        .is_some_and(|chat| stopping(chat))
+    {
+        return;
+    }
+    clear_refused(state, session);
     let request = state.next_request_id();
     let talk = talk_of(state, session);
     talk.stops.push(request.clone());
@@ -1332,11 +1490,20 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
         session_id: session.to_owned(),
         ..ChatStopMessage::new()
     };
-    state.act_as(
+    let owner = session.to_owned();
+    let asked = request.clone();
+    state.ask_as(
         request,
         &message,
-        Refused::Prefixed("Could not stop the chat"),
-        |_, _, _| {},
+        move |state, answer, tx| {
+            if let Err(why) = answer.outcome() {
+                let talk = talk_of(state, &owner);
+                talk.stop_pending = false;
+                talk.stops.retain(|id| *id != asked);
+                refuse(state, &owner, "Could not stop", why);
+                state.tick(tx);
+            }
+        },
         tx,
     );
 }
@@ -1412,7 +1579,10 @@ fn give_back_stopped(state: &mut State, session: &str, tx: &mut Tx) {
     changed(state);
     restore::ask(state, session, tx);
     if let Some(why) = stayed {
-        state.window.notify(why, tx);
+        let details = why
+            .strip_prefix("The chat did not go on from there: ")
+            .unwrap_or(&why);
+        refuse(state, session, "Could not go back", details);
     }
 }
 
@@ -1502,16 +1672,18 @@ pub(super) fn compact(state: &mut State, session: &str, tx: &mut Tx) {
     if set_up(state, session, tx) {
         return;
     }
-    let session = session.to_owned();
-    state.act(
+    let of = session.to_owned();
+    act_or_refuse(
+        state,
+        session,
+        "Could not compact",
         |request_id| ChatSendMessage {
             request_id,
-            session_id: session,
+            session_id: of,
             text: "/compact".into(),
             ..ChatSendMessage::new()
         },
-        Refused::Prefixed("Could not compact the chat"),
-        |_, _, _| {},
+        |_, _| {},
         tx,
     );
 }
@@ -1523,15 +1695,17 @@ fn continue_run(state: &mut State, session: &str, tx: &mut Tx) {
 }
 
 fn go_on(state: &mut State, session: &str, tx: &mut Tx) {
-    let session = session.to_owned();
-    state.act(
+    let of = session.to_owned();
+    act_or_refuse(
+        state,
+        session,
+        "Could not continue",
         |request_id| ChatContinueMessage {
             request_id,
-            session_id: session,
+            session_id: of,
             ..ChatContinueMessage::new()
         },
-        Refused::Prefixed("Could not continue the chat"),
-        |_, _, _| {},
+        |_, _| {},
         tx,
     );
 }
@@ -1663,7 +1837,7 @@ pub(super) fn dock(
     talk: &Talk,
     (tiles, stash, pictures): (&Tiles, &[StashEntry], &crate::markdown::images::Pictures),
     (chip, bar, live, meter): (Option<&super::Chip>, Option<El>, Option<El>, Option<El>),
-    (panel, bot_name): (Option<El>, Option<&str>),
+    (panel, bot_name, still): (Option<El>, Option<&str>, bool),
     t: &Tokens,
 ) -> El {
     let stash_count = stash.len();
@@ -1749,7 +1923,7 @@ pub(super) fn dock(
         && chip.is_none_or(|chip| chip.warning.is_none())
         && talk.showing().is_none()
         && was_stopped(chat);
-    let acts = composer_actions((pane, session), chat, talk, (tile, can_continue), t);
+    let acts = composer_actions((pane, session), chat, talk, (tile, can_continue, still), t);
     let offer = chip
         .and_then(|chip| chip.words.as_ref()?.said().offer_start)
         .map(|offer| ComposerTop::Offer(start_offer((pane, session), offer, t)));
@@ -1769,9 +1943,11 @@ pub(super) fn dock(
         t,
     )
     .key(format!("tile.{pane}.chat.composer.card"));
+    let press_bar = refused_bar(pane, session, talk, t);
     let parts = live
         .into_iter()
         .chain(bar)
+        .chain(press_bar)
         .chain(slash_drawer)
         .chain(shoulder)
         .chain(stash_drawer)
@@ -2860,9 +3036,11 @@ fn composer_keys(
             let chat = state.facts.chats.get(session);
             let tile = state.window.desk.chats.tiles.get(session);
             let is_working = chat.zip(tile).is_some_and(|(chat, tile)| tile.works(chat));
-            if is_working {
+            let is_stopping = chat.is_some_and(|chat| stopping(chat));
+            if is_working && !is_stopping {
                 stop(state, session, tx);
-            } else if !super::failure::close_failure(state, session, tx)
+            } else if !close_refused(state, session, tx)
+                && !super::failure::close_failure(state, session, tx)
                 && !super::tree::close(state, (pane, session), tx)
                 && !place::escaped(state, (pane, session), again, tx)
             {
@@ -2880,11 +3058,12 @@ fn composer_actions(
     (pane, session): (&str, &str),
     chat: &Chat,
     talk: &Talk,
-    (tile, can_continue): (Option<&Tile>, bool),
+    (tile, can_continue, still): (Option<&Tile>, bool, bool),
     t: &Tokens,
 ) -> Vec<El> {
     let waits = tile.is_some_and(super::approval::waits);
     let works = tile.map_or(working(chat), |tile| tile.works(chat));
+    let is_stopping = works && stopping(chat);
     let has_message = composer_md::has_message(&talk.draft);
     let act = |glyph: &'static rune::Icon,
                label: &'static str,
@@ -2897,16 +3076,20 @@ fn composer_actions(
             .description(hint)
             .on_press(move |state: &mut State, tx: &mut Tx| run(state, &session, tx))
     };
+    let stop_button = |hint: &str| match is_stopping {
+        true => chat_stopping_action(format!("tile.{pane}.chat.stop"), still, t),
+        false => act(
+            &icon::STOP_SOLID,
+            "Stop",
+            "stop",
+            hint.to_owned(),
+            ActionTone::Danger,
+            stop,
+        ),
+    };
     if talk.away.is_some() {
         if works {
-            return vec![act(
-                &icon::STOP_SOLID,
-                "Stop",
-                "stop",
-                "Escape at the latest place".to_owned(),
-                ActionTone::Danger,
-                stop,
-            )];
+            return vec![stop_button("Escape at the latest place")];
         }
         let refused = place::cannot_send(chat, talk, tile);
         let tone = match has_message && refused.is_none() {
@@ -2945,14 +3128,7 @@ fn composer_actions(
             (&icon::STEER, "Steer", hint, tone)
         };
         acts.push(act(glyph, label, "send", hint, tone, send_click));
-        acts.push(act(
-            &icon::STOP_SOLID,
-            "Stop",
-            "stop",
-            "Escape".to_owned(),
-            ActionTone::Danger,
-            stop,
-        ));
+        acts.push(stop_button("Escape"));
     } else {
         if can_continue {
             acts.push(act(
@@ -3026,10 +3202,14 @@ pub(crate) fn model_target(session: &str) -> RouteTarget {
                 && running_model(state, &session).as_deref() == Some(&route.model);
             let switches =
                 machine_and_agent(state, &session).is_some_and(|(_, agent)| agent != route.harness);
-            state.act(
+            let of = session.clone();
+            act_or_refuse(
+                state,
+                &session,
+                "Could not switch the model",
                 |request_id| ChatModelMessage {
                     request_id,
-                    session_id: session,
+                    session_id: of,
                     harness: switches.then_some(route.harness),
                     model: if keeps_model {
                         String::new()
@@ -3039,8 +3219,7 @@ pub(crate) fn model_target(session: &str) -> RouteTarget {
                     effort: Some(route.effort).filter(|effort| !effort.is_empty()),
                     ..ChatModelMessage::new()
                 },
-                Refused::Prefixed("Could not switch the model"),
-                |_, _, _| {},
+                |_, _| {},
                 tx,
             );
         },

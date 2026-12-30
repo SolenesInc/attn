@@ -40,6 +40,7 @@ pub(super) fn counted(count: usize) -> String {
 }
 
 pub(super) fn add(state: &mut State, session: &str, image: &ClipboardImage, tx: &mut Tx) {
+    talk::clear_refused(state, session);
     let png: Arc<[u8]> = image.png().into();
     if png.len() > crate::scripts::PASTE_LIMIT {
         let said = format!(
@@ -47,7 +48,8 @@ pub(super) fn add(state: &mut State, session: &str, image: &ClipboardImage, tx: 
             png.len().div_ceil(1024 * 1024),
             crate::scripts::PASTE_LIMIT / (1024 * 1024)
         );
-        state.window.notify(said, tx);
+        talk::refuse(state, session, "Could not attach the picture", said);
+        state.tick(tx);
         return;
     }
     let (width, height) = image.size();

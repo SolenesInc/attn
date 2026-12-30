@@ -111,9 +111,9 @@ pub use chat::{
     chat_field, chat_from_line, chat_given, chat_icon_action, chat_live_card, chat_live_line,
     chat_measure, chat_meter, chat_notice, chat_over_card, chat_pictures, chat_queue_tray,
     chat_reply_dots, chat_row, chat_rows, chat_scroll_to_end, chat_stash_drawer, chat_stash_row,
-    chat_stash_shoulder, chat_writing_area, folded_body, minimap_preview, minimap_tick,
-    person_said, said_chip, spaced_row, thought_row, thought_said, within_work, work_line,
-    work_rail,
+    chat_stash_shoulder, chat_stopping_action, chat_writing_area, folded_body, minimap_preview,
+    minimap_tick, person_said, said_chip, spaced_row, thought_row, thought_said, within_work,
+    work_line, work_rail,
 };
 pub use chat_tree::{
     CHAT_TREE_BESIDE, CHAT_TREE_ROW, ChatTreeLines, TreePlace, chat_changed_line, chat_line_counts,

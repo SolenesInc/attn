@@ -983,6 +983,47 @@ macro_rules! failed_starts {
 
 failed_starts! { claude pi attnx }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_state_survives_restart_and_shows_interrupted_on_stop_claude() {
+    let mut stage = Stage::new("claude", None);
+    play::stopping::claude_survives_restart_and_shows_interrupted(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_state_hides_interrupted_when_run_ends_failed_claude() {
+    let mut stage = Stage::new("claude", None);
+    play::stopping::claude_hides_interrupted_when_failed(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_state_survives_restart_and_shows_interrupted_on_stop_acp() {
+    let mut stage = Stage::new("opencode", None);
+    play::stopping::acp_survives_restart_and_shows_interrupted(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_state_hides_interrupted_when_run_ends_failed_acp() {
+    let mut stage = Stage::new("opencode", None);
+    play::stopping::acp_hides_interrupted_when_failed(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_state_survives_restart_and_shows_interrupted_on_stop_attnx() {
+    let mut stage = Stage::new("attnx", None);
+    play::stopping::attnx_survives_restart_and_shows_interrupted(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_state_hides_interrupted_when_run_ends_failed_attnx() {
+    let mut stage = Stage::new("attnx", None);
+    play::stopping::attnx_hides_interrupted_when_failed(&mut stage).await;
+    stage.end().await;
+}
 /// Sessions in which chance picks what the person, the program and the clock do. They reach what no recording does.
 macro_rules! random_sessions {
     ($($name:ident: $harness:literal $recording:literal $seed:literal;)*) => {$(

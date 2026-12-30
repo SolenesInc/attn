@@ -152,9 +152,24 @@ fn a_refused_mode_says_why() {
     world.settle();
     world.gesture(|app| app.click(Target::key(format!("{CHIP}.auto"))));
     world.settle();
-    let screen = world.screen().to_string();
-    assert!(
-        screen.contains("Could not switch the permission mode: OpenCode has no Auto"),
-        "{screen}"
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.says"))
+            .and_then(|n| n.name),
+        Some("Could not change the mode".to_owned()),
+        "{}",
+        world.screen()
+    );
+    world.gesture(|app| app.click(Target::key("tile.c.chat.refused.details")));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.error"))
+            .and_then(|n| n.name),
+        Some("OpenCode has no Auto".to_owned()),
+        "{}",
+        world.screen()
     );
 }

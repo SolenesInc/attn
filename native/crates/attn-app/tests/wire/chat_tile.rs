@@ -2107,10 +2107,25 @@ fn a_chat_s_picker_lists_the_harnesses_that_run_chats_then_their_models_on_the_r
         [json!({"cmd": "chat_model", "session_id": SESSION, "harness": "codex", "model": "gpt-b"})],
         "a model of another harness names its harness"
     );
-    let screen = world.screen().to_string();
-    assert!(
-        screen.contains("Could not switch the model: a chat cannot switch to codex"),
-        "the picker's refusal shows:\n{screen}"
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.says"))
+            .and_then(|n| n.name),
+        Some("Could not switch the model".to_owned()),
+        "the picker's refusal shows:\n{}",
+        world.screen()
+    );
+    world.gesture(|app| app.click(Target::key("tile.c.chat.refused.details")));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.error"))
+            .and_then(|n| n.name),
+        Some("a chat cannot switch to codex: not offered".to_owned()),
+        "the picker's refusal details show:\n{}",
+        world.screen()
     );
 }
 

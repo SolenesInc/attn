@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "1bb033a4b399";
+pub const PROTOCOL_VERSION: &str = "50e92297cd53";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -6477,12 +6477,14 @@ pub struct ChatState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stopTarget: Option<ChatStopTarget>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub stoppingSince: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tokens: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub writesNotes: Option<bool>,
 }
 
-read_object!(ChatState requires [14] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "branches" branches plain, 3 "commands" commands many_or_none, 4 "compactThreshold" compactThreshold plain, 5 "compaction" compaction plain, 6 "context" context plain, 7 "contextWindow" contextWindow plain, 8 "inbox" inbox many_or_none, 9 "model" model plain, 10 "permission" permission plain, 11 "place" place plain, 12 "silent" silent plain, 13 "since" since plain, 14 "status" status required, 15 "stopTarget" stopTarget plain, 16 "tokens" tokens plain, 17 "writesNotes" writesNotes plain]);
+read_object!(ChatState requires [14] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "branches" branches plain, 3 "commands" commands many_or_none, 4 "compactThreshold" compactThreshold plain, 5 "compaction" compaction plain, 6 "context" context plain, 7 "contextWindow" contextWindow plain, 8 "inbox" inbox many_or_none, 9 "model" model plain, 10 "permission" permission plain, 11 "place" place plain, 12 "silent" silent plain, 13 "since" since plain, 14 "status" status required, 15 "stopTarget" stopTarget plain, 16 "stoppingSince" stoppingSince plain, 17 "tokens" tokens plain, 18 "writesNotes" writesNotes plain]);
 pub type ChatStatus = String;
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatStopMessage {

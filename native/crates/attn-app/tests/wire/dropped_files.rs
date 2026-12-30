@@ -276,10 +276,25 @@ fn a_file_that_cannot_be_brought_gives_the_waiting_message_back_and_says_why() {
 
     assert_eq!(composed(&world), "is this right?");
     assert!(sends(&world).is_empty());
-    let screen = world.screen().to_string();
-    assert!(
-        screen.contains("Could not attach report.pdf: studio has no room left"),
-        "{screen}"
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.says"))
+            .and_then(|n| n.name),
+        Some("Could not attach report.pdf".to_owned()),
+        "{}",
+        world.screen()
+    );
+    world.gesture(|app| app.click(Target::key("tile.c.chat.refused.details")));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.error"))
+            .and_then(|n| n.name),
+        Some("studio has no room left".to_owned()),
+        "{}",
+        world.screen()
     );
 }
 

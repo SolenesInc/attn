@@ -289,6 +289,7 @@ pub(super) fn back_to_latest(state: &mut State, (_, session): (&str, &str), tx: 
     if !talk_of(state, session).leave_place() {
         return false;
     }
+    super::talk::clear_refused(state, session);
     show(state, session, tx);
     true
 }

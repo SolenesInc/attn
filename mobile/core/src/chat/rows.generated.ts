@@ -279,6 +279,7 @@ export interface ChatState {
     readonly silent?:           boolean;
     readonly since?:            number;
     readonly status:            ChatStateStatus;
+    readonly stoppingSince?:    number;
     readonly stopTarget?:       StopTarget;
     readonly tokens?:           number;
     readonly writesNotes?:      boolean;

@@ -556,9 +556,32 @@ impl Tile {
         let mut revisions = self.revisions;
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
         let mut reactions: HashMap<&str, &str> = HashMap::new();
+        let works = self.works(chat);
+        let last_boundary = works.then(|| {
+            chat.shown()
+                .enumerate()
+                .filter(|(_, row)| {
+                    row.kind() == Some(RowKind::End)
+                        || field_str(row.value(), "_tag") == Some("turn")
+                })
+                .last()
+                .map(|(i, _)| i)
+        });
         for (i, row) in chat.shown().enumerate() {
             if row.kind().is_none() || !live.open && live.folds_at(i, chat, row) {
                 continue;
+            }
+            if row.kind() == Some(RowKind::Notice) {
+                if row.id().starts_with("stay/") {
+                    continue;
+                }
+                if works
+                    && last_boundary.is_some_and(|end| end.is_none_or(|end| i > end))
+                    && field_str(row.value(), "event") == Some("interrupted")
+                    && row.id().starts_with("stop/")
+                {
+                    continue;
+                }
             }
             let answers = field_str(row.value(), "ask");
             if let Some(ask) = answers.filter(|ask| self.answers_shown.contains(*ask)) {
@@ -1192,6 +1215,7 @@ pub(crate) fn body(
             (
                 place::panel(facts, tiles, (pane, session), chat, talk, t),
                 bot_name,
+                still,
             ),
             t,
         ));
@@ -1595,8 +1619,15 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
             let chat = state.facts.chats.get(&session);
             let working = chat.is_some_and(|chat| tile.works(chat));
-            if working {
+            let stopping = chat.is_some_and(|chat| talk::stopping(chat));
+            if working && !stopping {
                 talk::stop(state, &session, tx);
+                return true;
+            }
+            if talk::close_refused(state, &session, tx)
+                || failure::close_failure(state, &session, tx)
+            {
+                state.tick(tx);
                 return true;
             }
             return tree::close(state, (&pane, &session), tx)

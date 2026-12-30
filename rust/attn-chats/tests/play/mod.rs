@@ -16,6 +16,7 @@ pub mod harness_table;
 pub mod left;
 pub mod program;
 pub mod recorded;
+pub mod stopping;
 pub mod stops;
 pub mod storm;
 pub mod unkept;

@@ -486,6 +486,7 @@ pub struct Read {
     pub applied: Applied,
     pub applied_agent_runs: bool,
     pub background: Vec<BackgroundTask>,
+    pub stopped_at: i64,
     pub turned_at: i64,
     pub tree: TreeAt,
 }

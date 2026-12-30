@@ -5212,6 +5212,9 @@ type ChatState struct {
 	// StopTarget corresponds to the JSON schema field "stopTarget".
 	StopTarget *ChatStopTarget `json:"stopTarget,omitempty,omitzero"`
 
+	// StoppingSince corresponds to the JSON schema field "stoppingSince".
+	StoppingSince *int `json:"stoppingSince,omitempty,omitzero"`
+
 	// Tokens corresponds to the JSON schema field "tokens".
 	Tokens *int `json:"tokens,omitempty,omitzero"`
 

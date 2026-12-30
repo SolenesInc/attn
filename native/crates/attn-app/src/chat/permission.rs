@@ -8,7 +8,6 @@ use serde::Deserialize;
 
 use super::talk::composer_key;
 use crate::State;
-use crate::requests::Refused;
 
 pub(super) const YOLO: &str = "yolo";
 
@@ -120,15 +119,17 @@ fn close(state: &mut State, tx: &mut Tx) {
 
 pub(super) fn choose(state: &mut State, session: &str, mode: &str, tx: &mut Tx) {
     let (session_id, mode) = (session.to_owned(), mode.to_owned());
-    state.act(
+    super::talk::act_or_refuse(
+        state,
+        session,
+        "Could not change the mode",
         |request_id| ChatPermissionModeMessage {
             request_id,
             session_id,
             mode,
             ..ChatPermissionModeMessage::new()
         },
-        Refused::Prefixed("Could not switch the permission mode"),
-        |_, _, _| {},
+        |_, _| {},
         tx,
     );
 }

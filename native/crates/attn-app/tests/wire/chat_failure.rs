@@ -10,11 +10,13 @@ use serde_json::{Value, json};
 
 use super::chat_sign_in::with_opencode;
 use super::chat_tile::{
-    chat_session, emit, failure, idle, press, press_chord, start_as, talked, timeline,
+    COMPOSER, OTHER_SESSION, chat_session, emit, failure, focused, idle, press, press_chord,
+    refused, says, start_as, talked, timeline, two_chats,
 };
 
 const CARD: &str = "tile.c.chat.failed.end";
 const BAR: &str = "tile.c.chat.failure";
+const PRESS_BAR: &str = "tile.c.chat.refused";
 
 fn has(world: &World, key: &str) -> bool {
     world.screen().find(Target::key(key)).is_some()
@@ -841,4 +843,377 @@ fn a_chat_whose_agent_attn_could_not_end_shows_that_it_failed_and_does_not_look_
     assert!(offers(&world, BAR).is_empty());
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest(), "a failed chat stands still");
+}
+
+fn refused_offers(world: &World) -> Vec<String> {
+    offers(world, PRESS_BAR)
+}
+
+#[test]
+fn refused_stop_shows_bar_and_clears_on_dismiss_esc_or_next_action() {
+    let daemon = with_two_providers("ready");
+    daemon.on("chat_stop", |_| refused("studio is unreachable"));
+    daemon.on("chat_send", |_| talked());
+    let mut world = start_as(daemon, chat_session(None));
+    let mut working = on_north();
+    (working["status"], working["since"]) = (json!("working"), json!(1000));
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(json!([said()]), working.clone()),
+    );
+
+    click(&mut world, "tile.c.chat.stop");
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.says")).as_deref(),
+        Some("Could not stop"),
+        "{}",
+        world.screen()
+    );
+    assert_eq!(refused_offers(&world), ["Details"]);
+    assert!(
+        !world
+            .screen()
+            .to_string()
+            .contains("Could not stop the chat"),
+        "corner toast must not show: {}",
+        world.screen()
+    );
+    assert!(
+        !has(&world, &format!("{PRESS_BAR}.error")),
+        "details start closed"
+    );
+    click(&mut world, &format!("{PRESS_BAR}.details"));
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.details")).as_deref(),
+        Some("Hide details")
+    );
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.error")).as_deref(),
+        Some("studio is unreachable")
+    );
+    assert_eq!(
+        named(&world, "tile.c.chat.stop").as_deref(),
+        Some("Stop"),
+        "Stop stays clickable after refusal"
+    );
+    let red_marks = world
+        .screen()
+        .all(Target::role("button"))
+        .into_iter()
+        .filter(|n| {
+            n.key.as_deref().is_some_and(|k| k.starts_with("sidebar."))
+                && [&n.name, &n.value]
+                    .into_iter()
+                    .flatten()
+                    .any(|s| s.contains("failed"))
+        })
+        .count();
+    assert_eq!(
+        red_marks, 0,
+        "immediate press refusal does not mark logo red"
+    );
+
+    let stops_before = world.daemon.sent_of("chat_stop").len();
+    click(&mut world, COMPOSER);
+    press(&mut world, Key::Escape);
+    assert_eq!(world.daemon.sent_of("chat_stop").len(), stops_before + 1);
+    assert!(has(&world, PRESS_BAR));
+
+    click(&mut world, &format!("{PRESS_BAR}.dismiss"));
+    assert!(!has(&world, PRESS_BAR), "{}", world.screen());
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+
+    click(&mut world, "tile.c.chat.stop");
+    assert!(has(&world, PRESS_BAR));
+    emit(&mut world, 2, true, timeline(json!([said()]), on_north()));
+    world.advance(Duration::from_secs(2));
+    assert!(
+        world.runtime_is_at_rest(),
+        "idle chat with press-failure bar must not repaint"
+    );
+    click(&mut world, COMPOSER);
+    press(&mut world, Key::Escape);
+    assert!(!has(&world, PRESS_BAR), "{}", world.screen());
+
+    emit(&mut world, 3, true, timeline(json!([said()]), working));
+    click(&mut world, "tile.c.chat.stop");
+    assert!(has(&world, PRESS_BAR));
+    world.gesture(|app| {
+        app.click(Target::key(COMPOSER));
+        app.type_text("go on");
+    });
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert!(!has(&world, PRESS_BAR), "{}", world.screen());
+}
+
+#[test]
+fn refused_compact_stacks_under_standing_failure_bar_and_keeps_card_steps() {
+    let daemon = with_two_providers("ready");
+    daemon.on("chat_send", |_| refused("disk full"));
+    daemon.on(
+        "chat_dismiss_failure",
+        |_| json!({"event": "chat_result", "success": true}),
+    );
+    let mut world = start_as(daemon, failed_session("context_full"));
+    let end = ended(told(
+        "context_full",
+        json!({"details": "Prompt is too long"}),
+    ));
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(json!(long_chat(end)), on_north()),
+    );
+    wheel(&mut world, 5000.0);
+    assert!(
+        has(&world, BAR),
+        "standing failure bar visible when scrolled up"
+    );
+
+    click(&mut world, &format!("{BAR}.compact"));
+    assert_eq!(
+        named(&world, &format!("{BAR}.says")).as_deref(),
+        Some("This chat is too long for the model")
+    );
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.says")).as_deref(),
+        Some("Could not compact")
+    );
+    assert_eq!(refused_offers(&world), ["Details"]);
+    click(&mut world, &format!("{PRESS_BAR}.details"));
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.error")).as_deref(),
+        Some("disk full")
+    );
+
+    click(&mut world, COMPOSER);
+    press(&mut world, Key::Escape);
+    assert!(!has(&world, PRESS_BAR), "{}", world.screen());
+    assert!(has(&world, BAR), "{}", world.screen());
+    assert_eq!(dismissed(&world), 0);
+
+    press(&mut world, Key::Escape);
+    assert_eq!(dismissed(&world), 1);
+}
+
+#[test]
+fn refused_send_returns_words_shows_bar_and_stays_on_its_own_chat() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| refused("effort unknown"));
+    let mut world = two_chats(daemon);
+    emit(&mut world, 1, true, timeline(json!([]), idle()));
+    let second_courier = format!("wire-client/{OTHER_SESSION}");
+    world
+        .daemon
+        .deliver(&second_courier, 1, true, &timeline(json!([]), idle()));
+    world.settle();
+
+    world.gesture(|app| {
+        app.click(Target::key(COMPOSER));
+        app.type_text("check the logs");
+    });
+    world.settle();
+    press(&mut world, Key::Enter);
+
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.says")).as_deref(),
+        Some("Could not send"),
+        "{}",
+        world.screen()
+    );
+    click(&mut world, &format!("{PRESS_BAR}.details"));
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.error")).as_deref(),
+        Some("effort unknown")
+    );
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key(COMPOSER))
+            .and_then(|n| n.value)
+            .as_deref(),
+        Some("check the logs"),
+        "refused words return to the composer"
+    );
+    assert!(
+        !has(&world, "tile.c2.chat.refused"),
+        "bar belongs only to its own chat: {}",
+        world.screen()
+    );
+}
+
+#[test]
+fn refused_continue_approve_dismiss_and_go_back_use_settled_bar_sentences() {
+    let daemon = with_two_providers("ready");
+    daemon.on("chat_continue", |_| refused("agent host down"));
+    daemon.on("chat_dismiss_failure", |_| refused("log locked"));
+    daemon.on("chat_approve", |_| refused("call expired"));
+    let mut world = start_as(daemon, chat_session(None));
+
+    let interrupted_end = json!({
+        "_tag": "end", "id": "end", "entry": 2, "outcome": "interrupted", "harness": "codex"
+    });
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(json!([said(), interrupted_end]), on_north()),
+    );
+    click(&mut world, "tile.c.chat.continue");
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.says")).as_deref(),
+        Some("Could not continue")
+    );
+
+    world.daemon.emit(SessionStateChangedMessage {
+        session: failed_session("agent_exited"),
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+    emit(
+        &mut world,
+        2,
+        true,
+        timeline(
+            json!([said(), ended(told("agent_exited", json!({})))]),
+            on_north(),
+        ),
+    );
+    click(&mut world, &format!("{CARD}.dismiss"));
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.says")).as_deref(),
+        Some("Could not close this card")
+    );
+
+    world.daemon.emit(SessionStateChangedMessage {
+        session: chat_session(None),
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+    let waiting_call = json!({
+        "_tag": "call",
+        "id": "call-1",
+        "entry": 4,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "rm -rf /tmp/x",
+        "summary": "Run rm -rf /tmp/x?",
+        "status": "running",
+        "approval": {"state": "waiting"}
+    });
+    let mut working = on_north();
+    (working["status"], working["since"]) = (json!("working"), json!(1000));
+    emit(
+        &mut world,
+        3,
+        true,
+        timeline(json!([said(), waiting_call]), working),
+    );
+    click(&mut world, "tile.c.chat.card.now");
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.says")).as_deref(),
+        Some("Could not send your answer"),
+        "{}",
+        world.screen()
+    );
+
+    let stay_notice = json!({
+        "_tag": "notice",
+        "id": "stay/in-1",
+        "entry": 5,
+        "event": "interrupted",
+        "text": "The chat did not go on from there: agent did not end"
+    });
+    emit(
+        &mut world,
+        4,
+        true,
+        timeline(json!([said(), stay_notice]), on_north()),
+    );
+    assert!(
+        !says(&world, "The chat did not go on from there"),
+        "stay/ notice must not duplicate as a timeline row: {}",
+        world.screen()
+    );
+}
+
+#[test]
+fn stopping_state_counts_in_quiet_colour_disables_stop_and_hides_interrupted_until_stopped() {
+    let daemon = with_two_providers("ready");
+    let mut world = start_as(daemon, chat_session(None));
+    let now = attn_testkit::WALL_START_MS + world.now().as_millis() as i64;
+    let mut stopping = on_north();
+    stopping["status"] = json!("working");
+    stopping["since"] = json!(now - 12_000);
+    stopping["stoppingSince"] = json!(now - 4_000);
+    let stop_notice = json!({
+        "_tag": "notice",
+        "id": "stop/req-1",
+        "entry": 2,
+        "event": "interrupted",
+        "requestId": "req-1",
+        "text": "Ada interrupted"
+    });
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(json!([said(), stop_notice.clone()]), stopping),
+    );
+
+    assert_eq!(
+        named(&world, "tile.c.chat.status").as_deref(),
+        Some("Stopping for 4s"),
+        "{}",
+        world.screen()
+    );
+    assert!(
+        !says(&world, "Ada interrupted"),
+        "interrupted line must stay hidden while stopping: {}",
+        world.screen()
+    );
+    let stop_btn = world
+        .screen()
+        .find(Target::key("tile.c.chat.stop"))
+        .expect("stop button missing");
+    assert_eq!(stop_btn.name.as_deref(), Some("Stopping"));
+    assert!(stop_btn.is("disabled"), "Stopping button must be disabled");
+
+    click(&mut world, COMPOSER);
+    press(&mut world, Key::Escape);
+    assert!(world.daemon.sent_of("chat_stop").is_empty());
+
+    world.advance(Duration::from_secs(2));
+    assert_eq!(
+        named(&world, "tile.c.chat.status").as_deref(),
+        Some("Stopping for 6s"),
+        "{}",
+        world.screen()
+    );
+
+    let interrupted_end = json!({
+        "_tag": "end",
+        "id": "end",
+        "entry": 3,
+        "outcome": "interrupted",
+        "harness": "codex"
+    });
+    emit(
+        &mut world,
+        2,
+        true,
+        timeline(json!([said(), stop_notice, interrupted_end]), on_north()),
+    );
+    assert!(!has(&world, "tile.c.chat.status"));
+    assert!(
+        says(&world, "Ada interrupted"),
+        "interrupted line appears once stopped: {}",
+        world.screen()
+    );
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest(), "idle chat must not repaint");
 }

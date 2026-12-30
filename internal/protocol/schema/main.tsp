@@ -14332,6 +14332,9 @@ model ChatState {
   // While working: when its run began; while compacting: when the compaction
   // began. ms since the epoch.
   since?: safeint;
+  // While working or compacting after Stop was pressed: when Stop was asked.
+  // ms since the epoch.
+  stoppingSince?: safeint;
   // While working: attn's input began the run, and it has nothing to show yet,
   // so a screen draws nothing for it. A bot chat's screen shows that such a run
   // works, and its words once it has ended.

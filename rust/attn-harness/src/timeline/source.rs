@@ -133,6 +133,8 @@ struct View {
     applied: Applied,
     applied_agent_runs: bool,
     background: Vec<BackgroundTask>,
+    stopped_at: i64,
+    stopped_in_run: bool,
     tree: TreeAt,
     commands_harness: String,
     harness_commands: Vec<ChatSlashCommand>,
@@ -158,6 +160,7 @@ impl View {
             applied: newest.applied,
             applied_agent_runs: newest.applied_agent_runs,
             background: newest.background,
+            stopped_at: newest.stopped_at,
             tree: newest.tree,
             ..View::default()
         };
@@ -226,6 +229,7 @@ impl View {
         self.count(entry);
         match &*entry.data {
             Data::End(end) => {
+                self.stopped_in_run = false;
                 if let Some(context) = end.context
                     && entry.seq >= self.context_at
                 {
@@ -259,6 +263,9 @@ impl View {
 
     fn notice(&mut self, seq: i64, notice: &Notice) {
         self.compaction(seq, notice);
+        if notice.event == NoticeEvent::INTERRUPTED && notice.text.is_empty() {
+            self.stopped_in_run = true;
+        }
         if let Some(commands) = &notice.commands
             && notice.event == NoticeEvent::COMMANDS
         {
@@ -368,6 +375,7 @@ impl View {
         self.applied = read.applied;
         self.applied_agent_runs = read.applied_agent_runs;
         self.background = read.background;
+        self.stopped_at = read.stopped_at;
         self.tree = read.tree;
         if self.left(&self.commands_harness) {
             self.commands_harness.clear();
@@ -452,6 +460,9 @@ impl View {
             state.status = "working".into();
             state.since = nonzero(self.run.at);
             state.silent = truthy(self.run.speech.unseen());
+        }
+        if (working || self.compacting.is_some()) && self.stopped_at != 0 && self.stopped_in_run {
+            state.stoppingSince = nonzero(self.stopped_at);
         }
         if working {
             stops = Some(self.run.entry);
