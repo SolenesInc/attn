@@ -27,16 +27,6 @@ func tasksModuleFiles(t *testing.T) map[string]string {
 	return files
 }
 
-func TestModulesCannotTakeTheNameOfAttnsOwnData(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-	if code, message := refusedModule(t, cli, "module new", command.ModuleNewArgs{Module: "attn"}); code != "bad_name" || !strings.Contains(message, "attn's own data") {
-		t.Fatalf("module new attn = %s %q, want bad_name saying screens read attn's own data there", code, message)
-	}
-}
-
 func TestModulesKeepWhatAScreenWritesAfterTheHomeRestarts(t *testing.T) {
 	requireModuleChecker(t)
 	w := newWorld(t)

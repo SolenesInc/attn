@@ -5841,10 +5841,6 @@
      }
     ],
     "folder": "a <b> & é\u2028",
-    "pulled": {
-     "hash": "a <b> & é\u2028",
-     "module": "a <b> & é\u2028"
-    },
     "refused": {
      "code": "a <b> & é\u2028",
      "message": "a <b> & é\u2028"
@@ -5856,11 +5852,7 @@
   "Call": [
    {
     "cmd": "",
-    "folder": "",
-    "pulled": {
-     "hash": "",
-     "module": ""
-    }
+    "folder": ""
    },
    {
     "cmd": "a <b> & é\u2028",
@@ -5872,11 +5864,7 @@
      }
     ],
     "folder": "a <b> & é\u2028",
-    "host": "a <b> & é\u2028",
-    "pulled": {
-     "hash": "a <b> & é\u2028",
-     "module": "a <b> & é\u2028"
-    }
+    "host": "a <b> & é\u2028"
    }
   ],
   "Answer": [

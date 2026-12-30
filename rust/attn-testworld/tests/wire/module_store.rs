@@ -92,6 +92,13 @@ fn local_module_new_writes_starter_files_without_registering_until_install() {
         let dir = w.path(&format!("bad-{}", bad.replace('/', "_")));
         let refused = cli.refusal("module new", json!({"module": bad, "to": dir}));
         assert_eq!(refused.code, "bad_name", "{bad}: {}", refused.message);
+        if bad == "attn" {
+            assert!(
+                refused.message.contains("attn's own screen data"),
+                "{bad}: {}",
+                refused.message
+            );
+        }
     }
 
     let installed: ModuleInstallResult = cli.run("module install", json!({"source": target}));

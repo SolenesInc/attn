@@ -35,6 +35,7 @@ pub(super) fn every_module_of(
                 data: serde_json::from_value(data).unwrap_or_default(),
                 files: module.files,
                 module: module.module,
+                origin: module.origin,
                 programs: Vec::new(),
                 screens: module.screens,
                 title: module.title,
