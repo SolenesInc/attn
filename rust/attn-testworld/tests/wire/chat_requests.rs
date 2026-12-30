@@ -1261,7 +1261,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
         );
     };
 
-    let cases: [(&str, &str, &str, Value); 6] = [
+    let cases: [(&str, &str, &str, Value); 5] = [
         (
             "switch invalid harness",
             "req-ref-sw-harness",
@@ -1325,20 +1325,6 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
                 session_id: chat.clone(),
                 text: "missing place".into(),
                 place: Some(9999),
-                ..ChatSendMessage::new()
-            })
-            .unwrap(),
-        ),
-        (
-            "go-back unknown place with restore_files",
-            "req-ref-gb-missing-files",
-            "send",
-            serde_json::to_value(ChatSendMessage {
-                request_id: "req-ref-gb-missing-files".into(),
-                session_id: chat.clone(),
-                text: "missing place with files".into(),
-                place: Some(9999),
-                restore_files: Some(true),
                 ..ChatSendMessage::new()
             })
             .unwrap(),
@@ -1515,7 +1501,12 @@ fn a_switch_refused_during_recovery_stores_refusal_and_replays_on_retry() {
 fn a_switch_whose_start_batch_fails_unswitches_settles_failed_and_replays_on_retry() {
     let mut w = World::new(&[CODEX, OPENCODE]);
     let app = w.app();
-    let chat = w.codex_chat(&app);
+    app.set("chat_agents_enabled", "true");
+    let chat = w.spawn(&app, CODEX, &w.path("shop"), |m| {
+        m.kind = Some("chat".into());
+        m.model = Some("gpt-6.1-terra".into());
+    });
+    app.await_session(&chat, |s| s.state == STATE_IDLE);
     says(&w, &app, &chat, "first");
     says(&w, &app, &chat, "second");
     let first_place = app.place_in_chat(&chat, "first");
@@ -1569,12 +1560,36 @@ fn a_switch_whose_start_batch_fails_unswitches_settles_failed_and_replays_on_ret
     assert_eq!(stored.command, "model");
     assert_eq!(stored.status, "failed");
     assert_eq!(failure_key(&stored.failure), failure_key(&first.failure));
-    assert_eq!(state.model.as_ref().unwrap().harness, CODEX);
+    let model = state.model.as_ref().expect("restored model");
+    assert_eq!(model.harness, CODEX);
+    assert_eq!(model.model.as_deref(), Some("gpt-6.1-terra"));
 
     let retry = send_with_id(&app, sw_id, &sw_cmd);
     assert!(!retry.success, "retry must replay failed switch: {retry:?}");
     assert_eq!(failure_key(&retry.failure), failure_key(&stored.failure));
+
     refusing.let_go();
+    let sw2_id = "req-sw-after-host-recovers";
+    let sw2_cmd = ChatModelMessage {
+        request_id: sw2_id.into(),
+        session_id: chat.clone(),
+        harness: Some(OPENCODE.into()),
+        model: String::new(),
+        ..ChatModelMessage::new()
+    };
+    let sw2 = send_with_id(&app, sw2_id, &sw2_cmd);
+    assert!(sw2.success, "{sw2:?}");
+
+    app.await_shown(&chat, |session| session.agent == OPENCODE);
+    app.watch_chat(&chat).await_state(|state| {
+        request_of(state, sw2_id).is_some_and(|req| req.status == "done")
+            && request_of(state, gb_id).is_some_and(|req| req.status == "done")
+    });
+    let shown = app.await_chat_row(&chat, "assistant: you said: branch while host refuses");
+    assert!(
+        !shown.iter().any(|row| row.contains("second")),
+        "turned branch should not contain abandoned turn: {shown:?}"
+    );
 }
 
 #[test]

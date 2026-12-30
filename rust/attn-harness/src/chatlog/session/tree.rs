@@ -815,6 +815,7 @@ impl Kept {
         head.journal = JournalMark::default();
         head.journal_ended.clear();
         head.background.clear();
+        head.waits_after_failure = false;
     }
 
     /// The words go to the agent before all else that waits.

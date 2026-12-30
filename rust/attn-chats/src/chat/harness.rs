@@ -837,12 +837,10 @@ impl ChatConversation {
         let request_id = input.request_id.clone();
         let refusal = if !chat.keeps_branches().await {
             Some(no_place(from.place).into())
+        } else if let Err(err) = chat.log.require_way(from.place).await {
+            Some(for_the_person(err))
         } else if from.restore_files {
-            if let Err(err) = chat.log.require_way(from.place).await {
-                Some(for_the_person(err))
-            } else {
-                chat.preview_files(ctx, from.place).await.err()
-            }
+            chat.preview_files(ctx, from.place).await.err()
         } else {
             None
         };
@@ -857,7 +855,10 @@ impl ChatConversation {
                 )
                 .await;
         }
-        let comes_back = input.comes_back;
+        if input.comes_back {
+            chat.return_words().await;
+        }
+        chat.clear_start_refusal();
         let asked = chatlog::GoBack {
             to: from.place,
             request_id: from.request_id,
@@ -875,35 +876,18 @@ impl ChatConversation {
             ask: input.ask,
             shown: input.shown,
             go_back: Some(asked),
-            comes_back,
+            comes_back: input.comes_back,
             ..chatlog::Input::default()
         };
         let request = is_client.then(|| AdmitRequest::pending(&request_id, RequestCommand::Send));
-        match chat.keep_go_back(ctx, input, request, send_anyway).await {
-            Err(err)
-                if cause::<CannotGoBack>(&*err).is_some()
-                    || cause::<CannotGoOn>(&*err).is_some() =>
-            {
-                let err = for_the_person(err);
-                self.refuse_custody(
-                    chat,
-                    is_client,
-                    &request_id,
-                    RequestCommand::Send,
-                    rejected(&err),
-                )
-                .await
-            }
-            Ok(outcome) => {
-                if !outcome.is_existing() {
-                    if comes_back {
-                        chat.return_words().await;
-                    }
-                    chat.clear_start_refusal();
-                }
-                Ok(self.custody_of(outcome.request(), TurnUse::Queue))
-            }
-            Err(err) => Err(for_the_person(err)),
+        match chat
+            .keep_go_back(ctx, input, request, send_anyway)
+            .await
+            .map_err(for_the_person)
+        {
+            Err(err) if cause::<CannotGoBack>(&*err).is_some() => Ok(rejected(&err)),
+            Ok(outcome) => Ok(self.custody_of(outcome.request(), TurnUse::Queue)),
+            Err(err) => Err(err),
         }
     }
 
