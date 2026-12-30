@@ -368,6 +368,7 @@ const UNUSED_FOR: Duration = Duration::from_mins(10);
 pub const UNUSED_SESSION_TIMER: &str = "chat-session-unused";
 pub const UNUSED_SESSION_CLOSED: &str = "chat-session-unused-closed";
 pub const SESSION_CHECKPOINTED: &str = "chat-session-checkpointed";
+pub const TASK_ASKED: &str = "chat-task-asked";
 
 /// SQLite's page cache of each session. Its own default of 2 MiB held 101 MB more in 64 sessions of 10,000 rows, and an answer that
 /// streams takes no less CPU with it (four pairs, oma, 2026-12-28).
@@ -914,7 +915,7 @@ fn in_memory() -> rusqlite::Result<Connection> {
 
 pub(super) fn one_thread() -> std::io::Result<tokio::runtime::Runtime> {
     let mut runtime = tokio::runtime::Builder::new_current_thread();
-    runtime.enable_time().build()
+    runtime.enable_all().build()
 }
 
 /// The rows of a chat whose session another process may have open. Blocks its thread, which may have no runtime. None when the

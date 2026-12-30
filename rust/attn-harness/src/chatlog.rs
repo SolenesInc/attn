@@ -27,7 +27,7 @@ pub use go_back::{
     TreeAt, TreePlace, Way,
 };
 pub use kernel::{
-    SESSION_CHECKPOINTED, SESSIONS_NAME, UNUSED_SESSION_CLOSED, UNUSED_SESSION_TIMER,
+    SESSION_CHECKPOINTED, SESSIONS_NAME, TASK_ASKED, UNUSED_SESSION_CLOSED, UNUSED_SESSION_TIMER,
     rows_in_session,
 };
 pub use pictures::*;

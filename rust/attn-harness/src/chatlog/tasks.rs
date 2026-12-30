@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use attn_rt::{clock, panics};
+use attn_rt::{clock, panics, pausepoint};
 use attnx_kernel::{
     ROOT_CONVERSATION, Run, Runner, Session, SessionError, Step, Task, TaskError, TaskId,
     TaskOutcome, TaskOwner, TaskQuery, TaskRecord, TaskStatus, Tasks, Tx,
@@ -17,7 +17,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{Mutex, OwnedMutexGuard, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
-use super::kernel::Checkpoints;
+use super::kernel::{Checkpoints, TASK_ASKED};
 use super::session::{Commits, Kept};
 use super::{Batch, FailureKind, Head, Mark, Result};
 use crate::Error;
@@ -401,12 +401,13 @@ impl Shelf {
     }
 
     fn has_ended(&self, id: TaskId) {
-        if let Some(live) = &mut *self.live.borrow_mut() {
-            live.retain(|(other, _)| *other != id);
-            let is_live = |asked: &Asked| live.iter().any(|(_, other)| other == asked);
+        if let Some(live) = &mut *self.live.borrow_mut()
+            && let Some(at) = live.iter().position(|(other, _)| *other == id)
+        {
+            let (_, ended) = live.remove(at);
             self.asked_by
                 .borrow_mut()
-                .retain(|(asked, _)| is_live(asked));
+                .retain(|(asked, _)| *asked != ended);
         }
         if !self.has_live_drain() {
             self.drain.ended();
@@ -770,6 +771,7 @@ impl Drives {
             return Ok(id);
         }
         shelf.is_asked_by_hands(&asked);
+        pausepoint::at(TASK_ASKED).await;
         let owner = TaskOwner::Conversation(ROOT_CONVERSATION);
         let input = asked.clone();
         let created =
