@@ -23,6 +23,7 @@ export CC_aarch64_apple_darwin="$here/cc"
 export CXX_aarch64_apple_darwin="$here/c++"
 export AR_aarch64_apple_darwin="$repo/scripts/rust-zig-ar.sh"
 export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$here/keep"
+export KILN=local
 export CARGO_PROFILE_RELEASE_STRIP=false CARGO_PROFILE_PUBLIC_STRIP=false
 
 git rev-parse HEAD > "$MAC_LINK_KIT/commit"
