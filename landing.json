@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "fe4ec786f59988c2b2b3fa497ae9fd9d6925e3a5",
+  "head": "778cb301b6e4dedcea951ebd193ba1bcd5fdf5ab",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 227.567,
+    "ranOn": "1f22334d2297356d2a76c3d038ab6269e47803fc"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAChatWorkersLogGoesThirtyDaysAfterItsLastCloseAndItsBotHearsIt",
+    "owner": "cf52ce3e5656aabd0ba8b042caac7f353e7ea914"
+  },
+  "recordings": []
+}
