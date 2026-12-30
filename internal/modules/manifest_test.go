@@ -28,6 +28,7 @@ place = "tile"
 
 [data.cards]
 saved = true
+split = true
 
 [program.sync]
 run = ["./sync.sh"]
@@ -73,6 +74,7 @@ program = "send"
 		{"a command of a program that is not declared", head + "[command.go]\nprogram = \"none\"\n", []string{`command.go: program "none" is not declared`}},
 		{"retired allow and effect keys", head + "[data.cards]\nallow = [\"person\"]\n[command.go]\neffect = \"read\"\nallow = [\"person\"]\n", []string{
 			"data.cards.allow is not a key module.toml takes", "command.go.effect is not a key module.toml takes", "command.go.allow is not a key module.toml takes"}},
+		{"data that is split and not saved", head + "[data.filter]\nsplit = true\n", []string{"data.filter: split = true needs saved = true"}},
 		{"data that names a place", head + "[data.filter]\nin = \"window\"\n", []string{"data.filter.in is not a key module.toml takes"}},
 		{"a command with arguments and a result", head + "[command.go]\nargs = { path = \"string\", \"limit?\" = \"integer\", at = { x = \"number\" } }\nresult = [{ id = \"string\", tags = [\"string\"], \"done?\" = \"boolean\" }]\n", nil},
 		{"a command whose arguments and result are not types", head + "[command.go]\nargs = { path = \"text\", at = { x = 1 }, id = \"string\", \"id?\" = \"string\" }\nresult = [\"string\", \"integer\"]\n", []string{

@@ -2,6 +2,7 @@
 #![allow(clippy::disallowed_methods)]
 
 use std::collections::BTreeMap;
+use std::os::unix::fs::MetadataExt as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Barrier};
 use std::time::{Duration, UNIX_EPOCH};
@@ -182,8 +183,18 @@ fn data_that_names_a_place_is_refused() {
     let told: Vec<_> = refused.problems.iter().map(|p| p.text.as_str()).collect();
     assert_eq!(
         told,
-        [r#"unknown key "in" in [data.filter] (valid: saved)"#]
+        [r#"unknown key "in" in [data.filter] (valid: saved, split)"#]
     );
+}
+
+#[test]
+fn data_that_is_split_and_not_saved_is_refused() {
+    let manifest = b"name = \"board\"\ntitle = \"Board\"\n[data.filter]\nsplit = true\n";
+    let Err(Error::Refused(refused)) = modules::parse_manifest("board", &files_of(manifest)) else {
+        panic!("a module that splits data which no file keeps is read");
+    };
+    let told: Vec<_> = refused.problems.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(told, ["data.filter: split = true needs saved = true"]);
 }
 
 #[test]
@@ -399,7 +410,7 @@ fn the_shared_cases_of_tree_apply_hold() {
             let value = change["value"]
                 .as_str()
                 .map(|value| modules::decode_value(value.as_bytes()).expect(value));
-            let moved = tree.apply(Change { path, value });
+            let moved = tree.apply(Change { path, value }).is_some();
             let after = Kept::Object(tree.0.clone()).to_string();
             same(
                 &json!([moved, after]),
@@ -866,7 +877,13 @@ fn module_api_store_checks_additive_too_new_and_retired() {
         let running = store1.running(fs, profile, "notes").expect("v1 runs");
         assert_eq!(running.manifest.api, 1);
         store1
-            .save(fs, profile, "notes", &tree, &["items".into()])
+            .save(
+                fs,
+                profile,
+                &running.manifest,
+                &tree,
+                &[vec!["items".into()]],
+            )
             .expect("save data");
 
         let err = store1
@@ -970,7 +987,16 @@ fn module_api_store_checks_additive_too_new_and_retired() {
             )
             .expect("legacy v1 committed under 1..=2");
         store12
-            .save(fs, profile, "legacy", &tree, &["items".into()])
+            .save(
+                fs,
+                profile,
+                &modules::Manifest {
+                    name: "legacy".into(),
+                    ..running.manifest.clone()
+                },
+                &tree,
+                &[vec!["items".into()]],
+            )
             .expect("save legacy data");
 
         let err = store24
@@ -1341,4 +1367,195 @@ fn numbered_folder_history_migrates_running_version_and_keeps_started_programs()
         let starts = store.starts(fs, "p1", "old").expect("started kept");
         assert!(starts.contains_key("p"));
     });
+}
+
+/// The saved data of one module, on a disk of its own.
+struct Saved {
+    folder: tempfile::TempDir,
+    store: Store,
+    tree: Tree,
+}
+
+const SPLIT: &str = "saved = true\nsplit = true";
+const WHOLE: &str = "saved = true";
+
+fn pages_kept(how: &str) -> Manifest {
+    let manifest = format!("name = \"draw\"\ntitle = \"Board\"\n[data.pages]\n{how}\n");
+    modules::parse_manifest("draw", &files_of_named(&manifest)).expect("a manifest")
+}
+
+fn files_of_named(manifest: &str) -> Files {
+    Files::from([("module.toml".to_owned(), manifest.as_bytes().to_vec())])
+}
+
+impl Saved {
+    fn new() -> Saved {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().to_str().expect("a path"));
+        Saved {
+            folder,
+            store,
+            tree: Tree::default(),
+        }
+    }
+
+    fn change(&mut self, how: &str, path: &[&str], value: Option<Value>) -> Result<(), Error> {
+        let path: Vec<String> = path.iter().map(|part| (*part).to_owned()).collect();
+        let value = value.map(|value| {
+            modules::decode_value(value.to_string().as_bytes()).expect("a value to keep")
+        });
+        let change = Change {
+            path: path.clone(),
+            value,
+        };
+        self.tree.apply(change).expect("a change");
+        let manifest = pages_kept(how);
+        attn_rt::files::here(|fs| (self.store).save(fs, "work", &manifest, &self.tree, &[path]))
+    }
+
+    fn read_again(&self, how: &str) -> Value {
+        let manifest = pages_kept(how);
+        let read = attn_rt::files::here(|fs| self.store.load_saved(fs, "work", &manifest));
+        let read = read.expect("the saved data");
+        read.0.get("pages").map_or(Value::Null, kept)
+    }
+
+    fn data(&self) -> std::path::PathBuf {
+        self.folder.path().join("work/.data/draw")
+    }
+
+    /// Each file of the data and what it holds, by its path in the module's data folder.
+    fn files(&self) -> BTreeMap<String, String> {
+        let mut found = BTreeMap::new();
+        let mut folders = vec![self.data()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).expect("a folder") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                let name = path.strip_prefix(self.data()).expect("a data file");
+                let held = std::fs::read_to_string(&path).expect("text");
+                found.insert(name.to_string_lossy().into_owned(), held);
+            }
+        }
+        found
+    }
+}
+
+#[test]
+fn a_change_to_one_key_of_split_data_writes_only_that_keys_file() {
+    let mut saved = Saved::new();
+    for page in ["plan", "Plan", "../up", &"long ".repeat(80)] {
+        let stroke = json!({"points": [0, 0.5]});
+        saved
+            .change(SPLIT, &["pages", page, "a"], Some(stroke))
+            .unwrap();
+    }
+    let before = saved.files();
+    assert_eq!(before.len(), 4, "{before:?}");
+    let written = saved.data();
+    let made = |name: &String| std::fs::metadata(written.join(name)).unwrap().ino();
+    let first: BTreeMap<_, _> = before
+        .keys()
+        .map(|name| (name.clone(), made(name)))
+        .collect();
+
+    saved
+        .change(SPLIT, &["pages", "Plan", "b"], Some(json!(1)))
+        .unwrap();
+    let after = saved.files();
+    let differing: Vec<_> = (after.iter())
+        .filter(|(name, _)| first[*name] != made(name))
+        .map(|(_, held)| held.trim())
+        .collect();
+    assert_eq!(differing, [r#"{"Plan":{"a":{"points":[0,0.5]},"b":1}}"#]);
+    assert_eq!(saved.read_again(SPLIT), kept(&saved.tree.0["pages"]));
+
+    saved.change(SPLIT, &["pages", "../up"], None).unwrap();
+    assert_eq!(saved.files().len(), 3);
+    assert_eq!(saved.read_again(SPLIT), kept(&saved.tree.0["pages"]));
+    saved.change(SPLIT, &["pages"], None).unwrap();
+    assert_eq!(saved.files(), BTreeMap::new());
+}
+
+#[test]
+fn data_saved_whole_opens_split_and_whole_again_with_every_value() {
+    let mut saved = Saved::new();
+    let old = json!({"plan": {"a": 1}, "costs": {"b": 2}});
+    saved.change(WHOLE, &["pages"], Some(old.clone())).unwrap();
+    assert_eq!(saved.read_again(SPLIT), old);
+
+    saved
+        .change(SPLIT, &["pages", "plan", "c"], Some(json!(3)))
+        .unwrap();
+    let now = json!({"plan": {"a": 1, "c": 3}, "costs": {"b": 2}});
+    assert_eq!(saved.files().len(), 2, "{:?}", saved.files());
+    assert_eq!(saved.read_again(SPLIT), now);
+    assert_eq!(saved.read_again(WHOLE), now);
+
+    saved.change(WHOLE, &["pages", "costs"], None).unwrap();
+    assert_eq!(Vec::from_iter(saved.files().into_keys()), ["pages.json"]);
+    assert_eq!(saved.read_again(WHOLE), json!({"plan": {"a": 1, "c": 3}}));
+}
+
+#[test]
+fn a_stop_while_data_is_being_split_loses_nothing_and_the_next_change_ends_it() {
+    let mut saved = Saved::new();
+    let old = json!({"plan": {"a": 1}, "costs": {"b": 2}, "old": {}});
+    saved.change(WHOLE, &["pages"], Some(old)).unwrap();
+    let whole = std::fs::read(saved.data().join("pages.json")).unwrap();
+    saved
+        .change(SPLIT, &["pages", "plan", "c"], Some(json!(3)))
+        .unwrap();
+    let costs = (saved.files().into_iter()).find(|(_, held)| held.contains("costs"));
+    std::fs::remove_file(saved.data().join(costs.expect("a file").0)).unwrap();
+    std::fs::write(saved.data().join("pages.json"), whole).unwrap();
+
+    let now = json!({"plan": {"a": 1, "c": 3}, "costs": {"b": 2}, "old": {}});
+    assert_eq!(saved.read_again(SPLIT), now);
+    saved.change(SPLIT, &["pages", "old"], None).unwrap();
+    assert_eq!(saved.files().len(), 2, "{:?}", saved.files());
+    let now = json!({"plan": {"a": 1, "c": 3}, "costs": {"b": 2}});
+    assert_eq!(saved.read_again(SPLIT), now);
+}
+
+#[test]
+fn a_change_of_two_keys_that_cannot_be_saved_leaves_both_as_they_were() {
+    let mut saved = Saved::new();
+    saved
+        .change(SPLIT, &["pages", "plan"], Some(json!(1)))
+        .unwrap();
+    saved
+        .change(SPLIT, &["pages", "costs"], Some(json!(1)))
+        .unwrap();
+    let before = saved.files();
+    let path = |held: &str| {
+        let found = before.iter().find(|(_, content)| content.contains(held));
+        saved.data().join(found.expect("a file").0)
+    };
+    let last = path("plan");
+    std::fs::remove_file(&last).unwrap();
+    std::fs::create_dir_all(last.join("in-the-way")).unwrap();
+
+    let mut tree = saved.tree.clone();
+    let mut back = Vec::new();
+    for page in ["plan", "costs"] {
+        let path = vec!["pages".to_owned(), page.to_owned(), "deep".to_owned()];
+        let two = modules::decode_value(b"2").unwrap();
+        back.extend(tree.apply(Change::put(path, two)));
+    }
+    let paths = Vec::from_iter(["plan", "costs"].map(|page| vec!["pages".into(), page.into()]));
+    let manifest = pages_kept(SPLIT);
+    let kept = attn_rt::files::here(|fs| saved.store.save(fs, "work", &manifest, &tree, &paths));
+    assert!(matches!(kept, Err(Error::NotSaved(_))));
+    for undoes in back.into_iter().rev() {
+        tree.take_back(undoes);
+    }
+    assert!(tree == saved.tree);
+    std::fs::remove_dir_all(&last).unwrap();
+    for (name, held) in saved.files() {
+        assert_eq!(before.get(&name), Some(&held));
+    }
 }

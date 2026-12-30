@@ -84,6 +84,7 @@ type Screen struct {
 type Data struct {
 	Name  string
 	Saved bool
+	Split bool
 }
 
 type Program struct {
@@ -129,6 +130,7 @@ type rawScreen struct {
 
 type rawData struct {
 	Saved bool `toml:"saved"`
+	Split bool `toml:"split"`
 }
 
 type rawProgram struct {
@@ -238,7 +240,10 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 	for _, key := range sortedKeys(raw.Data) {
 		data, at := raw.Data[key], "data."+key
 		problems = append(problems, badKey(at, key)...)
-		m.Data = append(m.Data, Data{Name: key, Saved: data.Saved})
+		if data.Split && !data.Saved {
+			problems = append(problems, at+": split = true needs saved = true")
+		}
+		m.Data = append(m.Data, Data{Name: key, Saved: data.Saved, Split: data.Split})
 	}
 	for _, key := range sortedKeys(raw.Program) {
 		program, at := raw.Program[key], "program."+key

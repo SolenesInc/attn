@@ -10,6 +10,7 @@ saved = true
 
 [data.items]
 saved = true
+split = true
 
 [data.last]
 saved = true

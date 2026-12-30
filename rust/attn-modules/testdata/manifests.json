@@ -489,12 +489,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nallow = [\"person\"]\n[command.go]\neffect = \"read\"\nallow = [\"person\"]\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"allow\" in [data.cards] (valid: saved); module.toml: unknown key \"effect\" in [command.go] (valid: title, program, read_only, args, result); module.toml: unknown key \"allow\" in [command.go] (valid: title, program, read_only, args, result)",
+    "message": "module.toml: unknown key \"allow\" in [data.cards] (valid: saved, split); module.toml: unknown key \"effect\" in [command.go] (valid: title, program, read_only, args, result); module.toml: unknown key \"allow\" in [command.go] (valid: title, program, read_only, args, result)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"allow\" in [data.cards] (valid: saved)"
+      "text": "unknown key \"allow\" in [data.cards] (valid: saved, split)"
      },
      {
       "file": "module.toml",
@@ -754,12 +754,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nkeep = true\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"keep\" in [data.cards] (valid: saved)",
+    "message": "module.toml: unknown key \"keep\" in [data.cards] (valid: saved, split)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"keep\" in [data.cards] (valid: saved)"
+      "text": "unknown key \"keep\" in [data.cards] (valid: saved, split)"
      }
     ]
    }
@@ -768,12 +768,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nby = [\"person\"]\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"by\" in [data.cards] (valid: saved)",
+    "message": "module.toml: unknown key \"by\" in [data.cards] (valid: saved, split)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"by\" in [data.cards] (valid: saved)"
+      "text": "unknown key \"by\" in [data.cards] (valid: saved, split)"
      }
     ]
    }

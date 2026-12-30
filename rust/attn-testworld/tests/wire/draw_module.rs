@@ -1,4 +1,8 @@
+#![allow(clippy::disallowed_methods)]
 //! The built-in Board, the module `draw`: its switch, and the drawings that a person and agents make on it.
+
+use std::fs;
+use std::path::Path;
 
 use attn_protocol::{
     ChangeModuleDataMessage, ChangeModuleDataResultEvent, ModuleDataChangeResult, ModuleDataResult,
@@ -95,4 +99,47 @@ fn drawings_of_a_person_and_an_agent_outlive_a_restart_and_the_switch() {
     app.set(BOARD, "true");
     await_board(&app);
     assert_eq!(drawings(&cli), all);
+}
+
+/// What each file of the board's items holds, whatever its name.
+fn item_files(folder: &Path) -> Vec<Value> {
+    let files = fs::read_dir(folder.join("items")).expect("a folder for the pages");
+    let mut held: Vec<Value> = files
+        .map(|file| fs::read(file.unwrap().path()).unwrap())
+        .map(|content| serde_json::from_slice(&content).unwrap())
+        .collect();
+    held.sort_by_key(Value::to_string);
+    held
+}
+
+#[test]
+fn a_board_from_before_pages_opens_and_each_page_is_then_saved_apart() {
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    app.set(MODULES, "true");
+    app.set(BOARD, "true");
+    await_board(&app);
+    let saved = (w.data().join("modules")).join(app.selected_profile());
+    let saved = saved.join(".data/draw");
+    w.stop();
+    let api = json!({"type": "box", "x": 0, "y": 0, "w": 160, "h": 80, "text": "API", "z": 1});
+    let old = json!({"plan": {"box-1": api}, "costs": {"box-1": api}});
+    fs::create_dir_all(&saved).unwrap();
+    fs::write(saved.join("items.json"), format!("{old:#}\n")).unwrap();
+    w.start();
+    let app = w.app();
+    assert_eq!(drawings(&cli), old);
+
+    let pen = json!({"type": "pen", "x": 5, "y": 5, "points": [0, 0, 10.5, 5]});
+    person_draws(&app, "pen-1", &pen);
+    let plan = json!({"box-1": api, "pen-1": pen});
+    let costs = json!({"box-1": api});
+    assert_eq!(
+        item_files(&saved),
+        [json!({"costs": costs}), json!({"plan": plan})]
+    );
+    assert!(!saved.join("items.json").exists());
+
+    w.restart();
+    assert_eq!(drawings(&cli), json!({"plan": plan, "costs": costs}));
 }

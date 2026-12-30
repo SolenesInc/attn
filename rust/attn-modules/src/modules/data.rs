@@ -1,10 +1,14 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::ErrorKind;
+
 use attn_markdown::json::{Map, Value};
 use attn_markdown::nested::deep;
 use attn_rt::files::Fs;
 use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::golang::{compact_json, filepath, json, quote, tolerant_text};
+use sha2::{Digest, Sha256};
 
-use super::folder::{read_file, remove};
+use super::folder::{hex, read_file, remove};
 use super::manifest::{DataName, Error, Manifest, Refusal, codes, is_missing, refused};
 use super::programs::{put_in_place, stage_file};
 use super::store::{Store, not_found};
@@ -40,36 +44,25 @@ impl Change {
 pub struct Tree(pub Map);
 
 impl Tree {
-    /// Says whether the change moved anything: a put of the value already there, or a removal of nothing, does not.
-    pub fn apply(&mut self, change: Change) -> bool {
+    /// Gives the change that takes this one back, or none when it moved nothing: a put of the value already there, or a
+    /// removal of nothing.
+    pub fn apply(&mut self, change: Change) -> Option<Change> {
         let value = change.value.filter(|value| !value.is_null());
         set(&mut self.0, &change.path, value)
     }
 
-    /// Each name that the manifest saves and whose value here is not the one in `files`.
-    pub fn not_in_files(&self, files: &Tree, manifest: &Manifest) -> Vec<String> {
+    pub fn take_back(&mut self, change: Change) {
+        set(&mut self.0, &change.path, change.value);
+    }
+
+    /// The path of each name that the manifest saves and whose value here is not the one in `files`.
+    pub fn not_in_files(&self, files: &Tree, manifest: &Manifest) -> Vec<Vec<String>> {
         let saved = manifest.data.iter().filter(|data| data.saved);
         saved
             .map(|data| &data.name)
             .filter(|name| self.0.contains_key(*name) && self.0.get(*name) != files.0.get(*name))
-            .cloned()
+            .map(|name| vec![name.clone()])
             .collect()
-    }
-
-    /// The values of the names alone, so that changes to them leave this tree as it is.
-    pub fn only<'a>(&self, names: impl Iterator<Item = &'a String>) -> Tree {
-        let held = names.filter_map(|name| Some((name.clone(), self.0.get(name)?.clone())));
-        Tree(held.collect())
-    }
-
-    /// Gives each of the names the value it has in `other`, or none.
-    pub fn take_from<'a>(&mut self, names: impl Iterator<Item = &'a String>, mut other: Tree) {
-        for name in names {
-            match other.0.remove(name) {
-                Some(value) => self.0.insert(name.clone(), value),
-                None => self.0.remove(name),
-            };
-        }
     }
 
     pub fn get<S: AsRef<str>>(&self, path: &[S]) -> Option<&Value> {
@@ -81,30 +74,30 @@ impl Tree {
     }
 }
 
-fn set(map: &mut Map, path: &[String], value: Option<Value>) -> bool {
-    let Some((first, rest)) = path.split_first() else {
-        return false;
-    };
-    if rest.is_empty() {
-        return match value {
-            None => map.remove(first).is_some(),
-            Some(value) if map.get(first) == Some(&value) => false,
-            Some(value) => {
-                map.insert(first.clone(), value);
-                true
-            }
-        };
+fn set(map: &mut Map, path: &[String], value: Option<Value>) -> Option<Change> {
+    let (first, rest) = path.split_first()?;
+    if let (Some(Value::Object(child)), false) = (map.get_mut(first), rest.is_empty()) {
+        let mut back = deep(|| set(child, rest, value))?;
+        back.path.insert(0, first.clone());
+        return Some(back);
     }
-    if !matches!(map.get(first), Some(Value::Object(_))) {
-        if value.is_none() {
-            return false;
+    let was = match value {
+        None if rest.is_empty() => Some(map.remove(first)?),
+        None => return None,
+        Some(value) if rest.is_empty() && map.get(first) == Some(&value) => return None,
+        Some(value) => {
+            let nested = rest.iter().rev().fold(value, |value, key| {
+                let mut holds = Map::new();
+                holds.insert(key.clone(), value);
+                Value::Object(holds)
+            });
+            map.insert(first.clone(), nested)
         }
-        map.insert(first.clone(), Value::Object(Map::new()));
-    }
-    match map.get_mut(first) {
-        Some(Value::Object(child)) => deep(|| set(child, rest, value)),
-        _ => false,
-    }
+    };
+    Some(Change {
+        path: vec![first.clone()],
+        value: was,
+    })
 }
 
 /// Reads one JSON value, keeping numbers as written.
@@ -146,52 +139,75 @@ impl Manifest {
 }
 
 impl Store {
-    /// Reads the module's saved data: one JSON file for each name declared with saved = true.
+    /// Reads the module's saved data, from the file of each name declared with saved = true and from the files of its
+    /// keys, whichever of the two the version that wrote it kept. A key's own file holds the newer value: a change that
+    /// moves a name from one to the other and stops midway leaves the values from before it there.
     pub fn load_saved(&self, fs: &Fs, profile: &str, manifest: &Manifest) -> Result<Tree, Error> {
         let mut tree = Tree::default();
         for data in manifest.data.iter().filter(|data| data.saved) {
-            let file = self.saved_file(profile, &manifest.name, &data.name);
-            let content = match read_file(fs, &file) {
-                Ok(content) => content,
-                Err(err) if is_missing(&err) => continue,
+            let files = self.saved_files(profile, &manifest.name, &data.name);
+            let doing = || format!("saved data {} of {}", data.name, manifest.name);
+            let mut value = match read_file(fs, &files.whole) {
+                Ok(content) => Some(decode_saved(&content, doing)?),
+                Err(err) if is_missing(&err) => None,
                 Err(err) => return Err(err.into()),
             };
-            let value = decode_value(&content).map_err(|err| {
-                let doing = format!("saved data {} of {}", data.name, manifest.name);
-                match err {
-                    Error::Refused(refusal) => Error::While(doing, refusal),
-                    err => Error::Other(format!("{doing}: {err}")),
+            let of_keys = files.of_keys(fs)?;
+            if value.is_none() && of_keys.is_some() {
+                value = Some(Value::Object(Map::new()));
+            }
+            for file in of_keys.into_iter().flatten() {
+                let Value::Object(held) = decode_saved(&read_file(fs, &file)?, doing)? else {
+                    return Err(Error::Other(format!("{}: {file} holds no key", doing())));
+                };
+                match &mut value {
+                    Some(Value::Object(keys)) => {
+                        keys.extend(held.iter().map(|(key, value)| (key.clone(), value.clone())))
+                    }
+                    value => *value = Some(Value::Object(held)),
                 }
-            })?;
-            tree.0.insert(data.name.clone(), value);
+            }
+            if let Some(value) = value {
+                tree.0.insert(data.name.clone(), value);
+            }
         }
         Ok(tree)
     }
 
-    /// Writes the value of each top-level name whole, or removes the file of a name the tree holds no value for: all of
-    /// them, or none.
+    /// Writes what the tree holds at each changed path, all of them or none: the whole value of its name, or of a name
+    /// declared with split = true only the key that the path goes through. What the tree no longer holds loses its file.
     pub fn save(
         &self,
         fs: &Fs,
         profile: &str,
-        module: &str,
+        manifest: &Manifest,
         tree: &Tree,
-        names: &[String],
+        changed: &[Vec<String>],
     ) -> Result<(), Error> {
-        if names.is_empty() {
+        if changed.is_empty() {
             return Ok(());
         }
+        let module = &manifest.name;
         let state = self.state();
         let versions = self.versions_folder(profile, module);
         if state.shipped(module).is_none() && fs.metadata(&versions).is_err() {
             return Err(not_found(module).into());
         }
-        let mut changes = Vec::with_capacity(names.len());
+        let mut names = BTreeMap::<&String, BTreeSet<Option<&String>>>::new();
+        for path in changed {
+            if let Some(name) = path.first() {
+                names.entry(name).or_default().insert(path.get(1));
+            }
+        }
+        let mut changes = Vec::new();
+        for (name, keys) in names {
+            let split = manifest.data_named(name).is_some_and(|data| data.split);
+            let files = self.saved_files(profile, module, name);
+            changes.extend(files.changes(fs, tree.0.get(name), &keys, split)?);
+        }
         let mut saved = Ok(());
-        for name in names {
-            let mut change = SavedChange::new(name, self.saved_file(profile, module, name));
-            saved = change.stage(fs, tree);
-            changes.push(change);
+        for change in &mut changes {
+            saved = change.stage(fs);
             if saved.is_err() {
                 break;
             }
@@ -204,8 +220,86 @@ impl Store {
         saved.map_err(Error::NotSaved)
     }
 
-    fn saved_file(&self, profile: &str, module: &str, name: &str) -> String {
-        filepath::join(&[&self.data_folder(profile, module), &format!("{name}.json")])
+    fn saved_files(&self, profile: &str, module: &str, name: &str) -> SavedFiles {
+        let folder = self.data_folder(profile, module);
+        SavedFiles {
+            name: name.into(),
+            whole: filepath::join(&[&folder, &format!("{name}.json")]),
+            keys: filepath::join(&[&folder, name]),
+        }
+    }
+}
+
+fn decode_saved(content: &[u8], doing: impl Fn() -> String) -> Result<Value, Error> {
+    decode_value(content).map_err(|err| match err {
+        Error::Refused(refusal) => Error::While(doing(), refusal),
+        err => Error::Other(format!("{}: {err}", doing())),
+    })
+}
+
+/// Where one name's value is kept: whole in one file, or each of its keys in a file of its own in a folder.
+struct SavedFiles {
+    name: String,
+    whole: String,
+    keys: String,
+}
+
+impl SavedFiles {
+    /// A key may hold any text, so its file is named by its hash and holds the key too.
+    fn of_key(&self, key: &str) -> String {
+        let hash = hex(&Sha256::digest(key.as_bytes()));
+        filepath::join(&[&self.keys, &format!("{hash}.json")])
+    }
+
+    /// Every file that holds a key, or none when there is no folder for them.
+    fn of_keys(&self, fs: &Fs) -> Result<Option<Vec<String>>, PathError> {
+        let listed = match fs.read_dir(&self.keys) {
+            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+            listed => listed.map_err(|err| PathError::new("open", &self.keys, err))?,
+        };
+        let names = listed.iter().map(|entry| entry.file_name());
+        let names = names.filter_map(|name| name.into_string().ok());
+        let held = names.filter(|name| !name.starts_with('.') && name.ends_with(".json"));
+        let files = held.map(|name| filepath::join(&[&self.keys, &name]));
+        Ok(Some(files.collect()))
+    }
+
+    /// The files to write and then to remove, so that a stop between any two of them loses no saved value.
+    fn changes<'a>(
+        &self,
+        fs: &Fs,
+        value: Option<&'a Value>,
+        changed: &BTreeSet<Option<&'a String>>,
+        split: bool,
+    ) -> Result<Vec<SavedChange<'a>>, PathError> {
+        let put = |path: String, holds: Holds<'a>| SavedChange::new(&self.name, path, Some(holds));
+        let remove = |path: String| SavedChange::new(&self.name, path, None);
+        let keys = match value {
+            Some(Value::Object(keys)) if split => Some(keys),
+            _ => None,
+        };
+        let is_whole = fs.metadata(&self.whole).is_ok();
+        if let (Some(keys), false, false) = (keys, is_whole, changed.contains(&None)) {
+            let of_key = |key: &'a String| match keys.get(key) {
+                Some(value) => put(self.of_key(key), Holds::Key(key, value)),
+                None => remove(self.of_key(key)),
+            };
+            return Ok(changed.iter().flatten().map(|key| of_key(key)).collect());
+        }
+        let mut changes: Vec<_> = match (keys, value) {
+            (Some(keys), _) => keys
+                .iter()
+                .map(|(key, value)| put(self.of_key(key), Holds::Key(key, value)))
+                .collect(),
+            (None, Some(value)) => vec![put(self.whole.clone(), Holds::Whole(value))],
+            (None, None) => Vec::new(),
+        };
+        let written: BTreeSet<_> = changes.iter().map(|change| change.path.clone()).collect();
+        let held = self.of_keys(fs)?.into_iter().flatten();
+        let gone = held.chain(std::iter::once(self.whole.clone()));
+        let gone = gone.filter(|path| !written.contains(path));
+        changes.extend(gone.map(remove));
+        Ok(changes)
     }
 }
 
@@ -229,20 +323,49 @@ impl SaveError {
     }
 }
 
-/// One name's file on its way to a new value. `staged` holds the value, and is none for a removal. `before` holds what
-/// the file held, and is none when there was no file or nothing is left to go wrong.
-struct SavedChange {
+#[derive(Clone, Copy)]
+enum Holds<'a> {
+    Whole(&'a Value),
+    Key(&'a String, &'a Value),
+}
+
+impl Holds<'_> {
+    fn value(&self) -> &Value {
+        match self {
+            Holds::Whole(value) | Holds::Key(_, value) => value,
+        }
+    }
+
+    fn content(&self) -> String {
+        let mut content = String::new();
+        match self {
+            Holds::Whole(value) => write_indented(value, 0, &mut content),
+            Holds::Key(key, value) => {
+                let key = compact_json(&Value::String((*key).clone()).to_string());
+                content = format!("{{{key}:{}}}", compact_json(&value.to_string()));
+            }
+        }
+        content.push('\n');
+        content
+    }
+}
+
+/// One file on its way to a new value, or to its removal when it `holds` none. `staged` holds the value. `before` holds
+/// what the file held, and is none when there was no file or nothing is left to go wrong.
+struct SavedChange<'a> {
     name: String,
     path: String,
+    holds: Option<Holds<'a>>,
     staged: Option<String>,
     before: Option<String>,
 }
 
-impl SavedChange {
-    fn new(name: &str, path: String) -> SavedChange {
+impl SavedChange<'_> {
+    fn new<'a>(name: &str, path: String, holds: Option<Holds<'a>>) -> SavedChange<'a> {
         SavedChange {
             name: name.into(),
             path,
+            holds,
             staged: None,
             before: None,
         }
@@ -256,11 +379,11 @@ impl SavedChange {
         }
     }
 
-    fn stage(&mut self, fs: &Fs, tree: &Tree) -> Result<(), SaveError> {
-        let Some(value) = tree.0.get(&self.name) else {
+    fn stage(&mut self, fs: &Fs) -> Result<(), SaveError> {
+        let Some(holds) = self.holds else {
             return Ok(());
         };
-        if nests_past(value, MAX_LEVELS) {
+        if nests_past(holds.value(), MAX_LEVELS) {
             let reason = "exceeded max depth";
             return Err(SaveError {
                 name: self.name.clone(),
@@ -268,10 +391,7 @@ impl SavedChange {
                 reason: reason.into(),
             });
         }
-        let mut content = String::new();
-        write_indented(value, 0, &mut content);
-        content.push('\n');
-        let staged = stage_file(fs, &self.path, content.as_bytes(), false);
+        let staged = stage_file(fs, &self.path, holds.content().as_bytes(), false);
         self.staged = Some(staged.map_err(|err| self.failed(&err))?);
         Ok(())
     }
@@ -286,7 +406,7 @@ impl SavedChange {
     }
 }
 
-fn replace_all(fs: &Fs, changes: &mut [SavedChange]) -> Result<(), SaveError> {
+fn replace_all(fs: &Fs, changes: &mut [SavedChange<'_>]) -> Result<(), SaveError> {
     for at in 0..changes.len() {
         let kept = match at + 1 < changes.len() {
             true => changes[at].keep_before(fs),

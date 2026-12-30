@@ -165,6 +165,8 @@ impl Screen {
 pub struct DataName {
     pub name: String,
     pub saved: bool,
+    /// Whether each key of its value is saved in a file of its own.
+    pub split: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -343,6 +345,7 @@ struct RawScreen {
 #[derive(Default)]
 struct RawData {
     saved: bool,
+    split: bool,
 }
 
 #[derive(Default)]
@@ -417,9 +420,12 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 data,
                 &mut raw.data,
                 "modules.rawData",
-                &["saved"],
-                |decoder, held, _, data| {
-                    held.saved = decoder.bool(data)?;
+                &["saved", "split"],
+                |decoder, held, name, data| {
+                    match name {
+                        "saved" => held.saved = decoder.bool(data)?,
+                        _ => held.split = decoder.bool(data)?,
+                    }
                     Ok(())
                 },
             )?,
@@ -646,9 +652,13 @@ fn parse_data(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec<Str
     for (key, data) in &raw.data {
         let at = format!("data.{key}");
         problems.extend(bad_key(&at, key));
+        if data.split && !data.saved {
+            problems.push(format!("{at}: split = true needs saved = true"));
+        }
         manifest.data.push(DataName {
             name: key.clone(),
             saved: data.saved,
+            split: data.split,
         });
     }
 }

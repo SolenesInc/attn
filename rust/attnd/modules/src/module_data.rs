@@ -89,12 +89,11 @@ impl Daemon {
             let declared = manifest.check_change(change).map_err(refused_module)?;
             saved.insert(declared.name.clone(), declared.saved);
         }
-        let mut draft = saved
-            .values()
-            .any(|saved| *saved)
-            .then(|| tree.only(saved.keys()));
-        let changed = draft.as_mut().unwrap_or(&mut *tree);
-        let (mut sent, mut saves) = (Vec::new(), BTreeSet::new());
+        let had: BTreeSet<_> = (saved.keys())
+            .filter(|name| tree.0.contains_key(*name))
+            .cloned()
+            .collect();
+        let (mut sent, mut saves, mut back) = (Vec::new(), Vec::new(), Vec::new());
         for change in changes {
             let told = DataChange {
                 path: change.path.clone(),
@@ -104,9 +103,10 @@ impl Daemon {
                     .filter(|value| !value.is_null())
                     .and_then(raw),
             };
-            if changed.apply(change) {
+            if let Some(undoes) = tree.apply(change) {
+                back.push(undoes);
                 if saved.get(&told.path[0]) == Some(&true) {
-                    saves.insert(told.path[0].clone());
+                    saves.push(told.path.clone());
                 }
                 sent.push(told);
             }
@@ -114,33 +114,34 @@ impl Daemon {
         if sent.is_empty() {
             return Ok(false);
         }
-        if let Some(draft) = draft {
-            let holds = |name: &str| match tree.0.contains_key(name) {
-                _ if saved.len() > 1 => "No value in this change was updated.",
-                true => "The previous value is unchanged.",
-                false => "It still has no value.",
-            };
-            self.save_module_data(fs, profile, manifest, &draft, &Vec::from_iter(saves), holds)
-                .map_err(refused_module)?;
-            tree.take_from(saved.keys(), draft);
+        let holds = |name: &str| match had.contains(name) {
+            _ if saved.len() > 1 => "No value in this change was updated.",
+            true => "The previous value is unchanged.",
+            false => "It still has no value.",
+        };
+        if let Err(err) = self.save_module_data(fs, profile, manifest, tree, &saves, holds) {
+            for undoes in back.into_iter().rev() {
+                tree.take_back(undoes);
+            }
+            return Err(refused_module(err));
         }
         self.to_profile_clients(profile, &data_changed(profile, &manifest.name, sent));
         self.card_module_changed(&manifest.name);
         Ok(true)
     }
 
-    /// Saves all of the names or none. A refusal says why, and what `holds` gives for the name that failed.
+    /// Saves what the tree holds at all of the changed paths, or nothing. A refusal says why, and what `holds` gives for the name that failed.
     fn save_module_data(
         &self,
         fs: &Fs,
         profile: &str,
         manifest: &Manifest,
         tree: &Tree,
-        names: &[String],
+        changed: &[Vec<String>],
         holds: impl FnOnce(&str) -> &'static str,
     ) -> Result<(), modules::Error> {
         let (store, module) = (&self.modules.store, &manifest.name);
-        match store.save(fs, profile, module, tree, names) {
+        match store.save(fs, profile, manifest, tree, changed) {
             Err(modules::Error::NotSaved(failed)) => {
                 let (name, cause) = (&failed.name, &failed.cause);
                 self.logf(&format!("module {module}: saving data {name}: {cause}"));
@@ -275,7 +276,11 @@ impl Daemon {
                 });
             }
             let unsaved = tree.not_in_files(&saved, &manifest);
-            if let Err(err) = d.modules.store.save(fs, &profile, module, tree, &unsaved) {
+            if let Err(err) = d
+                .modules
+                .store
+                .save(fs, &profile, &manifest, tree, &unsaved)
+            {
                 d.logf(&format!("module {module}: saving its data: {err}"));
             }
             for (name, value) in saved.0.iter() {
