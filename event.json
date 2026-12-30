@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Board never warned of undrawn items on a multi-frame paint",
+  "at": "2026-12-30T14:18:40.672Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52760608757",
+  "repairs": "55dd99da90"
+}
