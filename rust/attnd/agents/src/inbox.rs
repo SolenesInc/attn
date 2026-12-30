@@ -112,7 +112,10 @@ impl Daemon {
         if let Some(stake) = self.tended_stake_of(session).await {
             return Some(Address::tender_of(stake.id));
         }
-        self.store.session(session).await?;
+        self.store
+            .across_profiles("checks whether the session is open when routing work mail")
+            .session(session)
+            .await?;
         Some(self.inbox_address_of(session).await)
     }
 

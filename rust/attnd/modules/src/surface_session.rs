@@ -330,7 +330,8 @@ impl Daemon {
     }
 
     async fn sweep_orphan_surface_tiles(&self, profile: &str) {
-        let Ok((_, desktops)) = self.store.profile_arrangement(profile).await else {
+        let store = self.store.for_profile(profile);
+        let Ok((_, desktops)) = store.arrangement().await else {
             return;
         };
         let mut changed = false;
@@ -344,14 +345,12 @@ impl Daemon {
                 continue;
             }
             let (surfaces, of) = (self.modules.surfaces.clone(), profile.to_owned());
-            let edited =
-                self.store
-                    .edit_desktop_arrangement(&desktop.id, move |mut now: Desktop| {
-                        for tile in surfaces.orphans(&of, &now.tree) {
-                            now.tree = layouttree::remove(&now.tree, &tile).unwrap_or(now.tree);
-                        }
-                        Ok::<_, StoreError>(now)
-                    });
+            let edited = store.edit_desktop_arrangement(&desktop.id, move |mut now: Desktop| {
+                for tile in surfaces.orphans(&of, &now.tree) {
+                    now.tree = layouttree::remove(&now.tree, &tile).unwrap_or(now.tree);
+                }
+                Ok::<_, StoreError>(now)
+            });
             changed |= edited.await.is_ok_and(|now| now.tree != desktop.tree);
         }
         if changed {

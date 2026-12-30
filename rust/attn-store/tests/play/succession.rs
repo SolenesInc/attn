@@ -158,16 +158,28 @@ async fn of_terminals(store: &Store, op: &str, given: &mut Given<'_>) -> Result<
         }
         "OpenSessionHoldingOutside" => {
             let (id, native) = (given.text(), given.text());
-            told(store.open_session_holding_outside(&id, &native).await)?
+            told(
+                store
+                    .across_profiles("play")
+                    .open_session_holding_outside(&id, &native)
+                    .await,
+            )?
         }
         "OpenSessionHoldingOnHost" => {
             let [id, host, native] = [given.text(), given.text(), given.text()];
-            let holding = store.open_session_holding_on_host(&id, &host, &native);
+            let holding = store
+                .across_profiles("play")
+                .open_session_holding_on_host(&id, &host, &native);
             told(holding.await)?
         }
         "OpenSessionHolding" => {
             let (id, native) = (given.text(), given.text());
-            told(store.open_session_holding(&id, &native).await)?
+            told(
+                store
+                    .across_profiles("play")
+                    .open_session_holding(&id, &native)
+                    .await,
+            )?
         }
         "OpenSessionsHoldingOnHost" => {
             let (host, native) = (given.text(), given.text());

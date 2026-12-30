@@ -201,7 +201,12 @@ impl Daemon {
     }
 
     async fn close_outpost_sessions(self: &Arc<Self>, id: &str) -> Result<(), String> {
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("outpost removal closes sessions hosted on outpost across profiles")
+            .sessions("")
+            .await
+        {
             if session.host.as_deref() != Some(id) {
                 continue;
             }

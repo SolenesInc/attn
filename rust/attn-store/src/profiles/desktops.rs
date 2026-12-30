@@ -143,7 +143,7 @@ pub(crate) fn order_desktops(
 
 impl Store {
     /// Makes the desktop the profile's current one. `take_free_slot` gives it the lowest free slot when `shortcut_slot` is 0.
-    pub async fn create_desktop(
+    pub(crate) async fn create_desktop(
         &self,
         profile_id: &str,
         name: &str,
@@ -165,7 +165,7 @@ impl Store {
         self.0.profiles_tx(create).await
     }
 
-    pub async fn get_desktop(&self, id: &str) -> Result<Desktop> {
+    pub(crate) async fn get_desktop(&self, id: &str) -> Result<Desktop> {
         let id = id.to_string();
         let read = move |at: &Arranging| {
             let mut desktop = load_desktop(at.tx, &id)?;
@@ -176,7 +176,7 @@ impl Store {
     }
 
     /// A desktop that got a name is no longer ephemeral.
-    pub async fn rename_desktop(&self, id: &str, name: &str) -> Result<Desktop> {
+    pub(crate) async fn rename_desktop(&self, id: &str, name: &str) -> Result<Desktop> {
         let name = name.trim().to_string();
         let rename = move |at: &Arranging, desktop: &mut Desktop| {
             refuse_home_desktop(desktop, "Home cannot be renamed")?;
@@ -194,7 +194,7 @@ impl Store {
     }
 
     /// An empty neighbour leaves its side open.
-    pub async fn reorder_desktop(
+    pub(crate) async fn reorder_desktop(
         &self,
         id: &str,
         previous_id: &str,
@@ -218,7 +218,7 @@ impl Store {
         self.0.edit_desktop_row(id, reorder).await
     }
 
-    pub async fn set_desktop_order(
+    pub(crate) async fn set_desktop_order(
         &self,
         profile_id: &str,
         ids: Vec<String>,
@@ -229,7 +229,7 @@ impl Store {
     }
 
     /// The desktop before it, or else the one after it, takes its place when it was the current one.
-    pub async fn close_desktop(&self, id: &str, expected_revision: i64) -> Result<Profile> {
+    pub(crate) async fn close_desktop(&self, id: &str, expected_revision: i64) -> Result<Profile> {
         let id = id.to_string();
         let close = move |at: &Arranging| {
             let desktop = load_desktop(at.tx, &id)?;
@@ -258,7 +258,11 @@ impl Store {
         self.0.profiles_tx(close).await
     }
 
-    pub async fn set_current_desktop(&self, profile_id: &str, desktop_id: &str) -> Result<Profile> {
+    pub(crate) async fn set_current_desktop(
+        &self,
+        profile_id: &str,
+        desktop_id: &str,
+    ) -> Result<Profile> {
         let (profile_id, desktop_id) = (profile_id.to_string(), desktop_id.to_string());
         let set = move |at: &Arranging| {
             let mut profile = load_live_profile(at.tx, &profile_id)?;
@@ -280,7 +284,7 @@ impl Store {
     }
 
     /// Focuses the leaf, and leaves the profile on the desktop it shows.
-    pub async fn set_active_pane(
+    pub(crate) async fn set_active_pane(
         &self,
         desktop_id: &str,
         pane_id: &str,
@@ -300,7 +304,7 @@ impl Store {
     }
 
     /// The last of the answer is the leaf's id.
-    pub async fn show_leaf(
+    pub(crate) async fn show_leaf(
         &self,
         desktop_id: &str,
         leaf_id: &str,
@@ -325,7 +329,7 @@ impl Store {
     }
 
     /// Shows a tile of the session, one with a window of its own first. A session without a tile gets one.
-    pub async fn show_session(
+    pub(crate) async fn show_session(
         &self,
         session_id: &str,
         beside: Option<Placement>,

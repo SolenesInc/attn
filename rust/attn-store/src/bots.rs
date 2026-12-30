@@ -120,7 +120,7 @@ impl Store {
             .await
     }
 
-    pub async fn bots(&self, profile: &str) -> Result<Vec<Bot>> {
+    pub(crate) async fn bots(&self, profile: &str) -> Result<Vec<Bot>> {
         self.bots_where("profile_id = ?", vec![profile.to_string()])
             .await
     }
@@ -162,7 +162,7 @@ impl Store {
             .await
     }
 
-    pub async fn set_bot(
+    pub(crate) async fn set_bot(
         &self,
         id: &str,
         change: BotChange,

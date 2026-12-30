@@ -38,7 +38,12 @@ impl Daemon {
     async fn upgrade_stale_terminals(self: &Arc<Self>) {
         let in_place = std::env::var(IN_PLACE_UPGRADE).as_deref() != Ok("0");
         let (mut upgrades, mut outdated) = (Vec::new(), Vec::new());
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("upgrades stale terminals across all profiles")
+            .sessions("")
+            .await
+        {
             for terminal in self.terminals.of(&session.id) {
                 if !self.runs_on_another_build(&terminal) {
                     continue;

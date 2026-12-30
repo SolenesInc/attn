@@ -279,7 +279,15 @@ impl Daemon {
         let expected = pending.expected_conversation();
         self.store.agent_driver_run(session).await.run_id == run
             && (expected.is_empty()
-                || self.store.session_conversation(session).await.native_id == expected)
+                || self
+                    .store
+                    .across_profiles(
+                        "inbox delivery verifies the session's bound conversation for a pending ring",
+                    )
+                    .session_conversation(session)
+                    .await
+                    .native_id
+                    == expected)
     }
 
     /// Rings whoever reads the mailbox.
@@ -341,7 +349,12 @@ impl Daemon {
             session = self.crew_session_bound_to(member.as_str()).await?;
         }
         let holder = match session {
-            Some(session) => self.store.session(&session).await,
+            Some(session) => {
+                self.store
+                    .across_profiles("inbox delivery resolves the recipient session by id")
+                    .session(&session)
+                    .await
+            }
             None => None,
         };
         Ok(Recipient { holder, member })
@@ -631,7 +644,12 @@ impl Daemon {
         if self.life.ended() || !self.role.active() {
             return Ok(Receipt::default());
         }
-        let Some(holder) = self.store.session(session).await else {
+        let Some(holder) = self
+            .store
+            .across_profiles("inbox delivery checks whether the target session is open")
+            .session(session)
+            .await
+        else {
             bell.opening = None;
             bell.held_resume.clear();
             self.clear_pending_doorbell(session, bell).await?;
@@ -781,7 +799,14 @@ impl Daemon {
                 return Ok(Err(Receipt::default()));
             };
             if !ring.expected_run().is_empty() && ring.expected_conversation().is_empty() {
-                let native = self.store.session_conversation(session).await.native_id;
+                let native = self
+                    .store
+                    .across_profiles(
+                        "inbox delivery reads the session's bound conversation for a pending ring",
+                    )
+                    .session_conversation(session)
+                    .await
+                    .native_id;
                 if !native.is_empty() {
                     ring.message.expected_conversation = Some(native);
                     bell.pending = Some(ring.clone());
@@ -900,7 +925,13 @@ impl Daemon {
         let run = self.store.agent_driver_run(session).await;
         if run.route == DIRECT && !run.run_id.is_empty() {
             input.expected_driver_run = run.run_id;
-            let conversation = self.store.session_conversation(session).await;
+            let conversation = self
+                .store
+                .across_profiles(
+                    "inbox delivery reads the session's bound conversation for a new ring",
+                )
+                .session_conversation(session)
+                .await;
             input.expected_conversation = conversation.native_id;
         }
         let ring = InboxRing {
@@ -1234,7 +1265,11 @@ impl Daemon {
             self.project_garden_seeds().await;
         }
         for id in returned.captures {
-            let record = self.store.quick_capture(&returned.profile_id, &id).await;
+            let record = self
+                .store
+                .for_profile(&returned.profile_id)
+                .quick_capture(&id)
+                .await;
             match record {
                 Err(err) => self.logf(&format!(
                     "returned ring projection: quick capture {id}: {err}"

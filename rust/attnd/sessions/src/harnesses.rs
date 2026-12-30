@@ -188,12 +188,15 @@ impl Daemon {
         let mut facts = SessionFacts::new(session, "", Kind::Terminal);
         facts.lifetime = Some(self.lifetime(session).await);
         facts.terminal = self.primary_terminal(session).await;
-        if let Some(row) = self.store.session(session).await {
+        let store = self
+            .store
+            .across_profiles("build harness session facts by session id");
+        if let Some(row) = store.session(session).await {
             facts.harness = row.agent;
             facts.kind = Kind::read(&row.kind).unwrap_or(Kind::Terminal);
             facts.profile = row.profile_id;
         }
-        let conversation = self.store.session_conversation(session).await;
+        let conversation = store.session_conversation(session).await;
         facts.conversation = conversation.native_id;
         facts.path = conversation.transcript_path;
         let run = self.store.agent_driver_run(session).await;
@@ -314,7 +317,12 @@ impl Daemon {
         if self.store.agent_driver_run(session).await.run_id.is_empty() {
             return false;
         }
-        let Some(row) = self.store.session(session).await else {
+        let Some(row) = self
+            .store
+            .across_profiles("check harness state authority for session")
+            .session(session)
+            .await
+        else {
             return false;
         };
         let kind = Kind::read(&row.kind).unwrap_or(Kind::Terminal);

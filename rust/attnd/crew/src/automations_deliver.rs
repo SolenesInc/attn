@@ -178,7 +178,12 @@ impl Daemon {
     }
 
     async fn report_ended_run(self: &Arc<Self>, ended: EndedRun) -> Result<(), HandlerError> {
-        let Some(run) = self.store.automation_run(&ended.run).await? else {
+        let Some(run) = self
+            .store
+            .for_profile(&ended.profile)
+            .automation_run(&ended.run)
+            .await?
+        else {
             return Ok(());
         };
         let mut failures = Vec::new();
@@ -196,7 +201,12 @@ impl Daemon {
         let launched = self.crew.launched.lock().clone();
         let mut failures = Vec::new();
         for (id, result) in launched {
-            match self.store.automation_run(&id).await {
+            match self
+                .store
+                .across_profiles("save launched automation runs across profiles")
+                .automation_run(&id)
+                .await
+            {
                 Err(err) => failures.push(err.into()),
                 Ok(Some(run)) if run.state == AUTOMATION_RUN_STATE_PENDING => {
                     failures.extend(self.finish_automation_run(&run, &result).await.err());
@@ -354,7 +364,12 @@ impl Daemon {
     }
 
     pub(super) async fn refuse_disabled_automation(&self, id: i64) -> Result<(), HandlerError> {
-        match self.store.automation_definition(id).await? {
+        match self
+            .store
+            .across_profiles("check whether automation is enabled before delivery")
+            .automation_definition(id)
+            .await?
+        {
             Some(definition) if definition.enabled => Ok(()),
             _ => Err("automation definition is disabled; refusing pending delivery".into()),
         }

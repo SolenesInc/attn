@@ -67,10 +67,11 @@ impl Daemon {
             .iter()
             .filter(|(_, crown)| **crown == seed.id);
         let mut newest = None;
+        let store = self.store.for_profile(&seed.profile_id);
         for (worker, _) in sent {
             if let Some(address) = self.address_of_worker(worker, sender).await {
-                let open = self.store.session(worker).await.is_some();
-                let entry = self.store.session_ledger_entry(worker).await?;
+                let open = store.session(worker).await.is_some();
+                let entry = store.session_ledger_entry(worker).await?;
                 newest = newest.max(Some((open, entry.closed_at, address.to_string())));
             }
         }
@@ -80,7 +81,12 @@ impl Daemon {
     async fn tender_live(&self, seed: &Seed) -> bool {
         let tender = seed.tender.as_ref().and_then(Party::as_session);
         match tender {
-            Some(tender) => self.store.session(tender).await.is_some(),
+            Some(tender) => self
+                .store
+                .for_profile(&seed.profile_id)
+                .session(tender)
+                .await
+                .is_some(),
             None => seed.tender.is_some(),
         }
     }
@@ -93,7 +99,15 @@ impl Daemon {
     /// Why nobody can bring the closed worker at that address back.
     pub async fn lost_worker(self: &Arc<Self>, at: &Address) -> Option<String> {
         let worker = at.as_session()?;
-        if self.store.session(worker).await.is_some() {
+        if self
+            .store
+            .across_profiles(
+                "checks whether a worker session is still open before reporting it lost",
+            )
+            .session(worker)
+            .await
+            .is_some()
+        {
             return None;
         }
         self.lost_conversation(worker).await
@@ -158,7 +172,12 @@ impl Daemon {
     }
 
     async fn has_mail_from_above(&self, to: &Address, worker: &str) -> Result<bool> {
-        let Some(closed) = self.store.session_ledger_entry(worker).await else {
+        let Some(closed) = self
+            .store
+            .across_profiles("reads the closed worker's ledger entry to check for mail from above")
+            .session_ledger_entry(worker)
+            .await
+        else {
             return Ok(false);
         };
         let unread = self.store.unread_inbox_deliveries(vec![to.clone()]).await?;

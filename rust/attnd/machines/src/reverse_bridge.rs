@@ -662,7 +662,12 @@ impl Daemon {
 
     async fn open_session_names(&self) -> Vec<String> {
         let mut names = Vec::new();
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("outpost enrollment check lists local sessions across all profiles")
+            .sessions("")
+            .await
+        {
             if self.copied_session(&session.id).await {
                 continue;
             }

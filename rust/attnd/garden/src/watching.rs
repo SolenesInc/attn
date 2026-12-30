@@ -30,9 +30,13 @@ impl Daemon {
         let (seed, _) = self.read_seed(id).await?;
         let live = match session {
             "" => None,
-            session => self.store.session(session).await,
+            session => {
+                self.store
+                    .for_profile(&seed.profile_id)
+                    .session(session)
+                    .await
+            }
         };
-        let live = live.filter(|live| live.profile_id == seed.profile_id);
         let Some(live) = live else {
             return refuse(
                 REFUSAL_INVALID_INPUT,

@@ -601,7 +601,11 @@ impl Daemon {
         let Some(session) = self.terminals.showing(terminal) else {
             return true;
         };
-        self.store.session_exit_screen(&session).await.is_none()
+        self.store
+            .across_profiles("checks whether the terminal's session recorded an exit screen")
+            .session_exit_screen(&session)
+            .await
+            .is_none()
     }
 
     fn send_pty_desync(&self, client: &Arc<WsClient>, terminal: &str, reason: &str) {

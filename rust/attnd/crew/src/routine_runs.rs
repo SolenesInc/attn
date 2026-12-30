@@ -310,6 +310,7 @@ impl Daemon {
             .await?;
         let definition = self
             .store
+            .for_profile(&run.profile_id)
             .automation_definition(request.definition_id)
             .await?;
         let definition = definition.ok_or("the routine was removed")?;
@@ -449,12 +450,13 @@ impl Daemon {
         &self,
         run: &AutomationRun,
     ) -> Result<(SessionID, bool), HandlerError> {
+        let store = self.store.for_profile(&run.profile_id);
         if !run.session_id.is_empty() {
-            let open = self.store.session(&run.session_id).await.is_some();
+            let open = store.session(&run.session_id).await.is_some();
             return Ok((run.session_id.clone(), open));
         }
         if let Some(chat) = self.store.routine_chat_of(run.definition_id).await?
-            && self.store.session(&chat.session).await.is_some()
+            && store.session(&chat.session).await.is_some()
         {
             return Ok((chat.session, true));
         }
@@ -678,11 +680,17 @@ impl Daemon {
             return Ok(None);
         };
         let id = prompt.id.strip_prefix(&started).unwrap_or(&prompt.id);
-        let Some(run) = self.store.automation_run(id).await? else {
+        let Some(run) = self
+            .store
+            .across_profiles("look up ended routine run from chat log entry")
+            .automation_run(id)
+            .await?
+        else {
             return Ok(None);
         };
         let definition = self
             .store
+            .for_profile(&run.profile_id)
             .automation_definition_including_deleted(run.definition_id)
             .await?;
         let Some(definition) = definition else {

@@ -436,7 +436,11 @@ impl Daemon {
         let Some(had) = had.filter(|had| *had != bot.instructions_version) else {
             return Ok(Default::default());
         };
-        let mut kept = self.store.bot_versions(&bot.id).await?;
+        let mut kept = self
+            .store
+            .for_profile(&bot.profile_id)
+            .bot_versions(&bot.id)
+            .await?;
         kept.retain(|version| version.what == INSTRUCTIONS);
         kept.reverse();
         let Some(unread) = unread_change(&kept, had) else {

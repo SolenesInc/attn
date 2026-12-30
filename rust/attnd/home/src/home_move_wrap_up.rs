@@ -166,7 +166,14 @@ impl Daemon {
             });
         }
         let runs = self.starting_runs().await;
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles(
+                "home move wrap-up enumerates running automation sessions across profiles",
+            )
+            .sessions("")
+            .await
+        {
             let Some(run) = runs.get(&session.id).map(|run| &run.provenance) else {
                 continue;
             };
@@ -217,8 +224,12 @@ impl Daemon {
                     }
                 }
                 RUNNING => {
-                    let open = self.store.session(session).await;
-                    match open.filter(|open| open.profile_id == agent.profile) {
+                    match self
+                        .store
+                        .for_profile(&agent.profile)
+                        .session(session)
+                        .await
+                    {
                         None => agent.shown.state = STOPPED.into(),
                         Some(open)
                             if finished.contains(session)
@@ -258,7 +269,13 @@ impl Daemon {
                 let (d, finished, changed) = (d.clone(), finished.clone(), changed.clone());
                 async move {
                     if event.name == SESSION_STATE_CHANGED
-                        && let Some(session) = d.store.session(&event.subject).await
+                        && let Some(session) = d
+                            .store
+                            .across_profiles(
+                                "home move wrap-up watches session state changes across profiles",
+                            )
+                            .session(&event.subject)
+                            .await
                     {
                         let changed = d.decode_fact::<Option<StateChanged>>(&event);
                         let told = changed.flatten().and_then(|changed| changed.snapshot);
@@ -369,9 +386,13 @@ impl Daemon {
                 continue;
             }
             let of = run.definition_id;
-            let definition = self.store.automation_definition_including_deleted(of);
-            let definition = definition.await.ok().flatten();
-            let named = definition.filter(|found| found.profile_id == run.profile_id);
+            let named = self
+                .store
+                .for_profile(&run.profile_id)
+                .automation_definition_including_deleted(of)
+                .await
+                .ok()
+                .flatten();
             stopped.push(StoppedRun {
                 automation: named.map_or_else(|| format!("automation {of}"), |found| found.name),
                 definition_id: of,

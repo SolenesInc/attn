@@ -146,7 +146,12 @@ fn names_line_of_file(target: &str) -> bool {
 #[methods]
 impl Daemon {
     async fn keep_ask_files(self: &Arc<Self>, ctx: &CancelCtx, ask: &str) {
-        let shown = match self.store.get_ask(ask).await {
+        let shown = match self
+            .store
+            .across_profiles("ask file copy keeper loads ask by id to resolve its profile")
+            .get_ask(ask)
+            .await
+        {
             Err(err) if err.is(Kind::AskGone) => return,
             Ok(stored) => self.read_ask(stored).await,
             Err(err) => Err(err.into()),
@@ -273,7 +278,12 @@ impl Daemon {
 
     /// Tells the home which files a message of a chat links, so that it keeps copies of them, and which it names.
     pub async fn report_linked_files(self: &Arc<Self>, session: &str, message: &str) {
-        let directory = match self.store.session(session).await {
+        let directory = match self
+            .store
+            .across_profiles("chat linked-file reporter resolves session directory by id")
+            .session(session)
+            .await
+        {
             Some(session) => self.local_directory(&session).await,
             None => String::new(),
         };

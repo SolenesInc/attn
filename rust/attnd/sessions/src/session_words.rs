@@ -42,7 +42,11 @@ impl Daemon {
     }
 
     pub async fn agent_of(&self, session: &str) -> String {
-        let session = self.store.session(session).await;
+        let session = self
+            .store
+            .across_profiles("read harness name of session")
+            .session(session)
+            .await;
         session.map(|session| session.agent).unwrap_or_default()
     }
 

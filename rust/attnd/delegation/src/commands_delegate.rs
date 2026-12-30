@@ -287,7 +287,11 @@ impl Daemon {
         ctx: &CancelCtx,
         id: &str,
     ) -> Result<DelegationOperation, HandlerError> {
-        let record = self.store.delegation_operation(id).await?;
+        let record = self
+            .store
+            .across_profiles("delegation tool wait reads operation to resolve its profile")
+            .delegation_operation(id)
+            .await?;
         let request: DelegateMessage = attn_rt::gojson::parse(record.request_json.as_bytes())?;
         let profile = request.profile_id.unwrap_or_default();
         let (bounded, _end) = self.clock.with_timeout(ctx, TOOL_BOUND_TIMER, TOOL_BOUND);

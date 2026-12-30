@@ -106,7 +106,12 @@ impl Daemon {
             )
             .into());
         }
-        let Some(session) = self.store.session(id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("load session being renamed")
+            .session(id)
+            .await
+        else {
             return Err(format!("session not found: {id}").into());
         };
         if label.is_empty() && session.agent != AGENT_SHELL {

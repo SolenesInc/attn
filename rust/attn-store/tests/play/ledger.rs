@@ -134,15 +134,28 @@ async fn sessions(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
             told(store.remove_session(&id, &fact).await)
         }
         "SessionClosed" => told(store.session_closed(&given.text()).await),
-        "SessionLedgerEntry" => told(store.session_ledger_entry(&given.text()).await),
+        "SessionLedgerEntry" => told(
+            store
+                .across_profiles("play")
+                .session_ledger_entry(&given.text())
+                .await,
+        ),
         "ClosedSessionsNamed" => {
             let (reference, profile) = (given.text(), given.text());
-            let named = store.closed_sessions_named(&reference, &profile, given.take());
+            let named = store.across_profiles("play").closed_sessions_named(
+                &reference,
+                &profile,
+                given.take(),
+            );
             named.await.and_then(told)
         }
         "SessionLedger" => {
             let query = given_query(&given.take());
-            store.session_ledger(query).await.map(page)
+            store
+                .across_profiles("play")
+                .session_ledger(query)
+                .await
+                .map(page)
         }
         "SessionDirectoryUses" => {
             let uses = store.session_directory_uses().await;

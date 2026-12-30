@@ -78,7 +78,11 @@ pub fn effective_phone_push_bell(
 }
 
 impl Store {
-    pub async fn set_phone_push_bell(&self, bell: PhonePushBell, facts: Vec<Event>) -> Result<()> {
+    pub(crate) async fn set_phone_push_bell(
+        &self,
+        bell: PhonePushBell,
+        facts: Vec<Event>,
+    ) -> Result<()> {
         if !valid_phone_push_level(&bell.level) {
             return Err(invalid_push_level(&bell.level));
         }
@@ -105,7 +109,7 @@ impl Store {
     }
 
     /// Whether there was such a bell.
-    pub async fn clear_phone_push_bell(
+    pub(crate) async fn clear_phone_push_bell(
         &self,
         profile_id: &str,
         device_id: &str,
@@ -124,7 +128,7 @@ impl Store {
         self.0.locked(clear).await
     }
 
-    pub async fn live_phone_push_bells(
+    pub(crate) async fn live_phone_push_bells(
         &self,
         profile_id: &str,
         now: SystemTime,
@@ -135,7 +139,7 @@ impl Store {
             .await
     }
 
-    pub async fn live_session_phone_push_bells(
+    pub(crate) async fn live_session_phone_push_bells(
         &self,
         profile_id: &str,
         session_id: &str,

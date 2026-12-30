@@ -334,7 +334,12 @@ impl Daemon {
     }
 
     async fn health(&self) -> Response<HttpBody> {
-        let sessions = self.store.sessions("").await.len();
+        let sessions = self
+            .store
+            .across_profiles("health endpoint counts open sessions across all profiles")
+            .sessions("")
+            .await
+            .len();
         let paths = files::run(|fs| {
             [config::data_dir(), config::socket_path()]
                 .map(|path| (config::canonical_runtime_path(fs, &path), path))

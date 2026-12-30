@@ -95,7 +95,12 @@ impl Daemon {
         let mut live = HashMap::new();
         for (delegate, actor) in &self.dispatches().await.dispatchers {
             if let Some(dispatcher) = self.session_of_actor(actor).await
-                && self.store.session(delegate).await.is_some()
+                && self
+                    .store
+                    .across_profiles("live delegate map checks open sessions across all profiles")
+                    .session(delegate)
+                    .await
+                    .is_some()
             {
                 live.insert(delegate.clone(), dispatcher);
             }
@@ -106,7 +111,12 @@ impl Daemon {
     /// The open sessions that a session sent, or that a delegate of it sent.
     pub async fn delegates_below(&self, dispatcher: &str) -> Vec<SessionID> {
         let dispatches = self.dispatches().await;
-        let open = self.store.sessions("").await.into_iter();
+        let open = self
+            .store
+            .across_profiles("delegate tree lookup scans open sessions by dispatcher id")
+            .sessions("")
+            .await
+            .into_iter();
         let below = open.filter(|session| {
             let chain = dispatches.chain(&session.id);
             chain.iter().any(|above| **above == *dispatcher)
@@ -156,7 +166,11 @@ impl Daemon {
         party: &Party,
     ) -> Option<SessionLedgerEntry> {
         let id = party.as_session().filter(|id| !parties.is_open(id))?;
-        let entry = self.store.session_ledger_entry(id).await?;
+        let entry = self
+            .store
+            .across_profiles("closed party lookup reads session ledger entry by id")
+            .session_ledger_entry(id)
+            .await?;
         let closed_at = entry.closed_at.as_deref().unwrap_or_default();
         (!closed_at.is_empty()).then_some(entry)
     }

@@ -218,6 +218,7 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             let launch = launch.map(launch_setting);
             let fact = changed_fact(given);
             let written = store
+                .across_profiles("play")
                 .upsert_automation_definition_with_launch(
                     id, &name, &spec, &profile, now, launch, restore, "", &fact,
                 )
@@ -227,15 +228,21 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
         "SetAutomationEnabled" => {
             let (id, enabled, now) = (given.take(), given.take(), at(given));
             let set = store
+                .across_profiles("play")
                 .set_automation_enabled(id, enabled, now, given.facts())
                 .await;
             set.map(|(found, changed)| json!([found.map(definition), changed]))
         }
-        "GetAutomationDefinition" => {
-            one(store.automation_definition(given.take()).await, definition)
-        }
+        "GetAutomationDefinition" => one(
+            store
+                .across_profiles("play")
+                .automation_definition(given.take())
+                .await,
+            definition,
+        ),
         "GetAutomationDefinitionIncludingDeleted" => one(
             store
+                .across_profiles("play")
                 .automation_definition_including_deleted(given.take())
                 .await,
             definition,
@@ -296,7 +303,10 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
                 .await;
             done.and_then(told)
         }
-        "ListAutomationDefinitions" => listed(store.automation_definitions().await, definition),
+        "ListAutomationDefinitions" => listed(
+            store.across_profiles("play").automation_definitions().await,
+            definition,
+        ),
         "ListAutomationDefinitionIDsIncludingDeleted" => store
             .automation_definition_ids_including_deleted()
             .await
@@ -348,7 +358,10 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             )
         }
         "GetAutomationScheduleCursor" => {
-            let cursor = store.automation_schedule_cursor(given.take()).await;
+            let cursor = store
+                .across_profiles("play")
+                .automation_schedule_cursor(given.take())
+                .await;
             cursor.map(|at| json!([maybe(at), at.is_some()]))
         }
         "SetAutomationScheduleCursor" => {
@@ -404,14 +417,23 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
                     .await,
             )
         }
-        "GetAutomationRun" => one(store.automation_run(&given.text()).await, run),
+        "GetAutomationRun" => one(
+            store
+                .across_profiles("play")
+                .automation_run(&given.text())
+                .await,
+            run,
+        ),
         "GetManualAutomationRun" => {
             let (id, request) = (given.take(), given.text());
             one(store.manual_automation_run(id, &request).await, run)
         }
         "ListAutomationRunsWithOccurrenceKeys" => {
             let (id, limit) = (given.take(), given.take());
-            let found = store.automation_runs_with_occurrence_keys(id, limit).await;
+            let found = store
+                .across_profiles("play")
+                .automation_runs_with_occurrence_keys(id, limit)
+                .await;
             listed(found, with_key)
         }
         "LatestAutomationRunPerDefinition" => {
@@ -425,7 +447,10 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             listed(store.latest_automation_provenance_records().await, record)
         }
         "GetAutomationProvenanceRecord" => one(
-            store.automation_provenance_record(&given.text()).await,
+            store
+                .across_profiles("play")
+                .automation_provenance_record(&given.text())
+                .await,
             record,
         ),
         "GetLatestAutomationProvenanceRecordForSession" => one(
@@ -498,7 +523,10 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             one(store.automation_occurrence(&given.text()).await, occurrence)
         }
         "GetAutomationGuardCheck" => one(
-            store.automation_guard_check(given.take()).await,
+            store
+                .across_profiles("play")
+                .automation_guard_check(given.take())
+                .await,
             guard_check,
         ),
         "RecordAutomationGuardSkip" => {

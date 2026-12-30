@@ -145,7 +145,11 @@ impl Daemon {
     }
 
     pub async fn observe_garden_session(self: &Arc<Self>, id: &str) -> Option<Observation> {
-        let session = self.store.session(id.trim()).await?;
+        let session = self
+            .store
+            .across_profiles("garden execution observer loads session by id")
+            .session(id.trim())
+            .await?;
         Some(Observation {
             execution: self.observed_execution(&session).await,
             session: session.id,
@@ -202,7 +206,12 @@ impl Daemon {
 
     /// The execution of a session about to be recorded, which may have no row yet.
     pub async fn observe_dispatch(self: &Arc<Self>, id: &str, cwd: &str, agent: &str) -> Execution {
-        if let Some(session) = self.store.session(id.trim()).await {
+        if let Some(session) = self
+            .store
+            .across_profiles("dispatch observer checks whether session exists by id")
+            .session(id.trim())
+            .await
+        {
             return self.observed_execution(&session).await;
         }
         let session = Session {

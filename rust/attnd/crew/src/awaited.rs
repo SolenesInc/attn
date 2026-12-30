@@ -89,7 +89,7 @@ impl Daemon {
         if !self.bots_on() {
             return running;
         }
-        for mut session in self.store.sessions_of_profile(profile, "").await {
+        for mut session in self.store.for_profile(profile).sessions("").await {
             self.decorate_session_with_monitor_state(&mut session);
             if session.state != STATE_WORKING {
                 continue;

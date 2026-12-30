@@ -36,13 +36,16 @@ impl Daemon {
             session: String::new(),
             reason: "conversation move was refused".into(),
         };
+        let store = self
+            .store
+            .across_profiles("resolves a session monitor's conversation binding by session id");
         let before = shown();
-        let held = self.store.session_conversation(&before).await.native_id;
+        let held = store.session_conversation(&before).await.native_id;
         let _lifecycle;
         let accepted = if terminal.is_empty() {
             _lifecycle = self.lock_session_lifecycles([session]).await;
             if source.is_some_and(|source| !source.still_proposes(proposed))
-                || self.store.session(session).await.is_none()
+                || store.session(session).await.is_none()
             {
                 return outcome;
             }
@@ -58,7 +61,7 @@ impl Daemon {
         };
         let after = shown();
         outcome.session.clone_from(&after);
-        if !accepted && self.store.session_conversation(&after).await.native_id != *native {
+        if !accepted && store.session_conversation(&after).await.native_id != *native {
             return outcome;
         }
         outcome.reason = String::new();
@@ -67,7 +70,7 @@ impl Daemon {
             _ => ConversationOutcomeKind::InPlace,
         });
         if after != before {
-            let current = self.store.session(&after).await;
+            let current = store.session(&after).await;
             let succeeds = current.and_then(|current| current.succeeds);
             outcome.kind = Some(match succeeds.as_deref().unwrap_or_default() == session {
                 true => ConversationOutcomeKind::Opened,
@@ -124,7 +127,10 @@ impl Daemon {
         if !terminal.is_empty() && showing() != shown {
             return;
         }
-        if shown.is_empty() || self.store.session_conversation(&shown).await.native_id != *native {
+        let store = self
+            .store
+            .across_profiles("binds a monitor candidate to its resolved session by id");
+        if shown.is_empty() || store.session_conversation(&shown).await.native_id != *native {
             return;
         }
         let started = self
@@ -140,7 +146,7 @@ impl Daemon {
         if from == to {
             return;
         }
-        if self.store.session(&from).await.is_none() {
+        if store.session(&from).await.is_none() {
             self.forget_monitor(&from).await;
         }
         pausepoint::at(pausepoints::CONVERSATION_CANDIDATE_BOUND).await;
@@ -187,7 +193,12 @@ impl Daemon {
         for terminal in self.backend.terminal_ids() {
             self.resume_copied_terminal(&terminal).await;
         }
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("binds monitors for copied sessions across all profiles")
+            .sessions("")
+            .await
+        {
             let id = &*session.id;
             if id != skip
                 && self.copied_session(id).await
@@ -211,7 +222,17 @@ impl Daemon {
             "" => source.session(),
             terminal => self.terminals.showing(terminal).unwrap_or_default(),
         };
-        if shown.is_empty() || self.store.session_conversation(&shown).await.native_id != native {
+        if shown.is_empty()
+            || self
+                .store
+                .across_profiles(
+                    "checks whether the shown session now holds the pending conversation",
+                )
+                .session_conversation(&shown)
+                .await
+                .native_id
+                != native
+        {
             return;
         }
         let outcome = ConversationOutcome {
@@ -230,9 +251,12 @@ impl Daemon {
         if !self.copied_session(&shown).await || self.session_monitor(&shown).is_some() {
             return;
         }
+        let store = self
+            .store
+            .across_profiles("resumes monitors for copied terminals across all profiles");
         if let Some(input) = self.monitor_registry().input(terminal, None).await {
             let session = input.session();
-            if session.is_empty() || self.store.session(&session).await.is_some() {
+            if session.is_empty() || store.session(&session).await.is_some() {
                 return;
             }
             self.forget_monitor(&session).await;
@@ -243,7 +267,7 @@ impl Daemon {
                 "copied terminal {terminal}: read running state: {err}"
             ));
         }
-        if let Some(session) = self.store.session(&shown).await {
+        if let Some(session) = store.session(&shown).await {
             let live = LiveTerminal {
                 terminal: terminal.into(),
                 info: info.ok(),

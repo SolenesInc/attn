@@ -34,14 +34,14 @@ impl Store {
         self.edit_desktop_arrangement(desktop_id, change).await
     }
 
-    pub async fn remove_leaf(&self, desktop_id: &str, leaf_id: &str) -> Result<Desktop> {
+    pub(crate) async fn remove_leaf(&self, desktop_id: &str, leaf_id: &str) -> Result<Desktop> {
         let (on, leaf) = (desktop_id.to_string(), leaf_id.to_string());
         let remove = move |desktop| without_leaf(desktop, &leaf).ok_or_else(|| no_leaf(&leaf, &on));
         self.edit_desktop_arrangement(desktop_id, remove).await
     }
 
     /// 0 cols clear the width that the leaf's column was given.
-    pub async fn set_desktop_wanted_width(
+    pub(crate) async fn set_desktop_wanted_width(
         &self,
         desktop_id: &str,
         leaf_id: &str,
@@ -64,7 +64,7 @@ impl Store {
         self.edit_tree(desktop_id, set).await
     }
 
-    pub async fn set_desktop_accordion(
+    pub(crate) async fn set_desktop_accordion(
         &self,
         desktop_id: &str,
         leaf_id: &str,
@@ -88,7 +88,7 @@ impl Store {
         self.edit_tree(desktop_id, set).await
     }
 
-    pub async fn pop_out_leaf(
+    pub(crate) async fn pop_out_leaf(
         &self,
         desktop_id: &str,
         leaf_id: &str,
@@ -111,7 +111,7 @@ impl Store {
         self.edit_tree(desktop_id, pop_out).await
     }
 
-    pub async fn bring_back_leaf(&self, desktop_id: &str, leaf_id: &str) -> Result<Desktop> {
+    pub(crate) async fn bring_back_leaf(&self, desktop_id: &str, leaf_id: &str) -> Result<Desktop> {
         let (on, leaf) = (desktop_id.to_string(), leaf_id.to_string());
         let bring_back = move |tree: &Node| {
             layouttree::bring_back(tree, &leaf).ok_or_else(|| no_leaf(&leaf, &on))
@@ -120,7 +120,7 @@ impl Store {
     }
 
     /// 0 lets the split find its ratio again.
-    pub async fn set_desktop_split_ratio(
+    pub(crate) async fn set_desktop_split_ratio(
         &self,
         desktop_id: &str,
         split_id: &str,
@@ -136,7 +136,7 @@ impl Store {
         self.edit_tree(desktop_id, set).await
     }
 
-    pub async fn move_leaf_in_stack(
+    pub(crate) async fn move_leaf_in_stack(
         &self,
         desktop_id: &str,
         leaf_id: &str,

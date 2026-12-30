@@ -668,9 +668,8 @@ impl Daemon {
         api: i64,
     ) -> Option<HomeGatewayPushPrefs> {
         let now = self.clock.now();
-        let pairings = self
-            .store
-            .active_phone_pairings_for_profile(&phone.profile_id, now);
+        let store = self.store.for_profile(&phone.profile_id);
+        let pairings = store.active_phone_pairings(now);
         let pairings = pairings.await.unwrap_or_else(|err| {
             let id = &phone.id;
             self.logf(&format!(
@@ -794,9 +793,10 @@ impl Daemon {
             });
         let mut bots = self.bots_by_session().await;
         let mut running = self.running_for_bots(profile).await;
+        let store = self.store.for_profile(profile);
         let mut bells: HashMap<String, Vec<PhonePushBell>> = HashMap::new();
         if api >= PUSH_BELL_API {
-            let live = self.store.live_phone_push_bells(profile, self.clock.now());
+            let live = store.live_phone_push_bells(self.clock.now());
             let live = live.await.unwrap_or_else(|err| {
                 self.logf(&format!(
                     "Home Gateway: reading push bells for profile {profile}: {err}"
@@ -809,7 +809,7 @@ impl Daemon {
         }
         let mut sessions = Vec::new();
         let mut for_bots = Vec::new();
-        for mut session in self.store.sessions_of_profile(profile, "").await {
+        for mut session in store.sessions("").await {
             if self.terminals.held_in_place_of_panes(&session.id) {
                 continue;
             }

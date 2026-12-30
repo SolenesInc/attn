@@ -131,7 +131,12 @@ impl Daemon {
 
     async fn close_as_asked(self: &Arc<Self>, asked: CloseAsked) -> Closing {
         let source = asked.source.trim();
-        let Some(caller) = self.store.session(source).await else {
+        let Some(caller) = self
+            .store
+            .across_profiles("look up caller session by id")
+            .session(source)
+            .await
+        else {
             return Err(refused(
                 "sender_session_not_found",
                 format!(
@@ -305,7 +310,8 @@ impl Daemon {
         let tender = self.party_of_session(&target.id).await;
         let waiting = self
             .store
-            .open_waits_tended_by(&target.profile_id, &tender)
+            .for_profile(&target.profile_id)
+            .open_waits_tended_by(&tender)
             .await
             .map_err(|err| refused("close_failed", err))?;
         let begin = CompactingCloseBeginMessage {
@@ -331,7 +337,12 @@ impl Daemon {
             CloseTarget::Session(named) => named.trim().to_owned(),
             CloseTarget::Seed(seed) => self.tender_to_close(seed, caller).await?,
         };
-        if let Some(session) = self.store.session(&named).await {
+        if let Some(session) = self
+            .store
+            .across_profiles("look up exact target session id before authorization")
+            .session(&named)
+            .await
+        {
             return Ok(session);
         }
         let found = match self.resolve_live_session(&named, &caller.profile_id).await {
@@ -341,7 +352,12 @@ impl Daemon {
             found => found,
         };
         let several = match found {
-            Ok(found) => match self.store.session(&found.id).await {
+            Ok(found) => match self
+                .store
+                .for_profile(&caller.profile_id)
+                .session(&found.id)
+                .await
+            {
                 Some(session) => return Ok(session),
                 None => None,
             },

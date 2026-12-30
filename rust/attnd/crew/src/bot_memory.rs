@@ -211,7 +211,10 @@ impl Daemon {
         };
         let (folder, works) = (
             self.bot_folder(&bot).await,
-            self.store.session_ledger_entry(session).await,
+            self.store
+                .for_profile(&bot.profile_id)
+                .session_ledger_entry(session)
+                .await,
         );
         works.is_some_and(|at| !folder.is_empty() && path_within(&folder, &at.directory))
     }

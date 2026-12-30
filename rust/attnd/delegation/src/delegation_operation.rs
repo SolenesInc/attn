@@ -405,7 +405,12 @@ impl Daemon {
         if home.wait(self.recovery_settled()).await.is_err() || home.err().is_some() {
             return;
         }
-        let record = match self.store.delegation_operation(id).await {
+        let record = match self
+            .store
+            .across_profiles("background delegation runner loads operation by id")
+            .delegation_operation(id)
+            .await
+        {
             Ok(record) => record,
             Err(err) => return self.logf(&format!("delegate operation {id} disappeared: {err}")),
         };
@@ -522,7 +527,7 @@ impl Daemon {
 
     /// The agent that created a bot's worker, or None when that is a worker that is closed for good.
     async fn creator_to_tell(&self, worker: &str) -> Option<Creator> {
-        self.bot_of_worker(worker).await?;
+        let bot = self.bot_of_worker(worker).await?;
         let above = self.dispatches().await.chain(worker);
         let creator = above.first()?;
         if self.bot_chats().await.bot_of(creator).is_some() {
@@ -538,7 +543,10 @@ impl Daemon {
             None => false,
         };
         if !waits {
-            self.store.session(creator).await?;
+            self.store
+                .for_profile(&bot.profile_id)
+                .session(creator)
+                .await?;
         }
         Some(Creator {
             address: self.work_mail_of(creator).await?,
@@ -558,7 +566,11 @@ impl Daemon {
         if seed.is_ok_and(|(seed, _)| closed(&seed.status)) {
             return false;
         }
-        let entry = self.store.session_ledger_entry(worker).await;
+        let entry = self
+            .store
+            .across_profiles("closed worker notice reads worker label from ledger")
+            .session_ledger_entry(worker)
+            .await;
         let name = entry.map(|entry| entry.label).unwrap_or_default();
         let values = [("name", &*name), ("seed_id", &*stake)];
         let told = self.send_to_inbox(Item {
@@ -710,7 +722,11 @@ impl Daemon {
         ctx: &CancelCtx,
         record: &DelegationOperationRecord,
     ) -> Result<Done, LaunchFailure> {
-        let existing = self.store.session(&record.operation.session_id).await;
+        let existing = self
+            .store
+            .across_profiles("legacy delegation reconciliation looks up worker session")
+            .session(&record.operation.session_id)
+            .await;
         if let Some(existing) = existing
             && self
                 .delegated_runtime_survives(ctx, &existing.id)
@@ -833,7 +849,11 @@ impl Daemon {
         let recovered = ctx.wait(self.recovery_settled()).await;
         recovered.map_err(|err| Failure::not_now(err.to_string()))?;
         let id = &failed.operation_id;
-        let record = self.store.delegation_operation(id).await;
+        let record = self
+            .store
+            .across_profiles("failed delegation job loads operation record by id")
+            .delegation_operation(id)
+            .await;
         let record = record.map_err(|err| err.to_string())?;
         let request = gojson::parse::<DelegateMessage>(record.request_json.as_bytes());
         let request = request.map_err(|err| err.to_string())?;
@@ -967,7 +987,7 @@ impl Daemon {
         }
         operation.progress = facts.join("; ");
         let session = &operation.session_id;
-        let unplaced = matches!(self.store.session_placement(session).await, Ok(None));
+        let unplaced = matches!(ps.session_placement(session).await, Ok(None));
         if unplaced && self.bot_of_worker(session).await.is_some() {
             operation.off_desktop = Some(true);
         }
@@ -986,7 +1006,12 @@ impl Daemon {
         id: &str,
     ) -> Result<(), Denied> {
         let id = id.trim();
-        let Ok(record) = self.store.delegation_operation(id).await else {
+        let Ok(record) = self
+            .store
+            .across_profiles("delegation profile guard checks operation ownership")
+            .delegation_operation(id)
+            .await
+        else {
             return Ok(());
         };
         let request = gojson::parse::<DelegateMessage>(record.request_json.as_bytes());

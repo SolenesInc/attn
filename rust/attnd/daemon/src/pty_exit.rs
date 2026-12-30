@@ -147,7 +147,12 @@ impl Daemon {
 
     /// The harness of the session whose state its terminal tells, or why the terminal does not.
     async fn agent_that_pty_moves(&self, id: &str) -> Result<String, &'static str> {
-        let session = self.store.session(id).await.ok_or("session_not_found")?;
+        let session = self
+            .store
+            .across_profiles("pty state observation looks up the session by id")
+            .session(id)
+            .await
+            .ok_or("session_not_found")?;
         if self.harness_owns_state(id).await {
             return Err("link_owns_state");
         }
@@ -285,7 +290,12 @@ impl Daemon {
         let mut exit = self.exit_of(session, info).await;
         exit.stopped = self.terminals.take_stop(&info.id);
         self.remove_exited_pty_session(info).await;
-        let reopened = self.store.session(session).await.is_some();
+        let reopened = self
+            .store
+            .across_profiles("pty exit checks whether the session reopened")
+            .session(session)
+            .await
+            .is_some();
         if !reopened && !owner.copied && !self.copied_session(session).await {
             self.announce_run_exit(session, &exit).await;
         }
@@ -333,7 +343,14 @@ impl Daemon {
         pausepoint::at(pausepoints::PTY_EXIT_RUNTIME_REMOVED).await;
         crashpoint::at(CRASH_EXIT_HELD).await;
         (exit.held, exit.stopped) = (false, stopped);
-        if monitor.is_some() && self.store.session(session).await.is_some() {
+        if monitor.is_some()
+            && self
+                .store
+                .across_profiles("pty exit checks whether the session is still open")
+                .session(session)
+                .await
+                .is_some()
+        {
             let terminal = exit.terminal.clone();
             let settled = match self.session_monitor(session) {
                 Some(monitor) => monitor.settle_held_exit(exit).await,
@@ -352,7 +369,12 @@ impl Daemon {
     }
 
     async fn lost_runtime_can_come_back(self: &Arc<Self>, id: &str) -> bool {
-        let Some(session) = self.store.session(id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("pty recovery checks whether the session can revive")
+            .session(id)
+            .await
+        else {
             return false;
         };
         if self.copied_session(id).await || !self.can_revive_session(&session).await {
@@ -373,7 +395,12 @@ impl Daemon {
         exit_code: Option<i32>,
         signal: &str,
     ) {
-        let Some(session) = self.store.session(id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("ending a session run looks up the session by id")
+            .session(id)
+            .await
+        else {
             return self.logf(&format!(
                 "run end skipped: session={id} reason={reason} no longer in store"
             ));
@@ -425,7 +452,12 @@ impl Daemon {
             ..self.exit_of(session_id, info).await
         };
         if self.session_monitor(session_id).is_some()
-            && self.store.session(session_id).await.is_some()
+            && self
+                .store
+                .across_profiles("pty exit checks whether the session is still open")
+                .session(session_id)
+                .await
+                .is_some()
         {
             self.report_exit(session_id, exit.clone()).await;
         }

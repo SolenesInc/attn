@@ -86,7 +86,15 @@ impl Daemon {
         Box::pin(async move {
             let returned = &self.agents.returned;
             while let Some(head) = returned.head(&session) {
-                if self.store.session(&session).await.is_none() {
+                if self
+                    .store
+                    .across_profiles(
+                        "checks whether the session is still open before placing returned input",
+                    )
+                    .session(&session)
+                    .await
+                    .is_none()
+                {
                     return returned.drop_all(&session);
                 }
                 let ctx = CancelCtx::background();

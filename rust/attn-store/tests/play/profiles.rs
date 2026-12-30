@@ -267,11 +267,17 @@ async fn of_profiles(
             }
             "SelectProfile" => profile(store.select_profile(&given.text()).await?),
             "ProfileArrangement" => {
-                let (of, on) = store.profile_arrangement(&given.text()).await?;
+                let (of, on) = store
+                    .across_profiles("play")
+                    .profile_arrangement(&given.text())
+                    .await?;
                 json!([profile(of), desktops(on)])
             }
             "ProfileArrangementSeq" => {
-                let (of, on, cursor) = store.profile_arrangement_seq(&given.text()).await?;
+                let (of, on, cursor) = store
+                    .across_profiles("play")
+                    .profile_arrangement_seq(&given.text())
+                    .await?;
                 json!([profile(of), desktops(on), around.order(cursor)])
             }
             "ArrangementCursor.MovesSince" => moves_since(given, around)?,
@@ -283,15 +289,28 @@ async fn of_profiles(
                 json!([profile(deleted), asks])
             }
             "ProfileChiefs" => told(store.profile_chiefs().await?)?,
-            "ProfileSetting" => told(store.profile_setting(&given.text(), &given.text()).await)?,
+            "ProfileSetting" => told(
+                store
+                    .across_profiles("play")
+                    .profile_setting(&given.text(), &given.text())
+                    .await,
+            )?,
             "SetProfileSetting" => {
                 let (id, key, value) = (given.text(), given.text(), given.text());
-                let set = store.set_profile_setting(&id, &key, &value, given.facts());
+                let set = store.across_profiles("play").set_profile_setting(
+                    &id,
+                    &key,
+                    &value,
+                    given.facts(),
+                );
                 told(set.await?)?
             }
             "SetProfileSettings" => {
                 let (id, changes) = (given.text(), setting_changes(given));
-                let set = store.set_profile_settings(&id, changes, given.facts());
+                let set =
+                    store
+                        .across_profiles("play")
+                        .set_profile_settings(&id, changes, given.facts());
                 told(set.await?)?
             }
             "FinishPendingProfileMigration" => {
@@ -311,48 +330,110 @@ async fn of_desktops(store: &Store, op: &str, given: &mut Given<'_>) -> Option<R
         Ok(Some(match op {
             "CreateDesktop" => {
                 let (id, name) = (given.text(), given.text());
-                let made = store.create_desktop(&id, &name, given.take(), given.take());
+                let made = store.across_profiles("play").create_desktop(
+                    &id,
+                    &name,
+                    given.take(),
+                    given.take(),
+                );
                 let (of, made) = made.await?;
                 json!([profile(of), desktop(made)])
             }
-            "GetDesktop" => desktop(store.get_desktop(&given.text()).await?),
-            "RenameDesktop" => desktop(store.rename_desktop(&given.text(), &given.text()).await?),
+            "GetDesktop" => desktop(
+                store
+                    .across_profiles("play")
+                    .get_desktop(&given.text())
+                    .await?,
+            ),
+            "RenameDesktop" => desktop(
+                store
+                    .across_profiles("play")
+                    .rename_desktop(&given.text(), &given.text())
+                    .await?,
+            ),
             "ReorderDesktop" => {
                 let (id, previous, next) = (given.text(), given.text(), given.text());
-                desktop(store.reorder_desktop(&id, &previous, &next).await?)
+                desktop(
+                    store
+                        .across_profiles("play")
+                        .reorder_desktop(&id, &previous, &next)
+                        .await?,
+                )
             }
-            "SetDesktopOrder" => {
-                desktops(store.set_desktop_order(&given.text(), given.take()).await?)
-            }
-            "CloseDesktop" => profile(store.close_desktop(&given.text(), given.take()).await?),
+            "SetDesktopOrder" => desktops(
+                store
+                    .across_profiles("play")
+                    .set_desktop_order(&given.text(), given.take())
+                    .await?,
+            ),
+            "CloseDesktop" => profile(
+                store
+                    .across_profiles("play")
+                    .close_desktop(&given.text(), given.take())
+                    .await?,
+            ),
             "SetCurrentDesktop" => {
                 let (id, on) = (given.text(), given.text());
-                profile(store.set_current_desktop(&id, &on).await?)
+                profile(
+                    store
+                        .across_profiles("play")
+                        .set_current_desktop(&id, &on)
+                        .await?,
+                )
             }
             "SetActivePane" => {
-                let (of, on) = store.set_active_pane(&given.text(), &given.text()).await?;
+                let (of, on) = store
+                    .across_profiles("play")
+                    .set_active_pane(&given.text(), &given.text())
+                    .await?;
                 json!([profile(of), desktop(on)])
             }
             "ShowLeaf" => {
-                let (of, on, leaf) = store.show_leaf(&given.text(), &given.text()).await?;
+                let (of, on, leaf) = store
+                    .across_profiles("play")
+                    .show_leaf(&given.text(), &given.text())
+                    .await?;
                 json!([profile(of), desktop(on), leaf])
             }
             "ShowSession" => {
-                let (of, on, leaf) = store.show_session(&given.text(), None).await?;
+                let (of, on, leaf) = store
+                    .across_profiles("play")
+                    .show_session(&given.text(), None)
+                    .await?;
                 json!([profile(of), desktop(on), leaf])
             }
             "SetDesktopNarrowestCols" => {
                 let (id, cols) = (given.text(), given.take());
-                desktop(store.set_desktop_narrowest_cols(&id, cols).await?)
+                desktop(
+                    store
+                        .across_profiles("play")
+                        .set_desktop_narrowest_cols(&id, cols)
+                        .await?,
+                )
             }
             "ListHomeDesktop" => told(store.list_home_desktop(given.take()))?,
-            "HomeDesktop" => desktop(store.home_desktop(&given.text()).await?),
-            "ResetHomeDesktop" => desktops(store.reset_home_desktop(&given.text()).await?),
+            "HomeDesktop" => desktop(
+                store
+                    .across_profiles("play")
+                    .home_desktop(&given.text())
+                    .await?,
+            ),
+            "ResetHomeDesktop" => desktops(
+                store
+                    .across_profiles("play")
+                    .reset_home_desktop(&given.text())
+                    .await?,
+            ),
             "EditDesktopArrangement" => {
                 let id = given.text();
                 let edited = given_desktop(Fields(given.take()));
                 let edit = move |_: Desktop| Ok::<_, StoreError>(edited);
-                desktop(store.edit_desktop_arrangement(&id, edit).await?)
+                desktop(
+                    store
+                        .across_profiles("play")
+                        .edit_desktop_arrangement(&id, edit)
+                        .await?,
+                )
             }
             _ => return Ok(None),
         }))
@@ -363,38 +444,78 @@ async fn of_desktops(store: &Store, op: &str, given: &mut Given<'_>) -> Option<R
 async fn of_tiles(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<Value>> {
     let answer = async {
         Ok(Some(match op {
-            "RemoveLeaf" => desktop(store.remove_leaf(&given.text(), &given.text()).await?),
+            "RemoveLeaf" => desktop(
+                store
+                    .across_profiles("play")
+                    .remove_leaf(&given.text(), &given.text())
+                    .await?,
+            ),
             "SetDesktopWantedWidth" => {
                 let (id, leaf) = (given.text(), given.text());
-                let set = store.set_desktop_wanted_width(&id, &leaf, given.take(), given.take());
+                let set = store.across_profiles("play").set_desktop_wanted_width(
+                    &id,
+                    &leaf,
+                    given.take(),
+                    given.take(),
+                );
                 desktop(set.await?)
             }
             "SetDesktopAccordion" => {
                 let (id, leaf) = (given.text(), given.text());
                 desktop(
                     store
+                        .across_profiles("play")
                         .set_desktop_accordion(&id, &leaf, given.take())
                         .await?,
                 )
             }
             "PopOutLeaf" => {
                 let (id, leaf) = (given.text(), given.text());
-                desktop(store.pop_out_leaf(&id, &leaf, frame(given)).await?)
+                desktop(
+                    store
+                        .across_profiles("play")
+                        .pop_out_leaf(&id, &leaf, frame(given))
+                        .await?,
+                )
             }
-            "BringBackLeaf" => desktop(store.bring_back_leaf(&given.text(), &given.text()).await?),
+            "BringBackLeaf" => desktop(
+                store
+                    .across_profiles("play")
+                    .bring_back_leaf(&given.text(), &given.text())
+                    .await?,
+            ),
             "SetDesktopSplitRatio" => {
                 let (id, split) = (given.text(), given.text());
-                let set = store.set_desktop_split_ratio(&id, &split, given.take());
+                let set = store.across_profiles("play").set_desktop_split_ratio(
+                    &id,
+                    &split,
+                    given.take(),
+                );
                 desktop(set.await?)
             }
             "MoveLeafInStack" => {
                 let (id, leaf) = (given.text(), given.text());
-                desktop(store.move_leaf_in_stack(&id, &leaf, given.take()).await?)
+                desktop(
+                    store
+                        .across_profiles("play")
+                        .move_leaf_in_stack(&id, &leaf, given.take())
+                        .await?,
+                )
             }
-            "MoveLeaf" => leaf_move(store.move_leaf(move_request(given)).await?),
+            "MoveLeaf" => leaf_move(
+                store
+                    .across_profiles("play")
+                    .move_leaf(move_request(given))
+                    .await?,
+            ),
             "MoveLeafGroup" => {
                 let request = move_request(given);
-                leaf_move(store.move_leaf_group(request, given.take()).await?)
+                leaf_move(
+                    store
+                        .across_profiles("play")
+                        .move_leaf_group(request, given.take())
+                        .await?,
+                )
             }
             "MoveTerminalToDesktop" => {
                 let (terminal, session) = (given.text(), given.text());
@@ -415,7 +536,12 @@ async fn of_tiles(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
             }
             "TileProfileID" => told(store.tile_profile_id(&given.text()).await?)?,
             "SessionProfileID" => told(store.session_profile_id(&given.text()).await?)?,
-            "SessionPlacement" => placement(store.session_placement(&given.text()).await?),
+            "SessionPlacement" => placement(
+                store
+                    .across_profiles("play")
+                    .session_placement(&given.text())
+                    .await?,
+            ),
             "RemoveTerminalTile" => {
                 let left = store.remove_terminal_tile(&given.text(), "").await?;
                 let removed = left.is_some();
@@ -438,21 +564,33 @@ async fn of_launches(
             "LaunchDesktopLabel" => told(store.launch_desktop_label(&given.text()).await?)?,
             "LaunchDesktopItem" => item(
                 store
+                    .across_profiles("play")
                     .launch_desktop_item(&given.text(), &given.text())
                     .await?,
             ),
             "LaunchDesktopItems" => {
-                let items = store.launch_desktop_items(&given.text()).await?;
+                let items = store
+                    .across_profiles("play")
+                    .launch_desktop_items(&given.text())
+                    .await?;
                 items.into_iter().map(item).collect()
             }
             "LaunchDesktopChoices" => {
                 let (kind, id) = (given.text(), given.text());
-                let (of, on) = store.launch_desktop_choices(&kind, &id).await?;
+                let (of, on) = store
+                    .across_profiles("play")
+                    .launch_desktop_choices(&kind, &id)
+                    .await?;
                 json!([item(of), desktops(on)])
             }
             "SetLaunchDesktop" => {
                 let (kind, id, setting) = (given.text(), given.text(), launch_setting(given));
-                let set = store.set_launch_desktop(&kind, &id, setting, given.facts());
+                let set = store.across_profiles("play").set_launch_desktop(
+                    &kind,
+                    &id,
+                    setting,
+                    given.facts(),
+                );
                 told(set.await?)?
             }
             "PlaceBackgroundSession" => {

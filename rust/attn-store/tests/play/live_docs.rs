@@ -179,7 +179,10 @@ async fn beside_a_note(store: &Store, asked: &str, given: &mut Given<'_>) -> Res
     let (profile, doc) = (given.text(), given.text());
     match asked {
         "AttnDocSidecar" => {
-            let found = store.attndoc_sidecar(&profile, &doc).await?;
+            let found = store
+                .across_profiles("play")
+                .attndoc_sidecar(&profile, &doc)
+                .await?;
             let is_there = found.is_some();
             Ok(json!([sidecar(found), is_there]))
         }
@@ -187,6 +190,7 @@ async fn beside_a_note(store: &Store, asked: &str, given: &mut Given<'_>) -> Res
             let (rev, state) = (given.take(), raw(&given.take()));
             told(
                 store
+                    .across_profiles("play")
                     .save_attndoc_sidecar(&profile, &doc, rev, &state)
                     .await?,
             )
@@ -195,23 +199,31 @@ async fn beside_a_note(store: &Store, asked: &str, given: &mut Given<'_>) -> Res
             let (op, state) = (given_sidecar_op(&given.take()), raw(&given.take()));
             told(
                 store
+                    .across_profiles("play")
                     .append_attndoc_sidecar_op(&profile, &doc, op, &state)
                     .await?,
             )
         }
         "AttnDocSidecarOpsSince" => {
             let found = store
+                .across_profiles("play")
                 .attndoc_sidecar_ops_since(&profile, &doc, given.take())
                 .await?;
             Ok(found.into_iter().map(sidecar_op).collect())
         }
         "FindAttnDocSidecarOpByID" => {
             let found = store
+                .across_profiles("play")
                 .find_attndoc_sidecar_op(&profile, &doc, &given.text())
                 .await?;
             let is_there = found.is_some();
             Ok(json!([sidecar_op(found.unwrap_or_default()), is_there]))
         }
-        _ => told(store.delete_attndoc_sidecar(&profile, &doc).await?),
+        _ => told(
+            store
+                .across_profiles("play")
+                .delete_attndoc_sidecar(&profile, &doc)
+                .await?,
+        ),
     }
 }

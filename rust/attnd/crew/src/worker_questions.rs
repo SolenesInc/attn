@@ -360,7 +360,12 @@ impl Daemon {
         bot: &Bot,
         asked: Ask,
     ) -> Result<(), HandlerError> {
-        match self.store.get_open_ask(&asked.id).await {
+        match self
+            .store
+            .for_profile(&bot.profile_id)
+            .get_open_ask(&asked.id)
+            .await
+        {
             Err(err) if err.is(Kind::AskNotOpen) => return Ok(()),
             open => drop(open?),
         }

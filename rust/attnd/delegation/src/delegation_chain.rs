@@ -22,8 +22,13 @@ impl Daemon {
             let Some(dispatcher) = self.session_of_actor(above).await else {
                 return false;
             };
-            let ancestor = self.store.session(&dispatcher).await;
-            if ancestor.is_none_or(|ancestor| ancestor.profile_id != profile) {
+            if self
+                .store
+                .for_profile(profile)
+                .session(&dispatcher)
+                .await
+                .is_none()
+            {
                 return false;
             }
             if dispatcher == *caller {
@@ -40,7 +45,12 @@ impl Daemon {
         if !dispatches.dispatchers.contains_key(session) {
             return None;
         }
-        let profile = self.store.session_ledger_entry(session).await?.profile_id;
+        let profile = self
+            .store
+            .across_profiles("bot worker lookup resolves session profile from ledger")
+            .session_ledger_entry(session)
+            .await?
+            .profile_id;
         let bots = self.bot_chats().await;
         dispatches.bot_of_worker(session, &profile, &bots).cloned()
     }
@@ -56,7 +66,12 @@ impl Daemon {
         let bot = self.bot_of_worker(worker).await?;
         let bots = self.bot_chats().await;
         let above = self.dispatches().await.chat_above(worker, &bots)?;
-        match self.store.session(&above).await {
+        match self
+            .store
+            .for_profile(&bot.profile_id)
+            .session(&above)
+            .await
+        {
             Some(_) => Some(above),
             None => Some(bot.session_id),
         }
@@ -77,7 +92,7 @@ impl Daemon {
     pub async fn open_workers_of(&self, bot: &Bot) -> Vec<SessionID> {
         let dispatches = self.dispatches().await;
         let bots = self.bot_chats().await;
-        let open = self.store.sessions_of_profile(&bot.profile_id, "").await;
+        let open = self.store.for_profile(&bot.profile_id).sessions("").await;
         let of_bot = open.into_iter().filter(|session| {
             let of = dispatches.bot_of_worker(&session.id, &session.profile_id, &bots);
             of.is_some_and(|of| of.id == bot.id)
@@ -87,11 +102,16 @@ impl Daemon {
 
     /// The open sessions that the chat started, and those that they started.
     pub async fn open_workers_below(&self, chat: &str) -> Vec<SessionID> {
-        let Some(above) = self.store.session(chat).await else {
+        let Some(above) = self
+            .store
+            .across_profiles("open workers lookup reads chat session to find its profile")
+            .session(chat)
+            .await
+        else {
             return Vec::new();
         };
         let dispatches = self.dispatches().await;
-        let open = self.store.sessions_of_profile(&above.profile_id, "").await;
+        let open = self.store.for_profile(&above.profile_id).sessions("").await;
         let sessions = open.into_iter().map(|session| session.id);
         sessions
             .filter(|session| dispatches.chain(session).iter().any(|above| above == chat))
@@ -122,7 +142,13 @@ impl Daemon {
             let bot = dispatches.bot_of_worker(&session.id, &session.profile_id, &bots);
             session.worker_of = bot.map(|bot| bot.id.clone());
             if session.worker_of.is_some()
-                && matches!(self.store.session_placement(&session.id).await, Ok(None))
+                && matches!(
+                    self.store
+                        .for_profile(&session.profile_id)
+                        .session_placement(&session.id)
+                        .await,
+                    Ok(None)
+                )
             {
                 session.hidden = Some(true);
             }

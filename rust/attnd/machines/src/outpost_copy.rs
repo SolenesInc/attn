@@ -230,7 +230,11 @@ impl Daemon {
     }
 
     async fn note_released(&self, session: &str, released: &mut Released) {
-        if let Some(session) = self.store.session(session).await
+        if let Some(session) = self
+            .store
+            .across_profiles("outpost enrollment refresh notes released harnesses across profiles")
+            .session(session)
+            .await
             && self.lifetime(&session.id).await == Lifetime::InServer
         {
             released.insert(session.profile_id, session.agent);
@@ -267,7 +271,12 @@ impl Daemon {
     /// the steps of a home that this does not call for.
     async fn refresh_enrollment(self: &Arc<Self>, unchanged: &[Step]) -> Result<(), String> {
         let mut released = Released::new();
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("outpost enrollment refresh scans copied sessions across profiles")
+            .sessions("")
+            .await
+        {
             if self.copied_session(&session.id).await {
                 self.note_released(&session.id, &mut released).await;
             }

@@ -21,7 +21,13 @@ impl Daemon {
         if main_id == session && links.is_empty() {
             return self.session_close_error_single(session).await;
         }
-        if self.store.session(&main_id).await.is_some() {
+        if self
+            .store
+            .across_profiles("check whether family main session is open for close guard")
+            .session(&main_id)
+            .await
+            .is_some()
+        {
             self.session_close_error_single(&main_id).await?;
         }
         for link in &links {

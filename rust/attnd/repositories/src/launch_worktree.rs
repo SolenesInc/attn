@@ -648,7 +648,12 @@ impl Daemon {
 
     async fn another_session_in(&self, path: &str, id: &str) -> bool {
         let wanted = normalized(path).await;
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("worktree launch checks whether any profile's session uses the path")
+            .sessions("")
+            .await
+        {
             let place = self.store.session_host(&session.id).await;
             if session.id != id
                 && place.is_some_and(|(host, copied)| copied || self.is_here(&host))

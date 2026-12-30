@@ -32,7 +32,11 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
         return Some(answer);
     }
     Some(match op {
-        "ApprovalRules" => store.approval_rules(&given.text()).await.and_then(told),
+        "ApprovalRules" => store
+            .across_profiles("play")
+            .approval_rules(&given.text())
+            .await
+            .and_then(told),
         "ApprovalRulesInScope" => {
             let (profile, session) = (given.text(), given.take());
             let rules = store.approval_rules_in_scope(&profile, &session).await;
@@ -55,6 +59,7 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             })
         }
         "RevokeApprovalRule" => store
+            .across_profiles("play")
             .revoke_approval_rule(&given.text(), &given.text())
             .await
             .and_then(told),
@@ -106,7 +111,7 @@ async fn records(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resul
             store.start_module_command_run(run).await.and_then(told)
         }
         "ModuleCommandRun" => {
-            let found = store.module_command_run(&given.text(), &given.text()).await;
+            let found = store.across_profiles("play").module_command_run(&given.text(), &given.text()).await;
             found.map(|found| {
                 let known = found.is_some();
                 json!([module_command_run(found), known])
@@ -137,39 +142,39 @@ async fn records(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resul
         }
         "ModelCalls" => {
             let (profile, filter) = (given.text(), model_filter(given.take()));
-            store.model_calls(&profile, filter).await.and_then(told)
+            store.across_profiles("play").model_calls(&profile, filter).await.and_then(told)
         }
         "TaskCosts" => store
-            .task_costs(&given.text(), at(given))
+            .across_profiles("play").task_costs(&given.text(), at(given))
             .await
             .and_then(told),
         "PruneModelCalls" => store.prune_model_calls(at(given)).await.and_then(told),
         "RecordCommandUsage" => {
             let (profile, command) = (given.text(), given.text());
-            let recorded = store.record_command_usage(&profile, &command);
+            let recorded = store.across_profiles("play").record_command_usage(&profile, &command);
             recorded.await.and_then(told)
         }
         "GetCommandUsage" => store
-            .command_usage(&given.text())
+            .across_profiles("play").command_usage(&given.text())
             .await
             .map(command_usage),
         "QuickCaptureReplay" => store
-            .quick_capture_replay(&given.text(), given.take())
+            .across_profiles("play").quick_capture_replay(&given.text(), given.take())
             .await
             .and_then(told),
         "SaveQuickCapture" => {
             let (profile, msg) = (given.text(), given.take());
             let to = address(given);
-            let saved = store.save_quick_capture(&profile, msg, to, at(given));
+            let saved = store.across_profiles("play").save_quick_capture(&profile, msg, to, at(given));
             saved.await.and_then(told)
         }
         "QuickCapture" => store
-            .quick_capture(&given.text(), &given.text())
+            .across_profiles("play").quick_capture(&given.text(), &given.text())
             .await
             .and_then(told),
         "QuickCaptures" => {
             let (profile, limit, cursor) = (given.text(), given.take(), given.text());
-            let page = store.quick_captures(&profile, limit, &cursor);
+            let page = store.across_profiles("play").quick_captures(&profile, limit, &cursor);
             page.await.and_then(told)
         }
         _ => return None,
@@ -289,7 +294,9 @@ async fn analytics(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Res
         "AnalyticsRecords" => {
             let (profile, stream) = (given.text(), given.text());
             let (before, limit) = (given.take(), given.take());
-            let page = store.analytics_records(&profile, &stream, before, limit);
+            let page = store
+                .across_profiles("play")
+                .analytics_records(&profile, &stream, before, limit);
             page.await
                 .map(|page| json!({"rows": rows(page.rows), "waiting": page.waiting}))
         }

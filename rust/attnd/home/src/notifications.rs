@@ -211,10 +211,28 @@ impl Daemon {
 
     pub async fn unread_notifications(&self, profile: &str) -> NotificationsUpdatedMessage {
         let mut message = NotificationsUpdatedMessage::new();
-        if let Ok(unread) = self.store.unread_notification_count(profile).await {
+        let (unread, critical) = match profile.trim() {
+            "" => {
+                let store = self.store.across_profiles(
+                    "notifications snapshot also serves clients without a selected profile",
+                );
+                (
+                    store.unread_notification_count("").await,
+                    store.unread_critical_notifications("").await,
+                )
+            }
+            profile => {
+                let store = self.store.for_profile(profile);
+                (
+                    store.unread_notification_count().await,
+                    store.unread_critical_notifications().await,
+                )
+            }
+        };
+        if let Ok(unread) = unread {
             message.unread_count = unread;
         }
-        if let Ok((critical, title)) = self.store.unread_critical_notifications(profile).await {
+        if let Ok((critical, title)) = critical {
             message.unread_critical_count = critical;
             message.critical_title = Some(title).filter(|title| !title.is_empty());
         }

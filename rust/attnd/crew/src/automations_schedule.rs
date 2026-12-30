@@ -106,7 +106,12 @@ impl Daemon {
                 self.logf(&format!("automation launch persistence: {err}"));
             }
         }
-        let definitions = match self.store.automation_definitions().await {
+        let definitions = match self
+            .store
+            .across_profiles("daemon-wide scheduler scans all automations")
+            .automation_definitions()
+            .await
+        {
             Ok(definitions) => definitions,
             Err(err) => {
                 return self.logf(&format!(
@@ -226,7 +231,12 @@ impl Daemon {
         home_zone: &str,
         now: SystemTime,
     ) -> Result<bool, HandlerError> {
-        let Some(definition) = self.store.automation_definition(id).await? else {
+        let Some(definition) = self
+            .store
+            .across_profiles("check one-time automation completion by id")
+            .automation_definition(id)
+            .await?
+        else {
             return Ok(false);
         };
         let spec: DefinitionSpec = serde_json::from_str(&definition.spec_json)?;
@@ -243,7 +253,12 @@ impl Daemon {
             return Ok(false);
         }
         if definition.enabled {
-            match self.store.automation_schedule_cursor(id).await? {
+            match self
+                .store
+                .for_profile(&definition.profile_id)
+                .automation_schedule_cursor(id)
+                .await?
+            {
                 Some(handled) if passed(handled).await? => {}
                 _ => return Ok(false),
             }
@@ -257,6 +272,7 @@ impl Daemon {
     async fn newest_run_failed(&self, id: i64) -> Result<bool, HandlerError> {
         let newest = self
             .store
+            .across_profiles("check newest run of one-time automation by id")
             .automation_runs_with_occurrence_keys(id, 1)
             .await?;
         Ok(newest
@@ -272,7 +288,11 @@ impl Daemon {
         now: SystemTime,
     ) -> Result<bool, HandlerError> {
         let (id, guard) = (due.definition.id, &due.spec.trigger.guard);
-        let previous = self.store.automation_guard_check(id).await?;
+        let previous = self
+            .store
+            .for_profile(&due.definition.profile_id)
+            .automation_guard_check(id)
+            .await?;
         let handled = previous.filter(|previous| {
             let handling = [AUTOMATION_RUN_STATE_PENDING, AUTOMATION_RUN_STATE_DELIVERED];
             previous.guard == *guard && handling.contains(&&previous.handled_run_state[..])
@@ -338,7 +358,11 @@ impl Daemon {
                 ))
             })
             .ok()?;
-        let cursor = self.store.automation_schedule_cursor(id).await;
+        let cursor = self
+            .store
+            .for_profile(&definition.profile_id)
+            .automation_schedule_cursor(id)
+            .await;
         let cursor = cursor
             .map_err(|err| {
                 self.logf(&format!(
@@ -450,13 +474,23 @@ impl Daemon {
         let Some(binding) = binding.await? else {
             return Ok(());
         };
-        let Some(origin) = self.store.automation_run(&binding.origin_run_id).await? else {
+        let Some(origin) = self
+            .store
+            .across_profiles("load singleton continuity origin run by id")
+            .automation_run(&binding.origin_run_id)
+            .await?
+        else {
             return Ok(());
         };
         let session = &binding.session_id;
         let started = match &origin.state[..] {
             AUTOMATION_RUN_STATE_DELIVERED => true,
-            AUTOMATION_RUN_STATE_FAILED => self.store.session_ledger_entry(session).await.is_some(),
+            AUTOMATION_RUN_STATE_FAILED => self
+                .store
+                .for_profile(&origin.profile_id)
+                .session_ledger_entry(session)
+                .await
+                .is_some(),
             _ => false,
         };
         if !started || self.session_live(session).await {
@@ -483,7 +517,11 @@ impl Daemon {
         let Some(binding) = binding.await? else {
             return Ok(());
         };
-        let entry = self.store.session_ledger_entry(&binding.session_id).await;
+        let entry = self
+            .store
+            .across_profiles("check continuity session host by id")
+            .session_ledger_entry(&binding.session_id)
+            .await;
         let host = entry.and_then(|entry| entry.host).unwrap_or_default();
         if host.is_empty() {
             return Ok(());

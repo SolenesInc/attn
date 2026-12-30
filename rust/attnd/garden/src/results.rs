@@ -47,7 +47,11 @@ impl Daemon {
         if seed.status != STATUS_WITHERED {
             return false;
         }
-        let entry = self.store.session_ledger_entry(agent).await;
+        let entry = self
+            .store
+            .for_profile(&seed.profile_id)
+            .session_ledger_entry(agent)
+            .await;
         let agent_closed = entry.and_then(|entry| parse_rfc3339(entry.closed_at.as_deref()?));
         agent_closed.is_some_and(|at| Some(at) < parse_rfc3339(&seed.state_changed_at))
     }

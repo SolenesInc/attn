@@ -130,7 +130,11 @@ impl Daemon {
     }
 
     async fn open_session_found(&self, found: SessionMatch) -> Result<Session, NoPeek> {
-        let session = self.store.session(&found.id).await;
+        let session = self
+            .store
+            .across_profiles("both callers drop a session of another profile")
+            .session(&found.id)
+            .await;
         session.ok_or(NotOneSession::NotFound.into())
     }
 

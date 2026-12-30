@@ -43,7 +43,12 @@ async fn a_version_whose_bytes_were_not_kept_is_not_written() {
         .publish_artifact(publishing, keep, |_| unreachable!("nothing was published"))
         .await;
     assert_eq!(refused.unwrap_err().to_string(), "the disk is full");
-    let live = world.store.live_artifacts("profile-work").await.unwrap();
+    let live = world
+        .store
+        .for_profile("profile-work")
+        .live_artifacts()
+        .await
+        .unwrap();
     assert!(live.is_empty());
 }
 

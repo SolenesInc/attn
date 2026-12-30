@@ -18,7 +18,7 @@ pub struct ProfileSettingChange {
 
 impl Store {
     /// Empty when it is not set.
-    pub async fn profile_setting(&self, profile_id: &str, key: &str) -> String {
+    pub(crate) async fn profile_setting(&self, profile_id: &str, key: &str) -> String {
         let params = [profile_id.to_string(), key.to_string()];
         let read = move |files: &Files| {
             let query = "SELECT value FROM profile_settings WHERE profile_id = ? AND key = ?";
@@ -29,7 +29,7 @@ impl Store {
         self.0.or_log(doing, self.0.read(read).await)
     }
 
-    pub async fn set_profile_setting(
+    pub(crate) async fn set_profile_setting(
         &self,
         profile_id: &str,
         key: &str,
@@ -45,7 +45,7 @@ impl Store {
     }
 
     /// All of the changes and the facts, or none.
-    pub async fn set_profile_settings(
+    pub(crate) async fn set_profile_settings(
         &self,
         profile_id: &str,
         changes: Vec<ProfileSettingChange>,

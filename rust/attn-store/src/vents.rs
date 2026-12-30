@@ -158,7 +158,7 @@ impl Store {
             .await
     }
 
-    pub async fn set_vent_dismissed(
+    pub(crate) async fn set_vent_dismissed(
         &self,
         id: &str,
         dismissed: bool,
@@ -189,7 +189,12 @@ impl Store {
             .await
     }
 
-    pub async fn set_vent_kind(&self, id: &str, kind: &str, facts: Vec<Event>) -> Result<bool> {
+    pub(crate) async fn set_vent_kind(
+        &self,
+        id: &str,
+        kind: &str,
+        facts: Vec<Event>,
+    ) -> Result<bool> {
         let (id, kind) = (id.to_string(), kind.to_string());
         self.0
             .locked(move |files| {
@@ -218,12 +223,17 @@ impl Store {
             .await
     }
 
-    pub async fn set_vent_planted(&self, id: &str, seed: &str, facts: Vec<Event>) -> Result<bool> {
+    pub(crate) async fn set_vent_planted(
+        &self,
+        id: &str,
+        seed: &str,
+        facts: Vec<Event>,
+    ) -> Result<bool> {
         let query = "UPDATE vents SET planted_seed_id = ? WHERE id = ? AND planted_seed_id IS NULL AND withdrawn_at IS NULL";
         self.change_vent(query, [seed, id], facts).await
     }
 
-    pub async fn clear_vent_planted(
+    pub(crate) async fn clear_vent_planted(
         &self,
         id: &str,
         seed: &str,
@@ -253,7 +263,7 @@ impl Store {
             .await
     }
 
-    pub async fn vent(&self, id: &str) -> Result<Vent> {
+    pub(crate) async fn vent(&self, id: &str) -> Result<Vent> {
         let id = id.to_string();
         self.0
             .read(move |files| {
@@ -283,7 +293,7 @@ impl Store {
             .await
     }
 
-    pub async fn delete_dismissed_vents(
+    pub(crate) async fn delete_dismissed_vents(
         &self,
         profile: &str,
         changed_fact: &str,

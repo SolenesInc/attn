@@ -478,7 +478,7 @@ impl Store {
     }
 
     /// The session's newest tile.
-    pub async fn session_placement(&self, session_id: &str) -> Result<Option<Placement>> {
+    pub(crate) async fn session_placement(&self, session_id: &str) -> Result<Option<Placement>> {
         let session_id = session_id.to_string();
         let query = "SELECT d.profile_id, p.desktop_id, p.pane_id
 			FROM desktop_panes p JOIN desktops d ON d.id = p.desktop_id

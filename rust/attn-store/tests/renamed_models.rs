@@ -74,6 +74,7 @@ async fn a_thread_begun_under_a_short_model_name_goes_on_after_the_upgrade() {
     for (id, thread) in (1..).zip(threads) {
         let definition = world
             .store
+            .across_profiles("test reads migrated automation definition")
             .automation_definition(id)
             .await
             .unwrap()

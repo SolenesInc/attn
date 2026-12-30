@@ -176,8 +176,11 @@ impl Daemon {
             self.require_seed_in_profile(target, &seed.profile_id, false)
                 .await?;
         }
-        let caller = self.store.session(asked.session.trim()).await;
-        let caller = caller.filter(|caller| caller.profile_id == seed.profile_id);
+        let caller = self
+            .store
+            .for_profile(&seed.profile_id)
+            .session(asked.session.trim())
+            .await;
         let watched = self
             .wait_pull_requests(caller.as_ref(), &asked.pull_request_urls)
             .await?;
@@ -585,9 +588,8 @@ impl Daemon {
         next: Option<(&str, &Wait, &[SessionPullRequestRecord])>,
     ) -> Result<()> {
         let tender = self.party_of_session(&session.id).await;
-        let waiting = self
-            .store
-            .open_waits_tended_by(&session.profile_id, &tender);
+        let store = self.store.for_profile(&session.profile_id);
+        let waiting = store.open_waits_tended_by(&tender);
         let waiting = waiting.await?;
         let next_seed = next.map(|(seed, ..)| seed);
         let others = waiting.iter().filter(|id| Some(&id[..]) != next_seed);

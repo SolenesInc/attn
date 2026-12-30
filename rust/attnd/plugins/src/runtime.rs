@@ -337,7 +337,12 @@ impl Daemon {
     async fn agents_of_active_runs(&self, plugin: &str) -> Vec<String> {
         let mut agents = BTreeSet::new();
         for run in self.store.agent_driver_runs(plugin).await {
-            if let Some(session) = self.store.session(&run.session_id).await {
+            if let Some(session) = self
+                .store
+                .across_profiles("plugin driver runs span all profiles")
+                .session(&run.session_id)
+                .await
+            {
                 agents.insert(session.agent);
             }
         }

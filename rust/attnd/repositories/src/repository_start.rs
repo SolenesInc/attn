@@ -45,7 +45,14 @@ impl Daemon {
         if !msg.cwd.is_empty() {
             return Err("a start names a repository or a cwd, not both".into());
         }
-        if !policy.resumes_launch && self.store.session(&msg.id).await.is_some() {
+        if !policy.resumes_launch
+            && self
+                .store
+                .across_profiles("repository start checks session id uniqueness across profiles")
+                .session(&msg.id)
+                .await
+                .is_some()
+        {
             let id = &msg.id;
             return Err(format!(
                 "session {id} already exists; a repository starts only a new session"

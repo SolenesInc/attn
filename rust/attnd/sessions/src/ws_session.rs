@@ -97,7 +97,7 @@ impl Daemon {
                     .sessions(&filter)
                     .await
             }
-            profile => self.store.sessions_of_profile(profile, &filter).await,
+            profile => self.store.for_profile(profile).sessions(&filter).await,
         };
         profiles.retain(|profile| from.profile.is_empty() || profile.id == from.profile);
         let sessions = self.sessions_for_broadcast(sessions).await;

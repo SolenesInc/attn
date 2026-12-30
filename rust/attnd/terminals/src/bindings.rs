@@ -45,13 +45,12 @@ impl Daemon {
     /// What holds a terminal is told only to the profile of its session.
     async fn terminal_bindings_shown_in(&self, profile_id: &str) -> Vec<TerminalBinding> {
         let mut shown = self.terminals.bindings();
+        let store = self.store.for_profile(profile_id);
         for binding in &mut shown {
             if binding.ask_id.is_none() && binding.chat_sign_in.is_none() {
                 continue;
             }
-            let session = self.store.session(&binding.session_id).await;
-            let theirs = |profile: String| !profile_id.is_empty() && profile == profile_id;
-            if !session.is_some_and(|session| theirs(session.profile_id)) {
+            if store.session(&binding.session_id).await.is_none() {
                 (binding.ask_id, binding.chat_sign_in) = (None, None);
             }
         }

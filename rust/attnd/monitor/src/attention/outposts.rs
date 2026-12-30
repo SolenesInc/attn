@@ -71,7 +71,12 @@ impl Daemon {
             return;
         }
         let now = self.clock.wall();
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("attention startup resumes monitoring across all open sessions")
+            .sessions("")
+            .await
+        {
             if over() {
                 return;
             }
@@ -117,7 +122,12 @@ impl Daemon {
             return;
         };
         let now = self.clock.wall();
-        for record in self.store.sessions("").await {
+        for record in self
+            .store
+            .across_profiles("outpost attention resumes monitoring for sessions on that host")
+            .sessions("")
+            .await
+        {
             if over() {
                 return;
             }

@@ -134,7 +134,12 @@ impl Daemon {
 
     /// A session gets the comments on its files itself, as the crew member that it runs when it runs one.
     pub async fn session_comment_receiver(&self, session: &str) -> Result<CommentReceiver, String> {
-        let Some(shown) = self.store.session(session).await else {
+        let Some(shown) = self
+            .store
+            .across_profiles("resolves the live session that receives a file comment")
+            .session(session)
+            .await
+        else {
             return Err("this session is closed".to_owned());
         };
         if !reads_inbox_doorbells(&shown) {

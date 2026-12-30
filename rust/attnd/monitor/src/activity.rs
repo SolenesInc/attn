@@ -199,7 +199,11 @@ impl Daemon {
         impact: &str,
     ) -> NotificationRecord {
         let id = job_subject(job);
-        let session = self.store.session(&id).await;
+        let session = self
+            .store
+            .across_profiles("formats a failed session activity job notification by session id")
+            .session(&id)
+            .await;
         let label = session.as_ref().map(|session| &*session.label);
         let name = match label.filter(|label| !label.trim().is_empty()) {
             Some(label) => golang::quote(label),
@@ -233,7 +237,10 @@ impl Daemon {
         };
         let now = self.clock.wall();
         let (mut live, mut due) = (HashSet::new(), Vec::new());
-        for session in self.store.sessions("").await {
+        let store = self
+            .store
+            .across_profiles("session activity scanner inspects open sessions across all profiles");
+        for session in store.sessions("").await {
             let id = &session.id;
             live.insert(id.clone());
             if self.unreachable_session_host(id).await.is_some()
@@ -241,7 +248,7 @@ impl Daemon {
             {
                 continue;
             }
-            let stored = self.store.session_activity(id).await;
+            let stored = store.session_activity(id).await;
             let run = self.monitors.activity.of(id);
             let spent = stored.at.max(run.spent_at);
             let since = spent.map(|at| now.duration_since(at).unwrap_or_default());
@@ -294,7 +301,11 @@ impl Daemon {
         {
             return;
         }
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("checks whether the session generates activity before enqueueing")
+            .session(id)
+            .await;
         if !session.is_some_and(|session| self.generates_activity(&session)) {
             return;
         }
@@ -335,7 +346,10 @@ impl Daemon {
         if id.is_empty() {
             return Err("session_activity requires a session id".to_string().into());
         }
-        let Some(session) = self.store.session(id).await else {
+        let store = self
+            .store
+            .across_profiles("session activity job reads the session and its stored cursor by id");
+        let Some(session) = store.session(id).await else {
             return NOTHING();
         };
         let payload: Payload = job.decode_payload()?;
@@ -344,7 +358,7 @@ impl Daemon {
         let runs = &self.monitors.activity;
         runs.note(id, |run| run.observed_at = observed);
 
-        let stored = self.store.session_activity(id).await;
+        let stored = store.session_activity(id).await;
         if stored.cursor.is_empty() {
             return self.reseed_session_activity(&ctx, id, resume_id).await;
         }
@@ -513,8 +527,11 @@ impl Daemon {
     }
 
     pub(crate) async fn clear_all_session_activity(self: &Arc<Self>) {
-        for session in self.store.sessions("").await {
-            let stored = self.store.session_activity(&session.id).await;
+        let store = self
+            .store
+            .across_profiles("clears stored session activity across all open sessions");
+        for session in store.sessions("").await {
+            let stored = store.session_activity(&session.id).await;
             if stored.line.is_empty() && stored.cursor.is_empty() {
                 continue;
             }

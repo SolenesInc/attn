@@ -75,7 +75,12 @@ impl Daemon {
     }
 
     async fn delete_kept_chat_log(self: &Arc<Self>, id: &str) -> Result<(), PartError> {
-        if let Some(entry) = self.store.session_ledger_entry(id).await {
+        if let Some(entry) = self
+            .store
+            .across_profiles("read ledger entry for spent chat log cleanup")
+            .session_ledger_entry(id)
+            .await
+        {
             let released = AgentLaunchCloseMessage {
                 agent: Some(entry.agent),
                 kind: Some(Kind::Chat.as_str().into()),

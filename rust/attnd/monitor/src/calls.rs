@@ -57,7 +57,11 @@ impl Daemon {
         self: &Arc<Self>,
         session: &str,
     ) -> Result<bool, Error> {
-        let row = self.store.session(session).await;
+        let row = self
+            .store
+            .across_profiles("auto-settle checks the target session by id")
+            .session(session)
+            .await;
         if !self.auto_settle_applies_to(row.as_ref()) {
             return Ok(false);
         }
@@ -259,11 +263,14 @@ impl Daemon {
 
     pub(crate) async fn restore_transcript_watchers(&self) {
         let live = self.live_sessions().await;
-        for session in self.store.sessions("").await {
+        let store = self
+            .store
+            .across_profiles("restores transcript watchers across all live sessions");
+        for session in store.sessions("").await {
             if session.agent == SHELL || !live.contains(&session.id) {
                 continue;
             }
-            let bound = self.store.session_conversation(&session.id).await;
+            let bound = store.session_conversation(&session.id).await;
             if bound.native_id.is_empty() {
                 continue;
             }
@@ -347,7 +354,11 @@ impl Daemon {
     }
 
     pub(crate) async fn sync_monitor_conversation(&self, session: &str) {
-        let bound = self.store.session_conversation(session).await;
+        let bound = self
+            .store
+            .across_profiles("syncs a session monitor with its bound conversation")
+            .session_conversation(session)
+            .await;
         if let Some(monitor) = self.session_monitor(session) {
             monitor.set_conversation(ConversationObservation {
                 native_id: bound.native_id,

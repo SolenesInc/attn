@@ -110,7 +110,12 @@ impl Daemon {
         if id.is_empty() {
             return Ok(());
         }
-        match self.store.artifact(id).await {
+        match self
+            .store
+            .across_profiles("enforces artifact profile ownership and returns not found")
+            .artifact(id)
+            .await
+        {
             Ok(artifact) if !artifact.profile_id.is_empty() && artifact.profile_id != selected => {
                 Err(Denied {
                     reason: format!("no artifact {id}"),

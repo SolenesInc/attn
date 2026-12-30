@@ -158,7 +158,7 @@ impl Store {
         self.0.or_log(failed, self.0.locked(set).await)
     }
 
-    pub async fn set_session_priority(&self, id: &str, priority: bool) -> bool {
+    pub(crate) async fn set_session_priority(&self, id: &str, priority: bool) -> bool {
         let failed = format!("SetSessionPriority: failed for session {id}");
         let id = id.to_string();
         let set = move |files: &mut Files| {

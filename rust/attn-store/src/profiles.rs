@@ -377,12 +377,12 @@ impl Store {
         self.0.profiles_tx(select).await
     }
 
-    pub async fn profile_arrangement(&self, id: &str) -> Result<(Profile, Vec<Desktop>)> {
+    pub(crate) async fn profile_arrangement(&self, id: &str) -> Result<(Profile, Vec<Desktop>)> {
         let (profile, desktops, _) = self.profile_arrangement_seq(id).await?;
         Ok((profile, desktops))
     }
 
-    pub async fn profile_arrangement_seq(
+    pub(crate) async fn profile_arrangement_seq(
         &self,
         id: &str,
     ) -> Result<(Profile, Vec<Desktop>, ArrangementCursor)> {

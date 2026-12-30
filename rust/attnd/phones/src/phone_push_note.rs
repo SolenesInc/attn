@@ -371,7 +371,12 @@ impl Daemon {
         id: &str,
         told: Option<View>,
     ) -> (Option<Session>, Option<View>) {
-        let Some(mut session) = self.store.session(id).await else {
+        let Some(mut session) = self
+            .store
+            .across_profiles("phone push note builder loads session by id")
+            .session(id)
+            .await
+        else {
             return (None, None);
         };
         let view = match told {
@@ -533,7 +538,13 @@ impl Daemon {
 
     /// Whether the session can take words that the user types in the notification.
     async fn session_takes_inline_reply(&self, session: &Session) -> bool {
-        if self.store.session_exit(&session.id).await.is_some() {
+        if self
+            .store
+            .for_profile(&session.profile_id)
+            .session_exit(&session.id)
+            .await
+            .is_some()
+        {
             return false;
         }
         if let Some(host) = session.host.as_deref().filter(|host| !host.is_empty())
@@ -547,7 +558,12 @@ impl Daemon {
 
     /// A worker's question rings when it reaches the user, as its bot's question, and any other when it is asked.
     async fn ask_note(self: &Arc<Self>, fact: &str, id: &str) -> Option<PhoneNote> {
-        let stored = match self.store.get_ask(id).await {
+        let stored = match self
+            .store
+            .across_profiles("phone push ask note loads ask by id to resolve its profile")
+            .get_ask(id)
+            .await
+        {
             Ok(stored) => stored,
             Err(err) => {
                 self.logf(&format!("phone push: reading ask {id}: {err}"));
@@ -572,7 +588,7 @@ impl Daemon {
             return None;
         }
         let mut title = shown.wire.seed_title.clone().unwrap_or_default();
-        if let Some(mut session) = self.store.session(&asker).await {
+        if let Some(mut session) = self.store.for_profile(&shown.profile).session(&asker).await {
             if self.turn_snoozed(&session) {
                 return None;
             }

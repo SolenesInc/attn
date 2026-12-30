@@ -347,7 +347,12 @@ impl Daemon {
     /// What the daemon finds in its store before any client can reach it. A session of another machine is not its to settle.
     async fn previous_run(&self) -> PreviousRun {
         let mut sessions = BTreeSet::new();
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("startup recovery scans open sessions across all profiles")
+            .sessions("")
+            .await
+        {
             let copied = self.store.session_host(&session.id).await;
             if session.host.is_none() && !copied.is_some_and(|(_, copied)| copied) {
                 sessions.insert(session.id);
@@ -535,7 +540,13 @@ impl Daemon {
         let mut settled: HashSet<String> = live.union(&linked).cloned().collect();
         for session in &closing {
             let shown = live.contains(session);
-            let waits = !complete && self.store.session(session).await.is_some();
+            let waits = !complete
+                && self
+                    .store
+                    .across_profiles("startup recovery checks whether a closing session is stored")
+                    .session(session)
+                    .await
+                    .is_some();
             let left_alone =
                 waits || linked.contains(session) || !self.closes_on("", session).await;
             if !shown && left_alone {
@@ -611,7 +622,12 @@ impl Daemon {
         if passed_over.contains(&self.session_lifecycle_phase(id).await) || self.hidden(id).await {
             return Settling::Unchanged;
         }
-        let Some(session) = self.store.session(id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("startup recovery inspects the missing session by id")
+            .session(id)
+            .await
+        else {
             return Settling::Unchanged;
         };
         if self.server_owns(id).await {
@@ -635,7 +651,13 @@ impl Daemon {
             Ok(false) => {}
         }
         self.release_exited_crew_binding(id).await;
-        if self.store.session_exit(id).await.is_some() {
+        if self
+            .store
+            .across_profiles("startup recovery checks whether the missing session already exited")
+            .session_exit(id)
+            .await
+            .is_some()
+        {
             return Settling::Unchanged;
         }
         if !self.can_revive_session(&session).await {
@@ -706,14 +728,24 @@ impl Daemon {
             terminal: terminal.into(),
             info,
         };
-        if self.store.session(id).await.is_none() {
+        if self
+            .store
+            .across_profiles("terminal recovery checks whether the live terminal has a session")
+            .session(id)
+            .await
+            .is_none()
+        {
             return self.settle_unstored(id, live).await;
         }
         let _lease = self.lock_session_lifecycle(id).await;
         if self.session_teardown_in_flight(id) || self.sessions.lifecycles().launch_active(id) {
             return Settling::Unchanged;
         }
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("terminal recovery reads the open session for a live terminal")
+            .session(id)
+            .await;
         pausepoint::at(pausepoints::RECOVERED_TERMINAL_READ).await;
         match session {
             Some(session) if self.resume_monitor(&session, live).await => Settling::StateUpdated,
@@ -730,7 +762,12 @@ impl Daemon {
         let _lease = self.lock_session_lifecycle(id).await;
         if self.session_teardown_in_flight(id)
             || self.sessions.lifecycles().launch_active(id)
-            || self.store.session(id).await.is_some()
+            || self
+                .store
+                .across_profiles("terminal recovery rechecks whether the session was stored")
+                .session(id)
+                .await
+                .is_some()
         {
             return Settling::Unchanged;
         }
@@ -757,7 +794,12 @@ impl Daemon {
         complete: bool,
         running: &[String],
     ) -> Settling {
-        let stored = self.store.session(session).await.is_some();
+        let stored = self
+            .store
+            .across_profiles("interrupted close recovery checks whether the session is stored")
+            .session(session)
+            .await
+            .is_some();
         let closed = match stored {
             true => Settling::Reaped,
             false => Settling::Unchanged,

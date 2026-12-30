@@ -74,7 +74,7 @@ impl Daemon {
             return String::new();
         }
         let key = &setting::NOTEBOOK_ROOT.key;
-        let configured = self.store.profile_setting(profile_id, key).await;
+        let configured = self.store.for_profile(profile_id).setting(key).await;
         configured.trim().to_owned()
     }
 

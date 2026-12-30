@@ -661,7 +661,7 @@ impl Store {
     }
 
     /// The session, open or closed, unless it is a command's terminal.
-    pub async fn session_ledger_entry(&self, id: &str) -> Option<SessionLedgerEntry> {
+    pub(crate) async fn session_ledger_entry(&self, id: &str) -> Option<SessionLedgerEntry> {
         let id = id.to_string();
         let read = move |files: &Files| {
             let (conn, copied) = files.of_session(&id);
@@ -673,7 +673,7 @@ impl Store {
     }
 
     /// Up to `limit` closed sessions of this home that a reference means, which is the start of an id or its short form.
-    pub async fn closed_sessions_named(
+    pub(crate) async fn closed_sessions_named(
         &self,
         reference: &str,
         profile_id: &str,
@@ -704,7 +704,10 @@ impl Store {
     }
 
     /// One page of the sessions of this home and those copied to it, the newest first.
-    pub async fn session_ledger(&self, query: SessionLedgerQuery) -> Result<SessionLedgerPage> {
+    pub(crate) async fn session_ledger(
+        &self,
+        query: SessionLedgerQuery,
+    ) -> Result<SessionLedgerPage> {
         let limit = match query.limit {
             ..=0 => SESSION_LEDGER_DEFAULT_LIMIT,
             limit => limit,

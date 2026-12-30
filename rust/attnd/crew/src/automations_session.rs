@@ -103,7 +103,13 @@ impl Daemon {
         };
         let withdrawn = origin.state == AUTOMATION_RUN_STATE_CANCELLED
             && origin.cancel_reason == AUTOMATION_CANCEL_REASON_REVIEW_WITHDRAWN;
-        withdrawn || self.store.session_ledger_entry(session).await.is_none()
+        withdrawn
+            || self
+                .store
+                .for_profile(&origin.profile_id)
+                .session_ledger_entry(session)
+                .await
+                .is_none()
     }
 
     /// Has the agent of a run going, and gives the watch of its first turn when that turn proves the launch.
@@ -117,7 +123,11 @@ impl Daemon {
         valid.map_err(|err| format!("invalid unattended launch contract: {err}"))?;
         let origin = self.automation_continuation_origin(request).await?;
         let session = &request.ids.session_id;
-        if let Some(existing) = self.store.session_ledger_entry(session).await
+        if let Some(existing) = self
+            .store
+            .for_profile(&request.ids.profile_id)
+            .session_ledger_entry(session)
+            .await
             && (filepath::clean(&existing.directory) != filepath::clean(directory)
                 || existing.agent != request.launch.agent)
         {
@@ -157,6 +167,7 @@ impl Daemon {
         let launch = watches.watch(session);
         let exit = self
             .store
+            .for_profile(&request.ids.profile_id)
             .session_exit_screen(session)
             .await
             .filter(|exit| {
@@ -292,7 +303,12 @@ impl Daemon {
 
     /// The automation's name, and whether its sessions show in the automations queue.
     pub(super) async fn automation_definition_now(&self, id: i64) -> (String, bool) {
-        match self.store.automation_definition(id).await {
+        match self
+            .store
+            .across_profiles("read automation definition name and queue by id")
+            .automation_definition(id)
+            .await
+        {
             Ok(Some(definition)) => {
                 let spec = serde_json::from_str::<DefinitionSpec>(&definition.spec_json);
                 let queue = spec.is_ok_and(|spec| spec.runs_in_automations_queue());
@@ -365,7 +381,11 @@ impl Daemon {
         if self.dispatch_crown(&ids.session_id).await.as_ref() != Some(&ids.seed_id) {
             return Err("seed dispatch link missing".into());
         }
-        let session = self.store.session(&ids.session_id).await;
+        let session = self
+            .store
+            .for_profile(&ids.profile_id)
+            .session(&ids.session_id)
+            .await;
         let agrees = session.is_some_and(|session| {
             session.profile_id == ids.profile_id
                 && filepath::clean(&session.directory) == filepath::clean(directory)
@@ -395,7 +415,12 @@ impl Daemon {
         }
         let confirming = &self.crew.confirming;
         confirming.lock().insert(run.id.clone());
-        let (d, id, agent) = (self.clone(), run.id.clone(), agent.to_string());
+        let (d, id, profile, agent) = (
+            self.clone(),
+            run.id.clone(),
+            run.profile_id.clone(),
+            agent.to_string(),
+        );
         let waits = self.life.go("automation launch confirmation", async move {
             let settled = d.life.ctx().wait(launch.settled()).await;
             d.sessions.launch_watches().forget(&session, &launch);
@@ -404,7 +429,7 @@ impl Daemon {
             let Ok(outcome) = settled else {
                 return;
             };
-            let Ok(Some(run)) = d.store.automation_run(&id).await else {
+            let Ok(Some(run)) = d.store.for_profile(&profile).automation_run(&id).await else {
                 return;
             };
             if run.state != AUTOMATION_RUN_STATE_PENDING {

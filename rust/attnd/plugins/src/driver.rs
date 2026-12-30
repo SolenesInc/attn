@@ -389,7 +389,11 @@ impl Daemon {
         };
         for run in self.store.agent_driver_runs(plugin).await {
             let id = &run.session_id;
-            let session = self.store.session(id).await;
+            let session = self
+                .store
+                .across_profiles("plugin driver runs span all profiles")
+                .session(id)
+                .await;
             if session.is_none_or(|session| session.agent != agent) {
                 continue;
             }
@@ -416,7 +420,11 @@ impl Daemon {
         if !self.plugins.registry().is_current(plugin) {
             return Err("plugin connection is no longer active".into());
         }
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("authorizes a plugin report against the target session")
+            .session(id)
+            .await;
         let session = session.ok_or_else(|| format!("unknown session {}", quote(id)))?;
         let cursor = self.store.agent_driver_run(id).await;
         let run = run.trim();
@@ -474,7 +482,12 @@ impl Daemon {
         let session = self.session_in_terminal(&run.terminal).await;
         self.authorize_plugin_session_report(plugin, &session, &run.run_id)
             .await?;
-        let conversation = self.store.session_conversation(&session).await.native_id;
+        let conversation = self
+            .store
+            .across_profiles("reads conversation id for an authorized plugin session report")
+            .session_conversation(&session)
+            .await
+            .native_id;
         let input = &report.input_id;
         let asked = PluginCompactTarget {
             plugin: plugin.name.clone(),

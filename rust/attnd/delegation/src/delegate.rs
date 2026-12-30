@@ -237,7 +237,12 @@ impl Daemon {
         placement: &LaunchPlacement,
     ) -> Result<bool, HandlerError> {
         let id = &placement.desktop_id;
-        let desktop = match self.store.get_desktop(id).await {
+        let desktop = match self
+            .store
+            .across_profiles("delegation name check looks up target desktop by id")
+            .get_desktop(id)
+            .await
+        {
             Ok(desktop) => desktop,
             Err(err) if err.is(StoreKind::Profile(Code::NotFound)) => return Ok(false),
             Err(err) => {
@@ -245,8 +250,9 @@ impl Daemon {
                 return Err(format!("read desktop {id} to check the name {name}: {err}").into());
             }
         };
+        let ps = self.store.for_profile(&desktop.profile_id);
         for pane in desktop.panes {
-            let existing = self.store.session(&pane.session_id).await;
+            let existing = ps.session(&pane.session_id).await;
             if existing.is_some_and(|existing| equal_fold(existing.label.trim(), name)) {
                 return Ok(true);
             }
@@ -364,7 +370,12 @@ impl Daemon {
             ..Target::default()
         };
         let mut candidates: BTreeMap<String, Vec<Occupant>> = BTreeMap::new();
-        for other in self.store.sessions("").await {
+        for other in self
+            .store
+            .across_profiles("checkout admission checks live sessions across all profiles")
+            .sessions("")
+            .await
+        {
             let on = other.host.as_deref().unwrap_or_default();
             if other.id == *session
                 || other.id == *predecessor
@@ -494,7 +505,11 @@ impl Daemon {
         let mut priority = launch.request.priority;
         if launch.handover.is_some() {
             let before = &launch.previous_tender;
-            let before = self.store.session_ledger_entry(before).await;
+            let before = self
+                .store
+                .for_profile(&start.profile_id)
+                .session_ledger_entry(before)
+                .await;
             if before.is_some_and(|before| before.priority.unwrap_or_default()) {
                 priority = Some(true);
             }
@@ -559,7 +574,11 @@ impl Daemon {
         if launch.brief.trim().is_empty() && handover.is_none() {
             return Err("a brief is required".into());
         }
-        let existing = self.store.session(session_id).await;
+        let existing = self
+            .store
+            .across_profiles("delegation launch checks for already-persisted worker session")
+            .session(session_id)
+            .await;
         let source = self.delegating_session(&launch, existing.is_some()).await?;
         if source.is_none() && existing.is_none() && launch.request.agent.is_none() {
             return Err("source inheritance is unavailable; choose an agent directly or through a configured role/fallback".into());
@@ -641,7 +660,12 @@ impl Daemon {
         if id.is_empty() {
             return Ok(None);
         }
-        let Some(source) = self.store.session(id).await else {
+        let Some(source) = self
+            .store
+            .across_profiles("delegation validates source session ownership across profiles")
+            .session(id)
+            .await
+        else {
             return match started {
                 true => Ok(None),
                 false => Err(format!(
@@ -763,8 +787,12 @@ impl Daemon {
         let session_id = &existing.id.clone();
         let name = said(&launch.request.label);
         if !name.is_empty() && existing.label != name {
-            let renamed = self.store.update_session_label(session_id, name, vec![]);
-            if let Err(err) = renamed.await {
+            let renamed = self
+                .store
+                .for_profile(&existing.profile_id)
+                .update_session_label(session_id, name, vec![])
+                .await;
+            if let Err(err) = renamed {
                 self.logf(&format!("name the delegated session {session_id}: {err}"));
             }
             existing.label = name.into();
@@ -979,7 +1007,12 @@ impl Daemon {
                 }
             }
         };
-        let Some(session) = self.store.session(session_id).await else {
+        let Some(session) = self
+            .store
+            .for_profile(&profile.id)
+            .session(session_id)
+            .await
+        else {
             return Err("delegated session was not persisted".into());
         };
         let _ = self
@@ -1016,7 +1049,11 @@ impl Daemon {
         ctx: &CancelCtx,
         session: &str,
     ) -> Result<bool, HandlerError> {
-        let stored = self.store.session(session).await;
+        let stored = self
+            .store
+            .across_profiles("delegation runtime survival check loads session by id")
+            .session(session)
+            .await;
         let chat = stored
             .as_ref()
             .is_some_and(|session| session.kind == Kind::Chat.as_str());
@@ -1094,7 +1131,11 @@ impl Daemon {
         session: &Session,
         worktree_created: bool,
     ) -> DelegateResult {
-        let placement = self.store.session_placement(&session.id).await;
+        let placement = self
+            .store
+            .for_profile(&session.profile_id)
+            .session_placement(&session.id)
+            .await;
         let placement = placement.ok().flatten();
         let (desktop_id, pane_id) = placement
             .map(|placement| (placement.desktop_id, placement.pane_id))

@@ -210,7 +210,11 @@ impl Daemon {
         if !machine_wide && profile.is_empty() {
             return Vec::new();
         }
-        let mut sessions = self.store.sessions("").await;
+        let mut sessions = self
+            .store
+            .across_profiles("list sessions for machine-wide or move-check snapshot")
+            .sessions("")
+            .await;
         sessions.retain(|session| {
             machine_wide
                 || session.profile_id == profile
@@ -406,7 +410,12 @@ impl Daemon {
         let Some(view) = self.carried_view(event) else {
             return self.project_session_state_changed(&event.subject).await;
         };
-        if let Some(session) = self.store.session(&event.subject).await {
+        if let Some(session) = self
+            .store
+            .across_profiles("project session view update to owner profile")
+            .session(&event.subject)
+            .await
+        {
             let session = self.session_with_view(session, Some(&view)).await;
             #[expect(
                 clippy::disallowed_methods,
@@ -421,7 +430,12 @@ impl Daemon {
     }
 
     pub async fn broadcast_session(&self, event: &str, id: &str) {
-        if let Some(session) = self.store.session(id).await {
+        if let Some(session) = self
+            .store
+            .across_profiles("broadcast session update to owner profile")
+            .session(id)
+            .await
+        {
             let session = self.session_for_broadcast(session).await;
             #[expect(
                 clippy::disallowed_methods,

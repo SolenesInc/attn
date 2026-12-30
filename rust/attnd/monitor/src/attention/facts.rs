@@ -224,7 +224,10 @@ impl Daemon {
             .schedule
             .filter(|_| record.singleton_session_id == session)?;
         let id = record.definition_id;
-        let definition = store.automation_definition(id).await;
+        let definition = store
+            .across_profiles("attention facts reads the session's automation definition")
+            .automation_definition(id)
+            .await;
         let definition = definition.inspect_err(|err| {
             self.logf(&format!(
                 "attention facts: automation {id} of {session}: {err}"
@@ -257,6 +260,7 @@ impl Daemon {
     async fn session_focused_at(&self, session: &str) -> Option<SystemTime> {
         let times = self
             .store
+            .across_profiles("attention facts reads session focus timestamps by session id")
             .session_focus_times()
             .await
             .unwrap_or_else(|err| {
@@ -454,7 +458,11 @@ impl Daemon {
         if let Some(view) = self.session_runtime_view(session).await {
             return (view.state.state, view.turn);
         }
-        let record = self.store.session(session).await;
+        let record = self
+            .store
+            .across_profiles("attention facts reads the session state by id")
+            .session(session)
+            .await;
         let state = record.map(|record| record.state).unwrap_or_default();
         (state, TurnStamps::default())
     }
@@ -502,7 +510,13 @@ impl Daemon {
             if session.is_empty() || !visited.insert(session.into()) {
                 return false;
             }
-            if self.store.session(session).await.is_none() {
+            if self
+                .store
+                .across_profiles("attention facts checks whether a referenced session is open")
+                .session(session)
+                .await
+                .is_none()
+            {
                 return false;
             }
             let (state, turn) = self.session_state_of(session).await;
@@ -591,7 +605,12 @@ impl Daemon {
             if self.session_of_actor(actor).await.as_deref() != Some(session) {
                 continue;
             }
-            let Some(record) = self.store.session(delegate).await else {
+            let Some(record) = self
+                .store
+                .across_profiles("attention facts reads a delegate session by id")
+                .session(delegate)
+                .await
+            else {
                 continue;
             };
             let (state, owes_user_turn) = match self.session_runtime_view(delegate).await {

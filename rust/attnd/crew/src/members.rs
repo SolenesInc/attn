@@ -417,7 +417,11 @@ impl Daemon {
 
     /// Whether the session is open, or a delegation holds its id for one that it starts.
     pub async fn session_exists(&self, session: &SessionID) -> bool {
-        self.store.session(session).await.is_some()
+        self.store
+            .across_profiles("check whether session exists by id")
+            .session(session)
+            .await
+            .is_some()
             || self.store.delegation_session_reserved(session).await
     }
 
@@ -429,7 +433,13 @@ impl Daemon {
             return live.then_some(member.binding_session);
         }
         let session = party.as_session()?;
-        Some(self.store.session(session).await?.id)
+        Some(
+            self.store
+                .across_profiles("look up live session of party by id")
+                .session(session)
+                .await?
+                .id,
+        )
     }
 
     /// Puts the member in the session, and out of any that has ended. Refused while it is in another that is open.
@@ -655,7 +665,12 @@ impl Daemon {
             icon_svg: filled(&member.icon_svg),
             ..CrewMember::default()
         };
-        match self.store.launch_desktop_item("crew", &member.id).await {
+        match self
+            .store
+            .for_profile(&member.profile_id)
+            .launch_desktop_item("crew", &member.id)
+            .await
+        {
             Ok(item) => {
                 wire.launch_desktop = Some(wire_launch_setting(&item));
                 wire.profile_name = Some(item.profile_name);
@@ -675,7 +690,11 @@ impl Daemon {
         if member.switching_session != session || member.retired {
             return false;
         }
-        let session = self.store.session(session).await;
+        let session = self
+            .store
+            .for_profile(&member.profile_id)
+            .session(session)
+            .await;
         session.is_some_and(|session| !crew_runs_own(member, &session.agent, &session.kind))
     }
 

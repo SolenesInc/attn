@@ -73,7 +73,12 @@ impl Daemon {
 
     async fn offer_release(&self, offered: &str) {
         let running = &buildinfo::get().version;
-        let existing = match self.store.notifications("").await {
+        let existing = match self
+            .store
+            .across_profiles("release offer checks existing release notifications across profiles")
+            .notifications("")
+            .await
+        {
             Ok(existing) => existing,
             Err(err) => {
                 return self.logf(&format!("release offer: list notifications: {err}"));

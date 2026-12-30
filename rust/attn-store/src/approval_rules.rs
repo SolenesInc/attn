@@ -33,7 +33,7 @@ fn rules_of(
 }
 
 impl Store {
-    pub async fn approval_rules(&self, profile: &str) -> Result<Vec<ApprovalRule>> {
+    pub(crate) async fn approval_rules(&self, profile: &str) -> Result<Vec<ApprovalRule>> {
         let profile = profile.to_string();
         self.rules_where("WHERE profile_id = ?", vec![profile])
             .await
@@ -116,7 +116,7 @@ impl Store {
             .await
     }
 
-    pub async fn revoke_approval_rule(&self, profile: &str, id: &str) -> Result<()> {
+    pub(crate) async fn revoke_approval_rule(&self, profile: &str, id: &str) -> Result<()> {
         let (profile, id) = (profile.to_string(), id.to_string());
         self.0
             .locked(move |files| {

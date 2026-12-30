@@ -135,7 +135,12 @@ impl Daemon {
         if id.is_empty() {
             return Ok(());
         }
-        let Ok(stored) = self.store.get_ask(id).await else {
+        let Ok(stored) = self
+            .store
+            .across_profiles("shown_in enforces profile visibility and returns not found")
+            .get_ask(id)
+            .await
+        else {
             return Ok(());
         };
         match self.read_ask(stored).await {

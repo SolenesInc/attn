@@ -433,13 +433,13 @@ fn move_terminal(
 }
 
 impl Store {
-    pub async fn move_leaf(&self, request: LeafMoveRequest) -> Result<LeafMove> {
+    pub(crate) async fn move_leaf(&self, request: LeafMoveRequest) -> Result<LeafMove> {
         self.move_leaf_group(request, HashMap::new()).await
     }
 
     /// `dispatchers` name who dispatched each session. Those on the source desktop that a moved session dispatched go
     /// with it to another desktop, each beside its dispatcher.
-    pub async fn move_leaf_group(
+    pub(crate) async fn move_leaf_group(
         &self,
         request: LeafMoveRequest,
         dispatchers: HashMap<String, String>,

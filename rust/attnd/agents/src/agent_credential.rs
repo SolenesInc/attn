@@ -295,7 +295,13 @@ impl Daemon {
         let of = self.agent_key().await?.verify(token)?;
         let name = of.name;
         if of.kind == CHAT {
-            if self.store.session(name).await.is_none() {
+            if self
+                .store
+                .across_profiles("chat credential checks whether its session is still open")
+                .session(name)
+                .await
+                .is_none()
+            {
                 return Err(format!("chat {name} has ended").into());
             }
             return Ok(ToolCaller {
@@ -311,7 +317,13 @@ impl Daemon {
             if main_session.is_empty() || driver_file.is_empty() {
                 return Err("chat driver credential is malformed".into());
             }
-            if self.store.session(main_session).await.is_none() {
+            if self
+                .store
+                .across_profiles("chat driver credential checks whether its main session is open")
+                .session(main_session)
+                .await
+                .is_none()
+            {
                 return Err(format!("chat {main_session} has ended").into());
             }
             let active = self.store.session_driver(main_session).await;
@@ -417,7 +429,7 @@ impl Daemon {
         let Some(main) = store.session(main_session_id).await else {
             return refuse_actor(default_who, format!("chat {main_session_id} has ended"));
         };
-        let Some(active) = store.session_driver(main_session_id).await else {
+        let Some(active) = self.store.session_driver(main_session_id).await else {
             return refuse_actor(
                 default_who,
                 format!("chat driver for {main_session_id} is no longer active"),
@@ -465,7 +477,7 @@ impl Daemon {
             );
         }
         let who = format!("subagent chat {target}");
-        let Some(link) = store.session_link(target).await else {
+        let Some(link) = self.store.session_link(target).await else {
             return refuse_actor(
                 who,
                 format!("session {target} is not linked to chat {main_session_id}"),

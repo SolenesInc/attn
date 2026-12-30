@@ -294,7 +294,14 @@ impl Daemon {
         session: &SessionID,
         replaced_words: &str,
     ) -> Result<(), HandlerError> {
-        if session.is_empty() || self.store.session(session).await.is_some() {
+        if session.is_empty()
+            || self
+                .store
+                .across_profiles("dropped delegate claim restore checks whether session exists")
+                .session(session)
+                .await
+                .is_some()
+        {
             return Ok(());
         }
         let Some((dispatch, dispatch_stamp)) = self.dispatch_document(session).await? else {

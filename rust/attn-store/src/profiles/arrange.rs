@@ -223,7 +223,7 @@ pub(crate) fn checked_edit(
 
 impl Store {
     /// `edit` runs on the writer's thread under the store's lock, so it may only work with what it holds.
-    pub async fn edit_desktop_arrangement<E: Into<StoreError>>(
+    pub(crate) async fn edit_desktop_arrangement<E: Into<StoreError>>(
         &self,
         id: &str,
         edit: impl FnOnce(Desktop) -> std::result::Result<Desktop, E> + Send + 'static,

@@ -161,7 +161,13 @@ impl Daemon {
         });
         let mut open = Vec::new();
         for chat in chats {
-            if self.store.session(&chat).await.is_some() {
+            if self
+                .store
+                .across_profiles("checks which chats holding a conversation are still open")
+                .session(&chat)
+                .await
+                .is_some()
+            {
                 open.push(chat);
             }
         }
@@ -195,7 +201,12 @@ impl Daemon {
     }
 
     async fn sync_all_chats_desired(&self) {
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("syncs desired chat config across all open sessions")
+            .sessions("")
+            .await
+        {
             if Kind::read(&session.kind) == Some(Kind::Chat) {
                 self.sync_chat_desired(&session.id, Refused::StartsAgain)
                     .await;

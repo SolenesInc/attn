@@ -237,7 +237,7 @@ impl Daemon {
             if let Err(err) = self.session_close_error(&session).await {
                 protected.push(format!(
                     "{}: {err}",
-                    self.desktop_session_name(&session).await
+                    self.desktop_session_name(&store, &session).await
                 ));
             }
         }
@@ -268,7 +268,7 @@ impl Daemon {
                         }
                         Ok(_) => {}
                         Err(err) => {
-                            let name = self.desktop_session_name(&tile.session_id).await;
+                            let name = self.desktop_session_name(&store, &tile.session_id).await;
                             failures.push(format!("{name}: {err}"));
                         }
                     }
@@ -283,7 +283,7 @@ impl Daemon {
         for tile in remote {
             let (answer, answered) = oneshot::channel();
             let (d, closer, order) = (self.clone(), client.clone(), tile.runtime_id.clone());
-            let name = self.desktop_session_name(&tile.session_id).await;
+            let name = self.desktop_session_name(&store, &tile.session_id).await;
             let close = async move {
                 let closed = d.close_tile(&closer, &tile).await;
                 if let Ok(TileClosed::RunsOn) = closed {
@@ -349,8 +349,8 @@ impl Daemon {
         ended
     }
 
-    async fn desktop_session_name(&self, id: &str) -> String {
-        match self.store.session(id).await {
+    async fn desktop_session_name(&self, store: &ProfileStore, id: &str) -> String {
+        match store.session(id).await {
             Some(session) if !session.label.is_empty() => format!("{} ({id})", session.label),
             _ => id.into(),
         }
@@ -577,7 +577,12 @@ impl Daemon {
             Ok(desktop) => return Ok(desktop.clone()),
             Err(refused) => refused,
         };
-        let Ok(elsewhere) = self.store.get_desktop(named.trim()).await else {
+        let Ok(elsewhere) = self
+            .store
+            .across_profiles("desktop lookup reports owning profile name for cross-profile ids")
+            .get_desktop(named.trim())
+            .await
+        else {
             return Err(refused.into());
         };
         if elsewhere.profile_id == profile.id {

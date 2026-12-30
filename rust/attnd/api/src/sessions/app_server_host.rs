@@ -380,7 +380,11 @@ impl HostSessions for AdapterHost {
     fn get<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Option<Session>> {
         Box::pin(async move {
             let d = self.d();
-            let mut session = d.store.session(id).await?;
+            let mut session = d
+                .store
+                .across_profiles("adapter host resolves a session by id across profiles")
+                .session(id)
+                .await?;
             if let Some(bot) = d.bot_of_session(&session.id).await {
                 session.bot = Some(bot.id);
             }
@@ -392,19 +396,33 @@ impl HostSessions for AdapterHost {
     }
 
     fn list(&self) -> BoxFuture<'_, Vec<Session>> {
-        Box::pin(async move { self.d().store.sessions("").await })
+        Box::pin(async move {
+            self.d()
+                .store
+                .across_profiles("adapter host lists open sessions across profiles")
+                .sessions("")
+                .await
+        })
     }
 
     fn holder<'a>(&'a self, profile: &'a str, conversation: &'a str) -> BoxFuture<'a, SessionID> {
         Box::pin(async move {
             let d = self.d();
-            d.store.open_session_holding(profile, conversation).await
+            d.store
+                .for_profile(profile)
+                .open_session_holding(conversation)
+                .await
         })
     }
 
     fn stored_conversation<'a>(&'a self, id: &'a str) -> BoxFuture<'a, StoredConversation> {
         Box::pin(async move {
-            let kept = self.d().store.session_conversation(id).await;
+            let kept = self
+                .d()
+                .store
+                .across_profiles("adapter host reads conversation for a session id")
+                .session_conversation(id)
+                .await;
             StoredConversation {
                 conversation: kept.native_id,
                 path: kept.transcript_path,
@@ -798,7 +816,12 @@ impl HostTerminals for AdapterHost {
 impl HostNotifications for AdapterHost {
     fn list(&self) -> BoxFuture<'_, Result<Vec<Notification>, Error>> {
         Box::pin(async move {
-            let records = self.d().store.notifications("").await?;
+            let records = self
+                .d()
+                .store
+                .across_profiles("adapter host lists notifications across profiles")
+                .notifications("")
+                .await?;
             let shown = records.into_iter().map(|kept| Notification {
                 id: kept.id,
                 kind: kept.kind,
@@ -867,7 +890,11 @@ impl HostApprovalRules for AdapterHost {
     fn in_scope<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Result<Vec<ApprovalRule>, Error>> {
         Box::pin(async move {
             let d = self.d();
-            let row = d.store.session(session).await;
+            let row = d
+                .store
+                .across_profiles("session gives the profile for its approval rules")
+                .session(session)
+                .await;
             let row = row.ok_or_else(|| format!("session {session} is not open"))?;
             let rules = d.store.approval_rules_in_scope(&row.profile_id, &row.id);
             Ok(rules.await?)

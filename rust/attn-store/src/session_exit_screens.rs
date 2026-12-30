@@ -59,7 +59,7 @@ pub(crate) fn upsert_session_exit_screen(
 }
 
 impl Store {
-    pub async fn session_exit_screen(&self, id: &str) -> Option<SessionExitScreen> {
+    pub(crate) async fn session_exit_screen(&self, id: &str) -> Option<SessionExitScreen> {
         let failed = format!("GetSessionExitScreen {id}");
         let id = id.to_string();
         let read = move |files: &Files| {
@@ -111,7 +111,7 @@ impl Store {
         self.0.locked(delete).await
     }
 
-    pub async fn session_exit(&self, id: &str) -> Option<TerminalExit> {
+    pub(crate) async fn session_exit(&self, id: &str) -> Option<TerminalExit> {
         let failed = format!("GetSessionExit {id}");
         let id = id.to_string();
         let read = move |files: &Files| {

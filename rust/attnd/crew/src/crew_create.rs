@@ -107,7 +107,10 @@ impl Daemon {
             Event::new(CREW_REGISTERED, key),
         ];
         let now = self.clock.wall();
-        let created = self.store.create_crew_member(identity, record, now, facts);
+        let created = self
+            .store
+            .across_profiles("create crew member atomically with docstore record and facts")
+            .create_crew_member(identity, record, now, facts);
         self.changing_garden_roles(created).await?;
         self.announce_committed().await;
         Ok(())

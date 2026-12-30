@@ -443,7 +443,13 @@ impl Daemon {
         for (path, sessions) in live {
             let mut newest = None;
             for id in sessions {
-                let session = self.store.session(&id).await;
+                let session = self
+                    .store
+                    .across_profiles(
+                        "worktree registry computes newest session activity across profiles",
+                    )
+                    .session(&id)
+                    .await;
                 newest = newest.max(session.and_then(|session| parse_rfc3339(&session.last_seen)));
             }
             activity.extend(newest.map(|at| (path, at)));
@@ -578,7 +584,12 @@ impl Daemon {
             roots.push((normalized(&row.path).await, row.path));
         }
         let mut by_path: HashMap<String, Vec<String>> = HashMap::new();
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("worktree registry maps live sessions across profiles to worktrees")
+            .sessions("")
+            .await
+        {
             let directory = normalized(&self.local_directory(&session).await).await;
             for (root, path) in &roots {
                 if path_at_or_below(&directory, root) {

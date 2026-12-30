@@ -909,7 +909,10 @@ impl Daemon {
         for mut held in self.store.attachments_in(&[ATTACHMENT_STAGED]).await? {
             if held.owner.kind == OF_ASK_RUN {
                 held.state = ATTACHMENT_DISCARDED.into();
-                self.store.save_attachment(held.clone()).await?;
+                self.store
+                    .across_profiles("startup attachment recovery runs across all profiles")
+                    .save_attachment(held.clone())
+                    .await?;
                 self.remove_attachment_files(&held).await?;
             } else {
                 self.recover_staged_attachment(held).await?;
@@ -963,7 +966,11 @@ impl Daemon {
                 held.state = ATTACHMENT_READY.into();
             }
         }
-        Ok(self.store.save_attachment(held).await?)
+        Ok(self
+            .store
+            .across_profiles("startup attachment recovery runs across all profiles")
+            .save_attachment(held)
+            .await?)
     }
 
     async fn return_files_to_their_captures(&self) -> Result<(), HandlerError> {

@@ -115,7 +115,7 @@ impl Files<'_> {
 impl Store {
     /// A path of this machine is saved as the main repository when it is in a linked worktree, and its `repo_root` is
     /// found anew at each read.
-    pub async fn upsert_recent_location(
+    pub(crate) async fn upsert_recent_location(
         &self,
         profile: &str,
         host: &str,
@@ -149,7 +149,7 @@ impl Store {
     }
 
     /// The profile's locations, the most used of late first. A limit of 0 is 20.
-    pub async fn recent_locations(
+    pub(crate) async fn recent_locations(
         &self,
         profile: &str,
         limit: usize,

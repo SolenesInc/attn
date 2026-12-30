@@ -296,7 +296,7 @@ impl Store {
         .await
     }
 
-    pub async fn open_waits_tended_by(
+    pub(crate) async fn open_waits_tended_by(
         &self,
         profile_id: &str,
         tender: &Party,

@@ -36,7 +36,12 @@ impl Daemon {
             return;
         }
         pausepoint::at(pausepoints::RECOVERABLE_AGENTS_REVIVING).await;
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("revive recoverable agents across profiles")
+            .sessions("")
+            .await
+        {
             if home.err().is_some() || self.life.done().is_cancelled() {
                 return;
             }
@@ -60,7 +65,12 @@ impl Daemon {
         let served_unseen = || async {
             self.server_owns(id).await
                 && !self.hidden(id).await
-                && self.store.session_exit(id).await.is_none()
+                && self
+                    .store
+                    .across_profiles("check session exit during startup revival")
+                    .session_exit(id)
+                    .await
+                    .is_none()
                 && !self.session_live(id).await
         };
         if session.state != STATE_RECOVERABLE && !served_unseen().await {

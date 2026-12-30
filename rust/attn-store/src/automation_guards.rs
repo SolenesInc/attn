@@ -41,7 +41,7 @@ pub(crate) fn record_automation_guard_launch(
 }
 
 impl Store {
-    pub async fn automation_guard_check(
+    pub(crate) async fn automation_guard_check(
         &self,
         definition_id: i64,
     ) -> Result<Option<AutomationGuardCheck>> {

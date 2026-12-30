@@ -75,7 +75,12 @@ impl Daemon {
                 return None;
             }
             let starting = Starting {
-                conversation: self.store.session_conversation(session).await.native_id,
+                conversation: self
+                    .store
+                    .across_profiles("reads the session's bound conversation when starting monitor")
+                    .session_conversation(session)
+                    .await
+                    .native_id,
                 before: self.session_monitor(previous),
                 session,
                 previous,
@@ -219,9 +224,11 @@ impl Daemon {
         id: &str,
     ) -> Option<(Launch, SessionRuntimeRecords)> {
         let store = &self.store;
-        let session = store.session(id).await?;
+        let all_profiles =
+            store.across_profiles("loads session launch state for a monitor by session id");
+        let session = all_profiles.session(id).await?;
         self.monitors.index.note_kind(id, &session.kind);
-        let conversation = store.session_conversation(id).await;
+        let conversation = all_profiles.session_conversation(id).await;
         let stamps = store.turn_stamps(id).await;
         let records = store.session_runtime_records(id).await;
         let files: SavedFileReports = decoded(&records.file_reports);
@@ -230,7 +237,7 @@ impl Daemon {
             self.logf(&format!("monitor cost: session={id} load failed: {err}"));
             Default::default()
         });
-        let exit = store.session_exit_screen(id).await;
+        let exit = all_profiles.session_exit_screen(id).await;
         let launch = Launch {
             known: true,
             lifetime: Some(self.lifetime(id).await),
@@ -328,7 +335,13 @@ impl Daemon {
             d.monitors.terminals_dirty.store(false, Ordering::SeqCst);
             for (session, monitor) in d.monitors.index.each() {
                 let copied = d.monitors.index.copied(&session);
-                if copied && d.store.session(&session).await.is_none() {
+                if copied
+                    && d.store
+                        .across_profiles("forgets monitors of closed copied sessions")
+                        .session(&session)
+                        .await
+                        .is_none()
+                {
                     if monitor.pending_conversation().is_none() {
                         d.forget_monitor(&session).await;
                     }

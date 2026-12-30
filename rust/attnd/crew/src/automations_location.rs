@@ -63,7 +63,11 @@ impl Daemon {
         let Some(origin) = origin else {
             return Ok(None);
         };
-        let origin = self.store.automation_run(&origin).await?;
+        let origin = self
+            .store
+            .for_profile(&request.ids.profile_id)
+            .automation_run(&origin)
+            .await?;
         Ok(Some(origin.ok_or("continuity origin run missing")?))
     }
 
@@ -134,7 +138,12 @@ impl Daemon {
         let repository = &pull_request.repository;
         let worktree = filepath::join(&[&root, "automation", "worktrees", session, repository]);
         let mut persisted = false;
-        if let Some(existing) = self.store.session(session).await {
+        if let Some(existing) = self
+            .store
+            .for_profile(&request.ids.profile_id)
+            .session(session)
+            .await
+        {
             if filepath::clean(&existing.directory) != worktree
                 || existing.agent != request.launch.agent
             {

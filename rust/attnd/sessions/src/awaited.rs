@@ -72,7 +72,12 @@ impl Daemon {
     }
 
     pub async fn placement_beside(&self, session: &str) -> Option<Placement> {
-        match self.store.session_placement(session).await {
+        match self
+            .store
+            .across_profiles("read placement beside session")
+            .session_placement(session)
+            .await
+        {
             Ok(placement) => placement,
             Err(err) => {
                 self.logf(&format!(

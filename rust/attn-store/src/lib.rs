@@ -9,6 +9,7 @@ mod play;
 mod activity;
 mod adapter_terminals;
 mod adoption;
+mod all_profiles_store;
 mod analytics;
 mod approval_rules;
 mod artifacts;
@@ -192,7 +193,7 @@ pub use phone_push_bells::{
     effective_phone_push_bell, valid_phone_push_level,
 };
 pub use profile_settings::ProfileSettingChange;
-pub use profile_store::ProfileStore;
+pub use profile_store::{AllProfilesStore, ProfileStore};
 pub use profiles::{
     ArrangementCursor, DeleteProfileFacts, LeafMove, LeafMoveRequest, SessionDesktopMove,
     SessionPlacementRequest,

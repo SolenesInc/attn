@@ -642,7 +642,11 @@ impl Daemon {
         };
         let declined = of_profile(pending, &profile);
         self.resolve_request_notifications(&declined).await?;
-        let kept = self.store.decline_pending_update_requests(&profile).await;
+        let kept = self
+            .store
+            .for_profile(&profile)
+            .decline_pending_update_requests()
+            .await;
         kept.map_err(failed)?;
         for request in declined {
             self.tell_requester(

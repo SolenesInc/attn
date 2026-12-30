@@ -251,7 +251,7 @@ impl Daemon {
     async fn arrangement_message(&self, profile_id: &str) -> Option<Arrangement> {
         let read = async {
             let (profile, desktops, cursor) =
-                self.store.profile_arrangement_seq(profile_id).await?;
+                self.store.for_profile(profile_id).arrangement_seq().await?;
             let shown = self.document_tiles_on_current_desktop(&profile, &desktops);
             let desktops = desktops
                 .into_iter()

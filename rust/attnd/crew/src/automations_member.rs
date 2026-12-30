@@ -36,6 +36,7 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let definition = self
             .store
+            .for_profile(&run.profile_id)
             .automation_definition(request.definition_id)
             .await?;
         let definition = definition.filter(|definition| definition.enabled);

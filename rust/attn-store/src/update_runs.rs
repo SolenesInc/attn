@@ -306,7 +306,7 @@ impl Store {
         self.0.locked(move |files| attach(files)).await
     }
 
-    pub async fn decline_pending_update_requests(&self, profile_id: &str) -> Result<()> {
+    pub(crate) async fn decline_pending_update_requests(&self, profile_id: &str) -> Result<()> {
         let profile_id = profile_id.to_string();
         let decline = move |files: &Files| {
             files.home().exec(

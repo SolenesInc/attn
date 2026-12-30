@@ -42,7 +42,11 @@ impl Daemon {
     ) {
         let mut launch = self.monitor_launch(shown).await;
         launch.pending_conversations = pending;
-        let held = self.store.session_conversation(id).await;
+        let held = self
+            .store
+            .across_profiles("replays a pending conversation monitor by session id")
+            .session_conversation(id)
+            .await;
         launch.conversation.native_id = held.native_id;
         launch.conversation.transcript_path = held.transcript_path;
         launch.conversation.forked = false;

@@ -63,7 +63,11 @@ impl Daemon {
             return;
         }
         props.insert("caller".into(), json!("agent"));
-        let open = self.store.session(session).await;
+        let open = self
+            .store
+            .across_profiles("analytics caller enrichment reads session harness by id")
+            .session(session)
+            .await;
         let harness = match open {
             Some(session) => Some(session.agent),
             None => {

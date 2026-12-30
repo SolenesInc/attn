@@ -67,7 +67,7 @@ pub(crate) fn delete_bot_versions(tx: &Connection, bot_column: &str, value: &str
 }
 
 impl Store {
-    pub async fn bot_versions(&self, id: &str) -> Result<Vec<Version>> {
+    pub(crate) async fn bot_versions(&self, id: &str) -> Result<Vec<Version>> {
         let id = id.to_string();
         self.0
             .read(move |files| {
@@ -88,7 +88,7 @@ impl Store {
     }
 
     /// Goes back to the text before the newest of `what`. An `only` that is not 0 is the version that must be the newest.
-    pub async fn revert_bot(
+    pub(crate) async fn revert_bot(
         &self,
         id: &str,
         what: &str,

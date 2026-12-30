@@ -852,7 +852,11 @@ impl Daemon {
         cols: i64,
         rows: i64,
     ) -> Result<(), Error> {
-        if let Some(session) = self.store.session(id).await
+        if let Some(session) = self
+            .store
+            .across_profiles("check host of session being revived")
+            .session(id)
+            .await
             && deref(&session.host).is_empty()
         {
             self.await_harness(&CancelCtx::background(), &session.agent)
@@ -897,7 +901,12 @@ impl Daemon {
             SessionPhase::Closed => return Err(LOST.into()),
             _ => {}
         }
-        let session = self.store.session(id).await.ok_or(LOST)?;
+        let session = self
+            .store
+            .across_profiles("load session being revived")
+            .session(id)
+            .await
+            .ok_or(LOST)?;
         if phase == SessionPhase::Live
             || phase == SessionPhase::Hidden && super::session_lifetime::is_chat(&session)
         {
@@ -935,7 +944,11 @@ impl Daemon {
         cols: i64,
         rows: i64,
     ) -> Result<(SpawnSessionMessage, SpawnPolicy), Error> {
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("load server-owned session to show")
+            .session(id)
+            .await;
         let intent = self.store.launch_intent(id).await;
         let conversation = self.server_conversation(id).await;
         let (Some(session), Some(intent), false) = (session, intent, conversation.is_empty())

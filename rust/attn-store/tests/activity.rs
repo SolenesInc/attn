@@ -193,7 +193,12 @@ fn its_removal(generation: &str) -> (String, WorktreeRemoval) {
 }
 
 async fn phase(world: &World) -> String {
-    let saved = world.store.saved_checkouts("/repo").await.unwrap();
+    let saved = world
+        .store
+        .across_profiles("test reads saved checkout phase")
+        .saved_checkouts("/repo")
+        .await
+        .unwrap();
     saved[0].phase.clone()
 }
 

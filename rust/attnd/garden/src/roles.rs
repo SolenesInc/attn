@@ -304,7 +304,11 @@ impl Daemon {
     }
 
     async fn session_open_or_reserved(&self, id: &str) -> bool {
-        self.store.session(id).await.is_some()
+        self.store
+            .across_profiles("garden tender check verifies whether session is open across profiles")
+            .session(id)
+            .await
+            .is_some()
             || self.store.delegation_session_reserved(&id.into()).await
     }
 

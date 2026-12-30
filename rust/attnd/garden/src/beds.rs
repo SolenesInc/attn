@@ -249,7 +249,12 @@ impl Daemon {
                 .await
                 .unwrap_or_default();
         }
-        let Some(session) = self.store.session(from.session.trim()).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("bed auto-routing resolves planting session repository by id")
+            .session(from.session.trim())
+            .await
+        else {
             return Place::default();
         };
         let Some(machine) = self.session_machine(&session.id).await else {

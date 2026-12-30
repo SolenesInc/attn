@@ -185,7 +185,11 @@ impl Daemon {
         };
         let epoch = &event.epoch;
         if event.restated {
-            let row = self.store.session(session).await;
+            let row = self
+                .store
+                .across_profiles("check unknown session state before restating link turn")
+                .session(session)
+                .await;
             if row.is_none_or(|row| row.state != UNKNOWN) {
                 return;
             }
@@ -320,6 +324,7 @@ impl Daemon {
         }
         let profile = self.store.session_profile_id(session).await;
         let profile = profile.unwrap_or_default();
+        let store = self.store.for_profile(&profile);
         for path in paths {
             let edited = FileActivity {
                 profile_id: profile.clone(),
@@ -329,7 +334,7 @@ impl Daemon {
                 session_id: session.into(),
                 at: now,
             };
-            self.store.record_file_activity(edited).await;
+            store.record_file_activity(edited).await;
             self.live_doc_edited(session, &path).await;
         }
         true

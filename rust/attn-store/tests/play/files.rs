@@ -443,27 +443,57 @@ async fn others(store: &Store, op: &str, given: &mut Given<'_>) -> Result<Option
         }
         "SavedCheckoutsFor" => {
             let [repo, path, branch] = [given.text(), given.text(), given.text()];
-            let found = store.saved_checkouts_for(&repo, &path, &branch).await;
+            let found = store
+                .across_profiles("play")
+                .saved_checkouts_for(&repo, &path, &branch)
+                .await;
             listed(found, saved_checkout)
         }
         "UnsettledSavedCheckouts" => {
             listed(store.unsettled_saved_checkouts().await, saved_checkout)
         }
-        "SavedCheckouts" => listed(store.saved_checkouts(&given.text()).await, saved_checkout),
-        "RecordFileActivity" => told(store.record_file_activity(given_activity(given)).await),
-        "CatchUpFileActivity" => told(store.catch_up_file_activity(given_activity(given)).await),
-        "GetRecentFiles" => told(store.recent_files(&given.text()).await),
+        "SavedCheckouts" => listed(
+            store
+                .across_profiles("play")
+                .saved_checkouts(&given.text())
+                .await,
+            saved_checkout,
+        ),
+        "RecordFileActivity" => told(
+            store
+                .across_profiles("play")
+                .record_file_activity(given_activity(given))
+                .await,
+        ),
+        "CatchUpFileActivity" => told(
+            store
+                .across_profiles("play")
+                .catch_up_file_activity(given_activity(given))
+                .await,
+        ),
+        "GetRecentFiles" => told(
+            store
+                .across_profiles("play")
+                .recent_files(&given.text())
+                .await,
+        ),
         "DeleteFileActivity" => {
             let [profile, host] = [given.text(), given.text()];
             let paths = given.0.by_ref().map(|path| path.as_str().unwrap().into());
             let paths = paths.collect();
-            told(store.delete_file_activity(&profile, &host, paths).await)
+            told(
+                store
+                    .across_profiles("play")
+                    .delete_file_activity(&profile, &host, paths)
+                    .await,
+            )
         }
         "UpsertRecentLocation" => {
             let [profile, host, path, root] =
                 [given.text(), given.text(), given.text(), given.text()];
             told(
                 store
+                    .across_profiles("play")
                     .upsert_recent_location(&profile, &host, &path, &root)
                     .await,
             )
@@ -471,7 +501,12 @@ async fn others(store: &Store, op: &str, given: &mut Given<'_>) -> Result<Option
         "GetRecentLocations" => {
             let (profile, limit): (String, i64) = (given.text(), given.take());
             let limit = limit.max(0) as usize;
-            told(store.recent_locations(&profile, limit, given.take()).await)
+            told(
+                store
+                    .across_profiles("play")
+                    .recent_locations(&profile, limit, given.take())
+                    .await,
+            )
         }
         "GetAllRecentLocations" => {
             let limit = given.take::<i64>().max(0) as usize;

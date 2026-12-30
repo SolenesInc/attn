@@ -97,7 +97,12 @@ impl Daemon {
         if id.is_empty() {
             return Err("missing session_id".into());
         }
-        let Some(session) = self.store.session(id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("load session after profile guard to set context cap")
+            .session(id)
+            .await
+        else {
             return Err("session not found".into());
         };
         let (least, most) = CONTEXT_WINDOW_CAPS;

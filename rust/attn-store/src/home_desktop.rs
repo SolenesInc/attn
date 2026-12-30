@@ -75,14 +75,14 @@ impl Store {
     }
 
     /// The profile's Home, listed or not.
-    pub async fn home_desktop(&self, profile_id: &str) -> Result<Desktop> {
+    pub(crate) async fn home_desktop(&self, profile_id: &str) -> Result<Desktop> {
         let profile_id = profile_id.to_string();
         let read = move |at: &Arranging| home_of(at, &profile_id);
         self.0.profiles_read(read).await
     }
 
     /// Gives Home its built-in tiles back, and puts it first.
-    pub async fn reset_home_desktop(&self, profile_id: &str) -> Result<Vec<Desktop>> {
+    pub(crate) async fn reset_home_desktop(&self, profile_id: &str) -> Result<Vec<Desktop>> {
         let profile_id = profile_id.to_string();
         let reset = move |at: &Arranging| {
             let home = home_of(at, &profile_id)?;

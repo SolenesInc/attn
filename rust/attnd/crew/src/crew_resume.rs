@@ -19,7 +19,12 @@ impl Daemon {
                 return false;
             }
         };
-        let Some(session) = self.store.session(&latest).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("look up member's interrupted session by id")
+            .session(&latest)
+            .await
+        else {
             return false;
         };
         if session.state != STATE_RECOVERABLE {

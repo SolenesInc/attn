@@ -138,7 +138,13 @@ impl Daemon {
     }
 
     async fn delegate_screen(self: &Arc<Self>, session: &str) -> String {
-        if self.store.session(session).await.is_none() {
+        if self
+            .store
+            .across_profiles("delegate screen check verifies session is still open")
+            .session(session)
+            .await
+            .is_none()
+        {
             return String::new();
         }
         let (ctx, _done) = CancelCtx::background().with_timeout(SCREEN_TIMEOUT);

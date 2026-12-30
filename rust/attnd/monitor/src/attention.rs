@@ -120,7 +120,13 @@ impl Daemon {
         for line in told {
             self.logf(&line);
         }
-        let open = self.store.sessions("").await;
+        let open = self
+            .store
+            .across_profiles(
+                "attention log replay filters entries to open sessions across profiles",
+            )
+            .sessions("")
+            .await;
         let open: std::collections::HashSet<SessionID> =
             open.into_iter().map(|session| session.id).collect();
         let replayed = Replayed::of(entries, |session| open.contains(session));

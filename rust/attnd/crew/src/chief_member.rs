@@ -155,7 +155,12 @@ impl Daemon {
     async fn prefill_chief_from_legacy_session(&self, chief: &mut Member) -> String {
         let previous = self.legacy_profile_chiefs().await.remove(&chief.profile_id);
         let previous = previous.unwrap_or_default();
-        let Some(session) = self.store.session(&previous).await else {
+        let Some(session) = self
+            .store
+            .for_profile(&chief.profile_id)
+            .session(&previous)
+            .await
+        else {
             return String::new();
         };
         chief.agent = session.agent.to_string();
@@ -181,7 +186,12 @@ impl Daemon {
             limit: 1,
             ..SessionLedgerQuery::default()
         };
-        match self.store.session_ledger(latest).await {
+        match self
+            .store
+            .across_profiles("check whether any profile has run sessions for onboarding")
+            .session_ledger(latest)
+            .await
+        {
             Ok(ledger) => !ledger.entries.is_empty(),
             Err(err) => {
                 self.logf(&format!(

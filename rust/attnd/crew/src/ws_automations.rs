@@ -194,7 +194,11 @@ impl Daemon {
         selected: &str,
         id: i64,
     ) -> Result<(), Denied> {
-        let found = self.store.automation_definition(id).await;
+        let found = self
+            .store
+            .across_profiles("authorize automation id against selected profile")
+            .automation_definition(id)
+            .await;
         match found.ok().flatten() {
             Some(AutomationDefinition { profile_id, .. })
                 if !profile_id.is_empty() && profile_id != selected =>

@@ -153,7 +153,12 @@ impl Daemon {
         if id.is_empty() {
             return Ok(());
         }
-        match self.store.vent(id).await {
+        match self
+            .store
+            .across_profiles("vent profile guard checks vent ownership")
+            .vent(id)
+            .await
+        {
             Ok(vent) if !vent.profile_id.is_empty() && vent.profile_id != selected => Err(Denied {
                 reason: format!("no vent {id}"),
                 refusal: None,
@@ -356,7 +361,12 @@ impl Daemon {
     ) -> Result<Vent, HandlerError> {
         let session = match session_id {
             "" => None,
-            id => self.store.session(id).await,
+            id => {
+                self.store
+                    .across_profiles("vent recorder loads calling session to resolve its profile")
+                    .session(id)
+                    .await
+            }
         };
         let Some(session) = session else {
             return Err(format!("session {} is not live in attn", quote(session_id)).into());

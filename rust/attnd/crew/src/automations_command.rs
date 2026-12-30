@@ -319,7 +319,13 @@ impl Daemon {
             let Some(run) = name.strip_suffix(OUTPUT_FILE) else {
                 continue;
             };
-            if self.store.automation_run(run).await?.is_none() {
+            if self
+                .store
+                .across_profiles("gc orphaned command outputs across profiles")
+                .automation_run(run)
+                .await?
+                .is_none()
+            {
                 files::run(move |fs| fs.remove_file(path)).await?;
             }
         }

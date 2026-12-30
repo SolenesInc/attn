@@ -128,7 +128,7 @@ impl Store {
 }
 
 impl Store {
-    pub async fn session_conversation(&self, id: &str) -> SessionConversation {
+    pub(crate) async fn session_conversation(&self, id: &str) -> SessionConversation {
         let id = id.trim().to_string();
         let read = move |files: &Files| Ok(conversation_of(files.of_session(&id).0, &id)?);
         self.0.read(read).await.unwrap_or_default()

@@ -135,7 +135,11 @@ impl Daemon {
     /// Why the closed session never comes back, or None when its conversation is there or when nobody can tell now.
     pub async fn lost_conversation(self: &Arc<Self>, id: &str) -> Option<String> {
         self.await_harness_of(id).await;
-        let entry = self.store.session_ledger_entry(id).await?;
+        let entry = self
+            .store
+            .across_profiles("look up ledger entry to check lost conversation")
+            .session_ledger_entry(id)
+            .await?;
         let verdict = self.resolve_reopen(&CancelCtx::background(), &entry).await;
         let verdict = Box::new(verdict.ok()?);
         if !verdict.conversation_gone {
@@ -146,7 +150,11 @@ impl Daemon {
     }
 
     async fn await_harness_of(&self, id: &str) {
-        let entry = self.store.session_ledger_entry(id).await;
+        let entry = self
+            .store
+            .across_profiles("look up ledger entry to await session harness")
+            .session_ledger_entry(id)
+            .await;
         if let Some(entry) = entry.filter(|entry| text(&entry.host).is_empty()) {
             self.await_harness(&CancelCtx::background(), &entry.agent)
                 .await;
@@ -175,7 +183,12 @@ impl Daemon {
                 .await;
         }
         let _lease = self.lock_session_to_reopen(id).await;
-        let entry = self.store.session_ledger_entry(id).await.ok_or_else(|| {
+        let entry = self
+            .store
+            .across_profiles("look up ledger entry to reopen session")
+            .session_ledger_entry(id)
+            .await
+            .ok_or_else(|| {
             format!(
                 "no ledger row for session {id} on this daemon; a session that ran before the ledger, or on another daemon, is not here. Its seed may still hand the work over from its saved dispatch"
             )
@@ -223,7 +236,10 @@ impl Daemon {
         beside: Option<LaunchPlacement>,
     ) -> Result<Outcome> {
         let _lease = self.lock_session_to_reopen(main_id).await;
-        if let Some(live_child) = self.store.session(subagent_id).await {
+        let all = self
+            .store
+            .across_profiles("reopen linked subagent by session id");
+        if let Some(live_child) = all.session(subagent_id).await {
             return Ok(Outcome {
                 result: SessionReopenResult {
                     session_id: subagent_id.into(),
@@ -236,7 +252,7 @@ impl Daemon {
                 placed: None,
             });
         }
-        let main_entry = self.store.session_ledger_entry(main_id).await.ok_or_else(|| {
+        let main_entry = all.session_ledger_entry(main_id).await.ok_or_else(|| {
             format!(
                 "no ledger row for main session {main_id} of subagent {subagent_id} on this daemon"
             )
@@ -247,7 +263,7 @@ impl Daemon {
             other => other,
         };
         let mut main_outcome: Option<Outcome> = None;
-        if self.store.session(main_id).await.is_none() {
+        if all.session(main_id).await.is_none() {
             let verdict = self.resolve_reopen(protection.ctx(), &main_entry).await;
             let verdict = verdict.map_err(|err| {
                 format!("resolve reopen eligibility for family main {main_id}: {err}")
@@ -271,13 +287,13 @@ impl Daemon {
                 main_outcome = Some(outcome);
             }
         }
-        if self.store.session(subagent_id).await.is_none() {
+        if all.session(subagent_id).await.is_none() {
             self.store
                 .clear_session_intentional_close(subagent_id)
                 .await;
             self.store.reopen_session(subagent_id).await?;
             self.resolve_supervisor_close(subagent_id).await;
-            if let Some(child) = self.store.session(subagent_id).await {
+            if let Some(child) = all.session(subagent_id).await {
                 #[expect(
                     clippy::disallowed_methods,
                     reason = "the reopened linked subagent row was just committed"
@@ -286,8 +302,7 @@ impl Daemon {
                     .await;
             }
         }
-        let child = self
-            .store
+        let child = all
             .session(subagent_id)
             .await
             .ok_or_else(|| format!("subagent session {subagent_id} did not open again"))?;
@@ -295,7 +310,13 @@ impl Daemon {
             reopen: true,
             ..LaunchPlacement::default()
         });
-        if self.store.session_placement(subagent_id).await?.is_none() {
+        if self
+            .store
+            .for_profile(&child.profile_id)
+            .session_placement(subagent_id)
+            .await?
+            .is_none()
+        {
             self.place_announcing(&child, Some(&placement), None, None)
                 .await?;
         }
@@ -407,9 +428,10 @@ impl Daemon {
         plan: ReopenPlan,
     ) -> Result<Reopened> {
         let id = &*plan.session;
-        let entry = self.store.session_ledger_entry(id).await;
+        let all = self.store.across_profiles("reopen session runtime by id");
+        let entry = all.session_ledger_entry(id).await;
         let entry = entry.ok_or_else(|| format!("session {id} is not in the ledger"))?;
-        let prior = self.store.session(id).await;
+        let prior = all.session(id).await;
         if let Some(prior) = &prior {
             if self.is_session_launching(id).await {
                 return Err(format!("session {id} is launching").into());
@@ -492,7 +514,7 @@ impl Daemon {
             .run_spawn_pipeline_locked(protection, spawn, policy, Some(run))
             .await
             .map_err(|err| failed("spawn reopened session", err))?;
-        if self.store.session(id).await.is_none() {
+        if self.store.for_profile(&profile).session(id).await.is_none() {
             return Err("reopened session was not persisted".into());
         }
         self.logf(&format!(
@@ -544,7 +566,12 @@ impl Daemon {
                 }
                 self.store.clear_session_intentional_close(&member_id).await;
                 self.resolve_supervisor_close(&member_id).await;
-                if let Some(mut member) = self.store.session(&member_id).await {
+                if let Some(mut member) = self
+                    .store
+                    .across_profiles("load reopened family member by id")
+                    .session(&member_id)
+                    .await
+                {
                     if member.directory != directory {
                         member.directory = directory.clone();
                         self.store
@@ -561,17 +588,22 @@ impl Daemon {
             }
         }
         self.resolve_supervisor_close(id).await;
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("load reopened session by id")
+            .session(id)
+            .await;
         let mut session = session.ok_or_else(|| format!("session {id} did not open again"))?;
         session.directory = directory;
         self.store
             .add_checked_unless_teardown(session.clone(), "")
             .await?;
+        let profile_store = self.store.for_profile(&session.profile_id);
         if !plan.label.is_empty() {
-            let label = self.store.update_session_label(id, &plan.label, Vec::new());
+            let label = profile_store.update_session_label(id, &plan.label, Vec::new());
             label.await?;
         }
-        if self.store.session_placement(id).await?.is_none() {
+        if profile_store.session_placement(id).await?.is_none() {
             self.place_announcing(&session, Some(placement), None, None)
                 .await?;
         }

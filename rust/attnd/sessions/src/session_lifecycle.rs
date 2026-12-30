@@ -27,7 +27,12 @@ pub fn register(f: &mut Features) {
 impl Daemon {
     async fn seed_session_lifecycles(&self) {
         let launches = self.store.session_launches().await;
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("seed session lifecycles at daemon startup")
+            .sessions("")
+            .await
+        {
             let launching = launches.contains_key(&session.id);
             let phase = self.stored_phase(&session, launching).await;
             self.sessions.lifecycles().seed_phase(&session.id, phase);
@@ -55,7 +60,12 @@ impl Daemon {
         if known || phase == Closing {
             return;
         }
-        let Some(session) = self.store.session(id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("seed lifecycle phase for session")
+            .session(id)
+            .await
+        else {
             return;
         };
         let launching = self.has_stored_launch(id).await;
@@ -85,7 +95,14 @@ impl Daemon {
     pub async fn session_lifecycle_phase(&self, id: &str) -> SessionPhase {
         self.ensure_lifecycle_seeded(id).await;
         let (phase, _) = self.sessions.lifecycles().phase_of(id);
-        if phase == Closing || self.store.session(id).await.is_some() {
+        if phase == Closing
+            || self
+                .store
+                .across_profiles("check whether session is open for lifecycle phase")
+                .session(id)
+                .await
+                .is_some()
+        {
             return phase;
         }
         if phase == Launching && self.sessions.lifecycles().launch_active(id) {
@@ -106,7 +123,13 @@ impl Daemon {
         {
             return;
         }
-        if self.store.session(id).await.is_none() {
+        if self
+            .store
+            .across_profiles("check whether launched session survived after run")
+            .session(id)
+            .await
+            .is_none()
+        {
             return self.mark_session_closed(id);
         }
         self.mark_session_recoverable(id).await;
@@ -194,7 +217,11 @@ impl Daemon {
     /// The lease of a caller that opens a closed session again. A chat has first to let go of what its close ends, or that
     /// would end the chat that comes back.
     pub async fn lock_session_to_reopen(&self, id: &str) -> SessionLease {
-        let entry = self.store.session_ledger_entry(id).await;
+        let entry = self
+            .store
+            .across_profiles("check closed session kind before reopening")
+            .session_ledger_entry(id)
+            .await;
         if entry.is_some_and(|entry| entry.kind == Kind::Chat.as_str())
             && let Some(released) = self.sessions.lifecycles().release_under_way(id)
         {

@@ -119,7 +119,13 @@ impl Daemon {
             ));
             return;
         }
-        if self.store.session(session).await.is_none() {
+        if self
+            .store
+            .across_profiles("attention supervisor checks whether the finished session is open")
+            .session(session)
+            .await
+            .is_none()
+        {
             return;
         }
         let view = self.runtime_view(session).await;

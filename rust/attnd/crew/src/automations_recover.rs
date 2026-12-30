@@ -41,7 +41,11 @@ impl Daemon {
             };
             let _automations = self.crew.automations.lock().await;
             let recovered = async {
-                let run = self.store.automation_run(&claimed.id).await?;
+                let run = self
+                    .store
+                    .for_profile(&claimed.profile_id)
+                    .automation_run(&claimed.id)
+                    .await?;
                 let run = run.ok_or("automation run missing")?;
                 if run.state != AUTOMATION_RUN_STATE_PENDING || !recovers(&run, occurrence.as_ref())
                 {

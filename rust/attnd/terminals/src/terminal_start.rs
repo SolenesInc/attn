@@ -256,7 +256,15 @@ impl Daemon {
             Err(err) => {
                 self.abort_launch(id).await;
                 if let Some(agent) = agent.filter(|_| terminal.is_empty())
-                    && (agent.fresh_cost || self.store.session(id).await.is_none())
+                    && (agent.fresh_cost
+                        || self
+                            .store
+                            .across_profiles(
+                                "checks whether an aborted launch still has an open session",
+                            )
+                            .session(id)
+                            .await
+                            .is_none())
                 {
                     let ending = Ending {
                         session: id.into(),

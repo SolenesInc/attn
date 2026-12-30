@@ -218,7 +218,11 @@ impl Daemon {
     /// do. One that nobody works in stays as it is.
     async fn give_away_saved_checkouts(&self, deleted: &str) -> Result<(), StoreError> {
         let reading = |what: &str| format!("{what} for saved checkouts");
-        let owned = self.store.saved_checkouts("").await;
+        let owned = self
+            .store
+            .across_profiles("profile deletion reassigns saved checkouts across surviving profiles")
+            .saved_checkouts("")
+            .await;
         let mut owned = owned.map_err(|err| err.context("list saved checkouts"))?;
         owned.retain(|row: &SavedCheckout| row.owner == deleted);
         if owned.is_empty() {
@@ -236,7 +240,12 @@ impl Daemon {
                 worked_in.push((of.profile, normalized(directory).await));
             }
         }
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("profile deletion checks live sessions across surviving profiles")
+            .sessions("")
+            .await
+        {
             if is_live(&session.profile_id) && self.runs_here(&session).await {
                 let directory = self.local_directory(&session).await;
                 worked_in.push((session.profile_id, normalized(&directory).await));

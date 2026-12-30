@@ -260,7 +260,7 @@ impl Store {
     }
 
     /// The newest first. Vents are only the profile's. An empty stream is every stream, and a zero `before_id` the newest.
-    pub async fn analytics_records(
+    pub(crate) async fn analytics_records(
         &self,
         profile: &str,
         stream: &str,

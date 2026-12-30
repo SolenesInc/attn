@@ -135,14 +135,15 @@ pub fn register(f: &mut Features) {
 #[methods]
 impl Daemon {
     pub async fn phone_push_rules(&self, profile: &str) -> PhonePushRules {
-        let stored = |of: &'static setting::Setting| self.store.profile_setting(profile, &of.key);
-        let roles = parse_phone_push_roles(&stored(&setting::PHONE_PUSH_ROLES).await);
+        let store = self.store.for_profile(profile);
+        let roles = parse_phone_push_roles(&store.setting(&setting::PHONE_PUSH_ROLES.key).await);
         let roles = roles.unwrap_or_else(|err| {
             self.logf(&format!("phone push: {err}; notifying every role"));
             None
         });
-        let asks_always =
-            parse_phone_push_asks_always(&stored(&setting::PHONE_PUSH_ASKS_ALWAYS).await);
+        let asks_always = parse_phone_push_asks_always(
+            &store.setting(&setting::PHONE_PUSH_ASKS_ALWAYS.key).await,
+        );
         let asks_always = asks_always.unwrap_or_else(|err| {
             self.logf(&format!("phone push: {err}; asks always notify"));
             true

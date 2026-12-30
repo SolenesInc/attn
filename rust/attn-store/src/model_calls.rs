@@ -105,7 +105,7 @@ impl Store {
     }
 
     /// The newest first.
-    pub async fn model_calls(
+    pub(crate) async fn model_calls(
         &self,
         profile: &str,
         filter: ModelCallFilter,
@@ -124,7 +124,11 @@ impl Store {
             .await
     }
 
-    pub async fn task_costs(&self, profile: &str, since: SystemTime) -> Result<Vec<TaskCost>> {
+    pub(crate) async fn task_costs(
+        &self,
+        profile: &str,
+        since: SystemTime,
+    ) -> Result<Vec<TaskCost>> {
         let profile = profile.to_string();
         self.0
             .read(move |files| {

@@ -63,7 +63,7 @@ impl Store {
             .await
     }
 
-    pub async fn module_command_run(
+    pub(crate) async fn module_command_run(
         &self,
         profile: &str,
         run_id: &str,

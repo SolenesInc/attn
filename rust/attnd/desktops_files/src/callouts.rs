@@ -150,7 +150,7 @@ impl Daemon {
             });
         }
         if let Some(named) = anchor.strip_prefix("desktop:") {
-            let (profile, desktops) = self.store.profile_arrangement(profile).await?;
+            let (profile, desktops) = self.store.for_profile(profile).arrangement().await?;
             let desktop = resolve_desktop_ref(&profile, &desktops, named).map_err(|_| {
                 unknown_anchor(format!("{anchor} is not a desktop in your profile"))
             })?;

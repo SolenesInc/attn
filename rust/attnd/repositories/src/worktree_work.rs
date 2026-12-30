@@ -209,10 +209,18 @@ impl Daemon {
             last_at: of.last_at.map(rfc3339_nano),
             profile_id: of.profile,
         });
-        let live = self.store.sessions("").await.into_iter().filter(|session| {
-            let host = session.host.as_deref().unwrap_or_default();
-            !session.directory.is_empty() && self.same_machine(host, target)
-        });
+        let live = self
+            .store
+            .across_profiles(
+                "worktree work report collects live sessions on machine across profiles",
+            )
+            .sessions("")
+            .await
+            .into_iter()
+            .filter(|session| {
+                let host = session.host.as_deref().unwrap_or_default();
+                !session.directory.is_empty() && self.same_machine(host, target)
+            });
         let live_sessions = live.map(|session| WorktreeLiveSession {
             directory: session.directory,
             id: session.id,

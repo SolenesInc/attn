@@ -77,7 +77,12 @@ impl Daemon {
         owner: &str,
         observed: &ConversationObservation,
     ) -> Result<(), StoreError> {
-        let open = self.store.session(owner).await.is_some();
+        let open = self
+            .store
+            .for_profile(&from.profile_id)
+            .session(owner)
+            .await
+            .is_some();
         let succession = Succession {
             to: owner.into(),
             close: moved_on("resumed", owner),

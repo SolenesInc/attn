@@ -136,7 +136,13 @@ impl Daemon {
     pub async fn known_session_profile(&self, id: &str) -> Option<String> {
         match self.store.session_profile_id(id).await {
             Ok(profile) => Some(profile),
-            Err(_) => Some(self.store.session_ledger_entry(id).await?.profile_id),
+            Err(_) => Some(
+                self.store
+                    .across_profiles("resolves a closed session's profile from the ledger")
+                    .session_ledger_entry(id)
+                    .await?
+                    .profile_id,
+            ),
         }
     }
 
@@ -183,7 +189,7 @@ impl Daemon {
                     .sessions("")
                     .await
             }
-            profile => self.store.sessions_of_profile(profile, "").await,
+            profile => self.store.for_profile(profile).sessions("").await,
         }
     }
 }

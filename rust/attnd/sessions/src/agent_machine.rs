@@ -116,9 +116,10 @@ impl Daemon {
     }
 
     pub async fn worked_folders(&self, profile: &str) -> Worked {
+        let store = self.store.for_profile(profile);
         Worked {
-            directories: self.store.started_conversation_directories(profile).await,
-            origins: self.store.started_repository_origins(profile).await,
+            directories: store.started_conversation_directories().await,
+            origins: store.started_repository_origins().await,
         }
     }
 

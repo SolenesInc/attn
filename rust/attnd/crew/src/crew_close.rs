@@ -180,7 +180,9 @@ impl Daemon {
             return Ok(Err(format!("{name} is between sessions")));
         }
         let short = session_id::short(&session);
-        let live = self.crew_session_actually_live(&session).await;
+        let live = self
+            .crew_session_actually_live(&member.profile_id, &session)
+            .await;
         let live = live.map_err(|err| {
             attnd_base::crew::failed(&format!("check {name}'s bound session {short}"), err.into())
         })?;
@@ -197,8 +199,12 @@ impl Daemon {
         )))
     }
 
-    async fn crew_session_actually_live(&self, id: &SessionID) -> Result<bool, ptybackend::Error> {
-        let Some(session) = self.store.session(id).await else {
+    async fn crew_session_actually_live(
+        &self,
+        profile: &str,
+        id: &SessionID,
+    ) -> Result<bool, ptybackend::Error> {
+        let Some(session) = self.store.for_profile(profile).session(id).await else {
             return Ok(false);
         };
         if session.kind == attn_foundation::protocol::SESSION_KIND_CHAT {

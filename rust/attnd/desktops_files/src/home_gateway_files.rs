@@ -379,7 +379,11 @@ impl Daemon {
         _: CancelCtx,
         msg: ChatLinkPathMessage,
     ) -> Result<ChatLinkPathResult, PartError> {
-        let session = self.store.session(&msg.session_id).await;
+        let session = self
+            .store
+            .across_profiles("chat link path RPC resolves chat session by id")
+            .session(&msg.session_id)
+            .await;
         let Some(session) = session.filter(is_chat) else {
             return Err(NoChat(msg.session_id).into());
         };

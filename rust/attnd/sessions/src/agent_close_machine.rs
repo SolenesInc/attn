@@ -107,7 +107,11 @@ impl Daemon {
                     monitor.clear_forced_stop();
                     monitor.reopen_usage();
                     monitor.reset_input().await;
-                    let conversation = self.store.session_conversation(id).await;
+                    let conversation = self
+                        .store
+                        .across_profiles("restore transcript watcher on cancelled agent close")
+                        .session_conversation(id)
+                        .await;
                     monitor.ensure_transcript_watcher(&conversation.transcript_path);
                 }
                 let driver = decode_run(m.driver.as_deref())?;

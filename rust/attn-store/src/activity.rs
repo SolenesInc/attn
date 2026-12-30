@@ -23,7 +23,7 @@ pub(crate) fn apply_activity(session: &mut Session, line: Option<String>, stamp:
 }
 
 impl Store {
-    pub async fn session_activity(&self, id: &str) -> SessionActivity {
+    pub(crate) async fn session_activity(&self, id: &str) -> SessionActivity {
         let failed = format!("GetSessionActivity: read failed for session {id}");
         let id = id.to_string();
         let read = move |files: &Files| {

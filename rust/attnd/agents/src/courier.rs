@@ -48,7 +48,11 @@ impl Daemon {
     }
 
     pub async fn chat_of(&self, id: &str) -> Result<Arc<dyn ChatAdapter>, NoChat> {
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("resolves the chat adapter for a session by id")
+            .session(id)
+            .await;
         let session = session.filter(|session| Kind::read(&session.kind) == Some(Kind::Chat));
         let chat = session.and_then(|session| self.harnesses().harness_of(&session.agent).chat);
         chat.ok_or_else(|| NoChat(id.into()))

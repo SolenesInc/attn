@@ -139,8 +139,8 @@ impl Daemon {
         run: &AutomationRun,
         why: &str,
     ) -> Result<(), HandlerError> {
-        let definition = self
-            .store
+        let store = self.store.for_profile(&run.profile_id);
+        let definition = store
             .automation_definition_including_deleted(run.definition_id)
             .await?;
         let Some(definition) = definition.filter(|_| self.bots_on()) else {
@@ -150,7 +150,7 @@ impl Daemon {
         let Some(bot) = self.bot_with_id(&bot).await? else {
             return Ok(());
         };
-        let Some(current) = self.store.automation_run(&run.id).await? else {
+        let Some(current) = store.automation_run(&run.id).await? else {
             return Ok(());
         };
         self.announce_failed_run(
@@ -188,7 +188,13 @@ impl Daemon {
             }
             RunFailure::CouldNotFinish(why) => {
                 subject["line"] = why.clone().into();
-                if self.store.session(&run.session_id).await.is_some() {
+                if self
+                    .store
+                    .for_profile(&run.profile_id)
+                    .session(&run.session_id)
+                    .await
+                    .is_some()
+                {
                     subject["session"] = run.session_id.clone().into();
                 }
                 (ROUTINE_RUN_CARDS, why)

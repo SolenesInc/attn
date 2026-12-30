@@ -350,7 +350,13 @@ impl Daemon {
         chat: &RoutineChat,
         reason: String,
     ) -> Result<(), HandlerError> {
-        if self.store.session(&chat.session).await.is_none() {
+        if self
+            .store
+            .for_profile(&chat.profile_id)
+            .session(&chat.session)
+            .await
+            .is_none()
+        {
             return Ok(());
         }
         let closed = SessionClose {

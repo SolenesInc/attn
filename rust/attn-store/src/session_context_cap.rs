@@ -6,7 +6,7 @@ use crate::store::Store;
 
 impl Store {
     /// 0 takes the cap away. False for a session that is not open.
-    pub async fn set_session_context_window_cap(
+    pub(crate) async fn set_session_context_window_cap(
         &self,
         id: &str,
         cap: i64,

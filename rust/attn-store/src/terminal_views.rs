@@ -141,7 +141,7 @@ impl Store {
     }
 
     /// The open session of another profile that holds the conversation, or "".
-    pub async fn open_session_holding_outside(
+    pub(crate) async fn open_session_holding_outside(
         &self,
         profile_id: &str,
         native_id: &str,
@@ -151,7 +151,7 @@ impl Store {
             .await
     }
 
-    pub async fn open_session_holding_on_host(
+    pub(crate) async fn open_session_holding_on_host(
         &self,
         profile_id: &str,
         host: &str,
@@ -162,7 +162,11 @@ impl Store {
             .await
     }
 
-    pub async fn open_session_holding(&self, profile_id: &str, native_id: &str) -> SessionID {
+    pub(crate) async fn open_session_holding(
+        &self,
+        profile_id: &str,
+        native_id: &str,
+    ) -> SessionID {
         let query = "SELECT id FROM sessions WHERE profile_id = ? AND resume_session_id = ? AND closed_at = '' LIMIT 1";
         self.open_session_by(query, native_id, [profile_id, native_id])
             .await

@@ -568,7 +568,13 @@ impl Daemon {
         let ctx = protection.ctx();
         let (repo, branch) = (&asked.main_repo, asked.local_branch());
         let target = &asked.path().await;
-        let rows = self.store.saved_checkouts_for(repo, target, branch).await;
+        let rows = self
+            .store
+            .across_profiles(
+                "worktree creation checks saved checkouts across profiles for path/branch conflicts",
+            )
+            .saved_checkouts_for(repo, target, branch)
+            .await;
         if rows.map_err(|err| Error::new(err.to_string()))?.is_empty() {
             return Ok(None);
         }
@@ -981,7 +987,12 @@ impl Daemon {
             path => filepath::clean(path),
         };
         let wanted = place(path).await;
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("worktree deletion closes sessions in path across all profiles")
+            .sessions("")
+            .await
+        {
             let host = match self.store.session_host(&session.id).await {
                 None => continue,
                 Some((_, true)) => String::new(),
@@ -1014,7 +1025,14 @@ impl Daemon {
             false => filepath::clean(path.trim()),
         };
         let (mut own, mut others) = (Vec::new(), false);
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles(
+                "worktree occupancy check counts sessions in caller and other profiles",
+            )
+            .sessions("")
+            .await
+        {
             if !self.same_machine(text(&session.host), host) {
                 continue;
             }

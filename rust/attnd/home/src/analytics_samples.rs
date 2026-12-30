@@ -165,7 +165,11 @@ impl Daemon {
     }
 
     async fn sample_workload(&self, apps: &ConnectedApps) -> Result<Workload, String> {
-        let sessions = self.store.sessions("").await;
+        let sessions = self
+            .store
+            .across_profiles("workload sampler counts sessions across all profiles")
+            .sessions("")
+            .await;
         let agents = sessions.iter().filter(|session| session.agent != "shell");
         let desktops = self.store.count_desktops().await;
         let desktops = desktops.map_err(|err| format!("sampling the desktops: {err}"))?;

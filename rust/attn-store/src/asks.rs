@@ -492,7 +492,7 @@ impl Store {
         self.query_asks(query, vec![to.to_string()]).await
     }
 
-    pub async fn open_asks_from(&self, session: &SessionID) -> Result<Vec<Ask>> {
+    pub(crate) async fn open_asks_from(&self, session: &SessionID) -> Result<Vec<Ask>> {
         let query = format!(
             "SELECT {ASK_COLUMNS} FROM asks WHERE session_id = ? AND {OPEN_ASK} ORDER BY created_at, id"
         );
@@ -517,7 +517,7 @@ impl Store {
             .await
     }
 
-    pub async fn amend_ask(
+    pub(crate) async fn amend_ask(
         &self,
         id: &str,
         amendment: AskAmendment,
@@ -540,7 +540,7 @@ impl Store {
             .await
     }
 
-    pub async fn get_open_ask(&self, id: &str) -> Result<Ask> {
+    pub(crate) async fn get_open_ask(&self, id: &str) -> Result<Ask> {
         let condition = format!(" AND {OPEN_ASK}");
         let ask = self.ask_where(id, condition).await;
         ask.map_err(|err| match err.is(Kind::AskGone) {
@@ -549,7 +549,7 @@ impl Store {
         })
     }
 
-    pub async fn get_ask(&self, id: &str) -> Result<Ask> {
+    pub(crate) async fn get_ask(&self, id: &str) -> Result<Ask> {
         self.ask_where(id, String::new()).await
     }
 
@@ -601,7 +601,7 @@ impl Store {
     }
 
     /// Takes back an ask that has no reply.
-    pub async fn close_ask(&self, id: &str, facts: Vec<Event>) -> Result<()> {
+    pub(crate) async fn close_ask(&self, id: &str, facts: Vec<Event>) -> Result<()> {
         let id = id.to_string();
         self.0
             .locked(move |files| {
@@ -615,7 +615,7 @@ impl Store {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub async fn reply_to_ask(
+    pub(crate) async fn reply_to_ask(
         &self,
         profile: &str,
         id: &str,
@@ -637,7 +637,7 @@ impl Store {
 
     /// A reply that the seed's log keeps as a note. The note, the reply and every event commit together.
     #[allow(clippy::too_many_arguments)]
-    pub async fn reply_to_ask_with_note(
+    pub(crate) async fn reply_to_ask_with_note(
         &self,
         profile: &str,
         id: &str,

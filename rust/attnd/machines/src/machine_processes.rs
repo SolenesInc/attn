@@ -167,7 +167,14 @@ impl Daemon {
             return owner.clone();
         }
         let session = match profile {
-            "" => self.store.session(id).await,
+            "" => {
+                self.store
+                    .across_profiles(
+                        "unscoped machine process list resolves session owners across profiles",
+                    )
+                    .session(id)
+                    .await
+            }
             profile => self.store.for_profile(profile).session(id).await,
         };
         let owner = match session {

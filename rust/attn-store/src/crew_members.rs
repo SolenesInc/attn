@@ -242,7 +242,7 @@ impl Store {
     }
 
     /// Saves the member's identity and its record together, so that neither is there without the other.
-    pub async fn create_crew_member(
+    pub(crate) async fn create_crew_member(
         &self,
         identity: CrewIdentity,
         record: Vec<Write>,

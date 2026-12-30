@@ -273,25 +273,43 @@ async fn asks(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<V
             .has_open_ask_from(&given.text())
             .await
             .map(|open| json!(open)),
-        "OpenAsksFrom" => store.open_asks_from(&given.text()).await.map(told_asks),
+        "OpenAsksFrom" => store
+            .across_profiles("play")
+            .open_asks_from(&given.text())
+            .await
+            .map(told_asks),
         "AmendAsk" => {
             let (id, amended) = (given.text(), amendment(given.take()));
             store
+                .across_profiles("play")
                 .amend_ask(&id, amended, given.facts())
                 .await
                 .and_then(told)
         }
-        "GetOpenAsk" => store.get_open_ask(&given.text()).await.map(told_ask),
-        "GetAsk" => store.get_ask(&given.text()).await.map(told_ask),
+        "GetOpenAsk" => store
+            .across_profiles("play")
+            .get_open_ask(&given.text())
+            .await
+            .map(told_ask),
+        "GetAsk" => store
+            .across_profiles("play")
+            .get_ask(&given.text())
+            .await
+            .map(told_ask),
         "CloseAsk" => {
             let id = given.text();
-            store.close_ask(&id, given.facts()).await.and_then(told)
+            store
+                .across_profiles("play")
+                .close_ask(&id, given.facts())
+                .await
+                .and_then(told)
         }
         "ReplyToAsk" => {
             let (profile, id, reply) = (given.text(), given.text(), given.take());
             let answer = item(&given.take());
             let when = at(given);
             let replied = store
+                .across_profiles("play")
                 .reply_to_ask(&profile, &id, reply, answer, when, given.facts())
                 .await;
             replied.and_then(told)
@@ -302,6 +320,7 @@ async fn asks(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<V
             let beside = note(given);
             let extra = given.facts();
             let replied = store
+                .across_profiles("play")
                 .reply_to_ask_with_note(&profile, &id, reply, answer, beside, extra)
                 .await;
             replied.map(written)

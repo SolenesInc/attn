@@ -75,7 +75,7 @@ pub(crate) fn forget_lost_routings(
 /// How each session delegates, where that is not the default. No method here takes the store's lock.
 impl Store {
     /// "" goes back to the default.
-    pub async fn set_session_routing(
+    pub(crate) async fn set_session_routing(
         &self,
         session: &str,
         routing: &str,

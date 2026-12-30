@@ -75,7 +75,12 @@ impl Daemon {
     }
 
     async fn ask_as_from(&self, id: &str) -> ChatFrom {
-        let ask = self.store.get_ask(id).await.ok();
+        let ask = self
+            .store
+            .across_profiles("reads the ask subject to label an inbox notification")
+            .get_ask(id)
+            .await
+            .ok();
         named(KIND_ASK, id, ask.map(|ask| ask.subject))
     }
 }

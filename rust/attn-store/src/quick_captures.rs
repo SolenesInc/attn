@@ -83,7 +83,7 @@ fn quick_capture_record(conn: &Connection, profile: &str, id: &str) -> Result<Qu
 
 impl Store {
     /// Whether the capture is already saved. It is an error to send its id again with another payload.
-    pub async fn quick_capture_replay(
+    pub(crate) async fn quick_capture_replay(
         &self,
         profile: &str,
         msg: QuickCaptureSendMessage,
@@ -102,7 +102,7 @@ impl Store {
             .await
     }
 
-    pub async fn save_quick_capture(
+    pub(crate) async fn save_quick_capture(
         &self,
         profile: &str,
         msg: QuickCaptureSendMessage,
@@ -153,7 +153,11 @@ impl Store {
             .await
     }
 
-    pub async fn quick_capture(&self, profile: &str, id: &str) -> Result<QuickCaptureRecord> {
+    pub(crate) async fn quick_capture(
+        &self,
+        profile: &str,
+        id: &str,
+    ) -> Result<QuickCaptureRecord> {
         let (profile, id) = (profile.to_string(), id.to_string());
         self.0
             .read(move |files| quick_capture_record(files.home(), &profile, &id))
@@ -161,7 +165,7 @@ impl Store {
     }
 
     /// The captures for crew members, the newest first, and the cursor of the next page.
-    pub async fn quick_captures(
+    pub(crate) async fn quick_captures(
         &self,
         profile: &str,
         limit: i64,

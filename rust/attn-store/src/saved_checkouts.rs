@@ -266,7 +266,7 @@ impl Store {
     }
 
     /// Those of the folder, and those of the branch wherever they were.
-    pub async fn saved_checkouts_for(
+    pub(crate) async fn saved_checkouts_for(
         &self,
         main_repo: &str,
         path: &str,
@@ -285,7 +285,7 @@ impl Store {
     }
 
     /// Those of one repository, or of all.
-    pub async fn saved_checkouts(&self, main_repo: &str) -> Result<Vec<SavedCheckout>> {
+    pub(crate) async fn saved_checkouts(&self, main_repo: &str) -> Result<Vec<SavedCheckout>> {
         if main_repo.is_empty() {
             return self.query_saved_checkouts("", Vec::new()).await;
         }

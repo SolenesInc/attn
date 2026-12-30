@@ -32,7 +32,7 @@ fn stored(row: &Row) -> rusqlite::Result<(String, f64, String)> {
 }
 
 impl Store {
-    pub async fn record_command_usage(&self, profile: &str, command: &str) -> Result<()> {
+    pub(crate) async fn record_command_usage(&self, profile: &str, command: &str) -> Result<()> {
         let (profile, command) = (profile.to_string(), command.to_string());
         self.0
             .locked(move |files| {
@@ -61,7 +61,7 @@ impl Store {
     }
 
     /// The scores as they are now, by command.
-    pub async fn command_usage(&self, profile: &str) -> Result<Vec<CommandUsage>> {
+    pub(crate) async fn command_usage(&self, profile: &str) -> Result<Vec<CommandUsage>> {
         let profile = profile.to_string();
         self.0
             .read(move |files| {

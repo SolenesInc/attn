@@ -96,7 +96,12 @@ impl Daemon {
     }
 
     pub async fn session_live(&self, id: &str) -> bool {
-        match self.store.session(id).await {
+        match self
+            .store
+            .across_profiles("check session liveness by id")
+            .session(id)
+            .await
+        {
             Some(session) => self.liveness(&session).await.live(),
             None => false,
         }
@@ -120,7 +125,12 @@ impl Daemon {
         ) {
             return phase;
         }
-        let Some(session) = self.store.session(id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("observe runtime phase of session")
+            .session(id)
+            .await
+        else {
             return SessionPhase::Closed;
         };
         let facts = self.liveness(&session).await;

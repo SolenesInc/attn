@@ -140,8 +140,8 @@ impl Daemon {
                     .read_inbox_item(message, &recipient.id, addresses, now, read_fact);
             let (item, read_now) = read.await.map_err(|_| not_found(asked, "session"))?;
             let source = item.item.source;
-            let capture = self.store.quick_capture(&recipient.profile_id, &source);
-            let capture = capture.await;
+            let store = self.store.for_profile(&recipient.profile_id);
+            let capture = store.quick_capture(&source).await;
             let capture = capture.map_err(|err| self.message_refusal(asked, err.into()))?;
             let after: Option<BoxFuture<()>> = read_now.then(|| {
                 let (d, to) = (self.clone(), item.item.to.clone());

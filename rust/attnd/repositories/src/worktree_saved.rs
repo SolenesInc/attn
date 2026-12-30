@@ -717,7 +717,11 @@ impl Daemon {
         main_repo: &str,
         path: &str,
     ) -> std::result::Result<Vec<SavedCheckout>, StoreError> {
-        let mut rows = self.store.saved_checkouts_for(main_repo, path, "").await?;
+        let mut rows = self
+            .store
+            .across_profiles("saved checkout lookup by path inspects all profiles")
+            .saved_checkouts_for(main_repo, path, "")
+            .await?;
         rows.retain(|row| row.path == path);
         Ok(rows)
     }
@@ -783,7 +787,13 @@ impl Daemon {
         branch: &str,
         allow_in_flight: bool,
     ) -> Result<SavedReturn> {
-        let rows = self.store.saved_checkouts_for(repo, root, branch).await;
+        let rows = self
+            .store
+            .across_profiles(
+                "saved checkout return checks all profiles for path/branch generations",
+            )
+            .saved_checkouts_for(repo, root, branch)
+            .await;
         let mut rows = rows.map_err(|err| Error::new(err.to_string()))?;
         for row in rows.iter().filter(|row| row.path == root) {
             if self.repositories.checkouts.holds_leftover(&row.generation) {

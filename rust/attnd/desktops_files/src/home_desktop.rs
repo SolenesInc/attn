@@ -82,7 +82,8 @@ impl Daemon {
     }
 
     async fn leave_hidden_home(&self, profile: &Profile) -> Result<(), StoreError> {
-        let home = self.store.home_desktop(&profile.id).await?;
+        let store = self.store.for_profile(&profile.id);
+        let home = store.home_desktop().await?;
         let work = home_work(&home.tree);
         let shows_home = profile.current_desktop_id == home.id;
         if !shows_home && work.is_empty() {
@@ -100,20 +101,19 @@ impl Daemon {
                 direction: DIRECTION_VERTICAL.into(),
                 ..LeafMoveRequest::default()
             };
-            self.store.move_leaf(request).await?;
+            store.move_tile(request).await?;
         }
         Ok(())
     }
 
     async fn first_ordinary_desktop(&self, profile_id: &str) -> Result<String, StoreError> {
-        let (_, desktops) = self.store.profile_arrangement(profile_id).await?;
+        let store = self.store.for_profile(profile_id);
+        let (_, desktops) = store.arrangement().await?;
         let Some(first) = desktops.into_iter().next() else {
-            let (_, created) = self.store.create_desktop(profile_id, "", 0, true).await?;
+            let (_, created) = store.create_desktop("", 0, true).await?;
             return Ok(created.id);
         };
-        self.store
-            .set_current_desktop(profile_id, &first.id)
-            .await?;
+        store.set_current_desktop(&first.id).await?;
         Ok(first.id)
     }
 

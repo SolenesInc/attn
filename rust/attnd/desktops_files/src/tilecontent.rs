@@ -332,7 +332,10 @@ impl Daemon {
     ) {
         if !self.is_brought(path).await {
             let opened = self.opened_file(location, host, path);
-            self.store.record_file_activity(opened).await;
+            self.store
+                .for_profile(&location.profile)
+                .record_file_activity(opened)
+                .await;
         }
     }
 
@@ -669,8 +672,13 @@ impl Daemon {
                 Err(err) => self.logf(&format!("open_sent_files: {path}: {err}")),
             }
         }
-        let sent = self.sent_file_activity(session, &host, path, at, profile);
-        self.store.record_file_activity(sent.await).await;
+        let sent = self
+            .sent_file_activity(session, &host, path, at, profile)
+            .await;
+        self.store
+            .for_profile(&sent.profile_id)
+            .record_file_activity(sent)
+            .await;
     }
 
     /// Remembers a file that the session itself opened for the user or sent.

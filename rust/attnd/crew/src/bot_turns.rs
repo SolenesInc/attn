@@ -503,7 +503,12 @@ impl Daemon {
     }
 
     async fn asks_still(&self, ask: &str) -> bool {
-        match self.store.get_open_ask(ask).await {
+        match self
+            .store
+            .across_profiles("check whether bot ask card is still open")
+            .get_open_ask(ask)
+            .await
+        {
             Ok(_) => true,
             Err(err) => {
                 if !err.is(attn_store::Kind::AskNotOpen) {

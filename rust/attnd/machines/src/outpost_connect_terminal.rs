@@ -284,7 +284,14 @@ impl Daemon {
             terminals.iter().any(|terminal| running.contains(terminal))
         };
         for (session, outpost) in waiting {
-            if let Some(exit) = self.store.session_exit(&session).await {
+            if let Some(exit) = self
+                .store
+                .across_profiles(
+                    "outpost command terminal reconciliation reads session exit across profiles",
+                )
+                .session_exit(&session)
+                .await
+            {
                 let signalled = exit.signal.is_some_and(|signal| !signal.is_empty());
                 let code = if signalled { CUT } else { exit.code as i32 };
                 self.release_outpost_command(&session, &outpost, code).await;

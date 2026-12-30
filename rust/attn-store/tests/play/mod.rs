@@ -352,6 +352,7 @@ impl World {
             ),
             "SetSessionPriority" => told(
                 store
+                    .across_profiles("play")
                     .set_session_priority(&given.text(), given.take())
                     .await,
             ),

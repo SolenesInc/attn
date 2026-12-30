@@ -97,7 +97,12 @@ pub fn register(f: &mut Features) {
         let database = d.store.database();
         database
             .near(async move {
-                for session in d.store.sessions("").await {
+                for session in d
+                    .store
+                    .across_profiles("starts session monitors for all open sessions on startup")
+                    .sessions("")
+                    .await
+                {
                     d.start_session_monitor(&session.id).await;
                 }
                 Ok(())

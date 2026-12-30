@@ -317,7 +317,15 @@ impl Pushing {
     ) -> Result<(), String> {
         for held in self.held.clone() {
             if held.fact == SESSION_STATE_CHANGED
-                && self.d.store.session(&held.subject).await.is_none()
+                && self
+                    .d
+                    .store
+                    .across_profiles(
+                        "phone push sweeper drops held events for closed sessions across profiles",
+                    )
+                    .session(&held.subject)
+                    .await
+                    .is_none()
             {
                 self.forget(&held.fact, &held.subject).await;
             }
@@ -333,7 +341,15 @@ impl Pushing {
         let mut seen = HashSet::new();
         for push in sent {
             if !seen.insert(push.id.clone())
-                || self.d.store.session(&push.session_id).await.is_some()
+                || self
+                    .d
+                    .store
+                    .across_profiles(
+                        "phone push sweeper clears pushes for closed sessions across profiles",
+                    )
+                    .session(&push.session_id)
+                    .await
+                    .is_some()
             {
                 continue;
             }
@@ -553,7 +569,8 @@ impl Pushing {
         let d = &self.d;
         let of = &note.wire;
         let (kind, session, profile) = (&of.kind, &of.session_id, &of.profile_id);
-        let pairings = match d.store.active_phone_pairings(d.clock.now()).await {
+        let store = d.store.for_profile(profile);
+        let pairings = match store.active_phone_pairings(d.clock.now()).await {
             Ok(pairings) => pairings,
             Err(err) => {
                 d.logf(&format!("phone push: reading pairings: {err}"));
@@ -562,9 +579,7 @@ impl Pushing {
         };
         let mut bells = Vec::new();
         if !session.is_empty() {
-            let live = d
-                .store
-                .live_session_phone_push_bells(profile, session, d.clock.now());
+            let live = store.live_session_phone_push_bells(session, d.clock.now());
             bells = live.await.unwrap_or_else(|err| {
                 d.logf(&format!(
                     "phone push: reading push bells for {session}: {err}"
@@ -665,7 +680,12 @@ impl Pushing {
             self.forget_sent(sent).await;
             return Ok(());
         }
-        let stored = match d.store.phone_pairings().await {
+        let stored = match d
+            .store
+            .across_profiles("phone push silent clear loads pairings across profiles")
+            .phone_pairings()
+            .await
+        {
             Ok(stored) => stored,
             Err(err) => {
                 d.logf(&format!(

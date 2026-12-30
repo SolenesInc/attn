@@ -98,7 +98,12 @@ impl Daemon {
             routine: sources.routines.contains(session),
             ..Policy::default()
         };
-        let Some(row) = self.store.session(session).await else {
+        let Some(row) = self
+            .store
+            .across_profiles("computes monitor policy for a session by id")
+            .session(session)
+            .await
+        else {
             return Policy {
                 signals: self.signals_of("", Kind::Terminal),
                 ..policy

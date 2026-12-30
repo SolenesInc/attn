@@ -152,7 +152,12 @@ impl Daemon {
             );
             refuse(REFUSAL_WRONG_STATE, refusal).into()
         };
-        let stored = match self.store.get_open_ask(ask).await {
+        let stored = match self
+            .store
+            .across_profiles("check whether ask is open in target profile for placement")
+            .get_open_ask(ask)
+            .await
+        {
             Err(err) if err.is(StoreKind::AskNotOpen) => return Err(not_open()),
             stored => stored?,
         };
@@ -315,7 +320,7 @@ impl Daemon {
         profile: &Profile,
         named: &str,
     ) -> Result<Desktop, StoreError> {
-        let arrangement = self.store.profile_arrangement(&profile.id).await;
+        let arrangement = self.store.for_profile(&profile.id).arrangement().await;
         let name = quote(&profile.name);
         let (_, desktops) = arrangement
             .map_err(|err| err.context(format!("read the desktops of profile {name}")))?;
@@ -323,7 +328,12 @@ impl Daemon {
             Ok(desktop) => return Ok(desktop.clone()),
             Err(unknown) => unknown,
         };
-        let Ok(elsewhere) = self.store.get_desktop(named.trim()).await else {
+        let Ok(elsewhere) = self
+            .store
+            .across_profiles("report owning profile name when desktop belongs elsewhere")
+            .get_desktop(named.trim())
+            .await
+        else {
             return Err(unknown.into());
         };
         if elsewhere.profile_id == profile.id {

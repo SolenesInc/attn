@@ -46,7 +46,12 @@ impl Daemon {
     async fn outpost_machine_report(&self) -> Report {
         let ctx = self.life.ctx();
         let mut report = Report::default();
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("outpost recovery report inspects copied sessions across profiles")
+            .sessions("")
+            .await
+        {
             if self.copied_session(&session.id).await {
                 for terminal in self.terminals.of(&session.id) {
                     let probe = self.recovered_terminal(&terminal).await;
@@ -129,7 +134,14 @@ impl Daemon {
             recovery_began: self.clock.wall(),
         };
         let mut placed = Vec::new();
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles(
+                "outpost recovery reconciles sessions hosted on outpost across profiles",
+            )
+            .sessions("")
+            .await
+        {
             if session.host.as_deref() != Some(host) {
                 continue;
             }
@@ -198,7 +210,12 @@ impl Daemon {
         if !self.role.active() {
             return;
         }
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("outpost reconnect kicks session inboxes across profiles")
+            .sessions("")
+            .await
+        {
             if session.host.as_deref() == Some(host) {
                 self.kick_session_inbox_addresses(session.id);
             }

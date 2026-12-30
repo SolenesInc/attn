@@ -203,8 +203,12 @@ impl Daemon {
             return None;
         }
         self.garden_dispatch(delegate).await?;
-        let live = self.store.session(delegate).await?;
-        if live.profile_id != seed.profile_id || !self.session_live(&live.id).await {
+        let live = self
+            .store
+            .for_profile(&seed.profile_id)
+            .session(delegate)
+            .await?;
+        if !self.session_live(&live.id).await {
             return None;
         }
         let may = self.may_act_on_session(caller, &live).await

@@ -477,7 +477,12 @@ impl Daemon {
             name: sessionref::short(id).to_string(),
             ..Author::default()
         };
-        if let Some(session) = self.store.session(id).await {
+        if let Some(session) = self
+            .store
+            .across_profiles("reads session metadata to format a document author")
+            .session(id)
+            .await
+        {
             author.harness = session.agent;
             let label = session.label.trim();
             if !label.is_empty() {
@@ -494,7 +499,11 @@ impl Daemon {
         if ext != ".md" && ext != ".attndoc" {
             return;
         }
-        let row = self.store.session(session).await;
+        let row = self
+            .store
+            .across_profiles("resolves the editing session's host and profile")
+            .session(session)
+            .await;
         let (host, profile_id) = row.map_or_else(Default::default, |row| {
             (row.host.unwrap_or_default(), row.profile_id)
         });

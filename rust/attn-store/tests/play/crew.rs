@@ -257,25 +257,41 @@ async fn vent_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<R
         "SetVentDismissed" => {
             let (id, dismissed) = (given.text(), given.take());
             let at = given.time().expect("a time");
-            let set = store.set_vent_dismissed(&id, dismissed, at, given.facts());
+            let set =
+                store
+                    .across_profiles("play")
+                    .set_vent_dismissed(&id, dismissed, at, given.facts());
             set.await.and_then(told)
         }
         "SetVentKind" => {
             let (id, kind) = (given.text(), given.text());
-            let set = store.set_vent_kind(&id, &kind, given.facts()).await;
+            let set = store
+                .across_profiles("play")
+                .set_vent_kind(&id, &kind, given.facts())
+                .await;
             set.and_then(told)
         }
         "SetVentPlanted" => {
             let (id, seed) = (given.text(), given.text());
-            let set = store.set_vent_planted(&id, &seed, given.facts()).await;
+            let set = store
+                .across_profiles("play")
+                .set_vent_planted(&id, &seed, given.facts())
+                .await;
             set.and_then(told)
         }
         "ClearVentPlanted" => {
             let (id, seed) = (given.text(), given.text());
-            let cleared = store.clear_vent_planted(&id, &seed, given.facts()).await;
+            let cleared = store
+                .across_profiles("play")
+                .clear_vent_planted(&id, &seed, given.facts())
+                .await;
             cleared.and_then(told)
         }
-        "Vent" => store.vent(&given.text()).await.map(vent),
+        "Vent" => store
+            .across_profiles("play")
+            .vent(&given.text())
+            .await
+            .map(vent),
         "Vents" => store.vents(&given.text()).await.map(vents),
         "PruneVents" => {
             let before = given.time().expect("a time");
@@ -285,7 +301,10 @@ async fn vent_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<R
         "DeleteDismissedVents" => {
             let profile = given.text();
             let fact = first_name(given);
-            let deleted = store.delete_dismissed_vents(&profile, &fact).await;
+            let deleted = store
+                .across_profiles("play")
+                .delete_dismissed_vents(&profile, &fact)
+                .await;
             deleted.map(vents)
         }
         "QueueVentRecord" => {
@@ -331,8 +350,12 @@ async fn member_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option
         }
         "CreateCrewMember" => {
             let member = new_member(given.take());
-            let created =
-                store.create_crew_member(member, Vec::new(), SystemTime::UNIX_EPOCH, Vec::new());
+            let created = store.across_profiles("play").create_crew_member(
+                member,
+                Vec::new(),
+                SystemTime::UNIX_EPOCH,
+                Vec::new(),
+            );
             created.await.and_then(told)
         }
         "ProfileChiefMembers" => store.profile_chief_members().await.and_then(told),
@@ -428,7 +451,11 @@ async fn member_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option
 
 async fn bot_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<Value>> {
     Some(match op {
-        "Bots" => store.bots(&given.text()).await.map(bots),
+        "Bots" => store
+            .across_profiles("play")
+            .bots(&given.text())
+            .await
+            .map(bots),
         "AllBots" => store.all_bots().await.map(bots),
         "BotOfSession" => {
             let found = store.bot_of_session(&given.text()).await;
@@ -455,6 +482,7 @@ async fn bot_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             let id = given.text();
             let change = bot_change(given.take());
             store
+                .across_profiles("play")
                 .set_bot(&id, change, given.facts())
                 .await
                 .map(saved_bot)
@@ -465,13 +493,17 @@ async fn bot_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             set.await.and_then(told)
         }
         "BotVersions" => store
+            .across_profiles("play")
             .bot_versions(&given.text())
             .await
             .map(|versions| versions.into_iter().map(version).collect()),
         "RevertBot" => {
             let (id, what, only) = (given.text(), given.text(), given.take());
             let by = Maker::read(&given.text());
-            let reverted = store.revert_bot(&id, &what, only, by, given.facts()).await;
+            let reverted = store
+                .across_profiles("play")
+                .revert_bot(&id, &what, only, by, given.facts())
+                .await;
             reverted.map(|(reverted, saved)| json!([bot(reverted), version(saved)]))
         }
         _ => return None,
@@ -485,16 +517,26 @@ async fn artifact_answer(
     given: &mut Given<'_>,
 ) -> Option<Result<Value>> {
     Some(match op {
-        "Artifact" => store.artifact(&given.text()).await.map(artifact),
+        "Artifact" => store
+            .across_profiles("play")
+            .artifact(&given.text())
+            .await
+            .map(artifact),
         "LiveArtifact" => {
             let profile = given.text();
             let owner = owner(&given.take());
             let name = given.text();
-            let found = store.live_artifact(&profile, &owner, &name).await;
+            let found = store
+                .across_profiles("play")
+                .live_artifact(&profile, &owner, &name)
+                .await;
             found.map(artifact)
         }
         "LiveArtifacts" => {
-            let found = store.live_artifacts(&given.text()).await;
+            let found = store
+                .across_profiles("play")
+                .live_artifacts(&given.text())
+                .await;
             found.map(|found| found.into_iter().map(artifact).collect())
         }
         "PublishArtifact" => {
@@ -529,10 +571,14 @@ async fn attachment_answer(
 ) -> Option<Result<Value>> {
     Some(match op {
         "Attachment" => {
-            let found = store.attachment(&given.text()).await;
+            let found = store
+                .across_profiles("play")
+                .attachment(&given.text())
+                .await;
             found.map(|found| found.map_or(Value::Null, stored))
         }
         "SaveAttachment" => store
+            .across_profiles("play")
             .save_attachment(given_attachment(given.take()))
             .await
             .and_then(told),
@@ -554,12 +600,19 @@ async fn attachment_answer(
         }
         "AttachmentsOwnedBy" => {
             let (profile, owner) = (given.text(), given.take());
-            let found = store.attachments_owned_by(&profile, &owner).await;
+            let found = store
+                .across_profiles("play")
+                .attachments_owned_by(&profile, &owner)
+                .await;
             found.map(all_stored)
         }
         "GiveAttachment" => {
             let (id, owner) = (given.text(), given.take());
-            store.give_attachment(&id, &owner).await.and_then(told)
+            store
+                .across_profiles("play")
+                .give_attachment(&id, &owner)
+                .await
+                .and_then(told)
         }
         "ForgetAttachment" => store.forget_attachment(&given.text()).await.and_then(told),
         "OwnedAttachments" => {

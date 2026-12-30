@@ -171,10 +171,14 @@ impl Daemon {
             let activity = self
                 .sent_file_activity(session, &host, path, at(report), "")
                 .await;
-            self.store.catch_up_file_activity(activity).await;
+            self.store
+                .for_profile(&activity.profile_id)
+                .catch_up_file_activity(activity)
+                .await;
         }
         if !edited.is_empty() {
             let profile_id = self.session_profile_owner(session).await;
+            let store = self.store.for_profile(&profile_id);
             let machine = self.machine_id_of(&host);
             for (path, report) in edited {
                 let activity = FileActivity {
@@ -186,9 +190,9 @@ impl Daemon {
                     at: at(report),
                 };
                 if report.away_from_home {
-                    self.store.catch_up_file_activity(activity).await;
+                    store.catch_up_file_activity(activity).await;
                 } else {
-                    self.store.record_file_activity(activity).await;
+                    store.record_file_activity(activity).await;
                     self.live_doc_edited(session, path).await;
                 }
             }

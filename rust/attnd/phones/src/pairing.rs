@@ -184,7 +184,11 @@ fn cloudlink_push_key(PhonePushKey { id, key }: PhonePushKey) -> PushKey {
 impl Home for PhoneHome {
     fn pairings(&self) -> BoxFuture<Result<Vec<Pairing>, String>> {
         self.with(|d| async move {
-            let stored = d.store.phone_pairings().await;
+            let stored = d
+                .store
+                .across_profiles("cloud link lists phone pairings across all profiles")
+                .phone_pairings()
+                .await;
             let stored = stored.map_err(|err| err.to_string())?;
             Ok(stored.into_iter().map(cloudlink_pairing).collect())
         })
@@ -507,9 +511,8 @@ impl Daemon {
         if profile.is_empty() {
             return shown;
         }
-        let pairings = self
-            .store
-            .active_phone_pairings_for_profile(profile, self.clock.now());
+        let store = self.store.for_profile(profile);
+        let pairings = store.active_phone_pairings(self.clock.now());
         let pairings = pairings.await.unwrap_or_else(|err| {
             self.logf(&format!("phones snapshot: {err}"));
             Vec::new()
@@ -747,8 +750,15 @@ impl Daemon {
 
     /// The profile of a live session, when it is the given one. An empty profile stands for any.
     async fn profile_of_live_session(&self, profile: &str, id: &str) -> Result<String, String> {
-        let session = self.store.session(id).await;
-        let session = session.filter(|session| profile.is_empty() || session.profile_id == profile);
+        let session = match profile {
+            "" => {
+                self.store
+                    .across_profiles("unscoped push bell lookup resolves session profile")
+                    .session(id)
+                    .await
+            }
+            profile => self.store.for_profile(profile).session(id).await,
+        };
         session
             .map(|session| session.profile_id)
             .ok_or_else(|| format!("no live session {id}"))

@@ -52,7 +52,11 @@ impl Daemon {
             rows.map(|row| (row.path, row.main_repo, row.branch))
                 .collect::<Vec<_>>()
         };
-        let saved = self.store.saved_checkouts_for("", &canon, "").await;
+        let saved = self
+            .store
+            .across_profiles("checkout key lookup checks saved checkouts across profiles")
+            .saved_checkouts_for("", &canon, "")
+            .await;
         for (path, main_repo, branch) in named(saved.unwrap_or_default()) {
             if canonical(&path).await == canon {
                 return key((main_repo, branch));

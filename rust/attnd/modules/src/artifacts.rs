@@ -523,7 +523,12 @@ impl Daemon {
             let why = format!("artifacts are off: {}", ARTIFACTS_ENABLED.refusal());
             return Err(http_error(StatusCode::NOT_FOUND, &why));
         }
-        match self.store.artifact(id).await {
+        match self
+            .store
+            .across_profiles("HTTP artifact endpoint serves by id across profiles")
+            .artifact(id)
+            .await
+        {
             Err(err) if err.is(Kind::ArtifactNotFound) => {
                 let why = format!("no artifact {id}");
                 Err(http_error(StatusCode::NOT_FOUND, &why))

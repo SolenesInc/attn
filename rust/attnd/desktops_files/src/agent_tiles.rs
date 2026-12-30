@@ -48,7 +48,11 @@ impl Daemon {
         if location.desktop.is_empty() {
             return Ok(location);
         }
-        let desktop = self.store.get_desktop(&location.desktop).await?;
+        let desktop = self
+            .store
+            .for_profile(&location.profile)
+            .get_desktop(&location.desktop)
+            .await?;
         let mut panes = desktop.panes.into_iter();
         let active = panes
             .find(|pane| pane.pane_id == desktop.active_pane_id && pane.kind == PANE_KIND_AGENT);
@@ -68,7 +72,12 @@ impl Daemon {
             profile,
             ..AgentLocation::default()
         };
-        if let Some(placed) = self.store.session_placement(session).await? {
+        if let Some(placed) = self
+            .store
+            .for_profile(&location.profile)
+            .session_placement(session)
+            .await?
+        {
             (location.desktop, location.pane) = (placed.desktop_id, placed.pane_id);
             return Ok(location);
         }
@@ -106,11 +115,15 @@ impl Daemon {
         {
             location = placed;
         }
-        let desktop = self.store.get_desktop(&location.desktop).await?;
+        let desktop = self
+            .store
+            .for_profile(&location.profile)
+            .get_desktop(&location.desktop)
+            .await?;
         let tile_id = self.open_tile_id(&desktop, tile);
         let updated = match tile_leaf_by_id(&desktop.tree, &tile_id) {
             Some(_) => {
-                self.show_agent_tile(&desktop.id, tile, &tile_id, focus)
+                self.show_agent_tile(&desktop.profile_id, &desktop.id, tile, &tile_id, focus)
                     .await?
             }
             None => {
@@ -127,6 +140,7 @@ impl Daemon {
                 dock.keep_active = !focus;
                 let docking = move |desktop| dock_tile_on_desktop(desktop, &dock);
                 self.store
+                    .for_profile(&desktop.profile_id)
                     .edit_desktop_arrangement(&desktop.id, docking)
                     .await?
             }
@@ -137,6 +151,7 @@ impl Daemon {
 
     async fn show_agent_tile(
         &self,
+        profile: &str,
         desktop_id: &str,
         tile: &AgentTile,
         tile_id: &str,
@@ -169,7 +184,10 @@ impl Daemon {
             }
             Ok::<_, StoreError>(desktop)
         };
-        self.store.edit_desktop_arrangement(desktop_id, show).await
+        self.store
+            .for_profile(profile)
+            .edit_desktop_arrangement(desktop_id, show)
+            .await
     }
 
     fn open_tile_id(&self, desktop: &Desktop, tile: &AgentTile) -> String {

@@ -238,16 +238,29 @@ async fn sessions(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
             let (session, label) = (given.take(), given.text());
             added(store.add_checked_unless_teardown(session, &label).await)
         }
-        "Get" => told(store.session(&given.text()).await),
-        "List" => told(store.sessions(&given.text()).await),
+        "Get" => told(store.across_profiles("play").session(&given.text()).await),
+        "List" => told(store.across_profiles("play").sessions(&given.text()).await),
         "ListForProfile" => {
             let (profile, state) = (given.text(), given.text());
-            told(store.sessions_of_profile(&profile, &state).await)
+            told(
+                store
+                    .across_profiles("play")
+                    .sessions_of_profile(&profile, &state)
+                    .await,
+            )
         }
-        "StartedConversationDirectories" => {
-            told(store.started_conversation_directories(&given.text()).await)
-        }
-        "StartedRepositoryOrigins" => told(store.started_repository_origins(&given.text()).await),
+        "StartedConversationDirectories" => told(
+            store
+                .across_profiles("play")
+                .started_conversation_directories(&given.text())
+                .await,
+        ),
+        "StartedRepositoryOrigins" => told(
+            store
+                .across_profiles("play")
+                .started_repository_origins(&given.text())
+                .await,
+        ),
         "HasSessionInDirectory" => told(store.has_session_in_directory(&given.text()).await),
         "SessionLabels" => {
             let labels = store.session_labels(&given.text()).await;
@@ -255,7 +268,10 @@ async fn sessions(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
         }
         "UpdateSessionLabel" => {
             let (id, label) = (given.text(), given.text());
-            let updated = store.update_session_label(&id, &label, given.facts());
+            let updated =
+                store
+                    .across_profiles("play")
+                    .update_session_label(&id, &label, given.facts());
             updated.await.and_then(told)
         }
         "SetSessionAgent" => {
@@ -280,6 +296,7 @@ async fn sessions(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
         "SetSessionRouting" => {
             let (id, routing) = (given.text(), given.text());
             store
+                .across_profiles("play")
                 .set_session_routing(&id, &routing, Vec::new())
                 .await
                 .and_then(told)
@@ -289,15 +306,24 @@ async fn sessions(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
             let (id, cap) = (given.text(), given.take());
             told(
                 store
+                    .across_profiles("play")
                     .set_session_context_window_cap(&id, cap, Vec::new())
                     .await,
             )
         }
         "RecordSessionFocus" => {
             let (id, at) = (given.text(), now(given));
-            store.record_session_focus(&id, at).await.and_then(told)
+            store
+                .across_profiles("play")
+                .record_session_focus(&id, at)
+                .await
+                .and_then(told)
         }
-        "SessionFocusTimes" => store.session_focus_times().await.and_then(told),
+        "SessionFocusTimes" => store
+            .across_profiles("play")
+            .session_focus_times()
+            .await
+            .and_then(told),
         "GetAgentMetadata" => told(store.agent_metadata(&given.text()).await),
         "GetAgentDriverTranscriptPath" => {
             told(store.agent_driver_transcript_path(&given.text()).await)
@@ -348,10 +374,18 @@ async fn closing(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resul
             Ok(Value::Null)
         }
         "GetSessionExitScreen" => {
-            let screen = store.session_exit_screen(&given.text()).await;
+            let screen = store
+                .across_profiles("play")
+                .session_exit_screen(&given.text())
+                .await;
             told(screen.map(exit_screen))
         }
-        "GetSessionExit" => told(store.session_exit(&given.text()).await),
+        "GetSessionExit" => told(
+            store
+                .across_profiles("play")
+                .session_exit(&given.text())
+                .await,
+        ),
         "DeleteSessionExitScreenBefore" => {
             let (id, before) = (given.text(), now(given));
             let deleted = store.delete_session_exit_screen_before(&id, before);
@@ -386,7 +420,10 @@ async fn conversations(store: &Store, op: &str, given: &mut Given<'_>) -> Option
             moved.await.and_then(told)
         }
         "GetSessionConversation" => Ok(conversation(
-            store.session_conversation(&given.text()).await,
+            store
+                .across_profiles("play")
+                .session_conversation(&given.text())
+                .await,
         )),
         "ConversationOwner" => {
             let (id, native) = (given.text(), given.text());
@@ -401,7 +438,12 @@ async fn conversations(store: &Store, op: &str, given: &mut Given<'_>) -> Option
         "ConversationsOpenInManySessions" => {
             told(store.conversations_open_in_many_sessions().await)
         }
-        "GetSessionActivity" => Ok(activity(store.session_activity(&given.text()).await)),
+        "GetSessionActivity" => Ok(activity(
+            store
+                .across_profiles("play")
+                .session_activity(&given.text())
+                .await,
+        )),
         "UpdateSessionActivity" => {
             let (id, line) = (given.text(), given.text());
             let (at, cursor) = (given.time(), given.text());

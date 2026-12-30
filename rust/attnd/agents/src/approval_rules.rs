@@ -116,7 +116,12 @@ impl Daemon {
         m: ApprovalRulesKeepMessage,
     ) -> Result<ApprovalRulesKeepResult, PartError> {
         self.require_origin_runs(&ctx, &m.session_id).await?;
-        let Some(session) = self.store.session(&m.session_id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("reads the session to learn its profile for keeping approval rules")
+            .session(&m.session_id)
+            .await
+        else {
             return Err(format!("session {} is not open", m.session_id).into());
         };
         let (scope, now) = (m.scope.to_string(), self.clock.wall());

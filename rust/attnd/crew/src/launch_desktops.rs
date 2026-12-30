@@ -156,7 +156,12 @@ impl Daemon {
         if id.is_empty() {
             return Ok(());
         }
-        let owner = match self.store.launch_desktop_item(kind, id).await {
+        let owner = match self
+            .store
+            .across_profiles("authorize launch desktop item against selected profile")
+            .launch_desktop_item(kind, id)
+            .await
+        {
             Ok(item) => item.profile_id,
             Err(_) => return Ok(()),
         };
@@ -242,7 +247,11 @@ impl Daemon {
         }
         let (item, desktops) = store.launch_desktop_choices(kind, id).await?;
         let profile = item.profile_id.clone();
-        let items = self.store.launch_desktop_items(&profile).await?;
+        let items = self
+            .store
+            .for_profile(&profile)
+            .launch_desktop_items()
+            .await?;
         let desktops = desktops.into_iter();
         let found = LaunchDesktops {
             item: Some(wire_launch_item(item)),
@@ -265,9 +274,10 @@ impl Daemon {
         };
         let mut found = LaunchDesktops::default();
         for profile in profiles {
-            let items = self.store.launch_desktop_items(&profile.id).await?;
+            let profile_store = self.store.for_profile(&profile.id);
+            let items = profile_store.launch_desktop_items().await?;
             found.items.extend(items.into_iter().map(wire_launch_item));
-            let (_, desktops) = self.store.profile_arrangement(&profile.id).await?;
+            let (_, desktops) = profile_store.arrangement().await?;
             for desktop in desktops {
                 found.desktops.push(self.protocol_desktop(desktop)?);
             }

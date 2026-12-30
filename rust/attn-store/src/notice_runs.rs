@@ -37,7 +37,11 @@ impl Store {
             .await
     }
 
-    pub async fn notice_run_cost(&self, profile: &str, since: SystemTime) -> Result<NoticeRunCost> {
+    pub(crate) async fn notice_run_cost(
+        &self,
+        profile: &str,
+        since: SystemTime,
+    ) -> Result<NoticeRunCost> {
         let profile = profile.to_string();
         self.0
             .read(move |files| {

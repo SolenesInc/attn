@@ -89,11 +89,14 @@ impl Daemon {
             return None;
         }
         let mut execution = self.garden_dispatch(id).await?;
-        let entry = self.store.session_ledger_entry(id).await;
+        let store = self.store.across_profiles(
+            "seed continuation checks whether last execution session moved profiles",
+        );
+        let entry = store.session_ledger_entry(id).await;
         let profile = match &entry {
             Some(entry) => Some(entry.profile_id.clone()),
             None => {
-                let live = self.store.session(id).await;
+                let live = store.session(id).await;
                 live.map(|live| live.profile_id)
             }
         };
@@ -120,7 +123,11 @@ impl Daemon {
         if executed.is_empty() {
             return None;
         }
-        let entry = self.store.session_ledger_entry(executed).await?;
+        let entry = self
+            .store
+            .across_profiles("seed resume member lookup reads execution ledger entry")
+            .session_ledger_entry(executed)
+            .await?;
         MemberKey::parse(entry.member_key.as_deref().unwrap_or_default()).ok()
     }
 
@@ -248,7 +255,11 @@ impl Daemon {
             return None;
         }
         let ran = self.ran_on(&execution).await;
-        let entry = self.store.session_ledger_entry(&session).await;
+        let entry = self
+            .store
+            .across_profiles("seed continuation inspects execution ledger entry")
+            .session_ledger_entry(&session)
+            .await;
         let (directory, uninspected) = self.inspect_directory(&execution, &ran, purpose).await;
         let mut found = Continuation {
             execution,
@@ -506,7 +517,12 @@ impl Daemon {
         path: &str,
     ) {
         let removed = self.place(machine, path).await;
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("directory removal captures garden executions across all profiles")
+            .sessions("")
+            .await
+        {
             let Some(on) = self.session_machine(&session.id).await else {
                 continue;
             };

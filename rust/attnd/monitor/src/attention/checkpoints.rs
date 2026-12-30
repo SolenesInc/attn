@@ -98,7 +98,11 @@ impl Daemon {
         previous: &View,
         view: &View,
     ) -> Option<BoxFuture<()>> {
-        let record = self.store.session(session).await;
+        let record = self
+            .store
+            .across_profiles("attention supervisor observes state changes across all sessions")
+            .session(session)
+            .await;
         let (state, before) = (&view.state, &previous.state);
         let moved = state.sequence != before.sequence;
         if !self.attention_watches(record.as_ref()).await {
@@ -308,7 +312,11 @@ impl Daemon {
         };
         self.announce_sessions(marked).await;
         for session in skipped {
-            let record = self.store.session(&session).await;
+            let record = self
+                .store
+                .across_profiles("attention supervisor re-evaluates skipped sessions on enable")
+                .session(&session)
+                .await;
             if !self.attention_watches(record.as_ref()).await {
                 continue;
             }
@@ -337,7 +345,12 @@ impl Daemon {
     }
 
     pub(super) async fn defer_attention(&self, session: &str, checkpoint: Checkpoint) {
-        let open = self.store.session(session).await.is_some();
+        let open = self
+            .store
+            .across_profiles("attention supervisor checks whether a deferred session is open")
+            .session(session)
+            .await
+            .is_some();
         let mut kept = self.monitors.attention.kept.lock();
         if kept.loaded && open {
             kept.deferred.insert(session.into(), checkpoint);
@@ -372,7 +385,11 @@ impl Daemon {
         };
         let mut due = Vec::new();
         for session in deferred {
-            let record = self.store.session(&session).await;
+            let record = self
+                .store
+                .across_profiles("attention supervisor resolves host of deferred sessions")
+                .session(&session)
+                .await;
             let of_host = record
                 .as_ref()
                 .map(|record| record.host.as_deref().unwrap_or_default());
@@ -430,7 +447,11 @@ impl Daemon {
             let Some(home) = self.role.context() else {
                 return false;
             };
-            let record = self.store.session(session).await;
+            let record = self
+                .store
+                .across_profiles("attention checkpoint checks whether the session is watched")
+                .session(session)
+                .await;
             if !self.attention_watches(record.as_ref()).await {
                 return false;
             }
@@ -520,7 +541,11 @@ impl Daemon {
     }
 
     async fn watched_session(self: &Arc<Self>, session: &str) -> Option<Session> {
-        let record = self.store.session(session).await;
+        let record = self
+            .store
+            .across_profiles("attention supervisor reads the watched session by id")
+            .session(session)
+            .await;
         let watched = self.attention_watches(record.as_ref()).await;
         record.filter(|_| watched)
     }
@@ -605,7 +630,12 @@ impl Daemon {
         if !self.role.active() {
             return;
         }
-        let Some(record) = self.store.session(session).await else {
+        let Some(record) = self
+            .store
+            .across_profiles("attention supervisor reads the session to recheck its watchers")
+            .session(session)
+            .await
+        else {
             return;
         };
         if !self

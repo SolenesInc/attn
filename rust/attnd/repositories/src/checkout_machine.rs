@@ -48,7 +48,11 @@ impl Daemon {
         let place = match requested.map(str::trim).filter(|name| !name.is_empty()) {
             Some(name) => self.read_machine(name).await?,
             None => {
-                let source = self.store.session(source).await;
+                let source = self
+                    .store
+                    .across_profiles("caller host resolution reads source session host")
+                    .session(source)
+                    .await;
                 let host = source.and_then(|session| session.host);
                 self.machine_for(&host.unwrap_or_default())
             }

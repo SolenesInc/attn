@@ -68,10 +68,13 @@ impl Daemon {
             ));
             return Ok(None);
         }
-        if let Some(row) = self.store.session(&session).await {
+        let store = self
+            .store
+            .across_profiles("admit observed conversation for terminal session");
+        if let Some(row) = store.session(&session).await {
             self.admit_conversation(&row, &native).await?;
         }
-        let held = self.store.session_conversation(&session).await.native_id;
+        let held = store.session_conversation(&session).await.native_id;
         if !held.is_empty() && held != native {
             pausepoint::at(pausepoints::CONVERSATION_OBSERVED).await;
         }
@@ -113,7 +116,10 @@ impl Daemon {
             return still_pending(source, proposed)
                 && self.observe_or_queue_conversation(&session, observed).await;
         }
-        let held = self.store.session_conversation(&current).await.native_id;
+        let store = self
+            .store
+            .across_profiles("apply monitor conversation for terminal session");
+        let held = store.session_conversation(&current).await.native_id;
         let mut owner = String::new();
         if held != native {
             owner = self.store.conversation_owner(&current, native).await;
@@ -126,7 +132,7 @@ impl Daemon {
         if !still_pending(source, proposed) {
             return false;
         }
-        let session = self.store.session(&current).await;
+        let session = store.session(&current).await;
         let still_shown = self.terminals.showing(terminal).unwrap_or_default() == current;
         let Some(session) = session.filter(|_| still_shown) else {
             return self.dropped_from(terminal, &current, native);
@@ -146,7 +152,7 @@ impl Daemon {
             return false;
         }
         let moved = ConversationTransition::Move;
-        let held = self.store.session_conversation(&session.id).await.native_id;
+        let held = store.session_conversation(&session.id).await.native_id;
         if held == native {
             return self
                 .apply_agent_conversation(&session.id, observed, moved)
@@ -193,7 +199,12 @@ impl Daemon {
         if id.is_empty() {
             return false;
         }
-        let Some(session) = self.store.session(id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("check harness conversation_is_session for session")
+            .session(id)
+            .await
+        else {
             return true;
         };
         let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
@@ -214,9 +225,12 @@ impl Daemon {
             return false;
         };
         let mut observed = observed.clone();
-        if self.store.session(session).await.is_none() {
+        let store = self
+            .store
+            .across_profiles("check whether session exists before queueing conversation");
+        if store.session(session).await.is_none() {
             monitor.queue_conversation_while(|| true, observed);
-            if self.store.session(session).await.is_none() {
+            if store.session(session).await.is_none() {
                 return true;
             }
             match monitor.take_queued_conversation() {

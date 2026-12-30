@@ -21,8 +21,13 @@ impl Daemon {
         if parties.claim_of_session(&asking) == Claim::Lapsed {
             return false;
         }
-        let caller = self.store.session(&asking).await;
-        if caller.is_none_or(|caller| caller.profile_id != profile) {
+        if self
+            .store
+            .for_profile(profile)
+            .session(&asking)
+            .await
+            .is_none()
+        {
             return false;
         }
         if self.chief_of_profile(profile).await.as_ref() == Some(&asking) {

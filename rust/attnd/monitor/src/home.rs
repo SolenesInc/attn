@@ -73,7 +73,14 @@ impl Home for MonitorHome {
             }
             if !native.is_empty() && !pending.terminal.is_empty() {
                 let shown = d.terminals.showing(&pending.terminal).unwrap_or_default();
-                let held = d.store.session_conversation(&shown).await.native_id;
+                let held = d
+                    .store
+                    .across_profiles(
+                        "checks the shown session's bound conversation before conversation decision",
+                    )
+                    .session_conversation(&shown)
+                    .await
+                    .native_id;
                 if !held.is_empty() && held != *native {
                     pausepoint::at(pausepoints::CONVERSATION_DECISION).await;
                 }

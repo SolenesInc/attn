@@ -318,7 +318,12 @@ impl Daemon {
         ctx: &CancelCtx,
         m: MonitorAssistantWindowMessage,
     ) -> Result<MonitorAssistantWindowResult, Error> {
-        let session = self.store.session(&m.session_id).await.ok_or(NOT_FOUND)?;
+        let session = self
+            .store
+            .across_profiles("reads the session to build its assistant window")
+            .session(&m.session_id)
+            .await
+            .ok_or(NOT_FOUND)?;
         let (window, available) = self.assistant_window(ctx, &session).await;
         Ok(MonitorAssistantWindowResult {
             available,
@@ -417,7 +422,12 @@ impl Daemon {
             "" => self.session_profile_owner(id).await,
             profile => profile.into(),
         };
-        let mut conversation = self.store.session_conversation(id).await.native_id;
+        let mut conversation = self
+            .store
+            .across_profiles("reads the session's bound conversation for transcript lookup")
+            .session_conversation(id)
+            .await
+            .native_id;
         if conversation.is_empty() {
             let records = self.store.session_runtime_records(id).await;
             if !records.home_id.is_empty() {
@@ -435,7 +445,12 @@ impl Daemon {
 
     /// A session that the home copied here is known by its records alone.
     pub(crate) async fn monitor_transcript_session(&self, id: &str) -> Option<SessionLedgerEntry> {
-        if let Some(session) = self.store.session_ledger_entry(id).await {
+        if let Some(session) = self
+            .store
+            .across_profiles("reads the ledger entry for a session's transcript")
+            .session_ledger_entry(id)
+            .await
+        {
             return Some(session);
         }
         let records = self.store.session_runtime_records(id).await;
@@ -452,7 +467,11 @@ impl Daemon {
         ctx: &CancelCtx,
         session: &Session,
     ) -> (AssistantWindow, bool) {
-        let bound = self.store.session_conversation(&session.id).await;
+        let bound = self
+            .store
+            .across_profiles("reads the session's bound conversation for its assistant window")
+            .session_conversation(&session.id)
+            .await;
         let conversation = ConversationRef {
             harness: session.agent.clone(),
             session: session.id.clone(),

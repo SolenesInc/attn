@@ -289,7 +289,7 @@ impl Store {
     }
 
     /// The operation with this request id or operation id.
-    pub async fn delegation_operation(&self, id: &str) -> Result<DelegationOperationRecord> {
+    pub(crate) async fn delegation_operation(&self, id: &str) -> Result<DelegationOperationRecord> {
         let id = id.to_string();
         self.0
             .read(move |files| get_delegation_operation(files.home(), &id))

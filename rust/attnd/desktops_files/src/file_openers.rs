@@ -134,7 +134,7 @@ impl Daemon {
         }
         let declared = self.module_screens_by_file_type(profile).await;
         let key = &setting::FILE_OPENERS.key;
-        let chosen = self.store.profile_setting(profile, key).await;
+        let chosen = self.store.for_profile(profile).setting(key).await;
         let chosen = parse_file_openers(&chosen).unwrap_or_else(|err| {
             self.logf(&format!("file openers of profile {profile}: {err}"));
             BTreeMap::new()

@@ -152,7 +152,14 @@ impl Daemon {
             (Some(conn), Ok(answer)) => (conn, answer),
             (conn, Err(err)) => {
                 let answered = self.enrollment_status().is_home() || self.bridge_answered(&err);
-                if answered || self.store.session(&adoption.parent).await.is_none() {
+                if answered
+                    || self
+                        .store
+                        .across_profiles("check parent session before deferring outpost adoption")
+                        .session(&adoption.parent)
+                        .await
+                        .is_none()
+                {
                     pending.clear(&adoption, true);
                     return Err(err);
                 }
@@ -196,8 +203,11 @@ impl Daemon {
         let d = self.clone();
         self.life.go("retryPendingAdoptions", async move {
             let (ctx, _limit) = d.life.ctx().with_timeout(RETRY_LIMIT);
+            let store = d
+                .store
+                .across_profiles("check parent session before retrying outpost adoption");
             for adoption in pending {
-                if d.store.session(&adoption.parent).await.is_none() {
+                if store.session(&adoption.parent).await.is_none() {
                     d.sessions.pending_adoptions.clear(&adoption, true);
                     continue;
                 }
@@ -265,7 +275,11 @@ impl Daemon {
         id: &str,
         parent: &str,
     ) -> Result<(), HandlerError> {
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("load adopted worker session to show")
+            .session(id)
+            .await;
         if session.as_ref().is_some_and(is_chat) {
             let beside = self.placement_beside(parent).await;
             return self
@@ -300,7 +314,11 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let id = SessionID::from(session);
         let beside = beside.map(LaunchPlacement::focused_beside);
-        let known: Option<Session> = self.store.session(session).await;
+        let known: Option<Session> = self
+            .store
+            .across_profiles("load hidden session to show")
+            .session(session)
+            .await;
         if known.as_ref().is_some_and(is_chat) {
             return self
                 .resume_as_member(&id, self.show_chat(session, beside))
@@ -330,7 +348,12 @@ impl Daemon {
         beside: Option<LaunchPlacement>,
     ) -> Result<(), HandlerError> {
         let _lease = self.lock_session_lifecycle(id).await;
-        let Some(session) = self.store.session(id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("load hidden chat session to place")
+            .session(id)
+            .await
+        else {
             return Ok(());
         };
         if !self.hidden(id).await {

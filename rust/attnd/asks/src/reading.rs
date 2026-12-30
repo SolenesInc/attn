@@ -83,7 +83,11 @@ impl Daemon {
             wire.crew_member = Some(member.to_string());
             self.crew_profile_id(member).await
         } else {
-            let asker = self.store.session(&stored.session_id).await;
+            let asker = self
+                .store
+                .across_profiles("resolves the asking session's profile for an ask")
+                .session(&stored.session_id)
+                .await;
             asker.map(|asker| asker.profile_id).unwrap_or_default()
         };
         if let Some(reply) = &stored.reply {
@@ -132,7 +136,13 @@ impl Daemon {
             return None;
         }
         if let Some(session) = to.as_session() {
-            let closed = session == closing || self.store.session(session).await.is_none();
+            let closed = session == closing
+                || self
+                    .store
+                    .across_profiles("checks whether the ask's target session is still open")
+                    .session(session)
+                    .await
+                    .is_none();
             return closed.then(|| "the session that asked has closed".into());
         }
         let id = to.as_tender_of().unwrap_or_default();

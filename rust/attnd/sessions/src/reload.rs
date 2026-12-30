@@ -135,7 +135,11 @@ impl Daemon {
         if id.is_empty() {
             return Err(NOT_FOUND.into());
         }
-        if let Some(session) = self.store.session(id).await
+        if let Some(session) = self
+            .store
+            .across_profiles("check host of session being reloaded")
+            .session(id)
+            .await
             && deref(&session.host).is_empty()
         {
             self.await_harness(&CancelCtx::background(), &session.agent)
@@ -177,7 +181,11 @@ impl Daemon {
             if phase != SessionPhase::Live {
                 return self.logf(&format!("reload: session {id} is {phase}; skipping"));
             }
-            let session = self.store.session(id).await;
+            let session = self
+                .store
+                .across_profiles("load live session for agent reload")
+                .session(id)
+                .await;
             let Some(session) = session.filter(|session| !is_chat(session)) else {
                 return;
             };
@@ -222,7 +230,12 @@ impl Daemon {
         if phase != SessionPhase::Live {
             return Ok(None);
         }
-        let session = self.store.session(id).await.ok_or(NOT_FOUND)?;
+        let session = self
+            .store
+            .across_profiles("load live session to reload")
+            .session(id)
+            .await
+            .ok_or(NOT_FOUND)?;
         if is_chat(&session) {
             return Ok(None);
         }
@@ -244,7 +257,12 @@ impl Daemon {
         if let Some(reloaded) = self.reload_live_session(id).await? {
             return Ok(Again::Placed(reloaded));
         }
-        let session = self.store.session(id).await.ok_or(NOT_FOUND)?;
+        let session = self
+            .store
+            .across_profiles("load session to reload from stored intent")
+            .session(id)
+            .await
+            .ok_or(NOT_FOUND)?;
         if !is_chat(&session) && (cols <= 0 || rows <= 0) {
             return Err("reload requires pty geometry when no live worker exists".into());
         }

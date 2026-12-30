@@ -26,7 +26,12 @@ struct BackgroundLaunch {
 impl Daemon {
     /// What a start names as the one that asked for it: the session's label, or `otherwise`.
     pub async fn launch_requester(&self, session: &str, otherwise: &str) -> String {
-        let label = self.store.session(session).await.map(|asker| asker.label);
+        let label = self
+            .store
+            .across_profiles("look up requester session label by id")
+            .session(session)
+            .await
+            .map(|asker| asker.label);
         label
             .filter(|label| !label.is_empty())
             .unwrap_or_else(|| otherwise.into())
@@ -59,10 +64,20 @@ impl Daemon {
         session: &SessionID,
         requested_by: &str,
     ) {
-        let Ok(Some(placement)) = self.store.session_placement(session).await else {
+        let Ok(Some(placement)) = self
+            .store
+            .across_profiles("look up session placement for background launch notice")
+            .session_placement(session)
+            .await
+        else {
             return;
         };
-        let item = match self.store.launch_desktop_item(kind, item).await {
+        let item = match self
+            .store
+            .for_profile(&placement.profile_id)
+            .launch_desktop_item(kind, item)
+            .await
+        {
             Ok(item) => item,
             Err(err) => return self.logf(&format!("background launch {session}: {err}")),
         };

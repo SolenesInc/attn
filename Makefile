@@ -344,7 +344,6 @@ check-rust:
 	$(PYTHON_WITH_TOMLLIB) scripts/cargo-feature-drift rust
 	scripts/check-attnd-unit-tests
 	scripts/check-attnd-crates
-	scripts/rust-profile-store
 	scripts/rust-saved-paths
 	cd rust && cargo fmt --all --check
 	cd rust && cargo clippy --locked --workspace --all-targets -- -D warnings

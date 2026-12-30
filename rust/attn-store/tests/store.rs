@@ -136,6 +136,7 @@ async fn a_session_whose_chat_failed_says_so_when_it_is_read_again() {
         let saved = store.save_session_runtime_bundle("chat", bundle, Vec::new(), now, |_| {});
         saved.await.unwrap();
         let session = store
+            .across_profiles("test reads saved session failure")
             .sessions("")
             .await
             .into_iter()
@@ -169,7 +170,7 @@ async fn text_that_is_edited_live_is_refused_when_it_would_be_saved_altered() {
     play::execute(&dir.path().join("home.db"), &statements);
     assert!(store.live_doc("/file").await.is_err());
     assert!(store.live_doc("/op").await.is_err());
-    assert!(store.attndoc_sidecar("p", "doc").await.is_err());
+    assert!(store.for_profile("p").attndoc_sidecar("doc").await.is_err());
 }
 
 #[tokio::test]
@@ -186,10 +187,11 @@ async fn a_home_desktop_that_cannot_be_put_first_keeps_its_tiles() {
         ),
     ];
     play::execute(&dir.path().join("home.db"), &statements);
-    let before = store.home_desktop(&profile.id).await.unwrap();
-    let refused = store.reset_home_desktop(&profile.id).await.unwrap_err();
+    let profile_store = store.for_profile(&profile.id);
+    let before = profile_store.home_desktop().await.unwrap();
+    let refused = profile_store.reset_home_desktop().await.unwrap_err();
     assert_eq!(refused.to_string(), "stays");
-    assert_eq!(store.home_desktop(&profile.id).await.unwrap(), before);
+    assert_eq!(profile_store.home_desktop().await.unwrap(), before);
 }
 
 #[tokio::test]
@@ -354,12 +356,13 @@ async fn a_worktree_counts_for_its_repository_and_a_folder_that_is_gone_is_forgo
         fs.create_dir_all(at("gone"), 0o755)
     })
     .unwrap();
+    let work = store.for_profile("work");
     for name in ["main", "linked/inside", "gone"] {
         let (own, path) = (store.machine_id(), at(name));
-        store.upsert_recent_location("work", own, &path, "").await;
+        work.upsert_recent_location(own, &path, "").await;
     }
     files::here(|fs| fs.remove_dir_all(at("gone"))).unwrap();
-    let found = store.recent_locations("work", 0, true).await;
+    let found = work.recent_locations(0, true).await;
     let main = at("main");
     let [location] = &found[..] else {
         panic!("one repository: {found:?}");
@@ -383,10 +386,10 @@ async fn a_folder_under_an_empty_git_folder_counts_for_no_repository() {
     })
     .unwrap();
     let photos = photos.to_str().unwrap();
-    store
-        .upsert_recent_location("work", store.machine_id(), photos, "")
+    let work = store.for_profile("work");
+    work.upsert_recent_location(store.machine_id(), photos, "")
         .await;
-    let found = store.recent_locations("work", 0, true).await;
+    let found = work.recent_locations(0, true).await;
     let [location] = &found[..] else {
         panic!("one folder: {found:?}");
     };
@@ -428,7 +431,7 @@ async fn what_is_remembered_of_documents_forgets_those_of_a_deleted_profile() {
 async fn a_modules_tile_keeps_its_file_when_its_outpost_is_pinned_under_a_new_id() {
     let (dir, world) = a_folder();
     an_outpost(dir.path());
-    let (_, desktop) = world.store.create_profile("Work", "").await.unwrap();
+    let (profile, desktop) = world.store.create_profile("Work", "").await.unwrap();
     let tile = |id: &str, subject: Value| {
         let params = json!({"module": "video", "screen": "player", "subject": subject});
         json!({"type": "tile", "tile_id": id, "tile_kind": "module", "tile_params": params.to_string()})
@@ -453,7 +456,12 @@ async fn a_modules_tile_keeps_its_file_when_its_outpost_is_pinned_under_a_new_id
         .pin_outpost("box", "moved", "hk", "d", Vec::new());
     pinned.await.unwrap();
 
-    let after = world.store.get_desktop(&desktop.id).await.unwrap();
+    let after = world
+        .store
+        .for_profile(&profile.id)
+        .get_desktop(&desktop.id)
+        .await
+        .unwrap();
     let params = |tree: Value| -> Vec<Value> {
         (tree["children"].as_array().unwrap().iter())
             .map(|tile| serde_json::from_str(tile["tile_params"].as_str().unwrap()).unwrap())

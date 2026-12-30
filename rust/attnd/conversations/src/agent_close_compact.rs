@@ -452,7 +452,13 @@ impl Daemon {
         session: &str,
         waiting: &[String],
     ) -> Result<(), String> {
-        if self.store.session(session).await.is_none() {
+        if self
+            .store
+            .across_profiles("check session exists for compacting close")
+            .session(session)
+            .await
+            .is_none()
+        {
             return Err(SESSION_GONE.into());
         }
         let tender = Some(Party::session(session));
@@ -549,7 +555,11 @@ impl Daemon {
         let waiting = m.waiting.unwrap_or_default();
         self.compacting_close_holds_at_home(&m.session_id, &waiting)
             .await?;
-        let target = self.store.session(&m.session_id).await;
+        let target = self
+            .store
+            .across_profiles("load session to finish compacting close")
+            .session(&m.session_id)
+            .await;
         let target = target.ok_or(SESSION_GONE)?;
         pausepoint::at(COMPACTING_CLOSE_FINISHING).await;
         let refused = async {

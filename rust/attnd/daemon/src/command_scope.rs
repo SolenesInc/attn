@@ -85,7 +85,12 @@ impl Daemon {
         if desktop.is_empty() {
             return Ok(());
         }
-        match self.store.get_desktop(desktop).await {
+        match self
+            .store
+            .across_profiles("checks which profile owns the desktop to refuse cross-profile access")
+            .get_desktop(desktop)
+            .await
+        {
             Ok(found) if !found.profile_id.is_empty() && found.profile_id != selected => {
                 Err(Denied {
                     reason: format!(

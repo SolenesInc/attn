@@ -511,7 +511,7 @@ impl Daemon {
         self.put_named_seeds(&named_seeds, data).await;
         self.put_answered_asks(profile, subjects, data).await;
         facts.put_crew(data);
-        match self.store.profile_arrangement_seq(profile).await {
+        match self.store.for_profile(profile).arrangement_seq().await {
             Ok((_, desktops, _)) => facts.put_desktops(&desktops, data),
             Err(err) => self.logf(&format!(
                 "Home Gateway: desktops of profile {profile}: {err}"

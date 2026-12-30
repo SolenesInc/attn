@@ -103,7 +103,12 @@ impl Daemon {
     /// Has every session's cost read again, after a price changed.
     pub async fn publish_session_cost_reprices(&self) {
         let mut facts = Vec::new();
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("reprice session costs across all profiles")
+            .sessions("")
+            .await
+        {
             let Ok(cost) = self.store.session_cost(&session.id).await else {
                 continue;
             };

@@ -58,7 +58,7 @@ impl Daemon {
             return said.cloned().unwrap_or_default();
         }
         if spec.scope == Scope::PerProfile {
-            return self.store.profile_setting(profile, key).await;
+            return self.store.for_profile(profile).setting(key).await;
         }
         let concrete = Setting {
             key: self.stored_setting_key(key).into(),

@@ -37,9 +37,10 @@ impl Daemon {
     pub(super) async fn place_workers_lines(self: &Arc<Self>, bot: &Bot) {
         let started_by = format!("session:{}", bot.session_id);
         let dispatches = self.dispatches().await;
+        let store = self.store.for_profile(&bot.profile_id);
         for (worker, seed) in &dispatches.crowns {
             let above = dispatches.dispatchers.get(worker).map(ToString::to_string);
-            if above.as_ref() != Some(&started_by) || self.store.session(worker).await.is_none() {
+            if above.as_ref() != Some(&started_by) || store.session(worker).await.is_none() {
                 continue;
             }
             if let Err(err) = self.place_workers_line(bot, seed, &started_by).await {

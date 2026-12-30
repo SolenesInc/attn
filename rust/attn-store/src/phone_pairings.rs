@@ -124,17 +124,20 @@ fn scan_phone_pairings(
 
 impl Store {
     /// The phones of all profiles.
-    pub async fn phone_pairings(&self) -> Result<Vec<PhonePairing>> {
+    pub(crate) async fn phone_pairings(&self) -> Result<Vec<PhonePairing>> {
         let (pairings, _) = self.scan_pairings(String::new(), None).await?;
         Ok(pairings)
     }
 
     /// `phone_pairings`, with the pauses that ended before `now` cleared.
-    pub async fn active_phone_pairings(&self, now: SystemTime) -> Result<Vec<PhonePairing>> {
+    pub(crate) async fn active_phone_pairings(&self, now: SystemTime) -> Result<Vec<PhonePairing>> {
         self.active_pairings(String::new(), now).await
     }
 
-    pub async fn phone_pairings_for_profile(&self, profile_id: &str) -> Result<Vec<PhonePairing>> {
+    pub(crate) async fn phone_pairings_for_profile(
+        &self,
+        profile_id: &str,
+    ) -> Result<Vec<PhonePairing>> {
         if profile_id.is_empty() {
             return Ok(Vec::new());
         }
@@ -142,7 +145,7 @@ impl Store {
         Ok(pairings)
     }
 
-    pub async fn active_phone_pairings_for_profile(
+    pub(crate) async fn active_phone_pairings_for_profile(
         &self,
         profile_id: &str,
         now: SystemTime,
@@ -190,7 +193,7 @@ impl Store {
     }
 
     /// Whether the profile has the phone.
-    pub async fn set_phone_pairing_push_prefs(
+    pub(crate) async fn set_phone_pairing_push_prefs(
         &self,
         phone_id: &str,
         profile_id: &str,
@@ -318,7 +321,7 @@ impl Store {
     }
 
     /// Forgets the phone of the profile, with what was sent to it and its bells. Whether there was one.
-    pub async fn remove_phone_pairing(
+    pub(crate) async fn remove_phone_pairing(
         &self,
         phone_id: &str,
         profile_id: &str,

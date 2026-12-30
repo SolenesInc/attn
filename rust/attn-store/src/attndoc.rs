@@ -64,7 +64,7 @@ fn save(
 }
 
 impl Store {
-    pub async fn attndoc_sidecar(
+    pub(crate) async fn attndoc_sidecar(
         &self,
         profile: &str,
         doc: &str,
@@ -86,7 +86,7 @@ impl Store {
         self.0.read(read).await
     }
 
-    pub async fn save_attndoc_sidecar(
+    pub(crate) async fn save_attndoc_sidecar(
         &self,
         profile: &str,
         doc: &str,
@@ -103,7 +103,7 @@ impl Store {
     }
 
     /// Saves the state that the operation led to, and the operation for clients that are behind.
-    pub async fn append_attndoc_sidecar_op(
+    pub(crate) async fn append_attndoc_sidecar_op(
         &self,
         profile: &str,
         doc: &str,
@@ -135,7 +135,7 @@ impl Store {
         self.0.locked(append).await
     }
 
-    pub async fn attndoc_sidecar_ops_since(
+    pub(crate) async fn attndoc_sidecar_ops_since(
         &self,
         profile: &str,
         doc: &str,
@@ -152,7 +152,7 @@ impl Store {
         self.0.read(read).await
     }
 
-    pub async fn find_attndoc_sidecar_op(
+    pub(crate) async fn find_attndoc_sidecar_op(
         &self,
         profile: &str,
         doc: &str,
@@ -168,7 +168,7 @@ impl Store {
         self.0.read(read).await
     }
 
-    pub async fn delete_attndoc_sidecar(&self, profile: &str, doc: &str) -> Result<()> {
+    pub(crate) async fn delete_attndoc_sidecar(&self, profile: &str, doc: &str) -> Result<()> {
         let (profile, doc) = (profile.to_string(), doc.to_string());
         let delete = move |files: &mut Files| {
             let tx = files.begin()?;

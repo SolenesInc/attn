@@ -163,6 +163,7 @@ impl Daemon {
     ) -> Result<AutomationSeed, HandlerError> {
         let definition = self
             .store
+            .for_profile(&request.ids.profile_id)
             .automation_definition_including_deleted(request.definition_id)
             .await?
             .ok_or("definition missing")?;

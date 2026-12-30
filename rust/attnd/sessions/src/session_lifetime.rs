@@ -70,7 +70,11 @@ impl Daemon {
         let Some(anchor) = facts.server_terminal else {
             return (kind == Kind::Chat.as_str()).then(|| chat_anchor(id));
         };
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("read session profile for server terminal anchor")
+            .session(id)
+            .await;
         Some(
             session
                 .map(|row| anchor(&row.profile_id))
@@ -115,8 +119,11 @@ impl Daemon {
         }
         let mut holders = self.store.open_sessions_holding(conversation).await;
         holders.extend(self.chats_holding(conversation).await);
+        let store = self
+            .store
+            .across_profiles("check kind of session holding same conversation");
         for holder in holders.iter().filter(|holder| *holder != session) {
-            let row = self.store.session(holder).await;
+            let row = store.session(holder).await;
             let Some(row) = row.filter(|row| row.kind != kind) else {
                 continue;
             };
@@ -144,7 +151,11 @@ impl Daemon {
         if self.lifetime(id).await != Lifetime::InServer {
             return String::new();
         }
-        self.store.session_conversation(id).await.native_id
+        self.store
+            .across_profiles("read server-owned conversation id of session")
+            .session_conversation(id)
+            .await
+            .native_id
     }
 
     /// Whether the session runs on in its harness's server and shows nowhere.
@@ -152,10 +163,13 @@ impl Daemon {
         if !self.terminals.of(id).is_empty() {
             return false;
         }
-        if let Ok(Some(_)) = self.store.session_placement(id).await {
+        let store = self
+            .store
+            .across_profiles("check whether server-owned session is hidden");
+        if let Ok(Some(_)) = store.session_placement(id).await {
             return false;
         }
-        self.store.session(id).await.is_some() && !self.server_conversation(id).await.is_empty()
+        store.session(id).await.is_some() && !self.server_conversation(id).await.is_empty()
     }
 
     /// Whether the session has no tile to go to: it hides, or it is a bot's worker that runs without one.
@@ -177,14 +191,22 @@ impl Daemon {
 
     /// Whether the session is open, has no tile, and is allowed to run without one.
     pub async fn works_without_tile(&self, id: &str) -> bool {
-        matches!(self.store.session_placement(id).await, Ok(None))
-            && self.store.session(id).await.is_some()
+        let store = self
+            .store
+            .across_profiles("check whether session runs without a tile");
+        matches!(store.session_placement(id).await, Ok(None))
+            && store.session(id).await.is_some()
             && self.runs_without_tile(id).await
     }
 
     /// Gives the harness the session's name, unless attn made it up.
     pub async fn mirror_label(self: &Arc<Self>, id: &str) {
-        let Some(row) = self.store.session(id).await else {
+        let Some(row) = self
+            .store
+            .across_profiles("read session label to mirror to harness")
+            .session(id)
+            .await
+        else {
             return;
         };
         if !session_label_is_placeholder(&row.label, &row.directory, &row.id) {

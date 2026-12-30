@@ -332,7 +332,12 @@ impl Daemon {
             if session.is_empty() {
                 continue;
             }
-            let Some(entry) = self.store.session_ledger_entry(session).await else {
+            let Some(entry) = self
+                .store
+                .across_profiles("daemon-wide conversation retention scans seeds across profiles")
+                .session_ledger_entry(session)
+                .await
+            else {
                 continue;
             };
             let place = self.session_place(&entry.id).await;
@@ -386,7 +391,13 @@ impl Daemon {
         let read = files::outside(move |fs| letters_in(fs, &data_root, &member));
         let (letters, whole) = read.await;
         for letter in letters {
-            let entry = self.store.session_ledger_entry(&letter.session).await;
+            let entry = self
+                .store
+                .across_profiles(
+                    "daemon-wide conversation retention scans crew letters across profiles",
+                )
+                .session_ledger_entry(&letter.session)
+                .await;
             let resume_id = self.store.resume_session_id(&letter.session).await;
             let Some(entry) = entry.filter(|_| !resume_id.is_empty()) else {
                 continue;
@@ -433,7 +444,12 @@ impl Daemon {
             self.notify_conversation_references_incomplete(cause).await;
         }
         let mut live = HashSet::new();
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("daemon-wide conversation retention checks all live sessions")
+            .sessions("")
+            .await
+        {
             let resume_id = self.store.resume_session_id(&session.id).await;
             live.insert(ConversationKey::new(&session.agent, &resume_id));
         }
@@ -780,7 +796,11 @@ impl Daemon {
         if !self.session_place(session).await.outpost().is_empty() {
             return None;
         }
-        let entry = self.store.session_ledger_entry(session).await?;
+        let entry = self
+            .store
+            .across_profiles("look up session ledger entry for kept conversation")
+            .session_ledger_entry(session)
+            .await?;
         let resume_id = self.store.resume_session_id(session).await;
         let kept = self
             .store

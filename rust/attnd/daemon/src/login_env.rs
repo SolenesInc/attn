@@ -126,12 +126,17 @@ impl Daemon {
     }
 
     async fn login_env_failure_still_unread(&self) -> String {
-        let existing = self.store.notifications("").await.unwrap_or_else(|err| {
-            self.logf(&format!(
-                "notifications: list before following the login environment: {err}"
-            ));
-            Vec::new()
-        });
+        let existing = self
+            .store
+            .across_profiles("login-shell failure notifications are daemon-wide")
+            .notifications("")
+            .await
+            .unwrap_or_else(|err| {
+                self.logf(&format!(
+                    "notifications: list before following the login environment: {err}"
+                ));
+                Vec::new()
+            });
         let unread =
             |n: &NotificationRecord| n.kind == LOGIN_ENV_FAILED && n.read_at == golang::zero_time();
         existing
@@ -154,7 +159,12 @@ impl Daemon {
         if failure == shown {
             return shown;
         }
-        let existing = match self.store.notifications("").await {
+        let existing = match self
+            .store
+            .across_profiles("login-shell failure notifications are daemon-wide")
+            .notifications("")
+            .await
+        {
             Ok(existing) => existing,
             Err(err) => {
                 self.logf(&format!(

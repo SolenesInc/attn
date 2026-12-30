@@ -22,7 +22,11 @@ impl Daemon {
         let monitor = self.monitor_in_terminal(terminal, &session).await;
         let own = self.session_monitor(&session);
         let reported = stop.transcript_path.trim();
-        let row = self.store.session(&session).await;
+        let row = self
+            .store
+            .across_profiles("load terminal session for stop hook")
+            .session(&session)
+            .await;
         let mut path = self.stop_transcript_path(row.as_ref(), reported).await;
         let watches = |monitor: &Arc<_>| own.as_ref().is_some_and(|own| Arc::ptr_eq(own, monitor));
         if let Some(monitor) = monitor.as_ref().filter(|monitor| !watches(monitor)) {
@@ -133,7 +137,11 @@ impl Daemon {
         let Some(session) = session else {
             return reported.into();
         };
-        let bound = self.store.session_conversation(&session.id).await;
+        let bound = self
+            .store
+            .across_profiles("read bound transcript path for stop hook")
+            .session_conversation(&session.id)
+            .await;
         let bound = bound.transcript_path.trim().to_string();
         let there = (!bound.is_empty()).then(|| bound.clone());
         let found = files::outside(move |fs| there.filter(|path| fs.metadata(path).is_ok())).await;

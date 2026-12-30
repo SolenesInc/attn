@@ -89,7 +89,11 @@ impl Daemon {
     }
 
     async fn project_automation_changed(&self, id: i64) {
-        let changed = self.store.automation_definition_including_deleted(id).await;
+        let changed = self
+            .store
+            .across_profiles("project automation change event to owning profile")
+            .automation_definition_including_deleted(id)
+            .await;
         let Ok(Some(definition)) = changed else {
             return;
         };

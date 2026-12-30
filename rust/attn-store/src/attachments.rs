@@ -99,7 +99,7 @@ pub(crate) fn committed_attachments(
 }
 
 impl Store {
-    pub async fn attachment(&self, id: &str) -> Result<Option<StoredAttachment>> {
+    pub(crate) async fn attachment(&self, id: &str) -> Result<Option<StoredAttachment>> {
         let id = id.to_string();
         self.0
             .read(move |files| {
@@ -112,7 +112,7 @@ impl Store {
             .await
     }
 
-    pub async fn save_attachment(&self, saved: StoredAttachment) -> Result<()> {
+    pub(crate) async fn save_attachment(&self, saved: StoredAttachment) -> Result<()> {
         self.0
             .locked(move |files| {
                 let StoredAttachment {
@@ -174,7 +174,7 @@ ON CONFLICT(attachment_id) DO UPDATE SET media_type=excluded.media_type,byte_cou
     }
 
     /// Every attachment of the owner in the profile, whatever its state.
-    pub async fn attachments_owned_by(
+    pub(crate) async fn attachments_owned_by(
         &self,
         profile: &str,
         owner: &AttachmentOwner,
@@ -191,7 +191,7 @@ ON CONFLICT(attachment_id) DO UPDATE SET media_type=excluded.media_type,byte_cou
     }
 
     /// Makes `owner` the owner of an attachment that nothing was sent with.
-    pub async fn give_attachment(&self, id: &str, owner: &AttachmentOwner) -> Result<()> {
+    pub(crate) async fn give_attachment(&self, id: &str, owner: &AttachmentOwner) -> Result<()> {
         let (id, owner) = (id.to_string(), owner.clone());
         self.0
             .locked(move |files| {

@@ -159,7 +159,7 @@ impl Daemon {
 
     pub async fn tender_resume_on(&self, profile_id: &str) -> bool {
         let key = &GARDEN_TENDER_RESUME.key;
-        let value = self.store.profile_setting(profile_id, key).await;
+        let value = self.store.for_profile(profile_id).setting(key).await;
         golang::text::to_lower(value.trim()) != "off"
     }
 }

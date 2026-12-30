@@ -23,7 +23,12 @@ impl Daemon {
         let mut rows = self.store.list_outposts().await?;
         rows.sort_by_key(|row| to_lower(&row.name));
         let mut agents: HashMap<String, MachineAgents> = HashMap::new();
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("filtered by the caller's sees predicate below")
+            .sessions("")
+            .await
+        {
             if session.state == RECOVERABLE || !sees(&session.profile_id) {
                 continue;
             }

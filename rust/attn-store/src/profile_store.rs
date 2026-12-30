@@ -26,6 +26,10 @@ pub struct ProfileStore {
     pub(crate) profile_id: String,
 }
 
+/// The store across every profile, returned by [`Store::across_profiles`].
+#[derive(Clone, Copy)]
+pub struct AllProfilesStore<'a>(pub(crate) &'a Store);
+
 impl Store {
     pub fn for_profile(&self, profile_id: &str) -> ProfileStore {
         ProfileStore {
@@ -34,11 +38,32 @@ impl Store {
         }
     }
 
-    /// The store of every profile, for the few requests that must read past the caller's own: `why` says what keeps the
-    /// answer to what the caller may see. `scripts/rust-profile-store` refuses any other way around `for_profile` in a
-    /// request's handler.
-    pub fn across_profiles(&self, _why: &'static str) -> &Store {
-        self
+    /// The store of every profile, for daemon-wide tasks and the few requests that must read past
+    /// the caller's own: `why` says why cross-profile access is needed.
+    ///
+    /// Profile-scoped methods are not public directly on [`Store`]; callers must scope through
+    /// [`Store::for_profile`] or opt into cross-profile access with [`Store::across_profiles`]:
+    ///
+    /// ```compile_fail,E0624
+    /// # async fn check(store: &attn_store::Store) {
+    /// let _ = store.session("s-1").await;
+    /// # }
+    /// ```
+    ///
+    /// ```compile_fail,E0624
+    /// # async fn check(store: &attn_store::Store) {
+    /// let _ = store.sessions("").await;
+    /// # }
+    /// ```
+    ///
+    /// ```no_run
+    /// # async fn check(store: &attn_store::Store) {
+    /// let _ = store.for_profile("p-1").session("s-1").await;
+    /// let _ = store.across_profiles("daemon-wide check").session("s-1").await;
+    /// # }
+    /// ```
+    pub fn across_profiles(&self, _why: &'static str) -> AllProfilesStore<'_> {
+        AllProfilesStore(self)
     }
 }
 

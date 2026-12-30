@@ -10,7 +10,7 @@ use crate::sql::Sql;
 use crate::store::Store;
 
 impl Store {
-    pub async fn record_session_focus(&self, id: &str, at: SystemTime) -> Result<()> {
+    pub(crate) async fn record_session_focus(&self, id: &str, at: SystemTime) -> Result<()> {
         let id = id.to_string();
         let record = move |files: &mut Files| {
             files.home().exec(
@@ -22,7 +22,7 @@ impl Store {
         self.0.locked(record).await
     }
 
-    pub async fn session_focus_times(&self) -> Result<HashMap<SessionID, String>> {
+    pub(crate) async fn session_focus_times(&self) -> Result<HashMap<SessionID, String>> {
         let query = "SELECT session_id, focused_at FROM session_focus";
         let read = move |files: &Files| {
             let rows = files

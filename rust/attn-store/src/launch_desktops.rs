@@ -601,13 +601,20 @@ impl Store {
     }
 
     /// `kind` is automation or crew.
-    pub async fn launch_desktop_item(&self, kind: &str, id: &str) -> Result<LaunchDesktopItem> {
+    pub(crate) async fn launch_desktop_item(
+        &self,
+        kind: &str,
+        id: &str,
+    ) -> Result<LaunchDesktopItem> {
         let (kind, id) = (kind.to_string(), id.to_string());
         let read = move |at: &Arranging| load_launch_item(at.tx, &kind, &id);
         self.0.profiles_read(read).await
     }
 
-    pub async fn launch_desktop_items(&self, profile_id: &str) -> Result<Vec<LaunchDesktopItem>> {
+    pub(crate) async fn launch_desktop_items(
+        &self,
+        profile_id: &str,
+    ) -> Result<Vec<LaunchDesktopItem>> {
         let profile_id = profile_id.to_string();
         let read = move |at: &Arranging| {
             let mut items = launch_items(at.tx)?;
@@ -618,7 +625,7 @@ impl Store {
     }
 
     /// The item, and the desktops of its profile.
-    pub async fn launch_desktop_choices(
+    pub(crate) async fn launch_desktop_choices(
         &self,
         kind: &str,
         id: &str,
@@ -634,7 +641,7 @@ impl Store {
         self.0.profiles_read(read).await
     }
 
-    pub async fn set_launch_desktop(
+    pub(crate) async fn set_launch_desktop(
         &self,
         kind: &str,
         id: &str,

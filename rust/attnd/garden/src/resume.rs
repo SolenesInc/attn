@@ -99,7 +99,11 @@ impl Daemon {
             Err(reason) => return blocked(reason),
         };
         let session: SessionID = executed.trim().into();
-        if let Some(running) = self.store.session(&session).await
+        if let Some(running) = self
+            .store
+            .for_profile(&seed.profile_id)
+            .session(&session)
+            .await
             && self.session_live(&session).await
         {
             return Ok(Admitted::Running(Box::new(running)));
@@ -281,7 +285,11 @@ impl Daemon {
                 sessionref::short(session)
             ));
         }
-        let existing = self.store.session(session).await;
+        let existing = self
+            .store
+            .across_profiles("seed resume detects when previous agent moved to another profile")
+            .session(session)
+            .await;
         if let Some(existing) = existing.filter(|existing| existing.profile_id != seed.profile_id) {
             return Err(format!(
                 "seed {id} belongs to profile {}; its previous agent now belongs to profile {}: hand the seed to a new agent in its own profile",

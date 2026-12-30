@@ -197,12 +197,12 @@ impl Files<'_> {
 }
 
 impl Store {
-    pub async fn record_file_activity(&self, activity: FileActivity) {
+    pub(crate) async fn record_file_activity(&self, activity: FileActivity) {
         self.save_file_activity(activity, false).await;
     }
 
     /// `record_file_activity` for what may have been recorded already: only what is newer than the last one counts.
-    pub async fn catch_up_file_activity(&self, activity: FileActivity) {
+    pub(crate) async fn catch_up_file_activity(&self, activity: FileActivity) {
         self.save_file_activity(activity, true).await;
     }
 
@@ -217,7 +217,7 @@ impl Store {
     }
 
     /// The profile's files, the most used and the freshest first.
-    pub async fn recent_files(&self, profile: &str) -> Vec<attn_protocol::FileActivity> {
+    pub(crate) async fn recent_files(&self, profile: &str) -> Vec<attn_protocol::FileActivity> {
         if profile.is_empty() {
             return Vec::new();
         }
@@ -226,7 +226,7 @@ impl Store {
         read.await.unwrap_or_default()
     }
 
-    pub async fn delete_file_activity(&self, profile: &str, host: &str, paths: Vec<String>) {
+    pub(crate) async fn delete_file_activity(&self, profile: &str, host: &str, paths: Vec<String>) {
         if profile.is_empty() || paths.is_empty() {
             return;
         }

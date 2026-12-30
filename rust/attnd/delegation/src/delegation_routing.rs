@@ -570,7 +570,11 @@ impl Daemon {
             (chosen.harness, chosen.kind.unwrap_or_default())
         } else {
             let id = msg.source_session_id.as_deref().unwrap_or_default();
-            let source = self.store.session(id.trim()).await;
+            let source = self
+                .store
+                .across_profiles("delegation routing reads source session harness")
+                .session(id.trim())
+                .await;
             let (agent, kind) = (msg.agent.as_deref(), msg.kind.as_deref());
             delegation_harness(source.as_ref(), agent, kind)
         };
@@ -604,7 +608,15 @@ impl Daemon {
                 continue;
             };
             let session = &record.operation.session_id;
-            if self.store.session(session).await.is_none() {
+            if self
+                .store
+                .across_profiles(
+                    "in-flight delegation count checks pending sessions across profiles",
+                )
+                .session(session)
+                .await
+                .is_none()
+            {
                 *counts.entry(host).or_default() += 1;
             }
         }

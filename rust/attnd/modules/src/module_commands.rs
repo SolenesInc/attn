@@ -284,7 +284,12 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let (declared, RunKey { profile, run_id }) = (&run.command, &run.key);
         let (module, name) = (call.module.as_str(), call.command.as_str());
-        if let Some(recorded) = self.store.module_command_run(profile, run_id).await? {
+        if let Some(recorded) = self
+            .store
+            .for_profile(profile)
+            .module_command_run(run_id)
+            .await?
+        {
             refuse_the_id_of_another_command(call, run_id, (&recorded.command, &recorded.module))?;
             {
                 let mut state = run.state.lock();

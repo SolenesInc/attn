@@ -119,7 +119,7 @@ impl Daemon {
                         ..alone
                     },
                     None => InboxPaste {
-                        text: self.follow_up_to_bot(item).await?,
+                        text: self.follow_up_to_bot(profile, item).await?,
                         shown: item.text.clone(),
                         ..alone
                     },
@@ -156,7 +156,11 @@ impl Daemon {
         let item = &delivery.item.item;
         Ok(match (&item.kind[..], &delivery.peer) {
             (QUICK_CAPTURE, _) => {
-                let record = self.store.quick_capture(profile, &item.source).await;
+                let record = self
+                    .store
+                    .for_profile(profile)
+                    .quick_capture(&item.source)
+                    .await;
                 let record =
                     record.map_err(|err| format!("quick capture {}: {err}", item.source))?;
                 quick_capture_text(&item.text, record.module.as_deref(), &record.attachments)
@@ -166,8 +170,8 @@ impl Daemon {
         })
     }
 
-    async fn follow_up_to_bot(&self, item: &Item) -> Result<String, HandlerError> {
-        let asked = self.store.get_ask(&item.source).await;
+    async fn follow_up_to_bot(&self, profile: &str, item: &Item) -> Result<String, HandlerError> {
+        let asked = self.store.for_profile(profile).get_ask(&item.source).await;
         let asked = asked.map_err(|err| {
             format!(
                 "the ask {} that the user followed up on: {err}",

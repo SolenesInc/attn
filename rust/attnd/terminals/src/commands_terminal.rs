@@ -201,7 +201,11 @@ fn key_bytes(keys: &[String]) -> Result<String, HandlerError> {
 #[methods]
 impl Daemon {
     async fn terminal_caller(&self, session: &str) -> Result<Session, HandlerError> {
-        let caller = self.store.session(session.trim()).await;
+        let caller = self
+            .store
+            .across_profiles("resolves the calling session and its profile")
+            .session(session.trim())
+            .await;
         caller.ok_or_else(|| "caller rule: attn terminal requires a live calling agent; run it inside an attn agent session".into())
     }
 

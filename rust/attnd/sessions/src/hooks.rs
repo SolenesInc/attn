@@ -159,7 +159,12 @@ impl Daemon {
 
     async fn starts_fork(&self, terminal: &str, source: &str) -> bool {
         let session = self.session_in_terminal(terminal).await;
-        let Some(session) = self.store.session(&session).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("check harness fork signal for terminal session")
+            .session(&session)
+            .await
+        else {
             return false;
         };
         let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);

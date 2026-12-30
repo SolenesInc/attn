@@ -72,7 +72,12 @@ impl Daemon {
         if !proposed.terminal.is_empty() {
             let shown = self.terminals.showing(&proposed.terminal);
             let shown = shown.unwrap_or_default();
-            let held = self.store.session_conversation(&shown).await.native_id;
+            let held = self
+                .store
+                .across_profiles("outpost monitor view checks held conversation across profiles")
+                .session_conversation(&shown)
+                .await
+                .native_id;
             if !held.is_empty() && held != proposed.observation.native_id {
                 pausepoint::at(CONVERSATION_DECISION).await;
             }
@@ -106,7 +111,13 @@ impl Daemon {
         view: View,
         bridge: Option<&BridgeSession>,
     ) -> bool {
-        if self.store.session(session).await.is_none() {
+        if self
+            .store
+            .across_profiles("outpost monitor view checks whether session exists on home")
+            .session(session)
+            .await
+            .is_none()
+        {
             return true;
         }
         let view = self.without_a_workers_own_turn(session, view).await;

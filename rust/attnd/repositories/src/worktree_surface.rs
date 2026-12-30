@@ -242,7 +242,13 @@ impl Daemon {
             return owners.0;
         }
         owners.add(&self.repositories.worktree_creators.of_path(&root));
-        let saved = self.store.saved_checkouts_for("", &root, "").await;
+        let saved = self
+            .store
+            .across_profiles(
+                "worktree owner discovery collects saved checkout owners across profiles",
+            )
+            .saved_checkouts_for("", &root, "")
+            .await;
         for row in saved.unwrap_or_default() {
             if row.path == root {
                 owners.add(&row.owner);
@@ -270,7 +276,11 @@ impl Daemon {
             owners.add(&creators.of_path(&path));
             roots.push(path);
         }
-        let saved = self.store.saved_checkouts(&repo).await;
+        let saved = self
+            .store
+            .across_profiles("repo owner discovery collects saved checkout owners across profiles")
+            .saved_checkouts(&repo)
+            .await;
         for row in saved.unwrap_or_default() {
             owners.add(&row.owner);
         }
@@ -295,7 +305,12 @@ impl Daemon {
                 owners.add(&of.profile);
             }
         }
-        for session in self.store.sessions("").await {
+        for session in self
+            .store
+            .across_profiles("worktree owner discovery scans live sessions across all profiles")
+            .sessions("")
+            .await
+        {
             if self.runs_here(&session).await {
                 let directory = self.local_directory(&session).await;
                 if within(&directories.canonical(&directory).await) {

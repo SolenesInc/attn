@@ -106,7 +106,12 @@ impl Daemon {
         action: &str,
     ) -> Result<(), HandlerError> {
         let id = session.trim();
-        let Some(session) = self.store.session(id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("load session to authorize snooze")
+            .session(id)
+            .await
+        else {
             return Err(unknown(id));
         };
         self.require_act_on_session(caller.trim(), &session, action)
@@ -119,7 +124,13 @@ impl Daemon {
         until: &str,
     ) -> Result<(), HandlerError> {
         let id = session.trim();
-        if self.store.session(id).await.is_none() {
+        if self
+            .store
+            .across_profiles("verify session is open before snoozing turn")
+            .session(id)
+            .await
+            .is_none()
+        {
             return Err(unknown(id));
         }
         let Ok(at) = timeparse::rfc3339(until.trim().as_bytes()) else {
@@ -141,7 +152,13 @@ impl Daemon {
 
     pub async fn wake_turn(self: &Arc<Self>, session: &str) -> Result<(), HandlerError> {
         let id = session.trim();
-        if self.store.session(id).await.is_none() {
+        if self
+            .store
+            .across_profiles("verify session is open before waking turn")
+            .session(id)
+            .await
+            .is_none()
+        {
             return Err(unknown(id));
         }
         let saved = self.monitor_command(id, "wake", None, "").await?;

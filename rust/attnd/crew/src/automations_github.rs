@@ -145,7 +145,12 @@ impl Daemon {
         let Some(_held) = self.life.hold("observeGitHubReviewRequests") else {
             return;
         };
-        let definitions = match self.store.automation_definitions().await {
+        let definitions = match self
+            .store
+            .across_profiles("daemon-wide GitHub review trigger scans all automations")
+            .automation_definitions()
+            .await
+        {
             Ok(definitions) => definitions,
             Err(err) => {
                 return self.logf(&format!(
@@ -229,7 +234,12 @@ impl Daemon {
             let Some(pr) = batch.pull_requests.get(&candidate.subject_key) else {
                 continue;
             };
-            match self.store.automation_definition(id).await {
+            match self
+                .store
+                .for_profile(&batch.definition.profile_id)
+                .automation_definition(id)
+                .await
+            {
                 Ok(Some(latest))
                     if latest.enabled && latest.spec_json == batch.definition.spec_json =>
                 {
@@ -330,7 +340,12 @@ impl Daemon {
         run: &str,
     ) -> Result<(), HandlerError> {
         let _automations = self.crew.automations.lock().await;
-        match self.store.automation_run(run).await? {
+        match self
+            .store
+            .across_profiles("deliver unattended automation run by id")
+            .automation_run(run)
+            .await?
+        {
             Some(run) if run.state == AUTOMATION_RUN_STATE_PENDING => {
                 self.deliver_or_fail(&CancelCtx::background(), &run).await
             }

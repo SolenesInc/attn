@@ -251,7 +251,7 @@ impl Store {
     }
 
     /// The profile's notifications and those of no profile, newest first.
-    pub async fn notifications(&self, profile_id: &str) -> Result<Vec<NotificationRecord>> {
+    pub(crate) async fn notifications(&self, profile_id: &str) -> Result<Vec<NotificationRecord>> {
         let profile_id = profile_id.to_string();
         self.0
             .unlocked_read(move |home| {
@@ -271,7 +271,7 @@ impl Store {
             .await
     }
 
-    pub async fn unread_notification_count(&self, profile_id: &str) -> Result<i64> {
+    pub(crate) async fn unread_notification_count(&self, profile_id: &str) -> Result<i64> {
         let profile_id = profile_id.to_string();
         self.0
             .unlocked_read(move |home| {
@@ -285,7 +285,10 @@ impl Store {
     }
 
     /// How many are unread and critical, and the title of the newest of them.
-    pub async fn unread_critical_notifications(&self, profile_id: &str) -> Result<(i64, String)> {
+    pub(crate) async fn unread_critical_notifications(
+        &self,
+        profile_id: &str,
+    ) -> Result<(i64, String)> {
         let profile_id = profile_id.to_string();
         self.0
             .unlocked_read(move |home| {
@@ -350,7 +353,7 @@ impl Store {
     }
 
     /// False when the profile has no unread notification with that id.
-    pub async fn mark_notification_read(
+    pub(crate) async fn mark_notification_read(
         &self,
         profile_id: &str,
         id: &str,
@@ -379,7 +382,7 @@ impl Store {
     }
 
     /// The ids of those that were unread.
-    pub async fn mark_all_notifications_read(
+    pub(crate) async fn mark_all_notifications_read(
         &self,
         profile_id: &str,
         now: SystemTime,

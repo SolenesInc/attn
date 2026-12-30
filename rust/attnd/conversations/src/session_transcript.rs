@@ -131,7 +131,11 @@ impl Daemon {
         if elsewhere && !self.copied_session(session).await {
             return None;
         }
-        let bound = self.store.session_conversation(session).await;
+        let bound = self
+            .store
+            .across_profiles("look up session conversation for transcript")
+            .session_conversation(session)
+            .await;
         let (mut conversation, mut path) = (bound.native_id, bound.transcript_path);
         let records = self.store.session_runtime_records(session).await;
         if !records.home_id.is_empty() && conversation.is_empty() {

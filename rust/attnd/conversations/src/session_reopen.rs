@@ -371,7 +371,11 @@ impl Daemon {
         }
         verdict.branch_state = inspected.state.as_str().into();
         let mut candidates = inspected.registered.clone();
-        let rows = self.store.saved_checkouts_for(repo, "", branch).await;
+        let rows = self
+            .store
+            .across_profiles("saved checkouts by repo and branch during reopen inspection")
+            .saved_checkouts_for(repo, "", branch)
+            .await;
         let rows =
             rows.map_err(|err| Error::new(format!("read saved checkouts of {branch}: {err}")))?;
         candidates.extend(rows.into_iter().map(|row| row.path));
@@ -592,7 +596,11 @@ impl Daemon {
         id: &str,
         directory: &str,
     ) -> Result<Admission> {
-        let entry = self.store.session_ledger_entry(id).await;
+        let entry = self
+            .store
+            .across_profiles("look up ledger entry to admit session directory")
+            .session_ledger_entry(id)
+            .await;
         let entry =
             entry.ok_or_else(|| Error::new(format!("session {id} is not in the ledger")))?;
         let directory = match directory.trim() {
@@ -634,7 +642,11 @@ impl Daemon {
         execution: &Execution,
         conversation: &str,
     ) -> WorktreeReturn {
-        let entry = self.store.session_ledger_entry(&execution.session_id).await;
+        let entry = self
+            .store
+            .across_profiles("look up ledger entry for worktree return")
+            .session_ledger_entry(&execution.session_id)
+            .await;
         let kind = entry.map_or_else(|| Kind::Terminal.to_string(), |entry| entry.kind);
         WorktreeReturn {
             host: match &execution.machine {
@@ -747,7 +759,11 @@ impl Daemon {
         let mut directory = directory.to_string();
         let mut key = self.shared_checkout_key(ctx, &directory).await;
         if (key.main_repo.is_empty() || key.branch.is_empty())
-            && let Some(entry) = self.store.session_ledger_entry(id).await
+            && let Some(entry) = self
+                .store
+                .across_profiles("look up ledger entry to admit recorded session start")
+                .session_ledger_entry(id)
+                .await
         {
             let known = CheckoutKey::of(&directory, text(&entry.repository), text(&entry.branch));
             let known = CheckoutKey::default().merged(known).await;
@@ -761,7 +777,11 @@ impl Daemon {
         self.repositories.checkouts.await_restore(ctx, key).await?;
         let mut chat_without_folder = false;
         if Verdict::local(&directory).await.missing() {
-            let entry = self.store.session_ledger_entry(id).await;
+            let entry = self
+                .store
+                .across_profiles("look up ledger entry to restore missing session directory")
+                .session_ledger_entry(id)
+                .await;
             let entry =
                 entry.ok_or_else(|| Error::new(format!("session {id} is not in the ledger")))?;
             let execution = self.reopen_execution_from_ledger(&entry).await;

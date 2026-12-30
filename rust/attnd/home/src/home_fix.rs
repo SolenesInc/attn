@@ -241,8 +241,12 @@ impl Daemon {
     }
 
     async fn open_fix_seed(&self, profile: &str) -> Option<Seed> {
-        let id = self.store.profile_setting(profile, &HOME_FIX_SEED.key);
-        let id = Some(id.await).filter(|id| !id.is_empty())?;
+        let id = self
+            .store
+            .for_profile(profile)
+            .setting(&HOME_FIX_SEED.key)
+            .await;
+        let id = Some(id).filter(|id| !id.is_empty())?;
         let (seed, _) = self.read_seed(&id).await.ok()?;
         (!closed(&seed.status) && seed.profile_id == profile).then_some(seed)
     }

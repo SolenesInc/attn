@@ -80,7 +80,12 @@ impl Daemon {
 
     async fn derived_fact_traits(&self, event: &Event) -> Derived {
         if event.name.starts_with(SESSION_FACTS) {
-            let Some(session) = self.store.session(&event.subject).await else {
+            let Some(session) = self
+                .store
+                .across_profiles("analytics mirror derives session traits across all profiles")
+                .session(&event.subject)
+                .await
+            else {
                 return Derived::default();
             };
             let mut traits = self.session_traits_of(&session).await;
@@ -123,7 +128,11 @@ impl Daemon {
     }
 
     pub(super) async fn session_traits(&self, session: &str) -> Option<SessionTraits> {
-        let session = self.store.session(session).await?;
+        let session = self
+            .store
+            .across_profiles("analytics session traits lookup reads session by id")
+            .session(session)
+            .await?;
         Some(self.session_traits_of(&session).await)
     }
 

@@ -24,7 +24,12 @@ fn shown_name(entry: &SessionLedgerEntry) -> &str {
 impl Daemon {
     /// Tells the user that attn closed an agent by itself, with a way to bring it back.
     pub async fn notify_supervisor_close(&self, session: &str, reason: &str) {
-        let Some(entry) = self.store.session_ledger_entry(session).await else {
+        let Some(entry) = self
+            .store
+            .across_profiles("look up closed session ledger entry for supervisor notification")
+            .session_ledger_entry(session)
+            .await
+        else {
             return;
         };
         let record = NotificationRecord {

@@ -41,8 +41,13 @@ impl Daemon {
             return Err(NotOneSession::NotFound);
         }
         let mut named = match profile {
-            "" => self.store.sessions("").await,
-            profile => self.store.sessions_of_profile(profile, "").await,
+            "" => {
+                self.store
+                    .across_profiles("resolve live session by name across profiles when unscoped")
+                    .sessions("")
+                    .await
+            }
+            profile => self.store.for_profile(profile).sessions("").await,
         };
         named.retain(|session| equal_fold(session.label.trim(), name));
         named.sort_by(|a, b| a.id.cmp(&b.id));
@@ -66,18 +71,36 @@ impl Daemon {
         if named.is_empty() {
             return Err(NotOneSession::NotFound);
         }
-        let in_scope = |of: &str| profile.is_empty() || of == profile;
-        if let Some(open) = self.store.session(named).await
-            && in_scope(&open.profile_id)
-        {
+        let open = match profile {
+            "" => {
+                self.store
+                    .across_profiles("resolve open session id across profiles when unscoped")
+                    .session(named)
+                    .await
+            }
+            profile => self.store.for_profile(profile).session(named).await,
+        };
+        if let Some(open) = open {
             return Ok(SessionMatch {
                 id: open.id,
                 profile: open.profile_id,
             });
         }
-        if let Some(closed) = self.store.session_ledger_entry(named).await
-            && in_scope(&closed.profile_id)
-        {
+        let closed = match profile {
+            "" => {
+                self.store
+                    .across_profiles("resolve closed session id across profiles when unscoped")
+                    .session_ledger_entry(named)
+                    .await
+            }
+            profile => {
+                self.store
+                    .for_profile(profile)
+                    .session_ledger_entry(named)
+                    .await
+            }
+        };
+        if let Some(closed) = closed {
             return Ok(SessionMatch {
                 id: closed.id,
                 profile: closed.profile_id,
@@ -87,7 +110,20 @@ impl Daemon {
             Err(NotOneSession::NotFound) => {}
             found => return found,
         }
-        let mut closed = self.store.closed_sessions_named(named, profile, 2).await?;
+        let mut closed = match profile {
+            "" => {
+                self.store
+                    .across_profiles("resolve closed session prefix across profiles when unscoped")
+                    .closed_sessions_named(named, "", 2)
+                    .await?
+            }
+            profile => {
+                self.store
+                    .for_profile(profile)
+                    .closed_sessions_named(named, 2)
+                    .await?
+            }
+        };
         match (closed.pop(), closed.is_empty()) {
             (None, _) => Err(NotOneSession::NotFound),
             (Some(only), true) => Ok(SessionMatch {
@@ -107,8 +143,15 @@ impl Daemon {
         if named.is_empty() {
             return Err(NotOneSession::NotFound);
         }
-        let mut open = self.store.sessions("").await;
-        open.retain(|session| profile.is_empty() || session.profile_id == profile);
+        let mut open = match profile {
+            "" => {
+                self.store
+                    .across_profiles("resolve live session id across profiles when unscoped")
+                    .sessions("")
+                    .await
+            }
+            profile => self.store.for_profile(profile).sessions("").await,
+        };
         if !open.iter().any(|session| session.id == named) {
             open.retain(|session| session_id::names(named, &session.id));
         } else {

@@ -347,7 +347,11 @@ impl Daemon {
         if self.session_live(id).await {
             self.require_session_host(id).await?;
         }
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("load session for teardown preparation")
+            .session(id)
+            .await;
         if let Some(session) = &session
             && let Err(err) = self.capture_session_snapshot(session).await
         {
@@ -404,7 +408,11 @@ impl Daemon {
 
     pub async fn cancel_session_teardown(self: &Arc<Self>, teardown: SessionTeardown) {
         let id = &*teardown.id;
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("check session kind when cancelling teardown")
+            .session(id)
+            .await;
         if session.is_some_and(|session| session.agent == SHELL) {
             if let Some(monitor) = self.session_monitor(id) {
                 monitor.clear_forced_stop();
@@ -428,14 +436,17 @@ impl Daemon {
         id: &str,
         closed: SessionClose,
     ) -> Result<(), PartError> {
-        let session = self.store.session(id).await;
+        let store = self
+            .store
+            .across_profiles("load session during close drain");
+        let session = store.session(id).await;
         let shell = session.as_ref().is_some_and(|row| row.agent == SHELL);
         if shell || self.unreachable_session_host(id).await.is_some() {
             self.close_session_record(id, closed).await?;
             return Ok(());
         }
         self.drain_agent_before_close(id).await?;
-        let session = self.store.session(id).await;
+        let session = store.session(id).await;
         let in_server = self.lifetime(id).await == Lifetime::InServer;
         let known = session.is_some();
         let releasing = session
@@ -490,7 +501,10 @@ impl Daemon {
         mut closed: SessionClose,
     ) -> Result<Option<SessionClosure>, StoreError> {
         closed.bot_removed = BOT_CHANGED.into();
-        let session = self.store.session(id).await;
+        let store = self
+            .store
+            .across_profiles("load session record and open asks for close");
+        let session = store.session(id).await;
         if let Some(session) = &session
             && is_chat(session)
         {
@@ -507,7 +521,7 @@ impl Daemon {
             closed.fallback_label =
                 titled.unwrap_or_else(|| default_session_label(&session.directory, id));
         }
-        let mut asked = self.store.open_asks_from(&id.into()).await?;
+        let mut asked = store.open_asks_from(&id.into()).await?;
         let commit = async {
             let now = self.clock.wall();
             let closing = self
@@ -533,7 +547,11 @@ impl Daemon {
     ) -> Result<Option<SessionClosure>, StoreError> {
         let terminals = self.terminals.of(id);
         let placed_in = self.profile_placed_in(id).await;
-        if let Some(session) = self.store.session(id).await
+        if let Some(session) = self
+            .store
+            .across_profiles("capture session snapshot before close")
+            .session(id)
+            .await
             && let Err(err) = self.capture_session_snapshot(&session).await
         {
             self.logf(&format!(
@@ -575,7 +593,12 @@ impl Daemon {
             let profile = closing.map_or("", |session| &session.profile_id);
             self.queue_conversation_keep_for(profile).await;
             self.invalidate_garden_seed_parties("session close").await;
-            if let Some(mut entry) = self.store.session_ledger_entry(id).await {
+            if let Some(mut entry) = self
+                .store
+                .across_profiles("read ledger entry for session closed fact")
+                .session_ledger_entry(id)
+                .await
+            {
                 self.decorate_ledger_entry_with_usage(&mut entry).await;
                 #[expect(
                     clippy::disallowed_methods,
@@ -608,14 +631,25 @@ impl Daemon {
     }
 
     async fn profile_placed_in(&self, id: &str) -> Option<String> {
-        let placement = self.store.session_placement(id).await.ok().flatten()?;
+        let placement = self
+            .store
+            .across_profiles("read profile of closing session placement")
+            .session_placement(id)
+            .await
+            .ok()
+            .flatten()?;
         Some(placement.profile_id)
     }
 
     /// Tells of the profile whose desktop the session was on, once the session is on none.
     async fn announce_unplacement(&self, id: &str, profile: Option<String>) {
         let Some(profile) = profile else { return };
-        if let Ok(None) = self.store.session_placement(id).await {
+        if let Ok(None) = self
+            .store
+            .across_profiles("check whether closing session left its placement")
+            .session_placement(id)
+            .await
+        {
             #[expect(
                 clippy::disallowed_methods,
                 reason = "whether the session left its place is read after the close"
@@ -635,7 +669,11 @@ impl Daemon {
         id: &str,
         following: Option<NewJob>,
     ) -> bool {
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("load session being discarded")
+            .session(id)
+            .await;
         let in_server = self.lifetime(id).await == Lifetime::InServer;
         let removed = self
             .store
@@ -678,7 +716,12 @@ impl Daemon {
     pub async fn drop_launch_session(self: &Arc<Self>, id: &str) {
         let mut unregistered = None;
         let mut profile = String::new();
-        if let Some(session) = self.store.session(id).await {
+        if let Some(session) = self
+            .store
+            .across_profiles("load dropped launch session for broadcast")
+            .session(id)
+            .await
+        {
             profile.clone_from(&session.profile_id);
             unregistered = Some(self.session_for_broadcast(session).await);
         }
@@ -723,7 +766,11 @@ impl Daemon {
                 return None;
             }
         };
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("load session during teardown recovery")
+            .session(id)
+            .await;
         let mut terminals = self.terminals.of(id);
         if terminals.is_empty() && !run.terminal_id.is_empty() {
             terminals.push(run.terminal_id.clone());
@@ -862,7 +909,11 @@ impl Daemon {
             ));
             return true;
         }
-        let entry = self.store.session_ledger_entry(id).await;
+        let entry = self
+            .store
+            .across_profiles("read closed session agent for run end notification")
+            .session_ledger_entry(id)
+            .await;
         let notify = AgentLaunchCloseMessage {
             agent: Some(entry.map(|entry| entry.agent).unwrap_or_default()),
             terminal_id: Some(run.terminal_id.clone()),
@@ -989,7 +1040,11 @@ impl Daemon {
     pub async fn remove_reaped_session(self: &Arc<Self>, id: &str) {
         let terminals = self.terminals.of(id);
         let placed_in = self.profile_placed_in(id).await;
-        let session = self.store.session(id).await;
+        let session = self
+            .store
+            .across_profiles("load session being reaped")
+            .session(id)
+            .await;
         if let Some(session) = &session
             && let Err(err) = self.capture_session_snapshot(session).await
         {

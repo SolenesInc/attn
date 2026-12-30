@@ -81,7 +81,12 @@ struct OpenAsks(Store);
 impl Lasts for OpenAsks {
     fn lasts<'a>(&'a self, ask: &'a str) -> BoxFuture<'a, Result<bool, String>> {
         Box::pin(async move {
-            match self.0.get_open_ask(ask).await {
+            match self
+                .0
+                .across_profiles("file cache eviction checks whether any profile's ask is open")
+                .get_open_ask(ask)
+                .await
+            {
                 Ok(_) => Ok(true),
                 Err(err) if err.is(Kind::AskNotOpen) => Ok(false),
                 Err(err) => Err(err.to_string()),

@@ -47,7 +47,11 @@ impl Daemon {
     /// The exit that the session's monitor holds. What the store has counts only for a session without a view.
     pub async fn shown_exit(&self, session: &str) -> Option<TerminalExit> {
         let Some(view) = self.session_runtime_view(session).await else {
-            return self.store.session_exit(session).await;
+            return self
+                .store
+                .across_profiles("read stored exit for session without monitor view")
+                .session_exit(session)
+                .await;
         };
         view.exit.map(|exit| TerminalExit {
             code: exit.code,
@@ -101,7 +105,14 @@ impl Daemon {
     /// Safe to run twice. A session that runs again shows no exit.
     async fn close_normally_exited_session(self: &Arc<Self>, session: &str) -> Result<(), Failure> {
         drop(self.lock_terminal_ends(session).await);
-        if self.store.session(session).await.is_none() || self.copied_session(session).await {
+        if self
+            .store
+            .across_profiles("check whether exited session is still open")
+            .session(session)
+            .await
+            .is_none()
+            || self.copied_session(session).await
+        {
             return Ok(());
         }
         let view = self.session_runtime_view(session).await;

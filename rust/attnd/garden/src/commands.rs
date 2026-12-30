@@ -993,7 +993,11 @@ impl Daemon {
     }
 
     async fn stake_in_own_profile(&self, session: &str) -> Option<String> {
-        let session = self.store.session(session).await?;
+        let session = self
+            .store
+            .across_profiles("presence stake lookup loads session to verify its profile")
+            .session(session)
+            .await?;
         let dispatch = self.garden_dispatch(&session.id).await?;
         let stake = attnd_base::garden::dispatches::active_crown(&dispatch);
         if stake.is_empty() {

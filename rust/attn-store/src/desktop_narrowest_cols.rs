@@ -8,7 +8,7 @@ use crate::store::Store;
 
 impl Store {
     /// 0 cols follow the home's `narrowest_tile_cols`.
-    pub async fn set_desktop_narrowest_cols(&self, id: &str, cols: i64) -> Result<Desktop> {
+    pub(crate) async fn set_desktop_narrowest_cols(&self, id: &str, cols: i64) -> Result<Desktop> {
         if cols < 0 {
             let reason = format!(
                 "narrowest width {cols} for desktop {id} is negative; send a width in cols, or 0 to follow the home's narrowest_tile_cols"

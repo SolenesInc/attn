@@ -179,16 +179,23 @@ pub async fn answer(
         }
 
         "Clients" => {
-            let listed = store.clients(&given.text(), &given.text()).await;
+            let listed = store
+                .across_profiles("play")
+                .clients(&given.text(), &given.text())
+                .await;
             listed.and_then(told)
         }
         "AddClient" => {
             let client = client(given.take());
             let token = given.text();
-            let added = store.add_client(client, &token, given.facts()).await;
+            let added = store
+                .across_profiles("play")
+                .add_client(client, &token, given.facts())
+                .await;
             added.and_then(told)
         }
         "ClientNameTaken" => store
+            .across_profiles("play")
             .client_name_taken(&given.text(), &given.text())
             .await
             .and_then(told),
@@ -203,6 +210,7 @@ pub async fn answer(
         "RevokeClient" => {
             let (profile, client, kind) = (given.text(), given.text(), given.text());
             let revoked = store
+                .across_profiles("play")
                 .revoke_client(&profile, &client, &kind, given.facts())
                 .await;
             revoked.and_then(told)
@@ -210,13 +218,17 @@ pub async fn answer(
         "RevokeAllClients" => {
             let (profile, kind) = (given.text(), given.text());
             let revoked = store
+                .across_profiles("play")
                 .revoke_all_clients(&profile, &kind, given.facts())
                 .await;
             revoked.and_then(told)
         }
         "DeleteClient" => {
             let (profile, client) = (given.text(), given.text());
-            let deleted = store.delete_client(&profile, &client, given.facts()).await;
+            let deleted = store
+                .across_profiles("play")
+                .delete_client(&profile, &client, given.facts())
+                .await;
             deleted.and_then(told)
         }
         "ClientName" => store
@@ -229,24 +241,37 @@ pub async fn answer(
             .and_then(told),
         "HasPairedSenders" => store.has_paired_senders().await.and_then(told),
 
-        "PhonePairings" => store.phone_pairings().await.map(pairings),
+        "PhonePairings" => store
+            .across_profiles("play")
+            .phone_pairings()
+            .await
+            .map(pairings),
         "ActivePhonePairings" => {
             let now = moment(given);
-            store.active_phone_pairings(now).await.map(pairings)
+            store
+                .across_profiles("play")
+                .active_phone_pairings(now)
+                .await
+                .map(pairings)
         }
         "PhonePairingsForProfile" => store
+            .across_profiles("play")
             .phone_pairings_for_profile(&given.text())
             .await
             .map(pairings),
         "ActivePhonePairingsForProfile" => {
             let (profile, now) = (given.text(), moment(given));
-            let listed = store.active_phone_pairings_for_profile(&profile, now).await;
+            let listed = store
+                .across_profiles("play")
+                .active_phone_pairings_for_profile(&profile, now)
+                .await;
             listed.map(pairings)
         }
         "SetPhonePairingPushPrefs" => {
             let (phone, profile, level) = (given.text(), given.text(), given.text());
             let (paused, until) = (given.take(), given.time());
             let set = store
+                .across_profiles("play")
                 .set_phone_pairing_push_prefs(
                     &phone,
                     &profile,
@@ -297,26 +322,35 @@ pub async fn answer(
         "RemovePhonePairing" => {
             let (phone, profile) = (given.text(), given.text());
             let removed = store
+                .across_profiles("play")
                 .remove_phone_pairing(&phone, &profile, given.facts())
                 .await;
             removed.and_then(told)
         }
 
         "SetPhonePushBell" => store
+            .across_profiles("play")
             .set_phone_push_bell(set_bell(given.take()), Vec::new())
             .await
             .and_then(told),
         "ClearPhonePushBell" => store
+            .across_profiles("play")
             .clear_phone_push_bell(&given.text(), &given.text(), &given.text(), Vec::new())
             .await
             .and_then(told),
         "LivePhonePushBells" => {
             let (profile, now) = (given.text(), moment(given));
-            store.live_phone_push_bells(&profile, now).await.map(bells)
+            store
+                .across_profiles("play")
+                .live_phone_push_bells(&profile, now)
+                .await
+                .map(bells)
         }
         "LiveSessionPhonePushBells" => {
             let (profile, session, now) = (given.text(), given.text(), moment(given));
-            let live = store.live_session_phone_push_bells(&profile, &session, now);
+            let live = store
+                .across_profiles("play")
+                .live_session_phone_push_bells(&profile, &session, now);
             live.await.map(bells)
         }
         "LiveAllPhonesSessionBells" => {
@@ -446,6 +480,7 @@ pub async fn answer(
             .await
             .and_then(told),
         "DeclinePendingUpdateRequests" => store
+            .across_profiles("play")
             .decline_pending_update_requests(&given.text())
             .await
             .and_then(told),

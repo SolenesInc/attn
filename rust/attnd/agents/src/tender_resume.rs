@@ -199,15 +199,28 @@ impl Daemon {
         let Some(wait) = self.open_wait_of(&seed).await? else {
             return Ok(None);
         };
-        let channel = match self.store.session(session).await {
+        let channel = match self
+            .store
+            .for_profile(&seed.profile_id)
+            .session(session)
+            .await
+        {
             Some(holder) => self.harness_has_channel(&holder.agent, &holder.kind),
-            None => self.recorded_session_has_channel(session).await,
+            None => {
+                self.recorded_session_has_channel(&seed.profile_id, session)
+                    .await
+            }
         };
         Ok(Some(TenderResume::new(&seed, &wait, channel)))
     }
 
-    async fn recorded_session_has_channel(&self, session: &str) -> bool {
-        match self.store.session_ledger_entry(session).await {
+    async fn recorded_session_has_channel(&self, profile: &str, session: &str) -> bool {
+        match self
+            .store
+            .for_profile(profile)
+            .session_ledger_entry(session)
+            .await
+        {
             Some(entry) => self.harness_has_channel(&entry.agent, &entry.kind),
             None => false,
         }
@@ -264,7 +277,12 @@ impl Daemon {
         if self.outpost_of_session(session).await.is_some() {
             return;
         }
-        if let Some(entry) = self.store.session_ledger_entry(session).await {
+        if let Some(entry) = self
+            .store
+            .for_profile(&seed.profile_id)
+            .session_ledger_entry(session)
+            .await
+        {
             self.await_harness(ctx, &entry.agent).await;
         }
     }
@@ -294,7 +312,9 @@ impl Daemon {
                 .wait_for_tenders_outpost(of, wake, &seed, &session)
                 .await);
         }
-        let channel = self.recorded_session_has_channel(&session).await;
+        let channel = self
+            .recorded_session_has_channel(&seed.profile_id, &session)
+            .await;
         let resumes = &self.agents.tender_resumes;
         if let Some(tripped) = resumes.tripped(&seed.id, self.clock.now()) {
             let detail = self.pause_tender_resume(of, &seed, &tripped).await;
@@ -606,7 +626,12 @@ impl Daemon {
     }
 
     pub async fn close_after_failed_reopen(self: &Arc<Self>, session: &SessionID, reason: String) {
-        let open = self.store.session(session).await.is_some();
+        let open = self
+            .store
+            .across_profiles("checks whether a failed reopen left an open session to close")
+            .session(session)
+            .await
+            .is_some();
         if !open || self.session_live(session).await {
             return;
         }

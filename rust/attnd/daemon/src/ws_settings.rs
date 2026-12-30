@@ -484,6 +484,7 @@ impl Daemon {
         if !own.is_empty() {
             settings.insert(setting::NOTEBOOK_ROOT.key.to_string(), own);
         }
+        let profile_store = self.store.for_profile(profile);
         for stored in [
             &setting::SIDEBAR_SCREEN,
             &setting::SHELF_SCREEN,
@@ -491,7 +492,7 @@ impl Daemon {
             &setting::MODULE_KEYS,
             &setting::BROWSER_FAVORITES,
         ] {
-            let value = self.store.profile_setting(profile, &stored.key).await;
+            let value = profile_store.setting(&stored.key).await;
             settings.insert(stored.key.to_string(), value);
         }
         let rules = self.phone_push_rules(profile).await;
@@ -628,7 +629,11 @@ impl Daemon {
         if self.kind_of(session).await != attn_harness::harness::Kind::Terminal {
             return 0;
         }
-        let known = self.store.session(session).await;
+        let known = self
+            .store
+            .across_profiles("launch reads the session's configured context window cap")
+            .session(session)
+            .await;
         let own = known.and_then(|session| session.context_window_cap);
         own.filter(|cap| *cap > 0).unwrap_or_else(|| {
             let cap = self.setting_of_agent(&setting::DEFAULT_TERMINAL_CONTEXT_CAP, agent);

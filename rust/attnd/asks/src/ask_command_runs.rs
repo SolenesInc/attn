@@ -133,7 +133,12 @@ impl Daemon {
                 format!("ask {id} is not open, so its blocks do not run"),
             )
         };
-        let stored = match self.store.get_open_ask(id).await {
+        let stored = match self
+            .store
+            .across_profiles("shown_in checks the caller's profile before running")
+            .get_open_ask(id)
+            .await
+        {
             Err(err) if err.is(Kind::AskNotOpen) => return not_open(),
             stored => stored?,
         };
@@ -409,7 +414,11 @@ impl Daemon {
         output: &str,
         unpasted: bool,
     ) -> Option<Item> {
-        self.store.get_open_ask(&run.ask_id).await.ok()?;
+        self.store
+            .across_profiles("checks whether the ask is still open before reporting output")
+            .get_open_ask(&run.ask_id)
+            .await
+            .ok()?;
         let mut values: Vec<(&str, String)> = vec![
             ("subject", quote(&open.stored.subject)),
             ("ask_id", open.stored.id.clone()),

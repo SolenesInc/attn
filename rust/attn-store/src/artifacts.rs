@@ -199,14 +199,14 @@ fn publish(
 }
 
 impl Store {
-    pub async fn artifact(&self, id: &str) -> Result<Artifact> {
+    pub(crate) async fn artifact(&self, id: &str) -> Result<Artifact> {
         let id = id.to_string();
         self.0
             .read(move |files| load_artifact(files.home(), "id = ?", [id]))
             .await
     }
 
-    pub async fn live_artifact(
+    pub(crate) async fn live_artifact(
         &self,
         profile: &str,
         owner: &ArtifactOwner,
@@ -221,7 +221,7 @@ impl Store {
             .await
     }
 
-    pub async fn live_artifacts(&self, profile: &str) -> Result<Vec<Artifact>> {
+    pub(crate) async fn live_artifacts(&self, profile: &str) -> Result<Vec<Artifact>> {
         let profile = profile.to_string();
         self.0
             .read(move |files| {

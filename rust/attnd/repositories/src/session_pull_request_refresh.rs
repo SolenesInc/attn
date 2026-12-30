@@ -475,7 +475,11 @@ impl Daemon {
         let mut active = HashSet::new();
         let ids: HashSet<&SessionID> = records.iter().map(|rec| &rec.session_id).collect();
         for id in ids {
-            let session = self.store.session(id).await;
+            let session = self
+                .store
+                .across_profiles("pull request refresh checks active session state across profiles")
+                .session(id)
+                .await;
             if session.is_some_and(|session| session.state != STATE_RECOVERABLE) {
                 active.insert(id.clone());
             }
@@ -733,7 +737,7 @@ impl Daemon {
 
     pub async fn pull_request_own_comments(&self, profile: &str) -> OwnComments {
         let key = &setting::PULL_REQUEST_OWN_COMMENTS.key;
-        let chosen = self.store.profile_setting(profile, key).await;
+        let chosen = self.store.for_profile(profile).setting(key).await;
         parse_own_comments(&chosen).unwrap_or_default()
     }
 

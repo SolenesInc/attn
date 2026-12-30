@@ -295,7 +295,11 @@ impl Daemon {
         if dock.tile_id.is_empty() {
             return Err(refused(Code::Invalid, "docking a tile needs tile_id"));
         }
-        let desktop = self.store.get_desktop(desktop_id).await?;
+        let desktop = self
+            .store
+            .across_profiles("tile dock validation loads target desktop to determine its profile")
+            .get_desktop(desktop_id)
+            .await?;
         let profile = &desktop.profile_id;
         self.checked_tile_session(&desktop, &dock.session_id)
             .await?;
@@ -333,7 +337,13 @@ impl Daemon {
         if session.is_empty() {
             return Ok(());
         }
-        if self.store.session(session).await.is_none() {
+        if self
+            .store
+            .across_profiles("tile session validation distinguishes missing from cross-profile")
+            .session(session)
+            .await
+            .is_none()
+        {
             let reason = format!("session {session} does not exist");
             return Err(refused(Code::NotFound, reason));
         }
@@ -370,7 +380,11 @@ impl Daemon {
                 "tile_tabs sets tile_params from the shown tab; send one of them".into(),
             );
         }
-        let desktop = self.store.get_desktop(desktop_id).await?;
+        let desktop = self
+            .store
+            .across_profiles("tile update validation loads target desktop to determine its profile")
+            .get_desktop(desktop_id)
+            .await?;
         let tile =
             tile_leaf_by_id(&desktop.tree, tile_id).ok_or_else(|| no_tile(tile_id, desktop_id))?;
         self.checked_tile_session(&desktop, &update.session_id)

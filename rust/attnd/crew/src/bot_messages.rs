@@ -539,16 +539,21 @@ impl Daemon {
         for exchange in &read {
             shown.push(BotExchange {
                 group: group_of(exchange, &read),
-                ask: self.open_ask_of(exchange).await,
+                ask: self.open_ask_of(profile, exchange).await,
                 ..exchange_wire(exchange)
             });
         }
         shown
     }
 
-    async fn open_ask_of(&self, exchange: &[BotMessage]) -> Option<String> {
+    async fn open_ask_of(&self, profile: &str, exchange: &[BotMessage]) -> Option<String> {
         let newest = exchange.iter().rfind(|message| !message.ask.is_empty())?;
-        let asked = self.store.get_ask(&newest.ask).await.ok()?;
+        let asked = self
+            .store
+            .for_profile(profile)
+            .get_ask(&newest.ask)
+            .await
+            .ok()?;
         asked.reply.is_none().then_some(asked.id)
     }
 }

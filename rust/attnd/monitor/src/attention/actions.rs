@@ -353,7 +353,12 @@ impl Daemon {
         decider: &str,
         reason: String,
     ) -> bool {
-        let open = self.store.session(session).await.is_some();
+        let open = self
+            .store
+            .across_profiles("attention supervisor checks whether the waiting session is open")
+            .session(session)
+            .await
+            .is_some();
         if open && self.on(&setting::ATTENTION_SUPERVISOR) {
             let entry = LogEntry {
                 at: Some(self.clock.wall()),
@@ -438,7 +443,12 @@ impl Daemon {
 
     async fn ask_dispatcher(self: &Arc<Self>, dispatcher: &str, entry: &LogEntry) {
         let delegate = &entry.session;
-        let Some(record) = self.store.session(delegate).await else {
+        let Some(record) = self
+            .store
+            .across_profiles("attention supervisor reads the delegate session to notify dispatcher")
+            .session(delegate)
+            .await
+        else {
             return;
         };
         let finished = (entry.verdict == Some(Kind::Finished)).to_string();
@@ -534,7 +544,12 @@ impl Daemon {
                 asked.is_some_and(|view| view.last_model_request_at != notice.silent_since);
             let view = self.runtime_view(delegate).await;
             let moved = notice.stop.is_some() && view.last_model_request_at != notice.stop;
-            let open = self.store.session(delegate).await.is_some();
+            let open = self
+                .store
+                .across_profiles("attention supervisor checks whether the delegate is still open")
+                .session(delegate)
+                .await
+                .is_some();
             let ignored = !answered && !moved && open;
             let above = match ignored {
                 true => self.chat_above_worker(delegate).await,
@@ -589,7 +604,12 @@ impl Daemon {
 
     async fn keep_dispatcher_notice(&self, notice: LogEntry) {
         let delegate = notice.session.clone();
-        let open = self.store.session(&delegate).await.is_some();
+        let open = self
+            .store
+            .across_profiles("attention supervisor checks whether the delegate is still open")
+            .session(&delegate)
+            .await
+            .is_some();
         let mut kept = self.monitors.attention.kept.lock();
         if kept.loaded && open && !kept.dispatcher_asks.contains_key(&delegate) {
             let id = kept.next_id();

@@ -23,7 +23,11 @@ impl Daemon {
         let terminal = terminal.trim();
         let session = match chat_of_anchor(terminal) {
             Some(session) => {
-                let row = self.store.session(&session).await;
+                let row = self
+                    .store
+                    .across_profiles("resolves chat session identity from terminal anchor")
+                    .session(&session)
+                    .await;
                 if row.is_none_or(|row| row.kind != Kind::Chat.as_str()) {
                     return Default::default();
                 }

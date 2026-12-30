@@ -24,14 +24,19 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             raised.map(|(rec, added)| json!([shape(&rec), added]))
         }
         "ListNotifications" => {
-            let listed = store.notifications(&given.text()).await;
+            let listed = store
+                .across_profiles("play")
+                .notifications(&given.text())
+                .await;
             listed.map(|listed| listed.iter().map(shape).collect())
         }
         "UnreadNotificationCount" => store
+            .across_profiles("play")
             .unread_notification_count(&given.text())
             .await
             .and_then(told),
         "UnreadCriticalNotifications" => store
+            .across_profiles("play")
             .unread_critical_notifications(&given.text())
             .await
             .and_then(told),
@@ -47,12 +52,16 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
         "MarkNotificationRead" => {
             let (profile, id) = (given.text(), given.text());
             let (now, fact) = (at(given), first_fact(given));
-            let marked = store.mark_notification_read(&profile, &id, now, &fact);
+            let marked = store
+                .across_profiles("play")
+                .mark_notification_read(&profile, &id, now, &fact);
             marked.await.and_then(told)
         }
         "MarkAllNotificationsRead" => {
             let (profile, now, fact) = (given.text(), at(given), first_fact(given));
-            let marked = store.mark_all_notifications_read(&profile, now, &fact);
+            let marked = store
+                .across_profiles("play")
+                .mark_all_notifications_read(&profile, now, &fact);
             marked.await.and_then(told)
         }
         _ => return None,

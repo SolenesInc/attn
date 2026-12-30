@@ -282,7 +282,12 @@ async fn operations(store: &Store, op: &str, given: &mut Given<'_>) -> Result<Va
                 .await?;
             json!([operation(record), claimed])
         }
-        "GetDelegationOperation" => operation(store.delegation_operation(&given.text()).await?),
+        "GetDelegationOperation" => operation(
+            store
+                .across_profiles("play")
+                .delegation_operation(&given.text())
+                .await?,
+        ),
         "SessionDelegationRoles" => told(store.session_delegation_roles().await?)?,
         "SessionDelegationRole" => told(store.session_delegation_role(&given.text()).await?)?,
         "RecordDelegationResolution" => {
@@ -468,7 +473,12 @@ async fn waits(store: &Store, op: &str, given: &mut Given<'_>) -> Result<Value> 
         "OpenWaitsTendedBy" => {
             let profile = given.text();
             let tender = Party::parse(&given.text()).unwrap();
-            told(store.open_waits_tended_by(&profile, &tender).await?)?
+            told(
+                store
+                    .across_profiles("play")
+                    .open_waits_tended_by(&profile, &tender)
+                    .await?,
+            )?
         }
         _ => {
             let ids = given.take::<Option<Vec<String>>>().unwrap_or_default();
@@ -509,7 +519,12 @@ async fn others(store: &Store, op: &str, given: &mut Given<'_>, heard: &Heard) -
         }
         "NoticeRunCost" => {
             let (profile, since) = (given.text(), given.moment());
-            told(store.notice_run_cost(&profile, since).await?)?
+            told(
+                store
+                    .across_profiles("play")
+                    .notice_run_cost(&profile, since)
+                    .await?,
+            )?
         }
         "PruneNoticeRuns" => told(store.prune_notice_runs(given.moment()).await?)?,
         _ => {

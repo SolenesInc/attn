@@ -204,11 +204,18 @@ impl Daemon {
     }
 
     async fn senders_snapshot(&self, profile: &str, relayed: bool) -> SendersUpdatedMessage {
-        let clients = self.store.clients(profile, "").await;
-        let clients = clients.unwrap_or_else(|err| {
-            self.logf(&format!("senders snapshot: {err}"));
-            Vec::new()
-        });
+        let clients = match profile.is_empty() {
+            true => Vec::new(),
+            false => self
+                .store
+                .for_profile(profile)
+                .clients("")
+                .await
+                .unwrap_or_else(|err| {
+                    self.logf(&format!("senders snapshot: {err}"));
+                    Vec::new()
+                }),
+        };
         let senders = clients.into_iter().map(Client::into_sender).collect();
         let serves_mcp =
             self.on(&EXTERNAL_MCP_ENABLED) && self.enrollment_status().is_home() && !relayed;
@@ -347,7 +354,8 @@ impl Daemon {
         };
         let sender = client.clone().into_sender();
         let hash = token_hash(&token);
-        let added = self.store.add_client(client, &hash, senders_changed());
+        let store = self.store.for_profile(&profile_id);
+        let added = store.add_client(client, &hash, senders_changed());
         if let Err(err) = added.await {
             let _ = conn.send(&refused(err)).await;
             return false;
@@ -359,9 +367,7 @@ impl Daemon {
             ..Response::default()
         };
         if conn.send(&paired).await.is_err() {
-            let removed = self
-                .store
-                .delete_client(&profile_id, &id, senders_changed());
+            let removed = store.delete_client(&id, senders_changed());
             if let Err(err) = removed.await {
                 self.logf(&format!("senders: {name} left the pairing before its token arrived, and deleting it failed: {err}"));
             }
@@ -389,7 +395,12 @@ impl Daemon {
         if let Decision::AllowedIn { profile_id } = &decision {
             let profile = self.store.live_profile(profile_id).await?;
             let name = &waiting.request.name;
-            if self.store.client_name_taken(&profile.id, name).await? {
+            if self
+                .store
+                .for_profile(&profile.id)
+                .client_name_taken(name)
+                .await?
+            {
                 let noun = match waiting.request.kind.as_deref() {
                     Some(CLIENT_KIND_MCP) => "an MCP client",
                     _ => "a sender",
@@ -441,8 +452,9 @@ impl Daemon {
         kind: &str,
     ) -> Result<(), HandlerError> {
         let id = &profile.id;
+        let store = self.store.for_profile(id);
         if m.all.unwrap_or_default() {
-            let revoked = self.store.revoke_all_clients(id, kind, senders_changed());
+            let revoked = store.revoke_all_clients(kind, senders_changed());
             let count = revoked.await?;
             let kind = if kind.is_empty() { "live" } else { kind };
             self.logf(&format!(
@@ -450,9 +462,7 @@ impl Daemon {
             ));
         } else {
             let sender = m.sender.trim();
-            let revoked = self
-                .store
-                .revoke_client(id, sender, kind, senders_changed());
+            let revoked = store.revoke_client(sender, kind, senders_changed());
             let named = quote(&m.sender);
             if !revoked.await? {
                 let profile = quote(&profile.name);
@@ -540,12 +550,9 @@ impl Daemon {
 
     async fn sessions_for_sender(&self, token: &str) -> Result<Vec<SenderSession>, HandlerError> {
         let sender = self.require_paired_sender(token).await?;
-        let mut focused = self.store.session_focus_times().await?;
-        let sessions = self
-            .store
-            .for_profile(&sender.profile_id)
-            .sessions("")
-            .await;
+        let store = self.store.for_profile(&sender.profile_id);
+        let mut focused = store.session_focus_times().await?;
+        let sessions = store.sessions("").await;
         let mut listed = Vec::new();
         for session in sessions.into_iter().filter(reads_inbox_doorbells) {
             let host_label = match &session.host {

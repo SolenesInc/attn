@@ -568,7 +568,7 @@ impl Store {
     }
 
     /// Go's Get: the session while it is open.
-    pub async fn session(&self, id: &str) -> Option<Session> {
+    pub(crate) async fn session(&self, id: &str) -> Option<Session> {
         let id = id.to_string();
         let read = self.0.read(move |files| Ok(files.open_session(&id).0));
         read.await.unwrap_or_default()
@@ -586,7 +586,7 @@ impl Store {
     }
 
     /// Go's List: the open sessions by their label, of one state or of any for "".
-    pub async fn sessions(&self, state: &str) -> Vec<Session> {
+    pub(crate) async fn sessions(&self, state: &str) -> Vec<Session> {
         let state = state.to_string();
         let read = move |files: &Files| {
             let mut seen = HashSet::new();
@@ -602,7 +602,7 @@ impl Store {
     }
 
     /// No profile has no sessions.
-    pub async fn sessions_of_profile(&self, profile_id: &str, state: &str) -> Vec<Session> {
+    pub(crate) async fn sessions_of_profile(&self, profile_id: &str, state: &str) -> Vec<Session> {
         if profile_id.is_empty() {
             return Vec::new();
         }
@@ -611,7 +611,7 @@ impl Store {
         sessions
     }
 
-    pub async fn started_conversation_directories(&self, profile_id: &str) -> Vec<String> {
+    pub(crate) async fn started_conversation_directories(&self, profile_id: &str) -> Vec<String> {
         self.started(
             profile_id,
             "SELECT DISTINCT s.directory FROM sessions s LEFT JOIN session_runtime r ON r.session_id = s.id
@@ -620,7 +620,7 @@ impl Store {
         .await
     }
 
-    pub async fn started_repository_origins(&self, profile_id: &str) -> Vec<String> {
+    pub(crate) async fn started_repository_origins(&self, profile_id: &str) -> Vec<String> {
         self.started(
             profile_id,
             "SELECT DISTINCT r.repository_origin FROM sessions s JOIN session_runtime r ON r.session_id = s.id
@@ -654,7 +654,7 @@ impl Store {
     }
 
     /// The facts are in the log only if the session is open.
-    pub async fn update_session_label(
+    pub(crate) async fn update_session_label(
         &self,
         id: &str,
         label: &str,

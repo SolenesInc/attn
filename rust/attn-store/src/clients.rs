@@ -72,7 +72,7 @@ fn is_due(last_used: &str, at: SystemTime) -> bool {
 
 impl Store {
     /// The live clients of a profile, of one kind or, without one, of all.
-    pub async fn clients(&self, profile_id: &str, kind: &str) -> Result<Vec<Client>> {
+    pub(crate) async fn clients(&self, profile_id: &str, kind: &str) -> Result<Vec<Client>> {
         let (profile_id, kind) = (profile_id.to_string(), kind.to_string());
         let list = move |files: &Files| {
             let query = format!(
@@ -83,7 +83,7 @@ impl Store {
         self.0.read(list).await
     }
 
-    pub async fn add_client(
+    pub(crate) async fn add_client(
         &self,
         client: Client,
         token_hash: &str,
@@ -112,7 +112,7 @@ impl Store {
         self.0.locked(add).await
     }
 
-    pub async fn client_name_taken(&self, profile_id: &str, name: &str) -> Result<bool> {
+    pub(crate) async fn client_name_taken(&self, profile_id: &str, name: &str) -> Result<bool> {
         let (profile_id, name) = (profile_id.to_string(), name.to_string());
         let taken = move |files: &Files| {
             let query =
@@ -159,7 +159,7 @@ impl Store {
     }
 
     /// Whether the profile had a live client of that id or name, and of that kind when one is given.
-    pub async fn revoke_client(
+    pub(crate) async fn revoke_client(
         &self,
         profile_id: &str,
         id_or_name: &str,
@@ -171,7 +171,7 @@ impl Store {
         Ok(self.change_clients(revoke, args.into(), facts).await? > 0)
     }
 
-    pub async fn revoke_all_clients(
+    pub(crate) async fn revoke_all_clients(
         &self,
         profile_id: &str,
         kind: &str,
@@ -182,7 +182,7 @@ impl Store {
         self.change_clients(revoke, args.into(), facts).await
     }
 
-    pub async fn delete_client(
+    pub(crate) async fn delete_client(
         &self,
         profile_id: &str,
         id: &str,

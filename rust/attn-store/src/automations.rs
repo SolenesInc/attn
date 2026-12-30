@@ -743,7 +743,7 @@ impl Store {
     /// An `id` of 0 makes a new definition. An empty `changed_fact` appends no
     /// event.
     #[allow(clippy::too_many_arguments)]
-    pub async fn upsert_automation_definition_with_launch(
+    pub(crate) async fn upsert_automation_definition_with_launch(
         &self,
         id: i64,
         name: &str,
@@ -855,7 +855,7 @@ impl Store {
 
     /// The definition, and whether it changed. None when no live definition has the id. A definition that was as asked
     /// appends none of the facts.
-    pub async fn set_automation_enabled(
+    pub(crate) async fn set_automation_enabled(
         &self,
         id: i64,
         enabled: bool,
@@ -900,11 +900,14 @@ impl Store {
         }
     }
 
-    pub async fn automation_definition(&self, id: i64) -> Result<Option<AutomationDefinition>> {
+    pub(crate) async fn automation_definition(
+        &self,
+        id: i64,
+    ) -> Result<Option<AutomationDefinition>> {
         self.definition_where("id=? AND deleted_at=''", id).await
     }
 
-    pub async fn automation_definition_including_deleted(
+    pub(crate) async fn automation_definition_including_deleted(
         &self,
         id: i64,
     ) -> Result<Option<AutomationDefinition>> {
@@ -1119,7 +1122,7 @@ impl Store {
     }
 
     /// The live definitions of every profile.
-    pub async fn automation_definitions(&self) -> Result<Vec<AutomationDefinition>> {
+    pub(crate) async fn automation_definitions(&self) -> Result<Vec<AutomationDefinition>> {
         self.0
             .read(|files| {
                 Ok(definitions_where(
@@ -1257,7 +1260,7 @@ impl Store {
             .await
     }
 
-    pub async fn automation_schedule_cursor(
+    pub(crate) async fn automation_schedule_cursor(
         &self,
         definition_id: i64,
     ) -> Result<Option<SystemTime>> {
@@ -1528,7 +1531,7 @@ impl Store {
             .await
     }
 
-    pub async fn automation_run(&self, id: &str) -> Result<Option<AutomationRun>> {
+    pub(crate) async fn automation_run(&self, id: &str) -> Result<Option<AutomationRun>> {
         let id = id.to_string();
         self.0.read(move |files| run_of(files.home(), &id)).await
     }
@@ -1549,7 +1552,7 @@ impl Store {
             .await
     }
 
-    pub async fn automation_runs_with_occurrence_keys(
+    pub(crate) async fn automation_runs_with_occurrence_keys(
         &self,
         definition_id: i64,
         limit: i64,
@@ -1624,7 +1627,7 @@ impl Store {
             .await
     }
 
-    pub async fn automation_provenance_record(
+    pub(crate) async fn automation_provenance_record(
         &self,
         run_id: &str,
     ) -> Result<Option<AutomationProvenanceRecord>> {

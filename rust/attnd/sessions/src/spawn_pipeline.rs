@@ -191,7 +191,12 @@ impl Daemon {
         if is_shell && asked == Kind::Chat.as_str() {
             return Err("a shell runs only in a terminal session".into());
         }
-        let Some(session) = self.store.session(&msg.id).await else {
+        let Some(session) = self
+            .store
+            .across_profiles("check existing session kind during spawn validation")
+            .session(&msg.id)
+            .await
+        else {
             let agent = quote(&msg.agent);
             return match asked {
                 "" => Ok(Kind::default()),
@@ -216,7 +221,12 @@ impl Daemon {
         !policy.from_ledger
             && !conversation.is_empty()
             && deref(&msg.resume_session_id) == conversation
-            && self.store.session(&msg.id).await.is_some()
+            && self
+                .store
+                .across_profiles("check whether existing session is open when adding terminal")
+                .session(&msg.id)
+                .await
+                .is_some()
     }
 
     async fn validate_spawn_prelock(
@@ -230,7 +240,12 @@ impl Daemon {
             let choices = self.harness_choices().await;
             return Err(format!("spawn_session names no agent: name {choices}").into());
         }
-        let is_open = self.store.session(&msg.id).await.is_some();
+        let is_open = self
+            .store
+            .across_profiles("check whether spawn target session is open")
+            .session(&msg.id)
+            .await
+            .is_some();
         let starts_session = policy.from_ledger || policy.resumes_launch || !is_open;
         let is_shell = agent == AGENT_SHELL;
         let harness = self.harnesses().find(&agent);
@@ -308,13 +323,26 @@ impl Daemon {
             .into());
         }
         let profile = self.live_launch_profile(&msg.profile_id).await?;
-        if policy.only_if_hidden && self.store.session(&msg.id).await.is_none() {
+        if policy.only_if_hidden
+            && self
+                .store
+                .across_profiles("check whether hidden session is still open before spawn")
+                .session(&msg.id)
+                .await
+                .is_none()
+        {
             return Err(self.session_closed(&format!("show session {}", msg.id)));
         }
         let adds_terminal = self.adds_terminal(&msg, &policy).await;
         let mut placement = msg.placement.as_ref().map(LaunchPlacement::requested);
         if policy.launch_placement.is_some() || placement.is_none() {
-            let placed = !adds_terminal && self.store.session_placement(&msg.id).await?.is_some();
+            let placed = !adds_terminal
+                && self
+                    .store
+                    .across_profiles("check existing session placement before spawn")
+                    .session_placement(&msg.id)
+                    .await?
+                    .is_some();
             if !placed {
                 placement = Some(match policy.launch_placement.clone() {
                     Some(given) => given,
@@ -398,7 +426,11 @@ impl Daemon {
         if req.placement.is_none() || req.adds_terminal {
             return Ok(());
         }
-        let placement = self.store.session_placement(id).await;
+        let placement = self
+            .store
+            .across_profiles("check whether existing session is already placed")
+            .session_placement(id)
+            .await;
         let placement =
             placement.map_err(|err| err.context(format!("read the placement of session {id}")))?;
         match placement {
@@ -417,7 +449,11 @@ impl Daemon {
     ) -> Result<(), Error> {
         let id = req.msg.id.clone();
         req.started_at = self.clock.wall();
-        req.existing = self.store.session(&id).await;
+        req.existing = self
+            .store
+            .across_profiles("load existing session to verify profile ownership during spawn")
+            .session(&id)
+            .await;
         if req.adds_terminal {
             if req.existing.is_none() {
                 return Err(self.session_closed(&format!("session {id}")));
@@ -478,7 +514,13 @@ impl Daemon {
         let Some(parent) = self.satellite_parent_of(from).await else {
             return String::new();
         };
-        let beside = self.store.session_placement(&parent).await.ok().flatten();
+        let beside = self
+            .store
+            .for_profile(&req.profile.id)
+            .session_placement(&parent)
+            .await
+            .ok()
+            .flatten();
         let beside =
             beside.filter(|beside| beside.desktop_id == placement.target_desktop(&req.profile));
         beside.map(|_| parent).unwrap_or_default()
@@ -486,12 +528,15 @@ impl Daemon {
 
     /// The agent that a shell started from the session belongs to.
     pub async fn satellite_parent_of(&self, base: &str) -> Option<String> {
-        let base = self.store.session(base).await?;
+        let store = self
+            .store
+            .across_profiles("resolve satellite parent session by id");
+        let base = store.session(base).await?;
         let parent = match base.agent == AGENT_SHELL {
             true => deref(&base.parent_session_id).trim().to_string(),
             false => base.id,
         };
-        self.store.session(&parent).await.map(|parent| parent.id)
+        store.session(&parent).await.map(|parent| parent.id)
     }
 
     pub async fn resume_target(&self, agent: &str, session: &str, requested: &str) -> String {
@@ -724,7 +769,13 @@ impl Daemon {
             self.launch_committed(terminal, false, &agent.profile, &run)
                 .await;
         }
-        if self.store.session(session).await.is_none() {
+        if self
+            .store
+            .across_profiles("check whether session exists during spawn rollback")
+            .session(session)
+            .await
+            .is_none()
+        {
             self.forget_monitor(session).await;
         }
         if !terminal.is_empty() {
@@ -734,7 +785,12 @@ impl Daemon {
     }
 
     async fn spawn_shown_label(&self, req: &SpawnRequest) -> String {
-        if let Some(session) = self.store.session(&req.msg.id).await {
+        if let Some(session) = self
+            .store
+            .across_profiles("read existing session label during spawn")
+            .session(&req.msg.id)
+            .await
+        {
             return session.label;
         }
         match req.chosen_label() {
@@ -1168,7 +1224,11 @@ impl Daemon {
         plan: &SpawnPlan,
     ) -> Result<(), Error> {
         let id = req.msg.id.clone();
-        let current = self.store.session(&id).await;
+        let current = self
+            .store
+            .across_profiles("confirm spawned session is still open before committing")
+            .session(&id)
+            .await;
         let closing = self.store.session_close_intentional_checked(&id).await;
         let Some(session) = current.filter(|_| !closing.unwrap_or_default()) else {
             let cleaned = self.cleanup_spawned_runtime(req, plan).await;
@@ -1220,7 +1280,8 @@ impl Daemon {
         if self.is_here(host) {
             let here = self.store.machine_id();
             self.store
-                .upsert_recent_location(profile, here, cwd, "")
+                .for_profile(profile)
+                .upsert_recent_location(here, cwd, "")
                 .await;
             return;
         }
@@ -1229,7 +1290,8 @@ impl Daemon {
         self.life.go("recordRemoteRecentLocation", async move {
             let (folder, root) = d.resolve_remote_recent_location(&host, &cwd).await;
             d.store
-                .upsert_recent_location(&profile, &host, &folder, &root)
+                .for_profile(&profile)
+                .upsert_recent_location(&host, &folder, &root)
                 .await;
             pausepoint::at(pausepoints::REMOTE_RECENT_RECORDED).await;
         });
@@ -1360,9 +1422,10 @@ impl Daemon {
     /// The open session that has the conversation in its harness's server.
     async fn server_holder(&self, profile: &str, host: &str, conversation: &str) -> Option<String> {
         let machine = self.machine_for(host);
-        let store = &self.store;
-        let holder = store
-            .open_session_holding_on_host(profile, machine.id(), conversation)
+        let holder = self
+            .store
+            .for_profile(profile)
+            .open_session_holding_on_host(machine.id(), conversation)
             .await;
         let held = !holder.is_empty() && self.lifetime(&holder).await == Lifetime::InServer;
         held.then_some(holder)
@@ -1513,7 +1576,13 @@ impl Daemon {
             return Err(format!("session {id} is closing").into());
         }
         if req.policy.only_if_hidden && !self.hidden(&id).await {
-            if self.store.session(&id).await.is_none() {
+            if self
+                .store
+                .across_profiles("check whether hidden session closed before showing")
+                .session(&id)
+                .await
+                .is_none()
+            {
                 return Err(self.session_closed(&format!("show session {id}")));
             }
             return Ok(Placed {
@@ -1560,7 +1629,13 @@ impl Daemon {
         launch_closing: bool,
     ) {
         let id = &*failing.id;
-        if self.store.session(id).await.is_none() {
+        if self
+            .store
+            .across_profiles("check whether failed spawn session is still open")
+            .session(id)
+            .await
+            .is_none()
+        {
             return;
         }
         if self.is_session_launching(id).await {

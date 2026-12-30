@@ -99,7 +99,13 @@ impl Daemon {
             view.state.state
         );
         pausepoint::at(&point).await;
-        if self.store.session(session).await.is_none() {
+        if self
+            .store
+            .across_profiles("checks whether the session is still open before saving monitor view")
+            .session(session)
+            .await
+            .is_none()
+        {
             return Ok(());
         }
         let host = self.store.session_host(session).await;

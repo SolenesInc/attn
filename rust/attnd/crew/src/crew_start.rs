@@ -219,7 +219,11 @@ impl Daemon {
         let _starting = self.crew.starts.lock().await;
         let member = self.crew_member(key).await?;
         if let Ok(session) = self.crew_live_session(&member).await? {
-            let open = self.store.session(&session).await;
+            let open = self
+                .store
+                .for_profile(&member.profile_id)
+                .session(&session)
+                .await;
             return Ok(CrewStartResult {
                 already_in_session: true,
                 profile_id: open.map(|open| open.profile_id).unwrap_or_default(),

@@ -110,7 +110,13 @@ impl WorktreeAccess {
             return false;
         }
         let path = canonical(path).await;
-        let saved = d.store.saved_checkouts_for("", &path, "").await;
+        let saved = d
+            .store
+            .across_profiles(
+                "worktree sweep access checks whether another profile owns saved checkouts at path",
+            )
+            .saved_checkouts_for("", &path, "")
+            .await;
         !saved
             .unwrap_or_default()
             .iter()
@@ -406,7 +412,14 @@ impl Daemon {
         access: &WorktreeAccess,
     ) -> Vec<SavedWorktree> {
         let rows = match access.profile.as_str() {
-            "" => self.store.saved_checkouts(main_repo).await,
+            "" => {
+                self.store
+                    .across_profiles(
+                        "unscoped worktree list reads saved checkouts across all profiles",
+                    )
+                    .saved_checkouts(main_repo)
+                    .await
+            }
             profile => {
                 let store = self.store.for_profile(profile);
                 store.saved_checkouts(main_repo).await

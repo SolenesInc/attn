@@ -38,7 +38,11 @@ impl Daemon {
     }
 
     pub async fn launch_exit(&self, session: &str, exit: &Exit) -> LaunchOutcome {
-        let saved = self.store.session_exit_screen(session).await;
+        let saved = self
+            .store
+            .across_profiles("read saved exit screen for exited launch")
+            .session_exit_screen(session)
+            .await;
         let bare = || SessionExitScreen {
             session_id: session.into(),
             exit_code: exit.code,
@@ -71,9 +75,12 @@ impl Daemon {
             Ok(pending) => pending,
             Err(err) => return self.logf(&format!("load pending delegation launches: {err}")),
         };
+        let store = self
+            .store
+            .across_profiles("watch recovered pending delegation launches");
         for record in pending {
             let session = record.operation.session_id;
-            if self.store.session(&session).await.is_some() {
+            if store.session(&session).await.is_some() {
                 self.sessions.launch_watches().keep_recovered(&session);
             }
         }

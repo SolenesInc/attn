@@ -79,6 +79,7 @@ impl Daemon {
                 ("", "") => None,
                 ("", session) => self
                     .store
+                    .across_profiles("relative place lookup reads asking session directory")
                     .session(session)
                     .await
                     .map(|session| session.directory),

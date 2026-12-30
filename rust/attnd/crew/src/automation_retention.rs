@@ -216,7 +216,13 @@ impl Daemon {
         if !snapshot.bot.is_empty() {
             return Ok(None);
         }
-        if self.store.session(session).await.is_some() {
+        if self
+            .store
+            .for_profile(&run.profile_id)
+            .session(session)
+            .await
+            .is_some()
+        {
             return Ok(Some(Kept::LiveSession));
         }
         let bound = self
