@@ -160,7 +160,7 @@ func (d *outpostDesk) there(name string) string { return filepath.Join(d.ctl, "o
 // run asks for a command from the tile and returns what waits for its answer.
 func (d *outpostDesk) run(name string, args protocol.RecordUnknown) func() protocol.RunModuleCommandResultEvent {
 	d.t.Helper()
-	return d.runOn(&protocol.ModuleRunTile{DesktopID: "asks", TileID: "a-1-screen", Subject: map[string]any{"path": d.file, "machine": d.pair.Host}}, name, args)
+	return d.runOn(&protocol.ModuleRunTile{DesktopID: "asks", TileID: "a-1-screen", Subject: map[string]any{"attn": "file", "path": d.file, "machine": d.pair.Host}}, name, args)
 }
 
 func (d *outpostDesk) runOn(tile *protocol.ModuleRunTile, name string, args protocol.RecordUnknown) func() protocol.RunModuleCommandResultEvent {

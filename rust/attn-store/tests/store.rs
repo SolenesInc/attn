@@ -453,9 +453,11 @@ async fn a_modules_tile_keeps_its_file_when_its_outpost_is_pinned_under_a_new_id
     };
     let shown_on = |machine: &str| {
         let subjects = [
-            json!({"machine": machine, "path": "/srv/a <b>.mp4"}),
-            json!({"machine": "other", "path": "/srv/demo.mp4"}),
-            json!({"path": "/srv/box.mp4"}),
+            json!({"attn": "file", "machine": machine, "path": "/srv/a <b>.mp4"}),
+            json!({"attn": "folder", "machine": machine, "path": "/srv/dir"}),
+            json!({"attn": "file", "machine": "other", "path": "/srv/demo.mp4"}),
+            json!({"attn": "file", "path": "/srv/box.mp4"}),
+            json!({"machine": "box", "path": "/srv/untagged.mp4"}),
             json!({"machine": "box"}),
         ];
         let tiles = (subjects.into_iter().enumerate())
