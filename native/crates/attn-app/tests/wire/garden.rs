@@ -506,6 +506,36 @@ fn push(world: &mut World, seeds: Vec<Seed>) {
     world.settle();
 }
 
+pub(super) fn switch_profile(world: &mut World, id: &str, seeds: Vec<Seed>) {
+    world
+        .daemon
+        .emit(attn_protocol::ProfileArrangementChangedMessage {
+            profile: Profile {
+                id: id.into(),
+                name: id.into(),
+                current_desktop_id: format!("d-{id}"),
+                revision: 1,
+                ..Profile::default()
+            },
+            desktops: vec![attn_protocol::Desktop {
+                id: format!("d-{id}"),
+                name: id.into(),
+                profile_id: id.into(),
+                order_key: "k1".into(),
+                ..attn_protocol::Desktop::default()
+            }],
+            ..attn_protocol::ProfileArrangementChangedMessage::new()
+        });
+    let total = seeds.len() as i64;
+    world.daemon.emit(GardenSeedsUpdatedMessage {
+        profile_id: id.into(),
+        seeds,
+        total,
+        ..GardenSeedsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
 /// The garden's rows on screen, by title, in order.
 fn rows(world: &World) -> Vec<String> {
     world

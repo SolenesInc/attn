@@ -7,7 +7,7 @@ use attn_ui::system::{
 use attn_ui::{Tokens, glyph};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 
-use super::{Automations, DRAWER, commands, form};
+use super::{DRAWER, ProfileState, commands, form};
 use crate::State;
 
 pub(crate) fn pull_request_field(definition: i64) -> String {
@@ -15,10 +15,9 @@ pub(crate) fn pull_request_field(definition: i64) -> String {
 }
 
 pub(crate) fn drawer(state: &State, t: &Tokens) -> El {
-    let automations = &state.window.automations;
-    let body = match &automations.form {
+    let body = match &state.window.automations.form {
         Some(form) => form::view(state, form, t),
-        None => list(automations, &state.facts.harnesses, t),
+        None => list(&state.window.profile.automations, &state.facts.harnesses, t),
     };
     col()
         .key(DRAWER)
@@ -56,7 +55,7 @@ fn new_button(key: &str, t: &Tokens) -> El {
         .into()
 }
 
-fn list(automations: &Automations, harnesses: &[attn_protocol::Harness], t: &Tokens) -> El {
+fn list(automations: &ProfileState, harnesses: &[attn_protocol::Harness], t: &Tokens) -> El {
     let mut sheet = Sheet::new("automations.sheet", "Automations")
         .body_key("automations.body")
         .aside(new_button("automations.new", t))
@@ -106,7 +105,7 @@ fn note(key: String, said: String, t: &Tokens) -> Block {
 }
 
 fn definition_row(
-    automations: &Automations,
+    automations: &ProfileState,
     definition: &AutomationDefinitionSummary,
     harnesses: &[attn_protocol::Harness],
     t: &Tokens,
@@ -276,6 +275,7 @@ fn definition_row(
 fn pull_request_url(state: &mut State) -> &mut TextEdit {
     &mut state
         .window
+        .profile
         .automations
         .pull_request
         .as_mut()
@@ -284,7 +284,7 @@ fn pull_request_url(state: &mut State) -> &mut TextEdit {
 }
 
 fn pull_request_prompt(
-    automations: &Automations,
+    automations: &ProfileState,
     prompt: &super::PullRequestPrompt,
     t: &Tokens,
 ) -> Block {
@@ -295,7 +295,7 @@ fn pull_request_prompt(
         .placeholder("https://github.com/owner/repo/pull/42")
         .on_edit(pull_request_url)
         .on_change(|state: &mut State, _: &mut Tx| {
-            if let Some(prompt) = state.window.automations.pull_request.as_mut() {
+            if let Some(prompt) = state.window.profile.automations.pull_request.as_mut() {
                 prompt.missing = false;
             }
         })
@@ -343,7 +343,7 @@ fn pull_request_prompt(
     Block::custom("automations.trust.prompt.block", prompt_el)
 }
 
-fn runs(automations: &Automations, definition: &AutomationDefinitionSummary, t: &Tokens) -> Block {
+fn runs(automations: &ProfileState, definition: &AutomationDefinitionSummary, t: &Tokens) -> Block {
     let mut runs: Vec<&AutomationRunSummary> = automations
         .runs
         .get(&definition.id)
@@ -379,7 +379,7 @@ fn runs(automations: &Automations, definition: &AutomationDefinitionSummary, t: 
 }
 
 fn run_row(
-    automations: &Automations,
+    automations: &ProfileState,
     run: &AutomationRunSummary,
     t: &Tokens,
 ) -> (ListRow, Vec<Block>) {

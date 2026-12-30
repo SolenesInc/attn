@@ -56,7 +56,7 @@ impl Sheet<'_> {
         let t = self.t;
         let (verb, spot, shown) = board::VERBS.into_iter().find_map(|verb| {
             let spot = spot(&self.prefix, &here.id, verb);
-            let shown = self.garden.shown(&spot);
+            let shown = self.shown(&spot);
             (shown.writing || shown.failure.is_some()).then_some((verb, spot, shown))
         })?;
         let mut parts = Stack::tight().w_full();
@@ -110,6 +110,7 @@ impl Sheet<'_> {
 fn toggle(state: &mut State, open: Open, tx: &mut Tx) {
     let was_same = state
         .window
+        .profile
         .garden
         .state_menu
         .take()
@@ -127,12 +128,12 @@ fn toggle(state: &mut State, open: Open, tx: &mut Tx) {
         state
             .window
             .push_overlay(crate::focus::Overlay::GardenStateMenu, ret);
-        state.window.garden.state_menu = Some(open);
+        state.window.profile.garden.state_menu = Some(open);
     }
 }
 
 fn close(state: &mut State, tx: &mut Tx) {
-    if state.window.garden.state_menu.take().is_some() {
+    if state.window.profile.garden.state_menu.take().is_some() {
         state.window.garden.revision += 1;
         state
             .window
@@ -141,7 +142,7 @@ fn close(state: &mut State, tx: &mut Tx) {
 }
 
 fn choose(state: &mut State, open: &Open, verb: Verb, tx: &mut Tx) {
-    state.window.garden.state_menu = None;
+    state.window.profile.garden.state_menu = None;
     state.window.garden.revision += 1;
     state
         .window
@@ -186,19 +187,23 @@ fn commit(
         return;
     };
     let (done, home) = (spot.clone(), home.to_owned());
+    let profile_gen = state.current_profile_gen();
     board::send_move(
         state,
         seed,
         verb,
         (!words.is_empty()).then_some(words),
         force,
-        move |state, outcome, tx| done.finish(state, outcome, writing, &home, tx),
+        move |state, outcome, tx| {
+            let same_profile = state.current_profile_gen() == profile_gen;
+            done.finish(state, outcome, writing, &home, same_profile, tx);
+        },
         tx,
     );
 }
 
 pub(super) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
-    let Some(open) = state.window.garden.state_menu.clone() else {
+    let Some(open) = state.window.profile.garden.state_menu.clone() else {
         return;
     };
     let seed = super::lookup_seed(state, &open.seed);

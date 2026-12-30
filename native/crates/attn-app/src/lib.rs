@@ -194,7 +194,6 @@ pub struct State {
     capture_shortcut: quick_capture::shortcut::Global,
     daemon: Commands,
     requests: requests::Requests,
-    profile_gen: requests::ProfileGen,
     wall: WallClock,
     age_wake: Option<AgeWake>,
     menus: Option<Menus>,
@@ -283,11 +282,44 @@ impl State {
     }
 
     pub(crate) fn current_profile_gen(&self) -> requests::ProfileGen {
-        self.profile_gen
+        self.window.profile.generation
     }
 
-    fn advance_profile_gen(&mut self) {
-        self.profile_gen.advance();
+    pub(crate) fn sync_profile(&mut self, next: &str) {
+        if self.window.profile.id == next {
+            return;
+        }
+        let next_gen = self.window.profile.generation.next();
+        self.window.profile = shell::ProfileScope::new(next, next_gen);
+        self.window.leave_profile_overlays();
+        if self
+            .window
+            .ephemeral
+            .notice
+            .as_ref()
+            .is_some_and(|n| n.is_for_other_profile(next))
+        {
+            self.window.ephemeral.notice = None;
+        }
+        if self
+            .window
+            .callout
+            .as_ref()
+            .is_some_and(|c| c.is_for_other_profile(next))
+        {
+            self.window.callout = None;
+        }
+        self.window.garden.revision += 1;
+        self.window.machines.revision += 1;
+        self.terminals.reset_profile(next);
+        self.synced_domain_rev = 0;
+        self.drafts.reset_shared_rev();
+        self.readings.reset_shared_rev();
+        self.window.garden.reset_shared_rev();
+        if self.window.tile.is_none() {
+            self.shared.sync_garden_profile(next);
+            self.shared.sync_drafts_profile(next);
+        }
     }
 
     pub(crate) fn reset_ephemeral_window(&mut self, tx: &mut Tx) {
@@ -416,11 +448,9 @@ pub fn bind(
             let home_closed = facts.home_closes != state.facts.home_closes;
             let machine_lost = state.facts.machine.connected && !facts.machine.connected;
             let tiles_moved = !Arc::ptr_eq(&state.facts.moved_tiles, &facts.moved_tiles);
-            let profile_changed = state.facts.profiles.selected != facts.profiles.selected;
             let previous = std::mem::replace(&mut state.facts, facts);
-            if profile_changed {
-                state.advance_profile_gen();
-            }
+            let next_profile = state.facts.profiles.selected.clone();
+            state.sync_profile(&next_profile);
             if tiles_moved {
                 state.scripts.moved(&state.facts.moved_tiles);
                 state.module_pastes.moved(&state.facts.moved_tiles);
@@ -512,9 +542,6 @@ pub fn bind(
             quick_capture::shortcut::follow(state);
             sidebar::advance(state, tx);
             garden::follow(state, tx);
-            state
-                .shared
-                .sync_drafts_profile(&state.facts.profiles.selected);
             state.terminals.know_sessions(&state.facts);
             markdown::ids::follow(state);
             file_openers::follow(state);
@@ -554,7 +581,6 @@ pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
     let (was, is) = (connected(&state.facts), connected(&facts));
     let moved = (&state.facts.machine.id, &state.facts.machine.home)
         != (&facts.machine.id, &facts.machine.home);
-    let profile_changed = state.facts.profiles.selected != facts.profiles.selected;
     let home_closed = facts.home_closes != state.facts.home_closes;
     let machine_lost = state.facts.machine.connected && !facts.machine.connected;
     let tiles_moved = !Arc::ptr_eq(&state.facts.moved_tiles, &facts.moved_tiles);
@@ -562,12 +588,8 @@ pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
     if keymap_changed {
         state.keymap = keymap;
     }
-    if profile_changed {
-        state.advance_profile_gen();
-        state.synced_domain_rev = 0;
-        state.drafts.reset_shared_rev();
-        state.window.garden.reset_shared_rev();
-    }
+    let next_profile = state.facts.profiles.selected.clone();
+    state.sync_profile(&next_profile);
     if tiles_moved {
         state.scripts.moved(&state.facts.moved_tiles);
         state.module_pastes.moved(&state.facts.moved_tiles);
@@ -605,7 +627,6 @@ pub(crate) fn follow_tile_window(state: &mut State, tx: &mut Tx) {
     state.tick_tile_window(tx);
     harness::logo::follow(state, tx);
     machines::follow(state);
-    garden::sync_profile(state);
     sync_shared_domains(state, tx.clock());
     garden::follow(state, tx);
     state.terminals.know_sessions(&state.facts);
@@ -801,7 +822,8 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             && shell::follow_details(state))
         | ((home::shown(state) || state.window.pull_requests.has_active_work())
             && home::pull_requests::poll(state, now));
-    let automated = (automations::is_open(state) || !state.window.automations.running.is_empty())
+    let automated = (automations::is_open(state)
+        || !state.window.profile.automations.running.is_empty())
         && automations::poll(state, now, tx);
     let pointed = desktop::header_pop::follow_hosts(state, tx)
         | sidebar::bar_peek::follow(state)

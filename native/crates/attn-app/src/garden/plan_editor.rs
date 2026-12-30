@@ -312,7 +312,7 @@ pub(crate) fn submit_annotate(state: &mut State, editor_key: &str, tx: &mut Tx) 
     let source = drafts::Source::Seed(seed_id.clone());
     let uri = source.uri();
     let now_ms = state.window.now_ms;
-    let body = super::shown_seed(&state.window.garden, super::seeds(state), &seed_id)
+    let body = super::shown_seed(&state.window.profile.garden, super::seeds(state), &seed_id)
         .map(|s| s.body.clone())
         .unwrap_or_default();
 
@@ -489,7 +489,7 @@ struct WantedSurface {
 fn wanted_surfaces(state: &State) -> Vec<WantedSurface> {
     let mut out = Vec::new();
     let a1_flag = setting::on(&state.facts.settings, ATTN_DOCS_ENABLED);
-    let garden = &state.window.garden;
+    let garden = &state.window.profile.garden;
     let seeds = super::seeds(state);
 
     let mut consider = |editor_key: String, seed_id: String, read_only: bool| {
@@ -543,7 +543,7 @@ fn wanted_surfaces(state: &State) -> Vec<WantedSurface> {
     }
     if super::mode(state) != super::Mode::Closed
         && !super::shows_board(state)
-        && let Some(seed_id) = state.window.garden.trail.last()
+        && let Some(seed_id) = state.window.profile.garden.trail.last()
     {
         consider(editor_key("garden"), seed_id.clone(), false);
     }
@@ -609,7 +609,11 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let mut to_attach = Vec::new();
     for w in wanted {
         let (seed_profile, needs_replace, next_raw_doc) = {
-            let shown = super::shown_seed(&state.window.garden, super::seeds(state), &w.seed_id);
+            let shown = super::shown_seed(
+                &state.window.profile.garden,
+                super::seeds(state),
+                &w.seed_id,
+            );
             let prof = shown
                 .map(|s| s.profile_id.as_str())
                 .filter(|p| !p.is_empty())
@@ -636,8 +640,11 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
 
         if needs_replace {
             let built = {
-                let shown =
-                    super::shown_seed(&state.window.garden, super::seeds(state), &w.seed_id);
+                let shown = super::shown_seed(
+                    &state.window.profile.garden,
+                    super::seeds(state),
+                    &w.seed_id,
+                );
                 make_editor(shown, w.read_only)
             };
             detach_and_remove(state, &w.editor_key);

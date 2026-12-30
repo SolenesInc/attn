@@ -28,7 +28,7 @@ pub(crate) fn rows(state: &State, query: &str, each_tab: bool) -> Vec<Row> {
         .flatten();
     let lines = model::desktop_lines(
         facts,
-        Some(&state.window.garden),
+        Some(&state.window.profile.garden),
         Some(&state.notebook),
         Some(&state.shared),
         false,

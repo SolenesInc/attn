@@ -13,7 +13,7 @@ impl Sheet<'_> {
     pub(super) fn authorization(&self, here: &Seed) -> Block {
         let t = self.t;
         let spot = Spot::new(&self.prefix, &here.id, "authorization");
-        let shown = self.garden.shown(&spot);
+        let shown = self.shown(&spot);
         let authorization = here.authorization.as_ref();
         let written = authorization.map_or("", |a| a.text.as_str()).to_owned();
         let mut section: Section = self.section("authorization", "Authorization");

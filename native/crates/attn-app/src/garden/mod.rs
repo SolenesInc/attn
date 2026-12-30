@@ -34,7 +34,7 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 use crate::State;
 use crate::action::Action;
 use crate::keymap::Press;
-use crate::requests::Refused;
+use crate::requests::{Refused, Scope, SlotKey};
 use crate::shell::Drawer;
 
 pub(crate) use reading::{SeedRead, home_of, read_here, read_seed, reads_in, tile_doc, tile_view};
@@ -52,7 +52,7 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     beds::overlay(state, t, layers);
     state_menu::overlay(state, t, layers);
     plan_editor::menus(state, t, layers);
-    if let Some(confirm) = &state.window.garden.cancel_wait {
+    if let Some(confirm) = &state.window.profile.garden.cancel_wait {
         cancel_wait_dialog(confirm, t, layers);
     }
 }
@@ -83,7 +83,7 @@ pub(crate) fn ask_cancel_wait(
         .clone()
         .map(|key| crate::focus::FocusReturn::Control { key, ring: true })
         .unwrap_or_else(|| crate::focus::FocusReturn::from_tx(tx));
-    state.window.garden.cancel_wait = Some(CancelWaitConfirm {
+    state.window.profile.garden.cancel_wait = Some(CancelWaitConfirm {
         seed_id: seed_id.to_owned(),
         tender: tender.to_owned(),
     });
@@ -97,7 +97,7 @@ pub(crate) fn ask_cancel_wait(
 }
 
 fn dismiss_cancel_wait(state: &mut State, tx: &mut Tx) {
-    if state.window.garden.cancel_wait.take().is_some() {
+    if state.window.profile.garden.cancel_wait.take().is_some() {
         state
             .window
             .pop_overlay(crate::focus::Overlay::GardenCancelWait, tx);
@@ -105,7 +105,7 @@ fn dismiss_cancel_wait(state: &mut State, tx: &mut Tx) {
 }
 
 fn confirm_cancel_wait(state: &mut State, tx: &mut Tx) {
-    let Some(confirm) = state.window.garden.cancel_wait.take() else {
+    let Some(confirm) = state.window.profile.garden.cancel_wait.take() else {
         return;
     };
     state
@@ -330,20 +330,24 @@ pub(crate) struct Garden {
     full: bool,
     last: Option<Mode>,
     board: Option<bool>,
+    pub(crate) lens: beds::Lens,
+    pub(crate) revision: u64,
+    edits: HashMap<spot::Spot, spot::Edit>,
+    pub(super) plan_editors: plan_editor::PlanEditors,
+}
+
+#[derive(Default)]
+pub(crate) struct ProfileState {
     pub(crate) trail: Vec<String>,
     pub(crate) query: TextEdit,
     pub(crate) wide_in: Option<String>,
     pub(crate) walked: (String, usize),
     pub(crate) trail_open: bool,
     readings: HashMap<String, Reading>,
-    pub(crate) revision: u64,
-    edits: HashMap<spot::Spot, spot::Edit>,
     folds: HashSet<String>,
     pub(super) check_focus: Option<CheckFocus>,
     pub(crate) board_walk: board::Board,
-    last_profile: String,
     pub(crate) bed: beds::BedFilter,
-    pub(crate) lens: beds::Lens,
     pub(crate) bed_form: Option<beds::BedForm>,
     pub(crate) bed_picker: Option<beds::BedPicker>,
     state_menu: Option<state_menu::Open>,
@@ -351,7 +355,15 @@ pub(crate) struct Garden {
     pub(super) pages: HashMap<PageKey, PageBucket>,
     pub(super) search: SearchState,
     pending_open: Option<String>,
-    pub(super) plan_editors: plan_editor::PlanEditors,
+}
+
+impl ProfileState {
+    pub(crate) fn clear_overlays(&mut self) {
+        self.bed_form = None;
+        self.bed_picker = None;
+        self.state_menu = None;
+        self.cancel_wait = None;
+    }
 }
 
 impl Garden {
@@ -364,8 +376,8 @@ impl Garden {
         self.window_key = key;
     }
 
-    pub(crate) fn publish_reading(&self, profile: &str, id: &str) {
-        if let Some(reading) = self.readings.get(id).cloned() {
+    pub(crate) fn publish_reading(&self, profile: &str, id: &str, state: &ProfileState) {
+        if let Some(reading) = state.readings.get(id).cloned() {
             self.shared.publish_garden_reading(
                 profile,
                 id.to_owned(),
@@ -375,20 +387,9 @@ impl Garden {
         }
     }
 
-    pub(crate) fn publish_fold(&self, key: &str, open: bool) {
-        self.shared.publish_garden_fold(
-            &self.last_profile,
-            key.to_owned(),
-            open,
-            self.window_key.as_deref(),
-        );
-    }
-
-    pub(crate) fn clear_overlays(&mut self) {
-        self.bed_form = None;
-        self.bed_picker = None;
-        self.state_menu = None;
-        self.cancel_wait = None;
+    pub(crate) fn publish_fold(&self, profile: &str, key: &str, open: bool) {
+        self.shared
+            .publish_garden_fold(profile, key.to_owned(), open, self.window_key.as_deref());
     }
 
     pub(crate) fn reset_shared_rev(&mut self) {
@@ -415,8 +416,8 @@ pub(crate) fn sync_shared(state: &mut State) -> bool {
             .collect();
         (shared.revision, readings, shared.folds.clone())
     };
-    let garden = &mut state.window.garden;
-    garden.shared_rev = rev;
+    state.window.garden.shared_rev = rev;
+    let garden = &mut state.window.profile.garden;
     let mut changed = false;
     for (id, reading) in readings {
         let replace = match garden.readings.get(&id) {
@@ -441,13 +442,13 @@ pub(crate) fn sync_shared(state: &mut State) -> bool {
         changed = true;
     }
     if changed {
-        garden.revision += 1;
+        state.window.garden.revision += 1;
     }
     changed
 }
 
 fn clear_all_overlays(window: &mut crate::shell::Window) {
-    window.garden.clear_overlays();
+    window.profile.garden.clear_overlays();
     window.leave_overlay(crate::focus::Overlay::GardenBedForm);
     window.leave_overlay(crate::focus::Overlay::GardenBedPicker);
     window.leave_overlay(crate::focus::Overlay::GardenStateMenu);
@@ -562,11 +563,12 @@ pub(crate) fn has_keyboard(tx: &Tx) -> bool {
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
+    state.requests.cancel_slot(&SlotKey::GardenSearch);
     let window = &mut state.window;
     window.garden.full = false;
     clear_all_overlays(window);
-    window.garden.pages.clear();
-    window.garden.search = SearchState::default();
+    window.profile.garden.pages.clear();
+    window.profile.garden.search = SearchState::default();
     window.close_drawer(Drawer::Garden);
     plan_editor::detach_key(state, "garden.plan.editor");
     state.tick(tx);
@@ -576,7 +578,7 @@ pub(super) fn lookup_seed(state: &State, id: &str) -> Option<Arc<Seed>> {
     if let Some(seed) = seeds(state).iter().find(|s| s.id == id) {
         return Some(seed.clone());
     }
-    let garden = &state.window.garden;
+    let garden = &state.window.profile.garden;
     if let Some(seed) = garden.readings.get(id).and_then(|r| r.seed.as_ref()) {
         return Some(seed.clone());
     }
@@ -606,7 +608,7 @@ pub(super) fn lookup_seed(state: &State, id: &str) -> Option<Arc<Seed>> {
 }
 
 pub(crate) fn living_trail(state: &State) -> Vec<String> {
-    state.window.garden.trail.clone()
+    state.window.profile.garden.trail.clone()
 }
 
 fn shown_seeds(state: &State) -> HashSet<String> {
@@ -638,33 +640,7 @@ fn shown_seeds(state: &State) -> HashSet<String> {
     shown
 }
 
-pub(crate) fn sync_profile(state: &mut State) {
-    let selected_profile = state.facts.profiles.selected.clone();
-    if state.window.garden.last_profile != selected_profile {
-        if !state.window.garden.last_profile.is_empty() {
-            clear_all_overlays(&mut state.window);
-            let garden = &mut state.window.garden;
-            garden.bed = beds::BedFilter::All;
-            garden.readings.clear();
-            garden.folds.clear();
-            garden.trail.clear();
-            garden.wide_in = None;
-            garden.pending_open = None;
-            garden.pages.clear();
-            garden.search = SearchState::default();
-            garden.board_walk.clear_walk();
-            garden.shared_rev = 0;
-            garden.revision += 1;
-        }
-        if state.window.tile.is_none() {
-            state.shared.sync_garden_profile(&selected_profile);
-        }
-        state.window.garden.last_profile = selected_profile;
-    }
-}
-
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
-    sync_profile(state);
     let selected_profile = state.facts.profiles.selected.clone();
     mark_in_terminals(state);
     let shown = shown_seeds(state);
@@ -684,7 +660,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         *pushes = (garden, pushes.1 + 1);
     }
     let push = followed(state);
-    let readings = &mut state.window.garden.readings;
+    let readings = &mut state.window.profile.garden.readings;
     let before = readings.len();
     readings.retain(|id, _| shown.contains(id));
     if readings.len() != before {
@@ -698,6 +674,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     for id in shown {
         if state
             .window
+            .profile
             .garden
             .readings
             .get(&id)
@@ -744,7 +721,13 @@ fn followed(state: &State) -> Followed {
 
 fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
     let request_id = state.next_request_id();
-    let reading = state.window.garden.readings.entry(id.clone()).or_default();
+    let reading = state
+        .window
+        .profile
+        .garden
+        .readings
+        .entry(id.clone())
+        .or_default();
     let new_push = reading.asked.is_none_or(|at| at.0 != push.0);
     reading.asked = Some(push);
     reading.waiting = Some(request_id.clone());
@@ -757,15 +740,17 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
         ..SeedDocumentGetMessage::new()
     };
     let request_profile = state.facts.profiles.selected.clone();
-    state.ask_as(
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: None,
+    };
+    state.ask_scoped_as(
         request_id.clone(),
+        scope,
         &command,
         move |state, answer, tx| {
-            if state.facts.profiles.selected != request_profile {
-                return;
-            }
             let now = followed(state);
-            let garden = &mut state.window.garden;
+            let garden = &mut state.window.profile.garden;
             let Some(reading) = garden
                 .readings
                 .get_mut(&id)
@@ -828,7 +813,11 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
                         }
                     }
                     state.window.garden.revision += 1;
-                    state.window.garden.publish_reading(&request_profile, &id);
+                    state.window.garden.publish_reading(
+                        &request_profile,
+                        &id,
+                        &state.window.profile.garden,
+                    );
                     if trail_changed || missed_a_change {
                         follow(state, tx);
                     } else {
@@ -842,7 +831,7 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
                 }
                 Some(reply) => {
                     let in_live = seeds(state).iter().any(|s| s.id == id);
-                    let garden = &mut state.window.garden;
+                    let garden = &mut state.window.profile.garden;
                     if let Some(reading) = garden.readings.get_mut(&id) {
                         if !in_live {
                             reading.document = None;
@@ -870,7 +859,11 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
                 }
             }
             state.window.garden.revision += 1;
-            state.window.garden.publish_reading(&request_profile, &id);
+            state.window.garden.publish_reading(
+                &request_profile,
+                &id,
+                &state.window.profile.garden,
+            );
             if shrank_trail || missed_a_change {
                 follow(state, tx);
             }
@@ -882,7 +875,7 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
 fn bring_root_into_view(state: &mut State, root: &Seed) {
     let current_bed = beds::active_bed(state);
     if !beds::matches_bed(root, &current_bed) {
-        state.window.garden.bed = beds::filter_for_root(root);
+        state.window.profile.garden.bed = beds::filter_for_root(root);
     }
     if state.window.garden.lens != beds::Lens::All {
         let index = view::index(state);
@@ -908,7 +901,7 @@ fn wanted_pages(state: &State) -> Vec<PageKey> {
         return Vec::new();
     }
     if shows_board(state) {
-        let expanded = state.window.garden.board_walk.closed_open;
+        let expanded = state.window.profile.garden.board_walk.closed_open;
         return match board::current_plot(state) {
             Some(plot_id) if expanded || history_is_capped(state) => {
                 vec![PageKey::plot(state, &plot_id)]
@@ -917,7 +910,7 @@ fn wanted_pages(state: &State) -> Vec<PageKey> {
             _ => Vec::new(),
         };
     }
-    let query = search::parse(&state.window.garden.query.text);
+    let query = search::parse(&state.window.profile.garden.query.text);
     if query.searches || !(query.is.contains(&"closed") || query.is.contains(&"any")) {
         return Vec::new();
     }
@@ -941,22 +934,23 @@ pub(super) fn history_is_capped(state: &State) -> bool {
 
 fn sync_pages(state: &mut State, tx: &mut Tx) {
     if mode(state) == Mode::Closed {
-        if !state.window.garden.pages.is_empty() {
-            state.window.garden.pages.clear();
+        if !state.window.profile.garden.pages.is_empty() {
+            state.window.profile.garden.pages.clear();
         }
         return;
     }
     let profile = state.facts.profiles.selected.clone();
     let wanted = wanted_pages(state);
     let revision = state.facts.garden.revision;
-    let keep_cached = state.window.garden.pages.len() <= 4;
-    state.window.garden.pages.retain(|k, b| {
+    let keep_cached = state.window.profile.garden.pages.len() <= 4;
+    state.window.profile.garden.pages.retain(|k, b| {
         k.profile == profile
             && (wanted.contains(k) || (keep_cached && b.asked_revision == revision))
     });
     for key in wanted {
         if state
             .window
+            .profile
             .garden
             .pages
             .get(&key)
@@ -968,12 +962,18 @@ fn sync_pages(state: &mut State, tx: &mut Tx) {
 }
 
 pub(super) fn load_more_page(state: &mut State, key: PageKey, tx: &mut Tx) -> bool {
-    let cursor = state.window.garden.pages.get(&key).and_then(|bucket| {
-        if bucket.loading || bucket.loading_more || bucket.error.is_some() {
-            return None;
-        }
-        bucket.next_before.clone()
-    });
+    let cursor = state
+        .window
+        .profile
+        .garden
+        .pages
+        .get(&key)
+        .and_then(|bucket| {
+            if bucket.loading || bucket.loading_more || bucket.error.is_some() {
+                return None;
+            }
+            bucket.next_before.clone()
+        });
     let Some(cursor) = cursor else {
         return false;
     };
@@ -984,6 +984,7 @@ pub(super) fn load_more_page(state: &mut State, key: PageKey, tx: &mut Tx) -> bo
 pub(super) fn retry_page(state: &mut State, key: PageKey, tx: &mut Tx) {
     let cursor = state
         .window
+        .profile
         .garden
         .pages
         .get(&key)
@@ -1056,7 +1057,13 @@ enum Page {
 }
 
 fn refresh_page(state: &mut State, key: PageKey, tx: &mut Tx) {
-    let bucket = state.window.garden.pages.entry(key.clone()).or_default();
+    let bucket = state
+        .window
+        .profile
+        .garden
+        .pages
+        .entry(key.clone())
+        .or_default();
     bucket.asked_revision = state.facts.garden.revision;
     let refresh = PageRefresh {
         before: None,
@@ -1078,7 +1085,7 @@ fn fetch_page(state: &mut State, key: PageKey, page: Page, tx: &mut Tx) {
         ),
         Page::More(cursor) => (Some(cursor.clone()), PAGE_LIMIT, Some(cursor.clone())),
     };
-    let bucket = state.window.garden.pages.get_mut(&key).unwrap();
+    let bucket = state.window.profile.garden.pages.get_mut(&key).unwrap();
     bucket.request_id = Some(request_id.clone());
     bucket.error = None;
     bucket.retry_before = None;
@@ -1093,12 +1100,16 @@ fn fetch_page(state: &mut State, key: PageKey, page: Page, tx: &mut Tx) {
         limit: Some(limit),
         ..GardenSeedsPageMessage::new()
     };
-    state.ask_as(
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: None,
+    };
+    state.ask_scoped_as(
         request_id.clone(),
+        scope,
         &command,
         move |state, answer, tx| {
-            let garden = &mut state.window.garden;
-            let Some(bucket) = garden.pages.get_mut(&key) else {
+            let Some(bucket) = state.window.profile.garden.pages.get_mut(&key) else {
                 return;
             };
             if bucket.request_id.as_deref() != Some(request_id.as_str()) {
@@ -1151,7 +1162,7 @@ fn fetch_page(state: &mut State, key: PageKey, page: Page, tx: &mut Tx) {
             bucket.loading = false;
             bucket.loading_more = false;
             let outdated = bucket.asked_revision != state.facts.garden.revision;
-            garden.revision += 1;
+            state.window.garden.revision += 1;
             if outdated {
                 sync_pages(state, tx);
             }
@@ -1168,13 +1179,13 @@ fn wanted_search_key(state: &State) -> Option<SearchKey> {
     if profile.is_empty() {
         return None;
     }
-    let query = search::parse(&state.window.garden.query.text);
+    let query = search::parse(&state.window.profile.garden.query.text);
     if !query.searches || !query.unknown.is_empty() {
         return None;
     }
     let plot_id = living_trail(state).last().cloned().unwrap_or_default();
-    let wide =
-        !plot_id.is_empty() && state.window.garden.wide_in.as_deref() == Some(plot_id.as_str());
+    let wide = !plot_id.is_empty()
+        && state.window.profile.garden.wide_in.as_deref() == Some(plot_id.as_str());
     let bed_scope = if query.beds.is_empty() {
         beds::bed_scope(&beds::active_bed(state))
     } else {
@@ -1203,7 +1214,8 @@ fn sessions_signature(state: &State) -> u64 {
 
 fn sync_search(state: &mut State, tx: &mut Tx) {
     let Some(key) = wanted_search_key(state) else {
-        let search = &mut state.window.garden.search;
+        state.requests.cancel_slot(&SlotKey::GardenSearch);
+        let search = &mut state.window.profile.garden.search;
         if search.key.is_some()
             || !search.hits.is_empty()
             || search.loading
@@ -1217,7 +1229,7 @@ fn sync_search(state: &mut State, tx: &mut Tx) {
     };
     let garden_ptr = Arc::as_ptr(&state.facts.garden) as usize;
     let sessions_sig = sessions_signature(state);
-    let search = &state.window.garden.search;
+    let search = &state.window.profile.garden.search;
     if search.key.as_ref() == Some(&key)
         && search.asked_ptr == garden_ptr
         && search.asked_sessions == sessions_sig
@@ -1234,7 +1246,7 @@ fn sync_search(state: &mut State, tx: &mut Tx) {
 
 pub(super) fn load_more_search(state: &mut State, tx: &mut Tx) -> bool {
     let next = {
-        let search = &state.window.garden.search;
+        let search = &state.window.profile.garden.search;
         if search.loading || search.loading_more || search.error.is_some() {
             None
         } else {
@@ -1254,7 +1266,7 @@ pub(super) fn retry_search(state: &mut State, tx: &mut Tx) {
     let Some(key) = wanted_search_key(state) else {
         return;
     };
-    let search = &state.window.garden.search;
+    let search = &state.window.profile.garden.search;
     let offset = if search.key.as_ref() == Some(&key) {
         search.retry_offset
     } else {
@@ -1317,7 +1329,7 @@ fn fetch_search(
 ) {
     let request_id = state.next_request_id();
     let append = offset > 0;
-    let search = &mut state.window.garden.search;
+    let search = &mut state.window.profile.garden.search;
     if search.key.as_ref() != Some(&key) {
         search.hits = Rc::default();
         search.next_offset = None;
@@ -1350,12 +1362,16 @@ fn fetch_search(
         limit: Some(limit),
         ..GardenSearchMessage::new()
     };
-    state.ask_as(
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: Some(SlotKey::GardenSearch),
+    };
+    state.ask_scoped_as(
         request_id.clone(),
+        scope,
         &command,
         move |state, answer, _| {
-            let garden = &mut state.window.garden;
-            let search = &mut garden.search;
+            let search = &mut state.window.profile.garden.search;
             if search.request_id.as_deref() != Some(request_id.as_str()) {
                 return;
             }
@@ -1402,7 +1418,7 @@ fn fetch_search(
                     search.error = Some("Could not search the garden".to_owned());
                 }
             }
-            garden.revision += 1;
+            state.window.garden.revision += 1;
         },
         tx,
     );
@@ -1428,7 +1444,12 @@ fn look_for(state: &mut State, id: &str, paths: Vec<String>, tx: &mut Tx) {
             ..FsExistsMessage::new()
         };
         let (id, path) = (id.to_owned(), path.clone());
-        state.ask(
+        let scope = Scope {
+            profile: Some(state.current_profile_gen()),
+            slot: None,
+        };
+        state.ask_scoped(
+            scope,
             |request_id| FsExistsMessage {
                 request_id: Some(request_id),
                 ..command
@@ -1438,14 +1459,16 @@ fn look_for(state: &mut State, id: &str, paths: Vec<String>, tx: &mut Tx) {
                     .parse::<FsExistsResultMessage>()
                     .and_then(|r| r.result)
                     .is_some_and(|r| !r.exists);
-                let garden = &mut state.window.garden;
-                if let Some(reading) = garden
+                if let Some(reading) = state
+                    .window
+                    .profile
+                    .garden
                     .readings
                     .get_mut(&id)
                     .filter(|r| gone && r.looked_for.contains(&path))
                 {
                     reading.missing.insert(path);
-                    garden.revision += 1;
+                    state.window.garden.revision += 1;
                 }
             },
             tx,
@@ -1453,16 +1476,16 @@ fn look_for(state: &mut State, id: &str, paths: Vec<String>, tx: &mut Tx) {
     }
 }
 
-pub(super) fn answered(garden: &Garden, id: &str) -> bool {
+pub(super) fn answered(garden: &ProfileState, id: &str) -> bool {
     garden.readings.get(id).is_some_and(|r| r.answered)
 }
 
-pub(super) fn missing<'a>(garden: &'a Garden, id: &str) -> Option<&'a HashSet<String>> {
+pub(super) fn missing<'a>(garden: &'a ProfileState, id: &str) -> Option<&'a HashSet<String>> {
     garden.readings.get(id).map(|r| &r.missing)
 }
 
 pub(crate) fn shown_seed<'a>(
-    garden: &'a Garden,
+    garden: &'a ProfileState,
     seeds: &'a [Arc<Seed>],
     id: &str,
 ) -> Option<&'a Seed> {
@@ -1479,13 +1502,13 @@ pub(crate) fn preview_seed<'a>(state: &'a State, id: &str) -> Option<&'a Seed> {
         .map(Arc::as_ref)
         .or_else(|| {
             let found = state.terminals.resolved_seed(id)?;
-            let (document, _) = reading(&state.window.garden, id);
+            let (document, _) = reading(&state.window.profile.garden, id);
             Some(document.map_or(found.as_ref(), |doc| &doc.seed))
         })
 }
 
 pub(crate) fn reading<'a>(
-    garden: &'a Garden,
+    garden: &'a ProfileState,
     id: &str,
 ) -> (Option<&'a SeedDocument>, Option<&'a str>) {
     let Some(reading) = garden.readings.get(id) else {
@@ -1498,7 +1521,7 @@ pub(crate) fn reading<'a>(
 }
 
 pub(crate) fn seed_loading(state: &State, id: &str) -> bool {
-    (state.window.garden.readings.get(id))
+    (state.window.profile.garden.readings.get(id))
         .is_some_and(|reading| reading.document.is_none() && reading.error.is_none())
 }
 
@@ -1509,7 +1532,7 @@ pub(super) struct ReadingSeeds<'a> {
     pub(super) related: Option<&'a [Arc<Seed>]>,
 }
 
-pub(super) fn reading_seeds<'a>(garden: &'a Garden, id: &str) -> Option<ReadingSeeds<'a>> {
+pub(super) fn reading_seeds<'a>(garden: &'a ProfileState, id: &str) -> Option<ReadingSeeds<'a>> {
     let reading = garden.readings.get(id)?;
     reading.document.as_deref().filter(|d| d.seed.id == id)?;
     Some(ReadingSeeds {
@@ -1529,6 +1552,7 @@ pub(crate) struct ReadBody {
 pub(crate) fn read_bodies(state: &State) -> Vec<ReadBody> {
     let mut bodies: Vec<_> = state
         .window
+        .profile
         .garden
         .readings
         .iter()
@@ -1552,7 +1576,7 @@ pub(crate) fn read_bodies(state: &State) -> Vec<ReadBody> {
 pub(crate) fn drill(state: &mut State, id: &str, tx: &mut Tx) {
     let mut trail = living_trail(state);
     trail.push(id.to_owned());
-    state.window.garden.trail = trail;
+    state.window.profile.garden.trail = trail;
     tx.focus_and_reveal(BODY, false);
     follow(state, tx);
 }
@@ -1561,7 +1585,7 @@ pub(crate) fn climb_to(state: &mut State, depth: usize, tx: &mut Tx) {
     let mut trail = living_trail(state);
     let from = trail.get(depth).cloned();
     trail.truncate(depth);
-    state.window.garden.trail = trail;
+    state.window.profile.garden.trail = trail;
     match from {
         Some(row) => tx.focus_and_reveal(view::row_key(&row), false),
         None => tx.focus_and_reveal(BODY, false),
@@ -1570,7 +1594,7 @@ pub(crate) fn climb_to(state: &mut State, depth: usize, tx: &mut Tx) {
 }
 
 pub(crate) fn select_root(state: &mut State, id: &str, tx: &mut Tx) {
-    state.window.garden.trail = vec![id.to_owned()];
+    state.window.profile.garden.trail = vec![id.to_owned()];
     tx.focus_and_reveal(BODY, false);
     follow(state, tx);
 }
@@ -1663,6 +1687,7 @@ pub(crate) fn open_found(state: &mut State, id: &str, tx: &mut Tx) {
     if path.is_empty() {
         if let Some(doc) = state
             .window
+            .profile
             .garden
             .readings
             .get(id)
@@ -1681,18 +1706,18 @@ pub(crate) fn open_found(state: &mut State, id: &str, tx: &mut Tx) {
                 .and_then(|a| a.first())
                 .unwrap_or(&doc.seed)
                 .clone();
-            state.window.garden.pending_open = None;
+            state.window.profile.garden.pending_open = None;
             bring_root_into_view(state, &root);
         } else {
             path = vec![id.to_owned()];
-            state.window.garden.pending_open = Some(id.to_owned());
+            state.window.profile.garden.pending_open = Some(id.to_owned());
         }
     } else if let Some(root) = path.first().and_then(|root_id| index.by_id.get(root_id)) {
         let root = (**root).clone();
-        state.window.garden.pending_open = None;
+        state.window.profile.garden.pending_open = None;
         bring_root_into_view(state, &root);
     }
-    let garden = &mut state.window.garden;
+    let garden = &mut state.window.profile.garden;
     garden.trail = path;
     garden.query = TextEdit::default();
     garden.wide_in = None;
@@ -1701,7 +1726,7 @@ pub(crate) fn open_found(state: &mut State, id: &str, tx: &mut Tx) {
 }
 
 fn focus_search(state: &mut State, tx: &mut Tx) {
-    let query = &mut state.window.garden.query;
+    let query = &mut state.window.profile.garden.query;
     let end = query.text.len();
     query.set_selection(0, end);
     tx.focus_and_reveal(SEARCH_FIELD, true);
@@ -1709,7 +1734,7 @@ fn focus_search(state: &mut State, tx: &mut Tx) {
 
 pub(crate) fn toggle_wide(state: &mut State, tx: &mut Tx) {
     let plot = living_trail(state).pop();
-    let garden = &mut state.window.garden;
+    let garden = &mut state.window.profile.garden;
     garden.wide_in = match garden.wide_in {
         None => plot,
         Some(_) => None,
@@ -1719,14 +1744,14 @@ pub(crate) fn toggle_wide(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn toggle_closed(state: &mut State, tx: &mut Tx) {
-    let query = &mut state.window.garden.query;
+    let query = &mut state.window.profile.garden.query;
     *query = TextEdit::new(search::toggle_token(&query.text, "is:any"));
     focus_search(state, tx);
     follow(state, tx);
 }
 
 pub(crate) fn set_query(state: &mut State, text: String, tx: &mut Tx) {
-    state.window.garden.query = TextEdit::new(text);
+    state.window.profile.garden.query = TextEdit::new(text);
     focus_search(state, tx);
     follow(state, tx);
 }
@@ -1742,7 +1767,7 @@ pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             } else {
                 at.saturating_sub(1)
             };
-            state.window.garden.walked = (answers.question, next);
+            state.window.profile.garden.walked = (answers.question, next);
             crate::scroll::row_into_view(
                 view::results_viewport(state),
                 view::row_key(&answers.ids[next]),
@@ -1894,7 +1919,7 @@ fn walk_rows(state: &mut State, down: bool, tx: &mut Tx) -> bool {
     if down && next + 5 >= rows.len() {
         if let Some(key) = view::active_page_key(state, focused.as_deref()) {
             load_more_page(state, key, tx);
-        } else if state.window.garden.search.next_offset.is_some() {
+        } else if state.window.profile.garden.search.next_offset.is_some() {
             load_more_search(state, tx);
         }
     }
@@ -1976,7 +2001,7 @@ mod tests {
             state.attach_shared(shared.clone());
             state.set_window_key(Some("win-1".into()));
             assert!(crate::sync_tile_window_snapshot(state, tx));
-            assert!(state.window.garden.folds.contains("fold-personal"));
+            assert!(state.window.profile.garden.folds.contains("fold-personal"));
             assert!(!crate::sync_shared_domains(state, 0.0));
 
             state.reset_ephemeral_window(tx);
@@ -1986,8 +2011,8 @@ mod tests {
             shared.publish_garden_fold("work", "fold-work".into(), true, None);
 
             assert!(crate::sync_tile_window_snapshot(state, tx));
-            assert!(state.window.garden.folds.contains("fold-work"));
-            assert!(!state.window.garden.folds.contains("fold-personal"));
+            assert!(state.window.profile.garden.folds.contains("fold-work"));
+            assert!(!state.window.profile.garden.folds.contains("fold-personal"));
             assert!(!crate::sync_shared_domains(state, 0.0));
         });
     }

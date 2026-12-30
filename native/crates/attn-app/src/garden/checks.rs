@@ -130,7 +130,7 @@ impl Sheet<'_> {
         let t = self.t;
         let kit = attn_ui::kit(t);
         let spot = Spot::new(&self.prefix, &here.id, &format!("check.{}", check.id));
-        let shown = self.garden.shown(&spot);
+        let shown = self.shown(&spot);
         let (busy, rejecting) = (shown.busy, shown.words);
         let state = check.state.as_str();
         let mark = if check.removed {
@@ -342,7 +342,7 @@ impl Sheet<'_> {
                 seeds = seeds.child(
                     quiet(format!("{mark} {title} · {status}"))
                         .on_press(move |state: &mut State, tx: &mut Tx| {
-                            state.window.garden.check_focus = Some(CheckFocus {
+                            state.window.profile.garden.check_focus = Some(CheckFocus {
                                 sheet: focus.0.clone(),
                                 seed: id.clone(),
                                 check_box: focus.1.clone(),
@@ -362,15 +362,18 @@ impl Sheet<'_> {
 }
 
 fn toggle_fold(state: &mut State, key: &str) {
-    let garden = &mut state.window.garden;
+    let garden = &mut state.window.profile.garden;
     let open = if garden.folds.remove(key) {
         false
     } else {
         garden.folds.insert(key.to_owned());
         true
     };
-    garden.revision += 1;
-    garden.publish_fold(key, open);
+    state.window.garden.revision += 1;
+    state
+        .window
+        .garden
+        .publish_fold(&state.window.profile.id, key, open);
 }
 
 fn judge(spot: &Spot, state: &mut State, verb: &'static str, summary: Option<String>, tx: &mut Tx) {

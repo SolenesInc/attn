@@ -38,7 +38,8 @@ pub(crate) fn reads_in(view: &str) -> bool {
 fn source(id: &str) -> find::Source {
     let id = id.to_owned();
     Rc::new(move |state: &State| {
-        super::shown_seed(&state.window.garden, super::seeds(state), &id).map(|s| s.body.as_str())
+        super::shown_seed(&state.window.profile.garden, super::seeds(state), &id)
+            .map(|s| s.body.as_str())
     })
 }
 
@@ -64,7 +65,7 @@ fn garden_doc(state: &State, wide: bool) -> Option<Doc> {
 
 /// The seed the garden reads, the view it scrolls in, and what its plan is keyed.
 pub(crate) fn read_here(state: &State) -> Option<(String, String, String)> {
-    let garden = &state.window.garden;
+    let garden = &state.window.profile.garden;
     if super::mode(state) == super::Mode::Closed {
         return None;
     }
@@ -94,7 +95,7 @@ impl SeedRead {
 }
 
 pub(crate) fn read_seed(state: &State, id: &str) -> Option<SeedRead> {
-    let reading = state.window.garden.readings.get(id);
+    let reading = state.window.profile.garden.readings.get(id);
     if let Some(document) = reading.and_then(|reading| reading.document.clone()) {
         return Some(SeedRead::Whole(document));
     }

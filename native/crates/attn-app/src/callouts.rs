@@ -38,6 +38,10 @@ pub(crate) struct Callout {
 }
 
 impl Callout {
+    pub(crate) fn is_for_other_profile(&self, profile: &str) -> bool {
+        self.profile != profile
+    }
+
     fn tour(&self) -> bool {
         self.steps.len() > 1
     }

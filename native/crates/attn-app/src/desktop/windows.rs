@@ -627,7 +627,7 @@ pub(crate) fn follow_title(state: &mut State, tx: &mut Tx) {
                     (&state.facts.modules, &state.facts.bots),
                     crate::garden::seeds(state),
                     (
-                        Some(&state.window.garden),
+                        Some(&state.window.profile.garden),
                         Some(&state.notebook),
                         Some(&state.shared),
                     ),

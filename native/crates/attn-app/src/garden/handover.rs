@@ -125,9 +125,8 @@ fn spot(sheet: &Sheet, seed: &Seed) -> Spot {
 
 impl Sheet<'_> {
     pub(super) fn composing(&self, seed: &Seed) -> bool {
-        self.garden.shown(&spot(self, seed)).writing
+        self.shown(&spot(self, seed)).writing
             || self
-                .garden
                 .shown(&Spot::new(&self.prefix, &seed.id, "chief"))
                 .writing
     }
@@ -151,7 +150,7 @@ impl Sheet<'_> {
     pub(super) fn handover_form(&self, document: Option<&SeedDocument>) -> Option<Block> {
         let seed = &document?.seed;
         let spot = spot(self, seed);
-        let shown = self.garden.shown(&spot);
+        let shown = self.shown(&spot);
         let (draft, written) = (shown.handover?, shown.words?);
         let t = self.t;
         let kit = attn_ui::kit(t);
@@ -385,6 +384,7 @@ fn hand_over(spot: &Spot, state: &mut State, tx: &mut Tx) {
     if let Some(draft) = spot.handover_mut(state) {
         draft.request = Some(id.clone());
     }
+    let profile_gen = state.current_profile_gen();
     spot.send_as(
         state,
         Some(id),
@@ -407,13 +407,19 @@ fn hand_over(spot: &Spot, state: &mut State, tx: &mut Tx) {
         spot.key("open"),
         {
             let spot = spot.clone();
-            move |state, answer, tx| settled(&spot, state, answer, tx)
+            move |state, answer, tx| settled(&spot, profile_gen, state, answer, tx)
         },
         tx,
     );
 }
 
-fn settled(spot: &Spot, state: &mut State, answer: &Answer, tx: &mut Tx) {
+fn settled(
+    spot: &Spot,
+    profile_gen: crate::requests::ProfileGen,
+    state: &mut State,
+    answer: &Answer,
+    tx: &mut Tx,
+) {
     match answer {
         Answer::Reply(reply) if reply.body["success"] == true => {
             spot.forget(state);
@@ -421,7 +427,9 @@ fn settled(spot: &Spot, state: &mut State, answer: &Answer, tx: &mut Tx) {
                 .parse::<DelegateResultMessage>()
                 .and_then(|r| r.result)
                 .map(|r| r.session_id);
-            if let Some(session) = session {
+            if state.current_profile_gen() == profile_gen
+                && let Some(session) = session
+            {
                 crate::sidebar::open_agent(state, &session, tx);
             }
         }

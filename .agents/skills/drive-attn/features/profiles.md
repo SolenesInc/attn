@@ -41,7 +41,6 @@ A profile keeps one part of your work separate from the rest. Everything belongs
 - The order of profiles in the profile switcher changes each time you switch profiles. Press a row by its key instead of counting arrow presses.
 - `wsctl` acts in the most recently used profile unless `WSCTL_PROFILE` or `--profile` gives the id of another profile.
 - `./attn session list` without `--tree` reads only the most recently used profile and does not say so. Its `--profile` flag takes a profile id. If you pass a profile name instead, it reports that no sessions match.
-- Known fault: words typed in the garden's search field stay there after a profile switch and filter the other profile's garden too. Clear the search field before you look for a seed.
 
 ## By hand
 

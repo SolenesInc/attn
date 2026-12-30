@@ -369,8 +369,11 @@ fn tile_of<'a>(state: &'a State, tile: &str) -> Option<Tiled<'a>> {
             });
         }
         let id = found.1;
-        let seed =
-            crate::garden::shown_seed(&state.window.garden, crate::garden::seeds(state), &id)?;
+        let seed = crate::garden::shown_seed(
+            &state.window.profile.garden,
+            crate::garden::seeds(state),
+            &id,
+        )?;
         Some(Tiled {
             desktop,
             uri: drafts::Source::Seed(id).uri(),

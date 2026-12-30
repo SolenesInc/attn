@@ -14,7 +14,7 @@ use rune::{Align, Color, El, Side, Tx, col, el, row};
 use rune_kit::{MenuItem, Placement};
 
 use super::processes::{self, Mark, Owner, Pick, Process, Shown, Signal, Sort};
-use super::{Card, Health, Machines, Scope, Vitals, river};
+use super::{Card, Health, Machines, ProfileState, Scope, Vitals, river};
 use crate::State;
 use crate::action::Action;
 use crate::keymap::Keymap;
@@ -70,7 +70,7 @@ pub(crate) fn button(state: &State, t: &Tokens) -> El {
     .selected(open)
     .ink(crate::title_bar::tool_ink(open, t))
     .on_press(|state: &mut State, tx: &mut Tx| {
-        let machines = &mut state.window.machines;
+        let machines = &mut state.window.profile.machines;
         machines.hovered = false;
         machines.focused = false;
         sync_card_overlay(state);
@@ -79,11 +79,11 @@ pub(crate) fn button(state: &State, t: &Tokens) -> El {
     .build(t);
     let button = El::from(button)
         .on_hover_change(|state: &mut State, inside, _: &mut Tx| {
-            state.window.machines.hovered = inside;
+            state.window.profile.machines.hovered = inside;
             sync_card_overlay(state);
         })
         .on_focus_change(|state: &mut State, focused, _: &mut Tx| {
-            state.window.machines.focused = focused;
+            state.window.profile.machines.focused = focused;
             sync_card_overlay(state);
         });
     crate::shell::title_bar_slot(BUTTON_SLOT, button)
@@ -158,7 +158,7 @@ fn sync_card_overlay(state: &mut State) {
 }
 
 pub(crate) fn card_open(state: &State) -> bool {
-    let machines = &state.window.machines;
+    let machines = &state.window.profile.machines;
     machines.hovered || machines.focused
 }
 
@@ -187,6 +187,7 @@ impl Keys {
 
 pub(crate) fn tile_body(
     machines: &Machines,
+    profile: &ProfileState,
     facts: &Facts,
     keys: &Keys,
     now_ms: i64,
@@ -211,19 +212,19 @@ pub(crate) fn tile_body(
         Monitor {
             key: "machines.page".to_owned(),
             scroll: "machines.scroll".to_owned(),
-            controls: controls(machines, keys, t),
-            picture: rivers(machines, lay, t),
-            over: scoped_card(machines).map(|card| machine_card(machines, card, facts, t)),
-            columns: columns(machines, t),
-            list: list(machines, facts, keys, now_ms, t),
+            controls: controls(machines, profile, keys, t),
+            picture: rivers(machines, profile, lay, t),
+            over: scoped_card(machines, profile).map(|card| machine_card(machines, card, facts, t)),
+            columns: columns(machines, profile, t),
+            list: list(machines, profile, facts, keys, now_ms, t),
             foot: foot(facts, keys, t),
         }
         .build(lay, t),
     )
 }
 
-fn controls(machines: &Machines, keys: &Keys, t: &Tokens) -> Vec<Block> {
-    let table = &machines.table;
+fn controls(machines: &Machines, profile: &ProfileState, keys: &Keys, t: &Tokens) -> Vec<Block> {
+    let table = &profile.table;
     let field = El::from(search_field(
         TextInput::new(&table.filter)
             .key(processes::FILTER)
@@ -258,12 +259,12 @@ fn controls(machines: &Machines, keys: &Keys, t: &Tokens) -> Vec<Block> {
         .child(field)
         .child(El::from(sorts));
     let mut controls = vec![Block::custom("machines.find", find)];
-    let scoped = match &machines.scope {
+    let scoped = match &profile.scope {
         Some(Scope::Work(root)) => Some(root),
         _ => None,
     };
     let inks = attn_ui::colors::stream_inks(t);
-    let works: Vec<Tint> = (machines.works.inked())
+    let works: Vec<Tint> = (profile.works.inked())
         .map(|(ink, work)| Tint {
             key: format!("machines.work.{}", work.root),
             name: work.name.clone(),
@@ -291,7 +292,7 @@ fn controls(machines: &Machines, keys: &Keys, t: &Tokens) -> Vec<Block> {
         );
         controls.push(Block::part(shown));
     }
-    let failed = (machines
+    let failed = (profile
         .refused
         .iter()
         .map(|why| ("machines".to_owned(), why.clone())))
@@ -310,18 +311,18 @@ fn controls(machines: &Machines, keys: &Keys, t: &Tokens) -> Vec<Block> {
 /// end far from their names.
 const CHANNEL: [f32; 2] = [44.0, 400.0];
 
-fn rivers(machines: &Machines, lay: MonitorLay, t: &Tokens) -> El {
+fn rivers(machines: &Machines, profile: &ProfileState, lay: MonitorLay, t: &Tokens) -> El {
     let names = river::names(machines.size);
     let high = Monitor::picture_room(machines.size)[1];
-    let sort = machines.table.sort;
+    let sort = profile.table.sort;
     let count = machines.cards.len() as f32;
     let whole: f32 = machines.cards.iter().map(|c| river::whole(c, sort)).sum();
     let gaps = count * (Heading::HIGH + Stack::apart_gap()) + TIMES_HIGH;
     let scale = (high - gaps).max(0.0) / whole.max(1.0);
     let channels = machines.cards.iter().map(|card| {
-        let channel = river::channel(machines, card, t);
+        let channel = river::channel(profile, machines.size, card, t);
         let high = (river::whole(card, sort) * scale).clamp(CHANNEL[0], CHANNEL[1]);
-        let heading = heading(machines, card, river::used(&channel), t);
+        let heading = heading(machines, profile, card, river::used(&channel), t);
         let id = card.id.clone();
         let scoped = move |state: &mut State, tx: &mut Tx| {
             super::scope(state, Scope::Machine(id.clone()), tx);
@@ -341,15 +342,15 @@ fn rivers(machines: &Machines, lay: MonitorLay, t: &Tokens) -> El {
             .child(water)
     });
     let ago = |at: f64| {
-        let seconds = (machines.river.now - at) as f32;
+        let seconds = (profile.river.now - at) as f32;
         if seconds < 1.0 {
             "now".to_owned()
         } else {
             format!("{} ago", river::long(seconds))
         }
     };
-    let pointed = machines.river.pointed.as_ref().map(|p| f64::from(p.ago));
-    let back = machines.river.until.map(|_| {
+    let pointed = profile.river.pointed.as_ref().map(|p| f64::from(p.ago));
+    let back = profile.river.until.map(|_| {
         El::from(
             Button::new("Back to now")
                 .size(Size::Compact)
@@ -359,9 +360,9 @@ fn rivers(machines: &Machines, lay: MonitorLay, t: &Tokens) -> El {
         )
     });
     let times = times(
-        ago(machines.starts()),
+        ago(profile.starts(machines.size)),
         (
-            ago(machines.ends() - pointed.unwrap_or(0.0)),
+            ago(profile.ends() - pointed.unwrap_or(0.0)),
             pointed.is_some(),
         ),
         back,
@@ -380,10 +381,16 @@ fn rivers(machines: &Machines, lay: MonitorLay, t: &Tokens) -> El {
     }
 }
 
-fn heading(machines: &Machines, card: &Card, used: f32, t: &Tokens) -> Heading {
-    let sort = machines.table.sort;
+fn heading(
+    machines: &Machines,
+    profile: &ProfileState,
+    card: &Card,
+    used: f32,
+    t: &Tokens,
+) -> Heading {
+    let sort = profile.table.sort;
     let vitals = card.vitals.as_ref();
-    let earlier = river::earlier(machines, card);
+    let earlier = river::earlier(profile, card);
     let free = |now: f64| earlier.unwrap_or(now).max(0.0);
     let narrow = river::names(machines.size) < River::<State>::names_room(f32::INFINITY);
     Heading {
@@ -419,25 +426,25 @@ fn heading(machines: &Machines, card: &Card, used: f32, t: &Tokens) -> Heading {
                 ink(&card.health, t),
             )),
         },
-        picked: machines.scope == Some(Scope::Machine(card.id.clone())),
+        picked: profile.scope == Some(Scope::Machine(card.id.clone())),
     }
 }
 
 /// The machine the reader narrowed the tile to.
-fn scoped_card(machines: &Machines) -> Option<&Card> {
-    let Some(Scope::Machine(id)) = &machines.scope else {
+fn scoped_card<'a>(machines: &'a Machines, profile: &ProfileState) -> Option<&'a Card> {
+    let Some(Scope::Machine(id)) = &profile.scope else {
         return None;
     };
     machines.cards.iter().find(|card| card.id == *id)
 }
 
-fn columns(machines: &Machines, t: &Tokens) -> El {
-    let table = &machines.table;
-    let on = match &machines.scope {
-        Some(Scope::Work(root)) => (machines.works.inked())
+fn columns(machines: &Machines, profile: &ProfileState, t: &Tokens) -> El {
+    let table = &profile.table;
+    let on = match &profile.scope {
+        Some(Scope::Work(root)) => (profile.works.inked())
             .find(|(_, work)| work.root == *root)
             .map(|(_, work)| format!("of {}", work.name)),
-        _ => scoped_card(machines).map(|card| format!("on {}", card.name)),
+        _ => scoped_card(machines, profile).map(|card| format!("on {}", card.name)),
     };
     let mut title =
         Inline::joined().child(words("Processes", Type::Control, t.text_primary).single_line());
@@ -554,14 +561,21 @@ fn machine_card(machines: &Machines, card: &Card, facts: &Facts, t: &Tokens) -> 
 
 const MEMORY_METER: f32 = 72.0;
 
-fn list(machines: &Machines, facts: &Facts, keys: &Keys, now_ms: i64, t: &Tokens) -> Block {
-    let table = &machines.table;
-    let groups = processes::shown(machines);
+fn list(
+    machines: &Machines,
+    profile: &ProfileState,
+    facts: &Facts,
+    keys: &Keys,
+    now_ms: i64,
+    t: &Tokens,
+) -> Block {
+    let table = &profile.table;
+    let groups = processes::shown(profile);
     let mut list = List::new("machines.processes", "Processes")
         .listbox()
         .unruled();
     let named_machine =
-        machines.cards.len() > 1 && !matches!(machines.scope, Some(Scope::Machine(_)));
+        machines.cards.len() > 1 && !matches!(profile.scope, Some(Scope::Machine(_)));
     for (i, shown) in groups.iter().enumerate() {
         if i > 0 {
             list = list.row(el().h(ListRow::group_gap()));
@@ -574,10 +588,10 @@ fn list(machines: &Machines, facts: &Facts, keys: &Keys, now_ms: i64, t: &Tokens
             owner: shown.group.owner.key(),
         };
         let picked = table.picked.as_ref() == Some(&pick);
-        let ink = river::ink_of(machines, &shown.group.owner, t);
+        let ink = river::ink_of(profile, &shown.group.owner, t);
         list = list.row(group_row(shown, &pick, picked, machine, ink, t));
         if picked && let Owner::Session { id, .. } = &shown.group.owner {
-            list = list.row(agent_details(&pick, id, machines, facts, t));
+            list = list.row(agent_details(&pick, id, profile, facts, t));
         }
         for process in shown.processes {
             let named = (shown.host.to_owned(), process.named.clone());
@@ -787,7 +801,7 @@ fn process_details(
     )
 }
 
-fn agent_details(pick: &Pick, id: &str, machines: &Machines, facts: &Facts, t: &Tokens) -> El {
+fn agent_details(pick: &Pick, id: &str, machines: &ProfileState, facts: &Facts, t: &Tokens) -> El {
     let key = format!("{}.details", pick.row_key());
     let Some(session) = facts.sessions.iter().find(|s| s.id == id) else {
         let gone = words("This agent is not open here", Type::Small, t.text_tertiary);
@@ -865,10 +879,10 @@ fn foot(facts: &Facts, keys: &Keys, t: &Tokens) -> El {
 
 /// The menu of where new delegations go, over the foot of the tile.
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
-    let machines = &state.window.machines;
-    if !machines.choosing_route {
+    if !state.window.profile.machines.choosing_route {
         return;
     }
+    let machines = &state.window.machines;
     let facts = &state.facts;
     let choices = crate::routing::choices(facts);
     let global = crate::routing::global(facts);

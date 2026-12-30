@@ -175,7 +175,7 @@ pub(crate) struct Board {
 }
 
 fn living_trail(state: &State) -> Vec<String> {
-    let walk = &state.window.garden.board_walk;
+    let walk = &state.window.profile.garden.board_walk;
     if walk.trail.is_empty() {
         return Vec::new();
     }
@@ -202,12 +202,13 @@ fn find_seed(state: &State, id: &str) -> Option<Arc<Seed>> {
     if let Some(seed) = super::seeds(state).iter().find(|s| s.id == id) {
         return Some(seed.clone());
     }
-    if let Some(seed) = state.window.garden.board_walk.trail_seeds.get(id) {
+    if let Some(seed) = state.window.profile.garden.board_walk.trail_seeds.get(id) {
         return Some(seed.clone());
     }
     let key = page_key_for(state, current_plot(state).as_deref());
     state
         .window
+        .profile
         .garden
         .pages
         .get(&key)
@@ -264,7 +265,7 @@ impl Place {
     fn of(state: &State) -> Place {
         let index = Rc::new(model::Index::of(super::seeds(state)));
         let snapshot = Rc::new(beds::Snapshot::of(state, &index));
-        let walk = &state.window.garden.board_walk;
+        let walk = &state.window.profile.garden.board_walk;
         let trail: Vec<String> = walk
             .trail
             .iter()
@@ -309,7 +310,7 @@ impl Place {
             .filter(|s| s.status == "harvested")
             .count();
         let local_withered = local_foldable.len() - local_harvested;
-        let bucket = state.window.garden.pages.get(&page_key);
+        let bucket = state.window.profile.garden.pages.get(&page_key);
         let (foldable_harvested, foldable_withered) = if trail.is_empty() {
             let counts = state
                 .facts
@@ -495,7 +496,7 @@ fn empty_line(column: Column, place: &Place) -> String {
 }
 
 fn board(state: &mut State) -> &mut Board {
-    &mut state.window.garden.board_walk
+    &mut state.window.profile.garden.board_walk
 }
 
 fn select(state: &mut State, id: &str, tx: &mut Tx) {
@@ -544,6 +545,7 @@ fn toggle_menu(state: &mut State, id: &str, tx: &mut Tx) {
     walk.selected = Some(id.to_owned());
     let first = state
         .window
+        .profile
         .garden
         .board_walk
         .menu_for
@@ -611,13 +613,18 @@ fn commit(state: &mut State, tx: &mut Tx) {
     let force = !held_by_other(&seed, &names).is_empty();
     let said = (!words.is_empty()).then_some(words);
     let id = seed.id.clone();
+    let profile_gen = state.current_profile_gen();
     send_move(
         state,
         &seed,
         verb,
         said,
         force,
-        move |state, outcome, tx| moved(state, &id, outcome, tx),
+        move |state, outcome, tx| {
+            if state.current_profile_gen() == profile_gen {
+                moved(state, &id, outcome, tx);
+            }
+        },
         tx,
     );
 }
@@ -716,7 +723,7 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     forget_removed(state);
-    let walk = &state.window.garden.board_walk;
+    let walk = &state.window.profile.garden.board_walk;
     if walk.compose.is_some() {
         return false;
     }
@@ -732,7 +739,7 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let place = Place::of(state);
-    let walk = &state.window.garden.board_walk;
+    let walk = &state.window.profile.garden.board_walk;
     let here = walk.selected.as_deref().and_then(|id| place.find(id));
     let first = COLUMNS
         .iter()
@@ -815,7 +822,7 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn forget_removed(state: &mut State) {
-    let walk = &state.window.garden.board_walk;
+    let walk = &state.window.profile.garden.board_walk;
     let selected = walk
         .selected
         .as_deref()
@@ -839,6 +846,7 @@ fn menu_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let Some(seed) = state
         .window
+        .profile
         .garden
         .board_walk
         .menu_for
@@ -945,7 +953,7 @@ fn under(path: Option<&str>) -> (Option<Column>, Option<Verb>) {
 
 pub(super) fn view(state: &State, t: &Tokens) -> El {
     let place = Place::of(state);
-    let walk = &state.window.garden.board_walk;
+    let walk = &state.window.profile.garden.board_walk;
     let names = Rc::new(model::session_names(
         &state.facts.sessions,
         &state.facts.harnesses,
@@ -1074,7 +1082,7 @@ fn trail(state: &State, place: &Place, t: &Tokens) -> El {
             .index
             .by_id
             .get(id)
-            .or_else(|| state.window.garden.board_walk.trail_seeds.get(id))
+            .or_else(|| state.window.profile.garden.board_walk.trail_seeds.get(id))
             .map_or_else(|| id.clone(), |s| s.title.clone());
         let key = format!("garden.board.trail.{}", depth + 1);
         nav = nav.step(if depth == last {
@@ -1102,7 +1110,7 @@ fn column_view(
     column: Column,
     t: &Tokens,
 ) -> El {
-    let walk = &state.window.garden.board_walk;
+    let walk = &state.window.profile.garden.board_walk;
     let cards = place.column(column);
     let composing = walk.composing_into(column);
     let folded = column == Column::Closed && place.folded;
@@ -1119,7 +1127,7 @@ fn column_view(
     .lit(hovered)
     .faded(dragging.is_some() && zones.is_empty());
     let bucket: Option<&PageBucket> = (column == Column::Closed)
-        .then(|| state.window.garden.pages.get(&place.page_key))
+        .then(|| state.window.profile.garden.pages.get(&place.page_key))
         .flatten();
     if column == Column::Closed && (place.foldable_total() > 0 || walk.closed_open) {
         lane = lane.aside(
@@ -1268,7 +1276,7 @@ fn card_look(
     column: Column,
     seed: &Arc<Seed>,
 ) -> CardLook {
-    let walk = &state.window.garden.board_walk;
+    let walk = &state.window.profile.garden.board_walk;
     CardLook {
         seed: Arc::as_ptr(seed) as usize,
         column,

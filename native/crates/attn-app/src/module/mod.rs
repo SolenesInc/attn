@@ -1021,7 +1021,7 @@ pub(crate) struct Seen<'a> {
     chats: Option<BTreeMap<String, Data>>,
     chief: Option<crate::chief::View>,
     home_open: bool,
-    bots: &'a crate::sidebar::bots::Bots,
+    bots: &'a crate::sidebar::bots::ProfileState,
 }
 
 fn at<T>(arc: &Arc<T>) -> usize {
@@ -1581,7 +1581,7 @@ pub(crate) fn feed(
         home_open: crate::home::shown(state),
         chats,
         chief: crate::chief::view(state),
-        bots: &state.window.bots,
+        bots: &state.window.profile.bots,
     };
     let changes = state.modules.feed(&state.facts, seen);
     state.modules.chats_global_at = chats_global_key;

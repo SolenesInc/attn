@@ -17,11 +17,10 @@ pub(crate) use leaving::is_leaving;
 pub(crate) use view::{CRITICAL, bar_notice, critical_strip, panel, title_button};
 
 #[derive(Default)]
-pub(crate) struct Panel {
+pub(crate) struct ProfileState {
     list: Option<Vec<Notification>>,
     error: Option<String>,
-    seen: u64,
-    profile: String,
+    seen: Option<u64>,
     expanded: Option<String>,
     diagnostic: bool,
     retrying: BTreeSet<String>,
@@ -109,7 +108,7 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
         return;
     }
     state.requests.cancel_slot(&SlotKey::NotificationsList);
-    state.window.notifications.expanded = None;
+    state.window.profile.notifications.expanded = None;
     crate::focus::close_layer(state, Layer::Notifications, tx);
 }
 
@@ -125,27 +124,19 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
             tx,
         );
     }
-    let profile = &state.facts.profiles.selected;
-    let panel = &mut state.window.notifications;
-    if panel.profile != *profile {
-        panel.profile = profile.clone();
-        panel.list = None;
-        panel.error = None;
-        panel.expanded = None;
-        panel.retrying.clear();
-        panel.leaving.clear();
-    }
     if !is_open(state) || !connected {
         return;
     }
     leaving::follow(state, tx);
-    if !was_connected || state.window.notifications.seen != state.facts.notifications.changes {
+    if !was_connected
+        || state.window.profile.notifications.seen != Some(state.facts.notifications.changes)
+    {
         read(state, tx);
     }
 }
 
 fn read(state: &mut State, tx: &mut Tx) {
-    state.window.notifications.seen = state.facts.notifications.changes;
+    state.window.profile.notifications.seen = Some(state.facts.notifications.changes);
     let scope = Scope {
         profile: Some(state.current_profile_gen()),
         slot: Some(SlotKey::NotificationsList),
@@ -157,7 +148,7 @@ fn read(state: &mut State, tx: &mut Tx) {
             ..NotificationListMessage::new()
         },
         move |state, answer, _| {
-            let panel = &mut state.window.notifications;
+            let panel = &mut state.window.profile.notifications;
             let listed = answer.parse::<NotificationListResultMessage>();
             match listed.filter(|r| r.success) {
                 Some(listed) => {
@@ -179,7 +170,7 @@ fn failure(answer: Answer) -> String {
 }
 
 pub(crate) fn toggle_row(state: &mut State, id: &str, tx: &mut Tx) {
-    let panel = &mut state.window.notifications;
+    let panel = &mut state.window.profile.notifications;
     if panel.expanded.as_deref() == Some(id) {
         panel.expanded = None;
         return;
@@ -202,7 +193,7 @@ pub(crate) fn toggle_row(state: &mut State, id: &str, tx: &mut Tx) {
 }
 
 pub(crate) fn toggle_diagnostic(state: &mut State) {
-    let panel = &mut state.window.notifications;
+    let panel = &mut state.window.profile.notifications;
     panel.diagnostic = !panel.diagnostic;
 }
 
@@ -228,6 +219,7 @@ pub(crate) fn run(state: &mut State, act: Act, tx: &mut Tx) {
         Act::Retry { notification, task } => {
             if !state
                 .window
+                .profile
                 .notifications
                 .retrying
                 .insert(notification.clone())
@@ -246,7 +238,12 @@ pub(crate) fn run(state: &mut State, act: Act, tx: &mut Tx) {
                     ..TaskRetryMessage::new()
                 },
                 move |state, _, _| {
-                    state.window.notifications.retrying.remove(&notification);
+                    state
+                        .window
+                        .profile
+                        .notifications
+                        .retrying
+                        .remove(&notification);
                 },
                 tx,
             );

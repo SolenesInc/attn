@@ -1047,7 +1047,7 @@ fn on_routine(state: &mut State, command: &str, args: &Args) -> Result<Ran, Stri
 
 /// The name `bot.new` gives the bot that the open name card makes, or none while no card is open.
 fn names_the_bot_being_made(state: &State, command: &str, args: &Args) -> Option<String> {
-    let open = command == "bot.new" && state.window.bots.make.is_some();
+    let open = command == "bot.new" && state.window.profile.bots.make.is_some();
     open.then(|| args.text("name")).flatten()
 }
 

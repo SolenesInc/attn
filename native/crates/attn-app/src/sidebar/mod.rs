@@ -266,7 +266,7 @@ pub(crate) fn lines(state: &State) -> Vec<Line> {
     let on_screen = crate::desktop::on_screen_sessions(state);
     model::desktop_lines(
         &state.facts,
-        Some(&state.window.garden),
+        Some(&state.window.profile.garden),
         Some(&state.notebook),
         Some(&state.shared),
         home,
@@ -331,7 +331,11 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
             std::sync::Arc::as_ptr(&facts.crew) as usize,
             std::sync::Arc::as_ptr(&facts.bots) as usize,
             bots::enabled(facts),
-            state.window.bots.reads(),
+            state
+                .window
+                .profile
+                .bots
+                .reads(state.window.profile.generation),
             crate::calendar::local_day(state.window.now_ms),
             facts.tile_contents.revision,
         ),
@@ -394,7 +398,7 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
         let has_crew = !crew_entries.is_empty();
         let lines = model::desktop_lines(
             facts,
-            Some(&state.window.garden),
+            Some(&state.window.profile.garden),
             Some(&state.notebook),
             Some(&state.shared),
             home,

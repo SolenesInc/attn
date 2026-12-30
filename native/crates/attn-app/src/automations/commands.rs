@@ -9,7 +9,7 @@ use attn_ui::blocks::Block;
 use attn_ui::system::{Tone, Type, words};
 use rune::Tx;
 
-use super::{Automations, is_open};
+use super::{ProfileState, is_open};
 use crate::State;
 use crate::calendar;
 use crate::requests::Scope;
@@ -32,6 +32,7 @@ pub(super) fn runs_now(definition: &AutomationDefinitionSummary) -> bool {
 pub(super) fn read_failures(state: &mut State, tx: &mut Tx) {
     let failed: Vec<(i64, String)> = state
         .window
+        .profile
         .automations
         .definitions
         .iter()
@@ -39,7 +40,7 @@ pub(super) fn read_failures(state: &mut State, tx: &mut Tx) {
         .filter(|(_, run)| run.command.is_some() && run.state == "failed")
         .map(|(id, run)| (id, run.id.clone()))
         .collect();
-    let automations = &mut state.window.automations;
+    let automations = &mut state.window.profile.automations;
     let read_run = automations.read_run.clone();
     automations.outputs.retain(|run, _| {
         read_run.as_ref() == Some(run) || failed.iter().any(|(_, shown)| shown == run)
@@ -50,14 +51,14 @@ pub(super) fn read_failures(state: &mut State, tx: &mut Tx) {
 }
 
 pub(super) fn read_shown(state: &mut State, tx: &mut Tx) {
-    let automations = &state.window.automations;
+    let automations = &state.window.profile.automations;
     if let (Some(definition), Some(run)) = (automations.selected, automations.read_run.clone()) {
         read(state, definition, &run, tx);
     }
 }
 
 pub(super) fn toggle_run(state: &mut State, run: &str, tx: &mut Tx) {
-    let automations = &mut state.window.automations;
+    let automations = &mut state.window.profile.automations;
     if automations.read_run.as_deref() == Some(run) {
         automations.read_run = None;
         return;
@@ -67,9 +68,9 @@ pub(super) fn toggle_run(state: &mut State, run: &str, tx: &mut Tx) {
 }
 
 pub(super) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
-    let due = state.window.automations.output_due;
+    let due = state.window.profile.automations.output_due;
     if due.is_some_and(|due| now >= due) {
-        state.window.automations.output_due = None;
+        state.window.profile.automations.output_due = None;
         if is_open(state) {
             read_shown(state, tx);
         }
@@ -77,7 +78,7 @@ pub(super) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
 }
 
 fn read(state: &mut State, definition: i64, run: &str, tx: &mut Tx) {
-    let known = state.window.automations.outputs.get(run);
+    let known = state.window.profile.automations.outputs.get(run);
     if known.is_some_and(|output| output.ended) {
         return;
     }
@@ -103,7 +104,7 @@ fn read(state: &mut State, definition: i64, run: &str, tx: &mut Tx) {
                 .run
                 .and_then(|run| run.command)
                 .is_some_and(|c| c.running);
-            let automations = &mut state.window.automations;
+            let automations = &mut state.window.profile.automations;
             if running && automations.read_run.as_deref() == Some(&*reply_run) {
                 let due = tx.clock() + READ_AGAIN_SECONDS;
                 automations.output_due = Some(due);
@@ -120,7 +121,7 @@ fn read(state: &mut State, definition: i64, run: &str, tx: &mut Tx) {
 }
 
 pub(super) fn stop(state: &mut State, definition: i64, tx: &mut Tx) {
-    let automations = &mut state.window.automations;
+    let automations = &mut state.window.profile.automations;
     if !automations.stopping.insert(definition) {
         return;
     }
@@ -137,7 +138,7 @@ pub(super) fn stop(state: &mut State, definition: i64, tx: &mut Tx) {
             ..AutomationRunStopMessage::new()
         },
         move |state, answer, _| {
-            let automations = &mut state.window.automations;
+            let automations = &mut state.window.profile.automations;
             automations.stopping.remove(&definition);
             if let Err(reason) = answer.outcome() {
                 automations.run_errors.insert(definition, reason);
@@ -158,7 +159,7 @@ fn code(key: String, text: &str, t: &Tokens) -> Block {
 }
 
 pub(super) fn of_definition(
-    automations: &Automations,
+    automations: &ProfileState,
     definition: &AutomationDefinitionSummary,
     t: &Tokens,
 ) -> Vec<Block> {
@@ -179,7 +180,7 @@ pub(super) fn of_definition(
 }
 
 pub(super) fn of_run(
-    automations: &Automations,
+    automations: &ProfileState,
     run: &AutomationRunSummary,
     t: &Tokens,
 ) -> Option<Block> {

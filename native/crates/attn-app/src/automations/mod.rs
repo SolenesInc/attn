@@ -28,13 +28,17 @@ const MANUAL: &str = "manual:";
 
 #[derive(Default)]
 pub struct Automations {
-    profile: String,
     issued: u64,
+    pub(crate) form: Option<form::Form>,
+}
+
+#[derive(Default)]
+pub(crate) struct ProfileState {
     pub(crate) definitions: Vec<AutomationDefinitionSummary>,
     pub(crate) loaded: bool,
     pub(crate) error: Option<String>,
     pub(crate) listed_ms: i64,
-    seen_changes: u64,
+    seen_changes: Option<u64>,
     pub(crate) selected: Option<i64>,
     pub(crate) runs: HashMap<i64, Vec<AutomationRunSummary>>,
     pub(crate) runs_error: Option<String>,
@@ -44,7 +48,6 @@ pub struct Automations {
     pub(crate) run_errors: HashMap<i64, String>,
     pub(crate) run_keys: HashMap<i64, String>,
     pub(crate) pull_request: Option<PullRequestPrompt>,
-    pub(crate) form: Option<form::Form>,
     pub(crate) outputs: HashMap<String, commands::Output>,
     pub(crate) read_run: Option<String>,
     pub(crate) stopping: HashSet<i64>,
@@ -82,13 +85,12 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn open(state: &mut State, tx: &mut Tx) {
-    hold_selected_profile(state);
     state.window.open_drawer(Drawer::Automations);
-    let automations = &mut state.window.automations;
+    let automations = &mut state.window.profile.automations;
     automations.loaded = false;
-    automations.seen_changes = state.facts.automations_changed;
+    automations.seen_changes = Some(state.facts.automations_changed);
     list(state, tx);
-    if let Some(id) = state.window.automations.selected {
+    if let Some(id) = state.window.profile.automations.selected {
         read_runs(state, id, tx);
     }
     tx.focus_and_reveal(DRAWER, false);
@@ -99,39 +101,21 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     state
         .window
         .leave_overlay(crate::focus::Overlay::AutomationForm);
-    let automations = &mut state.window.automations;
-    automations.form = None;
-    automations.pull_request = None;
+    state.window.automations.form = None;
+    state.window.profile.automations.pull_request = None;
     tx.blur();
 }
 
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
-    let switched = hold_selected_profile(state);
     let changes = state.facts.automations_changed;
-    if !is_open(state) || (!switched && state.window.automations.seen_changes == changes) {
+    if !is_open(state) || state.window.profile.automations.seen_changes == Some(changes) {
         return;
     }
-    state.window.automations.seen_changes = changes;
+    state.window.profile.automations.seen_changes = Some(changes);
     list(state, tx);
-    if let Some(id) = state.window.automations.selected {
+    if let Some(id) = state.window.profile.automations.selected {
         read_runs(state, id, tx);
     }
-}
-
-fn hold_selected_profile(state: &mut State) -> bool {
-    let selected = &state.facts.profiles.selected;
-    let automations = &mut state.window.automations;
-    if &automations.profile == selected {
-        return false;
-    }
-    let fresh = Automations {
-        profile: selected.clone(),
-        issued: automations.issued,
-        form: automations.form.take(),
-        ..Automations::default()
-    };
-    *automations = fresh;
-    true
 }
 
 fn list(state: &mut State, tx: &mut Tx) {
@@ -147,7 +131,7 @@ fn list(state: &mut State, tx: &mut Tx) {
         },
         |state, answer, tx| {
             let now_ms = state.wall_ms();
-            let automations = &mut state.window.automations;
+            let automations = &mut state.window.profile.automations;
             automations.loaded = true;
             match answer.outcome() {
                 Ok(reply) => {
@@ -159,13 +143,14 @@ fn list(state: &mut State, tx: &mut Tx) {
                     automations.listed_ms = now_ms;
                     let latest: Vec<(i64, Vec<AutomationRunSummary>)> = state
                         .window
+                        .profile
                         .automations
                         .definitions
                         .iter()
                         .map(|d| (d.id, d.last_run.iter().cloned().collect()))
                         .collect();
                     for (id, runs) in latest {
-                        reconcile_run_key(&mut state.window.automations, id, &runs);
+                        reconcile_run_key(&mut state.window.profile.automations, id, &runs);
                     }
                     commands::read_failures(state, tx);
                 }
@@ -189,7 +174,7 @@ fn read_runs(state: &mut State, definition: i64, tx: &mut Tx) {
             ..AutomationRunsGetMessage::new()
         },
         move |state, answer, tx| {
-            let automations = &mut state.window.automations;
+            let automations = &mut state.window.profile.automations;
             match answer.outcome() {
                 Ok(reply) => {
                     let read: Option<AutomationRunsResultMessage> = reply.parse();
@@ -207,7 +192,7 @@ fn read_runs(state: &mut State, definition: i64, tx: &mut Tx) {
 }
 
 fn reconcile_run_key(
-    automations: &mut Automations,
+    automations: &mut ProfileState,
     definition: i64,
     runs: &[AutomationRunSummary],
 ) {
@@ -232,7 +217,7 @@ fn reconcile_run_key(
 }
 
 pub(crate) fn select(state: &mut State, definition: i64, tx: &mut Tx) {
-    let automations = &mut state.window.automations;
+    let automations = &mut state.window.profile.automations;
     if automations.selected == Some(definition) {
         automations.selected = None;
         return;
@@ -242,11 +227,11 @@ pub(crate) fn select(state: &mut State, definition: i64, tx: &mut Tx) {
 }
 
 pub(crate) fn unselect(state: &mut State) {
-    state.window.automations.selected = None;
+    state.window.profile.automations.selected = None;
 }
 
 pub(crate) fn set_enabled(state: &mut State, definition: i64, enabled: bool, tx: &mut Tx) {
-    let automations = &mut state.window.automations;
+    let automations = &mut state.window.profile.automations;
     if !automations.toggling.insert(definition) {
         return;
     }
@@ -264,7 +249,7 @@ pub(crate) fn set_enabled(state: &mut State, definition: i64, enabled: bool, tx:
             ..AutomationSetEnabledMessage::new()
         },
         move |state, answer, _| {
-            let automations = &mut state.window.automations;
+            let automations = &mut state.window.profile.automations;
             automations.toggling.remove(&definition);
             match answer.outcome() {
                 Ok(_) => {
@@ -286,12 +271,15 @@ pub(crate) fn set_enabled(state: &mut State, definition: i64, enabled: bool, tx:
 }
 
 pub(crate) fn run_now(state: &mut State, definition: i64, tx: &mut Tx) {
-    let worktree =
-        state.window.automations.definitions.iter().any(|d| {
-            d.id == definition && d.location_type.as_deref() == Some("repository_worktree")
-        });
+    let worktree = state
+        .window
+        .profile
+        .automations
+        .definitions
+        .iter()
+        .any(|d| d.id == definition && d.location_type.as_deref() == Some("repository_worktree"));
     if worktree {
-        state.window.automations.pull_request = Some(PullRequestPrompt {
+        state.window.profile.automations.pull_request = Some(PullRequestPrompt {
             definition,
             url: TextEdit::default(),
             missing: false,
@@ -303,7 +291,7 @@ pub(crate) fn run_now(state: &mut State, definition: i64, tx: &mut Tx) {
 }
 
 pub(crate) fn run_pull_request(state: &mut State, tx: &mut Tx) {
-    let Some(prompt) = state.window.automations.pull_request.as_mut() else {
+    let Some(prompt) = state.window.profile.automations.pull_request.as_mut() else {
         return;
     };
     let url = prompt.url.text.trim().to_owned();
@@ -316,20 +304,26 @@ pub(crate) fn run_pull_request(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn cancel_pull_request(state: &mut State) {
-    state.window.automations.pull_request = None;
+    state.window.profile.automations.pull_request = None;
 }
 
 fn run(state: &mut State, definition: i64, pr_url: Option<String>, tx: &mut Tx) {
-    let automations = &mut state.window.automations;
-    if automations.running.contains_key(&definition) {
+    if state
+        .window
+        .profile
+        .automations
+        .running
+        .contains_key(&definition)
+    {
         return;
     }
+    let attempt = state.window.automations.issue();
+    let automations = &mut state.window.profile.automations;
     let key = automations
         .run_keys
         .entry(definition)
         .or_insert_with(|| uuid::Uuid::new_v4().to_string())
         .clone();
-    let attempt = automations.issue();
     let until = tx.clock() + RUN_ANSWER_SECONDS;
     automations
         .running
@@ -351,7 +345,7 @@ fn run(state: &mut State, definition: i64, pr_url: Option<String>, tx: &mut Tx) 
         scope,
         &message,
         move |state, answer: Answer, _| {
-            let automations = &mut state.window.automations;
+            let automations = &mut state.window.profile.automations;
             if automations.running.get(&definition).map(|r| r.attempt) != Some(attempt) {
                 return;
             }
@@ -414,7 +408,7 @@ pub(crate) fn edit(state: &mut State, definition: i64, tx: &mut Tx) {
 }
 
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
-    let automations = &mut state.window.automations;
+    let automations = &mut state.window.profile.automations;
     let late: Vec<i64> = automations
         .running
         .iter()
@@ -458,7 +452,7 @@ fn once_label(definition: &AutomationDefinitionSummary) -> String {
 }
 
 pub(crate) fn automation_state(state: &State) -> serde_json::Value {
-    let automations = &state.window.automations;
+    let automations = &state.window.profile.automations;
     serde_json::json!({
         "present": is_open(state),
         "loaded": automations.loaded,
@@ -479,6 +473,6 @@ pub(crate) fn automation_state(state: &State) -> serde_json::Value {
         "readRun": automations.read_run,
         "runErrors": automations.run_errors,
         "toggleErrors": automations.toggle_errors,
-        "form": automations.form.as_ref().map(|f| f.automation_state(&state.facts.harnesses)),
+        "form": state.window.automations.form.as_ref().map(|f| f.automation_state(&state.facts.harnesses)),
     })
 }

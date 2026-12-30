@@ -25,7 +25,8 @@ pub(super) struct Sheet<'a> {
     pub(super) view: String,
     pub(super) go: Go,
     pub(super) names: &'a SessionNames,
-    pub(super) garden: &'a super::Garden,
+    pub(super) garden: &'a super::ProfileState,
+    pub(super) window_garden: &'a super::Garden,
     pub(super) seeds: &'a [Arc<Seed>],
     pub(super) terminals: &'a crate::terminal::Terminals,
     pub(super) facts: &'a Facts,
@@ -74,7 +75,7 @@ impl Go {
                     },
                     |state, answer, tx| {
                         if let Err(reason) = answer.outcome() {
-                            state.window.garden.check_focus = None;
+                            state.window.profile.garden.check_focus = None;
                             state
                                 .window
                                 .notify(format!("Could not open the seed: {reason}"), tx);
@@ -102,6 +103,10 @@ pub(super) fn plan_key(prefix: &str, id: &str) -> String {
 }
 
 impl Sheet<'_> {
+    pub(super) fn shown(&self, spot: &super::spot::Spot) -> super::spot::Shown<'_> {
+        self.window_garden.shown(spot)
+    }
+
     pub(super) fn key(&self, part: &str) -> String {
         format!("{}.{part}", self.prefix)
     }
@@ -182,7 +187,7 @@ impl Sheet<'_> {
             .is_some_and(|f| f.sheet == self.prefix && f.seed == here.id);
         let facts = if gone_to {
             facts.on_layout_tx(|state: &mut State, _, tx: &mut Tx| {
-                if let Some(focus) = state.window.garden.check_focus.take() {
+                if let Some(focus) = state.window.profile.garden.check_focus.take() {
                     tx.scroll_center(focus.check_box.clone());
                     tx.focus_and_reveal(&focus.check_box, false);
                 }
@@ -347,7 +352,7 @@ impl Sheet<'_> {
     pub(super) fn plan(&self, here: &Seed) -> Block {
         let editor_key = super::plan_editor::editor_key(&self.prefix);
         if super::plan_editor::active_for(self.facts, here)
-            && let Some(surface) = self.garden.plan_editors.get(&editor_key)
+            && let Some(surface) = self.window_garden.plan_editors.get(&editor_key)
             && surface.seed_id == here.id
         {
             return self.a1_plan(here, &editor_key, surface);
@@ -631,7 +636,7 @@ impl Sheet<'_> {
         }
         stack = stack.child(bar);
 
-        if let Some(draft) = self.garden.plan_editors.annotating(editor_key) {
+        if let Some(draft) = self.window_garden.plan_editors.annotating(editor_key) {
             let ek_edit = editor_key.to_owned();
             let ek_save = editor_key.to_owned();
             let ek_cancel = editor_key.to_owned();

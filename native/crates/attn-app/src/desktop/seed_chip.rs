@@ -483,7 +483,7 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
 fn context(state: &State, pop: &Pop, chip: &Chip, t: &Tokens) -> El {
     let surface_key = pop.surface();
     let primary = &chip.entries[0];
-    let (document, error) = crate::garden::reading(&state.window.garden, &primary.id);
+    let (document, error) = crate::garden::reading(&state.window.profile.garden, &primary.id);
     let seed = document
         .map(|d| &d.seed)
         .or_else(|| garden_seed(state, &primary.id));

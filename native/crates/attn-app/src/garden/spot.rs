@@ -61,9 +61,14 @@ impl Spot {
     }
 
     pub(super) fn words_mut<'a>(&self, state: &'a mut State) -> &'a mut LongText {
-        let garden = &mut state.window.garden;
-        garden.revision += 1;
-        &mut garden.edits.entry(self.clone()).or_default().words
+        state.window.garden.revision += 1;
+        &mut state
+            .window
+            .garden
+            .edits
+            .entry(self.clone())
+            .or_default()
+            .words
     }
 
     pub(super) fn words(&self, state: &State) -> String {
@@ -76,9 +81,10 @@ impl Spot {
         &self,
         state: &'a mut State,
     ) -> &'a mut super::handover::Handover {
-        let garden = &mut state.window.garden;
-        garden.revision += 1;
-        garden
+        state.window.garden.revision += 1;
+        state
+            .window
+            .garden
             .edits
             .entry(self.clone())
             .or_default()
@@ -114,8 +120,7 @@ impl Spot {
         }
         let mut words = LongText::new(words);
         words.anchor = 0;
-        let garden = &mut state.window.garden;
-        garden.edits.insert(
+        state.window.garden.edits.insert(
             self.clone(),
             Edit {
                 writing: true,
@@ -124,7 +129,7 @@ impl Spot {
                 ..Edit::default()
             },
         );
-        garden.revision += 1;
+        state.window.garden.revision += 1;
         tx.focus_and_reveal(self.field(), true);
     }
 
@@ -157,12 +162,11 @@ impl Spot {
     }
 
     pub(super) fn fail(&self, state: &mut State, reason: String) {
-        let garden = &mut state.window.garden;
-        if let Some(edit) = garden.edits.get_mut(self) {
+        if let Some(edit) = state.window.garden.edits.get_mut(self) {
             edit.busy = false;
             edit.failure = Some(reason);
         }
-        garden.revision += 1;
+        state.window.garden.revision += 1;
     }
 
     pub(super) fn put_away(&self, state: &mut State, home: &str, tx: &mut Tx) {
@@ -170,9 +174,8 @@ impl Spot {
     }
 
     pub(super) fn forget(&self, state: &mut State) {
-        let garden = &mut state.window.garden;
-        garden.edits.remove(self);
-        garden.revision += 1;
+        state.window.garden.edits.remove(self);
+        state.window.garden.revision += 1;
     }
 
     pub(super) fn put_away_written(
@@ -237,12 +240,21 @@ impl Spot {
         let spot = self.clone();
         let id = id.unwrap_or_else(|| state.next_request_id());
         let command = build(id.clone());
+        let profile_gen = state.current_profile_gen();
         state.ask_as(
             id,
             &command,
             move |state, answer, tx| {
                 after(state, &answer, tx);
-                spot.finish(state, answer.outcome().map(|_| ()), writing, &home, tx);
+                let same_profile = state.current_profile_gen() == profile_gen;
+                spot.finish(
+                    state,
+                    answer.outcome().map(|_| ()),
+                    writing,
+                    &home,
+                    same_profile,
+                    tx,
+                );
             },
             tx,
         );
@@ -270,12 +282,13 @@ impl Spot {
         outcome: Result<(), String>,
         writing: bool,
         home: &str,
+        same_profile: bool,
         tx: &mut Tx,
     ) {
         if self.edit(state).is_none() {
             return;
         }
-        let moves_keyboard = self.may_move_keyboard(state, tx);
+        let moves_keyboard = same_profile && self.may_move_keyboard(state, tx);
         match outcome {
             Ok(()) if moves_keyboard => self.close(state, home, writing, tx),
             Ok(()) => self.forget(state),

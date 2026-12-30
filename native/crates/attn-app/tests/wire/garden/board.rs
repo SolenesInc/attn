@@ -942,3 +942,74 @@ fn tab_after_opening_a_plot_reaches_the_views_and_close_before_the_way_back() {
     assert_eq!(order, ["list", "board", "Close", "Garden"]);
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn replanting_with_a_note_finishes_its_transition_after_a_profile_switch_without_touching_the_new_board()
+ {
+    let d = daemon(vec![status("s-again1", "back again", "withered")], vec![]);
+    d.on("seed_transition", transition_reply);
+    let world = &mut open_board_with(d);
+    click(world, "show");
+    world
+        .daemon
+        .answer_in_turn("seed_note", [attn_testkit::Answer::Hold]);
+    move_card(
+        world,
+        "back again",
+        "Replant",
+        "Replant s-again1: why it is open again",
+        "the bug came back",
+    );
+    let held = world
+        .daemon
+        .sent_of("seed_note")
+        .last()
+        .expect("note sent")
+        .clone();
+
+    let side_seed = with(seed("s-side01", "side work"), |s| {
+        s.profile_id = "side".into();
+        s.ready = true;
+    });
+    switch_profile(world, "side", vec![side_seed]);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.board.compose.field"))
+            .is_none()
+    );
+
+    world.daemon.reply_to(
+        &held,
+        SeedNoteResultMessage {
+            request_id: held["request_id"].as_str().unwrap().into(),
+            success: true,
+            ..SeedNoteResultMessage::new()
+        },
+    );
+    world.settle();
+
+    let sent = world.daemon.sent_of("seed_transition");
+    assert_eq!(sent.len(), 1, "transition must still be sent after switch");
+    assert_eq!(sent[0]["seed_id"], "s-again1");
+    assert_eq!(sent[0]["verb"], "replant");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.board.card.s-side01"))
+            .is_some()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.board.card.s-again1"))
+            .is_none()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.board.compose.field"))
+            .is_none()
+    );
+    assert!(world.runtime_is_at_rest());
+}

@@ -329,7 +329,13 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let notebook_files = crate::notebook::open_markdown_paths(state);
     let shared = state.shared.clone();
     let seeds = state.drafts.seed_tiles.follow(&state.facts.desktops);
-    let shown = shown(&state.facts, &state.window.garden, seeds, &notebook_files);
+    let shown = shown(
+        &state.facts,
+        &state.window.garden,
+        &state.window.profile.garden,
+        seeds,
+        &notebook_files,
+    );
     let drafts = &mut state.drafts;
     let before = drafts.drafts.len();
     drafts.drafts.retain(|uri, d| {
@@ -442,6 +448,7 @@ struct Shown<'a> {
 fn shown<'a>(
     facts: &'a Facts,
     garden: &'a crate::garden::Garden,
+    profile_garden: &'a crate::garden::ProfileState,
     seeds: &[String],
     notebook_files: &[(String, Option<String>)],
 ) -> Vec<(Source, Shown<'a>)> {
@@ -466,7 +473,11 @@ fn shown<'a>(
             )
         });
     let seeds = seeds.iter().map(|id| {
-        let seed = crate::garden::shown_seed(garden, facts.garden.of(&facts.profiles.selected), id);
+        let seed = crate::garden::shown_seed(
+            profile_garden,
+            facts.garden.of(&facts.profiles.selected),
+            id,
+        );
         let open = seed
             .filter(|seed| plan_editor::active_for(facts, seed))
             .and_then(|_| garden.plan_editors.open_in_tile(id));

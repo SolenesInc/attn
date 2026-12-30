@@ -1660,7 +1660,7 @@ fn tab_name(state: &State, machines: &crate::machine::Machines, tab: &Reference)
             .find(|s| s.id == *id)
             .map(|s| s.title.clone())
             .or_else(|| {
-                crate::garden::reading(&state.window.garden, id)
+                crate::garden::reading(&state.window.profile.garden, id)
                     .0
                     .map(|d| d.seed.title.clone())
             })

@@ -1068,7 +1068,7 @@ pub(crate) fn leaf_title(
     (modules, bots): (&crate::module::Modules, &[attn_protocol::Bot]),
     seeds: &[std::sync::Arc<attn_protocol::Seed>],
     (garden, notebook, artifacts): (
-        Option<&crate::garden::Garden>,
+        Option<&crate::garden::ProfileState>,
         Option<&crate::notebook::Notebook>,
         Option<&crate::AppStore>,
     ),
@@ -1388,6 +1388,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 }
                 Some(TileKind::Machines) => crate::machines::tile_body(
                     cx.machines,
+                    &cx.state.window.profile.machines,
                     cx.facts,
                     &cx.keys.machines,
                     cx.now_ms,
@@ -1661,7 +1662,7 @@ pub(crate) fn header_source(state: &State, leaf: &str) -> Option<super::drag::So
             desktop,
             facts,
             (
-                Some(&state.window.garden),
+                Some(&state.window.profile.garden),
                 Some(&state.notebook),
                 Some(&state.shared),
             ),

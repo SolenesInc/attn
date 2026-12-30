@@ -19,6 +19,7 @@ use rune::Tx;
 use super::{Term, Terminals};
 use crate::State;
 use crate::desktop::role_icon;
+use crate::requests::Scope;
 
 /// The app's accent, which an id attn knows is washed and underlined in.
 const WASH: u8 = 26;
@@ -371,29 +372,20 @@ impl Ids {
         self.known.change().key_sessions(&self.closed);
     }
 
+    fn reset_profile(&mut self, profile: &str) {
+        *self = Ids {
+            profile: profile.to_owned(),
+            known: Known {
+                revision: self.known.revision + 1,
+                ..Known::default()
+            },
+            seed_lookup_revision: self.seed_lookup_revision + 1,
+            ..Ids::default()
+        };
+    }
+
     fn follow(&mut self, facts: &Facts) -> bool {
-        let switched = self.profile != facts.profiles.selected;
-        if switched {
-            let seeds = self.known.index.seeds.clone();
-            *self = Ids {
-                profile: facts.profiles.selected.clone(),
-                known: Known {
-                    revision: self.known.revision,
-                    index: Rc::new(Index {
-                        seeds,
-                        ..Index::default()
-                    }),
-                    ..Known::default()
-                },
-                asking: self.asking,
-                asking_seeds: self.asking_seeds,
-                seed_total: self.seed_total,
-                garden_full_push: self.garden_full_push,
-                seed_lookup_revision: self.seed_lookup_revision + 1,
-                ..Ids::default()
-            };
-        }
-        let mut changed = switched;
+        let mut changed = false;
         if facts.connection != Connection::Connected {
             self.seed_lookup_revision += 1;
             let mut wondered = self.known.wondered.borrow_mut();
@@ -507,6 +499,11 @@ impl Ids {
 }
 
 impl Terminals {
+    pub(crate) fn reset_profile(&mut self, profile: &str) {
+        self.ids.reset_profile(profile);
+        self.mark_again();
+    }
+
     pub(crate) fn know_seeds(&mut self, pushed: &[Arc<Seed>], total: i64, full_push: u64) {
         let known: HashSet<String> = pushed.iter().map(|seed| seed.id.clone()).collect();
         let index = &self.ids.known.index;
@@ -747,9 +744,13 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
         let unresolved = std::mem::take(&mut ids.known.wondered.borrow_mut().unresolved);
         let mut refs: Vec<String> = unresolved.into_iter().collect();
         refs.sort();
-        let profile = ids.profile.clone();
         let asked = refs.clone();
-        state.ask(
+        let scope = Scope {
+            profile: Some(state.current_profile_gen()),
+            slot: None,
+        };
+        state.ask_scoped(
+            scope,
             |request_id| ResolveSessionsMessage {
                 request_id: Some(request_id),
                 refs,
@@ -764,7 +765,7 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
                 );
                 let reply = answer
                     .parse::<ResolveSessionsResultMessage>()
-                    .filter(|r| r.success && terminals.ids.profile == profile);
+                    .filter(|r| r.success);
                 let told = reply.is_some();
                 if let Some(reply) = reply {
                     let learns = !reply.found.is_empty();
@@ -801,11 +802,15 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
             };
             (pending, slugs)
         };
-        let profile = ids.profile.clone();
         let asked = pending.clone();
         let asked_slugs = slugs.clone();
         let seed_lookup_revision = ids.seed_lookup_revision;
-        state.ask(
+        let scope = Scope {
+            profile: Some(state.current_profile_gen()),
+            slot: None,
+        };
+        state.ask_scoped(
+            scope,
             |request_id| GardenSeedsLookupMessage {
                 request_id,
                 ids: pending,
@@ -821,7 +826,7 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
                 );
                 let reply = answer
                     .parse::<GardenSeedsLookupResultMessage>()
-                    .filter(|r| r.success && terminals.ids.profile == profile)
+                    .filter(|r| r.success)
                     .filter(|_| {
                         asked_slugs.is_empty()
                             || terminals.ids.seed_lookup_revision == seed_lookup_revision

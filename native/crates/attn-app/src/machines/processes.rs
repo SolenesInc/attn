@@ -11,7 +11,7 @@ use attn_protocol::{
 };
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
-use super::{Health, Machines, recording};
+use super::{Health, Machines, ProfileState, recording};
 use crate::State;
 use crate::action::Action;
 use crate::keymap::Press;
@@ -136,7 +136,7 @@ pub(super) struct Shown<'a> {
     pub(super) more: i64,
 }
 
-pub(super) fn shown(machines: &Machines) -> Vec<Shown<'_>> {
+pub(super) fn shown(machines: &ProfileState) -> Vec<Shown<'_>> {
     let table = &machines.table;
     let picked = table.picked_owner();
     (table.order.iter())
@@ -158,7 +158,7 @@ pub(super) fn shown(machines: &Machines) -> Vec<Shown<'_>> {
         .collect()
 }
 
-fn picks(machines: &Machines) -> Vec<Pick> {
+fn picks(machines: &ProfileState) -> Vec<Pick> {
     shown(machines)
         .into_iter()
         .flat_map(|shown| {
@@ -388,10 +388,10 @@ impl Listing {
 }
 
 pub(super) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
-    let machines = &mut state.window.machines;
+    let profile = &mut state.window.profile.machines;
     let Some(every) = every else {
-        let hosts: Vec<String> = machines.table.hosts.keys().cloned().collect();
-        for host in machines.table.hosts.values_mut() {
+        let hosts: Vec<String> = profile.table.hosts.keys().cloned().collect();
+        for host in profile.table.hosts.values_mut() {
             host.in_flight = false;
             host.dirty = false;
         }
@@ -400,8 +400,8 @@ pub(super) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx)
         }
         return;
     };
-    follow(machines);
-    let table = &mut machines.table;
+    follow(&state.window.machines, &mut state.window.profile.machines);
+    let table = &mut state.window.profile.machines.table;
     table.resorts |= table.order.is_empty();
     table.reorders |= table.ordered_at.is_none_or(|at| now - at >= SETTLED);
     let mut due: Vec<String> = Vec::new();
@@ -423,12 +423,12 @@ pub(super) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx)
 }
 
 /// Keeps a listing for each machine that can answer.
-pub(super) fn follow(machines: &mut Machines) {
+pub(super) fn follow(machines: &Machines, profile: &mut ProfileState) {
     let answers = |id: &str| {
         let card = machines.cards.iter().find(|card| card.id == id);
         card.is_some_and(|card| card.health != Health::Unreachable)
     };
-    let table = &mut machines.table;
+    let table = &mut profile.table;
     table.hosts.retain(|host, _| answers(host));
     for card in &machines.cards {
         if answers(&card.id) {
@@ -443,7 +443,7 @@ pub(super) fn follow(machines: &mut Machines) {
 }
 
 fn request_host(state: &mut State, host: &str, now: f64, tx: &mut Tx) {
-    let Some(said) = state.window.machines.table.hosts.get_mut(host) else {
+    let Some(said) = state.window.profile.machines.table.hosts.get_mut(host) else {
         return;
     };
     if said.in_flight {
@@ -454,7 +454,7 @@ fn request_host(state: &mut State, host: &str, now: f64, tx: &mut Tx) {
 }
 
 fn ask(state: &mut State, host: &str, now: f64, tx: &mut Tx) {
-    let table = &state.window.machines.table;
+    let table = &state.window.profile.machines.table;
     let filter = table.filter.text.trim().to_owned();
     let sort = table.sort.wire();
     let expand = (table.picked_owner())
@@ -483,7 +483,7 @@ fn ask(state: &mut State, host: &str, now: f64, tx: &mut Tx) {
         },
         tx,
     );
-    if let Some(said) = state.window.machines.table.hosts.get_mut(host) {
+    if let Some(said) = state.window.profile.machines.table.hosts.get_mut(host) {
         said.asked_at = Some(now);
         said.in_flight = sent;
         said.dirty = false;
@@ -491,8 +491,16 @@ fn ask(state: &mut State, host: &str, now: f64, tx: &mut Tx) {
 }
 
 fn ask_all(state: &mut State, now: f64, tx: &mut Tx) {
-    state.window.machines.table.resorts = true;
-    let hosts: Vec<String> = state.window.machines.table.hosts.keys().cloned().collect();
+    state.window.profile.machines.table.resorts = true;
+    let hosts: Vec<String> = state
+        .window
+        .profile
+        .machines
+        .table
+        .hosts
+        .keys()
+        .cloned()
+        .collect();
     for host in hosts {
         request_host(state, &host, now, tx);
     }
@@ -500,7 +508,7 @@ fn ask_all(state: &mut State, now: f64, tx: &mut Tx) {
 
 pub(crate) fn filter(state: &mut State) -> &mut TextEdit {
     state.window.machines.revision += 1;
-    &mut state.window.machines.table.filter
+    &mut state.window.profile.machines.table.filter
 }
 
 pub(crate) fn edited(state: &mut State, tx: &mut Tx) {
@@ -516,7 +524,7 @@ fn receive_answer(state: &mut State, host: &str, answer: Answer, tx: &mut Tx) {
     let now = tx.clock();
     let disconnected = matches!(answer, Answer::NotSent | Answer::Dropped);
     let (follow_up, late) = {
-        let Some(said) = state.window.machines.table.hosts.get_mut(host) else {
+        let Some(said) = state.window.profile.machines.table.hosts.get_mut(host) else {
             return;
         };
         said.in_flight = false;
@@ -536,8 +544,8 @@ fn receive_answer(state: &mut State, host: &str, answer: Answer, tx: &mut Tx) {
     let Answer::Reply(reply) = answer else {
         return;
     };
-    let machines = &mut state.window.machines;
-    let table = &mut machines.table;
+    let profile = &mut state.window.profile.machines;
+    let table = &mut profile.table;
     let unfiltered = table.filter.text.trim().is_empty();
     let holds = !table.resorts && (table.holds_order() || !table.reorders);
     let Some(said) = table.hosts.get_mut(host) else {
@@ -547,7 +555,7 @@ fn receive_answer(state: &mut State, host: &str, answer: Answer, tx: &mut Tx) {
     match reply.parse::<MachineProcessesResultMessage>() {
         Some(result) if result.success => {
             let listing = Listing::of(&result.processes.unwrap_or_default());
-            if unfiltered && let Some(recording) = machines.recordings.get_mut(host) {
+            if unfiltered && let Some(recording) = profile.recordings.get_mut(host) {
                 recording.listed(&listing, now);
             }
             let listing = Some(match said.listing.as_ref().filter(|_| holds) {
@@ -572,7 +580,7 @@ fn receive_answer(state: &mut State, host: &str, answer: Answer, tx: &mut Tx) {
         table.picked = None;
         changed = true;
     }
-    machines.flows(now, changed);
+    profile.flows(now, changed, &mut state.window.machines.revision);
     if late && super::tile_on_screen(state) {
         tx.wake_at(now);
     }
@@ -602,11 +610,11 @@ pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
-    let picks = picks(&state.window.machines);
+    let picks = picks(&state.window.profile.machines);
     if picks.is_empty() {
         return false;
     }
-    let picked = state.window.machines.table.picked.as_ref();
+    let picked = state.window.profile.machines.table.picked.as_ref();
     let at = picked.and_then(|picked| picks.iter().position(|p| p == picked));
     let next = match at {
         None if by < 0 => picks.len() - 1,
@@ -619,20 +627,20 @@ fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
 
 /// Picks a row, whose group then lists all its machine tells of it, or lets the picked one go.
 pub(super) fn pick(state: &mut State, pick: Option<Pick>, tx: &mut Tx) {
-    let machines = &mut state.window.machines;
+    let profile = &mut state.window.profile.machines;
     let owner = |table: &Table| {
         (table.picked_owner()).map(|(host, owner)| (host.to_owned(), owner.clone()))
     };
-    let before = owner(&machines.table);
-    machines.table.picked = pick;
-    let now = owner(&machines.table);
+    let before = owner(&profile.table);
+    profile.table.picked = pick;
+    let now = owner(&profile.table);
     if let Some((host, owner)) = &now
-        && !machines.in_scope(host, owner)
+        && !profile.in_scope(host, owner)
     {
-        machines.scope = None;
+        profile.scope = None;
     }
-    machines.revision += 1;
-    if let Some(picked) = &machines.table.picked {
+    state.window.machines.revision += 1;
+    if let Some(picked) = &state.window.profile.machines.table.picked {
         tx.scroll_into_view(picked.row_key());
     }
     tx.focus_and_reveal(FILTER, false);
@@ -643,13 +651,13 @@ pub(super) fn pick(state: &mut State, pick: Option<Pick>, tx: &mut Tx) {
 
 /// Picks the row, or lets it go when it is the picked one.
 pub(super) fn press(state: &mut State, pressed: Pick, tx: &mut Tx) {
-    let picked = state.window.machines.table.picked.as_ref() == Some(&pressed);
+    let picked = state.window.profile.machines.table.picked.as_ref() == Some(&pressed);
     pick(state, (!picked).then_some(pressed), tx);
 }
 
 /// Picks what a stream of `host`'s river stands for: the agent, or the busiest of the rest.
 pub(super) fn press_stream(state: &mut State, host: &str, stream: &str, tx: &mut Tx) {
-    let table = &state.window.machines.table;
+    let table = &state.window.profile.machines.table;
     let owner = if stream == recording::REST {
         let rest = (table.listing(host).into_iter())
             .flat_map(|listing| &listing.groups)
@@ -672,7 +680,7 @@ pub(super) fn press_stream(state: &mut State, host: &str, stream: &str, tx: &mut
 }
 
 fn open_owner(state: &mut State, tx: &mut Tx) -> bool {
-    let owner = state.window.machines.table.picked_owner();
+    let owner = state.window.profile.machines.table.picked_owner();
     let Some((_, Owner::Session { id, .. })) = owner else {
         return false;
     };
@@ -682,17 +690,17 @@ fn open_owner(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 fn escape(state: &mut State, tx: &mut Tx) -> bool {
-    let machines = &mut state.window.machines;
-    if !machines.table.filter.text.is_empty() {
-        machines.table.filter = TextEdit::default();
-        machines.revision += 1;
+    let profile = &mut state.window.profile.machines;
+    if !profile.table.filter.text.is_empty() {
+        profile.table.filter = TextEdit::default();
+        state.window.machines.revision += 1;
         ask_all(state, tx.clock(), tx);
         return true;
     }
-    let left = machines.table.picked.take().is_some()
-        || machines.scope.take().is_some()
-        || machines.river.until.take().is_some();
-    machines.revision += u64::from(left);
+    let left = profile.table.picked.take().is_some()
+        || profile.scope.take().is_some()
+        || profile.river.until.take().is_some();
+    state.window.machines.revision += u64::from(left);
     left
 }
 
@@ -707,7 +715,7 @@ pub(crate) fn run(state: &mut State, action: &Action, tx: &mut Tx) -> Option<boo
 }
 
 fn sort(state: &mut State, tx: &mut Tx) -> bool {
-    let next = match state.window.machines.table.sort {
+    let next = match state.window.profile.machines.table.sort {
         Sort::Memory => Sort::Cpu,
         Sort::Cpu => Sort::Memory,
     };
@@ -716,9 +724,8 @@ fn sort(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn sort_by(state: &mut State, sort: Sort, tx: &mut Tx) {
-    let machines = &mut state.window.machines;
-    machines.table.sort = sort;
-    machines.revision += 1;
+    state.window.profile.machines.table.sort = sort;
+    state.window.machines.revision += 1;
     ask_all(state, tx.clock(), tx);
     tx.focus_and_reveal(FILTER, false);
 }
@@ -734,7 +741,7 @@ pub(super) fn stop_row(state: &mut State, process: Pick, tx: &mut Tx) {
 }
 
 pub(crate) fn point(state: &mut State, inside: bool) {
-    state.window.machines.table.pointed = inside;
+    state.window.profile.machines.table.pointed = inside;
 }
 
 pub(crate) fn go_to_owner(state: &mut State, tx: &mut Tx) {
@@ -749,18 +756,18 @@ pub(crate) fn next_signal(mark: Option<&Mark>) -> Signal {
 }
 
 fn kill(state: &mut State, tx: &mut Tx) -> bool {
-    let machines = &mut state.window.machines;
-    let Some(Pick::Process { host, named }) = machines.table.picked.clone() else {
+    let profile = &mut state.window.profile.machines;
+    let Some(Pick::Process { host, named }) = profile.table.picked.clone() else {
         return false;
     };
     let target = (host.clone(), named.clone());
-    let signal = next_signal(machines.table.marks.get(&target));
+    let signal = next_signal(profile.table.marks.get(&target));
     let mark = Mark {
         sent: signal,
         refused: None,
     };
-    machines.table.marks.insert(target.clone(), mark);
-    machines.revision += 1;
+    profile.table.marks.insert(target.clone(), mark);
+    state.window.machines.revision += 1;
     let scope = Scope {
         profile: Some(state.current_profile_gen()),
         slot: None,
@@ -782,10 +789,9 @@ fn kill(state: &mut State, tx: &mut Tx) -> bool {
         move |state, answer, tx| match answer.outcome() {
             Ok(_) => request_host(state, &target.0, tx.clock(), tx),
             Err(reason) => {
-                let machines = &mut state.window.machines;
-                if let Some(mark) = machines.table.marks.get_mut(&target) {
+                if let Some(mark) = state.window.profile.machines.table.marks.get_mut(&target) {
                     mark.refused = Some(reason);
-                    machines.revision += 1;
+                    state.window.machines.revision += 1;
                 }
             }
         },

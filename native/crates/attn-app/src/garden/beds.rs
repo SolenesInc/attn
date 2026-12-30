@@ -20,6 +20,7 @@ use rune::{Color, El, Key, KeyEvent, TextEdit, Tx};
 
 use super::model::{self, Index};
 use crate::State;
+use crate::requests::Scope;
 use crate::sidebar::model::AgentState;
 use crate::sidebar::queue;
 
@@ -72,7 +73,7 @@ impl Lens {
 }
 
 pub(crate) fn active_bed(state: &State) -> BedFilter {
-    match &state.window.garden.bed {
+    match &state.window.profile.garden.bed {
         BedFilter::Bed(id) if !beds(state).iter().any(|b| b.id == *id) => BedFilter::All,
         other => other.clone(),
     }
@@ -91,10 +92,10 @@ pub(crate) fn bed_label(state: &State, filter: &BedFilter) -> String {
 }
 
 pub(crate) fn select_bed(state: &mut State, filter: BedFilter, tx: &mut Tx) {
-    state.window.garden.bed = filter;
-    state.window.garden.trail.clear();
-    state.window.garden.wide_in = None;
-    state.window.garden.board_walk.clear_walk();
+    state.window.profile.garden.bed = filter;
+    state.window.profile.garden.trail.clear();
+    state.window.profile.garden.wide_in = None;
+    state.window.profile.garden.board_walk.clear_walk();
     super::focus_frame(state, tx);
     super::follow(state, tx);
 }
@@ -735,7 +736,7 @@ pub(crate) struct BedForm {
 }
 
 pub(crate) fn open_new_bed(state: &mut State, return_focus: Option<String>, tx: &mut Tx) {
-    state.window.garden.bed_picker = None;
+    state.window.profile.garden.bed_picker = None;
     state
         .window
         .leave_overlay(crate::focus::Overlay::GardenBedPicker);
@@ -745,7 +746,7 @@ pub(crate) fn open_new_bed(state: &mut State, return_focus: Option<String>, tx: 
     state
         .window
         .push_overlay(crate::focus::Overlay::GardenBedForm, ret);
-    state.window.garden.bed_form = Some(BedForm {
+    state.window.profile.garden.bed_form = Some(BedForm {
         id: None,
         name: TextEdit::default(),
         note: TextEdit::default(),
@@ -757,7 +758,7 @@ pub(crate) fn open_new_bed(state: &mut State, return_focus: Option<String>, tx: 
 }
 
 pub(crate) fn open_edit_bed(state: &mut State, bed: GardenBed, tx: &mut Tx) {
-    state.window.garden.bed_picker = None;
+    state.window.profile.garden.bed_picker = None;
     state
         .window
         .leave_overlay(crate::focus::Overlay::GardenBedPicker);
@@ -767,7 +768,7 @@ pub(crate) fn open_edit_bed(state: &mut State, bed: GardenBed, tx: &mut Tx) {
     );
     let mut name = TextEdit::new(bed.name);
     name.anchor = 0;
-    state.window.garden.bed_form = Some(BedForm {
+    state.window.profile.garden.bed_form = Some(BedForm {
         id: Some(bed.id),
         name,
         note: TextEdit::new(bed.note.unwrap_or_default()),
@@ -781,6 +782,7 @@ pub(crate) fn open_edit_bed(state: &mut State, bed: GardenBed, tx: &mut Tx) {
 pub(crate) fn close_bed_form(state: &mut State, tx: &mut Tx) {
     if state
         .window
+        .profile
         .garden
         .bed_form
         .as_ref()
@@ -788,7 +790,7 @@ pub(crate) fn close_bed_form(state: &mut State, tx: &mut Tx) {
     {
         return;
     }
-    state.window.garden.bed_form = None;
+    state.window.profile.garden.bed_form = None;
     pop_garden_overlay(state, crate::focus::Overlay::GardenBedForm, tx);
 }
 
@@ -801,7 +803,7 @@ fn pop_garden_overlay(state: &mut State, overlay: crate::focus::Overlay, tx: &mu
 }
 
 fn submit_bed_form(state: &mut State, tx: &mut Tx) {
-    let Some(form) = state.window.garden.bed_form.as_mut() else {
+    let Some(form) = state.window.profile.garden.bed_form.as_mut() else {
         return;
     };
     if form.saving {
@@ -826,7 +828,12 @@ fn submit_bed_form(state: &mut State, tx: &mut Tx) {
         .collect();
     form.saving = true;
     form.error = None;
-    state.ask(
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: None,
+    };
+    state.ask_scoped(
+        scope,
         |request_id| GardenBedSaveMessage {
             id,
             name,
@@ -844,11 +851,11 @@ fn submit_bed_form(state: &mut State, tx: &mut Tx) {
             });
             match outcome {
                 Ok(_) => {
-                    state.window.garden.bed_form = None;
+                    state.window.profile.garden.bed_form = None;
                     pop_garden_overlay(state, crate::focus::Overlay::GardenBedForm, tx);
                 }
                 Err(reason) => {
-                    if let Some(form) = state.window.garden.bed_form.as_mut() {
+                    if let Some(form) = state.window.profile.garden.bed_form.as_mut() {
                         form.saving = false;
                         form.error = Some(reason);
                     }
@@ -861,7 +868,7 @@ fn submit_bed_form(state: &mut State, tx: &mut Tx) {
 }
 
 fn delete_bed_form(state: &mut State, tx: &mut Tx) {
-    let Some(form) = state.window.garden.bed_form.as_mut() else {
+    let Some(form) = state.window.profile.garden.bed_form.as_mut() else {
         return;
     };
     if form.saving {
@@ -873,7 +880,12 @@ fn delete_bed_form(state: &mut State, tx: &mut Tx) {
     form.saving = true;
     form.error = None;
     let deleted_id = id.clone();
-    state.ask(
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: None,
+    };
+    state.ask_scoped(
+        scope,
         |request_id| GardenBedDeleteMessage {
             id,
             request_id,
@@ -888,14 +900,14 @@ fn delete_bed_form(state: &mut State, tx: &mut Tx) {
             });
             match outcome {
                 Ok(()) => {
-                    state.window.garden.bed_form = None;
-                    if state.window.garden.bed == BedFilter::Bed(deleted_id.clone()) {
-                        state.window.garden.bed = BedFilter::All;
+                    state.window.profile.garden.bed_form = None;
+                    if state.window.profile.garden.bed == BedFilter::Bed(deleted_id.clone()) {
+                        state.window.profile.garden.bed = BedFilter::All;
                     }
                     pop_garden_overlay(state, crate::focus::Overlay::GardenBedForm, tx);
                 }
                 Err(reason) => {
-                    if let Some(form) = state.window.garden.bed_form.as_mut() {
+                    if let Some(form) = state.window.profile.garden.bed_form.as_mut() {
                         form.saving = false;
                         form.error = Some(reason);
                     }
@@ -941,6 +953,7 @@ fn bed_form_dialog(form: &BedForm, t: &Tokens, layers: &mut Vec<El>) {
                 .on_edit(|state: &mut State| {
                     &mut state
                         .window
+                        .profile
                         .garden
                         .bed_form
                         .as_mut()
@@ -961,6 +974,7 @@ fn bed_form_dialog(form: &BedForm, t: &Tokens, layers: &mut Vec<El>) {
                 .on_edit(|state: &mut State| {
                     &mut state
                         .window
+                        .profile
                         .garden
                         .bed_form
                         .as_mut()
@@ -978,6 +992,7 @@ fn bed_form_dialog(form: &BedForm, t: &Tokens, layers: &mut Vec<El>) {
             attn_ui::system::resizable_text_area(&form.repos, |state: &mut State| {
                     &mut state
                         .window
+                        .profile
                         .garden
                         .bed_form
                         .as_mut()
@@ -1059,7 +1074,7 @@ pub(crate) fn open_bed_picker(
     let index = Index::of(super::seeds(state));
     let root_id = root_id(seed_id, &index);
     let root = index.by_id.get(root_id).map(Arc::as_ref).or_else(|| {
-        super::reading(&state.window.garden, seed_id)
+        super::reading(&state.window.profile.garden, seed_id)
             .0
             .map(|d| &d.seed)
     });
@@ -1074,7 +1089,7 @@ pub(crate) fn open_bed_picker(
         root.title.clone(),
         root.bed_id.clone().filter(|id| !id.is_empty()),
     );
-    state.window.garden.bed_form = None;
+    state.window.profile.garden.bed_form = None;
     state
         .window
         .leave_overlay(crate::focus::Overlay::GardenBedForm);
@@ -1084,7 +1099,7 @@ pub(crate) fn open_bed_picker(
     state
         .window
         .push_overlay(crate::focus::Overlay::GardenBedPicker, ret);
-    state.window.garden.bed_picker = Some(BedPicker {
+    state.window.profile.garden.bed_picker = Some(BedPicker {
         seed_id: id,
         seed_title: title,
         current_bed_id,
@@ -1099,6 +1114,7 @@ pub(crate) fn open_bed_picker(
 pub(crate) fn close_bed_picker(state: &mut State, tx: &mut Tx) {
     if state
         .window
+        .profile
         .garden
         .bed_picker
         .as_ref()
@@ -1106,12 +1122,12 @@ pub(crate) fn close_bed_picker(state: &mut State, tx: &mut Tx) {
     {
         return;
     }
-    state.window.garden.bed_picker = None;
+    state.window.profile.garden.bed_picker = None;
     pop_garden_overlay(state, crate::focus::Overlay::GardenBedPicker, tx);
 }
 
 fn assign_bed(state: &mut State, bed_id: Option<String>, tx: &mut Tx) {
-    let Some(picker) = state.window.garden.bed_picker.as_mut() else {
+    let Some(picker) = state.window.profile.garden.bed_picker.as_mut() else {
         return;
     };
     if picker.busy {
@@ -1120,7 +1136,12 @@ fn assign_bed(state: &mut State, bed_id: Option<String>, tx: &mut Tx) {
     let seed_id = picker.seed_id.clone();
     picker.busy = true;
     picker.error = None;
-    state.ask(
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: None,
+    };
+    state.ask_scoped(
+        scope,
         |request_id| SeedBedSetMessage {
             seed_id,
             bed_id,
@@ -1136,13 +1157,13 @@ fn assign_bed(state: &mut State, bed_id: Option<String>, tx: &mut Tx) {
             });
             match outcome {
                 Ok(()) => {
-                    if let Some(picker) = state.window.garden.bed_picker.as_mut() {
+                    if let Some(picker) = state.window.profile.garden.bed_picker.as_mut() {
                         picker.busy = false;
                     }
                     close_bed_picker(state, tx);
                 }
                 Err(reason) => {
-                    if let Some(picker) = state.window.garden.bed_picker.as_mut() {
+                    if let Some(picker) = state.window.profile.garden.bed_picker.as_mut() {
                         picker.busy = false;
                         picker.error = Some(reason);
                     }
@@ -1160,6 +1181,7 @@ fn picker_keys(state: &State) -> Vec<String> {
         .collect();
     if state
         .window
+        .profile
         .garden
         .bed_picker
         .as_ref()
@@ -1298,9 +1320,9 @@ fn bed_picker_popover(state: &State, picker: &BedPicker, t: &Tokens) -> El {
 }
 
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
-    if let Some(form) = &state.window.garden.bed_form {
+    if let Some(form) = &state.window.profile.garden.bed_form {
         bed_form_dialog(form, t, layers);
-    } else if let Some(picker) = &state.window.garden.bed_picker {
+    } else if let Some(picker) = &state.window.profile.garden.bed_picker {
         layers.push(bed_picker_popover(state, picker, t));
     }
 }

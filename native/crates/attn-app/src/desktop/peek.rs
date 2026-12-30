@@ -482,7 +482,7 @@ fn title(state: &State, open: &Open) -> String {
                 d,
                 &state.facts,
                 (
-                    Some(&state.window.garden),
+                    Some(&state.window.profile.garden),
                     Some(&state.notebook),
                     Some(&state.shared),
                 ),
@@ -734,7 +734,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
         desktop,
         &state.facts,
         (
-            Some(&state.window.garden),
+            Some(&state.window.profile.garden),
             Some(&state.notebook),
             Some(&state.shared),
         ),

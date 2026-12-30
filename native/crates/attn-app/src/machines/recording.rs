@@ -240,20 +240,20 @@ impl Recording {
 /// Asks each machine for what it recorded since the last answer, whenever the tile's own asking
 /// comes past [`EVERY`].
 pub(super) fn poll(state: &mut State, now: f64, shows: bool) {
-    let machines = &mut state.window.machines;
     if !shows {
-        for recording in machines.recordings.values_mut() {
+        for recording in state.window.profile.machines.recordings.values_mut() {
             recording.asking = None;
         }
         return;
     }
-    let hosts: Vec<String> = (machines.cards.iter())
+    let hosts: Vec<String> = (state.window.machines.cards.iter())
         .filter(|card| card.health != Health::Unreachable)
         .map(|card| card.id.clone())
         .collect();
     for host in hosts {
         let recording = state
             .window
+            .profile
             .machines
             .recordings
             .entry(host.clone())
@@ -273,7 +273,7 @@ pub(super) fn poll(state: &mut State, now: f64, shows: bool) {
             since_ms,
             ..MachineLoadMessage::new()
         });
-        if let Some(recording) = state.window.machines.recordings.get_mut(&host) {
+        if let Some(recording) = state.window.profile.machines.recordings.get_mut(&host) {
             recording.asked_at = Some(now);
             recording.asking = sent.is_ok().then_some(request_id);
         }
@@ -287,8 +287,8 @@ pub(super) fn heard(reply: &Reply) -> bool {
 
 pub(super) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<bool> {
     let now = tx.clock();
-    let machines = &mut state.window.machines;
-    let recording = machines.recordings.values_mut().find(|recording| {
+    let profile = &mut state.window.profile.machines;
+    let recording = profile.recordings.values_mut().find(|recording| {
         recording
             .asking
             .as_ref()
@@ -302,5 +302,5 @@ pub(super) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<b
         return Some(false);
     };
     recording.hear(load, now);
-    Some(machines.flows(now, false))
+    Some(profile.flows(now, false, &mut state.window.machines.revision))
 }

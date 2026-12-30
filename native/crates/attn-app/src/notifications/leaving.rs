@@ -44,13 +44,13 @@ pub(crate) fn is_leaving(w: &Worktree) -> bool {
 }
 
 fn of<'a>(state: &'a mut State, machine: &str) -> &'a mut Leaving {
-    let leaving = &mut state.window.notifications.leaving;
+    let leaving = &mut state.window.profile.notifications.leaving;
     leaving.entry(machine.to_owned()).or_default()
 }
 
 pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     let seen = state.facts.worktrees.seq;
-    let panel = &state.window.notifications;
+    let panel = &state.window.profile.notifications;
     let open = panel.expanded.as_deref();
     let shown = panel
         .list
@@ -86,7 +86,7 @@ pub(super) fn read(state: &mut State, machine: String, tx: &mut Tx) {
             if matches!(answer, Answer::NotSent | Answer::Dropped) {
                 return;
             }
-            let Some(leaving) = state.window.notifications.leaving.get_mut(&machine) else {
+            let Some(leaving) = state.window.profile.notifications.leaving.get_mut(&machine) else {
                 return;
             };
             let listed = answer.parse::<WorktreeListResultEvent>();
@@ -133,7 +133,8 @@ fn keep(state: &mut State, machine: &str, paths: Vec<String>, keep: bool, tx: &m
                 ..WorktreeKeepMessage::new()
             },
             move |state, answer, tx| {
-                let Some(leaving) = state.window.notifications.leaving.get_mut(&machine) else {
+                let Some(leaving) = state.window.profile.notifications.leaving.get_mut(&machine)
+                else {
                     return;
                 };
                 leaving.keeping -= 1;
@@ -200,7 +201,7 @@ pub(super) fn blocks(
             "Idle worktrees will be deleted after {date}. Branches stay, and resuming a session brings a worktree back."
         ),
     );
-    let Some(leaving) = state.window.notifications.leaving.get(machine) else {
+    let Some(leaving) = state.window.profile.notifications.leaving.get(machine) else {
         return vec![warning];
     };
     let worktrees = match &leaving.read {

@@ -279,7 +279,7 @@ pub(crate) fn tile_title_with_draft(
     content: Option<&attn_protocol::DesktopTileContentMessage>,
     draft_title: Option<&str>,
     seeds: &[std::sync::Arc<attn_protocol::Seed>],
-    garden: Option<&crate::garden::Garden>,
+    garden: Option<&crate::garden::ProfileState>,
     artifacts: Option<&crate::AppStore>,
 ) -> String {
     match TileKind::parse(kind) {
@@ -707,7 +707,7 @@ pub(crate) fn is_automation_desktop(desktop: &Desktop, by_id: &HashMap<&str, &Se
 #[allow(clippy::too_many_arguments)]
 pub fn desktop_lines(
     facts: &Facts,
-    garden: Option<&crate::garden::Garden>,
+    garden: Option<&crate::garden::ProfileState>,
     notebook: Option<&crate::notebook::Notebook>,
     artifacts: Option<&crate::AppStore>,
     home: bool,

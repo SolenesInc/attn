@@ -84,8 +84,8 @@ impl Refused {
 pub(crate) struct ProfileGen(u64);
 
 impl ProfileGen {
-    pub(crate) fn advance(&mut self) {
-        self.0 += 1;
+    pub(crate) fn next(self) -> Self {
+        Self(self.0 + 1)
     }
 }
 
@@ -97,6 +97,8 @@ pub(crate) enum SlotKey {
     NotificationsLeaving(String),
     AutomationsList,
     AutomationsRuns(i64),
+    GardenSearch,
+    LedgerWorktrees,
 }
 
 #[derive(Clone, Debug, Default)]

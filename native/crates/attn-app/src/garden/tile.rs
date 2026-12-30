@@ -6,13 +6,14 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{Reader, Room};
 use rune::{El, Tx};
 
-use super::Garden;
 use super::model::{self, Index, Relation};
 use super::sheet::{Go, Sheet};
+use super::{Garden, ProfileState};
 use crate::State;
 
 pub(crate) struct Reads<'a> {
-    pub(crate) garden: &'a Garden,
+    pub(crate) garden: &'a ProfileState,
+    pub(crate) window_garden: &'a Garden,
     pub(crate) seeds: &'a [Arc<Seed>],
     pub(crate) terminals: &'a crate::terminal::Terminals,
     pub(crate) facts: &'a Facts,
@@ -28,7 +29,8 @@ pub(crate) struct Reads<'a> {
 impl<'a> Reads<'a> {
     pub(crate) fn of(state: &'a State) -> Reads<'a> {
         Reads {
-            garden: &state.window.garden,
+            garden: &state.window.profile.garden,
+            window_garden: &state.window.garden,
             seeds: super::seeds(state),
             terminals: &state.terminals,
             facts: &state.facts,
@@ -91,6 +93,7 @@ fn page(
         go,
         names: &names,
         garden: reads.garden,
+        window_garden: reads.window_garden,
         seeds: reads.seeds,
         terminals: reads.terminals,
         facts: reads.facts,
@@ -231,7 +234,7 @@ pub(crate) fn climb(state: &mut State, tx: &mut Tx) -> bool {
     let Some(id) = held else {
         return false;
     };
-    let (document, _) = super::reading(&state.window.garden, &id);
+    let (document, _) = super::reading(&state.window.profile.garden, &id);
     let seed = document.map(|d| &d.seed).or_else(|| {
         super::seeds(state)
             .iter()

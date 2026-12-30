@@ -50,7 +50,29 @@ pub struct WindowEphemeral {
 }
 
 #[derive(Default)]
+pub(crate) struct ProfileScope {
+    pub(crate) id: String,
+    pub(crate) generation: crate::requests::ProfileGen,
+    pub(crate) garden: crate::garden::ProfileState,
+    pub(crate) automations: crate::automations::ProfileState,
+    pub(crate) notifications: crate::notifications::ProfileState,
+    pub(crate) worktrees: crate::ledger::worktrees::ProfileState,
+    pub(crate) machines: crate::machines::ProfileState,
+    pub(crate) bots: crate::sidebar::bots::ProfileState,
+}
+
+impl ProfileScope {
+    pub(crate) fn new(id: &str, generation: crate::requests::ProfileGen) -> Box<Self> {
+        let mut scope = Box::<Self>::default();
+        scope.id = id.to_owned();
+        scope.generation = generation;
+        scope
+    }
+}
+
+#[derive(Default)]
 pub struct Window {
+    pub(crate) profile: Box<ProfileScope>,
     pub view: View,
     pub(crate) told_closes: u64,
     pub sidebar_hidden: bool,
@@ -104,7 +126,6 @@ pub struct Window {
     pub(crate) automations: crate::automations::Automations,
     pub(crate) ledger: crate::ledger::Ledger,
     pub(crate) machines: crate::machines::Machines,
-    pub(crate) notifications: crate::notifications::Panel,
     pub(crate) update_run: crate::update_run::Banner,
     pub(crate) warnings: crate::warnings::Warnings,
     pub(crate) outpost_updates: crate::outpost_updates::Banner,
@@ -114,7 +135,6 @@ pub struct Window {
     pub(crate) accounts: crate::accounts::Accounts,
     pub(crate) crew: crate::crew::Panel,
     pub(crate) crew_rows: crate::sidebar::crew::Rows,
-    pub(crate) bots: crate::sidebar::bots::Bots,
     pub(crate) chief: crate::chief::Chief,
     pub(crate) launch_desktop: crate::launch_desktop::Picker,
     pub(crate) shortcut_editor: crate::shortcut_editor::Editor,
@@ -266,6 +286,12 @@ pub struct Notice {
     offer: Option<Offer>,
 }
 
+impl Notice {
+    pub(crate) fn is_for_other_profile(&self, profile: &str) -> bool {
+        self.profile.as_deref().is_some_and(|p| p != profile)
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Offer {
     label: &'static str,
@@ -298,10 +324,20 @@ impl Window {
         self.ephemeral = WindowEphemeral::default();
         self.desk.reset_ephemeral();
         self.settings.route_picker = None;
-        self.garden.clear_overlays();
+        self.profile.garden.clear_overlays();
         self.artifacts.clear_ephemeral();
         self.machines = Default::default();
+        self.profile.machines = Default::default();
         self.profile_switcher = Default::default();
+    }
+
+    pub(crate) fn leave_profile_overlays(&mut self) {
+        self.leave_overlay(crate::focus::Overlay::GardenBedForm);
+        self.leave_overlay(crate::focus::Overlay::GardenBedPicker);
+        self.leave_overlay(crate::focus::Overlay::GardenStateMenu);
+        self.leave_overlay(crate::focus::Overlay::GardenCancelWait);
+        self.leave_overlay(crate::focus::Overlay::MachinesCard);
+        self.leave_overlay(crate::focus::Overlay::Callout);
     }
 
     pub(crate) fn go_home(&mut self) {
@@ -500,8 +536,7 @@ impl Window {
             .ephemeral
             .notice
             .as_ref()
-            .and_then(|n| n.profile.as_deref())
-            .is_some_and(|p| p != facts.profiles.selected)
+            .is_some_and(|n| n.is_for_other_profile(&facts.profiles.selected))
         {
             self.ephemeral.notice = None;
         }

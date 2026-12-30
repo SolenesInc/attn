@@ -531,7 +531,7 @@ fn leaf_label(state: &State, desktop: &str, leaf: &str) -> Option<String> {
         desk,
         &state.facts,
         (
-            Some(&state.window.garden),
+            Some(&state.window.profile.garden),
             Some(&state.notebook),
             Some(&state.shared),
         ),

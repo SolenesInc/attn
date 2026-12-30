@@ -159,8 +159,7 @@ pub(crate) struct Removing {
 }
 
 #[derive(Default)]
-pub(crate) struct Bots {
-    profile: String,
+pub(crate) struct ProfileState {
     pub(crate) make: Option<MakeBox>,
     pub(crate) pending_open: Option<String>,
     pub(crate) revision: u64,
@@ -175,13 +174,17 @@ pub(crate) struct MakeReads {
     submitting: bool,
 }
 
-impl Bots {
+impl ProfileState {
     fn bump(&mut self) {
         self.revision += 1;
     }
 
-    pub(crate) fn reads(&self) -> (u64, Option<MakeReads>) {
+    pub(crate) fn reads(
+        &self,
+        generation: crate::requests::ProfileGen,
+    ) -> (crate::requests::ProfileGen, u64, Option<MakeReads>) {
         (
+            generation,
             self.revision,
             self.make.as_ref().map(|m| MakeReads {
                 text: m.draft.text.clone(),
@@ -211,7 +214,7 @@ pub(crate) fn open_make(state: &mut State, tx: &mut Tx) {
     }
     state.window.sidebar_hidden = false;
     crate::sidebar::bar_peek::dismiss(state);
-    let bots = &mut state.window.bots;
+    let bots = &mut state.window.profile.bots;
     if bots.make.is_none() {
         let mut draft = TextEdit::default();
         draft.focused = true;
@@ -229,8 +232,8 @@ pub(crate) fn open_make(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn close_make(state: &mut State, tx: &mut Tx) {
-    if state.window.bots.make.take().is_some() {
-        state.window.bots.bump();
+    if state.window.profile.bots.make.take().is_some() {
+        state.window.profile.bots.bump();
         tx.focus_and_reveal(ADD_BUTTON, true);
     }
 }
@@ -243,21 +246,28 @@ pub(crate) fn submit_make(
     done: impl FnOnce(Result<(), String>) + 'static,
     tx: &mut Tx,
 ) {
-    let Some(make) = state.window.bots.make.as_mut().filter(|m| !m.submitting) else {
+    let Some(make) = state
+        .window
+        .profile
+        .bots
+        .make
+        .as_mut()
+        .filter(|m| !m.submitting)
+    else {
         return done(Err("attn is already making a bot.".into()));
     };
     let name = name.trim().to_owned();
     if name.is_empty() {
         let why = "Enter a name.".to_owned();
         make.error = Some(why.clone());
-        state.window.bots.bump();
+        state.window.profile.bots.bump();
         return done(Err(why));
     }
     make.error = None;
     make.submitting = true;
-    state.window.bots.bump();
+    state.window.profile.bots.bump();
     let wanted = name.to_lowercase();
-    let profile = state.facts.profiles.selected.clone();
+    let profile_gen = state.current_profile_gen();
     state.ask(
         |request_id| BotNewMessage {
             name,
@@ -271,10 +281,10 @@ pub(crate) fn submit_make(
                     false => why,
                 });
             done(made.clone());
-            if state.facts.profiles.selected != profile {
+            if state.current_profile_gen() != profile_gen {
                 return;
             }
-            let bots = &mut state.window.bots;
+            let bots = &mut state.window.profile.bots;
             match made {
                 Ok(()) => {
                     bots.make = None;
@@ -296,12 +306,12 @@ pub(crate) fn submit_make(
 }
 
 pub(crate) fn expect_open(state: &mut State, name: &str, tx: &mut Tx) {
-    state.window.bots.pending_open = Some(name.trim().to_lowercase());
+    state.window.profile.bots.pending_open = Some(name.trim().to_lowercase());
     open_pending(state, tx);
 }
 
 fn open_pending(state: &mut State, tx: &mut Tx) {
-    let Some(wanted) = state.window.bots.pending_open.as_deref() else {
+    let Some(wanted) = state.window.profile.bots.pending_open.as_deref() else {
         return;
     };
     let found = state
@@ -311,7 +321,7 @@ fn open_pending(state: &mut State, tx: &mut Tx) {
         .find(|b| b.name.to_lowercase() == wanted)
         .map(|b| b.session_id.clone());
     if let Some(session_id) = found {
-        state.window.bots.pending_open = None;
+        state.window.profile.bots.pending_open = None;
         super::open_agent(state, &session_id, tx);
     }
 }
@@ -482,14 +492,9 @@ pub(crate) fn remove_confirmation(state: &State, t: &Tokens) -> Vec<El> {
 }
 
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
-    let moved = state.window.bots.profile != state.facts.profiles.selected;
-    if moved {
-        state.window.bots.profile = state.facts.profiles.selected.clone();
-        state.window.bots.pending_open = None;
-    }
     open_pending(state, tx);
-    if (moved || !enabled(&state.facts)) && state.window.bots.make.take().is_some() {
-        state.window.bots.bump();
+    if !enabled(&state.facts) && state.window.profile.bots.make.take().is_some() {
+        state.window.profile.bots.bump();
     }
     if let Some(removing) = state.window.ephemeral.removing_bot.as_ref()
         && !state.facts.bots.iter().any(|b| b.id == removing.bot_id)
@@ -511,9 +516,9 @@ pub(crate) fn section(state: &State, active_session: Option<&str>, t: &Tokens) -
         IconSize::Small,
     )
     .size(Size::Small)
-    .selected(state.window.bots.make.is_some())
+    .selected(state.window.profile.bots.make.is_some())
     .on_press(|state: &mut State, tx: &mut Tx| {
-        if state.window.bots.make.is_some() {
+        if state.window.profile.bots.make.is_some() {
             close_make(state, tx);
         } else {
             open_make(state, tx);
@@ -530,6 +535,7 @@ pub(crate) fn section(state: &State, active_session: Option<&str>, t: &Tokens) -
         .build(t);
     let make_el = state
         .window
+        .profile
         .bots
         .make
         .as_ref()
@@ -564,6 +570,7 @@ pub(crate) fn section(state: &State, active_session: Option<&str>, t: &Tokens) -
 fn submit_typed(state: &mut State, tx: &mut Tx) {
     let typed = state
         .window
+        .profile
         .bots
         .make
         .as_ref()
@@ -578,6 +585,7 @@ fn make_card(make: &MakeBox, t: &Tokens) -> El {
         .on_edit(|state: &mut State| {
             &mut state
                 .window
+                .profile
                 .bots
                 .make
                 .as_mut()
@@ -585,10 +593,10 @@ fn make_card(make: &MakeBox, t: &Tokens) -> El {
                 .draft
         })
         .on_change(|state: &mut State, _: &mut Tx| {
-            if let Some(make) = state.window.bots.make.as_mut() {
+            if let Some(make) = state.window.profile.bots.make.as_mut() {
                 make.error = None;
             }
-            state.window.bots.bump();
+            state.window.profile.bots.bump();
         });
     NameCard {
         key: MAKE_CARD,

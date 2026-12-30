@@ -569,3 +569,82 @@ fn marks_file_evidence_the_daemon_says_changed_since_its_report_and_clears_it_af
     assert!(!report.contains("changed since this report"), "{report}");
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn typed_check_rejection_and_refusal_after_a_profile_switch_stay_on_their_seed() {
+    let mut world = open_garden(vec![judged()]);
+    open_row(&mut world, "Cache store migration");
+    click(&mut world, "Reject C1");
+    world.gesture(|app| app.type_text("half written"));
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("garden.check.C1.field"))
+            .value
+            .as_deref(),
+        Some("half written")
+    );
+
+    switch_profile(&mut world, "side", Vec::new());
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.check.C1.field"))
+            .is_none()
+    );
+
+    switch_profile(&mut world, PROFILE, vec![judged()]);
+    open_row(&mut world, "Cache store migration");
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("garden.check.C1.field"))
+            .value
+            .as_deref(),
+        Some("half written")
+    );
+
+    world.gesture(|app| app.click(Target::key("garden.check.C1.field")));
+    key(&mut world, Key::Enter);
+    assert_eq!(
+        moves(&world),
+        vec![("C1".into(), "reject".into(), Some("half written".into()))]
+    );
+
+    switch_profile(&mut world, "side", Vec::new());
+    answer(&mut world, Some("check C1 was updated"));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.check.C1.field"))
+            .is_none()
+    );
+    assert!(says(&world, "garden.check.C1.error").is_none());
+
+    switch_profile(&mut world, PROFILE, vec![judged()]);
+    open_row(&mut world, "Cache store migration");
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("garden.check.C1.field"))
+            .value
+            .as_deref(),
+        Some("half written")
+    );
+    assert_eq!(
+        says(&world, "garden.check.C1.error").as_deref(),
+        Some("check C1 was updated")
+    );
+
+    world.gesture(|app| app.click(Target::key("garden.check.C1.field")));
+    key(&mut world, Key::Enter);
+    assert_eq!(moves(&world).len(), 2);
+    answer(&mut world, None);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.check.C1.field"))
+            .is_none()
+    );
+    assert!(world.runtime_is_at_rest());
+}

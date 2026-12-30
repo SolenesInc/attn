@@ -528,3 +528,162 @@ fn fullscreen_closed_count_drops_a_replanted_archived_seed_before_its_pages_are_
     assert!(has_row(&world, "Build the package"));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn profile_switch_clears_search_query_results_overlays_and_in_flight_requests() {
+    let work_seed = seed("s-work01", "Work alpha ledger");
+    let work_other = seed("s-work02", "Work quiet note");
+    let side_beta = with(seed("s-side01", "Side beta recipe"), |s| {
+        s.profile_id = "side".into();
+    });
+    let side_gamma = with(seed("s-side02", "Side gamma notes"), |s| {
+        s.profile_id = "side".into();
+    });
+    let profiles = vec![
+        Profile {
+            id: PROFILE.into(),
+            name: "Work".into(),
+            ..Profile::default()
+        },
+        Profile {
+            id: "side".into(),
+            name: "Side".into(),
+            ..Profile::default()
+        },
+    ];
+    let d = Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some(PROFILE.into()),
+        profiles: Some(profiles.clone()),
+        seeds_total: Some(2),
+        seeds: Some(vec![work_seed.clone(), work_other.clone()]),
+        ..initial(Vec::new(), Vec::new())
+    });
+    attach_garden_handlers(
+        &d,
+        vec![work_seed.clone(), work_other.clone()],
+        Vec::new(),
+        Vec::new(),
+    );
+
+    let mut world = open_garden_sized(d, TWO_COLUMNS);
+    click(&mut world, "Expand the garden");
+
+    ask(&mut world, "alpha");
+    assert_eq!(field(&world).as_deref(), Some("alpha"));
+    assert!(has_row(&world, "Work alpha ledger"));
+    assert!(!has_row(&world, "Work quiet note"));
+
+    let side_seeds = vec![side_beta.clone(), side_gamma.clone()];
+    let side_search_seeds = side_seeds.clone();
+    world.daemon.on("garden_search", move |r: &Request| {
+        if r["terms"] == serde_json::json!(["alpha", "ledger"]) {
+            Vec::new()
+        } else {
+            vec![search_reply(r, &side_search_seeds, &[], &[])]
+        }
+    });
+    world
+        .daemon
+        .answer_in_turn("garden_bed_save", [attn_testkit::Answer::Hold]);
+    ask(&mut world, "alpha ledger");
+    let held_search = world
+        .daemon
+        .sent_of("garden_search")
+        .last()
+        .expect("in-flight garden_search")
+        .clone();
+
+    world.gesture(|app| app.click(Target::key("garden.beds.add")));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.bed-form"))
+            .is_some()
+    );
+    world.gesture(|app| app.type_text("Work Bed"));
+    world.gesture(|app| app.click(Target::key("garden.bed-form.save")));
+    let held_bed_save = world
+        .daemon
+        .sent_of("garden_bed_save")
+        .last()
+        .expect("in-flight garden_bed_save")
+        .clone();
+
+    switch_profile(&mut world, "side", side_seeds);
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.bed-form"))
+            .is_none(),
+        "Garden overlay must close on profile switch"
+    );
+    assert_eq!(
+        field(&world).as_deref().unwrap_or(""),
+        "",
+        "Garden search query must clear on profile switch"
+    );
+    assert!(has_row(&world, "Side beta recipe"));
+    assert!(has_row(&world, "Side gamma notes"));
+    assert!(!has_row(&world, "Work alpha ledger"));
+
+    let archived_work = closed(seed("s-work99", "Work archived secret"), "harvested");
+    world.daemon.reply_to(
+        &held_search,
+        GardenSearchResultMessage {
+            request_id: held_search["request_id"].as_str().unwrap().into(),
+            success: true,
+            hits: vec![
+                GardenSearchHit {
+                    seed: work_seed,
+                    r#where: "title".into(),
+                    id_hit: false,
+                    title_ranges: None,
+                    snippet: None,
+                    snippet_ranges: None,
+                    plot_title: None,
+                },
+                GardenSearchHit {
+                    seed: archived_work,
+                    r#where: "title".into(),
+                    id_hit: false,
+                    title_ranges: None,
+                    snippet: None,
+                    snippet_ranges: None,
+                    plot_title: None,
+                },
+            ],
+            total: 2,
+            ..GardenSearchResultMessage::new()
+        },
+    );
+    world.daemon.reply_to(
+        &held_bed_save,
+        attn_protocol::GardenBedSaveResultMessage {
+            request_id: held_bed_save["request_id"].as_str().unwrap().into(),
+            success: false,
+            error: Some("stale work error".into()),
+            ..attn_protocol::GardenBedSaveResultMessage::new()
+        },
+    );
+    world.settle();
+
+    assert_eq!(field(&world).as_deref().unwrap_or(""), "");
+    assert!(has_row(&world, "Side beta recipe"));
+    assert!(has_row(&world, "Side gamma notes"));
+    assert!(!has_row(&world, "Work alpha ledger"));
+    assert!(!has_row(&world, "Work archived secret"));
+    assert!(!shows(&world, "stale work error"));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.bed-form"))
+            .is_none()
+    );
+
+    ask(&mut world, "beta");
+    assert_eq!(field(&world).as_deref(), Some("beta"));
+    assert!(has_row(&world, "Side beta recipe"));
+    assert!(!has_row(&world, "Side gamma notes"));
+    assert!(world.runtime_is_at_rest());
+}

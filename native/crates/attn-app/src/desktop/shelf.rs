@@ -91,7 +91,7 @@ fn icon_of(session: &attn_protocol::Session) -> Glyph {
 }
 
 pub(crate) type TitleSources<'a> = (
-    Option<&'a crate::garden::Garden>,
+    Option<&'a crate::garden::ProfileState>,
     Option<&'a crate::notebook::Notebook>,
     Option<&'a crate::AppStore>,
 );
@@ -277,7 +277,7 @@ impl Shelf {
                         (
                             facts,
                             (
-                                Some(&state.window.garden),
+                                Some(&state.window.profile.garden),
                                 Some(&state.notebook),
                                 Some(&state.shared),
                             ),

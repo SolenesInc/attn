@@ -476,7 +476,7 @@ pub(crate) fn open(state: &mut State, definition: Option<i64>, tx: &mut Tx) {
     let profile = state.facts.profiles.selected.clone();
     let opening = state.window.automations.issue();
     state.window.automations.form = Some(Form::new(definition, profile, opening));
-    state.window.automations.pull_request = None;
+    state.window.profile.automations.pull_request = None;
     match definition {
         Some(id) => read(state, id, false, tx),
         None => place_keyboard(state, tx),
@@ -660,10 +660,9 @@ pub(crate) fn delete(state: &mut State, tx: &mut Tx) {
             };
             match outcome {
                 Ok(_) => {
-                    let automations = &mut state.window.automations;
-                    automations.form = None;
-                    if automations.selected == Some(id) {
-                        automations.selected = None;
+                    state.window.automations.form = None;
+                    if state.window.profile.automations.selected == Some(id) {
+                        state.window.profile.automations.selected = None;
                     }
                     state
                         .window
@@ -705,6 +704,7 @@ pub(crate) fn toggle_enabled(state: &mut State, tx: &mut Tx) {
             if outcome.is_ok()
                 && let Some(d) = state
                     .window
+                    .profile
                     .automations
                     .definitions
                     .iter_mut()

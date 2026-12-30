@@ -36,8 +36,13 @@ const TILE_SHARE: f64 = 0.4;
 
 #[derive(Default)]
 pub struct Machines {
-    profile: String,
     pub(crate) cards: Vec<Card>,
+    size: [f32; 2],
+    pub(crate) revision: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct ProfileState {
     pub(crate) refused: Option<String>,
     asked_at: Option<f64>,
     asking: Option<String>,
@@ -46,9 +51,7 @@ pub struct Machines {
     works: works::Works,
     river: river::Flow,
     scope: Option<Scope>,
-    size: [f32; 2],
     choosing_route: bool,
-    revision: u64,
     pub(crate) hovered: bool,
     pub(crate) focused: bool,
 }
@@ -61,7 +64,7 @@ enum Scope {
     Work(String),
 }
 
-impl Machines {
+impl ProfileState {
     fn in_scope(&self, host: &str, owner: &processes::Owner) -> bool {
         match &self.scope {
             None => true,
@@ -75,22 +78,22 @@ impl Machines {
         }
     }
 
-    fn scope_to(&mut self, scope: Scope) {
+    fn scope_to(&mut self, scope: Scope, revision: &mut u64) {
         self.scope = (self.scope.as_ref() != Some(&scope)).then_some(scope);
         self.table.picked = None;
-        self.revision += 1;
+        *revision += 1;
     }
 
     /// The river flows on to `now`, as an answer came that `changed` something else or not. One
     /// that stands in the past stays still.
-    fn flows(&mut self, now: f64, changed: bool) -> bool {
+    fn flows(&mut self, now: f64, changed: bool, revision: &mut u64) -> bool {
         self.river.now = now;
         let draws = changed || self.river.until.is_none();
-        self.revision += u64::from(draws);
+        *revision += u64::from(draws);
         draws
     }
 
-    fn follow_works(&mut self, facts: &Facts) -> bool {
+    fn follow_works(&mut self, facts: &Facts, revision: &mut u64) -> bool {
         if (self.recordings.values()).any(recording::Recording::awaited) {
             return false;
         }
@@ -103,7 +106,7 @@ impl Machines {
             && !self.works.inked().any(|(_, work)| work.root == *root)
         {
             self.scope = None;
-            self.revision += 1;
+            *revision += 1;
             return true;
         }
         false
@@ -224,22 +227,6 @@ impl Card {
     }
 }
 
-/// What the agents of a profile used, and their names, stay behind when the window leaves it.
-fn hold_selected_profile(state: &mut State) {
-    let selected = &state.facts.profiles.selected;
-    let machines = &mut state.window.machines;
-    if machines.profile == *selected {
-        return;
-    }
-    *machines = Machines {
-        profile: selected.clone(),
-        cards: std::mem::take(&mut machines.cards),
-        size: machines.size,
-        revision: machines.revision + 1,
-        ..Machines::default()
-    };
-}
-
 pub(crate) fn troubled(cards: &[Card]) -> Vec<&Card> {
     let mut troubled: Vec<&Card> = cards.iter().filter(|c| c.health != Health::Ok).collect();
     troubled.sort_by_key(|c| std::cmp::Reverse(c.health.rank()));
@@ -271,14 +258,17 @@ pub(crate) fn reads(state: &State) -> (u64, [usize; 3]) {
 }
 
 fn scope(state: &mut State, scope: Scope, tx: &mut Tx) {
-    state.window.machines.scope_to(scope);
+    state
+        .window
+        .profile
+        .machines
+        .scope_to(scope, &mut state.window.machines.revision);
     tx.focus_and_reveal(FILTER, false);
 }
 
 fn show_all(state: &mut State, tx: &mut Tx) {
-    let machines = &mut state.window.machines;
-    machines.scope = None;
-    machines.revision += 1;
+    state.window.profile.machines.scope = None;
+    state.window.machines.revision += 1;
     tx.focus_and_reveal(FILTER, false);
 }
 
@@ -287,16 +277,14 @@ fn take_route(state: &mut State) -> bool {
     if !crate::routing::shown(facts) || !tile_on_screen(state) {
         return false;
     }
-    let machines = &mut state.window.machines;
-    machines.choosing_route = true;
-    machines.revision += 1;
+    state.window.profile.machines.choosing_route = true;
+    state.window.machines.revision += 1;
     true
 }
 
 fn leave_route(state: &mut State) {
-    let machines = &mut state.window.machines;
-    machines.choosing_route = false;
-    machines.revision += 1;
+    state.window.profile.machines.choosing_route = false;
+    state.window.machines.revision += 1;
 }
 
 pub(crate) fn route(state: &mut State, routing: &str, tx: &mut Tx) {
@@ -343,7 +331,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         tx.focus_when_shown_and_reveal(FILTER, true);
         return;
     }
-    state.window.machines.scope = None;
+    state.window.profile.machines.scope = None;
     let tile_id = format!("machines-tile-{}", uuid::Uuid::new_v4());
     let docked = (desktop_id.clone(), tile_id.clone());
     state.act(
@@ -382,10 +370,9 @@ fn cadence(state: &State, vis: &crate::visibility::SurfaceVisibility) -> Option<
 }
 
 pub(crate) fn follow(state: &mut State) {
-    hold_selected_profile(state);
     if state.facts.connection != Connection::Connected {
-        state.window.machines.hovered = false;
-        state.window.machines.focused = false;
+        state.window.profile.machines.hovered = false;
+        state.window.profile.machines.focused = false;
         state
             .window
             .leave_overlay(crate::focus::Overlay::MachinesCard);
@@ -401,7 +388,7 @@ pub(crate) fn poll(
     let every = cadence(state, vis);
     let tile = every.filter(|&every| every == TILE_EVERY);
     if tile.is_none() {
-        state.window.machines.choosing_route = false;
+        state.window.profile.machines.choosing_route = false;
     }
     read(state, now, every, tx);
     processes::poll(state, now, tile, tx);
@@ -409,21 +396,20 @@ pub(crate) fn poll(
 }
 
 pub(crate) fn loading(state: &State) -> bool {
-    let machines = &state.window.machines;
-    machines.cards.is_empty() && machines.refused.is_none()
+    state.window.machines.cards.is_empty() && state.window.profile.machines.refused.is_none()
 }
 
 fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
-    let machines = &mut state.window.machines;
+    let machines = &mut state.window.profile.machines;
     let Some(every) = every else {
         machines.asking = None;
         machines.asked_at = None;
         return;
     };
-    if state.window.machines.asking.is_some() {
+    if machines.asking.is_some() {
         return;
     }
-    let due = state.window.machines.asked_at.map_or(now, |at| at + every);
+    let due = machines.asked_at.map_or(now, |at| at + every);
     if now < due {
         tx.wake_at(due);
         return;
@@ -434,7 +420,7 @@ fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
         request_id: request_id.clone(),
         ..MachinesReadMessage::new()
     });
-    let machines = &mut state.window.machines;
+    let machines = &mut state.window.profile.machines;
     machines.asked_at = Some(now);
     machines.asking = sent.is_ok().then_some(request_id);
     if sent.is_err() {
@@ -455,15 +441,24 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<b
         if !crate::requests::deliver_direct(state, reply, tx) {
             return None;
         }
-        let cleared = state.window.machines.follow_works(&state.facts);
+        let cleared = state
+            .window
+            .profile
+            .machines
+            .follow_works(&state.facts, &mut state.window.machines.revision);
         return Some(state.window.machines.revision != rev || cleared);
     }
     if recording::heard(reply) {
         let drew = recording::receive(state, reply, tx);
-        let cleared = drew.is_some() && state.window.machines.follow_works(&state.facts);
+        let cleared = drew.is_some()
+            && state
+                .window
+                .profile
+                .machines
+                .follow_works(&state.facts, &mut state.window.machines.revision);
         return drew.map(|drew| drew || cleared);
     }
-    let asking = state.window.machines.asking.as_deref();
+    let asking = state.window.profile.machines.asking.as_deref();
     let ours = match reply.event.as_str() {
         "machines_read_result" => asking == Some(reply.request_id.as_str()),
         _ => asking.is_some() && reading(reply),
@@ -476,14 +471,15 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<b
     let whole = every == Some(TILE_EVERY);
     let rows = crate::settings::is_open(state)
         && state.window.settings.section == crate::settings::Section::Machines;
-    let machines = &mut state.window.machines;
-    machines.asking = None;
+    state.window.profile.machines.asking = None;
     let Some(every) = every else {
         return Some(false);
     };
-    if let Some(asked_at) = machines.asked_at {
+    if let Some(asked_at) = state.window.profile.machines.asked_at {
         tx.wake_at(asked_at + every);
     }
+    let machines = &mut state.window.machines;
+    let profile = &mut state.window.profile.machines;
     let refused = match reply.parse::<MachinesReadResultMessage>() {
         Some(result) if result.success => {
             let cards: Vec<Card> = result.machines.iter().map(Card::of).collect();
@@ -502,13 +498,13 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<b
                 machines.cards = cards;
             }
             let unscoped = matches!(
-                &machines.scope,
+                &profile.scope,
                 Some(Scope::Machine(id)) if !machines.cards.iter().any(|card| card.id == *id)
             );
             if unscoped {
-                machines.scope = None;
+                profile.scope = None;
             }
-            let cleared = machines.refused.take().is_some();
+            let cleared = profile.refused.take().is_some();
             if changed || unscoped || cleared {
                 machines.revision += 1;
             }
@@ -522,9 +518,9 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<b
             .unwrap_or("the home could not read its machines")
             .to_owned(),
     };
-    let changed = machines.refused.as_deref() != Some(refused.as_str());
+    let changed = profile.refused.as_deref() != Some(refused.as_str());
     if changed {
-        machines.refused = Some(refused);
+        profile.refused = Some(refused);
         machines.revision += 1;
     }
     Some(changed)

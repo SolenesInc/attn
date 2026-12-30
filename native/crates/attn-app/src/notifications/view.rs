@@ -68,7 +68,7 @@ fn opening(notice: El) -> El {
 
 pub(crate) fn panel(state: &State, t: &Tokens) -> El {
     let k = attn_ui::kit(t);
-    let panel = &state.window.notifications;
+    let panel = &state.window.profile.notifications;
     let unread = panel
         .list
         .iter()
@@ -117,7 +117,7 @@ pub(crate) fn panel(state: &State, t: &Tokens) -> El {
 }
 
 fn body(state: &State, t: &Tokens) -> Block {
-    let panel = &state.window.notifications;
+    let panel = &state.window.profile.notifications;
     if let Some(error) = &panel.error {
         return Notice::error("notifications.state", error.clone())
             .action(
@@ -154,7 +154,7 @@ fn notification(
     n: &Notification,
     t: &Tokens,
 ) -> (ListRow, Option<(String, Vec<Block>)>) {
-    let panel = &state.window.notifications;
+    let panel = &state.window.profile.notifications;
     let key = format!("notifications.row.{}", n.id);
     let expanded = panel.expanded.as_deref() == Some(n.id.as_str());
     let unread = n.read_at.is_empty();
@@ -241,7 +241,7 @@ fn detail(state: &State, n: &Notification, key: &str, t: &Tokens) -> Vec<Block> 
             Disclosure::new(
                 format!("{key}.diagnostic"),
                 "Diagnostic output",
-                state.window.notifications.diagnostic,
+                state.window.profile.notifications.diagnostic,
                 |state: &mut State, _: &mut Tx| super::toggle_diagnostic(state),
             )
             .push(Block::custom(
@@ -277,7 +277,7 @@ fn output(said: &str, t: &Tokens) -> El {
 }
 
 fn action(state: &State, n: &Notification, label: &str, act: Act, t: &Tokens) -> Control {
-    let panel = &state.window.notifications;
+    let panel = &state.window.profile.notifications;
     let (label, busy) = match &act {
         Act::Retry { .. } if panel.retrying.contains(&n.id) => ("Retrying…".to_owned(), true),
         Act::InstallCodexUpdate if crate::harness::codex::installing(state) => {

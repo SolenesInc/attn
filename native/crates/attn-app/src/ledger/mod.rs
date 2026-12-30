@@ -59,7 +59,6 @@ impl Tab {
 pub struct Ledger {
     pub tab: Tab,
     pub conversations: conversations::Kept,
-    pub worktrees: worktrees::Worktrees,
     pub filters: Filters,
     pub query: TextEdit,
     named_with: Vec<(String, String)>,
@@ -168,8 +167,8 @@ pub(crate) fn open(state: &mut State, tab: Tab, tx: &mut Tx) {
             .get(query::FILTERS_SETTING)
             .map(String::as_str),
     );
-    let worktrees = worktrees::reset(state, None, None);
-    open_on(state, tab, filters, None, worktrees, tx);
+    state.window.profile.worktrees = worktrees::reset(state, None, None);
+    open_on(state, tab, filters, None, tx);
 }
 
 /// The Worktrees tab for one machine, the home when none is named, on the sought worktree.
@@ -182,14 +181,8 @@ pub(crate) fn open_worktrees(
 ) {
     let mut worktrees = worktrees::reset(state, machine, sought);
     worktrees.query = TextEdit::new(query);
-    open_on(
-        state,
-        Tab::Worktrees,
-        Filters::default(),
-        None,
-        worktrees,
-        tx,
-    );
+    state.window.profile.worktrees = worktrees;
+    open_on(state, Tab::Worktrees, Filters::default(), None, tx);
 }
 
 pub(crate) fn open_session(state: &mut State, entry: SessionLedgerEntry, tx: &mut Tx) {
@@ -199,15 +192,8 @@ pub(crate) fn open_session(state: &mut State, entry: SessionLedgerEntry, tx: &mu
         crate::frame::raise_main();
         return;
     }
-    let worktrees = worktrees::reset(state, None, None);
-    open_on(
-        state,
-        Tab::Sessions,
-        Filters::default(),
-        Some(entry),
-        worktrees,
-        tx,
-    );
+    state.window.profile.worktrees = worktrees::reset(state, None, None);
+    open_on(state, Tab::Sessions, Filters::default(), Some(entry), tx);
 }
 
 fn open_on(
@@ -215,7 +201,6 @@ fn open_on(
     tab: Tab,
     filters: Filters,
     sought: Option<SessionLedgerEntry>,
-    worktrees: worktrees::Worktrees,
     tx: &mut Tx,
 ) {
     let named_with = profile_names(state);
@@ -238,7 +223,6 @@ fn open_on(
     state.window.ledger = Ledger {
         tab,
         conversations,
-        worktrees,
         seen_kept: state.facts.kept_conversations,
         query: TextEdit::new(query),
         selected: sought.as_ref().map(|entry| entry.id.clone()),
@@ -307,31 +291,33 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     if !is_open(state) {
         return;
     }
-    forget_reads(&mut state.window.ledger);
+    forget_reads(state);
     crate::focus::close_layer(state, Layer::Ledger, tx);
 }
 
 pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
-    let selected = state.facts.profiles.selected.clone();
-    let profile_switched = state.window.ledger.worktrees.follow_profile(&selected);
     if !is_open(state) {
         return;
     }
+    let selected = state.facts.profiles.selected.clone();
     let connected = state.facts.connection == attn_client::Connection::Connected;
     let names = profile_names(state);
     let pricing = pricing(state);
-    let ledger = &mut state.window.ledger;
     if !connected {
-        forget_reads(ledger);
+        forget_reads(state);
+        let ledger = &mut state.window.ledger;
         ledger.loading = false;
         ledger.loading_more = false;
         ledger.seen_closes = state.facts.closes.seq;
         return;
     }
+    let worktrees_unloaded =
+        state.window.ledger.tab == Tab::Worktrees && state.window.profile.worktrees.seen.is_none();
+    let ledger = &mut state.window.ledger;
     let mut reread = !was_connected
         || ledger.priced_with != pricing
         || ledger.seen_kept != state.facts.kept_conversations
-        || (ledger.tab == Tab::Worktrees && profile_switched);
+        || worktrees_unloaded;
     ledger.seen_kept = state.facts.kept_conversations;
     ledger.priced_with = pricing;
     if ledger.named_with != names {
@@ -360,11 +346,14 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
     keep_selection(state);
 }
 
-fn forget_reads(ledger: &mut Ledger) {
-    ledger.epoch += 1;
-    ledger.conversations.epoch += 1;
-    ledger.worktrees.epoch += 1;
-    ledger.worktrees.log_epoch += 1;
+fn forget_reads(state: &mut State) {
+    state.window.ledger.epoch += 1;
+    state.window.ledger.conversations.epoch += 1;
+    state.window.profile.worktrees.epoch += 1;
+    state.window.profile.worktrees.log_epoch += 1;
+    state
+        .requests
+        .cancel_slot(&crate::requests::SlotKey::LedgerWorktrees);
 }
 
 fn take_close(ledger: &mut Ledger, entry: SessionLedgerEntry, selected_profile: &str) {

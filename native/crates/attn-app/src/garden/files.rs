@@ -154,7 +154,7 @@ impl Sheet<'_> {
     fn kept(&self, id: &str, file: &SeedFile) -> El {
         let t = self.t;
         let spot = Spot::new(&self.prefix, id, &format!("file.{}", file.filename));
-        let shown = self.garden.shown(&spot);
+        let shown = self.shown(&spot);
         let mut actions = Inline::tight();
         let with = With::of(&file.filename, &self.readings.openers);
         if with != With::ItsFolder {
@@ -214,7 +214,7 @@ impl Sheet<'_> {
     ) -> El {
         let t = self.t;
         let spot = Spot::new(&self.prefix, id, &format!("reference.{n}"));
-        let shown = self.garden.shown(&spot);
+        let shown = self.shown(&spot);
         let shown_as = present(reference);
         let gone = !shown_as.path.is_empty() && missing.is_some_and(|m| m.contains(&shown_as.path));
         let mut line = Inline::loose()

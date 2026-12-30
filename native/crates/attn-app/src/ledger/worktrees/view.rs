@@ -29,11 +29,11 @@ use crate::sidebar::queue::epoch_ms;
 use attn_ui::system::DotSize;
 
 pub(crate) fn toolbar(state: &State, t: &Tokens) -> El {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let field = query_field(
         &ledger.query,
         "repo:attn  branch  dirty  merged  deleting  words",
-        |state: &mut State| &mut state.window.ledger.worktrees.query,
+        |state: &mut State| &mut state.window.profile.worktrees.query,
         |state: &mut State, _: &mut Tx| super::query_edited(state),
         query_key,
         t,
@@ -72,7 +72,7 @@ fn machine_chip(state: &State, machine: &str, t: &Tokens) -> El {
 }
 
 pub(crate) fn list(state: &State, t: &Tokens) -> El {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let chosen = super::selected_key(state);
     let mut list =
         List::new(LIST, "Rows").chooser(chosen.as_ref().map(|k| format!("ledger.row.{k}")));
@@ -110,7 +110,7 @@ pub(crate) fn list(state: &State, t: &Tokens) -> El {
 }
 
 fn empty_words(state: &State) -> &'static str {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     if !ledger.loaded() {
         "Reading the registry…"
     } else if ledger.scope == Scope::Removed {
@@ -127,7 +127,7 @@ fn empty_words(state: &State) -> &'static str {
 }
 
 fn group_heading(state: &State, main_repo: &str, t: &Tokens) -> El {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let mut meta = Vec::new();
     if let Some(branch) = ledger.integration(main_repo) {
         meta.push(format!("merges into {branch}"));
@@ -225,7 +225,7 @@ fn row_meta(state: &State, w: &Worktree) -> Vec<String> {
     if let Some(at) = w.last_activity_at.as_deref().and_then(epoch_ms) {
         meta.push(format!("idle {}", idle_stamp(at, state.window.now_ms)));
     }
-    if let Some(decision) = state.window.ledger.worktrees.decision(&w.path) {
+    if let Some(decision) = state.window.profile.worktrees.decision(&w.path) {
         meta.push(cleanup_words(decision));
     }
     meta
@@ -292,7 +292,7 @@ fn glyph(state: &State, w: &Worktree) -> Glyph {
 }
 
 fn worktree_row(state: &State, w: &Worktree, selected: bool, t: &Tokens) -> (ListRow, Vec<Block>) {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let path = w.path.clone();
     let row_state = ledger.row_state(&path);
     let running = row_state.and_then(RowState::busy_verb);
@@ -367,7 +367,7 @@ fn saved_row(
     selected: bool,
     t: &Tokens,
 ) -> (ListRow, Vec<Block>) {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let key = saved_key(s);
     let row_state = ledger.row_state(&key);
     let running = row_state.and_then(RowState::busy_verb);
@@ -478,7 +478,7 @@ fn session_label(state: &State, id: &str) -> Option<String> {
 }
 
 pub(crate) fn row_menu(state: &State, t: &Tokens) -> Vec<El> {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let Some(key) = ledger.menu.as_deref() else {
         return Vec::new();
     };
@@ -497,13 +497,13 @@ pub(crate) fn row_menu(state: &State, t: &Tokens) -> Vec<El> {
         base_name(key),
         verbs,
         super::run,
-        |state| state.window.ledger.worktrees.menu = None,
+        |state| state.window.profile.worktrees.menu = None,
         t,
     )
 }
 
 pub(crate) fn inspector(state: &State, t: &Tokens) -> El {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let chosen = super::selected_key(state);
     let copied = state.window.ledger.copied.as_deref();
     match ledger.scope {
@@ -549,7 +549,7 @@ pub(crate) fn inspector(state: &State, t: &Tokens) -> El {
 }
 
 fn worktree_inspector(state: &State, w: &Worktree, copied: Option<&str>, t: &Tokens) -> El {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let now = state.window.now_ms;
     let path = w.path.clone();
     let row_state = ledger.row_state(&path);
@@ -859,7 +859,7 @@ fn loss_lines(loss: &WorktreeSavedLoss, t: &Tokens) -> El {
 }
 
 fn saved_inspector(state: &State, s: &SavedWorktree, copied: Option<&str>, t: &Tokens) -> El {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let key = saved_key(s);
     let row_state = ledger.row_state(&key);
     let mut facts = Facts::new("ledger.inspector.facts")
@@ -910,7 +910,7 @@ fn saved_inspector(state: &State, s: &SavedWorktree, copied: Option<&str>, t: &T
 
 /// What the home can do about its own worktrees: read them again, and preview their cleanup.
 fn upkeep(state: &State, t: &Tokens) -> [El; 2] {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let asked = match ledger.refresh_asked_at() {
         Some(at) => {
             format!(
@@ -954,7 +954,7 @@ fn upkeep(state: &State, t: &Tokens) -> [El; 2] {
 }
 
 pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let mut counts = Vec::new();
     match ledger.scope {
         Scope::Active => {
@@ -1016,13 +1016,13 @@ pub(crate) fn status(state: &State, t: &Tokens) -> Vec<El> {
 
 fn open_menu(state: &mut State, path: &str) {
     super::select(state, path);
-    let ledger = &mut state.window.ledger.worktrees;
+    let ledger = &mut state.window.profile.worktrees;
     ledger.menu = Some(path.to_owned());
 }
 
 pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let chosen = super::selected_key(state);
-    let ledger = &state.window.ledger.worktrees;
+    let ledger = &state.window.profile.worktrees;
     let row = chosen
         .as_ref()
         .filter(|_| ledger.scope == Scope::Active)
@@ -1075,7 +1075,7 @@ pub(crate) fn back_out(state: &mut State) -> bool {
     let Some(key) = super::selected_key(state) else {
         return false;
     };
-    let ledger = &mut state.window.ledger.worktrees;
+    let ledger = &mut state.window.profile.worktrees;
     if ledger.rows.get(&key).is_some_and(RowState::is_confirming) {
         ledger.rows.remove(&key);
         true
@@ -1088,7 +1088,7 @@ fn query_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key != Key::Escape {
         return false;
     }
-    let ledger = &mut state.window.ledger.worktrees;
+    let ledger = &mut state.window.profile.worktrees;
     if ledger.query.text.is_empty() {
         tx.focus_and_reveal(LIST, false);
     } else {

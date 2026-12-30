@@ -7,7 +7,7 @@ use rune::{Color, Tx};
 
 use super::processes::{FILTER, Listing, Owner, Sort};
 use super::recording::{self, GAP, REST};
-use super::{Card, Health, Machines, Scope};
+use super::{Card, Health, ProfileState, Scope};
 use crate::State;
 
 /// How far apart two readings are drawn: far enough that a curve between them shows its shape.
@@ -46,63 +46,72 @@ fn span(size: [f32; 2]) -> f32 {
     (water / READING * READINGS_EVERY).max(READINGS_EVERY)
 }
 
-impl Machines {
+impl ProfileState {
     pub(super) fn ends(&self) -> f64 {
         self.river.until.unwrap_or(self.river.now)
     }
 
-    pub(super) fn starts(&self) -> f64 {
-        self.ends() - f64::from(span(self.size))
+    pub(super) fn starts(&self, size: [f32; 2]) -> f64 {
+        self.ends() - f64::from(span(size))
     }
 
-    fn move_to(&mut self, until: f64) {
-        let span = f64::from(span(self.size));
+    fn move_to(&mut self, until: f64, size: [f32; 2], revision: &mut u64) {
+        let span = f64::from(span(size));
         let oldest = (self.recordings.values())
             .filter_map(recording::Recording::oldest)
             .fold(self.river.now, f64::min);
         let until = until.clamp((oldest + span).min(self.river.now), self.river.now);
         self.river.until = (until < self.river.now).then_some(until);
-        self.revision += 1;
+        *revision += 1;
     }
 }
 
 pub(super) fn step(state: &mut State, back: f64) -> bool {
-    let machines = &mut state.window.machines;
-    if !machines.table.filter.text.is_empty() {
+    let profile = &mut state.window.profile.machines;
+    if !profile.table.filter.text.is_empty() {
         return false;
     }
-    let by = back * STEP * f64::from(span(machines.size));
-    machines.move_to(machines.ends() - by);
+    let size = state.window.machines.size;
+    let by = back * STEP * f64::from(span(size));
+    profile.move_to(
+        profile.ends() - by,
+        size,
+        &mut state.window.machines.revision,
+    );
     true
 }
 
 pub(super) fn back_to_now(state: &mut State, tx: &mut Tx) {
-    let machines = &mut state.window.machines;
-    machines.river.until = None;
-    machines.revision += 1;
+    state.window.profile.machines.river.until = None;
+    state.window.machines.revision += 1;
     tx.focus_and_reveal(FILTER, false);
 }
 
 pub(super) fn drag(state: &mut State, seconds: f32, starts: bool) {
-    let machines = &mut state.window.machines;
+    let profile = &mut state.window.profile.machines;
     if starts {
-        machines.river.dragged_from = machines.ends();
+        profile.river.dragged_from = profile.ends();
     }
     if seconds != 0.0 {
-        machines.river.pointed = None;
-        machines.move_to(machines.river.dragged_from - f64::from(seconds));
+        profile.river.pointed = None;
+        let size = state.window.machines.size;
+        profile.move_to(
+            profile.river.dragged_from - f64::from(seconds),
+            size,
+            &mut state.window.machines.revision,
+        );
     }
 }
 
 pub(super) fn point(state: &mut State, host: &str, spot: Option<Spot>) {
-    let machines = &mut state.window.machines;
+    let profile = &mut state.window.profile.machines;
     let pointed = spot.map(|spot| Pointed {
         ago: spot.ago,
         stream: spot.stream.map(|stream| (host.to_owned(), stream)),
     });
-    if machines.river.pointed != pointed {
-        machines.river.pointed = pointed;
-        machines.revision += 1;
+    if profile.river.pointed != pointed {
+        profile.river.pointed = pointed;
+        state.window.machines.revision += 1;
     }
 }
 
@@ -131,7 +140,7 @@ fn ink(work: Option<usize>, beside: bool, t: &Tokens) -> Color {
 }
 
 /// The ink a group's row leads with: its agent's in the river, or that of everything else.
-pub(super) fn ink_of(machines: &Machines, owner: &Owner, t: &Tokens) -> Color {
+pub(super) fn ink_of(machines: &ProfileState, owner: &Owner, t: &Tokens) -> Color {
     match owner {
         Owner::Session { id, .. } => ink(machines.works.of(id), false, t),
         _ => t.border,
@@ -144,9 +153,9 @@ fn seen(listing: Option<&Listing>, holds: impl Fn(&Owner) -> bool) -> bool {
 
 /// The water of `card`'s machine as the river draws it: its agents by work, the first of each to
 /// flow on top, and under them everything else.
-pub(super) fn channel(machines: &Machines, card: &Card, t: &Tokens) -> Channel {
+pub(super) fn channel(machines: &ProfileState, size: [f32; 2], card: &Card, t: &Tokens) -> Channel {
     let sort = machines.table.sort;
-    let (from, to) = (machines.starts(), machines.ends());
+    let (from, to) = (machines.starts(size), machines.ends());
     let lost = card.health == Health::Unreachable;
     let live = (!lost).then_some(card);
     let empty = recording::Recording::default();
@@ -283,7 +292,7 @@ pub(super) fn long(seconds: f32) -> String {
 
 /// What was left of the measure the river does not draw, in cores or bytes, where the reader
 /// points or went back to.
-pub(super) fn earlier(machines: &Machines, card: &Card) -> Option<f64> {
+pub(super) fn earlier(machines: &ProfileState, card: &Card) -> Option<f64> {
     let river = &machines.river;
     if river.until.is_none() && river.pointed.is_none() {
         return None;

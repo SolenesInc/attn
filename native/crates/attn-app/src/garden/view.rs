@@ -40,7 +40,7 @@ const COLUMN_WIDTH: f32 = 300.0;
 pub(super) const READER_TEXT: f32 = 696.0;
 
 pub(super) fn searching(state: &State) -> bool {
-    search::parse(&state.window.garden.query.text).searches
+    search::parse(&state.window.profile.garden.query.text).searches
 }
 
 pub(super) fn row_key(id: &str) -> String {
@@ -139,10 +139,10 @@ impl Place {
         ));
         let trail = super::living_trail(state);
         let here_seed = trail.last().and_then(|id| super::lookup_seed(state, id));
-        let garden = &state.window.garden;
+        let garden = &state.window.profile.garden;
         let snapshot = beds::Snapshot::of(state, &index);
         let query = search::parse(&garden.query.text);
-        let lens = garden.lens;
+        let lens = state.window.garden.lens;
         let has_beds = !beds::beds(state).is_empty();
         let plot = trail.last().cloned();
         let wide = query.searches && plot.is_some() && garden.wide_in == plot;
@@ -268,7 +268,7 @@ impl Place {
             merge_paged(
                 out,
                 &self.index,
-                state.window.garden.pages.get(&self.root_page_key),
+                state.window.profile.garden.pages.get(&self.root_page_key),
             )
         } else {
             out
@@ -279,7 +279,11 @@ impl Place {
         let live = self.lens(self.index.children_of(plot_id));
         if self.shows_closed_page() {
             let key = PageKey::plot(state, plot_id);
-            merge_paged(live, &self.index, state.window.garden.pages.get(&key))
+            merge_paged(
+                live,
+                &self.index,
+                state.window.profile.garden.pages.get(&key),
+            )
         } else {
             live
         }
@@ -291,6 +295,7 @@ impl Place {
         }
         if let Some(bucket) = state
             .window
+            .profile
             .garden
             .pages
             .get(&PageKey::plot(state, &here.id))
@@ -298,7 +303,7 @@ impl Place {
         {
             return (bucket.harvested + bucket.withered).max(0) as usize;
         }
-        if let (Some(doc), _) = super::reading(&state.window.garden, &here.id)
+        if let (Some(doc), _) = super::reading(&state.window.profile.garden, &here.id)
             && !doc.children.is_empty()
         {
             return doc
@@ -345,8 +350,8 @@ impl Place {
     }
 
     fn active(&self, state: &State) -> usize {
-        let question = self.question(&state.window.garden.query.text);
-        let walked = &state.window.garden.walked;
+        let question = self.question(&state.window.profile.garden.query.text);
+        let walked = &state.window.profile.garden.walked;
         if walked.0 == question { walked.1 } else { 0 }
     }
 
@@ -364,7 +369,7 @@ pub(super) struct Answers {
 
 pub(super) fn answers(state: &State) -> Answers {
     let place = Place::of(state);
-    let question = place.question(&state.window.garden.query.text);
+    let question = place.question(&state.window.profile.garden.query.text);
     let active = place.active(state);
     Answers {
         ids: place.answers.iter().map(|m| m.seed.id.clone()).collect(),
@@ -651,7 +656,7 @@ fn trail_nav(state: &State, place: &Place, t: &Tokens) -> El {
         return nav.here("garden.trail.here", "The garden", t).build(t);
     };
     let ancestors = &trail[..trail.len() - 1];
-    let fold = !state.window.garden.trail_open && ancestors.len() > 3;
+    let fold = !state.window.profile.garden.trail_open && ancestors.len() > 3;
     let shown = if fold {
         &ancestors[ancestors.len() - 2..]
     } else {
@@ -678,7 +683,7 @@ fn trail_nav(state: &State, place: &Place, t: &Tokens) -> El {
         let link: El = Link::new("garden.trail.fold", "…").build(t).into();
         nav = nav.step(
             link.label(format!("Show {folded} more steps"))
-                .on_press(|state: &mut State| state.window.garden.trail_open = true),
+                .on_press(|state: &mut State| state.window.profile.garden.trail_open = true),
         );
     }
     for (offset, id) in shown.iter().enumerate() {
@@ -691,7 +696,7 @@ fn trail_nav(state: &State, place: &Place, t: &Tokens) -> El {
 }
 
 fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
-    let garden = &state.window.garden;
+    let garden = &state.window.profile.garden;
     let plot = !place.trail.is_empty();
     let place_word = if plot && !place.wide {
         "this plot"
@@ -709,7 +714,7 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
             .label(format!("Search {place_word}"))
             .placeholder("search — or is:ready, bed:attn, tender:…")
             .active_descendant(found.map(|m| row_key(&m.seed.id)))
-            .on_edit(|state: &mut State| &mut state.window.garden.query)
+            .on_edit(|state: &mut State| &mut state.window.profile.garden.query)
             .on_change(super::follow)
             .on_key(super::field_key),
         t,
@@ -732,7 +737,7 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
                     meta.push(
                         button(format!("garden.search.is.{value}"), value, t).on_press(
                             move |state: &mut State, tx: &mut Tx| {
-                                let raw = state.window.garden.query.text.clone();
+                                let raw = state.window.profile.garden.query.text.clone();
                                 let cut = raw.rfind("is:").map_or(raw.as_str(), |at| &raw[..at]);
                                 super::set_query(state, format!("{cut}is:{value} "), tx);
                             },
@@ -761,7 +766,7 @@ fn search_line(state: &State, place: &Place, t: &Tokens) -> El {
                         meta.push(
                             button(format!("garden.search.bed.{}", bed.id), bed.name.clone(), t)
                                 .on_press(move |state: &mut State, tx: &mut Tx| {
-                                    let raw = &state.window.garden.query.text;
+                                    let raw = &state.window.profile.garden.query.text;
                                     let before = raw
                                         .rsplit_once(char::is_whitespace)
                                         .map_or("", |(before, _)| before);
@@ -1228,7 +1233,7 @@ fn nothing_found(state: &State, place: &Place, t: &Tokens) -> El {
     } else {
         "the garden"
     };
-    let query = state.window.garden.query.text.trim().to_owned();
+    let query = state.window.profile.garden.query.text.trim().to_owned();
     let mut moves = Actions::new("garden.moves");
     if plot && !place.wide && place.outside > 0 {
         moves = moves.push(
@@ -1388,7 +1393,7 @@ fn root_list(state: &State, place: &Place, pick: Pick, t: &Tokens) -> Vec<Block>
     let closed_in_bed = place.root_closed_count;
     let bucket = place
         .shows_closed_page()
-        .then(|| state.window.garden.pages.get(&place.root_page_key))
+        .then(|| state.window.profile.garden.pages.get(&place.root_page_key))
         .flatten();
     let mut page: Vec<Block> = Vec::new();
     if roots.is_empty() {
@@ -1513,7 +1518,7 @@ fn root_list(state: &State, place: &Place, pick: Pick, t: &Tokens) -> Vec<Block>
 }
 
 fn loading_page(state: &State, id: &str, t: &Tokens) -> Reader {
-    let (_, error) = super::reading(&state.window.garden, id);
+    let (_, error) = super::reading(&state.window.profile.garden, id);
     let words = error.unwrap_or("Loading seed…").to_owned();
     Reader::new().push(Prose::empty("garden.loading", words).build(t))
 }
@@ -1606,7 +1611,7 @@ fn blocks_column(blocks: Vec<Block>, t: &Tokens) -> El {
 }
 
 fn page(state: &State, place: &Place, here: &Arc<Seed>, stacked: bool, t: &Tokens) -> Reader {
-    let (document, error) = super::reading(&state.window.garden, &here.id);
+    let (document, error) = super::reading(&state.window.profile.garden, &here.id);
     let in_live = place.index.by_id.contains_key(&here.id);
     let shown = if in_live {
         here.as_ref()
@@ -1623,7 +1628,8 @@ fn page(state: &State, place: &Place, here: &Arc<Seed>, stacked: bool, t: &Token
         .into(),
         go: Go::Garden,
         names: &place.names,
-        garden: &state.window.garden,
+        garden: &state.window.profile.garden,
+        window_garden: &state.window.garden,
         seeds: super::seeds(state),
         terminals: &state.terminals,
         facts: &state.facts,
@@ -1648,7 +1654,7 @@ fn page(state: &State, place: &Place, here: &Arc<Seed>, stacked: bool, t: &Token
     if model::is_plot(shown) {
         page = page.push(plot_children(state, place, shown, t));
     }
-    let cached = super::reading_seeds(&state.window.garden, &here.id);
+    let cached = super::reading_seeds(&state.window.profile.garden, &here.id);
     let related = place.index.relations_with(
         shown,
         cached.and_then(|c| c.related),
@@ -1677,7 +1683,7 @@ fn plot_children(state: &State, place: &Place, here: &Seed, t: &Tokens) -> Block
     let plot_key = PageKey::plot(state, &here.id);
     let bucket = place
         .shows_closed_page()
-        .then(|| state.window.garden.pages.get(&plot_key))
+        .then(|| state.window.profile.garden.pages.get(&plot_key))
         .flatten();
     let plot = Section::new("garden.plot", "Plot").region("Plot");
     if open.is_empty()

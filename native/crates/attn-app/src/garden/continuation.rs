@@ -127,7 +127,7 @@ impl Sheet<'_> {
     pub(super) fn chief_form(&self, document: Option<&SeedDocument>) -> Option<Block> {
         let seed = &document?.seed;
         let spot = self.chief_spot(seed);
-        let shown = self.garden.shown(&spot);
+        let shown = self.shown(&spot);
         let written = shown.words.filter(|_| self.chief)?;
         let t = self.t;
         let rev = seed.rev;
