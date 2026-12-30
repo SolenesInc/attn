@@ -28,11 +28,11 @@ attnd-api = { path = "../api" }
 attnd-base = { path = "../base" }
 attnd-macros = { path = "../macros" }
 attnd-state = { path = "../state" }
-attnsync-clock = { git = "https://github.com/victorarias/attnsync", rev = "07eb28fb8aebab2e508eafb348933c2645c061e5" }
-attnsync-disk = { git = "https://github.com/victorarias/attnsync", rev = "07eb28fb8aebab2e508eafb348933c2645c061e5" }
-attnsync-engine = { git = "https://github.com/victorarias/attnsync", rev = "07eb28fb8aebab2e508eafb348933c2645c061e5" }
-attnsync-kernel = { git = "https://github.com/victorarias/attnsync", rev = "07eb28fb8aebab2e508eafb348933c2645c061e5" }
-attnsync-link = { git = "https://github.com/victorarias/attnsync", rev = "07eb28fb8aebab2e508eafb348933c2645c061e5" }
+attnsync-clock = { git = "https://github.com/victorarias/attnsync", rev = "994249e6adecf730d62ba4e823325dfba7de6980" }
+attnsync-disk = { git = "https://github.com/victorarias/attnsync", rev = "994249e6adecf730d62ba4e823325dfba7de6980" }
+attnsync-engine = { git = "https://github.com/victorarias/attnsync", rev = "994249e6adecf730d62ba4e823325dfba7de6980" }
+attnsync-kernel = { git = "https://github.com/victorarias/attnsync", rev = "994249e6adecf730d62ba4e823325dfba7de6980" }
+attnsync-link = { git = "https://github.com/victorarias/attnsync", rev = "994249e6adecf730d62ba4e823325dfba7de6980" }
 libc = "0.2.191"
 parking_lot = "0.12.5"
 serde = { version = "1.0.230", features = ["derive"] }

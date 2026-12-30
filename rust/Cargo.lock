@@ -1566,7 +1566,7 @@ dependencies = [
 [[package]]
 name = "attnsync-changeover"
 version = "0.0.0"
-source = "git+https://github.com/victorarias/attnsync?rev=07eb28fb8aebab2e508eafb348933c2645c061e5#07eb28fb8aebab2e508eafb348933c2645c061e5"
+source = "git+https://github.com/victorarias/attnsync?rev=994249e6adecf730d62ba4e823325dfba7de6980#994249e6adecf730d62ba4e823325dfba7de6980"
 dependencies = [
  "attnsync-disk",
  "attnsync-store",
@@ -1579,7 +1579,7 @@ dependencies = [
 [[package]]
 name = "attnsync-clock"
 version = "0.0.0"
-source = "git+https://github.com/victorarias/attnsync?rev=07eb28fb8aebab2e508eafb348933c2645c061e5#07eb28fb8aebab2e508eafb348933c2645c061e5"
+source = "git+https://github.com/victorarias/attnsync?rev=994249e6adecf730d62ba4e823325dfba7de6980#994249e6adecf730d62ba4e823325dfba7de6980"
 dependencies = [
  "getrandom 0.4.4",
  "tokio",
@@ -1588,7 +1588,7 @@ dependencies = [
 [[package]]
 name = "attnsync-disk"
 version = "0.0.0"
-source = "git+https://github.com/victorarias/attnsync?rev=07eb28fb8aebab2e508eafb348933c2645c061e5#07eb28fb8aebab2e508eafb348933c2645c061e5"
+source = "git+https://github.com/victorarias/attnsync?rev=994249e6adecf730d62ba4e823325dfba7de6980#994249e6adecf730d62ba4e823325dfba7de6980"
 dependencies = [
  "attnsync-clock",
  "attnsync-kernel",
@@ -1605,7 +1605,7 @@ dependencies = [
 [[package]]
 name = "attnsync-engine"
 version = "0.0.0"
-source = "git+https://github.com/victorarias/attnsync?rev=07eb28fb8aebab2e508eafb348933c2645c061e5#07eb28fb8aebab2e508eafb348933c2645c061e5"
+source = "git+https://github.com/victorarias/attnsync?rev=994249e6adecf730d62ba4e823325dfba7de6980#994249e6adecf730d62ba4e823325dfba7de6980"
 dependencies = [
  "attnsync-changeover",
  "attnsync-clock",
@@ -1626,7 +1626,7 @@ dependencies = [
 [[package]]
 name = "attnsync-kernel"
 version = "0.0.0"
-source = "git+https://github.com/victorarias/attnsync?rev=07eb28fb8aebab2e508eafb348933c2645c061e5#07eb28fb8aebab2e508eafb348933c2645c061e5"
+source = "git+https://github.com/victorarias/attnsync?rev=994249e6adecf730d62ba4e823325dfba7de6980#994249e6adecf730d62ba4e823325dfba7de6980"
 dependencies = [
  "caseless",
  "serde",
@@ -1636,7 +1636,7 @@ dependencies = [
 [[package]]
 name = "attnsync-link"
 version = "0.0.0"
-source = "git+https://github.com/victorarias/attnsync?rev=07eb28fb8aebab2e508eafb348933c2645c061e5#07eb28fb8aebab2e508eafb348933c2645c061e5"
+source = "git+https://github.com/victorarias/attnsync?rev=994249e6adecf730d62ba4e823325dfba7de6980#994249e6adecf730d62ba4e823325dfba7de6980"
 dependencies = [
  "attnsync-clock",
  "attnsync-kernel",
@@ -1651,7 +1651,7 @@ dependencies = [
 [[package]]
 name = "attnsync-store"
 version = "0.0.0"
-source = "git+https://github.com/victorarias/attnsync?rev=07eb28fb8aebab2e508eafb348933c2645c061e5#07eb28fb8aebab2e508eafb348933c2645c061e5"
+source = "git+https://github.com/victorarias/attnsync?rev=994249e6adecf730d62ba4e823325dfba7de6980#994249e6adecf730d62ba4e823325dfba7de6980"
 dependencies = [
  "parking_lot",
  "rusqlite",
