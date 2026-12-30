@@ -10,6 +10,7 @@ mod bot_worker_questions;
 mod bot_worker_rules;
 mod bot_worker_search;
 mod browser_names;
+mod bus_trim_recovery;
 mod chat_commands;
 mod chat_model;
 mod chat_processes;

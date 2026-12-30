@@ -62,9 +62,24 @@ fn failed<E: std::fmt::Display>(doing: impl std::fmt::Display) -> impl FnOnce(E)
     move |err| BusError(format!("{doing}: {err}"))
 }
 
-type Handled = std::result::Result<(), String>;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Handled {
+    Done,
+    Retry(String),
+    Halt(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PreDrain {
+    Proceed,
+    AdvanceToHead,
+    Retry(String),
+    Halt(String),
+}
+
 type Handler = Box<dyn Fn(CancelCtx, Event) -> BoxFuture<Handled> + Send + Sync>;
-type PreDrain = Box<dyn Fn(CancelCtx, Consumer, Option<Gap>) -> BoxFuture<Handled> + Send + Sync>;
+type PreDrainer =
+    Box<dyn Fn(CancelCtx, Consumer, Option<Gap>) -> BoxFuture<PreDrain> + Send + Sync>;
 type Listener = Arc<dyn Fn(Arc<Event>) -> BoxFuture<()> + Send + Sync>;
 
 /// Events trimmed before a consumer read them.
@@ -169,7 +184,7 @@ impl Drop for BusHold {
 struct Durable {
     name: String,
     handler: Handler,
-    pre_drain: Option<PreDrain>,
+    pre_drain: Option<PreDrainer>,
     wake: Notify,
     ctx: CancelCtx,
     cancel: CancelGuard,
@@ -182,6 +197,7 @@ struct DurableState {
     filter: Filter,
     cursor: i64,
     stalled: String,
+    halted: String,
     failures: u32,
     retired: bool,
     busy: Option<Hold>,
@@ -189,12 +205,13 @@ struct DurableState {
 
 enum Undrained {
     Disabled,
-    Failed(String),
+    Retry(String),
+    Halt(String),
 }
 
 impl From<String> for Undrained {
     fn from(why: String) -> Undrained {
-        Undrained::Failed(why)
+        Undrained::Retry(why)
     }
 }
 
@@ -495,7 +512,7 @@ impl Bus {
 
     pub async fn wake(&self, name: &str) {
         if let Some(durable) = self.durable(name).await {
-            self.signal(&durable);
+            self.notify(&durable, true);
         }
     }
 
@@ -528,10 +545,10 @@ impl Bus {
         self.register_consumer(name, filter, None, handler).await
     }
 
-    /// As `register`, with a function that runs before each batch and also decides about a gap: while it fails, nothing is
-    /// handed over.
+    /// As `register`, with a function that runs before each batch and also decides about a gap: while it retries or halts,
+    /// nothing is handed over.
     pub async fn register_with_pre_drain<
-        P: Future<Output = Handled> + Send + 'static,
+        P: Future<Output = PreDrain> + Send + 'static,
         F: Future<Output = Handled> + Send + 'static,
     >(
         self: &Arc<Self>,
@@ -540,7 +557,7 @@ impl Bus {
         pre_drain: impl Fn(CancelCtx, Consumer, Option<Gap>) -> P + Send + Sync + 'static,
         handler: impl Fn(CancelCtx, Event) -> F + Send + Sync + 'static,
     ) -> Result<()> {
-        let pre_drain: PreDrain =
+        let pre_drain: PreDrainer =
             Box::new(move |ctx, consumer, gap| Box::pin(pre_drain(ctx, consumer, gap)));
         let handler: Handler = Box::new(move |ctx, event| Box::pin(handler(ctx, event)));
         self.register_consumer(name, filter, Some(pre_drain), handler)
@@ -551,7 +568,7 @@ impl Bus {
         self: &Arc<Self>,
         name: &str,
         filter: Filter,
-        pre_drain: Option<PreDrain>,
+        pre_drain: Option<PreDrainer>,
         handler: Handler,
     ) -> Result<()> {
         if name.trim().is_empty() {
@@ -580,6 +597,7 @@ impl Bus {
                 filter,
                 cursor: 0,
                 stalled: String::new(),
+                halted: String::new(),
                 failures: 0,
                 retired: false,
                 busy: None,
@@ -700,13 +718,14 @@ impl Bus {
     async fn deliver(&self, d: &Durable) {
         let mut timer = self.clock.new_timer(DELIVER_TIMER, POLL_INTERVAL);
         let mut retrying = false;
+        let mut halted = false;
         loop {
             tokio::select! {
                 biased;
                 () = d.ctx.token().cancelled() => return,
-                _ = timer.fired() => {}
+                _ = timer.fired(), if !halted => {}
                 () = d.wake.notified() => {
-                    if retrying {
+                    if retrying || d.is_halted() {
                         drop(d.take_busy());
                         continue;
                     }
@@ -715,31 +734,57 @@ impl Bus {
             let _busy = d.take_busy();
             let failures = d.state.lock().failures;
             retrying = false;
-            let Err(Undrained::Failed(why)) = self.drain(d).await else {
-                timer.reset(POLL_INTERVAL);
-                continue;
-            };
-            if d.ctx.err().is_some() {
-                return;
+            halted = false;
+            match self.drain(d).await {
+                Ok(()) | Err(Undrained::Disabled) => {
+                    timer.reset(POLL_INTERVAL);
+                }
+                Err(Undrained::Retry(why)) => {
+                    if d.ctx.err().is_some() {
+                        return;
+                    }
+                    let wait = backoff(failures + 1);
+                    retrying = true;
+                    timer.reset(wait);
+                    d.record_failure(&why, failures + 1);
+                    self.logf(format!(
+                        "bus: consumer {} stalled at seq {} (attempt {}, retry in {}): {why}",
+                        d.name,
+                        d.position() + 1,
+                        failures + 1,
+                        golang::duration_string(wait)
+                    ));
+                }
+                Err(Undrained::Halt(why)) => {
+                    if d.ctx.err().is_some() {
+                        return;
+                    }
+                    halted = true;
+                    timer.stop();
+                    d.record_halt(&why);
+                    self.logf(format!(
+                        "bus: consumer {} halted at seq {}: {why}",
+                        d.name,
+                        d.position() + 1,
+                    ));
+                }
             }
-            let wait = backoff(failures + 1);
-            retrying = true;
-            timer.reset(wait);
-            d.record_failure(&why, failures + 1);
-            self.logf(format!(
-                "bus: consumer {} stalled at seq {} (attempt {}, retry in {}): {why}",
-                d.name,
-                d.position() + 1,
-                failures + 1,
-                golang::duration_string(wait)
-            ));
         }
     }
 
     /// Keeps a step clock from moving on until the consumer has drained what it was woken for.
     fn signal(&self, d: &Durable) {
+        self.notify(d, false);
+    }
+
+    fn notify(&self, d: &Durable, clear_halt: bool) {
         {
             let mut state = d.state.lock();
+            if clear_halt {
+                state.halted.clear();
+            } else if !state.halted.is_empty() {
+                return;
+            }
             if state.busy.is_none() && d.ctx.err().is_none() {
                 state.busy = Some(self.clock.hold_for(format_args!("bus consumer {}", d.name)));
             }
@@ -750,7 +795,16 @@ impl Bus {
     async fn registration(&self, d: &Durable, reading: &str, gone: &str) -> Drained<Consumer> {
         let read = self.log.consumer(&d.name).await;
         read.map_err(|err| format!("{reading}: {err}"))?
-            .ok_or_else(|| Undrained::Failed(format!("registration for {} {gone}", d.name)))
+            .ok_or_else(|| Undrained::Retry(format!("registration for {} {gone}", d.name)))
+    }
+
+    async fn advance_past_gap(&self, d: &Durable, gap: Gap) -> Drained<()> {
+        self.advance(d, gap.head).await?;
+        self.logf(format!(
+            "bus: consumer {} resumed at head {}; {} event(s) were trimmed before its cursor {}",
+            d.name, gap.head, gap.missed, gap.cursor
+        ));
+        Ok(())
     }
 
     /// False when the consumer is disabled.
@@ -776,14 +830,30 @@ impl Bus {
         });
         let Some(pre_drain) = &d.pre_drain else {
             if let Some(gap) = gap {
-                self.logf(format!("bus: consumer {} resumed at head {}; {} event(s) were trimmed before its cursor {}", d.name, gap.head, gap.missed, gap.cursor));
-                self.advance(d, gap.head).await?;
+                self.advance_past_gap(d, gap).await?;
             }
             return Ok(true);
         };
-        pre_drain(d.ctx.clone(), registration, gap)
-            .await
-            .map_err(|err| format!("before draining: {err}"))?;
+        match pre_drain(d.ctx.clone(), registration, gap).await {
+            PreDrain::Proceed => {}
+            PreDrain::AdvanceToHead => {
+                if let Some(gap) = gap {
+                    self.advance_past_gap(d, gap).await?;
+                }
+            }
+            PreDrain::Retry(why) => {
+                if d.ctx.err().is_some() {
+                    return Ok(false);
+                }
+                return Err(Undrained::Retry(format!("before draining: {why}")));
+            }
+            PreDrain::Halt(why) => {
+                if d.ctx.err().is_some() {
+                    return Ok(false);
+                }
+                return Err(Undrained::Halt(format!("before draining: {why}")));
+            }
+        }
         let registration = self
             .registration(
                 d,
@@ -848,13 +918,24 @@ impl Bus {
                     self.advance(d, seq).await?;
                 }
                 let (seq, name) = (event.seq, event.name.clone());
-                if let Err(why) = (d.handler)(d.ctx.clone(), event).await {
-                    if d.ctx.err().is_some() {
-                        return Ok(());
+                match (d.handler)(d.ctx.clone(), event).await {
+                    Handled::Done => {}
+                    Handled::Retry(why) => {
+                        if d.ctx.err().is_some() {
+                            return Ok(());
+                        }
+                        return Err(Undrained::Retry(format!(
+                            "handling {name} (seq {seq}): {why}"
+                        )));
                     }
-                    return Err(Undrained::Failed(format!(
-                        "handling {name} (seq {seq}): {why}"
-                    )));
+                    Handled::Halt(why) => {
+                        if d.ctx.err().is_some() {
+                            return Ok(());
+                        }
+                        return Err(Undrained::Halt(format!(
+                            "handling {name} (seq {seq}): {why}"
+                        )));
+                    }
                 }
                 pausepoint::at(EVENT_HANDLED).await;
                 self.advance(d, seq).await?;
@@ -1018,16 +1099,37 @@ impl Durable {
         self.state.lock().busy.take()
     }
 
+    fn is_halted(&self) -> bool {
+        !self.state.lock().halted.is_empty()
+    }
+
     fn record_failure(&self, why: &str, failures: u32) {
         let mut state = self.state.lock();
         if !state.retired {
-            (state.stalled, state.failures) = (why.into(), failures);
+            state.stalled = why.into();
+            state.halted.clear();
+            state.failures = failures;
         }
+    }
+
+    fn record_halt(&self, why: &str) {
+        let busy = {
+            let mut state = self.state.lock();
+            if !state.retired {
+                state.halted = why.into();
+                state.stalled.clear();
+                state.failures = 0;
+            }
+            state.busy.take()
+        };
+        drop(busy);
     }
 
     fn clear_failure(&self) {
         let mut state = self.state.lock();
-        (state.stalled, state.failures) = (String::new(), 0);
+        state.stalled.clear();
+        state.halted.clear();
+        state.failures = 0;
     }
 }
 

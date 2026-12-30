@@ -7,7 +7,7 @@ use attn_foundation::setting::Setting;
 use attn_links::bridge::{Conn, NewChannel};
 use attn_machine::jobs::{Failure, HandlerConfig, Job};
 use attn_network::answers::HttpBody;
-use attn_rt::bus::{Event, Filter, Gap, Rules};
+use attn_rt::bus::{Event, Filter, Gap, Handled, PreDrain, Rules};
 use attn_rt::receive::Commands;
 use attn_rt::{BoxFuture, CancelCtx};
 use attn_store::NotificationRecord;
@@ -52,10 +52,9 @@ pub type OnSetting = Box<dyn Fn(Arc<Daemon>, SettingChange) -> BoxFuture<()> + S
 pub type OnReset = Box<dyn Fn(&Daemon) + Send + Sync>;
 
 pub type OnGap =
-    Box<dyn Fn(Arc<Daemon>, CancelCtx, Option<Gap>) -> BoxFuture<Result<(), String>> + Send + Sync>;
+    Box<dyn Fn(Arc<Daemon>, CancelCtx, Option<Gap>) -> BoxFuture<PreDrain> + Send + Sync>;
 
-pub type OnEvent =
-    Box<dyn Fn(Arc<Daemon>, CancelCtx, Event) -> BoxFuture<Result<(), String>> + Send + Sync>;
+pub type OnEvent = Box<dyn Fn(Arc<Daemon>, CancelCtx, Event) -> BoxFuture<Handled> + Send + Sync>;
 
 /// The end of a bridge that serves a channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

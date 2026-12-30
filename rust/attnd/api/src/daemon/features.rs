@@ -8,7 +8,7 @@ use attn_links::bridge::{Conn, NewChannel};
 use attn_machine::jobs::{Failure, HandlerConfig, Job};
 use attn_network::answers::HttpBody;
 use attn_rt::CancelCtx;
-use attn_rt::bus::{Event, Filter, Gap};
+use attn_rt::bus::{Event, Filter, Gap, Handled, PreDrain};
 use attn_store::NotificationRecord;
 use hyper::body::Incoming;
 use hyper::{Request, Response};
@@ -250,8 +250,8 @@ impl Features {
         before_drain: impl Fn(Arc<Daemon>, CancelCtx, Option<Gap>) -> B + Send + Sync + 'static,
         handle: impl Fn(Arc<Daemon>, CancelCtx, Event) -> H + Send + Sync + 'static,
     ) where
-        B: Future<Output = Result<(), String>> + Send + 'static,
-        H: Future<Output = Result<(), String>> + Send + 'static,
+        B: Future<Output = PreDrain> + Send + 'static,
+        H: Future<Output = Handled> + Send + 'static,
     {
         self.consumers.push(Consumer {
             name,

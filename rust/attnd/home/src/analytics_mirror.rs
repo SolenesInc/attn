@@ -7,7 +7,7 @@ use attn_machine::analytics::{
     Derived, Launch, Record, RepoTraits, SessionTraits, Stream, bus_fields, hash_subject, props,
 };
 use attn_protocol::Session;
-use attn_rt::bus::{Event, Filter};
+use attn_rt::bus::{Event, Filter, Handled};
 use attn_rt::files;
 use attn_store::LaunchIntent;
 use serde::Deserialize;
@@ -41,7 +41,7 @@ impl Daemon {
             async move {
                 match d {
                     Some(d) => d.mirror_event(event, &secret).await,
-                    None => Err("the daemon is stopping".into()),
+                    None => Handled::Retry("the daemon is stopping".into()),
                 }
             }
         };
@@ -54,9 +54,9 @@ impl Daemon {
         stopped.map_err(|err| err.to_string())
     }
 
-    async fn mirror_event(&self, event: Event, secret: &[u8]) -> Result<(), String> {
+    async fn mirror_event(&self, event: Event, secret: &[u8]) -> Handled {
         if event.name.starts_with(VENT_FACTS) || event.name == SESSION_COST_CHANGED {
-            return Ok(());
+            return Handled::Done;
         }
         let derived = self.derived_fact_traits(&event).await;
         let record = Record {
@@ -72,7 +72,10 @@ impl Daemon {
         let kept = self
             .store
             .append_analytics_record(record, build, secret.to_vec(), &home);
-        kept.await.map_err(|err| err.to_string())
+        match kept.await {
+            Ok(()) => Handled::Done,
+            Err(err) => Handled::Retry(err.to_string()),
+        }
     }
 
     async fn derived_fact_traits(&self, event: &Event) -> Derived {

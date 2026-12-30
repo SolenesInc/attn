@@ -14,7 +14,7 @@ use attn_protocol::{
     GardenBedSaveResultMessage, SeedBedSetMessage, SeedBedSetResultMessage,
     SeedFileTransferHereMessage,
 };
-use attn_rt::bus::Gap;
+use attn_rt::bus::{Handled, PreDrain};
 use attn_rt::docstore::{CHANGED, COLLECTION_REDECLARED, COLLECTION_REMOVED};
 use attn_rt::golang::quote;
 use attn_rt::receive::{Beside, Holds, Recovery, Refusal, Rules, Scope, everyone, within_profile};
@@ -76,10 +76,17 @@ pub fn register(f: &mut Features) {
     f.consumer(
         SEED_BELL_CONSUMER,
         [SEED_EVENTS],
-        |_, _, gap| async move { gap.map_or(Ok(()), incomplete_history) },
+        |_, _, gap| async move {
+            match gap {
+                Some(_) => PreDrain::AdvanceToHead,
+                None => PreDrain::Proceed,
+            }
+        },
         |d, _, event| async move {
-            let rung = d.handle_garden_seed_event(&event).await;
-            rung.map_err(|err| err.to_string())
+            match d.handle_garden_seed_event(&event).await {
+                Ok(()) => Handled::Done,
+                Err(err) => Handled::Retry(err.to_string()),
+            }
         },
     );
     f.cron(
@@ -326,13 +333,6 @@ fn projections(f: &mut Features) {
     rules.on([SEED_WAIT_VIEW_CHANGED], |d, event| async move {
         d.project_wait_view_changed(&event.subject).await
     });
-}
-
-fn incomplete_history(gap: Gap) -> Result<(), String> {
-    Err(format!(
-        "garden seed event history is incomplete: consumer cursor={}, earliest={}, head={}, missed={}",
-        gap.cursor, gap.earliest, gap.head, gap.missed
-    ))
 }
 
 async fn first_garden(d: Arc<Daemon>, client: Arc<WsClient>) -> Result<FirstPart, String> {

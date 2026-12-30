@@ -5,7 +5,9 @@ mod world;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use attn_rt::bus::{self, Bus, DEFAULT_RETENTION, Event, EventLog, Filter, Options, Status};
+use attn_rt::bus::{
+    self, Bus, DEFAULT_RETENTION, Event, EventLog, Filter, Handled, Options, PreDrain, Status,
+};
 use attn_rt::snapshots::Snapshots;
 use attn_rt::{Database, Lifetime};
 use parking_lot::Mutex;
@@ -15,6 +17,9 @@ use world::{World, fire, settled, soon, still_clock};
 
 const DELIVERY: &str = "bus-deliver";
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Serializes tests that fire the process-wide delivery timer or depend on it staying armed.
+static DELIVERY_CLOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// One life of the log's process.
 struct Life {
@@ -65,7 +70,7 @@ impl Life {
         self.bus
             .register(name, [pattern].into(), move |_, event| {
                 hand.send(event.subject).unwrap();
-                async { Ok(()) }
+                async { Handled::Done }
             })
             .await
             .unwrap();
@@ -223,15 +228,18 @@ async fn a_state_sent_in_the_order_of_the_bus_goes_out_though_the_publisher_that
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failing_consumer_shows_why_and_is_handed_the_same_event_again() {
+    let _clock = DELIVERY_CLOCK.lock().await;
     let world = World::new();
     let life = Life::begin(&world).await;
     let (tried, mut tries) = mpsc::unbounded_channel();
-    let refusals = Arc::new(Mutex::new(vec![Err("the disk is full".to_string())]));
+    let refusals = Arc::new(Mutex::new(vec![Handled::Retry(
+        "the disk is full".to_string(),
+    )]));
     life.bus
         .register("saver", ["note.*"].into(), move |_, event| {
             tried.send(event.subject).unwrap();
             let refusal = refusals.lock().pop();
-            async move { refusal.unwrap_or(Ok(())) }
+            async move { refusal.unwrap_or(Handled::Done) }
         })
         .await
         .unwrap();
@@ -246,6 +254,16 @@ async fn a_failing_consumer_shows_why_and_is_handed_the_same_event_again() {
     assert_eq!(
         saver.stalled,
         "handling note.added (seq 1): the disk is full"
+    );
+    assert!(
+        status.health.iter().any(|h| {
+            h.level == bus::ERROR
+                && h.kind == "consumer_stalled"
+                && h.subject == "saver"
+                && h.message.contains("the disk is full")
+        }),
+        "{:?}",
+        status.health
     );
     life.publish("note.added", "b").await;
     assert_eq!(other.next().await, "b");
@@ -455,7 +473,7 @@ async fn unregistering_waits_for_the_event_in_hand_and_forgets_the_place_in_the_
                     entered.send(()).unwrap();
                     finished.await.unwrap();
                 }
-                Ok(())
+                Handled::Done
             }
         })
         .await
@@ -472,7 +490,7 @@ async fn unregistering_waits_for_the_event_in_hand_and_forgets_the_place_in_the_
     }
     let again = life
         .bus
-        .register("saver", ["note.*"].into(), |_, _| async { Ok(()) })
+        .register("saver", ["note.*"].into(), |_, _| async { Handled::Done })
         .await;
     assert_eq!(
         again.unwrap_err().to_string(),
@@ -490,6 +508,7 @@ async fn unregistering_waits_for_the_event_in_hand_and_forgets_the_place_in_the_
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_consumer_that_refuses_a_gap_keeps_its_place_and_shows_why() {
+    let _clock = DELIVERY_CLOCK.lock().await;
     let world = World::new();
     let first = Life::begin(&world).await;
     let _registered = first.consumer("bells", "note.*").await;
@@ -511,7 +530,7 @@ async fn a_consumer_that_refuses_a_gap_keeps_its_place_and_shows_why() {
     let (asked, mut asking) = mpsc::unbounded_channel();
     let refusing = move |_, _, gap: Option<bus::Gap>| {
         asked.send(gap).unwrap();
-        async { Err("history is missing".to_string()) }
+        async { PreDrain::Retry("history is missing".to_string()) }
     };
     let handler = |_, _| async { panic!("handed an event after a refused gap") };
     second
@@ -531,4 +550,251 @@ async fn a_consumer_that_refuses_a_gap_keeps_its_place_and_shows_why() {
     let third = Life::begin(&world).await;
     assert_eq!(third.status().await.consumers[0].cursor, 0);
     third.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_halted_consumer_stops_retrying_surfaces_in_status_and_resumes_on_wake() {
+    let _clock = DELIVERY_CLOCK.lock().await;
+    let world = World::new();
+    let life = Life::begin(&world).await;
+    let (tried, mut tries) = mpsc::unbounded_channel();
+    let outcomes = Arc::new(Mutex::new(vec![Handled::Halt("bad payload".to_string())]));
+    life.bus
+        .register("saver", ["note.*"].into(), move |_, event| {
+            tried.send(event.subject).unwrap();
+            let outcome = outcomes.lock().pop();
+            async move { outcome.unwrap_or(Handled::Done) }
+        })
+        .await
+        .unwrap();
+    let mut other = life.consumer("other", "note.*").await;
+    life.bus.start().await.unwrap();
+    life.publish("note.added", "a").await;
+    assert_eq!(soon("the first try", tries.recv()).await.unwrap(), "a");
+    assert_eq!(other.next().await, "a");
+    life.says("bus: consumer saver halted at seq 1: handling note.added (seq 1): bad payload")
+        .await;
+    settled().await;
+
+    let status = life.status().await;
+    let saver = status.consumers.iter().find(|c| c.name == "saver").unwrap();
+    assert_eq!(saver.halted, "handling note.added (seq 1): bad payload");
+    assert!(saver.stalled.is_empty(), "stalled={:?}", saver.stalled);
+    assert!(
+        status.health.iter().any(|h| {
+            h.level == bus::ERROR
+                && h.kind == "consumer_halted"
+                && h.subject == "saver"
+                && h.message.contains("bad payload")
+        }),
+        "{:?}",
+        status.health
+    );
+
+    fire(DELIVERY);
+    life.publish("note.added", "b").await;
+    assert_eq!(other.next().await, "b");
+    settled().await;
+    assert!(
+        tries.is_empty(),
+        "a halted consumer must not retry on timer fire or new events"
+    );
+
+    life.bus.wake("saver").await;
+    assert_eq!(
+        soon("the resumed first event", tries.recv()).await.unwrap(),
+        "a"
+    );
+    assert_eq!(
+        soon("the resumed next event", tries.recv()).await.unwrap(),
+        "b"
+    );
+    settled().await;
+
+    let recovered = life.status().await;
+    let saver = recovered
+        .consumers
+        .iter()
+        .find(|c| c.name == "saver")
+        .unwrap();
+    assert!(saver.halted.is_empty(), "halted={:?}", saver.halted);
+    assert!(saver.stalled.is_empty(), "stalled={:?}", saver.stalled);
+    assert!(
+        !recovered
+            .health
+            .iter()
+            .any(|h| h.subject == "saver" && h.level == bus::ERROR),
+        "{:?}",
+        recovered.health
+    );
+    life.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pre_drain_advance_to_head_logs_the_gap_and_delivers_later_events() {
+    let world = World::new();
+    let first = Life::begin(&world).await;
+    let _registered = first.consumer("bells", "note.*").await;
+    first.bus.start().await.unwrap();
+    first.stop().await;
+
+    let second = Life::begin(&world).await;
+    let old = SystemTime::now() - DEFAULT_RETENTION - DAY;
+    second.commit("note.added", "old", old).await;
+    second.commit("note.added", "new", SystemTime::now()).await;
+    let log = second.bus.log();
+    log.set_consumer_enabled("bells", false, SystemTime::now())
+        .await
+        .unwrap();
+    assert_eq!(second.bus.trim().await, (1, Ok(())));
+    log.set_consumer_enabled("bells", true, SystemTime::now())
+        .await
+        .unwrap();
+    let (asked, mut asking) = mpsc::unbounded_channel();
+    let (hand, mut handed) = mpsc::unbounded_channel();
+    let pre_drain = move |_, _, gap: Option<bus::Gap>| {
+        asked.send(gap).unwrap();
+        async { PreDrain::AdvanceToHead }
+    };
+    let handler = move |_, event: Event| {
+        hand.send(event.subject).unwrap();
+        async { Handled::Done }
+    };
+    second
+        .bus
+        .register_with_pre_drain("bells", ["note.*"].into(), pre_drain, handler)
+        .await
+        .unwrap();
+    second.bus.start().await.unwrap();
+    let gap = soon("the gap before draining", asking.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (gap.cursor, gap.earliest, gap.head, gap.missed),
+        (0, 2, 2, 1)
+    );
+    second
+        .says("bus: consumer bells resumed at head 2; 1 event(s) were trimmed before its cursor 0")
+        .await;
+    settled().await;
+    let status = second.status().await;
+    let bells = status.consumers.iter().find(|c| c.name == "bells").unwrap();
+    assert_eq!(bells.cursor, 2);
+    assert!(bells.stalled.is_empty());
+    assert!(bells.halted.is_empty());
+
+    second.publish("note.added", "newest").await;
+    assert_eq!(
+        soon("a no-gap pre-drain call", asking.recv())
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        soon("the event after the gap", handed.recv())
+            .await
+            .unwrap(),
+        "newest"
+    );
+    second.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pre_drain_halt_stops_retrying_and_surfaces_in_status() {
+    let _clock = DELIVERY_CLOCK.lock().await;
+    let world = World::new();
+    let first = Life::begin(&world).await;
+    let _registered = first.consumer("bells", "note.*").await;
+    first.bus.start().await.unwrap();
+    first.stop().await;
+
+    let second = Life::begin(&world).await;
+    let old = SystemTime::now() - DEFAULT_RETENTION - DAY;
+    second.commit("note.added", "old", old).await;
+    second.commit("note.added", "new", SystemTime::now()).await;
+    let log = second.bus.log();
+    log.set_consumer_enabled("bells", false, SystemTime::now())
+        .await
+        .unwrap();
+    assert_eq!(second.bus.trim().await, (1, Ok(())));
+    log.set_consumer_enabled("bells", true, SystemTime::now())
+        .await
+        .unwrap();
+    let (asked, mut asking) = mpsc::unbounded_channel();
+    let (hand, mut handed) = mpsc::unbounded_channel();
+    let decisions = Arc::new(Mutex::new(vec![PreDrain::Halt(
+        "schema mismatch".to_string(),
+    )]));
+    let pre_drain = move |_, _, gap: Option<bus::Gap>| {
+        asked.send(gap).unwrap();
+        let decision = decisions.lock().pop();
+        async move { decision.unwrap_or(PreDrain::AdvanceToHead) }
+    };
+    let handler = move |_, event: Event| {
+        hand.send(event.subject).unwrap();
+        async { Handled::Done }
+    };
+    second
+        .bus
+        .register_with_pre_drain("bells", ["note.*"].into(), pre_drain, handler)
+        .await
+        .unwrap();
+    let mut other = second.consumer("other", "note.*").await;
+    second.bus.start().await.unwrap();
+    assert!(
+        soon("the halted pre-drain check", asking.recv())
+            .await
+            .unwrap()
+            .is_some()
+    );
+    second
+        .says("bus: consumer bells halted at seq 1: before draining: schema mismatch")
+        .await;
+    settled().await;
+
+    let status = second.status().await;
+    let bells = status.consumers.iter().find(|c| c.name == "bells").unwrap();
+    assert_eq!(bells.cursor, 0);
+    assert_eq!(bells.halted, "before draining: schema mismatch");
+    assert!(bells.stalled.is_empty());
+    assert!(
+        status.health.iter().any(|h| {
+            h.level == bus::ERROR
+                && h.kind == "consumer_halted"
+                && h.subject == "bells"
+                && h.message.contains("schema mismatch")
+        }),
+        "{:?}",
+        status.health
+    );
+
+    fire(DELIVERY);
+    second.publish("note.added", "later").await;
+    assert_eq!(other.next().await, "later");
+    settled().await;
+    assert!(asking.is_empty(), "a halted pre-drain must not retry");
+    assert!(
+        handed.is_empty(),
+        "a halted consumer must not handle events"
+    );
+
+    second.bus.wake("bells").await;
+    assert!(
+        soon("the resumed pre-drain check", asking.recv())
+            .await
+            .unwrap()
+            .is_some()
+    );
+    second
+        .says("bus: consumer bells resumed at head 3; 1 event(s) were trimmed before its cursor 0")
+        .await;
+    settled().await;
+
+    second.publish("note.added", "after-wake").await;
+    assert_eq!(
+        soon("the event after wake", handed.recv()).await.unwrap(),
+        "after-wake"
+    );
+    second.stop().await;
 }

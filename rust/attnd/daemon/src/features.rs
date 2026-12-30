@@ -11,6 +11,7 @@ use attn_foundation::setting::Setting;
 use attn_machine::jobs;
 use attn_network::answers::HttpBody;
 use attn_rt::CancelCtx;
+use attn_rt::bus::{Handled, PreDrain};
 use hyper::body::Incoming;
 use hyper::{Request, Response};
 use serde_json::{Map, Value};
@@ -77,14 +78,18 @@ impl Features {
             let before_drain = move |ctx, _, gap| {
                 let d = before.upgrade();
                 async move {
-                    let d = d.ok_or(attnd_state::daemon::STOPPING)?;
+                    let Some(d) = d else {
+                        return PreDrain::Retry(attnd_state::daemon::STOPPING.into());
+                    };
                     (d.features.consumers[at].before_drain)(d.clone(), ctx, gap).await
                 }
             };
             let handle = move |ctx, event| {
                 let d = handling.upgrade();
                 async move {
-                    let d = d.ok_or(attnd_state::daemon::STOPPING)?;
+                    let Some(d) = d else {
+                        return Handled::Retry(attnd_state::daemon::STOPPING.into());
+                    };
                     (d.features.consumers[at].handle)(d.clone(), ctx, event).await
                 }
             };

@@ -15,6 +15,7 @@ pub const ERROR: &str = "error";
 
 const CONSUMER_DISABLED: &str = "consumer_disabled";
 const CONSUMER_STALLED: &str = "consumer_stalled";
+const CONSUMER_HALTED: &str = "consumer_halted";
 const CONSUMER_NOT_LIVE: &str = "consumer_not_live";
 const CONSUMER_LAGGING: &str = "consumer_lagging";
 const RETENTION_PINNED: &str = "retention_pinned";
@@ -44,6 +45,7 @@ pub struct ConsumerStatus {
     pub updated_at: Option<SystemTime>,
     pub live: bool,
     pub stalled: String,
+    pub halted: String,
     pub oldest_unread_at: Option<SystemTime>,
     pub holds_retention_floor: bool,
     pub pin: Option<Pin>,
@@ -177,6 +179,7 @@ impl Bus {
                 updated_at: consumer.updated_at,
                 live: false,
                 stalled: String::new(),
+                halted: String::new(),
                 oldest_unread_at,
                 holds_retention_floor,
                 pin,
@@ -210,8 +213,10 @@ impl Bus {
             for status in &mut consumers {
                 let named = |d: &&std::sync::Arc<Durable>| d.name == status.name;
                 if let Some(durable) = registered.durables.iter().find(named) {
+                    let state = durable.state.lock();
                     status.live = true;
-                    status.stalled = durable.state.lock().stalled.clone();
+                    status.stalled = state.stalled.clone();
+                    status.halted = state.halted.clone();
                 }
             }
             registered.started && !registered.durables.is_empty()
@@ -256,7 +261,15 @@ impl Bus {
 
 fn consumer_health(c: &ConsumerStatus, delivering: bool, now: SystemTime) -> Option<Health> {
     let unmoved = c.updated_at.map(|at| elapsed(now, at));
-    let (level, kind, message) = if !c.stalled.is_empty() {
+    let (level, kind, message) = if !c.halted.is_empty() {
+        let message = format!(
+            "consumer {} halted at seq {} and is not retrying: {}",
+            c.name,
+            c.cursor + 1,
+            c.halted
+        );
+        (ERROR, CONSUMER_HALTED, message)
+    } else if !c.stalled.is_empty() {
         let message = format!(
             "consumer {} is stalled at seq {} and is retrying: {}",
             c.name,

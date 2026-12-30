@@ -17,7 +17,7 @@ use attn_protocol::{
     SessionPushBell, SessionPushBellClearMessage, SessionPushBellClearResultMessage,
     SessionPushBellSetMessage, SessionPushBellSetResultMessage,
 };
-use attn_rt::bus::Event;
+use attn_rt::bus::{Event, Handled};
 use attn_rt::golang::{parse_rfc3339, quote, rfc3339, rfc3339_nano};
 use attn_rt::receive::{Beside, From, Recovery, Rules, own_view, within_profile};
 use attn_rt::{BoxFuture, files, golang};
@@ -396,7 +396,12 @@ impl Daemon {
         };
         let handle = move |ctx, event| {
             let told = told.clone();
-            async move { told.handle(ctx, event).await }
+            async move {
+                match told.handle(ctx, event).await {
+                    Ok(()) => Handled::Done,
+                    Err(err) => Handled::Retry(err),
+                }
+            }
         };
         let facts = PHONE_PUSH_FACTS.into();
         let registered = self.bus.register(PHONE_PUSH_CONSUMER, facts, handle).await;
