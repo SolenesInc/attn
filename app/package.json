@@ -6,7 +6,6 @@
   "scripts": {
     "test": "node --test scripts/real-app-harness/",
     "real-app:serial-matrix": "go tool test-history capture native -- node scripts/real-app-harness/run-serial-matrix.mjs",
-    "real-app:parallel-matrix": "go tool test-history capture native -- node scripts/real-app-harness/run-parallel-matrix.mjs",
     "real-app:soak": "node scripts/real-app-harness/run-soak.mjs",
     "real-app:linux": "node scripts/real-app-harness/linux-runner.mjs",
     "real-app:bridge-cli": "node scripts/real-app-harness/ui-automation-cli.mjs",

@@ -4,4 +4,5 @@
 # The gate took 2.3 minutes for a daemon change and 4.7 for an app change, in the median of 1 to 23 December 2026.
 gate 5
 ci.yml 20
+nightly.yml 20
 ci-macos.yml 20

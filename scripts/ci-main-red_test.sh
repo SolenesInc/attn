@@ -129,15 +129,16 @@ fixture failures-a-status-filter-omits \
     {"databaseId":41,"status":"completed","attempt":1,"conclusion":"success"}
   ]' \
   ci-macos.yml-push-completed '[{"databaseId":41,"status":"completed","attempt":1,"conclusion":"success"}]' \
-  ci.yml-all '[
+  nightly.yml-all '[
     {"databaseId":53,"event":"schedule","status":"queued","attempt":1,"conclusion":""},
-    {"databaseId":52,"event":"push","status":"completed","attempt":1,"conclusion":"success"},
     {"databaseId":51,"event":"workflow_dispatch","status":"completed","attempt":1,"conclusion":"failure"},
     {"databaseId":50,"event":"schedule","status":"completed","attempt":1,"conclusion":"success"}
   ]' \
-  ci.yml-all-completed '[
-    {"databaseId":52,"event":"push","status":"completed","attempt":1,"conclusion":"success"},
+  nightly.yml-all-completed '[
     {"databaseId":50,"event":"schedule","status":"completed","attempt":1,"conclusion":"success"}
+  ]' \
+  ci.yml-push '[
+    {"databaseId":52,"event":"push","status":"completed","attempt":1,"conclusion":"success"}
   ]' \
   42 '{"attempt":1,"conclusion":"failure","jobs":[{"conclusion":"failure"}]}' \
   51 '{"attempt":1,"conclusion":"failure","jobs":[{"conclusion":"failure"}]}'
@@ -157,8 +158,7 @@ window 2026-11-23T22:00Z"
 
 fixture red-ci-nightly-behind-green-pushes \
   ci.yml-push '[{"databaseId":31,"attempt":1,"conclusion":"success"}]' \
-  ci.yml-all '[
-    {"databaseId":31,"event":"push","attempt":1,"conclusion":"success"},
+  nightly.yml-all '[
     {"databaseId":30,"event":"workflow_dispatch","attempt":1,"conclusion":"failure"}
   ]' \
   31 '{"attempt":1,"conclusion":"success","jobs":[]}' \
@@ -189,8 +189,7 @@ window 2026-11-23T22:00Z"
 
 fixture recovered-in-every-stream \
   ci.yml-push '[{"databaseId":103,"attempt":1,"conclusion":"success"},{"databaseId":101,"attempt":2,"conclusion":"failure"}]' \
-  ci.yml-all '[
-    {"databaseId":103,"event":"push","attempt":1,"conclusion":"success"},
+  nightly.yml-all '[
     {"databaseId":202,"event":"workflow_dispatch","attempt":1,"conclusion":"success"},
     {"databaseId":201,"event":"schedule","attempt":1,"conclusion":"cancelled"},
     {"databaseId":200,"event":"schedule","attempt":1,"conclusion":"cancelled"}
@@ -333,12 +332,38 @@ fixture slow-runs \
     {"databaseId":122,"attempt":1,"conclusion":"cancelled","startedAt":"2026-11-23T00:00:00Z","updatedAt":"2026-11-23T09:00:00Z"},
     {"databaseId":121,"attempt":1,"conclusion":"success","startedAt":"2026-11-22T01:00:00Z","updatedAt":"2026-11-22T09:00:00Z"}
   ]' \
-  125 "{\"jobs\":[$(long_job Daemon 14 18)]}" \
-  126 "{\"jobs\":[$(long_job 'Passed in attempt 1' 02 09),$(long_job Changes 10 11),$(long_job Daemon 11 14)]}" \
+  125 "{\"jobs\":[$(long_job 'Daemon (1)' 14 18)]}" \
+  126 "{\"jobs\":[$(long_job 'Passed in attempt 1' 02 09),$(long_job Programs 10 11),$(long_job 'Daemon (1)' 11 14)]}" \
   123 '{"jobs":[{"name":"Waited for the run before it","conclusion":"success","started_at":"2026-11-23T09:59:00Z","completed_at":"2026-11-23T10:00:00Z"}]}' \
-  122 "{\"jobs\":[$(long_job Daemon 00 09)]}" \
-  121 "{\"jobs\":[$(long_job Daemon 01 09)]}"
-expect slow-runs 0 "slow 126 2 ci.yml took 240 min, limit $limit min, longest job Daemon: 180 min"
+  122 "{\"jobs\":[$(long_job 'Daemon (1)' 00 09)]}" \
+  121 "{\"jobs\":[$(long_job 'Daemon (1)' 01 09)]}"
+expect slow-runs 0 "slow 126 2 ci.yml took 240 min, limit $limit min, longest job Daemon (1): 180 min"
+
+nightly_limit="$(awk '$1 == "nightly.yml" { print $2 }' "$root/scripts/check-limits")"
+fixture eight-job-push-and-nightly \
+  ci.yml-push '[
+    {"databaseId":210,"attempt":1,"conclusion":"failure","startedAt":"2026-11-23T12:00:00Z","updatedAt":"2026-11-23T12:18:00Z"},
+    {"databaseId":209,"attempt":1,"conclusion":"success","startedAt":"2026-11-23T11:00:00Z","updatedAt":"2026-11-23T11:18:00Z"}
+  ]' \
+  nightly.yml-all '[
+    {"databaseId":211,"event":"schedule","attempt":1,"conclusion":"success","startedAt":"2026-11-23T03:00:00Z","updatedAt":"2026-11-23T04:00:00Z"}
+  ]' \
+  210 "{\"jobs\":[$(job Programs success 00 08),$(job 'Daemon (1)' success 08 17),$(job 'Daemon (2)' failure 08 17),$(job 'Daemon (3)' success 08 17),$(job 'Daemon (4)' success 08 17),$(job 'Rust crates' success 00 09),$(job App success 08 12),$(job Result failure 17 18)]}" \
+  209 "{\"jobs\":[$(job Programs success 00 08),$(job 'Daemon (1)' success 08 17),$(job 'Daemon (2)' success 08 17),$(job 'Daemon (3)' success 08 17),$(job 'Daemon (4)' success 08 17),$(job 'Rust crates' success 00 09),$(job App success 08 12),$(job Result success 17 18)]}" \
+  211 "{\"jobs\":[$(long_job 'Native / ubuntu-24.04 (app)' 03 04)]}"
+expect eight-job-push-and-nightly 0 "210 1
+window 2026-11-23T22:00Z
+slow 211 1 nightly.yml took 60 min, limit $nightly_limit min, longest job Native / ubuntu-24.04 (app): 60 min"
+
+fixture nightly-without-runs-and-old-ci-schedule-red \
+  ci.yml-all '[
+    {"databaseId":220,"event":"push","attempt":1,"conclusion":"success"},
+    {"databaseId":219,"event":"schedule","attempt":1,"conclusion":"failure"}
+  ]' \
+  nightly.yml-all '[]' \
+  220 '{"attempt":1,"conclusion":"success","jobs":[]}' \
+  219 '{"attempt":1,"conclusion":"failure","jobs":[{"conclusion":"failure"}]}'
+expect nightly-without-runs-and-old-ci-schedule-red 0 ""
 
 fixture long-run-whose-jobs-cannot-be-read \
   ci.yml-push '[{"databaseId":131,"attempt":1,"conclusion":"success","startedAt":"2026-11-23T14:00:00Z","updatedAt":"2026-11-23T18:00:00Z"}]'

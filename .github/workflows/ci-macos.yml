@@ -11,7 +11,6 @@ on:
         description: The label of the machines that run the macOS jobs
         required: true
         type: string
-  pull_request:
   schedule:
     # GitHub started this run 6 to 8 hours after its time on 17 to 29 December 2026. From 03 to 08 UTC it had a Mac for
     # 78% of our jobs, from 08 to 20 UTC for 45% (22 to 26 December).
@@ -19,83 +18,13 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: >-
-    ci-macos-${{ github.event.pull_request.number || format('full-{0}', github.run_id) }}
+  group: ci-macos-${{ format('full-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Changes
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    outputs:
-      full: ${{ github.event_name != 'pull_request' }}
-      carried: ${{ steps.select.outputs.carried }}
-      cli: ${{ steps.select.outputs.cli }}
-      native_macos: ${{ steps.select.outputs.native_macos }}
-      rust_macos: ${{ steps.select.outputs.rust_macos }}
-      pty_upgrade_macos: ${{ steps.select.outputs.pty_upgrade_macos }}
-      app_acceptance: ${{ steps.select.outputs.app_acceptance }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Compute inputs keys
-        id: keys
-        if: github.event_name == 'pull_request'
-        run: |
-          if keys="$(scripts/ci-pass-records keys)"; then
-            tr ' ' '=' <<<"$keys" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning title=Pass records unread::No inputs key could be computed, so every macOS job runs."
-          fi
-
-      - name: Look up cli's macOS pass record
-        if: steps.keys.outputs.cli
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: cli
-          key: macos-${{ steps.keys.outputs.cli }}
-
-      - name: Look up native_macos's macOS pass record
-        if: steps.keys.outputs.native_macos
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: native_macos
-          key: macos-${{ steps.keys.outputs.native_macos }}
-
-      - name: Look up rust_macos's macOS pass record
-        if: steps.keys.outputs.rust_macos
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: rust_macos
-          key: macos-${{ steps.keys.outputs.rust_macos }}
-
-      - name: Look up pty_upgrade_macos's macOS pass record
-        if: steps.keys.outputs.pty_upgrade_macos
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: pty_upgrade_macos
-          key: macos-${{ steps.keys.outputs.pty_upgrade_macos }}
-
-      - name: Look up app_acceptance's macOS pass record
-        if: steps.keys.outputs.app_acceptance
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: app_acceptance
-          key: macos-${{ steps.keys.outputs.app_acceptance }}
-
-      - name: Select the groups that run
-        id: select
-        run: scripts/ci-pass-records carried "$RUNNER_TEMP/ci-pass-records" >> "$GITHUB_OUTPUT"
-
   # The one debug attnd of the run, for every macOS job that drives attnd.
   daemon-build:
     name: Daemon build
-    needs: changes
-    if: needs.changes.outputs.rust_macos != 'carried' || needs.changes.outputs.pty_upgrade_macos != 'carried' || needs.changes.outputs.app_acceptance != 'carried'
     permissions:
       actions: read
       contents: read
@@ -120,8 +49,7 @@ jobs:
 
   pty-compatibility:
     name: PTY upgrade
-    needs: [changes, daemon-build]
-    if: needs.changes.outputs.pty_upgrade_macos != 'carried'
+    needs: daemon-build
     uses: ./.github/workflows/pty-upgrade.yml
     with:
       os: macos-15
@@ -129,8 +57,6 @@ jobs:
 
   native:
     name: Native
-    needs: changes
-    if: needs.changes.outputs.native_macos != 'carried'
     permissions:
       actions: read
       contents: read
@@ -141,8 +67,6 @@ jobs:
 
   rust:
     name: Rust
-    needs: changes
-    if: needs.changes.outputs.rust_macos != 'carried'
     permissions:
       actions: read
       contents: read
@@ -154,8 +78,7 @@ jobs:
 
   rust-daemon:
     name: Rust daemon
-    needs: [changes, daemon-build]
-    if: needs.changes.outputs.rust_macos != 'carried'
+    needs: daemon-build
     permissions:
       actions: read
       contents: read
@@ -167,8 +90,6 @@ jobs:
 
   attn-cli:
     name: CLI
-    needs: changes
-    if: needs.changes.outputs.cli != 'carried'
     permissions:
       contents: read
     uses: ./.github/workflows/attn-cli.yml
@@ -178,8 +99,7 @@ jobs:
 
   app-acceptance-macos:
     name: App acceptance macOS (native)
-    needs: [changes, daemon-build]
-    if: needs.changes.outputs.app_acceptance != 'carried'
+    needs: daemon-build
     permissions:
       actions: read
       contents: read
@@ -196,8 +116,6 @@ jobs:
         run: echo "ATTN_REAL_APP_ARTIFACTS_DIR=$RUNNER_TEMP/attn-real-app-harness" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Report runner class
         run: ./scripts/ci-runner-class.sh
@@ -300,8 +218,8 @@ jobs:
 
   full-macos:
     name: Full macOS run
-    needs: [changes, daemon-build, pty-compatibility, native, rust, rust-daemon, attn-cli, app-acceptance-macos]
-    if: always() && needs.changes.outputs.full == 'true' && github.workflow != 'Release'
+    needs: [daemon-build, pty-compatibility, native, rust, rust-daemon, attn-cli, app-acceptance-macos]
+    if: always() && github.workflow != 'Release'
     permissions: {}
     runs-on: ubuntu-24.04
     steps:
@@ -309,85 +227,3 @@ jobs:
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: jq -e 'all(.[]; .result == "success")' <<< "$NEEDS_JSON"
-
-  pr-gate:
-    name: macOS PR gate
-    if: always() && github.event_name == 'pull_request'
-    needs: [changes, daemon-build, pty-compatibility, native, rust, rust-daemon, attn-cli, app-acceptance-macos, full-macos]
-    permissions: {}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Aggregate checks
-        env:
-          NEEDS_JSON: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$NEEDS_JSON"
-
-  acceptance:
-    name: macOS acceptance
-    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [changes, daemon-build, pty-compatibility, native, rust, rust-daemon, attn-cli, app-acceptance-macos, full-macos]
-    permissions:
-      actions: read
-      contents: read
-    runs-on: ubuntu-24.04
-    env:
-      NEEDS_JSON: ${{ toJSON(needs) }}
-      JOB_GROUPS: >-
-        {"attn-cli": ["cli"],
-        "native": ["native_macos"],
-        "daemon-build": ["rust_macos", "pty_upgrade_macos", "app_acceptance"],
-        "rust": ["rust_macos"], "rust-daemon": ["rust_macos"],
-        "pty-compatibility": ["pty_upgrade_macos"],
-        "app-acceptance-macos": ["app_acceptance"]}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Aggregate exact-SHA macOS acceptance
-        env:
-          CARRIED_JSON: ${{ needs.changes.outputs.carried }}
-        run: ./scripts/ci-acceptance.sh full-macos
-
-      - name: Choose the pass records to write
-        id: passed
-        if: '!cancelled()'
-        run: scripts/ci-pass-records passed | tr ' ' '=' >> "$GITHUB_OUTPUT"
-
-      - name: Record cli's macOS pass
-        if: '!cancelled() && steps.passed.outputs.cli'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: cli
-          key: macos-${{ steps.passed.outputs.cli }}
-          write: 'true'
-
-      - name: Record native_macos's macOS pass
-        if: '!cancelled() && steps.passed.outputs.native_macos'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: native_macos
-          key: macos-${{ steps.passed.outputs.native_macos }}
-          write: 'true'
-
-      - name: Record rust_macos's macOS pass
-        if: '!cancelled() && steps.passed.outputs.rust_macos'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: rust_macos
-          key: macos-${{ steps.passed.outputs.rust_macos }}
-          write: 'true'
-
-      - name: Record pty_upgrade_macos's macOS pass
-        if: '!cancelled() && steps.passed.outputs.pty_upgrade_macos'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: pty_upgrade_macos
-          key: macos-${{ steps.passed.outputs.pty_upgrade_macos }}
-          write: 'true'
-
-      - name: Record app_acceptance's macOS pass
-        if: '!cancelled() && steps.passed.outputs.app_acceptance'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: app_acceptance
-          key: macos-${{ steps.passed.outputs.app_acceptance }}
-          write: 'true'

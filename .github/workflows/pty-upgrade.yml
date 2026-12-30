@@ -53,7 +53,7 @@ jobs:
           toolchain: '1.100.0'
       # The shared host tests run on the Rust drivers. 2026-12-27: 270 s of a job of 437, most of it compiling what the
       # drivers depend on (run 52057507009).
-      - name: Restore the Rust cache of the job Drivers
+      - name: Restore the Rust cache of the job Daemon (4)
         if: runner.os == 'Linux'
         uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
         with:

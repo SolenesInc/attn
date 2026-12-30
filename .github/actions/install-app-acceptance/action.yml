@@ -8,10 +8,6 @@ inputs:
   archive:
     description: Path to the packed application tree
     required: true
-  attnd:
-    description: >-
-      'false' for a tree that was packed without attnd, as unpack-app-tree takes it
-    default: 'true'
 
 runs:
   using: composite
@@ -49,11 +45,8 @@ runs:
       run: pnpm --dir app install --frozen-lockfile
 
     - name: Unpack the packaged app
-      uses: ./.github/actions/unpack-app-tree
-      with:
-        instance: ${{ inputs.instance }}
-        archive: ${{ inputs.archive }}
-        attnd: ${{ inputs.attnd }}
+      shell: bash
+      run: tar -xzf "${{ inputs.archive }}"
 
     - name: Install the packaged app
       shell: bash

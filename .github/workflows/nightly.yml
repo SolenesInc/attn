@@ -1,0 +1,393 @@
+name: Nightly
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  ATTN_TEST_HISTORY_DIR: /tmp/attn-test-history
+
+on:
+  schedule:
+    - cron: '47 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  script-tests:
+    name: Script tests
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    # At most 2 min in a job that passed, 2026-12-28 (run 52053314187).
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+          node: 'true'
+      - name: Start the systemd user manager for drive-attn
+        run: sudo systemctl start "user@$(id -u).service"
+      - run: make test-scripts
+      - name: Harness names in the daemon, the apps, the CLI and the PTY host
+        run: make lint-harness
+
+  # generated.go and generated.ts are compiled from internal/protocol/schema, and
+  # nothing was checking that the committed copies match. The other jobs cannot:
+  # the generated TS interfaces carry an `any` index signature, so `tsc` accepts a
+  # file with a wire field deleted from it — measured, exit 0. This regenerates
+  # from the schema and fails on any difference.
+  generated-types:
+    name: Generated types
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    # At most 14 min in a job that passed, 2026-12-28 (run 52179537366).
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go and Node.js
+        uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+          node: 'true'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+
+      # Installs the version that workspace.blood pins, checked against its release's checksums, and caches it.
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      # The TypeSpec compiler the recipe invokes as `pnpm exec tsp`.
+      - name: Install schema toolchain
+        working-directory: internal/protocol/schema
+        run: pnpm install --frozen-lockfile
+
+      - name: Check migration history
+        run: |
+          base="$(git rev-list -1 --first-parent --before='2 days ago' HEAD)"
+          MIGRATION_BASE="${base:-HEAD}" make check-migrations
+
+      - name: Regenerate and diff
+        run: |
+          base="$(git rev-list -1 --first-parent --before='2 days ago' HEAD)"
+          HOME_GATEWAY_COMPAT_BASE="${base:-HEAD}" make check-types check-schema check-home-gateway-compat
+
+      - name: Check, lint and test the Blood tools
+        run: make check-blood
+
+  go-lint:
+    name: Go vet and lint
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    # At most 4 min in a job that passed, 2026-12-28 (run 52027591813).
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+          go-cache: 'false'
+
+      # check-prompts runs a Blood tool.
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+
+      - name: Resolve Go cache paths
+        id: go-cache-paths
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ steps.go-cache-paths.outputs.build }}
+            ${{ steps.go-cache-paths.outputs.modules }}
+          key: go-build-github-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'go-cgo-cflags') }}
+
+      - name: Ensure ghostty-vt artifacts
+        uses: ./.github/actions/cache-ghostty-vt
+
+      # internal/ghosttyvt links libghostty-vt via cgo on Linux; fetch the
+      # prebuilt native archive (download-first, no zig) so vet and lint link.
+      - name: Ensure native VT library
+        run: ./scripts/build-libghostty-vt.sh
+
+      - name: Check formatting
+        run: |
+          if [ -n "$(gofmt -l .)" ]; then
+            echo "Go files are not formatted. Run 'gofmt -w .'"
+            gofmt -d .
+            exit 1
+          fi
+
+      - name: Vet
+        run: |
+          go vet ./...
+          go vet -tags realclaude ./cmd/attnd
+
+      - name: Lint
+        run: make lint-go
+
+      - name: Check prompt catalog, scenarios and readers
+        run: |
+          base="$(git rev-list -1 --first-parent --before='2 days ago' HEAD)"
+          PROMPT_READERS_BASE="${base:-HEAD}" make check-prompts
+
+  daemon-build:
+    name: Daemon build
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    # At most 16 min in a job that passed, 2026-12-28 (run 52049864052).
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/share-built-attnd
+
+  pty-compatibility:
+    name: PTY upgrade
+    needs: daemon-build
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/pty-upgrade.yml
+    with:
+      os: ubuntu-24.04
+
+  # The browser runtime the native app embeds, the App acceptance harness, the
+  # plugin SDK and the prompt editor.
+  js-tools:
+    name: JavaScript tools
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04-arm
+    # At most 2 min in a job that passed, 2026-12-28 (run 52307598136).
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go and Node.js
+        uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+          node: 'true'
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Lint, test the harness and the browser runtime, and check the committed runtime
+        run: make check-js-tools
+
+      - name: Install prompt editor test dependencies
+        run: pnpm --dir cmd/prompt-editor install --frozen-lockfile
+
+      - name: Build the prompt editor page
+        run: node cmd/prompt-editor/build.mjs
+
+      - name: Get Playwright version
+        id: playwright-version
+        run: echo "version=$(pnpm --dir cmd/prompt-editor exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.playwright-version.outputs.version }}
+
+      # `install --with-deps` hung past 25 minutes on 2026-09-26 without saying
+      # whether apt or the download stalled; bounded steps name the one that does.
+      - name: Bound apt network waits
+        run: |
+          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            | sudo tee /etc/apt/apt.conf.d/80-ci-timeouts
+
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        run: pnpm --dir cmd/prompt-editor exec playwright install chromium
+
+      - name: Install Playwright OS deps
+        timeout-minutes: 10
+        run: pnpm --dir cmd/prompt-editor exec playwright install-deps chromium
+
+      - name: Test the prompt editor in Chromium
+        run: node cmd/prompt-editor/test/sheet.mjs
+
+  mobile:
+    name: Mobile
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04-arm
+    # At most 1.1 min in a job that passed, 2026-12-28 (run 52248542511).
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-toolchains
+        with:
+          node: 'true'
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.24.0
+
+      - name: Install lint plugin dependencies
+        run: pnpm --dir ../lint install --frozen-lockfile
+
+      - name: Install the core's dependencies
+        run: pnpm --dir core install --frozen-lockfile
+
+      - name: Format, lint, type check and test the core
+        run: pnpm --dir core run check
+
+      - name: Install the app's dependencies
+        run: pnpm --dir app install --frozen-lockfile
+
+      - name: Format, lint, type check and test the app
+        run: pnpm --dir app run check
+
+  native:
+    name: Native
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/native.yml
+    with:
+      os: ubuntu-24.04
+
+  rust-lint:
+    name: Rust lint
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-rust-daemon
+        with:
+          cache: lint
+
+      - name: Feature check, rustfmt and clippy
+        run: make check-rust
+
+      - name: Check alone the crates that the native app shares
+        working-directory: rust
+        run: |
+          for crate in attn-livedoc attn-markdown attn-stamp; do
+            cargo check --locked --all-targets -p "$crate"
+          done
+
+      - name: Keep this repository's crates out of the Rust cache
+        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
+        if: always() && github.ref == 'refs/heads/main'
+        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+
+  claude-sdk-replay:
+    name: Claude SDK replay
+    needs: daemon-build
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-rust-daemon
+
+      - uses: ./.github/actions/take-built-attnd
+
+      - uses: ./.github/actions/cache-attnd-linked
+
+      - name: Ensure the attn CLI
+        uses: ./.github/actions/cache-attn-cli
+        with:
+          out: ${{ runner.temp }}/attn-cli-out/attn
+          profile: debug
+
+      - name: The Claude SDK corpus replayed on the Rust port
+        run: make test-rust-claude-sdk
+
+      - name: Upload test receipts
+        if: always()
+        uses: ./.github/actions/upload-test-receipts
+        with:
+          name: claude-sdk-replay
+
+      - name: Keep this repository's crates out of the Rust cache
+        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
+        if: always() && github.ref == 'refs/heads/main'
+        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+
+  attn-cli:
+    name: CLI
+    permissions:
+      contents: read
+    uses: ./.github/workflows/attn-cli.yml
+    with:
+      os: ubuntu-24.04
+
+  release-preflight:
+    name: Release preflight
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-preflight.yml
+
+  result:
+    name: Result
+    if: '!cancelled()'
+    needs:
+      - script-tests
+      - generated-types
+      - go-lint
+      - daemon-build
+      - pty-compatibility
+      - js-tools
+      - mobile
+      - native
+      - rust-lint
+      - claude-sdk-replay
+      - attn-cli
+      - release-preflight
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require every job
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS_JSON"
+          jq -e 'all(.[]; .result == "success")' <<< "$NEEDS_JSON" >/dev/null

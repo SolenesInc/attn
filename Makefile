@@ -1,4 +1,4 @@
-.PHONY: git-hooks lint lint-go run build build-linux-amd64 build-linux-arm64 build-pty-host build-pty-host-linux-amd64 build-pty-host-linux-arm64 publish-native-vt publish-ghostty-vt-wasm install install-staged install-daemon install-dev install-daemon-dev install-window-recorder dev test test-chief test-scripts test-v test-watch ingest-clickhouse ingest-clickhouse-stop clean generate-types ensure-go-jsonschema check-types check-blood check-home-gateway-compat generate-schema check-schema check-migrations build-app build-app-without-attnd ensure-codesign-identity sign-app app-screenshot release
+.PHONY: git-hooks lint lint-go run build build-linux-amd64 build-linux-arm64 build-pty-host build-pty-host-linux-amd64 build-pty-host-linux-arm64 publish-native-vt publish-ghostty-vt-wasm install install-staged install-daemon install-dev install-daemon-dev install-window-recorder dev test test-chief test-scripts test-v test-watch ingest-clickhouse ingest-clickhouse-stop clean generate-types ensure-go-jsonschema check-types check-blood check-home-gateway-compat generate-schema check-schema check-migrations build-app ensure-codesign-identity sign-app app-screenshot release
 
 # Bare `make` does the full prod inner loop: install + open the app.
 # `make install` is install-only (for scripts/CI that drive the launch
@@ -143,11 +143,6 @@ build: git-hooks generate-prompts $(NATIVE_VT_DEP)
 	bash ./scripts/check-attnd-carries-sync.sh "$$built" && \
 	$(STAMP_ATTND) "$$built" "$(DAEMON_OUTPUT)"
 	bash ./scripts/rust-cli.sh build --out "$(OUTPUT)"$(if $(CLI_TARGET), --target $(CLI_TARGET))
-
-# Writes this checkout's identity, VERSION and CHANNEL into a copy of the finished attnd BUILT.
-.PHONY: stamp-attnd
-stamp-attnd:
-	$(STAMP_ATTND) "$(BUILT)" "$(DAEMON_OUTPUT)"
 
 # Outside Cargo's target folder, which mbx may empty once the build is over.
 PTY_HOST_BINARY := dist/pty-host/attn-pty-host
@@ -734,12 +729,6 @@ BUILD_APP_INSTANCE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" \
 	bash ./scripts/build-app-instance.sh
 
 build-app: ensure-codesign-identity build build-pty-host
-	@$(BUILD_APP_INSTANCE)
-
-# The Linux app tree before its attnd is there. scripts/add-attnd-to-app-tree.sh adds one.
-build-app-without-attnd: PACKED_ATTND :=
-build-app-without-attnd: git-hooks generate-prompts $(NATIVE_VT_DEP) build-pty-host
-	bash ./scripts/rust-cli.sh build --out "$(OUTPUT)"
 	@$(BUILD_APP_INSTANCE)
 
 ensure-codesign-identity:

@@ -4,16 +4,8 @@ import url from 'node:url';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  resolveScenarios,
   scenarioCatalog,
 } from './scenarioCatalog.mjs';
-import { planShards, readRecordedDurations } from './shardPlan.mjs';
-
-describe('the Linux serial matrix', () => {
-  it('has a recorded duration for each Linux scenario, so the App acceptance shards can be planned', () => {
-    assert.doesNotThrow(() => planShards(resolveScenarios([]), readRecordedDurations(), 2, 'linux', {}));
-  });
-});
 
 describe('every catalog command', () => {
   const harnessDir = path.dirname(url.fileURLToPath(import.meta.url));

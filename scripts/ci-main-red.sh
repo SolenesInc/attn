@@ -12,7 +12,7 @@ trap 'rm -rf "$job_conclusions_dir"' EXIT
 limits="$(dirname "${BASH_SOURCE[0]}")/check-limits"
 read -r hour minute < <(date -u '+%Y-%m-%dT%H %M')
 today="${hour%T*}"
-tracks=('ci.yml push' 'ci.yml full' 'ci-macos.yml every')
+tracks=('ci.yml push' 'nightly.yml full' 'ci-macos.yml every')
 
 report_failures() {
   local workflow="$1" kind="$2" runs batch scanned=0 run attempt conclusion failed_run job_conclusions

@@ -11,9 +11,7 @@
 # Inputs (env):
 #   INSTANCE                  instance name ("" = default/prod)
 #   ATTN_BIN                 path to the freshly built attn binary (the authority + sidecar)
-#   ATTND_BIN                path to the freshly built attnd binary (sidecar); empty on Linux for a
-#                            tree whose attnd scripts/add-attnd-to-app-tree.sh adds. Only attnd claims
-#                            a port, so that tree takes the one the instance has on a new machine
+#   ATTND_BIN                path to the freshly built attnd binary (sidecar)
 #   ATTN_PTY_HOST_BIN        path to the freshly built attn-pty-host binary (sidecar)
 #   VERSION GIT_COMMIT BUILD_TIME   build-identity stamp
 #   MACOS_CODESIGN_IDENTITY  optional; else discovered, else ad-hoc ("-")
@@ -29,11 +27,7 @@ set -eo pipefail
 
 instance="${INSTANCE:-}"
 attn="${ATTN_BIN:?ATTN_BIN (path to built attn binary) is required}"
-attnd="${ATTND_BIN?ATTND_BIN (path to built attnd binary) is required}"
-if [ -z "$attnd" ] && [ "$(uname -s)" = Darwin ]; then
-  echo "error: ATTND_BIN is empty, and a macOS bundle is signed with its attnd" >&2
-  exit 1
-fi
+attnd="${ATTND_BIN:?ATTND_BIN (path to built attnd binary) is required}"
 pty_host="${ATTN_PTY_HOST_BIN:?ATTN_PTY_HOST_BIN is required}"
 : "${VERSION:?VERSION is required}"
 : "${GIT_COMMIT:?GIT_COMMIT is required}"
@@ -41,15 +35,11 @@ pty_host="${ATTN_PTY_HOST_BIN:?ATTN_PTY_HOST_BIN is required}"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
-[ -z "$attnd" ] || bash ./scripts/check-attnd-carries-sync.sh "$attnd"
+bash ./scripts/check-attnd-carries-sync.sh "$attnd"
 
 app_name="$("$attn" instance resolve --instance "$instance" --field appName)"
 bundle_id="$("$attn" instance resolve --instance "$instance" --field bundleId)"
-if [ -n "$attnd" ]; then
-  ws_port="$("$attn" instance claim-port --instance "$instance")"
-else
-  ws_port="$("$attn" instance resolve --instance "$instance" --field wsPort)"
-fi
+ws_port="$("$attn" instance claim-port --instance "$instance")"
 label="$("$attn" instance resolve --instance "$instance" --field label)"
 deep_link_scheme="$("$attn" instance resolve --instance "$instance" --field deepLinkScheme)"
 
@@ -95,7 +85,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
   rm -rf "$tree_dir"
   mkdir -p "${tree_dir}/bin" "${tree_dir}/resources"
   stage_app "${tree_dir}/bin/attn-app"
-  [ -z "$attnd" ] || cp "$attnd" "${tree_dir}/bin/attnd"
+  cp "$attnd" "${tree_dir}/bin/attnd"
   cp "$attn" "${tree_dir}/bin/attn"
   cp "$pty_host" "${tree_dir}/bin/attn-pty-host"
   cp "$module_check" "${tree_dir}/bin/attn-module-check"

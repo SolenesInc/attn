@@ -8,11 +8,6 @@ repository root.
 
 - Serial on one display: `pnpm --dir app run real-app:serial-matrix` (a second
   run waits for the lock; on a shared Mac, run a focus-free scenario directly).
-- Parallel on Linux: `pnpm --dir app run real-app:parallel-matrix -- --workers N`
-  runs N serial matrices on separate Xvfb displays against `acc1`..`accN`
-  (`--instance-prefix` changes the prefix; install each instance first). Output
-  goes to `<artifacts>/parallel-<time>/w<k>/` and updates `<artifacts>/last-matrix.json`
-  and `matrix-digest.txt`.
 - Instance precedence: `ATTN_HARNESS_INSTANCE`, then `ATTN_INSTANCE`, then `dev`.
   Production requires empty `ATTN_HARNESS_INSTANCE=`, `--run-against-prod`, and
   explicit approval.
@@ -25,11 +20,7 @@ repository root.
 
 ## Writing scenarios
 
-- Give a new scenario a hand weight in `scenario-durations.json` until CI runs
-  it, then regenerate from CI receipts:
-  `node app/scripts/real-app-harness/measure-scenario-durations.mjs`.
-  Linux-skipped scenarios keep their hand weight.
-- Scenarios share an instance within a shard. Leave no tile behind, stay on the
+- Scenarios share an instance within a matrix run. Leave no tile behind, stay on the
   desktop you created, and register any changed setting with
   `queueDaemonSettingRestore`.
 - `profileCommand` awaits `profile_action_result`; CLI commands such as

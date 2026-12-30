@@ -53,9 +53,9 @@ and recorded.
 ### 1. Establish the verdict on `main`
 
 **Outcome**: an exact verdict on `origin/main` across all three CI tracks (Linux
-push, Linux full and macOS), with current failures and recovered runs ready for
-triage. macOS runs every night and on dispatch, never for a push, so its
-verdict is usually about an older commit than `origin/main`. A release checks
+push, Linux nightly and macOS), with current failures and recovered runs ready for
+triage. Nightly and macOS run every night and on dispatch, never for a push, so
+their verdicts are usually about an older commit than `origin/main`. A release checks
 its own commit in a run of its own, on its branch. Whoever releases follows that
 run, not you.
 
@@ -63,6 +63,8 @@ run, not you.
 scripts/ci-main-red.sh
 gh run list --workflow ci.yml --branch main --event push --limit 5 \
   --json databaseId,headSha,status,conclusion
+gh run list --workflow nightly.yml --branch main --limit 5 \
+  --json databaseId,event,headSha,status,conclusion
 gh run list --workflow ci-macos.yml --branch main --limit 5 \
   --json databaseId,event,headSha,status,conclusion
 git rev-parse origin/main
@@ -89,13 +91,13 @@ git rev-parse origin/main
   fresh scan, check its track before treating it as current or recovered.
 - Call `main` green when there are no current failures, no in-progress run has
   a failed job, the newest completed push run of `ci.yml` passed at
-  `origin/main`, and the newest completed run of `ci-macos.yml` passed on its own
-  commit. When nothing is red, note the green SHA on your seed if `origin/main`
-  passed, or the last green SHA if it is still in CI. Continue to Step 2 for recovered runs, even when
-  `main` is green. Wrap up in [Step 6](#6-wrap-up-when-the-pass-is-settled)
-  when there are no current or recovered failures to triage.
-- Pass records and carried groups live in `.github/ci-inputs.yml` and
-  `.github/workflows/ci*.yml` (nightly and dispatch run every job).
+  `origin/main` (or `origin/main` touched only `paths-ignore` entries of
+  `.github/workflows/ci.yml`), and the newest completed runs of `nightly.yml`
+  and `ci-macos.yml` passed on their own commits. When nothing is red, note the
+  green SHA on your seed if `origin/main` passed, or the last green SHA if it is
+  still in CI. Continue to Step 2 for recovered runs, even when `main` is green.
+  Wrap up in [Step 6](#6-wrap-up-when-the-pass-is-settled) when there are no
+  current or recovered failures to triage.
 
 ### 2. Decide which failures need action
 
@@ -141,10 +143,9 @@ gathered through fast reads without reproducing bugs or burning context.
 
 - Fetch failed job logs from the API (works mid-run):
   `gh api --allow-escape-sequences repos/{owner}/{repo}/actions/jobs/<job-id>/logs`.
-  Drill past aggregate jobs (`Acceptance`, `macOS acceptance`,
-  `Full macOS run`, and `App acceptance (native) / Matrix`).
-  For App acceptance failures, note the evidence artifact
-  (`app-acceptance-evidence-<attempt>-shard-<n>` or
+  Drill past aggregate jobs (`Result`, `Full macOS run`).
+  For App failures, note the evidence artifact
+  (`app-acceptance-evidence-<attempt>` or
   `app-acceptance-macos-native-evidence-<attempt>`).
 - Check the flaky tests page, https://attn-test-history.int.caketroll.cloud/flaky
   (no login on the tailnet, `curl` reads it too), for every lane. `go tool test-history explain --test
@@ -155,14 +156,10 @@ gathered through fast reads without reproducing bugs or burning context.
 - The page's `Fixed waits` section lists tests that pass but sit out the same
   timer on every CI run; they are slow, not red, so plant a seed for a new
   entry instead of a repair.
-- Find candidates in `git log <green-sha>..<red-sha>` (for a full run, look
+- Find candidates in `git log <green-sha>..<red-sha>` (for a nightly run, look
   back to the last green run from
   `gh run list --workflow <workflow> --branch main --event schedule`).
   Intermittent bugs can predate the last green run.
-- When a full run fails in a carried group and the failure is not a flake,
-  `.github/ci-inputs.yml` excluded a file that the group reads. The repair must
-  fix the break and stop excluding that file in `.github/ci-inputs.yml` (remove
-  the file from the group's list or add a `'!'` entry).
 
 ### 4. Put each unowned failure on the fastest clean path to green
 
@@ -314,7 +311,7 @@ Write every question for a reader with **no context on the run, test, or seed**:
   hours after the run was created. Leave such a run alone until then, and
   escalate a runner outage if the job is still lost. In any other run, escalate
   it at once.
-- `Acceptance` and `macOS acceptance` also fail in a run that someone cancelled
+- `Full macOS run` also fails in a run that someone cancelled
   by hand. That is no failure of `main`: `scripts/ci-main-red.sh` reads only
   the jobs that started before the cancel.
 - Waiting push runs replaced by a newer push conclude `cancelled` with no jobs,

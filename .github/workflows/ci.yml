@@ -8,9 +8,54 @@ on:
   workflow_call:
   push:
     branches: [main]
+    # Files that none of the 8 jobs reads.
+    paths-ignore:
+      - 'website/**'
+      - 'docs/internal/**'
+      - '.agents/**'
+      - '.claude/**'
+      - '.codex/**'
+      - '.kass/**'
+      - 'Casks/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'land.toml'
+      - 'CONTRIBUTING.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'LICENSE'
+      - 'CHANGELOG.md'
+      - 'changelog.d/**'
+      - 'mobile/**'
+      - 'blood/**'
+      - 'workspace.blood'
+      - 'package.lock'
+      - 'lint/**'
+      - '.oxlintrc.json'
   pull_request:
-  schedule:
-    - cron: '47 2 * * *'
+    paths-ignore:
+      - 'website/**'
+      - 'docs/internal/**'
+      - '.agents/**'
+      - '.claude/**'
+      - '.codex/**'
+      - '.kass/**'
+      - 'Casks/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'land.toml'
+      - 'CONTRIBUTING.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'LICENSE'
+      - 'CHANGELOG.md'
+      - 'changelog.d/**'
+      - 'mobile/**'
+      - 'blood/**'
+      - 'workspace.blood'
+      - 'package.lock'
+      - 'lint/**'
+      - '.oxlintrc.json'
   workflow_dispatch:
 
 concurrency:
@@ -21,269 +66,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
-  changes:
-    name: Changes
+  programs:
+    name: Programs
     permissions:
+      actions: read
       contents: read
-    runs-on: ubuntu-24.04
-    # At most 0.6 min in a job that passed, 2026-12-28 (run 52248542511).
-    timeout-minutes: 10
-    outputs:
-      carried: ${{ steps.select.outputs.carried }}
-      cli: ${{ steps.select.outputs.cli }}
-      generated: ${{ steps.select.outputs.generated }}
-      script_tests: ${{ steps.select.outputs.script_tests }}
-      daemon: ${{ steps.select.outputs.daemon }}
-      js_tools: ${{ steps.select.outputs.js_tools }}
-      mobile: ${{ steps.select.outputs.mobile }}
-      native: ${{ steps.select.outputs.native }}
-      rust: ${{ steps.select.outputs.rust }}
-      app_acceptance: ${{ steps.select.outputs.app_acceptance }}
-      release_preflight: ${{ steps.select.outputs.release_preflight }}
-    steps:
-      - name: Report API quota
-        continue-on-error: true
-        run: >-
-          gh api rate_limit --jq '.resources.core |
-          "GitHub API quota: \(.used)/\(.limit) used, resets \(.reset | todate)"'
-
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Check agent docs and Cloud Relay privacy
-        run: |
-          scripts/check-agent-docs
-          scripts/check-cloud-relay-privacy
-
-      - name: Compute inputs keys
-        id: keys
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
-        run: |
-          if keys="$(scripts/ci-pass-records keys)"; then
-            tr ' ' '=' <<<"$keys" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning title=Pass records unread::No inputs key could be computed, so every group runs."
-          fi
-
-      - name: Look up cli's pass record
-        if: steps.keys.outputs.cli
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: cli
-          key: ${{ steps.keys.outputs.cli }}
-
-      - name: Look up generated's pass record
-        if: steps.keys.outputs.generated
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: generated
-          key: ${{ steps.keys.outputs.generated }}
-
-      - name: Look up script_tests's pass record
-        if: steps.keys.outputs.script_tests
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: script_tests
-          key: ${{ steps.keys.outputs.script_tests }}
-
-      - name: Look up daemon's pass record
-        if: steps.keys.outputs.daemon
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: daemon
-          key: ${{ steps.keys.outputs.daemon }}
-
-      - name: Look up js_tools's pass record
-        if: steps.keys.outputs.js_tools
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: js_tools
-          key: ${{ steps.keys.outputs.js_tools }}
-
-      - name: Look up mobile's pass record
-        if: steps.keys.outputs.mobile
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: mobile
-          key: ${{ steps.keys.outputs.mobile }}
-
-      - name: Look up native's pass record
-        if: steps.keys.outputs.native
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: native
-          key: ${{ steps.keys.outputs.native }}
-
-      - name: Look up rust's pass record
-        if: steps.keys.outputs.rust
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: rust
-          key: ${{ steps.keys.outputs.rust }}
-
-      - name: Look up app_acceptance's pass record
-        if: steps.keys.outputs.app_acceptance
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: app_acceptance
-          key: ${{ steps.keys.outputs.app_acceptance }}
-
-      - name: Look up release_preflight's pass record
-        if: steps.keys.outputs.release_preflight
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: release_preflight
-          key: ${{ steps.keys.outputs.release_preflight }}
-
-      - name: Select the groups that run
-        id: select
-        run: scripts/ci-pass-records carried "$RUNNER_TEMP/ci-pass-records" >> "$GITHUB_OUTPUT"
-
-  script-tests:
-    name: Script tests
-    needs: changes
-    if: needs.changes.outputs.script_tests != 'carried'
-    runs-on: ubuntu-24.04
-    # At most 2 min in a job that passed, 2026-12-28 (run 52053314187).
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
-          node: 'true'
-      - name: Start the systemd user manager for drive-attn
-        run: sudo systemctl start "user@$(id -u).service"
-      - run: make test-scripts
-      - name: Harness names in the daemon, the apps, the CLI and the PTY host
-        run: make lint-harness
-
-  # generated.go and generated.ts are compiled from internal/protocol/schema, and
-  # nothing was checking that the committed copies match. The other jobs cannot:
-  # the generated TS interfaces carry an `any` index signature, so `tsc` accepts a
-  # file with a wire field deleted from it — measured, exit 0. This regenerates
-  # from the schema and fails on any difference.
-  generated-types:
-    name: Generated types
-    needs: changes
-    if: needs.changes.outputs.generated != 'carried'
-    runs-on: ubuntu-24.04
-    # At most 14 min in a job that passed, 2026-12-28 (run 52179537366).
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Set up Go and Node.js
-        uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
-          node: 'true'
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: '1.100.0'
-
-      # Installs the version that workspace.blood pins, checked against its release's checksums, and caches it.
-      - name: Set up Blood
-        uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9
-
-      # The TypeSpec compiler the recipe invokes as `pnpm exec tsp`.
-      - name: Install schema toolchain
-        working-directory: internal/protocol/schema
-        run: pnpm install --frozen-lockfile
-
-      - name: Check migration history
-        env:
-          MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
-        run: make check-migrations
-
-      - name: Regenerate and diff
-        env:
-          HOME_GATEWAY_COMPAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
-        run: make check-types check-schema check-home-gateway-compat
-
-      - name: Check, lint and test the Blood tools
-        run: make check-blood
-
-  go-lint:
-    name: Go vet and lint
-    needs: changes
-    if: needs.changes.outputs.daemon != 'carried'
-    runs-on: ubuntu-24.04
-    # At most 4 min in a job that passed, 2026-12-28 (run 52027591813).
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Set up Go
-        uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
-          go-cache: 'false'
-
-      # check-prompts runs a Blood tool.
-      - name: Set up Blood
-        uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
-
-      - name: Resolve Go cache paths
-        id: go-cache-paths
-        run: |
-          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-          echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore Go build cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ steps.go-cache-paths.outputs.build }}
-            ${{ steps.go-cache-paths.outputs.modules }}
-          key: go-build-github-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'go-cgo-cflags') }}
-
-      - name: Ensure ghostty-vt artifacts
-        uses: ./.github/actions/cache-ghostty-vt
-
-      # internal/ghosttyvt links libghostty-vt via cgo on Linux; fetch the
-      # prebuilt native archive (download-first, no zig) so vet and lint link.
-      - name: Ensure native VT library
-        run: ./scripts/build-libghostty-vt.sh
-
-      - name: Check formatting
-        run: |
-          if [ -n "$(gofmt -l .)" ]; then
-            echo "Go files are not formatted. Run 'gofmt -w .'"
-            gofmt -d .
-            exit 1
-          fi
-
-      - name: Vet
-        run: |
-          go vet ./...
-          go vet -tags realclaude ./cmd/attnd
-
-      - name: Lint
-        run: make lint-go
-
-      - name: Check prompt catalog, scenarios and readers
-        env:
-          PROMPT_READERS_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
-        run: make check-prompts
-
-  # The one debug attnd of the run, for every Linux job that drives attnd. Release Preflight builds the release ones.
-  daemon-build:
-    name: Daemon build
-    needs: changes
-    if: needs.changes.outputs.daemon != 'carried' || needs.changes.outputs.rust != 'carried' || needs.changes.outputs.app_acceptance != 'carried'
     runs-on: ubuntu-24.04
     # At most 16 min in a job that passed, 2026-12-28 (run 52049864052).
     timeout-minutes: 45
@@ -292,10 +79,18 @@ jobs:
 
       - uses: ./.github/actions/share-built-attnd
 
-  backend:
+      - name: Ensure the attn CLI
+        uses: ./.github/actions/cache-attn-cli
+        with:
+          out: ${{ runner.temp }}/attn-cli-out/attn
+          profile: debug
+
+  daemon:
     name: Daemon (${{ matrix.group }})
-    needs: [changes, daemon-build]
-    if: needs.changes.outputs.daemon != 'carried'
+    needs: programs
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     # At most 22 min in a job that passed, 2026-12-28 (run 51968216655).
     timeout-minutes: 60
@@ -304,26 +99,21 @@ jobs:
       matrix:
         include:
           - group: 1
-            jobs: packages attn-1
+            jobs: packages daemon-1 daemon-2 attn-1 attn-2
           - group: 2
-            jobs: daemon-1 daemon-2 daemon-3 attn-2
+            jobs: daemon-3 daemon-4 daemon-5 attn-3
+            attnsync: true
           - group: 3
-            jobs: daemon-4 daemon-5 daemon-6 attn-3
+            jobs: daemon-6 daemon-7 daemon-8 attn-4 attn-5
           - group: 4
-            jobs: daemon-7 daemon-8 daemon-9 attn-4
-          - group: 5
-            jobs: daemon-10 daemon-11 daemon-12 attn-5
-          - group: 6
-            jobs: daemon-13 daemon-14 daemon-15 attn-6
-          - group: 7
-            jobs: daemon-16 daemon-17 daemon-18 daemon-19
-          - group: 8
-            jobs: daemon-20 daemon-21 daemon-22 daemon-23 daemon-24
+            jobs: daemon-9 daemon-10 attn-6
+            drivers: true
+            testworld: true
     env:
-      # A shard runs its tests one after another on about one core, so a machine of four cores gets four. Six at once took
-      # 172 to 422 s each (2026-12-27, run 52057507009). Twelve shards on five machines took 161 to 270 s each, and the
-      # jobs with them were the last of the run (run 52064013358).
-      ATTN_GO_TEST_SHARDS: '24'
+      # Ten shards on four machines keep four or five shards running at once on four cores. Six at once took
+      # 172 to 422 s each (2026-12-27, run 52057507009). Twelve shards on five machines took 161 to 270 s each
+      # (run 52064013358).
+      ATTN_GO_TEST_SHARDS: '10'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -367,6 +157,14 @@ jobs:
           workspaces: pty-host -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      - name: Cache rust/ builds for drivers and testworld
+        if: matrix.drivers || matrix.testworld
+        uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
+        with:
+          workspaces: rust -> target
+          shared-key: drivers
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Ensure ghostty-vt artifacts
         uses: ./.github/actions/cache-ghostty-vt
 
@@ -399,6 +197,7 @@ jobs:
         uses: ./.github/actions/cache-attnd-linked
 
       - name: Test
+        id: test
         run: |
           job_args=()
           for job in ${{ matrix.jobs }}; do job_args+=(--job "$job"); done
@@ -407,6 +206,18 @@ jobs:
             ship_regex="$(awk '/^func Test/ { sub(/^func /, ""); sub(/\(.*/, ""); if (r != "") r = r "|"; r = r $0 } END { print "^(" r ")$" }' internal/daemon/analytics_ship_wire_test.go)"
             ./scripts/test-go.sh --packages -count=1 -run "$ship_regex" ./internal/daemon
           fi
+
+      - name: The Go tests that reach the Rust code through its drivers
+        if: "!cancelled() && (steps.test.outcome == 'success' || steps.test.outcome == 'failure') && matrix.drivers"
+        run: scripts/rust-target-tests.sh --part drivers -v
+
+      - name: The tests of the daemon in rust/attn-testworld
+        if: "!cancelled() && (steps.test.outcome == 'success' || steps.test.outcome == 'failure') && matrix.testworld"
+        run: scripts/testworld.sh
+
+      - name: Notebook sync and home moves with attnsync
+        if: "!cancelled() && (steps.test.outcome == 'success' || steps.test.outcome == 'failure') && matrix.attnsync"
+        run: scripts/test-attnsync.sh -v
 
       - name: Set up Node.js for the artifact browser check
         if: contains(matrix.jobs, 'packages')
@@ -465,6 +276,11 @@ jobs:
         with:
           name: daemon-${{ matrix.group }}
 
+      - name: Keep this repository's crates out of the Rust cache
+        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
+        if: always() && (matrix.drivers || matrix.testworld) && github.ref == 'refs/heads/main'
+        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+
       - name: Save Go build cache
         if: >-
           always() && contains(matrix.jobs, 'packages') &&
@@ -479,88 +295,68 @@ jobs:
             ${{ steps.go-cache-paths.outputs.modules }}
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
-  pty-compatibility:
-    name: PTY upgrade
-    needs: [changes, daemon-build]
-    if: needs.changes.outputs.daemon != 'carried'
-    uses: ./.github/workflows/pty-upgrade.yml
-    with:
-      os: ubuntu-24.04
-
-  # The browser runtime the native app embeds, the App acceptance harness, the
-  # plugin SDK and the prompt editor.
-  js-tools:
-    name: JavaScript tools
-    needs: changes
-    if: needs.changes.outputs.js_tools != 'carried'
-    runs-on: ubuntu-24.04-arm
-    # At most 2 min in a job that passed, 2026-12-28 (run 52307598136).
-    timeout-minutes: 10
+  rust:
+    name: Rust crates
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    # 2026-12-26: 24 to 31 min on Linux when cold; ~9 min warm.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Go and Node.js
-        uses: ./.github/actions/setup-toolchains
+      - uses: ./.github/actions/setup-rust-daemon
         with:
-          go: 'true'
-          node: 'true'
+          cache: crates
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
+      # A test that hangs ends here, and the last line of this step names it: "has been running for over 60 seconds".
+      - name: Cargo test
+        timeout-minutes: 40
+        working-directory: rust
+        env:
+          # attn-testworld starts attnd, attn, the PTY host and the fake programs, so Daemon (4) runs it.
+          # The plays of attn-chats mostly wait. On four cores of Linux they take 203 s with 4 threads, 111 with 8 and 79
+          # with 16 (2026-12-27).
+          RUST_TEST_THREADS: 16
+        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace --exclude attn-testworld
+
+      - name: Upload test receipts
+        if: always()
+        uses: ./.github/actions/upload-test-receipts
         with:
-          version: 9
+          name: rust-crates
 
-      - name: Lint, test the harness and the browser runtime, and check the committed runtime
-        run: make check-js-tools
+      - name: Keep this repository's crates out of the Rust cache
+        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
+        if: always() && github.ref == 'refs/heads/main'
+        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
 
-      - name: Install prompt editor test dependencies
-        run: pnpm --dir cmd/prompt-editor install --frozen-lockfile
-
-      - name: Build the prompt editor page
-        run: node cmd/prompt-editor/build.mjs
-
-      - name: Get Playwright version
-        id: playwright-version
-        run: echo "version=$(pnpm --dir cmd/prompt-editor exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.playwright-version.outputs.version }}
-
-      # `install --with-deps` hung past 25 minutes on 2026-09-26 without saying
-      # whether apt or the download stalled; bounded steps name the one that does.
-      - name: Bound apt network waits
-        run: |
-          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
-            | sudo tee /etc/apt/apt.conf.d/80-ci-timeouts
-
-      - name: Install Playwright browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        timeout-minutes: 10
-        run: pnpm --dir cmd/prompt-editor exec playwright install chromium
-
-      - name: Install Playwright OS deps
-        timeout-minutes: 10
-        run: pnpm --dir cmd/prompt-editor exec playwright install-deps chromium
-
-      - name: Test the prompt editor in Chromium
-        run: node cmd/prompt-editor/test/sheet.mjs
-
-  mobile:
-    name: Mobile
-    needs: changes
-    if: needs.changes.outputs.mobile != 'carried'
-    runs-on: ubuntu-24.04-arm
-    # At most 1.1 min in a job that passed, 2026-12-28 (run 52248542511).
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: mobile
+  app:
+    name: App
+    needs: programs
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    # 2026-12-26: 1529s for the app tree with a cold Rust cache, 846s of it attnd (run 51928090058).
+    timeout-minutes: 90
+    env:
+      ATTN_INSTANCE: app-acceptance
+      ATTN_HARNESS_INSTANCE: app-acceptance
     steps:
       - uses: actions/checkout@v4
+
+      - name: Report runner class
+        run: ./scripts/ci-runner-class.sh
+
+      - name: Build the App acceptance tree
+        uses: ./.github/actions/build-app-acceptance
+        with:
+          instance: ${{ env.ATTN_INSTANCE }}
+
+      - name: Ensure the Rust library that Go's bridge links
+        uses: ./.github/actions/cache-attnd-linked
 
       - name: Set up Node.js
         uses: ./.github/actions/setup-toolchains
@@ -570,290 +366,128 @@ jobs:
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 10.24.0
+          version: 9
 
-      - name: Install lint plugin dependencies
-        run: pnpm --dir ../lint install --frozen-lockfile
-
-      - name: Install the core's dependencies
-        run: pnpm --dir core install --frozen-lockfile
-
-      - name: Format, lint, type check and test the core
-        run: pnpm --dir core run check
-
-      - name: Install the app's dependencies
+      - name: Install harness dependencies
         run: pnpm --dir app install --frozen-lockfile
 
-      - name: Format, lint, type check and test the app
-        run: pnpm --dir app run check
+      - name: Install the packaged app
+        run: make install-staged INSTANCE="${{ env.ATTN_INSTANCE }}"
 
-  native:
-    name: Native
-    needs: changes
-    if: needs.changes.outputs.native != 'carried'
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/native.yml
-    with:
-      os: ubuntu-24.04
+      - name: Install Linux URL opener
+        run: |
+          mkdir -p "$RUNNER_TEMP/attn-harness-bin"
+          install -m 0755 app/scripts/real-app-harness/ci-xdg-open "$RUNNER_TEMP/attn-harness-bin/xdg-open"
+          echo "$RUNNER_TEMP/attn-harness-bin" >> "$GITHUB_PATH"
 
-  rust:
-    name: Rust
-    needs: changes
-    if: needs.changes.outputs.rust != 'carried'
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/rust.yml
-    with:
-      os: ubuntu-24.04
-      part: crates
+      - name: Resolve Go cache paths
+        id: go-cache-paths
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
-  rust-daemon:
-    name: Rust daemon
-    needs: [changes, daemon-build]
-    if: needs.changes.outputs.rust != 'carried'
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/rust.yml
-    with:
-      os: ubuntu-24.04
-      part: daemon
-
-  attn-cli:
-    name: CLI
-    needs: changes
-    if: needs.changes.outputs.cli != 'carried'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/attn-cli.yml
-    with:
-      os: ubuntu-24.04
-
-  # The app needs nothing of attnd until it is packed, so it compiles beside the Daemon build: that took 424 s, and the
-  # app 567 s after it (2026-12-27, run 52057507009). App acceptance of a pull request tests the head commit and the
-  # Daemon build the merged one, so there the matrix builds both.
-  app-build:
-    name: App build
-    needs: changes
-    if: needs.changes.outputs.app_acceptance != 'carried' && github.event_name != 'pull_request'
-    permissions:
-      actions: read
-      contents: read
-    runs-on: ubuntu-24.04
-    # 2026-12-26: 1529s for the app tree with a cold Rust cache, 846s of it attnd (run 51928090058).
-    timeout-minutes: 120
-    env:
-      ATTN_INSTANCE: app-acceptance
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Report runner class
-        run: ./scripts/ci-runner-class.sh
-
-      - name: Build the App acceptance tree without attnd
-        id: build-app
-        uses: ./.github/actions/build-app-acceptance
+      - name: Restore the Go build cache of the Daemon jobs
+        uses: actions/cache/restore@v4
         with:
-          instance: ${{ env.ATTN_INSTANCE }}
-          attnd: 'false'
+          path: |
+            ${{ steps.go-cache-paths.outputs.build }}
+            ${{ steps.go-cache-paths.outputs.modules }}
+          key: go-build-github-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'go-cgo-cflags') }}
 
-      - name: Upload the app tree
+      - name: Native app stack tests
+        id: stack
+        run: |
+          app_name="$(./attn instance resolve --instance "${{ env.ATTN_INSTANCE }}" --field appName)"
+          bin_dir="$PWD/native/target/staged/linux-tree/${app_name}/bin"
+          mkdir -p "$RUNNER_TEMP/no-pty-host-variants"
+          ATTN_NATIVE_APP_BIN="$bin_dir/attn-app" \
+          ATTN_E2E_BIN="$bin_dir/attn" \
+          ATTN_TEST_PTY_HOST="$bin_dir/attn-pty-host" \
+          ATTN_TEST_PTY_HOST_VARIANTS="$RUNNER_TEMP/no-pty-host-variants" \
+            ./scripts/test-go.sh --packages -run '^TestTheNativeApp' -v ./cmd/attnd
+
+      - name: Module script check tests
+        if: "!cancelled() && (steps.stack.outcome == 'success' || steps.stack.outcome == 'failure')"
+        run: |
+          app_name="$(./attn instance resolve --instance "${{ env.ATTN_INSTANCE }}" --field appName)"
+          bin_dir="$PWD/native/target/staged/linux-tree/${app_name}/bin"
+          ATTN_MODULE_CHECK_BIN="$bin_dir/attn-module-check" \
+          ATTN_E2E_BIN="$bin_dir/attn" \
+          ATTN_TEST_PTY_HOST="$bin_dir/attn-pty-host" \
+            ./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
+
+      - name: Run serial matrix
+        if: "!cancelled() && (steps.stack.outcome == 'success' || steps.stack.outcome == 'failure')"
+        env:
+          ATTN_REAL_APP_ARTIFACTS_DIR: ${{ runner.temp }}/attn-real-app-harness
+        run: xvfb-run -a -s '-noreset -screen 0 2560x1440x24' pnpm --dir app run real-app:serial-matrix
+
+      - name: Upload test receipts
+        if: always()
+        uses: ./.github/actions/upload-test-receipts
+        with:
+          name: app
+
+      - name: Collect daemon and worker logs
+        if: always()
+        env:
+          EVIDENCE_DIR: ${{ runner.temp }}/attn-real-app-harness
+        run: |
+          data_dir="$(./attn instance resolve --field dataDir 2>/dev/null || true)"
+          mkdir -p "$EVIDENCE_DIR/daemon"
+          if [ -f "$data_dir/daemon.log" ]; then
+            cp "$data_dir/daemon.log" "$EVIDENCE_DIR/daemon/daemon.log"
+          fi
+          if [ -d "$data_dir/workers" ]; then
+            find "$data_dir/workers" -name '*.log' -exec cp {} "$EVIDENCE_DIR/daemon/" \;
+          fi
+          if [ -d "$data_dir/pty-hosts" ]; then
+            find "$data_dir/pty-hosts" -name '*.log' -exec cp {} "$EVIDENCE_DIR/daemon/" \;
+          fi
+          ls "$EVIDENCE_DIR/daemon"
+          app_debug_dir="$(./attn instance resolve --field appLocalDataDir 2>/dev/null || true)/debug"
+          mkdir -p "$EVIDENCE_DIR/app"
+          for file in ui-automation-server.log ui-diagnostics.jsonl; do
+            if [ -f "$app_debug_dir/$file" ]; then
+              cp "$app_debug_dir/$file" "$EVIDENCE_DIR/app/"
+            fi
+          done
+          ls "$EVIDENCE_DIR/app"
+
+      - name: Upload app acceptance evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-acceptance-tree
-          path: ${{ steps.build-app.outputs.archive }}
-          retention-days: 1
-          compression-level: 0
-          overwrite: true
+          name: app-acceptance-evidence-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/attn-real-app-harness/matrix-digest.txt
+            ${{ runner.temp }}/attn-real-app-harness/**/*.txt
+            ${{ runner.temp }}/attn-real-app-harness/**/*.png
+            ${{ runner.temp }}/attn-real-app-harness/**/*.json
+            ${{ runner.temp }}/attn-real-app-harness/**/app-launch-*.log
+            ${{ runner.temp }}/attn-real-app-harness/**/native-*.log
+            ${{ runner.temp }}/attn-real-app-harness/**/fixture.log
+            ${{ runner.temp }}/attn-real-app-harness/**/other-fixture.log
+            ${{ runner.temp }}/attn-real-app-harness/**/*idle*.txt
+            ${{ runner.temp }}/attn-real-app-harness/daemon/*.log
+            ${{ runner.temp }}/attn-real-app-harness/app/*
 
-  app-acceptance-native:
-    name: App acceptance (native)
-    needs: [changes, daemon-build, app-build]
-    if: "!cancelled() && needs.changes.outputs.app_acceptance != 'carried' && needs.daemon-build.result == 'success' && (needs.app-build.result == 'success' || github.event_name == 'pull_request')"
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: read
-    uses: ./.github/workflows/app-acceptance-matrix.yml
-    with:
-      shards: '[1, 2]'
-      app-tree: ${{ github.event_name == 'pull_request' && 'build' || 'run' }}
+      - name: Clean instance
+        if: always()
+        run: ./attn instance clean "$ATTN_INSTANCE"
 
-  release-preflight:
-    name: Release preflight
-    needs: changes
-    if: needs.changes.outputs.release_preflight != 'carried' && github.event_name != 'push' && github.workflow != 'Release'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/release-preflight.yml
-
-  pr-gate:
-    name: PR gate
-    if: always() && github.event_name == 'pull_request'
-    needs:
-      - changes
-      - generated-types
-      - script-tests
-      - go-lint
-      - daemon-build
-      - backend
-      - pty-compatibility
-      - js-tools
-      - mobile
-      - native
-      - rust
-      - rust-daemon
-      - attn-cli
-      - app-build
-      - app-acceptance-native
-      - release-preflight
-    permissions:
-      contents: read
+  result:
+    name: Result
+    if: '!cancelled()'
+    needs: [programs, daemon, rust, app]
+    permissions: {}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - name: Report API quota
-        continue-on-error: true
-        run: >-
-          gh api rate_limit --jq '.resources.core |
-          "GitHub API quota: \(.used)/\(.limit) used, resets \(.reset | todate)"'
-
-      - name: Aggregate checks
+      - name: Require every job
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$NEEDS_JSON"
-
-  acceptance:
-    name: Acceptance
-    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs:
-      - changes
-      - generated-types
-      - script-tests
-      - go-lint
-      - daemon-build
-      - backend
-      - pty-compatibility
-      - js-tools
-      - mobile
-      - native
-      - rust
-      - rust-daemon
-      - attn-cli
-      - app-build
-      - app-acceptance-native
-      - release-preflight
-    permissions:
-      actions: read
-      contents: read
-    runs-on: ubuntu-24.04
-    # At most 0.5 min in a job that passed, 2026-12-28 (run 52229497016).
-    timeout-minutes: 10
-    env:
-      NEEDS_JSON: ${{ toJSON(needs) }}
-      JOB_GROUPS: >-
-        {"attn-cli": ["cli"],
-        "generated-types": ["generated"],
-        "script-tests": ["script_tests"],
-        "daemon-build": ["daemon", "rust", "app_acceptance"],
-        "go-lint": ["daemon"], "backend": ["daemon"], "pty-compatibility": ["daemon"],
-        "js-tools": ["js_tools"],
-        "mobile": ["mobile"],
-        "native": ["native"],
-        "rust": ["rust"], "rust-daemon": ["rust"],
-        "app-build": ["app_acceptance"], "app-acceptance-native": ["app_acceptance"],
-        "release-preflight": ["release_preflight"]}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Aggregate exact-SHA acceptance
-        env:
-          CARRIED_JSON: ${{ needs.changes.outputs.carried }}
-        run: ./scripts/ci-acceptance.sh release-preflight
-
-      - name: Choose the pass records to write
-        id: passed
-        if: '!cancelled()'
-        run: scripts/ci-pass-records passed | tr ' ' '=' >> "$GITHUB_OUTPUT"
-
-      - name: Record cli's pass
-        if: '!cancelled() && steps.passed.outputs.cli'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: cli
-          key: ${{ steps.passed.outputs.cli }}
-          write: 'true'
-
-      - name: Record generated's pass
-        if: '!cancelled() && steps.passed.outputs.generated'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: generated
-          key: ${{ steps.passed.outputs.generated }}
-          write: 'true'
-
-      - name: Record script_tests's pass
-        if: '!cancelled() && steps.passed.outputs.script_tests'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: script_tests
-          key: ${{ steps.passed.outputs.script_tests }}
-          write: 'true'
-
-      - name: Record daemon's pass
-        if: '!cancelled() && steps.passed.outputs.daemon'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: daemon
-          key: ${{ steps.passed.outputs.daemon }}
-          write: 'true'
-
-      - name: Record js_tools's pass
-        if: '!cancelled() && steps.passed.outputs.js_tools'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: js_tools
-          key: ${{ steps.passed.outputs.js_tools }}
-          write: 'true'
-
-      - name: Record mobile's pass
-        if: '!cancelled() && steps.passed.outputs.mobile'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: mobile
-          key: ${{ steps.passed.outputs.mobile }}
-          write: 'true'
-
-      - name: Record native's pass
-        if: '!cancelled() && steps.passed.outputs.native'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: native
-          key: ${{ steps.passed.outputs.native }}
-          write: 'true'
-
-      - name: Record rust's pass
-        if: '!cancelled() && steps.passed.outputs.rust'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: rust
-          key: ${{ steps.passed.outputs.rust }}
-          write: 'true'
-
-      - name: Record app_acceptance's pass
-        if: '!cancelled() && steps.passed.outputs.app_acceptance'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: app_acceptance
-          key: ${{ steps.passed.outputs.app_acceptance }}
-          write: 'true'
-
-      - name: Record release_preflight's pass
-        if: '!cancelled() && steps.passed.outputs.release_preflight'
-        uses: ./.github/actions/ci-pass-record
-        with:
-          group: release_preflight
-          key: ${{ steps.passed.outputs.release_preflight }}
-          write: 'true'
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS_JSON"
+          jq -e 'all(.[]; .result == "success")' <<< "$NEEDS_JSON" >/dev/null

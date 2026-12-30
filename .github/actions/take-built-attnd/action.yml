@@ -18,9 +18,15 @@ runs:
         entry="$(bash scripts/lib/rust-build-store.sh entry rust-attnd)"
         echo "path=$entry" >> "$GITHUB_OUTPUT"
         echo "key=$(basename "$entry")" >> "$GITHUB_OUTPUT"
+        if [ -f "$entry/attnd" ]; then
+          echo "present=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "present=false" >> "$GITHUB_OUTPUT"
+        fi
 
     # A pattern that matches no artifact passes; a name that matches none fails.
     - name: Download attnd
+      if: steps.entry.outputs.present != 'true'
       uses: actions/download-artifact@v4
       with:
         pattern: attnd-debug-${{ steps.entry.outputs.key }}
