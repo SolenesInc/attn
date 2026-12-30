@@ -234,4 +234,55 @@ describe('the Notebook on the phone', () => {
       }),
     ),
   )
+
+  it.effect(
+    'opens the Board of a home that shows it, to change it there, and says when it is turned off',
+    () =>
+      onNotebook((w) =>
+        Effect.gen(function* () {
+          const screen = testId('chat-card-screen')
+          yield* w.expect(role('button', 'Open the Board')).toBeAbsent()
+          yield* w.home(personal).sessions([], [], [], true)
+          yield* w.press(role('button', 'Open the Board'))
+          yield* w.expect(role('tab', 'Notebook')).toBeAbsent()
+          yield* w.home(personal).moduleChanged({ module: 'attn', reset: true })
+          const source = {
+            version: 'v1',
+            files: { 'board.luau': 'return {}' },
+            screens: [{ name: 'board', script: 'board.luau' }],
+          }
+          yield* w.home(personal).moduleChanged({ module: 'draw', source, reset: true })
+          yield* w.fire(screen, 'ready', {})
+          const wants = [['items', 'p1']]
+          yield* w.fire(screen, 'ask', {
+            asks: JSON.stringify([
+              { id: 'w-1', wants },
+              { id: 'p-1', path: ['items', 'p1', 'pen-1'], value: { x: 1 } },
+            ]),
+          })
+          assert.deepInclude(w.home(personal).request('module_write').command, {
+            module: 'draw',
+            path: ['items', 'p1', 'pen-1'],
+            value: { x: 1 },
+          })
+          const watched = w.sent().filter(({ command }) => command.cmd === 'card_watch')
+          assert.deepStrictEqual(watched.at(-1)?.command, {
+            cmd: 'card_watch',
+            module: 'draw',
+            subjects: [{ hand: true }],
+            wants,
+          })
+          w.device.setAppState('background')
+          yield* w.settle
+          w.device.setAppState('active')
+          yield* w.settle
+          yield* w.expect(screen).toExist()
+          assert.strictEqual(w.cardViews(), 1)
+          yield* w.home(personal).sessions([])
+          yield* w.expect(screen).toBeAbsent()
+          yield* w.press(role('button', '‹ Back'))
+          yield* w.expect(role('tab', 'Notebook')).toExist()
+        }),
+      ),
+  )
 })

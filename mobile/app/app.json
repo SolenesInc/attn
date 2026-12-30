@@ -22,6 +22,7 @@
       "infoPlist": {
         "NSCameraUsageDescription": "attn scans pairing codes and takes photos you attach.",
         "UIBackgroundModes": ["remote-notification"],
+        "CADisableMinimumFrameDurationOnPhone": true,
         "ITSAppUsesNonExemptEncryption": false
       },
       "appleTeamId": "VMGP8G85TK"

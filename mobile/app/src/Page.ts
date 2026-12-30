@@ -110,9 +110,10 @@ export const Page = <R>(
   heading: Heading,
   body: Native.NoTextInput<AppMessage, R>,
   foot: Native.ViewElement<AppMessage, any, Native.ViewEvents, 'view'> | null = null,
+  bodyScrolls = true,
 ) => {
   const palette = paletteOf(owner)
-  const scrollAdjustsForKeyboard = owner.os === 'ios' && foot === null
+  const scrollAdjustsForKeyboard = owner.os === 'ios' && foot === null && bodyScrolls
   return KeyboardAvoidingView(h, {
     props: { enabled: !scrollAdjustsForKeyboard },
     view: (avoiding) =>

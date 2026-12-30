@@ -464,6 +464,11 @@ export class Phone extends Context.Service<
     readonly openCard: (pairingId: string, instance: string, card: CardOf) => Stream.Stream<CardShown>
     /** Gives the native view of a card, which is there now, all that its script reads. */
     readonly feedCard: (instance: string) => Effect.Effect<void>
+    /** Asks the home for data that it withholds from a card, each as the data's name and a key. */
+    readonly wantCardData: (
+      instance: string,
+      wants: ReadonlyArray<ReadonlyArray<string>>,
+    ) => Effect.Effect<void>
     readonly answerCard: (instance: string, answer: CardAnswer) => Effect.Effect<void>
     /** Asks the person in the phone's own dialog, and answers whether they agreed. */
     readonly confirm: (question: Confirm) => Effect.Effect<boolean>
@@ -978,6 +983,7 @@ export class Phone extends Context.Service<
             return watching<CardShown>(pairingId, drawing.on).pipe(Stream.ensuring(Effect.sync(drawing.done)))
           }),
         feedCard: (instance) => Effect.sync(() => cards.feed(instance)),
+        wantCardData: (instance, wants) => Effect.sync(() => cards.want(instance, wants)),
         answerCard: (instance, answer) => Effect.sync(() => cards.answer(instance, answer)),
         confirm: ({ title, lead, yes }) =>
           Alert.alert({

@@ -388,7 +388,8 @@ that box, your words bring it back.
 | `[`, `]` | Page before, page after |
 | `s` | Goes to the message field |
 
-Your drawings stay when you turn **Board** off. The phone app does not show boards.
+Your drawings stay when you turn **Board** off. You can also [draw on the Board in
+the phone app](phone-app.md#draw-on-the-board).
 
 ## Moving agents
 

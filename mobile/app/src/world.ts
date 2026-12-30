@@ -767,6 +767,7 @@ const makeWorld = (options: Options) =>
           ).pipe(Stream.ensuring(Effect.sync(drawing.done)))
         }),
       feedCard: (instance) => Effect.sync(() => cards.feed(instance)),
+      wantCardData: (instance, wants) => Effect.sync(() => cards.want(instance, wants)),
       answerCard: (instance, answer) => Effect.sync(() => cards.answer(instance, answer)),
       confirm: (question) => Effect.orDie(pending((answer) => ({ kind: 'confirm', question, ...answer }))),
       watchSurface: (pairingId, surface) =>
@@ -1060,12 +1061,14 @@ const makeWorld = (options: Options) =>
         sessions: ReadonlyArray<QueueSession>,
         crewBetweenSessions: ReadonlyArray<CrewMemberBetweenSessions> = [],
         forBots: ReadonlyArray<QueueSession> = [],
+        board = false,
       ) =>
         linkEvent(pairing.id, {
           _tag: 'Sessions',
           sessions: sessions.map(gatewaySession),
           crewBetweenSessions: crewBetweenSessions.map(gatewayMember),
           forBots: forBots.map(gatewaySession),
+          board,
         }),
       asks: (asks: ReadonlyArray<PhoneAsk>) =>
         linkEvent(pairing.id, { _tag: 'Asks', asks: asks.map(gatewayAsk) }),

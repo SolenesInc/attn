@@ -12,7 +12,7 @@ use super::module_kept_data::{data_changed, every_module_of, keep_data};
 use super::module_messages::take_messages;
 use super::module_screens::in_a_window_beside_an_agent;
 
-const FILES: [(&str, &str); 5] = [
+const FILES: [(&str, &str); 8] = [
     (
         "board.luau",
         include_str!("../../../../../internal/modules/builtin/draw/board.luau"),
@@ -20,6 +20,10 @@ const FILES: [(&str, &str); 5] = [
     (
         "hand.luau",
         include_str!("../../../../../internal/modules/builtin/draw/hand.luau"),
+    ),
+    (
+        "icons.luau",
+        include_str!("../../../../../internal/modules/builtin/draw/icons.luau"),
     ),
     (
         "kinds.luau",
@@ -32,6 +36,14 @@ const FILES: [(&str, &str); 5] = [
     (
         "rough.luau",
         include_str!("../../../../../internal/modules/builtin/draw/rough.luau"),
+    ),
+    (
+        "strokes.luau",
+        include_str!("../../../../../internal/modules/builtin/draw/strokes.luau"),
+    ),
+    (
+        "touch.luau",
+        include_str!("../../../../../internal/modules/builtin/draw/touch.luau"),
     ),
 ];
 

@@ -11,7 +11,19 @@ import { Phone, type HomeCommand } from './Phone'
 import { UnsentComments } from './CommentBar'
 import { Grouped, ItemList, Words, absenceOf, type WordsItem } from './itemList'
 import { ListPlace, listNavigationOf, mounted, opensBeside } from './routes'
-import { Chevron, Line, Main, Row, Side, Title, waitedFor, where, type H, type Palette } from './ui'
+import {
+  Chevron,
+  Line,
+  Main,
+  QuietButton,
+  Row,
+  Side,
+  Title,
+  waitedFor,
+  where,
+  type H,
+  type Palette,
+} from './ui'
 
 const AskedArgs = { pairingId: Schema.String, asked: Schema.String }
 
@@ -365,6 +377,11 @@ export const Notebook = Native.component({
           .key('top')
           .style({ paddingHorizontal: 16, paddingBottom: 8, gap: 10 })
           .children(
+            home.board
+              ? QuietButton(h, palette, 'Open the Board', AppMessage.PressedBoard({ pairingId: id })).key(
+                  'board',
+                )
+              : null,
             Choices(h, owner, palette, id),
             Search(h, palette, model.words),
             away === null ? null : Line(h, palette.muted, away).key('away').prop('testID', 'notebook-away'),

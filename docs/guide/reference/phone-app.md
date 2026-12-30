@@ -357,6 +357,31 @@ discard it. The Notebook tab names each note with a comment that waits.
 Commenting needs a recent attn on the computer too. The phone says when the
 computer needs an update.
 
+## Draw on the Board
+
+When **Modules** and **Board** are on in the computer's **Settings →
+Experimental**, the **Notebook** tab has a button, **Open the Board**. It opens
+the same boards and pages as [the Board on the computer](desktops.md#the-board),
+with the same tools. A narrow screen, such as an iPhone held upright, has no
+**Fill** button. To send a page to an agent, use the computer.
+
+- Tap **New board** beside the board's name to start another one, of open space or
+  of paper pages. When there is no board yet, the first screen offers both.
+- With the first tool, **Select, move and resize**, tap an item to select it, then
+  drag to move it. Drag beside the items to move the page. A touch draws nothing
+  with this tool, and the Board opens with it.
+- Tap the pen to draw by hand, and tap it again to put it away.
+- Move two fingers to move and zoom the page, with any tool.
+- With an Apple Pencil on an iPad, rest your hand on the screen while you write.
+  Once the Pencil has drawn, only the Pencil draws until you pick the tool
+  again, and your hand leaves no marks.
+- A page you have not opened before shows **Loading the page…** until the
+  computer has sent it.
+
+A stroke you draw while the connection drops stays on the screen, and the phone
+sends it when the computer is reachable again. Keep the Board open until then:
+going back drops strokes that are not sent.
+
 ## Open a session's files
 
 Tap **Files** at the top of an agent's terminal, or the folder at the top of a

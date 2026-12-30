@@ -11,7 +11,11 @@ export type CardAnswer = {
   readonly file?: string
 }
 
-type Drawn = { ready: boolean; open: OpenCard | null }
+type Drawn = {
+  ready: boolean
+  open: OpenCard | null
+  readonly wants: Array<ReadonlyArray<string>>
+}
 
 let named = 0
 
@@ -24,7 +28,7 @@ export const tileCards = (tile: () => AttnTileView) => {
 
   return {
     draw: (instance: string, card: CardOf) => {
-      const drawing: Drawn = { ready: false, open: null }
+      const drawing: Drawn = { ready: false, open: null, wants: [] }
       drawn.set(instance, drawing)
       return {
         on: (link: Pick<Link, 'openCard'>, changed: (view: CardShown) => void) => {
@@ -34,6 +38,7 @@ export const tileCards = (tile: () => AttnTileView) => {
               if (drawing.ready) tile().feed(instance, JSON.stringify(fed))
             },
           })
+          if (drawing.wants.length > 0) open.want(drawing.wants)
           drawing.open = open
           return () => {
             drawing.open = null
@@ -51,6 +56,12 @@ export const tileCards = (tile: () => AttnTileView) => {
       if (drawing === undefined) return
       drawing.ready = true
       drawing.open?.feedAll()
+    },
+    /** Asks the home for what the screen reads and the home withholds, again on each new connection. */
+    want: (instance: string, wants: ReadonlyArray<ReadonlyArray<string>>) => {
+      const drawing = drawn.get(instance)
+      drawing?.wants.push(...wants)
+      drawing?.open?.want(wants)
     },
     answer: (instance: string, answer: CardAnswer) => {
       if (drawn.has(instance)) tile().answer(instance, JSON.stringify(answer))

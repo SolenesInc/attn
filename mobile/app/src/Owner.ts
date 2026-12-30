@@ -783,6 +783,7 @@ const newHome = (pairing: Pairing): Home => ({
   sessions: [],
   crewBetweenSessions: [],
   forBots: [],
+  board: false,
   listed: false,
   asks: [],
   garden: null,
@@ -1675,6 +1676,7 @@ const linkMessage = (pairingId: string, event: LinkEvent): OwnerMessage | null =
         sessions: event.sessions.map(fromHomeGatewaySession),
         crewBetweenSessions: event.crewBetweenSessions.map(fromHomeGatewayCrewMemberBetweenSessions),
         forBots: event.forBots.map(fromHomeGatewaySession),
+        board: event.board,
       })
     case 'Asks':
       return OwnerMessage.ReceivedAsks({ pairingId, asks: event.asks.map(fromHomeGatewayAsk) })
@@ -2044,7 +2046,7 @@ export const Owner = Native.component({
       $.evolve({
         homes: (homes) => updateHome(homes, pairingId, (home) => ({ ...home, pushPrefs })),
       }),
-    ReceivedSessions: ($, { pairingId, sessions, crewBetweenSessions = [], forBots = [] }) => {
+    ReceivedSessions: ($, { pairingId, sessions, crewBetweenSessions = [], forBots = [], board = false }) => {
       const homes = updateHome($.model.homes, pairingId, (home) => ({
         ...home,
         status: 'online',
@@ -2053,6 +2055,7 @@ export const Owner = Native.component({
         sessions,
         crewBetweenSessions,
         forBots,
+        board,
         listed: true,
       }))
       const synced = markPushSync($.model.pushSync, pairingId, 'sessions')

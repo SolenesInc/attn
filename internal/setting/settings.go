@@ -126,7 +126,7 @@ var (
 	BoardEnabled = feature("board_enabled", "Add the Board, a module where you and your agents draw boxes, arrows, text and pen strokes together and you send an agent a message about what is on it: true or false. Needs modules_enabled. Its drawings stay when it is off. Experimental and in progress; off by default.", Info{
 		Name:    "Board",
 		Summary: "Draw diagrams together with your agents. Needs Modules.",
-		Note:    "Your drawings stay when this is turned off.",
+		Note:    "The phone app opens it from Notebook. Your drawings stay when this is turned off.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,

@@ -32,7 +32,9 @@ const SeedsAsk = Schema.Struct({
   after: Schema.optionalKey(Schema.String),
 })
 
-/** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command, a write, a picture or a search of the garden. */
+const Wants = Schema.Array(Schema.Array(Schema.String))
+
+/** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command, a write, a picture, a search of the garden, or data that the home withholds. */
 const CardAsk = Schema.Union([
   Schema.Struct({
     id: Schema.String,
@@ -46,6 +48,7 @@ const CardAsk = Schema.Union([
   }),
   Schema.Struct({ id: Schema.String, picture: Schema.String }),
   Schema.Struct({ id: Schema.String, seeds: SeedsAsk }),
+  Schema.Struct({ id: Schema.String, wants: Wants }),
 ])
 type CardAsk = typeof CardAsk.Type
 type HomeAsk = Extract<CardAsk, { command: string } | { path: ReadonlyArray<string> }>
@@ -204,6 +207,18 @@ export class FeedCard extends Command.Service<FeedCard>()('attn/FeedCard', {
   )
 }
 
+export class WantCardData extends Command.Service<WantCardData>()('attn/WantCardData', {
+  args: { instance: Schema.String, wants: Wants },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ instance, wants }) => phone.wantCardData(instance, wants)
+    }),
+  )
+}
+
 const sessionPage = (pairingId: string, sessionId: string) =>
   AppRoute.Session({ params: { pairingId, sessionId }, search: {} })
 
@@ -326,8 +341,10 @@ export const Card = Native.component({
   props: Schema.Struct({
     pairingId: Schema.String,
     row: Row,
-    /** Whether the screen takes the whole height and may change nothing, as a page of its own does. */
+    /** Whether the screen takes the whole height, as a page of its own does. */
     fills: Schema.optional(Schema.Boolean),
+    /** Whether the person may change something here. A screen that fills a page changes nothing unless it says so. */
+    changes: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({ instance: Schema.String, view: View, height: Schema.Finite }),
   message: Message,
@@ -345,12 +362,12 @@ export const Card = Native.component({
     Readied: ($) => $.set($.model).run(FeedCard.make({ instance: $.model.instance }).pipe(Command.asNoop)),
     Measured: ($, { height }) => $.evolve({ height }),
     Asked: ($, { asks }) => {
-      const { pairingId, row, fills = false } = $.props
+      const { pairingId, row, fills = false, changes = !fills } = $.props
       const { instance } = $.model
       const home = $.reads.owner.homes.find(({ pairing }) => pairing.id === pairingId)
       const pageFor = (ask: HomeAsk) => {
         const page = 'command' in ask ? pageOf(home, pairingId, ask.command, ask.args) : null
-        return page ?? (fills ? refusedChange(ask) : null)
+        return page ?? (changes ? null : refusedChange(ask))
       }
       const all = readAsks(asks)
       const asked = all.flatMap((ask) =>
@@ -364,6 +381,9 @@ export const Card = Native.component({
         ),
         ...all.flatMap((ask) =>
           'seeds' in ask ? [FindSeeds.make({ pairingId, instance, ...ask }).pipe(Command.asNoop)] : [],
+        ),
+        ...all.flatMap((ask) =>
+          'wants' in ask ? [WantCardData.make({ instance, wants: ask.wants }).pipe(Command.asNoop)] : [],
         ),
         ...asked.flatMap(({ ask, opened }) =>
           opened === null ? [RunCard.make({ pairingId, instance, module: row.module, ask })] : [],
@@ -387,7 +407,7 @@ export const Card = Native.component({
   subscriptions: ({ model, props }) => [cardNews(props.pairingId, model.instance, props.row)],
   view: (h, { instance, view, height }) => {
     const palette = paletteOf(h.reads.owner)
-    const { pairingId, row, fills = false } = h.props
+    const { pairingId, row, fills = false, changes = !fills } = h.props
     const room = fills
       ? h.view.prop('testID', 'chat-card').style({ flex: 1 })
       : h.view.prop('testID', 'chat-card').style({ marginBottom: cardSpace })
@@ -425,6 +445,7 @@ export const Card = Native.component({
             .prop('testID', 'chat-card-screen')
             .prop('instance', instance)
             .prop('fits', !fills)
+            .prop('changes', changes)
             .prop('moduleName', row.module)
             .prop('moduleEntry', view.entry)
             .prop('moduleFiles', JSON.stringify(view.files))
