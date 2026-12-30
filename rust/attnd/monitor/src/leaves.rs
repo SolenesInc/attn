@@ -177,14 +177,12 @@ impl Daemon {
         let delivery = Delivery::from_message(m);
         if let Some(request_id) = delivery.client_request_id()
             && self.chat_of(&session).await.is_ok()
-            && let Some(existing) = self
-                .open_chat_log()
-                .await?
-                .chat(&session)
-                .request(request_id)
-                .await?
         {
-            return Ok(attempt_of_stored(existing).result());
+            let log = self.open_chat_log().await?;
+            log.asked(&session);
+            if let Ok(Some(existing)) = log.chat(&session).request(request_id).await {
+                return Ok(attempt_of_stored(existing).result());
+            }
         }
         let _switching = match delivery.place {
             Some(_) => Some(
