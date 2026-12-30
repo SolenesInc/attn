@@ -187,7 +187,9 @@ impl Daemon {
     async fn settle_command_run(&self, run: &AutomationRun, told: Told, running: &RunningCommand) {
         if let Some(note) = &told.note {
             let (path, note) = (self.command_output_path(&run.id), note.clone());
-            let _ = files::run(move |fs| note_in_output(fs, &path, &note)).await;
+            if let Err(err) = files::run(move |fs| note_in_output(fs, &path, &note)).await {
+                self.logf(&format!("automation run {} note output: {err}", run.id));
+            }
         }
         let told = Told { note: None, ..told };
         loop {

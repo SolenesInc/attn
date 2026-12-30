@@ -493,6 +493,21 @@ impl Daemon {
         self.write_delegation(id, &progress).await
     }
 
+    pub(crate) async fn note_delegation_progress_or_log(
+        &self,
+        id: &str,
+        progress: &str,
+        profile_id: &str,
+        worktree_path: &str,
+    ) {
+        if let Err(err) = self
+            .note_delegation_progress(id, progress, profile_id, worktree_path)
+            .await
+        {
+            self.logf(&format!("delegate operation {id} progress: {err}"));
+        }
+    }
+
     /// Lets the seed of a closed agent go before its launch has ended, and tells its creator of a bot's worker that the
     /// user closed.
     pub async fn end_delegation_of_closed(self: &Arc<Self>, session: &str, closed: &SessionClose) {
@@ -616,8 +631,7 @@ impl Daemon {
         let ctx = protection.ctx();
         let operation = &record.operation;
         let id = &*operation.operation_id;
-        let _ = self
-            .note_delegation_progress(id, "validating delegation request", "", "")
+        self.note_delegation_progress_or_log(id, "validating delegation request", "", "")
             .await;
         let undecoded = |err| format!("decode accepted delegation request: {err}");
         let raw = record.request_json.as_bytes();

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::ops::Deref;
 use std::sync::Arc;
 
-use attn_documents::attndoc::{BlockOp, Doc, ParseOutcome};
+use attn_documents::attndoc::{BlockOp, Doc, FallbackReason, ParseOutcome};
 use attn_documents::livedoc::{Author, Edit, ThreadMessage};
 use attn_documents::{attndoc, notebook};
 use attn_foundation::crashpoint;
@@ -190,7 +190,19 @@ pub enum Reloaded {
 pub struct Before {
     doc: Doc,
     stamp: String,
-    is_raw: bool,
+    fallback: Option<FallbackReason>,
+    repaired_ids: usize,
+    file_hash: String,
+}
+
+impl Before {
+    fn restore(self, state: &mut BlockState) {
+        state.doc = self.doc;
+        state.stamp = self.stamp;
+        state.fallback = self.fallback;
+        state.repaired_ids = self.repaired_ids;
+        state.file_hash = self.file_hash;
+    }
 }
 
 /// Ops that were applied, as each client that has the document open hears of them.
@@ -305,10 +317,10 @@ impl Daemon {
         let before = Before {
             doc: std::mem::replace(&mut state.doc, read),
             stamp: std::mem::replace(&mut state.stamp, stamp),
-            is_raw: std::mem::replace(&mut state.fallback, fallback).is_some(),
+            fallback: std::mem::replace(&mut state.fallback, fallback),
+            repaired_ids: std::mem::replace(&mut state.repaired_ids, repaired_ids),
+            file_hash: std::mem::replace(&mut state.file_hash, hash),
         };
-        state.repaired_ids = repaired_ids;
-        state.file_hash = hash;
         if state.loaded {
             return Ok(Reloaded::Changed(before));
         }
@@ -340,7 +352,7 @@ impl Daemon {
         let Reloaded::Changed(before) = self.reload_from_backing(ctx, doc, state).await? else {
             return Ok(());
         };
-        let is_comparable = !before.is_raw
+        let is_comparable = before.fallback.is_none()
             && state.fallback.is_none()
             && before.doc.has_sync_conflict() == state.doc.has_sync_conflict();
         if is_comparable {
@@ -352,7 +364,10 @@ impl Daemon {
                 return Ok(());
             }
         }
-        self.save_next_rev(doc, state).await;
+        if let Err(err) = self.save_next_rev(doc, state).await {
+            before.restore(state);
+            return Err(BlockError::Failed(err));
+        }
         let members = self.open_documents.blocks.members(&doc.id);
         self.refuse_block_doc(doc, members, CHANGED_ON_DISK);
         Ok(())
@@ -397,7 +412,8 @@ impl Daemon {
         ops: &[BlockOp],
         edit: &Edit,
     ) -> Result<(i64, String, String), String> {
-        state.sidecar.go_through(ops, edit);
+        let mut next_sidecar = state.sidecar.clone();
+        next_sidecar.go_through(ops, edit);
         let author = golang::json(&edit.author).map_err(|err| err.to_string())?;
         let op = AttnDocSidecarOp {
             rev: state.rev + 1,
@@ -407,7 +423,9 @@ impl Daemon {
             author,
             ..AttnDocSidecarOp::default()
         };
-        self.append_block_op(doc, state, op).await
+        let committed = self.append_block_op(doc, &next_sidecar, op).await?;
+        state.sidecar = next_sidecar;
+        Ok(committed)
     }
 
     async fn append_written_op(
@@ -417,7 +435,8 @@ impl Daemon {
         written: OpBeingWritten,
         ops: &[BlockOp],
     ) -> Result<(i64, String, String), String> {
-        state.sidecar.go_through(ops, &Edit::by_user());
+        let mut next_sidecar = state.sidecar.clone();
+        next_sidecar.go_through(ops, &Edit::by_user());
         let op = AttnDocSidecarOp {
             rev: state.rev + 1,
             op_id: written.op_id,
@@ -425,16 +444,18 @@ impl Daemon {
             ops: written.ops,
             ..AttnDocSidecarOp::default()
         };
-        self.append_block_op(doc, state, op).await
+        let committed = self.append_block_op(doc, &next_sidecar, op).await?;
+        state.sidecar = next_sidecar;
+        Ok(committed)
     }
 
     async fn append_block_op(
         &self,
         doc: &BlockDoc,
-        state: &BlockState,
+        sidecar: &Sidecar,
         op: AttnDocSidecarOp,
     ) -> Result<(i64, String, String), String> {
-        let (rev, ops_json, sidecar_json) = (op.rev, op.ops.clone(), state.sidecar.json());
+        let (rev, ops_json, sidecar_json) = (op.rev, op.ops.clone(), sidecar.json());
         let store = self.store.for_profile(&doc.profile_id);
         let key = doc.backing().key();
         let appended = store.append_attndoc_sidecar_op(&key, op, &sidecar_json);
@@ -443,9 +464,11 @@ impl Daemon {
     }
 
     /// A revision that no op leads to, so that clients that are behind start over.
-    async fn save_next_rev(&self, doc: &BlockDoc, state: &mut BlockState) {
-        state.rev += 1;
-        let _ = self.save_block_sidecar(doc, state).await;
+    async fn save_next_rev(&self, doc: &BlockDoc, state: &mut BlockState) -> Result<(), String> {
+        let next_rev = state.rev + 1;
+        self.save_block_sidecar_at(doc, state, next_rev).await?;
+        state.rev = next_rev;
+        Ok(())
     }
 
     async fn save_block_sidecar(
@@ -453,10 +476,19 @@ impl Daemon {
         doc: &BlockDoc,
         state: &BlockState,
     ) -> Result<String, String> {
+        self.save_block_sidecar_at(doc, state, state.rev).await
+    }
+
+    async fn save_block_sidecar_at(
+        &self,
+        doc: &BlockDoc,
+        state: &BlockState,
+        rev: i64,
+    ) -> Result<String, String> {
         let json = state.sidecar.json();
         let store = self.store.for_profile(&doc.profile_id);
         let key = doc.backing().key();
-        let saved = store.save_attndoc_sidecar(&key, state.rev, &json).await;
+        let saved = store.save_attndoc_sidecar(&key, rev, &json).await;
         saved.map_err(|err| err.to_string())?;
         Ok(json)
     }
@@ -509,9 +541,12 @@ impl Daemon {
         };
         for doc in matched {
             let mut state = doc.state.lock().await;
-            let _ = self
+            if let Err(BlockError::Failed(err)) = self
                 .reload_block_doc(self.life.ctx(), &doc, &mut state)
-                .await;
+                .await
+            {
+                self.logf(&format!("block doc {}: reload for {path}: {err}", doc.id));
+            }
         }
     }
 
@@ -994,10 +1029,31 @@ impl Daemon {
                 return;
             }
         }
-        let _ = self
+        let before = match self
             .reload_from_backing(self.life.ctx(), &doc, &mut state)
-            .await;
-        self.save_next_rev(&doc, &mut state).await;
+            .await
+        {
+            Ok(Reloaded::Changed(before)) => Some(before),
+            Ok(_) => None,
+            Err(err) => {
+                self.logf(&format!(
+                    "block doc {}: reload after seed {seed_id} sync: {err}",
+                    doc.id
+                ));
+                None
+            }
+        };
+        if let Err(err) = self.save_next_rev(&doc, &mut state).await {
+            self.logf(&format!(
+                "block doc {}: save sidecar after seed {seed_id} sync: {err}",
+                doc.id
+            ));
+            if let Some(before) = before {
+                before.restore(&mut state);
+            }
+            self.close_block_doc_members(&doc, "resync");
+            return;
+        }
         self.refuse_block_doc(&doc, self.block_doc_audience(&doc), "resync");
     }
 

@@ -1,7 +1,6 @@
 //! The sessions of `store.go`. The rest of that file is in `store.rs`.
 
 use std::collections::HashSet;
-use std::ops::ControlFlow;
 use std::time::SystemTime;
 
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
@@ -11,7 +10,7 @@ use attn_protocol::{Session, SessionID, TerminalID};
 use attn_rt::bus::Event;
 use attn_rt::gojson::{from_json, is_default, to_json};
 use attn_rt::{clock, gojson, golang};
-use rusqlite::{Connection, OptionalExtension, Params, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::activity::apply_activity;
@@ -146,28 +145,6 @@ pub(crate) fn stored_seq(seq: u64, argument: usize) -> Result<i64> {
             "sql: converting argument ${argument} type: uint64 values with high bit set are not supported"
         ))
     })
-}
-
-/// Every row, or none when one of them cannot be read.
-pub(crate) fn all_or_none<T>(
-    conn: &Connection,
-    sql: &str,
-    params: impl Params,
-    mut read: impl FnMut(&Row) -> rusqlite::Result<T>,
-) -> Vec<T> {
-    let mut found = Some(Vec::new());
-    let _ = conn.each(sql, params, |row| {
-        let next = read(row).ok();
-        found = found.take().zip(next).map(|(mut rows, next)| {
-            rows.push(next);
-            rows
-        });
-        match found {
-            Some(_) => ControlFlow::Continue(()),
-            None => ControlFlow::Break(()),
-        }
-    });
-    found.unwrap_or_default()
 }
 
 const SESSIONS: &str = "SELECT id, user_label, harness_title, agent, kind, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != ''),
@@ -975,12 +952,21 @@ impl Store {
                     ..driver_run(row)?
                 })
             };
-            let runs = files
-                .all()
-                .flat_map(|conn| all_or_none(conn, &query, [&plugin], unnamed));
-            Ok(by_session(runs.collect()))
+            let mut runs = Vec::new();
+            for conn in files.all() {
+                match conn.all(&query, [&plugin], unnamed) {
+                    Ok(found) => runs.extend(found),
+                    Err(err) => {
+                        files
+                            .store
+                            .log(format!("list agent driver runs for {plugin}: {err}"));
+                    }
+                }
+            }
+            Ok(by_session(runs))
         };
-        self.0.read(read).await.unwrap_or_default()
+        self.0
+            .or_log("list agent driver runs", self.0.read(read).await)
     }
 
     pub async fn plugin_driver_runs(&self) -> Vec<ActiveAgentDriverRun> {
@@ -989,12 +975,17 @@ impl Store {
                 "{DRIVER_RUNS} agent_driver_plugin_name <> '' AND agent_driver_run_id <> '' AND closed_at = ''
 		ORDER BY id"
             );
-            let runs = files
-                .all()
-                .flat_map(|conn| all_or_none(conn, &query, [], driver_run));
-            Ok(by_session(runs.collect()))
+            let mut runs = Vec::new();
+            for conn in files.all() {
+                match conn.all(&query, [], driver_run) {
+                    Ok(found) => runs.extend(found),
+                    Err(err) => files.store.log(format!("list plugin driver runs: {err}")),
+                }
+            }
+            Ok(by_session(runs))
         };
-        self.0.read(read).await.unwrap_or_default()
+        self.0
+            .or_log("list plugin driver runs", self.0.read(read).await)
     }
 
     pub async fn agent_driver_run(&self, id: &str) -> AgentDriverReportCursor {

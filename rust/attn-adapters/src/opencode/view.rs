@@ -257,7 +257,9 @@ impl Runtime {
         let serving = view.clone().serve(self.clone(), listener);
         if !self.host.life().go("opencodeView", serving) {
             remove_file(&socket).await;
-            let _ = records.delete_terminal_view(terminal).await;
+            if let Err(err) = records.delete_terminal_view(terminal).await {
+                self.logf(&format!("forget the view of terminal {terminal}: {err}"));
+            }
             return Err(Known::Stopping.into());
         }
         let open = OpenView {

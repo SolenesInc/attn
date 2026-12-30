@@ -208,13 +208,20 @@ impl Store {
     async fn purge_expired_phone_push_bells(&self, expired: Vec<ExpiredBell>) {
         let purge = move |files: &mut Files| {
             for row in expired {
-                let _ = files.home().exec(
+                if let Err(err) = files.home().exec(
                     "DELETE FROM phone_push_bells WHERE profile_id = ? AND device_id = ? AND session_id = ? AND until = ?",
-                    [row.profile_id, row.device_id, row.session_id, row.raw_until],
-                );
+                    [&row.profile_id, &row.device_id, &row.session_id, &row.raw_until],
+                ) {
+                    files.store.log(format!(
+                        "purge expired phone push bell for {}/{}: {err}",
+                        row.device_id, row.session_id
+                    ));
+                }
             }
             Ok(())
         };
-        let _ = self.0.locked(purge).await;
+        if let Err(err) = self.0.locked(purge).await {
+            self.0.log(format!("purge expired phone push bells: {err}"));
+        }
     }
 }

@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::ops::ControlFlow;
 
 use attn_harness::Named;
 use attn_harness::harness::Lifetime;
@@ -52,15 +51,16 @@ impl Files<'_> {
         let mut seen = HashSet::new();
         let mut ids = Vec::new();
         for conn in self.all() {
-            let _ = conn.each(query, params, |row| {
-                let Ok(id) = row.get::<SessionID>(0) else {
-                    return ControlFlow::Break(());
-                };
-                if seen.insert(id.clone()) {
-                    ids.push(id);
+            match conn.column::<SessionID>(query, params) {
+                Ok(found) => {
+                    for id in found {
+                        if seen.insert(id.clone()) {
+                            ids.push(id);
+                        }
+                    }
                 }
-                ControlFlow::Continue(())
-            });
+                Err(err) => self.store.log(format!("query open session ids: {err}")),
+            }
         }
         ids
     }

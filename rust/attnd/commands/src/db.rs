@@ -222,15 +222,24 @@ fn restore_database(
 
     let mut placed = 0;
     if let Err(err) = put_in_place(fs, &mut files, &mut placed) {
+        let mut rollback_errors = Vec::new();
         for file in &files[..placed] {
-            if let Some(staged) = &file.staged {
-                let _ = fs.rename(&file.live, staged);
+            if let Some(staged) = &file.staged
+                && let Err(undo_err) = fs.rename(&file.live, staged)
+            {
+                rollback_errors.push(format!("rollback {} to {staged}: {undo_err}", file.live));
             }
         }
         for file in &files {
-            file.undo(fs);
+            rollback_errors.extend(file.undo(fs));
         }
-        return Err(err);
+        if rollback_errors.is_empty() {
+            return Err(err);
+        }
+        return Err(format!(
+            "{err}; rollback failed: {}",
+            rollback_errors.join("; ")
+        ));
     }
     Ok(files)
 }

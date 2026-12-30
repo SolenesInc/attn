@@ -369,7 +369,11 @@ impl Daemon {
         crashpoint::at("plugin-files-removed").await;
         let why = format!("plugin {} was uninstalled", quote(name));
         self.stop_and_disconnect_plugin(name, &why).await;
-        let _ = self.set_plugin_disabled(name, false).await;
+        if let Err(err) = self.set_plugin_disabled(name, false).await {
+            self.logf(&format!(
+                "clear disabled state for uninstalled plugin {name}: {err}"
+            ));
+        }
         self.reconcile_declarative_plugins().await;
         #[expect(
             clippy::disallowed_methods,

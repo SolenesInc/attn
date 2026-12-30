@@ -173,9 +173,12 @@ impl Daemon {
                 ..SessionClosure::default()
             };
             let closed = std::future::ready(Ok(Some(closed)));
-            let _ = self
+            if let Err(err) = self
                 .record_session_close(&from.id, Some(from), closed)
-                .await;
+                .await
+            {
+                self.logf(&format!("record succession close of {}: {err}", from.id));
+            }
             self.mark_session_closed(&from.id);
         }
         self.logf(&format!(

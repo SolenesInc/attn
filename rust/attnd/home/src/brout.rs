@@ -249,8 +249,10 @@ impl Daemon {
         let generation = brout.cancel_load();
         {
             let _reloading = brout.reloading.lock().await;
-            if brout.is_generation(generation) {
-                let _ = brout.gateway().reload().await;
+            if brout.is_generation(generation)
+                && let Err(why) = brout.gateway().reload().await
+            {
+                self.logf(&format!("brout: clearing config: {why}"));
             }
         }
         self.configure_brout_endpoint().await;

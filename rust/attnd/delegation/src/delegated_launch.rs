@@ -45,8 +45,7 @@ impl Daemon {
         watch: LaunchWatch,
     ) -> Result<FirstTurn, LaunchFailure> {
         let waiting = awaiting_first_turn(agent);
-        let _ = self
-            .note_delegation_progress(operation_id, &waiting, "", "")
+        self.note_delegation_progress_or_log(operation_id, &waiting, "", "")
             .await;
         let outcome = {
             let _let_go = clock::let_go(ctx);

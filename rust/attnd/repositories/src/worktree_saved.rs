@@ -312,7 +312,12 @@ impl Daemon {
         let mut saved = match saved.await {
             Ok(saved) => saved,
             Err(err) => {
-                let _ = self.store.forget_saved_checkout(&row.generation).await;
+                if let Err(forget_err) = self.store.forget_saved_checkout(&row.generation).await {
+                    self.logf(&format!(
+                        "worktree {path}: forgetting failed save generation {}: {forget_err}",
+                        row.generation
+                    ));
+                }
                 return Err(match err.refusal() {
                     Some(_) => kept(path, err.to_string()),
                     None => keeping(err).into(),
@@ -359,11 +364,8 @@ impl Daemon {
                     .await;
                 return Err(kept(path, err.to_string()));
             }
-            let (failure, now) = (err.to_string(), self.clock.wall());
-            let noted = self
-                .store
-                .note_saved_checkout_failure(&row.generation, &failure, now);
-            let _ = noted.await;
+            let failure = err.to_string();
+            self.record_saved_checkout_failure(&row, &failure).await;
             let why = format!("removing {path} stopped partway, and removing it again finishes");
             return Err(err.within(&why).into());
         }
@@ -746,11 +748,7 @@ impl Daemon {
             self.logf(&format!(
                 "worktree {path}: kept, but releasing its unused saved generation {reference} failed: {err}"
             ));
-            let now = self.clock.wall();
-            let noted = self
-                .store
-                .note_saved_checkout_failure(&row.generation, &err, now);
-            let _ = noted.await;
+            self.record_saved_checkout_failure(row, &err).await;
             return;
         }
         if let Err(err) = self.store.forget_saved_checkout(&row.generation).await {
@@ -968,14 +966,15 @@ impl Daemon {
         if let Err(err) = restored.await {
             let failure = err.to_string();
             if err.refusal().is_some() {
-                let _ = self.back_to_saved(row, &failure).await;
+                if let Err(back_err) = self.back_to_saved(row, &failure).await {
+                    self.logf(&format!(
+                        "worktree {path}: moving generation {} back to saved after refusal: {back_err}",
+                        row.generation
+                    ));
+                }
                 return Err(err.within(&format!("{path} stays saved")));
             }
-            let now = self.clock.wall();
-            let noted = self
-                .store
-                .note_saved_checkout_failure(generation, &failure, now);
-            let _ = noted.await;
+            self.record_saved_checkout_failure(row, &failure).await;
             let held = &row.git_ref;
             return Err(err.within(&format!(
                 "putting {path} back did not verify; it stays there for inspection and its saved work stays at {held}"
@@ -1034,11 +1033,7 @@ impl Daemon {
             client.take_back_restore(&ctx, &row.main_repo, path).await
         });
         if let Err(err) = undone.await {
-            let now = self.clock.wall();
-            let noted = self
-                .store
-                .note_saved_checkout_failure(&row.generation, &failure, now);
-            let _ = noted.await;
+            self.record_saved_checkout_failure(row, &failure).await;
             let held = &row.git_ref;
             return Err(err.within(&format!(
                 "setting {path} up again failed ({failure}), and taking it back out failed too; its saved work stays at {held}"
@@ -1143,12 +1138,23 @@ impl Daemon {
         .await
     }
 
-    async fn left_for_recovery(&self, row: &SavedCheckout, err: Error) -> Result<()> {
-        let (failure, now) = (err.to_string(), self.clock.wall());
-        let noted = self
+    async fn record_saved_checkout_failure(&self, row: &SavedCheckout, failure: &str) {
+        let now = self.clock.wall();
+        if let Err(err) = self
             .store
-            .note_saved_checkout_failure(&row.generation, &failure, now);
-        let _ = noted.await;
+            .note_saved_checkout_failure(&row.generation, failure, now)
+            .await
+        {
+            self.logf(&format!(
+                "worktree {}: recording failure for generation {}: {err}",
+                row.path, row.generation
+            ));
+        }
+    }
+
+    async fn left_for_recovery(&self, row: &SavedCheckout, err: Error) -> Result<()> {
+        let failure = err.to_string();
+        self.record_saved_checkout_failure(row, &failure).await;
         Err(err.within("left for an explicit recovery"))
     }
 

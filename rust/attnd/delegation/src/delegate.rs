@@ -814,9 +814,13 @@ impl Daemon {
             recovered
         } else {
             let (profile, directory) = (&existing.profile_id, &existing.directory);
-            let _ = self
-                .note_delegation_progress(id, "recovering delegated runtime", profile, directory)
-                .await;
+            self.note_delegation_progress_or_log(
+                id,
+                "recovering delegated runtime",
+                profile,
+                directory,
+            )
+            .await;
             let watch = watches.watch(session_id);
             let restarted = self.restart_delegate(protection, &existing, worker, terms, tending);
             if let Err(err) = restarted.await {
@@ -829,14 +833,13 @@ impl Daemon {
             Some(_) => &*existing.directory,
             None => "",
         };
-        let _ = self
-            .note_delegation_progress(
-                id,
-                "recovered delegated session",
-                &existing.profile_id,
-                worktree,
-            )
-            .await;
+        self.note_delegation_progress_or_log(
+            id,
+            "recovered delegated session",
+            &existing.profile_id,
+            worktree,
+        )
+        .await;
         let created = record.worktree_owned;
         let mut result = self.completed_delegation_result(&existing, created).await;
         result.seed_id = seed_id;
@@ -1015,8 +1018,7 @@ impl Daemon {
         else {
             return Err("delegated session was not persisted".into());
         };
-        let _ = self
-            .note_delegation_progress(id, "delegated session bound", &profile.id, &worktree)
+        self.note_delegation_progress_or_log(id, "delegated session bound", &profile.id, &worktree)
             .await;
         let placed_at = |at: String| (!placed.pane_id.is_empty()).then_some(at);
         let created = !worktree.is_empty();

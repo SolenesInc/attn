@@ -15,7 +15,6 @@ use crate::files::Files;
 use crate::pull_request_watches::clear_unread_pull_request_items;
 use crate::sql::{Row, Sql};
 use crate::store::Store;
-use crate::store_sessions::all_or_none;
 
 /// A pull request that a session made or works on.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -136,14 +135,14 @@ impl Store {
         self.0.locked(record).await
     }
 
-    /// Go lists what it can and says nothing of an error.
     async fn listed(
         &self,
         query: String,
         params: impl Params + Send + 'static,
     ) -> Vec<SessionPullRequestRecord> {
-        let read = move |files: &Files| Ok(all_or_none(files.home(), &query, params, record));
-        self.0.read(read).await.unwrap_or_default()
+        let read = move |files: &Files| Ok(files.home().all(&query, params, record)?);
+        self.0
+            .or_log("list session pull requests", self.0.read(read).await)
     }
 
     /// The newest first.

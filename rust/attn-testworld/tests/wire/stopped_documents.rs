@@ -7,8 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use attn_protocol::{
-    DocBlockOpMessage, DocBlockOpenMessage, DocBlockOpsMessage, DocBlockSnapshotMessage,
-    DocConvertMessage, OpenMarkdownMessage, OpenMarkdownResultMessage,
+    DocBlockOpMessage, DocBlockOpenMessage, DocBlockOpsMessage, DocBlockRefusedMessage,
+    DocBlockSnapshotMessage, DocConvertMessage, OpenMarkdownMessage, OpenMarkdownResultMessage,
 };
 use attn_testworld::{App, World, register_sessions};
 use serde_json::{Value, json};
@@ -56,6 +56,69 @@ fn an_edit_stopped_before_its_history_is_saved(w: &mut World, document: &DocBloc
     );
     assert_eq!(after.rev, before.rev.map(|rev| rev + 1));
     assert_eq!(Some(again.rev), after.rev, "the edit sent once more");
+}
+
+#[test]
+fn a_failed_sidecar_save_on_reload_does_not_advance_the_documents_revision() {
+    const GOODBYE: &str = r#"{"v":1,"blocks":[{"id":"b_01","t":"p","c":["Goodbye"]}]}"#;
+
+    let mut w = World::new(&[]);
+    fs::create_dir_all(notebook(&w)).unwrap();
+    let file = notebook(&w).join("plan.attndoc");
+    fs::write(&file, NOTE).unwrap();
+    let app = w.app();
+    let before = open(&app, &note("plan.attndoc"));
+    assert_eq!(before.rev, Some(0));
+
+    let refused = w.refuse("database-commits");
+    fs::write(&file, GOODBYE).unwrap();
+    let failed: DocBlockSnapshotMessage =
+        app.request(&note("plan.attndoc"), "doc_block_snapshot", |_| true);
+    assert!(
+        !failed.success,
+        "expected sidecar save failure to propagate"
+    );
+    assert!(failed.error.is_some(), "expected error message on failure");
+    refused.lift();
+
+    let stale: DocBlockRefusedMessage =
+        app.request(&typing(&before), "doc_block_refused", |_| true);
+    assert!(
+        stale.error.contains("changed on disk"),
+        "stale client op must be refused, got: {}",
+        stale.error
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), GOODBYE);
+
+    let recovered = open(&app, &note("plan.attndoc"));
+    assert_eq!(
+        recovered.rev,
+        Some(1),
+        "rev must advance from 0 to 1 after recovery, not stay stuck or skip to 2"
+    );
+    assert!(
+        recovered
+            .doc_json
+            .as_deref()
+            .unwrap_or_default()
+            .contains("Goodbye"),
+        "{:?}",
+        recovered.doc_json
+    );
+
+    w.restart();
+    let app = w.app();
+    let reopened = open(&app, &note("plan.attndoc"));
+    assert_eq!(reopened.rev, Some(1));
+    assert!(
+        reopened
+            .doc_json
+            .as_deref()
+            .unwrap_or_default()
+            .contains("Goodbye"),
+        "{:?}",
+        reopened.doc_json
+    );
 }
 
 #[test]

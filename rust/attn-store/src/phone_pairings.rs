@@ -182,14 +182,21 @@ impl Store {
     async fn purge_expired_phone_pauses(&self, expired: Vec<ExpiredPause>) {
         let purge = move |files: &mut Files| {
             for row in expired {
-                let _ = files.home().exec(
+                if let Err(err) = files.home().exec(
                     "UPDATE phone_pairings SET push_paused = 0, push_paused_until = '' WHERE device_id = ? AND profile_id = ? AND push_paused = 1 AND push_paused_until = ?",
-                    [row.phone_id, row.profile_id, row.raw_until],
-                );
+                    [&row.phone_id, &row.profile_id, &row.raw_until],
+                ) {
+                    files.store.log(format!(
+                        "purge expired phone pause for {}: {err}",
+                        row.phone_id
+                    ));
+                }
             }
             Ok(())
         };
-        let _ = self.0.locked(purge).await;
+        if let Err(err) = self.0.locked(purge).await {
+            self.0.log(format!("purge expired phone pauses: {err}"));
+        }
     }
 
     /// Whether the profile has the phone.
