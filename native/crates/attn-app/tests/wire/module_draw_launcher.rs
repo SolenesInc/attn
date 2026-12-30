@@ -178,9 +178,19 @@ fn board_in_the_launcher_makes_a_board_under_an_id_of_its_own_and_opens_it() {
     assert_eq!(boards.shown().as_deref(), Some("Plan"));
     assert!(!boards.has("new-session"));
     let made = boards.made();
-    assert_eq!(made["plan-2"]["name"], "Plan");
+    let before_ids = before.as_object().unwrap();
+    let added: Vec<_> = made
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(id, _)| !before_ids.contains_key(*id))
+        .collect();
+    assert_eq!(added.len(), 1, "expected one new board: {made}");
+    let (new_id, new_board) = added[0];
+    assert!(new_id.starts_with("plan-"), "{new_id}");
+    assert_eq!(new_board["name"], "Plan");
     assert_eq!(made["plan"], before["plan"]);
-    assert_eq!(boards.kept.lock().unwrap()["last"]["board"], "plan-2");
+    assert_eq!(boards.kept.lock().unwrap()["last"]["board"], *new_id);
 
     assert!(boards.takes_keys());
 
@@ -227,7 +237,13 @@ fn the_picker_makes_a_board_of_a_name_that_no_board_has_from_an_empty_desktops_l
     assert_eq!(boards.listed(), ["[New board “Launch: plan b”]"]);
     boards.keys("enter");
     assert_eq!(boards.shown().as_deref(), Some("Launch: plan b"));
-    assert_eq!(boards.made()["launch-plan-b"]["name"], "Launch: plan b");
+    let made = boards.made();
+    let made_ids = made.as_object().unwrap();
+    assert_eq!(made_ids.len(), 1, "expected one new board: {made}");
+    let (new_id, new_board) = made_ids.iter().next().unwrap();
+    assert!(new_id.starts_with("launch-plan-b-"), "{new_id}");
+    assert_eq!(new_board["name"], "Launch: plan b");
+    assert_eq!(boards.kept.lock().unwrap()["last"]["board"], *new_id);
     assert!(boards.takes_keys());
 }
 
