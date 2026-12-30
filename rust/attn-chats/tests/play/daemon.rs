@@ -79,7 +79,7 @@ struct Config {
 }
 
 /// The orders whose work goes on when the caller leaves.
-const DOORS: [&str; 14] = [
+const DOORS: [&str; 15] = [
     "launch",
     "recover",
     "end",
@@ -87,6 +87,7 @@ const DOORS: [&str; 14] = [
     "compact",
     "interrupt",
     "continue",
+    "dismiss",
     "userActed",
     "model",
     "mode",
@@ -124,6 +125,7 @@ struct Order {
     conversation: String,
     model: String,
     effort: String,
+    dismiss_target: String,
     yolo: bool,
     auto_approve: bool,
     keeps_failed_start: bool,
@@ -500,6 +502,10 @@ impl Daemon {
                 done(h.interrupt(ctx, &id, &order.request, target).await)
             }
             "continue" => done(h.continue_run(ctx, &id, &order.request).await),
+            "dismiss" => done(
+                h.dismiss_failure(ctx, &id, &order.request, &order.dismiss_target)
+                    .await,
+            ),
             "userActed" => done(h.user_acted(ctx, &id).await),
             "model" => Ok(h
                 .model(
@@ -1316,6 +1322,19 @@ impl Events for Daemon {
 
     fn named<'a>(&'a self, session: &'a str, title: &'a str) -> BoxFuture<'a, ()> {
         self.say(json!(["named", session, title]));
+        soon(())
+    }
+
+    fn pick_failure<'a>(
+        &'a self,
+        session: &'a str,
+        failure: Option<attn_harness::chatlog::FailureKind>,
+    ) -> BoxFuture<'a, ()> {
+        self.say(json!([
+            "pick_failure",
+            session,
+            failure.map(|kind| kind.to_string())
+        ]));
         soon(())
     }
 

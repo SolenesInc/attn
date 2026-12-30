@@ -252,6 +252,7 @@ model Session {
   last_model_request_at?: string; // ISO timestamp of the newest positively observed model request. Unlike state_updated_at, evidence refreshes and classifications never move it.
   state_reason?: string;        // Why the resolver reached this state (e.g. "stuck", "classifier_verdict"); absent for states it does not own
   failure?: ChatFailureKind;    // Why the newest run of this chat failed; absent once another run starts, and for a session that is no chat
+  pick_failure?: ChatFailureKind; // Why the newest model, harness, effort or mode pick failed; independent of failure, absent once dismissed or superseded by a newer pick
   chief_of_staff?: boolean;     // True when this session holds the instance-wide coordinator role
   crew_member?: string;         // The crew member whose active binding this session is — "this session is trellis today". Stamped by the daemon at launch, judged live at broadcast, absent for every unbound session.
   crew_member_name?: string;    // That member's name, present with crew_member.
@@ -14271,6 +14272,7 @@ model ChatCardRow {
 enum ChatFailureKind {
   signed_out, key_refused, no_credit, rate_limited, overloaded, model_not_offered,
   context_full, agent_exited, agent_silent, not_started, attn_failed, storage_failed,
+  switch_failed, mode_failed,
   failure_unknown: "unknown",
 }
 
@@ -14427,6 +14429,9 @@ model ChatState {
   // A refusal that never reached the chat (such as an unreachable outpost or empty text) is
   // not stored, and the same request_id may be sent again later.
   requests?: Record<ChatRequest>;
+  // The newest model, harness, effort or mode pick that failed after being accepted; independent of
+  // run failures, cleared by a newer pick or chat_dismiss_failure with target "pick".
+  pick_failure?: ChatFailure;
 }
 
 enum ChatRequestStatus { pending, done, refused, failed }
@@ -14614,6 +14619,8 @@ model ChatDismissFailureMessage {
   cmd: "chat_dismiss_failure";
   request_id: string;
   session_id: SessionID;
+  // "run" (or absent) closes the standing run failure; "pick" closes pick_failure, also while a run is working.
+  target?: "run" | "pick";
 }
 
 // Switches a chat's model and effort for its next request: model as

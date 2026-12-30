@@ -463,7 +463,8 @@ impl Daemon {
         m: ChatDismissFailureMessage,
     ) -> Result<Nothing, PartError> {
         let chat = self.chat_of(&m.session_id).await?;
-        chat.dismiss_failure(&ctx, &m.session_id, &m.request_id)
+        let target = m.target.as_deref().unwrap_or_default();
+        chat.dismiss_failure(&ctx, &m.session_id, &m.request_id, target)
             .await?;
         Ok(Nothing {})
     }

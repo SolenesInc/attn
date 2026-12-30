@@ -4151,6 +4151,9 @@ type ChatDismissFailureMessage struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target interface{} `json:"target,omitempty,omitzero"`
 }
 
 type ChatDraft struct {
@@ -4306,6 +4309,7 @@ const ChatFailureKindAgentSilent ChatFailureKind = "agent_silent"
 const ChatFailureKindAttnFailed ChatFailureKind = "attn_failed"
 const ChatFailureKindContextFull ChatFailureKind = "context_full"
 const ChatFailureKindKeyRefused ChatFailureKind = "key_refused"
+const ChatFailureKindModeFailed ChatFailureKind = "mode_failed"
 const ChatFailureKindModelNotOffered ChatFailureKind = "model_not_offered"
 const ChatFailureKindNoCredit ChatFailureKind = "no_credit"
 const ChatFailureKindNotStarted ChatFailureKind = "not_started"
@@ -4313,6 +4317,7 @@ const ChatFailureKindOverloaded ChatFailureKind = "overloaded"
 const ChatFailureKindRateLimited ChatFailureKind = "rate_limited"
 const ChatFailureKindSignedOut ChatFailureKind = "signed_out"
 const ChatFailureKindStorageFailed ChatFailureKind = "storage_failed"
+const ChatFailureKindSwitchFailed ChatFailureKind = "switch_failed"
 const ChatFailureKindUnknown ChatFailureKind = "unknown"
 
 type ChatFailureStep string
@@ -5203,6 +5208,9 @@ type ChatState struct {
 
 	// Permission corresponds to the JSON schema field "permission".
 	Permission *ChatPermission `json:"permission,omitempty,omitzero"`
+
+	// PickFailure corresponds to the JSON schema field "pick_failure".
+	PickFailure *ChatFailure `json:"pick_failure,omitempty,omitzero"`
 
 	// Place corresponds to the JSON schema field "place".
 	Place *int `json:"place,omitempty,omitzero"`
@@ -12284,6 +12292,9 @@ type ListedSession struct {
 
 	// ParentSessionID corresponds to the JSON schema field "parent_session_id".
 	ParentSessionID *SessionID `json:"parent_session_id,omitempty,omitzero"`
+
+	// PickFailure corresponds to the JSON schema field "pick_failure".
+	PickFailure *ChatFailureKind `json:"pick_failure,omitempty,omitzero"`
 
 	// Priority corresponds to the JSON schema field "priority".
 	Priority *bool `json:"priority,omitempty,omitzero"`
@@ -20331,6 +20342,9 @@ type Session struct {
 
 	// ParentSessionID corresponds to the JSON schema field "parent_session_id".
 	ParentSessionID *SessionID `json:"parent_session_id,omitempty,omitzero"`
+
+	// PickFailure corresponds to the JSON schema field "pick_failure".
+	PickFailure *ChatFailureKind `json:"pick_failure,omitempty,omitzero"`
 
 	// Priority corresponds to the JSON schema field "priority".
 	Priority *bool `json:"priority,omitempty,omitzero"`

@@ -152,7 +152,7 @@ export interface Failure {
     [property: string]: unknown;
 }
 
-export type FailureKind = "signed_out" | "key_refused" | "no_credit" | "rate_limited" | "overloaded" | "model_not_offered" | "context_full" | "agent_exited" | "agent_silent" | "not_started" | "attn_failed" | "storage_failed" | "unknown";
+export type FailureKind = "signed_out" | "key_refused" | "no_credit" | "rate_limited" | "overloaded" | "model_not_offered" | "context_full" | "agent_exited" | "agent_silent" | "not_started" | "attn_failed" | "storage_failed" | "switch_failed" | "mode_failed" | "unknown";
 
 export type ChatFailureStep = "sign_in" | "connect" | "switch_model" | "choose_model" | "compact" | "install" | "retry" | "details";
 
@@ -275,6 +275,7 @@ export interface ChatState {
     readonly inbox?:            ChatQueuedInput[];
     readonly model?:            Model;
     readonly permission?:       Permission;
+    readonly pick_failure?:     Failure;
     readonly place?:            number;
     readonly requests?:         { [key: string]: ChatRequest };
     readonly silent?:           boolean;

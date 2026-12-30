@@ -451,14 +451,20 @@ impl Fx<'_> {
         if !self.s.core.ready() || self.refused {
             return Ok(());
         }
-        let from = self.st.applied.agent_mode.clone();
-        if let Some(to) = self.st.sync_permission_mode() {
-            for mode in modes_on_the_way(&from, to) {
-                let reference = format!("{MODE_REF}/{}/{mode}", self.st.head.position);
-                let request = SetPermissionModeRequest { mode: mode.into() };
+        if self.s.mode_switching.is_empty()
+            && let Some(to) = self.st.pending_permission_mode()
+        {
+            let from = self.st.applied.agent_mode.clone();
+            let steps = modes_on_the_way(&from, to);
+            if let Some(&step) = steps.first() {
+                let generation = self.st.head.mode_pick.generation;
+                self.s.mode_switching = step.into();
+                self.dirty = true;
+                let reference = format!("{MODE_REF}/{}/{generation}/{step}", self.st.head.position);
+                let request = SetPermissionModeRequest { mode: step.into() };
                 self.feed(self.call_core(reference, request.into())).await;
+                self.failed()?;
             }
-            self.failed()?;
         }
         let open = self.m.turn.open;
         let opts = PumpOptions {
@@ -491,15 +497,19 @@ impl Fx<'_> {
         if self.s.core.run_open() {
             return (self.s.interrupted).then(|| Asked::to_stop(""));
         }
-        let next = self.s.switching.as_ref()?;
-        let next = format!("{} {}", next.id, next.effort);
-        Some(Asked::new("a change of its model", next))
+        if let Some(next) = self.s.switching.as_ref() {
+            let next = format!("{} {}", next.id, next.effort);
+            return Some(Asked::new("a change of its model", next));
+        }
+        (!self.s.mode_switching.is_empty())
+            .then(|| Asked::new("a change of its mode", self.s.mode_switching.clone()))
     }
 
     async fn ask_for(&mut self, next: Model, request: Request) {
         self.s.switching = Some(next);
         self.dirty = true;
-        self.feed(self.call_core(SWITCH_REF, request)).await;
+        let reference = format!("{SWITCH_REF}/{}", self.st.head.model_pick.generation);
+        self.feed(self.call_core(reference, request)).await;
     }
 }
 

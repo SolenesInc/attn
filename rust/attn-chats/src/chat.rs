@@ -66,8 +66,9 @@ use attn_harness::chatlog::{
     self, Add, AdmitRequest, AgentWork, Answer, Approval, ApprovalChoice, ApprovalState, Author,
     BackgroundTask, Batch, CARD_ENTRY, CONTINUING_INPUT, Change, CompactTrigger, Conflict, Data,
     End, Ending, Failure, FailureKind, Head, Input, InputChange, InputState, Mark, Move, Next,
-    NotRunning, Notice, NoticeEvent, Outcome, RequestCommand, RequestOutcome, STOP_UNSENT,
-    StoredRequest, TaskStep, given_back, given_up_end, is_storage_failure, sent_alone_end, stays,
+    NotRunning, Notice, NoticeEvent, Outcome, PickChange, RequestCommand, RequestOutcome,
+    STOP_UNSENT, StoredRequest, TaskStep, given_back, given_up_end, is_storage_failure,
+    sent_alone_end, stays,
 };
 use attn_harness::harness::{
     self as api, CHAT_END_TIMER, CompactionResult, Host, LaunchRequest, Left, PickTurn, Reporter,
@@ -153,6 +154,7 @@ struct Reported {
     failed: bool,
     /// The session waits for a report, whatever the log says.
     is_awaited: bool,
+    pick_failure: Option<Option<FailureKind>>,
 }
 
 /// What the start of an agent needs that the log does not have.
@@ -1168,6 +1170,9 @@ impl Chat {
         turned: bool,
         waiting: bool,
     ) {
+        if head.position > 0 {
+            self.sync_pick_failure().await;
+        }
         let mut reported = self.reported.lock().await;
         let position = head.position;
         let told_from = match turned && !working && !waiting {
@@ -1299,6 +1304,31 @@ impl Chat {
         } else if turned && outcome == Outcome::NO_REPLY {
             event.silent = !unseen;
         }
+    }
+
+    pub(super) async fn sync_pick_failure(&self) {
+        let mut reported = self.reported.lock().await;
+        let Ok(head) = self.log.head().await else {
+            return;
+        };
+        let kind = head.pick_failure.as_ref().map(|failure| failure.kind);
+        let needs_report = match reported.pick_failure {
+            Some(shown) => shown != kind,
+            None => {
+                let shown = self
+                    .host()
+                    .sessions()
+                    .get(&self.id)
+                    .await
+                    .and_then(|s| s.pick_failure);
+                shown.as_deref() != kind.map(FailureKind::as_str)
+            }
+        };
+        if needs_report {
+            pausepoint::at(points::CHAT_PICK_FAILURE_REPORT).await;
+            self.host().events().pick_failure(&self.id, kind).await;
+        }
+        reported.pick_failure = Some(kind);
     }
 
     /// Reports a chat that a launch or a start left with nothing to do. The session waits to hear of that, also when nothing
@@ -2056,9 +2086,24 @@ impl Chat {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         request: &str,
+        target: &str,
     ) -> Result<(), Error> {
         if let Some(existing) = self.log.request(request).await? {
             return existing.into_result();
+        }
+        if target == "pick" {
+            let batch = Batch {
+                pick: Some(PickChange::ClearFailure),
+                request: (!request.is_empty())
+                    .then(|| AdmitRequest::done(request, RequestCommand::DismissFailure)),
+                ..Batch::default()
+            };
+            let (_, outcome) = self.commit_request(ctx, batch).await?;
+            if outcome.is_existing() {
+                return outcome.request().into_result();
+            }
+            self.sync_pick_failure().await;
+            return Ok(());
         }
         if self.mapper().working(ctx).await? {
             if !request.is_empty() {

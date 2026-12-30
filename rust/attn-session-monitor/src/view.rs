@@ -74,6 +74,9 @@ pub struct StateView {
     /// The kind of the failure that the newest run ended with, or empty.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub failure: String,
+    /// The kind of the newest model, harness, effort or mode pick failure, or empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pick_failure: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -497,6 +500,7 @@ impl Locked<'_> {
             reason: self.reason.clone(),
             silent,
             failure: std::mem::take(&mut self.state.failure),
+            pick_failure: std::mem::take(&mut self.state.pick_failure),
             ..StateView::default()
         };
         true

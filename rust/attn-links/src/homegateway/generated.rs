@@ -65,6 +65,8 @@ pub const HOME_GATEWAY_CHAT_FAILURE_KIND_AGENT_SILENT: &str = "agent_silent";
 pub const HOME_GATEWAY_CHAT_FAILURE_KIND_NOT_STARTED: &str = "not_started";
 pub const HOME_GATEWAY_CHAT_FAILURE_KIND_ATTN_FAILED: &str = "attn_failed";
 pub const HOME_GATEWAY_CHAT_FAILURE_KIND_STORAGE_FAILED: &str = "storage_failed";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_SWITCH_FAILED: &str = "switch_failed";
+pub const HOME_GATEWAY_CHAT_FAILURE_KIND_MODE_FAILED: &str = "mode_failed";
 pub const HOME_GATEWAY_CHAT_FAILURE_KIND_UNKNOWN: &str = "unknown";
 
 pub type HomeGatewayChatFailureStep = String;

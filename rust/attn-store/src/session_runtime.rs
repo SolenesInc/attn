@@ -46,6 +46,7 @@ pub struct SessionRuntimeState {
     pub notification_stop: bool,
     pub judged_through: Option<SystemTime>,
     pub failure: String,
+    pub pick_failure: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -88,13 +89,14 @@ pub struct SessionRuntimeRecords {
     pub notification_stop: bool,
     pub judged_through: Option<SystemTime>,
     pub failure: String,
+    pub pick_failure: String,
 }
 
 const UPSERT_SESSION_RUNTIME: &str = "INSERT INTO session_runtime (session_id, state, state_since, state_updated_at,
 	turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, turn_requested_at, turn_capture_at, last_model_request_at,
 	agent_driver_plugin_name, agent_driver_run_id, agent_driver_report_seq, agent_metadata, agent_driver_transcript_path, agent_driver_route,
-	branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_seen, pull_requests, conversation_native_id, conversation_transcript_path, agent, live, server_completion, background, notification_stop, judged_through, failure)
-	SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, ?, ?, ?, ?, ?, ?
+	branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_seen, pull_requests, conversation_native_id, conversation_transcript_path, agent, live, server_completion, background, notification_stop, judged_through, failure, pick_failure)
+	SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, ?, ?, ?, ?, ?, ?, ?
 	FROM sessions
 	WHERE id = ? AND closed_at = ''
 	ON CONFLICT (session_id) DO UPDATE SET state = excluded.state, state_since = excluded.state_since, state_updated_at = excluded.state_updated_at,
@@ -108,7 +110,7 @@ const UPSERT_SESSION_RUNTIME: &str = "INSERT INTO session_runtime (session_id, s
 	pull_requests = excluded.pull_requests, agent = excluded.agent, live = excluded.live,
 	conversation_native_id = excluded.conversation_native_id, conversation_transcript_path = excluded.conversation_transcript_path,
 	server_completion = excluded.server_completion, background = excluded.background, notification_stop = excluded.notification_stop,
-	judged_through = excluded.judged_through, failure = excluded.failure";
+	judged_through = excluded.judged_through, failure = excluded.failure, pick_failure = excluded.pick_failure";
 
 fn stamp(at: Option<SystemTime>) -> String {
     at.map(golang::rfc3339_nano).unwrap_or_default()
@@ -152,6 +154,7 @@ fn upsert_runtime(tx: &Connection, id: &str, state: &SessionRuntimeState) -> Res
             state.notification_stop,
             turn_stamp(state.judged_through),
             state.failure,
+            state.pick_failure,
             id,
         ],
     )?)
@@ -369,7 +372,7 @@ impl Store {
         let read = move |files: &Files| {
             let (conn, mirrored) = files.of_runtime(&id);
             let records = conn.one(
-                "SELECT pending_conversations, pull_requests, file_reports, agent, live, conversation_native_id, conversation_transcript_path, server_completion, background, notification_stop, judged_through, failure FROM session_runtime WHERE session_id = ?",
+                "SELECT pending_conversations, pull_requests, file_reports, agent, live, conversation_native_id, conversation_transcript_path, server_completion, background, notification_stop, judged_through, failure, pick_failure FROM session_runtime WHERE session_id = ?",
                 [&id],
                 |row| {
                     Ok(SessionRuntimeRecords {
@@ -385,6 +388,7 @@ impl Store {
                         notification_stop: row.get(9)?,
                         judged_through: parse_store_time(&row.get::<String>(10)?),
                         failure: row.get(11)?,
+                        pick_failure: row.get(12)?,
                         home_id: match mirrored {
                             true => files.store.mirror.read().home_id.clone(),
                             false => String::new(),

@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "c6b8ac0fb628";
+pub const PROTOCOL_VERSION: &str = "ffda6de10132";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -5194,6 +5194,8 @@ pub struct ChatDismissFailureMessage {
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
 }
 
 impl Default for ChatDismissFailureMessage {
@@ -5202,11 +5204,12 @@ impl Default for ChatDismissFailureMessage {
             cmd: "chat_dismiss_failure".to_string(),
             request_id: Default::default(),
             session_id: Default::default(),
+            target: Default::default(),
         }
     }
 }
 
-read_object!(ChatDismissFailureMessage requires [0, 1, 2] reads [0 "cmd" cmd required, 1 "request_id" request_id required, 2 "session_id" session_id required]);
+read_object!(ChatDismissFailureMessage requires [0, 1, 2] reads [0 "cmd" cmd required, 1 "request_id" request_id required, 2 "session_id" session_id required, 3 "target" target plain]);
 
 impl ChatDismissFailureMessage {
     #[must_use]
@@ -6444,6 +6447,8 @@ pub struct ChatState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permission: Option<ChatPermission>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub pick_failure: Option<ChatFailure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requests: Option<BTreeMap<String, ChatRequest>>,
@@ -6462,7 +6467,7 @@ pub struct ChatState {
     pub writesNotes: Option<bool>,
 }
 
-read_object!(ChatState requires [15] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "branches" branches plain, 3 "commands" commands many_or_none, 4 "compactThreshold" compactThreshold plain, 5 "compaction" compaction plain, 6 "context" context plain, 7 "contextWindow" contextWindow plain, 8 "inbox" inbox many_or_none, 9 "model" model plain, 10 "permission" permission plain, 11 "place" place plain, 12 "requests" requests many_or_none, 13 "silent" silent plain, 14 "since" since plain, 15 "status" status required, 16 "stopTarget" stopTarget plain, 17 "stoppingSince" stoppingSince plain, 18 "tokens" tokens plain, 19 "writesNotes" writesNotes plain]);
+read_object!(ChatState requires [16] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "branches" branches plain, 3 "commands" commands many_or_none, 4 "compactThreshold" compactThreshold plain, 5 "compaction" compaction plain, 6 "context" context plain, 7 "contextWindow" contextWindow plain, 8 "inbox" inbox many_or_none, 9 "model" model plain, 10 "permission" permission plain, 11 "pick_failure" pick_failure plain, 12 "place" place plain, 13 "requests" requests many_or_none, 14 "silent" silent plain, 15 "since" since plain, 16 "status" status required, 17 "stopTarget" stopTarget plain, 18 "stoppingSince" stoppingSince plain, 19 "tokens" tokens plain, 20 "writesNotes" writesNotes plain]);
 pub type ChatStatus = String;
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatStopMessage {
@@ -16556,6 +16561,8 @@ pub struct ListedSession {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_session_id: Option<SessionID>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub pick_failure: Option<ChatFailureKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<bool>,
     pub profile_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -16600,7 +16607,7 @@ pub struct ListedSession {
     pub worker_of: Option<String>,
 }
 
-read_object!(ListedSession requires [2, 22, 29, 31, 32, 34, 40, 47, 49, 50, 52] reads [0 "activity" activity plain, 1 "activity_at" activity_at plain, 2 "agent" agent required, 3 "attention" attention plain, 4 "auto_settle_dismiss_armed" auto_settle_dismiss_armed plain, 5 "auto_settle_fires_at" auto_settle_fires_at plain, 6 "auto_settle_held" auto_settle_held plain, 7 "automation" automation plain, 8 "automations_queue" automations_queue plain, 9 "bot" bot plain, 10 "branch" branch plain, 11 "chief_of_staff" chief_of_staff plain, 12 "closed_dispatchers" closed_dispatchers many_or_none, 13 "command_terminal" command_terminal plain, 14 "context_window_cap" context_window_cap plain, 15 "conversation_shared_with" conversation_shared_with many_or_none, 16 "conversation_started" conversation_started plain, 17 "crew_member" crew_member plain, 18 "crew_member_name" crew_member_name plain, 19 "delegated_from_chief" delegated_from_chief plain, 20 "delegates_to" delegates_to plain, 21 "delegation_role" delegation_role plain, 22 "directory" directory required, 23 "dispatcher" dispatcher plain, 24 "dispatcher_session_id" dispatcher_session_id plain, 25 "failure" failure plain, 26 "fork_offer" fork_offer plain, 27 "hidden" hidden plain, 28 "host" host plain, 29 "id" id required, 30 "is_worktree" is_worktree plain, 31 "kind" kind required, 32 "label" label required, 33 "last_model_request_at" last_model_request_at plain, 34 "last_seen" last_seen required, 35 "launch" launch plain, 36 "main_repo" main_repo plain, 37 "model" model plain, 38 "parent_session_id" parent_session_id plain, 39 "priority" priority plain, 40 "profile_id" profile_id required, 41 "pull_requests" pull_requests many_or_none, 42 "push_bell" push_bell plain, 43 "repository" repository plain, 44 "repository_origin" repository_origin plain, 45 "routine" routine plain, 46 "seed_id" seed_id plain, 47 "state" state required, 48 "state_reason" state_reason plain, 49 "state_since" state_since required, 50 "state_updated_at" state_updated_at required, 51 "succeeds" succeeds plain, 52 "tended_seeds" tended_seeds many, 53 "terminal_build_stale" terminal_build_stale plain, 54 "terminal_exit" terminal_exit plain, 55 "title" title plain, 56 "turn_by_agent" turn_by_agent plain, 57 "turn_opened_at" turn_opened_at plain, 58 "turn_owed" turn_owed plain, 59 "turn_settled_at" turn_settled_at plain, 60 "turn_snoozed_until" turn_snoozed_until plain, 61 "usage" usage plain, 62 "worker_of" worker_of plain]);
+read_object!(ListedSession requires [2, 22, 29, 31, 32, 34, 41, 48, 50, 51, 53] reads [0 "activity" activity plain, 1 "activity_at" activity_at plain, 2 "agent" agent required, 3 "attention" attention plain, 4 "auto_settle_dismiss_armed" auto_settle_dismiss_armed plain, 5 "auto_settle_fires_at" auto_settle_fires_at plain, 6 "auto_settle_held" auto_settle_held plain, 7 "automation" automation plain, 8 "automations_queue" automations_queue plain, 9 "bot" bot plain, 10 "branch" branch plain, 11 "chief_of_staff" chief_of_staff plain, 12 "closed_dispatchers" closed_dispatchers many_or_none, 13 "command_terminal" command_terminal plain, 14 "context_window_cap" context_window_cap plain, 15 "conversation_shared_with" conversation_shared_with many_or_none, 16 "conversation_started" conversation_started plain, 17 "crew_member" crew_member plain, 18 "crew_member_name" crew_member_name plain, 19 "delegated_from_chief" delegated_from_chief plain, 20 "delegates_to" delegates_to plain, 21 "delegation_role" delegation_role plain, 22 "directory" directory required, 23 "dispatcher" dispatcher plain, 24 "dispatcher_session_id" dispatcher_session_id plain, 25 "failure" failure plain, 26 "fork_offer" fork_offer plain, 27 "hidden" hidden plain, 28 "host" host plain, 29 "id" id required, 30 "is_worktree" is_worktree plain, 31 "kind" kind required, 32 "label" label required, 33 "last_model_request_at" last_model_request_at plain, 34 "last_seen" last_seen required, 35 "launch" launch plain, 36 "main_repo" main_repo plain, 37 "model" model plain, 38 "parent_session_id" parent_session_id plain, 39 "pick_failure" pick_failure plain, 40 "priority" priority plain, 41 "profile_id" profile_id required, 42 "pull_requests" pull_requests many_or_none, 43 "push_bell" push_bell plain, 44 "repository" repository plain, 45 "repository_origin" repository_origin plain, 46 "routine" routine plain, 47 "seed_id" seed_id plain, 48 "state" state required, 49 "state_reason" state_reason plain, 50 "state_since" state_since required, 51 "state_updated_at" state_updated_at required, 52 "succeeds" succeeds plain, 53 "tended_seeds" tended_seeds many, 54 "terminal_build_stale" terminal_build_stale plain, 55 "terminal_exit" terminal_exit plain, 56 "title" title plain, 57 "turn_by_agent" turn_by_agent plain, 58 "turn_opened_at" turn_opened_at plain, 59 "turn_owed" turn_owed plain, 60 "turn_settled_at" turn_settled_at plain, 61 "turn_snoozed_until" turn_snoozed_until plain, 62 "usage" usage plain, 63 "worker_of" worker_of plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LiveDocAuthor {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -26019,6 +26026,8 @@ pub struct Session {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_session_id: Option<SessionID>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub pick_failure: Option<ChatFailureKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<bool>,
     pub profile_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -26062,7 +26071,7 @@ pub struct Session {
     pub worker_of: Option<String>,
 }
 
-read_object!(Session requires [2, 22, 29, 31, 32, 34, 40, 47, 49, 50] reads [0 "activity" activity plain, 1 "activity_at" activity_at plain, 2 "agent" agent required, 3 "attention" attention plain, 4 "auto_settle_dismiss_armed" auto_settle_dismiss_armed plain, 5 "auto_settle_fires_at" auto_settle_fires_at plain, 6 "auto_settle_held" auto_settle_held plain, 7 "automation" automation plain, 8 "automations_queue" automations_queue plain, 9 "bot" bot plain, 10 "branch" branch plain, 11 "chief_of_staff" chief_of_staff plain, 12 "closed_dispatchers" closed_dispatchers many_or_none, 13 "command_terminal" command_terminal plain, 14 "context_window_cap" context_window_cap plain, 15 "conversation_shared_with" conversation_shared_with many_or_none, 16 "conversation_started" conversation_started plain, 17 "crew_member" crew_member plain, 18 "crew_member_name" crew_member_name plain, 19 "delegated_from_chief" delegated_from_chief plain, 20 "delegates_to" delegates_to plain, 21 "delegation_role" delegation_role plain, 22 "directory" directory required, 23 "dispatcher" dispatcher plain, 24 "dispatcher_session_id" dispatcher_session_id plain, 25 "failure" failure plain, 26 "fork_offer" fork_offer plain, 27 "hidden" hidden plain, 28 "host" host plain, 29 "id" id required, 30 "is_worktree" is_worktree plain, 31 "kind" kind required, 32 "label" label required, 33 "last_model_request_at" last_model_request_at plain, 34 "last_seen" last_seen required, 35 "launch" launch plain, 36 "main_repo" main_repo plain, 37 "model" model plain, 38 "parent_session_id" parent_session_id plain, 39 "priority" priority plain, 40 "profile_id" profile_id required, 41 "pull_requests" pull_requests many_or_none, 42 "push_bell" push_bell plain, 43 "repository" repository plain, 44 "repository_origin" repository_origin plain, 45 "routine" routine plain, 46 "seed_id" seed_id plain, 47 "state" state required, 48 "state_reason" state_reason plain, 49 "state_since" state_since required, 50 "state_updated_at" state_updated_at required, 51 "succeeds" succeeds plain, 52 "terminal_build_stale" terminal_build_stale plain, 53 "terminal_exit" terminal_exit plain, 54 "title" title plain, 55 "turn_by_agent" turn_by_agent plain, 56 "turn_opened_at" turn_opened_at plain, 57 "turn_owed" turn_owed plain, 58 "turn_settled_at" turn_settled_at plain, 59 "turn_snoozed_until" turn_snoozed_until plain, 60 "usage" usage plain, 61 "worker_of" worker_of plain]);
+read_object!(Session requires [2, 22, 29, 31, 32, 34, 41, 48, 50, 51] reads [0 "activity" activity plain, 1 "activity_at" activity_at plain, 2 "agent" agent required, 3 "attention" attention plain, 4 "auto_settle_dismiss_armed" auto_settle_dismiss_armed plain, 5 "auto_settle_fires_at" auto_settle_fires_at plain, 6 "auto_settle_held" auto_settle_held plain, 7 "automation" automation plain, 8 "automations_queue" automations_queue plain, 9 "bot" bot plain, 10 "branch" branch plain, 11 "chief_of_staff" chief_of_staff plain, 12 "closed_dispatchers" closed_dispatchers many_or_none, 13 "command_terminal" command_terminal plain, 14 "context_window_cap" context_window_cap plain, 15 "conversation_shared_with" conversation_shared_with many_or_none, 16 "conversation_started" conversation_started plain, 17 "crew_member" crew_member plain, 18 "crew_member_name" crew_member_name plain, 19 "delegated_from_chief" delegated_from_chief plain, 20 "delegates_to" delegates_to plain, 21 "delegation_role" delegation_role plain, 22 "directory" directory required, 23 "dispatcher" dispatcher plain, 24 "dispatcher_session_id" dispatcher_session_id plain, 25 "failure" failure plain, 26 "fork_offer" fork_offer plain, 27 "hidden" hidden plain, 28 "host" host plain, 29 "id" id required, 30 "is_worktree" is_worktree plain, 31 "kind" kind required, 32 "label" label required, 33 "last_model_request_at" last_model_request_at plain, 34 "last_seen" last_seen required, 35 "launch" launch plain, 36 "main_repo" main_repo plain, 37 "model" model plain, 38 "parent_session_id" parent_session_id plain, 39 "pick_failure" pick_failure plain, 40 "priority" priority plain, 41 "profile_id" profile_id required, 42 "pull_requests" pull_requests many_or_none, 43 "push_bell" push_bell plain, 44 "repository" repository plain, 45 "repository_origin" repository_origin plain, 46 "routine" routine plain, 47 "seed_id" seed_id plain, 48 "state" state required, 49 "state_reason" state_reason plain, 50 "state_since" state_since required, 51 "state_updated_at" state_updated_at required, 52 "succeeds" succeeds plain, 53 "terminal_build_stale" terminal_build_stale plain, 54 "terminal_exit" terminal_exit plain, 55 "title" title plain, 56 "turn_by_agent" turn_by_agent plain, 57 "turn_opened_at" turn_opened_at plain, 58 "turn_owed" turn_owed plain, 59 "turn_settled_at" turn_settled_at plain, 60 "turn_snoozed_until" turn_snoozed_until plain, 61 "usage" usage plain, 62 "worker_of" worker_of plain]);
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionAgentSaveMessage {
     pub agent: String,

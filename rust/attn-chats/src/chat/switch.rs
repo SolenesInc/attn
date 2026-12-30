@@ -6,14 +6,14 @@ use attn_foundation::crashpoint;
 use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, AdmitRequest, Batch, Change, Data, Desired, Head, Model, Next, Notice, NoticeEvent,
+    AdmitRequest, Batch, Desired, Head, Model, Next, Notice, NoticeEvent, PickChange,
     RequestCommand, RequestOutcome, TaskStep, is_storage_failure, unswitched,
 };
 use attn_harness::harness::{CHAT_SWITCH_TIMER, Choice, PickTurn};
 use attn_ptyhost::harnesshost;
 use attn_rt::{CancelCtx, pausepoint};
 
-use super::model::{from_model, pick_id};
+use super::model::{pick_id, pick_notice, running_model};
 use super::permission::mode_after_switch;
 use super::{Agent, Chat, Harness, State, exists, journal_of, remove_folder};
 use crate::points;
@@ -87,6 +87,7 @@ impl Harness {
             return outcome.request().into_result();
         }
         if leaving {
+            chat.sync_pick_failure().await;
             crashpoint::at(points::CHAT_SWITCH_LEAVING).await;
         }
         chat.disarm_compact_timer().await;
@@ -123,8 +124,7 @@ impl Harness {
                             let why = format!(
                                 "{name} still has this chat. The switch to {wanted} failed: {err}"
                             );
-                            let mut batch = unswitched(&head, id, why, chat.now());
-                            batch.desired = head.picked_before.clone();
+                            let batch = unswitched(&head, id, why, chat.now());
                             match chat.log.commit(batch).await {
                                 Ok(head) => Some(head),
                                 Err(err) => {
@@ -143,6 +143,7 @@ impl Harness {
             }
         };
         if let Some(head) = failed {
+            chat.sync_pick_failure().await;
             if head.open_journal().is_none() {
                 chat.report(&head, false, true, false).await;
             }
@@ -162,16 +163,22 @@ impl Harness {
         let chat = self.chat(session).await?;
         let has_it = self.host().sessions().get(session).await;
         let stays = has_it.is_none_or(|session| session.agent == *self.id());
+        let mut serve = false;
         let head = {
             let state = chat.state.lock().await;
             let head = chat.log.head().await?;
             if stays && !state.closing && head.leaving_for.is_none() {
                 chat.hold(&head).await?;
+                serve = !chat.log.due().await?.is_empty() || chat.log.going_back().await?.is_some();
             }
             chat.log.head().await?
         };
+        chat.sync_pick_failure().await;
         if head.open_journal().is_none() {
             chat.report(&head, false, true, false).await;
+        }
+        if serve {
+            chat.serve(self.host().life().ctx()).await?;
         }
         Ok(())
     }
@@ -220,7 +227,7 @@ impl Chat {
         let who = self.h.person().await;
         let mode = &head.desired.permission_mode;
         let text = self
-            .switched(&who.name, from_model(head).as_ref(), &picked)
+            .switched(&who.name, running_model(head).as_ref(), &picked)
             .await;
         let notice = Notice {
             event: NoticeEvent::MODEL,
@@ -239,13 +246,12 @@ impl Chat {
             bot: self.is_bots_own().await,
             ..Desired::default()
         };
+        let (entry, notice_id) = pick_notice(&head.model_pick, pick_id("model"), notice);
         let batch = Batch {
-            entries: vec![Change::Add(Add {
-                id: pick_id("model"),
-                data: Data::Notice(notice),
-            })],
+            entries: vec![entry],
             leaving: Some(to),
             desired: Some(next),
+            pick: Some(PickChange::OpenModel(Some(notice_id))),
             request: (!request.is_empty())
                 .then(|| AdmitRequest::pending(request, RequestCommand::Model)),
             ..Batch::default()

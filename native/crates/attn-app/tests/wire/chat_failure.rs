@@ -17,6 +17,7 @@ use super::chat_tile::{
 
 const CARD: &str = "tile.c.chat.failed.end";
 const BAR: &str = "tile.c.chat.failure";
+const PICK_BAR: &str = "tile.c.chat.pick_failure";
 const PRESS_BAR: &str = "tile.c.chat.refused";
 
 fn has(world: &World, key: &str) -> bool {
@@ -1522,4 +1523,127 @@ fn failed_compact_moves_reason_to_standing_context_full_details_and_keeps_it_wit
         "without a standing card, compaction_failed line keeps its reason: {}",
         healthy.screen()
     );
+}
+
+#[test]
+fn pick_failure_shows_bar_marks_sidebar_dismisses_with_pick_target_and_stays_at_rest() {
+    for (kind, sentence) in [
+        ("switch_failed", "Could not switch the model"),
+        ("mode_failed", "Could not change the mode"),
+        ("future_pick_kind", "Something went wrong"),
+    ] {
+        let mut session = chat_session(None);
+        session.state = "idle".into();
+        session.pick_failure = Some(kind.into());
+        let mut world = start_as(with_two_providers("ready"), session);
+        let mut state = on_north();
+        state["pick_failure"] = failure(kind, "", "provider rejected pick");
+        emit(&mut world, 1, true, timeline(json!([said()]), state));
+
+        let sidebar_failed = (world.screen().all(Target::role("button")).into_iter())
+            .filter(|n| n.key.as_deref().is_some_and(|k| k.starts_with("sidebar.")))
+            .filter(|n| {
+                [&n.name, &n.value]
+                    .into_iter()
+                    .flatten()
+                    .any(|s| s.contains("failed"))
+            })
+            .count();
+        assert_eq!(sidebar_failed, 1, "{kind}: {}", world.screen());
+        assert_eq!(
+            named(&world, &format!("{PICK_BAR}.says")).as_deref(),
+            Some(sentence),
+            "{kind}: {}",
+            world.screen()
+        );
+        assert!(!has(&world, &format!("{PICK_BAR}.error")));
+        click(&mut world, &format!("{PICK_BAR}.details"));
+        assert_eq!(
+            named(&world, &format!("{PICK_BAR}.error")).as_deref(),
+            Some("provider rejected pick"),
+            "{kind}: {}",
+            world.screen()
+        );
+        world.advance(Duration::from_secs(1));
+        assert!(world.runtime_is_at_rest(), "{kind}: bar must not repaint");
+
+        click(&mut world, &format!("{PICK_BAR}.dismiss"));
+        let sent = world.daemon.sent_of("chat_dismiss_failure");
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["target"], "pick", "{sent:?}");
+    }
+}
+
+#[test]
+fn pick_failure_stands_beside_run_failure_card_and_working_chat_with_esc_priority() {
+    let mut session = failed_session("context_full");
+    session.pick_failure = Some("switch_failed".into());
+    let mut world = start_as(with_two_providers("ready"), session);
+    let end = ended(told(
+        "context_full",
+        json!({"details": "Prompt is too long"}),
+    ));
+    let mut state = on_north();
+    state["pick_failure"] = failure("switch_failed", "", "model unavailable");
+    emit(&mut world, 1, true, timeline(json!([said(), end]), state));
+
+    assert!(
+        has(&world, &format!("{CARD}.card")) && has(&world, &format!("{CARD}.compact")),
+        "run failure card must stay unfolded beside pick failure bar: {}",
+        world.screen()
+    );
+    assert_eq!(
+        named(&world, &format!("{PICK_BAR}.says")).as_deref(),
+        Some("Could not switch the model"),
+        "{}",
+        world.screen()
+    );
+
+    click(&mut world, COMPOSER);
+    press(&mut world, Key::Escape);
+    let sent = world.daemon.sent_of("chat_dismiss_failure");
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(
+        sent[0]["target"], "pick",
+        "first Esc closes pick_failure: {sent:?}"
+    );
+
+    let end = ended(told(
+        "context_full",
+        json!({"details": "Prompt is too long"}),
+    ));
+    emit(
+        &mut world,
+        2,
+        true,
+        timeline(json!([said(), end]), on_north()),
+    );
+    press(&mut world, Key::Escape);
+    let sent = world.daemon.sent_of("chat_dismiss_failure");
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(
+        sent[1].get("target").is_none() || sent[1]["target"].is_null(),
+        "second Esc closes run failure: {sent:?}"
+    );
+
+    let mut working_state = on_north();
+    working_state["status"] = json!("working");
+    working_state["since"] = json!(1_700_000_000_000i64);
+    working_state["pick_failure"] = failure("mode_failed", "", "mode denied mid-turn");
+    emit(
+        &mut world,
+        3,
+        true,
+        timeline(json!([said()]), working_state),
+    );
+    assert_eq!(
+        named(&world, &format!("{PICK_BAR}.says")).as_deref(),
+        Some("Could not change the mode"),
+        "pick_failure bar must show while working: {}",
+        world.screen()
+    );
+    click(&mut world, &format!("{PICK_BAR}.dismiss"));
+    let sent = world.daemon.sent_of("chat_dismiss_failure");
+    assert_eq!(sent.len(), 3, "{sent:?}");
+    assert_eq!(sent[2]["target"], "pick", "{sent:?}");
 }

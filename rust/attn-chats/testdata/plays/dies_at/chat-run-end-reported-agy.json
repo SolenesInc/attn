@@ -91,8 +91,8 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=12 | journal_offset=7269 | out_seq=4 | desired.effort=high | desired.model=gemini-4-hydrogen | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=accept-edits | applied.desired_gen=2 | applied.harness=agy | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
-      "new table=waiting | chat=chat | rpc_id=4 | method=session/set_config_option | input=mode",
+      "chat chat: position=12 | journal_offset=7269 | out_seq=4 | desired.effort=high | desired.model=gemini-4-hydrogen | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=default | applied.desired_gen=2 | applied.harness=agy | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "new table=waiting | chat=chat | rpc_id=4 | method=session/set_config_option | input=mode/0/accept-edits",
       "gone waiting chat 3"
     ],
     "at": [
@@ -103,7 +103,7 @@
   {
     "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":4,\"jsonrpc\":\"2.0\"}",
     "rows": [
-      "chat chat: position=13 | journal_offset=7363",
+      "chat chat: position=13 | journal_offset=7363 | applied.mode_tried=accept-edits",
       "new table=entry | chat=chat | seq=1 | id=mode/<agent1>/4 | kind=notice | data.at=<time> | data.event=info | data.text=agy did not switch to YOLO: acp: error -32601: Method not found | changed=13",
       "gone waiting chat 4"
     ],

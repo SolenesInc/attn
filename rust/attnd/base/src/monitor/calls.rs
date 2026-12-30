@@ -28,6 +28,7 @@ pub fn apply_committed_view(session: &mut Session, view: &View) {
     let reason = Some(state.reason.clone());
     session.state_reason = reason.filter(|reason| owned && !reason.is_empty());
     session.failure = Some(state.failure.clone()).filter(|kind| !kind.is_empty());
+    session.pick_failure = Some(state.pick_failure.clone()).filter(|kind| !kind.is_empty());
     apply_turn_stamps(session, &store_turn_stamps(view));
     if let Some(at) = view.last_model_request_at {
         session.last_model_request_at = Some(stamp(at));

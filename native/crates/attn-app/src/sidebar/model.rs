@@ -20,7 +20,9 @@ const SHORTCUT_SLOTS: i64 = 9;
 
 pub fn agent_state(session: &Session) -> AgentState {
     match AgentState::parse(&session.state) {
-        AgentState::Idle | AgentState::WaitingInput if session.failure.is_some() => {
+        AgentState::Idle | AgentState::WaitingInput
+            if session.failure.is_some() || session.pick_failure.is_some() =>
+        {
             AgentState::Failed
         }
         state => state,

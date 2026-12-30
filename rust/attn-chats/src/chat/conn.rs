@@ -425,7 +425,22 @@ impl Step {
         self.batch.background = Some(running);
     }
 
-    pub fn settle_model(&mut self, harness: &str, model: &str, effort: &str, notice: Option<Add>) {
+    pub fn settle_model(
+        &mut self,
+        harness: &str,
+        model: &str,
+        effort: &str,
+        notice: Option<Add>,
+        mut failed: Option<(i64, String)>,
+    ) {
+        if let Some((pick_gen, _)) = &failed {
+            if self.head.model_pick.generation != *pick_gen {
+                return;
+            }
+            if !self.head.model_pick.open {
+                failed = None;
+            }
+        }
         self.desired.harness = harness.into();
         self.desired.model = LaunchModel::recorded(model);
         self.desired.effort = effort.into();
@@ -435,6 +450,7 @@ impl Step {
             model: self.desired.model.clone(),
             effort: effort.into(),
             notice,
+            failed,
         });
     }
 
@@ -908,6 +924,7 @@ impl Conn {
         if step.compacting == Some(false) {
             chat.compaction(false).await;
         }
+        chat.sync_pick_failure().await;
         if let Some(Activity { working, turned }) = step.activity {
             chat.report_read_at(read, &head, working, turned, awaits_answer)
                 .await;

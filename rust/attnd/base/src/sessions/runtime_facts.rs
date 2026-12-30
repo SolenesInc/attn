@@ -79,6 +79,8 @@ pub struct RuntimeSnapshot {
     pub silent: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub failure: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pick_failure: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_settle: Option<AutoSettleSnapshot>,
     #[serde(skip_serializing_if = "is_default")]
@@ -140,6 +142,7 @@ impl RuntimeSnapshot {
             quiet: state.quiet,
             silent: state.silent,
             failure: state.failure.clone(),
+            pick_failure: state.pick_failure.clone(),
             auto_settle: (!is_default(&auto_settle)).then_some(auto_settle),
             user_run: view.user_run,
             last_user_run_at: view.last_user_run_at,

@@ -229,6 +229,7 @@ fn runtime_of(view: &View) -> SessionRuntimeState {
         notification_stop: view.notification_stop,
         judged_through: view.judged_through,
         failure: view.state.failure.clone(),
+        pick_failure: view.state.pick_failure.clone(),
     }
 }
 

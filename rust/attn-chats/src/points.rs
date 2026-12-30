@@ -21,3 +21,4 @@ pub const CHAT_WENT_BACK: &str = "chat-went-back";
 pub const CHAT_SWITCH_LEAVING: &str = "chat-switch-leaving";
 pub const CHAT_SWITCH_PARKED: &str = "chat-switch-parked";
 pub const CHAT_SWITCH_HELD: &str = "chat-switch-held";
+pub const CHAT_PICK_FAILURE_REPORT: &str = "chat-pick-failure-report";

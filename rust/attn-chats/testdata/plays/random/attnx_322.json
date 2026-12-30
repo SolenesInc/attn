@@ -296,7 +296,7 @@
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "rows": [
-      "chat chat: position=15 | desired.permission_mode=accept_edits | desired_gen=4",
+      "chat chat: position=15 | desired.permission_mode=accept_edits | desired_gen=4 | applied.permission_mode=yolo",
       "new table=entry | chat=chat | seq=5 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.event=info | data.text=false switched from YOLO to Accept edits | changed=15"
     ],
     "at": [
@@ -463,7 +463,7 @@
       "[\"turn\",\"chat\",true,1,20,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=21 | journal_offset=1138 | out_seq=4 | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-11\",\"text\":\"go on\"}]",
+      "chat chat: position=21 | journal_offset=1138 | out_seq=4 | journal_state.opened=true | journal_state.sending=[{\"mode\":\"followUp\",\"request\":\"input-11\",\"text\":\"go on\"}] | applied.permission_mode=accept_edits",
       "new table=entry | chat=chat | seq=6 | id=u/input-11 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.input=input-11 | data.text=go on | changed=20",
       "input chat input-11: state=sent"
     ],
@@ -575,7 +575,7 @@
       "[\"left\",\"chat\",{\"harness\":\"codex\",\"model\":\"opus\"}]"
     ],
     "rows": [
-      "chat chat: position=29 | agent_session= | journal_host= | journal_offset= | agent_config.after= | agent_config.models= | harness= | journal_state.answer= | journal_state.dir= | journal_state.ended= | journal_state.keys= | journal_state.opened= | journal_state.running= | journal_state.said= | journal_state.session= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.effort= | applied.harness= | applied.instructed= | applied.instructions_in_session= | applied.instructions_version= | applied.model=",
+      "chat chat: position=29 | agent_session= | journal_host= | journal_offset= | agent_config.after= | agent_config.models= | harness= | journal_state.answer= | journal_state.dir= | journal_state.ended= | journal_state.keys= | journal_state.opened= | journal_state.running= | journal_state.said= | journal_state.session= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.effort= | applied.harness= | applied.instructed= | applied.instructions_in_session= | applied.instructions_version= | applied.model= | applied.permission_mode=",
       "new table=harness_session | chat=chat | harness=attnx | session=<agent2> | config.after=4 | config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | seen=9 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1"
     ],
     "at": [

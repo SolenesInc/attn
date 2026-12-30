@@ -936,6 +936,19 @@ fn refused_bar(pane: &str, session: &str, talk: &Talk, t: &Tokens) -> Option<El>
 }
 
 pub(super) fn dismiss_failure(state: &mut State, session: &str, tx: &mut Tx) {
+    dismiss_failure_target(state, session, None, tx);
+}
+
+pub(super) fn dismiss_pick_failure(state: &mut State, session: &str, tx: &mut Tx) {
+    dismiss_failure_target(state, session, Some("pick"), tx);
+}
+
+fn dismiss_failure_target(
+    state: &mut State,
+    session: &str,
+    target: Option<&'static str>,
+    tx: &mut Tx,
+) {
     let of = session.to_owned();
     act_or_refuse(
         state,
@@ -944,6 +957,7 @@ pub(super) fn dismiss_failure(state: &mut State, session: &str, tx: &mut Tx) {
         |request_id| ChatDismissFailureMessage {
             request_id,
             session_id: of,
+            target: target.map(str::to_owned),
             ..ChatDismissFailureMessage::new()
         },
         |_, _| {},
@@ -1932,7 +1946,7 @@ pub(super) fn dock(
     talk: &Talk,
     (tiles, stash, pictures): (&Tiles, &[StashEntry], &crate::markdown::images::Pictures),
     (chip, bar, live, meter): (Option<&super::Chip>, Option<El>, Option<El>, Option<El>),
-    (panel, bot_name, still): (Option<El>, Option<&str>, bool),
+    (panel, pick_bar, bot_name, still): (Option<El>, Option<El>, Option<&str>, bool),
     t: &Tokens,
 ) -> El {
     let stash_count = stash.len();
@@ -2058,6 +2072,7 @@ pub(super) fn dock(
     let parts = live
         .into_iter()
         .chain(bar)
+        .chain(pick_bar)
         .chain(press_bar)
         .chain(slash_drawer)
         .chain(shoulder)
@@ -3163,7 +3178,9 @@ fn composer_keys(
                     return true;
                 }
                 stop(state, session, tx);
-            } else if close_refused(state, session, tx) {
+            } else if close_refused(state, session, tx)
+                || super::failure::close_pick(state, session, tx)
+            {
                 state.tick(tx);
                 return true;
             } else if place::back_to_latest(state, (pane, session), tx)

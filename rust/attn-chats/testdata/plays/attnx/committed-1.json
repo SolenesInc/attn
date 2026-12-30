@@ -1520,7 +1520,7 @@
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "rows": [
-      "chat chat: position=115 | desired.permission_mode=accept_edits | desired_gen=2",
+      "chat chat: position=115 | desired.permission_mode=accept_edits | desired_gen=2 | applied.permission_mode=yolo",
       "new table=entry | chat=chat | seq=27 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=115"
     ],
     "at": [
@@ -1589,7 +1589,7 @@
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=124 | journal_host=<host>/<agent11> | out_seq=26 | applied.agent=<agent11>"
+      "chat chat: position=124 | journal_host=<host>/<agent11> | out_seq=26 | applied.agent=<agent11> | applied.permission_mode=accept_edits"
     ],
     "died": [
       [
@@ -2401,7 +2401,7 @@
       "[\"compacting\",\"chat\",true,\"auto\"]"
     ],
     "rows": [
-      "chat chat: position=186 | journal_offset=1562 | out_seq=39 | desired.permission_mode=yolo | desired_gen=3 | applied.agent_mode=*",
+      "chat chat: position=186 | journal_offset=1562 | out_seq=39 | desired.permission_mode=yolo | desired_gen=3 | applied.agent_mode=* | applied.permission_mode=yolo",
       "new table=entry | chat=chat | seq=44 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Accept edits to YOLO | changed=184"
     ],
     "died": [
@@ -2625,7 +2625,7 @@
       "[\"turn\",\"chat\",true,1,204,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=205 | journal_offset=2587 | out_seq=43 | desired.permission_mode=accept_edits | desired_gen=4 | applied.agent_mode=files",
+      "chat chat: position=205 | journal_offset=2587 | out_seq=43 | desired.permission_mode=accept_edits | desired_gen=4 | applied.agent_mode=files | applied.permission_mode=accept_edits",
       "new table=entry | chat=chat | seq=49 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=203"
     ],
     "died": [

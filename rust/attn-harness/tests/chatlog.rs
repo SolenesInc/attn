@@ -1608,7 +1608,16 @@ async fn stored_requests_settle_cross_harness_switch_and_go_back() {
     assert_eq!(failed_sw.status, RequestStatus::Failed);
     assert_eq!(
         failed_sw.failure.as_ref().unwrap().kind,
-        FailureKind::AttnFailed
+        FailureKind::SwitchFailed
+    );
+    assert_eq!(
+        chat.head()
+            .await
+            .unwrap()
+            .pick_failure
+            .as_ref()
+            .map(|f| f.kind),
+        Some(FailureKind::SwitchFailed)
     );
 
     let (_, no_go_back) = chat
@@ -1742,5 +1751,161 @@ async fn stored_requests_settle_cross_harness_switch_and_go_back() {
             .details
             .contains("could not restore files"),
         "{unchanged_gb:?}"
+    );
+}
+
+#[tokio::test]
+async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
+    use attn_harness::chatlog::{PickChange, SettleModel};
+    use attn_harness::harness::Choice;
+    let (_folder, log) = new_log();
+    let chat = log.chat("c");
+    chat.hold("claude").await.unwrap();
+
+    let head = chat
+        .commit(Batch {
+            desired: Some(Desired {
+                harness: "claude".into(),
+                model: LaunchModel::recorded("m2"),
+                effort: "high".into(),
+                permission_mode: "accept_edits".into(),
+                ..Desired::default()
+            }),
+            applied: Some(Applied {
+                harness: "claude".into(),
+                model: "m1".into(),
+                effort: "low".into(),
+                permission_mode: "yolo".into(),
+                mode_tried: "acceptEdits".into(),
+                ..Applied::default()
+            }),
+            pick: Some(PickChange::OpenModel(Some("model/1".into()))),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    let gen1 = head.model_pick.generation;
+    assert!(head.model_pick.open);
+
+    let head = chat
+        .commit(Batch {
+            pick: Some(PickChange::OpenModel(Some("model/2".into()))),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    let head = chat
+        .commit(Batch {
+            settle_model: Some(SettleModel {
+                expected_gen: head.desired_gen,
+                harness: "claude".into(),
+                model: LaunchModel::recorded("m1"),
+                effort: "low".into(),
+                notice: None,
+                failed: Some((gen1, "stale model err".into())),
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(
+        head.pick_failure.is_none() && head.model_pick.open,
+        "stale settle_model gen must be ignored: {head:?}"
+    );
+
+    let head = chat
+        .commit(Batch {
+            applied: Some(Applied {
+                harness: "claude".into(),
+                model: "m2".into(),
+                effort: "high".into(),
+                permission_mode: "yolo".into(),
+                mode_tried: "acceptEdits".into(),
+                ..Applied::default()
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(
+        !head.model_pick.open,
+        "converging applied model/effort must close model_pick: {head:?}"
+    );
+    let head = chat
+        .commit(Batch {
+            settle_model: Some(SettleModel {
+                expected_gen: head.desired_gen,
+                harness: "claude".into(),
+                model: LaunchModel::recorded("m1"),
+                effort: "low".into(),
+                notice: None,
+                failed: Some((head.model_pick.generation, "drift after close".into())),
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(
+        head.pick_failure.is_none(),
+        "closed model_pick must reject failure settle: {head:?}"
+    );
+
+    let head = chat
+        .commit(Batch {
+            pick: Some(PickChange::OpenMode {
+                notice: Some("mode/1".into()),
+                before: "yolo".into(),
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(
+        head.applied.mode_tried.is_empty(),
+        "OpenMode must clear mode_tried: {head:?}"
+    );
+    let mode_gen1 = head.mode_pick.generation;
+    chat.commit(Batch {
+        pick: Some(PickChange::OpenMode {
+            notice: Some("mode/2".into()),
+            before: "yolo".into(),
+        }),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let head = chat
+        .commit(Batch {
+            pick: Some(PickChange::RefuseMode {
+                pick_gen: mode_gen1,
+                reason: "stale mode err".into(),
+                text: "stale".into(),
+                at: 10,
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(
+        head.pick_failure.is_none() && head.mode_pick.open,
+        "stale RefuseMode gen must be ignored: {head:?}"
+    );
+
+    chat.commit(Batch {
+        leaving: Some(Choice {
+            harness: "opencode".into(),
+            model: "m1".into(),
+            effort: String::new(),
+        }),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    chat.park("claude").await.unwrap();
+    chat.hold("opencode").await.unwrap();
+    let held = chat.head().await.unwrap();
+    assert!(
+        !held.mode_pick.open,
+        "cross-harness hold must close mode_pick: {held:?}"
     );
 }

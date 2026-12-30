@@ -10,6 +10,18 @@ use crate::view::{BackgroundTask, Exit, FileReport, PullRequest};
 type Files = Arc<BTreeMap<String, FileReport>>;
 
 impl Monitor {
+    pub async fn report_pick_failure(self: &Arc<Self>, failure: &str) -> bool {
+        let view = {
+            let mut locked = self.lock();
+            if locked.state.pick_failure == failure {
+                return true;
+            }
+            locked.state.pick_failure = failure.into();
+            locked.view()
+        };
+        self.publish(view).await
+    }
+
     pub async fn report_harness_title(self: &Arc<Self>, title: &str) -> bool {
         let view = {
             let mut locked = self.lock();

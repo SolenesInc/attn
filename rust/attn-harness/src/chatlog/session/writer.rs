@@ -7,9 +7,10 @@ use super::super::{
     Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Committed,
     CompactTrigger, Compaction, Data, Desired, DroppedCompaction, End, Ending, Failure,
     FailureKind, HANDED_ENTRY, Head, Hold, Input, InputChange, InputState, Kind,
-    Mark as JournalMark, NEWEST, NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote,
-    RequestCommand, RequestOutcome, RequestStatus, Result, SETTLED_REQUEST_WINDOW, Still,
-    StoredRequest, Wait, applied_in_session, conflict, optional_text, replace, sent_alone_end,
+    Mark as JournalMark, Model, NEWEST, NoMessage, NotRunning, Notice, NoticeEvent, Outcome,
+    PersonWrote, PickChange, RequestCommand, RequestOutcome, RequestStatus, Result,
+    SETTLED_REQUEST_WINDOW, Still, StoredRequest, Wait, applied_in_session, conflict,
+    optional_text, replace, sent_alone_end,
 };
 use super::{
     Held, InputPlace, InputRow, Kept, Mark, Parked, Placed, Said, SessionRef, Stored, lines_of,
@@ -194,7 +195,7 @@ impl Kept {
         }
         let head = &mut self.small.head;
         let fails_run = batch.fails_a_run();
-        let fails = fails_run && (head.leaving_for.is_none() || batch.stays);
+        let fails = fails_run && head.leaving_for.is_none();
         let waited = head.waits_after_failure;
         if goes_on_after_failure(&batch) {
             head.waits_after_failure = false;
@@ -220,27 +221,127 @@ impl Kept {
                 changed = true;
             }
         }
+        let mut unswitch_failure = None;
+        if let Some(pick) = batch.pick {
+            match pick {
+                PickChange::OpenModel(notice) => {
+                    head.pick_failure = None;
+                    head.model_pick.open(notice);
+                    changed = true;
+                }
+                PickChange::OpenMode { notice, before } => {
+                    head.pick_failure = None;
+                    if !before.is_empty() {
+                        head.applied.permission_mode = before;
+                    }
+                    head.applied.mode_tried.clear();
+                    head.mode_pick.open(notice);
+                    changed = true;
+                }
+                PickChange::ConfirmMode(g) => {
+                    if head.mode_pick.open && head.mode_pick.generation == g {
+                        head.mode_pick.close();
+                        changed = true;
+                    }
+                }
+                PickChange::RefuseMode {
+                    pick_gen,
+                    reason,
+                    text,
+                    at,
+                } => {
+                    if head.mode_pick.open && head.mode_pick.generation == pick_gen {
+                        if replace(
+                            &mut head.desired.permission_mode,
+                            head.applied.permission_mode.clone(),
+                        ) {
+                            head.desired_gen += 1;
+                        }
+                        let replace_id = head.mode_pick.close();
+                        head.pick_failure = Some(Failure::new(FailureKind::ModeFailed, reason));
+                        let fallback = format!("mode/failed/{}", head.position);
+                        self.replace_or_add(
+                            replace_id,
+                            Add {
+                                id: fallback,
+                                data: Data::Notice(Notice {
+                                    event: NoticeEvent::INFO,
+                                    text,
+                                    at,
+                                    ..Notice::default()
+                                }),
+                            },
+                        )?;
+                        changed = true;
+                    }
+                }
+                PickChange::Unswitch { why, at } => {
+                    let failure = Failure::new(FailureKind::SwitchFailed, why.clone());
+                    head.pick_failure = Some(failure.clone());
+                    unswitch_failure = Some(failure);
+                    let replace_id = head.model_pick.close();
+                    let restored = Model {
+                        harness: head.desired.harness.clone(),
+                        id: head.desired.model.id().into(),
+                        effort: head.desired.effort.clone(),
+                    };
+                    let fallback = format!("switch/failed/{}", head.position);
+                    self.replace_or_add(
+                        replace_id,
+                        Add {
+                            id: fallback,
+                            data: Data::Notice(Notice {
+                                event: NoticeEvent::MODEL,
+                                text: why,
+                                model: Some(restored),
+                                at,
+                                ..Notice::default()
+                            }),
+                        },
+                    )?;
+                    changed = true;
+                }
+                PickChange::ClearFailure => {
+                    changed |= replace(&mut head.pick_failure, None);
+                }
+            }
+        }
+        let head = &mut self.small.head;
         let applies = batch.applied.is_some();
         let mut settled = None;
         if let Some(settle) = batch.settle_model
             && head.leaving_for.is_none()
-            && head.desired_gen == settle.expected_gen
             && (head.desired.harness.is_empty() || head.desired.harness == settle.harness)
         {
-            let next = Desired {
-                harness: settle.harness.clone(),
-                model: settle.model,
-                effort: settle.effort,
-                ..head.desired.clone()
+            let apply_settle = match &settle.failed {
+                Some((pick_gen, _)) => {
+                    head.model_pick.open && head.model_pick.generation == *pick_gen
+                }
+                None => head.desired_gen == settle.expected_gen,
             };
-            if replace(&mut head.desired, next) {
-                head.desired_gen += 1;
-                settled = Some((settle.expected_gen, settle.harness));
-                changed = true;
-            }
-            if let Some(notice) = settle.notice {
-                self.add(notice)?;
-                changed = true;
+            if apply_settle {
+                let next = Desired {
+                    harness: settle.harness.clone(),
+                    model: settle.model,
+                    effort: settle.effort,
+                    ..head.desired.clone()
+                };
+                if replace(&mut head.desired, next) {
+                    head.desired_gen += 1;
+                    settled = Some((settle.expected_gen, settle.harness));
+                    changed = true;
+                }
+                if let Some((_, why)) = settle.failed {
+                    let replace_id = head.model_pick.close();
+                    head.pick_failure = Some(Failure::new(FailureKind::SwitchFailed, why));
+                    if let Some(add) = settle.notice {
+                        self.replace_or_add(replace_id, add)?;
+                    }
+                    changed = true;
+                } else if let Some(notice) = settle.notice {
+                    self.add(notice)?;
+                    changed = true;
+                }
             }
         }
         let run_end = batch.entries.iter().rev().find_map(|change| match change {
@@ -427,6 +528,14 @@ impl Kept {
             changed |= replace(&mut head.owed, None);
         }
         if let Some(applied) = batch.applied {
+            if head.model_pick.open
+                && head.leaving_for.is_none()
+                && applied.harness == head.desired.harness
+                && (head.desired.model.is_unknown() || head.desired.model.id() == applied.model)
+                && (head.desired.effort.is_empty() || head.desired.effort == applied.effort)
+            {
+                head.model_pick.close();
+            }
             changed |= replace(&mut head.applied, applied);
         }
         if let Some(background) = batch.background {
@@ -445,14 +554,7 @@ impl Kept {
             changed |= self.settle_pending(RequestCommand::Model, RequestStatus::Done, None);
         }
         if stayed {
-            let switch_failure = run_end.as_ref().and_then(|end| {
-                (end.outcome == Outcome::FAILED || end.failure.is_some()).then(|| {
-                    end.failure
-                        .clone()
-                        .unwrap_or_else(|| Failure::new(FailureKind::AttnFailed, end.why()))
-                })
-            });
-            let (status, failure) = match switch_failure {
+            let (status, failure) = match unswitch_failure {
                 Some(failure) => (RequestStatus::Failed, Some(failure)),
                 None => (RequestStatus::Done, None),
             };
@@ -601,6 +703,14 @@ impl Kept {
         }
         self.set(id, data);
         Ok(())
+    }
+
+    fn replace_or_add(&mut self, replace: String, add: Add) -> Result<()> {
+        if !replace.is_empty() && self.timeline.at(&replace).is_some() {
+            self.set(replace, add.data);
+            return Ok(());
+        }
+        self.add(add)
     }
 
     async fn entry_change(&mut self, change: Change) -> Result<()> {
@@ -1114,6 +1224,10 @@ impl Kept {
         head.applied = applied;
         head.position += 1;
         if was_leaving {
+            head.model_pick.notice.clear();
+            head.model_pick.open =
+                !head.desired.model.is_unknown() || !head.desired.effort.is_empty();
+            head.mode_pick.close();
             self.settle_pending(RequestCommand::Model, RequestStatus::Done, None);
         }
         (Some(left), true)

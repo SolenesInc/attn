@@ -31,6 +31,7 @@ impl RuntimeSnapshot {
                 quiet: self.quiet,
                 silent: self.silent,
                 failure: self.failure,
+                pick_failure: self.pick_failure,
                 ..StateView::default()
             },
             user_run: self.user_run,

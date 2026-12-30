@@ -1820,6 +1820,8 @@
       "not_started",
       "attn_failed",
       "storage_failed",
+      "switch_failed",
+      "mode_failed",
       "unknown"
     ],
     "type": "string"

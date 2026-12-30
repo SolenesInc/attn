@@ -1,10 +1,11 @@
 use attn_adapters::chatdef::{self, permission_mode};
 use attn_harness::chatlog::{
-    Add, AdmitRequest, Batch, Change, Conflict, Data, Notice, NoticeEvent, RequestCommand,
+    Add, AdmitRequest, Batch, Change, Conflict, Data, Notice, NoticeEvent, PickChange,
+    RequestCommand,
 };
 use attn_harness::{Error, cause};
 
-use super::model::pick_id;
+use super::model::{hide_notice, pick_id, pick_notice};
 use super::switch::switching;
 use super::{Harness, Step};
 
@@ -55,30 +56,58 @@ impl Harness {
                     .done_request(request, RequestCommand::PermissionMode)
                     .await;
             }
+            let confirmed = match head.mode_pick.open && !head.applied.permission_mode.is_empty() {
+                true => self.def().permission_mode(&head.applied.permission_mode),
+                false => current,
+            };
             let mut next = chat.desired_from(&head).await;
             next.permission_mode = mode.into();
-            let (by, from, to) = (&who.name, mode_name(current), mode_name(mode));
-            let notice = Notice {
-                event: NoticeEvent::INFO,
-                text: format!("{by} switched from {from} to {to}"),
-                author: Some(who.clone()),
-                at: chat.now(),
-                ..Notice::default()
+            let (entry, pick) = if head.mode_pick.open && mode == confirmed {
+                let notice = head.open_journal().is_some().then(String::new);
+                (
+                    hide_notice(&head.mode_pick, chat.now()),
+                    PickChange::OpenMode {
+                        notice,
+                        before: confirmed.into(),
+                    },
+                )
+            } else {
+                let (by, from, to) = (&who.name, mode_name(confirmed), mode_name(mode));
+                let notice = Notice {
+                    event: NoticeEvent::INFO,
+                    text: format!("{by} switched from {from} to {to}"),
+                    author: Some(who.clone()),
+                    at: chat.now(),
+                    ..Notice::default()
+                };
+                let agent_differs = self.def().modes.get(confirmed) != self.def().modes.get(mode);
+                let (change, notice_id) = pick_notice(&head.mode_pick, id.clone(), notice);
+                let pick = match agent_differs || head.mode_pick.open {
+                    true => PickChange::OpenMode {
+                        notice: Some(notice_id),
+                        before: confirmed.into(),
+                    },
+                    false => PickChange::ClearFailure,
+                };
+                (Some(change), pick)
             };
             let batch = Batch {
-                entries: vec![Change::Add(Add {
-                    id: id.clone(),
-                    data: Data::Notice(notice),
-                })],
+                entries: entry.into_iter().collect(),
                 desired: Some(next),
                 desired_expected_gen: Some(head.desired_gen),
+                pick: Some(pick),
                 request: (!request.is_empty())
                     .then(|| AdmitRequest::done(request, RequestCommand::PermissionMode)),
                 ..Batch::default()
             };
             match chat.log().commit_request(batch).await {
                 Err(err) if cause::<Conflict>(&*err).is_some() => {}
-                Ok((_, outcome)) => return outcome.request().into_result(),
+                Ok((_, outcome)) => {
+                    if !outcome.is_existing() {
+                        chat.sync_pick_failure().await;
+                    }
+                    return outcome.request().into_result();
+                }
                 Err(err) => return Err(err),
             }
         }
@@ -91,27 +120,70 @@ impl Step {
         self.chat.h.def().permission_mode(picked)
     }
 
-    /// Puts the agent in the chat's mode when it is not there, also while it works. Gives the agent's own word for the mode
-    /// that the agent is to be asked for.
-    pub fn sync_permission_mode(&mut self) -> Option<&'static str> {
+    pub fn desired_agent_mode(&self) -> &'static str {
         let modes = &self.chat.h.def().modes;
-        let mode = modes.get(self.permission_mode()).copied();
-        let mode = mode.unwrap_or_default();
-        if mode == self.applied.agent_mode {
+        modes
+            .get(self.permission_mode())
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub fn pending_permission_mode(&mut self) -> Option<&'static str> {
+        if matches!(self.batch.pick, Some(PickChange::RefuseMode { .. })) {
             return None;
         }
-        let mut applied = self.applied.clone();
-        applied.agent_mode = mode.into();
-        self.set_applied(applied);
+        let mode = self.desired_agent_mode();
+        if mode.is_empty() || mode == self.applied.agent_mode {
+            if self.head.mode_pick.open && !mode.is_empty() {
+                self.confirm_permission_mode(mode, true);
+            }
+            return None;
+        }
+        if !self.head.mode_pick.open && mode == self.applied.mode_tried {
+            return None;
+        }
         Some(mode)
     }
 
-    pub fn permission_mode_refused(&mut self, id: &str, at: i64, reason: &str) {
+    pub fn confirm_permission_mode(&mut self, agent_mode: &str, final_step: bool) {
+        let mut applied = self.applied.clone();
+        applied.agent_mode = agent_mode.into();
+        applied.mode_tried.clear();
+        if final_step {
+            applied.permission_mode = self.permission_mode().into();
+            if self.head.mode_pick.open {
+                self.batch.pick = Some(PickChange::ConfirmMode(self.head.mode_pick.generation));
+            }
+        }
+        self.set_applied(applied);
+    }
+
+    pub fn permission_mode_tried(&mut self, agent_mode: &str) {
+        let mut applied = self.applied.clone();
+        applied.mode_tried = agent_mode.into();
+        self.set_applied(applied);
+    }
+
+    pub fn permission_mode_refused(&mut self, id: &str, at: i64, reason: &str, pick_gen: i64) {
+        if self.head.mode_pick.generation != pick_gen {
+            return;
+        }
         let name = &self.chat.h.def().harness.display_name;
         let mode = mode_name(self.permission_mode());
+        let text = format!("{name} did not switch to {mode}: {reason}");
+        if self.head.mode_pick.open {
+            self.desired.permission_mode = self.applied.permission_mode.clone();
+            self.batch.pick = Some(PickChange::RefuseMode {
+                pick_gen,
+                reason: reason.into(),
+                text,
+                at,
+            });
+            return;
+        }
         let notice = Notice {
             event: NoticeEvent::INFO,
-            text: format!("{name} did not switch to {mode}: {reason}"),
+            text,
             at,
             ..Notice::default()
         };

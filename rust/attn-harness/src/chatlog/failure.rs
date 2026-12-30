@@ -24,6 +24,8 @@ names! {
         NotStarted = "not_started",
         AttnFailed = "attn_failed",
         StorageFailed = "storage_failed",
+        SwitchFailed = "switch_failed",
+        ModeFailed = "mode_failed",
         Unknown = "unknown",
     }
 
@@ -55,6 +57,8 @@ impl FailureKind {
             FailureKind::NotStarted => "The agent did not start.",
             FailureKind::AttnFailed => "attn could not go on with this chat.",
             FailureKind::StorageFailed => "attn could not save this chat.",
+            FailureKind::SwitchFailed => "Could not switch the model.",
+            FailureKind::ModeFailed => "Could not change the mode.",
             FailureKind::Unknown => "Something went wrong.",
         }
     }
@@ -68,6 +72,7 @@ impl FailureKind {
             FailureKind::ModelNotOffered => &[FailureStep::ChooseModel],
             FailureKind::ContextFull => &[FailureStep::Compact],
             FailureKind::NotStarted => &[FailureStep::Install, FailureStep::Retry],
+            FailureKind::SwitchFailed | FailureKind::ModeFailed => &[FailureStep::Details],
             FailureKind::AgentExited
             | FailureKind::AgentSilent
             | FailureKind::AttnFailed
@@ -91,6 +96,8 @@ impl FailureKind {
             | FailureKind::AgentSilent
             | FailureKind::AttnFailed
             | FailureKind::StorageFailed
+            | FailureKind::SwitchFailed
+            | FailureKind::ModeFailed
             | FailureKind::Unknown => false,
         }
     }

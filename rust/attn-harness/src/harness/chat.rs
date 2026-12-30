@@ -90,6 +90,7 @@ pub trait ChatPart: Send + Sync {
         ctx: &'a CancelCtx,
         session: &'a str,
         request: &'a str,
+        target: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
     /// Ends what waits for the user's next act: the hold of their Stop, and a refused start.

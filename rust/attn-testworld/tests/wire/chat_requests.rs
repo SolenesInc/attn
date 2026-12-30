@@ -852,7 +852,12 @@ fn a_switch_request_that_fails_settles_failed_with_failure_and_replays_on_retry(
     let failed = request_of(&state, switch_id).unwrap();
     assert_eq!(failed.command, "model");
     let failure = failed.failure.as_ref().expect("failed switch failure");
-    assert_eq!(failure.kind, "attn_failed", "{failure:?}");
+    assert_eq!(failure.kind, "switch_failed", "{failure:?}");
+    assert_eq!(
+        state.pick_failure.as_ref().map(|f| f.kind.as_str()),
+        Some("switch_failed"),
+        "{state:?}"
+    );
     assert!(
         failure
             .details
@@ -875,7 +880,7 @@ fn a_switch_request_that_fails_settles_failed_with_failure_and_replays_on_retry(
     assert_eq!(
         app.chat_shows(&chat)
             .into_iter()
-            .filter(|row| row.starts_with("end: "))
+            .filter(|row| row.contains("The switch to OpenCode failed"))
             .count(),
         1,
         "retrying failed switch request id must not start another switch"
@@ -1545,7 +1550,7 @@ fn a_switch_whose_start_batch_fails_unswitches_settles_failed_and_replays_on_ret
         "switch whose start_batch fails must settle failed and reply error: {first:?}"
     );
     let failure = first.failure.as_ref().expect("switch failure");
-    assert_eq!(failure.kind, "attn_failed", "{failure:?}");
+    assert_eq!(failure.kind, "switch_failed", "{failure:?}");
     assert!(
         failure
             .details

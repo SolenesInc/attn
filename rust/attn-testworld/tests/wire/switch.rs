@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use attn_protocol::{ChatResultMessage, ChatState};
+use attn_protocol::{ChatDismissFailureMessage, ChatResultMessage, ChatState};
 use attn_testworld::{App, CLAUDE, CODEX, OPENCODE, PI, World};
 
 use crate::go_back::says;
@@ -26,16 +26,36 @@ fn await_harness(w: &mut World, chat: &str, harness: &str) {
 }
 
 fn failures(shown: &[String]) -> Vec<&String> {
-    let shown = shown.iter();
-    shown.filter(|row| row.starts_with("end: ")).collect()
+    shown
+        .iter()
+        .filter(|row| {
+            row.starts_with("end: ")
+                || row.contains("still has this chat")
+                || row.contains("The chat stays with the harness")
+                || row.contains("could not take it over")
+        })
+        .collect()
 }
 
 /// The chat still answers on Codex, and shows why the switch failed.
 fn codex_goes_on(w: &mut World, app: &App, chat: &str, why: &str) {
-    let shown = app.await_chat_row(chat, "end: ");
+    let shown = app
+        .watch_chat(chat)
+        .await_shown(|shown| !failures(shown).is_empty());
     await_harness(w, chat, CODEX);
+    assert!(
+        !shown.iter().any(|row| row.starts_with("end: ")),
+        "failed switch must not write a run end: {shown:?}"
+    );
     let failed = failures(&shown);
     assert!(failed.len() == 1 && failed[0].contains(why), "{shown:?}");
+    assert_eq!(
+        app.chat_state(chat)
+            .pick_failure
+            .as_ref()
+            .map(|f| f.kind.as_str()),
+        Some("switch_failed")
+    );
     says(w, app, chat, "go on");
     let read = w.last_chat_prompt();
     assert_eq!(read.text, "go on");
@@ -76,7 +96,8 @@ fn a_chat_that_never_ran_has_the_model_that_was_picked_for_it_after_a_switch_tha
     w.advance(SWITCH_TRIPWIRE);
     held.release();
     assert_eq!(before.0, CODEX);
-    app.await_chat_row(&chat, "end: ");
+    app.watch_chat(&chat)
+        .await_shown(|shown| !failures(shown).is_empty());
     let has_it_again = |state: &ChatState| picked(state) == before;
     app.watch_chat(&chat).await_state(has_it_again);
 }
@@ -219,11 +240,15 @@ fn the_last_quick_pick_has(w: &mut World, app: &App, chat: &str) {
         let switched = shown.iter().filter_map(|row| row.split_once(" switched "));
         switched.map(|(_, to)| to.to_string()).collect()
     };
-    let all = |shown: &[String]| switches(shown).len() == 3;
-    let shown = app.watch_chat(chat).await_shown(all);
-    let last = switches(&shown).pop().unwrap();
-    assert!(last.contains(" to Pi"), "{shown:?}");
     await_harness(w, chat, PI);
+    let shown = app
+        .watch_chat(chat)
+        .await_shown(|shown| switches(shown).last().is_some_and(|s| s.contains(" to Pi")));
+    let sw = switches(&shown);
+    assert!(
+        !sw.is_empty() && sw.len() <= 3 && sw.last().unwrap().contains(" to Pi"),
+        "quick picks should end on Pi without extra rows: {shown:?}"
+    );
 }
 
 #[test]
@@ -240,4 +265,181 @@ fn a_pick_beside_a_switch_that_the_disk_fails_is_answered() {
     held.release();
     let answered = app.await_event("chat_result", |result: &ChatResultMessage| !result.success);
     assert_eq!(answered.failure.unwrap().kind, "storage_failed");
+}
+
+#[test]
+fn waiting_words_are_answered_on_old_harness_after_switch_timeout_and_give_up() {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    says(&w, &app, &chat, "first");
+    let left = w.pause_at("chat-switch-left");
+    app.pick_harness(&chat, OPENCODE);
+    let held = left.held();
+    app.say_to_chat(&chat, "waiting during timeout");
+    w.advance(SWITCH_TRIPWIRE);
+    held.release();
+    app.await_chat_row(&chat, "assistant: you said: waiting during timeout");
+    await_harness(&mut w, &chat, CODEX);
+    assert_eq!(
+        app.chat_state(&chat)
+            .pick_failure
+            .as_ref()
+            .map(|f| f.kind.as_str()),
+        Some("switch_failed")
+    );
+
+    let mut w2 = World::new(&[CODEX, OPENCODE]);
+    let app2 = w2.app();
+    let chat2 = w2.codex_chat(&app2);
+    says(&w2, &app2, &chat2, "first");
+    let left2 = w2.pause_at("chat-switch-left");
+    app2.pick_harness(&chat2, OPENCODE);
+    let held2 = left2.held();
+    app2.say_to_chat(&chat2, "waiting across restarts");
+    w2.kill();
+    drop(held2);
+    left2.disarm();
+
+    for _ in 1..RESTARTS_THAT_GIVE_A_TASK_UP {
+        w2.start_into_crash("chat-switch-left");
+    }
+    w2.start();
+    let app2 = w2.app();
+    app2.await_chat_row(&chat2, "assistant: you said: waiting across restarts");
+    await_harness(&mut w2, &chat2, CODEX);
+    assert_eq!(
+        app2.chat_state(&chat2)
+            .pick_failure
+            .as_ref()
+            .map(|f| f.kind.as_str()),
+        Some("switch_failed")
+    );
+}
+
+#[test]
+fn pick_failure_persists_across_restart_broadcasts_to_two_apps_opens_no_turn_and_clears() {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let app1 = w.app();
+    let app2 = w.app();
+    let chat = w.codex_chat(&app1);
+    let before = app2.await_shown(&chat, |s| s.state == "idle");
+
+    let left = w.pause_at("chat-switch-left");
+    app1.pick_harness(&chat, OPENCODE);
+    let held = left.held();
+    w.advance(SWITCH_TRIPWIRE);
+    held.release();
+
+    app1.await_shown(&chat, |s| {
+        s.pick_failure.as_deref() == Some("switch_failed")
+    });
+    let seen = app2.await_session(&chat, |s| {
+        s.pick_failure.as_deref() == Some("switch_failed")
+    });
+    assert_eq!(
+        seen.failure, None,
+        "pick failure must not set Session.failure"
+    );
+    assert_eq!(
+        seen.turn_opened_at, before.turn_opened_at,
+        "pick failure must not open a turn: {seen:?}"
+    );
+    assert_eq!(
+        seen.turn_owed, before.turn_owed,
+        "pick failure must not change turn_owed: {seen:?}"
+    );
+    assert_eq!(
+        seen.state_since, before.state_since,
+        "pick failure must not touch state_since: {seen:?}"
+    );
+
+    says(&w, &app1, &chat, "turn while failed");
+    let working = app2.await_state_after(&seen, |s| s.state == "working");
+    let after_turn = app2.await_state_after(&working, |s| s.state == "idle");
+    assert_eq!(
+        after_turn.pick_failure.as_deref(),
+        Some("switch_failed"),
+        "Session.pick_failure must survive idle -> working -> idle: {after_turn:?}"
+    );
+
+    w.restart();
+    let app3 = w.app();
+    let app4 = w.app();
+    let after_restart = app3.await_shown(&chat, |s| {
+        s.pick_failure.as_deref() == Some("switch_failed")
+    });
+    assert_eq!(after_restart.failure, None);
+
+    let dismiss = ChatDismissFailureMessage {
+        request_id: "dismiss-pick-1".into(),
+        session_id: chat.clone(),
+        target: Some("pick".into()),
+        ..ChatDismissFailureMessage::new()
+    };
+    let reply: ChatResultMessage =
+        app3.request(&dismiss, "chat_result", |r: &ChatResultMessage| {
+            r.request_id == dismiss.request_id
+        });
+    assert!(reply.success, "{reply:?}");
+    app3.await_shown(&chat, |s| s.pick_failure.is_none());
+    app4.await_shown(&chat, |s| s.pick_failure.is_none());
+
+    w.restart();
+    let app5 = w.app();
+    app5.await_shown(&chat, |s| s.pick_failure.is_none());
+
+    let left = w.pause_at("chat-switch-left");
+    app5.pick_harness(&chat, OPENCODE);
+    let held = left.held();
+    w.advance(SWITCH_TRIPWIRE);
+    held.release();
+    app5.await_shown(&chat, |s| {
+        s.pick_failure.as_deref() == Some("switch_failed")
+    });
+
+    app5.pick_harness(&chat, OPENCODE);
+    app5.await_shown(&chat, |s| s.agent == OPENCODE && s.pick_failure.is_none());
+    w.restart();
+    let app6 = w.app();
+    app6.await_shown(&chat, |s| s.agent == OPENCODE && s.pick_failure.is_none());
+}
+
+#[test]
+fn pick_failure_sync_under_concurrent_dismiss_matches_chat_head() {
+    let mut w = World::new(&[CODEX, OPENCODE]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    let report = w.pause_at("chat-pick-failure-report");
+    let left = w.pause_at("chat-switch-left");
+    app.pick_harness(&chat, OPENCODE);
+    let held_left = left.held();
+    w.advance(SWITCH_TRIPWIRE);
+    held_left.release();
+
+    let held_report = report.held();
+    let dismiss = ChatDismissFailureMessage {
+        request_id: "dismiss-during-report".into(),
+        session_id: chat.clone(),
+        target: Some("pick".into()),
+        ..ChatDismissFailureMessage::new()
+    };
+    app.send(&dismiss);
+    app.watch_chat(&chat)
+        .await_state(|s| s.pick_failure.is_none());
+
+    held_report.release();
+    report.disarm();
+    left.disarm();
+    let reply: ChatResultMessage = app.await_event("chat_result", |r: &ChatResultMessage| {
+        r.request_id == dismiss.request_id
+    });
+    assert!(reply.success, "{reply:?}");
+
+    w.settle();
+    let after = w.app().await_shown(&chat, |s| s.id == chat);
+    assert_eq!(
+        after.pick_failure, None,
+        "Session.pick_failure must match cleared Head.pick_failure: {after:?}"
+    );
 }

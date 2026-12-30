@@ -89,6 +89,8 @@ in `native/crates/attn-app/src/chat/failure.rs`.
 | `not_started` | The program did not start |
 | `attn_failed` | attn could not go on with the chat |
 | `storage_failed` | attn could not read or write the chat log |
+| `switch_failed` | A model, effort, or cross-harness switch failed after being accepted; kept in `Head.pick_failure` (`ChatState.pick_failure`, `Session.pick_failure`), independent of run failures |
+| `mode_failed` | A permission mode change failed after being accepted; kept in `Head.pick_failure` (`ChatState.pick_failure`, `Session.pick_failure`), independent of run failures |
 | `unknown` | Nothing above |
 
 An agent that owes attn an answer has a deadline, kept in the head of the chat

@@ -1238,6 +1238,9 @@ pub(crate) fn body(
             .or_else(|| failure.filter(|_| !card_shown))?;
         Some(failure.bar((pane, session), failure.is_open(tile, session), t))
     });
+    let pick_bar = chip
+        .and_then(|chip| chip.pick_failure.as_ref())
+        .map(|failure| failure.pick_bar((pane, session), failure.is_open(tile, session), t));
     let meter = state_line::context_meter(pane, chat, t);
     let bot_name = bot.map(|b| b.name.as_str());
     let chat_column = col()
@@ -1256,6 +1259,7 @@ pub(crate) fn body(
             (chip, bar, live_card, meter),
             (
                 place::panel(facts, tiles, (pane, session), chat, talk, t),
+                pick_bar,
                 bot_name,
                 still,
             ),
@@ -1294,6 +1298,7 @@ pub(crate) struct Chip {
     pub(crate) session: String,
     words: Option<ChipWords>,
     failure: Option<failure::Failure>,
+    pick_failure: Option<failure::Failure>,
     warning: Option<failure::Failure>,
 }
 
@@ -1303,6 +1308,7 @@ pub(crate) fn chips(state: &State) -> Vec<Chip> {
             session: session.clone(),
             words: crate::settings::route::chip_words_of(state, &talk::model_target(session)),
             failure: failure::standing(state, session),
+            pick_failure: failure::pick(state, session),
             warning: failure::warning(state, session),
         })
         .collect()
@@ -1651,7 +1657,10 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         let tile = state.window.desk.chats.tiles.get(&session);
         let working = chat.zip(tile).is_some_and(|(chat, tile)| tile.works(chat));
         let stopping = chat.is_some_and(|chat| talk::stopping(chat));
-        if (!working || stopping) && talk::close_refused(state, &session, tx) {
+        if (!working || stopping)
+            && (talk::close_refused(state, &session, tx)
+                || failure::close_pick(state, &session, tx))
+        {
             state.tick(tx);
             return true;
         }
@@ -1681,6 +1690,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 return true;
             }
             if talk::close_refused(state, &session, tx)
+                || failure::close_pick(state, &session, tx)
                 || failure::close_failure(state, &session, tx)
             {
                 state.tick(tx);

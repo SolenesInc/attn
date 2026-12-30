@@ -127,11 +127,20 @@ async fn a_session_whose_chat_failed_says_so_when_it_is_read_again() {
         ..Session::default()
     };
     store.add_checked(chat, "Chat").await.unwrap();
-    for (saved, read) in [("rate_limited", Some("rate_limited")), ("", None)] {
+    for (saved, read, pick, read_pick) in [
+        (
+            "rate_limited",
+            Some("rate_limited"),
+            "switch_failed",
+            Some("switch_failed"),
+        ),
+        ("", None, "", None),
+    ] {
         let bundle = SessionRuntimeBundle {
             runtime: Some(SessionRuntimeState {
                 state: "idle".into(),
                 failure: saved.into(),
+                pick_failure: pick.into(),
                 ..SessionRuntimeState::default()
             }),
             ..SessionRuntimeBundle::default()
@@ -144,8 +153,10 @@ async fn a_session_whose_chat_failed_says_so_when_it_is_read_again() {
             .sessions("")
             .await
             .into_iter()
-            .find(|s| s.id == "chat");
-        assert_eq!(session.unwrap().failure.as_deref(), read);
+            .find(|s| s.id == "chat")
+            .unwrap();
+        assert_eq!(session.failure.as_deref(), read);
+        assert_eq!(session.pick_failure.as_deref(), read_pick);
     }
 }
 

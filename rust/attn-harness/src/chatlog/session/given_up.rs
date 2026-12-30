@@ -2,7 +2,7 @@ use super::super::go_back::Side;
 use super::super::{
     Add, Approval, ApprovalState, Attn, Batch, CallStatus, Change, Compaction, Data, End, Failure,
     FailureKind, HANDED_ENTRY, Head, Input, InputChange, InputState, Move, NEWEST, Notice,
-    NoticeEvent, Outcome, Result, User, Withdrawn,
+    NoticeEvent, Outcome, PickChange, Result, User, Withdrawn,
 };
 use super::Kept;
 
@@ -123,18 +123,14 @@ pub fn starts_over(input: &str, why: &str, at: i64) -> Change {
 
 /// Ends the switch of a chat, which this harness has now.
 pub fn unswitched(head: &Head, harness: &str, why: String, at: i64) -> Batch {
-    let end = End {
-        harness: harness.into(),
-        not_started: true,
-        at,
-        ..End::failed(Failure::new(FailureKind::AttnFailed, why))
-    };
+    let desired = head
+        .picked_before
+        .clone()
+        .filter(|before| before.harness.is_empty() || before.harness == harness);
     Batch {
         stays: true,
-        entries: vec![Change::Add(Add {
-            id: format!("end/switch/{}", head.position),
-            data: Data::End(end),
-        })],
+        desired,
+        pick: Some(PickChange::Unswitch { why, at }),
         ..Batch::default()
     }
 }

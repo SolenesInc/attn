@@ -1,8 +1,8 @@
 use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    self, Add, AdmitRequest, Batch, Change, Data, Desired, FailureKind, Head, Model, NEWEST,
-    Notice, NoticeEvent, RequestCommand, SlashCommand,
+    self, Add, AdmitRequest, Applied, Batch, Change, Data, Desired, FailureKind, Head, Model,
+    NEWEST, Notice, NoticeEvent, OpenPick, PickChange, RequestCommand, SlashCommand,
 };
 use attn_harness::harness::{Choice, LaunchRequest, ModelGiven};
 use attn_rt::golang::quote;
@@ -12,8 +12,39 @@ use super::switch::switching;
 use super::{Chat, Harness};
 
 /// What the chat runs on, or is to run on.
-pub(super) fn from_model(head: &Head) -> Option<Model> {
-    let (desired, applied) = (&head.desired, &head.applied);
+pub(super) fn pick_notice(pick: &OpenPick, fresh_id: String, notice: Notice) -> (Change, String) {
+    if pick.open && !pick.notice.is_empty() {
+        let id = pick.notice.clone();
+        (
+            Change::Set {
+                id: id.clone(),
+                data: Data::Notice(notice),
+            },
+            id,
+        )
+    } else {
+        (
+            Change::Add(Add {
+                id: fresh_id.clone(),
+                data: Data::Notice(notice),
+            }),
+            fresh_id,
+        )
+    }
+}
+
+pub(super) fn hide_notice(pick: &OpenPick, at: i64) -> Option<Change> {
+    (pick.open && !pick.notice.is_empty()).then(|| Change::Set {
+        id: pick.notice.clone(),
+        data: Data::Notice(Notice {
+            event: NoticeEvent::HIDDEN,
+            at,
+            ..Notice::default()
+        }),
+    })
+}
+
+fn model_of(desired: &Desired, applied: &Applied) -> Option<Model> {
     if desired.harness.is_empty() {
         return (!applied.harness.is_empty()).then(|| Model {
             harness: applied.harness.clone(),
@@ -22,15 +53,39 @@ pub(super) fn from_model(head: &Head) -> Option<Model> {
         });
     }
     let same = applied.harness == desired.harness;
-    let or_applied = |desired: &str, applied: &str| match desired.is_empty() && same {
-        true => applied.to_string(),
-        false => desired.to_string(),
+    let or_applied = |want: &str, has: &str| match want.is_empty() && same {
+        true => has.to_string(),
+        false => want.to_string(),
     };
     Some(Model {
         harness: desired.harness.clone(),
         id: or_applied(desired.model.id(), &applied.model),
         effort: or_applied(&desired.effort, &applied.effort),
     })
+}
+
+pub(super) fn running_model(head: &Head) -> Option<Model> {
+    if head.model_pick.open {
+        if let Some(before) = head
+            .picked_before
+            .as_ref()
+            .filter(|b| !b.harness.is_empty())
+        {
+            return model_of(before, &head.applied);
+        }
+        if !head.applied.harness.is_empty() {
+            return Some(Model {
+                harness: head.applied.harness.clone(),
+                id: head.applied.model.clone(),
+                effort: head.applied.effort.clone(),
+            });
+        }
+    }
+    from_model(head)
+}
+
+pub(super) fn from_model(head: &Head) -> Option<Model> {
+    model_of(&head.desired, &head.applied)
 }
 
 pub(super) async fn commands_of(
@@ -219,26 +274,40 @@ impl Harness {
             effort: effort.into(),
         };
         let who = self.person().await;
-        let from = from_model(&head).filter(|from| from.harness != *id);
-        let text = match &from {
-            Some(from) => chat.switched(&who.name, Some(from), &picked).await,
-            None => String::new(),
-        };
-        let asked = Notice {
-            event: NoticeEvent::MODEL,
-            author: Some(who),
-            model: Some(picked),
-            text,
-            at: chat.now(),
-            ..Notice::default()
+        let running = running_model(&head);
+        let back_to_running = head.model_pick.open
+            && running.as_ref().is_some_and(|run| {
+                run.harness == picked.harness
+                    && (picked.id.is_empty() || run.id == picked.id)
+                    && run.effort == picked.effort
+            });
+        let (entry, pick) = if back_to_running {
+            (
+                hide_notice(&head.model_pick, chat.now()),
+                PickChange::OpenModel(None),
+            )
+        } else {
+            let from = running.filter(|from| from.harness != *id);
+            let text = match &from {
+                Some(from) => chat.switched(&who.name, Some(from), &picked).await,
+                None => String::new(),
+            };
+            let asked = Notice {
+                event: NoticeEvent::MODEL,
+                author: Some(who),
+                model: Some(picked),
+                text,
+                at: chat.now(),
+                ..Notice::default()
+            };
+            let (change, notice_id) = pick_notice(&head.model_pick, pick_id("model"), asked);
+            (Some(change), PickChange::OpenModel(Some(notice_id)))
         };
         let batch = Batch {
-            entries: vec![Change::Add(Add {
-                id: pick_id("model"),
-                data: Data::Notice(asked),
-            })],
+            entries: entry.into_iter().collect(),
             desired: Some(next),
             stays,
+            pick: Some(pick),
             request: (!request.is_empty())
                 .then(|| AdmitRequest::done(request, RequestCommand::Model)),
             ..Batch::default()
@@ -248,6 +317,7 @@ impl Harness {
             return outcome.request().into_result().map(|()| model);
         }
         chat.clear_start_refusal();
+        chat.sync_pick_failure().await;
         chat.sync_compact_timer(ctx).await;
         Ok(model)
     }

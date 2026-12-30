@@ -18,8 +18,8 @@ use super::{
 use crate::Error;
 use crate::chat_commands::is_builtin_command;
 use crate::chatlog::{
-    self, Applied, BackgroundTask, Chat, CompactTrigger, Data, Desired, End, Entry, Input, Notice,
-    NoticeEvent, Outcome, Read, SlashCommands, TreeAt, Usage,
+    self, Applied, BackgroundTask, Chat, CompactTrigger, Data, Desired, End, Entry, Failure, Input,
+    Notice, NoticeEvent, Outcome, Read, SlashCommands, TreeAt, Usage,
 };
 use crate::harness::TurnUse;
 
@@ -139,6 +139,7 @@ struct View {
     harness_commands: Vec<ChatSlashCommand>,
     commands: Arc<[ChatSlashCommand]>,
     requests: Arc<BTreeMap<String, ChatRequest>>,
+    pick_failure: Option<Failure>,
 }
 
 struct Compacting {
@@ -162,6 +163,7 @@ impl View {
             background: newest.background,
             tree: newest.tree,
             requests: newest.requests,
+            pick_failure: newest.pick_failure,
             ..View::default()
         };
         if view.turned_at != 0 {
@@ -380,6 +382,7 @@ impl View {
         self.background = read.background;
         self.tree = read.tree;
         self.requests = read.requests;
+        self.pick_failure = read.pick_failure;
         if self.left(&self.commands_harness) {
             self.commands_harness.clear();
             self.harness_commands.clear();
@@ -531,6 +534,7 @@ impl View {
             since: nonzero(task.started),
         });
         state.background = some(tasks.collect());
+        state.pick_failure = self.pick_failure.as_ref().map(Failure::wire);
         state
     }
 }

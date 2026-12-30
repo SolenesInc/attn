@@ -2352,7 +2352,7 @@
     ],
     "rows": [
       "chat chat: position=171 | journal_offset=2076 | out_seq=45 | applied.agent=<agent3>",
-      "new table=waiting | chat=chat | rpc_id=45 | method=session/set_config_option | input=",
+      "new table=waiting | chat=chat | rpc_id=45 | method=session/set_config_option | input=model/1",
       "gone waiting chat 44"
     ],
     "at": [

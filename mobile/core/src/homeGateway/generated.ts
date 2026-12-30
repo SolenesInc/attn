@@ -1193,6 +1193,7 @@ export enum HomeGatewayChatFailureKind {
     AttnFailed = "attn_failed",
     ContextFull = "context_full",
     KeyRefused = "key_refused",
+    ModeFailed = "mode_failed",
     ModelNotOffered = "model_not_offered",
     NoCredit = "no_credit",
     NotStarted = "not_started",
@@ -1200,6 +1201,7 @@ export enum HomeGatewayChatFailureKind {
     RateLimited = "rate_limited",
     SignedOut = "signed_out",
     StorageFailed = "storage_failed",
+    SwitchFailed = "switch_failed",
     Unknown = "unknown",
 }
 
@@ -6915,6 +6917,7 @@ const typeMap: any = {
         "attn_failed",
         "context_full",
         "key_refused",
+        "mode_failed",
         "model_not_offered",
         "no_credit",
         "not_started",
@@ -6922,6 +6925,7 @@ const typeMap: any = {
         "rate_limited",
         "signed_out",
         "storage_failed",
+        "switch_failed",
         "unknown",
     ],
     "HomeGatewayChatFailureStep": [

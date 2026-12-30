@@ -142,6 +142,15 @@ pub trait Events: Send + Sync {
 
     fn named<'a>(&'a self, session: &'a str, title: &'a str) -> BoxFuture<'a, ()>;
 
+    /// Reports the chat's standing pick failure (switch_failed / mode_failed), or None once cleared.
+    fn pick_failure<'a>(
+        &'a self,
+        _session: &'a str,
+        _failure: Option<FailureKind>,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
     fn moved<'a>(&'a self, from: &'a Reporter, to: Move) -> BoxFuture<'a, Option<Receipt>>;
 
     fn started(&self, started: StartedConversation) -> BoxFuture<'_, Option<Receipt>>;

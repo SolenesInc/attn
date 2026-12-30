@@ -87,6 +87,7 @@ fn given_runtime(given: &Fields) -> SessionRuntimeState {
         notification_stop: given.flag("NotificationStop"),
         judged_through: given.at("JudgedThrough"),
         failure: given.text("Failure"),
+        pick_failure: given.text("PickFailure"),
     }
 }
 
@@ -612,7 +613,7 @@ async fn runtime(
                 "conversation_transcript_path": of.conversation_transcript_path,
                 "server_completion": of.server_completion, "background": of.background,
                 "notification_stop": of.notification_stop, "judged_through": time(of.judged_through),
-                "failure": of.failure,
+                "failure": of.failure, "pick_failure": of.pick_failure,
             }))
         }
         "HasSessionRuntime" => told(store.has_session_runtime(&given.text()).await),

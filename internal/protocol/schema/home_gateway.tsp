@@ -600,6 +600,7 @@ model HomeGatewayChatResult {
 enum HomeGatewayChatFailureKind {
   signed_out, key_refused, no_credit, rate_limited, overloaded, model_not_offered,
   context_full, agent_exited, agent_silent, not_started, attn_failed, storage_failed,
+  switch_failed, mode_failed,
   failure_unknown: "unknown",
 }
 

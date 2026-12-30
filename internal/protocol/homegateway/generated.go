@@ -1064,6 +1064,7 @@ const HomeGatewayChatFailureKindAgentSilent HomeGatewayChatFailureKind = "agent_
 const HomeGatewayChatFailureKindAttnFailed HomeGatewayChatFailureKind = "attn_failed"
 const HomeGatewayChatFailureKindContextFull HomeGatewayChatFailureKind = "context_full"
 const HomeGatewayChatFailureKindKeyRefused HomeGatewayChatFailureKind = "key_refused"
+const HomeGatewayChatFailureKindModeFailed HomeGatewayChatFailureKind = "mode_failed"
 const HomeGatewayChatFailureKindModelNotOffered HomeGatewayChatFailureKind = "model_not_offered"
 const HomeGatewayChatFailureKindNoCredit HomeGatewayChatFailureKind = "no_credit"
 const HomeGatewayChatFailureKindNotStarted HomeGatewayChatFailureKind = "not_started"
@@ -1071,6 +1072,7 @@ const HomeGatewayChatFailureKindOverloaded HomeGatewayChatFailureKind = "overloa
 const HomeGatewayChatFailureKindRateLimited HomeGatewayChatFailureKind = "rate_limited"
 const HomeGatewayChatFailureKindSignedOut HomeGatewayChatFailureKind = "signed_out"
 const HomeGatewayChatFailureKindStorageFailed HomeGatewayChatFailureKind = "storage_failed"
+const HomeGatewayChatFailureKindSwitchFailed HomeGatewayChatFailureKind = "switch_failed"
 const HomeGatewayChatFailureKindUnknown HomeGatewayChatFailureKind = "unknown"
 
 type HomeGatewayChatFailureStep string

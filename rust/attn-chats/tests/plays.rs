@@ -1349,6 +1349,61 @@ async fn in_doubt_attnx_non_person_steer_give_up_stops_on_open_before_new_submit
     stage.end().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_claude_model_refusal_replaces_line_sets_pick_failure_and_clears() {
+    let mut stage = Stage::new("claude", None);
+    play::late_press::claude_late_model_refusal_replaces_line_sets_pick_failure_and_clears(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_claude_two_step_mode_refusal_and_mid_turn_mode_bar() {
+    let mut stage = Stage::new("claude", None);
+    play::late_press::claude_two_step_mode_refusal_restores_once_and_mid_turn_mode_bar_survives_end(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_claude_overlapping_model_mode_and_run_failure_independence() {
+    let mut stage = Stage::new("claude", None);
+    play::late_press::claude_overlapping_model_and_mode_and_run_failure_independence(&mut stage)
+        .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_mode_ok_stale_refusal_and_two_step_model_effort() {
+    let mut stage = Stage::new("opencode", None);
+    play::late_press::acp_mode_ok_stale_refusal_unoffered_startup_and_submodel_after_hold(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_codex_shared_agent_mode_refusal_reverts_to_current_not_stale_applied() {
+    let mut stage = Stage::new("codex", None);
+    play::late_press::codex_shared_agent_mode_refusal_reverts_to_current_not_stale_applied(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_idle_mode_pick_rpc_err_reverts() {
+    let mut stage = Stage::new("opencode", None);
+    play::late_press::acp_idle_mode_pick_rpc_err_reverts(&mut stage).await;
+    stage.end().await;
+}
+
 /// With ATTN_HARNESS_TABLE_WRITE set, it writes the table instead of comparing.
 #[tokio::test]
 async fn the_guide_shows_what_each_harness_can_do() {

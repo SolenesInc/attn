@@ -189,11 +189,17 @@ impl ChatPart for Chats {
         ctx: &'a CancelCtx,
         session: &'a str,
         request: &'a str,
+        target: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        let (ctx, session, request) = (ctx.clone(), session.to_string(), request.to_string());
+        let (ctx, session, request, target) = (
+            ctx.clone(),
+            session.to_string(),
+            request.to_string(),
+            target.to_string(),
+        );
         self.0.chats().to_the_end(|chats| async move {
             let chat = chats.held_chat(&session).await?;
-            chat.dismiss_failure(&ctx, &request).await
+            chat.dismiss_failure(&ctx, &request, &target).await
         })
     }
 

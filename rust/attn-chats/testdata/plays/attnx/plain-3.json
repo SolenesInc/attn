@@ -235,7 +235,7 @@
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__react\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "rows": [
-      "chat chat: position=33 | journal_offset=4351 | out_seq=10 | desired.permission_mode=accept_edits | desired_gen=2 | applied.agent_mode=files | applied.desired_gen=2",
+      "chat chat: position=33 | journal_offset=4351 | out_seq=10 | desired.permission_mode=accept_edits | desired_gen=2 | applied.agent_mode=files | applied.desired_gen=2 | applied.permission_mode=accept_edits",
       "new table=entry | chat=chat | seq=10 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=31"
     ],
     "at": [
@@ -428,7 +428,7 @@
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
     ],
     "rows": [
-      "chat chat: position=58 | journal_offset=7465 | out_seq=17 | desired.permission_mode=yolo | desired_gen=4 | applied.agent_mode=* | applied.desired_gen=4",
+      "chat chat: position=58 | journal_offset=7465 | out_seq=17 | desired.permission_mode=yolo | desired_gen=4 | applied.agent_mode=* | applied.desired_gen=4 | applied.permission_mode=yolo",
       "new table=entry | chat=chat | seq=16 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Accept edits to YOLO | changed=56"
     ],
     "at": [

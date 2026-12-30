@@ -82,7 +82,7 @@ impl Fx<'_> {
             true => String::new(),
             false => self.m.chat.runs_instead(&now.id, recorded.id()).await,
         };
-        self.settle_model(&now.id, &effort, &text).await;
+        self.settle_model(&now.id, &effort, &text, None).await;
     }
 
     pub(super) fn notice(&mut self, message: &Message) -> bool {

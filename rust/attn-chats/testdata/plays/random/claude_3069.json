@@ -288,7 +288,7 @@
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "rows": [
-      "chat chat: position=8 | desired.permission_mode=accept_edits | desired_gen=2",
+      "chat chat: position=8 | desired.permission_mode=accept_edits | desired_gen=2 | applied.permission_mode=yolo",
       "new table=entry | chat=chat | seq=1 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"true\" | data.event=info | data.text=true switched from YOLO to Accept edits | changed=8"
     ],
     "at": [
@@ -302,7 +302,7 @@
       "[\"left\",\"chat\",{\"harness\":\"attnx\"}]"
     ],
     "rows": [
-      "chat chat: position=10 | leaving_for.harness=attnx | desired.harness=attnx | desired_gen=3 | journal_host= | journal_offset= | harness= | journal_state.core.begun= | journal_state.core.control.holds= | journal_state.core.control.request.appendSystemPrompt= | journal_state.core.control.request.mcpServers.attn.headers.Authorization= | journal_state.core.control.request.mcpServers.attn.type= | journal_state.core.control.request.mcpServers.attn.url= | journal_state.core.control.request.subtype= | journal_state.core.control.request.systemPromptSnapshot= | journal_state.core.control.request.title= | journal_state.core.ended= | journal_state.core.input_closed= | journal_state.core.interrupt.start= | journal_state.core.mcp.sent_servers= | journal_state.core.minted= | journal_state.core.rev= | journal_state.core.schema= | journal_state.core.seed= | journal_state.core.startup= | journal_state.core.waits_for_idle= | journal_state.schema= | desired.tools_hash= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.harness= | applied.instructed= | applied.instructions_in_session= | applied.instructions_version= | applied.tools_hash= | journal_ended=",
+      "chat chat: position=10 | leaving_for.harness=attnx | desired.harness=attnx | desired_gen=3 | journal_host= | journal_offset= | harness= | journal_state.core.begun= | journal_state.core.control.holds= | journal_state.core.control.request.appendSystemPrompt= | journal_state.core.control.request.mcpServers.attn.headers.Authorization= | journal_state.core.control.request.mcpServers.attn.type= | journal_state.core.control.request.mcpServers.attn.url= | journal_state.core.control.request.subtype= | journal_state.core.control.request.systemPromptSnapshot= | journal_state.core.control.request.title= | journal_state.core.ended= | journal_state.core.input_closed= | journal_state.core.interrupt.start= | journal_state.core.mcp.sent_servers= | journal_state.core.minted= | journal_state.core.rev= | journal_state.core.schema= | journal_state.core.seed= | journal_state.core.startup= | journal_state.core.waits_for_idle= | journal_state.schema= | desired.tools_hash= | applied.agent= | applied.agent_mode= | applied.desired_gen= | applied.harness= | applied.instructed= | applied.instructions_in_session= | applied.instructions_version= | applied.permission_mode= | applied.tools_hash= | journal_ended=",
       "new table=entry | chat=chat | seq=2 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"true\" | data.event=model | data.model.harness=attnx | data.model.id= | data.text=true switched from Claude Code to Attnx | changed=9",
       "new table=harness_session | chat=chat | harness=claude | session= | config= | seen=2 | applied.harness=claude | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1"
     ],

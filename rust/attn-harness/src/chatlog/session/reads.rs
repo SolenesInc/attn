@@ -41,6 +41,7 @@ impl Kept {
             turned_at: head.turned_at,
             tree: self.tree_at(),
             requests: self.requests(),
+            pick_failure: head.pick_failure.clone(),
         })
     }
 

@@ -208,6 +208,12 @@ pub struct Applied {
     /// The agent's own word for the mode attn last put it in.
     #[serde(skip_serializing_if = "is_default")]
     pub agent_mode: String,
+    /// The permission mode the agent last confirmed.
+    #[serde(skip_serializing_if = "is_default")]
+    pub permission_mode: ChatPermissionMode,
+    /// An agent mode tried at startup and refused/unoffered when no pick was open, so it is not retried.
+    #[serde(skip_serializing_if = "is_default")]
+    pub mode_tried: String,
 }
 
 stored_names! {
@@ -244,6 +250,52 @@ pub struct SettleModel {
     pub model: LaunchModel,
     pub effort: String,
     pub notice: Option<Add>,
+    pub failed: Option<(i64, String)>,
+}
+
+#[derive(Clone, Debug)]
+pub enum PickChange {
+    OpenModel(Option<String>),
+    OpenMode {
+        notice: Option<String>,
+        before: ChatPermissionMode,
+    },
+    ConfirmMode(i64),
+    RefuseMode {
+        pick_gen: i64,
+        reason: String,
+        text: String,
+        at: i64,
+    },
+    Unswitch {
+        why: String,
+        at: i64,
+    },
+    ClearFailure,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OpenPick {
+    #[serde(skip_serializing_if = "is_default")]
+    pub generation: i64,
+    #[serde(skip_serializing_if = "is_default")]
+    pub open: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    pub notice: String,
+}
+
+impl OpenPick {
+    pub fn open(&mut self, notice: Option<String>) {
+        self.generation += 1;
+        self.open = notice.is_some();
+        self.notice = notice.unwrap_or_default();
+    }
+
+    pub fn close(&mut self) -> String {
+        self.open = false;
+        std::mem::take(&mut self.notice)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -282,6 +334,12 @@ pub struct Head {
     pub undoes: String,
     #[serde(skip_serializing_if = "is_default")]
     pub still: Still,
+    #[serde(skip_serializing_if = "is_default")]
+    pub pick_failure: Option<Failure>,
+    #[serde(skip_serializing_if = "is_default")]
+    pub model_pick: OpenPick,
+    #[serde(skip_serializing_if = "is_default")]
+    pub mode_pick: OpenPick,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -386,6 +444,7 @@ pub struct Batch {
     pub desired_expected_gen: Option<i64>,
     pub applied: Option<Applied>,
     pub settle_model: Option<SettleModel>,
+    pub pick: Option<PickChange>,
     pub stopped_at: Option<i64>,
     pub background: Option<Vec<BackgroundTask>>,
     /// Commits the batch only while this entry begins the open run, or is the open compaction outside a run.
@@ -558,6 +617,7 @@ pub struct Read {
     pub turned_at: i64,
     pub tree: TreeAt,
     pub requests: Arc<std::collections::BTreeMap<String, attn_protocol::ChatRequest>>,
+    pub pick_failure: Option<Failure>,
 }
 
 /// The batch contradicts the log. The words say how, or nothing.

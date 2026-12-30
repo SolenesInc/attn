@@ -272,6 +272,7 @@ impl Daemon {
             notification_stop: records.notification_stop,
             judged_through: records.judged_through,
             failure: records.failure.clone(),
+            pick_failure: records.pick_failure.clone(),
             cost,
             exit: exit.map(|saved| Exit {
                 at: time_of(&saved.exited_at),
@@ -375,6 +376,7 @@ impl Daemon {
                 since: launch.state_since,
                 updated: launch.state_updated,
                 failure: launch.failure,
+                pick_failure: launch.pick_failure,
                 ..StateView::default()
             },
             turn: launch.turn,

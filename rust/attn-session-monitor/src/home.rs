@@ -123,6 +123,7 @@ pub struct Launch {
     pub background: Background,
     pub notification_stop: bool,
     pub failure: String,
+    pub pick_failure: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

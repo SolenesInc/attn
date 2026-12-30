@@ -130,6 +130,7 @@ pub(crate) struct Failure {
 #[derive(Clone, Hash)]
 pub(super) enum Closes {
     Failure,
+    PickFailure,
     Warning(LimitPeriod),
 }
 
@@ -576,6 +577,45 @@ pub(super) fn close_warning(state: &mut State, session: &str, tx: &mut Tx) -> bo
     close(warning(state, session), state, session, tx)
 }
 
+/// The pick failure that the chat stands on, independent of run failures and working state.
+pub(super) fn pick(state: &State, session: &str) -> Option<Failure> {
+    let failure = state
+        .facts
+        .chats
+        .get(session)?
+        .state()?
+        .get("pick_failure")?;
+    let kind = failure.get("kind").and_then(Value::as_str)?;
+    let sentence = match kind {
+        "switch_failed" => "Could not switch the model",
+        "mode_failed" => "Could not change the mode",
+        _ => "Something went wrong",
+    };
+    let details = failure
+        .get("details")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned);
+    Some(Failure {
+        row: Some(format!("pick/{kind}")),
+        sentence: sentence.to_owned(),
+        note: None,
+        details,
+        folds: true,
+        steps: Vec::new(),
+        is_over: false,
+        marks_chat: true,
+        keyed: false,
+        closes: Closes::PickFailure,
+    })
+}
+
+/// Closes the pick failure bar that the chat shows. False when it shows none.
+pub(super) fn close_pick(state: &mut State, session: &str, tx: &mut Tx) -> bool {
+    close(pick(state, session), state, session, tx)
+}
+
 /// Closes the failure that the chat is marked with. False when there is none.
 pub(super) fn close_failure(state: &mut State, session: &str, tx: &mut Tx) -> bool {
     close(marked(state, session), state, session, tx)
@@ -593,6 +633,7 @@ impl Closes {
     fn close(self, state: &mut State, session: &str, tx: &mut Tx) {
         match self {
             Closes::Failure => talk::dismiss_failure(state, session, tx),
+            Closes::PickFailure => talk::dismiss_pick_failure(state, session, tx),
             Closes::Warning(limit) => talk::close_limit(state, session, limit, tx),
         }
     }
@@ -741,7 +782,14 @@ impl Failure {
     }
 
     pub(super) fn bar(&self, at: (&str, &str), open: bool, t: &Tokens) -> El {
-        let key = format!("tile.{}.chat.failure", at.0);
+        self.bar_at(at, format!("tile.{}.chat.failure", at.0), open, t)
+    }
+
+    pub(super) fn pick_bar(&self, at: (&str, &str), open: bool, t: &Tokens) -> El {
+        self.bar_at(at, format!("tile.{}.chat.pick_failure", at.0), open, t)
+    }
+
+    fn bar_at(&self, at: (&str, &str), key: String, open: bool, t: &Tokens) -> El {
         chat_failure_bar(
             key.clone(),
             self.sentence.clone(),

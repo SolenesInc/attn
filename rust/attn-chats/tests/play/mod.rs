@@ -17,6 +17,7 @@ pub mod failed_start;
 pub mod given_up;
 pub mod harness_table;
 pub mod in_doubt_steers;
+pub mod late_press;
 pub mod left;
 pub mod program;
 pub mod recorded;

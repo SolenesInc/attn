@@ -106,6 +106,19 @@ impl Events for HarnessEvents {
         })
     }
 
+    fn pick_failure<'a>(
+        &'a self,
+        session: &'a str,
+        failure: Option<attn_harness::chatlog::FailureKind>,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Some(monitor) = self.d().session_monitor(session) {
+                let kind = failure.map(|kind| kind.to_string()).unwrap_or_default();
+                monitor.report_pick_failure(&kind).await;
+            }
+        })
+    }
+
     fn moved<'a>(&'a self, from: &'a Reporter, to: Move) -> BoxFuture<'a, Option<Receipt>> {
         Box::pin(async move {
             let d = self.d();

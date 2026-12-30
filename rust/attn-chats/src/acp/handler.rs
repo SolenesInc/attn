@@ -675,9 +675,22 @@ impl<'a> Fx<'a> {
         model
     }
 
-    fn settle_model(&mut self, model: &str, effort: &str, notice: Option<Add>) {
+    fn waiting_mode(&self) -> bool {
+        self.waits.values().any(|w| {
+            w.method == METHOD_SET_CONFIG_OPTION
+                && w.input.starts_with(&format!("{CATEGORY_MODE}/"))
+        })
+    }
+
+    fn settle_model(
+        &mut self,
+        model: &str,
+        effort: &str,
+        notice: Option<Add>,
+        failed: Option<(i64, String)>,
+    ) {
         let harness = self.h.chat.harness().id();
-        self.st.settle_model(harness, model, effort, notice);
+        self.st.settle_model(harness, model, effort, notice, failed);
     }
 
     fn model_notice(&mut self, at: i64, model: chatlog::Model, text: String) -> Option<Add> {
@@ -862,16 +875,38 @@ impl<'a> Fx<'a> {
             Ok(set) => {
                 self.set_config(set.config_options);
                 self.apply_config_model();
+                if let Some((pick_gen, target)) = parse_acp_mode_input(&wait.input) {
+                    let confirmed = self.config.current(CATEGORY_MODE);
+                    let final_step = pick_gen == self.st.head.mode_pick.generation
+                        && target == self.st.desired_agent_mode();
+                    self.st.confirm_permission_mode(&confirmed, final_step);
+                }
             }
-            Err(err) if wait.input == CATEGORY_MODE => {
+            Err(err) if let Some((pick_gen, target)) = parse_acp_mode_input(&wait.input) => {
                 let id = format!("{}/{}", self.h.agent, wait.rpc);
-                self.st.permission_mode_refused(&id, at, &err.to_string());
+                self.st
+                    .permission_mode_refused(&id, at, &err.to_string(), pick_gen);
+                if target == self.st.desired_agent_mode() {
+                    self.st.permission_mode_tried(target);
+                }
             }
             Err(err) => {
+                let Some(pick_gen) = wait
+                    .input
+                    .rsplit_once('/')
+                    .and_then(|(_, g)| g.parse::<i64>().ok())
+                else {
+                    return;
+                };
                 let now = self.model();
                 let text = format!("could not switch the model: {err}");
                 let notice = self.model_notice(at, now.clone(), text);
-                self.settle_model(&now.id, &now.effort, notice);
+                self.settle_model(
+                    &now.id,
+                    &now.effort,
+                    notice,
+                    Some((pick_gen, err.to_string())),
+                );
             }
         }
     }
@@ -1208,7 +1243,7 @@ impl<'a> Fx<'a> {
                             self.model_notice(got.at, now.clone(), text)
                         }
                     };
-                    self.settle_model(&now.id, &now.effort, notice);
+                    self.settle_model(&now.id, &now.effort, notice, None);
                 }
             }
             Decoded::Compaction(update) => self.compaction_update(&update, got),
@@ -1307,15 +1342,22 @@ impl<'a> Fx<'a> {
     }
 
     fn sync_permission_mode(&mut self) -> Result<(), Error> {
-        let Some(mode) = self.st.sync_permission_mode() else {
+        if self.waiting_mode() {
+            return Ok(());
+        }
+        let Some(mode) = self.st.pending_permission_mode() else {
             return Ok(());
         };
+        let pick_gen = self.st.head.mode_pick.generation;
         let option = self.config.option(CATEGORY_MODE);
         let Some(option) = option.filter(|_| self.config.offers(CATEGORY_MODE, mode)) else {
             let id = format!("{}/{}", self.h.agent, self.st.head.position);
             let now = self.h.chat.now();
             let reason = "it offers no such mode";
-            self.st.permission_mode_refused(&id, now, reason);
+            if !self.st.head.mode_pick.open {
+                self.st.permission_mode_tried(mode);
+            }
+            self.st.permission_mode_refused(&id, now, reason, pick_gen);
             return Ok(());
         };
         let params = SetConfigOptionParams {
@@ -1323,7 +1365,8 @@ impl<'a> Fx<'a> {
             config_id: option.id.clone(),
             value: mode.into(),
         };
-        self.call(METHOD_SET_CONFIG_OPTION, &params, CATEGORY_MODE)
+        let input = format!("{CATEGORY_MODE}/{pick_gen}/{mode}");
+        self.call(METHOD_SET_CONFIG_OPTION, &params, &input)
     }
 
     fn prepare_run(&mut self, input: &Input, at: i64) {
@@ -1389,6 +1432,11 @@ impl<'a> Fx<'a> {
             desired_gen: before.desired_gen,
             instructions_in_session: with.instructions_in_session,
             agent_mode: self.config.current(CATEGORY_MODE),
+            permission_mode: if before.harness.is_empty() || before.harness == harness {
+                before.permission_mode.clone()
+            } else {
+                String::new()
+            },
             ..Applied::default()
         };
         if is_new {
@@ -1414,7 +1462,7 @@ impl<'a> Fx<'a> {
                 true => or(&self.st.desired.effort, &now.effort).to_string(),
                 false => String::new(),
             };
-            self.settle_model(&now.id, &effort, None);
+            self.settle_model(&now.id, &effort, None, None);
         }
         Ok(())
     }
@@ -1473,7 +1521,8 @@ impl<'a> Fx<'a> {
             config_id: option.map(|option| option.id.clone()).unwrap_or_default(),
             value,
         };
-        self.call(METHOD_SET_CONFIG_OPTION, &params, "")?;
+        let input = format!("{category}/{}", self.st.head.model_pick.generation);
+        self.call(METHOD_SET_CONFIG_OPTION, &params, &input)?;
         Ok(Convergence::Converging.into())
     }
 
@@ -1482,34 +1531,36 @@ impl<'a> Fx<'a> {
         let (now, desired) = (self.model(), self.st.desired.clone());
         let name = self.h.chat.harness().def().harness.display_name.clone();
         let at = self.h.chat.now();
+        let pick_gen = self.st.head.model_pick.generation;
         if drift.model {
             if self.config.offers(CATEGORY_MODEL, desired.model.id()) {
                 let set = self.set_option(CATEGORY_MODEL, desired.model.into());
                 return set.map(Some);
             }
             let text = format!("{name} offers no model {}", desired.model.id());
-            let notice = self.model_notice(at, now.clone(), text);
-            self.settle_model(&now.id, &now.effort, notice);
+            let notice = self.model_notice(at, now.clone(), text.clone());
+            self.settle_model(&now.id, &now.effort, notice, Some((pick_gen, text)));
         } else if drift.effort {
             if self.supports_effort() && self.config.offers(CATEGORY_THOUGHT_LEVEL, &desired.effort)
             {
                 let set = self.set_option(CATEGORY_THOUGHT_LEVEL, desired.effort);
                 return set.map(Some);
             }
-            let notice = match self.supports_effort() {
+            let (notice, failed) = match self.supports_effort() {
                 true => {
                     let text = format!("{name} offers no effort {} on {}", desired.effort, now.id);
-                    self.model_notice(at, now.clone(), text)
+                    let notice = self.model_notice(at, now.clone(), text.clone());
+                    (notice, Some((pick_gen, text)))
                 }
-                false => None,
+                false => (None, None),
             };
-            self.settle_model(&now.id, &now.effort, notice);
+            self.settle_model(&now.id, &now.effort, notice, failed);
         } else if (desired.model.is_unknown() && !now.id.is_empty())
             || (desired.effort.is_empty() && !now.effort.is_empty())
         {
             let model = or(desired.model.id(), &now.id);
             let effort = or(&desired.effort, &now.effort);
-            self.settle_model(model, effort, None);
+            self.settle_model(model, effort, None, None);
         }
         Ok(None)
     }
@@ -1703,4 +1754,11 @@ pub(super) fn used(tokens: &acp::Usage) -> chatlog::Usage {
         cached_read: tokens.cached_read_tokens,
         cached_write: tokens.cached_write_tokens,
     }
+}
+
+fn parse_acp_mode_input(input: &str) -> Option<(i64, &str)> {
+    let (g, mode) = input
+        .strip_prefix(&format!("{CATEGORY_MODE}/"))?
+        .split_once('/')?;
+    Some((g.parse().ok()?, mode))
 }

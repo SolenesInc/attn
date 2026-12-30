@@ -286,6 +286,7 @@ impl BatchAsked {
                 model: settle.model.model.into(),
                 effort: settle.model.effort,
                 notice: settle.notice.map(DataAsked::add),
+                failed: None,
             }),
             stopped_at: self.stopped_at,
             background: self.background,

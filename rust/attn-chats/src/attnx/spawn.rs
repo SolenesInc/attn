@@ -104,13 +104,21 @@ impl Mapper {
         (state.opened, state.refused, state.stream.running) = (false, false, false);
         let executable = attnx.executable().await?;
         let tools = chat.tools().await;
+        let harness = attnx.def.id().clone();
+        let permission_mode = if head.applied.harness.is_empty() || head.applied.harness == harness
+        {
+            head.applied.permission_mode.clone()
+        } else {
+            String::new()
+        };
         let applied = Applied {
             agent: spawning.agent,
-            harness: attnx.def.id().clone(),
+            harness,
             tools_hash: spawning.desired.tools_hash.clone(),
             desired_gen: spawning.desired_gen,
             instructed: true,
             instructions_in_session: true,
+            permission_mode,
             ..Applied::default()
         };
         let (setup, applied) = self

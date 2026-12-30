@@ -515,7 +515,17 @@ impl<'a> Fx<'a> {
     async fn resolved(&mut self, resolve: Resolve) {
         let reference = &resolve.reference[..];
         match resolve.result {
-            result if reference == SWITCH_REF => self.switched(result.err()).await,
+            result
+                if let Some(pick_gen) = reference
+                    .strip_prefix(&format!("{SWITCH_REF}/"))
+                    .and_then(|g| g.parse::<i64>().ok()) =>
+            {
+                self.switched(result.err(), pick_gen).await;
+            }
+            _ if reference == SWITCH_REF => {
+                self.s.switching = None;
+                self.dirty = true;
+            }
             Err(err) if err.unanswered() => {}
             result if let Some(question) = reference.strip_prefix(BESIDE_REF) => {
                 let answer = result.map_err(|err| err.to_string()).and_then(side_answer);
@@ -529,10 +539,25 @@ impl<'a> Fx<'a> {
                 self.refuse(kind, &err.to_string()).await;
             }
             Ok(answer) if reference == INITIALIZE_REF => self.initialized(answer).await,
-            Err(err) if reference.starts_with(&format!("{MODE_REF}/")) => {
-                let id = format!("{}/{reference}", self.m.agent);
-                let at = self.at();
-                self.st.permission_mode_refused(&id, at, &err.to_string());
+            result if let Some((pick_gen, mode)) = parse_mode_ref(reference) => {
+                self.s.mode_switching.clear();
+                self.dirty = true;
+                match result {
+                    Ok(_) => {
+                        let final_step = pick_gen == self.st.head.mode_pick.generation
+                            && mode == self.st.desired_agent_mode();
+                        self.st.confirm_permission_mode(mode, final_step);
+                    }
+                    Err(err) => {
+                        let id = format!("{}/{reference}", self.m.agent);
+                        let at = self.at();
+                        self.st
+                            .permission_mode_refused(&id, at, &err.to_string(), pick_gen);
+                        if mode == self.st.desired_agent_mode() {
+                            self.st.permission_mode_tried(mode);
+                        }
+                    }
+                }
             }
             Err(err) => {
                 let line = format!("Claude Code refused {reference}: {err}");
@@ -550,7 +575,7 @@ impl<'a> Fx<'a> {
         })
     }
 
-    async fn switched(&mut self, refused: Option<SdkError>) {
+    async fn switched(&mut self, refused: Option<SdkError>, pick_gen: i64) {
         let asked = self.s.switching.take().unwrap_or_default();
         self.dirty = true;
         match refused {
@@ -567,7 +592,13 @@ impl<'a> Fx<'a> {
                 self.m.chat.logf(&line);
                 let now = self.running();
                 let why = format!("could not switch the model: {err}");
-                self.settle_model(&now.id, &now.effort, &why).await;
+                self.settle_model(
+                    &now.id,
+                    &now.effort,
+                    &why,
+                    Some((pick_gen, err.to_string())),
+                )
+                .await;
             }
         }
     }
@@ -587,7 +618,13 @@ impl<'a> Fx<'a> {
         now
     }
 
-    pub(super) async fn settle_model(&mut self, model: &str, effort: &str, text: &str) {
+    pub(super) async fn settle_model(
+        &mut self,
+        model: &str,
+        effort: &str,
+        text: &str,
+        failed: Option<(i64, String)>,
+    ) {
         let harness = self.m.chat.harness().id().clone();
         let notice = (!text.is_empty()).then(|| {
             let agent = &self.m.agent;
@@ -612,7 +649,8 @@ impl<'a> Fx<'a> {
                 data: Data::Notice(notice),
             }
         });
-        self.st.settle_model(&harness, model, effort, notice);
+        self.st
+            .settle_model(&harness, model, effort, notice, failed);
         pausepoint::at(points::STREAM_JSON_MODEL_NOTED).await;
     }
 
@@ -901,4 +939,11 @@ impl Port for Fx<'_> {
         });
         self.m.tail.put_call(id, call);
     }
+}
+
+fn parse_mode_ref(reference: &str) -> Option<(i64, &str)> {
+    let rest = reference.strip_prefix(&format!("{MODE_REF}/"))?;
+    let (_, rest) = rest.split_once('/')?;
+    let (g, mode) = rest.split_once('/')?;
+    Some((g.parse().ok()?, mode))
 }

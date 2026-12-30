@@ -37,6 +37,9 @@ pub(super) struct Saved {
     /// The model that the agent is asked for, until it answers.
     #[serde(skip_serializing_if = "is_default")]
     pub(super) switching: Option<Model>,
+    /// The permission mode step that the agent is asked for, until it answers.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) mode_switching: String,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) stream: Stream,
     #[serde(skip_serializing_if = "is_default")]

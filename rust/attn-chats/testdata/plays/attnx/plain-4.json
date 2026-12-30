@@ -110,7 +110,7 @@
       "chat-idle about 15m"
     ],
     "rows": [
-      "chat chat: position=14 | journal_offset=1791 | out_seq=3 | desired.effort=high | desired_gen=2 | applied.desired_gen=2 | applied.effort=high",
+      "chat chat: position=14 | journal_offset=1791 | out_seq=3 | desired.effort=high | desired_gen=2 | applied.desired_gen=2 | applied.effort=high | applied.permission_mode=yolo",
       "new table=entry | chat=chat | seq=4 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=attnx | data.model.id=openai/gpt-6.1-terra | data.text= | changed=12"
     ],
     "at": [
@@ -140,7 +140,7 @@
       "chat-idle about 15m"
     ],
     "rows": [
-      "chat chat: position=18 | journal_offset=2245 | out_seq=4 | desired.permission_mode=accept_edits | desired_gen=3 | applied.agent_mode=files | applied.desired_gen=3",
+      "chat chat: position=18 | journal_offset=2245 | out_seq=4 | desired.permission_mode=accept_edits | desired_gen=3 | applied.agent_mode=files | applied.desired_gen=3 | applied.permission_mode=accept_edits",
       "new table=entry | chat=chat | seq=5 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=16"
     ],
     "at": [
@@ -157,7 +157,7 @@
       "chat-idle about 15m"
     ],
     "rows": [
-      "chat chat: position=21 | journal_offset=2481 | out_seq=5 | desired.permission_mode=yolo | desired_gen=4 | applied.agent_mode=* | applied.desired_gen=4",
+      "chat chat: position=21 | journal_offset=2481 | out_seq=5 | desired.permission_mode=yolo | desired_gen=4 | applied.agent_mode=* | applied.desired_gen=4 | applied.permission_mode=yolo",
       "new table=entry | chat=chat | seq=6 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Accept edits to YOLO | changed=19"
     ],
     "at": [
@@ -188,7 +188,7 @@
       "chat-idle about 15m"
     ],
     "rows": [
-      "chat chat: position=25 | journal_offset=3011 | out_seq=6 | desired.permission_mode=accept_edits | desired_gen=5 | applied.agent_mode=files | applied.desired_gen=5",
+      "chat chat: position=25 | journal_offset=3011 | out_seq=6 | desired.permission_mode=accept_edits | desired_gen=5 | applied.agent_mode=files | applied.desired_gen=5 | applied.permission_mode=accept_edits",
       "new table=entry | chat=chat | seq=8 | id=<notice4> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=23"
     ],
     "at": [

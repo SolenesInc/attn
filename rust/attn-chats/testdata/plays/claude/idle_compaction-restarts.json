@@ -1792,7 +1792,7 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=88 | journal_offset=39339 | out_seq=8 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"switch\"}] | journal_state.core.minted=2 | journal_state.core.rev=15 | journal_state.switching.id=claude-haiku-5-5 | desired.model=claude-haiku-5-5 | desired_gen=3",
+      "chat chat: position=88 | journal_offset=39339 | out_seq=8 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"switch/1\"}] | journal_state.core.minted=2 | journal_state.core.rev=15 | journal_state.switching.id=claude-haiku-5-5 | desired.model=claude-haiku-5-5 | desired_gen=3",
       "new table=entry | chat=chat | seq=16 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.harness=claude | data.model.id=claude-haiku-5-5 | data.text= | changed=86"
     ],
     "at": [

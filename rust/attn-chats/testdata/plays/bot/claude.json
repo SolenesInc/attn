@@ -65,10 +65,10 @@
       "{\"request_id\":\"<request2>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"set_permission_mode\",\"mode\":\"acceptEdits\"}}"
     ],
     "timers": [
-      "chat-idle about 15m"
+      "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=10 | journal_offset=21315 | out_seq=2 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"mode/8/acceptEdits\"}] | journal_state.core.minted=2 | journal_state.core.rev=5 | desired.permission_mode=accept_edits | desired_gen=2 | applied.agent_mode=acceptEdits | applied.desired_gen=2",
+      "chat chat: position=10 | journal_offset=21315 | out_seq=2 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"mode/8/1/acceptEdits\"}] | journal_state.core.minted=2 | journal_state.core.rev=5 | journal_state.mode_switching=acceptEdits | desired.permission_mode=accept_edits | desired_gen=2 | applied.desired_gen=2 | applied.permission_mode=yolo",
       "new table=entry | chat=chat | seq=2 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=8"
     ],
     "at": [
@@ -86,6 +86,9 @@
       "[\"prompt\",\"chat\",true,\"work\",true,false,true]",
       "[\"turn\",\"chat\",true,1,12,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=13 | journal_offset=21418 | out_seq=3 | journal_state.core.frames.prompted=true | journal_state.core.rev=6 | journal_state.sent=3 | journal_state.sent_input=input-1",
       "new table=entry | chat=chat | seq=3 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=work | changed=12",
@@ -99,7 +102,7 @@
   {
     "did": "write {\"response\":{\"request_id\":\"<request2>\",\"response\":{},\"subtype\":\"success\"},\"type\":\"control_response\"}",
     "rows": [
-      "chat chat: position=14 | journal_offset=21536 | journal_state.core.rev=7 | journal_state.core.calls="
+      "chat chat: position=14 | journal_offset=21536 | journal_state.core.rev=7 | applied.agent_mode=acceptEdits | applied.permission_mode=accept_edits | journal_state.core.calls= | journal_state.mode_switching="
     ],
     "at": [
       14,
@@ -267,7 +270,7 @@
       "{\"request_id\":\"<request3>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"set_permission_mode\",\"mode\":\"auto\"}}"
     ],
     "rows": [
-      "chat chat: position=30 | journal_offset=28848 | out_seq=4 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"mode/28/auto\"}] | journal_state.core.minted=3 | journal_state.core.rev=11 | desired.permission_mode=auto | desired_gen=4 | applied.agent_mode=auto",
+      "chat chat: position=30 | journal_offset=28848 | out_seq=4 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"mode/28/2/auto\"}] | journal_state.core.minted=3 | journal_state.core.rev=11 | journal_state.mode_switching=auto | desired.permission_mode=auto | desired_gen=4",
       "new table=entry | chat=chat | seq=7 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Accept edits to Auto | changed=28"
     ],
     "at": [
@@ -278,7 +281,7 @@
   {
     "did": "write {\"response\":{\"request_id\":\"<request3>\",\"response\":{\"mode\":\"acceptEdits\"},\"subtype\":\"success\"},\"type\":\"control_response\"}",
     "rows": [
-      "chat chat: position=31 | journal_offset=28986 | journal_state.core.rev=12 | journal_state.core.calls="
+      "chat chat: position=31 | journal_offset=28986 | journal_state.core.rev=12 | applied.agent_mode=auto | applied.permission_mode=auto | journal_state.core.calls= | journal_state.mode_switching="
     ],
     "at": [
       31,
@@ -295,7 +298,7 @@
       "[\"turn\",\"chat\",true,1,33,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=34 | journal_offset=29324 | out_seq=6 | journal_state.core.asks=[{\"id\":\"ask-a\",\"request\":{\"input\":{\"command\":\"touch a\"},\"permission_suggestions\":[],\"subtype\":\"can_use_tool\",\"tool_name\":\"Bash\",\"tool_use_id\":\"toolu_ask-a\"}}] | journal_state.core.calls=[{\"id\":\"<request4>\",\"ref\":\"mode/32/bypassPermissions\"}] | journal_state.core.minted=4 | journal_state.core.rev=14 | desired.permission_mode=yolo | desired_gen=5 | applied.agent_mode=bypassPermissions",
+      "chat chat: position=34 | journal_offset=29324 | out_seq=6 | journal_state.core.asks=[{\"id\":\"ask-a\",\"request\":{\"input\":{\"command\":\"touch a\"},\"permission_suggestions\":[],\"subtype\":\"can_use_tool\",\"tool_name\":\"Bash\",\"tool_use_id\":\"toolu_ask-a\"}}] | journal_state.core.calls=[{\"id\":\"<request4>\",\"ref\":\"mode/32/3/bypassPermissions\"}] | journal_state.core.minted=4 | journal_state.core.rev=14 | journal_state.mode_switching=bypassPermissions | desired.permission_mode=yolo | desired_gen=5",
       "entry chat 6: data.approval.choice=now | data.approval.state=allowed | changed=33 | data.approval.choices= | data.approval.commands= | data.approval.pick= | data.approval.tool=",
       "new table=entry | chat=chat | seq=8 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Auto to YOLO | changed=32",
       "gone held chat c/<agent1>/toolu_ask-b"
@@ -308,7 +311,7 @@
   {
     "did": "write {\"response\":{\"request_id\":\"<request4>\",\"response\":{},\"subtype\":\"success\"},\"type\":\"control_response\"}",
     "rows": [
-      "chat chat: position=35 | journal_offset=29442 | journal_state.core.rev=15 | journal_state.core.calls="
+      "chat chat: position=35 | journal_offset=29442 | journal_state.core.rev=15 | applied.agent_mode=bypassPermissions | applied.permission_mode=yolo | journal_state.core.calls= | journal_state.mode_switching="
     ],
     "at": [
       35,
@@ -465,7 +468,7 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=53 | journal_offset=34672 | out_seq=11 | journal_state.core.calls=[{\"id\":\"<request5>\",\"ref\":\"switch\"}] | journal_state.core.minted=5 | journal_state.core.rev=25 | journal_state.switching.id=claude-haiku-5-5 | desired.effort=low | desired.model=claude-haiku-5-5 | desired_gen=6",
+      "chat chat: position=53 | journal_offset=34672 | out_seq=11 | journal_state.core.calls=[{\"id\":\"<request5>\",\"ref\":\"switch/1\"}] | journal_state.core.minted=5 | journal_state.core.rev=25 | journal_state.switching.id=claude-haiku-5-5 | desired.effort=low | desired.model=claude-haiku-5-5 | desired_gen=6",
       "new table=entry | chat=chat | seq=13 | id=<notice4> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=low | data.model.harness=claude | data.model.id=claude-haiku-5-5 | data.text= | changed=51"
     ],
     "at": [
@@ -498,12 +501,13 @@
     ],
     "said": [
       "[\"prompt\",\"chat\",true,\"with haiku\",true,false,true]",
+      "[\"pick_failure\",\"chat\",\"switch_failed\"]",
       "[\"turn\",\"chat\",true,1,56,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
       "chat chat: position=57 | journal_offset=34908 | out_seq=12 | journal_state.core.frames.prompted=true | journal_state.core.rev=27 | journal_state.sent=12 | journal_state.sent_input=m-1 | desired.model=claude-opus-5-6 | desired_gen=7 | applied.desired_gen=7 | journal_state.core.calls= | journal_state.switching.id= | desired.effort=",
-      "new table=entry | chat=chat | seq=14 | id=model/<agent1>/34798 | kind=notice | data.at=<time> | data.event=model | data.model.harness=claude | data.model.id=claude-opus-5-6 | data.text=could not switch the model: claudesdk: the CLI refused the request: no such model | changed=56",
-      "new table=entry | chat=chat | seq=15 | id=u/m-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=m-1 | data.text=with haiku | changed=56",
+      "entry chat 13: data.at=<time> | data.model.id=claude-opus-5-6 | data.text=could not switch the model: claudesdk: the CLI refused the request: no such model | changed=56 | data.author.id= | data.author.name= | data.model.effort=",
+      "new table=entry | chat=chat | seq=14 | id=u/m-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=m-1 | data.text=with haiku | changed=56",
       "input chat m-1: state=sent"
     ],
     "at": [
@@ -565,7 +569,7 @@
     "did": "write {\"api_message_id\":\"msg_664dced5b3214b7a9b82a527\",\"event\":{\"delta\":{\"text\":\"Hello from the scripted model.\",\"type\":\"text_delta\"},\"index\":0,\"type\":\"content_",
     "rows": [
       "chat chat: position=63 | journal_offset=40222 | journal_state.stream.added=true",
-      "new table=entry | chat=chat | seq=16 | id=m/<agent1>/39891 | kind=assistant | data.at=<time> | data.text=Hello from the scripted model. | changed=63"
+      "new table=entry | chat=chat | seq=15 | id=m/<agent1>/39891 | kind=assistant | data.at=<time> | data.text=Hello from the scripted model. | changed=63"
     ],
     "at": [
       63,
@@ -638,7 +642,7 @@
     ],
     "rows": [
       "chat chat: position=69 | journal_offset=44043 | journal_state.core.frames.ended=2 | journal_state.core.rev=31 | journal_state.core.frames.by_running= | journal_state.core.frames.due= | journal_state.core.frames.open= | journal_state.core.frames.result.api_error_status= | journal_state.core.frames.result.begun_message_ids= | journal_state.core.frames.result.duration_api_ms= | journal_state.core.frames.result.duration_ms= | journal_state.core.frames.result.fast_mode_disabled_reason= | journal_state.core.frames.result.fast_mode_state= | journal_state.core.frames.result.first_content_frame_ms= | journal_state.core.frames.result.is_error= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationEphemeral1hInputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationEphemeral5mInputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationInputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheReadInputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.canonicalModel= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.contextWindow= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.costBasis= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.costUSD= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.inputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.maxOutputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.outputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.provider= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.thinkingTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.webSearchRequests= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationEphemeral1hInputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationEphemeral5mInputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationInputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheReadInputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.canonicalModel= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.contextWindow= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.costBasis= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.costUSD= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.inputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.maxOutputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.outputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.provider= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.thinkingTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.webSearchRequests= | journal_state.core.frames.result.num_turns= | journal_state.core.frames.result.queued_turn_count= | journal_state.core.frames.result.result= | journal_state.core.frames.result.result_index= | journal_state.core.frames.result.safety_stops= | journal_state.core.frames.result.session_id= | journal_state.core.frames.result.stop_reason= | journal_state.core.frames.result.subagent_stats.by_type= | journal_state.core.frames.result.subagent_stats.completed= | journal_state.core.frames.result.subagent_stats.failed= | journal_state.core.frames.result.subagent_stats.killed.parent= | journal_state.core.frames.result.subagent_stats.killed.system= | journal_state.core.frames.result.subagent_stats.killed.user= | journal_state.core.frames.result.subagent_stats.max_depth= | journal_state.core.frames.result.subagent_stats.refused.budget= | journal_state.core.frames.result.subagent_stats.refused.concurrency_limit= | journal_state.core.frames.result.subagent_stats.refused.depth_limit= | journal_state.core.frames.result.subagent_stats.requested.background= | journal_state.core.frames.result.subagent_stats.requested.foreground= | journal_state.core.frames.result.subagent_stats.requested.unset= | journal_state.core.frames.result.subagent_stats.spawned= | journal_state.core.frames.result.subagent_stats.spawned_by_subagents= | journal_state.core.frames.result.subagent_stats.started_in_background= | journal_state.core.frames.result.subtype= | journal_state.core.frames.result.terminal_reason= | journal_state.core.frames.result.time_to_request_ms= | journal_state.core.frames.result.total_cost_usd= | journal_state.core.frames.result.ttft_ms= | journal_state.core.frames.result.ttft_stream_ms= | journal_state.core.frames.result.type= | journal_state.core.frames.result.usage.cache_creation.ephemeral_1h_input_tokens= | journal_state.core.frames.result.usage.cache_creation.ephemeral_5m_input_tokens= | journal_state.core.frames.result.usage.cache_creation_input_tokens= | journal_state.core.frames.result.usage.cache_read_input_tokens= | journal_state.core.frames.result.usage.fallback_credit= | journal_state.core.frames.result.usage.inference_geo= | journal_state.core.frames.result.usage.input_tokens= | journal_state.core.frames.result.usage.output_tokens= | journal_state.core.frames.result.usage.output_tokens_details.thinking_tokens= | journal_state.core.frames.result.usage.server_tool_use.web_fetch_requests= | journal_state.core.frames.result.usage.server_tool_use.web_search_requests= | journal_state.core.frames.result.usage.service_tier= | journal_state.core.frames.result.usage.speed= | journal_state.core.frames.result.uuid= | journal_state.core.frames.result.written_at= | journal_state.core.frames.results= | journal_state.replied= | journal_state.sent= | journal_state.sent_input= | journal_state.tokens.at= | journal_state.tokens.input_tokens= | journal_state.tokens.output_tokens=",
-      "new table=entry | chat=chat | seq=17 | id=end/<agent1>/44043 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=1202 | data.cost.amount=0.00484 | data.cost.currency=USD | data.harness=claude | data.model=claude-opus-5-6 | data.outcome=answered | data.stop_reason=completed | data.usage.input=1200 | data.usage.output=2 | changed=69"
+      "new table=entry | chat=chat | seq=16 | id=end/<agent1>/44043 | kind=end | data.at=<time> | data.context.size=1000000 | data.context.used=1202 | data.cost.amount=0.00484 | data.cost.currency=USD | data.harness=claude | data.model=claude-opus-5-6 | data.outcome=answered | data.stop_reason=completed | data.usage.input=1200 | data.usage.output=2 | changed=69"
     ],
     "at": [
       69,
@@ -647,7 +651,7 @@
   },
   {
     "did": "{\"do\":\"page\",\"forward\":false,\"limit\":3}",
-    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"c1:10:0\",\"Events\":[{\"cursor\":\"c1:16:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Hello from the scripted model.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:15:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"with haiku\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:10:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Two lines\\nof output\\nand a warning\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:17:0\"}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"c1:10:0\",\"Events\":[{\"cursor\":\"c1:15:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Hello from the scripted model.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"with haiku\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:10:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Two lines\\nof output\\nand a warning\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:16:0\"}",
     "timers": [
       "chat-idle about 15m"
     ],
@@ -691,7 +695,7 @@
   },
   {
     "did": "{\"do\":\"activity\",\"kind\":\"head\"}",
-    "gives": "{\"available\":true,\"head\":\"c1:17:0\"}",
+    "gives": "{\"available\":true,\"head\":\"c1:16:0\"}",
     "timers": [
       "chat-idle about 15m"
     ],
@@ -713,7 +717,7 @@
   },
   {
     "did": "{\"do\":\"activity\",\"kind\":\"events\"}",
-    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:3:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"work\\\"},{\\\"cursor\\\":\\\"c1:4:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello from the scripted model.\\\"},{\\\"cursor\\\":\\\"c1:5:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"{\\\\\\\"command\\\\\\\":\\\\\\\"touch a\\\\\\\"}\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-a\\\"},{\\\"cursor\\\":\\\"c1:5:2\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-a\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:6:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"{\\\\\\\"command\\\\\\\":\\\\\\\"touch b\\\\\\\"}\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-b\\\"},{\\\"cursor\\\":\\\"c1:6:2\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-b\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"{\\\\\\\"command\\\\\\\":\\\\\\\"curl https://example.com/x\\\\\\\"}\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-f\\\"},{\\\"cursor\\\":\\\"c1:9:2\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-f\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Two lines\\\\nof output\\\\nand a warning\\\"},{\\\"cursor\\\":\\\"c1:15:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"with haiku\\\"},{\\\"cursor\\\":\\\"c1:16:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello from the scripted model.\\\"}],\\\"NextCursor\\\":\\\"c1:17:0\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":11,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
+    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:3:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"work\\\"},{\\\"cursor\\\":\\\"c1:4:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello from the scripted model.\\\"},{\\\"cursor\\\":\\\"c1:5:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"{\\\\\\\"command\\\\\\\":\\\\\\\"touch a\\\\\\\"}\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-a\\\"},{\\\"cursor\\\":\\\"c1:5:2\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-a\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:6:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"{\\\\\\\"command\\\\\\\":\\\\\\\"touch b\\\\\\\"}\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-b\\\"},{\\\"cursor\\\":\\\"c1:6:2\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-b\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"{\\\\\\\"command\\\\\\\":\\\\\\\"curl https://example.com/x\\\\\\\"}\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-f\\\"},{\\\"cursor\\\":\\\"c1:9:2\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"Bash\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/toolu_ask-f\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Two lines\\\\nof output\\\\nand a warning\\\"},{\\\"cursor\\\":\\\"c1:14:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"with haiku\\\"},{\\\"cursor\\\":\\\"c1:15:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello from the scripted model.\\\"}],\\\"NextCursor\\\":\\\"c1:16:0\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":11,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
     "timers": [
       "chat-idle about 15m"
     ],
@@ -734,7 +738,7 @@
     ],
     "rows": [
       "chat chat: position=72 | journal_offset=44187 | out_seq=13 | journal_state.core.frames.prompted=true | journal_state.core.rev=32 | journal_state.sent=13 | journal_state.sent_input=ring-1",
-      "new table=entry | chat=chat | seq=18 | id=u/ring-1 | kind=attn | data.at=<time> | data.from.kind=attn | data.from.name=attn | data.held=true | data.input=ring-1 | data.text=somebody wrote to you | changed=71",
+      "new table=entry | chat=chat | seq=17 | id=u/ring-1 | kind=attn | data.at=<time> | data.from.kind=attn | data.from.name=attn | data.held=true | data.input=ring-1 | data.text=somebody wrote to you | changed=71",
       "new table=input | chat=chat | id=ring-1 | seq=3 | author_id=attn | author_name=attn | text=somebody wrote to you | turn=queue | state=sent | ring.address=other | ring.notified=true | ring.profile_id=p | ring.stamp=s-1 | ring_settled=1 | origin.kind=attn | origin.name=attn"
     ],
     "at": [
@@ -782,7 +786,6 @@
       "gone entry chat 15",
       "gone entry chat 16",
       "gone entry chat 17",
-      "gone entry chat 18",
       "gone input chat input-1",
       "gone input chat m-1",
       "gone input chat ring-1",
