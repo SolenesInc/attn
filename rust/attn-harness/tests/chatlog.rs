@@ -15,8 +15,8 @@ use attn_harness::chatlog::{
     self, Add, AdmitRequest, Applied, Approval, ApprovalState, Assistant, Attn, Author, Batch,
     Call, CallInput, Change, Chat, CompactTrigger, Compaction, Conflict, Data, Desired, End,
     Ending, FILE_NAME, Failure, FailureKind, Hold, Input, InputChange, InputState, Log, Mark, Move,
-    Notice, NoticeEvent, Outcome, Reasoning, Removed, RequestCommand, RequestStatus,
-    SETTLED_REQUEST_WINDOW, SlashCommand, SlashCommands, ToolKind, User, migrations,
+    Notice, NoticeEvent, Outcome, Reasoning, Removed, RequestCommand, RequestStatus, SlashCommand,
+    SlashCommands, ToolKind, User, migrations,
 };
 use attn_harness::timeline::{Harnesses, Query, read_rows, source};
 use attn_protocol::{ChatFromKind, SessionPlacePicture};
@@ -1252,7 +1252,7 @@ async fn stored_requests_dedupe_settle_stops_and_outlive_the_settled_window() {
     .unwrap();
     let _ = watching(CancelCtx::background()).await.unwrap();
 
-    for i in 0..=(SETTLED_REQUEST_WINDOW + 2) {
+    for i in 0..=34 {
         chat.record_request(AdmitRequest::done(
             format!("req-while-stop-{i}"),
             RequestCommand::DismissFailure,
@@ -1425,7 +1425,7 @@ async fn stored_requests_dedupe_settle_stops_and_outlive_the_settled_window() {
     .await
     .unwrap();
 
-    for i in 0..=(SETTLED_REQUEST_WINDOW + 5) {
+    for i in 0..=37 {
         chat.record_request(AdmitRequest::done(
             format!("req-fill-{i}"),
             RequestCommand::DismissFailure,
@@ -1433,6 +1433,12 @@ async fn stored_requests_dedupe_settle_stops_and_outlive_the_settled_window() {
         .await
         .unwrap();
     }
+    let legacy: attn_harness::chatlog::StoredRequest = serde_json::from_str(
+        r#"{"id":"req-v20","command":"model","status":"failed","seq":7,"submission_id":9}"#,
+    )
+    .unwrap();
+    assert_eq!(legacy.id, "req-v20");
+    assert_eq!(legacy.status, RequestStatus::Failed);
 
     drop(watching);
     drop(chat);
@@ -1477,59 +1483,25 @@ async fn stored_requests_settle_cross_harness_switch_and_go_back() {
     let log = open(folder.path()).unwrap();
     let chat = log.chat("s");
 
-    chat.commit_request(Batch {
-        leaving: Some(Choice {
-            harness: "opencode".into(),
-            model: "m1".into(),
-            effort: String::new(),
-        }),
-        request: Some(AdmitRequest::pending("req-sw-1", RequestCommand::Model)),
-        ..Batch::default()
-    })
-    .await
-    .unwrap();
-    assert_eq!(
-        chat.request("req-sw-1").await.unwrap().unwrap().status,
-        RequestStatus::Pending
-    );
-
-    chat.commit_request(Batch {
-        leaving: Some(Choice {
-            harness: "pi".into(),
-            model: "m2".into(),
-            effort: String::new(),
-        }),
-        request: Some(AdmitRequest::pending("req-sw-2", RequestCommand::Model)),
-        ..Batch::default()
-    })
-    .await
-    .unwrap();
-    assert_eq!(
-        chat.request("req-sw-1").await.unwrap().unwrap().status,
-        RequestStatus::Done
-    );
-    assert_eq!(
-        chat.request("req-sw-2").await.unwrap().unwrap().status,
-        RequestStatus::Pending
-    );
-
-    assert!(chat.hold("pi").await.unwrap().is_some());
-    assert_eq!(
-        chat.request("req-sw-2").await.unwrap().unwrap().status,
-        RequestStatus::Done
-    );
-
-    let (_, no_leaving) = chat
+    let (_, sw_admit) = chat
         .commit_request(Batch {
-            request: Some(AdmitRequest::pending(
-                "req-sw-no-leaving",
-                RequestCommand::Model,
-            )),
+            leaving: Some(Choice {
+                harness: "opencode".into(),
+                model: "m1".into(),
+                effort: String::new(),
+            }),
+            request: Some(AdmitRequest::done("req-sw-1", RequestCommand::Model)),
             ..Batch::default()
         })
         .await
         .unwrap();
-    assert_eq!(no_leaving.request().status, RequestStatus::Done);
+    assert_eq!(sw_admit.request().status, RequestStatus::Done);
+    assert_eq!(
+        chat.request("req-sw-1").await.unwrap().unwrap().status,
+        RequestStatus::Done
+    );
+
+    assert!(chat.hold("opencode").await.unwrap().is_some());
 
     chat.commit_request(Batch {
         leaving: Some(Choice {
@@ -1537,43 +1509,13 @@ async fn stored_requests_settle_cross_harness_switch_and_go_back() {
             model: String::new(),
             effort: String::new(),
         }),
-        request: Some(AdmitRequest::pending(
-            "req-sw-cancel",
-            RequestCommand::Model,
-        )),
-        ..Batch::default()
-    })
-    .await
-    .unwrap();
-    chat.commit_request(Batch {
-        stays: true,
-        request: Some(AdmitRequest::done("req-pick-old", RequestCommand::Model)),
-        ..Batch::default()
-    })
-    .await
-    .unwrap();
-    assert_eq!(
-        chat.request("req-sw-cancel").await.unwrap().unwrap().status,
-        RequestStatus::Done
-    );
-    assert_eq!(
-        chat.request("req-pick-old").await.unwrap().unwrap().status,
-        RequestStatus::Done
-    );
-
-    chat.commit_request(Batch {
-        leaving: Some(Choice {
-            harness: "codex".into(),
-            model: String::new(),
-            effort: String::new(),
-        }),
-        request: Some(AdmitRequest::pending("req-sw-fail", RequestCommand::Model)),
+        request: Some(AdmitRequest::done("req-sw-fail", RequestCommand::Model)),
         ..Batch::default()
     })
     .await
     .unwrap();
     let head = chat.head().await.unwrap();
-    chat.commit(unswitched(&head, "pi", "switch timed out".into(), 10))
+    chat.commit(unswitched(&head, "opencode", "switch timed out".into(), 10))
         .await
         .unwrap();
     let failed_sw = chat.request("req-sw-fail").await.unwrap().unwrap();

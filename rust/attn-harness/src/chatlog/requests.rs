@@ -7,11 +7,6 @@ use serde::{Deserialize, Serialize};
 use super::{Failure, FailureKind};
 use crate::Error;
 
-/// How many settled client requests stay in `RequestDoc` beside all pending ones.
-/// Receipt (2026-12-30): 32 covers any in-flight burst in memory without scanning kernel
-/// `submissions`, which keep every request permanently so an older id is still found by sending it again.
-pub const SETTLED_REQUEST_WINDOW: usize = 32;
-
 /// Sentinel `EntryId` used when a request settles `Done` in a commit that appends no kernel `Entry`.
 /// Verified against pinned `attnx-kernel` (`cafde11`): nothing in the kernel reads or follows
 /// `ContinueProgress::Done { answer }` across forks, go-back, or recovery. Tracked on `s-byh9zr`.
@@ -56,12 +51,6 @@ pub enum RequestStatus {
     Failed,
 }
 
-impl RequestStatus {
-    pub fn is_settled(self) -> bool {
-        !matches!(self, RequestStatus::Pending)
-    }
-}
-
 /// A client command admitted to a chat's log, with its id and outcome.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredRequest {
@@ -71,8 +60,6 @@ pub struct StoredRequest {
     pub status: RequestStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<Failure>,
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub seq: i64,
     #[serde(default, skip_serializing_if = "is_default")]
     pub submission_id: u64,
 }
@@ -121,7 +108,6 @@ impl StoredRequest {
             command: String::new(),
             status,
             failure,
-            seq: 0,
             submission_id: record.id.0,
         })
     }

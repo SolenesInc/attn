@@ -73,9 +73,7 @@ impl Chat {
 
     async fn run_go_back(self: &Arc<Self>, input: &str) -> Result<(), Error> {
         let life = self.host().life().ctx();
-        let gone = life.wait(self.log.go_back(input, self.clone())).await?;
-        let Err(err) = gone else {
-            self.return_words().await;
+        let Err(err) = life.wait(self.log.go_back(input, self.clone())).await? else {
             return Ok(());
         };
         if is_storage_failure(&err) {

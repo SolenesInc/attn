@@ -451,13 +451,11 @@ pub(super) struct Kept {
     marks: Undoable<Mark>,
     inputs: Undoable<InputPlace>,
     requests: Undoable<StoredRequest>,
-    next_request_seq: i64,
     /// What the change that runs gave rows and inputs.
     new_data: BTreeMap<String, Data>,
     new_inputs: BTreeMap<String, InputRow>,
     admit_request: Option<StoredRequest>,
     settle_requests: Vec<StoredRequest>,
-    retire_requests: Vec<String>,
     /// The branch that the change makes live, until the kernel gives it a name.
     new_branch: Option<Fork>,
     /// The change leaves the live branch, so that no row of it stays open.
@@ -548,9 +546,7 @@ impl Kept {
         })
         .await?;
         let mut requests = BTreeMap::new();
-        let mut next_request_seq = 0i64;
         each::<RequestDoc>(&session, |id, RequestDoc { kept: req }| {
-            next_request_seq = next_request_seq.max(req.seq);
             requests.insert(id, req);
             Ok(())
         })
@@ -572,12 +568,10 @@ impl Kept {
                 now: requests,
                 before: BTreeMap::new(),
             },
-            next_request_seq,
             new_data: BTreeMap::new(),
             new_inputs: BTreeMap::new(),
             admit_request: None,
             settle_requests: Vec::new(),
-            retire_requests: Vec::new(),
             new_branch: None,
             leaves: false,
             in_a_commit: false,
@@ -601,7 +595,6 @@ impl Kept {
         rules: impl AsyncFnOnce(&mut Kept) -> Result<(T, bool)>,
     ) -> Result<(T, Option<i64>)> {
         let small = self.small.clone();
-        let prev_request_seq = self.next_request_seq;
         self.in_a_commit = C::IN_A_COMMIT;
         let done = match rules(self).await {
             Ok((value, true)) => {
@@ -613,7 +606,6 @@ impl Kept {
         };
         if !matches!(done, Ok((_, Some(_)))) {
             self.small = small;
-            self.next_request_seq = prev_request_seq;
             self.timeline.undo();
             self.marks.undo();
             self.inputs.undo();
@@ -628,7 +620,6 @@ impl Kept {
         self.new_inputs.clear();
         self.admit_request = None;
         self.settle_requests.clear();
-        self.retire_requests.clear();
         self.new_branch = None;
         self.leaves = false;
         self.in_a_commit = false;
@@ -674,7 +665,6 @@ impl Kept {
         let (marked, new_inputs) = (&self.marks.now, std::mem::take(&mut self.new_inputs));
         let admit_request = self.admit_request.take();
         let settle_requests = std::mem::take(&mut self.settle_requests);
-        let retire_requests = std::mem::take(&mut self.retire_requests);
         let (open, timeline) = (&self.timeline.open, &self.timeline);
         let new_branch = self.new_branch.take();
         let commit = async |tx: &mut Tx<'_>| {
@@ -744,10 +734,12 @@ impl Kept {
                         progress: req.initial_progress(commit_entry),
                     })
                     .await?;
-                req.submission_id = sub.0;
-                let id = req.id.clone();
-                admitted_id = Some((id.clone(), sub.0));
-                tx.doc::<RequestDoc>(id, RequestDoc::default).await?.kept = req;
+                if req.status == super::RequestStatus::Pending {
+                    req.submission_id = sub.0;
+                    let id = req.id.clone();
+                    admitted_id = Some((id.clone(), sub.0));
+                    tx.doc::<RequestDoc>(id, RequestDoc::default).await?.kept = req;
+                }
             }
             for req in settle_requests {
                 if req.submission_id != 0 {
@@ -757,11 +749,7 @@ impl Kept {
                     )
                     .await?;
                 }
-                let id = req.id.clone();
-                tx.doc::<RequestDoc>(id, RequestDoc::default).await?.kept = req;
-            }
-            for id in retire_requests {
-                tx.retire_doc::<RequestDoc>(id).await?;
+                tx.retire_doc::<RequestDoc>(req.id).await?;
             }
             Ok::<_, SessionError>((stored, tree, admitted_id))
         };

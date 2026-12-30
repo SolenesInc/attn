@@ -99,18 +99,9 @@ impl Harness {
             return Ok(());
         };
         chat.logf(&format!("start switch after commit: {err}"));
-        let reply_for_stored = |stored: &attn_harness::chatlog::StoredRequest, fallback: Error| {
-            if request.is_empty() {
-                Err(fallback)
-            } else {
-                stored.into_result()
-            }
-        };
-        let Some(outcome) = outcome else {
-            return Err(err);
-        };
-        if is_storage_failure(&err) || life.err().is_some() {
-            return reply_for_stored(outcome.request(), err);
+        let reply = |err| if request.is_empty() { Err(err) } else { Ok(()) };
+        if outcome.is_none() || is_storage_failure(&err) || life.err().is_some() {
+            return reply(err);
         }
         let failed = {
             let state = chat.state.lock().await;
@@ -148,7 +139,7 @@ impl Harness {
                 chat.report(&head, false, true, false).await;
             }
         }
-        reply_for_stored(outcome.request(), err)
+        reply(err)
     }
 }
 
