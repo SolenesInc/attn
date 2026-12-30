@@ -6,7 +6,7 @@ use attn_foundation::setting::Setting;
 use attn_garden::crew::Member;
 use attn_harness::Error;
 use attn_harness::harness::Kind;
-use attn_transcript::prompts::{Launch, LaunchBot, hint_settings};
+use attn_transcript::prompts::{Launch, LaunchBot, LaunchProfileInstructions, hint_settings};
 use sha2::{Digest, Sha256};
 
 use crate::prelude::*;
@@ -21,6 +21,7 @@ pub struct InstructionSnapshot {
     tool_vents: bool,
     settings: Vec<String>,
     garden_beds: String,
+    profile_instructions: LaunchProfileInstructions,
     member: Option<Member>,
     crew_notebook_root: Option<String>,
     crew_charter: String,
@@ -55,6 +56,13 @@ impl InstructionSnapshot {
         }
         if !self.garden_beds.is_empty() {
             field("garden_beds", &self.garden_beds);
+        }
+        if !self.profile_instructions.text.is_empty() {
+            field("profile.instructions", &self.profile_instructions.text);
+            field(
+                "profile.instructions.cut",
+                flag(self.profile_instructions.cut),
+            );
         }
         if let Some(member) = &self.member {
             field("crew.id", &member.id);
@@ -119,6 +127,7 @@ impl Daemon {
             let beds = beds.map(|beds| beds.beds.clone()).unwrap_or_default();
             let names: Vec<_> = beds.iter().map(|bed| &*bed.name).collect();
             snapshot.garden_beds = names.join(", ");
+            snapshot.profile_instructions = self.profile_instructions(&profile).await;
         }
         snapshot
     }
@@ -145,6 +154,7 @@ impl Daemon {
             settings: snapshot.settings.clone(),
             self_report_pull_requests,
             garden_beds: snapshot.garden_beds.clone(),
+            profile_instructions: snapshot.profile_instructions.clone(),
             chat: kind == Kind::Chat.as_str(),
             bot_worker: snapshot.bot_worker,
             ..Launch::default()

@@ -76,6 +76,7 @@ pub const MODEL_CALL_LOG_NEWEST: i64 = 100;
 pub const AGENT_MESSAGE_MAX_CHARS: i64 = 32768;
 pub const ASK_MAX_IMAGE_BYTES: i64 = 5242880;
 pub const ASK_MAX_MARKDOWN_BYTES: i64 = 65536;
+pub const PROFILE_INSTRUCTIONS_MAX_BYTES: i64 = 16384;
 pub const INBOX_DEFAULT_LIMIT: i64 = 20;
 pub const INBOX_MAX_LIMIT: i64 = 50;
 pub const SEARCH_DEFAULT_RESULTS: i64 = 10;
@@ -248,6 +249,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "notebook.agent_edits", machine: false, secret: false, default: "" },
     Setting { key: "pull_requests.own_comments", machine: false, secret: false, default: "" },
     Setting { key: "garden.tender_resume", machine: false, secret: false, default: "" },
+    Setting { key: "profile.instructions", machine: false, secret: false, default: "" },
     Setting { key: "phone_push.roles", machine: false, secret: false, default: "" },
     Setting { key: "sidebar.screen", machine: false, secret: false, default: "" },
     Setting { key: "shelf.screen", machine: false, secret: false, default: "" },
@@ -284,6 +286,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "default_terminal_context_window_cap_<harness>", machine: false, secret: false, default: "" },
     Setting { key: "session_cost.price.<model>", machine: false, secret: false, default: "" },
     Setting { key: "session_cost.billed_as.<model>", machine: false, secret: false, default: "" },
+    Setting { key: "profile.instructions.file", machine: true, secret: false, default: "" },
     Setting { key: "notebook.root.effective", machine: true, secret: false, default: "" },
     Setting { key: "db.last_backup_at", machine: true, secret: false, default: "" },
     Setting { key: "headless_tasks.enabled.stored", machine: false, secret: false, default: "" },

@@ -95,6 +95,8 @@ pub struct ChatTurn {
     pub prompt: String,
     /// The pictures of the message, each as base64.
     pub images: Vec<String>,
+    /// What attn added to the system prompt of a Claude in a chat.
+    pub instructions: String,
     argv: Vec<String>,
     env: Vec<String>,
 }

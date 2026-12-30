@@ -17,6 +17,7 @@ mod notebook;
 mod notebook_folders;
 mod notebook_sync;
 mod prelude;
+mod profile_instructions;
 mod refine;
 mod store_commands;
 
@@ -50,6 +51,7 @@ pub fn register(f: &mut Features) {
     f.setting_check(&setting::NOTEBOOK_AGENT_EDITS, |_, _, value| async move {
         AgentEditPolicy::parse(&value).map(|_| ())
     });
+    profile_instructions::register(f);
     f.client_gone(|d, client| async move {
         d.drop_live_doc_client(&client).await;
         d.drop_block_doc_client(&client).await;

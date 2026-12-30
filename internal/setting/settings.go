@@ -3,6 +3,8 @@ package setting
 // Decided by the user on 2026-12-27; it was 14.
 const worktreeCleanupIdleDaysDefault = "7"
 
+const MaxProfileInstructionsBytes = 16 << 10
+
 var (
 	AsksEnabled = feature("asks_enabled", "Enable agent asks: true or false. On by default; applies to new agents.", Info{
 		Name:    "Asks",
@@ -240,6 +242,7 @@ var (
 	NotebookAgentEdits           = add(&Setting{Key: "notebook.agent_edits", Class: Home, Kind: Checked, Description: "Default edit policy when starting a Collab session on a markdown document: suggest_all holds every agent doc edit as a suggestion, suggest_on_yours holds edits touching text you wrote and applies the rest, apply_all applies every edit. Applied edits stay marked until reviewed. Empty means suggest_on_yours, the default."})
 	PullRequestOwnComments       = add(&Setting{Key: "pull_requests.own_comments", Class: Home, Kind: Checked, Scope: PerProfile, Description: "How a pull request watch treats the comments and review bodies your GitHub account wrote, and the reopened review threads you started on your own pull requests: quiet skips them, ring delivers them to the agent. Agents post as you, so quiet keeps an agent's own comments from coming back to it; ring lets you steer agents with your comments. Comments by others and state changes always reach the agent. Empty means quiet, the default."})
 	GardenTenderResume           = add(&Setting{Key: "garden.tender_resume", Class: Home, Kind: Checked, Scope: PerProfile, Description: "Whether the end of a seed's wait resumes the closed session tending it: on resumes it, off never resumes a session, and the wake waits in the seed's mailbox. attn starts a session for a crew member tending a seed either way. Empty means on, the default."})
+	ProfileInstructions          = add(&Setting{Key: "profile.instructions", Class: Home, Kind: Checked, Scope: PerProfile, Description: "Whether this profile's agents also get instructions of its own, on top of the general file that every profile shares, such as ~/.claude/CLAUDE.md or ~/.codex/AGENTS.md: shared gives them the general file alone, and own adds the text in the file that profile.instructions.file names. Going back to shared keeps the text. Empty means shared, the default."})
 	PhonePushRoles               = add(&Setting{Key: "phone_push.roles", Class: Home, Kind: Checked, Scope: PerProfile, Description: "Which agents of this profile notify its paired phones: all, none, or a comma list of crew (the Chief and crew), orchestrator, builder, pathfinder, prototyper and other (any other agent). A session's own phone notification setting overrides it. Empty means all, the default."})
 	SidebarScreen                = add(&Setting{Key: "sidebar.screen", Class: Home, Kind: Checked, Scope: PerProfile, Description: "The module screen this profile's attention queue flow shows in place of attn's own sidebar, as <module>/<screen>, such as sessions/sessions, while modules_enabled is on; the desktop flow always shows attn's own. Empty shows attn's own sidebar."})
 	ShelfScreen                  = add(&Setting{Key: "shelf.screen", Class: Home, Kind: Checked, Scope: PerProfile, Description: "The module screen this profile's title bar shows as its shelf, as <module>/<screen>, while modules_enabled is on, in attn's own title bar and in a module's that has a place for the shelf. Empty shows attn's own shelf."})
@@ -276,6 +279,7 @@ var (
 	DefaultTerminalContextCap    = add(&Setting{Key: "default_terminal_context_window_cap_<harness>", Class: Home, Kind: Checked, Description: "Context budget for new terminal sessions, from 10000 to 2000000 tokens. Empty uses the harness default."})
 	SessionCostPrice             = add(&Setting{Key: "session_cost.price.<model>", Class: Home, Kind: Checked, Description: "Custom model token prices as JSON. Empty uses catalog prices."})
 	SessionCostBilledAs          = add(&Setting{Key: "session_cost.billed_as.<model>", Class: Home, Kind: Checked, Description: "Billing model alias. Empty removes the alias."})
+	ProfileInstructionsFile      = add(&Setting{Key: "profile.instructions.file", Class: Machine, Kind: Computed, Scope: PerProfile, Description: "The Markdown file in this profile's Notebook that holds its own instructions. attn makes it when Settings first saves a text."})
 	NotebookRootEffective        = add(&Setting{Key: "notebook.root.effective", Class: Machine, Kind: Computed, Scope: PerProfile, Description: "The Notebook folder this profile uses."})
 	DBLastBackupAt               = add(&Setting{Key: "db.last_backup_at", Class: Machine, Kind: Computed, Description: "Time of the last database backup."})
 	HeadlessTasksEnabledStored   = add(&Setting{Key: "headless_tasks.enabled.stored", Class: Home, Kind: Computed, Description: "Stored background model task switch."})

@@ -1506,6 +1506,62 @@
                     ]
                   }
                 ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "profile_instructions",
+                    "kind": "text",
+                    "description": "The instructions that the user wrote for every agent of the session's profile, empty while the profile has none of its own.",
+                    "trim_space": true
+                  },
+                  "test": "present"
+                },
+                "children": [
+                  {
+                    "kind": "compose",
+                    "children": [
+                      {
+                        "kind": "text",
+                        "id": "session.profile-instructions",
+                        "source": "content/everyone/session/profile-instructions.md",
+                        "bindings": [
+                          {
+                            "name": "instructions",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "profile_instructions",
+                                "kind": "text",
+                                "description": "The instructions that the user wrote for every agent of the session's profile, empty while the profile has none of its own.",
+                                "trim_space": true
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
+                            "name": "profile_instructions_cut",
+                            "kind": "flag",
+                            "description": "That text is longer than attn sends, so the launch carries only its start."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "session.profile-instructions-cut",
+                            "source": "content/everyone/session/profile-instructions-cut.md"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           }
@@ -14636,5 +14692,5 @@
       ]
     }
   ],
-  "definitions_hash": "6a4d7ee64ab96a954c4514f26c61f0ae75d3fb76ffa77f90b58fc0902a01e9cc"
+  "definitions_hash": "192129ca63721e4159a9344c5c44e59f0e354985d77d0778c97b6e2b235afbc3"
 }

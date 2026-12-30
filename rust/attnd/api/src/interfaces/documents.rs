@@ -8,6 +8,7 @@ use attn_links::bridge::Conn;
 use attn_protocol::{OutpostNotebook, SetSettingMessage};
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
+use attn_transcript::prompts::LaunchProfileInstructions;
 
 use attnd_base::desktops_files::file_copies::LinkedFile;
 use attnd_base::documents::file_comments::{CommentReceiver, Commented, FileComment};
@@ -76,6 +77,8 @@ pub trait DocumentsInterface {
     async fn live_doc_edited(self: &Arc<Self>, session: &str, path: &str);
     async fn notebook_root(&self, profile_id: &str) -> Result<String, String>;
     async fn profile_notebook_root(&self, profile_id: &str) -> String;
+    async fn profile_instructions_file(&self, profile_id: &str) -> Result<String, String>;
+    async fn profile_instructions(&self, profile_id: &str) -> LaunchProfileInstructions;
     async fn notebook_roots(&self) -> HashSet<String>;
     async fn is_notebook_root(&self, root: &str) -> bool;
     async fn root_changed(self: &Arc<Self>, root: &str, paths: &[String]);

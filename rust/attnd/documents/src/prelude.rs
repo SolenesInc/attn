@@ -39,4 +39,5 @@ pub(crate) use crate::notebook_sync::streams::DaemonMethods as _;
 pub(crate) use crate::notebook_sync::{
     DaemonMethods as _, KnownMethods as _, NotebookSyncMethods as _, RunMethods as _,
 };
+pub(crate) use crate::profile_instructions::DaemonMethods as _;
 pub(crate) use crate::refine::{ActorMethods as _, DaemonMethods as _};

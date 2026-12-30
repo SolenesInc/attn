@@ -69,6 +69,10 @@ fn the_daemon_accepts_only_valid_setting_values() {
         ("garden.tender_resume", "", true),
         ("garden.tender_resume", "any", false),
         ("garden.tender_resume", "watches", false),
+        ("profile.instructions", "own", true),
+        ("profile.instructions", "shared", true),
+        ("profile.instructions", "", true),
+        ("profile.instructions", "mine", false),
         ("keybindings_config", "", true),
         (
             "keybindings_config",

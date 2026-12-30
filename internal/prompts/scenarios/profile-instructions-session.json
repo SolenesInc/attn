@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "profile-instructions-session",
+  "description": "Session in a profile that has instructions of its own.",
+  "recipient": "session",
+  "event": "launch",
+  "values": {
+    "agent_tools": "true",
+    "asks_enabled": "true",
+    "garden_available": "true",
+    "profile_instructions": "# Work\n\n- Merge nothing from 23:00 to 08:00."
+  }
+}

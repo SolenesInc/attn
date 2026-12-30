@@ -32,6 +32,8 @@ var (
 	botInstructionsCleared = FlagField("bot_instructions_cleared", "That bot's instructions were cleared after it had some.")
 	chatSession            = FlagField("chat_session", "The session runs in a chat tile rather than a terminal.")
 	botWorker              = FlagField("bot_worker", "This session is a worker that a bot started, itself or through its routine or another worker, and its opening holds its rules.")
+	profileInstructions    = Trimmed(TextField("profile_instructions", "The instructions that the user wrote for every agent of the session's profile, empty while the profile has none of its own."))
+	profileInstructionsCut = FlagField("profile_instructions_cut", "That text is longer than attn sends, so the launch carries only its start.")
 	crewPriming            = ProducedBy(Trimmed(TextField("crew_priming", "Rendered crew identity and predecessor letter, supplied by internal/crew.")), "crew/priming")
 )
 
@@ -162,6 +164,9 @@ var session = Recipient{
 				When(Enabled(asksEnabled), Compose(Choose(Present(botName), Compose(), exceptBotWorker(Choose(Enabled(chatSession), askRulesChat, askRules))), cliTeaching(askCLI, "ask"))),
 				When(Enabled(ventEnabled), cliTeaching(ventGuidance, "vent")),
 				When(Enabled(selfReportPullRequests), cliTeaching(pullRequestGuidance, "pr")),
+				When(Present(profileInstructions), Compose(
+					Use("session.profile-instructions", "content/everyone/session/profile-instructions.md", Bind("instructions", Input(profileInstructions))),
+					When(Enabled(profileInstructionsCut), Use("session.profile-instructions-cut", "content/everyone/session/profile-instructions-cut.md")))),
 			)),
 		On("attn-map", "cli_output", "attn skill and attn --help: what attn offers and where to learn more.", attnMap),
 		On("attn-map-tools", "cli_output", "skill with no arguments, called through attn's tools: what attn offers and where to learn more.", toolsAttnMap),
@@ -203,6 +208,12 @@ type Launch struct {
 	AgentTools             bool
 	IntentMap              string
 	ClaudeCodePeerTools    bool
+	ProfileInstructions    LaunchProfileInstructions
+}
+
+type LaunchProfileInstructions struct {
+	Text string
+	Cut  bool
 }
 
 type LaunchBot struct {
@@ -241,6 +252,8 @@ func (l Launch) Values() Values {
 		agentToolsCarried.Name:      strconv.FormatBool(l.AgentTools),
 		intentMap.Name:              l.IntentMap,
 		claudeCodePeerTools.Name:    strconv.FormatBool(l.ClaudeCodePeerTools),
+		profileInstructions.Name:    l.ProfileInstructions.Text,
+		profileInstructionsCut.Name: strconv.FormatBool(l.ProfileInstructions.Cut),
 	}
 }
 

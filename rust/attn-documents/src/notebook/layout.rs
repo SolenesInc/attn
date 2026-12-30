@@ -40,6 +40,11 @@ pub fn seed_files_dir(root: &str, seed_id: &str) -> String {
     filepath::join(&[root, "seeds", seed_id])
 }
 
+/// Named by the profile, because several can share the default Notebook.
+pub fn profile_instructions_file(root: &str, profile_id: &str) -> String {
+    filepath::join(&[root, "profiles", profile_id, "INSTRUCTIONS.md"])
+}
+
 pub fn seed_file_transfers_dir(root: &str) -> String {
     filepath::join(&[root, MACHINE_DIR, "seed-artifact-transfers"])
 }

@@ -127,6 +127,8 @@ pub struct SharedCodex {
 const PROFILE_SETTINGS: &[&str] = &[
     "notebook.root",
     "notebook.root.effective",
+    "profile.instructions",
+    "profile.instructions.file",
     "pull_requests.own_comments",
     "garden.tender_resume",
     "phone_push.roles",

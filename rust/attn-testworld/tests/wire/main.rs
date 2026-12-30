@@ -54,6 +54,7 @@ mod paused_chat;
 mod phone_logos;
 mod pi_go_back;
 mod plugin_modules;
+mod profile_instructions;
 mod pull_request_links;
 mod removed_worktrees;
 mod returned_words;

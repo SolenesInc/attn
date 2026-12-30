@@ -490,6 +490,7 @@ impl Daemon {
             &setting::FILE_OPENERS,
             &setting::MODULE_KEYS,
             &setting::BROWSER_FAVORITES,
+            &setting::PROFILE_INSTRUCTIONS,
         ] {
             let value = profile_store.setting(&stored.key).await;
             settings.insert(stored.key.to_string(), value);
@@ -519,6 +520,9 @@ impl Daemon {
         }
         if let Ok(root) = self.notebook_root(profile).await {
             settings.insert(setting::NOTEBOOK_ROOT_EFFECTIVE.key.to_string(), root);
+        }
+        if let Ok(file) = self.profile_instructions_file(profile).await {
+            settings.insert(setting::PROFILE_INSTRUCTIONS_FILE.key.to_string(), file);
         }
         settings
     }

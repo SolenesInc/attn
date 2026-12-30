@@ -1,7 +1,7 @@
 //! What a launch and a delegation put into the texts that an agent reads. The words themselves are free to change.
 
 use attn_protocol::{DelegationRole, DelegationRolesResult};
-use attn_transcript::prompts::{self, Launch, LaunchBot};
+use attn_transcript::prompts::{self, Launch, LaunchBot, LaunchProfileInstructions};
 use serde_json::json;
 
 fn bot(change: impl FnOnce(&mut LaunchBot)) -> Launch {
@@ -32,6 +32,13 @@ fn each_part_of_a_launch_changes_what_its_agent_is_told() {
     };
     let with = |setting: &str| Launch {
         settings: vec![setting.into()],
+        ..plain()
+    };
+    let profile_instructions = |text: &str, cut| Launch {
+        profile_instructions: LaunchProfileInstructions {
+            text: text.into(),
+            cut,
+        },
         ..plain()
     };
     let changes = [
@@ -119,6 +126,16 @@ fn each_part_of_a_launch_changes_what_its_agent_is_told() {
                 bot_worker: true,
                 ..plain()
             },
+        ),
+        (
+            "profile instructions",
+            plain(),
+            profile_instructions("Answer in Swedish.", false),
+        ),
+        (
+            "cut profile instructions",
+            profile_instructions("Answer in Swedish.", false),
+            profile_instructions("Answer in Swedish.", true),
         ),
         ("modules", plain(), with("modules_enabled")),
         ("artifacts", plain(), with("artifacts_enabled")),

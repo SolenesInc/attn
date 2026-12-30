@@ -27,6 +27,15 @@ pub struct Launch {
     pub agent_tools: bool,
     pub intent_map: String,
     pub claude_code_peer_tools: bool,
+    pub profile_instructions: LaunchProfileInstructions,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct LaunchProfileInstructions {
+    pub text: String,
+    /// The text is only the start of what the user wrote.
+    pub cut: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -77,6 +86,11 @@ impl Launch {
             ("bot_instructions", &self.bot.instructions),
             ("bot_skills", &self.bot.skills),
             ("intent_map", &self.intent_map),
+            ("profile_instructions", &self.profile_instructions.text),
+            (
+                "profile_instructions_cut",
+                flag(self.profile_instructions.cut),
+            ),
         ];
         render_text("session", "launch", &values)
     }
