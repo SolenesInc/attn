@@ -1492,6 +1492,15 @@
       "subjects": {
         "items": {},
         "type": "array"
+      },
+      "wants": {
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "type": "array"
       }
     },
     "required": [
@@ -2415,7 +2424,10 @@
         },
         "type": "array"
       },
-      "value": {}
+      "value": {},
+      "withheld": {
+        "type": "boolean"
+      }
     },
     "required": [
       "path"
@@ -4616,6 +4628,9 @@
   },
   "HomeGatewaySessions": {
     "properties": {
+      "board": {
+        "type": "boolean"
+      },
       "crew_between_sessions": {
         "items": {
           "$ref": "HomeGatewayCrewMemberBetweenSessions.json"

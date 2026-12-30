@@ -1,8 +1,12 @@
 import type { HomeGatewayFileShownBy, HomeGatewayModuleChanged } from './homeGateway/generated'
 import { same } from './surface/tree'
 
-/** One item of a module's data, or of attn's, or with no value one that is gone. */
-type DataChange = { readonly path: ReadonlyArray<string>; readonly value?: unknown }
+/** One item of a module's data, or of attn's. With no value it is gone, or withheld until a card wants it. */
+type DataChange = {
+  readonly path: ReadonlyArray<string>
+  readonly value?: unknown
+  readonly withheld?: boolean
+}
 
 /** What a chat card row names: a screen of a module, and what that screen is about. */
 export type CardOf = { readonly module: string; readonly screen: string; readonly subject?: unknown }
@@ -34,6 +38,8 @@ export type CardSink = {
 export type OpenCard = {
   /** Gives the sink all the data that its screen reads. */
   readonly feedAll: () => void
+  /** Asks the home for data of the card's module that it withholds, each as the data's name and a key, while the card is open. */
+  readonly want: (wants: ReadonlyArray<ReadonlyArray<string>>) => void
   readonly close: () => void
 }
 
@@ -59,7 +65,18 @@ type Source = NonNullable<HomeGatewayModuleChanged['source']>
 
 type Held = { source: Source | null; readonly data: Map<string, DataChange> }
 
-type Card = { readonly of: CardOf; readonly sink: CardSink; shown: CardShown }
+type Card = {
+  readonly of: CardOf
+  readonly sink: CardSink
+  readonly wants: Map<string, ReadonlyArray<string>>
+  shown: CardShown
+}
+
+/** What a `card_watch` says of a module besides its name. */
+type Watch = {
+  readonly subjects?: ReadonlyArray<unknown>
+  readonly wants?: ReadonlyArray<ReadonlyArray<string>>
+}
 
 type SurfaceNodes = Readonly<Record<string, unknown>>
 
@@ -81,7 +98,7 @@ export const moduleCards = (send: (command: object) => void) => {
   const held = new Map<string, Held>()
   const cards = new Set<Card>()
   const surfaces = new Set<SurfaceWatcher>()
-  let told = new Map<string, ReadonlyArray<unknown>>()
+  let told = new Map<string, Watch>()
   let telling = false
 
   const has = (slice: string, id: unknown) =>
@@ -120,28 +137,35 @@ export const moduleCards = (send: (command: object) => void) => {
     return (from.data.get(keyOf([module, data, 'nodes']))?.value ?? {}) as SurfaceNodes
   }
 
-  const wanted = () => {
-    const subjects = new Map<string, Array<unknown>>()
+  const watched = () => {
+    const now = new Map<string, Watch>()
     for (const { of } of cards) {
-      const named = subjects.get(of.module) ?? []
-      subjects.set(of.module, named)
-      if (of.subject !== undefined && !named.some((subject) => same(subject, of.subject)))
-        named.push(of.subject)
+      if (now.has(of.module)) continue
+      const all = [...cards].filter((card) => card.of.module === of.module)
+      const subjects: Array<unknown> = []
+      for (const {
+        of: { subject },
+      } of all)
+        if (subject !== undefined && !subjects.some((named) => same(named, subject))) subjects.push(subject)
+      const wants = [...new Map(all.flatMap((card) => [...card.wants])).values()]
+      now.set(of.module, {
+        ...(subjects.length === 0 ? {} : { subjects }),
+        ...(wants.length === 0 ? {} : { wants }),
+      })
     }
-    return subjects
+    return now
   }
   const tell = () => {
     telling = false
-    const now = wanted()
+    const now = watched()
     for (const module of told.keys()) {
       if (now.has(module)) continue
       held.delete(module)
       send({ cmd: 'card_unwatch', module })
     }
     if (now.size === 0) held.delete(attnsData)
-    for (const [module, subjects] of now)
-      if (!told.has(module) || !same(told.get(module), subjects))
-        send({ cmd: 'card_watch', module, ...(subjects.length === 0 ? {} : { subjects }) })
+    for (const [module, watch] of now)
+      if (!same(told.get(module), watch)) send({ cmd: 'card_watch', module, ...watch })
     told = now
   }
   /** Cards that come and go together, as when a person scrolls, are told as one change. */
@@ -168,7 +192,7 @@ export const moduleCards = (send: (command: object) => void) => {
         }
         const changes = event.changes as ReadonlyArray<DataChange>
         for (const change of changes) {
-          if (change.value === undefined) now.data.delete(keyOf(change.path))
+          if (change.value === undefined && !change.withheld) now.data.delete(keyOf(change.path))
           else now.data.set(keyOf(change.path), change)
         }
         held.set(module, now)
@@ -182,7 +206,7 @@ export const moduleCards = (send: (command: object) => void) => {
       for (const { sink } of cards) sink.fed({ module: attnsData, reset: false, changes: [], garden: true })
     },
     openCard: (of: CardOf, sink: CardSink): OpenCard => {
-      const card: Card = { of, sink, shown: asText }
+      const card: Card = { of, sink, wants: new Map(), shown: asText }
       cards.add(card)
       show(card)
       tellSoon()
@@ -192,6 +216,10 @@ export const moduleCards = (send: (command: object) => void) => {
             const from = held.get(module)
             if (from) sink.fed({ module, reset: true, changes: [...from.data.values()] })
           }
+        },
+        want: (wants) => {
+          for (const path of wants) card.wants.set(keyOf(path), path)
+          if (cards.has(card)) tellSoon()
         },
         close: () => {
           if (cards.delete(card)) tellSoon()

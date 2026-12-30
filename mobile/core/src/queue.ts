@@ -143,6 +143,8 @@ export const Home = Schema.Struct({
   sessions: Schema.Array(QueueSession),
   crewBetweenSessions: Schema.Array(CrewMemberBetweenSessions),
   forBots: Schema.Array(QueueSession),
+  /** Whether the home shows the Board. */
+  board: Schema.Boolean,
   listed: Schema.Boolean,
   asks: Schema.Array(PhoneAsk),
   garden: Schema.NullOr(Schema.Array(GardenSeed)),

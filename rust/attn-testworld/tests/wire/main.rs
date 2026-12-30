@@ -3,6 +3,7 @@ mod attnx_chat;
 mod attnx_family_part_a;
 mod attnx_keys;
 mod automations_after_stop;
+mod board_on_phone;
 mod bot_branches;
 mod bot_memory;
 mod bot_skills;

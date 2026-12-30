@@ -108,6 +108,8 @@ export type LinkEvent =
       readonly sessions: ReadonlyArray<HomeGatewaySession>
       readonly crewBetweenSessions: ReadonlyArray<HomeGatewayCrewMemberBetweenSessions>
       readonly forBots: ReadonlyArray<HomeGatewaySession>
+      /** Whether the home shows the Board. */
+      readonly board: boolean
     }
   | { readonly _tag: 'Asks'; readonly asks: ReadonlyArray<HomeGatewayAsk> }
   | { readonly _tag: 'Garden'; readonly seeds: ReadonlyArray<HomeGatewaySeed> }
@@ -440,6 +442,7 @@ const openSocket = (
           sessions: event.sessions,
           crewBetweenSessions: event.crew_between_sessions ?? [],
           forBots: event.for_bots ?? [],
+          board: event.board ?? false,
         })
       case 'refused':
         refusal = `${home.homeName} refused this phone: ${event.message}`

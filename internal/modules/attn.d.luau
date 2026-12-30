@@ -334,6 +334,7 @@ export type Bed = {
 -- for store.of(owner).read).
 export type Read = {
 	value: (...string) -> any?, -- the value at a path under this owner, such as read.value("settings", "x")
+	loaded: (...string) -> boolean, -- whether all there is at a path has arrived. The phone gets a key of split data only once a screen reads it; until then this is false and read.value gives nil. Asking for a key counts as reading it, also before it exists
 	passed: (at: string) -> boolean, -- whether an RFC 3339 time has passed; runs again when it does
 	since: (at: string) -> number, -- seconds since an RFC 3339 time; a row or a render that reads it runs again each minute
 	timeLabel: (at: string) -> string, -- a local time as attn's sidebar writes it: "14:05" today, "tmrw 9:00", otherwise "Mon 9:00"

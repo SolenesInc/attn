@@ -166,6 +166,8 @@ pub(crate) const HEAD: &str = "__head";
 #[derive(Default)]
 pub struct Shared {
     pub(crate) store: RefCell<Store>,
+    /// What screens have read and the home withholds, and what they asked to have loaded, since the host last took them.
+    missed: RefCell<BTreeSet<Path>>,
     now: RefCell<String>,
     now_s: Cell<i64>,
     now_ms: Cell<i64>,
@@ -230,6 +232,19 @@ impl Shared {
 
     pub(crate) fn apply(&self, changes: Vec<Change>) -> Touched {
         self.store.borrow_mut().apply(changes)
+    }
+
+    /// Notes what the home withholds of `path`, which a screen reads, and says whether that is anything.
+    fn miss(&self, path: &[String]) -> bool {
+        let store = self.store.borrow();
+        let held: Vec<Path> = store.withheld_at(path).cloned().collect();
+        let any = !held.is_empty();
+        self.missed.borrow_mut().extend(held);
+        any
+    }
+
+    pub(crate) fn take_missed(&self) -> BTreeSet<Path> {
+        self.missed.take()
     }
 
     pub(crate) fn set_now(&self, now: &str) {
@@ -1145,6 +1160,9 @@ impl Screen {
             return Vec::new();
         }
         let store = self.shared.store.borrow();
+        for list in self.lists.borrow().iter() {
+            self.shared.miss(&list.path);
+        }
         let mut moved = (touched.paths.iter()).any(|path| {
             (self.render_reads.borrow().iter())
                 .any(|read| read.starts_with(path) || path.starts_with(read))
@@ -1962,8 +1980,19 @@ impl Screen {
 
     fn read(&self, lua: &Lua, path: Path) -> mlua::Result<Value> {
         let value = frozen(lua, self.shared.store.borrow().get(&path));
+        self.shared.miss(&path);
         self.reading(path);
         value
+    }
+
+    /// Whether the home has sent all there is at `path`.
+    fn loaded(&self, path: Path) -> bool {
+        let missed = self.shared.miss(&path);
+        if path[0] == self.module() {
+            (self.shared.missed.borrow_mut()).insert(path.iter().take(3).cloned().collect());
+        }
+        self.reading(path);
+        !missed
     }
 
     /// What the garden holds for `ask`, or what it held for the ask this call made before, until attn
@@ -2065,6 +2094,7 @@ impl Screen {
         let mut path = Vec::with_capacity(parts.len() + 1);
         path.push(owner);
         path.extend(parts);
+        self.shared.miss(&path);
         let store = self.shared.store.borrow();
         let before = {
             let mut before = self.before.borrow_mut();
@@ -2078,6 +2108,31 @@ impl Screen {
         lists.push(list);
         lists.len() - 1
     }
+}
+
+/// The path under `owner` that a script gave the read `called`, one text argument for each part.
+fn read_path(called: &str, owner: &str, args: &mlua::MultiValue) -> mlua::Result<Path> {
+    let refuse = |why: String| Err(mlua::Error::runtime(format!("{called}: {why}")));
+    if args.is_empty() {
+        return refuse("path needs at least one part".into());
+    }
+    let mut path = Vec::with_capacity(args.len() + 1);
+    path.push(owner.to_owned());
+    for (i, value) in args.iter().enumerate() {
+        let n = i + 1;
+        match value {
+            Value::Nil => return refuse(format!("part {n} is nil")),
+            Value::String(text) => {
+                let part = text.to_str()?;
+                if part.is_empty() {
+                    return refuse(format!("part {n} is empty"));
+                }
+                path.push(part.to_owned());
+            }
+            _ => return refuse(format!("part {n} is not text")),
+        }
+    }
+    Ok(path)
 }
 
 /// A copy of `data` for module code, whose tables refuse writes.
@@ -2188,45 +2243,18 @@ pub(crate) fn bind(
     let s_reader = screen.clone();
     let make_reader = lua.create_function(move |lua, owner: String| {
         let read = lua.create_table()?;
-        let s = s_reader.clone();
-        let own = owner.clone();
+        let (s, own) = (s_reader.clone(), owner.clone());
         read.raw_set(
             "value",
             lua.create_function(move |lua, args: mlua::MultiValue| {
-                if args.is_empty() {
-                    return Err(mlua::Error::runtime(
-                        "read.value: path needs at least one part",
-                    ));
-                }
-                let mut path = Vec::with_capacity(args.len() + 1);
-                path.push(own.clone());
-                for (i, value) in args.iter().enumerate() {
-                    match value {
-                        Value::Nil => {
-                            return Err(mlua::Error::runtime(format!(
-                                "read.value: part {} is nil",
-                                i + 1
-                            )));
-                        }
-                        Value::String(text) => {
-                            let part = text.to_str()?;
-                            if part.is_empty() {
-                                return Err(mlua::Error::runtime(format!(
-                                    "read.value: part {} is empty",
-                                    i + 1
-                                )));
-                            }
-                            path.push(part.to_owned());
-                        }
-                        _ => {
-                            return Err(mlua::Error::runtime(format!(
-                                "read.value: part {} is not text",
-                                i + 1
-                            )));
-                        }
-                    }
-                }
-                s.read(lua, path)
+                s.read(lua, read_path("read.value", &own, &args)?)
+            })?,
+        )?;
+        let (s, own) = (s_reader.clone(), owner.clone());
+        read.raw_set(
+            "loaded",
+            lua.create_function(move |_, args: mlua::MultiValue| {
+                Ok(s.loaded(read_path("read.loaded", &own, &args)?))
             })?,
         )?;
         let (s, of) = (s_reader.clone(), owner.clone());

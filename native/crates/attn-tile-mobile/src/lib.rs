@@ -40,6 +40,9 @@ mod seeds;
 #[cfg(all(test, not(any(target_os = "ios", target_os = "android"))))]
 mod tests;
 
+#[cfg(test)]
+mod board_tests;
+
 const TILE: &str = "phone";
 const SHOW_ASK: &str = "asks.show";
 /// Where the home puts the answered asks that shown cards are about, which only `ui.ask` draws.
@@ -66,6 +69,8 @@ pub struct Phone {
     scripts: Scripts<Phone, ()>,
     module: Option<Module>,
     fed: HashSet<Vec<String>>,
+    /// What this view has asked the home for of the module's split data.
+    wanted: HashSet<Vec<String>>,
     asks: HashMap<String, Asked>,
     asks_moved: u64,
     now: String,
@@ -97,6 +102,7 @@ impl Phone {
             scripts,
             module: None,
             fed: HashSet::new(),
+            wanted: HashSet::new(),
             asks: HashMap::new(),
             asks_moved: 0,
             now: String::new(),
@@ -132,6 +138,17 @@ impl Phone {
             }
         }
         self.pictures.settle() || follow.changed
+    }
+
+    /// Asks the phone app for what the screen reads of its module's split data,
+    /// `{"id", "wants": [["items", "page"]]}`.
+    fn want_withheld(&mut self) {
+        let missed = self.scripts.take_missed().into_iter();
+        let new = missed.filter(|path| self.wanted.insert(path.clone()));
+        let wants: Vec<Value> = new.map(|path| json!(path[1..])).collect();
+        if !wants.is_empty() {
+            self.asked.push(json!({ "id": ask_id(), "wants": wants }));
+        }
     }
 
     fn want_seeds(&mut self) {
@@ -268,6 +285,12 @@ impl Phone {
                 continue;
             }
             self.hear_ask(&path, change["value"]["subject"].as_str());
+            if change["withheld"] == true {
+                put.insert(path.clone());
+                self.fed.insert(path.clone());
+                changes.push(Change::withhold(path));
+                continue;
+            }
             match change.get("value") {
                 Some(value) if !value.is_null() => {
                     put.insert(path.clone());
@@ -287,11 +310,11 @@ impl Phone {
                 .filter(|path| !put.contains(*path))
                 .cloned()
                 .collect();
-            for path in gone {
-                self.fed.remove(&path);
-                self.hear_ask(&path, None);
-                changes.push(Change::remove(path));
+            for path in &gone {
+                self.fed.remove(path);
+                self.hear_ask(path, None);
             }
+            changes.splice(0..0, gone.into_iter().map(Change::remove));
         }
         changes.retain(|change| change.path.get(1).is_none_or(|slice| slice != ANSWERED));
         if !changes.is_empty() {
@@ -501,6 +524,7 @@ impl View {
         }
         phone.want_pictures();
         phone.want_seeds();
+        phone.want_withheld();
         let editor = phone.scripts.fields_mut().focused().map(Editor::of);
         let edited = editor != self.editor;
         self.editor = editor;

@@ -48,7 +48,12 @@ fn the_app_applies_changes_as_the_home_does() {
         for change in case["changes"].as_array().expect("changes") {
             let path: Vec<String> = serde_json::from_value(change["path"].clone()).expect("a path");
             let value = change.get("value").map(|value| data_of(&parsed(value)));
-            let moved = !store.apply([Change { path, value }]).paths.is_empty();
+            let put = Change {
+                path,
+                value,
+                withheld: false,
+            };
+            let moved = !store.apply([put]).paths.is_empty();
             let after = parsed(&change["after"]).get("cards").map(data_of);
             if (moved, store.get(&["cards"])) != (change["moved"] == true, after.as_ref()) {
                 otherwise.push(name);

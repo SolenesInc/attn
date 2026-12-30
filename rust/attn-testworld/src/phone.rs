@@ -30,7 +30,7 @@ use crate::cloud::{
 use crate::watched::Watched;
 use crate::{App, ChatScreen, World};
 
-const API_VERSION: i64 = 55;
+const API_VERSION: i64 = 56;
 const HANDSHAKE_PAIR: u8 = 4;
 const PSK_PATTERN: &str = "Noise_IKpsk2_25519_ChaChaPoly_SHA256";
 const MLKEM_CT_BYTES: usize = 1088;
@@ -67,6 +67,11 @@ pub struct Phone {
 impl World {
     /// Pairs and welcomes a phone on the app's selected profile through the world's Cloud Relay stand-in.
     pub fn phone(&mut self, app: &App) -> Phone {
+        self.phone_of_api(app, API_VERSION)
+    }
+
+    /// A phone whose app speaks Home Gateway `api`.
+    pub fn phone_of_api(&mut self, app: &App, api: i64) -> Phone {
         let cloud_url = self
             .cloud_url()
             .expect("World::with_cloud is needed before pairing a phone");
@@ -95,7 +100,7 @@ impl World {
         assert!(begun.success, "phone_pair_begin: {:?}", begun.error);
         let qr: PhoneQr = serde_json::from_str(&begun.pairing_code.unwrap().qr).unwrap();
         let phone = Phone::pair(&cloud_url, &qr);
-        phone.send(&json!({"cmd": "hello", "api": API_VERSION}));
+        phone.send(&json!({"cmd": "hello", "api": api}));
         phone.await_event("welcome", |_| true);
         phone
     }

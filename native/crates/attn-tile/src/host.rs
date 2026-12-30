@@ -24,7 +24,7 @@ use crate::pictures::{Drawn, Pictures};
 use crate::places::{self, PlacesOf};
 use crate::screen::{self, LookAt, Screen, Shared};
 use crate::seeds::{SeedAsk, SeedsAsk, Wanted};
-use crate::store::{Change, Touched};
+use crate::store::{Change, Path, Touched};
 use crate::surface;
 use crate::times::{ChangeSummary, ChangeTimes};
 use crate::video::{DrawnVideo, NoVideos, VideoAct, VideoNow};
@@ -563,6 +563,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             Some(tile) => tile.screen.drawn_key(part),
             None => part,
         }
+    }
+
+    /// The paths that the home withholds and that screens have read since the last call.
+    pub fn take_missed(&self) -> BTreeSet<Path> {
+        self.shared.take_missed()
     }
 
     /// What each running screen's last render asked of the garden with `read.seeds`, for those that asked.

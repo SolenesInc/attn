@@ -109,6 +109,7 @@ var oldPhoneSteps = []oldPhoneStep{
 	{39, `{"cmd":"file_open","shown_by":{"surface_id":"$surface"},"target":"missing.png","request_id":"surface-file"}`, []string{"file_error"}},
 	{39, `{"cmd":"surface_close","surface":"$surface"}`, nil},
 	{40, `{"cmd":"card_watch","module":"answers","subjects":[{"chat":"12"}]}`, []string{"module_changed"}},
+	{56, `{"cmd":"card_watch","module":"answers","subjects":[{"chat":"12"}],"wants":[["pages","p1"]]}`, []string{"module_changed"}},
 	{40, `{"cmd":"module_write","request_id":"module-write","module":"answers","path":["inbox","note"],"value":"from the phone"}`, []string{"module_result"}},
 	{40, `{"cmd":"module_run","request_id":"module-run","run_id":"run-2","module":"answers","command":"session.priority","args":{"id":"$session"}}`, []string{"module_result"}},
 	{40, `{"cmd":"card_unwatch","module":"answers"}`, nil},

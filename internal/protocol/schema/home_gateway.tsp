@@ -72,10 +72,12 @@ using TypeSpec.JsonSchema;
 // attachment_put and attachment_discard, brings non-image chat files to the
 // chat's host with chat_file_bring, and sends ask attachments on ask_answer.
 // Since api 55, the phone draws modules that need module API 2.
+// Since api 56, sessions says whether the home shows the Board, and a phone gets
+// a key of a module's split data only once card_watch wants it.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 55;
+const HOME_GATEWAY_API_VERSION = 56;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -658,6 +660,8 @@ model HomeGatewaySessions {
   sessions: HomeGatewaySession[];
   crew_between_sessions?: HomeGatewayCrewMemberBetweenSessions[];
   for_bots?: HomeGatewaySession[];
+  // Since api 56: the built-in Board is on at this home.
+  board?: boolean;
 }
 
 // No longer sent: the phone shows no module screens. This message and
@@ -711,6 +715,9 @@ model HomeGatewayAttnData {
 model HomeGatewayDataChange {
   path: string[];
   value?: unknown;
+  // Since api 56: the home has a value at path that this phone has not asked
+  // for with wants of card_watch. It comes without a value.
+  withheld?: boolean;
 }
 
 // Since api 10: starts a session for a crew member of the pairing's profile,
@@ -1515,10 +1522,14 @@ model HomeGatewaySurfaceActionResult {
 // subjects of the cards shown: attn's data has the versions of a bot or an
 // automation only while one names it. A card_watch for a module already watched
 // replaces its subjects.
+// Since api 56, wants holds the keys of the module's split data that the phone
+// reads, each as the data's name and the key. The home sends the others as
+// withheld. wants replaces what an earlier card_watch wanted, too.
 model HomeGatewayCardWatch {
   cmd: "card_watch";
   module: string;
   subjects?: unknown[];
+  wants?: string[][];
 }
 
 model HomeGatewayCardUnwatch {

@@ -882,6 +882,9 @@ type HomeGatewayCardWatch struct {
 
 	// Subjects corresponds to the JSON schema field "subjects".
 	Subjects []interface{} `json:"subjects,omitempty,omitzero"`
+
+	// Wants corresponds to the JSON schema field "wants".
+	Wants [][]string `json:"wants,omitempty,omitzero"`
 }
 
 type HomeGatewayChatApprovalChoice string
@@ -1435,6 +1438,9 @@ type HomeGatewayDataChange struct {
 
 	// Value corresponds to the JSON schema field "value".
 	Value interface{} `json:"value,omitempty,omitzero"`
+
+	// Withheld corresponds to the JSON schema field "withheld".
+	Withheld *bool `json:"withheld,omitempty,omitzero"`
 }
 
 type HomeGatewayDelegationRole struct {
@@ -2782,6 +2788,9 @@ const HomeGatewaySessionStateWaiting HomeGatewaySessionState = "waiting"
 const HomeGatewaySessionStateWorking HomeGatewaySessionState = "working"
 
 type HomeGatewaySessions struct {
+	// Board corresponds to the JSON schema field "board".
+	Board *bool `json:"board,omitempty,omitzero"`
+
 	// CrewBetweenSessions corresponds to the JSON schema field
 	// "crew_between_sessions".
 	CrewBetweenSessions []HomeGatewayCrewMemberBetweenSessions `json:"crew_between_sessions,omitempty,omitzero"`

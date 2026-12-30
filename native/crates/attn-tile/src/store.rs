@@ -2,7 +2,7 @@
 //! a map from each item's key to the item. A change is a path and a new value, or a path and a
 //! removal, and applying changes says which paths they touched.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rune_luau::Data;
 
@@ -16,6 +16,8 @@ pub fn path(parts: &[&str]) -> Path {
 pub struct Change {
     pub path: Path,
     pub value: Option<Data>,
+    /// The home has a value at `path` that it did not send.
+    pub withheld: bool,
 }
 
 impl Change {
@@ -23,11 +25,23 @@ impl Change {
         Change {
             path,
             value: Some(value),
+            withheld: false,
         }
     }
 
     pub fn remove(path: Path) -> Change {
-        Change { path, value: None }
+        Change {
+            path,
+            value: None,
+            withheld: false,
+        }
+    }
+
+    pub fn withhold(path: Path) -> Change {
+        Change {
+            withheld: true,
+            ..Change::remove(path)
+        }
     }
 }
 
@@ -40,17 +54,35 @@ pub struct Touched {
 #[derive(Clone, Debug, Default)]
 pub struct Store {
     root: BTreeMap<String, Data>,
+    withheld: BTreeSet<Path>,
 }
 
 impl Store {
     pub fn apply(&mut self, changes: impl IntoIterator<Item = Change>) -> Touched {
         let mut touched = Touched::default();
         for change in changes {
-            if set(&mut self.root, &change.path, change.value) {
+            let withheld = self.withhold(&change);
+            if set(&mut self.root, &change.path, change.value) || withheld {
                 touched.paths.push(change.path);
             }
         }
         touched
+    }
+
+    /// Notes whether the home withholds what is at the change's path, and says whether that is new.
+    fn withhold(&mut self, change: &Change) -> bool {
+        if change.withheld {
+            return self.withheld.insert(change.path.clone());
+        }
+        let before = self.withheld.len();
+        (self.withheld)
+            .retain(|held| !held.starts_with(&change.path) && !change.path.starts_with(held));
+        self.withheld.len() < before
+    }
+
+    /// The withheld paths that hold, or lie in, what is at `path`.
+    pub fn withheld_at<'a>(&'a self, path: &'a [String]) -> impl Iterator<Item = &'a Path> {
+        (self.withheld.iter()).filter(move |held| held.starts_with(path) || path.starts_with(held))
     }
 
     pub fn get<S: AsRef<str>>(&self, path: &[S]) -> Option<&Data> {

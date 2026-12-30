@@ -964,8 +964,9 @@ export interface HomeGatewayAttnData {
 }
 
 export interface ChangeElement {
-    path:   string[];
-    value?: any;
+    path:      string[];
+    value?:    any;
+    withheld?: boolean;
     [property: string]: any;
 }
 
@@ -1033,6 +1034,7 @@ export interface HomeGatewayCardWatch {
     cmd:       HomeGatewayCardWatchCmd;
     module:    string;
     subjects?: any[];
+    wants?:    Array<string[]>;
     [property: string]: any;
 }
 
@@ -1516,8 +1518,9 @@ export enum HomeGatewayCrewStartResultEvent {
 }
 
 export interface HomeGatewayDataChange {
-    path:   string[];
-    value?: any;
+    path:      string[];
+    value?:    any;
+    withheld?: boolean;
     [property: string]: any;
 }
 
@@ -2732,6 +2735,7 @@ export interface FileElement {
 }
 
 export interface HomeGatewaySessions {
+    board?:                 boolean;
     crew_between_sessions?: CrewBetweenSessionElement[];
     event:                  HomeGatewaySessionsEvent;
     for_bots?:              ForBotElement[];
@@ -5532,6 +5536,7 @@ const typeMap: any = {
     "ChangeElement": o([
         { json: "path", js: "path", typ: a("") },
         { json: "value", js: "value", typ: u(undefined, "any") },
+        { json: "withheld", js: "withheld", typ: u(undefined, true) },
     ], "any"),
     "HomeGatewayCardConfirm": o([
         { json: "lead", js: "lead", typ: "" },
@@ -5570,6 +5575,7 @@ const typeMap: any = {
         { json: "cmd", js: "cmd", typ: r("HomeGatewayCardWatchCmd") },
         { json: "module", js: "module", typ: "" },
         { json: "subjects", js: "subjects", typ: u(undefined, a("any")) },
+        { json: "wants", js: "wants", typ: u(undefined, a(a(""))) },
     ], "any"),
     "HomeGatewayChatApprove": o([
         { json: "call", js: "call", typ: "" },
@@ -5824,6 +5830,7 @@ const typeMap: any = {
     "HomeGatewayDataChange": o([
         { json: "path", js: "path", typ: a("") },
         { json: "value", js: "value", typ: u(undefined, "any") },
+        { json: "withheld", js: "withheld", typ: u(undefined, true) },
     ], "any"),
     "HomeGatewayDelegationRole": o([
         { json: "builtin", js: "builtin", typ: u(undefined, "") },
@@ -6509,6 +6516,7 @@ const typeMap: any = {
         { json: "path", js: "path", typ: "" },
     ], "any"),
     "HomeGatewaySessions": o([
+        { json: "board", js: "board", typ: u(undefined, true) },
         { json: "crew_between_sessions", js: "crew_between_sessions", typ: u(undefined, a(r("CrewBetweenSessionElement"))) },
         { json: "event", js: "event", typ: r("HomeGatewaySessionsEvent") },
         { json: "for_bots", js: "for_bots", typ: u(undefined, a(r("ForBotElement"))) },

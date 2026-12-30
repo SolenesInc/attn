@@ -331,6 +331,54 @@ describe('the module cards a phone shows', () => {
     expect(cardCommands().slice(4)).toEqual([{ cmd: 'card_unwatch', module: 'poll' }])
   })
 
+  it('asks for the data that a card wants with its module, again after a reconnect, until the card closes', async () => {
+    await connect()
+    const first = link.openCard({ module: 'draw', screen: 'board' }, sink)
+    const second = link.openCard({ module: 'draw', screen: 'board' }, sink)
+    first.want([['items', 'p1']])
+    await vi.advanceTimersByTimeAsync(1)
+    const one = { cmd: 'card_watch', module: 'draw', wants: [['items', 'p1']] }
+    expect(cardCommands()).toEqual([one])
+    second.want([
+      ['items', 'p1'],
+      ['items', 'p2'],
+    ])
+    await vi.advanceTimersByTimeAsync(1)
+    const both = { ...one, wants: [...one.wants, ['items', 'p2']] }
+    expect(cardCommands()).toEqual([one, both])
+
+    cloudRelay.homeAnswersPings = false
+    await vi.advanceTimersByTimeAsync(pingIntervalMs + pongDeadlineMs)
+    cloudRelay.homeAnswersPings = true
+    await vi.advanceTimersByTimeAsync(100)
+    expect(cardCommands()).toEqual([one, both, both])
+    second.close()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(cardCommands().slice(3)).toEqual([one])
+  })
+
+  it('tells a card which data its home withholds, also when it is fed all of it again', async () => {
+    await connect()
+    const fed = vi.fn()
+    const card = link.openCard({ module: 'draw', screen: 'board' }, { shown: () => {}, fed })
+    const page = { path: ['draw', 'items', 'p1'], withheld: true }
+    cloudRelay.sockets[0]!.toPhone({ event: 'module_changed', module: 'draw', reset: true, changes: [page] })
+    await vi.advanceTimersByTimeAsync(1)
+    const told = { module: 'draw', reset: true, changes: [page] }
+    card.feedAll()
+    expect(fed.mock.calls).toEqual([[told], [told]])
+    const given = { path: ['draw', 'items', 'p1'] }
+    cloudRelay.sockets[0]!.toPhone({
+      event: 'module_changed',
+      module: 'draw',
+      reset: false,
+      changes: [given],
+    })
+    await vi.advanceTimersByTimeAsync(1)
+    card.feedAll()
+    expect(fed.mock.calls.at(-1)).toEqual([{ ...told, changes: [] }])
+  })
+
   it('tells each card that seeds changed, so that it searches the garden again', async () => {
     await connect()
     const fed = vi.fn()

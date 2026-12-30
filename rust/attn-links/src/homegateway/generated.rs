@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 55;
+pub const API_VERSION: i64 = 56;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -747,6 +747,8 @@ gojson::from_json! {
         pub module: String,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub subjects: Vec<Value>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub wants: Vec<Vec<String>>,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -1076,6 +1078,8 @@ gojson::from_json! {
         pub path: Vec<String>,
         #[serde(skip_serializing_if = "Value::is_null")]
         pub value: Value,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub withheld: Option<bool>,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -1875,6 +1879,8 @@ gojson::from_json! {
 
     #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewaySessions {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub board: Option<bool>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub crew_between_sessions: Vec<HomeGatewayCrewMemberBetweenSessions>,
         pub event: String,

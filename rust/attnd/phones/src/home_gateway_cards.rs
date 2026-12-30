@@ -1,6 +1,7 @@
 //! The cards of modules that a phone shows: the module's files and data, sent as they change, and what the person does in
 //! them.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError};
@@ -13,7 +14,7 @@ use serde::Serialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::home_gateway::{BOT_DETAILS_API, MODULE_API_2_API, Sent};
+use crate::home_gateway::{BOARD_API, BOT_DETAILS_API, MODULE_API_2_API, Sent};
 use crate::home_gateway_card_data::{CardData, HeldData};
 use crate::prelude::*;
 use attnd_base::asks::reading::some_text;
@@ -32,11 +33,13 @@ pub struct HeldCard {
     source: Option<HomeGatewayCardSource>,
     gone: bool,
     data: HeldData,
+    /// The keys of split data that have a value here and that the phone did not ask for.
+    withheld: BTreeSet<Vec<String>>,
 }
 
 #[methods]
 impl PhoneCards {
-    fn watch(&self, module: String, subjects: Vec<Value>) {
+    fn watch(&self, module: String, subjects: Vec<Value>, wants: Vec<Vec<String>>) {
         let mut watched = self.watched.lock();
         if watched.subjects.is_empty() {
             watched.fresh.insert(RESERVED_NAME.into());
@@ -47,6 +50,11 @@ impl PhoneCards {
             self.changes.hold(&module);
             self.changes.note_changed(&module);
         }
+        let wants = wants.into_iter().collect();
+        if watched.wants.get(&module) != Some(&wants) {
+            self.changes.note_changed(&module);
+            watched.wants.insert(module.clone(), wants);
+        }
         watched.subjects.insert(module, subjects);
         self.changes.note_changed(RESERVED_NAME);
     }
@@ -54,6 +62,7 @@ impl PhoneCards {
     fn unwatch(&self, module: &str) {
         let mut watched = self.watched.lock();
         watched.subjects.remove(module);
+        watched.wants.remove(module);
         self.changes.release(module);
         if watched.subjects.is_empty() {
             self.changes.release(RESERVED_NAME);
@@ -68,6 +77,11 @@ impl PhoneCards {
         let watched = self.watched.lock();
         watched.subjects.values().flatten().cloned().collect()
     }
+
+    fn wants(&self, module: &str) -> BTreeSet<Vec<String>> {
+        let watched = self.watched.lock();
+        watched.wants.get(module).cloned().unwrap_or_default()
+    }
 }
 
 #[derive(Serialize)]
@@ -75,6 +89,8 @@ struct CardChange<'a> {
     path: &'a [String],
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<&'a RawValue>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    withheld: bool,
 }
 
 /// `HomeGatewayModuleChanged`, with its values as they are kept.
@@ -90,18 +106,30 @@ struct CardChanged<'a> {
     source: Option<&'a HomeGatewayCardSource>,
 }
 
-fn data_changes<'a>(held: &'a HeldData, now: &'a HeldData) -> Vec<CardChange<'a>> {
-    let removed = held.keys().filter(|path| !now.contains_key(*path));
-    let removed = removed.map(|path| CardChange { path, value: None });
-    let put = now.iter().filter(|(path, value)| {
-        let before = held.get(*path);
+fn data_changes<'a>(held: &'a HeldCard, now: &'a HeldCard) -> Vec<CardChange<'a>> {
+    let without = |path, withheld| CardChange {
+        path,
+        value: None,
+        withheld,
+    };
+    let removed = held
+        .data
+        .keys()
+        .filter(|path| !now.data.contains_key(*path));
+    let given = held.withheld.difference(&now.withheld);
+    let removed = removed.chain(given).map(|path| without(path, false));
+    let withheld = now.withheld.difference(&held.withheld);
+    let withheld = withheld.map(|path| without(path, true));
+    let put = now.data.iter().filter(|(path, value)| {
+        let before = held.data.get(*path);
         before.is_none_or(|before| before.get() != value.get())
     });
     let put = put.map(|(path, value)| CardChange {
         path,
         value: Some(value),
+        withheld: false,
     });
-    removed.chain(put).collect()
+    removed.chain(withheld).chain(put).collect()
 }
 
 /// The newest module API that a phone of this api draws.
@@ -165,7 +193,7 @@ pub fn register(f: &mut Features) {
     f.gateway("card_watch", NOTHING, |_, conn, asked| async move {
         let asked: HomeGatewayCardWatch = asked;
         if asked.module != RESERVED_NAME {
-            conn.cards.watch(asked.module, asked.subjects);
+            conn.cards.watch(asked.module, asked.subjects, asked.wants);
         }
         Ok(())
     });
@@ -240,7 +268,7 @@ impl Daemon {
             let now = self.card_now(conn, &module).await;
             let holds = sent.cards.contains_key(&module);
             let held = sent.cards.entry(module.clone()).or_default();
-            let changes = data_changes(&held.data, &now.data);
+            let changes = data_changes(held, &now);
             let source = now.source.as_ref();
             let source = source.filter(|source| held.source.as_ref() != Some(source));
             let is_new = !holds || source.is_some() || !changes.is_empty() || held.gone != now.gone;
@@ -296,23 +324,36 @@ impl Daemon {
         if source.manifest.api > newest_module_api(conn.api()) {
             return gone;
         }
+        let wants = (conn.api() >= BOARD_API).then(|| conn.cards.wants(module));
+        let (data, withheld) = self
+            .module_card_data(profile, source.manifest.clone(), wants)
+            .await;
         HeldCard {
             source: Some(card_source(&source, conn.api())),
             gone: false,
-            data: self.module_card_data(profile, source.manifest).await,
+            data,
+            withheld,
         }
     }
 
-    async fn module_card_data(self: &Arc<Self>, profile: &str, manifest: Manifest) -> HeldData {
+    /// The module's data for a phone, and the keys of split data left out because `wants` does not name them. With no
+    /// `wants` nothing is left out.
+    async fn module_card_data(
+        self: &Arc<Self>,
+        profile: &str,
+        manifest: Manifest,
+        wants: Option<BTreeSet<Vec<String>>>,
+    ) -> (HeldData, BTreeSet<Vec<String>>) {
         let profile = profile.to_owned();
         let read = self.with_module_data(move |d, fs, trees| {
             let module = &manifest.name;
             let mut data = CardData::new(d);
+            let mut withheld = BTreeSet::new();
             let tree = match trees.tree(d, fs, &profile, &manifest) {
                 Ok(tree) => tree,
                 Err(err) => {
                     d.logf(&format!("Home Gateway: data of module {module}: {err}"));
-                    return data.held;
+                    return (data.held, withheld);
                 }
             };
             for (name, value) in &tree.0 {
@@ -321,12 +362,27 @@ impl Daemon {
                     data.put_path(vec![module.clone(), name.clone()], &raw(value));
                     continue;
                 };
+                let is_split = manifest.data_named(name).is_some_and(|data| data.split);
+                let wants = wants.as_ref().filter(|_| is_split);
                 for (key, item) in items {
                     let path = vec![module.clone(), name.clone(), key.clone()];
-                    data.put_path(path, &raw(item));
+                    let parts = item.as_object().filter(|parts| !parts.is_empty());
+                    let (Some(wants), Some(parts)) = (wants, parts) else {
+                        data.put_path(path, &raw(item));
+                        continue;
+                    };
+                    if !wants.contains(&path[1..]) {
+                        withheld.insert(path);
+                        continue;
+                    }
+                    for (part, value) in parts {
+                        let mut path = path.clone();
+                        path.push(part.clone());
+                        data.put_path(path, &raw(value));
+                    }
                 }
             }
-            data.held
+            (data.held, withheld)
         });
         read.await
     }

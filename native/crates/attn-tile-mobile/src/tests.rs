@@ -886,3 +886,76 @@ fn a_screen_hears_each_finger_and_pen_and_nothing_of_the_hand_that_writes() {
                  down finger 30, up finger 31";
     assert!(says(&view, heard));
 }
+
+const PAGED: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local on = "p1"
+local list = store.list("pages", "p1", { order = function(_, _, key) return { "all", key } end })
+return {
+	render = function()
+		local said = if not store.read.loaded("pages", on) then "waiting" elseif store.read.value("pages", on) then "drawn" else "empty"
+		return ui.col({}, {
+			ui.text(`{on} {said} {list:len()}`, { key = "said" }),
+			ui.button({ key = "turn", label = "Turn", onPress = function() on = "p" .. (tonumber(string.sub(on, 2)) :: number + 1) end }),
+		})
+	end,
+}
+"#;
+
+fn wants(view: &mut View) -> Vec<Value> {
+    let asked = view.take_asks().unwrap_or("[]".into());
+    let asked: Vec<Value> = serde_json::from_str(&asked).unwrap();
+    asked.into_iter().map(|ask| ask["wants"].clone()).collect()
+}
+
+#[test]
+fn a_screen_asks_once_for_each_page_it_reads_and_takes_none_for_empty_until_it_arrives() {
+    let mut view = module("paged", PAGED);
+    let page = |n: i32| json!({"path": ["paged", "pages", format!("p{n}")], "withheld": true});
+    feed(&mut view, "paged", true, &json!([page(1), page(2)]));
+    view.shown(true);
+    frames(&mut view);
+    assert!(says(&view, "p1 waiting 0"));
+    assert_eq!(wants(&mut view), [json!([["pages", "p1"]])]);
+    frames(&mut view);
+    assert_eq!(wants(&mut view), Vec::<Value>::new());
+
+    let given = json!([
+        {"path": ["paged", "pages", "p1"]},
+        {"path": ["paged", "pages", "p1", "a"], "value": {"x": 1}},
+    ]);
+    feed(&mut view, "paged", false, &given);
+    frames(&mut view);
+    assert!(says(&view, "p1 drawn 1"));
+
+    tap(&mut view, "turn");
+    frames(&mut view);
+    assert!(says(&view, "p2 waiting 1"));
+    assert_eq!(wants(&mut view), [json!([["pages", "p2"]])]);
+    tap(&mut view, "turn");
+    frames(&mut view);
+    assert!(says(&view, "p3 empty 1"));
+    assert_eq!(wants(&mut view), [json!([["pages", "p3"]])]);
+
+    feed(&mut view, "paged", false, &json!([page(3)]));
+    frames(&mut view);
+    assert!(says(&view, "p3 waiting 1"));
+    assert_eq!(wants(&mut view), Vec::<Value>::new());
+}
+
+#[test]
+fn a_page_that_arrives_with_a_reconnect_stays_whether_it_was_withheld_or_empty_before() {
+    let item = json!([{"path": ["paged", "pages", "p1", "a"], "value": {"x": 1}}]);
+    for before in [json!({"withheld": true}), json!({"value": {}})] {
+        let mut view = module("paged", PAGED);
+        let mut page = json!({"path": ["paged", "pages", "p1"]});
+        (page.as_object_mut().unwrap()).extend(before.as_object().unwrap().clone());
+        feed(&mut view, "paged", true, &json!([page]));
+        view.shown(true);
+        frames(&mut view);
+        feed(&mut view, "paged", true, &item);
+        frames(&mut view);
+        assert!(says(&view, "p1 drawn 1"), "after {before}");
+    }
+}
