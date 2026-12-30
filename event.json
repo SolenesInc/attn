@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: paused_chat::a_chat_whose_log_cannot_be_written_shows_its_run_as_failed_until_it_works_again",
+  "at": "2026-12-30T14:22:58.499Z",
+  "fixesBug": "5a1f02dcb82c7d4951af3a5388a46bda99f372a9"
+}
