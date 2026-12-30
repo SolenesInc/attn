@@ -135,9 +135,12 @@ built. The command waits until everything but the Mac tests has passed:
 
 ## Nightlies
 
-The workflow `Release nightly` makes a nightly of the newest reviewed commit
-whose CI run on `main` passed. It makes none when that commit is already in a
-nightly or in the latest release. To start it by hand:
+The automation `Review main` starts at 05:00 Stockholm, because GitHub has the
+most free Macs from 05:00 to 09:00. When the review moves the branch `reviewed`,
+the workflow `Release nightly` makes a nightly of the newest reviewed commit whose
+CI run on `main` passed. It makes none when that commit is already in a nightly or
+in the latest release, or when the day has its nightly. To make a second one that
+day, or one without a new review, start it by hand:
 
 ```sh
 gh workflow run release-nightly.yml

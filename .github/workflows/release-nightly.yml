@@ -1,7 +1,8 @@
 name: Release nightly
 run-name: ${{ github.ref_name == 'rehearsal/nightly' && 'Rehearsal of a nightly' || 'Nightly' }}
 
-# Makes a nightly of the newest reviewed commit that passed CI on main, and publishes it when everything here passed.
+# When a review moves the branch reviewed, makes the day's nightly of the newest reviewed commit that passed CI on main,
+# and publishes it when everything here passed.
 # Pushing any commit to rehearsal/nightly does the same with that commit, but publishes nothing and keeps the builds as
 # artifacts. docs/internal/making-a-release.md says more.
 
@@ -10,7 +11,7 @@ env:
 
 on:
   push:
-    branches: [rehearsal/nightly]
+    branches: [reviewed, rehearsal/nightly]
   workflow_dispatch:
 
 concurrency:
