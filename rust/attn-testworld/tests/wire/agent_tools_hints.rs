@@ -180,7 +180,7 @@ fn mcp_endpoint<'a>(raw_config: &str, env: impl Fn(&str) -> Option<&'a str>) -> 
     (addr, auth)
 }
 
-fn acp_mcp_endpoint(servers: &[Value]) -> (String, String) {
+pub fn acp_mcp_endpoint(servers: &[Value]) -> (String, String) {
     let server = servers
         .iter()
         .find(|server| server["name"] == "attn")
@@ -221,7 +221,7 @@ fn mcp_call(addr: &str, path: &str, authorization: &str, body: Value) -> Value {
     serde_json::from_str(payload).expect("json-rpc mcp response")
 }
 
-fn mcp_initialize(addr: &str, path: &str, authorization: &str) -> String {
+pub fn mcp_initialize(addr: &str, path: &str, authorization: &str) -> String {
     let parsed = mcp_call(
         addr,
         path,

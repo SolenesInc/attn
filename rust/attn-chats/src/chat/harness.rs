@@ -418,7 +418,7 @@ impl Harness {
         chat.start_after_last(ctx).await?;
         chat.report_rested().await?;
         chat.sync_compact_timer(ctx).await;
-        chat.drain_rings().await;
+        chat.return_unread().await;
         Ok(())
     }
 
@@ -710,6 +710,9 @@ impl ChatConversation {
         }
         let users = input.voice == Voice::User;
         let the_persons = users && input.ring.is_none();
+        if input.comes_back {
+            chat.return_words().await;
+        }
         if the_persons {
             chat.clear_start_refusal();
         } else if let Some(refusal) = chat.start_refusal() {
@@ -749,6 +752,7 @@ impl ChatConversation {
                 bot_instructions: input.bot_instructions,
                 ask: input.ask,
                 shown: input.shown,
+                comes_back: input.comes_back,
                 ..chatlog::Input::default()
             })));
         if ring {
@@ -786,6 +790,9 @@ impl ChatConversation {
         {
             return Ok(rejected(&err));
         }
+        if input.comes_back {
+            chat.return_words().await;
+        }
         chat.clear_start_refusal();
         let asked = chatlog::GoBack {
             to: from.place,
@@ -803,6 +810,7 @@ impl ChatConversation {
             ask: input.ask,
             shown: input.shown,
             go_back: Some(asked),
+            comes_back: input.comes_back,
             ..chatlog::Input::default()
         };
         match chat.keep_go_back(ctx, input).await.map_err(for_the_person) {

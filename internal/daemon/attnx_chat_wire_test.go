@@ -119,42 +119,6 @@ func TestAnAttnxChatWhoseKeyIsGoneRefusesBeforeTakingTheWordsAndGoesOnOnceItHasO
 	}
 }
 
-func TestAttnxReturnsQueuedWordsWhenTheKeyGoesAwayAndContinuesThemOnlyOnceItIsBack(t *testing.T) {
-	w, app, session := attnxChat(t)
-	key := setting.AttnxOpenAIKey.Key
-	held, release := attnxChatFake().held(t)
-	screen := watchChat(t, app, session, "queue", nil)
-	sendToChat(t, app, session, "in-progress", held)
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
-	const words = "keep these words"
-	sent := protocol.SessionID(session)
-	requireTalked(t, "queue", talkToChat(app, "queued", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "queued", SessionID: sent, Text: words, AfterTurn: protocol.Ptr(true)}))
-	setSetting(t, app, key, "")
-	release()
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "user" && r.Text == words })
-	screen.awaitRow(func(r chatRow) bool {
-		return r.Tag == "end" && r.NotStarted && strings.Contains(protocol.Deref(r.failed().Details), key)
-	})
-	screen.awaitState(statusIs(protocol.ChatStatusIdle))
-	resume := func(id string) protocol.ChatResultMessage {
-		return talkToChat(app, id, protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: id, SessionID: sent})
-	}
-	if result := resume("too-soon"); result.Success || !strings.Contains(testworld.Refusal(result), key) {
-		t.Fatalf("continue without a key: %+v", result)
-	}
-	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: sent}).Rows
-	if slices.ContainsFunc(rows, func(r chatRow) bool { return r.Event == "continued" }) || w.ACPReadCount(fakeagent.AttnxPrompt) != 1 {
-		t.Fatalf("a refused continue changed the run: %v", rowTexts(rows))
-	}
-	setSetting(t, app, key, "sk-back")
-	requireTalked(t, "continue after fixing the key", resume("retry"))
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "you said: "+words })
-	screen.awaitState(statusIs(protocol.ChatStatusIdle))
-	if got := w.ACPReadCount(fakeagent.AttnxPrompt); got != 2 {
-		t.Fatalf("%d prompts, want one for each message", got)
-	}
-}
-
 func TestASteerThatAnInterruptOvertakesReachesAttnxAfterIt(t *testing.T) {
 	w, app, session := attnxChat(t)
 	cli := w.Client()

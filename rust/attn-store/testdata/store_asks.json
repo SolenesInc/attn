@@ -8217,7 +8217,7 @@
     },
     {
      "file": "home",
-     "sql": "INSERT INTO drafts VALUES ('profile-work', 'annotations', 'damaged', 1, 'not json', '2025-01-01T00:00:00.000000000Z'), ('profile-work', 'annotations', 'empty', 1, 'null', '2025-01-01T00:00:00.000000000Z'), ('profile-work', 'chat', 'bare', 1, '{}', '2025-01-01T00:00:00.000000000Z')"
+     "sql": "INSERT INTO drafts VALUES ('profile-work', 'annotations', 'damaged', 1, 'not json', '2025-01-01T00:00:00.000000000Z', ''), ('profile-work', 'annotations', 'empty', 1, 'null', '2025-01-01T00:00:00.000000000Z', ''), ('profile-work', 'chat', 'bare', 1, '{}', '2025-01-01T00:00:00.000000000Z', '')"
     }
    ],
    "calls": [
@@ -8870,6 +8870,7 @@
       "id": "damaged",
       "kind": "annotations",
       "profile_id": "profile-work",
+      "returned": "",
       "updated_at": "2025-01-01T00:00:00.000000000Z"
      },
      {
@@ -8878,6 +8879,7 @@
       "id": "empty",
       "kind": "annotations",
       "profile_id": "profile-work",
+      "returned": "",
       "updated_at": "2025-01-01T00:00:00.000000000Z"
      },
      {
@@ -8886,6 +8888,7 @@
       "id": "gone",
       "kind": "annotations",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "returned": "",
       "updated_at": "2025-01-01T00:00:05.000000000Z"
      },
      {
@@ -8894,6 +8897,7 @@
       "id": "open",
       "kind": "ask",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "returned": "",
       "updated_at": "2025-01-01T00:00:05.000000000Z"
      },
      {
@@ -8902,6 +8906,7 @@
       "id": "there",
       "kind": "chat",
       "profile_id": "profile-work",
+      "returned": "",
       "updated_at": "2025-01-01T00:00:05.000000000Z"
      },
      {
@@ -8910,6 +8915,7 @@
       "id": "profile-00000000-0000-0000-0000-000000000000",
       "kind": "quick_capture",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "returned": "",
       "updated_at": "2025-01-01T00:00:05.000000000Z"
      },
      {
@@ -8918,6 +8924,7 @@
       "id": "bare",
       "kind": "chat",
       "profile_id": "profile-work",
+      "returned": "",
       "updated_at": "2025-01-01T00:00:00.000000000Z"
      }
     ]

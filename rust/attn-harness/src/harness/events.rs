@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime};
 
-use attn_protocol::{BackgroundTask, InboxRingRecord, PeerTurn};
+use attn_protocol::{BackgroundTask, ChatUnreadMessage, InboxRingRecord, PeerTurn};
 use attn_rt::CancelCtx;
 use attn_transcript::sessioncost::{Observation, Usage};
 use futures_util::future::BoxFuture;
@@ -170,6 +170,15 @@ pub trait Events: Send + Sync {
         ring: InboxRingRecord,
         placed: bool,
         taken_as: Option<PeerTurn>,
+        done: Box<dyn FnOnce() + Send>,
+    ) -> BoxFuture<'a, ()>;
+
+    /// Gives the person the words that no agent of the chat read, the oldest first. Calls back once they have them, and drops
+    /// the call when they could not get them.
+    fn unread<'a>(
+        &'a self,
+        session: &'a str,
+        messages: Vec<ChatUnreadMessage>,
         done: Box<dyn FnOnce() + Send>,
     ) -> BoxFuture<'a, ()>;
 

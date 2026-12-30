@@ -139,6 +139,24 @@ pub fn end_hosts(dir: &Path) {
     assert!(refused.is_empty(), "hosts did not end: {refused:?}");
 }
 
+/// Ends every host of the agents of chats at once, as when the machine runs out of memory.
+pub fn kill_chat_hosts(dir: &Path) {
+    let registries = registries(dir);
+    let hosts = registries
+        .iter()
+        .filter(|registry| registry.starts_with(dir.join("harness-hosts")));
+    let pids: Vec<_> = hosts
+        .map(|host| {
+            let entry: Value = serde_json::from_slice(&fs::read(host).unwrap()).unwrap();
+            i32::try_from(entry["host_pid"].as_i64().unwrap()).unwrap()
+        })
+        .collect();
+    assert!(!pids.is_empty(), "no chat has a host");
+    for pid in pids {
+        assert_eq!(unsafe { libc::kill(pid, libc::SIGKILL) }, 0);
+    }
+}
+
 fn end_host(registry: &Path) -> io::Result<()> {
     let Ok(entry) = fs::read(registry) else {
         return Ok(());

@@ -1302,6 +1302,37 @@
    }
   ]
  },
+ "chat_unread_return": {
+  "Call": [
+   {
+    "cmd": "",
+    "messages": null,
+    "session_id": ""
+   },
+   {
+    "cmd": "a <b> & é\u2028",
+    "messages": [
+     {
+      "id": "a <b> & é\u2028",
+      "pictures": [
+       {
+        "height": -7,
+        "id": "a <b> & é\u2028",
+        "media_type": "a <b> & é\u2028",
+        "width": -7
+       }
+      ],
+      "text": "a <b> & é\u2028"
+     }
+    ],
+    "session_id": "a <b> & é\u2028"
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
  "checkout_inspect": {
   "Call": [
    {
@@ -6616,6 +6647,7 @@
     "bot_instructions": -7,
     "bypass_initial_gate": true,
     "cmd": "a <b> & é\u2028",
+    "comes_back": true,
     "compact": true,
     "delivery_id": "a <b> & é\u2028",
     "expected_conversation": "a <b> & é\u2028",

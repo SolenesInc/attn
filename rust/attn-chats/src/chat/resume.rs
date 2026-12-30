@@ -131,7 +131,9 @@ pub(super) async fn last_run(log: &Log, shown: bool) -> Result<LastRun, Error> {
         match &*entry.data {
             Data::End(_) => return ControlFlow::Break(()),
             Data::User(_) | Data::Attn(_) => {
-                run.prompt.push(entry.data.clone());
+                if !entry.data.is_taken_back() {
+                    run.prompt.push(entry.data.clone());
+                }
                 if ended.end.stop_reason != STOP_UNSENT {
                     return ControlFlow::Break(());
                 }

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/command"
-	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -43,15 +42,6 @@ func (r *routineWorld) losesItsKey() (refusal string, readable func()) {
 	}
 }
 
-func (r *routineWorld) readKey() string {
-	r.t.Helper()
-	key, err := os.ReadFile(r.keyFile())
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return string(key)
-}
-
 func TestAKeyFileThatHoldsNoKeyIsReplacedAndABotStartsWithAttnsTools(t *testing.T) {
 	for name, held := range map[string]string{"empty": "", "not hex": "damaged", "too short": "c0ffee"} {
 		t.Run(name, func(t *testing.T) {
@@ -66,43 +56,6 @@ func TestAKeyFileThatHoldsNoKeyIsReplacedAndABotStartsWithAttnsTools(t *testing.
 			r.stack.AwaitLogged("agent-key held no key, so attn replaced it with a new one")
 		})
 	}
-}
-
-func TestNoBotStartsWhileAttnCannotReadItsKeyAndItsMessageGoesOutOnContinueOnceTheFileIsReadable(t *testing.T) {
-	r := newRoutineWorld(t)
-	key := r.readKey()
-	refusal, readable := r.losesItsKey()
-
-	r.say(r.bot.SessionID, "which receipts came in?")
-	r.awaitRow(r.bot.SessionID, func(row chatRow) bool {
-		return row.Tag == "end" && row.NotStarted && protocol.Deref(row.failed().Details) == refusal
-	})
-	r.awaitState(r.bot.SessionID, protocol.SessionStateWaitingInput)
-	mark := len(r.app.Log())
-	ordinary := acpChat(t, r.world, r.app, fakeagent.Claude, "find the flaky test")
-	task := r.HeadlessTask()
-	if task.Prompt != "find the flaky test" {
-		t.Fatalf("the ordinary chat's agent was handed %q, want its first message", task.Prompt)
-	}
-	task.Answer("found it")
-	turnEnded(r.app, ordinary, mark)
-
-	readable()
-	if now := r.readKey(); now != key {
-		t.Fatal("attn replaced a key file that it could not read")
-	}
-	requireTalked(t, "continue", talkToChat(r.app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: r.bot.SessionID}))
-	sent := r.HeadlessTask()
-	if sent.Prompt != "which receipts came in?" {
-		t.Fatalf("on continue the bot was handed %q, want the refused message", sent.Prompt)
-	}
-	sent.Answer("Two receipts.")
-	r.awaitRow(r.bot.SessionID, func(row chatRow) bool { return row.Tag == "assistant" && row.Text == "Two receipts." })
-	bearer := agentCredential(t, r.world, "c."+string(r.bot.SessionID))
-	if _, err := (agentToolsCaller{w: r.world, bearer: bearer}).connect(t); err != nil {
-		t.Errorf("attn's tools refuse the bot's token once the key is read: %v", err)
-	}
-	r.awaitState(r.bot.SessionID, protocol.SessionStateIdle)
 }
 
 func (r *routineWorld) retry(session protocol.SessionID) protocol.ChatResultMessage {

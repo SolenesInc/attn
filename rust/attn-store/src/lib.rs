@@ -79,6 +79,7 @@ mod pull_requests;
 mod quick_captures;
 mod recent_locations;
 mod repository_choices;
+mod returned_messages;
 mod routines;
 mod saved_checkouts;
 mod secrets;

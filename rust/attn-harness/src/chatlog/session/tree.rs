@@ -192,6 +192,9 @@ impl Said {
         let Data::User(user) = data else {
             return None;
         };
+        if data.is_taken_back() {
+            return None;
+        }
         Some(Rc::new(Said {
             words: words(data).chars().take(SAID_CHARS).collect(),
             pictures: user.pictures.len() as i64,
@@ -247,6 +250,14 @@ impl Timeline {
         }
     }
 
+    /// Makes the message no place, until the change is undone.
+    pub fn leave_place(&mut self, place: i64) {
+        if let Some(after) = self.after.get(&place).copied() {
+            self.forget_place(place);
+            self.gone.push((place, after));
+        }
+    }
+
     /// Finds the places among rows that were read from the session.
     pub fn find_places(&mut self, tree: &Tree) {
         let forked = |branch: &Branch| branch.fork.map_or(0, |fork| fork.place);
@@ -257,7 +268,7 @@ impl Timeline {
         let mut found = Vec::new();
         for (seq, row) in &self.rows {
             let (place, runs) = at.entry(row.conversation).or_default();
-            if row.kind == Kind::User && !*runs {
+            if row.kind == Kind::User && !row.went_back() && !*runs {
                 found.push((*seq, *place));
                 *place = *seq;
             }
@@ -575,7 +586,9 @@ impl Kept {
         })?;
         let (live, stays) = (self.live(), self.line(Side::Aside(place)));
         let gone = self.timeline.after(&live, 0);
-        let gone = gone.filter(|(seq, row)| row.kind == Kind::User && !stays.shows(*seq, row));
+        let gone = gone.filter(|(seq, row)| {
+            row.kind == Kind::User && !row.went_back() && !stays.shows(*seq, row)
+        });
         let gone: Vec<_> = gone.collect();
         let first = match gone.first() {
             Some((_, row)) => words(&self.data_of(row).await?).into(),

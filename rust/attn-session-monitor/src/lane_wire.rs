@@ -82,6 +82,7 @@ impl Delivery {
             bot_instructions: self.bot_instructions,
             ask: unless_empty(&self.ask),
             shown: unless_empty(&self.shown),
+            comes_back: self.comes_back.then_some(true),
             user_words: users_words.then_some(true),
             turn: peer_turn(self.turn),
             expected_driver_run: unless_empty(&self.expected_driver_run),
@@ -123,6 +124,7 @@ impl Delivery {
             bot_instructions: msg.bot_instructions,
             ask: msg.ask.unwrap_or_default(),
             shown: msg.shown.unwrap_or_default(),
+            comes_back: msg.comes_back.unwrap_or_default(),
             expected_driver_run: msg.expected_driver_run.unwrap_or_default(),
             expected_conversation: msg.expected_conversation.unwrap_or_default(),
         }

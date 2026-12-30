@@ -1,13 +1,14 @@
 use std::fmt;
 use std::time::SystemTime;
 
-use attn_protocol::{Draft, DraftOwner};
+use attn_protocol::{ChatUnreadMessage, Draft, DraftOwner};
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::asks::{OPEN_ASK, as_go_writes};
 use crate::error::{Kind, Result, StoreError};
 use crate::files::Files;
+use crate::returned_messages::Returned;
 use crate::sql::Sql;
 use crate::store::Store;
 
@@ -158,6 +159,7 @@ impl Store {
             .await
     }
 
+    /// Saves the draft of an app. One that did not know of messages that attn put back goes behind them.
     pub async fn save_draft(
         &self,
         profile: &str,
@@ -166,29 +168,119 @@ impl Store {
     ) -> std::result::Result<(), DraftError> {
         let profile = profile.trim().to_string();
         require_profile(&profile)?;
-        let draft = to_store(draft);
-        let content = golang::json(&draft).map_err(StoreError::from)?;
         let saved = self.0.locked(move |files| {
-                let tx = files.begin()?;
-                let owner = &draft.owner;
-                owner_lives(&tx, &profile, owner)?;
-                let stored: Option<i64> = tx
-                    .value(
-                        "SELECT generation FROM drafts WHERE kind = ? AND id = ?",
-                        params![owner.kind, owner.id],
-                    )
-                    .optional()?;
-                if let Some(generation) = stored.filter(|stored| draft.generation <= *stored) {
-                    return Ok(Err(DraftError::Stale { generation }));
+            let tx = files.begin()?;
+            owner_lives(&tx, &profile, &draft.owner)?;
+            let mut draft = draft;
+            let mut kept = Kept::read(&tx, &draft.owner)?;
+            if let Some(generation) = kept.generation {
+                let saves = (draft.generation, draft.chat.take());
+                match kept.returned.save(generation, saves) {
+                    Ok(kept) => (draft.generation, draft.chat) = kept,
+                    Err(generation) => return Ok(Err(DraftError::Stale { generation })),
                 }
-                tx.exec(
-                    "INSERT INTO drafts (profile_id, kind, id, generation, content, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(kind, id) DO UPDATE SET generation = excluded.generation, content = excluded.content, updated_at = excluded.updated_at",
-                    params![profile, owner.kind, owner.id, draft.generation, content, golang::sortable(at)],
-                )?;
-                tx.commit()?;
-                Ok(Ok(()))
-            });
+            }
+            write_draft(&tx, &profile, draft, &kept.returned, at)?;
+            tx.commit()?;
+            Ok(Ok(()))
+        });
         saved.await?
     }
+
+    /// Puts messages of the person that no agent read into the draft of their chat, and gives the profile that it is in.
+    /// None when they were put there before, or when the chat is closed.
+    pub async fn return_to_draft(
+        &self,
+        owner: DraftOwner,
+        messages: Vec<ChatUnreadMessage>,
+        at: SystemTime,
+    ) -> Result<Option<String>> {
+        let returned = self.0.locked(move |files| {
+            let tx = files.begin()?;
+            let profile: Option<String> = tx
+                .value(
+                    "SELECT profile_id FROM sessions WHERE id = ? AND closed_at = ''",
+                    [&owner.id],
+                )
+                .optional()?;
+            let Some(profile) = profile else {
+                return Ok(None);
+            };
+            let mut kept = Kept::read(&tx, &owner)?;
+            let held = read_draft(files, &owner.kind, &owner.id, &kept.content);
+            let held = held.and_then(|draft| draft.chat);
+            let held = (kept.generation.unwrap_or_default(), held);
+            let Some((generation, chat)) = kept.returned.put_back(messages, held) else {
+                return Ok(None);
+            };
+            let draft = Draft {
+                owner,
+                generation,
+                chat: Some(chat),
+                ..Draft::default()
+            };
+            write_draft(&tx, &profile, draft, &kept.returned, at)?;
+            tx.commit()?;
+            Ok(Some(profile))
+        });
+        returned.await
+    }
+}
+
+/// What the store has of a draft, None for one that was never saved.
+struct Kept {
+    generation: Option<i64>,
+    content: String,
+    returned: Returned,
+}
+
+impl Kept {
+    fn read(tx: &Connection, owner: &DraftOwner) -> Result<Kept> {
+        let kept: Option<(i64, String, String)> = tx
+            .one(
+                "SELECT generation, content, returned FROM drafts WHERE kind = ? AND id = ?",
+                params![owner.kind, owner.id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?;
+        let generation = kept.as_ref().map(|(generation, ..)| *generation);
+        let (_, content, returned) = kept.unwrap_or((0, "null".into(), String::new()));
+        Ok(Kept {
+            generation,
+            content,
+            returned: match returned.is_empty() {
+                true => Returned::default(),
+                false => serde_json::from_str(&returned)?,
+            },
+        })
+    }
+}
+
+fn write_draft(
+    tx: &Connection,
+    profile: &str,
+    draft: Draft,
+    returned: &Returned,
+    at: SystemTime,
+) -> Result<()> {
+    let draft = to_store(draft);
+    let returned = match returned.is_empty() {
+        true => String::new(),
+        false => golang::json(returned)?,
+    };
+    let owner = &draft.owner;
+    tx.exec(
+        "INSERT INTO drafts (profile_id, kind, id, generation, content, returned, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(kind, id) DO UPDATE SET generation = excluded.generation, content = excluded.content, returned = excluded.returned, updated_at = excluded.updated_at",
+        params![
+            profile,
+            owner.kind,
+            owner.id,
+            draft.generation,
+            golang::json(&draft)?,
+            returned,
+            golang::sortable(at)
+        ],
+    )?;
+    Ok(())
 }

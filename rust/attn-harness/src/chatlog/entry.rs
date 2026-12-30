@@ -61,12 +61,15 @@ impl Data {
         RUN_KINDS.contains(&self.kind())
     }
 
-    /// Holds for words that the agent took back, as when it starts an answer again after its model's service failed. An
-    /// entry cannot go, so it stays with no words.
+    /// Holds for words that the agent took back, as when it starts an answer again after its model's service failed, and for
+    /// a message that went back to the person because no agent read it. An entry cannot go, so it stays with no words.
     pub fn is_taken_back(&self) -> bool {
         match self {
             Data::Assistant(said) => said.text.is_empty(),
             Data::Reasoning(thought) => thought.text.is_empty(),
+            Data::User(user) => {
+                user.text.is_empty() && user.shown.is_empty() && user.pictures.is_empty()
+            }
             _ => false,
         }
     }

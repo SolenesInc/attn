@@ -452,6 +452,7 @@ impl Daemon {
                     from: order.from.clone(),
                     ask: order.ask.clone(),
                     shown: order.shown.clone(),
+                    comes_back: order.voice != "attn" && order.ring.is_none(),
                     ring: order.ring.clone(),
                     turn: match &order.turn[..] {
                         "steer" => TurnUse::Steer,
@@ -1366,6 +1367,17 @@ impl Events for Daemon {
         done: Box<dyn FnOnce() + Send>,
     ) -> BoxFuture<'a, ()> {
         self.say(json!(["settled", delivery, ring.address, placed, taken_as]));
+        done();
+        soon(())
+    }
+
+    fn unread<'a>(
+        &'a self,
+        session: &'a str,
+        messages: Vec<attn_protocol::ChatUnreadMessage>,
+        done: Box<dyn FnOnce() + Send>,
+    ) -> BoxFuture<'a, ()> {
+        self.say(json!(["unread", session, messages]));
         done();
         soon(())
     }

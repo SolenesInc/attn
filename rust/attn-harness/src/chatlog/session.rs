@@ -143,6 +143,9 @@ struct InputRow {
     /// The input whose prompt carried it to the agent, when that is another.
     prompt: String,
     ring_settled: bool,
+    /// No agent read it, and the person does not have its words back yet.
+    #[serde(default)]
+    owes_words: bool,
     bot_routines: Option<i64>,
     bot_skills: Option<i64>,
     bot_memory: Option<i64>,
@@ -231,8 +234,14 @@ struct Placed {
     /// Its oldest form that is an entry, from which on a fork shows it.
     shown_from: Option<EntryId>,
     lines: (i64, i64),
-    /// Of a message of the user.
+    /// Of a message of the user, unless it went back to them.
     said: Option<Rc<Said>>,
+}
+
+impl Placed {
+    fn went_back(&self) -> bool {
+        self.kind == Kind::User && self.said.is_none()
+    }
 }
 
 /// Every row by its place, by its id and by its last change.
@@ -248,6 +257,8 @@ struct Timeline {
     after: BTreeMap<i64, i64>,
     /// The other way around, the oldest first.
     next: BTreeMap<i64, Vec<i64>>,
+    /// The places whose messages went back to the person in the change that runs, with what each followed.
+    gone: Vec<(i64, i64)>,
 }
 
 impl Timeline {
@@ -282,6 +293,9 @@ impl Timeline {
     }
 
     fn undo(&mut self) {
+        while let Some((place, after)) = self.gone.pop() {
+            self.begin_place(place, after);
+        }
         while let Some((id, before)) = self.before.pop() {
             let taken = self.take(&id);
             match (before, taken) {
@@ -375,6 +389,7 @@ struct InputPlace {
     prompt: String,
     goes_back: bool,
     owes_ring: bool,
+    owes_words: bool,
     bot_told: BotTold,
 }
 
@@ -386,6 +401,7 @@ impl InputPlace {
             prompt: row.prompt.clone(),
             goes_back: row.input.go_back.is_some(),
             owes_ring: row.input.ring.is_some() && !row.ring_settled,
+            owes_words: row.owes_words,
             bot_told: BotTold {
                 instructions: row.input.bot_instructions,
                 routine_changes: row.bot_routines,
@@ -570,6 +586,7 @@ impl Kept {
             self.inputs.undo();
         }
         self.timeline.before.clear();
+        self.timeline.gone.clear();
         self.marks.before.clear();
         self.inputs.before.clear();
         self.new_data.clear();

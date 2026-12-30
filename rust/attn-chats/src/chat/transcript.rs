@@ -255,8 +255,10 @@ fn entry_events(log: &Log, entry: &Entry, newest: bool, over: bool) -> (Vec<Even
                 let text = told_note(note);
                 events.push(of_role("attn", event(EventKind::Attn, user.at, text)));
             }
-            let text = written(log, &user.text, &user.pictures);
-            events.push(of_role("user", event(EventKind::User, user.at, text)));
+            if !entry.data.is_taken_back() {
+                let text = written(log, &user.text, &user.pictures);
+                events.push(of_role("user", event(EventKind::User, user.at, text)));
+            }
         }
         Data::Attn(attn) => {
             let text = attn.text.clone();

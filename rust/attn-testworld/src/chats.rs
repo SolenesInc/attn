@@ -10,14 +10,18 @@ use std::thread;
 
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
-    ChatContinueMessage, ChatDismissFailureMessage, ChatModelMessage, ChatResultMessage,
-    ChatSendMessage, ChatStopMessage, ChatTree, ChatTreeMessage, ChatTreePlace, SetSettingMessage,
+    AttachmentOwner, AttachmentPutMessage, AttachmentResultMessage, ChatContinueMessage,
+    ChatDismissFailureMessage, ChatModelMessage, ChatResultMessage, ChatSendMessage,
+    ChatStopMessage, ChatTree, ChatTreeMessage, ChatTreePlace, SetSettingMessage,
     SettingsUpdatedMessage,
 };
+use attn_test_programs::write_program;
 use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::{Value, json};
+use uuid::Uuid;
 
+use crate::daemon::kill_chat_hosts;
 use crate::watched::HANG_GUARD;
 use crate::{App, CLAUDE, World};
 
@@ -144,6 +148,21 @@ impl World {
             thread::spawn(move || host.incoming().flatten().for_each(refuse));
         }
         RefusingHosts(sockets)
+    }
+
+    /// Ends the hosts of the agents of chats, and with them the agents.
+    pub fn kill_chat_hosts(&self) {
+        kill_chat_hosts(&self.data());
+    }
+
+    /// Has every agent that a chat starts from now on fail, for want of its program, and answers where that would be.
+    /// The setting is the harness's own, such as `codex_chat_executable`.
+    pub fn lose_chat_program(&self, app: &App, setting: &str) -> PathBuf {
+        let gone = self.data().join("gone-program");
+        write_program(&gone, "#!/bin/sh\n", 0o755);
+        app.set(setting, gone.to_str().unwrap());
+        fs::remove_file(&gone).unwrap();
+        gone
     }
 
     /// A chat on the stand-in Codex that waits for its first words.
@@ -314,6 +333,41 @@ impl App {
             session_id: chat.into(),
             ..ChatContinueMessage::new()
         });
+    }
+
+    /// Why the chat does not go on when the person presses Retry, or Continue.
+    pub fn refused_continue(&self, chat: &str) -> String {
+        let told = self.try_chat(|request_id| ChatContinueMessage {
+            request_id,
+            session_id: chat.into(),
+            ..ChatContinueMessage::new()
+        });
+        assert!(!told.success, "the chat went on");
+        let failure = told.failure.unwrap();
+        failure.details.unwrap_or(failure.text)
+    }
+
+    /// Pastes a picture into the message box of the chat, in a trusted app, and answers its id.
+    pub fn paste_into_chat(&self, chat: &str, base64: &str) -> String {
+        let id = Uuid::new_v4().to_string();
+        let put = AttachmentPutMessage {
+            request_id: Some(request_id("paste")),
+            attachment_id: id.clone(),
+            data_base64: base64.into(),
+            r#final: true,
+            name: "Screenshot.png".into(),
+            owner: AttachmentOwner {
+                id: chat.into(),
+                kind: "chat".into(),
+            },
+            ..AttachmentPutMessage::new()
+        };
+        let answers = |put_result: &AttachmentResultMessage| {
+            put.request_id.as_ref() == Some(&put_result.request_id)
+        };
+        let pasted = self.request(&put, "attachment_result", answers);
+        assert!(pasted.success, "paste a picture: {:?}", pasted.error);
+        id
     }
 
     /// Closes the failure that the chat stands on.

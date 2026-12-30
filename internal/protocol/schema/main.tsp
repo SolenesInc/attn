@@ -7488,7 +7488,9 @@ model DraftOwner {
 // What the user has written in one place and not sent, saved whole. The last
 // writer wins, and generation only rises: a save whose generation is not past
 // the stored one is refused as stale. A draft without the content of its kind
-// was emptied; it keeps its generation until its owner goes.
+// was emptied; it keeps its generation until its owner goes. When attn puts
+// messages back that no agent read, a save of an app that does not know of them
+// yet is kept too, behind them.
 model Draft {
   owner: DraftOwner;
   generation: safeint;
@@ -13546,6 +13548,8 @@ model SessionPlaceMessage {
   note?: string;
   // Beside place: the files go back too.
   restore_files?: boolean;
+  // The person wrote it, and gets it back when no agent of the chat reads it.
+  comes_back?: boolean;
 }
 model SessionPlacePicture {
   ...ChatPicture;
@@ -13594,6 +13598,23 @@ model InboxRingSettleMessage {
   ring: InboxRingRecord;
   // Placed into the running turn: appended to it as a steer, or started the next turn after stopping it as an interrupt.
   taken_as?: PeerTurn;
+}
+
+// A person's message to a chat that no agent read.
+model ChatUnreadMessage {
+  id: string;
+  text: string;
+  pictures?: ChatPicture[];
+}
+
+// The daemon running a chat gives the person back what they wrote and no agent
+// read, the oldest first. The home puts it before what is in the chat's draft,
+// once for each id.
+@extension("x-on", #{ home: true })
+model ChatUnreadReturnMessage {
+  cmd: "chat_unread_return";
+  session_id: SessionID;
+  messages: ChatUnreadMessage[];
 }
 
 @extension("x-on", #{ session: "session_id" })

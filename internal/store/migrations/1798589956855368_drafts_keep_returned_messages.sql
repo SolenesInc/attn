@@ -1,0 +1,1 @@
+ALTER TABLE drafts ADD COLUMN returned TEXT NOT NULL DEFAULT '';

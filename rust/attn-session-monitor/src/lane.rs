@@ -107,6 +107,8 @@ pub struct Delivery {
     pub ask: String,
     /// What the chat shows of the user's text, when the agent reads more than they wrote.
     pub shown: String,
+    /// The person wrote it, and gets it back when no agent of the chat reads it.
+    pub comes_back: bool,
 }
 
 impl Delivery {
@@ -207,6 +209,7 @@ impl Delivery {
             bot_instructions: self.bot_instructions,
             ask: self.ask.clone(),
             shown: self.shown.clone(),
+            comes_back: self.comes_back,
             ring: self.ring.clone(),
             turn: self.turn,
             after_turn: self.after_turn,

@@ -83,6 +83,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("chat_start", &[(Locator::Machine, "host")]),
     ("chat_stop", &[(Locator::Session, "session_id")]),
     ("chat_tree", &[(Locator::Session, "session_id")]),
+    ("chat_unread_return", &[(Locator::Home, "")]),
     ("chat_watch", &[(Locator::Session, "session_id")]),
     ("checkout_inspect", &[(Locator::Machine, "host")]),
     ("claude_mod_reach", &[(Locator::Session, "session_id")]),

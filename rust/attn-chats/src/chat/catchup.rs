@@ -135,6 +135,10 @@ async fn render_catch_up(
 
 fn told(log: &Log, data: &Data) -> String {
     match data {
+        Data::User(user) if data.is_taken_back() => {
+            let start = user.branch.as_ref().filter(|start| !start.note.is_empty());
+            start.map_or_else(String::new, |start| told_note(&start.note))
+        }
         Data::User(user) => {
             let text = written(log, &user.text, &user.pictures);
             let said = format!("<user>\n{text}\n</user>");

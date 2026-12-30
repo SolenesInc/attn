@@ -769,7 +769,7 @@ impl Conn {
             chat.clear_start_refusal();
         }
         if rolls_back {
-            chat.drain_rings().await;
+            chat.return_unread().await;
         }
         if let Some(idle) = step.idle {
             chat.rest(head.ending.is_some(), idle).await;

@@ -59,6 +59,15 @@ struct State {
     failures: Vec<String>,
 }
 
+impl State {
+    fn told_in_chats(&self) -> Vec<String> {
+        let reads = self.chat_reads.iter();
+        let prompts = reads.filter(|read| PROMPTS.contains(&read.method.as_str()));
+        let turns = self.chat_turns.iter().map(|turn| turn.prompt.clone());
+        prompts.map(|read| read.text.clone()).chain(turns).collect()
+    }
+}
+
 /// What the agent of a chat read, by the stand-in's name for its kind.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
@@ -76,7 +85,9 @@ const PROMPTS: [&str; 3] = ["session/prompt", "attnx submit", "attnx submit stee
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct ChatTurn {
-    prompt: String,
+    pub prompt: String,
+    /// The pictures of the message, each as base64.
+    pub images: Vec<String>,
     argv: Vec<String>,
     env: Vec<String>,
 }
@@ -228,6 +239,22 @@ impl Agents {
     /// How many turns the stand-in Claude chats have taken.
     pub fn chat_turns(&self) -> usize {
         self.state.change(|state| state.chat_turns.len())
+    }
+
+    /// Everything that the agents of chats have been told, in order, once one was told something with the words.
+    pub fn told_in_chats_once(&self, words: &str) -> Vec<String> {
+        self.state.wait(
+            |state| {
+                format!(
+                    "a chat's agent to be told {words:?}; told so far: {:?}",
+                    state.told_in_chats()
+                )
+            },
+            |state| {
+                let told = state.told_in_chats();
+                told.iter().any(|told| told.contains(words)).then_some(told)
+            },
+        )
     }
 
     pub fn await_attnx_with(&self, method: &str, variable: &str) {

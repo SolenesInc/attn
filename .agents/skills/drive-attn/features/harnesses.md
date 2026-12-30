@@ -30,7 +30,7 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - **Live line:** it folds calls and heading-only thoughts. Prose stays, as do calls that wait, run in the background, hold other calls, made a rule or were refused or cancelled.
 - **Rules:** a session rule counts in its chat alone, while an "Always" rule applies to the profile.
 - **Stash and prompt history:** chats in a profile share a stash that survives closing a chat. Prompt history keeps text alone.
-- **Drafts:** a popped-out chat keeps its composer. Edits on two devices show both versions ([phones.md](phones.md)). At quit, pending uploads return as unsent drafts. Closing a chat drops its draft.
+- **Drafts:** a popped-out chat keeps its composer. Edits on two devices show both versions ([phones.md](phones.md)). At quit, pending uploads return as unsent drafts. A message no agent read returns before newly typed text. Closing a chat drops its draft.
 - **Files:** a file goes to the agent's machine, and the agent gets its path there. A folder goes only to an agent on the app's machine. If a file or picture cannot be brought, the message returns without that attachment. Removing a file does not stop its transfer.
 - **Branch files:** ignored files always stay. attn skips copying an oversize new folder and counts it in the change list. Closing the chat drops attn's copies.
 - **Keyboard:** composer keys have no action id. With `vim_mode_enabled`, `j`, `k`, `gg`, and `G` walk the timeline and `i` enters the composer.

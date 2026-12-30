@@ -751,6 +751,7 @@ const (
 	CmdSessionAgentSave       = "session_agent_save"
 	CmdLinkRename             = "link_rename"
 	CmdInboxRingSettle        = "inbox_ring_settle"
+	CmdChatUnreadReturn       = "chat_unread_return"
 	CmdClaudeModReach         = "claude_mod_reach"
 	CmdClaudeModReachReport   = "claude_mod_reach_report"
 	CmdModelCallReport        = "model_call_report"

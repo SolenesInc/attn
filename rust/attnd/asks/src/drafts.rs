@@ -1,12 +1,14 @@
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
+use attn_foundation::crashpoint;
 use attn_harness::harness::NoChat;
 use attn_protocol::{
-    AttachmentOwner, Draft, DraftFile, DraftOwner, DraftSaveMessage, DraftSaveResultMessage,
-    DraftUpdatedMessage,
+    AttachmentOwner, ChatUnreadReturnMessage, Draft, DraftFile, DraftOwner, DraftSaveMessage,
+    DraftSaveResultMessage, DraftUpdatedMessage,
 };
-use attn_rt::receive::{Denied, From, Holds, Recovery, Refusal, Rules, within_profile};
+use attn_rt::CancelCtx;
+use attn_rt::receive::{Denied, From, Holds, PartError, Recovery, Refusal, Rules, within_profile};
 use attn_store::{ATTACHMENT_READY, ATTACHMENT_STAGED, DraftError};
 use serde_json::{Map, json};
 
@@ -14,6 +16,7 @@ use crate::attachments::{OF_ASK, OF_QUICK_CAPTURE, uploaded_for};
 use crate::prelude::*;
 use attnd_base::asks::attachments::is_chat;
 use attnd_base::asks::drafts::{DRAFTS_UPDATED, FOR_CHAT};
+use attnd_base::daemon::route::Nothing;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -24,8 +27,11 @@ pub const FOR_ASK: &str = "ask";
 const FOR_ANNOTATIONS: &str = "annotations";
 
 const FOR_QUICK_CAPTURE: &str = "quick_capture";
+const UNREAD_WORDS_RETURNING: &str = "unread-words-returning";
+const UNREAD_WORDS_RETURNED: &str = "unread-words-returned";
 
 pub fn register(f: &mut Features) {
+    f.commands.machine(false, Daemon::return_unread_messages);
     f.commands.app(
         Daemon::draft_save,
         Holds,
@@ -143,6 +149,26 @@ impl Daemon {
             .store
             .save_draft(profile, draft, self.clock.now())
             .await)
+    }
+
+    /// Puts what a person wrote to a chat, and no agent read, into the chat's draft. A chat that closed has none.
+    async fn return_unread_messages(
+        self: Arc<Self>,
+        _: CancelCtx,
+        m: ChatUnreadReturnMessage,
+    ) -> Result<Nothing, PartError> {
+        crashpoint::at(UNREAD_WORDS_RETURNING).await;
+        let owner = DraftOwner {
+            kind: FOR_CHAT.into(),
+            id: m.session_id[..].into(),
+        };
+        let now = self.clock.now();
+        let returned = self.store.return_to_draft(owner.clone(), m.messages, now);
+        if let Some(profile) = returned.await? {
+            crashpoint::at(UNREAD_WORDS_RETURNED).await;
+            self.project_draft(&profile, owner).await;
+        }
+        Ok(Nothing {})
     }
 
     /// Sends a draft to the clients of its profile.

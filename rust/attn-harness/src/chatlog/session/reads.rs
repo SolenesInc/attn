@@ -72,7 +72,8 @@ impl Kept {
         let line = self.line(side);
         let rows = self.timeline.after(&line, after);
         let rows = rows.take_while(|(seq, _)| *seq < before);
-        rows.filter(|(_, row)| kinds.contains(&row.kind)).count() as i64
+        let says = |row: &Placed| kinds.contains(&row.kind) && !row.went_back();
+        rows.filter(|(_, row)| says(row)).count() as i64
     }
 
     pub(in super::super) async fn first(
@@ -83,7 +84,8 @@ impl Kept {
     ) -> Result<Option<Entry>> {
         let line = self.line(side);
         let mut rows = self.timeline.after(&line, after);
-        self.first_of(rows.find(|(_, row)| row.kind == kind)).await
+        let says = |row: &Placed| row.kind == kind && !row.went_back();
+        self.first_of(rows.find(|(_, row)| says(row))).await
     }
 
     pub(in super::super) async fn changed(&self, side: Side, after: i64) -> Result<Read> {
@@ -230,6 +232,10 @@ impl Kept {
         let ended = [InputState::WITHDRAWN, InputState::UNSENT];
         self.inputs_of(|_, at| at.owes_ring && ended.contains(&at.state))
             .await
+    }
+
+    pub(in super::super) async fn owed_words(&self) -> Result<Vec<Input>> {
+        self.inputs_of(|_, at| at.owes_words).await
     }
 
     pub(in super::super) fn carried_by(&self, id: &str) -> Vec<String> {

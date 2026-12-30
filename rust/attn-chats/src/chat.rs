@@ -71,7 +71,7 @@ use attn_harness::harness::{
     Reporter, STOP_HOLD, SessionID, Stop, StopTargetOver, TurnEvent, TurnUse,
 };
 use attn_harness::{Error, Named as _, cause, timeline};
-use attn_protocol::{ApprovalRule, ChatFrom, ChatStopTarget, Session};
+use attn_protocol::{ApprovalRule, ChatFrom, ChatStopTarget, ChatUnreadMessage, Session};
 use attn_ptyhost::harnesshost;
 use attn_rt::clock::FuncTimer;
 use attn_rt::files::Fs;
@@ -329,6 +329,14 @@ pub fn unsent(stored: &[Input], end: &End, at: i64) -> (Vec<InputChange>, Vec<Ch
         }));
     }
     (inputs, entries)
+}
+
+fn told() -> (Box<dyn FnOnce() + Send>, oneshot::Receiver<()>) {
+    let (tell, told) = oneshot::channel();
+    let done = Box::new(move || {
+        let _ = tell.send(());
+    });
+    (done, told)
 }
 
 fn moved(input: &Input, to: InputState) -> InputChange {
@@ -697,7 +705,7 @@ impl Chat {
     async fn after_given_up(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent, head: &Head) {
         self.compaction(false).await;
         self.report(head, false, true, false).await;
-        self.drain_rings().await;
+        self.return_unread().await;
         self.end_given_up(ctx, agent).await;
     }
 
@@ -1421,13 +1429,14 @@ impl Chat {
             }
             break;
         }
-        self.drain_rings().await;
+        self.return_unread().await;
         for ring in unwritten {
             self.settle_ring(ring).await;
         }
     }
 
-    async fn drain_rings(self: &Arc<Self>) {
+    /// Tells the daemon of what no agent read: the inbox gets its rings back, and the person their words.
+    async fn return_unread(self: &Arc<Self>) {
         match self.log.unsettled_rings().await {
             Err(err) => self.logf(&format!("read unsettled rings: {err}")),
             Ok(unsettled) => {
@@ -1435,6 +1444,15 @@ impl Chat {
                     self.settle_ring(ring).await;
                 }
             }
+        }
+        self.return_words().await;
+    }
+
+    /// Gives the person the words that they do not have back yet.
+    async fn return_words(self: &Arc<Self>) {
+        match self.log.owed_words().await {
+            Err(err) => self.logf(&format!("read the words to give back: {err}")),
+            Ok(owed) => self.give_words_back(owed).await,
         }
     }
 
@@ -1450,38 +1468,77 @@ impl Chat {
         if !self.draining.lock().insert(id.clone()) {
             return;
         }
-        let (settle, mut settled) = oneshot::channel();
-        let done = Box::new(move || {
-            let _ = settle.send(());
-        });
+        let (done, told) = told();
         let events = self.host().events();
         events.settled(&id, ring, false, None, done).await;
-        match settled.try_recv() {
-            Ok(()) => self.ring_settled(&id).await,
-            Err(oneshot::error::TryRecvError::Closed) => {}
+        self.settle_once(told, vec![id], InputChange::SettleRing)
+            .await;
+    }
+
+    async fn give_words_back(self: &Arc<Self>, mut owed: Vec<Input>) {
+        {
+            let mut draining = self.draining.lock();
+            owed.retain(|input| draining.insert(input.id.clone()));
+        }
+        if owed.is_empty() {
+            return;
+        }
+        let ids = owed.iter().map(|input| input.id.clone()).collect();
+        let messages = owed.into_iter().map(|input| ChatUnreadMessage {
+            id: input.id,
+            text: match input.shown.is_empty() {
+                true => input.text,
+                false => input.shown,
+            },
+            pictures: Some(input.pictures).filter(|pictures| !pictures.is_empty()),
+        });
+        let (done, told) = told();
+        let events = self.host().events();
+        events.unread(&self.id, messages.collect(), done).await;
+        self.settle_once(told, ids, InputChange::WordsBack).await;
+    }
+
+    /// Notes that the inputs are settled, once the daemon says so. Those that it did not take stay owed.
+    async fn settle_once(
+        self: &Arc<Self>,
+        mut told: oneshot::Receiver<()>,
+        ids: Vec<String>,
+        change: fn(String) -> InputChange,
+    ) {
+        match told.try_recv() {
+            Ok(()) => self.settled(ids, change).await,
+            Err(oneshot::error::TryRecvError::Closed) => self.drained(&ids),
             Err(oneshot::error::TryRecvError::Empty) => {
                 let chat = self.clone();
-                self.host().life().go("chatRing", async move {
+                self.host().life().go("chatUnread", async move {
                     let ctx = chat.host().life().ctx();
-                    if let Ok(Ok(())) = ctx.wait(settled).await {
-                        chat.ring_settled(&id).await;
+                    match ctx.wait(told).await {
+                        Ok(Ok(())) => chat.settled(ids, change).await,
+                        _ => chat.drained(&ids),
                     }
                 });
             }
         }
     }
 
-    async fn ring_settled(&self, id: &str) {
+    async fn settled(&self, ids: Vec<String>, change: fn(String) -> InputChange) {
         if self.host().life().ctx().err().is_none() {
             let batch = Batch {
-                inputs: vec![InputChange::SettleRing(id.into())],
+                inputs: ids.iter().cloned().map(change).collect(),
                 ..Batch::default()
             };
             if let Err(err) = self.log.commit(batch).await {
-                self.logf(&format!("mark ring {id} settled: {err}"));
+                self.logf(&format!("mark inputs {} settled: {err}", ids.join(", ")));
             }
         }
-        self.draining.lock().remove(id);
+        self.drained(&ids);
+    }
+
+    fn drained(&self, ids: &[String]) {
+        let mut draining = self.draining.lock();
+        for id in ids {
+            draining.remove(id);
+        }
     }
 
     async fn run_working(self: &Arc<Self>, ctx: &CancelCtx) -> Result<bool, Error> {
@@ -1587,7 +1644,7 @@ impl Chat {
                 Ok(_) => {}
             }
             self.asked.notify_waiters();
-            self.drain_rings().await;
+            self.return_unread().await;
             for compact in compacts {
                 self.compaction_failed(&compact.id, "stopped").await;
             }
@@ -1795,8 +1852,8 @@ impl Chat {
         let head = self.commit(self.host().life().ctx(), batch).await?;
         if stored.iter().any(|input| input.ring.is_some()) {
             self.set_start_refusal(message.clone());
-            self.drain_rings().await;
         }
+        self.return_unread().await;
         self.compaction(false).await;
         if open || !compacted.is_empty() || has_work(&stored) {
             self.report(&head, false, true, false).await;

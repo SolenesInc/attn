@@ -5350,6 +5350,28 @@ type ChatTurnRow struct {
 	Ms *int `json:"ms,omitempty,omitzero"`
 }
 
+type ChatUnreadMessage struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Pictures corresponds to the JSON schema field "pictures".
+	Pictures []ChatPicture `json:"pictures,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type ChatUnreadReturnMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Messages corresponds to the JSON schema field "messages".
+	Messages []ChatUnreadMessage `json:"messages"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
 type ChatUserRow struct {
 	// Tag corresponds to the JSON schema field "_tag".
 	Tag string `json:"_tag"`
@@ -20780,6 +20802,9 @@ type SessionPlaceMessage struct {
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// ComesBack corresponds to the JSON schema field "comes_back".
+	ComesBack *bool `json:"comes_back,omitempty,omitzero"`
 
 	// Compact corresponds to the JSON schema field "compact".
 	Compact *bool `json:"compact,omitempty,omitzero"`

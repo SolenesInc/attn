@@ -92,6 +92,7 @@ fn input(row: &SqlRow) -> Result<InputRow> {
         seq: row.get("seq")?,
         prompt: text(row, "prompt")?,
         ring_settled: row.get("ring_settled")?,
+        owes_words: false,
         bot_routines: row.get("bot_routines_entry")?,
         bot_skills: None,
         bot_memory: None,
@@ -114,6 +115,7 @@ fn input(row: &SqlRow) -> Result<InputRow> {
             shown: text(row, "shown")?,
             go_back: from_text(&text(row, "go_back")?, "where an input goes back to")?,
             branch: None,
+            comes_back: false,
         },
     })
 }

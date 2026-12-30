@@ -4,8 +4,8 @@ use super::super::entry::SENT_ALONE;
 use super::super::go_back::Side;
 use super::super::{
     Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Data, Desired, End,
-    Ending, Head, Hold, Input, InputChange, InputState, Kind, Mark as JournalMark, NEWEST,
-    NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote, Result, Wait,
+    Ending, HANDED_ENTRY, Head, Hold, Input, InputChange, InputState, Kind, Mark as JournalMark,
+    NEWEST, NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote, Result, Wait,
     applied_in_session, conflict, optional_text, replace, sent_alone_end,
 };
 use super::{
@@ -211,9 +211,32 @@ impl Kept {
                 said: Said::of(&data),
                 ..placed.clone()
             };
+            if placed.went_back() {
+                self.timeline.leave_place(seq);
+            }
             self.timeline.put(seq, placed);
             self.new_data.insert(id, data);
         }
+    }
+
+    /// Takes the words of an input that no agent read out of the chat, for the person to have them back.
+    async fn give_words_back(&mut self, row: &mut InputRow) -> Result<()> {
+        if !row.input.comes_back {
+            return Ok(());
+        }
+        row.owes_words = true;
+        let id = [HANDED_ENTRY, &row.input.id].concat();
+        if self.timeline.at(&id).is_none() {
+            return Ok(());
+        }
+        let mut data = self.load_data(&id).await?;
+        if let Data::User(said) = &mut data {
+            said.text.clear();
+            said.shown.clear();
+            said.pictures.clear();
+        }
+        self.set(id, data);
+        Ok(())
     }
 
     async fn entry_change(&mut self, change: Change) -> Result<()> {
@@ -404,6 +427,9 @@ impl Kept {
                 } else {
                     row.ring_settled = row.input.ring.is_none();
                 }
+                if to.to == InputState::UNSENT {
+                    self.give_words_back(&mut row).await?;
+                }
                 row.input.state = to.to;
                 self.set_input(row);
                 Ok(true)
@@ -417,6 +443,7 @@ impl Kept {
                 for mut row in carried {
                     row.input.state = InputState::UNSENT;
                     row.ring_settled = row.input.ring.is_none();
+                    self.give_words_back(&mut row).await?;
                     self.set_input(row);
                 }
                 Ok(marked)
@@ -428,6 +455,16 @@ impl Kept {
                 }
                 let mut row = self.input(&id).await?;
                 row.ring_settled = true;
+                self.set_input(row);
+                Ok(true)
+            }
+            InputChange::WordsBack(id) => {
+                let place = self.inputs.now.get(&id);
+                if !place.is_some_and(|place| place.owes_words) {
+                    return Ok(false);
+                }
+                let mut row = self.input(&id).await?;
+                row.owes_words = false;
                 self.set_input(row);
                 Ok(true)
             }

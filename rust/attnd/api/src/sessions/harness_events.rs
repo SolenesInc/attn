@@ -7,7 +7,8 @@ use attn_harness::harness::{
     ToolUse, TurnEvent, TurnUse,
 };
 use attn_protocol::{
-    ClaudeModReachReportMessage, InboxRingRecord, InboxRingSettleMessage, PeerTurn,
+    ChatUnreadMessage, ChatUnreadReturnMessage, ClaudeModReachReportMessage, InboxRingRecord,
+    InboxRingSettleMessage, PeerTurn,
 };
 use attn_rt::bus::Event;
 use attn_transcript::sessioncost::Observation;
@@ -159,7 +160,28 @@ impl Events for HarnessEvents {
                 taken_as,
                 ..InboxRingSettleMessage::default()
             };
-            d.enqueue_home_report(settled, Some(done));
+            d.enqueue_home_report(settled, Some(Box::new(|_| done())));
+        })
+    }
+
+    fn unread<'a>(
+        &'a self,
+        session: &'a str,
+        messages: Vec<ChatUnreadMessage>,
+        done: Box<dyn FnOnce() + Send>,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let returned = ChatUnreadReturnMessage {
+                session_id: session.into(),
+                messages,
+                ..ChatUnreadReturnMessage::default()
+            };
+            let done = |taken: bool| {
+                if taken {
+                    done();
+                }
+            };
+            self.d().enqueue_home_report(returned, Some(Box::new(done)));
         })
     }
 

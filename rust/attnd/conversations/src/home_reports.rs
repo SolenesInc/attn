@@ -23,15 +23,14 @@ impl Daemon {
             let Some(HomeReport { name, send, done }) = next else {
                 return;
             };
-            match send(self.clone(), ctx.clone()).await {
+            let sent = send(self.clone(), ctx.clone()).await;
+            match &sent {
                 Err(Unanswered::Stopping) => return,
-                Err(err) => self.logf(&format!(
-                    "home report: the home refused {name}; dropped it: {err}"
-                )),
+                Err(err) => self.logf(&format!("home report: the home refused {name}: {err}")),
                 Ok(()) => {}
             }
             if let Some(done) = done {
-                done();
+                done(sent.is_ok());
             }
         }
     }

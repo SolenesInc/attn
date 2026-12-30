@@ -83,16 +83,17 @@
       "ended"
     ],
     "said": [
+      "[\"unread\",\"chat\",[{\"id\":\"input-1\",\"text\":\"ask a subagent to read the readme\"}]]",
       "[\"turn\",\"chat\",true,7,7,false,false,false,\"\",null,0,null,false,\"not_started\"]"
     ],
     "rows": [
-      "chat chat: position=8 | journal_offset=20695 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent1> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due=",
-      "new table=entry | chat=chat | seq=1 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=ask a subagent to read the readme | changed=7",
+      "chat chat: position=9 | journal_offset=20695 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent1> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due=",
+      "new table=entry | chat=chat | seq=1 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text= | changed=7",
       "new table=entry | chat=chat | seq=2 | id=end/input-1 | kind=end | data.at=<time> | data.failure.details=claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize | data.failure.kind=not_started | data.harness=claude | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=7",
       "input chat input-1: state=unsent"
     ],
     "at": [
-      8,
+      9,
       20695
     ]
   },
@@ -100,18 +101,18 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"turn\",\"chat\",true,7,8,false,false,false,\"\",null,0,null,true,\"not_started\"]"
+      "[\"turn\",\"chat\",true,7,9,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
-      8,
+      9,
       20695
     ]
   },
   {
     "did": "{\"do\":\"rows\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"id\":\"u/input-1\",\"text\":\"ask a subagent to read the readme\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":2,\"failure\":{\"details\":\"claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",\"kind\":\"not_started\",\"steps\":[\"install\",\"retry\"],\"text\":\"The agent did not start.\"},\"harness\":\"claude\",\"id\":\"end/input-1\",\"message\":\"claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",\"notStarted\":true,\"outcome\":\"failed\",\"reason\":\"not_started\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":2,\"failure\":{\"details\":\"claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",\"kind\":\"not_started\",\"steps\":[\"install\",\"retry\"],\"text\":\"The agent did not start.\"},\"harness\":\"claude\",\"id\":\"end/input-1\",\"message\":\"claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",\"notStarted\":true,\"outcome\":\"failed\",\"reason\":\"not_started\"}]}",
     "at": [
-      8,
+      9,
       20695
     ]
   },
@@ -119,18 +120,18 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"turn\",\"chat\",true,7,8,false,false,false,\"\",null,0,null,true,\"not_started\"]"
+      "[\"turn\",\"chat\",true,7,9,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
-      8,
+      9,
       20695
     ]
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"id\":\"u/input-1\",\"text\":\"ask a subagent to read the readme\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":2,\"failure\":{\"details\":\"claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",\"kind\":\"not_started\",\"steps\":[\"install\",\"retry\"],\"text\":\"The agent did not start.\"},\"harness\":\"claude\",\"id\":\"end/input-1\",\"message\":\"claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",\"notStarted\":true,\"outcome\":\"failed\",\"reason\":\"not_started\"}],\"state\":{\"branches\":1,\"commands\":[{\"description\":\"Compact the conversation context\",\"kind\":\"command\",\"name\":\"compact\"},{\"description\":\"Change reasoning effort\",\"hint\":\"[level]\",\"kind\":\"command\",\"name\":\"effort\"},{\"description\":\"Switch model\",\"hint\":\"[id]\",\"kind\":\"command\",\"name\":\"model\"}],\"model\":{\"harness\":\"claude\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"place\":1,\"status\":\"idle\",\"writesNotes\":true}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"end\",\"at\":<time>,\"entry\":2,\"failure\":{\"details\":\"claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",\"kind\":\"not_started\",\"steps\":[\"install\",\"retry\"],\"text\":\"The agent did not start.\"},\"harness\":\"claude\",\"id\":\"end/input-1\",\"message\":\"claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",\"notStarted\":true,\"outcome\":\"failed\",\"reason\":\"not_started\"}],\"state\":{\"branches\":0,\"commands\":[{\"description\":\"Compact the conversation context\",\"kind\":\"command\",\"name\":\"compact\"},{\"description\":\"Change reasoning effort\",\"hint\":\"[level]\",\"kind\":\"command\",\"name\":\"effort\"},{\"description\":\"Switch model\",\"hint\":\"[id]\",\"kind\":\"command\",\"name\":\"model\"}],\"model\":{\"harness\":\"claude\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"place\":0,\"status\":\"idle\",\"writesNotes\":true}}}],true]",
     "at": [
-      8,
+      9,
       20695
     ]
   },
@@ -138,18 +139,18 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"turn\",\"chat\",true,7,8,false,false,false,\"\",null,0,null,true,\"not_started\"]"
+      "[\"turn\",\"chat\",true,7,9,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
-      8,
+      9,
       20695
     ]
   },
   {
     "did": "{\"do\":\"page\",\"limit\":50}",
-    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:1:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"ask a subagent to read the readme\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:2:1\"}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:2:1\"}",
     "at": [
-      8,
+      9,
       20695
     ]
   },
@@ -157,10 +158,10 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"turn\",\"chat\",true,7,8,false,false,false,\"\",null,0,null,true,\"not_started\"]"
+      "[\"turn\",\"chat\",true,7,9,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
-      8,
+      9,
       20695
     ]
   },
@@ -168,7 +169,7 @@
     "did": "{\"do\":\"lastReply\",\"limit\":4000}",
     "gives": "\"\"",
     "at": [
-      8,
+      9,
       20695
     ]
   },
@@ -176,17 +177,17 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"turn\",\"chat\",true,7,8,false,false,false,\"\",null,0,null,true,\"not_started\"]"
+      "[\"turn\",\"chat\",true,7,9,false,false,false,\"\",null,0,null,true,\"not_started\"]"
     ],
     "at": [
-      8,
+      9,
       20695
     ]
   },
   {
     "did": "nothing more",
     "at": [
-      8,
+      9,
       20695
     ]
   }

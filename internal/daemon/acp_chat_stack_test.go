@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -402,52 +401,6 @@ func TestAChatWhoseAgentMarksNoCommandItLeavesRunningKeepsItsAgentPastItsIdleTim
 	}
 }
 
-func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(t *testing.T) {
-	t.Parallel()
-	s, app, session := acpChatStack(t, fakeagent.Claude)
-	screen := watchChat(t, app, session, "screen-1", nil)
-	requireTalked(t, "a send", talkToChat(app, "words-0", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-0", SessionID: protocol.SessionID(session), Text: "first"}))
-	first := s.HeadlessTask()
-	first.Answer("ok")
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "ok" })
-	s.AwaitArmed(harness.ChatIdleTimer)
-	s.FirePending(harness.ChatIdleTimer)
-	first.AwaitExited()
-	gone := filepath.Join(t.TempDir(), "claude")
-	if err := fakeagent.WriteExecutable(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	setSetting(t, app, "claude_chat_executable", gone)
-	if err := os.Remove(gone); err != nil {
-		t.Fatal(err)
-	}
-
-	picture := testworld.NoisePNG(t, 1, 40, 30)
-	pasted, err := pasteIntoChat(s.TrustedApp(), session, picture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello", Pictures: []string{pasted}}))
-	end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Outcome == "failed" })
-	if !end.NotStarted || end.Harness != "claude" || !strings.Contains(protocol.Deref(end.failed().Details), gone) {
-		t.Fatalf("the words an agent that could not start never took end as %+v, want a failed run that says why", end)
-	}
-	if read := s.Attn("session", "transcript", session); !strings.Contains(read.Stdout, "attn could not start the agent: ") {
-		t.Fatalf("the transcript of a chat whose agent could not start (exit %d) reads:\n%s%s\nwant it to say so", read.Code, read.Stdout, read.Stderr)
-	}
-
-	setSetting(t, app, "claude_chat_executable", "")
-	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: protocol.SessionID(session)}))
-	again := s.HeadlessTask()
-	if !strings.HasSuffix(again.Prompt, "hello") || !slices.ContainsFunc(again.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") }) {
-		t.Fatalf("continue sent %q to a claude started as %q, want the words the failed start never sent, on the chat's session", again.Prompt, again.Argv)
-	}
-	if !slices.Equal(again.Images, []string{base64.StdEncoding.EncodeToString(picture)}) {
-		t.Fatalf("continue sent %d images, want the picture the failed start never sent", len(again.Images))
-	}
-	again.Answer("hello to you")
-}
-
 func TestWhatAStoppedRunSendsWhileTheDaemonIsDownLandsOnceAndTheChatTakesTheNextInput(t *testing.T) {
 	t.Parallel()
 	s, app, session := acpChatStack(t, fakeagent.Codex)
@@ -649,52 +602,6 @@ func TestContinueTellsTheAgentHowItsLastTurnEndedWhenItsProcessDiedItFailedOrThe
 			t.Errorf("continue after %s sent %q, want %q", c.after, c.got, c.want)
 		}
 	}
-}
-
-func TestAnIdleChatWhoseHarnessHostDiesAsItsNextWordsArriveEndsThemUnreadAndContinueSendsThem(t *testing.T) {
-	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
-	owed := s.PauseEvery(pausepoint.ACPPromptOwed)
-	s.Start()
-	app := s.App()
-	setSetting(t, app, "chat_agents_enabled", "true")
-	session := s.Spawn(app, fakeagent.Codex, s.Path("shop"), inChat)
-	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-	sent := protocol.SessionID(session)
-
-	sending := len(app.Log())
-	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: "hello"}))
-	owed.Await()
-	owed.Release()
-	s.AwaitACPRead(acpPrompt)
-	turnEnded(app, session, sending)
-
-	sending = len(app.Log())
-	requireTalked(t, "a send as the host dies", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: "are you there?"}))
-	owed.Await()
-	s.KillHarnessHosts()
-	owed.Release()
-	rows := turnRows(t, app, session, sending)
-	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: you said: hello | user: are you there? | end: "; got != want {
-		t.Fatalf("after the host died under the next words the chat's rows are %q, want %q", got, want)
-	}
-	if end := rows[len(rows)-1]; end.Outcome != "failed" || !strings.Contains(protocol.Deref(end.failed().Details), "before it read") {
-		t.Fatalf("the words the dead agent never read end as %+v, want a failed run that says the agent never read them", end)
-	}
-
-	continuing := len(app.Log())
-	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: sent}))
-	s.AwaitACPRead("session/resume")
-	owed.Await()
-	owed.Release()
-	if got := s.AwaitACPRead(acpPrompt).Text; got != "are you there?" {
-		t.Fatalf("continue sent %q, want the words the dead agent never read", got)
-	}
-	rows = turnRows(t, app, session, continuing)
-	if last := rows[len(rows)-1]; last.Text != "you said: are you there?" {
-		t.Fatalf("the chat ends with %+v, want the answer to the words continue sent", last)
-	}
-	requireEachRowOnce(t, rows)
 }
 
 func TestChangedInstructionsAnAgentDiedBeforeReadingGoWithTheNextWordsAndOnlyThem(t *testing.T) {

@@ -515,6 +515,12 @@ impl World {
         self.agents.chat_turns()
     }
 
+    /// Everything that the agents of chats have been told, in order, once one was told something with the words. The
+    /// chats of the world are on one harness.
+    pub fn told_in_chats_once(&self, words: &str) -> Vec<String> {
+        self.agents.told_in_chats_once(words)
+    }
+
     /// The turn that a Claude in a chat took with the words.
     pub fn await_chat_turn(&self, words: &str) -> ChatTurn {
         self.agents.await_chat_turn(words)

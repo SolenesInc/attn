@@ -24,8 +24,8 @@ pub struct HomeReport {
     pub done: Option<Told>,
 }
 
-/// Runs once the home has answered.
-pub type Told = Box<dyn FnOnce() + Send>;
+/// Runs once the home has answered, and says whether it took the report.
+pub type Told = Box<dyn FnOnce(bool) + Send>;
 
 /// Why a call to the home has no answer.
 #[derive(Debug)]

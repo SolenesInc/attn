@@ -782,6 +782,15 @@ impl Events for SharedHost {
         unimplemented!()
     }
 
+    fn unread<'a>(
+        &'a self,
+        session: &'a str,
+        messages: Vec<attn_protocol::ChatUnreadMessage>,
+        done: Box<dyn FnOnce() + Send>,
+    ) -> BoxFuture<'a, ()> {
+        unimplemented!()
+    }
+
     fn reach<'a>(&'a self, session: &'a str, reach: Reach) -> BoxFuture<'a, ()> {
         unimplemented!()
     }

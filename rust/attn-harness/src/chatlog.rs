@@ -392,6 +392,8 @@ pub enum InputChange {
     /// Takes back the prompt that this input began, with every input it carried.
     MarkUnsent(String),
     SettleRing(String),
+    /// Notes that the person has the words of this input again.
+    WordsBack(String),
     /// Takes the inputs of a failure's next step ahead of the stored ones that wait behind the failure, which have no run left to
     /// interrupt. With no failure they queue as others do.
     TakeFirst(Vec<Input>),
@@ -442,6 +444,8 @@ pub struct Input {
     pub go_back: Option<GoBack>,
     /// Set once the chat went to another place for the input.
     pub branch: Option<BranchStart>,
+    /// The person wrote it, and gets it back when no agent of the chat reads it.
+    pub comes_back: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -772,6 +776,11 @@ impl Chat {
     pub async fn unsettled_rings(&self) -> Result<Vec<Input>> {
         self.read(async move |kept| kept.unsettled_rings().await)
             .await
+    }
+
+    /// The inputs that no agent read, whose words are still to go back to the person, the oldest first.
+    pub async fn owed_words(&self) -> Result<Vec<Input>> {
+        self.read(async move |kept| kept.owed_words().await).await
     }
 
     pub async fn outbox(&self) -> Result<Vec<Line>> {

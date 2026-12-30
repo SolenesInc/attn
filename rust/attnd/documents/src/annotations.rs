@@ -527,7 +527,8 @@ impl Daemon {
         text: &str,
         log_prefix: &str,
     ) -> Sent {
-        let delivery = Delivery::composed(request_id, text);
+        let mut delivery = Delivery::composed(request_id, text);
+        delivery.comes_back = true;
         let ctx = CancelCtx::background();
         let attempt = self.place_delivery(&ctx, session, &delivery).await;
         if attempt.stage == Stage::Placed {

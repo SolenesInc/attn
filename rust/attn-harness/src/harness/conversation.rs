@@ -98,6 +98,8 @@ pub struct Input {
     pub ask: String,
     /// What the chat shows of the user's text, when the agent reads more than they wrote.
     pub shown: String,
+    /// The person wrote it, and gets it back when no agent of the chat reads it.
+    pub comes_back: bool,
     pub ring: Option<InboxRingRecord>,
     pub turn: TurnUse,
     /// The person asked for these words to wait for the running turn's end.

@@ -1330,9 +1330,12 @@ async fn fails_on_a_host_that_refuses_a_stop_before_and_after_the_run(
     assert_eq!(play.rows("end"), 2);
     std::fs::rename(&away, &socket).unwrap();
     if restarts {
+        are_back(&mut play, &["the second"]).await;
         is_found_failed_again(&mut play).await;
+        gives_back(&mut play, &[]).await;
+        return;
     }
-    sends_again(&mut play, &["the second"]).await;
+    gives_back(&mut play, &["the second"]).await;
 }
 
 pub async fn on_a_host_that_refuses_a_stop_before_and_after_the_run(stage: &mut Stage) {
@@ -1403,24 +1406,42 @@ async fn is_found_failed_again(play: &mut Play<'_>) {
     assert_eq!(last_failure(play.stage), Some(failure));
 }
 
-/// The person continues the chat, and those messages go out in that order, once each.
-async fn sends_again(play: &mut Play<'_>, texts: &[&str]) {
+/// The words that the daemon gave back to the person, in that order.
+fn given_back(stage: &Stage) -> Vec<String> {
+    let said = stage.step.said.iter();
+    let said = said.map(|said| serde_json::from_str::<Value>(said).unwrap_or_default());
+    let unread = said.filter(|said| said[0] == "unread");
+    let messages = unread.flat_map(|said| said[2].as_array().unwrap().clone());
+    messages
+        .map(|message| message["text"].as_str().unwrap().into())
+        .collect()
+}
+
+async fn are_back(play: &mut Play<'_>, texts: &[&str]) {
+    play.until("a message never came back", |play| {
+        given_back(play.stage).len() >= texts.len()
+    })
+    .await;
+    assert_eq!(given_back(play.stage), texts);
+    play.stage.tell(json!({"do": "at"})).await;
+}
+
+/// The person has those messages back in that order, once each, and only what they send next goes out.
+async fn gives_back(play: &mut Play<'_>, texts: &[&str]) {
+    are_back(play, texts).await;
     let (before, ends) = (texts_of(&play.stage.programs).len(), play.rows("end"));
-    play.continues().await;
-    for (ended, text) in texts.iter().enumerate() {
-        play.until("a message never went out again", |play| {
-            play.attnx.works() && texts_of(&play.stage.programs)[before..].len() > ended
-        })
-        .await;
-        play.attnx.end("answered");
-        play.until("the message never ended", |play| {
-            play.rows("end") == ends + 1 + ended as i64
-        })
-        .await;
-        let sent = texts_of(&play.stage.programs);
-        assert_eq!(sent[before + ended], *text, "{sent:?}");
-    }
-    assert_eq!(texts_of(&play.stage.programs)[before..], *texts);
+    says(play, "the next", false).await;
+    play.until("the next message never went out", |play| {
+        play.attnx.works() && texts_of(&play.stage.programs).len() > before
+    })
+    .await;
+    play.attnx.end("answered");
+    play.until("the next message never ended", |play| {
+        play.rows("end") == ends + 1
+    })
+    .await;
+    assert_eq!(texts_of(&play.stage.programs)[before..], ["the next"]);
+    assert_eq!(given_back(play.stage), texts);
     assert_eq!(play.stored(), 0);
 }
 
@@ -1459,9 +1480,12 @@ async fn fails_on_an_agent_that_ends_before_it_reads(stage: &mut Stage, restarts
     ];
     let mut play = fails_unread(stage, &waiting).await;
     if restarts {
+        are_back(&mut play, &["the first", "the second", "the third"]).await;
         is_found_failed_again(&mut play).await;
+        gives_back(&mut play, &[]).await;
+        return;
     }
-    sends_again(&mut play, &["the first", "the second", "the third"]).await;
+    gives_back(&mut play, &["the first", "the second", "the third"]).await;
 }
 
 /// The inbox gets a ring back that no agent read, and rings again by itself.
@@ -1470,7 +1494,7 @@ pub async fn on_an_agent_that_ends_before_it_reads_with_a_ring(stage: &mut Stage
     let ring = json!({"address": "other", "profile_id": "p", "stamp": "s-1", "notified": true});
     let how = json!({"voice": "attn", "afterTurn": true, "from": from, "ring": ring});
     let mut play = fails_unread(stage, &[("a ring", how)]).await;
-    sends_again(&mut play, &["the first"]).await;
+    gives_back(&mut play, &["the first"]).await;
     let position = play.stage.position();
     assert!(play.stage.rests(position).await, "the daemon ended");
     let sent = texts_of(&play.stage.programs);
@@ -1517,9 +1541,12 @@ async fn fails_on_a_start_that_three_messages_wait_for(stage: &mut Stage, restar
     std::fs::set_permissions(sockets, Permissions::from_mode(0o700)).unwrap();
     std::fs::rename(&away, &socket).unwrap();
     if restarts {
+        are_back(&mut play, &["the first", "the second", "the third"]).await;
         is_found_failed_again(&mut play).await;
+        gives_back(&mut play, &[]).await;
+        return;
     }
-    sends_again(&mut play, &["the first", "the second", "the third"]).await;
+    gives_back(&mut play, &["the first", "the second", "the third"]).await;
 }
 
 pub async fn on_a_start_that_three_messages_wait_for(stage: &mut Stage) {
@@ -1545,16 +1572,7 @@ pub async fn on_two_starts_that_a_message_waits_for_each(stage: &mut Stage) {
     }
     std::fs::remove_file(&play.stage.host).unwrap();
     std::os::unix::fs::symlink(&host, &play.stage.host).unwrap();
-    play.continues().await;
-    play.until("the message never went out again", |play| {
-        play.attnx.works() && !texts_of(&play.stage.programs).is_empty()
-    })
-    .await;
-    play.attnx.end("answered");
-    play.until("the message never ended", |play| play.rows("end") == 3)
-        .await;
-    assert_eq!(texts_of(&play.stage.programs), ["the second"]);
-    assert_eq!(play.stored(), 0);
+    gives_back(&mut play, &["the first", "the second"]).await;
 }
 
 /// No host comes up, and each daemon dies while it waits for one.

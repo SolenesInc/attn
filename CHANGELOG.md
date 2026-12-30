@@ -38,6 +38,12 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   come back as waiting without attn telling you, most often on an outpost that
   was away from its home.
 
+### Fixed
+- **A message that no agent read comes back to you.** When a chat's agent cannot
+  start, or ends before it reads your message, the message leaves the chat and is
+  in the message box again, with its pictures. It goes before anything you typed
+  since. Nothing is sent until you send it.
+
 ## [2026-12-29]
 
 ### Added

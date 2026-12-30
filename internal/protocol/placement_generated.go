@@ -101,6 +101,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"chat_start":                     {Placement{LocatorMachine, "host"}},
 		"chat_stop":                      {Placement{LocatorSession, "session_id"}},
 		"chat_tree":                      {Placement{LocatorSession, "session_id"}},
+		"chat_unread_return":             {Placement{LocatorHome, ""}},
 		"chat_watch":                     {Placement{LocatorSession, "session_id"}},
 		"checkout_inspect":               {Placement{LocatorMachine, "host"}},
 		"claude_mod_reach":               {Placement{LocatorSession, "session_id"}},
@@ -1174,6 +1175,18 @@ func (m ChatTreeMessage) Placement() Placement {
 
 func (m ChatTreeMessage) Locate() string {
 	return string(m.SessionID)
+}
+
+func (ChatUnreadReturnMessage) CommandName() string {
+	return "chat_unread_return"
+}
+
+func (m ChatUnreadReturnMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m ChatUnreadReturnMessage) Locate() string {
+	return ""
 }
 
 func (ChatWatchMessage) CommandName() string {

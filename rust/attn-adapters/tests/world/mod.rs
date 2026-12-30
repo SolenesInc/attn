@@ -619,6 +619,15 @@ impl Events for World {
         Box::pin(ready(()))
     }
 
+    fn unread<'a>(
+        &'a self,
+        _: &'a str,
+        _: Vec<attn_protocol::ChatUnreadMessage>,
+        _: Box<dyn FnOnce() + Send>,
+    ) -> BoxFuture<'a, ()> {
+        unimplemented!()
+    }
+
     fn reach<'a>(&'a self, session: &'a str, reach: Reach) -> BoxFuture<'a, ()> {
         self.say(format!("reach|{session}|{}|{}", reach.up, reach.reason));
         Box::pin(ready(()))

@@ -201,6 +201,7 @@ fn input_change(asked: InputChangeAsked) -> InputChange {
             shown: input.shown,
             go_back: None,
             branch: None,
+            comes_back: false,
         })),
         InputChangeAsked::Move(to) => InputChange::Move(Move {
             id: to.id,
