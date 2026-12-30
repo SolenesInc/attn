@@ -5,9 +5,9 @@ use attn_asks::automation::zone::Zone;
 use attn_asks::session_window::{session_list_window, wanted};
 use attn_foundation::command::{
     CODE_AMBIGUOUS_SESSION, CODE_NO_ROUTING, CODE_NO_SESSION, CODE_SESSION_NOT_FOUND,
-    CODE_UNKNOWN_ACTION, CODE_UNKNOWN_SESSION, Caller, HandlerError, SessionBellArgs,
-    SessionListArgs, SessionPriorityArgs, SessionRenameArgs, SessionReopenArgs, SessionRoutingArgs,
-    SessionShowArgs, SessionSnoozeArgs, SessionUnsnoozeArgs, Then, refuse, usage,
+    CODE_UNKNOWN_ACTION, Caller, HandlerError, SessionBellArgs, SessionListArgs,
+    SessionPriorityArgs, SessionRenameArgs, SessionReopenArgs, SessionRoutingArgs, SessionShowArgs,
+    SessionSnoozeArgs, SessionUnsnoozeArgs, Then, refuse, usage,
 };
 use attn_protocol::{
     SessionLedgerEntry, SessionListMessage, SessionListResult, SessionShowResult,
@@ -18,7 +18,7 @@ use attn_rt::golang::{quote, rfc3339, rfc3339_nano};
 use attn_store::{PhonePushBell, effective_phone_push_bell, valid_phone_push_level};
 
 use crate::prelude::*;
-use crate::session_ledger::LedgerRefusal;
+use crate::session_ledger::{LedgerProfile, LedgerRefusal};
 use crate::session_reopen::{FETCH_RECREATE_AND_REOPEN, RECREATE_WORKTREE_AND_REOPEN, REOPEN};
 use attnd_base::conversations::commands_session::session_snooze_instant;
 use attnd_base::sessions::session_profile::LaunchPlacement;
@@ -138,12 +138,14 @@ impl Daemon {
             return Err(usage(format!("{{limit}} {limit} is not a number of rows")).into());
         }
         let asked = args.profile.trim();
-        let profile = match caller.profile.as_str() {
-            "" => self.resolve_ledger_profile(asked).await?,
-            own if !asked.is_empty() && asked != own => {
-                return Then::answer(&SessionListResult::default());
-            }
-            own => own.to_string(),
+        let profile = match self
+            .resolve_ledger_profile(&caller.profile, asked, false)
+            .await
+            .map_err(LedgerRefusal::into_handler_error)?
+        {
+            LedgerProfile::Only(id) => id,
+            LedgerProfile::Empty => return Then::answer(&SessionListResult::default()),
+            LedgerProfile::All => unreachable!("default_all is false"),
         };
         let mut before = args.before.trim().to_string();
         if !before.is_empty() {
@@ -166,10 +168,9 @@ impl Daemon {
             until,
             ..SessionListMessage::new()
         };
-        match self.session_ledger_page(message, false).await {
+        match self.session_ledger_page(&profile, message, false).await {
             Ok(page) => Then::answer(&page),
-            Err(LedgerRefusal::UnknownCursor(why)) => Err(refuse(CODE_UNKNOWN_SESSION, why).into()),
-            Err(LedgerRefusal::Other(why)) => Err(why.into()),
+            Err(err) => Err(err.into_handler_error()),
         }
     }
 

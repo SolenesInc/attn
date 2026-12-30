@@ -14,6 +14,7 @@ use attn_protocol::{
 use attn_rt::golang::parse_rfc3339;
 
 use crate::prelude::*;
+use crate::session_ledger::{LedgerProfile, LedgerRefusal};
 use attnd_base::garden::error as garden;
 use attnd_base::garden::listing::ListAsked;
 use attnd_macros::methods;
@@ -78,15 +79,20 @@ impl Daemon {
         caller: &Caller,
         profile: &str,
     ) -> Result<SessionListResult, HandlerError> {
-        let in_view = |of: &str| caller.sees(of) && (profile.is_empty() || of == profile);
-        let profiles = self.live_protocol_profiles().await?;
-        let scope = match caller.profile.as_str() {
-            "" => profile,
-            own => own,
+        let resolved = match self
+            .resolve_ledger_profile(&caller.profile, profile, true)
+            .await
+            .map_err(LedgerRefusal::into_handler_error)?
+        {
+            LedgerProfile::Only(id) => id,
+            LedgerProfile::All => String::new(),
+            LedgerProfile::Empty => return Ok(SessionListResult::default()),
         };
+        let in_view = |of: &str| caller.sees(of) && (resolved.is_empty() || of == resolved);
+        let profiles = self.live_protocol_profiles().await?;
         let mut nodes = Vec::new();
         let mut slugs = HashMap::new();
-        let sessions = self.sessions_for_caller(&of_profile(scope)).await;
+        let sessions = self.sessions_for_caller(&of_profile(&resolved)).await;
         for session in self.sessions_for_broadcast(sessions).await {
             if !in_view(&session.profile_id) {
                 continue;

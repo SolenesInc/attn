@@ -2,7 +2,10 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_asks::session_window::written_offset;
-use attn_foundation::command::{CODE_AMBIGUOUS_SESSION, CODE_SESSION_NOT_FOUND, refuse};
+use attn_foundation::command::{
+    CODE_AMBIGUOUS_SESSION, CODE_SESSION_NOT_FOUND, CODE_UNKNOWN_SESSION, HandlerError, refuse,
+};
+use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
     ResolveSessionsMessage, ResolveSessionsResultMessage, ResolvedSession, Response,
     SessionLedgerEntry, SessionListMessage, SessionListResult, SessionListResultMessage,
@@ -10,6 +13,7 @@ use attn_protocol::{
     SessionShowResultMessage,
 };
 use attn_rt::CancelCtx;
+use attn_rt::golang::text::equal_fold;
 use attn_rt::golang::{parse_rfc3339, quote, rfc3339_in};
 use attn_rt::receive::{
     Beside, From, Recovery, Rules, Scope, SocketCaller, own_view, within_profile,
@@ -21,6 +25,7 @@ use futures_util::stream::iter;
 
 use crate::prelude::*;
 use attnd_api::repositories::worktree_recovery::of_client_profile;
+use attnd_base::garden::scope::named;
 use attnd_base::sessions::session_resolve::NotOneSession;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -92,8 +97,15 @@ fn text(value: &Option<String>) -> &str {
     value.as_deref().unwrap_or_default()
 }
 
+pub enum LedgerProfile {
+    Only(String),
+    All,
+    Empty,
+}
+
 /// How a page of the ledger is refused.
 pub enum LedgerRefusal {
+    InvalidInput(String),
     UnknownCursor(String),
     Other(String),
 }
@@ -105,9 +117,19 @@ impl std::convert::From<String> for LedgerRefusal {
 }
 
 impl LedgerRefusal {
+    pub(super) fn into_handler_error(self) -> HandlerError {
+        match self {
+            LedgerRefusal::InvalidInput(why) => refuse(REFUSAL_INVALID_INPUT, why).into(),
+            LedgerRefusal::UnknownCursor(why) => refuse(CODE_UNKNOWN_SESSION, why).into(),
+            LedgerRefusal::Other(why) => why.into(),
+        }
+    }
+
     fn text(self) -> String {
         match self {
-            LedgerRefusal::UnknownCursor(why) | LedgerRefusal::Other(why) => why,
+            LedgerRefusal::InvalidInput(why)
+            | LedgerRefusal::UnknownCursor(why)
+            | LedgerRefusal::Other(why) => why,
         }
     }
 }
@@ -157,26 +179,97 @@ fn ledger_query(msg: &SessionListMessage, want_facets: bool) -> Result<SessionLe
 
 #[methods]
 impl Daemon {
-    pub(super) async fn resolve_ledger_profile(&self, requested: &str) -> Result<String, String> {
+    async fn match_ledger_profile(
+        &self,
+        requested: &str,
+    ) -> Result<(Option<String>, Vec<String>), LedgerRefusal> {
+        let profiles = self.store.list_profiles(true).await.map_err(|err| {
+            self.logf(&format!("session ledger profile lookup failed: {err}"));
+            LedgerRefusal::Other(UNAVAILABLE.into())
+        })?;
+        let found = profiles
+            .iter()
+            .find(|profile| profile.id == requested)
+            .or_else(|| {
+                profiles
+                    .iter()
+                    .find(|profile| !profile.deleted() && equal_fold(&profile.name, requested))
+            })
+            .map(|profile| profile.id.clone());
+        let choices = if found.is_none() {
+            profiles
+                .iter()
+                .filter(|profile| !profile.deleted())
+                .map(named)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok((found, choices))
+    }
+
+    pub(super) async fn resolve_ledger_profile(
+        &self,
+        caller_profile: &str,
+        requested: &str,
+        default_all: bool,
+    ) -> Result<LedgerProfile, LedgerRefusal> {
+        let own = caller_profile.trim();
         let requested = requested.trim();
-        if !requested.is_empty() {
-            return Ok(requested.into());
+        if !own.is_empty() {
+            if requested.is_empty() || requested == own {
+                return Ok(LedgerProfile::Only(own.into()));
+            }
+            let (found, _) = self.match_ledger_profile(requested).await?;
+            return Ok(match found {
+                Some(id) if id == own => LedgerProfile::Only(id),
+                _ => LedgerProfile::Empty,
+            });
         }
-        match self.store.most_recently_used_profile().await {
-            Ok(profile) => Ok(profile.id),
-            Err(err) => {
-                self.logf(&format!("session ledger profile lookup failed: {err}"));
-                Err(UNAVAILABLE.into())
+        if requested.is_empty() {
+            if default_all {
+                return Ok(LedgerProfile::All);
+            }
+            return match self.store.most_recently_used_profile().await {
+                Ok(profile) => Ok(LedgerProfile::Only(profile.id)),
+                Err(err) => {
+                    self.logf(&format!("session ledger profile lookup failed: {err}"));
+                    Err(LedgerRefusal::Other(UNAVAILABLE.into()))
+                }
+            };
+        }
+        let (found, choices) = self.match_ledger_profile(requested).await?;
+        match found {
+            Some(id) => Ok(LedgerProfile::Only(id)),
+            None => {
+                let detail = if choices.is_empty() {
+                    format!("unknown profile {}", quote(requested))
+                } else {
+                    format!(
+                        "unknown profile {}; available profiles: {}",
+                        quote(requested),
+                        choices.join(", ")
+                    )
+                };
+                Err(LedgerRefusal::InvalidInput(detail))
             }
         }
     }
 
     pub(super) async fn session_ledger_page(
         self: &Arc<Self>,
+        caller_profile: &str,
         mut msg: SessionListMessage,
         want_facets: bool,
     ) -> Result<SessionListResult, LedgerRefusal> {
-        let profile = self.resolve_ledger_profile(text(&msg.profile_id)).await?;
+        let profile = match self
+            .resolve_ledger_profile(caller_profile, text(&msg.profile_id), false)
+            .await?
+        {
+            LedgerProfile::Only(id) => id,
+            LedgerProfile::Empty => return Ok(SessionListResult::default()),
+            LedgerProfile::All => unreachable!("default_all is false"),
+        };
         msg.profile_id = Some(profile.clone());
         let query = ledger_query(&msg, want_facets)?;
         let page = self.store.for_profile(&profile).session_ledger(query).await;
@@ -267,18 +360,15 @@ impl Daemon {
     async fn serve_session_list(
         self: Arc<Self>,
         from: SocketCaller,
-        mut m: SessionListMessage,
+        m: SessionListMessage,
     ) -> Response {
-        if text(&m.profile_id).trim().is_empty() && !from.profile.is_empty() {
-            m.profile_id = Some(from.profile);
-        }
-        match self.session_ledger_page(m, false).await {
+        match self.session_ledger_page(&from.profile, m, false).await {
             Ok(result) => Response {
                 ok: true,
                 session_list_result: Some(result),
                 ..Response::default()
             },
-            Err(err) => refused(err.text()),
+            Err(err) => refused_ledger(err),
         }
     }
 
@@ -326,10 +416,7 @@ impl Daemon {
 
     async fn answer_session_list(self: Arc<Self>, from: From<Self>, mut m: SessionListMessage) {
         let request_id = m.request_id.take().unwrap_or_default();
-        if text(&m.profile_id).trim().is_empty() && !from.profile.is_empty() {
-            m.profile_id = Some(from.profile.clone());
-        }
-        let (result, error) = match self.session_ledger_page(m, true).await {
+        let (result, error) = match self.session_ledger_page(&from.profile, m, true).await {
             Ok(result) => (Some(result), None),
             Err(err) => (None, Some(err.text())),
         };
@@ -409,6 +496,16 @@ impl Daemon {
 fn refused(err: String) -> Response {
     Response {
         error: Some(err),
+        ..Response::default()
+    }
+}
+
+fn refused_ledger(err: LedgerRefusal) -> Response {
+    let invalid = matches!(err, LedgerRefusal::InvalidInput(_));
+    Response {
+        error: Some(err.text()),
+        error_code: invalid.then(|| REFUSAL_INVALID_INPUT.into()),
+        refusal: invalid.then(|| REFUSAL_INVALID_INPUT.into()),
         ..Response::default()
     }
 }

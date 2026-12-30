@@ -6,8 +6,8 @@ use attn_protocol::{
     CommandRefusal, DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
     DelegationOperation, InjectTestSessionMessage, InjectTestStartedConversationMessage,
     QueryMessage, QuickCaptureSendMessage, Response, RunCommandMessage, SenderPairMessage,
-    SenderPairingRequest, Session, SetSessionResumeIDMessage, StateMessage, StopMessage,
-    UnregisterMessage,
+    SenderPairingRequest, Session, SessionListMessage, SessionListResult,
+    SetSessionResumeIDMessage, StateMessage, StopMessage, UnregisterMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -74,6 +74,14 @@ impl Client {
 
     pub fn query(&self) -> Vec<Session> {
         self.send(&QueryMessage::new()).sessions.unwrap_or_default()
+    }
+
+    pub fn session_list(&self, message: &SessionListMessage) -> SessionListResult {
+        self.send(message).session_list_result.unwrap()
+    }
+
+    pub fn try_session_list(&self, message: &SessionListMessage) -> Response {
+        self.answer(message)
     }
 
     /// Runs a command of the CLI as the person, such as `module install`.

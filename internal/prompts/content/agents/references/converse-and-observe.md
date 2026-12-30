@@ -34,7 +34,7 @@ with the state `waiting`, and its seed column adds what it waits for: a blocked
 resume, or the pull requests and seeds it waits on and its deadline. Shells stay at the root with their split provenance labeled. A crew
 dispatcher follows the member's current session. Inside attn, the tree is
 limited to your session's profile. Outside attn, the tree includes all
-profiles. `--profile <id>` narrows either view. Ledger filters and paging do
+profiles. `--profile <name|id>` narrows either view. Ledger filters and paging do
 not apply. For machine data, `attn list --json` gives the live sessions, their
 dispatcher links and, in `tended_seeds`, every seed each one holds.
 

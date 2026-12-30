@@ -78,7 +78,7 @@ commands:
       - {name: last, type: text, cli: "--last", placeholder: "<preset>", doc: "a date preset: 30d, 7d, today, yesterday"}
       - {name: since, type: text, cli: "--since", placeholder: "<when>", doc: "only sessions from this date or RFC3339 instant onwards"}
       - {name: until, type: text, cli: "--until", placeholder: "<when>", doc: "only sessions before this date or RFC3339 instant"}
-      - {name: profile, type: text, cli: "--profile", placeholder: "<id>", doc: "only sessions of this profile id, deleted profiles included"}
+      - {name: profile, type: text, cli: "--profile", placeholder: "<name|id>", doc: "only sessions of this profile, by name or id (deleted profiles by id)"}
       - {name: reopen, type: bool, cli: "--reopen", doc: "judge every closed row and add what would bring it back"}
       - {name: tree, type: bool, cli: "--tree", doc: "every live session, and each closed agent whose seed waits or with a live agent below it, nested under its dispatcher"}
     result: SessionListResult
