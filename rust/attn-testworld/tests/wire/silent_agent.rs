@@ -253,9 +253,9 @@ fn words_for_another_place_come_back_when_the_agent_does_not_end() {
     app.go_back_in_chat(&chat, "first", "another way");
     let held = stopping.held();
     w.advance(END_TRIPWIRE);
-    held.release();
     let silent = "Codex did not end within 2 minutes of being told to.";
     let shown = app.await_chat_row(&chat, "notice: The chat did not go on");
+    held.release();
     let stays = shown.last().unwrap();
     assert!(
         stays.contains(silent) && stays.contains("another way"),

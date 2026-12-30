@@ -43,6 +43,7 @@ fn steps(step: &str) -> String {
     )
 }
 
+const SKILLS_QUIET_TIMER: &str = "bot-skills-quiet";
 const PAUSE_IN_WRITING: Duration = Duration::from_secs(30);
 
 impl Flats {
@@ -77,6 +78,16 @@ impl Flats {
         gate.open();
         app.await_state_after(&working, |s| s.state == STATE_IDLE);
         read
+    }
+
+    /// Changes files of the skill outside a run. Returns once attn waits for them to rest.
+    fn change(&self, w: &World, change: impl FnOnce()) {
+        let mut before = 0;
+        w.change_watched_files(|| {
+            before = w.clock_armings();
+            change();
+        });
+        w.await_timer_since(SKILLS_QUIET_TIMER, before);
     }
 
     /// Lets the files rest until attn keeps what changed in them.
@@ -161,13 +172,13 @@ fn a_change_outside_a_run_gets_its_card_and_so_does_one_made_while_attn_is_off()
     let mut w = World::new(&[CODEX]);
     let (app, cli) = (w.app(), w.client());
     let flats = a_bot(&app, &cli);
-    w.change_watched_files(|| flats.put("SKILL.md", &steps("Read the")));
+    flats.change(&w, || flats.put("SKILL.md", &steps("Read the")));
     let until = w.now() + SignedDuration::from_hours(1);
     snooze_until(&app, &flats.chat, until);
     app.await_session(&flats.chat, |s| s.turn_snoozed_until.is_some());
     w.settle();
     w.advance(PAUSE_IN_WRITING);
-    w.change_watched_files(|| flats.put("SKILL.md", &steps("Read the listing.")));
+    flats.change(&w, || flats.put("SKILL.md", &steps("Read the listing.")));
     flats.rest(&w);
     let cards = flats.cards(&app, 1);
     assert_eq!(cards.len(), 1, "{cards:?}");
@@ -182,7 +193,7 @@ fn a_change_outside_a_run_gets_its_card_and_so_does_one_made_while_attn_is_off()
         )
     );
 
-    w.change_watched_files(|| flats.put("SKILL.md", "1. No name."));
+    flats.change(&w, || flats.put("SKILL.md", "1. No name."));
     flats.rest(&w);
     assert_eq!(
         flats.cards(&app, 2)[1].0,
@@ -224,7 +235,7 @@ fn a_bot_starts_with_the_list_of_its_skills() {
     let new = w.next_chat_instructions();
     assert!(new.contains("You have no skills yet."), "{new}");
 
-    w.change_watched_files(|| flats.put("SKILL.md", &steps("Read the listing.")));
+    flats.change(&w, || flats.put("SKILL.md", &steps("Read the listing.")));
     flats.rest(&w);
     flats.cards(&app, 1);
     w.stop();

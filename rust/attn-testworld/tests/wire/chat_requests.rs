@@ -1036,11 +1036,10 @@ fn a_same_daemon_retry_of_a_failed_go_back_returns_stored_failure() {
     );
 
     w.advance(END_TRIPWIRE);
-    held.release();
-
     let state = app
         .watch_chat(&chat)
         .await_state(|state| request_of(state, fail_id).is_some_and(|req| req.status == "failed"));
+    held.release();
     let failed = request_of(&state, fail_id).unwrap();
     assert_eq!(failed.command, "send");
     let failure = failed.failure.as_ref().expect("failed go-back failure");
