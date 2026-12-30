@@ -2,6 +2,8 @@ mod input;
 mod report;
 mod save;
 
+pub(crate) use report::shortened;
+
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 

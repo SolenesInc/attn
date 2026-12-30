@@ -4,14 +4,14 @@ Modules let you and your agents change what attn shows without building attn. Ea
 
 - **People:**
   - From the palette, people can put a module screen in the sidebar, in a tile, or on the shelf, and switch back to attn's own sidebar or shelf. The sidebar and shelf choices are the settings `sidebar.screen` and `shelf.screen`.
-  - The palette also reloads a module installed from a folder (`module-reload-<module>`) or updates one installed from Git (`module-update-<module>`), and reports the outcome in a notice. The command sorts to the top when the active tile shows that module. Modules running as built-in or from a plugin, or with no recorded source, offer neither.
+  - The palette also reloads a folder module (`module-reload-<module>`) or updates a Git module (`module-update-<module>`), sorting to the top when its tile is active and reporting the outcome in a notice. Modules running as built-in or from a plugin, or with no recorded source, offer neither.
   - A module screen for the title bar appears as soon as its module runs, with nothing to choose. Only a screen in the middle of the title bar waits for the conditions under "Title bar" below.
   - Any module command that has a title and needs no arguments appears in the palette, and people can give that command a shortcut ([shortcuts.md](shortcuts.md)). After the command runs, a notice says how it ended.
-  - People can scaffold a starter module folder with `attn module new` without registering it until `attn module install`.
+  - People can scaffold a starter module folder on their machine with `attn module new <module> [--to <folder>]` without registering it until `attn module install`.
   - When an agent opens a surface, the surface appears in a tile beside that agent's session. What the user sends from the surface arrives in that session as a message from the user.
   - When an ask links to a surface or to a file that a module screen opens, pressing the link shows that surface or file beside the question in the Asks panel ([asks.md](asks.md)).
 - **Agents:**
-  - `attn module` lists, installs from a Git URL or a folder, updates, reloads, forks, opens, undoes, restores, and removes modules, and reads or writes module data. `attn module guide` covers scripts, programs, types, and surfaces.
+  - `attn module` lets agents list, install (from a Git URL or local folder), update, reload, fork, open, undo, restore, and remove modules, as well as read and write module data. `attn module guide` explains the workflow, and its parts cover scripts, programs, types, and surfaces.
   - `attn module open <module> [<screen>]` shows a module screen in a tile without moving keyboard focus.
   - `attn surface open` shows a surface, and `attn surface read` returns the surface's text and any answers. `attn surface shot` takes a picture of a surface or a module screen, and `attn surface press` presses that surface or screen.
   - `attn tile call` runs a module command from its tile, and `attn tile wait` waits for an event that the module declares ([desktops.md](desktops.md)).
@@ -28,7 +28,7 @@ Modules let you and your agents change what attn shows without building attn. Ea
 | `draw` | `board`, titled "Board", is a canvas on which the user and agents draw together. | With `modules_enabled` and `board_enabled`. Turning `board_enabled` off keeps the drawings. |
 | `video` | `player` plays MP4, MOV, and M4V files in a tile, or beside the ask that links to the file. | With `modules_enabled`, on macOS. |
 
-The examples in `examples/modules/` include `files` and `table` for files, `board`, `game`, `motion`, and `paint` for canvases, and `kanban` for a program surface. Installing any new module with `attn module install` also starts its programs.
+The repository also holds example modules that you can install with `attn module install examples/modules/<name>`. The `files` and `table` examples open files. The `board`, `game`, `motion`, and `paint` examples draw on a canvas, and `kanban` is a surface that a program draws. Installing a new module also starts its programs.
 
 ## Differs
 
@@ -43,12 +43,12 @@ The examples in `examples/modules/` include `files` and `table` for files, `boar
 - **Agents' presses:** an agent's press has the same effect as a user's press, except that it sends no message to an agent from a module screen. On a surface, the message that the press sends names the agent instead of the user. In a tile that is scrolled out of view, attn refuses any command that would open or move something in the window, such as `session.goToDashboard` or `agent.open`. Other commands still run.
 - **Messages to an agent:** a module screen can send an agent the user's message, with or without a picture of the tile. The message names the module, and only the user's own click or key on a screen that they see sends it. attn refuses to send the message from an agent's press, a drag, a timer, or the phone.
 - **Approving a pull request:** a module that attn did not ship can approve a pull request only after the user confirms the approval in a dialog.
-- **Versions:** `attn module undo` steps back through prior versions and their sources. `attn module restore` returns a built-in or plugin module to version 0, or a locally forked Git module to its newest Git version offline.
+- **Versions:** `attn module undo` runs the version that ran before the current one and restores its source, and running `attn module undo` again goes one version further back. Passing `--to` runs any version. `attn module restore` returns a built-in or plugin module to version 0, or a locally forked Git module to its newest Git version in history offline.
 - **Plugin modules:** if a built-in module has the same name as a plugin module, the built-in module wins. When a profile changes a plugin's module, the profile runs its own version and plugin updates leave that version alone until someone runs `attn module restore`. A plugin update that changes a program stops that program until someone starts it.
 - **Built-in module programs:** a module program runs only from a version that the profile owns or from a plugin, so `attn module start` refuses a module that runs as attn ships it.
 - **Profiles:** each module, its data, its programs, and the chosen sidebar and shelf belong to one profile. Deleting that profile removes all of them.
 - **Restart:** a module's versions and saved data survive a daemon restart. Data that is not declared `saved` is gone after a restart, along with every open surface and its tile.
-- **Closing a surface:** closing any tile of a surface closes the surface everywhere, unless an open ask links to the surface. That ask keeps the surface open until the ask is answered or withdrawn. Closing the surface's session closes the surface even then.
+- **Closing a surface:** closing any tile of a surface closes it unless an open ask links to it. Closing its session always closes it.
 - **Outposts:** modules live at the home. An agent on an outpost forks a copy to its own machine, installs that folder (recording `<machine>:<path>`), and reloads later edits from there. For a file on an outpost, a module program handles the file from a process running on that outpost ([outposts.md](outposts.md)). A file can be dragged out of a screen only in the app on the home's machine.
 - **Phones:** a phone draws only a module's chat cards, not its other screens ([phones.md](phones.md)).
 
@@ -60,7 +60,6 @@ The examples in `examples/modules/` include `files` and `table` for files, `boar
 - When a screen fills the window, `bridge find` still finds elements covered behind that screen, while `bridge tree` leaves them out. Only `bridge tree` proves that a screen fills the window.
 - Taking a picture or sending an agent press works on a tile that is scrolled out of view, but never on a tile on another desktop. When the tile is on another desktop, the refusal names that desktop.
 - The `board` example ignores keys while a dropped card is still moving, so press a key with `attn surface press` before the drag.
-- When a field has keyboard focus inside a screen that fills the window, pressing Escape once leaves the field and pressing Escape a second time puts the screen back in its tile.
 - Installing, updating, or reloading a module checks each script, but each screen starts with empty data during that check. An error caused only by real data appears when a window draws the screen: above a tile, above the sidebar, or as "Stopped drawing" in a chat card. `attn module show` lists that error, along with warnings, such as an unknown color, that no window shows.
 - `attn module show` lists a screen's problems only for windows that have shown that screen. A screen marked "not shown (errors unknown)" may still be broken.
 - When a module is removed, its tiles remain and report that the profile has no such screen. Close those tiles, or the next check finds them.

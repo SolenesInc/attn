@@ -13,13 +13,6 @@ enum Kind {
 }
 
 impl Kind {
-    fn wire(self) -> &'static str {
-        match self {
-            Kind::Reload => "reload",
-            Kind::Update => "update",
-        }
-    }
-
     fn verb(self) -> &'static str {
         match self {
             Kind::Reload => "reload",
@@ -49,7 +42,7 @@ pub(crate) fn description(facts: &Facts, origin: &ModuleOrigin) -> Option<String
             let machine = origin.machine.as_deref().unwrap_or_default();
             let raw_path = origin.path.as_deref().unwrap_or_default();
             let path = if is_local_machine(facts, machine) {
-                collapse_home(raw_path)
+                crate::diagnostic_report::shortened(raw_path)
             } else {
                 raw_path.to_owned()
             };
@@ -80,29 +73,8 @@ fn is_local_machine(facts: &Facts, machine: &str) -> bool {
             .find(|o| o.id == facts.machine.id)
             .is_some_and(|o| o.name == machine)
     } else {
-        let home = if facts.home_name.is_empty() {
-            "home"
-        } else {
-            facts.home_name.as_str()
-        };
-        home == machine
+        crate::routing::home_name(facts) == machine
     }
-}
-
-fn collapse_home(path: &str) -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let home = home.trim_end_matches('/');
-    if !home.is_empty() {
-        if path == home {
-            return "~".to_owned();
-        }
-        if let Some(rest) = path.strip_prefix(home)
-            && rest.starts_with('/')
-        {
-            return format!("~{rest}");
-        }
-    }
-    path.to_owned()
 }
 
 fn refresh(state: &mut State, module: &str, kind: Kind, tx: &mut Tx) {
@@ -117,7 +89,7 @@ fn refresh(state: &mut State, module: &str, kind: Kind, tx: &mut Tx) {
     state.ask(
         |request_id| ModuleRefreshMessage {
             module: asked,
-            action: kind.wire().to_owned(),
+            action: kind.verb().to_owned(),
             request_id: Some(request_id),
             ..ModuleRefreshMessage::new()
         },
