@@ -310,7 +310,7 @@ func TestAnAppTheHomeDropsIsClosedOnTheMachineThatRelaysIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	w.app.TypeLine(noisy, "yes relayed-flood-0123456789-0123456789-0123456789-0123456789")
+	w.app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: terminal, Data: "yes relayed-flood-0123456789-0123456789-0123456789-0123456789\r"})
 	for {
 		if err := stalled.Write(ctx, websocket.MessageText, []byte(`{"cmd":"ping"}`)); err != nil {
 			if ctx.Err() != nil {
