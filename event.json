@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: attnx chat lost the notice of a background command that ended as a message was sent",
+  "at": "2026-12-30T15:13:12.634Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52567377071",
+  "repairs": "ffbd37b19636f3eb91022e6991b32bd24b56b73b"
+}
