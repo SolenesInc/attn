@@ -407,7 +407,7 @@ impl Daemon {
         let (profile, manifest, mut change) = target.await?;
         refuse_surface_write(&manifest, &change.path)?;
         change.value = value.map(|mut value| {
-            stamp_untyped(&mut value, &self.store.machine_id());
+            stamp_untyped(&mut value, self.store.machine_id());
             value
         });
         let path = change.path.clone();

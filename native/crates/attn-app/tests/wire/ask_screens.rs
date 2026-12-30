@@ -200,7 +200,7 @@ fn a_table_beside_an_ask_puts_data_runs_its_modules_command_and_opens_a_file_in_
     assert_eq!(run[0]["module"], "tables");
     assert_eq!(run[0]["command"], "sum");
     assert_eq!(run[0]["args"], json!({"column": 2}));
-    let subject = json!({"path": "/far/cities.csv"});
+    let subject = json!({"attn": "file", "path": "/far/cities.csv", "machine": "home-machine"});
     assert_eq!(run[0]["tile"]["subject"], subject, "a program reads it");
     let said = world.screen().get(Target::key("grid.said"));
     assert!(said.name.or(said.value).unwrap().starts_with("ok"));

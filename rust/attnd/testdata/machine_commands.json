@@ -5481,6 +5481,28 @@
    }
   ]
  },
+ "inspect_folder": {
+  "Call": [
+   {
+    "cmd": "",
+    "path": "",
+    "profile_id": ""
+   },
+   {
+    "cmd": "a <b> & é ",
+    "host": "a <b> & é ",
+    "path": "a <b> & é ",
+    "profile_id": "a <b> & é "
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "error": "a <b> & é ",
+    "path": "a <b> & é "
+   }
+  ]
+ },
  "inspect_path": {
   "Call": [
    {

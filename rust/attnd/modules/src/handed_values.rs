@@ -227,7 +227,7 @@ impl Daemon {
                     && filepath::is_abs(&tagged.path)
                 {
                     if tagged.machine.is_empty() {
-                        stamp_untyped(&mut value, &self.store.machine_id());
+                        stamp_untyped(&mut value, self.store.machine_id());
                     }
                     return Ok(value);
                 }
