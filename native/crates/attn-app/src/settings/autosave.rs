@@ -33,6 +33,7 @@ pub(crate) const TRIMMED: Codec = Codec {
 
 const PROFILE_SCOPED: &[&str] = &[
     super::desktop::NOTEBOOK_ROOT,
+    super::instructions::SWITCH,
     super::agents::OWN_PR_COMMENTS,
     super::agents::TENDER_RESUME,
     super::phone_rules::ROLES,

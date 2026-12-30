@@ -9,6 +9,7 @@ pub(crate) enum Section {
     Browser,
     Hygiene,
     Agents,
+    Instructions,
     Chat,
     Approvals,
     Models,
@@ -121,6 +122,12 @@ pub(crate) const GROUPS: &[Group] = &[
                 "Agents and models",
                 "",
                 "agents agent executables default session defaults new sessions configuration opencode terminals asks questions answer decisions drawer artifacts pages html publish web prototype mockup capabilities model effort pricing context window cap tokens compaction auto-approve unattended seeds waiting wait resume pull request pr comments ring quiet",
+            ),
+            item(
+                Section::Instructions,
+                "Instructions",
+                "",
+                "instructions rules directions guidance own for this profile same as every profile claude.md agents.md markdown text system prompt",
             ),
             part_of(
                 "chat_agents_enabled",
@@ -261,6 +268,7 @@ impl Section {
             Section::Browser => "browser",
             Section::Hygiene => "hygiene",
             Section::Agents => "agents",
+            Section::Instructions => "instructions",
             Section::Chat => "chat",
             Section::Approvals => "approvals",
             Section::Models => "models",

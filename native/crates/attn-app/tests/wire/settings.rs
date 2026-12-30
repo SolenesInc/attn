@@ -25,6 +25,7 @@ mod desktop;
 mod file_openers;
 pub(crate) mod harness_catalogs;
 mod hygiene;
+mod instructions;
 mod machines;
 mod models;
 mod phones;

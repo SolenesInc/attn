@@ -27,6 +27,7 @@ pub(crate) use plugins::source_chosen as plugin_source_chosen;
 mod controls;
 pub(crate) mod harnesses;
 mod hygiene;
+mod instructions;
 pub(crate) mod machines;
 mod models;
 mod openers;
@@ -193,6 +194,7 @@ pub(crate) struct Dialog {
     whole: browser::Whole,
     imports: chrome::Imports,
     hygiene: hygiene::Hygiene,
+    instructions: instructions::Editor,
     background: background::Background,
     agents: agents::Agents,
     harnesses: harnesses::Harnesses,
@@ -357,6 +359,7 @@ fn arrive(state: &mut State, tx: &mut Tx) {
     costs::arrive(state, tx);
     approvals::arrive(state, tx);
     hygiene::arrive(state);
+    instructions::follow(state, tx);
     if state.window.settings.section == Section::Browser {
         extensions::reread(state);
     }
@@ -449,6 +452,10 @@ pub(crate) fn disconnected(state: &mut State) {
     hygiene::forget(state);
 }
 
+pub(crate) fn reconnected(state: &mut State, tx: &mut Tx) {
+    instructions::reconnected(state, tx);
+}
+
 pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: &mut Tx) {
     let profile_switched = state
         .window
@@ -477,6 +484,7 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: 
     chat::follow(state, tx);
     approvals::follow(state, tx);
     phones::follow(state, changed);
+    instructions::follow(state, tx);
     route::follow_target(state, tx);
 }
 
@@ -500,7 +508,7 @@ pub(crate) fn poll_route_picker(state: &mut State, tx: &mut Tx) -> bool {
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     hygiene::poll(state);
     phones::poll(state, tx);
-    let mut shown = false;
+    let mut shown = instructions::poll(state, now, tx);
     if is_open(state) && std::mem::take(&mut state.window.settings.stale) {
         shown |= refresh(state, tx);
     } else if state.window.settings.route_picker.is_some()

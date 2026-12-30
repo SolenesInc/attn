@@ -486,6 +486,7 @@ pub fn bind(
                 sender_pairing::connected(state);
                 picker::reconnected(state, tx);
                 crew::reconnected(state, tx);
+                settings::reconnected(state, tx);
                 scripts::reconnected(state);
                 chat::clear_refused_all(state);
                 state.shared.artifact_feeds_reconnected();
