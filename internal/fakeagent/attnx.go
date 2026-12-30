@@ -34,6 +34,7 @@ const Attnx = Harness("attnx")
 //	limit <ms>     ends at a limit until this Unix time in milliseconds
 //	notOffered     ends because the model is no longer offered
 //	noCredit       ends because the balance is empty
+//	unavailable    ends because the provider is unavailable right now
 //	fail <fifo>    holds the run until a writer opens fifo, then reports a refused key or a failed call
 //	die            says a line and ends the process, and once a new one goes on with the run answers "went on"
 //	drop           ends the process before it takes the words, and a new one takes them as any others
@@ -1015,7 +1016,7 @@ func (a *attnxAgent) answer(words string, stopping chan struct{}) string {
 		return attnxSignedOut
 	}
 	switch command {
-	case "limit", "notOffered", "noCredit":
+	case "limit", "notOffered", "noCredit", "unavailable":
 		a.mu.Lock()
 		a.failure = map[string]any{"kind": command}
 		if reset, err := strconv.ParseInt(arg, 10, 64); err == nil {

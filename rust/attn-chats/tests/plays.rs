@@ -607,6 +607,24 @@ async fn attnx_shows_a_small_balance_payment_even_when_the_run_fails_or_is_stopp
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn attnx_maps_unavailable_to_overloaded() {
+    let mut stage = Stage::new("attnx", None);
+    let mut agent = attnx::opencode(&mut stage, "opencode").await;
+    agent.end_failed("unavailable", "503 upstream unavailable");
+    let rows = agent.rows(&mut stage).await;
+    let [_, end] = rows.as_slice() else {
+        panic!("{rows:?}")
+    };
+    assert_eq!(end["outcome"], "failed", "{end}");
+    assert_eq!(end["failure"]["kind"], "overloaded", "{end}");
+    assert_eq!(
+        end["failure"]["details"], "503 upstream unavailable",
+        "{end}"
+    );
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn attnx_does_not_claim_go_is_at_its_limit_for_a_pay_as_you_go_model() {
     let mut stage = Stage::new("attnx", None);
     let mut agent = attnx::opencode(&mut stage, "opencode").await;

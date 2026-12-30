@@ -241,6 +241,14 @@ impl Attnx {
     }
 
     pub(super) fn end(&mut self, how: &str) {
+        self.end_with(how, None, None);
+    }
+
+    pub fn end_failed(&mut self, kind: &str, detail: &str) {
+        self.end_with("failed", Some(json!({"kind": kind})), Some(detail));
+    }
+
+    fn end_with(&mut self, how: &str, failure: Option<Value>, detail: Option<&str>) {
         if let Some(id) = self.compacting.take() {
             let item = json!({"kind": "compaction", "reason": "manual", "end": "aborted"});
             self.commit(vec![(id, item)]);
@@ -253,7 +261,12 @@ impl Attnx {
         }
         let spent = json!({"input": 1000 * self.last, "output": 50, "cacheRead": 300, "cacheWrite": 20, "reasoning": 0});
         let mut item = json!({"kind": "end", "end": how, "rounds": 1, "milliseconds": 8, "usage": spent, "context": spent});
-        if ["modelError", "signedOut", "nothingToCompact"].contains(&how) {
+        if let Some(failure) = failure {
+            item["failure"] = failure;
+        }
+        if let Some(detail) = detail {
+            item["detail"] = detail.into();
+        } else if ["modelError", "signedOut", "nothingToCompact"].contains(&how) {
             item["detail"] = format!("It ended as {how}.").into();
         }
         let id = self.next_id();

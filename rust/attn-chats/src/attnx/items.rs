@@ -443,6 +443,7 @@ impl Fx<'_> {
                 "limit" => FailureKind::RateLimited,
                 "noCredit" => FailureKind::NoCredit,
                 "notOffered" => FailureKind::ModelNotOffered,
+                "unavailable" => FailureKind::Overloaded,
                 _ => FailureKind::Unknown,
             };
             if failed.kind == FailureKind::RateLimited {
