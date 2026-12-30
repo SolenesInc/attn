@@ -357,10 +357,19 @@ To go straight to a new board, choose **Board** in the launcher (Cmd+N, then
 Option+B; Ctrl+Shift+N, then Alt+B on Linux), type a name if you want one, and
 press Enter. The command palette has both as **Open a board** and **New board**.
 
+Your boards are in the Notebook too, in the pane beside its notes (Cmd+\ shows
+or hides it, Ctrl+Shift+\ on Linux). **Boards** lists them by last use, with
+**New board** on top. Point at a board to rename or delete it. The Notebook's
+search finds boards by name too.
+
 Draw boxes, ellipses, arrows, text and pen strokes from the toolbar. An arrow
 that starts or ends on a box stays attached when the box moves. The board's name
-in the corner opens the menu to switch, make or rename a board, and to choose how
-wobbly its lines are.
+in the corner opens the menu to switch, make, rename or delete a board, and to
+choose how wobbly its lines are.
+
+Deleting a board removes all its pages, and you can't undo it. Attn asks first and
+says how many pages go. If the board is open on another screen, that screen says it
+was deleted and keeps nothing more that is drawn there.
 
 A board can have several pages. Press **+** beside the board's name to add one,
 and the arrows there, or `[` and `]`, to turn them. The same menu sets whether

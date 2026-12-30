@@ -7,7 +7,7 @@ The Notebook is your folder of plain markdown files: a daily journal with one fi
   - "Open the Notebook" in the launcher's list of notes, the palette's "Open Editor tile", and `notebook.openTile`, which has no key by default, open an editor tile beside the agents. The tile opens on the folder of the agent on screen, or on the Notebook when no agent is on screen.
   - `note.open` and the palette's "Open a note" list the recently used notes in the launcher and highlight the one used last. Note in the launcher, the palette's "New note", and `note.new`, which has no key by default, open the same list on "New note". Typing searches every note. A note opens beside the agent.
   - Inside the Notebook or an editor tile, `file.open` finds a note by name. Everywhere else, `file.open` opens the finder for all files ([markdown.md](markdown.md)).
-  - `notebook.toggleFiles` shows the files pane with the files, the headings of the current note, and the notes that link to it.
+  - `notebook.toggleFiles` shows the files pane with the files, the headings of the current note, and the notes that link to it. While the Board is on ([modules.md](modules.md)), the pane of the Notebook, but not of another folder, starts with the boards, which open, rename, and delete there, and `file.open` finds boards too.
   - "+ Collab" on a note or a markdown tile invites agents into the file. A rail beside the text then holds the agents' suggestions, their threads, and the user's replies.
   - The status line counts the agents' edits that the user has not reviewed. `notebook.nextReview` moves to each edit and each suggestion in turn.
   - Selecting text offers Refine, which asks a model for rewrites. The other actions on a selection are in [annotations.md](annotations.md).

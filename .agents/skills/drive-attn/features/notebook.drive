@@ -173,6 +173,33 @@ drive "The files pane goes to the note's headings, lists the notes that link to 
   key notebook.toggleFiles
   hides notebook.files
 
+drive "The Notebook lists boards beside notes while the Board is on, and renames and deletes them"
+  note knowledge/areas/start.md '# Start\n'
+  data() { ./attn module data "$@" 2> /dev/null; }
+  trap 'for name in boards items pages last; do data remove draw "[\"$name\"]" > /dev/null; done; tidies' EXIT
+  setting modules_enabled true
+  setting board_enabled true
+  data put draw '["boards","plan"]' '{"name": "Plan"}' > /dev/null
+  data put draw '["pages","plan","plan/2"]' '{"place": 1}' > /dev/null
+  for page in plan plan/2; do data put draw "[\"items\",\"$page\",\"api\"]" '{"type": "box", "text": "API"}' > /dev/null; done
+  opens knowledge/areas/start
+  key notebook.toggleFiles
+  shows notebook.board.plan
+  hover notebook.board.plan
+  press notebook.board.plan.rename
+  text Launch
+  key enter
+  becomes Launch sh -c './attn module data get draw "[\"boards\",\"plan\",\"name\"]" --json 2> /dev/null | jq -r .value'
+  hover notebook.board.plan
+  press notebook.board.plan.delete
+  shows delete_board.confirm
+  press delete_board.confirm
+  hides notebook.board.plan
+  becomes '{}' sh -c './attn module data get draw "[\"items\"]" --json 2> /dev/null | jq -c .value'
+  setting board_enabled false
+  hides notebook.boards
+  key notebook.toggleFiles
+
 drive "The finder opens a note by name and lists recently opened notes first"
   note journal/2026-03-01.md '# First of March\n'
   note journal/2026-03-02.md '# Second of March\n'
