@@ -50,7 +50,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Reads a running module from its `module.toml`: source (built-in, plugin, Git URL with optional ref and commit, or `<machine>:<path>`), screens (places and file types opened), declared programs, commands (program, `read_only`, arguments, and results), data (all kept at the home), and saved versions. For each screen, reports whether a desktop window shows it now plus any script problems (with line number) and warnings (ignored props or colors, or `warn(...)`); unshown screens have unknown problems and warnings. Problems and warnings clear when a clean version runs, the screen hides, or the app closes. Run `{attn module programs <module>}` for live process state and logs. `Versions` lists save time, author (person or agent), source, and deduplicated disk size; plain CLI output shows the newest 5 when more than 6 exist, while structured results include all versions. Load problems (such as an unsupported API target) list with file and line.
+      Reads a running module from its `module.toml`: source (built-in, plugin, Git URL with optional ref and commit, or `<machine>:<path>`), screens (places, file types opened, and declared `subject`), declared programs, commands (program, where each runs, `read_only`, arguments, and results), data (all kept at the home), and saved versions. For each screen, reports whether a desktop window shows it now plus any script problems (with line number) and warnings (ignored props or colors, or `warn(...)`); unshown screens have unknown problems and warnings. Problems and warnings clear when a clean version runs, the screen hides, or the app closes. Run `{attn module programs <module>}` for live process state and logs. `Versions` lists save time, author (person or agent), source, and deduplicated disk size; plain CLI output shows the newest 5 when more than 6 exist, while structured results include all versions. Load problems (such as an unsupported API target) list with file and line.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleShowResult
@@ -168,18 +168,19 @@ commands:
     grant: full
     effect: act
     doc: |
-      Adds a tile showing the module's screen at the end of the current desktop's row (or `desktop`), without moving focus or switching desktops. Does nothing if a tile there already shows the screen. Returns `<module>/<screen>` (ready for `surface_shot` and `surface_press`), the desktop id, and the tile id.
+      Adds a tile showing the module's screen at the end of the current desktop's row (or `desktop`), without moving focus or switching desktops. Pass `subject` to open the screen for a file, folder, or JSON value matching its declared `subject` (pass a relative or full path for `file` or `folder`). Does nothing if a tile there already shows the screen with the same subject. Returns `<module>/<screen>` (ready for `surface_shot` and `surface_press`), the desktop id, and the tile id.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: screen, type: name, cli: pos, placeholder: "<screen>", doc: "a tile or sidebar screen; defaults to the module's sole such screen"}
-      - {name: subject, type: text, cli: "--subject", placeholder: "<value>", doc: "what the screen opens for: a path or tagged value for a file or folder subject, or JSON matching the screen's declared subject"}
+      - {name: subject, type: text, cli: "--subject", placeholder: "<value>", doc: "screen subject: a relative or full path for file or folder, or JSON matching the screen's declared subject"}
       - {name: desktop, type: desktop, cli: "--desktop", placeholder: "<desktop>", doc: "target desktop: digit, name, or id (current desktop by default)"}
     result: ModuleOpenResult
     receipt: [screen, desktop_id, tile_id, added]
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls, a screen module_show lists for it, and a desktop in your profile."}
       - {code: no_target, fix: "Pass one of the screens the message lists as {screen}. Otherwise none of the module's screens opens in a tile."}
-      - {code: not_allowed, fix: "Pass a {screen} with place tile or sidebar and no opens. For a screen with opens, open a matching file instead."}
+      - {code: not_allowed, fix: "Pass a {screen} with place tile or sidebar. For a screen with opens, pass {subject} with a file path or open the file with {attn open}."}
+      - {code: bad_value, fix: "Pass a {subject} matching the type module_show lists for the screen (an existing file or folder path for file or folder)."}
       - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
 
   - name: module undo
@@ -250,7 +251,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Starts one declared program of the running version, or all of them when `program` is omitted. `always` stays running at the home and restarts on crash; `on-call` spawns per command call; `every` runs periodically at the home only (with `when = "shown"`, only while a desktop window shows a screen of the module). Once started at the home, calls from a tile whose file is on an outpost start a process on that outpost. Returns the started programs.
+      Starts one declared program of the running version, or all of them when `program` is omitted. `always` stays running at the home and restarts on crash; `on-call` spawns per command call; `every` runs periodically at the home only (with `when = "shown"`, only while a desktop window shows a screen of the module). Once started at the home, calls routed to an outpost (for a tile's subject or `file` and `folder` arguments on that outpost) start a process there. Returns the started programs.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: program, type: name, cli: pos, placeholder: "<program>", doc: "only this program; every program of the module by default"}
@@ -284,7 +285,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Runs a declared command with `args` (a JSON object) in its started program and returns `outcome` (`ok`, `refused`, or `unknown`), `result` (matching the declared type on `ok`), `reason` (when not `ok`), and `run_id`. Agents can run a `read_only` command in `attn_record`; all others run in `attn_do`. `unknown` means the program could not say whether it acted, the program ended or the home restarted before it answered, or it returned a mismatched result. Unless `read_only = true`, attn saves the run: repeating `run` for the same command waits or replays its saved outcome, while reusing `run` on another command or module is refused. Once a `read_only` run ends, its `run` id can run again.
+      Runs a declared command with `args` (a JSON object; pass a relative or full path for any `file` or `folder` argument) in its started program and returns `outcome` (`ok`, `refused`, or `unknown`), `result` (matching the declared type on `ok`), `reason` (when not `ok`), and `run_id`. Agents can run a `read_only` command in `attn_record`; all others run in `attn_do`. `unknown` means the program could not say whether it acted, the program ended or the home restarted before it answered, or it returned a mismatched result. Unless `read_only = true`, attn saves the run: repeating `run` for the same command waits or replays its saved outcome, while reusing `run` on another command or module is refused. Once a `read_only` run ends, its `run` id can run again.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: command, type: name, required: true, cli: pos, placeholder: "<command>"}

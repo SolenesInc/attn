@@ -40,7 +40,7 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Returns the tile as `tile_ls` lists it, any file types it opens, its methods with their effect (`read`, `record`, or `act`), and any events for `tile_wait` with their value types. Pass `method` to read that method's arguments and result. In type shapes: a trailing `?` is optional, `["string"]` is a list, `a|b` is an enum, `table` is an untyped object, and `any` is any JSON. Built-in tile methods wrap the named attn command with the tile's target prefilled (`skill({command: "…"})` has its rules); module tile methods are the module's declared `[command]` entries.
+      Returns the tile as `tile_ls` lists it, any file types it opens, its methods with their effect (`read`, `record`, or `act`), and any events for `tile_wait` with their value types. Pass `method` to read that method's arguments and result. In type shapes: a trailing `?` is optional, `["string"]` is a list, `a|b` is an enum, `file` is a relative or full path to a file, `folder` is a relative or full path to a folder, `table` is an untyped object, and `any` is any JSON. Built-in tile methods wrap the named attn command with the tile's target prefilled (`skill({command: "…"})` has its rules); module tile methods are the module's declared `[command]` entries.
     args:
       - {name: tile, type: name, required: true, cli: pos, placeholder: "<tile>", doc: "tile id from tile_ls"}
       - {name: method, type: name, cli: pos, placeholder: "<method>", doc: "one method to read in full"}

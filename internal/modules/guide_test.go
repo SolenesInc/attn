@@ -10,10 +10,11 @@ const (
 	// on a phone in the overview, and a screen's action, ui.ask, ui.form, ui.choice, ui.steps, ui.media, key hints, a spinner and
 	// the crew, bot and desktop parts in luau: LuauGuide = 17,405 chars.
 	// Measured 2026-12-30, with install, update, reload, fork, and offline Git restore in guide.md
-	// and Read the garden in programs.md: Guide = 6,918 chars, ProgramsGuide = 7,384 chars.
+	// and file/folder types, where placement, and stamping in programs.md:
+	// Guide = 6,122 chars (6,918 before), ProgramsGuide = 8,606 chars.
 	maxOverviewGuideChars = 7000
 	maxLuauGuideChars     = 17800
-	maxProgramsGuideChars = 7500
+	maxProgramsGuideChars = 9000
 	maxBoardGuideChars    = 2900
 )
 

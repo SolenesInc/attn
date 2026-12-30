@@ -495,6 +495,11 @@ export type Outcome = {
 	run: string?, -- a module's own command: the run id its program got, also when no answer came
 }
 
+-- A file or folder value from attn (such as attn.subject(), a command result, or module data).
+-- Pass it on as it is. Read path only to show its path.
+export type File = { attn: "file", path: string }
+export type Folder = { attn: "folder", path: string }
+
 -- Controls a ui.video part by key. Calls apply to what the next render draws under that key, so one press can switch files and play. With no part drawn for that key, the handle reads as loading and calls do nothing.
 export type Video = {
 	status: (self: Video) -> VideoStatus, -- renders that read status() run again when any field changes
@@ -596,10 +601,9 @@ declare attn: {
 	--                                              attn://seed/<id>, attn://session/<id> and attn://bot/<id>
 	--                                              in attn, whatever where says; ok once attn asked, and
 	--                                              attn says so when it cannot find the thing
-	--   file.open                { path, machine? }  opens the file at an absolute path (on the home, or on
-	--                                              machine when set) as a document's link does; ok once
-	--                                              attn asked, and attn shows why when the file cannot
-	--                                              open
+	--   file.open                { file }          opens file (a File from attn or an absolute path on
+	--                                              the home) as a document's link does. Returns ok once
+	--                                              attn asked, and attn shows why when it cannot open
 	--   module.showScreen        { screen, module?, subject? }  shows the screen in a tile opened for
 	--                                              subject; module: the screen's own when absent
 	--   session.follow           { on? }          sets whether this window goes to the next agent that needs
@@ -699,15 +703,10 @@ declare attn: {
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.editor, ui.list, ui.choice, ui.steps or ui.keys keyed key
 	-- Returns what the tile, chat card, or linked-file ask panel was opened for, or nil when
-	-- opened for nothing. The subject never changes for that drawing. module.showScreen can pass
-	-- any value. For a file (including a linked file opened beside an ask), the subject is
-	-- { path } on the home or { path, machine } on an outpost, with an absolute path and the
-	-- outpost's machine id (matching store.of("attn")'s machines key, not a display name).
-	-- A file opens here when opens in module.toml names its lower-case extension, such as "csv",
-	-- and the user chose no other opener in Settings.
-	-- When the tile or ask panel runs a module command, the program runs on the file's machine
-	-- and opens path directly. Pass the whole subject to ui.video or attn.run("file.open", ...);
-	-- passing only path without machine looks on the home.
+	-- opened for nothing. The subject never changes for that drawing. When module.toml declares
+	-- subject (or opens, which implies subject = "file"), attn passes a value of that type
+	-- (File or Folder for "file" or "folder"). Pass a File or Folder on as it is to ui.video,
+	-- ui.dragFile, attn.run, module.showScreen, or store.put.
 	subject: () -> any?,
 	drawing: () -> string, -- stable name for this drawing across versions, such as "sidebar"
 	text: (key: string) -> string, -- the text of the ui.field or ui.editor keyed key, or ""; a render that reads it draws again as it changes
@@ -788,7 +787,7 @@ declare ui: {
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
 	touch: (props: Props, children: { Child }?) -> any, -- { onTouch = fn({ finger, phase, x, y, time, pen }) }: hears each finger and pen on its child by itself, from "down" through "move" to "up" or "cancel". x and y are points from its top left, time is in seconds. pen tells a pen from a finger. The mouse still reaches its child
 	canvas: (props: Props) -> any, -- { key, onPointer }: shows the drawing of attn.canvas(key)
-	video: (props: { key: string, file: { path: string, machine: string? }, [string]: any }) -> any, -- plays MP4, MOV, or M4V. Keeps the video's aspect ratio and fills its space. Pass a file from attn as-is, such as file = attn.subject(), because attn knows where the file is. Otherwise pass { path = "/tmp/demo.mp4" }, a full path on the home's machine. Control playback with attn.video(key). attn draws loading and failure states with actions for the person. Playback continues across script restarts and tile moves, and stops when render omits the part. Not allowed in a list. At most 36 per screen
+	video: (props: { key: string, file: File | string, [string]: any }) -> any, -- plays MP4, MOV, or M4V. Keeps the video's aspect ratio and fills its space. Pass a File from attn as it is, such as file = attn.subject(), or a full path string on the home, such as "/tmp/demo.mp4". Control playback with attn.video(key). attn draws loading and failure states with actions for the person. Playback continues across script restarts and tile moves, and stops when render omits the part. Not allowed in a list. At most 36 per screen
 	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, title, actions = { { key, label, look, disabled } }, returnFocus, onHover, onAction, onDismiss }: draws its children in attn's own panel beside the part keyed anchor, so its child takes no fill, border or shadow of its own. With title it is attn's small form: the title, the children one under another, and the actions, whose key onAction hears and whose look is "primary", "quiet", "danger" or absent; it sets its own width and takes no w, onHover or label. returnFocus = true gives the keyboard back to the anchor as it closes
 	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu, with title over its items. width is minimum width in points (190 by default). Each item is { key, label, detail?, icon?, glyph? } (glyph draws a text mark in place of icon) or { separator = true }
 	snoozeMenu: (props: {
@@ -803,7 +802,7 @@ declare ui: {
 		[string]: any,
 	}) -> any, -- attn's menu of snooze times, counted from when it opened
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile dropped here moves to that desktop; works only in a sidebar, title-bar, or shelf screen
-	dragFile: (props: Props, children: { Child }?) -> any, -- { key, path, onPress }: the person drags its children into another app as a copy of the file at path, a full path on the home's machine. A press on a child with an onPress of its own drags nothing, so give the press to dragFile
+	dragFile: (props: Props, children: { Child }?) -> any, -- { key, file, onPress }: the person drags its children into another app as a copy of file (a File from attn or a full path string on the home), when that file is on this computer. A press on a child with an onPress of its own drags nothing, so give the press to dragFile
 	ask: (props: Props) -> any, -- { key, ask }: the ask with that id, for the user to answer in place
 	logo: (props: {
 		harness: string,
