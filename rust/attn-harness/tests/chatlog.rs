@@ -1492,3 +1492,221 @@ async fn stored_requests_dedupe_settle_stops_and_outlive_the_settled_window() {
     );
     assert_eq!(chat.stored().await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn stored_requests_settle_cross_harness_switch_and_go_back() {
+    use attn_harness::chatlog::{GoBack, stays, unswitched};
+    use attn_harness::harness::Choice;
+
+    let folder = tempfile::tempdir().unwrap();
+    let log = open(folder.path()).unwrap();
+    let chat = log.chat("s");
+
+    chat.commit_request(Batch {
+        leaving: Some(Choice {
+            harness: "opencode".into(),
+            model: "m1".into(),
+            effort: String::new(),
+        }),
+        request: Some(AdmitRequest::pending("req-sw-1", RequestCommand::Model)),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        chat.request("req-sw-1").await.unwrap().unwrap().status,
+        RequestStatus::Pending
+    );
+
+    chat.commit_request(Batch {
+        leaving: Some(Choice {
+            harness: "pi".into(),
+            model: "m2".into(),
+            effort: String::new(),
+        }),
+        request: Some(AdmitRequest::pending("req-sw-2", RequestCommand::Model)),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        chat.request("req-sw-1").await.unwrap().unwrap().status,
+        RequestStatus::Done
+    );
+    assert_eq!(
+        chat.request("req-sw-2").await.unwrap().unwrap().status,
+        RequestStatus::Pending
+    );
+
+    assert!(chat.hold("pi").await.unwrap().is_some());
+    assert_eq!(
+        chat.request("req-sw-2").await.unwrap().unwrap().status,
+        RequestStatus::Done
+    );
+
+    let (_, no_leaving) = chat
+        .commit_request(Batch {
+            request: Some(AdmitRequest::pending(
+                "req-sw-no-leaving",
+                RequestCommand::Model,
+            )),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(no_leaving.request().status, RequestStatus::Done);
+
+    chat.commit_request(Batch {
+        leaving: Some(Choice {
+            harness: "codex".into(),
+            model: String::new(),
+            effort: String::new(),
+        }),
+        request: Some(AdmitRequest::pending(
+            "req-sw-cancel",
+            RequestCommand::Model,
+        )),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    chat.commit_request(Batch {
+        stays: true,
+        request: Some(AdmitRequest::done("req-pick-old", RequestCommand::Model)),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        chat.request("req-sw-cancel").await.unwrap().unwrap().status,
+        RequestStatus::Done
+    );
+    assert_eq!(
+        chat.request("req-pick-old").await.unwrap().unwrap().status,
+        RequestStatus::Done
+    );
+
+    chat.commit_request(Batch {
+        leaving: Some(Choice {
+            harness: "codex".into(),
+            model: String::new(),
+            effort: String::new(),
+        }),
+        request: Some(AdmitRequest::pending("req-sw-fail", RequestCommand::Model)),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let head = chat.head().await.unwrap();
+    chat.commit(unswitched(&head, "pi", "switch timed out".into(), 10))
+        .await
+        .unwrap();
+    let failed_sw = chat.request("req-sw-fail").await.unwrap().unwrap();
+    assert_eq!(failed_sw.status, RequestStatus::Failed);
+    assert_eq!(
+        failed_sw.failure.as_ref().unwrap().kind,
+        FailureKind::AttnFailed
+    );
+
+    let (_, no_go_back) = chat
+        .commit_request(Batch {
+            request: Some(AdmitRequest::pending("req-gb-none", RequestCommand::Send)),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(no_go_back.request().status, RequestStatus::Done);
+
+    chat.commit(Batch {
+        agent_session: "sess-1".into(),
+        entries: vec![
+            Change::Add(Add {
+                id: "u1".into(),
+                data: Data::User(User {
+                    text: "first".into(),
+                    at: 11,
+                    ..User::default()
+                }),
+            }),
+            Change::Add(Add {
+                id: "e1".into(),
+                data: Data::End(End {
+                    outcome: Outcome::ANSWERED,
+                    at: 12,
+                    ..End::default()
+                }),
+            }),
+        ],
+        places: vec![attn_harness::chatlog::Place {
+            entry: "e1".into(),
+            at: "mark-1".into(),
+            before_instructions: false,
+        }],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    chat.commit(Batch {
+        entries: vec![
+            Change::Add(Add {
+                id: "u2".into(),
+                data: Data::User(User {
+                    text: "second".into(),
+                    at: 13,
+                    ..User::default()
+                }),
+            }),
+            Change::Add(Add {
+                id: "e2".into(),
+                data: Data::End(End {
+                    outcome: Outcome::ANSWERED,
+                    at: 14,
+                    ..End::default()
+                }),
+            }),
+        ],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let first_place = chat.tree().await.unwrap()[0].entry;
+    let gb_input = Input {
+        id: "user-conversation:req-gb-fail".into(),
+        text: "branch".into(),
+        go_back: Some(GoBack {
+            to: first_place,
+            request_id: "req-gb-fail".into(),
+            ..GoBack::default()
+        }),
+        ..Input::default()
+    };
+    chat.commit_request(Batch {
+        inputs: vec![InputChange::Take(Box::new(gb_input.clone()))],
+        request: Some(AdmitRequest::pending("req-gb-fail", RequestCommand::Send)),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        chat.request("req-gb-fail").await.unwrap().unwrap().status,
+        RequestStatus::Pending
+    );
+    chat.commit(stays(&gb_input, "could not restore files", 15))
+        .await
+        .unwrap();
+    let failed_gb = chat.request("req-gb-fail").await.unwrap().unwrap();
+    assert_eq!(failed_gb.status, RequestStatus::Failed);
+    assert_eq!(
+        failed_gb.failure.as_ref().unwrap().kind,
+        FailureKind::AttnFailed
+    );
+    assert!(
+        failed_gb
+            .failure
+            .as_ref()
+            .unwrap()
+            .details
+            .contains("could not restore files"),
+        "{failed_gb:?}"
+    );
+}

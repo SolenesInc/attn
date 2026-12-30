@@ -155,6 +155,7 @@ pub trait ChatPart: Send + Sync {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
         to: Choice,
         turn: PickTurn,
     ) -> BoxFuture<'a, Result<(), Error>>;

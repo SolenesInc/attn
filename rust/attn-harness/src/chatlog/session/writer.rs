@@ -69,11 +69,16 @@ impl Kept {
         let outcome = if let Some(mut req) = admit {
             let agent_can_end = self.small.head.open_journal().is_some()
                 || self.small.head.ending.is_some_and(|ending| ending.again);
-            if req.command == RequestCommand::Stop
-                && req.status == RequestStatus::Pending
-                && !(self.has_open_run().await? && agent_can_end)
-            {
-                req.status = RequestStatus::Done;
+            if req.status == RequestStatus::Pending {
+                let stays_pending = match req.command {
+                    RequestCommand::Stop => self.has_open_run().await? && agent_can_end,
+                    RequestCommand::Model => self.small.head.leaving_for.is_some(),
+                    RequestCommand::Send => self.is_going_back(),
+                    _ => true,
+                };
+                if !stays_pending {
+                    req.status = RequestStatus::Done;
+                }
             }
             self.next_request_seq += 1;
             let stored = StoredRequest {
@@ -119,14 +124,28 @@ impl Kept {
         }
     }
 
-    fn settle_pending_stops(&mut self, status: RequestStatus, failure: Option<Failure>) -> bool {
+    fn finish_request(&mut self, id: &str, status: RequestStatus, failure: Option<Failure>) {
+        if let Some(mut req) = self.requests.now.get(id).cloned() {
+            self.next_request_seq += 1;
+            req.seq = self.next_request_seq;
+            req.status = status;
+            req.failure = failure;
+            self.requests.set(id, Some(req.clone()));
+            self.settle_requests.push(req);
+        }
+    }
+
+    pub(super) fn settle_pending(
+        &mut self,
+        command: RequestCommand,
+        status: RequestStatus,
+        failure: Option<Failure>,
+    ) -> bool {
         let mut pending: Vec<(i64, String)> = self
             .requests
             .now
             .values()
-            .filter(|req| {
-                req.status == RequestStatus::Pending && req.command == RequestCommand::Stop.as_str()
-            })
+            .filter(|req| req.status == RequestStatus::Pending && req.command == command.as_str())
             .map(|req| (req.seq, req.id.clone()))
             .collect();
         if pending.is_empty() {
@@ -134,15 +153,28 @@ impl Kept {
         }
         pending.sort_by_key(|(seq, _)| *seq);
         for (_, id) in pending {
-            if let Some(mut req) = self.requests.now.get(&id).cloned() {
-                self.next_request_seq += 1;
-                req.seq = self.next_request_seq;
-                req.status = status;
-                req.failure = failure.clone();
-                self.requests.set(&id, Some(req.clone()));
-                self.settle_requests.push(req);
-            }
+            self.finish_request(&id, status, failure.clone());
         }
+        self.prune_settled_requests();
+        true
+    }
+
+    pub(super) fn settle_request_id(
+        &mut self,
+        id: &str,
+        status: RequestStatus,
+        failure: Option<Failure>,
+    ) -> bool {
+        if id.is_empty()
+            || !self
+                .requests
+                .now
+                .get(id)
+                .is_some_and(|req| req.status == RequestStatus::Pending)
+        {
+            return false;
+        }
+        self.finish_request(id, status, failure);
         self.prune_settled_requests();
         true
     }
@@ -254,7 +286,7 @@ impl Kept {
             }
             self.entry_change(change).await?;
         }
-        if let Some(end) = run_end {
+        if let Some(end) = &run_end {
             self.close_open_compacts().await?;
             let (status, failure) = if end.outcome == Outcome::FAILED
                 || (end.outcome == Outcome::CUT_SHORT && end.failure.is_some())
@@ -267,11 +299,11 @@ impl Kept {
             } else {
                 (RequestStatus::Done, None)
             };
-            changed |= self.settle_pending_stops(status, failure);
+            changed |= self.settle_pending(RequestCommand::Stop, status, failure);
         } else if compaction_ended {
             self.close_open_compacts().await?;
             if self.timeline.run_start(&self.live(), NEWEST).is_none() {
-                changed |= self.settle_pending_stops(RequestStatus::Done, None);
+                changed |= self.settle_pending(RequestCommand::Stop, RequestStatus::Done, None);
             }
         }
         if batch.drop_idle_compact {
@@ -335,7 +367,7 @@ impl Kept {
                     false => (RequestStatus::Done, None),
                 };
                 self.close_open_compacts().await?;
-                changed |= self.settle_pending_stops(status, failure);
+                changed |= self.settle_pending(RequestCommand::Stop, status, failure);
             }
         }
         if let Some(state) = batch.state {
@@ -376,10 +408,14 @@ impl Kept {
         if !batch.agent_config.is_empty() {
             changed |= replace(&mut head.agent_config, batch.agent_config);
         }
+        let replaced_switch = batch.leaving.is_some()
+            && head.leaving_for.is_some()
+            && head.leaving_for != batch.leaving;
         if batch.leaving.is_some() {
             changed |= replace(&mut head.leaving_for, batch.leaving);
         }
-        if batch.stays {
+        let stayed = batch.stays;
+        if stayed {
             changed |= replace(&mut head.leaving_for, None);
         }
         if let Some(Ending { again, at }) = batch.ending {
@@ -404,6 +440,23 @@ impl Kept {
             && (applies || head.applied.desired_gen == expected)
         {
             head.applied.desired_gen = head.desired_gen;
+        }
+        if replaced_switch {
+            changed |= self.settle_pending(RequestCommand::Model, RequestStatus::Done, None);
+        }
+        if stayed {
+            let switch_failure = run_end.as_ref().and_then(|end| {
+                (end.outcome == Outcome::FAILED || end.failure.is_some()).then(|| {
+                    end.failure
+                        .clone()
+                        .unwrap_or_else(|| Failure::new(FailureKind::AttnFailed, end.why()))
+                })
+            });
+            let (status, failure) = match switch_failure {
+                Some(failure) => (RequestStatus::Failed, Some(failure)),
+                None => (RequestStatus::Done, None),
+            };
+            changed |= self.settle_pending(RequestCommand::Model, status, failure);
         }
         Ok((changed, dropped_compactions, returned_words))
     }
@@ -813,6 +866,14 @@ impl Kept {
                 {
                     self.give_words_back(&mut row).await?;
                 }
+                if to.to != InputState::SENT
+                    && let Some(asked) = &row.input.go_back
+                    && let Some(Data::Notice(notice)) =
+                        self.new_data.get(&format!("stay/{}", row.input.id))
+                {
+                    let failure = Failure::new(FailureKind::AttnFailed, notice.text.clone());
+                    self.settle_request_id(&asked.request_id, RequestStatus::Failed, Some(failure));
+                }
                 row.input.state = to.to;
                 self.set_input(row);
                 Ok(true)
@@ -1044,6 +1105,7 @@ impl Kept {
                 head.desired_gen += 1;
             }
         }
+        let was_leaving = head.leaving_for.is_some();
         head.harness = harness.into();
         head.agent_session = session;
         head.agent_config = config;
@@ -1051,6 +1113,9 @@ impl Kept {
         head.owed = owed;
         head.applied = applied;
         head.position += 1;
+        if was_leaving {
+            self.settle_pending(RequestCommand::Model, RequestStatus::Done, None);
+        }
         (Some(left), true)
     }
 

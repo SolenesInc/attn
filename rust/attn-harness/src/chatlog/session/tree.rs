@@ -12,8 +12,8 @@ use super::super::go_back::{
     SessionRef, Side, TreePlace, WAITING, WORKING, Way,
 };
 use super::super::{
-    Applied, Data, Input, InputState, Kind, Mark as JournalMark, NEWEST, Result, TreeAt,
-    applied_in_session, conflict,
+    Applied, Data, Input, InputState, Kind, Mark as JournalMark, NEWEST, RequestStatus, Result,
+    TreeAt, applied_in_session, conflict,
 };
 use super::{Kept, Mark, Parked, Placed, Timeline};
 use crate::harness;
@@ -742,6 +742,7 @@ impl Kept {
             told_files: ready.told_files,
         };
         self.finish(input, start).await?;
+        self.settle_request_id(&asked.request_id, RequestStatus::Done, None);
         Ok(true)
     }
 

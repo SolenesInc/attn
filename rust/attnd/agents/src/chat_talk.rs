@@ -504,6 +504,10 @@ impl Daemon {
         mut to: Choice,
         given: ModelGiven,
     ) -> Result<(), PartError> {
+        let _ = self.chat_of(session).await?;
+        if let Some(existing) = self.stored_chat_request(session, request).await? {
+            return existing.into_result();
+        }
         let turn = ctx
             .wait(self.chats.picking.lock(session.to_string()))
             .await?;
@@ -511,9 +515,6 @@ impl Daemon {
             .wait(self.chats.switching.lock(session.to_string()))
             .await?;
         let chat = self.chat_of(session).await?;
-        if let Some(existing) = self.stored_chat_request(session, request).await? {
-            return existing.into_result();
-        }
         let agent = self.agent_of(session).await;
         if to.harness.is_empty() {
             to.harness = agent.clone();
@@ -522,7 +523,10 @@ impl Daemon {
         let leaves = to.harness != agent;
         if leaves && let Err(err) = self.harnesses().adapter(&to.harness, Kind::Chat) {
             let words = format!("a chat cannot switch to {}: {err}", to.harness);
-            return Err(refuse(REFUSAL_INVALID_INPUT, words).into());
+            let err: PartError = refuse(REFUSAL_INVALID_INPUT, words).into();
+            return self
+                .refuse_chat_request(session, request, RequestCommand::Model, err)
+                .await;
         }
         let picked = given == ModelGiven::Picked;
         let head = self.open_chat_log().await?.chat(session).head().await?;
@@ -541,22 +545,18 @@ impl Daemon {
                 let name = self.harness_display_name(&to.harness);
                 let words = format!("{name} does not support switching models in a chat");
                 let err: PartError = refuse(REFUSAL_INVALID_INPUT, words).into();
-                if !leaves {
-                    return self
-                        .refuse_chat_request(session, request, RequestCommand::Model, err)
-                        .await;
-                }
-                return Err(err);
+                return self
+                    .refuse_chat_request(session, request, RequestCommand::Model, err)
+                    .await;
             }
             let model = self.chat_launch_model(ctx, session, &to.harness, &to.model);
             to.model = match model.await {
                 Ok(model) => model.into(),
-                Err(err) if !leaves => {
+                Err(err) => {
                     return self
                         .refuse_chat_request(session, request, RequestCommand::Model, err)
                         .await;
                 }
-                Err(err) => return Err(err),
             };
         }
         if picked && !to.effort.is_empty() {
@@ -565,16 +565,16 @@ impl Daemon {
                 .await
             {
                 Ok(effort) => effort,
-                Err(err) if !leaves => {
+                Err(err) => {
                     return self
                         .refuse_chat_request(session, request, RequestCommand::Model, err)
                         .await;
                 }
-                Err(err) => return Err(err),
             };
         }
         if leaves {
-            chat.leave(ctx, session, to, Box::new(turn)).await?;
+            chat.leave(ctx, session, request, to, Box::new(turn))
+                .await?;
             return Ok(());
         }
         chat.model(ctx, session, request, &to.model, &to.effort, model_given)
