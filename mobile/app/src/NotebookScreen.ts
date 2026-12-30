@@ -210,9 +210,11 @@ const boardItems = (
   const heading: Item = { kind: 'heading', key: 'boards/heading', text: 'Boards' }
   const failed: ReadonlyArray<Item> =
     error === '' ? [] : [{ kind: 'board-error', key: 'boards/error', text: error }]
-  if (boards === null)
-    return waits === null ? [] : [heading, { kind: 'said', key: 'boards/said', text: waits }]
-  if (boards.length === 0) return failed.length === 0 ? [] : [heading, ...failed]
+  if (boards === null || boards.length === 0) {
+    const said: ReadonlyArray<Item> =
+      boards === null && waits !== null ? [{ kind: 'said', key: 'boards/said', text: waits }] : []
+    return failed.length + said.length === 0 ? [] : [heading, ...failed, ...said]
+  }
   const shown = showsAll ? boards : boards.slice(0, boardsShown)
   const hidden = boards.length - shown.length
   return [

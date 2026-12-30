@@ -475,7 +475,30 @@ describe('the Notebook on the phone', () => {
       ),
   )
 
-  it.effect('removes nothing more of a board that its home refuses to delete, and says so there only', () =>
+  it.effect('says that a rename without an answer may not be done, in the Notebook of its home only', () =>
+    phone({ pairings: [personal, work] }, (w) =>
+      Effect.gen(function* () {
+        for (const pairing of [personal, work]) yield* w.home(pairing).welcome(homeNotebookApi)
+        yield* w.online(personal, work)
+        yield* w.press(role('tab', 'Notebook'))
+        for (const pairing of [personal, work]) yield* w.home(pairing).sessions([], [], [], true)
+        yield* w.home(personal).moduleChanged(keptBoards(1))
+        yield* w.press(role('button', 'Options of Board 1'))
+        yield* w.press(role('button', 'Rename'))
+        yield* w.type(textbox('Name of the board'), 'Sums')
+        yield* w.press(role('button', 'Save'))
+        yield* w.press(role('button', 'Mac · work'))
+        yield* w.home(work).moduleChanged(keptBoards(1))
+        yield* w.refuse(w.home(personal).request('module_write'), 'Mac went offline')
+        yield* w.expect(testId('notebook-board')).toExist()
+        yield* w.expect(role('alert')).toBeAbsent()
+        yield* w.press(role('button', 'Mac · personal'))
+        yield* w.expect(role('alert', 'The board may not be renamed: Mac went offline')).toExist()
+      }),
+    ),
+  )
+
+  it.effect('removes nothing more of a board that its home refuses to delete, and says so', () =>
     onNotebook((w) =>
       Effect.gen(function* () {
         yield* w.home(personal).sessions([], [], [], true)
@@ -485,7 +508,7 @@ describe('the Notebook on the phone', () => {
         yield* w.press(role('button', 'Delete'))
         yield* w.answer(w.take('confirm'), true)
         const write = w.home(personal).request('module_write')
-        yield* w.replyTo(write, { event: 'module_result', outcome: 'unknown', reason: 'no answer' })
+        yield* w.refuse(write, 'Mac went offline')
         assert.strictEqual(writes().length, 1)
         yield* TestClock.adjust('2 seconds')
         assert.strictEqual(writes().length, 2)
@@ -494,7 +517,7 @@ describe('the Notebook on the phone', () => {
         yield* w.replyTo(again, { event: 'module_result', outcome: 'refused', reason: 'the disk is full' })
         yield* TestClock.adjust('10 seconds')
         assert.strictEqual(writes().length, 2)
-        yield* w.expect(role('alert', '“Board 1” may not be deleted: the disk is full')).toExist()
+        yield* w.expect(role('alert', '“Board 1” was not deleted: the disk is full')).toExist()
       }),
     ),
   )

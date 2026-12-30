@@ -3159,7 +3159,8 @@ export const Owner = Native.component({
       $.evolve(boardError($.model, renamed.pairingId, '')).run(RenameBoard.make(renamed)),
     PressedDeleteBoard: ($, deleted) =>
       $.evolve(boardError($.model, deleted.pairingId, '')).run(DeleteBoard.make(deleted)),
-    EndedBoardChange: ($, { pairingId, error }) => $.evolve(boardError($.model, pairingId, error)),
+    EndedBoardChange: ($, { pairingId, error }) =>
+      error === '' ? $.model : $.evolve(boardError($.model, pairingId, error)),
     ChoseNotebook: ($, { pairingId }) => $.evolve({ notebookOf: pairingId }),
     ChangedComment: ($, { file, value }) =>
       withComment($.model, file, (draft) => ({ ...draft, text: value })),
