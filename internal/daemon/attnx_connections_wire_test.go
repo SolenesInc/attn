@@ -319,7 +319,7 @@ func TestAnAttnxChatCompactsWhereItsOwnProviderSaysWhenTwoOfferTheModel(t *testi
 		}
 	}
 	compactsAt("go", 110_000)
-	requireTalked(t, "pick balance", pickModel(t, app, session, "balance", balanceModel, ""))
+	requireTalked(t, "pick balance", pickModel(t, app, session, "pick-balance", balanceModel, ""))
 	compactsAt("balance", 100_000)
 }
 
