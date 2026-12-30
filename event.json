@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "module guide test still expected the old heading",
+  "at": "2026-12-30T16:32:46.006Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52787982595",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "80b5234cd077a170a0397ece5332eb88f6408286"
+}
