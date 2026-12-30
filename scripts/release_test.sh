@@ -2,278 +2,275 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-release_script="$root/scripts/release.sh"
-source "$root/scripts/lib/release-fixture.sh"
 work="$(mktemp -d "${TMPDIR:-/tmp}/attn-release-test.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin" "$work/tmp"
 
-mkdir -p "$work/bin"
 cat >"$work/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-printf '%s\n' "$*" >>"$FAKE_GH_LOG"
-
 case "$1 $2" in
-  "auth status")
-    exit 0
+  'workflow run') printf '%s\n' "$*" >>"$FAKE_RUNS" ;;
+  'run list')
+    commit="$(git ls-remote origin "refs/heads/$6" | cut -f1)"
+    [ -z "$commit" ] || echo "77 $commit"
     ;;
-  "repo view")
-    printf '%s\n' $'example/attn\thttps://github.com/example/attn'
+  'run view') echo "$FAKE_RUN_STATUS" ;;
+  'repo view') echo example/attn ;;
+  'run cancel' | 'release view' | 'api repos/example/attn/git/matching-refs/tags/'*) ;;
+  'api --paginate')
+    jq -Rn --arg name "$READY_JOB" '{jobs: ([{name: "Another job", run_attempt: 9, conclusion: "failure"}] +
+      [inputs | split(" ") | {name: $name, run_attempt: (.[0] | tonumber), conclusion: (if .[1] == "running" then null else .[1] end)}])}' \
+      "$FAKE_READY" | jq -r "$5"
     ;;
-  "api --paginate")
-    if [[ "$*" != *'/pulls?state=open&base=main&per_page=100'* ]]; then
-      echo "unexpected paginated API command: $*" >&2
-      exit 2
-    fi
-    printf '%s' "${FAKE_ACTIVE_CANDIDATE:-}"
-    ;;
-  "api --method")
-    args="$*"
-    commit="${args#*commits/}"
-    commit="${commit%%/*}"
-    if [[ "${FAKE_ACCEPTANCE_MODE:-success}" != "missing" && " ${FAKE_ACCEPTANCE_RED:-} " != *" $commit "* ]]; then
-      printf '%s\n' 'https://github.com/example/attn/actions/runs/42/job/7'
-    fi
-    ;;
-  "pr create")
-    body_file=""
-    while [[ $# -gt 0 ]]; do
-      if [[ "$1" == "--body-file" ]]; then
-        body_file="$2"
-        break
-      fi
-      shift
-    done
-    cp "$body_file" "$FAKE_PR_BODY"
-    printf '%s\n' 'https://github.com/example/attn/pull/1'
-    ;;
-  *)
-    echo "unexpected gh command: $*" >&2
-    exit 2
-    ;;
+  'api repos/example/attn/releases') echo 5 ;;
+  'api --method') printf '%s\n' "$*" >>"$FAKE_PUBLISHED" ;;
+  *) echo "unexpected gh command: $*" >&2; exit 2 ;;
 esac
 EOF
-
 cat >"$work/bin/attn" <<'EOF'
 #!/usr/bin/env bash
-set -euo pipefail
-[[ "$*" == "seed show seed-fixture --json" ]] || { echo "no seed $3" >&2; exit 1; }
-printf '%s\n' '{"seed":{"title":"Candidate fixture seed","body":"","status":"harvested"},"notes":[]}'
+echo 'no garden here' >&2
+exit 1
 EOF
-
 cat >"$work/bin/claude" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ -n "${FAKE_CLAUDE_FAIL:-}" ]]; then
-  echo 'changelog writer failed' >&2
-  exit 1
-fi
-printf '%s\n' "$#" >"$FAKE_CLAUDE_ARGC"
 cat >"$FAKE_CLAUDE_INPUT"
-if [[ -n "${FAKE_CLAUDE_PREAMBLE:-}" ]]; then
-  printf '%s\n' "$FAKE_CLAUDE_PREAMBLE"
-fi
-printf '## [%s]\n\n### Added\n- **Fixture release.** Candidate facts compiled.\n' \
-  "$(date +%Y-%m-%d)"
+[ -z "${FAKE_CLAUDE_FAILS:-}" ] || { echo 'the writer failed' >&2; exit 1; }
+printf 'Here is the section.\n## [%s]\n\n### Added\n- **What this release brings.** More.\n' "$(date +%Y-%m-%d)"
+EOF
+cat >"$work/bin/land" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[ -z "${FAKE_LAND_FAILS:-}" ] || { echo 'the gate failed' >&2; exit 1; }
+git push --quiet origin HEAD:main
+EOF
+cat >"$work/bin/uname" <<'EOF'
+#!/usr/bin/env bash
+echo "$FAKE_SYSTEM"
+EOF
+cat >"$work/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+[ ! -s "$FAKE_PUBLISHED" ] || { echo 'published before everything passed' >&2; exit 1; }
+[ -s "$FAKE_READY_NEXT" ] || { echo 'waits for something that has happened' >&2; exit 1; }
+mv "$FAKE_READY_NEXT" "$FAKE_READY"
+EOF
+chmod +x "$work/bin/"*
+export PATH="$work/bin:$PATH" TMPDIR="$work/tmp"
+export FAKE_RUNS="$work/runs" FAKE_CLAUDE_INPUT="$work/claude-input" FAKE_PUBLISHED="$work/published" FAKE_MAC_TESTS="$work/mac-tests"
+export FAKE_SYSTEM=Linux FAKE_READY="$work/ready" FAKE_READY_NEXT="$work/ready-next" FAKE_RUN_STATUS=in_progress
+READY_JOB="$(sed -n '/^  ready:$/,/^    name:/s/^    name: //p' "$root/.github/workflows/release.yml")"
+export READY_JOB
+
+origin="$work/origin.git"
+repo="$work/repo"
+git init -q --bare -b main "$origin"
+git init -q -b main "$repo"
+git -C "$repo" config user.name 'Release Test'
+git -C "$repo" config user.email 'release@example.com'
+for path in go.mod go.sum cmd/release-train scripts/compile-changelog.sh; do
+  mkdir -p "$repo/$(dirname "$path")"
+  cp -R "$root/$path" "$repo/$path"
+done
+
+printf 'mac-checks:\n\tgit rev-parse HEAD >"$$FAKE_MAC_TESTS"\n\t[ -z "$$FAKE_MAC_TESTS_FAIL" ]\n\t[ -z "$$FAKE_REPLACED_BY" ] || git push -q --force origin "$$FAKE_REPLACED_BY:refs/heads/release/v0.3.0"\n' >"$repo/Makefile"
+
+commit() {
+  git -C "$repo" add -A
+  git -C "$repo" commit -q --allow-empty -m "$1"
+  git -C "$repo" rev-parse HEAD
+}
+printf '0.1.0\n' >"$repo/VERSION"
+shipped="$(commit 'feat: shipped in 0.1.0')"
+printf '# Changelog\n\n## [2026-01-01]\n\n- **The first release.**\n\n<!-- changelog-commits: ..%s -->\n' "$shipped" >"$repo/CHANGELOG.md"
+printf '0.1.1\n' >"$repo/VERSION"
+commit 'chore(release): prepare v0.1.1' >/dev/null
+older="$(commit 'fix: older work')"
+reviewed="$(commit 'feat: reviewed work')"
+newest="$(commit 'feat: work that nobody reviewed')"
+git -C "$repo" remote add origin "$origin"
+git -C "$repo" push -q origin main "$reviewed:refs/heads/reviewed"
+
+release() (cd "$repo" && "$root/scripts/release.sh" "$@" </dev/null)
+on_origin() { git --git-dir="$origin" "$@"; }
+
+fail() {
+  echo "FAIL $*" >&2
+  exit 1
+}
+says() { grep -Fq -- "$1" "$work/out" || { cat "$work/out" >&2; fail "it does not say: $1"; }; }
+refuses() {
+  local why="$1"
+  shift
+  ! release "$@" >"$work/out" 2>&1 || fail "release $* passed, want: $why"
+  says "$why"
+  [ ! -s "$FAKE_RUNS" ] || fail "release $* started a run"
+}
+starts() {
+  : >"$FAKE_RUNS"
+  release "$@" >"$work/out" 2>&1 || { cat "$work/out" >&2; fail "release $*"; }
+}
+started() { [ "$(cat "$FAKE_RUNS")" = "$1" ] || fail "started '$(cat "$FAKE_RUNS")', want '$1'"; }
+leaves_nothing() {
+  [ "$(git -C "$repo" worktree list | wc -l)" -eq 1 ] || fail "$1 left a worktree"
+  [ -z "$(git -C "$repo" branch --list 'land-*')" ] || fail "$1 left a branch"
+}
+: >"$FAKE_RUNS"
+
+refuses 'must look like v1.2.3' 0.2.0 --yes
+refuses '--mac takes github, blacksmith, local or skip' v0.2.0 --mac cloud --yes
+refuses 'needs a Mac' v0.2.0 --mac local --yes
+refuses '--finish needs --mac local or --mac skip' v0.2.0 --finish
+refuses 'no run of v0.2.0 is there to finish' v0.2.0 --finish --mac skip
+refuses 'pass --yes' v0.2.0
+refuses 'names no commit' v0.2.0 --commit nowhere --yes
+on_origin tag v0.1.1 "$older"
+refuses 'v0.1.1 is already released' v0.1.1 --yes
+FAKE_CLAUDE_FAILS=1 refuses 'the writer failed' v0.2.0 --yes
+leaves_nothing 'a release without notes'
+
+starts v0.2.0 --dry-run
+started ''
+says "$(git -C "$repo" rev-parse --short "$reviewed") feat: reviewed work"
+says '3 commits since the last release, 0 of them not reviewed'
+says '1 newer commits of main'
+
+starts v0.2.0 --rehearse --yes
+started 'workflow run release.yml --ref rehearsal/v0.2.0 -f mac=github'
+[ "$(on_origin rev-parse main)" = "$newest" ] || fail 'a rehearsal landed on main'
+
+starts v0.2.0 --yes --mac blacksmith
+started 'workflow run release.yml --ref release/v0.2.0 -f mac=blacksmith'
+[ "$(on_origin rev-parse release/v0.2.0~1)" = "$reviewed" ] || fail 'the release does not take the newest reviewed commit'
+[ "$(on_origin show release/v0.2.0:VERSION)" = 0.2.0 ] || fail 'the release has the wrong version'
+grep -Fq 'fix: older work' "$FAKE_CLAUDE_INPUT" || fail 'the notes leave out work of the release'
+! grep -Fq 'shipped in 0.1.0' "$FAKE_CLAUDE_INPUT" || fail 'the notes repeat a release'
+! grep -Fq 'nobody reviewed' "$FAKE_CLAUDE_INPUT" || fail 'the notes hold work that the release does not'
+[ "$(on_origin rev-parse main~1)" = "$newest" ] || fail 'the notes did not land on the newest main'
+for path in VERSION CHANGELOG.md; do
+  [ "$(on_origin show "main:$path")" = "$(on_origin show "release/v0.2.0:$path")" ] || fail "main has another $path than the release"
+done
+! on_origin show main:CHANGELOG.md | grep -Fq 'Here is the section.' || fail 'the notes hold what the writer said around them'
+leaves_nothing 'a release'
+
+starts v0.2.1 --yes --commit "$newest"
+[ "$(on_origin rev-parse release/v0.2.1~1)" = "$newest" ] || fail 'the release does not take the commit it was given'
+says '1 commits since the last release, 1 of them not reviewed'
+! grep -Fq 'feat: reviewed work' "$FAKE_CLAUDE_INPUT" || fail 'the notes repeat the release before'
+for text in 'The first release.' "..$reviewed -->" "$reviewed..$newest -->"; do
+  on_origin show release/v0.2.1:CHANGELOG.md | grep -Fq -- "$text" || fail "the changelog lost $text"
+done
+
+: >"$FAKE_RUNS"
+refuses 'no commit since the last release' v0.2.2 --yes
+
+git -C "$repo" pull -q --ff-only origin main
+mkdir "$repo/changelog.d"
+printf 'kind: fixed\nchange: One more thing works.\n' >"$repo/changelog.d/one-more.yaml"
+commit 'fix: one more' >/dev/null
+git -C "$repo" push -q origin main main:reviewed
+: >"$FAKE_RUNS"
+! FAKE_LAND_FAILS=1 release v0.2.2 --yes >"$work/out" 2>&1 || fail 'a failed landing passed'
+started 'workflow run release.yml --ref release/v0.2.2 -f mac=github'
+kept="$(sed -n 's/^release: .* Land them from \(.*\), as.*/\1/p' "$work/out")"
+[ "$(cat "$kept/VERSION")" = 0.2.2 ] || fail 'a failed landing did not keep its worktree'
+
+starts v0.2.2 --yes
+[ "$(on_origin show main:VERSION)" = 0.2.2 ] || fail 'releasing again after a failed landing did not land'
+grep -Fq 'One more thing works.' "$FAKE_CLAUDE_INPUT" || fail 'the notes leave out what an author wrote'
+[ -z "$(on_origin ls-tree -r --name-only main changelog.d)" ] || fail 'main keeps notes that are released'
+
+describe_by_hand() {
+  { sed -n '1,2p' "$repo/CHANGELOG.md"; printf '## [2099-01-01]\n\n### Changed\n- **%s**\n\n---\n\n' "$1"; sed '1,2d' "$repo/CHANGELOG.md"; } >"$work/changelog"
+  cp "$work/changelog" "$repo/CHANGELOG.md"
+  commit "feat: $1" >/dev/null
+}
+git -C "$repo" pull -q --ff-only origin main
+describe_by_hand 'Written before the pick.'
+git -C "$repo" push -q origin main main:reviewed
+describe_by_hand 'Written after the pick.'
+git -C "$repo" push -q origin main
+starts v0.2.3 --yes
+grep -Fq -- '- **Written before the pick.**' "$FAKE_CLAUDE_INPUT" || fail 'the notes leave out what was written into the changelog by hand'
+! grep -Fq 'Written after the pick.' "$FAKE_CLAUDE_INPUT" || fail 'the notes announce work that the release does not hold'
+! on_origin show release/v0.2.3:CHANGELOG.md | grep -Fq 'Written after the pick.' || fail 'the changelog announces work that the release does not hold'
+git -C "$repo" pull -q --ff-only origin main
+git -C "$repo" push -q origin main:reviewed
+starts v0.2.4 --yes
+grep -Fq -- '- **Written after the pick.**' "$FAKE_CLAUDE_INPUT" || fail 'the next release lost what was written by hand after the pick'
+! grep -Fq 'Written before the pick.' "$FAKE_CLAUDE_INPUT" || fail 'the next release repeats what was released'
+for text in 'The first release.' "..$reviewed -->"; do
+  on_origin show main:CHANGELOG.md | grep -Fq -- "$text" || fail "the changelog lost $text"
+done
+
+sections() { on_origin show main:CHANGELOG.md | grep -c '^## \['; }
+before="$(sections)"
+git -C "$repo" pull -q --ff-only origin main
+commit 'fix: what stopped v0.2.4' >/dev/null
+git -C "$repo" push -q origin main main:reviewed
+starts v0.2.4 --yes
+for text in 'Written after the pick.' 'fix: what stopped v0.2.4'; do
+  grep -Fq -- "$text" "$FAKE_CLAUDE_INPUT" || fail "a version released again has notes without: $text"
+done
+[ "$(sections)" -eq "$before" ] || fail 'a version released again is in the changelog twice'
+
+published() {
+  grep -Fq "git/refs -f ref=refs/tags/$1 -f sha=$(on_origin rev-parse "release/$1")" "$FAKE_PUBLISHED" || fail "$1 has no tag"
+  grep -Fq 'releases/5 -F draft=false' "$FAKE_PUBLISHED" || fail "$1 is not public"
+  : >"$FAKE_PUBLISHED"
+}
+publishes_nothing() { [ ! -s "$FAKE_PUBLISHED" ] || fail "$1 published: $(cat "$FAKE_PUBLISHED")"; }
+publishes_nothing 'a release that GitHub publishes'
+
+export FAKE_SYSTEM=Darwin
+git -C "$repo" pull -q --ff-only origin main
+commit 'feat: work for a Mac at home' >/dev/null
+git -C "$repo" push -q origin main main:reviewed
+ready() { printf '%s\n' "$@" >"$FAKE_READY"; }
+ready '1 running'
+echo '1 success' >"$FAKE_READY_NEXT"
+starts v0.3.0 --yes --mac local
+[ ! -e "$FAKE_READY_NEXT" ] || fail 'v0.3.0 was published before everything but the Mac tests had passed'
+started 'workflow run release.yml --ref release/v0.3.0 -f mac=local'
+[ "$(cat "$FAKE_MAC_TESTS")" = "$(on_origin rev-parse release/v0.3.0)" ] || fail 'the Mac tested another commit than the release'
+published v0.3.0
+
+: >"$FAKE_RUNS"
+FAKE_MAC_TESTS_FAIL=1 refuses 'did not pass, so v0.3.0 is not public' v0.3.0 --finish --mac local
+ready '1 success' '2 failure'
+refuses 'failed outside the Mac tests' v0.3.0 --finish --mac skip
+: >"$FAKE_READY"
+FAKE_RUN_STATUS=completed refuses 'ended before' v0.3.0 --finish --mac skip
+tested="$(on_origin rev-parse release/v0.3.0)"
+ready '1 success'
+FAKE_REPLACED_BY="$newest" refuses 'another release of v0.3.0 replaced this one' v0.3.0 --finish --mac local
+git -C "$repo" push -q --force origin "$tested:refs/heads/release/v0.3.0"
+publishes_nothing 'a release that cannot be finished'
+ready '1 failure' '2 success'
+starts v0.3.0 --finish --mac skip
+started ''
+published v0.3.0
+
+gate="$(awk '/- name: Require every check and every build/ { step = 1 } step && /^$/ { exit } script { print } step && /run: \|/ { script = 1 }' \
+  "$root/.github/workflows/release.yml")"
+while read -r mac everything_else mac_tests verdict; do
+  got=refused
+  ! READY="$everything_else" MAC="$mac" MAC_TESTS="$mac_tests" bash -e <<<"$gate" >/dev/null || got=allowed
+  [ "$got" = "$verdict" ] || fail "with --mac $mac, builds and Linux tests $everything_else and Mac tests $mac_tests, publishing is $got"
+done <<'EOF'
+github success success allowed
+github success failure refused
+github success skipped refused
+github success cancelled refused
+github failure success refused
+blacksmith success success allowed
+blacksmith success failure refused
+skip success skipped allowed
+skip failure skipped refused
+skip skipped skipped refused
+local success skipped allowed
+local failure skipped refused
 EOF
 
-chmod +x "$work/bin/gh" "$work/bin/attn" "$work/bin/claude"
-
-setup_fixture() {
-  local name="$1"
-  fixture_origin="$work/${name}-origin.git"
-  fixture_repo="$work/${name}-repo"
-
-  git init -q --bare "$fixture_origin"
-  init_release_fixture "$root" "$fixture_repo"
-  printf 'version: 99.98.96\nmain_sha: %s\n' "$(git -C "$fixture_repo" rev-parse HEAD)" \
-    >"$fixture_repo/.github/release-candidate.yml"
-  git -C "$fixture_repo" add .github/release-candidate.yml
-  git -C "$fixture_repo" commit -q -m 'chore(release): prepare v99.98.96'
-  printf '%s\n' 'candidate fixture' >"$fixture_repo/candidate-fixture.txt"
-  git -C "$fixture_repo" add candidate-fixture.txt
-  git -C "$fixture_repo" commit -q -m 'feat(release): add candidate fixture' -m 'Attn-Seed: seed-fixture'
-  git -C "$fixture_repo" remote add origin "$fixture_origin"
-  git -C "$fixture_repo" push -q -u origin main
-  git --git-dir="$fixture_origin" update-ref refs/heads/reviewed refs/heads/main
-}
-
-export PATH="$work/bin:$PATH"
-export FAKE_GH_LOG="$work/gh.log"
-export FAKE_PR_BODY="$work/pr-body.md"
-export FAKE_CLAUDE_ARGC="$work/claude-argc.txt"
-export FAKE_CLAUDE_INPUT="$work/claude-input.txt"
-export FAKE_ACCEPTANCE_MODE=success
-export FAKE_ACCEPTANCE_RED=
-export FAKE_ACTIVE_CANDIDATE=
-
-run_release() (
-  cd "$fixture_repo"
-  "$release_script" "$@"
-)
-
-expect_failure() {
-  local expected="$1"
-  shift
-  if "$@" >"$work/failure.out" 2>&1; then
-    echo "expected release preparation failure: $*" >&2
-    exit 1
-  fi
-  if ! grep -Fq -- "$expected" "$work/failure.out"; then
-    echo "failure did not contain '$expected':" >&2
-    cat "$work/failure.out" >&2
-    exit 1
-  fi
-}
-
-setup_fixture default
-default_repo="$fixture_repo"
-default_origin="$fixture_origin"
-
-git -C "$fixture_repo" switch -q -c feature
-expect_failure 'run from the local main branch' run_release v99.98.97
-git -C "$fixture_repo" switch -q main
-
-printf '%s\n' dirty >"$fixture_repo/untracked.txt"
-expect_failure 'working tree must be clean' run_release v99.98.97
-rm "$fixture_repo/untracked.txt"
-
-export FAKE_ACCEPTANCE_MODE=missing
-expect_failure 'has green Acceptance' run_release v99.98.97
-export FAKE_ACCEPTANCE_MODE=success
-
-export FAKE_ACTIVE_CANDIDATE=$'release/v99.0.0\thttps://github.com/example/attn/pull/109'
-expect_failure 'another release candidate is open' run_release v99.98.97
-grep -Fq 'api --paginate --method GET repos/{owner}/{repo}/pulls?state=open&base=main&per_page=100' "$FAKE_GH_LOG"
-export FAKE_ACTIVE_CANDIDATE=
-
-git -C "$fixture_repo" tag v99.98.96
-git -C "$fixture_repo" push -q origin refs/tags/v99.98.96
-expect_failure 'tag v99.98.96 already exists' run_release v99.98.96
-git --git-dir="$fixture_origin" update-ref -d refs/tags/v99.98.96
-git -C "$fixture_repo" tag -d v99.98.96 >/dev/null
-
-git clone -q --branch main "$fixture_origin" "$work/updater"
-git -C "$work/updater" config user.name 'Release Test'
-git -C "$work/updater" config user.email 'release@example.com'
-printf '%s\n' later >"$work/updater/later.txt"
-git -C "$work/updater" add later.txt
-git -C "$work/updater" commit -q -m 'fix(release): move main'
-git -C "$work/updater" push -q origin main
-expect_failure 'local main is not origin/main' run_release v99.98.97
-git -C "$fixture_repo" merge -q --ff-only origin/main
-
-main_sha="$(git -C "$fixture_repo" rev-parse origin/main)"
-reviewed_sha="$(git --git-dir="$fixture_origin" rev-parse reviewed)"
-run_release v99.98.97 --dry-run >"$work/unreviewed-head.out"
-grep -Fq "accepted main: $reviewed_sha" "$work/unreviewed-head.out"
-git --git-dir="$fixture_origin" update-ref refs/heads/reviewed "$main_sha"
-
-export FAKE_ACCEPTANCE_RED="$main_sha"
-run_release v99.98.97 --dry-run >"$work/red-head.out"
-grep -Fq "accepted main: $reviewed_sha" "$work/red-head.out"
-export FAKE_ACCEPTANCE_RED=
-
-git -C "$work/updater" pull -q --ff-only origin main
-git -C "$work/updater" rm -q VERSION
-git -C "$work/updater" commit -q -m 'chore: a source from before VERSION'
-git -C "$work/updater" push -q origin main
-git -C "$fixture_repo" fetch -q origin main
-git -C "$fixture_repo" merge -q --ff-only origin/main
-git --git-dir="$fixture_origin" update-ref refs/heads/reviewed "$(git -C "$fixture_repo" rev-parse HEAD)"
-run_release v99.98.97 --dry-run >"$work/no-version-head.out"
-grep -Fq "accepted main: $main_sha" "$work/no-version-head.out"
-git -C "$work/updater" revert --no-edit HEAD >/dev/null
-git -C "$work/updater" push -q origin main
-git -C "$fixture_repo" fetch -q origin main
-git -C "$fixture_repo" merge -q --ff-only origin/main
-main_sha="$(git -C "$fixture_repo" rev-parse HEAD)"
-git --git-dir="$fixture_origin" update-ref refs/heads/reviewed "$main_sha"
-
-printf '%s\n' newer >"$work/updater/newer.txt"
-git -C "$work/updater" add newer.txt
-git -C "$work/updater" commit -q -m 'fix(release): move main past the reviewed commit'
-git -C "$work/updater" push -q origin main
-git -C "$fixture_repo" fetch -q origin main
-git -C "$fixture_repo" merge -q --ff-only origin/main
-
-# Historical tag drift must not block an unrelated candidate. Release
-# preparation reads the requested remote tag and leaves local history alone.
-git --git-dir="$fixture_origin" update-ref refs/tags/v90.0.0 "$main_sha~1"
-git -C "$fixture_repo" tag -f v90.0.0 "$main_sha"
-git -C "$fixture_repo" tag -f v99.98.97 "$main_sha"
-
-run_release v99.98.97 --dry-run >"$work/dry-run.out"
-grep -Fq "accepted main: $main_sha" "$work/dry-run.out"
-grep -q 'would not merge, tag, or dispatch a release' "$work/dry-run.out"
-
-export FAKE_CLAUDE_PREAMBLE='Here is the compiled changelog section.'
-run_release v99.98.97 >"$work/success.out"
-unset FAKE_CLAUDE_PREAMBLE
-candidate_ref='refs/heads/release/v99.98.97'
-candidate_sha="$(git --git-dir="$fixture_origin" rev-parse "$candidate_ref")"
-manifest="$(git --git-dir="$fixture_origin" show "$candidate_ref:.github/release-candidate.yml")"
-[[ "$manifest" == "$(printf 'version: 99.98.97\nmain_sha: %s' "$main_sha")" ]]
-[[ "$(git --git-dir="$fixture_origin" rev-parse "$candidate_ref~1")" == "$main_sha" ]]
-if git --git-dir="$fixture_origin" show "$candidate_ref:CHANGELOG.md" | grep -Fq 'Here is the compiled changelog section.'; then
-  echo "candidate retained changelog writer preamble" >&2
-  exit 1
-fi
-if git --git-dir="$fixture_origin" ls-tree -r --name-only "$candidate_ref" \
-  -- changelog.d | grep -q '\.yaml$'; then
-  echo "candidate retained changelog fragments" >&2
-  exit 1
-fi
-
-grep -q 'pr create --base main --head release/v99.98.97' "$FAKE_GH_LOG"
-if grep -Fq -- '--draft' "$FAKE_GH_LOG"; then
-  echo "candidate opened as a draft" >&2
-  exit 1
-fi
-for value in "$main_sha" "$candidate_sha" \
-  'https://github.com/example/attn/actions/runs/42/job/7' \
-  'compiled the commits since the last release' '--ref main' 'candidate_sha=' \
-  '`PR gate`, `macOS PR gate` and `App acceptance` are green'; do
-  grep -Fq -- "$value" "$FAKE_PR_BODY"
-done
-if grep -Fq 'add candidate fixture' "$FAKE_PR_BODY"; then
-  echo "candidate PR body repeated raw changelog inputs" >&2
-  exit 1
-fi
-grep -Fq '=== seed seed-fixture: Candidate fixture seed [harvested]' "$FAKE_CLAUDE_INPUT"
-grep -Fq 'feat(release): add candidate fixture' "$FAKE_CLAUDE_INPUT"
-grep -Fq -- "..$main_sha -->" <<<"$(git --git-dir="$fixture_origin" show "$candidate_ref:CHANGELOG.md")"
-[[ "$(<"$FAKE_CLAUDE_ARGC")" == "2" ]]
-if grep -Eq '(^| )(pr merge|workflow run release)' "$FAKE_GH_LOG"; then
-  echo "candidate preparation crossed a merge or release boundary" >&2
-  exit 1
-fi
-[[ "$(git -C "$fixture_repo" branch --show-current)" == main ]]
-[[ -z "$(git -C "$fixture_repo" status --porcelain)" ]]
-[[ "$(git -C "$fixture_repo" worktree list | wc -l | tr -d ' ')" == 1 ]]
-if git -C "$fixture_repo" show-ref --verify --quiet refs/heads/release/v99.98.97; then
-  echo "candidate preparation left a local release branch behind" >&2
-  exit 1
-fi
-
-git --git-dir="$fixture_origin" update-ref -d "$candidate_ref"
-run_release v99.98.97 >"$work/retry.out"
-git --git-dir="$fixture_origin" rev-parse --verify --quiet "$candidate_ref" >/dev/null
-
-git --git-dir="$fixture_origin" update-ref -d "$candidate_ref"
-export FAKE_CLAUDE_FAIL=1
-expect_failure 'changelog writer failed' run_release v99.98.97
-unset FAKE_CLAUDE_FAIL
-[[ "$(git -C "$fixture_repo" branch --show-current)" == main ]]
-[[ -z "$(git -C "$fixture_repo" status --porcelain)" ]]
-[[ "$(git -C "$fixture_repo" worktree list | wc -l | tr -d ' ')" == 1 ]]
-
-setup_fixture unreviewed-release
-printf 'version: 99.98.97\nmain_sha: %s\n' "$(git -C "$fixture_repo" rev-parse HEAD)" \
-  >"$fixture_repo/.github/release-candidate.yml"
-git -C "$fixture_repo" add .github/release-candidate.yml
-git -C "$fixture_repo" commit -q -m 'chore(release): prepare v99.98.97'
-git -C "$fixture_repo" push -q origin main
-expect_failure 'does not contain the previous release commit' run_release v99.98.98 --dry-run
-
-echo "release preparation: OK"
+echo "release: OK"

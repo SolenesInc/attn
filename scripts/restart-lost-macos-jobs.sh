@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Start the macOS jobs of a completed run again that no runner picked up. A run
-# with a macOS job that ran and did not pass stays as it is.
+# with a job that ran and did not pass stays as it is.
 
 set -euo pipefail
 
@@ -14,19 +14,22 @@ set -euo pipefail
 # its longest job: 16 to 140 min in the nightly runs of 22 to 27 December, which all lost jobs.
 restart_hours=6
 
+jobs_that_fail_after_another='["Full macOS run", "macOS acceptance", "Publish"]'
+
 unmet="$(
   gh api --paginate \
     "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" \
     --jq '.jobs[]
-      | select(any(.labels[]; startswith("macos")) and (.conclusion | IN("success", "skipped") | not))
-      | {name, ran: (.conclusion != "cancelled" or (.runner_name // "") != "")}' | jq -s .
+      | select(.conclusion | IN("success", "skipped") | not)
+      | {name, ran: (.conclusion != "cancelled" or (.runner_name // "") != "")}' |
+    jq -s --argjson after "$jobs_that_fail_after_another" 'map(select(.name | IN($after[]) | not))'
 )"
 names() { jq -r "[.[] | select($1).name] | join(\", \")" <<<"$unmet"; }
 lost="$(names '.ran | not')"
 failed="$(names .ran)"
 
 if [ -z "$lost" ]; then
-  echo "restart lost macOS jobs: a runner picked up every macOS job of run $RUN_ID"
+  echo "restart lost macOS jobs: a runner picked up every job of run $RUN_ID"
   exit 0
 fi
 if [ -n "$failed" ]; then

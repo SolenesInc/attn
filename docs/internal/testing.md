@@ -167,7 +167,7 @@ worktree finds them (`rust/.mbx.toml`, `native/.mbx.toml`). Its log is
 `~/.cache/attn/main-clone.log`.
 
 CI's `Rust` jobs run every crate's tests: on Linux after the landing, and on macOS
-each night and for a release. Those of `rust/attn-testworld` run in the jobs
+each night and in a release that tests on CI's Macs. Those of `rust/attn-testworld` run in the jobs
 `Drivers` on Linux and `Daemons` on macOS, which have the built programs. CI's
 `Native` jobs run every test of the app after the landing. No agent starts these lists by hand, as `AGENTS.md` says.
 

@@ -7,8 +7,7 @@ set -euo pipefail
 # write the user-facing section per the style rules below (one draft per part
 # when they are too many for one prompt, then merged), inserts it at the
 # top of CHANGELOG.md with a marker naming the commits it covers, and deletes
-# changelog.d. The result is left staged for review: read the section, fix the
-# copy where it misses, then commit and open a PR. See docs/internal/making-a-release.md.
+# changelog.d. The result is left staged; scripts/release.sh shows it and commits it.
 #
 # usage: compile-changelog.sh [--dry-run]
 #   --dry-run  print the prompts that would be sent and exit without changes
@@ -29,18 +28,6 @@ PARTS="$(mktemp -d "${TMPDIR:-/tmp}/attn-changelog.XXXXXX")"
 trap 'rm -rf "$PARTS"' EXIT
 go run ./cmd/release-train notes split "$PARTS"
 MARKER="$(go run ./cmd/release-train notes range)"
-MARKER_PATTERN='^<!-- changelog-(fragments-sha256: [0-9a-f]{64}|commits: [0-9a-f]*\.\.[0-9a-f]+) -->$'
-
-TOP_DATE="$(grep -m1 -o '^## \[[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}\]' CHANGELOG.md | tr -d '#[] ' || true)"
-EXISTING_SECTION=""
-EXISTING_MARKERS=""
-REPLACE_TOP=0
-if [[ "$TOP_DATE" == "$TODAY" ]]; then
-  REPLACE_TOP=1
-  EXISTING_SECTION="$(awk '/^## \[/{n++} n==1 && !/^---$/' CHANGELOG.md)"
-  EXISTING_MARKERS="$(printf '%s\n' "$EXISTING_SECTION" | grep -E "$MARKER_PATTERN" || true)"
-  EXISTING_SECTION="$(printf '%s\n' "$EXISTING_SECTION" | grep -Ev "$MARKER_PATTERN" || true)"
-fi
 
 STYLE="Style rules — these matter more than fidelity to the commit wording:
 - Write for the app's user, not the codebase. Lead every bullet with a bold
@@ -68,16 +55,6 @@ Output format: ONLY the markdown section, starting with the line
 ## [${TODAY}]
 and nothing after the last bullet. No preamble, no code fences.
 If no change merits a user-facing bullet, output exactly: EMPTY"
-
-FOLD_EXISTING=""
-if [[ "$REPLACE_TOP" -eq 1 ]]; then
-  FOLD_EXISTING="
-
-CHANGELOG.md already has a section for ${TODAY}. Fold its bullets into the
-one section you write (rewriting bullets is fine):
-
-${EXISTING_SECTION}"
-fi
 
 PART_FILES=("$PARTS"/part-*.txt)
 
@@ -107,7 +84,7 @@ once, so each part of them was drafted into its own CHANGELOG.md section.
 Merge the drafts below into one dated section. When drafts describe the same
 change, write one bullet for it.
 
-${STYLE}${FOLD_EXISTING}
+${STYLE}
 
 Drafts:
 "
@@ -138,7 +115,7 @@ write_section() {
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "--- prompts (dry run, no changes made) ---"
   for part in "${PART_FILES[@]}"; do
-    part_prompt "$(<"$part")${FOLD_EXISTING}"
+    part_prompt "$(<"$part")"
     printf '\n'
   done
   exit 0
@@ -147,7 +124,7 @@ fi
 DRAFTS=()
 if [[ "${#PART_FILES[@]}" -eq 1 ]]; then
   echo "writing section with claude..."
-  SECTION="$(part_prompt "$(<"${PART_FILES[0]}")${FOLD_EXISTING}" | write_section)"
+  SECTION="$(part_prompt "$(<"${PART_FILES[0]}")" | write_section)"
 else
   for part in "${PART_FILES[@]}"; do
     echo "writing a draft for $(basename "$part") of ${#PART_FILES[@]} with claude..."
@@ -156,7 +133,7 @@ else
       DRAFTS+=("$draft")
     fi
   done
-  if [[ "${#DRAFTS[@]}" -eq 0 && "$REPLACE_TOP" -eq 0 ]]; then
+  if [[ "${#DRAFTS[@]}" -eq 0 ]]; then
     SECTION=""
   else
     echo "merging ${#DRAFTS[@]} drafts with claude..."
@@ -165,36 +142,25 @@ else
 fi
 
 if [[ -z "$SECTION" ]]; then
-  if [[ "$REPLACE_TOP" -eq 1 ]]; then
-    SECTION="$EXISTING_SECTION"
-  else
-    SECTION="## [${TODAY}]"$'\n\n'"No changes users will notice."
-  fi
+  SECTION="## [${TODAY}]"$'\n\n'"No changes users will notice."
 fi
 
-if [[ -n "$EXISTING_MARKERS" ]]; then
-  SECTION+=$'\n\n'"$EXISTING_MARKERS"
-fi
 SECTION+=$'\n\n'"$MARKER"
 
-SECTION="$SECTION" REPLACE_TOP="$REPLACE_TOP" python3 - <<'PY'
+SECTION="$SECTION" python3 - <<'PY'
 import os, re
 
 section = os.environ["SECTION"].strip()
-replace_top = os.environ["REPLACE_TOP"] == "1"
 
 with open("CHANGELOG.md") as fh:
     content = fh.read()
 
-m = re.search(r"(?m)^## \[", content)
-if not m:
-    raise SystemExit("CHANGELOG.md has no dated sections; refusing to guess")
+starts = [m.start() for m in re.finditer(r"(?m)^## \[", content)]
+marker = re.search(r"(?m)^<!-- changelog-commits: ", content)
+if not starts or not marker:
+    raise SystemExit("CHANGELOG.md has no released section; refusing to guess")
 
-head, rest = content[: m.start()], content[m.start() :]
-if replace_top:
-    # Drop the existing top section up to (and including) its trailing --- line.
-    parts = rest.split("\n---\n", 1)
-    rest = parts[1].lstrip("\n") if len(parts) > 1 else ""
+head, rest = content[: starts[0]], content[max(s for s in starts if s < marker.start()) :]
 
 with open("CHANGELOG.md", "w") as fh:
     fh.write(head + section + "\n\n---\n\n" + rest)
@@ -206,5 +172,3 @@ git add CHANGELOG.md
 
 echo
 echo "compiled the commits since the last release into CHANGELOG.md section [${TODAY}]"
-echo "next: review the section (git diff --cached), fix copy where it misses,"
-echo "commit, and open a PR"

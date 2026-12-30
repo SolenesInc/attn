@@ -11,13 +11,12 @@
 # the PTY paths. The nightly run covers the rest.
 #
 # release_preflight decides only for pull requests. On main its jobs run in the
-# nightly run, in a run started by hand and on the release commit, and in no
-# other run. The group leaves out the sources its jobs compile and keeps what
-# decides how a release is built. Other jobs compile those sources for amd64
-# only, so a break on arm64 or against glibc 2.28 shows in the nightly run or on
-# the release commit. In about 617 runs from 8 to 26 December 2026 it found one
-# fault in the repository, bde94a1f8b, which changed Cargo.lock and a build
-# script.
+# nightly run and in a run started by hand, and in no other run. The group
+# leaves out the sources its jobs compile and keeps what decides how a release
+# is built. Other jobs compile those sources for amd64 only, so a break on arm64
+# or against glibc 2.28 shows in the nightly run or in a release. In about 617
+# runs from 8 to 26 December 2026 it found one fault in the repository,
+# bde94a1f8b, which changed Cargo.lock and a build script.
 every_group:
   - 'website/**'
   - 'docs/internal/**'
@@ -199,7 +198,6 @@ release_preflight:
   - 'scripts/**'
   - '!scripts/build-*'
   - '!scripts/lib/**'
-  - '!scripts/linux-bundle.sh'
   - '!scripts/rust-cli.sh'
   - '!scripts/rust-zig-*'
   - '!scripts/snapshot-format.sh'

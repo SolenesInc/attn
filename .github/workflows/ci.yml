@@ -5,6 +5,7 @@ env:
   ATTN_TEST_HISTORY_DIR: /tmp/attn-test-history
 
 on:
+  workflow_call:
   push:
     branches: [main]
   pull_request:
@@ -15,15 +16,9 @@ on:
 concurrency:
   group: >-
     ci-${{ github.event.pull_request.number
-    || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    && format('full-{0}', github.run_id))
-    || (github.ref == 'refs/heads/main'
-    && (startsWith(github.event.head_commit.message, 'chore(release): prepare v')
-    || (startsWith(github.event.head_commit.message, 'Merge pull request ')
-    && contains(github.event.head_commit.message, '/release/v')))
-    && github.sha)
-    || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    || (github.event_name == 'push' && github.ref)
+    || format('full-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   changes:
@@ -34,7 +29,7 @@ jobs:
     # At most 0.6 min in a job that passed, 2026-12-28 (run 52248542511).
     timeout-minutes: 10
     outputs:
-      full: ${{ steps.full.outputs.full }}
+      full: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
       carried: ${{ steps.select.outputs.carried }}
       cli: ${{ steps.select.outputs.cli }}
       generated: ${{ steps.select.outputs.generated }}
@@ -62,23 +57,9 @@ jobs:
           scripts/check-agent-docs
           scripts/check-cloud-relay-privacy
 
-      - name: Decide whether every group runs
-        id: full
-        env:
-          BEFORE: ${{ github.event.before }}
-          FULL_EVENT: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/v')) }}
-          MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        run: |
-          full="$FULL_EVENT"
-          if [ "$MAIN_PUSH" = true ] && [ -n "$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- .github/release-candidate.yml)" ]; then
-            full=true
-          fi
-          echo "full=$full" >> "$GITHUB_OUTPUT"
-          echo "full run: $full"
-
       - name: Compute inputs keys
         id: keys
-        if: steps.full.outputs.full != 'true'
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
         run: |
           if keys="$(scripts/ci-pass-records keys)"; then
             tr ' ' '=' <<<"$keys" >> "$GITHUB_OUTPUT"
@@ -159,35 +140,6 @@ jobs:
       - name: Select the groups that run
         id: select
         run: scripts/ci-pass-records carried "$RUNNER_TEMP/ci-pass-records" >> "$GITHUB_OUTPUT"
-
-  release-candidate:
-    name: Release candidate
-    # Waits on app-acceptance because candidate-gate.sh reads that job's result.
-    needs: [app-acceptance]
-    if: >-
-      !cancelled() && github.event_name == 'pull_request' &&
-      startsWith(github.head_ref, 'release/v')
-    permissions:
-      actions: read
-      checks: read
-      contents: read
-      pull-requests: read
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Set up Go
-        uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
-
-      - name: Validate the release candidate
-        run: >-
-          ./scripts/candidate-gate.sh origin/main
-          "${{ github.event.pull_request.head.sha }}"
-          "${{ github.head_ref }}"
 
   script-tests:
     name: Script tests
@@ -736,58 +688,13 @@ jobs:
       shards: '[1, 2]'
       app-tree: ${{ github.event_name == 'pull_request' && 'build' || 'run' }}
 
-  app-acceptance:
-    name: App acceptance
-    needs: [changes, app-acceptance-native]
-    # !cancelled() so a red matrix still reaches the gate instead of skipping.
-    if: >-
-      !cancelled() && needs.changes.result == 'success'
-    permissions:
-      actions: read
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - name: Gate app acceptance
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          HEAD_BRANCH: ${{ github.head_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          NATIVE_RESULT: ${{ needs.changes.outputs.app_acceptance == 'carried' && 'carried' || needs.app-acceptance-native.result }}
-        run: |
-          if [[ "$NATIVE_RESULT" =~ ^(success|carried)$ ]]; then
-            echo "app acceptance: for $HEAD_SHA the native Linux serial matrix is $NATIVE_RESULT"
-            exit 0
-          fi
-          if [[ "$EVENT_NAME/$HEAD_BRANCH" =~ ^pull_request/release/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || \
-            [ "$EVENT_NAME/$GITHUB_REF" = push/refs/heads/main ]; then
-            ./scripts/workflow-job-gate.sh \
-              app-acceptance.yml "$HEAD_SHA" workflow_dispatch main 'App acceptance'
-            echo "app acceptance: manual receipt covers $HEAD_SHA"
-            exit 0
-          fi
-          echo "app acceptance: for $HEAD_SHA the native matrix is $NATIVE_RESULT; its Matrix job says why" >&2
-          exit 1
-
   release-preflight:
     name: Release preflight
     needs: changes
-    if: needs.changes.outputs.release_preflight != 'carried' && (needs.changes.outputs.full == 'true' || github.event_name == 'pull_request')
+    if: needs.changes.outputs.release_preflight != 'carried' && github.event_name != 'push' && github.workflow != 'Release'
     permissions:
       contents: read
     uses: ./.github/workflows/release-preflight.yml
-    with:
-      # The commit that prepares a release, as the concurrency group above recognizes it.
-      attnd_profile: >-
-        ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
-        && (startsWith(github.event.head_commit.message, 'chore(release): prepare v')
-        || (startsWith(github.event.head_commit.message, 'Merge pull request ')
-        && contains(github.event.head_commit.message, '/release/v')))
-        && 'public' || 'release' }}
 
   # The Rust port of the Agent SDK, which every build of attn carries, against
   # the genuine SDK on the pinned, newest, floor and one rotating CLI
@@ -798,7 +705,7 @@ jobs:
   # one of attn's build caches.
   sdk-parity:
     name: SDK parity matrix
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.workflow != 'Release'
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -844,7 +751,6 @@ jobs:
     if: always() && github.event_name == 'pull_request'
     needs:
       - changes
-      - release-candidate
       - generated-types
       - script-tests
       - go-lint
@@ -859,7 +765,6 @@ jobs:
       - attn-cli
       - app-build
       - app-acceptance-native
-      - app-acceptance
       - release-preflight
     permissions:
       contents: read
@@ -895,7 +800,6 @@ jobs:
       - attn-cli
       - app-build
       - app-acceptance-native
-      - app-acceptance
       - release-preflight
       - sdk-parity
     permissions:

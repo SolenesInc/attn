@@ -10,11 +10,14 @@ on:
       os:
         required: true
         type: string
+      runner:
+        description: The label of the machine, when it is not GitHub's own for os
+        type: string
 
 jobs:
   attn-cli:
     name: ${{ inputs.os }}
-    runs-on: ${{ inputs.os }}
+    runs-on: ${{ inputs.runner || inputs.os }}
     # At most 4 min on Linux and 5 on macos-15 in a job that passed, 2026-12-28 (runs 52129110456, 51512450015).
     timeout-minutes: 20
     steps:

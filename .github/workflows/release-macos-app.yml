@@ -3,8 +3,7 @@ run-name: ${{ inputs.tag || format('{0} candidate', inputs.version) }}
 
 # Builds, signs, notarizes and packages attn.app. Release
 # calls it with a tag and uploads the assets to that tag's draft release. A
-# dispatch builds a candidate: the same assets as workflow artifacts, with no
-# tag and no release.
+# rehearsal and a dispatch keep the same assets as workflow artifacts.
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -16,13 +15,8 @@ on:
         description: The version to stamp, X.Y.Z
         required: true
         type: string
-      ref:
-        description: The commit to build
-        required: true
-        type: string
       tag:
-        description: The release tag whose draft gets the assets
-        required: true
+        description: The release tag whose draft gets the assets; empty keeps them as workflow artifacts
         type: string
   workflow_dispatch:
     inputs:
@@ -59,8 +53,6 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.sha }}
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -71,7 +63,7 @@ jobs:
             go-cgo-cflags
 
       - name: Stamp the version
-        run: go run ./cmd/release-train version set "v$VERSION"
+        run: echo "$VERSION" >VERSION
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@master
@@ -118,8 +110,9 @@ jobs:
       - name: Upload the assets to the draft release
         if: inputs.tag != ''
         run: |
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --draft --verify-tag --title "attn $RELEASE_TAG" --notes "See CHANGELOG.md for details."
+          if [ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" != true ]; then
+            echo "::error::$RELEASE_TAG is already public."
+            exit 1
           fi
           gh release upload "$RELEASE_TAG" \
             "$RUNNER_TEMP/release/attn_${VERSION}_aarch64.dmg" \

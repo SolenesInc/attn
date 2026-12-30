@@ -2,16 +2,16 @@ name: Restart lost macOS jobs
 
 on:
   workflow_run:
-    workflows: [CI macOS]
+    workflows: [CI macOS, Release]
     types: [completed]
-    branches: [main]
+    branches: [main, 'release/v*', 'rehearsal/v*']
 
 jobs:
   restart:
     name: Restart lost macOS jobs
     if: >-
       github.event.workflow_run.conclusion == 'failure' &&
-      contains(fromJSON('["schedule", "push"]'), github.event.workflow_run.event)
+      (github.event.workflow_run.event == 'schedule' || github.event.workflow.name == 'Release')
     permissions:
       actions: write
       contents: read

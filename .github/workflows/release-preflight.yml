@@ -5,19 +5,7 @@ env:
 
 on:
   workflow_call:
-    inputs:
-      attnd_profile:
-        description: The Cargo profile of attnd, release or public
-        required: true
-        type: string
   workflow_dispatch:
-    inputs:
-      attnd_profile:
-        description: The Cargo profile of attnd. A public release takes the programs only when it is public.
-        required: true
-        default: release
-        type: choice
-        options: [release, public]
 
 jobs:
   linux-daemon-preflight:
@@ -36,11 +24,9 @@ jobs:
           - arch: arm64
             runs_on: ubuntu-24.04-arm
     env:
-      BUNDLE: /tmp/release-linux
       ATTND: /tmp/release-linux/attnd-linux-${{ matrix.arch }}
       ATTN: /tmp/release-linux/attn-linux-${{ matrix.arch }}
       PTY_HOST: /tmp/release-linux/attn-pty-host-linux-${{ matrix.arch }}
-      ATTN_RUST_ATTND_PROFILE: ${{ inputs.attnd_profile }}
 
     steps:
       - uses: actions/checkout@v4
@@ -80,14 +66,3 @@ jobs:
 
       - name: Check the CLI and shared PTY host run where the daemon runs
         run: scripts/check-binary-glibc.sh "$ATTND" "$ATTN" "$PTY_HOST"
-
-      - name: Describe the bundle that a release of this commit takes
-        run: scripts/linux-bundle.sh describe ${{ matrix.arch }} "$BUNDLE"
-
-      - name: Upload the bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-linux-${{ matrix.arch }}-attempt-${{ github.run_attempt }}
-          path: ${{ env.BUNDLE }}
-          if-no-files-found: error
-          retention-days: 7

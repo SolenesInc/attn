@@ -78,8 +78,7 @@ func TestNotesGroupTheCommitsSinceTheLastReleaseByTheirSeeds(t *testing.T) {
 	repo := newTestRepository(t)
 	repo.write("shipped.txt", "already released\n")
 	previousMain := repo.commit("feat: shipped in the previous release")
-	repo.writeManifest(candidateManifest{Version: "0.11.1", MainSHA: previousMain})
-	repo.commit("chore(release): prepare v0.11.1")
+	repo.landRelease("0.11.2", previousMain)
 
 	repo.write("band.txt", "one\n")
 	repo.commitMessage("feat(queue): first slice of the band", "Attn-Session: s1\nAttn-Seed: seed-band")
@@ -131,7 +130,7 @@ func TestNotesGroupTheCommitsSinceTheLastReleaseByTheirSeeds(t *testing.T) {
 			}
 		}
 	}
-	for _, released := range []string{"shipped in the previous release", "prepare v0.11.1"} {
+	for _, released := range []string{"shipped in the previous release", "prepare v0.11.2"} {
 		if strings.Contains(rendered, released) {
 			t.Errorf("notes include %q, which is not part of this release", released)
 		}
@@ -142,8 +141,7 @@ func TestNotesSplitIntoPartsOfWholeGroupsInOrder(t *testing.T) {
 	repo := newTestRepository(t)
 	repo.write("shipped.txt", "already released\n")
 	previousMain := repo.commit("feat: shipped in the previous release")
-	repo.writeManifest(candidateManifest{Version: "0.11.1", MainSHA: previousMain})
-	repo.commit("chore(release): prepare v0.11.1")
+	repo.landRelease("0.11.2", previousMain)
 
 	seeds := map[string]string{}
 	for i, size := range []int{300, 300, 900, 100, 100} {

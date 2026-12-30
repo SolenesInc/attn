@@ -1,135 +1,143 @@
 name: Release
-run-name: ${{ github.event.client_payload.tag }}
+run-name: ${{ github.ref_name }}
+
+# Checks, builds and publishes the release that scripts/release.sh put on the branch it starts this run on. Every job
+# works on that one commit. Nothing is public before the job Publish, which waits for all others. The branch decides
+# what the run is: release/vX.Y.Z publishes, and rehearsal/vX.Y.Z does all but that and keeps its builds as artifacts.
 
 env:
   GH_TOKEN: ${{ github.token }}
 
 on:
-  repository_dispatch:
-    types: [release]
+  workflow_dispatch:
+    inputs:
+      mac:
+        description: Where the Mac tests run. After local, scripts/release.sh publishes from the Mac that ran them
+        required: true
+        default: github
+        type: choice
+        options: [github, blacksmith, local, skip]
 
 concurrency:
-  group: release-${{ github.event.client_payload.tag }}
-  cancel-in-progress: false
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  validate-tag:
-    name: Validate accepted tag
-    outputs:
-      release_sha: ${{ steps.validate.outputs.release_sha }}
-      release_version: ${{ steps.version.outputs.version }}
-      accepted_run: ${{ steps.validate.outputs.accepted_run }}
-      accepted_attempt: ${{ steps.validate.outputs.accepted_attempt }}
+  prepare:
+    name: Prepare
     permissions:
-      actions: read
-      checks: read
-      contents: read
-      pull-requests: read
-    runs-on: ubuntu-latest
-
+      contents: write
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      draft: ${{ steps.draft.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          ref: ${{ github.sha }}
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-
-      - name: Validate accepted release tag
-        id: validate
-        env:
-          RELEASE_TAG_INPUT: ${{ github.event.client_payload.tag }}
-        run: ./scripts/release-tag-gate.sh "$RELEASE_TAG_INPUT"
-
-      - name: Read the release version
+      - name: Require the branch of the version that this commit carries
         id: version
-        env:
-          RELEASE_TAG_INPUT: ${{ github.event.client_payload.tag }}
         run: |
-          if ! [[ "$RELEASE_TAG_INPUT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid release tag: $RELEASE_TAG_INPUT"
-            exit 1
-          fi
-          echo "version=${RELEASE_TAG_INPUT#v}" >> "$GITHUB_OUTPUT"
+          version="$(cat VERSION)"
+          case "$GITHUB_REF_NAME" in
+            "release/v$version" | "rehearsal/v$version") echo "version=$version" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::error::$GITHUB_REF_NAME is no release branch of version $version. Start a release with scripts/release.sh."
+              exit 1
+              ;;
+          esac
+
+      - name: Create the draft that gets the assets
+        id: draft
+        if: startsWith(github.ref_name, 'release/')
+        env:
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          case "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" in
+            true) ;;
+            false)
+              echo "::error::$TAG is already public."
+              exit 1
+              ;;
+            *) gh release create "$TAG" --draft --title "attn $TAG" --notes "See CHANGELOG.md for details." ;;
+          esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  linux-tests:
+    name: Linux
+    needs: prepare
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: read
+    uses: ./.github/workflows/ci.yml
+
+  macos-tests:
+    name: macOS
+    if: inputs.mac == 'github' || inputs.mac == 'blacksmith'
+    needs: prepare
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    uses: ./.github/workflows/ci-macos.yml
+    with:
+      runner: ${{ inputs.mac == 'blacksmith' && 'blacksmith-6vcpu-macos-15' || 'macos-15' }}
 
   macos-app:
-    name: macOS app
-    needs: validate-tag
+    name: Build
+    needs: prepare
     permissions:
       contents: write
     uses: ./.github/workflows/release-macos-app.yml
     with:
-      version: ${{ needs.validate-tag.outputs.release_version }}
-      ref: ${{ needs.validate-tag.outputs.release_sha }}
-      tag: ${{ github.event.client_payload.tag }}
+      version: ${{ needs.prepare.outputs.version }}
+      tag: ${{ needs.prepare.outputs.draft }}
     secrets: inherit
 
-  linux:
-    name: Linux programs
-    needs: [validate-tag, macos-app]
+  linux-programs:
+    name: Build
+    needs: prepare
     permissions:
-      actions: read
       contents: write
     uses: ./.github/workflows/release-linux.yml
     with:
-      version: ${{ needs.validate-tag.outputs.release_version }}
-      ref: ${{ needs.validate-tag.outputs.release_sha }}
-      preflight_run: ${{ needs.validate-tag.outputs.accepted_run }}
-      preflight_attempt: ${{ needs.validate-tag.outputs.accepted_attempt }}
-      tag: ${{ github.event.client_payload.tag }}
+      version: ${{ needs.prepare.outputs.version }}
+      tag: ${{ needs.prepare.outputs.draft }}
 
-  # Nothing is public until every gate above has passed and every asset is
-  # attached. A failure anywhere leaves the draft for inspection: fix it, re-run
-  # the workflow on the same tag, and the draft is published only once the whole
-  # set is right.
+  ready:
+    name: Everything but the Mac tests
+    needs: [linux-tests, macos-app, linux-programs]
+    permissions: {}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "$GITHUB_REF_NAME can go out as soon as somebody vouches for the Mac."
+
   publish:
-    name: Publish release
-    needs: [validate-tag, macos-app, linux]
+    name: Publish
+    if: "!cancelled()"
+    needs: [prepare, ready, macos-tests]
     permissions:
       contents: write
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-24.04
     steps:
+      - name: Require every check and every build
+        env:
+          READY: ${{ needs.ready.result }}
+          MAC: ${{ inputs.mac }}
+          MAC_TESTS: ${{ needs.macos-tests.result }}
+        run: |
+          echo "Everything but the Mac tests: $READY. Mac tests, $MAC: $MAC_TESTS"
+          [ "$READY" = success ]
+          case "$MAC" in
+            local | skip) ;;
+            *) [ "$MAC_TESTS" = success ] ;;
+          esac
+
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-
-      - name: Resolve release tag
-        env:
-          RELEASE_TAG_INPUT: ${{ github.event.client_payload.tag }}
-          RELEASE_SHA_INPUT: ${{ needs.validate-tag.outputs.release_sha }}
-        run: |
-          RELEASE_TAG="$RELEASE_TAG_INPUT"
-          RELEASE_SHA="$RELEASE_SHA_INPUT"
-
-          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid release tag: $RELEASE_TAG"
-            exit 1
-          fi
-          if ! [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid release SHA: $RELEASE_SHA"
-            exit 1
-          fi
-
-          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
-          echo "RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
-
-      - name: Recheck immutable release tag
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          ACTUAL_SHA="$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)"
-          if [ "$ACTUAL_SHA" != "$RELEASE_SHA" ]; then
-            echo "$RELEASE_TAG moved to $ACTUAL_SHA, expected $RELEASE_SHA"
-            exit 1
-          fi
 
       - name: Publish the release
+        if: needs.prepare.outputs.draft != '' && inputs.mac != 'local'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: ./scripts/publish-release.sh "$RELEASE_TAG"
+          TAG: ${{ needs.prepare.outputs.draft }}
+        run: ./scripts/publish-release.sh "$TAG" "$GITHUB_SHA"

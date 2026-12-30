@@ -362,6 +362,68 @@ test-rust-claude-sdk:
 	ATTN_CLAUDESDK_DRIVER=$(CLAUDESDK_EXAMPLES)/port_driver ATTN_CLAUDESDK_TRANSCRIPTS=$(CLAUDESDK_EXAMPLES)/transcript_call \
 		./scripts/test-go.sh --packages -count=1 -run 'ReplayThroughTheRustDriver|EveryTranscriptCaseReplays' ./internal/sdkparity/portdriver
 
+check-pty-host:
+	cargo fmt --manifest-path pty-host/Cargo.toml -- --check
+	cargo clippy --manifest-path pty-host/Cargo.toml --all-targets -- -D warnings
+	cargo test --manifest-path pty-host/Cargo.toml
+
+SHARED_HOST_WIRE_TESTS := ^(TestAClientAttachingMidFloodContinuesFromItsSnapshotWithoutAGapOrARepeat|TestAPtyResizeIsEchoedOnceInStreamOrderKeepingTheCellSizeWhenPixelsAreUnusable|TestAProgramReadsThePixelGeometryOfItsLastResize|TestAPasteAProgramIsNotReadingLeavesOtherPanesResponsiveAndArrivesWhole|TestInputBeyondTheQueueLimitIsRefusedNamingTheLimit|TestEmptyInputLeavesTheTerminalTakingInput|TestAnnotationsTheAgentsTerminalWillNotTakeKeepTheDraft|TestADeliveryAProgramIsNotReadingFailsAndNeverArrivesLater|TestAQuickCaptureTheAgentsTerminalWillNotTakeStaysUnread|TestInputDuringADeliveryIsAnsweredWhileTheDeliveryWaitsForItsTerminal|TestATypedShellThatReadsPastesHoldsItsLinesAtTheFirstPromptAsOnePasteThatNeverRuns|TestATypedShellThatIgnoresPastesGetsItsLinesAtTheFirstPromptQuotedSoTheyNeverRun)$$
+SHARED_HOST_MAC_TESTS := ^(TestAProgramInAShellTile|TestRestartNowLetsARunningTurnFinish|TestASharedCodexTerminalOpenedAfterADaemonRestart)
+
+test-pty-upgrade: export ATTN_TEST_PTY_HOST = $(abspath $(PTY_HOST_BINARY))
+test-pty-upgrade: build-pty-host
+	env -u ATTN_TEST_PTY_HOST bash scripts/test-pty-upgrade.sh
+	./scripts/test-go.sh --packages -race ./internal/ptybackend -run '^TestSharedHost_' -count=1
+	./scripts/test-go.sh --packages ./internal/daemon -run '$(SHARED_HOST_WIRE_TESTS)' -count=1
+	$(if $(filter Darwin,$(UNAME_S)),./scripts/test-go.sh --packages -race ./cmd/attnd -run '$(SHARED_HOST_MAC_TESTS)' -count=1)
+
+MAC_CHECKS := mac-check-app mac-check-modules mac-check-cli mac-check-native mac-check-rust mac-check-daemon mac-check-testworld mac-check-pty-upgrade
+.PHONY: check-pty-host test-pty-upgrade mac-checks mac-check-app-build $(MAC_CHECKS)
+
+# 2026-12-30: at the 256 open files that macOS gives a terminal, 46 of the Rust tests failed on 16 threads.
+mac-checks: refuse-full-list
+	@ulimit -n 10240 && caffeinate -di env $(INSTANCE_SELECT_UNSET) -u ATTN_INSTANCE $(MAKE) --keep-going CI=true $(MAC_CHECKS)
+
+mac-check-cli: check-cli
+	cd cli && cargo test --locked
+
+mac-check-native: check-native
+	cd native && cargo test --locked --no-fail-fast --workspace
+	cd rust/attnd-linked && cargo test --locked --no-fail-fast --workspace
+
+mac-check-rust: check-rust
+	cd rust && RUST_TEST_THREADS=16 cargo test --locked --no-fail-fast --workspace --exclude attn-testworld
+	$(MAKE) test-rust-claude-sdk
+
+mac-check-daemon:
+	scripts/rust-target-tests.sh -v
+
+mac-check-testworld:
+	scripts/testworld.sh
+
+mac-check-pty-upgrade: export ATTN_RUST_ATTND_PROFILE = debug
+mac-check-pty-upgrade: check-pty-host
+	$(MAKE) test-pty-upgrade
+
+MAC_CHECK_INSTANCE := release-checks
+MAC_CHECK_SCENARIOS = $(filter-out native-quick-capture,$(shell sed -n 's/^ *SCENARIOS: //p' .github/workflows/ci-macos.yml))
+
+mac-check-app-build:
+	$(MAKE) build-app INSTANCE=$(MAC_CHECK_INSTANCE) ATTN_RUST_ATTND_PROFILE=debug MACOS_CODESIGN_IDENTITY=-
+
+mac-check-app: mac-check-app-build
+	pnpm --dir app install --frozen-lockfile
+	$(MAKE) install-staged INSTANCE=$(MAC_CHECK_INSTANCE)
+	trap './attn instance clean $(MAC_CHECK_INSTANCE)' EXIT; \
+		ATTN_INSTANCE=$(MAC_CHECK_INSTANCE) ATTN_HARNESS_INSTANCE=$(MAC_CHECK_INSTANCE) \
+		pnpm --dir app run real-app:serial-matrix -- $(addprefix --scenario ,$(MAC_CHECK_SCENARIOS))
+
+mac-check-modules: mac-check-app-build
+	trap './attn instance clean $(MAC_CHECK_INSTANCE)' EXIT; \
+		bin="$$PWD/native/target/staged/$$(./attn instance resolve --instance $(MAC_CHECK_INSTANCE) --field appName).app/Contents/MacOS" && \
+			ATTN_MODULE_CHECK_BIN="$$bin/attn-module-check" ATTN_E2E_BIN="$$bin/attn" \
+			./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
+
 test-native: refuse-full-list $(NATIVE_VT_DEP)
 	cd native && cargo test --workspace --locked
 

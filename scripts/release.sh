@@ -1,244 +1,203 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-remote="${RELEASE_TRAIN_REMOTE:-origin}"
-
 usage() {
-  cat <<EOF
-usage: $0 <version-tag> [--dry-run]
-example: $0 v0.12.0
+  cat <<'USAGE'
+usage: scripts/release.sh vX.Y.Z [options]
 
-Cut release/vX.Y.Z from the newest ${remote}/main commit that has green
-Acceptance, a VERSION file, and that ${remote}/reviewed contains, compile its changelog, bump versions, write the release manifest, and open a
-PR to main.
-Once merged, Acceptance on the release commit tags and publishes it. This
-command never merges, tags, or starts a release.
-EOF
+Release attn: write the notes, start the run that checks, builds and publishes
+the release, and land the notes and the version on main. main stays open.
+
+  --commit <ref>  release this commit, not the newest reviewed one
+  --mac <where>   where the Mac tests run:
+                    github      GitHub's Macs, free (default)
+                    blacksmith  Blacksmith's Macs, paid
+                    local       this Mac, which then publishes
+                    skip        nowhere
+  --finish        publish the release that is running, without waiting for its
+                  Mac tests; needs --mac local or --mac skip
+  --rehearse      do all of it, but publish and land nothing
+  --yes           start without asking
+  --dry-run       print what would be released, and stop
+
+docs/internal/making-a-release.md says what happens after the start.
+USAGE
 }
 
-if [[ $# -lt 1 ]]; then
-  usage >&2
-  exit 2
-fi
-
-version_tag="$1"
-shift
-dry_run=0
-
-if [[ ! "$version_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "prepare release: version tag must look like v1.2.3" >&2
+fail() {
+  echo "release: $*" >&2
   exit 1
-fi
+}
 
-while [[ $# -gt 0 ]]; do
+tag="" commit="" mac=github finish="" rehearse="" yes="" dry_run=""
+while [ "$#" -gt 0 ]; do
   case "$1" in
+    --commit) commit="${2:?release: --commit needs a commit}"; shift ;;
+    --mac) mac="${2:?release: --mac needs github, blacksmith, local or skip}"; shift ;;
+    --finish) finish=1 ;;
+    --rehearse) rehearse=1 ;;
+    --yes) yes=1 ;;
     --dry-run) dry_run=1 ;;
-    *) usage >&2; exit 2 ;;
+    -h | --help) usage; exit 0 ;;
+    -*) usage >&2; exit 2 ;;
+    *) [ -z "$tag" ] || { usage >&2; exit 2; }; tag="$1" ;;
   esac
   shift
 done
+[ -n "$tag" ] || { usage >&2; exit 2; }
+[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the version must look like v1.2.3, not $tag"
+case "$mac" in github | blacksmith | local | skip) ;; *) fail "--mac takes github, blacksmith, local or skip, not $mac" ;; esac
+[ "$mac" != local ] || [ "$(uname -s)" = Darwin ] || fail "--mac local needs a Mac, and this machine is none"
+case "$finish/$mac" in 1/github | 1/blacksmith) fail "--finish needs --mac local or --mac skip" ;; esac
+[ -z "$finish" ] || [ -z "$commit$rehearse$dry_run" ] || fail "--finish takes only --mac"
+[ -n "$dry_run$yes$finish" ] || [ -t 0 ] || fail "nobody can answer here; pass --yes to start without asking"
 
-for command in git gh go; do
-  if ! command -v "$command" >/dev/null 2>&1; then
-    echo "prepare release: ${command} is required" >&2
-    exit 1
-  fi
+for tool in git gh go claude land; do
+  command -v "$tool" >/dev/null || fail "$tool is missing"
 done
 
-root="$(git rev-parse --show-toplevel)"
-script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-. "$script_root/lib/release-tag.sh"
-cd "$root"
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$scripts/lib/release-tag.sh"
+cd "$(git rev-parse --show-toplevel)"
 
-if [[ -n "$(git status --porcelain)" ]]; then
-  echo "prepare release: working tree must be clean" >&2
-  exit 1
-fi
-if [[ "$(git branch --show-current)" != "main" ]]; then
-  echo "prepare release: run from the local main branch" >&2
-  exit 1
-fi
-if ! gh auth status >/dev/null 2>&1; then
-  echo "prepare release: gh is not authenticated; run 'gh auth login'" >&2
-  exit 1
-fi
+git fetch --quiet --no-tags origin main reviewed
+require_remote_tag_absent origin "$tag" release "$tag is already released"
 
-repo_info="$(gh repo view --json nameWithOwner,url --jq '[.nameWithOwner, .url] | @tsv')"
-IFS=$'\t' read -r repo_name repo_url <<<"$repo_info"
-if [[ -z "$repo_name" || -z "$repo_url" ]]; then
-  echo "prepare release: could not resolve the GitHub repository" >&2
-  exit 1
-fi
+work="$(mktemp -d "${TMPDIR:-/tmp}/attn-release.XXXXXX")"
+release_tree="$work/release"
+main_tree="$work/main"
+clean_up() {
+  git worktree remove --force "$release_tree" 2>/dev/null || true
+  rmdir "$work" 2>/dev/null || true
+}
+trap clean_up EXIT
 
-echo "Fetching ${remote}/main and ${remote}/reviewed..."
-git fetch --no-tags "$remote" main reviewed
-current_main_sha="$(git rev-parse --verify "${remote}/main^{commit}")"
-local_sha="$(git rev-parse --verify HEAD)"
-release_branch="release/${version_tag}"
+without_newest_release() {
+  awk '
+    function keep() { if (released && !dropped) dropped = 1; else printf "%s", section; section = ""; released = 0 }
+    /^## \[/ { keep() }
+    /^<!-- changelog-commits: / { released = 1 }
+    { section = section $0 "\n" }
+    END { keep() }'
+}
 
-if [[ "$local_sha" != "$current_main_sha" ]]; then
-  echo "prepare release: local main is not ${remote}/main" >&2
-  echo "local:  ${local_sha}" >&2
-  echo "remote: ${current_main_sha}" >&2
-  echo "fast-forward main and run this again" >&2
-  exit 1
-fi
-require_remote_tag_absent "$remote" "$version_tag" "prepare release" \
-  "tag ${version_tag} already exists"
-if git ls-remote --exit-code --heads "$remote" "$release_branch" >/dev/null 2>&1; then
-  echo "prepare release: remote branch ${release_branch} already exists" >&2
-  exit 1
-fi
+run_mac_tests_here() {
+  (cd "$release_tree" && CI=true make mac-checks) ||
+    fail "the Mac tests did not pass, so $tag is not public. To publish it anyway: scripts/release.sh $tag --finish --mac skip"
+}
 
-candidate_prs="$(bash "$script_root/open-release-candidates.sh")"
-if [[ -n "$candidate_prs" ]]; then
-  echo "prepare release: another release candidate is open:" >&2
-  printf '  %s\n' "$candidate_prs" >&2
-  exit 1
-fi
+newest_run() {
+  gh run list --workflow release.yml --branch "release/$tag" --limit 1 --json databaseId,headSha \
+    --jq '.[] | "\(.databaseId) \(.headSha)"'
+}
 
-reviewed_main_sha="$(git merge-base "${remote}/main" "${remote}/reviewed")"
-manifest=.github/release-candidate.yml
-if [[ "$(git rev-parse "${remote}/main:${manifest}")" != "$(git rev-parse "${reviewed_main_sha}:${manifest}")" ]]; then
-  echo "prepare release: ${remote}/reviewed does not contain the previous release commit" >&2
-  echo "reviewed: ${reviewed_main_sha}" >&2
-  echo "run the review-main skill, or wait until reviewed contains it" >&2
-  exit 1
-fi
-previous_release_sha="$(
-  git show "${reviewed_main_sha}:${manifest}" |
-    awk '$1 == "main_sha:" { print $2 }'
-)"
-main_sha=""
-acceptance_url=""
-for commit in $(git rev-list --first-parent "${previous_release_sha}..${reviewed_main_sha}"); do
-  if ! git cat-file -e "${commit}:VERSION" 2>/dev/null; then
-    continue
+release_head() {
+  git ls-remote origin "refs/heads/release/$tag" | cut -f1
+}
+
+publish_from_here() {
+  local sha="$1" run built ready repository
+  echo "release: waiting for everything but the Mac tests"
+  while true; do
+    [ "$(release_head)" = "$sha" ] || fail "another release of $tag replaced this one"
+    read -r run built <<<"$(newest_run)" || true
+    if [ "$built" = "$sha" ]; then
+      ready="$(gh api --paginate "repos/{owner}/{repo}/actions/runs/$run/jobs?filter=all&per_page=100" \
+        --jq '.jobs[] | select(.name == "Everything but the Mac tests") | "\(.run_attempt) \(.conclusion // "running")"' | sort -n | tail -n 1)"
+      case "${ready#* }" in
+        success) break ;;
+        "" | running)
+          [ "$(gh run view "$run" --json status --jq .status)" != completed ] ||
+            fail "run $run ended before its builds and Linux tests passed"
+          ;;
+        *) fail "run $run failed outside the Mac tests" ;;
+      esac
+    fi
+    sleep 60
+  done
+  repository="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+  GITHUB_REPOSITORY="$repository" "$scripts/publish-release.sh" "$tag" "$sha"
+  gh run cancel "$run" 2>/dev/null || true
+}
+
+if [ -n "$finish" ]; then
+  sha="$(release_head)"
+  [ -n "$sha" ] || fail "no run of $tag is there to finish"
+  if [ "$mac" = local ]; then
+    git fetch --quiet --no-tags origin "$sha"
+    git worktree add --quiet --detach "$release_tree" "$sha"
+    run_mac_tests_here
   fi
-  acceptance_url="$(
-    gh api --method GET \
-      "repos/{owner}/{repo}/commits/${commit}/check-runs?check_name=Acceptance&filter=latest" \
-      --jq '.check_runs | map(select(.name == "Acceptance" and .app.slug == "github-actions")) | sort_by(.started_at) | last | select(.status == "completed" and .conclusion == "success") | .html_url'
-  )"
-  if [[ -n "$acceptance_url" ]]; then
-    main_sha="$commit"
-    break
-  fi
-done
-if [[ -z "$main_sha" ]]; then
-  echo "prepare release: no commit in ${previous_release_sha:0:12}..${reviewed_main_sha:0:12} has green Acceptance and the VERSION file the release train reads" >&2
-  echo "run the review-main skill, or wait for a reviewed commit to pass Acceptance" >&2
-  exit 1
-fi
-
-if [[ "$dry_run" -eq 1 ]]; then
-  cat <<EOF
-Release preparation dry run
-- version: ${version_tag}
-- accepted main: ${main_sha}
-- acceptance: ${acceptance_url}
-- branch: ${release_branch}
-- would compile the changelog, update versions, write the manifest, and open a PR ready for review
-- would not merge, tag, or dispatch a release
-EOF
+  publish_from_here "$sha"
   exit 0
 fi
 
-for command in claude; do
-  if ! command -v "$command" >/dev/null 2>&1; then
-    echo "prepare release: ${command} is required" >&2
-    exit 1
-  fi
+main="$(git rev-parse origin/main)"
+sha="$(git rev-parse --verify --quiet "${commit:-$(git merge-base "$main" origin/reviewed)}^{commit}")" ||
+  fail "$commit names no commit of this clone"
+
+git worktree add --quiet --detach "$release_tree" "$sha"
+if [ "$(git show "$main:VERSION")" = "${tag#v}" ]; then
+  git show "$main:CHANGELOG.md" | without_newest_release >"$release_tree/CHANGELOG.md"
+else
+  git show "$main:CHANGELOG.md" >"$release_tree/CHANGELOG.md"
+fi
+marker="$(cd "$release_tree" && go run ./cmd/release-train notes range)"
+range="$(sed -E 's/^.*commits: (.*) -->$/\1/; s/^\.\.//' <<<"$marker")"
+
+echo "${rehearse:+Rehearsal of }$tag"
+echo "  commit     $(git log -1 --format='%h %s' "$sha")"
+echo "  brings     $(git rev-list --count --no-merges "$range") commits since the last release, $(git rev-list --count "origin/reviewed..$sha") of them not reviewed"
+echo "  leaves     $(git rev-list --count --no-merges "$sha..$main") newer commits of main for the next release"
+echo "  Mac tests  $mac"
+[ -z "$dry_run" ] || exit 0
+
+(cd "$release_tree" && ./scripts/compile-changelog.sh)
+while [ -z "$yes" ]; do
+  awk '/^## \[/ { section++ } section == 1' "$release_tree/CHANGELOG.md"
+  read -r -p "Start ${rehearse:+the rehearsal of }$tag with these notes? [y]es, [e]dit, [n]o: " answer
+  case "$answer" in
+    y | yes) yes=1 ;;
+    e | edit) "${EDITOR:-vi}" "$release_tree/CHANGELOG.md" ;;
+    n | no) echo "release: nothing was started"; exit 0 ;;
+  esac
 done
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/attn-release-candidate.XXXXXX")"
-prepare="$work/worktree"
-cleanup() {
-  git -C "$root" worktree remove --force "$prepare" >/dev/null 2>&1 || true
-  rm -rf "$work"
+commit_release_in() {
+  printf '%s\n' "${tag#v}" >"$1/VERSION"
+  git -C "$1" add CHANGELOG.md VERSION
+  git -C "$1" rm -rq --ignore-unmatch changelog.d
+  git -C "$1" commit --quiet -m "chore(release): prepare $tag"
 }
-trap cleanup EXIT
-body="$work/pr-body.md"
-git worktree add -q --detach "$prepare" "$main_sha"
-cd "$prepare"
 
-echo "Cutting ${release_branch} from ${main_sha}..."
-./scripts/compile-changelog.sh
-go run ./cmd/release-train version set "$version_tag"
-go run ./cmd/release-train version check "$version_tag"
-go run ./cmd/release-train manifest write --version "$version_tag" --main "$main_sha"
-
-git add -A CHANGELOG.md .github/release-candidate.yml VERSION
-git commit -m "chore(release): prepare ${version_tag}"
-candidate_sha="$(git rev-parse HEAD)"
-
-echo "Rechecking release state before publishing..."
-git fetch --no-tags "$remote" main
-require_remote_tag_absent "$remote" "$version_tag" "prepare release" \
-  "tag ${version_tag} appeared during preparation"
-candidate_prs="$(bash "$script_root/open-release-candidates.sh")"
-if [[ -n "$candidate_prs" ]]; then
-  echo "prepare release: another candidate opened during preparation:" >&2
-  printf '  %s\n' "$candidate_prs" >&2
-  exit 1
+branch="release/$tag"
+[ -z "$rehearse" ] || branch="rehearsal/$tag"
+commit_release_in "$release_tree"
+git -C "$release_tree" push --quiet --force origin "HEAD:refs/heads/$branch"
+gh workflow run release.yml --ref "$branch" -f mac="$mac"
+echo "release: $branch is running; see it with: gh run list --workflow release.yml --branch $branch"
+if [ -n "$rehearse" ]; then
+  [ "$mac" != local ] || run_mac_tests_here
+  exit 0
 fi
 
-go run ./cmd/release-train candidate validate \
-  --current-main "${remote}/main" \
-  --head "$candidate_sha" \
-  --tag-status absent \
-  --other-open-candidates 0
+landing="land-release-$tag-${work##*.}"
+git worktree add --quiet -b "$landing" "$main_tree" "$main"
+cp "$release_tree/CHANGELOG.md" "$main_tree/CHANGELOG.md"
+commit_release_in "$main_tree"
+mkdir -p "$main_tree/.land"
+echo "attn $tag is on its way out. This landing brings its release notes and its version number to main; the release itself runs on its own branch, \`$branch\`." >"$main_tree/.land/note.md"
+notes_landed=1
+if (cd "$main_tree" && land --no-media "Release notes and a version number"); then
+  git worktree remove --force "$main_tree"
+  git branch --quiet -D "$landing"
+else
+  notes_landed=""
+  echo "release: $tag goes on, but its notes are not on main yet. Land them from $main_tree, as land says above" >&2
+fi
 
-cat >"$body" <<EOF
-## TL;DR
-
-Releases accepted \`main\` commit [\`${main_sha:0:12}\`](${repo_url}/commit/${main_sha}) as ${version_tag}. Once this PR merges, Acceptance on the release commit tags it and starts publication.
-
-## Release
-
-| Field | Value |
-| --- | --- |
-| Version | \`${version_tag}\` |
-| Accepted main | [\`${main_sha}\`](${repo_url}/commit/${main_sha}) |
-| Main Acceptance | [green check](${acceptance_url}) |
-| Candidate head | [\`${candidate_sha}\`](${repo_url}/commit/${candidate_sha}) |
-
-\`main\` may keep moving while this PR is open. Changes that land after the accepted commit ship with this release, and the next release's notes cover them.
-
-## What changed
-
-- compiled the commits since the last release into \`CHANGELOG.md\`
-- updated every committed app version to \`${version_tag}\`
-- recorded the accepted main commit in \`.github/release-candidate.yml\`
-
-## App acceptance
-
-CI builds the packaged Linux app and runs the real-app serial matrix on this exact
-candidate. If that job cannot cover the candidate, record a manual override:
-
-\`\`\`bash
-gh workflow run app-acceptance.yml \\
-  --ref main \\
-  -f candidate_sha=${candidate_sha} \\
-  -f instance=<instance> \\
-  -f scenarios='<scenarios run>' \\
-  -f evidence='<recording URL or concise receipt>' \\
-  -f outcome=passed
-\`\`\`
-
-A manual dispatch does not restart this candidate's CI run. Rerun CI after
-recording the override.
-
-Do not merge until \`PR gate\`, \`macOS PR gate\` and \`App acceptance\` are green on \`${candidate_sha}\`.
-If App acceptance cannot cover the merged release commit on \`main\` either, record
-the same receipt with \`candidate_sha\` set to that commit and rerun its CI.
-EOF
-
-echo "Pushing ${release_branch}..."
-git push "$remote" "HEAD:refs/heads/${release_branch}"
-pr_url="$(gh pr create --base main --head "$release_branch" \
-  --title "chore(release): prepare ${version_tag}" --body-file "$body")"
-
-echo "Opened release candidate ${pr_url}"
-echo "Next: review the changelog and merge once PR gate, macOS PR gate and App acceptance are green."
-echo "This command did not merge, tag, or start a release."
+if [ "$mac" = local ]; then
+  run_mac_tests_here
+  publish_from_here "$(git -C "$release_tree" rev-parse HEAD)"
+fi
+[ -n "$notes_landed" ]

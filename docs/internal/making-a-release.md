@@ -1,70 +1,143 @@
 # Making a release
 
+A release is one run of the workflow `Release` on a branch of its own. The run
+checks one commit, builds it, and publishes it when the checks you asked for
+have passed. `main` stays open the whole time.
+
+```mermaid
+flowchart LR
+  A["scripts/release.sh<br/>writes the notes"] --> B["Branch release/vX.Y.Z"]
+  A --> M["Notes and version<br/>land on main"]
+  B --> L["Linux checks"] --> P["Publish:<br/>tag, then public"]
+  B --> T["Mac tests, where you choose"] --> P
+  B --> S["Signed Mac app"] --> P
+  B --> X["Linux programs"] --> P
+```
+
 ## Cut a release
 
-Run from a clean, up-to-date `main`, **inside attn in the profile that holds
-attn's seeds** (so `scripts/compile-changelog.sh` can read seed titles and notes
-via `Attn-Seed:` trailers):
+You need push access to the repository, and `git`, `gh`, `go`, `claude` and
+`land`. Run the command **inside attn, in the profile that holds attn's seeds**,
+because it reads the seeds that the commits name to write the notes:
 
 ```sh
 ./scripts/release.sh vX.Y.Z
 ```
 
-- If `release.sh` stops because `reviewed` is behind, run
-  `.agents/skills/review-main` or wait for review automation.
-- Merge the release PR once `PR gate`, `macOS PR gate`, and `App acceptance` are
-  green (if automated acceptance cannot cover the commit, record the manual
-  receipt printed in the release PR and rerun CI).
-- **Hotfix:** fix forward on `main`, then release a patch version.
-- Update What's New (`native/crates/attn-app/src/whats_new/`) for milestones.
+For a milestone, first land What's New (`native/crates/attn-app/src/whats_new/`).
 
-## Manual dispatches and recovery
+1. The command takes the newest reviewed commit of `main`, and prints what it
+   brings and leaves out. Add `--dry-run` to see only that. The branch `reviewed`
+   marks how far the review of `main` has come. To move it, run the
+   `review-main` skill.
+2. It writes the notes and shows them. Answer `e` to edit them, `y` to start.
+   An agent, which cannot answer, passes `--yes`.
+3. It starts the run, then lands the notes and the version on `main`. If that
+   landing fails, the release goes on. Fix what `land` reported in the worktree
+   that the command names, and run `land` there.
 
-- **Signed, notarized macOS build without releasing** (signing secrets live only
-  in GitHub Actions):
+The notes take in what somebody wrote into `CHANGELOG.md` by hand since the last
+release. An entry whose commit this release leaves out disappears from the file,
+and comes back in the notes of the release that ships it.
+
+Then follow the run with `gh run list --workflow release.yml`, which gives its
+id, and `gh run watch <run id>`. With `--mac local`, a green run is not yet a
+release: the version is public when the command prints `published`. If the run
+fails, GitHub gets an issue `Release health: vX.Y.Z`, which closes when a later
+run of the version succeeds. Close it yourself if you publish from your machine.
+
+**To release another commit**, pass `--commit <ref>`, such as a commit that
+nobody has reviewed yet, or a branch with one fix on top of the last release.
+The run uses the workflows, scripts and `Makefile` of the commit it releases, so
+the commit must contain the release process that this page describes.
+
+## Choose where the Mac tests run
+
+| `--mac` | Where | Choose it when |
+|---|---|---|
+| `github` | GitHub's Macs, free | always, unless they are short |
+| `blacksmith` | Blacksmith's Macs, billed by the minute | GitHub has too few Macs for the tests, and the release is worth the money |
+| `local` | the Mac you run the command on, with `make mac-checks` | neither of them can run the tests, and you want to know that attn works on a Mac |
+| `skip` | nowhere | you accept a release that no Mac has tested |
+
+In all four, GitHub runs the Linux tests and builds the programs. It also builds
+the signed app, on one of its Macs, because only GitHub holds the signing keys.
+So every release needs one GitHub Mac, whatever you choose here.
+
+With `local`, the tests run on your Mac while GitHub does the rest. The command
+publishes with your login once both are done, so keep it running. It
+needs what building attn needs, and `bash` 5, `bun`, `fish`, `neovim`, `openssl@3`
+and `pnpm`. The tests of the app come first, once the notes have landed and the
+app is built. For about a minute, test windows show at the edge of the screen,
+take the focus and type. Until they are done, leave the keyboard and the mouse
+alone and the screen unlocked, and allow the terminal under Accessibility if
+macOS asks. The rest takes over an hour on an M-series MacBook Air. The command
+keeps the Mac awake as long as its lid is open.
+
+It leaves out one test of CI, `native-quick-capture`: that one replaces your
+clipboard, and it needs the shortcut that your own attn holds.
+
+**To stop waiting for Macs in a release that is running**, publish what it has
+built. The command waits until everything but the Mac tests has passed:
+
+```sh
+./scripts/release.sh vX.Y.Z --finish --mac local   # test on this Mac first
+./scripts/release.sh vX.Y.Z --finish --mac skip    # no Mac tests
+```
+
+## Repair a failed run
+
+- **No machine picked up a Mac job.** Wait. The workflow
+  `Restart lost macOS jobs` starts such jobs again for six hours when no other
+  job failed. If only Mac tests are missing, you can instead finish the release
+  without them, as above, or start the same branch again on Blacksmith, which
+  replaces the run and keeps the notes:
 
   ```sh
-  gh workflow run release-macos-app.yml -f version=0.16.0
+  gh workflow run release.yml --ref release/vX.Y.Z -f mac=blacksmith
   ```
-
-- **Retry a failed publish** (refuses any tag not in `reviewed`):
+- **A job failed, and the code is fine.** Start the failed jobs again. The jobs
+  that passed count:
 
   ```sh
-  gh api --method POST repos/SolenesInc/attn/dispatches \
-    -f event_type=release -F 'client_payload[tag]=<tag>'
+  gh run rerun <run id> --failed
   ```
 
-- If `Acceptance` or `Full macOS run` fails on the release commit, fix on `main`
-  and re-run `release.sh` with the same version. A macOS job that no runner
-  picked up needs no fix: the workflow `Restart lost macOS jobs` starts it
-  again, within the limits in the `sheriff` skill's Gotchas. If the job is
-  still lost after that, rerun it yourself.
+  A release with `--mac local` still needs your Mac to publish it: run
+  `release.sh vX.Y.Z --finish --mac local`, or `--mac skip` if the Mac tests
+  passed already.
 
-- **Rehearse the Linux programs without releasing.** Give it a commit and a
-  run whose preflight built that commit with the `public` profile. The
-  programs end as workflow artifacts:
+- **Only `Publish` failed, because GitHub refused the run's token.** Publish with
+  your own login. `<commit>` is the head of the release branch:
 
   ```sh
-  gh workflow run release-preflight.yml -f attnd_profile=public
-  gh workflow run release-linux.yml -f version=0.16.0 -f ref=<sha> \
-    -f preflight_run=<run id> -f preflight_attempt=1
+  GITHUB_REPOSITORY=SolenesInc/attn ./scripts/publish-release.sh vX.Y.Z <commit>
   ```
 
-## Where the Linux programs of a release come from
+- **The code is wrong.** Land the fix on `main`, then run `release.sh` again with
+  the same version and `--commit` with the fix, or wait until `reviewed`
+  contains it. The new run replaces the old one, and the notes gain the fix.
+- **The version is public already.** Release the fix as the next patch version.
 
-- On the commit that prepares a release, CI's Release Preflight builds attnd
-  with the Cargo profile `public` (one codegen unit, full LTO, attnd's crates
-  at `opt-level = "s"`), checks the three programs and uploads them with a
-  `bundle.json`, for seven days.
-- `release-linux.yml` takes the bundle of the CI run and attempt that
-  `scripts/release-tag-gate.sh` accepted, writes the release's identity into a
-  copy of attnd and runs the checks again.
-- `scripts/linux-bundle.sh` refuses a bundle that is missing, expired, damaged,
-  or built from another commit, a changed tree or other settings. The release
-  then compiles the programs with the same profile, which is much slower
-  than taking a bundle. The run shows a notice, and the step's log says why.
-- The Mac app keeps the `release` profile. The `public` profile takes
-  too long to build on GitHub's `macos-15` runner.
+## Rehearse without releasing
+
+`./scripts/release.sh vX.Y.Z --rehearse` does everything on the branch
+`rehearsal/vX.Y.Z`, but creates no tag or release and lands nothing. The builds
+stay on the run as artifacts. Delete the branch afterwards.
+
+To build only one part, start its workflow with a version. Both keep what they
+build as artifacts:
+
+```sh
+gh workflow run release-macos-app.yml -f version=0.16.0
+gh workflow run release-linux.yml -f version=0.16.0
+```
+
+## Build profiles
+
+The Linux programs and the Mac app's `attn` have the Cargo profile `public`. The
+Mac app's `attnd` keeps `release`, because `public` takes too long to build on
+GitHub's `macos-15` machine.
 
 ## The Chromium engine in a release
 
