@@ -1085,8 +1085,7 @@ drive "The example file browser and table viewer open a table by its name, follo
   mkdir "$W/tables"
   printf 'city,trees\nRome,41\nOslo,97\n' > "$W/tables/zinc.csv"
   echo note > "$W/tables/aside.txt"
-  attn module open files
-  FILES=tile-module-files-browser
+  FILES=$(./attn module open files --subject "$W/tables" --json | jq -r .tile_id)
   attn tile call "$FILES" look "{\"folder\": \"$W/tables\"}"
   prints zinc.csv
   holds "tile.$FILES" aside.txt

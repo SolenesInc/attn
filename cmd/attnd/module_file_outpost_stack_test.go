@@ -89,7 +89,7 @@ func TestAModuleScreenShowsAnOutpostsFileFromThere(t *testing.T) {
 	if !opened.Success || opened.File.Place == nil {
 		t.Fatalf("the link's file opened as %+v (%s)", opened.File, protocol.Deref(opened.Error))
 	}
-	subject := map[string]any{"path": opened.File.Place.Path, "machine": protocol.Deref(opened.File.Place.Host)}
+	subject := map[string]any{"attn": "file", "path": opened.File.Place.Path, "machine": protocol.Deref(opened.File.Place.Host)}
 	params, err := json.Marshal(map[string]any{"module": "tables", "screen": "grid", "subject": subject})
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +117,9 @@ func TestAModuleScreenShowsAnOutpostsFileFromThere(t *testing.T) {
 			t.Fatalf("%s, the module's tiles show %v, want %v", when, subjects, want)
 		}
 	}
-	of := func(path string) map[string]any { return map[string]any{"path": path, "machine": o.pair.Host} }
+	of := func(path string) map[string]any {
+		return map[string]any{"attn": "file", "path": path, "machine": o.pair.Host}
+	}
 
 	requireSubjects("by link", of(cities))
 	attnOpen("cities.csv")
