@@ -2,9 +2,13 @@ use std::time::Duration;
 
 use attn_protocol::Session;
 use attn_protocol::go_values::STATE_IDLE;
-use attn_testworld::{App, CLAUDE, CODEX, Gate, Pause, World, queried_session, settle_turn};
+use attn_testworld::{
+    App, CLAUDE, CODEX, Gate, Pause, World, queried_session, register_sessions, settle_turn,
+};
 
 use crate::go_back::says;
+use crate::returned_words::draft_reads;
+use crate::unread_rings::{reads_then_hears_of_its_inbox, stays_unread, tells};
 
 const OPEN_TRIPWIRE: Duration = Duration::from_mins(10);
 const ANSWER_TRIPWIRE: Duration = Duration::from_mins(2);
@@ -41,12 +45,16 @@ fn waits_for_a_session(w: &mut World) -> (App, Gate, String) {
     (app, gate, chat)
 }
 
-fn was_given_up_and_goes_on(app: &App, gate: Gate, chat: &str) {
-    let why = "Codex did not answer session/new within 10 minutes.";
-    fails_once(app, chat, why);
+const NEVER_OPENED: &str = "Codex did not answer session/new within 10 minutes.";
+
+/// The person has the words back that the agent never read, and only what they send next goes out.
+fn was_given_up_and_goes_on(app: &App, gate: Gate, chat: &str, unread: &str) {
+    fails_once(app, chat, NEVER_OPENED);
+    draft_reads(app, chat, unread);
     gate.remove();
     app.say_to_chat(chat, "again");
-    app.await_chat_row(chat, "assistant: you said: first");
+    let shown = app.await_chat_row(chat, "assistant: ");
+    assert_eq!(shown.last().unwrap(), "assistant: you said: again");
 }
 
 #[test]
@@ -56,7 +64,7 @@ fn an_agent_that_never_opens_its_session_is_given_up_and_the_chat_goes_on_with_a
     w.advance(OPEN_TRIPWIRE - Duration::from_secs(5));
     has_not_failed(&app, &chat);
     w.advance(Duration::from_secs(5));
-    was_given_up_and_goes_on(&app, gate, &chat);
+    was_given_up_and_goes_on(&app, gate, &chat, "first");
 }
 
 #[test]
@@ -70,7 +78,7 @@ fn an_agent_keeps_its_time_while_the_machine_sleeps() {
     looked_at_its_time.held().release();
     has_not_failed(&app, &chat);
     w.advance(OPEN_TRIPWIRE / HALF);
-    was_given_up_and_goes_on(&app, gate, &chat);
+    was_given_up_and_goes_on(&app, gate, &chat, "first\n\nare you there?");
 }
 
 #[test]
@@ -81,7 +89,7 @@ fn a_restart_does_not_give_a_silent_agent_its_time_again() {
     w.restart();
     let app = w.app();
     w.advance(OPEN_TRIPWIRE / HALF);
-    was_given_up_and_goes_on(&app, gate, &chat);
+    was_given_up_and_goes_on(&app, gate, &chat, "first");
 }
 
 #[test]
@@ -92,7 +100,31 @@ fn an_agent_whose_time_passes_with_no_daemon_is_given_up_once_as_the_next_one_st
     w.advance(OPEN_TRIPWIRE);
     w.start();
     let app = w.app();
-    was_given_up_and_goes_on(&app, gate, &chat);
+    was_given_up_and_goes_on(&app, gate, &chat, "first");
+}
+
+#[test]
+fn a_message_that_an_agent_never_opened_for_stays_unread_until_the_person_writes() {
+    let mut w = World::new(&[CODEX]);
+    let app = w.app();
+    let cli = w.client();
+    register_sessions(&w, &cli, &["lead"]);
+    app.set("chat_agents_enabled", "true");
+    let gate = Gate::for_new_sessions(&w);
+    let chat = w.spawn(&app, CODEX, &w.path("shop"), |m| {
+        m.kind = Some("chat".into());
+    });
+    let sent = tells(&cli, &chat, "Audit the migration.");
+    w.await_new_session();
+    w.settle();
+    w.advance(OPEN_TRIPWIRE);
+    fails_once(&app, &chat, NEVER_OPENED);
+    w.settle();
+    stays_unread(&cli, &sent);
+    w.advance(OPEN_TRIPWIRE);
+    fails_once(&app, &chat, NEVER_OPENED);
+    gate.remove();
+    reads_then_hears_of_its_inbox(&w, &app, &chat, "hello");
 }
 
 #[test]

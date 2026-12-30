@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, Attn, Change, CompactTrigger, Data, End, Entry, Failure, HANDED_ENTRY, Input, Notice,
-    NoticeEvent, User,
+    Add, Attn, Change, CompactTrigger, Data, End, Entry, Failure, Input, Notice, NoticeEvent, User,
+    handed,
 };
 use attn_harness::harness::ID;
 
@@ -57,32 +57,6 @@ pub(crate) fn entry_of(add: &Add) -> Entry {
         data: Arc::new(add.data.clone()),
         versions: Vec::new(),
     }
-}
-
-pub(super) fn handed(input: &Input, held: bool, at: i64) -> Add {
-    let (of, text) = (input.id.clone(), input.text.clone());
-    let data = match &input.from {
-        Some(from) => Data::Attn(Attn {
-            input: of,
-            from: from.clone(),
-            text,
-            held,
-            at,
-        }),
-        None => Data::User(User {
-            input: of,
-            author: input.author.clone(),
-            text,
-            ask: input.ask.clone(),
-            shown: input.shown.clone(),
-            at,
-            pictures: input.pictures.clone(),
-            branch: input.branch.clone(),
-            reaction: String::new(),
-        }),
-    };
-    let id = [HANDED_ENTRY, &input.id].concat();
-    Add { id, data }
 }
 
 impl Turn {

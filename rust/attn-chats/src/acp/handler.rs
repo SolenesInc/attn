@@ -4,8 +4,8 @@ use std::sync::Arc;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     self, Add, Applied, Change, CompactTrigger, Data, End, Entry, Failure, FailureKind, Input,
-    InputChange, InputState, Kind as EntryKind, Move, NoticeEvent, Outcome, SessionRef,
-    SlashCommand, Wait,
+    InputChange, InputState, Kind as EntryKind, Move, NoticeEvent, Outcome, STOP_UNSENT,
+    SessionRef, SlashCommand, Wait, given_back,
 };
 use attn_harness::harness::BotTold;
 use attn_network::acp::{
@@ -36,8 +36,8 @@ use super::model::Config;
 use crate::chat::{
     self, Asked, Block, COMPACT_COMMAND, Chat, Compaction, Convergence, Drift, Exit, Got,
     McpServer as Server, Offered, Program, PumpOptions, Pumping, Reach, Received, ReconcilePlan,
-    STOP_UNSENT, Spawn, Spawning, Step, Tail, TailOptions, Tools, Turn, Watching, Words, call_id,
-    end_id, entry_of, given_back, input_of, is_open, not_started, pump,
+    Spawn, Spawning, Step, Tail, TailOptions, Tools, Turn, Watching, Words, call_id, end_id,
+    entry_of, input_of, is_open, not_started, pump,
 };
 use crate::{approval, points};
 
@@ -1089,7 +1089,7 @@ impl<'a> Fx<'a> {
         self.open_run(&first, got.at);
         let end = not_started(self.h.chat.harness().id(), &self.st.head, failure);
         let others: Vec<Input> = stored.collect();
-        let (inputs, entries) = given_back(&others, &end, got.at);
+        let (inputs, entries) = given_back(&others, &end.why(), got.at);
         inputs.into_iter().for_each(|input| self.st.input(input));
         entries.into_iter().for_each(|entry| self.st.change(entry));
         self.end_run(&got, end.clone());

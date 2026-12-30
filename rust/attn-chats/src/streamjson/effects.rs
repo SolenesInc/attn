@@ -9,7 +9,7 @@ use attn_claude_sdk::claudesdk::{
 };
 use attn_harness::chatlog::{
     self, Add, Approval, Call, Change, CompactTrigger, Data, End, Failure, FailureKind, Input,
-    InputChange, Notice, NoticeEvent, Outcome, ToolKind,
+    InputChange, Notice, NoticeEvent, Outcome, STOP_UNSENT, ToolKind,
 };
 use attn_harness::harness::BotTold;
 use attn_harness::{Error, RawJson};
@@ -26,7 +26,7 @@ use super::notices::WireSlashCommand;
 use super::state::{Model, Saved};
 use crate::approval::{self, Decision, Port};
 use crate::chat::{
-    Exit, Received, STOP_UNSENT, Step, call_id, end_id, has_work, not_started, passed_to, unsent,
+    Exit, Received, Step, call_id, end_id, has_work, not_started, passed_to, unsent,
 };
 use crate::points;
 

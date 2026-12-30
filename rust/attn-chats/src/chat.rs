@@ -66,8 +66,8 @@ use attn_harness::chatlog::{
     self, Add, AgentWork, Answer, Approval, ApprovalChoice, ApprovalState, Author, BackgroundTask,
     Batch, CARD_ENTRY, CONTINUING_INPUT, Change, CompactTrigger, Conflict, Data, End, Ending,
     Failure, FailureKind, Head, Input, InputChange, InputState, Mark, Move, Next, NotRunning,
-    Notice, NoticeEvent, Outcome, TaskStep, Withdrawn, given_up_end, is_storage_failure,
-    sent_alone_end, stays,
+    Notice, NoticeEvent, Outcome, STOP_UNSENT, TaskStep, Withdrawn, given_back, given_up_end,
+    is_storage_failure, sent_alone_end, stays,
 };
 use attn_harness::harness::{
     self as api, CHAT_END_TIMER, CompactionResult, Host, LaunchRequest, Left, PickTurn, Reporter,
@@ -92,9 +92,7 @@ use deadlines::{Due, END_TRIPWIRE};
 use idle::CompactTimer;
 use model::from_model;
 use resume::{failure_it_stands_on, last_run, open_compaction, run_open};
-use turn::handed;
 
-pub const STOP_UNSENT: &str = "unsent";
 pub const PAGE_SIZE: i64 = 64;
 
 const COMPACTION_TRIGGER: &str = "auto";
@@ -267,21 +265,9 @@ pub fn not_started(harness: &str, head: &Head, failure: Failure) -> End {
     }
 }
 
-/// Gives back each stored input. Their messages are the prompt of the run that ends next.
-pub fn given_back(stored: &[Input], end: &End, at: i64) -> (Vec<InputChange>, Vec<Change>) {
-    let entries = stored.iter().map(|input| {
-        if input.compact.is_empty() {
-            return Change::Add(handed(input, false, at));
-        }
-        chatlog::compaction_given_back(input, &end.why(), at)
-    });
-    let inputs = stored.iter().map(|input| moved(input, InputState::UNSENT));
-    (inputs.collect(), entries.collect())
-}
-
 /// Gives back each stored input. Their messages are one run, which ends as end says.
 pub fn unsent(stored: &[Input], end: &End, at: i64) -> (Vec<InputChange>, Vec<Change>) {
-    let (inputs, mut entries) = given_back(stored, end, at);
+    let (inputs, mut entries) = given_back(stored, &end.why(), at);
     let last = stored
         .iter()
         .rfind(|input| input.compact.is_empty())
@@ -675,8 +661,11 @@ impl Chat {
                 self.logf(&format!("agent {}: {err}", agent.id));
                 self.beside.drop_question(&err.to_string());
                 let head = self.log.head().await?;
-                let turned = self.ended_with(agent).await;
-                self.after_given_up(ctx, agent, &head, turned, &err.to_string())
+                let (ended, why) = (self.ended_with(agent).await, err.to_string());
+                if ended.as_ref().is_some_and(|end| end.not_started) {
+                    self.set_start_refusal(why.clone());
+                }
+                self.after_given_up(ctx, agent, &head, ended.is_some(), &why)
                     .await;
                 return Ok(());
             }
@@ -694,10 +683,12 @@ impl Chat {
         }
     }
 
-    /// Whether the chat's newest run ended because that agent was given up. One that had nothing to do ends no run.
-    async fn ended_with(&self, agent: &Agent) -> bool {
+    /// The end of the chat's newest run, when it ended because that agent was given up. One that had nothing to do ends no run.
+    async fn ended_with(&self, agent: &Agent) -> Option<End> {
         let last = last_run(&self.log, false).await.unwrap_or_default().end;
-        last.is_some_and(|ended| ended.id.starts_with(&given_up_end(&agent.id)))
+        let given_up = given_up_end(&agent.id);
+        last.filter(|ended| ended.id.starts_with(&given_up))
+            .map(|ended| ended.end)
     }
 
     /// Ends the agent of a run that was given up.

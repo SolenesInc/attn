@@ -1,18 +1,64 @@
 use super::super::go_back::Side;
 use super::super::{
-    Add, Approval, ApprovalState, Batch, CallStatus, Change, Compaction, Data, End, Failure,
-    FailureKind, Head, Input, InputChange, InputState, Move, NEWEST, Notice, NoticeEvent, Outcome,
-    Result, Withdrawn,
+    Add, Approval, ApprovalState, Attn, Batch, CallStatus, Change, Compaction, Data, End, Failure,
+    FailureKind, HANDED_ENTRY, Head, Input, InputChange, InputState, Move, NEWEST, Notice,
+    NoticeEvent, Outcome, Result, User, Withdrawn,
 };
 use super::Kept;
+
+/// Why a run stopped that no agent read the words of.
+pub const STOP_UNSENT: &str = "unsent";
 
 /// How the id of the end begins that a run gets when that agent is given up.
 pub fn given_up_end(agent: &str) -> String {
     format!("end/{agent}/given-up/")
 }
 
+pub fn handed(input: &Input, held: bool, at: i64) -> Add {
+    let (of, text) = (input.id.clone(), input.text.clone());
+    let data = match &input.from {
+        Some(from) => Data::Attn(Attn {
+            input: of,
+            from: from.clone(),
+            text,
+            held,
+            at,
+        }),
+        None => Data::User(User {
+            input: of,
+            author: input.author.clone(),
+            text,
+            ask: input.ask.clone(),
+            shown: input.shown.clone(),
+            at,
+            pictures: input.pictures.clone(),
+            branch: input.branch.clone(),
+            reaction: String::new(),
+        }),
+    };
+    let id = [HANDED_ENTRY, &input.id].concat();
+    Add { id, data }
+}
+
+/// Gives back each stored input, with why no agent took it. Their messages are the prompt of the run that ends next.
+pub fn given_back(stored: &[Input], why: &str, at: i64) -> (Vec<InputChange>, Vec<Change>) {
+    let given_back = stored.iter().map(|input| {
+        let unsent = InputChange::Move(Move {
+            id: input.id.clone(),
+            to: InputState::UNSENT,
+            ..Move::default()
+        });
+        let entry = match input.compact.is_empty() {
+            true => Change::Add(handed(input, false, at)),
+            false => compaction_given_back(input, why, at),
+        };
+        (unsent, entry)
+    });
+    given_back.unzip()
+}
+
 /// Says of a stored compaction that no agent did it, and why.
-pub fn compaction_given_back(input: &Input, why: &str, at: i64) -> Change {
+fn compaction_given_back(input: &Input, why: &str, at: i64) -> Change {
     let failed = Notice {
         event: NoticeEvent::COMPACTION_FAILED,
         compaction: Some(Compaction {
@@ -214,18 +260,16 @@ impl Kept {
             }
         }
         let mut inputs = Vec::new();
-        if !has_work && !end.compact_has_own_fix() {
+        if !has_work && !end.compact_has_own_fix() && head.ending.is_none() {
             let due = self.due().await?;
-            let only_compacts = due.iter().all(|input| !input.compact.is_empty());
-            for input in due.iter().filter(|_| only_compacts) {
-                entries.push(compaction_given_back(input, &message, at));
-                inputs.push(InputChange::Move(Move {
-                    id: input.id.clone(),
-                    to: InputState::UNSENT,
-                    ..Move::default()
-                }));
-            }
-            if compact_on_request || !inputs.is_empty() {
+            let had_words = due.iter().any(|input| input.compact.is_empty());
+            let (unsent, given_back) = given_back(&due, &message, at);
+            entries.extend(given_back);
+            inputs = unsent;
+            if had_words {
+                end.stop_reason = STOP_UNSENT.into();
+                end.not_started = true;
+            } else if compact_on_request || !inputs.is_empty() {
                 end.outcome = Outcome::ANSWERED;
                 end.failure = None;
             }

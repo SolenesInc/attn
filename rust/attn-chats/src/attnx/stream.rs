@@ -3,7 +3,7 @@ use std::sync::Arc;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     Add, CallStatus, Change, Data, End, Entry, Failure, FailureKind, Input, InputChange, Notice,
-    NoticeEvent, SlashCommand,
+    NoticeEvent, SlashCommand, given_back,
 };
 use attn_harness::harness::{BotTold, Voice};
 use attn_rt::CancelCtx;
@@ -15,7 +15,7 @@ use super::wire::{Command, Message, Mode, ModelRef, Part, Skill};
 use crate::approval;
 use crate::chat::{
     self, Block, Chat, Compaction, Convergence, Drift, PumpOptions, Pumping, ReconcilePlan, Step,
-    Tail, TailOptions, Turn, Watching, blocks, given_back, is_open, not_started, pump, unsent,
+    Tail, TailOptions, Turn, Watching, blocks, is_open, not_started, pump, unsent,
 };
 
 const QUEUED: &str = "queued";
@@ -383,7 +383,7 @@ impl StreamStep<'_> {
                 }
             }
             if end.stop_reason == refused.stop_reason {
-                let (inputs, entries) = given_back(self.stored, &refused, self.at());
+                let (inputs, entries) = given_back(self.stored, &refused.why(), self.at());
                 self.gave_back(inputs, entries, &refused);
             }
             self.end_run(format!("end/{}", self.st.agent.id), end);

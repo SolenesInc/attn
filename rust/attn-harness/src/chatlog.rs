@@ -32,7 +32,8 @@ pub use kernel::{
 };
 pub use pictures::*;
 pub use session::{
-    KeptRow, KeptRows, compaction_given_back, given_up_end, starts_over, stays, unswitched,
+    KeptRow, KeptRows, STOP_UNSENT, given_back, given_up_end, handed, starts_over, stays,
+    unswitched,
 };
 pub use silence::*;
 pub use tasks::{AgentWork, Next, TaskStep};

@@ -14,18 +14,18 @@ use super::returned_words::{draft_reads, said_once};
 
 const IDLE_AGENT_ENDS: Duration = Duration::from_mins(15);
 
-fn tells(cli: &Client, chat: &str, words: &str) -> AgentMsgResult {
+pub fn tells(cli: &Client, chat: &str, words: &str) -> AgentMsgResult {
     cli.run_as("lead", "agent msg", json!({"target": chat, "text": words}))
 }
 
-fn stays_unread(cli: &Client, sent: &AgentMsgResult) {
+pub fn stays_unread(cli: &Client, sent: &AgentMsgResult) {
     let message = json!({"message": sent.message_id});
     let now: AgentPeerMessage = cli.run_as("lead", "agent msg-status", message);
     assert_eq!(now.read_at, None, "{now:?}");
 }
 
 /// Waits until the chat's agent has read the person's words, and after them that its inbox holds a message.
-fn reads_then_hears_of_its_inbox(w: &World, app: &App, chat: &str, words: &str) {
+pub fn reads_then_hears_of_its_inbox(w: &World, app: &App, chat: &str, words: &str) {
     app.say_to_chat(chat, words);
     let told = w.told_in_chats_once("inbox");
     let [.., said, rung] = &told[..] else {
@@ -62,7 +62,10 @@ fn a_message_to_a_chat_whose_agent_is_gone_stays_unread_until_an_agent_can_start
     let cli = w.client();
     register_sessions(&w, &cli, &["lead"]);
     let chat = w.claude_chat(&app, "");
+    w.await_resting_agent();
+    let ended = w.pause_at("chat-agent-end-handled");
     w.advance(IDLE_AGENT_ENDS);
+    ended.held().release();
     w.lose_chat_program(&app, "claude_chat_executable");
     w.settle();
 
