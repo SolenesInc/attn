@@ -118,6 +118,23 @@ impl Pause {
             conn: arrival.conn,
         }
     }
+
+    /// Stops holding future arrivals at this pause point, including across a restart.
+    pub fn disarm(self) {
+        self.state.change(|state| {
+            let Some(point) = state.points.remove(&self.name) else {
+                return;
+            };
+            assert!(
+                point.reached,
+                "disarmed pause point {} before any process reached it",
+                self.name
+            );
+            for arrival in point.arrivals {
+                release(&arrival.conn);
+            }
+        });
+    }
 }
 
 impl Held {

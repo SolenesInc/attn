@@ -222,6 +222,7 @@ fn a_started_program_runs_the_new_files_after_a_push_and_an_undo() {
         assert!(again.waiting.is_empty(), "{what}: {again:?}");
 
         held.release();
+        ended.disarm();
         let next = await_pid_other_than(&app, Some(pid));
         assert_ne!(next, pid, "{what}: same pid");
         let got_note = fs::read_to_string(ctl.join("note")).unwrap();
@@ -301,6 +302,7 @@ fn modules_start_a_new_program_in_the_version_that_adds_it_and_leave_a_stopped_o
         cli.run("module stop", json!({"module": "feed", "program": "one"}));
     await_put(&app, "ended-one");
     ended.held().release();
+    ended.disarm();
     let require_one_stopped = |cli: &Client, after: &str, others: &[&str]| {
         let listed = programs_map(cli);
         assert_eq!(listed.len(), others.len() + 1, "{after}: {listed:?}");
@@ -332,6 +334,7 @@ fn modules_start_a_new_program_in_the_version_that_adds_it_and_leave_a_stopped_o
     let _: ModuleUndoResult = cli.run("module undo", json!({"module": "feed"}));
     await_put(&app, "ended-three");
     ended.held().release();
+    ended.disarm();
     require_one_stopped(&cli, "undo removing three", &["two"]);
 
     let _: ModuleUndoResult = cli.run("module undo", json!({"module": "feed", "to": 2}));
