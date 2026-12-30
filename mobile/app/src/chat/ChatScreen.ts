@@ -92,7 +92,7 @@ import { Title, chatDark, chatLight, readable, type ChatPalette, type H } from '
 import { Elapsed, days } from './Clocks'
 import { Composer, StopDialog, draftNote, showCaret, showStart } from './Composer'
 import { PickFailureBar, PressFailureBar, StandingFailureBar } from './Failure'
-import { Icon, Spinner, StateMark, chatWhere, type ChatIcon } from './Marks'
+import { Icon, SessionMark, Spinner, chatWhere, logoUriOf, type ChatIcon } from './Marks'
 import {
   Permission,
   PermissionPanel,
@@ -671,18 +671,23 @@ const Header = (
     .children(
       button('back', 24, palette.accent, 'Back', AppMessage.PressedBack()),
       h.view.style({ flex: 1, minWidth: 0, paddingVertical: 7, paddingLeft: 2, paddingRight: 4 }).children(
-        h.view
-          .style({ flexDirection: 'row', alignItems: 'center', gap: 8 })
-          .children(
-            StateMark(h, palette, 'header', session.state, live, isFailed(session)),
-            Title(
-              h,
-              palette,
-              palette.text,
-              session.crewMemberName ?? (session.title || session.id),
-              session.chief,
-            ).style({ fontSize: 17, lineHeight: 22 }),
-          ),
+        h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 10 }).children(
+          SessionMark(h, palette, {
+            state: session.state,
+            live,
+            failed: isFailed(session),
+            logoUri: logoUriOf(owner.logos, session.agentLogo),
+            size: 20,
+            ground: palette.page,
+          }),
+          Title(
+            h,
+            palette,
+            palette.text,
+            session.crewMemberName ?? (session.title || session.id),
+            session.chief,
+          ).style({ fontSize: 17, lineHeight: 22 }),
+        ),
         h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 10 }).children(
           h.text
             .prop('numberOfLines', 1)

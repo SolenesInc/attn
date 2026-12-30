@@ -44,7 +44,7 @@ import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
 import { FailureCard, FailureLine } from './Failure'
-import { Fade, Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
+import { Fade, Icon, Spinner, ToolApprovalMark, turning, type ChatIcon } from './Marks'
 import { messageImageShown, type MessageImageStates } from './MessageImages'
 import { SaidWithChips, SentPictures, sentSize, type PictureStates } from './Pictures'
 import { Departure, EditButton, Versions } from './Place'
@@ -543,7 +543,7 @@ const Held = (h: H, { palette, ringed }: Shown, call: ChatCallRow) => {
       h.view
         .style({ flexDirection: 'row', alignItems: 'center', gap: 8 })
         .children(
-          StateMark(h, palette, call.id, 'needs_approval', true),
+          ToolApprovalMark(h, palette, call.id),
           h.text
             .style({ flexShrink: 1, fontSize: 13, fontWeight: '600', color: palette.approval })
             .children(`Needs your OK · ${waitingFor(call)}`),

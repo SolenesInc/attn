@@ -365,3 +365,44 @@ fn the_named_icons_are_the_ones_the_app_draws() {
         .collect();
     assert_eq!(drawn, crew::BUILTIN_ICONS);
 }
+
+#[test]
+fn harness_logos_rasterize_to_monochrome_black_alpha_pngs() {
+    let png = rasterize_monochrome_svg(
+        24.0,
+        r##"<circle cx="8" cy="12" r="5" fill="#ff5500"/><rect x="14" y="8" width="6" height="8" fill="currentColor"/>"##,
+        HARNESS_LOGO_PNG_SIDE,
+    )
+    .expect("colored and currentColor svg");
+    let decoded = Pixmap::decode_png(&png).expect("valid png");
+    assert_eq!(
+        (decoded.width(), decoded.height()),
+        (HARNESS_LOGO_PNG_SIDE, HARNESS_LOGO_PNG_SIDE)
+    );
+    let mut inked = 0usize;
+    for px in decoded.data().as_chunks::<4>().0 {
+        assert_eq!((px[0], px[1], px[2]), (0, 0, 0));
+        if px[3] > 0 {
+            inked += 1;
+        }
+    }
+    assert!(inked > 0);
+
+    assert!(rasterize_monochrome_svg(24.0, "   ", 72).is_err());
+    assert!(rasterize_monochrome_svg(24.0, "<g/>", 72).is_err());
+    assert!(rasterize_monochrome_svg(0.0, "<circle cx='1' cy='1' r='1'/>", 72).is_err());
+    assert!(rasterize_monochrome_svg(24.0, "<not-xml", 72).is_err());
+
+    let dir = tempfile::tempdir().unwrap();
+    let secret = dir.path().join("secret.svg");
+    std::fs::write(
+        &secret,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#000"/></svg>"##,
+    )
+    .unwrap();
+    let external = format!(
+        r#"<image href="{}" width="24" height="24"/>"#,
+        secret.display()
+    );
+    assert!(rasterize_monochrome_svg(24.0, &external, 72).is_err());
+}

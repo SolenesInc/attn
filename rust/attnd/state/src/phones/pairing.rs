@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_network::cloudlink::Link;
@@ -19,6 +20,7 @@ pub struct Phones {
     pub linked: Mutex<Linked>,
     pub conns: HomeGatewayConns,
     pub senders: SenderPairings,
+    pub harness_logo_pngs: Mutex<HashMap<String, Result<String, String>>>,
 }
 
 #[derive(Default)]

@@ -2305,6 +2305,21 @@
     ],
     "type": "object"
   },
+  "HomeGatewayClosedLogo": {
+    "properties": {
+      "agent_logo": {
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "agent_logo"
+    ],
+    "type": "object"
+  },
   "HomeGatewayClosedWorker": {
     "properties": {
       "id": {
@@ -3023,6 +3038,52 @@
     "required": [
       "event",
       "seeds"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayHarnessLogo": {
+    "properties": {
+      "cmd": {
+        "const": "harness_logo",
+        "type": "string"
+      },
+      "hash": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "hash"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayHarnessLogoResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "harness_logo_result",
+        "type": "string"
+      },
+      "hash": {
+        "type": "string"
+      },
+      "png_base64": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "hash"
     ],
     "type": "object"
   },
@@ -4460,6 +4521,9 @@
       "agent": {
         "type": "string"
       },
+      "agent_logo": {
+        "type": "string"
+      },
       "agent_name": {
         "type": "string"
       },
@@ -4735,6 +4799,12 @@
       "event": {
         "const": "sessions_closed_result",
         "type": "string"
+      },
+      "logos": {
+        "items": {
+          "$ref": "HomeGatewayClosedLogo.json"
+        },
+        "type": "array"
       },
       "request_id": {
         "type": "string"

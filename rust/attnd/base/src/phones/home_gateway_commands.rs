@@ -16,6 +16,7 @@ pub struct Address {
     pub crew_member: Lenient,
     pub artifact_id: Lenient,
     pub courier: Lenient,
+    pub hash: Lenient,
 }
 
 /// A text, or nothing for a value of any other type.
@@ -144,6 +145,10 @@ fn artifact(to: &Address) -> String {
     to.artifact_id.0.clone()
 }
 
+fn hash(to: &Address) -> String {
+    to.hash.0.clone()
+}
+
 unread! {
     artifact_comment_unread: HomeGatewayArtifactCommentResult { request_id: request, artifact_id: artifact };
     artifact_get_unread: HomeGatewayArtifactError { request_id: request, artifact_id: artifact }, message;
@@ -165,6 +170,7 @@ unread! {
     file_comments_unread: HomeGatewayFileCommentsResult { request_id: request };
     file_unread: HomeGatewayFileError { request_id: request }, message;
     garden_search_unread: HomeGatewayGardenSearchResult { request_id: request };
+    harness_logo_unread: HomeGatewayHarnessLogoResult { request_id: request, hash: hash };
     notebook_unread: HomeGatewayNotebookResult { request_id: request };
     pairing_revoke_unread: HomeGatewayPairingRevokeResult { request_id: request };
     push_bell_clear_unread: HomeGatewayPushBellClearResult { request_id: request, session_id: session };

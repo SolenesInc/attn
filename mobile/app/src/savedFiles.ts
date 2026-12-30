@@ -49,6 +49,52 @@ export const draftPath = ({
 export const commentPath = (pairingId: string, id: string) =>
   `${folderOf(pairingId)}/comment-${hashed(id)}.json`
 
+export const logosFolder = 'logos'
+
+const logoHashPattern = /^[0-9a-fA-F]{1,128}$/
+const pngMagic = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const
+const maxLogoPngBytes = 256 << 10
+
+export const validLogoHash = (hash: string): boolean => logoHashPattern.test(hash)
+
+export const isPngBytes = (bytes: Uint8Array): boolean =>
+  bytes.length >= pngMagic.length && pngMagic.every((byte, at) => bytes[at] === byte)
+
+export const logoPath = (hash: string) => `${logosFolder}/${hash.toLowerCase()}.png`
+
+export const readCachedLogo = async (
+  files: Pick<NativeFiles, 'held' | 'openedAt'> & {
+    readonly read: (path: string, atMost: number) => Promise<Uint8Array>
+  },
+  hash: string,
+  now: number,
+): Promise<Uint8Array | null> => {
+  if (!validLogoHash(hash)) return null
+  const path = logoPath(hash)
+  const size = files.held(path)
+  if (size <= 0 || size > maxLogoPngBytes) return null
+  const bytes = await files.read(path, size)
+  if (!isPngBytes(bytes)) return null
+  try {
+    files.openedAt(path, now)
+  } catch {}
+  return bytes
+}
+
+export const saveLogoPng = (files: NativeFiles, hash: string, bytes: Uint8Array, now: number): boolean => {
+  if (!validLogoHash(hash) || !isPngBytes(bytes)) return false
+  const path = logoPath(hash)
+  const arriving = `${path}.part`
+  files.remove(arriving)
+  files.append(arriving, bytes)
+  files.remove(path)
+  files.rename(arriving, path)
+  try {
+    files.openedAt(path, now)
+  } catch {}
+  return true
+}
+
 const openedFile = (opened: HomeGatewayFileOpened): OpenedFile => ({
   name: opened.name,
   kind: opened.kind,

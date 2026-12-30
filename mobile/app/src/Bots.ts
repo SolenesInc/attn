@@ -1,6 +1,6 @@
 import { Css, Pressable } from '@effect/ui-native/kit'
 import { isFailed, type BotRow, type QueueSession } from 'attn-phone-core/queue'
-import { Icon, StateMark, chatWhere, turning } from './chat/Marks'
+import { BotStateMark, Icon, chatWhere, turning } from './chat/Marks'
 import { AppMessage, type OwnerModel } from './model'
 import { opensBeside, type ListPlace } from './routes'
 import { Main, Row, chatDark, chatLight, waitedFor, type ChatPalette, type H, type Line } from './ui'
@@ -239,7 +239,7 @@ export const BotEntry = (
   const failed = isFailed(session)
   const state =
     !row.live || (row.question === null && (failed || otherStates[session.state] !== undefined))
-      ? StateMark(h, palette, row.key, session.state, row.live, failed)
+      ? BotStateMark(h, palette, row.key, session.state, row.live, failed)
       : null
   const line = underName(row, owner.homes.length)
   return Row(h, palette, row.key, press, 'bot-entry', isOpen)

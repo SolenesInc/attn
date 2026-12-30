@@ -53,6 +53,7 @@ import type {
 } from 'attn-phone-core/homeGateway/generated'
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
 import {
+  homeAgentLogoApi,
   homeAskDismissApi,
   homeAttachmentsApi,
   homeForgetApi,
@@ -91,6 +92,7 @@ import {
   emptyDraft as emptySurfaceDraft,
 } from 'attn-phone-core/surface/answers'
 import { Clock, Effect, Schema, Stream } from 'effect'
+import { validLogoHash } from './savedFiles'
 import type { AskRow } from './AskScreen'
 import { mentionKey } from './mentions'
 import {
@@ -485,6 +487,28 @@ export class DismissAsk extends Command.Service<DismissAsk>()('attn/DismissAsk',
   )
 }
 
+export class FetchHarnessLogo extends Command.Service<FetchHarnessLogo>()('attn/FetchHarnessLogo', {
+  args: { pairingId: Schema.String, hash: Schema.String },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, hash }) =>
+        Effect.gen(function* () {
+          const cached = yield* phone.cachedLogo(hash)
+          if (cached !== null) return OwnerMessage.LoadedLogo({ hash, uri: cached })
+          const reply = yield* phone.request(pairingId, { cmd: 'harness_logo', hash })
+          if (reply.event === 'harness_logo_result' && reply.png_base64 && !reply.error) {
+            const uri = yield* phone.saveLogo(hash, reply.png_base64)
+            if (uri !== null) return OwnerMessage.LoadedLogo({ hash, uri })
+          }
+          return OwnerMessage.LoadedLogo({ hash, uri: null })
+        }).pipe(Effect.orElseSucceed(() => OwnerMessage.LoadedLogo({ hash, uri: null })))
+    }),
+  )
+}
+
 export class LookUp extends Command.Service<LookUp>()('attn/LookUp', {
   args: {
     pairingId: Schema.String,
@@ -543,12 +567,46 @@ export class LookUpSlugs extends Command.Service<LookUpSlugs>()('attn/LookUpSlug
 export const workerSeedIn = ({ workers }: HomeGatewaySessionsClosedResult, id: string): string | null =>
   workers?.find((worker) => worker.id === id)?.worker_seed ?? null
 
+export const closedLogoIn = ({ logos }: HomeGatewaySessionsClosedResult, id: string): string | null =>
+  logos?.find((entry) => entry.id === id)?.agent_logo ?? null
+
 const answersOf = (reply: Reply): ReadonlyMap<string, LookedUp> | null => {
   if (reply.event === 'seed_lookup_result' && !reply.error)
     return new Map(reply.seeds.map(({ id, status }) => [id, { found: 'seed', status }]))
   if (reply.event === 'sessions_closed_result' && !reply.error)
-    return new Map(reply.closed.map((id) => [id, { found: 'closed', workerSeed: workerSeedIn(reply, id) }]))
+    return new Map(
+      reply.closed.map((id) => [
+        id,
+        { found: 'closed', workerSeed: workerSeedIn(reply, id), agentLogo: closedLogoIn(reply, id) },
+      ]),
+    )
   return null
+}
+
+const askLogos = (
+  homes: OwnerModel['homes'],
+  logos: OwnerModel['logos'],
+  logosAsked: OwnerModel['logosAsked'],
+  pairingId: string,
+  hashes: Iterable<string | null>,
+): { readonly logosAsked: OwnerModel['logosAsked']; readonly commands: ReadonlyArray<AppCommand> } => {
+  const home = homes.find((candidate) => candidate.pairing.id === pairingId)
+  if (!home || home.status !== 'online' || home.api < homeAgentLogoApi) {
+    return { logosAsked, commands: [] }
+  }
+  const asked = new Set(logosAsked[pairingId] ?? [])
+  const added: Array<string> = []
+  for (const hash of hashes) {
+    if (hash === null || !validLogoHash(hash) || logos[hash] !== undefined || asked.has(hash)) continue
+    asked.add(hash)
+    added.push(hash)
+  }
+  return added.length === 0
+    ? { logosAsked, commands: [] }
+    : {
+        logosAsked: { ...logosAsked, [pairingId]: [...(logosAsked[pairingId] ?? []), ...added] },
+        commands: added.map((hash) => FetchHarnessLogo.make({ pairingId, hash })),
+      }
 }
 
 const imagesOf = (pairingId: string) => `${pairingId}\n`
@@ -767,6 +825,7 @@ type AppCommand =
   | ReturnType<typeof SendAnswer.make>
   | ReturnType<typeof DismissAsk.make>
   | ReturnType<typeof EndWait.make>
+  | ReturnType<typeof FetchHarnessLogo.make>
   | ReturnType<typeof LookUp.make>
   | ReturnType<typeof LookUpSlugs.make>
   | ReturnType<typeof reconcilePush>
@@ -1106,6 +1165,7 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     lookedUp: withoutPrefix(model.lookedUp, mentionKey(pairingId, '')),
     slugs: withoutPrefix(model.slugs, mentionKey(pairingId, '')),
     images: withoutPrefix(model.images, imagesOf(pairingId)),
+    logosAsked: withKey(model.logosAsked, pairingId, null),
     waitRequests: withoutPrefix(model.waitRequests, waitKey(pairingId, '')),
     seedNotes: withoutPrefix(model.seedNotes, seedKey(pairingId, '')),
     seedChanges: withoutPrefix(model.seedChanges, seedKey(pairingId, '')),
@@ -1814,6 +1874,8 @@ export const initialModel: OwnerModel = {
   drafts: {},
   answering: {},
   images: {},
+  logos: {},
+  logosAsked: {},
   diagrams: {},
   notebookOf: null,
   commentDrafts: {},
@@ -2047,7 +2109,17 @@ export const Owner = Native.component({
         pendingDiscards: () => discards.pendingDiscards,
         forgets: (forgets) => withKey(forgets, pairingId, null),
         lookedUp: (lookedUp) =>
-          withoutLookUps(lookedUp, pairingId, (_, { found }) => found === 'asking' || found === 'nothing'),
+          withoutLookUps(
+            lookedUp,
+            pairingId,
+            (_, entry) =>
+              entry.found === 'asking' ||
+              entry.found === 'nothing' ||
+              (entry.found === 'closed' &&
+                entry.agentLogo !== null &&
+                $.model.logos[entry.agentLogo] === undefined),
+          ),
+        logosAsked: (asked) => withKey(asked, pairingId, null),
         pushSync: (sync) => withKey(sync, pairingId, null),
         pushPrefsRequests: (requests) => withKey(requests, pairingId, null),
       }).run(
@@ -2085,8 +2157,20 @@ export const Owner = Native.component({
         pushSync: synced.sync,
         crewStarts: startsStillBetweenSessions($.model.crewStarts, pairingId, crewBetweenSessions),
       })
-      return $.set(out.model).run(
+      const fetched = askLogos(
+        homes,
+        out.model.logos,
+        out.model.logosAsked,
+        pairingId,
+        [...sessions, ...forBots].map((session) => (session.bot === null ? session.agentLogo : null)),
+      )
+      return $.set(
+        fetched.logosAsked === out.model.logosAsked
+          ? out.model
+          : { ...out.model, logosAsked: fetched.logosAsked },
+      ).run(
         ...(out.commands ?? []),
+        ...fetched.commands,
         ...(updatedHome
           ? [
               reconcilePush(
@@ -3113,15 +3197,24 @@ export const Owner = Native.component({
       })
       return $.set(out.model).run(...(out.commands ?? []))
     },
-    SucceededLookUp: ($, { pairingId, answers }) =>
-      $.evolve({
-        lookedUp: (lookedUp) => ({
-          ...lookedUp,
-          ...Object.fromEntries(
-            Object.entries(answers).map(([id, answer]) => [mentionKey(pairingId, id), answer]),
-          ),
-        }),
-      }),
+    LoadedLogo: ($, { hash, uri }) =>
+      uri === null ? $.model : $.evolve({ logos: (logos) => ({ ...logos, [hash]: uri }) }),
+    SucceededLookUp: ($, { pairingId, answers }) => {
+      const lookedUp = {
+        ...$.model.lookedUp,
+        ...Object.fromEntries(
+          Object.entries(answers).map(([id, answer]) => [mentionKey(pairingId, id), answer]),
+        ),
+      }
+      const fetched = askLogos(
+        $.model.homes,
+        $.model.logos,
+        $.model.logosAsked,
+        pairingId,
+        Object.values(answers).map((answer) => (answer.found === 'closed' ? answer.agentLogo : null)),
+      )
+      return $.set({ ...$.model, lookedUp, logosAsked: fetched.logosAsked }).run(...fetched.commands)
+    },
     FailedLookUp: ($, { pairingId, ids }) => {
       const failed = new Set(ids.map((id) => mentionKey(pairingId, id)))
       return $.evolve({

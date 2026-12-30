@@ -274,7 +274,11 @@ export type Mentioned = typeof Mentioned.Type
 export const LookedUp = Schema.Union([
   Schema.Struct({ found: Schema.Literals(['asking', 'nothing']) }),
   /** `workerSeed` is the seed of a bot's worker, which the phone opens in place of the closed session. */
-  Schema.Struct({ found: Schema.Literal('closed'), workerSeed: Schema.NullOr(Schema.String) }),
+  Schema.Struct({
+    found: Schema.Literal('closed'),
+    workerSeed: Schema.NullOr(Schema.String),
+    agentLogo: Schema.NullOr(Schema.String),
+  }),
   Schema.Struct({ found: Schema.Literal('seed'), status: SeedStatus }),
 ])
 export type LookedUp = typeof LookedUp.Type
@@ -468,6 +472,8 @@ export const OwnerModel = Schema.Struct({
   drafts: Schema.Record(Schema.String, Draft),
   answering: Schema.Record(Schema.String, AnswerState),
   images: Schema.Record(Schema.String, ImageState),
+  logos: Schema.Record(Schema.String, Schema.String),
+  logosAsked: Schema.Record(Schema.String, Schema.Array(Schema.String)),
   diagrams: Schema.Record(Schema.String, DiagramState),
   /** The pairing whose Notebook the phone shows, or null for the first one. */
   notebookOf: Schema.NullOr(Schema.String),
@@ -657,6 +663,7 @@ const ownerCases = {
   FailedDismissAsk: { pairingId: Schema.String, askId: Schema.String, message: Schema.String },
   SucceededLoadImage: { key: Schema.String, url: Schema.String, still: Schema.String },
   FailedLoadImage: { key: Schema.String, message: Schema.String, retry: Schema.Boolean },
+  LoadedLogo: { hash: Schema.String, uri: Schema.NullOr(Schema.String) },
   LoadedImageView: { key: Schema.String, width: Schema.Finite, height: Schema.Finite },
   RenderedDiagram: { code: Schema.String, svg: Schema.String, width: Schema.Finite, height: Schema.Finite },
   FailedDiagram: { code: Schema.String, message: Schema.String },

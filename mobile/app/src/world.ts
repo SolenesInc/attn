@@ -111,6 +111,7 @@ export const session = (
   title,
   agent: 'mock-agent',
   agentName: null,
+  agentLogo: null,
   state,
   failure: null,
   pickFailure: null,
@@ -280,6 +281,7 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
   ...(session.kind === null ? {} : { kind: session.kind as HomeGatewaySessionKind }),
   agent: session.agent,
   ...(session.agentName === null ? {} : { agent_name: session.agentName }),
+  ...(session.agentLogo === null ? {} : { agent_logo: session.agentLogo }),
   state: session.state as HomeGatewaySessionState,
   ...(session.failure === null ? {} : { failure: session.failure as HomeGatewayChatFailureKind }),
   ...(session.pickFailure === null
@@ -565,6 +567,7 @@ type Options = {
   readonly platform?: 'android' | 'ios'
   readonly drafts?: ReadonlyArray<DraftCopy>
   readonly comments?: ReadonlyArray<KeptComment>
+  readonly cachedLogos?: Readonly<Record<string, string>>
   readonly storageFails?: boolean
 }
 
@@ -577,6 +580,7 @@ const makeWorld = (options: Options) =>
     let saveFailure: string | null = null
     const comments = new Map((options.comments ?? []).map((comment) => [comment.id, comment]))
     const drafts = new Map((options.drafts ?? []).map((copy) => [composerKey(copy), copy]))
+    const cachedLogos = new Map(Object.entries(options.cachedLogos ?? {}))
     const calls: Array<Call> = []
     const sent: Array<{ readonly pairingId: string; readonly command: HomeCommand }> = []
     const reconciled: Array<{
@@ -1002,6 +1006,14 @@ const makeWorld = (options: Options) =>
           return Effect.succeed(
             preset ?? `data:${mediaType};base64,${toBase64(new TextEncoder().encode(localPath))}`,
           )
+        }),
+      cachedLogo: (hash) => Effect.sync(() => cachedLogos.get(hash) ?? null),
+      saveLogo: (hash, pngBase64) =>
+        Effect.sync(() => {
+          if (pngBase64.length === 0) return null
+          const uri = `data:image/png;base64,${pngBase64}`
+          cachedLogos.set(hash, uri)
+          return uri
         }),
     })
 
