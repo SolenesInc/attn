@@ -107,7 +107,9 @@ impl Board {
             if path[0] == "boards" && path.len() == 2 {
                 self.made.push(ask["value"].clone());
             }
-            if path[0] == "items" {
+            if path[0] == "items" && path.len() == 2 {
+                self.items.clear();
+            } else if path[0] == "items" {
                 let id = path[2].as_str().unwrap().to_owned();
                 match ask.get("value") {
                     Some(value) => self.items.insert(id, value.clone()),
@@ -144,6 +146,11 @@ impl Board {
             }
         }
         frames
+    }
+
+    fn offers(&self, button: &str) -> bool {
+        let part = attn_tile::part_key("phone", button);
+        self.view.host.runtime().find(&part).is_some()
     }
 
     fn pick(&mut self, button: &str) {
@@ -722,6 +729,37 @@ fn a_new_board_from_the_phone_is_kept_with_its_first_stroke_and_leaves_nothing_b
     let drawn = |path: &&&Value| path[0] == "items" && path[1] == id.as_str();
     assert_eq!(paths.iter().filter(drawn).count(), 2);
     assert!(paths.contains(&&json!(["last", "opened", id])));
+}
+
+#[test]
+fn a_new_board_can_be_deleted_from_its_menu_once_it_is_kept_and_leaves_nothing() {
+    let mut board = Board::opened_about(json!({}), r#"{"hand":true,"new":true}"#);
+    board.view.act("new:Sums");
+    board.see(two_boards());
+    let id = board.wanted[0][1].as_str().unwrap().to_owned();
+    board.pick("boards");
+    assert!(board.offers("boards.menu.rename"));
+    assert!(!board.offers("boards.menu.delete"));
+    board.pick("boards");
+
+    board.line(1, (300.0, 400.0), (500.0, 500.0), 5.0, true);
+    board.wrote.clear();
+    board.pick("boards");
+    board.pick("boards.menu.delete");
+    assert!(board.wrote.is_empty(), "it asks first");
+    board.pick("deleting.delete");
+    let removed: Vec<_> = board.wrote.iter().map(|wrote| &wrote["path"]).collect();
+    let all = [
+        json!(["boards", id]),
+        json!(["items", id]),
+        json!(["pages", id]),
+        json!(["last", "opened", id]),
+        json!(["last", "pages", id]),
+        json!(["last", "board"]),
+    ];
+    assert_eq!(removed, all.iter().collect::<Vec<_>>());
+    assert!(board.wrote.iter().all(|wrote| wrote.get("value").is_none()));
+    assert!(board.offers("first"), "no other board opens by itself");
 }
 
 #[test]

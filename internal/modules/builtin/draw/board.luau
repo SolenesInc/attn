@@ -1088,7 +1088,7 @@ local function send(w: Unsent, id: string)
 		end
 	end
 	if value and deleted.has(on) then
-		store.remove("items", on)
+		store.remove("items", on, id)
 	end
 	if own[id] == this then
 		own[id] = nil
