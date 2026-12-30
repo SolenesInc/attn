@@ -90,6 +90,9 @@ func TestRemoteShellRunsThroughTheHome(t *testing.T) {
 		t.Fatalf("remote CLI forward: %+v", got)
 	}
 	app.Send(protocol.PtyResizeMessage{Cmd: protocol.CmdPtyResize, ID: opened.TerminalID, Cols: 93, Rows: 31})
+	testworld.Await(app, protocol.EventPtyResized, func(m protocol.PtyResizedMessage) bool {
+		return m.ID == opened.TerminalID && m.Cols == 93 && m.Rows == 31
+	})
 	got = run("run", string(opened.TerminalID), "stty size", "--wait")
 	if got.Code != 0 || strings.TrimSpace(got.Stdout) != "31 93" {
 		t.Fatalf("remote resize: %+v", got)
