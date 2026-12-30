@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: bot skill page test refused \"version 2 is not the newest\"",
+  "at": "2026-12-30T21:27:38.817Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52833648165",
+  "repairs": "9a63d5a33b"
+}
