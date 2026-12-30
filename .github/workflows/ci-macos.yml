@@ -13,7 +13,9 @@ on:
         type: string
   pull_request:
   schedule:
-    - cron: '17 3 * * *'
+    # GitHub started this run 6 to 8 hours after its time on 17 to 29 December 2026. From 03 to 08 UTC it had a Mac for
+    # 78% of our jobs, from 08 to 20 UTC for 45% (22 to 26 December).
+    - cron: '17 21 * * *'
   workflow_dispatch:
 
 concurrency:
