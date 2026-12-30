@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: outposts of the Rust test world do not pair on macOS",
+  "at": "2026-12-30T23:21:50.654Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52839611179",
+  "repairs": "a5643fee95"
+}
