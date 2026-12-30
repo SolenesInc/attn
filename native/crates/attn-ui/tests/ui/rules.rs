@@ -226,11 +226,6 @@ fn a_steppers_minus_and_plus_are_small_marks_on_square_buttons_in_its_tab_order(
     }
 }
 
-/// The type roles as these tests state them, apart from the library, so a test fails when the
-/// library sets a role differently.
-#[allow(clippy::disallowed_methods)]
-mod roles {}
-
 #[test]
 fn the_context_meter_gives_up_its_numbers_before_the_composer_squeezes_the_rest_in_the_narrowest_chat()
  {

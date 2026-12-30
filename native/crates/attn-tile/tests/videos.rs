@@ -1,6 +1,9 @@
 //! `ui.video` and `attn.video` in a module's screen, with the test as the host that plays them.
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "shared test harness module; each integration test uses a subset"
+)]
 mod world;
 
 use attn_tile::{NoVideos, VideoAct, VideoFile, VideoNow, VideoStage, part_key};

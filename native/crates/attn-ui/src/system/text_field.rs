@@ -1,5 +1,8 @@
 //! attn's text fields: Rune's editor with a key of its own, in the box the kit's fields draw.
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "attn's text fields: their box, padding and type are what the kit's fields draw"
+)]
 
 use std::cell::Cell;
 use std::rc::Rc;

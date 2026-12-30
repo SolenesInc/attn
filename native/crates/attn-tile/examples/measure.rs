@@ -1,3 +1,8 @@
+#![expect(
+    clippy::print_stdout,
+    reason = "benchmark example prints markdown tables to stdout"
+)]
+
 //! Measures attn-tile on a windowless runtime: script time a frame for each example module, an animated neighbor beside each hostile tile, 20 animated
 //! tiles with and without their accounts, canvas operations, and a hidden tile's CPU.
 //!
@@ -14,7 +19,10 @@
 //! each card and with one script for every card.
 
 #[path = "../tests/world/mod.rs"]
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "shared test harness module; measure only uses a subset"
+)]
 mod world;
 
 #[path = "measure/surfaces.rs"]

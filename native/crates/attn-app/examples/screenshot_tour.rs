@@ -5228,7 +5228,6 @@ fn settings_browser_page(dark: bool, page: &BrowserPage) {
     if page.visited {
         put_browser_profile(&profiles, page.full);
     }
-    #[allow(clippy::arc_with_non_send_sync)]
     let away = std::sync::Arc::new(|_: browser::chrome::Work| {});
     browser::use_hosts(
         Box::new(NoPages),
@@ -16363,6 +16362,10 @@ fn marked(base: &RgbImage, after: &RgbImage) -> (usize, RgbImage) {
     )
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "screenshot tour reports pixel diffs to stdout"
+)]
 fn compare(base: PathBuf, after: PathBuf, diff: PathBuf) -> bool {
     let names = pngs(&base);
     assert_eq!(names, pngs(&after), "the two runs shot different screens");

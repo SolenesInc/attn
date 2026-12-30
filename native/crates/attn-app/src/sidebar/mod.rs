@@ -1047,7 +1047,6 @@ const EDGE_LINE: f32 = 2.0;
 /// characters of body text, enough to tell agents apart.
 const NAME_MIN_W: f32 = 64.0;
 
-#[allow(clippy::too_many_arguments)]
 fn agent_row(
     state: &State,
     key: String,

@@ -715,7 +715,6 @@ fn machine_dot(state: Option<&str>, t: &Tokens) -> El {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn location_row(
     state: &State,
     launcher: &Launcher,
@@ -1007,7 +1006,6 @@ fn new_worktree_section(key: String, name: &str, typed: bool, t: &Tokens) -> El 
     GroupHead::new(key, label).name_el(said).heading().build(t)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn where_row(
     launcher: &Launcher,
     i: usize,

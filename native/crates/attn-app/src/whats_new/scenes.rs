@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "an illustration painted in its own viewBox, not a layout"
+)]
 
 use attn_ui::Tokens;
 use rune::tok::TextStyle;
@@ -63,7 +66,6 @@ struct Paint<'a> {
 }
 
 impl Paint<'_> {
-    #[allow(clippy::too_many_arguments)]
     fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, fill: Color, stroke: Option<Color>) {
         let mut e = rune::el().absolute(x, y).size(w, h).radius(r).fill(fill);
         if let Some(stroke) = stroke {
@@ -132,7 +134,6 @@ impl Paint<'_> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn pane(&mut self, x: f32, y: f32, w: f32, h: f32, label: &str, agent: Agent, lines: usize) {
         let stroke = match agent {
             Agent::Waiting => self.t.state_waiting,

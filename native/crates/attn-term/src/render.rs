@@ -174,7 +174,10 @@ impl Raster {
 
     /// `text` shaped in device pixels through Rune's text system, which loads the system font
     /// that has a character the terminal's families lack, as Core Text gives WebKit one.
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the terminal's cell font, which the design system does not set"
+    )]
     fn layout(&self, text: &str, style: u8) -> MeasuredLayout {
         let family = if needs_emoji(text) {
             EMOJI_FAMILY
@@ -901,7 +904,6 @@ impl Cells {
     ///
     /// With `shrink`, every grid fills its slot whole at its own proportions, centered, its glyphs
     /// rastered near `shrink` of full size. Given no grid, it then keeps nothing.
-    #[allow(clippy::too_many_arguments)]
     pub fn prepare<'g>(
         &mut self,
         device: &wgpu::Device,

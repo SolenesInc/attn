@@ -1,3 +1,8 @@
+#![expect(
+    non_snake_case,
+    reason = "Objective-C delegate methods in define_class! use camelCase selector names"
+)]
+
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -1997,7 +2002,6 @@ define_class!(
 
     unsafe impl NSObjectProtocol for PageDialogs {}
 
-    #[allow(non_snake_case)]
     unsafe impl WKUIDelegate for PageDialogs {
         #[unsafe(method(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
         fn webView_createWebViewWithConfiguration_forNavigationAction_windowFeatures(
@@ -2139,7 +2143,6 @@ define_class!(
         }
     }
 
-    #[allow(non_snake_case)]
     unsafe impl WKNavigationDelegate for PageDialogs {
         #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
         fn webView_decidePolicyForNavigationAction_decisionHandler(

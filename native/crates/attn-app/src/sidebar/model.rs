@@ -273,7 +273,6 @@ fn tab_lines(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn tile_title_with_draft(
     kind: &str,
     params: &str,
@@ -706,7 +705,6 @@ pub(crate) fn is_automation_desktop(desktop: &Desktop, by_id: &HashMap<&str, &Se
         })
 }
 
-#[allow(clippy::too_many_arguments)]
 pub fn desktop_lines(
     facts: &Facts,
     garden: Option<&crate::garden::ProfileState>,
@@ -902,7 +900,6 @@ fn agent_row_for(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn agent_line(
     facts: &Facts,
     open_asks: &OpenAsks,

@@ -428,7 +428,10 @@ fn ask_id() -> String {
     format!("card-{:x}-{asked}", now_ms())
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the phone's library reads the wall clock itself: it does not link attn-client"
+)]
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -470,7 +473,10 @@ fn ask_link(phone: &Phone, part: &AskPart<()>) -> Option<El> {
 
 /// What the phone shows has no frame of its own: it draws on the page of the phone's chat, `page`
 /// in `mobile/app/src/ui.ts`, as a card on the desktop draws on the chat's.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "matches mobile/app/src/ui.ts chat page background directly"
+)]
 fn on_page(shown: El, dark: bool) -> El {
     let page = rune::color::hex(if dark { "#121211" } else { "#f6f6f4" });
     let page = page.unwrap_or_else(|| scheme_for(None).colors(dark).ui.bg_tile);
@@ -479,7 +485,10 @@ fn on_page(shown: El, dark: bool) -> El {
 
 /// The app lets the view reach [`RING_REACH`] outside the card, so the ring of a focused field is
 /// not cut.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reserves outer padding for focus rings outside the card"
+)]
 fn with_room_for_rings(card: El) -> El {
     col().padding(RING_REACH).child(card)
 }

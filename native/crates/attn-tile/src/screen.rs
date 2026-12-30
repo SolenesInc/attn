@@ -1736,7 +1736,6 @@ impl Screen {
     /// each built again only when its item, its reads or its cursor moved, or, for a row that
     /// shows a time relative to now, when the minute did. A screen without a turn keeps this
     /// element, which then draws nothing for an item that has left the data or a section left empty.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn list_el<S: 'static>(
         self: &Rc<Self>,
         id: usize,

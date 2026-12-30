@@ -97,7 +97,6 @@ fn name_at_most(room: Room) -> f32 {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn controls(
     (drafts, readings): (&super::Drafts, &super::Readings),
     sessions: &[Session],

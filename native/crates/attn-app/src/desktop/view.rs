@@ -1059,7 +1059,6 @@ fn divider(split: String, direction: Direction, live: bool) -> El {
         })
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn leaf_title(
     desktop: &Desktop,
     sessions: &[Session],

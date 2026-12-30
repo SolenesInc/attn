@@ -3,8 +3,6 @@
 //! `lgc.cpp`), explicit steps and the assists inside allocations alike. The observer times each
 //! pair and hands every other interrupt to the watchdog it replaced.
 
-#![allow(unsafe_code)]
-
 use std::cell::Cell;
 use std::os::raw::c_int;
 use std::time::Instant;

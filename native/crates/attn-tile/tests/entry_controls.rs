@@ -1,7 +1,10 @@
 //! Controls drawn in the rows and heads of a `ui.list`, which stay drawn while the screen around them
 //! is drawn again.
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "shared test harness module; each integration test uses a subset"
+)]
 mod world;
 
 use attn_tile::store::{Change, path};

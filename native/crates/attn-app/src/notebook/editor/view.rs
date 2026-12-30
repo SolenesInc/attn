@@ -625,7 +625,6 @@ fn role_ink(role: Reading, shown: &Shown, checked_done: bool, t: &Tokens) -> Col
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn list_decoration(
     shown: &Shown,
     block_inline: bool,
@@ -707,7 +706,6 @@ impl LineRow {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn line_row(
     editor: &Editor,
     (pictures, place): (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
@@ -1222,7 +1220,6 @@ pub(crate) fn broken_dashes(shown: &Shown, t: &Tokens) -> impl Iterator<Item = T
         .map(move |(link, _)| TextDecoration::underline(link.clone()).dashed().color(ink))
 }
 
-#[allow(clippy::too_many_arguments)]
 fn text_row(
     editor: &Editor,
     key: &str,
@@ -1734,7 +1731,6 @@ fn edit_block_button(
         .group_opacity(0.0, 1.0)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn markdown_block(
     editor: &Editor,
     (pictures, place): (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
@@ -1859,7 +1855,6 @@ fn markdown_block(
     wide_wrap(width, block, mark)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn table_block(
     editor: &Editor,
     assets: (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
@@ -1887,7 +1882,6 @@ fn table_block(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn code_block(
     editor: &Editor,
     assets: (&crate::markdown::Pictures, &crate::notebook::EditorPlace),
@@ -1915,7 +1909,6 @@ fn code_block(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn details_block(
     editor: &Editor,
     (pictures, place): (&crate::markdown::Pictures, &crate::notebook::EditorPlace),

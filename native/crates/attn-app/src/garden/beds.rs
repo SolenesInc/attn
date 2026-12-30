@@ -579,7 +579,6 @@ pub(crate) fn beds_rail(state: &State, counts: &BedCounts, t: &Tokens) -> El {
         .build(t)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn bed_rail_row(
     key: &str,
     name: &str,

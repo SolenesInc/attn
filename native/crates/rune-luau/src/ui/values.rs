@@ -1,7 +1,5 @@
 //! Stack value readers, size/role parsers, and range validators for `ui.*` props.
 
-#![allow(unsafe_code)]
-
 use std::ffi::CStr;
 use std::os::raw::c_int;
 

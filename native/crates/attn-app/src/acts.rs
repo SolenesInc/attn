@@ -32,7 +32,7 @@ pub fn acted(at: Instant) {
 }
 
 /// A driver or a test acts as the person does, now.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a person's acts are timed on the platform's monotonic clock"
 )]

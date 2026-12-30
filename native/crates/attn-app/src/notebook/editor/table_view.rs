@@ -336,7 +336,6 @@ fn col_align(te: &TableEdit, col: usize) -> rune::Align {
         .rune_align()
 }
 
-#[allow(clippy::too_many_arguments)]
 fn inactive_cell(
     editor_key: &str,
     block_id: u64,
@@ -404,7 +403,6 @@ fn ghost_row(editor_key: &str, block_id: u64, access: Access, t: &Tokens) -> El 
         })
 }
 
-#[allow(clippy::too_many_arguments)]
 fn action_btn(
     key: String,
     text: &'static str,
@@ -447,7 +445,6 @@ fn cell_aria_label(row: usize, col: usize, value: &str) -> String {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn active_cell(
     editor_key: &str,
     block_id: u64,

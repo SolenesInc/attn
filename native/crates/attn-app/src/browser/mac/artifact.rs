@@ -1,3 +1,8 @@
+#![expect(
+    non_snake_case,
+    reason = "Objective-C delegate methods in define_class! use camelCase selector names"
+)]
+
 use std::cell::{Cell, RefCell};
 
 use block2::{DynBlock, RcBlock};
@@ -342,7 +347,6 @@ define_class!(
 
     unsafe impl NSObjectProtocol for ArtifactBytes {}
 
-    #[allow(non_snake_case)]
     unsafe impl WKURLSchemeHandler for ArtifactBytes {
         #[unsafe(method(webView:startURLSchemeTask:))]
         fn webView_startURLSchemeTask(

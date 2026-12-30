@@ -1,6 +1,9 @@
 //! The one module of attn-ui that calls Rune's raw spacing, font and corner methods. Every
 //! other module, in this crate and in the app, names a token and comes through here.
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the one door to Rune's raw spacing, font and corner methods"
+)]
 
 use rune::{El, Span, TextStyle};
 

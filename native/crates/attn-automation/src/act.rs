@@ -18,7 +18,7 @@ pub trait Hooks<S>: Send + Sync + 'static {
 }
 
 /// Has the input inside the returned scope count as having reached the app `ago` before now.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "input arrives on the platform's monotonic clock"
 )]

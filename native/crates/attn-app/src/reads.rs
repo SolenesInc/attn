@@ -3,7 +3,10 @@
 //! Rune hands an answer a `Tx` whose clock stands at 0, so a wait that starts in one would be over
 //! at once. Each answer here has the clock of the handler that asked. Upstream's issue
 //! anomalyco/rune#12017 asks for the fix in Rune, and with it this file and its clippy bans can go.
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the one door to Rune's reads of what is laid out, whose answers come with a clock at 0"
+)]
 
 use rune::{ElementInfo, Picked, ScrollAnchor, ScrollPos, ShownLink, StateAccess, Tx};
 

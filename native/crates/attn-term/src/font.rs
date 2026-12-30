@@ -14,7 +14,10 @@ pub struct Metrics {
 }
 
 impl Metrics {
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the terminal's cell font, which the design system does not set"
+    )]
     pub fn of(font_size: f32) -> Metrics {
         let m = rune::text::advance(
             "M",

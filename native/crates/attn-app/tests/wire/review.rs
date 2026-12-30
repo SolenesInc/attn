@@ -52,7 +52,6 @@ fn line(kind: &str, old: Option<i64>, now: Option<i64>, text: &str) -> ReviewRow
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn note(line: i64, at: i64, look: bool, text: &str) -> ReviewNote {
     ReviewNote {
         line,

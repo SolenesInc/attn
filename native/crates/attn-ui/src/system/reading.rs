@@ -280,7 +280,10 @@ pub fn read_alone_style(ink: Color, t: &Tokens) -> MarkdownStyle {
 /// lists, quotes and headings kept to `measure` and centred, while its tables, pictures, code
 /// and diagrams take the column, each diagram laid out for its block's whole room. Until then
 /// a diagram keeps the kit's width.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one place a markdown reading's measure and column are set"
+)]
 pub fn laid_out(style: MarkdownStyle, measure: Option<f32>, column: Option<f32>) -> MarkdownStyle {
     let style = match measure {
         Some(points) => style

@@ -204,7 +204,6 @@ pub(super) fn read(
     );
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn view(
     prefix: &str,
     tile: &str,

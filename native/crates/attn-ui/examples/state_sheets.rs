@@ -6,6 +6,11 @@
 //!
 //! With NAME, only the sheets whose name starts with it.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "example prints generated sheet paths to stdout"
+)]
+
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;

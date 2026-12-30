@@ -766,7 +766,6 @@ fn snooze_menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
 }
 
 /// A field's editor: one line, or the lines a script's `lines` asks for.
-#[allow(clippy::large_enum_variant)]
 enum Editor {
     Line(TextInput),
     Lines(TextArea),

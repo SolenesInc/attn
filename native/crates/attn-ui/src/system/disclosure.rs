@@ -9,7 +9,6 @@ use crate::Tokens;
 /// The control that opens and closes a part of a page or a form: a chevron, its name, what
 /// follows its name such as a value it sums up to (drawn, and what it says), and tags that say
 /// what the closed part holds. Open, it takes the selected fill.
-#[allow(clippy::too_many_arguments)]
 pub fn disclosure<S: 'static>(
     key: impl Into<String>,
     label: impl Into<Said>,

@@ -2,8 +2,6 @@
 //! what binds it (`offset`, `scale`, `rotate`, `opacity`) at the next paint, with no render and
 //! no commit. A Luau userdata of its own tag holds Rune's `Live` values.
 
-#![allow(unsafe_code)]
-
 use std::ffi::c_void;
 use std::os::raw::c_int;
 

@@ -163,7 +163,6 @@ pub(crate) fn attach_once_saved(state: &mut State, id: &SurfaceId, tx: &mut Tx) 
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn adopt_snapshot(
     state: &mut State,
     id: &SurfaceId,

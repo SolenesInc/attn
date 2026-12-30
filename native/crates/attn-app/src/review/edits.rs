@@ -263,7 +263,6 @@ impl Open {
 
 pub(crate) const FIELD: &str = "review.edit.field";
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn begin(
     state: &mut State,
     tile: &str,

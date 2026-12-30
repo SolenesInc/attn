@@ -609,7 +609,6 @@ fn make_card(make: &MakeBox, t: &Tokens) -> El {
     .build(&make.draft.text, input, submit_typed, close_make, t)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn bot_row(
     state: &State,
     bot: &Bot,

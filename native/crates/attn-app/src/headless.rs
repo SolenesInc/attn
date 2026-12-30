@@ -11,6 +11,10 @@ use crate::automation::AppHooks;
 /// The window's size for a windowless run: what a scenario's parked window shows.
 const VIEWPORT: (f32, f32) = (1200.0, 800.0);
 
+#[expect(
+    clippy::print_stdout,
+    reason = "headless automation server reports its listening port to the caller on stdout"
+)]
 pub fn run(args: &[String]) -> Result<(), String> {
     let manifest = args
         .iter()

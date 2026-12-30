@@ -740,7 +740,6 @@ pub(crate) fn width_label(state: &State, t: &Tokens) -> Option<El> {
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn send_move(
     state: &mut State,
     source: &str,
@@ -766,7 +765,6 @@ pub(crate) fn send_move(
     );
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn send_move_then(
     state: &mut State,
     (source, target, leaf, anchor, edge): (&str, &str, &str, &str, &str),
@@ -850,7 +848,6 @@ fn take_back_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx)
     lost
 }
 
-#[allow(clippy::too_many_arguments)]
 fn move_leaf(
     state: &mut State,
     desktop: &str,

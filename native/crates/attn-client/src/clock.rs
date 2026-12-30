@@ -12,6 +12,10 @@ pub enum Clock {
 }
 
 impl Clock {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one read of tokio's monotonic clock"
+    )]
     pub fn system() -> Clock {
         Clock::System(tokio::time::Instant::now())
     }

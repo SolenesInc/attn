@@ -519,7 +519,6 @@ fn hash(text: &str) -> u64 {
     h.finish()
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn body(
     (tile, view, title, padding, held): (&str, &str, &str, f32, bool),
     (source, bundle, revision): (&str, &ReviewBundle, u64),

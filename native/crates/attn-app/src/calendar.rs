@@ -48,7 +48,7 @@ fn system_hour_cycle() -> HourCycle {
     cycle_of_time_format(&format)
 }
 
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg(any(not(target_os = "macos"), test))]
 fn cycle_of_time_format(format: &str) -> HourCycle {
     match ["%r", "%I", "%l", "%p"].iter().any(|d| format.contains(d)) {
         true => HourCycle::Twelve,

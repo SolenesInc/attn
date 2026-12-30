@@ -677,7 +677,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     /// stopped. Starts the script the first time, and reloads it when its source changed. Its
     /// `ui.image` parts show `pictures`: none where the host shows no pictures. The screen at
     /// `key` keeps the subject it was first `given` for its life.
-    #[allow(clippy::too_many_arguments)]
     pub fn draw_screen(
         &self,
         state: &S,
@@ -801,7 +800,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .is_some_and(|tile| flush_doors_focus(&tile.doors, &tile.screen, tx))
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn draw_source(
         &self,
         key: &K,

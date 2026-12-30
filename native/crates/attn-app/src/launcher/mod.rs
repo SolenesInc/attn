@@ -1156,7 +1156,6 @@ fn request_listing(
     );
 }
 
-#[allow(clippy::too_many_arguments)]
 fn tell_missing(
     state: &mut State,
     which: Which,

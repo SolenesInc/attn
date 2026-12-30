@@ -1,6 +1,10 @@
 use std::path::Path;
 use std::process::ExitCode;
 
+#[expect(
+    clippy::print_stdout,
+    reason = "CLI checker writes JSON problems to stdout"
+)]
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() < 2 {

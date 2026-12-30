@@ -11,7 +11,7 @@ impl WallClock {
         WallClock(Arc::new(read))
     }
 
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "the one read of the system's wall clock"
     )]

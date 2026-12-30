@@ -13,8 +13,6 @@
 //! (Windows on ARM, the first 20 ms of a Windows process while the clock's rate is measured), or the
 //! clock can't be read mid-entry, the budget is wall time, as before.
 
-#![allow(unsafe_code)]
-
 use std::cell::Cell;
 use std::os::raw::c_int;
 use std::time::Duration;

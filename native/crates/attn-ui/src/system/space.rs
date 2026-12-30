@@ -1,7 +1,6 @@
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Space(f32);
 
-#[allow(dead_code)]
 impl Space {
     pub(crate) const S0: Space = Space(0.0);
     pub(crate) const S2: Space = Space(2.0);

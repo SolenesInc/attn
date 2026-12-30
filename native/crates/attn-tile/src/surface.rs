@@ -1227,7 +1227,6 @@ fn step_move(screen: &Rc<Screen>, surface: &Path, id: &str, items: &[String], to
     screen.surface_moved();
 }
 
-#[allow(clippy::too_many_arguments)]
 fn handle_steps_key(
     screen: &Rc<Screen>,
     doors: &SharedDoors,
@@ -1329,7 +1328,6 @@ pub(crate) fn press_key(screen: &Rc<Screen>, _doors: &SharedDoors, ev: &rune::Ke
     handlers.into_iter().any(|handler| handler(screen, ev))
 }
 
-#[allow(clippy::too_many_arguments)]
 fn dispatch_action(
     screen: &Rc<Screen>,
     doors: &SharedDoors,

@@ -29,7 +29,10 @@
 //!   watchdog stops any entry that uses more than 250 ms of its thread's CPU time.
 //! - **Hot reload**: [`Script::reload`] swaps the VM, carrying `saveHotState()` into `loadHotState(state)`.
 
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the scripts' ui library: it sets on Rune's elements what a script's props say"
+)]
 
 use attn_features as _;
 

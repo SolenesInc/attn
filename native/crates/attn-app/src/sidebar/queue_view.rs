@@ -673,7 +673,6 @@ fn gap(key: &str) -> El {
         .a11y_hidden()
 }
 
-#[allow(clippy::too_many_arguments)]
 fn memo_queue_row(
     state: &State,
     a: &QueueAgent,
@@ -741,7 +740,6 @@ fn role_chips(profile: &str, chips: &RoleChips, t: &Tokens) -> El {
         .children(roles)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn role_chip(
     profile: &str,
     key: &str,
@@ -937,7 +935,6 @@ fn filter(state: &State, key: String, t: &Tokens) -> El {
         .child(El::from(system::search_field(input, t)))
 }
 
-#[allow(clippy::too_many_arguments)]
 fn queue_row(
     state: &State,
     key: &str,

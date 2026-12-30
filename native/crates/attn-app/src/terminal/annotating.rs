@@ -143,7 +143,6 @@ pub(crate) struct Shown {
     id: String,
     hovered: bool,
     notice: Option<(String, Bits)>,
-    #[allow(clippy::type_complexity)]
     popup: Option<(
         String,
         Bits,

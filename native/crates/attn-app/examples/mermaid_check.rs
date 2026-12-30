@@ -1,6 +1,10 @@
 use std::io::Read;
 use std::process::ExitCode;
 
+#[expect(
+    clippy::print_stdout,
+    reason = "CLI example writes skipped Mermaid statements to stdout"
+)]
 fn main() -> ExitCode {
     let mut source = String::new();
     if let Err(error) = std::io::stdin().read_to_string(&mut source) {

@@ -72,7 +72,6 @@ fn input(
     text_field(f, edit, field_key, label, placeholder, on_edit, line_box, t)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn text_field(
     f: &Form,
     edit: &TextEdit,

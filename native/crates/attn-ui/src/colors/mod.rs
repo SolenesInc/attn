@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the one door to Rune's colour constructors"
+)]
 
 mod derive;
 mod oklch;

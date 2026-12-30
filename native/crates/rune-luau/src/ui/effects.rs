@@ -1,8 +1,6 @@
 //! `ui.*` props that ride on `El`'s motion and paint builders: `gradient` (with `angle`, `radial`,
 //! `cx`, `cy`), `loop`, `bounce` and a `hoverTransition` in seconds.
 
-#![allow(unsafe_code)]
-
 use std::os::raw::c_int;
 
 use mlua::ffi;

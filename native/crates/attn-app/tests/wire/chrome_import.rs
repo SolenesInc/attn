@@ -191,7 +191,10 @@ impl Scene {
         let work: Rc<RefCell<Vec<Work>>> = Rc::default();
         let asked_for_password: Arc<std::sync::atomic::AtomicUsize> = Arc::default();
         let asked = asked_for_password.clone();
-        #[allow(clippy::arc_with_non_send_sync)]
+        #[expect(
+            clippy::arc_with_non_send_sync,
+            reason = "Chromium expects an Arc callback even though the test work queue is Rc/RefCell"
+        )]
         let away: Arc<dyn Fn(Work)> = Arc::new({
             let work = work.clone();
             move |piece| work.borrow_mut().push(piece)

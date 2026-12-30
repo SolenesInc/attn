@@ -64,4 +64,12 @@ unused_must_use = "deny"
 unfulfilled_lint_expectations = "deny"
 
 [workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+type_complexity = "allow"
+too_many_arguments = "allow"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+print_stdout = "deny"
+todo = "deny"
+unimplemented = "deny"
 disallowed_methods = "deny"

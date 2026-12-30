@@ -1,4 +1,7 @@
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "shared test harness module; each integration test uses a subset"
+)]
 mod world;
 
 use std::collections::BTreeMap;

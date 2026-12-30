@@ -2,6 +2,9 @@ disallowed-methods = [
   { path = "std::thread::sleep", reason = "wait on a signal, or move the Runtime's clock in a test" },
   { path = "std::time::Instant::now", reason = "read monotonic time through Rune's runtime clock, so tests can move it" },
   { path = "std::time::SystemTime::now", reason = "read wall time through attn_client::WallClock, so tests can move it" },
+  { path = "std::time::SystemTime::elapsed", reason = "read wall time through attn_client::WallClock, so tests can move it" },
+  { path = "tokio::time::Instant::now", allow-invalid = true, reason = "read monotonic time through attn_client::Clock, so tests can move it" },
+  { path = "tokio::time::sleep", allow-invalid = true, reason = "wait on attn_client::Clock, so tests can move it" },
   { path = "rune::color::hex", reason = "take colors from attn_ui::colors" },
   { path = "rune::color::oklch", reason = "take colors from attn_ui::colors" },
   { path = "rune::color::oklcha", reason = "take colors from attn_ui::colors" },
@@ -183,5 +186,6 @@ disallowed-methods = [
   { path = "rune::Tx::read_scroll_offset", reason = "Rune answers with a clock that stands at 0: ask through attn_app::reads" },
   { path = "rune::Tx::read_scroll_offset_erased", reason = "Rune answers with a clock that stands at 0: ask through attn_app::reads" },
 ]
+allow-print-in-tests = true
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true

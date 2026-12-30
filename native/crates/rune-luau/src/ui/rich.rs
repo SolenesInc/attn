@@ -1,8 +1,6 @@
 //! `ui.rich(items, props?)`: inline rich text built on `El::spans`, `El::strikes` and
 //! `El::link`.
 
-#![allow(unsafe_code)]
-
 use std::os::raw::c_int;
 
 use mlua::ffi;
@@ -117,7 +115,6 @@ pub(crate) unsafe fn read_segments(
     Ok((content, rich))
 }
 
-#[allow(clippy::too_many_arguments)]
 unsafe fn read_segment(
     state: *mut ffi::lua_State,
     idx: c_int,

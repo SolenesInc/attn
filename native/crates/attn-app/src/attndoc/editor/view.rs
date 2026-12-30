@@ -1455,7 +1455,6 @@ fn block_menu(
 
 const BLOCK_MENU_W: f32 = 220.0;
 
-#[allow(clippy::too_many_arguments)]
 fn block_text_field(
     editor: &AttnDocEditor,
     blk: &Block,
@@ -1573,7 +1572,6 @@ fn slash_move(state: &mut State, editor_key: &str, delta: isize, write: Access, 
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn handle_block_key(
     state: &mut State,
     editor_key: &str,

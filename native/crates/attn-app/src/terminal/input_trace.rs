@@ -226,7 +226,10 @@ impl Default for Epoch {
     }
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a key's hops are timed on the platform's monotonic clock, which no test clock stands in for"
+)]
 pub(crate) fn hop_time() -> Instant {
     Instant::now()
 }
