@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use attn_foundation::launchmodel::LaunchModel;
 use attn_rt::golang::quote;
 
@@ -12,7 +14,7 @@ use super::super::{
     StoredRequest, Wait, applied_in_session, conflict, optional_text, replace, sent_alone_end,
 };
 use super::{
-    Held, InputPlace, InputRow, Kept, Mark, Parked, Placed, Said, SessionRef, Stored, lines_of,
+    EntryMeta, Held, InputPlace, InputRow, Kept, Mark, Parked, Placed, SessionRef, Stored, lines_of,
 };
 use crate::harness::{Choice, TurnUse};
 
@@ -646,7 +648,7 @@ impl Kept {
             stored: Stored::Nowhere,
             shown_from: None,
             lines: lines_of(&add.data),
-            said: Said::of(&add.data),
+            meta: Rc::new(EntryMeta::of(&add.id, &add.data)),
         };
         self.timeline.put(seq, placed);
         self.new_data.insert(add.id, add.data);
@@ -659,7 +661,7 @@ impl Kept {
             let placed = Placed {
                 changed,
                 lines: lines_of(&data),
-                said: Said::of(&data),
+                meta: Rc::new(EntryMeta::of(&id, &data)),
                 ..placed.clone()
             };
             if placed.went_back() {

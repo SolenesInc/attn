@@ -737,3 +737,79 @@ async fn mapper_state_survives_restart_without_growing_the_session_file() {
     assert_eq!(chat.state().await.unwrap(), payload(40));
     log.close().await;
 }
+
+#[tokio::test]
+async fn a_session_without_or_with_a_partial_row_index_reads_identically() {
+    let (folder, log) = new_log();
+    let chat = log.chat("c");
+    for round in 1..=6 {
+        chat.commit(Batch {
+            entries: vec![
+                Change::Add(Add {
+                    id: format!("u/{round}"),
+                    data: Data::User(User {
+                        text: format!("prompt {round}"),
+                        at: round * 1000,
+                        ..User::default()
+                    }),
+                }),
+                Change::Add(Add {
+                    id: format!("a/{round}"),
+                    data: Data::Assistant(Assistant {
+                        text: format!("reply {round}"),
+                        at: round * 1000 + 100,
+                        ..Assistant::default()
+                    }),
+                }),
+                Change::Add(Add {
+                    id: format!("e/{round}"),
+                    data: Data::End(End {
+                        outcome: Outcome::ANSWERED,
+                        at: round * 1000 + 200,
+                        ..End::default()
+                    }),
+                }),
+            ],
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    }
+    let expected_entries = entries(&chat).await;
+    let expected_tree = chat.tree().await.unwrap();
+    assert_eq!(expected_tree.len(), 6);
+    log.close().await;
+
+    let path = folder.path().join("chat-sessions/c.db");
+    let db = Connection::open(&path).unwrap();
+    db.execute("DROP TABLE chat_row_index_v1", []).unwrap();
+    drop(db);
+
+    let dir = folder.path().to_str().unwrap().to_owned();
+    let beside = tokio::task::spawn_blocking(move || {
+        here(|fs| rows_in_session(fs, &dir, "c")).unwrap().unwrap()
+    })
+    .await
+    .unwrap();
+    assert_eq!(beside["entry"].len(), expected_entries.len());
+
+    let log = opened(folder.path());
+    let chat = log.chat("c");
+    assert_eq!(entries(&chat).await, expected_entries);
+    assert_eq!(chat.tree().await.unwrap(), expected_tree);
+    log.close().await;
+
+    let db = Connection::open(&path).unwrap();
+    db.execute(
+        "DELETE FROM chat_row_index_v1 WHERE entry_id > (SELECT MIN(entry_id) + 2 FROM chat_row_index_v1)",
+        [],
+    )
+    .unwrap();
+    drop(db);
+
+    let log = opened(folder.path());
+    let chat = log.chat("c");
+    assert_eq!(entries(&chat).await, expected_entries);
+    assert_eq!(chat.tree().await.unwrap(), expected_tree);
+    log.close().await;
+}

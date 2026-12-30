@@ -4,6 +4,7 @@
 //! run has ended. An entry never changes, so a later change to the row is a new entry with the row's id, and the newest counts.
 
 mod given_up;
+mod index;
 mod old;
 mod reads;
 mod rows;
@@ -11,6 +12,7 @@ mod tree;
 mod writer;
 
 pub use given_up::{STOP_UNSENT, given_back, given_up_end, handed, starts_over, stays, unswitched};
+pub(super) use index::EntryMeta;
 pub(super) use old::Old;
 pub use rows::{Row as KeptRow, Rows as KeptRows};
 
@@ -20,10 +22,11 @@ use std::rc::Rc;
 use attn_rt::gojson::is_default;
 use attn_rt::golang::quote;
 use attnx_kernel::{
-    ConversationId, Document, DocumentAddress, DocumentQuery, EntryId, EntryQuery, History,
-    LatestFork, NewEntry, NewSubmission, Place, Point, ROOT_CONVERSATION, ScanOrder, Scope,
-    Session, SessionError, SubmissionId, Tx, delta,
+    ConversationId, Document, DocumentAddress, DocumentQuery, EntryId, History, LatestFork,
+    NewEntry, NewSubmission, Place, Point, ROOT_CONVERSATION, Scope, Session, SessionError,
+    SubmissionId, Tx, delta,
 };
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use super::go_back::SessionRef;
@@ -34,7 +37,8 @@ use super::{
 };
 use crate::Named;
 use crate::harness::{self, BotTold};
-use tree::{Fork, Line, Said, Tree};
+use index::IndexedRow;
+use tree::{Fork, Line, Tree};
 
 /// Changes of a document until it is stored whole again. An answer of 10,000 lines wrote 653 MB with 16, 298 with 64, 207 with
 /// 256 and 228 with 1,024 (oma, 2026-12-28).
@@ -255,13 +259,21 @@ struct Placed {
     /// Its oldest form that is an entry, from which on a fork shows it.
     shown_from: Option<EntryId>,
     lines: (i64, i64),
-    /// Of a message of the user, unless it went back to them.
-    said: Option<Rc<Said>>,
+    meta: Rc<EntryMeta>,
 }
 
 impl Placed {
     fn went_back(&self) -> bool {
-        self.kind == Kind::User && self.said.is_none()
+        matches!(&*self.meta, EntryMeta::User(user) if user.taken_back)
+    }
+
+    fn said(&self) -> Option<(&str, i64, i64)> {
+        match &*self.meta {
+            EntryMeta::User(user) if !user.taken_back => {
+                Some((&user.words, user.pictures, user.at))
+            }
+            _ => None,
+        }
     }
 }
 
@@ -461,6 +473,7 @@ impl Commits for Session {
 pub(super) struct Kept {
     chat: String,
     session: Session,
+    db: Rc<Connection>,
     small: Small,
     timeline: Timeline,
     marks: Undoable<Mark>,
@@ -476,99 +489,66 @@ pub(super) struct Kept {
     /// The change leaves the live branch, so that no row of it stays open.
     leaves: bool,
     in_a_commit: bool,
+    pending_index: Vec<IndexedRow>,
 }
 
 // pi-durable reads as many at a time.
 const PAGE: usize = 256;
 
 impl Kept {
-    pub(super) async fn load(chat: &str, session: Session) -> Result<Kept> {
+    pub(super) async fn load(
+        chat: &str,
+        session: Session,
+        db: Rc<Connection>,
+        writable: bool,
+    ) -> Result<Kept> {
         let small = Small::read(&session).await?;
         let mut timeline = Timeline::default();
-        let placed = |row: &Row, conversation, stored| -> Result<Placed> {
-            let kind = Kind::read(&row.kind)
-                .ok_or_else(|| format!("unknown entry kind {}", quote(&row.kind)))?;
-            Ok(Placed {
-                id: row.id.as_str().into(),
-                kind,
-                changed: row.changed,
-                conversation,
-                stored,
-                shown_from: match stored {
-                    Stored::Entry(entry) => Some(entry),
-                    _ => None,
-                },
-                lines: row.lines,
-                said: match kind {
-                    Kind::User => Said::of(&row.data()?),
-                    _ => None,
-                },
-            })
-        };
         let mut place = |seq, mut placed: Placed| {
             let older = timeline.take(&placed.id);
             let older = older.and_then(|(_, older)| older.shown_from);
             placed.shown_from = older.or(placed.shown_from);
             timeline.insert(seq, placed);
         };
-        for conversation in small.tree.branches.keys().copied() {
-            let query = EntryQuery {
-                conversation,
-                oldest: None,
-                newest: None,
-                order: Some(ScanOrder::Descending),
-            };
-            let (mut own, mut cursor) = (Vec::new(), None);
-            'reading: loop {
-                let page = session.read(|records| records.scan_entries(query, PAGE, cursor));
-                let page = page.await?;
-                for entry in page.items {
-                    if entry.conversation_id != conversation {
-                        break 'reading;
-                    }
-                    let row: Row = serde_json::from_value(entry.data.unwrap_or_default())?;
-                    own.push((
-                        row.seq,
-                        placed(&row, conversation, Stored::Entry(entry.id))?,
-                    ));
-                }
-                cursor = page.next;
-                if cursor.is_none() {
-                    break;
-                }
-            }
-            for (seq, placed) in own.into_iter().rev() {
+        let by_branch = index::sync_and_load(&db, &small.tree, writable)?;
+        for (_, branch_rows) in by_branch {
+            for (seq, placed) in branch_rows {
                 place(seq, placed);
             }
         }
+        let docs = index::load_documents(&db)?;
         let live = small.tree.live;
-        each::<RowDoc>(&session, |_, RowDoc { kept: row }| {
-            place(row.seq, placed(&row, live, Stored::Document)?);
-            Ok(())
-        })
-        .await?;
+        for (_, row) in docs.rows {
+            let kind = Kind::read(&row.kind)
+                .ok_or_else(|| format!("unknown entry kind {}", quote(&row.kind)))?;
+            let data = row.data()?;
+            let meta = Rc::new(EntryMeta::of(&row.id, &data));
+            place(
+                row.seq,
+                Placed {
+                    id: row.id.as_str().into(),
+                    kind,
+                    changed: row.changed,
+                    conversation: live,
+                    stored: Stored::Document,
+                    shown_from: None,
+                    lines: row.lines,
+                    meta,
+                },
+            );
+        }
         timeline.find_places(&small.tree);
-        let mut marks = BTreeMap::new();
-        each::<MarkDoc>(&session, |id, MarkDoc { kept: mark }| {
-            marks.insert(id, mark);
-            Ok(())
-        })
-        .await?;
-        let mut inputs = BTreeMap::new();
-        each::<InputDoc>(&session, |id, InputDoc { kept: row }| {
-            inputs.insert(id, InputPlace::of(&row));
-            Ok(())
-        })
-        .await?;
-        let mut requests = BTreeMap::new();
-        each::<RequestDoc>(&session, |id, RequestDoc { kept: req }| {
-            requests.insert(id, req);
-            Ok(())
-        })
-        .await?;
+        let marks = docs.marks;
+        let inputs: BTreeMap<String, InputPlace> = docs
+            .inputs
+            .into_iter()
+            .map(|(id, row)| (id, InputPlace::of(&row)))
+            .collect();
+        let requests = docs.requests;
         Ok(Kept {
             chat: chat.into(),
             session,
+            db,
             small,
             timeline,
             marks: Undoable {
@@ -590,6 +570,7 @@ impl Kept {
             new_branch: None,
             leaves: false,
             in_a_commit: false,
+            pending_index: Vec::new(),
         })
     }
 
@@ -779,13 +760,31 @@ impl Kept {
         {
             req.submission_id = sub_id;
         }
+        let mut indexed = Vec::new();
         for (id, stored) in stored {
             let (seq, mut placed) = self.timeline.take(&id).expect("a stored row has a place");
             placed.stored = stored;
             if let Stored::Entry(entry) = stored {
                 placed.shown_from.get_or_insert(entry);
+                indexed.push(IndexedRow {
+                    entry_id: entry,
+                    conversation: placed.conversation,
+                    seq,
+                    id: id.clone(),
+                    kind: placed.kind,
+                    changed: placed.changed,
+                    lines: placed.lines,
+                    meta: placed.meta.clone(),
+                });
             }
             self.timeline.insert(seq, placed);
+        }
+        if self.in_a_commit {
+            self.pending_index.extend(indexed);
+        } else if !indexed.is_empty() || !self.pending_index.is_empty() {
+            let mut batch = std::mem::take(&mut self.pending_index);
+            batch.extend(indexed);
+            index::write_rows(&self.db, &batch)?;
         }
         Ok(())
     }
@@ -839,6 +838,7 @@ impl Kept {
                 let row = self.document::<RowDoc>(id.into()).await?;
                 row.map(|RowDoc { kept: row }| row)
             }
+            Stored::Entry(entry) if !self.in_a_commit => index::read_entry(&self.db, entry)?,
             Stored::Entry(entry) => {
                 let entry = self.session.read(|records| records.entry(entry)).await?;
                 let data = entry.and_then(|stored| stored.entry.data);

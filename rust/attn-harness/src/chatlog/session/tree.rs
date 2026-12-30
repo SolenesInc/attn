@@ -29,7 +29,7 @@ const TURNS: [Kind; 6] = [
 ];
 
 /// How much of a message the tree tells: more than one line of the desktop's column of 700 points.
-const SAID_CHARS: usize = 200;
+pub(super) const SAID_CHARS: usize = 200;
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Tree {
@@ -177,29 +177,6 @@ impl Line {
     pub fn shows(&self, seq: i64, row: &Placed) -> bool {
         let mut parts = self.0.iter();
         parts.any(|(branch, until)| row.conversation == *branch && seq <= *until)
-    }
-}
-
-/// What the tree tells of a message.
-pub(super) struct Said {
-    words: String,
-    pictures: i64,
-    at: i64,
-}
-
-impl Said {
-    pub fn of(data: &Data) -> Option<Rc<Said>> {
-        let Data::User(user) = data else {
-            return None;
-        };
-        if data.is_taken_back() {
-            return None;
-        }
-        Some(Rc::new(Said {
-            words: words(data).chars().take(SAID_CHARS).collect(),
-            pictures: user.pictures.len() as i64,
-            at: user.at,
-        }))
     }
 }
 
@@ -530,13 +507,15 @@ impl Kept {
         let places = places.map(|(place, after)| {
             let extent = extents.remove(place).unwrap_or_default();
             let lines = extent.lines;
-            let said = self.timeline.rows[place].said.as_deref();
+            let said = self.timeline.rows[place].said();
             TreePlace {
                 entry: *place,
                 after: *after,
-                said: said.map(|said| said.words.clone()).unwrap_or_default(),
-                pictures: said.map_or(0, |said| said.pictures),
-                at: said.map_or(0, |said| said.at),
+                said: said
+                    .map(|(words, _, _)| words.to_owned())
+                    .unwrap_or_default(),
+                pictures: said.map_or(0, |(_, pictures, _)| pictures),
+                at: said.map_or(0, |(_, _, at)| at),
                 added: lines.0,
                 removed: lines.1,
                 why_not: match *place == live {

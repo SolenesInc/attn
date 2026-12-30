@@ -305,8 +305,9 @@ impl Open {
 
     async fn over(chat: &str, db: Connection, checkpoints: Checkpoints) -> Result<Open> {
         let (session, db) = session_over(db, TransactionBehavior::Immediate).await?;
+        let kept = Kept::load(chat, session.clone(), db.clone(), true).await?;
         Ok(Open {
-            shelf: Rc::new(Shelf::new(Kept::load(chat, session.clone()).await?)),
+            shelf: Rc::new(Shelf::new(kept)),
             session,
             driving: Vec::new(),
             db,
@@ -957,7 +958,10 @@ pub fn rows_in_session(fs: &Fs, dir: &str, chat: &str) -> Result<Option<KeptRows
     let read = async {
         let (session, db) = session_over(db, TransactionBehavior::Deferred).await?;
         let _one_commit = db.unchecked_transaction()?;
-        Kept::load(chat, session).await?.rows().await
+        Kept::load(chat, session, db.clone(), false)
+            .await?
+            .rows()
+            .await
     };
     one_thread()?.block_on(read).map(Some)
 }

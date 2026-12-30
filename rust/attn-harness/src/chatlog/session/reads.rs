@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use attn_rt::golang::quote;
 use attnx_kernel::ROOT_CONVERSATION;
 
 use super::super::go_back::Side;
@@ -8,7 +9,7 @@ use super::super::{
     CompactTrigger, Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, NoticeEvent,
     Outcome, RUN_KINDS, Read, Result, Speech, StepState, StoredRequest, from_text,
 };
-use super::{Kept, Placed};
+use super::{Kept, Placed, Stored, index};
 use crate::RawJson;
 use crate::harness::BotTold;
 
@@ -23,11 +24,73 @@ impl Kept {
         })
     }
 
-    async fn read<'a>(&'a self, rows: impl Iterator<Item = (i64, &'a Placed)>) -> Result<Read> {
-        let mut entries = Vec::new();
-        for (seq, placed) in rows {
-            entries.push(self.entry_of(seq, placed).await?);
+    pub(super) async fn entries_of<'a>(
+        &'a self,
+        rows: impl IntoIterator<Item = (i64, &'a Placed)>,
+    ) -> Result<Vec<Entry>> {
+        let list: Vec<(i64, &Placed)> = rows.into_iter().collect();
+        if list.is_empty() {
+            return Ok(Vec::new());
         }
+        if self.in_a_commit || list.len() == 1 {
+            let mut entries = Vec::with_capacity(list.len());
+            for (seq, placed) in list {
+                entries.push(self.entry_of(seq, placed).await?);
+            }
+            return Ok(entries);
+        }
+        let mut entry_ids = Vec::new();
+        let mut doc_keys = Vec::new();
+        for &(_, placed) in &list {
+            if self.new_data.contains_key(&*placed.id) {
+                continue;
+            }
+            match placed.stored {
+                Stored::Entry(id) => entry_ids.push(id),
+                Stored::Document => doc_keys.push(&*placed.id),
+                Stored::Nowhere => {}
+            }
+        }
+        let fetched_entries = index::batch_entries(&self.db, &entry_ids)?;
+        let fetched_docs = index::batch_row_docs(&self.db, &doc_keys)?;
+        let mut entries = Vec::with_capacity(list.len());
+        for (seq, placed) in list {
+            let data = if let Some(data) = self.new_data.get(&*placed.id) {
+                data.clone()
+            } else {
+                match placed.stored {
+                    Stored::Entry(id) => fetched_entries
+                        .get(&id)
+                        .ok_or_else(|| {
+                            format!("chatlog: entry {} is not stored", quote(&placed.id))
+                        })?
+                        .data()?,
+                    Stored::Document => fetched_docs
+                        .get(&*placed.id)
+                        .ok_or_else(|| {
+                            format!("chatlog: entry {} is not stored", quote(&placed.id))
+                        })?
+                        .data()?,
+                    Stored::Nowhere => {
+                        return Err(
+                            format!("chatlog: entry {} is not stored", quote(&placed.id)).into(),
+                        );
+                    }
+                }
+            };
+            entries.push(Entry {
+                seq,
+                id: placed.id.to_string(),
+                changed: placed.changed,
+                data: Arc::new(data),
+                versions: self.timeline.versions(seq),
+            });
+        }
+        Ok(entries)
+    }
+
+    async fn read<'a>(&'a self, rows: impl Iterator<Item = (i64, &'a Placed)>) -> Result<Read> {
+        let entries = self.entries_of(rows).await?;
         let head = &self.small.head;
         Ok(Read {
             position: head.position,
