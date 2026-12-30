@@ -12,7 +12,7 @@ use super::module_kept_data::{data_changed, every_module_of, keep_data};
 use super::module_messages::take_messages;
 use super::module_screens::in_a_window_beside_an_agent;
 
-const FILES: [(&str, &str); 4] = [
+const FILES: [(&str, &str); 5] = [
     (
         "board.luau",
         include_str!("../../../../../internal/modules/builtin/draw/board.luau"),
@@ -20,6 +20,10 @@ const FILES: [(&str, &str); 4] = [
     (
         "hand.luau",
         include_str!("../../../../../internal/modules/builtin/draw/hand.luau"),
+    ),
+    (
+        "kinds.luau",
+        include_str!("../../../../../internal/modules/builtin/draw/kinds.luau"),
     ),
     (
         "letters.luau",
@@ -138,6 +142,26 @@ impl Board {
         self.world.settle();
         self.world
             .gesture(|app| app.click(Target::role("menu-item").name(to)));
+        self.world.settle();
+    }
+
+    /// Pulls a selection around the whole page, which the Board shows in the middle.
+    fn select_all(&mut self) {
+        let body = Target::key("module.module-tile.body");
+        let [x, y, w, h] = self.world.screen().bounds(body).expect("the board shows");
+        let (from, to) = ((x + 6.0, y + h - 84.0), (x + w - 6.0, y + 6.0));
+        self.world.gesture(|app| app.drag_from(from, to));
+        self.world.gesture(|app| app.release(to));
+        self.world.settle();
+    }
+
+    fn drags_all(&mut self) {
+        self.click_beside_the_items();
+        self.select_all();
+        let (x, y) = self.middle();
+        self.world
+            .gesture(|app| app.drag_from((x, y), (x + 30.0, y)));
+        self.world.gesture(|app| app.release((x + 60.0, y + 30.0)));
         self.world.settle();
     }
 
@@ -519,6 +543,232 @@ fn a_nearly_full_page_shows_all_its_strokes_again_after_another_page() {
         board.opens_board(from, to);
         assert!(!board.shows("not drawn"), "{to} after {from}");
         assert!(!board.shows("stopped"), "{to} after {from}");
+    }
+}
+
+#[test]
+fn a_long_note_opens_after_a_nearly_full_page() {
+    let line = "The orders service writes each order to the queue";
+    let text = [line; 40].join("\n");
+    let note = json!({"note-1": {"type": "text", "x": 0, "y": 0, "text": text, "z": 1}});
+    let mut board = Board::beside(written(198, 200), note);
+    for (from, to) in [("Plan", "Costs"), ("Costs", "Plan")] {
+        board.opens_board(from, to);
+        assert!(!board.shows("not drawn"), "{to} after {from}");
+        assert!(!board.shows("stopped"), "{to} after {from}");
+    }
+}
+
+/// Answers the Board's changes as a home does that keeps them, beside `items`.
+fn keep_again(board: &mut Board, items: Value) {
+    let kept = keep_data(&board.world, "draw");
+    let mut data = board.kept.lock().unwrap().clone();
+    data["items"]["plan"] = items;
+    *kept.lock().unwrap() = data;
+    board.kept = kept;
+}
+
+fn line(x: i64, y: i64) -> Value {
+    json!({"type": "pen", "x": x, "y": y, "points": [0, 0, 60, 20, 120, 40], "z": 1})
+}
+
+#[test]
+fn an_undo_leaves_a_stroke_that_an_agent_moved_since_and_a_move_keeps_the_color_an_agent_gave() {
+    let mut board = Board::with(json!({"pen-1": line(0, 0)}));
+    board.drags_all();
+    let moved = board.items()["pen-1"].clone();
+    assert_ne!(moved["x"], json!(0));
+    board.agent_changes("pen-1", Some(line(700, 300)));
+    board.press("u");
+    assert_eq!(board.items(), json!({"pen-1": line(700, 300)}));
+    assert!(board.shows("changed since: pen-1"));
+
+    let mut board = Board::with(json!({"pen-1": line(0, 0)}));
+    board.drags_all();
+    let mut red = board.items()["pen-1"].clone();
+    red["color"] = json!("error");
+    board.agent_changes("pen-1", Some(red.clone()));
+    board.press("u");
+    red["x"] = json!(0);
+    red["y"] = json!(0);
+    assert_eq!(board.items(), json!({"pen-1": red}));
+}
+
+#[test]
+fn a_stroke_whose_move_the_home_refuses_is_back_where_it_was() {
+    let old = json!({"pen-1": line(0, 0)});
+    let mut board = Board::with(old.clone());
+    board.world.daemon.on("change_module_data", |request| {
+        vec![json!({
+            "event": "change_module_data_result", "request_id": request["request_id"],
+            "success": false, "error": "the disk is full"
+        })]
+    });
+    board.drags_all();
+    assert!(board.shows("Not saved"));
+    keep_again(&mut board, old.clone());
+    board.drags_all();
+    let once = board.items()["pen-1"].clone();
+
+    let mut other = Board::with(old);
+    other.drags_all();
+    assert_eq!(once, other.items()["pen-1"]);
+}
+
+#[test]
+fn a_move_sent_again_leaves_a_later_move_of_the_same_stroke() {
+    let mut board = Board::with(json!({"pen-1": line(0, 0)}));
+    let data = board.kept.lock().unwrap().clone();
+    board.world.daemon.on("change_module_data", |_| Vec::new());
+    board.drags_all();
+    keep_again(&mut board, data["items"]["plan"].clone());
+    board.world.daemon.disconnect();
+    board.world.settle();
+    board.world.advance(Duration::from_secs(1));
+    board.world.settle();
+    (board.world.daemon).emit(every_module_of("work", [(draw(), data)]));
+    board.world.settle();
+    board.press("l");
+    for _ in 0..20 {
+        board.world.advance(Duration::from_secs(1));
+        board.world.settle();
+    }
+    let at = board.items()["pen-1"].clone();
+    assert_eq!((&at["x"], &at["y"]), (&json!(60), &json!(25)));
+}
+
+#[test]
+fn a_page_that_was_moved_is_saved_whole_while_the_board_is_out_of_sight() {
+    let stroke = |n: usize| {
+        let at = json!({"type": "pen", "x": n % 40 * 20, "y": n / 40 * 20, "points": [0, 0, 18, 14], "z": n});
+        (format!("pen-{n}"), at)
+    };
+    let page = Value::Object((0..800).map(stroke).collect());
+    let mut board = Board::with(page.clone());
+    board.select_all();
+    let (x, y) = board.middle();
+    board
+        .world
+        .gesture(|app| app.drag_from((x, y), (x + 30.0, y)));
+    let waiting = |board: &Board| {
+        let items = board.items();
+        let still = |id: &&String| items[&id[..]]["x"] == page[&id[..]]["x"];
+        page.as_object().unwrap().keys().filter(still).count()
+    };
+    (board.world).gesture_in_motion(|app| app.release((x + 60.0, y + 30.0)));
+    (board.world).gesture_in_motion(|app| {
+        app.update(|state, tx| {
+            attn_app::dispatch(state, attn_app::Action::SessionGoToDashboard, tx);
+        });
+    });
+    let body = Target::key("module.module-tile.body");
+    assert!(
+        board.world.screen().bounds(body).is_none(),
+        "the Board still shows"
+    );
+    let hidden_with = waiting(&board);
+    assert!(hidden_with > 0, "all was saved before the Board was hidden");
+    for _ in 0..80 {
+        board.world.advance(Duration::from_millis(16));
+        board.world.settle();
+    }
+    assert_eq!(waiting(&board), 0, "of {hidden_with}");
+}
+
+#[test]
+fn a_whole_page_of_small_strokes_moves_and_takes_a_color_as_one_and_undo_brings_it_back() {
+    let stroke = |n: usize| {
+        let at = json!({"type": "pen", "x": n % 40 * 20, "y": n / 40 * 20, "points": [0, 0, 18, 14], "z": n, "note": n});
+        (format!("pen-{n}"), at)
+    };
+    let page = Value::Object((0..800).map(stroke).collect());
+    let mut board = Board::with(page.clone());
+    board.select_all();
+    let (x, y) = board.middle();
+    board
+        .world
+        .gesture(|app| app.drag_from((x, y), (x + 30.0, y)));
+    board.world.gesture(|app| app.release((x + 60.0, y + 30.0)));
+    board.world.settle();
+    let moved = board.items();
+    let by = |id: &str, field: &str| {
+        moved[id][field].as_f64().unwrap() - page[id][field].as_f64().unwrap()
+    };
+    let first = (by("pen-0", "x"), by("pen-0", "y"));
+    assert!(first.0 > 0.0 && first.1 > 0.0, "{first:?}");
+    for id in page.as_object().unwrap().keys() {
+        assert_eq!((by(id, "x"), by(id, "y")), first, "{id}");
+        assert_eq!(moved[id]["points"], page[id]["points"]);
+        assert_eq!(moved[id]["note"], page[id]["note"]);
+    }
+
+    board.press("5");
+    let red = |items: &Value| {
+        let items = items.as_object().unwrap().values();
+        items.filter(|it| it["color"] == "error").count()
+    };
+    assert_eq!(red(&board.items()), 800);
+    board.press("u");
+    assert_eq!(red(&board.items()), 0);
+    board.press("u");
+    for (id, was) in page.as_object().unwrap() {
+        let now = &board.items()[id];
+        assert_eq!((&now["x"], &now["y"]), (&was["x"], &was["y"]), "{id}");
+    }
+}
+
+#[test]
+fn a_full_page_stays_drawn_while_much_of_it_is_erased_or_moved() {
+    let stroke = |n: usize| {
+        let points: Vec<_> = (0..1850).flat_map(|i| [i * 2 / 5, i % 5]).collect();
+        let at = json!({"type": "pen", "x": 0, "y": n * 40, "points": points, "z": n});
+        (format!("pen-{n}"), at)
+    };
+    let page = Value::Object((0..21).map(stroke).collect());
+    for (chord, moves) in [("e", false), ("v", true)] {
+        let mut board = Board::with(page.clone());
+        board.click_beside_the_items();
+        board.press(chord);
+        if moves {
+            board.select_all();
+        }
+        assert!(!board.shows("stopped"), "after {chord}");
+        let drags = if moves { 4 } else { 1 };
+        for _ in 0..drags {
+            let (x, y) = board.middle();
+            let far = |step: i32| (x + 10.0, y + 4.0 * step as f32);
+            board.world.gesture(|app| app.drag_from((x, y), far(1)));
+            for step in 2..110 {
+                board.world.gesture(|app| app.move_to(far(step)));
+            }
+            board.world.settle();
+            assert!(!board.shows("stopped"), "held after {chord}");
+            board.world.gesture(|app| app.release(far(109)));
+            board.world.settle();
+            assert!(!board.shows("stopped"), "let go after {chord}");
+        }
+        let left = board.items();
+        let count = left.as_object().unwrap().len();
+        assert!(
+            if moves { count == 21 } else { count < 13 },
+            "{chord} left {count}"
+        );
+        if moves {
+            let still = |id: &String| left[id]["y"] == page[id]["y"];
+            assert_eq!(
+                left.as_object()
+                    .unwrap()
+                    .keys()
+                    .filter(|id| still(id))
+                    .count(),
+                0
+            );
+        }
+        assert!(left != page, "{chord}");
+        for _ in 0..drags {
+            board.press("u");
+        }
+        assert!(board.items() == page, "{chord}, undone");
     }
 }
 

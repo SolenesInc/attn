@@ -78,7 +78,7 @@ function letters.scratch(n: number): { number }
 	return list
 end
 
-export type Laid = { lines: { { chars: { string }, w: number } }, w: number, h: number, size: number }
+export type Laid = { lines: { { chars: { string }, w: number } }, w: number, h: number, size: number, weight: number? }
 
 function letters.lay(text: string, size: number, room: number?): Laid
 	local clean = if utf8.len(text) then text else string.gsub(text, "[\128-\255]", "?")
@@ -107,6 +107,25 @@ function letters.lay(text: string, size: number, room: number?): Laid
 		add(line)
 	end
 	return { lines = lines, w = widest, h = #lines * size * letters.LINE, size = size }
+end
+
+--- The most points that `letters.draw` puts on a canvas for `laid`, at any zoom.
+function letters.weight(laid: Laid): number
+	if laid.weight then
+		return laid.weight
+	end
+	local weight = #laid.lines
+	for _, line in laid.lines do
+		for _, ch in line.chars do
+			if ch ~= " " then
+				for _, stroke in glyph(ch).fine do
+					weight += #stroke / 2
+				end
+			end
+		end
+	end
+	laid.weight = weight
+	return weight
 end
 
 function letters.draw(canvas: any, laid: Laid, x: number, y: number, zoom: number, center: number?, ink: any): number

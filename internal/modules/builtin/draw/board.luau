@@ -4,19 +4,19 @@ local attn = require("@attn/attn")
 local store = require("@attn/store")
 local rough = require("./rough")
 local letters = require("./letters")
+local kinds = require("./kinds")
 
 local from_attn = store.of("attn")
 
 type Item = { [string]: any }
-type Changes = { [string]: { before: Item | false, after: Item | false } }
+type Change = { before: Item | false, after: Item | false }
+type Changes = { [string]: Change }
+--- Strokes that keep their points: how far all of them move and the `spot` where each was left, or their new color and
+--- the one each had.
+type Strokes = { dx: number, dy: number, spots: { [string]: number }, color: string?, had: { [string]: string } }
+type Step = { changes: Changes, strokes: Strokes }
 
-local COLORS = { "text", "accent", "success", "warning", "error", "muted" }
-local FILLS = { "none", "light", "hatch" }
 local LOOSE: { [string]: number } = { neat = 0, hand = 1.3, loose = 2.8 }
-local KINDS: { [string]: string } = {
-	box = "box", rectangle = "box", ellipse = "ellipse", circle = "ellipse", database = "database",
-	arrow = "arrow", line = "arrow", text = "text", pen = "pen", freedraw = "pen",
-}
 local SHAPE = { box = true, ellipse = true, database = true }
 local TOOLS = {
 	{ key = "v", tool = "select", says = "Select, move and resize" },
@@ -27,7 +27,7 @@ local TOOLS = {
 	{ key = "e", tool = "eraser", says = "Eraser" },
 	{ key = "t", tool = "text", says = "Text" },
 }
-local INK, LABEL, WRITING = 1.8, 18, 20
+local INK = 1.8
 local WORLD = 20000
 local PAPER = { x = 0, y = 0, w = 800, h = 1130 }
 local ON_PAPER: { [string]: string } = {
@@ -59,17 +59,19 @@ local editing: { id: string, key: string, was: string, filled: boolean }? = nil
 local texts = 0
 local menu: string? = nil
 local naming: string? = nil
-local undone: { Changes } = {}
-local done: { Changes } = {}
+local undone: { Step } = {}
+local done: { Step } = {}
 local said, said_at = "", 0
 local sending = false
 local names_shown = false
 local last_down = { at = 0, id = "" }
 
-type Own = { value: Item | false, item: Item?, n: number, known: { [string]: boolean } }
+--- What the person made of an item, until the home has it. A stroke that keeps its points has no value until `value_of`
+--- puts together what the home has and where the stroke is now.
+type Own = { value: (Item | false)?, item: Item?, known: { [string]: boolean }?, sent: boolean?, only: string? }
 type Watched = {
 	list: any, parsed: { [string]: Item }, why: { [string]: string }, touched: { [string]: boolean }, added: number,
-	mine: { [string]: Own }, written: { [string]: string }, done: { Changes }, undone: { Changes },
+	mine: { [string]: Own }, written: { [string]: string }, done: { Step }, undone: { Step },
 }
 local watched: { [string]: Watched } = {}
 local held, arrows = 0, 0
@@ -78,7 +80,6 @@ local items: { [string]: Item } = {}
 local order: { string } = {}
 local mine: { [string]: Own } = {}
 local written: { [string]: string } = {}
-local writes = 0
 local bad: { string } = {}
 local unplaced = false
 local fitted, fitting = 0, 0
@@ -97,42 +98,8 @@ local painted = 0
 local painted_ids: { string } = {}
 local painted_as: { [string]: Item } = {}
 local lacks = false
-local shapes: { [string]: { sign: string, lines: rough.Lines, hatch: rough.Lines? } } = {}
-
-local function sign(value: any): string
-	if type(value) ~= "table" then
-		return tostring(value)
-	end
-	if #value > 0 then
-		local parts = table.create(#value)
-		for i, v in value do
-			parts[i] = tostring(v)
-		end
-		return "[" .. table.concat(parts, ",") .. "]"
-	end
-	local keys = {}
-	for k in value do
-		table.insert(keys, tostring(k))
-	end
-	table.sort(keys)
-	for i, k in keys do
-		keys[i] = k .. "=" .. sign(value[k])
-	end
-	return "{" .. table.concat(keys, ";") .. "}"
-end
-
-local function number(v: any): number?
-	if type(v) == "number" and v == v and math.abs(v) < 1e6 then
-		return v
-	end
-	return nil
-end
-
-local function one_of(v: any, choices: { string }, otherwise: string): string
-	return if type(v) == "string" and table.find(choices, v) then v else otherwise
-end
-
-local STROKE = { __index = { kind = "pen", text = "", color = "text", fill = "none", size = LABEL } }
+type Shape = { sign: string, lines: rough.Lines, hatch: rough.Lines?, weight: number }
+local shapes: { [string]: Shape } = {}
 
 local function points_of(packed: buffer): { number }
 	local out = table.create(buffer.len(packed) // 4)
@@ -140,76 +107,6 @@ local function points_of(packed: buffer): { number }
 		out[i] = buffer.readf32(packed, i * 4 - 4)
 	end
 	return out
-end
-
---- A stroke, of which a page holds thousands: it keeps only what differs from other strokes, and its points packed.
-local function parse_stroke(id: string, raw: any): (Item?, string?)
-	local x, y, points = number(raw.x), number(raw.y), raw.points
-	if not (x and y) then
-		return nil, "needs x and y"
-	end
-	if type(points) ~= "table" or #points < 2 or #points % 2 == 1 then
-		return nil, "needs points, as x and y in turn"
-	end
-	local w, h = 1, 1
-	local packed = buffer.create(#points * 4)
-	for i, p in points do
-		if not number(p) then
-			return nil, "has a point that is not a number"
-		end
-		buffer.writef32(packed, i * 4 - 4, p)
-		if i % 2 == 1 then w = math.max(w, p) else h = math.max(h, p) end
-	end
-	local color = one_of(raw.color, COLORS, "text")
-	return setmetatable({
-		id = id, x = x, y = y, w = w, h = h, z = number(raw.z) or 1e6, points = packed,
-		color = if color ~= "text" then color else nil,
-	}, STROKE) :: any, nil
-end
-
-local function parse(id: string, raw: any): (Item?, string?)
-	if type(raw) ~= "table" then
-		return nil, "is not an object"
-	end
-	local kind = KINDS[raw.type]
-	if not kind then
-		return nil, "has no type that the board knows"
-	end
-	if kind == "pen" then
-		return parse_stroke(id, raw)
-	end
-	local it: Item = {
-		id = id, kind = kind,
-		x = number(raw.x), y = number(raw.y), w = number(raw.w) or number(raw.width), h = number(raw.h) or number(raw.height),
-		text = if type(raw.text) == "string" then raw.text else "",
-		color = one_of(raw.color, COLORS, "text"),
-		fill = one_of(raw.fill, FILLS, "none"),
-		z = number(raw.z) or 1e6,
-	}
-	it.fill_color = one_of(raw.fill_color, COLORS, it.color)
-	it.size = math.clamp(number(raw.size) or (if kind == "text" then WRITING else LABEL), 6, 200)
-	if kind == "arrow" then
-		it.from = if type(raw.from) == "string" then raw.from else nil
-		it.to = if type(raw.to) == "string" then raw.to else nil
-		it.x2, it.y2 = number(raw.x2), number(raw.y2)
-		if not (it.from or (it.x and it.y)) or not (it.to or (it.x2 and it.y2)) then
-			return nil, "needs from or x, y, and to or x2, y2"
-		end
-		it.laid = if it.text ~= "" then letters.lay(it.text, it.size - 2, 180) else nil
-		return it
-	end
-	if not (it.x and it.y) then
-		return nil, "needs x and y"
-	end
-	if kind == "text" then
-		it.laid = letters.lay(it.text, it.size, it.w)
-		it.w, it.h = math.max(it.laid.w, 10), it.laid.h
-	else
-		it.laid = if it.text ~= "" then letters.lay(it.text, it.size, math.max((it.w or 180) - 20, 40)) else nil
-		it.w = math.max(it.w or (if it.laid then it.laid.w + 40 else 160), 8)
-		it.h = math.max(it.h or 70, if it.laid then it.laid.h + (if kind == "database" then 40 else 12) else 8)
-	end
-	return it
 end
 
 local function watch(on: string): Watched
@@ -222,37 +119,16 @@ local function watch(on: string): Watched
 		order = function(raw, _, id)
 			if on == page and on == loaded then
 				w.added += if w.parsed[id] or w.why[id] then 0 else 1
-				w.parsed[id], w.why[id] = parse(id, raw)
+				w.parsed[id], w.why[id] = kinds.parse(id, raw)
 			else
 				w.parsed[id], w.why[id] = nil, nil
 			end
 			w.touched[id] = if on == loaded then true else nil
-			return { "all", type(raw) == "table" and number(raw.z) or 1e6, id }
+			return { "all", type(raw) == "table" and kinds.number(raw.z) or 1e6, id }
 		end,
 	})
 	watched[on] = w
 	return w
-end
-
-local function inside(it: Item, x: number, y: number, room: number): boolean
-	return x >= it.x - room and y >= it.y - room and x <= it.x + it.w + room and y <= it.y + it.h + room
-end
-
-local function edge(it: Item, tx: number, ty: number): (number, number)
-	local cx, cy = it.x + it.w / 2, it.y + it.h / 2
-	local dx, dy = tx - cx, ty - cy
-	local long = math.sqrt(dx * dx + dy * dy)
-	if long < 1 then
-		return cx, cy
-	end
-	local t
-	if it.kind == "ellipse" then
-		t = 1 / math.sqrt((dx / (it.w / 2)) ^ 2 + (dy / (it.h / 2)) ^ 2)
-	else
-		t = math.min(if dx == 0 then math.huge else it.w / 2 / math.abs(dx), if dy == 0 then math.huge else it.h / 2 / math.abs(dy))
-	end
-	t += 6 / long
-	return cx + dx * math.min(t, 1), cy + dy * math.min(t, 1)
 end
 
 local function ends(it: Item, moved: ((string) -> Item?)?): (number, number, number, number)
@@ -270,10 +146,10 @@ local function ends(it: Item, moved: ((string) -> Item?)?): (number, number, num
 	end
 	local ax, ay, bx, by = x1, y1, x2, y2
 	if a then
-		ax, ay = edge(a, x2, y2)
+		ax, ay = kinds.edge(a, x2, y2)
 	end
 	if b then
-		bx, by = edge(b, x1, y1)
+		bx, by = kinds.edge(b, x1, y1)
 	end
 	if a and b then
 		for _, other in items do
@@ -300,29 +176,6 @@ local function holds(r: Region, it: Item): boolean
 	return x >= r.x + 4 and y >= r.y + 4 and x + w <= r.x + r.w - 4 and y + h <= r.y + r.h - 4
 end
 
-local function looks_as(a: Item, b: Item): boolean
-	if a == b then
-		return true
-	elseif a.kind ~= b.kind then
-		return false
-	end
-	for k, v in a do
-		if k == "points" then
-			if buffer.tostring(v) ~= buffer.tostring(b.points) then
-				return false
-			end
-		elseif k ~= "laid" and v ~= b[k] then
-			return false
-		end
-	end
-	for k, v in b do
-		if k ~= "points" and k ~= "laid" and v ~= a[k] then
-			return false
-		end
-	end
-	return true
-end
-
 local function meets(r: Region, it: Item): boolean
 	local x, y, w, h = box_of(it)
 	return x < r.x + r.w and y < r.y + r.h and x + w > r.x and y + h > r.y
@@ -346,7 +199,7 @@ local function outdated(suspects: { [string]: boolean }): boolean
 	end
 	for id in suspects do
 		local was, now = painted_as[id], items[id]
-		if was and now and not looks_as(was, now) then
+		if was and now and not kinds.looks_as(was, now) then
 			return true
 		end
 	end
@@ -383,10 +236,34 @@ local function drop_arrows_without_an_end()
 	end
 end
 
+--- Puts the place and color of a stroke in its saved value, or `only` one of them when an agent may have changed the other.
+local function put_stroke(value: any, it: Item, only: string?)
+	if only ~= "color" then
+		value.x, value.y = it.x, it.y
+	end
+	if only ~= "place" then
+		value.color = if it.color ~= "text" or value.color then it.color else nil
+	end
+end
+
+local function value_of(on: string, id: string, own: Own): Item | false
+	local value = own.value
+	if value == nil then
+		local base: any = store.read.value("items", on, id)
+		value = if base then table.clone(base) else false
+		local it: any = own.item
+		if value then
+			put_stroke(value, it, own.only)
+		end
+		own.value = value
+	end
+	return value :: Item | false
+end
+
 local function saved(id: string): Item | false
 	local own = mine[id]
 	if own then
-		return own.value
+		return value_of(page :: string, id, own)
 	end
 	if not page then
 		return false
@@ -407,7 +284,7 @@ local function read_again(on: string, w: Watched, ids: { string })
 				attn.everyFrame(true)
 				return
 			end
-			w.parsed[id], w.why[id] = parse(id, store.read.value("items", on, id))
+			w.parsed[id], w.why[id] = kinds.parse(id, store.read.value("items", on, id))
 		end
 	end
 end
@@ -421,7 +298,9 @@ end
 local function notice(w: Watched, id: string)
 	local echo = written[id]
 	written[id] = nil
-	if os.clock() - opened_at > 2 and not (echo and w.parsed[id] and echo == sign(saved(id))) then
+	if os.clock() - opened_at <= 2 then
+		unplaced = unplaced or not (echo or live)
+	elseif not (echo and w.parsed[id] and echo == kinds.sign(saved(id))) then
 		glow[id] = os.clock()
 		unseen_ids[id] = true
 		attn.everyFrame(true)
@@ -439,10 +318,24 @@ local function suspects_of(w: Watched): { [string]: boolean }
 	return out
 end
 
+--- The changed items of a page, whose own changes `own` holds.
+type Unsent = { on: string, own: { [string]: Own }, written: { [string]: string }, ids: { string } }
+--- What waits to be sent, the oldest first, and how many tasks send.
+local unsent = { all = {} :: { Unsent }, senders = 0 }
+
+--- A table that held a whole page stays that large when it is emptied, so these start anew.
 local function settle(w: Watched)
 	w.added = 0
-	table.clear(w.touched)
-	table.clear(freed)
+	w.touched, freed = {}, {}
+	if next(mine) == nil and unsent.senders == 0 and #unsent.all == 0 then
+		w.mine, w.written = {}, {}
+		mine, written = w.mine, w.written
+	end
+end
+
+--- Whether the home has the item. Reading all of a stroke would copy its points.
+local function holds_item(on: string, id: string): boolean
+	return store.read.value("items", on, id, "type") ~= nil or store.read.value("items", on, id) ~= nil
 end
 
 --- Takes over the items that changed without going through all others. Returns false when it cannot.
@@ -451,7 +344,7 @@ local function sync_changed(w: Watched): boolean
 	local suspects = suspects_of(w)
 	local removed = 0
 	for id in suspects do
-		if (w.parsed[id] or w.why[id]) and store.read.value("items", page, id) == nil then
+		if (w.parsed[id] or w.why[id]) and not holds_item(page :: string, id) then
 			w.parsed[id], w.why[id] = nil, nil
 			removed += 1
 		end
@@ -497,7 +390,9 @@ local function sync_changed(w: Watched): boolean
 		table.insert(order, id)
 	end
 	for id in w.touched do
-		if not mine[id] then
+		if mine[id] then
+			written[id] = nil
+		else
 			notice(w, id)
 		end
 	end
@@ -551,7 +446,9 @@ local function sync()
 		elseif not own and w.why[id] then
 			table.insert(bad, `{id} {w.why[id]}`)
 		end
-		if w.touched[id] and not own then
+		if w.touched[id] and own then
+			written[id] = nil
+		elseif w.touched[id] then
 			notice(w, id)
 		end
 	end
@@ -611,7 +508,7 @@ local function hit(x: number, y: number, only_shapes: boolean?): string?
 				end
 			end
 		elseif it.kind == "pen" then
-			if not only_shapes and inside(it, x, y, room) then
+			if not only_shapes and kinds.inside(it, x, y, room) then
 				local p = points_of(it.points)
 				for k = 1, #p - 3, 2 do
 					if away(x - it.x, y - it.y, p[k], p[k + 1], p[k + 2], p[k + 3]) < room then
@@ -619,7 +516,7 @@ local function hit(x: number, y: number, only_shapes: boolean?): string?
 					end
 				end
 			end
-		elseif inside(it, x, y, if only_shapes then room else 0) then
+		elseif kinds.inside(it, x, y, if only_shapes then room else 0) then
 			return it.id
 		end
 	end
@@ -631,7 +528,30 @@ local function style(): string
 	return if type(record) == "table" and LOOSE[record.style] then record.style else "hand"
 end
 
-local function shape_of(it: Item, loose: number)
+local function weight_of(lines: rough.Lines): number
+	local weight = 0
+	for _, line in lines do
+		weight += #line / 2
+	end
+	return weight
+end
+
+local function arrow_of(it: Item, loose: number, x: number, y: number): Shape
+	local now = `{x} {y} {loose}`
+	local was = shapes[it.id]
+	if was and was.sign == now then
+		return was
+	end
+	local lines = rough.line(0, 0, x, y, it.id, loose)
+	for _, line in rough.head(0, 0, x, y, it.id, loose) do
+		table.insert(lines, line)
+	end
+	local made = { sign = now, lines = lines, weight = weight_of(lines) }
+	shapes[it.id] = made
+	return made
+end
+
+local function shape_of(it: Item, loose: number): Shape
 	local now = `{it.kind} {it.w // 1} {it.h // 1} {it.fill} {loose}`
 	local was = shapes[it.id]
 	if was and was.sign == now then
@@ -655,7 +575,8 @@ local function shape_of(it: Item, loose: number)
 			return it.w / 2 - half, it.w / 2 + half
 		end, it.id, loose)
 	end
-	local made = { sign = now, lines = lines, hatch = hatch }
+	local weight = weight_of(lines) + (if it.fill ~= "none" then #lines[1] else 0) + (if hatch then weight_of(hatch) else 0)
+	local made = { sign = now, lines = lines, hatch = hatch, weight = weight }
 	shapes[it.id] = made
 	return made
 end
@@ -708,6 +629,20 @@ local function on_paper(it: Item): boolean
 	return x >= PAPER.x and y >= PAPER.y and x <= PAPER.x + PAPER.w and y <= PAPER.y + PAPER.h
 end
 
+--- The most points that `draw` puts on a canvas for `it`.
+local function weigh(it: Item, loose: number, moved: ((string) -> Item?)?): number
+	local label = if it.laid then 1 + letters.weight(it.laid) else 0
+	if it.kind == "pen" then
+		return buffer.len(it.points) // 8
+	elseif it.kind == "text" then
+		return label
+	elseif it.kind == "arrow" then
+		local x1, y1, x2, y2 = ends(it, moved)
+		return arrow_of(it, loose, x2 - x1, y2 - y1).weight + label
+	end
+	return shape_of(it, loose).weight + label
+end
+
 local function draw(canvas: any, it: Item, loose: number, moved: ((string) -> Item?)?)
 	local width = math.max(0.6, INK * zoom)
 	local is_on_paper = on_paper(it)
@@ -716,21 +651,11 @@ local function draw(canvas: any, it: Item, loose: number, moved: ((string) -> It
 	local ground = if is_on_paper then "#ffffff" else "bg"
 	if it.kind == "arrow" then
 		local x1, y1, x2, y2 = ends(it, moved)
-		local now = `{x1 // 1} {y1 // 1} {x2 // 1} {y2 // 1} {loose}`
-		local was = shapes[it.id]
-		if not was or was.sign ~= now then
-			local lines = rough.line(0, 0, x2 - x1, y2 - y1, it.id, loose)
-			for _, line in rough.head(0, 0, x2 - x1, y2 - y1, it.id, loose) do
-				table.insert(lines, line)
-			end
-			was = { sign = now, lines = lines }
-			shapes[it.id] = was
-		end
-		trace(canvas, was.lines, x1, y1, width, shade)
+		trace(canvas, arrow_of(it, loose, x2 - x1, y2 - y1).lines, x1, y1, width, shade)
 		if it.laid then
 			local mx, my = ((x1 + x2) / 2 - it.laid.w / 2 - ox) * zoom, ((y1 + y2) / 2 - it.laid.h / 2 - oy) * zoom
 			canvas:rect(mx - 4 * zoom, my, (it.laid.w + 8) * zoom, it.laid.h * zoom, ground, 4)
-			budget += letters.draw(canvas, it.laid, mx, my, zoom, it.laid.w * zoom, shade)
+			budget += 1 + letters.draw(canvas, it.laid, mx, my, zoom, it.laid.w * zoom, shade)
 		end
 		return
 	end
@@ -781,7 +706,9 @@ end
 local drawn_style = ""
 
 local STEP = 0.004
-local MOST = 40000
+--- attn stops a screen whose canvases hold more than 50000 points together. The two sheets hold up to MOST, what
+--- moves with the hand up to MOST_INK, and the light around changed items up to 500.
+local MOST, MOST_INK = 40000, 8000
 
 local function place()
 	for _, s in sheets do
@@ -824,17 +751,20 @@ local function paint_on()
 		local id = order[i]
 		local it = items[id]
 		painted_ids[i], painted_as[id] = id, it
-		if shown > 0 and shown + budget > MOST then
-			show_filling()
-		end
 		if only_in_view and not meets(seen, it) then
 			continue
-		elseif budget > MOST and not only_in_view then
+		end
+		local weight = weigh(it, loose)
+		if shown > 0 and shown + budget + weight > MOST then
+			show_filling()
+		end
+		local fits = budget + weight <= MOST
+		if not fits and not only_in_view then
 			only_in_view, stale = true, true
 			i = #order
 			attn.everyFrame(true)
-		elseif budget > MOST then
-			full = #order - i + 1
+		elseif not fits then
+			full += #order - i + 1
 			for k = i, #order do
 				painted_ids[k] = order[k]
 			end
@@ -877,12 +807,18 @@ local function paint()
 	paint_on()
 end
 
-local function tag(canvas: any, it: Item)
+--- Draws the id of `it` above it when `room` allows, and says how much that took.
+local function tag(canvas: any, it: Item, room: number): number
 	local x, y = box_of(it)
 	local laid = letters.lay(it.id, 12)
+	local weight = 1 + letters.weight(laid)
+	if weight > room then
+		return 0
+	end
 	local sx, sy = (x - ox) * zoom, (y - oy) * zoom - 18
 	canvas:rect(sx - 3, sy, laid.w + 8, 16, "elevated", 4)
 	letters.draw(canvas, laid, sx + 1, sy, 1, nil, "text-2")
+	return weight
 end
 
 local function handles(it: Item): { { x: number, y: number, at: string } }
@@ -907,9 +843,11 @@ end
 local function shine()
 	halo:clear()
 	local now = os.clock()
+	local lit = 0
 	for id, at in glow do
 		local it = items[id]
-		if it then
+		if it and lit < 500 then
+			lit += 1
 			local x, y, w, h = box_of(it)
 			local left = math.clamp(1 - (now - at) / 1.8, 0, 1)
 			halo:rect((x - 8 - ox) * zoom, (y - 8 - oy) * zoom, (w + 16) * zoom, (h + 16) * zoom, halo:color("accent", 0.28 * left), 12)
@@ -917,13 +855,70 @@ local function shine()
 	end
 end
 
+--- A stroke with no more than `most` points, for as long as the hand still draws it.
+local function thinned(it: Item, most: number): Item
+	local n = buffer.len(it.points) // 8
+	if n <= most then
+		return it
+	end
+	local step = math.ceil(n / (most - 1))
+	local kept = (n - 1) // step + 2
+	local points = buffer.create(kept * 8)
+	for i = 0, kept - 2 do
+		buffer.copy(points, i * 8, it.points, i * step * 8, 8)
+	end
+	buffer.copy(points, (kept - 1) * 8, it.points, (n - 1) * 8, 8)
+	return setmetatable({ points = points }, { __index = it }) :: any
+end
+
 local function sketch()
 	unsketched = false
 	ink:clear()
 	local held_budget = budget
+	local left = MOST_INK
 	local loose = LOOSE[style()]
 	local l = live
 	local moved = if l then l.moved else nil
+	--- Stands for one moved stroke after another, because a page can have thousands.
+	local ghost: any = setmetatable({ x = 0, y = 0 }, { __index = kinds.STROKE.__index })
+	local function where(id: string): Item?
+		local it: any = moved and moved[id]
+		if it and it.kind == "pen" and l.dx then
+			getmetatable(ghost).__index = it
+			ghost.x, ghost.y = it.x + l.dx, it.y + l.dy
+			return ghost
+		end
+		return it
+	end
+	local rest: { x1: number, y1: number, x2: number, y2: number }? = nil
+	local function outline(x: number, y: number, w: number, h: number, c: string)
+		if left < 8 and not rest then
+			rest = { x1 = x, y1 = y, x2 = x + w, y2 = y + h }
+		end
+		if rest then
+			rest.x1, rest.y1 = math.min(rest.x1, x), math.min(rest.y1, y)
+			rest.x2, rest.y2 = math.max(rest.x2, x + w), math.max(rest.y2, y + h)
+			return
+		end
+		left -= 4
+		local sx, sy = (x - ox) * zoom, (y - oy) * zoom
+		ink:path({ sx, sy, sx + w * zoom, sy, sx + w * zoom, sy + h * zoom, sx, sy + h * zoom }, 1, c, true)
+	end
+	--- Draws `it`, or only the box around it once there is no room for more.
+	local function pencil(it: Item, at: ((string) -> Item?)?)
+		local weight = if rest then math.huge else weigh(it, loose, at)
+		if weight <= left - 3000 then
+			left -= weight
+			draw(ink, it, loose, at)
+			return
+		end
+		local x, y, w, h = box_of(it)
+		outline(x, y, w, h, it.color)
+	end
+	if l and l.item then
+		local it = l.item
+		pencil(if it.kind == "pen" then thinned(it, MOST_INK // 2) else it)
+	end
 	if l and moved then
 		local function at(id: string): Item?
 			return moved[id]
@@ -931,17 +926,14 @@ local function sketch()
 		for _, id in order do
 			local it = items[id]
 			if held_away(it) then
-				draw(ink, moved[id] or it, loose, at)
+				pencil(where(id) or it, at)
 			end
 		end
-	end
-	if l and l.item then
-		draw(ink, l.item, loose)
 	end
 	if l and l.rub then
 		for id in l.gone do
 			if items[id] then
-				draw(ink, setmetatable({ color = "error" }, { __index = items[id] }) :: any, loose)
+				pencil(setmetatable({ color = "error" }, { __index = items[id] }) :: any)
 			end
 		end
 	end
@@ -954,13 +946,21 @@ local function sketch()
 		ink:rect((x - ox) * zoom, (y - oy) * zoom, math.abs(l.x1 - l.x0) * zoom, math.abs(l.y1 - l.y0) * zoom, ink:color("accent", 0.12), 2)
 	end
 	local ids = chosen()
+	if #ids > 300 then
+		local x1, y1, x2, y2 = math.huge, math.huge, -math.huge, -math.huge
+		for _, id in ids do
+			local x, y, w, h = box_of(items[id])
+			x1, y1, x2, y2 = math.min(x1, x), math.min(y1, y), math.max(x2, x + w), math.max(y2, y + h)
+		end
+		local dx, dy = if l and l.many then l.dx else 0, if l and l.many then l.dy else 0
+		outline(x1 + dx, y1 + dy, x2 - x1, y2 - y1, "accent")
+		ids = {}
+	end
 	for _, id in ids do
-		local it = (moved and moved[id]) or items[id]
+		local it = where(id) or items[id]
 		local x, y, w, h = box_of(it)
-		local sx, sy = (x - ox) * zoom - 5, (y - oy) * zoom - 5
-		local sw, sh = w * zoom + 10, h * zoom + 10
 		if it.kind ~= "arrow" then
-			ink:path({ sx, sy, sx + sw, sy, sx + sw, sy + sh, sx, sy + sh }, 1, "accent", true)
+			outline(x - 5 / zoom, y - 5 / zoom, w + 10 / zoom, h + 10 / zoom, "accent")
 		end
 		if #ids == 1 and not moved then
 			for _, at in handles(it) do
@@ -970,7 +970,7 @@ local function sketch()
 			end
 		end
 		if not names_shown then
-			tag(ink, it)
+			left -= tag(ink, it, left - 3000)
 		end
 	end
 	if names_shown then
@@ -978,9 +978,14 @@ local function sketch()
 		for _, id in order do
 			if n < 60 and on_screen(items[id], size.w, size.h) then
 				n += 1
-				tag(ink, items[id])
+				left -= tag(ink, items[id], left)
 			end
 		end
+	end
+	if rest then
+		local around = rest
+		rest, left = nil, 8
+		outline(around.x1, around.y1, around.x2 - around.x1, around.y2 - around.y1, "accent")
 	end
 	budget = held_budget
 end
@@ -1015,93 +1020,225 @@ local function say(text: string)
 	end)
 end
 
-local function write(id: string, value: Item | false)
+local function send(w: Unsent, id: string)
+	local on, own = w.on, w.own
+	local this = own[id]
+	if not this or this.sent then
+		return
+	end
+	this.sent = true
+	local value, known = value_of(on, id, this), this.known or { [kinds.sign(store.read.value("items", on, id) or false)] = true }
+	this.known = known
+	local signed = kinds.sign(value)
+	known[signed] = true
+	w.written[id] = if value then signed else nil
+	local out, again = nil :: any, 1
+	while true do
+		out = if value then store.put("items", on, id, value) else store.remove("items", on, id)
+		if out.outcome ~= "unknown" then
+			break
+		end
+		say("Not saved yet. Trying again.")
+		task.wait(again)
+		again = math.min(again * 2, 15)
+		if own[id] ~= this then
+			break
+		elseif not known[kinds.sign(store.read.value("items", on, id) or false)] then
+			out = { outcome = "refused", reason = `{id} was changed meanwhile, and is left as it is now` }
+			break
+		end
+	end
+	if own[id] == this then
+		own[id] = nil
+		if own == mine then
+			freed[id] = true
+		end
+		dirty = true
+	end
+	if out.outcome ~= "ok" and out.outcome ~= "unknown" then
+		local kept, stored = watch(on), store.read.value("items", on, id)
+		if kept.parsed[id] and stored ~= nil then
+			kept.parsed[id], kept.why[id] = kinds.parse(id, stored)
+		end
+		say(`Not saved: {out.reason or out.outcome}`)
+	end
+end
+
+local function can_send(): boolean
+	return #unsent.all > 0 and unsent.senders < 64
+end
+
+--- Sends up to `most` of the items that wait, and the next frames go on: what comes back of a whole page at once would
+--- take more memory than attn gives the Board.
+local function send_some(most: number)
+	local t0 = os.clock()
+	while most > 0 and can_send() and os.clock() - t0 < 0.003 do
+		local w = unsent.all[1]
+		local id = table.remove(w.ids) :: string
+		if #w.ids == 0 then
+			table.remove(unsent.all, 1)
+		end
+		unsent.senders += 1
+		most -= 1
+		task.spawn(function()
+			send(w, id)
+			unsent.senders -= 1
+			if can_send() then
+				attn.everyFrame(true)
+			end
+		end)
+	end
+	if can_send() then
+		attn.everyFrame(true)
+	end
+end
+
+--- Makes `value` of an item, or `stroke` of a stroke that keeps its points. It shows at once.
+local function write(id: string, value: (Item | false)?, stroke: Item?, only: string?)
 	if not page then
 		return
 	end
-	local on, own = page :: string, mine
-	writes += 1
-	local n = writes
-	local signed = sign(value)
-	local known = if own[id] then own[id].known else { [sign(saved(id))] = true }
-	known[signed] = true
-	own[id] = { value = value, item = if value then parse(id, value) else nil, n = n, known = known }
-	written[id] = if value then signed else nil
+	local was = mine[id]
+	if stroke and was and was.value then
+		value = table.clone(was.value :: Item)
+		put_stroke(value, stroke, only)
+	end
+	if stroke and (not was or (not was.value and not was.sent)) then
+		mine[id] = { item = stroke, only = if not was or was.only == only then only else nil }
+	else
+		mine[id] = { value = value, item = stroke or (if value then kinds.parse(id, value) else nil), known = if was then was.known else nil }
+	end
+	written[id] = nil
 	dirty = true
-	task.spawn(function()
-		local out, again = nil :: any, 1
-		while true do
-			out = if value then store.put("items", on, id, value) else store.remove("items", on, id)
-			if out.outcome ~= "unknown" or not (own[id] and own[id].n == n) then
-				break
-			end
-			say("Not saved yet. Trying again.")
-			task.wait(again)
-			again = math.min(again * 2, 15)
-			if not known[sign(store.read.value("items", on, id) or false)] then
-				out = { outcome = "refused", reason = `{id} was changed meanwhile, and is left as it is now` }
-				break
-			end
-		end
-		if own[id] and own[id].n == n then
-			own[id] = nil
-			if own == mine then
-				freed[id] = true
-			end
-			dirty = true
-		end
-		if out.outcome ~= "ok" then
-			say(`Not saved: {out.reason or out.outcome}`)
-		end
-	end)
+	local last = unsent.all[#unsent.all]
+	if not last or last.own ~= mine then
+		last = { on = page :: string, own = mine, written = written, ids = {} }
+		table.insert(unsent.all, last)
+	end
+	table.insert(last.ids, id)
 end
 
-local function commit(changes: Changes)
+--- Where a stroke is, as one number.
+local function spot(it: Item): number
+	return math.floor(it.x * 64 + 0.5) * 2 ^ 26 + math.floor(it.y * 64 + 0.5)
+end
+
+--- Moves and colors strokes, or takes that back. A page can have thousands, so it changes the items themselves. Puts
+--- in `kept` the strokes that are gone or changed since, which it leaves.
+local function change_strokes(s: Strokes, way: number, kept: { string })
+	for id, was_at in s.spots do
+		local it: any = items[id]
+		if it and it.kind == "pen" and spot(it) == was_at then
+			it.x, it.y = it.x + way * s.dx, it.y + way * s.dy
+			s.spots[id] = spot(it)
+			write(id, nil, it, "place")
+		else
+			table.insert(kept, id)
+		end
+	end
+	for id, had in s.had do
+		local it: any = items[id]
+		local from, to = if way > 0 then had else s.color, if way > 0 then s.color else had
+		if it and it.kind == "pen" and it.color == from then
+			it.color = if to ~= "text" then to else nil
+			write(id, nil, it, "color")
+		else
+			table.insert(kept, id)
+		end
+	end
+	stale = true
+end
+
+local function size_of(step: Step): number
+	local size = 0
+	for _ in step.strokes.spots do
+		size += 20
+	end
+	for _ in step.strokes.had do
+		size += 20
+	end
+	for _, change in step.changes do
+		local before: any, after: any = change.before, change.after
+		local points = if before then before.points else nil
+		size += 20 + (if type(points) == "table" then #points else 0)
+		if after and type(after.points) == "table" and after.points ~= points then
+			size += #after.points
+		end
+	end
+	return size
+end
+
+--- Drops the oldest changes past what attn has memory for, those of other pages first.
+local function forget_old_changes()
+	local MOST_UNDO = 100000
+	local kept = 0
+	for i = #done, 1, -1 do
+		kept += size_of(done[i])
+		if i < #done and (kept > MOST_UNDO or #done - i >= 100) then
+			for _ = 1, i do
+				table.remove(done, 1)
+			end
+			break
+		end
+	end
+	for on, w in watched do
+		if on ~= page then
+			for _, change in w.done do
+				kept += size_of(change)
+			end
+			for _, change in w.undone do
+				kept += size_of(change)
+			end
+			if kept > MOST_UNDO then
+				table.clear(w.done)
+				table.clear(w.undone)
+			end
+		end
+	end
+end
+
+local function commit(changes: Changes, moved: Strokes?)
+	local strokes: Strokes = moved or { dx = 0, dy = 0, spots = {}, had = {} }
 	unplaced, fitting = false, 0
-	if next(changes) == nil then
+	if next(changes) == nil and next(strokes.spots) == nil and next(strokes.had) == nil then
 		return
 	end
-	table.insert(done, changes)
-	if #done > 100 then
-		table.remove(done, 1)
-	end
+	table.insert(done, { changes = changes, strokes = strokes })
+	forget_old_changes()
 	table.clear(undone)
+	change_strokes(strokes, 1, {})
 	for id, change in changes do
 		write(id, change.after)
 	end
 	sync()
+	send_some(8)
 end
 
-local function step(from: { Changes }, to: { Changes }, back: boolean)
-	local changes = table.remove(from)
-	if not changes then
+local function step(from: { Step }, to: { Step }, back: boolean)
+	local taken = table.remove(from)
+	if not taken then
 		return
 	end
 	local kept = {}
-	for id, change in changes do
-		local now = saved(id)
+	change_strokes(taken.strokes, if back then -1 else 1, kept)
+	for id, change in taken.changes do
 		local expected = if back then change.after else change.before
-		if sign(now) == sign(expected) then
+		if kinds.sign(saved(id)) == kinds.sign(expected) then
 			write(id, if back then change.before else change.after)
 		else
 			table.insert(kept, id)
 		end
 	end
-	if #kept > 0 then
+	if #kept > 3 then
+		say(`Left as they are, changed since: {#kept} items`)
+	elseif #kept > 0 then
 		say(`Left as it is, changed since: {table.concat(kept, ", ")}`)
 	end
-	table.insert(to, changes)
+	table.insert(to, taken)
 	selected = {}
 	sync()
+	send_some(8)
 	redraw()
-end
-
-local function with(it: Item, set: { [string]: any }): Item
-	local out = table.clone(saved(it.id) or {})
-	for k, v in set do
-		out[k] = if v == "none!" then nil else v
-	end
-	return out
 end
 
 local strokes = 0
@@ -1138,16 +1275,56 @@ local function round(n: number): number
 	return math.floor(n + 0.5)
 end
 
+local function with(it: Item, set: { [string]: any }, before: (Item | false)?): Item
+	local out = table.clone((if before == nil then saved(it.id) else before) or {})
+	for k, v in set do
+		out[k] = if v == "none!" then nil else v
+	end
+	return out
+end
 
-local function change_selected(make: (Item) -> { [string]: any }?)
+local function shifted(it: Item, dx: number, dy: number): { [string]: any }?
+	if it.kind == "arrow" then
+		local set: { [string]: any } = {}
+		if it.x and not it.from then
+			set.x, set.y = round(it.x + dx), round(it.y + dy)
+		end
+		if it.x2 and not it.to then
+			set.x2, set.y2 = round(it.x2 + dx), round(it.y2 + dy)
+		end
+		return if next(set) then set else nil
+	end
+	return { x = round(it.x + dx), y = round(it.y + dy) }
+end
+
+--- Changes what is selected: strokes as `strokes` says, once `add` put each in it, and the rest by the fields that `make`
+--- gives.
+local function change_selected(make: (Item) -> { [string]: any }?, strokes: Strokes?, add: ((Item) -> ())?)
 	local changes: Changes = {}
 	for _, id in chosen() do
-		local set = make(items[id])
-		if set and saved(id) then
-			changes[id] = { before = saved(id), after = with(items[id], set) }
+		local it = items[id]
+		if it.kind == "pen" then
+			if add then
+				add(it)
+			end
+		else
+			local set = make(it)
+			local before = if set then saved(id) else false
+			if set and before then
+				changes[id] = { before = before, after = with(it, set, before) }
+			end
 		end
 	end
-	commit(changes)
+	commit(changes, strokes)
+end
+
+local function move_selected(dx: number, dy: number)
+	local by: Strokes = { dx = round(dx), dy = round(dy), spots = {}, had = {} }
+	change_selected(function(it)
+		return shifted(it, dx, dy)
+	end, by, function(it)
+		by.spots[it.id] = spot(it)
+	end)
 end
 
 local function erase()
@@ -1168,26 +1345,13 @@ local function erase()
 				else
 					set = { to = "none!", x2 = round(x2), y2 = round(y2) }
 				end
-				changes[id] = { before = saved(id), after = with(it, set) }
+				local before = saved(id)
+				changes[id] = { before = before, after = with(it, set, before) }
 			end
 		end
 	end
 	selected = {}
 	commit(changes)
-end
-
-local function shifted(it: Item, dx: number, dy: number): { [string]: any }?
-	if it.kind == "arrow" then
-		local set: { [string]: any } = {}
-		if it.x and not it.from then
-			set.x, set.y = round(it.x + dx), round(it.y + dy)
-		end
-		if it.x2 and not it.to then
-			set.x2, set.y2 = round(it.x2 + dx), round(it.y2 + dy)
-		end
-		return if next(set) then set else nil
-	end
-	return { x = round(it.x + dx), y = round(it.y + dy) }
 end
 
 local function resized(it: Item, at: string, x: number, y: number): { [string]: any }
@@ -1268,7 +1432,7 @@ local function pages(): { string }
 		for id, record in more do
 			if type(id) == "string" and type(record) == "table" and id ~= board then
 				table.insert(ids, id)
-				place[id] = number(record.place) or 1e6
+				place[id] = kinds.number(record.place) or 1e6
 			end
 		end
 	end
@@ -1311,7 +1475,7 @@ local function add_page()
 	end
 	local on, all = board :: string, pages()
 	local last: any = store.read.value("pages", on, all[#all])
-	local place = (if type(last) == "table" then number(last.place) or 0 else 0) + 1
+	local place = (if type(last) == "table" then kinds.number(last.place) or 0 else 0) + 1
 	local id = string.format("%s/%x%06x", on, os.time(), math.random(0, 0xffffff))
 	local out = store.put("pages", on, id, { place = place, made = attn.now() })
 	if out.outcome ~= "ok" then
@@ -1564,17 +1728,19 @@ local function move(l: any, x: number, y: number, e: any)
 		else
 			l.after = with(it, resized(it, l.grip, x, y))
 		end
-		l.moved = { [l.id] = parse(l.id, l.after) or it }
+		l.moved = { [l.id] = kinds.parse(l.id, l.after) or it }
 	elseif l.drag then
 		local dx, dy = x - l.x0, y - l.y0
 		if l.moved or math.abs(dx) + math.abs(dy) > 4 / zoom then
 			local first = l.moved == nil
-			l.moved = {}
-			for _, id in chosen() do
-				local set = shifted(items[id], dx, dy)
-				if set then
-					l.moved[id] = setmetatable(set, { __index = items[id] }) :: any
-				end
+			l.moved = l.moved or {}
+			l.dx, l.dy = dx, dy
+			local ids = chosen()
+			l.many = #ids > 300
+			for _, id in if l.many then {} else ids do
+				local it = items[id]
+				local set = if it.kind == "pen" then nil else shifted(it, dx, dy)
+				l.moved[id] = if set then setmetatable(set, { __index = it }) :: any elseif it.kind == "pen" then it else nil
 			end
 			if first then
 				redraw()
@@ -1598,7 +1764,7 @@ local function move(l: any, x: number, y: number, e: any)
 				table.insert(p, x)
 				table.insert(p, y)
 			end
-			l.item = parse(l.id, { type = "pen", x = 0, y = 0, points = if #p >= 4 then p else { x, y, x + 0.1, y }, color = raw.color })
+			l.item = kinds.parse(l.id, { type = "pen", x = 0, y = 0, points = if #p >= 4 then p else { x, y, x + 0.1, y }, color = raw.color })
 		elseif l.make == "arrow" then
 			l.over = hit(x, y, true)
 			local to = if l.over ~= l.from then l.over else nil
@@ -1606,7 +1772,7 @@ local function move(l: any, x: number, y: number, e: any)
 			raw.from, raw.to = l.from, to
 			raw.x, raw.y = if l.from then nil else round(l.x0), if l.from then nil else round(l.y0)
 			raw.x2, raw.y2 = if to then nil else round(x), if to then nil else round(y)
-			l.item = parse(l.id, raw)
+			l.item = kinds.parse(l.id, raw)
 			l.long = math.abs(x - l.x0) + math.abs(y - l.y0)
 		else
 			raw.x, raw.y = round(math.min(x, l.x0)), round(math.min(y, l.y0))
@@ -1615,7 +1781,7 @@ local function move(l: any, x: number, y: number, e: any)
 				raw.w = math.max(raw.w, raw.h)
 				raw.h = raw.w
 			end
-			l.item = parse(l.id, raw)
+			l.item = kinds.parse(l.id, raw)
 		end
 	end
 end
@@ -1642,9 +1808,7 @@ local function up(l: any, x: number, y: number)
 		if l.moved then
 			last_down.at = 0
 			local dx, dy = x - l.x0, y - l.y0
-			change_selected(function(it)
-				return shifted(it, dx, dy)
-			end)
+			move_selected(dx, dy)
 		end
 	elseif l.write then
 		local id = hit(x, y, true)
@@ -1653,8 +1817,8 @@ local function up(l: any, x: number, y: number)
 			open_text(id)
 		else
 			local raw = base_of("text")
-			raw.x, raw.y, raw.text = round(l.x0), round(l.y0 - WRITING * 0.6), ""
-			mine[NEW_TEXT] = { value = raw, item = parse(NEW_TEXT, raw), n = -1, known = {} }
+			raw.x, raw.y, raw.text = round(l.x0), round(l.y0 - kinds.WRITING * 0.6), ""
+			mine[NEW_TEXT] = { value = raw, item = kinds.parse(NEW_TEXT, raw) }
 			dirty = true
 			sync()
 			open_text(NEW_TEXT)
@@ -1729,13 +1893,16 @@ end
 
 local function set_color(c: string)
 	color = c
+	local to: Strokes = { dx = 0, dy = 0, spots = {}, color = c, had = {} }
 	change_selected(function(it)
 		return { color = c }
+	end, to, function(it)
+		to.had[it.id] = it.color
 	end)
 end
 
 local function next_fill()
-	fill = FILLS[(table.find(FILLS, fill) or 1) % #FILLS + 1]
+	fill = kinds.FILLS[(table.find(kinds.FILLS, fill) or 1) % #kinds.FILLS + 1]
 	change_selected(function(it)
 		return if SHAPE[it.kind] then { fill = fill } else nil
 	end)
@@ -1768,9 +1935,7 @@ local function on_key(e: any)
 	if nudge then
 		local by = if e.shift then 40 else 10
 		if next(selected) then
-			change_selected(function(it)
-				return shifted(it, nudge[1] * by, nudge[2] * by)
-			end)
+			move_selected(nudge[1] * by, nudge[2] * by)
 		else
 			unplaced, fitting = false, 0
 			ox += nudge[1] * by * 4 / zoom
@@ -1806,8 +1971,8 @@ local function on_key(e: any)
 		end
 	elseif name == "a" and join() then
 		tool = "select"
-	elseif tonumber(name) and COLORS[tonumber(name) :: number] then
-		set_color(COLORS[tonumber(name) :: number])
+	elseif tonumber(name) and kinds.COLORS[tonumber(name) :: number] then
+		set_color(kinds.COLORS[tonumber(name) :: number])
 	else
 		for _, t in TOOLS do
 			if t.key == name then
@@ -1976,7 +2141,7 @@ local function toolbar()
 		}, { ui.box({ w = 20, h = 20 }, { ui.canvas({ key = "icon-" .. t.tool, w = 20, h = 20 }) }) }))
 	end
 	table.insert(parts, ui.box({ w = 1, h = 20, fill = "border-subtle", mx = 5 }))
-	for _, c in COLORS do
+	for _, c in kinds.COLORS do
 		table.insert(parts, ui.box({
 			key = "color-" .. c, w = 24, h = 32, center = true, cursor = "pointer", role = "button", label = "Color " .. c,
 			onPress = function()
@@ -2132,6 +2297,7 @@ local function frame()
 	end
 	shine()
 	local was_full = full
+	send_some(32)
 	if painted < #order and not stale then
 		paint_on()
 	end
@@ -2141,7 +2307,7 @@ local function frame()
 			unplaced = false
 		end
 	end
-	if next(glow) == nil and painted >= #order and not unread and not stale and fitting == 0 then
+	if next(glow) == nil and painted >= #order and not unread and not stale and fitting == 0 and not can_send() then
 		attn.everyFrame(false)
 	end
 	return unread or stale or full ~= was_full
