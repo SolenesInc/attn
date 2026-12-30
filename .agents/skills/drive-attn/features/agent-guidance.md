@@ -1,6 +1,6 @@
 # Agent guidance
 
-Agent guidance is the text that attn gives an agent about attn itself, so that the agent knows what attn can do and how to work with the user and with other agents. When an agent starts, it receives launch instructions. The launch instructions hold both the rules for working with attn and attn's map, which is a list of needs with the commands that meet them. A reference holds the longer rules for one capability, and an agent reads a reference only when it needs those rules.
+Agent guidance is the text that attn gives an agent when it starts it: mostly text about attn itself, so that the agent knows what attn can do and how to work with the user and with other agents, and also the instructions that the user wrote for the agent's profile. When an agent starts, it receives launch instructions. The launch instructions hold the rules for working with attn, attn's map, which is a list of needs with the commands that meet them, and, while the profile has its own, the profile's instructions. A reference holds the longer rules for one capability, and an agent reads a reference only when it needs those rules.
 
 - **People:**
   - The app has no page that shows what attn told an agent. **Settings → Agents and models** shows only whether a harness takes launch instructions.

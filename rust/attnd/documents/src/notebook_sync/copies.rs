@@ -109,6 +109,14 @@ impl Daemon {
         ))
     }
 
+    /// Whether the home said that the profile has instructions of its own.
+    pub fn home_has_own_instructions(&self, status: &Status, profile: &str) -> bool {
+        let known = self.notebook_sync().known.lock();
+        let state = known.state_of(&self.notebook_home(status));
+        let mut folders = state.into_iter().flat_map(NotebookState::folders);
+        folders.any(|(_, entry)| entry.own_instructions.iter().any(|of| of == profile))
+    }
+
     pub fn outpost_notebook_roots(&self) -> Vec<String> {
         let known = self.notebook_sync().known.lock();
         let folders = known.state.iter().flat_map(NotebookState::folders);

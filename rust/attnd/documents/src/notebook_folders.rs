@@ -21,6 +21,7 @@ pub struct ProfileNotebook {
     pub profile_id: String,
     pub profile_name: String,
     pub path: String,
+    pub own_instructions: bool,
 }
 
 impl std::fmt::Display for ProfileNotebook {
@@ -60,13 +61,18 @@ fn folders_of(
                 home_path: notebook.path.clone(),
                 epoch: String::new(),
                 profiles: Vec::new(),
+                own_instructions: Vec::new(),
             }
         });
+        if notebook.own_instructions {
+            folder.own_instructions.push(notebook.profile_id.clone());
+        }
         folder.profiles.push(notebook.profile_id);
     }
     let mut folders: Vec<NotebookFolder> = by_path.into_values().collect();
     for folder in &mut folders {
         folder.profiles.sort();
+        folder.own_instructions.sort();
     }
     folders.sort_by(|a, b| a.id.cmp(&b.id));
     folders
@@ -83,6 +89,7 @@ impl Daemon {
                 .await
                 .map_err(|err| format!("the Notebook folder of profile {}: {err}", profile.name))?;
             notebooks.push(ProfileNotebook {
+                own_instructions: self.has_own_instructions(&profile.id).await,
                 profile_id: profile.id,
                 profile_name: profile.name,
                 path,
@@ -152,6 +159,7 @@ impl Daemon {
                     profile_id: profile.id,
                     profile_name: profile.name,
                     path,
+                    ..ProfileNotebook::default()
                 });
             }
         }

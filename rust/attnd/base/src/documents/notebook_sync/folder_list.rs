@@ -11,6 +11,7 @@ pub fn wire(folders: &[NotebookFolder]) -> Vec<NotebookSyncFolder> {
         key: folder.key.clone(),
         name: folder.name.clone(),
         profiles: folder.profiles.clone(),
+        own_instructions: Some(folder.own_instructions.clone()),
     });
     folders.collect()
 }
@@ -22,6 +23,7 @@ pub fn tells_the_same(sent: &[NotebookSyncFolder], now: &[NotebookSyncFolder]) -
             folder.id.clone(),
             folder.epoch.clone(),
             folder.profiles.clone(),
+            folder.own_instructions.clone(),
         )
     };
     sent.iter().map(told).eq(now.iter().map(told))

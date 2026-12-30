@@ -47,10 +47,18 @@ impl Daemon {
         Ok(notebook::profile_instructions_file(&root, profile_id))
     }
 
+    pub async fn has_own_instructions(&self, profile_id: &str) -> bool {
+        let status = self.enrollment_status();
+        if status.is_outpost() {
+            return self.home_has_own_instructions(&status, profile_id);
+        }
+        let store = self.store.for_profile(profile_id);
+        store.setting(&setting::PROFILE_INSTRUCTIONS.key).await == OWN
+    }
+
     /// Empty while the profile has none of its own.
     pub async fn profile_instructions(&self, profile_id: &str) -> LaunchProfileInstructions {
-        let store = self.store.for_profile(profile_id);
-        if store.setting(&setting::PROFILE_INSTRUCTIONS.key).await != OWN {
+        if !self.has_own_instructions(profile_id).await {
             return LaunchProfileInstructions::default();
         }
         let path = match self.profile_instructions_file(profile_id).await {

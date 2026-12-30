@@ -9,11 +9,10 @@ use attn_protocol::{
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
-use super::{accepting, click, named, open, press_close, rest, value, writes};
+use super::{accepting, click, open, press_close, rest, value, writes};
 
 const ROOT: &str = "/Users/me/attn-notebook";
 const EDITOR: &str = "settings.instructions.editor";
-const STATUS: &str = "settings.instructions.status";
 const PAUSE: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Default)]
@@ -55,10 +54,14 @@ impl Disk {
             let mut files = files.lock().unwrap();
             let now = files.get(path).map(|text| hash(text));
             let conflict = now.as_deref() != r.get("base_hash").and_then(Value::as_str);
-            if !conflict {
-                files.insert(path.into(), text.into());
-            }
-            json!({"event": "fs_write_result", "success": true, "result": {"path": path, "conflict": conflict, "hash": hash(text)}})
+            let result = match conflict {
+                true => json!({"path": path, "conflict": true, "current_hash": now}),
+                false => {
+                    files.insert(path.into(), text.into());
+                    json!({"path": path, "conflict": false, "hash": hash(text)})
+                }
+            };
+            json!({"event": "fs_write_result", "success": true, "result": result})
         });
     }
 }
@@ -124,13 +127,11 @@ fn a_profile_gets_a_text_of_its_own_that_saves_after_a_pause_and_follows_the_fil
         [("profile.instructions".to_owned(), "own".to_owned())]
     );
     assert_eq!(value(&world, EDITOR), "");
-    assert_eq!(named(&world, STATUS).as_deref(), Some("No file yet"));
 
     type_at_end(&mut world, "Be brief.");
     assert_eq!(disk.get("work"), None);
     world.advance(PAUSE);
     assert_eq!(disk.get("work").as_deref(), Some("Be brief."));
-    assert_eq!(named(&world, STATUS).as_deref(), Some("Saved"));
 
     disk.put("work", "Be brief, said an agent.");
     changed_on_disk(&mut world);

@@ -56,6 +56,7 @@ fn list_outpost_folders(
     let folders = state.folders_mut();
     for entry in folders.values_mut() {
         entry.profiles.clear();
+        entry.own_instructions.clear();
     }
     for folder in listed {
         if !is_well_formed(&folder) {
@@ -71,6 +72,7 @@ fn list_outpost_folders(
             };
         }
         entry.profiles = folder.profiles;
+        entry.own_instructions = folder.own_instructions.unwrap_or_default();
     }
     Ok(())
 }

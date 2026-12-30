@@ -553,31 +553,37 @@ your agents in every profile. To tell the agents of one profile something more,
 switch to it, open **Settings → Instructions**, pick **Own for this profile**
 and write the text. Every agent Attn starts in that profile gets it: terminals,
 chats, delegates, the Chief and crew, automations and bots, also on an outpost.
+A plugin harness gets it only when its adapter declares `launch_instructions`.
 Agents in other profiles are not given it.
 
 The text adds to your general file, and agents are told that it wins where the
-two conflict. A repository's own `AGENTS.md` or `CLAUDE.md` applies as usual.
-**Same as every profile** stops giving agents the text and keeps it for later.
+two conflict. What you wrote for one agent, such as a charter or a bot's
+instructions, wins over it. A repository's own `AGENTS.md` or `CLAUDE.md` applies
+as usual. **Same as every profile** stops giving agents the text and keeps it for
+later.
 
 The text is a Markdown file, `profiles/<profile id>/INSTRUCTIONS.md` in the
 profile's Notebook folder. Edit it in Settings or in any editor, or ask an agent
 to change it. Settings shows its path, and `attn settings get
-profile.instructions.file` prints it. In a Notebook folder that profiles share,
-agents of the other profiles can open the file. After you change the Notebook
-folder, move the file there yourself.
+profile.instructions.file --profile <name>` prints it. In a Notebook folder that
+profiles share, agents of the other profiles can open the file. After you change
+the Notebook folder, move the file there yourself.
 
 New agents get a change when they start. An agent that already runs gets it
-later:
+later, or not at all:
 
 | Running agent | Gets a change |
 |---|---|
-| Claude or Codex chat | With your next message |
+| Chat | With your next message |
 | Claude terminal | When you reload or resume it |
 | Codex terminal | At the first compaction after you reload or resume it |
-| OpenCode | Never. Start a new conversation |
+| OpenCode terminal | Never. Start a new conversation |
+
+A Codex or OpenCode chat that already had the text keeps that copy in its
+conversation after you switch back or empty the file. Start a new chat to drop it.
 
 Attn gives agents the first 16 KB, up to the last whole line. An agent with a
-longer text is told to read the rest in the file.
+longer text is told that the rest is in the file.
 
 ## Details
 

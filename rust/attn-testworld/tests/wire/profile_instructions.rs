@@ -113,6 +113,13 @@ location: {{type: directory, path: '{}'}}
     let _: Value = cli.run("automation run", json!({"id": made["id"]}));
     read.push(("automation", w.next_launched().instructions()));
 
+    for setting in ["modules_enabled", "bots_enabled"] {
+        app.set(setting, "true");
+    }
+    app.set("new_chat_harness", CODEX);
+    let _: Value = cli.run("bot new", json!({"name": "Flats"}));
+    read.push(("bot", w.next_chat_instructions()));
+
     for (who, instructions) in &read {
         assert_eq!(
             instructions.matches(RULE).count(),
@@ -218,7 +225,7 @@ fn a_chat_that_goes_on_reads_the_changed_instructions_with_its_next_message() {
 #[test]
 fn an_agent_on_an_outpost_reads_the_instructions_that_the_home_keeps() {
     let mut home = World::new(&[]);
-    let outpost = World::new(&[CLAUDE]);
+    let outpost = World::new(&[CLAUDE, CODEX]);
     let app = home.app();
     write(&file_of(&app), RULE);
     app.set(SWITCH, "own");
@@ -228,5 +235,14 @@ fn an_agent_on_an_outpost_reads_the_instructions_that_the_home_keeps() {
     });
     assert!(spawned.success, "{:?}", spawned.error);
     let instructions = outpost.next_launched().instructions();
+    assert!(instructions.contains(RULE), "{instructions}");
+
+    app.set("chat_agents_enabled", "true");
+    let chat = home.try_spawn(&app, CODEX, &outpost.path("shop"), |spawn| {
+        spawn.host = Some(paired.id.clone());
+        spawn.kind = Some("chat".into());
+    });
+    assert!(chat.success, "{:?}", chat.error);
+    let instructions = outpost.next_chat_instructions();
     assert!(instructions.contains(RULE), "{instructions}");
 }

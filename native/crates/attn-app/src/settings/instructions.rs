@@ -436,7 +436,7 @@ fn text(state: &State, file: &str, t: &Tokens) -> Vec<Block> {
         .child(area_box(area, FieldState::Ready, t).into())
         .child(
             words(
-                "Agents read this when they start. Running Claude and Codex chats read a change with your next message. A running Claude terminal reads it when you reload it.",
+                "New agents read this when they start. Running chats read a change with your next message, and a Claude terminal when you reload it. For other terminals, start a new conversation.",
                 Type::Small,
                 t.text_tertiary,
             )

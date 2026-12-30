@@ -375,7 +375,8 @@ impl Daemon {
         settings
             .set_setting(&asked.key, asked.value.trim(), fact)
             .await?;
-        if asked.key == setting::NOTEBOOK_ROOT.key {
+        if asked.key == setting::NOTEBOOK_ROOT.key || asked.key == setting::PROFILE_INSTRUCTIONS.key
+        {
             self.notebook_folders_changed().await;
         }
         self.announce_committed().await;

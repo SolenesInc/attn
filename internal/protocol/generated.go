@@ -14744,6 +14744,9 @@ type NotebookSyncFolder struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// OwnInstructions corresponds to the JSON schema field "own_instructions".
+	OwnInstructions []string `json:"own_instructions,omitempty,omitzero"`
+
 	// Profiles corresponds to the JSON schema field "profiles".
 	Profiles []string `json:"profiles"`
 }

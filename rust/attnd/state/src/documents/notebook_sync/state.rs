@@ -50,6 +50,12 @@ pub struct FolderState {
     /// The profiles that use the folder. Without any it leaves the sync.
     #[serde(deserialize_with = "zero_if_null")]
     pub profiles: Vec<String>,
+    /// At an outpost, those of the profiles whose agents are given the profile's own instructions.
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "zero_if_null"
+    )]
+    pub own_instructions: Vec<String>,
 }
 
 /// How the outpost says that its folders stand.

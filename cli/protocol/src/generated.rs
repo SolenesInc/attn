@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "62abc2ae1063";
+pub const PROTOCOL_VERSION: &str = "0e656497c449";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -19363,10 +19363,12 @@ pub struct NotebookSyncFolder {
     pub id: String,
     pub key: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_instructions: Option<Vec<String>>,
     pub profiles: Vec<String>,
 }
 
-read_object!(NotebookSyncFolder requires [0, 1, 2, 3, 4] reads [0 "epoch" epoch required, 1 "id" id required, 2 "key" key required, 3 "name" name required, 4 "profiles" profiles many]);
+read_object!(NotebookSyncFolder requires [0, 1, 2, 3, 5] reads [0 "epoch" epoch required, 1 "id" id required, 2 "key" key required, 3 "name" name required, 4 "own_instructions" own_instructions many_or_none, 5 "profiles" profiles many]);
 #[derive(Debug, Clone, Serialize)]
 pub struct NotebookSyncReportMessage {
     pub cmd: String,

@@ -592,6 +592,7 @@ model NotebookSyncFolder {
   name: string;
   epoch: string;
   profiles: string[];
+  own_instructions?: string[];
 }
 
 @extension("x-on", #{ here: true })
