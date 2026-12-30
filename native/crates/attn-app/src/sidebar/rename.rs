@@ -1,4 +1,6 @@
-use attn_protocol::{DesktopRenameMessage, RenameResultMessage, RenameSessionMessage};
+use attn_protocol::{
+    ChangeModuleDataMessage, DesktopRenameMessage, RenameResultMessage, RenameSessionMessage,
+};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Popover, Refusal};
 use attn_ui::system::{Button, FieldState, Look, Spot, TextInput, line_box};
@@ -12,6 +14,7 @@ use crate::requests::Answer;
 pub enum Named {
     Session(String),
     Desktop(String),
+    Board(String),
 }
 
 impl Named {
@@ -19,6 +22,7 @@ impl Named {
         match self {
             Named::Session(_) => "session.rename",
             Named::Desktop(_) => "desktop.rename",
+            Named::Board(_) => "board.rename",
         }
     }
 
@@ -26,6 +30,7 @@ impl Named {
         match self {
             Named::Session(_) => "Rename session",
             Named::Desktop(_) => "Rename desktop",
+            Named::Board(_) => "Rename board",
         }
     }
 }
@@ -92,6 +97,12 @@ pub(crate) fn desktop(state: &mut State, desktop: &str, under: Opener, tx: &mut 
     );
 }
 
+pub(crate) fn board(state: &mut State, board: &str, under: Opener, tx: &mut Tx) {
+    if let Some(name) = crate::launcher::board::name(&state.facts, board) {
+        open(state, Named::Board(board.to_owned()), under, name, None, tx);
+    }
+}
+
 fn open(
     state: &mut State,
     named: Named,
@@ -137,6 +148,10 @@ pub(crate) fn follow(state: &mut State) {
         .is_some_and(|r| match &r.named {
             Named::Session(id) => !state.facts.sessions.iter().any(|s| &s.id == id),
             Named::Desktop(id) => !state.facts.desktops.iter().any(|d| &d.id == id),
+            Named::Board(id) => {
+                !crate::launcher::board::is_offered(&state.facts)
+                    || crate::launcher::board::name(&state.facts, id).is_none()
+            }
         });
     if gone {
         state.window.ephemeral.rename = None;
@@ -207,6 +222,26 @@ fn submit(state: &mut State, tx: &mut Tx) {
                     desktop_id,
                     name,
                     ..DesktopRenameMessage::new()
+                },
+                move |state, answer: Answer, tx| settle(state, &named, answer.outcome().err(), tx),
+                tx,
+            );
+        }
+        Named::Board(_) if name.is_empty() => {
+            rename.refused = Some("A board needs a name".into());
+        }
+        Named::Board(id) => {
+            rename.saving = true;
+            let path = ["boards", id, "name"].map(str::to_owned).to_vec();
+            let profile_id = state.facts.profiles.selected.clone();
+            state.ask(
+                |request_id| ChangeModuleDataMessage {
+                    module: crate::launcher::board::MODULE.into(),
+                    path,
+                    profile_id,
+                    request_id: Some(request_id),
+                    value: Some(name.into()),
+                    ..ChangeModuleDataMessage::new()
                 },
                 move |state, answer: Answer, tx| settle(state, &named, answer.outcome().err(), tx),
                 tx,

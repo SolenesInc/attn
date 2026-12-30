@@ -7,6 +7,7 @@ local letters = require("./letters")
 local kinds = require("./kinds")
 local strokes = require("./strokes")
 local touches = require("./touch")
+local deleted = require("./deleted")
 
 local from_attn = store.of("attn")
 
@@ -739,8 +740,6 @@ local function held_away(it: Item): boolean
 	return l.moved[it.id] ~= nil or (it.kind == "arrow" and (l.moved[it.from] or l.moved[it.to]) ~= nil)
 end
 
-local drawn_style = ""
-
 local STEP = 0.004
 --- attn stops a screen whose canvases hold more than 50000 points together. The two sheets hold up to MOST, what
 --- moves with the hand up to MOST_INK, and the light around changed items up to 500.
@@ -1070,6 +1069,10 @@ local function send(w: Unsent, id: string)
 	w.written[id] = if value then signed else nil
 	local out, again = nil :: any, 1
 	while true do
+		if deleted.has(on) then
+			value, out = false, { outcome = "ok" }
+			break
+		end
 		out = scratch.keep(on) or if value then store.put("items", on, id, value) else store.remove("items", on, id)
 		if out.outcome ~= "unknown" then
 			break
@@ -1083,6 +1086,9 @@ local function send(w: Unsent, id: string)
 			out = { outcome = "refused", reason = `{id} was changed meanwhile, and is left as it is now` }
 			break
 		end
+	end
+	if value and deleted.has(on) then
+		store.remove("items", on)
 	end
 	if own[id] == this then
 		own[id] = nil
@@ -1529,7 +1535,7 @@ local function turn_page(by: number)
 end
 
 local function add_page()
-	if not board then
+	if not board or deleted.has(board) then
 		return
 	end
 	local on, all = board :: string, pages()
@@ -1562,7 +1568,7 @@ local function remove_page()
 end
 
 local function open_board(id: string)
-	board = id
+	board, deleted.shown = id, nil
 	zoom, tool = 1, "select"
 	ox, oy = -60, -90
 	local last: any = store.read.value("last", "pages", id)
@@ -1602,7 +1608,7 @@ local function board_name(): string
 end
 
 local function set_board(field: string, value: any)
-	if board then
+	if board and not deleted.has(board) then
 		local on = board
 		if scratch.record and not scratch.saving and on == scratch.id then
 			scratch.record[field] = value
@@ -2367,6 +2373,7 @@ local function menus()
 			if page ~= board and #order == 0 and not unread and here() then
 				table.insert(rows, { key = "remove-page", label = "Remove this empty page", icon = "trash" })
 			end
+			table.insert(rows, { key = "delete", label = "Delete this board", icon = "trash" })
 			table.insert(rows, { separator = true })
 			for _, s in { "open space", "white paper" } do
 				table.insert(rows, { key = "paper:" .. s, label = `Pages: {s}`, detail = if has_paper() == (s == "white paper") then "now" else nil })
@@ -2398,6 +2405,19 @@ local function menus()
 					end
 				end
 			end })
+	elseif naming == "delete" and board then
+		local which, all = board :: string, pages()
+		return ui.popover({ key = "deleting", anchor = "boards", open = true, title = `Delete “{board_name()}”?`, returnFocus = true,
+			actions = { { key = "keep", label = "Cancel" }, { key = "delete", label = "Delete board", look = "danger" } },
+			onAction = function(e)
+				naming = nil
+				local why = if e.key == "delete" then deleted.delete(which, all) else nil
+				if why then
+					say(why)
+				end
+			end,
+			onDismiss = function() naming = nil end,
+		}, { ui.text(`Deletes {if #all == 1 then "its page and everything on it" else `its {#all} pages and everything on them`}. This cannot be undone.`, { size = 13, color = "text-2" }) })
 	elseif naming then
 		local function finish(text: string, pressed: string?)
 			text = string.match(text, "^%s*(.-)%s*$") or ""
@@ -2451,8 +2471,8 @@ end
 local function empty()
 	return ui.box({ pin = { left = 0, right = 0, top = 0, bottom = 0 }, center = true }, {
 		ui.col({ gap = 12, align = "center" }, {
-			ui.text("A board to draw on, with your agents", { size = 16, weight = "semibold" }),
-			ui.text("Agents see what you draw, and you see what they draw.", { size = 13, color = "text-2" }),
+			ui.text(if deleted.shown then `“{deleted.shown}” was deleted` else "A board to draw on, with your agents", { size = 16, weight = "semibold" }),
+			ui.text(if deleted.shown then "Make a new board, or open another one." else "Agents see what you draw, and you see what they draw.", { size = 13, color = "text-2" }),
 			ui.row({ gap = 8 }, {
 				ui.button({ key = "first", label = "New board", look = "primary", onPress = function() make_board("My first board") end }),
 				ui.button({ key = "first-paper", label = "New board of paper pages", onPress = function() make_board("My pages", true) end }),
@@ -2531,7 +2551,20 @@ return {
 	end,
 	frame = frame,
 	render = function()
-		if not (board or scratch.waits) then
+		if board and deleted.has(board) then
+			deleted.shown = deleted.name(board)
+			for on in watched do
+				if deleted.has(on) then
+					watched[on] = nil
+				end
+			end
+			board, page, menu, naming = nil, nil, nil, nil
+			mine, written, done, undone = {}, {}, {}, {}
+			redraw()
+		elseif board then
+			deleted.know(board)
+		end
+		if not (board or scratch.waits or deleted.shown) then
 			local subject = attn.subject()
 			local wanted = if type(subject) == "table" and type(subject.board) == "string" then subject.board else store.read.value("last", "board")
 			if type(wanted) == "string" and store.read.value("boards", wanted) then

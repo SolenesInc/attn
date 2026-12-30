@@ -592,6 +592,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     }
     layers.extend(crate::home::pull_requests::merge_confirmation(state, &t));
     layers.extend(crate::module::confirmation(state, &t));
+    layers.extend(crate::notebook::boards::delete_confirmation(state, &t));
     if super::shows_card_in_tile_window(state) {
         layers.extend(super::header_popover(state, &t));
     }

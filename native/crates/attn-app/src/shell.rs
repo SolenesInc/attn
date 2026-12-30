@@ -47,6 +47,7 @@ pub struct WindowEphemeral {
     pub(crate) snooze: Option<crate::sidebar::snooze::Menu>,
     pub(crate) harness_menu: Option<crate::harness_menu::Open>,
     pub(crate) rename: Option<crate::sidebar::rename::Rename>,
+    pub(crate) deleting_board: Option<crate::notebook::boards::Deleting>,
     pub(crate) removing_bot: Option<crate::sidebar::bots::Removing>,
 }
 
@@ -1090,6 +1091,7 @@ fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     crate::machines::overlay(state, t, &mut layers);
     layers.extend(crate::home::pull_requests::merge_confirmation(state, t));
     layers.extend(crate::module::confirmation(state, t));
+    layers.extend(crate::notebook::boards::delete_confirmation(state, t));
     crate::notebook::root_picker_overlay(state, t, &mut layers);
     crate::automations::form::overlay(state, t, &mut layers);
     layers.extend(crate::desktop::width_control_layer(state, t));

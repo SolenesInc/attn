@@ -518,6 +518,7 @@ pub fn bind(
             sidebar::snooze::follow(state);
             sidebar::session_menu::follow(state);
             sidebar::rename::follow(state);
+            notebook::boards::follow(state);
             context_cap::follow(state);
             sender_pairing::follow(state, tx);
             callouts::follow_profile(state);
@@ -636,6 +637,7 @@ pub(crate) fn follow_tile_window(state: &mut State, tx: &mut Tx) {
     settings::follow_route_picker(state, tx);
     sidebar::snooze::follow(state);
     sidebar::rename::follow(state);
+    notebook::boards::follow(state);
     sidebar::bots::follow(state, tx);
     chat::follow(state, tx);
     follow_terminals(state, tx);

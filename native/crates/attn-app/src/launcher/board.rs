@@ -8,7 +8,7 @@ use super::other::{self, Aim, Kept, Thing, Words};
 use crate::picker::Which;
 use crate::{Action, State};
 
-const MODULE: &str = "draw";
+pub(crate) const MODULE: &str = "draw";
 const SCREEN: &str = "board";
 
 pub(crate) const WORDS: Words = Words {
@@ -56,7 +56,7 @@ fn text(data: &ModuleData, path: &[&str]) -> Option<String> {
 
 /// The boards of this profile, the one opened last first.
 fn kept(facts: &Facts) -> Vec<Board> {
-    let Some(data) = facts.module_data.get(MODULE) else {
+    let Some(data) = data(facts) else {
         return Vec::new();
     };
     let Some(ModuleData::Map(boards)) = at(data, &["boards"]) else {
@@ -76,6 +76,41 @@ fn kept(facts: &Facts) -> Vec<Board> {
         let is_latest = latest.as_ref() == Some(&board.id);
         Reverse((is_latest, board.used.clone()))
     });
+    kept
+}
+
+fn data(facts: &Facts) -> Option<&ModuleData> {
+    facts.module_data.get(MODULE).map(Arc::as_ref)
+}
+
+/// What the board `id` is called, while there is such a board.
+pub(crate) fn name(facts: &Facts, id: &str) -> Option<String> {
+    let board = at(data(facts)?, &["boards", id])?;
+    Some(text(board, &["name"]).unwrap_or_else(|| id.to_owned()))
+}
+
+/// The pages of the board `id`. The first has the board's own id.
+pub(crate) fn pages(facts: &Facts, id: &str) -> Vec<String> {
+    let added = match data(facts).and_then(|data| at(data, &["pages", id])) {
+        Some(ModuleData::Map(pages)) => pages.keys().filter(|page| *page != id).cloned().collect(),
+        _ => Vec::new(),
+    };
+    std::iter::once(id.to_owned()).chain(added).collect()
+}
+
+/// Where the Board keeps what belongs to the board `id`, besides the board itself.
+pub(crate) fn belongings(facts: &Facts, id: &str) -> Vec<Vec<String>> {
+    let last = data(facts).and_then(|data| text(data, &["last", "board"]));
+    let mut kept: Vec<Vec<String>> = (pages(facts, id).into_iter())
+        .map(|page| vec!["items".to_owned(), page])
+        .collect();
+    kept.push(vec!["pages".to_owned(), id.to_owned()]);
+    for name in ["opened", "pages"] {
+        kept.push(vec!["last".to_owned(), name.to_owned(), id.to_owned()]);
+    }
+    if last.as_deref() == Some(id) {
+        kept.push(vec!["last".to_owned(), "board".to_owned()]);
+    }
     kept
 }
 
@@ -111,6 +146,10 @@ pub(crate) fn enter(state: &mut State, which: Which, aim: Aim, tx: &mut Tx) {
 /// Shows the Board, whose screen makes or opens the board that `action` names.
 pub(crate) fn show(state: &mut State, which: Which, action: &str, tx: &mut Tx) {
     other::leave(state, which, tx);
+    show_tile(state, action, tx);
+}
+
+pub(crate) fn show_tile(state: &mut State, action: &str, tx: &mut Tx) {
     let shown =
         crate::module::show_tile_beside(state, MODULE, SCREEN, None, None, Some(action), tx);
     if let Err(why) = shown {

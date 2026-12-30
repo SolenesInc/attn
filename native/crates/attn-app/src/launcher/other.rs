@@ -45,7 +45,7 @@ pub(crate) enum OtherRow {
     Existing(Kept),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Kept {
     pub(crate) id: String,
     pub(crate) name: String,

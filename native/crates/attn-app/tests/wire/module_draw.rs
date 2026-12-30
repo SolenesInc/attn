@@ -12,10 +12,14 @@ use super::module_kept_data::{data_changed, every_module_of, keep_data};
 use super::module_messages::take_messages;
 use super::module_screens::in_a_window_beside_an_agent;
 
-const FILES: [(&str, &str); 8] = [
+const FILES: [(&str, &str); 9] = [
     (
         "board.luau",
         include_str!("../../../../../internal/modules/builtin/draw/board.luau"),
+    ),
+    (
+        "deleted.luau",
+        include_str!("../../../../../internal/modules/builtin/draw/deleted.luau"),
     ),
     (
         "hand.luau",

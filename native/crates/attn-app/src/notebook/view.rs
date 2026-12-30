@@ -156,7 +156,7 @@ fn surface_view(
         SurfaceId::Tile(_) if !has_note_card => surface_el.fill(t.bg_panel),
         _ => surface_el,
     };
-    let now_ms = bar.now_ms;
+    let (facts, now_ms) = (bar.facts, bar.now_ms);
     let width_id = id.clone();
     surface_el
         .w_full()
@@ -200,11 +200,11 @@ fn surface_view(
                 tx.scroll_by_f64(key(&width_id, "scroll"), None, Some(f64::from(grown)));
             }
         })
-        .children(files_open.then(|| files_pane(id, surface, t)))
+        .children(files_open.then(|| files_pane(id, surface, facts, t)))
         .child(document(notebook, id, surface, files_open, bar, t))
         .children(
             (!surface.pinned)
-                .then(|| super::finder::view(notebook, id, now_ms, t))
+                .then(|| super::finder::view(notebook, id, facts, now_ms, t))
                 .flatten(),
         )
 }
@@ -236,10 +236,12 @@ fn files_button(id: &SurfaceId, open: bool, keys: Option<&str>, t: &Tokens) -> E
     El::from(button).expanded(open)
 }
 
-fn files_pane(id: &SurfaceId, surface: &Surface, t: &Tokens) -> El {
-    let mut pane = Inspector::side(key(id, "files"), "Notebook files")
-        .before()
-        .block(files(id, surface, t));
+fn files_pane(id: &SurfaceId, surface: &Surface, facts: &attn_client::Facts, t: &Tokens) -> El {
+    let mut pane = Inspector::side(key(id, "files"), "Notebook files").before();
+    if super::boards::are_shown(facts, surface) {
+        pane = pane.block(super::boards::group(id, surface, facts, t));
+    }
+    pane = pane.block(files(id, surface, t));
     if let Some(open) = surface.open() {
         if open.kind == FileKind::Markdown {
             pane = pane.block(on_this_page(id, surface, open, t));
@@ -1176,12 +1178,13 @@ fn backlinks(id: &SurfaceId, surface: &Surface, t: &Tokens) -> Block {
 }
 
 #[derive(Clone, Copy)]
-enum Part {
+pub(super) enum Part {
+    Boards,
     Outline,
     Backlinks,
 }
 
-fn pane_part(
+pub(super) fn pane_part(
     id: &SurfaceId,
     part: Part,
     open: bool,
@@ -1190,6 +1193,7 @@ fn pane_part(
     t: &Tokens,
 ) -> Block {
     let (title, part_key) = match part {
+        Part::Boards => (crate::launcher::board::WORDS.title, "boards"),
         Part::Outline => ("On this page", "outline"),
         Part::Backlinks => ("Backlinks", "backlinks"),
     };
@@ -1197,6 +1201,7 @@ fn pane_part(
     let toggle = move |state: &mut State, _: &mut Tx| {
         if let Some(surface) = state.notebook.surface_mut(&surface) {
             let closed = match part {
+                Part::Boards => &mut surface.folds.boards_closed,
                 Part::Outline => &mut surface.folds.outline_closed,
                 Part::Backlinks => &mut surface.folds.backlinks_closed,
             };

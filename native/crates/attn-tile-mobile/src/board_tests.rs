@@ -16,6 +16,7 @@ fn board_files() -> String {
     .join("../../../internal/modules/builtin/draw");
     let files: Map<String, Value> = [
         "board.luau",
+        "deleted.luau",
         "hand.luau",
         "icons.luau",
         "kinds.luau",

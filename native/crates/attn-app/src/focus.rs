@@ -51,6 +51,7 @@ pub(crate) enum Overlay {
     ChatPermission,
     ChatSheet,
     PullRequestMerge,
+    DeleteBoard,
     ModuleConfirm,
     NotebookRootPicker,
     AutomationForm,
@@ -70,6 +71,7 @@ impl Overlay {
                 | Overlay::GardenBedForm
                 | Overlay::GardenBedPicker
                 | Overlay::ModuleConfirm
+                | Overlay::DeleteBoard
                 | Overlay::ChatSheet
         )
     }
@@ -118,6 +120,7 @@ impl Overlay {
                 | Overlay::HarnessMenu
                 | Overlay::Rename
                 | Overlay::PullRequestMerge
+                | Overlay::DeleteBoard
         )
     }
 }

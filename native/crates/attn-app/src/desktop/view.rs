@@ -210,7 +210,10 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                 state.window.ephemeral.hints.shown().cloned(),
             ),
             (
-                state.notebook.revision,
+                (
+                    state.notebook.revision,
+                    crate::notebook::boards::reads(state, desktop),
+                ),
                 state.notebook.finder.as_ref().map(|f| f.query.focused),
                 (
                     state.browser.revision(&state.shared),

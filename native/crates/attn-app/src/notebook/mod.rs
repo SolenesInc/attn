@@ -1,6 +1,7 @@
 pub(crate) mod agent;
 mod aside;
 mod block_docs;
+pub(crate) mod boards;
 pub(crate) mod collab;
 pub(crate) mod convert;
 pub(crate) mod editor;
@@ -146,12 +147,21 @@ fn start_fullscreen(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn close_fullscreen(state: &mut State, tx: &mut Tx) {
+    close_fullscreen_then(state, |_, _| {}, tx);
+}
+
+fn close_fullscreen_then(
+    state: &mut State,
+    then: impl FnOnce(&mut State, &mut Tx) + 'static,
+    tx: &mut Tx,
+) {
     io::leave_then(state, &SurfaceId::Fullscreen, tx, |state, tx| {
         collab::forget(state, &SurfaceId::Fullscreen);
         live_docs::cancel_attach(state, &SurfaceId::Fullscreen);
         block_docs::detach(state, &SurfaceId::Fullscreen);
         state.notebook.fullscreen = None;
         crate::focus::close_layer(state, Layer::Notebook, tx);
+        then(state, tx);
     });
 }
 

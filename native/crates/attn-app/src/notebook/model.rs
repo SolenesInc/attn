@@ -243,6 +243,7 @@ pub(crate) struct Folds {
     pub(crate) tree: Option<bool>,
     pub(crate) outline_closed: bool,
     pub(crate) backlinks_closed: bool,
+    pub(crate) boards_closed: bool,
 }
 
 impl Surface {

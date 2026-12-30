@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use attn_client::Facts;
 use attn_protocol::{
     FsIndexMessage, FsIndexResultMessage, RecentFilesMessage, RecentFilesResultMessage,
 };
@@ -11,7 +12,8 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 use super::io;
 use super::model::SurfaceId;
 use crate::State;
-use crate::launcher::{age, age_column};
+use crate::launcher::other::Kept;
+use crate::launcher::{age, age_column, board};
 
 const LABEL: &str = "Find a note";
 const FIELD: &str = "notebook.finder.field";
@@ -33,6 +35,38 @@ pub(crate) struct Finder {
     pub(crate) recents: Vec<(String, Touch)>,
     pub(crate) current: Option<String>,
     pub(crate) highlighted: usize,
+}
+
+/// A row of the finder.
+#[derive(Clone)]
+enum Found {
+    Note(String, Option<Touch>),
+    Board(Kept),
+}
+
+impl Found {
+    fn row_key(&self) -> String {
+        match self {
+            Found::Note(path, _) => row_key(path),
+            Found::Board(board) => format!("notebook.finder.board.{}", board.id),
+        }
+    }
+}
+
+/// The notes that the finder finds, after the boards whose name holds what is typed.
+fn rows(finder: &Finder, boards: Option<&Facts>) -> Vec<Found> {
+    let query = finder.query.text.trim();
+    let boards = (boards.filter(|_| !query.is_empty()))
+        .map(|facts| board::found(facts, query))
+        .unwrap_or_default();
+    let notes = ranked(finder).into_iter();
+    (boards.into_iter().map(Found::Board))
+        .chain(notes.map(|(path, touch)| Found::Note(path, touch)))
+        .collect()
+}
+
+fn shows_boards(notebook: &super::Notebook, id: &SurfaceId, facts: &Facts) -> bool {
+    (notebook.surface(id)).is_some_and(|surface| super::boards::are_shown(facts, surface))
 }
 
 fn resolved_root(state: &State, id: &SurfaceId) -> Option<String> {
@@ -298,19 +332,28 @@ fn ranked(finder: &Finder) -> Vec<(String, Option<Touch>)> {
         .collect()
 }
 
-fn pick(state: &mut State, path: String, tx: &mut Tx) {
+fn pick(state: &mut State, found: Found, tx: &mut Tx) {
     let Some(finder) = state.notebook.finder.take() else {
         return;
     };
     state.notebook.revision += 1;
-    io::open(state, &finder.surface, path, tx);
+    match found {
+        Found::Note(path, _) => io::open(state, &finder.surface, path, tx),
+        Found::Board(board) => {
+            super::boards::show(state, &finder.surface, format!("open:{}", board.id), tx);
+        }
+    }
 }
 
 fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(finder) = state.notebook.finder.as_ref() else {
+        return false;
+    };
+    let with_boards = shows_boards(&state.notebook, &finder.surface, &state.facts);
+    let rows = rows(finder, with_boards.then_some(&*state.facts));
     let Some(finder) = state.notebook.finder.as_mut() else {
         return false;
     };
-    let rows = ranked(finder);
     match ev.key {
         Key::Down | Key::Up if !rows.is_empty() => {
             let last = rows.len() - 1;
@@ -319,13 +362,13 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 Key::Down => (at + 1).min(last),
                 _ => at.saturating_sub(1),
             };
-            let row = (finder.highlighted > 0).then(|| row_key(&rows[finder.highlighted].0));
+            let row = (finder.highlighted > 0).then(|| rows[finder.highlighted].row_key());
             attn_ui::finder::reveal(tx, LIST, row);
         }
         Key::Up => {}
         Key::Enter => {
-            if let Some((path, _)) = rows.get(finder.highlighted).cloned() {
-                pick(state, path, tx);
+            if let Some(found) = rows.get(finder.highlighted).cloned() {
+                pick(state, found, tx);
             }
         }
         Key::Escape => close(state, tx),
@@ -338,19 +381,25 @@ fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 pub(crate) fn view(
     notebook: &super::Notebook,
     id: &SurfaceId,
+    facts: &Facts,
     now_ms: i64,
     t: &Tokens,
 ) -> Option<El> {
     let finder = notebook.finder.as_ref().filter(|f| f.surface == *id)?;
-    let rows = ranked(finder);
+    let with_boards = shows_boards(notebook, id, facts);
+    let rows = rows(finder, with_boards.then_some(facts));
+    let (label, placeholder) = match with_boards {
+        true => ("Find a note or board", "Find a note or board…"),
+        false => (LABEL, "Find a note…"),
+    };
     let field = finder::field(
         TextInput::new(&finder.query)
             .key(FIELD)
             .plain()
             .width(None)
-            .label(LABEL)
-            .placeholder("Find a note…")
-            .active_descendant(rows.get(finder.highlighted).map(|(path, _)| row_key(path)))
+            .label(label)
+            .placeholder(placeholder)
+            .active_descendant(rows.get(finder.highlighted).map(Found::row_key))
             .on_edit_opt(|state: &mut State| state.notebook.finder.as_mut().map(|f| &mut f.query))
             .on_change(|state: &mut State, tx: &mut Tx| {
                 if let Some(finder) = state.notebook.finder.as_mut() {
@@ -364,6 +413,7 @@ pub(crate) fn view(
     .build(attn_ui::kit(t));
     let empty = match &finder.files {
         None => "Loading notes…",
+        Some(Ok(_)) if with_boards => "No notes or boards match.",
         Some(Ok(_)) => "No notes match.",
         Some(Err(refusal)) => refusal,
     };
@@ -371,20 +421,18 @@ pub(crate) fn view(
         LIST,
         rows.iter()
             .enumerate()
-            .map(|(i, (path, touch))| {
-                option(path, touch.as_ref(), i == finder.highlighted, now_ms, t)
-            })
+            .map(|(i, found)| option(found, i == finder.highlighted, now_ms, t))
             .chain(
                 rows.is_empty()
                     .then(|| finder::empty(t, "notebook.finder.empty", empty.to_owned())),
             )
             .collect(),
     )
-    .label(LABEL);
+    .label(label);
     let panel = col()
         .key("notebook.finder")
         .role("dialog")
-        .label(LABEL)
+        .label(label)
         .max_h(finder::FinderSize::Narrow.max_height())
         .shrink()
         .min_h(0.0);
@@ -404,37 +452,53 @@ fn row_key(path: &str) -> String {
     format!("notebook.finder.row.{path}")
 }
 
-fn option(path: &str, touch: Option<&Touch>, highlighted: bool, now_ms: i64, t: &Tokens) -> El {
-    let name = path.rsplit('/').next().unwrap_or(path).to_owned();
-    let key = row_key(path);
-    let picked = path.to_owned();
-    let mut row = ListRow::new(key.clone(), format!("{name} {path}"))
+fn option(found: &Found, highlighted: bool, now_ms: i64, t: &Tokens) -> El {
+    let (label, name) = match found {
+        Found::Note(path, _) => {
+            let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+            (format!("{name} {path}"), name)
+        }
+        Found::Board(board) => (format!("{} board", board.name), board.name.clone()),
+    };
+    let key = found.row_key();
+    let row = ListRow::new(key.clone(), label.clone())
         .role("option")
         .unfocusable()
         .cursor(highlighted)
         .selected(highlighted)
-        .title(name.clone())
-        .subtitle(Said::parts([Part::Code(path.to_owned())]), t);
-    if let Some(touch) = touch
-        && let Some(at) = touch.at.as_deref()
-    {
-        let (mark, verb) = if touch.edited {
-            (&icons::PENCIL, "edited")
-        } else {
-            (&icons::OPENED, "opened")
-        };
-        let ago = age(at, now_ms);
-        row = row.aside(
-            attn_ui::blocks::Inline::joined()
-                .key(format!("{key}.touched"))
-                .label(format!("{verb} {ago}"))
-                .child(icon(mark, IconSize::Small, t.text_tertiary))
-                .child(age_column(ago, t)),
-        );
-    }
+        .title(name);
+    let row = match found {
+        Found::Note(path, touch) => {
+            let row = row.subtitle(Said::parts([Part::Code(path.clone())]), t);
+            match touch
+                .as_ref()
+                .and_then(|touch| Some((touch, touch.at.as_deref()?)))
+            {
+                Some((touch, at)) => row.aside(touched(&key, touch.edited, at, now_ms, t)),
+                None => row,
+            }
+        }
+        Found::Board(_) => row.subtitle("Board", t),
+    };
+    let picked = found.clone();
     row.build(t)
-        .label(format!("{name} {path}"))
+        .label(label)
         .on_press(move |state: &mut State, tx: &mut Tx| pick(state, picked.clone(), tx))
+}
+
+fn touched(key: &str, edited: bool, at: &str, now_ms: i64, t: &Tokens) -> El {
+    let (mark, verb) = if edited {
+        (&icons::PENCIL, "edited")
+    } else {
+        (&icons::OPENED, "opened")
+    };
+    let ago = age(at, now_ms);
+    attn_ui::blocks::Inline::joined()
+        .key(format!("{key}.touched"))
+        .label(format!("{verb} {ago}"))
+        .child(icon(mark, IconSize::Small, t.text_tertiary))
+        .child(age_column(ago, t))
+        .into()
 }
 
 pub(crate) fn target(state: &State) -> Option<SurfaceId> {
