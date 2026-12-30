@@ -16,12 +16,18 @@ const NEWEST_VERSIONS: usize = 5;
 
 pub fn shown_module(shown: &ModuleShowResult) -> String {
     let module = &shown.module;
+    let any_screen_located = shown.screens.iter().any(|screen| {
+        screen.opens.as_ref().is_some_and(|opens| !opens.is_empty())
+            || screen.subject.as_ref().is_some_and(type_takes_located)
+    });
     let sections = [
         header(module),
         problems(&module.problems, &shown.screens),
         section("Screens", &shown.screens, screens),
         section("Programs", &shown.programs, programs),
-        section("Commands", &shown.commands, commands),
+        section("Commands", &shown.commands, |items| {
+            commands(items, any_screen_located)
+        }),
         section("Data", &shown.data, data),
         section("Versions", &module.versions, |all| {
             versions(all, module.running)
@@ -143,9 +149,11 @@ fn screens(screens: &[ModuleScreenShown]) -> Vec<String> {
         }),
         Some(column("WHERE", screens, place)),
         optional_column("OPENS", screens, NOTHING, |screen| {
-            let types = screen.opens.as_ref().filter(|types| !types.is_empty())?;
-            let dotted: Vec<String> = types.iter().map(|of| format!(".{of}")).collect();
-            Some(dotted.join(", "))
+            if let Some(types) = screen.opens.as_ref().filter(|types| !types.is_empty()) {
+                let dotted: Vec<String> = types.iter().map(|of| format!(".{of}")).collect();
+                return Some(dotted.join(", "));
+            }
+            screen.subject.as_ref().map(type_words)
         }),
         Some(column("DRAWN BY", screens, drawn_by)),
         Some(column("STATUS", screens, screen_status)),
@@ -217,7 +225,38 @@ fn run_word(word: &str) -> String {
     }
 }
 
-fn commands(commands: &[ModuleCommand]) -> Vec<String> {
+fn type_takes_located(of: &Value) -> bool {
+    match of {
+        Value::String(name) => matches!(name.as_str(), "file" | "folder"),
+        Value::Array(items) => items.iter().any(type_takes_located),
+        Value::Object(fields) => fields.values().any(type_takes_located),
+        _ => false,
+    }
+}
+
+fn runs_on(command: &ModuleCommand, any_screen_located: bool) -> String {
+    if command.program.is_none() {
+        return NOTHING.to_owned();
+    }
+    match command.r#where.as_deref() {
+        Some("home") => "home".to_owned(),
+        Some("subject") => "where the tile's file is".to_owned(),
+        Some(other) => format!("where {other} is"),
+        None => {
+            let args_located = command
+                .args
+                .as_ref()
+                .is_some_and(|args| args.values().any(type_takes_located));
+            if args_located || any_screen_located {
+                "where its files are".to_owned()
+            } else {
+                "home".to_owned()
+            }
+        }
+    }
+}
+
+fn commands(commands: &[ModuleCommand], any_screen_located: bool) -> Vec<String> {
     let columns = [
         Some(column("COMMAND", commands, |command| command.name.clone())),
         Some(column("RUN BY", commands, |command| {
@@ -225,6 +264,9 @@ fn commands(commands: &[ModuleCommand]) -> Vec<String> {
                 .program
                 .clone()
                 .unwrap_or_else(|| NOTHING.to_owned())
+        })),
+        Some(column("RUNS ON", commands, |command| {
+            runs_on(command, any_screen_located)
         })),
         optional_column("READ-ONLY", commands, "", |command| {
             command.read_only.then(|| "yes".to_owned())

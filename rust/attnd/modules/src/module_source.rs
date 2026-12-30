@@ -17,8 +17,8 @@ use attn_foundation::setting::{
 use attn_garden::profiles;
 use attn_garden::profiles::Code;
 use attn_modules::modules::{
-    CHECKER_NAME, Error, Maker, MakerKind, Manifest, Module, Origin, Problem, Source, Store, When,
-    codes, decode_value, stamp_untyped, wire_files,
+    CHECKER_NAME, CommandWhere, Error, Maker, MakerKind, Manifest, Module, Origin, Problem, Source,
+    Store, When, codes, decode_value, stamp_untyped, wire_files,
 };
 use attn_modules::{modules, surface};
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
@@ -213,6 +213,8 @@ struct CommandShown {
     result: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     title: Option<String>,
+    #[serde(rename = "where", skip_serializing_if = "Option::is_none")]
+    where_runs: Option<String>,
 }
 
 fn module_listing(store: &Store, fs: &Fs, profile: &str, module: Module) -> ModuleListing {
@@ -783,6 +785,7 @@ impl Daemon {
             read_only: command.read_only,
             result: command.result.as_ref().and_then(|of| raw(&of.declared())),
             title: filled(&command.title),
+            where_runs: command.where_runs.as_ref().map(CommandWhere::text),
         });
         shown.commands = commands.collect();
         Then::answer(&shown)

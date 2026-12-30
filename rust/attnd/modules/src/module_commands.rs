@@ -5,7 +5,7 @@ use attn_garden::layouttree::{TILE_KIND_MODULE, tile_leaves};
 use attn_markdown::json::Value;
 use attn_modules::catalog;
 use attn_modules::modules::{
-    Command, Program, Source, When, codes, decode_value, located_machines,
+    Command, CommandWhere, LocatedValue, Program, Source, When, codes, decode_value, located_values,
 };
 use attn_protocol::{ModuleRunTile, RunModuleCommandMessage};
 use attn_rt::gojson::Raw;
@@ -18,6 +18,7 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 use tokio_util::sync::CancellationToken;
 
+use crate::handed_values::stamp_program_typed;
 use crate::module_programs::is_person;
 use crate::prelude::*;
 use attnd_base::agents::agent_script::refuse_unless_it_reads;
@@ -82,19 +83,32 @@ pub struct ProgramTile {
     subject: Option<Box<RawValue>>,
 }
 
-impl ProgramTile {
-    fn machine(&self, daemon: &Daemon) -> String {
-        let Some(subject) = self.subject.as_ref() else {
-            return AT_HOME.into();
+fn subject_located(tile: Option<&ProgramTile>) -> Vec<(String, LocatedValue)> {
+    let Some(subject) = tile.and_then(|tile| tile.subject.as_ref()) else {
+        return Vec::new();
+    };
+    let Ok(value) = decode_value(subject.get().as_bytes()) else {
+        return Vec::new();
+    };
+    located_values("subject", &value)
+}
+
+fn value_at<'a>(mut value: &'a Value, path: &str) -> Option<&'a Value> {
+    for segment in path.split('.') {
+        let Value::Object(fields) = value else {
+            return None;
         };
-        let Ok(value) = decode_value(subject.get().as_bytes()) else {
-            return AT_HOME.into();
-        };
-        let machines = located_machines(&value);
-        match machines.as_slice() {
-            [only] => daemon.program_machine(only),
-            _ => AT_HOME.into(),
-        }
+        value = fields.get(segment)?;
+    }
+    Some(value)
+}
+
+fn join_clauses(clauses: &[String]) -> String {
+    match clauses {
+        [] => String::new(),
+        [only] => only.clone(),
+        [first, second] => format!("{first}, and {second}"),
+        [head @ .., last] => format!("{}, and {last}", head.join(", ")),
     }
 }
 
@@ -264,11 +278,7 @@ impl Daemon {
             )?;
             return earlier.answer(ctx).await;
         }
-        let by = match is_person(caller) {
-            true => "person",
-            false => "agent",
-        };
-        if let Err(err) = self.hand_over_run(ctx, &source, &run, &call, by).await {
+        if let Err(err) = self.hand_over_run(ctx, caller, &source, &run, &call).await {
             self.settle_command_run(&run, Some(err));
         }
         run.answer(ctx).await
@@ -278,11 +288,15 @@ impl Daemon {
     async fn hand_over_run(
         self: &Arc<Self>,
         ctx: &CancelCtx,
+        caller: &Caller,
         source: &Source,
         run: &Arc<CommandRun>,
         call: &ModuleCall,
-        caller: &str,
     ) -> Result<(), HandlerError> {
+        let by = match is_person(caller) {
+            true => "person",
+            false => "agent",
+        };
         let (declared, RunKey { profile, run_id }) = (&run.command, &run.key);
         let (module, name) = (call.module.as_str(), call.command.as_str());
         if let Some(recorded) = self
@@ -312,13 +326,16 @@ impl Daemon {
         };
         if let Some(of) = &declared.args {
             args = of.with_luau_empty_lists(args);
+            args = self
+                .resolve_handed_value(ctx, caller, profile, of, "args", args)
+                .await?;
             of.check("args", &args).map_err(refused_module)?;
         }
         let of_program = &declared.program;
         let tile = self.run_tile(profile, module, call.tile.as_ref()).await;
-        let machine = tile
-            .as_ref()
-            .map_or(AT_HOME.into(), |tile| tile.machine(self));
+        let machine = self
+            .resolve_command_machine(declared, &args, tile.as_ref())
+            .await?;
         let program = ProgramKey::on(profile, module, of_program, &machine);
         let decl = source.manifest.program_named(of_program);
         let decl = decl.cloned().unwrap_or_default();
@@ -345,7 +362,7 @@ impl Daemon {
                 module: module.into(),
                 command: name.into(),
                 program: of_program.clone(),
-                caller: caller.into(),
+                caller: by.into(),
                 outcome: String::new(),
                 reason: String::new(),
                 result: None,
@@ -421,6 +438,75 @@ impl Daemon {
             AT_HOME.into()
         } else {
             machine.to_owned()
+        }
+    }
+
+    async fn resolve_command_machine(
+        &self,
+        declared: &Command,
+        args: &Value,
+        tile: Option<&ProgramTile>,
+    ) -> Result<String, HandlerError> {
+        let places = match &declared.where_runs {
+            Some(CommandWhere::Home) => return Ok(AT_HOME.into()),
+            Some(CommandWhere::Subject) => subject_located(tile),
+            Some(CommandWhere::Arg(field)) => {
+                let at = format!("args.{field}");
+                let from_arg = value_at(args, field)
+                    .map(|value| located_values(&at, value))
+                    .unwrap_or_default();
+                if from_arg.is_empty() {
+                    subject_located(tile)
+                } else {
+                    from_arg
+                }
+            }
+            None => {
+                let mut all = located_values("args", args);
+                all.extend(subject_located(tile));
+                all
+            }
+        };
+        self.pick_command_machine(declared, places).await
+    }
+
+    async fn pick_command_machine(
+        &self,
+        declared: &Command,
+        places: Vec<(String, LocatedValue)>,
+    ) -> Result<String, HandlerError> {
+        let mut by_machine: Vec<(String, String, String)> = Vec::new();
+        for (place, located) in places {
+            let target = self.program_machine(&located.machine);
+            if !by_machine
+                .iter()
+                .any(|(existing, _, _)| existing == &target)
+            {
+                by_machine.push((target, located.machine, place));
+            }
+        }
+        match by_machine.len() {
+            0 => Ok(AT_HOME.into()),
+            1 => Ok(by_machine.remove(0).0),
+            _ => {
+                let mut clauses = Vec::with_capacity(by_machine.len());
+                for (_, raw_machine, place) in by_machine {
+                    let name = self.module_machine_name(&raw_machine).await;
+                    clauses.push(format!("{place} is on {name}"));
+                }
+                let joined = join_clauses(&clauses);
+                let command = &declared.name;
+                let message = match &declared.where_runs {
+                    None => format!(
+                        "{joined}. Command {command} needs them on one machine. If {command} only stores or shows them, its author can set where = \"home\" in module.toml."
+                    ),
+                    Some(where_runs) => format!(
+                        "{joined}. Command {command} has where = \"{}\", which needs them on one machine.",
+                        where_runs.text()
+                    ),
+                };
+                Err(refuse(codes::BAD_VALUE, message).into())
+            }
         }
     }
 
@@ -514,42 +600,42 @@ impl Daemon {
             let why = format!("answer for run {run_id}, which it was not given or already ended");
             return self.complain(p, &why).await;
         };
-        let (ended, reason) = match outcome {
-            "ok" => match self.check_result(p, &run.command, &result).await {
-                Ok(()) => ("ok", reason),
+        let (ended, reason, kept) = match outcome {
+            "ok" => match self.prepare_result(p, &run.command, &result).await {
+                Ok(kept) => ("ok", reason, kept),
                 Err(err) => {
                     let name = &run.command.name;
                     let why = format!(
                         "the program answered ok with a result that {name} does not declare: {err}"
                     );
-                    ("unknown", why)
+                    ("unknown", why, None)
                 }
             },
-            "refused" => ("refused", reason),
+            "refused" => ("refused", reason, None),
             "unknown" if reason.is_empty() => (
                 "unknown",
                 "the program could not tell whether it ran".into(),
+                None,
             ),
-            "unknown" => ("unknown", reason),
+            "unknown" => ("unknown", reason, None),
             outcome => {
                 let outcome = quote(outcome);
                 let why = format!(
                     "the program answered with outcome {outcome}, which is not ok, refused or unknown"
                 );
-                ("unknown", why)
+                ("unknown", why, None)
             }
         };
-        let is_kept = ended == "ok" && run.command.result.is_some();
-        let result = is_kept.then(|| result.text());
-        self.end_command_run(&run, ended, reason, result).await;
+        self.end_command_run(&run, ended, reason, kept.as_deref())
+            .await;
     }
 
-    async fn check_result(
+    async fn prepare_result(
         &self,
         p: &Arc<ProgramProcess>,
         declared: &Command,
         result: &Raw,
-    ) -> Result<(), String> {
+    ) -> Result<Option<String>, String> {
         let Some(of) = &declared.result else {
             let name = &declared.name;
             if result.is_present() && p.logged_undeclared.lock().insert(name.clone()) {
@@ -558,13 +644,25 @@ impl Daemon {
                 );
                 self.complain(p, &why).await;
             }
-            return Ok(());
+            return Ok(None);
         };
         if !result.is_present() {
             return Err("the answer has no result".into());
         }
-        let checked = of.check_json("result", result.text().as_bytes());
-        checked.map_err(|err| err.to_string())
+        if !of.takes_located() {
+            of.check_json("result", result.text().as_bytes())
+                .map_err(|err| err.to_string())?;
+            return Ok(Some(result.text().to_owned()));
+        }
+        let mut value = decode_value(result.text().as_bytes()).map_err(|err| err.to_string())?;
+        let machine = self.machine_id_of(&p.key.machine);
+        let changed = stamp_program_typed(of, &mut value, &machine);
+        of.check("result", &value).map_err(|err| err.to_string())?;
+        Ok(Some(if changed {
+            value.to_string()
+        } else {
+            result.text().to_owned()
+        }))
     }
 }
 

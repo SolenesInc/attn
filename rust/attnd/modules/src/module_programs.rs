@@ -25,7 +25,8 @@ use attn_machine::supervise::{
 use attn_machine::{procreap, supervise};
 use attn_modules::modules;
 use attn_modules::modules::{
-    Change, Manifest, Program, RESERVED_NAME, Source, Start, When, codes, decode_value, format_path,
+    Change, Manifest, Program, RESERVED_NAME, Source, Start, When, codes, decode_value,
+    format_path, stamp_untyped,
 };
 use attn_protocol::{
     ModuleFilesResult, ModuleProgramListing, ModuleProgramSetMessage, ModuleProgramSetResultEvent,
@@ -47,6 +48,7 @@ use tokio::net::unix::pipe;
 use tokio::process::ChildStdout;
 use tokio_util::sync::CancellationToken;
 
+use crate::handed_values::stamp_program_typed;
 use crate::module_data::refuse_surface_write;
 use crate::prelude::*;
 use crate::program_home::not_connected;
@@ -753,9 +755,15 @@ impl Daemon {
         self: &Arc<Self>,
         p: &Arc<ProgramProcess>,
         what: String,
-        changes: Vec<Change>,
+        mut changes: Vec<Change>,
     ) {
         let profile = p.key.profile.clone();
+        let machine = self.machine_id_of(&p.key.machine);
+        for change in &mut changes {
+            if let Some(value) = change.value.as_mut() {
+                stamp_untyped(value, &machine);
+            }
+        }
         let written = self.program_writes(p, move |d, fs, trees, manifest| {
             for change in &changes {
                 refuse_surface_write(manifest, &change.path)?;
@@ -797,17 +805,35 @@ impl Daemon {
         tile: String,
     ) {
         let of = p.key.clone();
+        let machine = self.machine_id_of(&p.key.machine);
         let heard = self.program_writes(p, move |d, _, _, manifest| {
             let Some(declared) = manifest.event_named(&event) else {
                 return Err(format!(
                     "event {event}, which module.toml does not declare; declare it as [event.{event}]"
                 ));
             };
-            let value = value.is_present().then(|| value.text());
-            declared
-                .check_value(value.map(str::as_bytes))
-                .map_err(|err| format!("event {event}: {err}"))?;
-            d.module_event_said(&of.profile, &of.module, &event, &tile, value);
+            let stamped = match (&declared.value, value.is_present()) {
+                (Some(want), true) if want.takes_located() => {
+                    let mut decoded = decode_value(value.text().as_bytes())
+                        .map_err(|err| format!("event {event}: {err}"))?;
+                    let changed = stamp_program_typed(want, &mut decoded, &machine);
+                    want.check("value", &decoded)
+                        .map_err(|err| format!("event {event}: {err}"))?;
+                    Some(if changed {
+                        decoded.to_string()
+                    } else {
+                        value.text().to_owned()
+                    })
+                }
+                _ => {
+                    let raw = value.is_present().then(|| value.text());
+                    declared
+                        .check_value(raw.map(str::as_bytes))
+                        .map_err(|err| format!("event {event}: {err}"))?;
+                    raw.map(str::to_owned)
+                }
+            };
+            d.module_event_said(&of.profile, &of.module, &event, &tile, stamped.as_deref());
             Ok(())
         });
         if let Some(Err(why)) = heard.await {

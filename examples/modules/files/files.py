@@ -1,5 +1,5 @@
 """The Files module's program: it reads folders for the module's tiles. The module's data holds the folder
-of each tile, which is saved, and its selected path, which is not."""
+of each tile, which is saved, and its selected item, which is not."""
 
 import hashlib
 import itertools
@@ -19,14 +19,29 @@ def say(line):
     print(json.dumps(line), flush=True)
 
 
+def path_of(value):
+    if isinstance(value, dict):
+        return value.get("path")
+    return value if isinstance(value, str) else None
+
+
+def item_of(value):
+    if isinstance(value, dict) and value.get("attn") in ("file", "folder") and isinstance(value.get("path"), str):
+        return {"attn": value["attn"], "path": value["path"]}
+    if isinstance(value, str):
+        return {"attn": "folder" if os.path.isdir(value) else "file", "path": value}
+    return None
+
+
 def show(tile, folder):
     folders[tile] = folder
-    say({"put": ["folders", tile], "value": folder})
+    say({"put": ["folders", tile], "value": {"attn": "folder", "path": folder}})
 
 
-def choose(tile, path):
-    selections[tile] = path
-    say({"put": ["selections", tile], "value": path})
+def choose(tile, kind, path):
+    item = {"attn": kind, "path": path}
+    selections[tile] = item
+    say({"put": ["selections", tile], "value": item})
 
 
 def forget(tile):
@@ -45,16 +60,22 @@ def size_of(path):
 def entry(found):
     path = os.path.realpath(found.path) if found.is_symlink() else found.path
     try:
-        return {"name": found.name, "path": path, "folder": found.is_dir(), **size_of(path)}
+        if found.is_dir():
+            return {"name": found.name, "folder": path}
+        return {"name": found.name, "file": path, **size_of(path)}
     except OSError:
-        return {"name": found.name, "path": path, "folder": False}
+        return {"name": found.name, "file": path}
 
 
-def look(tile, folder=None, version=None):
-    if folder and not os.path.isabs(folder):
-        raise Refused("Give the folder's whole path, from /.")
-    before = folders.get(tile, os.path.expanduser("~"))
-    shown = folder or before
+def selected_value(item):
+    return {item["attn"]: item["path"]}
+
+
+def look(tile, folder=None, version=None, subject=None):
+    folder_path = path_of(folder)
+    subject_path = subject.get("path") if isinstance(subject, dict) and subject.get("attn") == "folder" else None
+    before = folders.get(tile, subject_path or os.path.expanduser("~"))
+    shown = folder_path or before
     while not os.path.isdir(shown):
         shown = os.path.dirname(shown)
     try:
@@ -62,15 +83,15 @@ def look(tile, folder=None, version=None):
             entries = [entry(e) for e in found if not e.name.startswith(".")]
     except PermissionError:
         raise Refused(f"attn may not open {name_of(shown)}.")
-    entries.sort(key=lambda e: (not e["folder"], e["name"].casefold()))
+    entries.sort(key=lambda e: ("folder" not in e, e["name"].casefold()))
     if folders.get(tile) != shown:
         show(tile, shown)
         if os.path.dirname(before) == shown:
-            choose(tile, before)
+            choose(tile, "folder", before)
         else:
             forget(tile)
     now = hashlib.sha256(json.dumps([shown, entries]).encode()).hexdigest()
-    chosen = {"selected": selections[tile]} if tile in selections else {}
+    chosen = {"selected": selected_value(selections[tile])} if tile in selections else {}
     if now == version:
         return {"version": now, **chosen}
     parent = os.path.dirname(shown)
@@ -78,17 +99,26 @@ def look(tile, folder=None, version=None):
             **({"parent": parent} if parent != shown else {})}
 
 
-def select(tile, path):
-    choose(tile, path)
-    say({"event": "selected", "value": {"path": path}, "tile": tile})
+def select(tile, file=None, folder=None):
+    if file and folder:
+        raise Refused("Give file or folder, not both.")
+    if file:
+        kind, path = "file", file["path"]
+    elif folder:
+        kind, path = "folder", folder["path"]
+    else:
+        raise Refused("Give file or folder to select.")
+    choose(tile, kind, path)
+    say({"event": "selected", "value": {kind: path}, "tile": tile})
 
 
 def selected(tile):
-    path = selections.get(tile)
-    if not path:
+    item = selections.get(tile)
+    if not item:
         raise Refused("Nothing is selected.")
+    kind, path = item["attn"], item["path"]
     try:
-        return {"path": path, **size_of(path)}
+        return {kind: path, **size_of(path)}
     except FileNotFoundError:
         raise Refused(f"{name_of(path)} is gone.")
 
@@ -99,11 +129,21 @@ COMMANDS = {"look": look, "select": select, "selected": selected}
 def main():
     lines = map(json.loads, sys.stdin)
     early_runs = []
-    for name, kept in (("folders", folders), ("selections", selections)):
+    for name in ("folders", "selections"):
         say({"get": [name]})
         for line in lines:
             if "got" in line:
-                kept.update(line.get("value") or {})
+                raw = line.get("value") or {}
+                if name == "folders":
+                    for k, v in raw.items():
+                        p = path_of(v)
+                        if p:
+                            folders[k] = p
+                else:
+                    for k, v in raw.items():
+                        item = item_of(v)
+                        if item:
+                            selections[k] = item
                 break
             early_runs.append(line)
     for line in itertools.chain(early_runs, lines):
@@ -111,7 +151,11 @@ def main():
             try:
                 if "tile" not in line:
                     raise Refused("Each Files tile has its own selection: name the tile with attn tile call.")
-                result = COMMANDS[line["command"]](line["tile"]["id"], **line["args"])
+                args = line["args"]
+                if line["command"] == "look":
+                    result = look(line["tile"]["id"], subject=line["tile"].get("subject"), **args)
+                else:
+                    result = COMMANDS[line["command"]](line["tile"]["id"], **args)
                 say({"run": line["run"], "outcome": "ok", **({"result": result} if result else {})})
             except (OSError, Refused) as why:
                 say({"run": line["run"], "outcome": "refused", "reason": str(why)})

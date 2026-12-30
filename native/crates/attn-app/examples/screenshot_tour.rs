@@ -8421,7 +8421,7 @@ fn video_world(dark: bool, clip: Clip, in_ask: bool) -> World {
     } else {
         json!({
             "type": "tile", "tile_id": "m", "tile_kind": "module",
-            "tile_params": json!({"module": "video", "screen": "player", "subject": {"path": RECORDING}}).to_string(),
+            "tile_params": json!({"module": "video", "screen": "player", "subject": {"attn": "file", "machine": attn_testkit::HOME_MACHINE_ID, "path": RECORDING}}).to_string(),
         })
     };
     let mut state = initial(dark, tile, Vec::new());
@@ -11760,7 +11760,7 @@ fn tiles_of_a_lost_machine(dark: bool) {
         ("m", "lost-machine-module", "lost", "unreachable"),
         ("a", "silent-machine", "stalled", "reachable"),
     ] {
-        let subject = json!({"machine": "sandbox", "path": "/data/cities.csv"});
+        let subject = json!({"attn": "file", "machine": "sandbox", "path": "/data/cities.csv"});
         let tile = json!({"type": "tile", "tile_id": "m", "tile_kind": "module", "tile_params":
             json!({"module": "cities", "screen": "cities", "subject": subject}).to_string()});
         let mut state = initial(dark, tile, vec![]);

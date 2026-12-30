@@ -408,3 +408,61 @@ fn a_screen_opens_a_web_address_in_the_browser_tile_the_default_browser_or_as_th
         "nowhere: refused where is tile or system, not window"
     );
 }
+
+#[test]
+fn a_screen_passes_its_tagged_subject_through_attn_run_unchanged() {
+    const FORWARD: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local said = "idle"
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.text(said, { key = "said" }),
+			ui.button({ key = "send", label = "Send", onPress = function()
+				local got = attn.run("show", { clip = attn.subject() })
+				said = "send: " .. got.outcome
+			end }),
+		})
+	end,
+}
+"#;
+    let subject = json!({"attn": "file", "machine": "studio-id", "path": "/srv/take.mp4"});
+    let module = ModuleSourceEvent {
+        module: "runs".into(),
+        title: "Runs".into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: BTreeMap::from([("tile.luau".to_owned(), FORWARD.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "tile".into(),
+            place: "tile".into(),
+            script: Some("tile.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    };
+    let mut world = super::module_screens::in_a_tile_for(module, &subject);
+    world.daemon.on("run_module_command", |request| {
+        vec![json!({
+            "event": "run_module_command_result",
+            "request_id": request["request_id"],
+            "success": true,
+            "result": {
+                "module": "runs",
+                "command": "show",
+                "run_id": request["run_id"],
+                "outcome": "ok",
+            },
+        })]
+    });
+    world.settle_until("the screen draws", |world| {
+        super::module_screens::says(world, "said").as_deref() == Some("idle")
+    });
+    world.gesture(|app| app.click(Target::role("button").name("Send")));
+    world.settle_until("send gives its outcome", |world| {
+        super::module_screens::says(world, "said").as_deref() == Some("send: ok")
+    });
+    let sent = last_sent(&world, "run_module_command");
+    assert_eq!(sent["args"]["clip"], subject);
+}
