@@ -98,6 +98,16 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "memory search",
+        result: true,
+        runs_without_daemon: false,
+        usage: &["no_bot"],
+        args: &[
+            Arg { name: "query", cli: Cli::Rest("words"), value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "bot", cli: Cli::Flag("bot"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "memory save",
         result: true,
         runs_without_daemon: false,

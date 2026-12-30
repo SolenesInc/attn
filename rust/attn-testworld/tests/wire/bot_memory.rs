@@ -5,6 +5,7 @@ use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     AskAnswer, AskAnswerMessage, AskAnswerResultMessage, AsksUpdatedMessage, BotFact,
     BotMemoryChangeResult, BotMemoryGetMessage, BotMemoryListResult, BotMemoryMessage,
+    BotMemorySearchResult,
 };
 use attn_testworld::{App, CLAUDE, CODEX, Client, World, queried_session};
 use jiff::Timestamp;
@@ -297,6 +298,49 @@ fn a_conversation_gets_all_that_the_bot_remembers_at_its_start_and_after_a_compa
     let balcony = json!({"text": "The flat needs a balcony", "quote": "needs a balcony"});
     let saved: BotMemoryChangeResult = cli.run_as(&routine, "bot memory save", balcony);
     assert_eq!(saved.fact, 4);
+}
+
+#[test]
+fn a_conversation_gets_the_newest_facts_of_a_long_memory_and_the_bot_finds_the_others() {
+    let mut w = World::new(&[CODEX]);
+    let (app, cli) = (w.app(), w.client());
+    let (flats, _) = a_bot(&w, &app, &cli);
+    flats.hears(RENT);
+    let says = |fact: Value| flats.user("bot_memory_set", fact).unwrap();
+    says(json!({"text": "The user bakes with brown sugar"}));
+    says(json!({"text": "The user swims twice a week"}));
+    let long = "x".repeat(400);
+    for shelf in 1..=60 {
+        says(json!({"text": format!("Shelf {shelf} holds {long}")}));
+    }
+    says(json!({"text": "The user swims in the sea", "fact": 2}));
+
+    flats.hears("/compact");
+    let told = flats.hears("Where were we?");
+    assert!(told.contains("\n2. The user swims in the sea"), "{told}");
+    assert!(told.contains("\n62. Shelf 60 holds"), "{told}");
+    assert!(!told.contains("brown sugar"), "{told}");
+    let given = told.matches(&long).count() + 1;
+    assert!((30..60).contains(&given), "{given}");
+    assert!(told.contains("holds 62 facts"), "{told}");
+    assert!(told.contains(&format!("only the {given} ")), "{told}");
+    assert_eq!(flats.shown().len(), 62);
+
+    let search = |query: &str| -> BotMemorySearchResult {
+        cli.run_as(&flats.chat, "bot memory search", json!({"query": query}))
+    };
+    let baking = search("cookies \"baking\" sugar*");
+    assert!(baking.facts[0].starts_with("1. The user bakes with brown sugar (the user wrote this"));
+    assert_eq!((baking.facts.len(), baking.matched), (1, 1));
+    let shelves = search("shelf");
+    assert_eq!((shelves.facts.len(), shelves.matched), (20, 60));
+    assert!(search("piano").facts.is_empty() && search("?").facts.is_empty());
+
+    let twice = json!({"text": "The most the user pays for sugar is 3 500", "quote": "The most I can pay is 3 500"});
+    let similar = flats.changes("bot memory save", twice).similar.unwrap();
+    assert!(similar[0].starts_with("1. The user bakes"), "{similar:?}");
+    flats.user("bot_memory_remove", json!({"fact": 1})).unwrap();
+    assert_eq!(search("brown sugar").matched, 1);
 }
 
 #[test]

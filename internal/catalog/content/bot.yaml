@@ -17,7 +17,7 @@ groups:
       - title: Skills
         commands: [bot skill ls, bot skill revert]
       - title: Memory
-        commands: [bot memory ls, bot memory save, bot memory doubt, bot memory remove, bot memory revert]
+        commands: [bot memory search, bot memory ls, bot memory save, bot memory doubt, bot memory remove, bot memory revert]
 
   - name: bot skill
     summary: a bot's skills, and the way back from a change to one
@@ -27,7 +27,7 @@ groups:
   - name: bot memory
     summary: what a bot remembers of what the user told it
     doc: |
-      A bot's memory is a list of numbered facts, each with the user's words that it rests on. A bot reads all of them at the start of each conversation and after a compaction. attn keeps every version of a fact and shows each change in the bot chat, with a way back.
+      A bot's memory is a list of numbered facts, each with the user's words that it rests on. A bot gets them at the start of each conversation and after a compaction. When they are too long to give whole, it gets those that changed last and finds the others with `bot_memory_search`. attn keeps every version of a fact and shows each change in the bot chat, with a way back.
 
 commands:
   - name: bot ls
@@ -193,13 +193,31 @@ commands:
       - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
       - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
 
+  - name: bot memory search
+    summary: find facts that a bot remembers
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Searches all current facts for words, not meaning: a fact matches when it or its quote contains any word in `query` or another form of one. Returns at most 20 facts, the best match first, and in `matched` how many matched in all. Make a separate call for each topic, including the main subject itself, not only limits around it.
+    args:
+      - {name: query, type: text, required: true, cli: rest, cli_name: words, placeholder: "<words>", doc: "a few specific words for the topic, including related words that an older fact might use"}
+      - {name: bot, type: memory_bot, cli: "--bot"}
+    result: BotMemorySearchResult
+    returns: "{facts, matched}"
+    errors:
+      - {code: no_bot, usage: true, fix: "Pass {bot}. Only a bot's own agent leaves it out."}
+      - {code: bot_not_found, fix: "Name a bot that bot_ls lists."}
+    examples:
+      - {query: "phone camera"}
+
   - name: bot memory save
     summary: remember a fact, or correct one
     runs: home
     grant: full
     effect: record
     doc: |
-      Saves a fact in your memory, with the user's words that it rests on. `fact` names the fact to correct: it gets the new text and words, keeps what it said before, and is no longer in doubt. Only a bot's own agent can call this.
+      Saves a fact in your memory, with the user's words that it rests on. `fact` names the fact to correct: it gets the new text and words, keeps what it said before, and is no longer in doubt. If saving a new fact returns `similar` with an older fact on the same thing, update that older one with `fact` and remove the new one with `bot_memory_remove`. Only a bot's own agent can call this.
     args:
       - {name: text, type: text, required: true, cli: pos, doc: "the fact, in one sentence of at most 500 characters"}
       - {name: quote, type: text, required: true, cli: "--quote", doc: "the user's words that the fact rests on, copied exactly from one message or answer of theirs"}

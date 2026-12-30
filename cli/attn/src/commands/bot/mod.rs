@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 use attn_protocol::{
     Bot as BotRecord, BotFact, BotListResult, BotMemoryChangeResult, BotMemoryListResult,
-    BotRemoveResult, BotSkillListResult, BotSkillRevertResult,
+    BotMemorySearchResult, BotRemoveResult, BotSkillListResult, BotSkillRevertResult,
 };
 
 struct Bot;
@@ -83,13 +83,24 @@ impl Family for Bot {
                 let listed: BotMemoryListResult = command::decode(run, self, cmd, &result)?;
                 memory(&listed)
             }
+            "memory search" => {
+                let found: BotMemorySearchResult = command::decode(run, self, cmd, &result)?;
+                found_facts(&found)
+            }
             "memory save" | "memory doubt" | "memory remove" | "memory revert" => {
                 let changed: BotMemoryChangeResult = command::decode(run, self, cmd, &result)?;
                 let gone = if changed.removed { "removed: " } else { "" };
-                format!(
+                let mut out = format!(
                     "{}. {gone}{} (version {})\n",
                     changed.fact, changed.text, changed.version
-                )
+                );
+                for (at, fact) in changed.similar.iter().flatten().enumerate() {
+                    if at == 0 {
+                        out.push_str("\nsimilar:\n");
+                    }
+                    let _ = writeln!(out, "{fact}");
+                }
+                out
             }
             _ => {
                 let bot: BotRecord = command::decode(run, self, cmd, &result)?;
@@ -175,6 +186,20 @@ fn memory(listed: &BotMemoryListResult) -> String {
             out.push_str("\nremoved:\n");
         }
         write_fact(&mut out, fact);
+    }
+    out
+}
+
+fn found_facts(found: &BotMemorySearchResult) -> String {
+    let mut out = String::new();
+    for fact in &found.facts {
+        let _ = writeln!(out, "{fact}");
+    }
+    let (shown, matched) = (found.facts.len(), found.matched);
+    if usize::try_from(matched) != Ok(shown) {
+        let _ = writeln!(out, "\n{shown} of {matched} that match");
+    } else if shown == 0 {
+        out.push_str("no fact matches\n");
     }
     out
 }

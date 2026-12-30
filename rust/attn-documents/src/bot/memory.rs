@@ -162,6 +162,40 @@ fn text_before(versions: &[FactVersion]) -> Option<&FactVersion> {
     Some(at)
 }
 
+/// A current fact as the bot's agent reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FactLine {
+    pub fact: i64,
+    /// Its newest change.
+    pub change: i64,
+    pub line: String,
+}
+
+/// The current facts, by number.
+pub fn fact_lines(memory: &Memory, day_of: impl Fn(&str) -> String) -> Vec<FactLine> {
+    let lines = memory.iter().filter_map(|(&fact, versions)| {
+        let change = versions.first()?.change;
+        let line = fact_line(versions, &day_of)?;
+        Some(FactLine { fact, change, line })
+    });
+    lines.collect()
+}
+
+/// The facts that changed last, as many as fit in so many characters, by number.
+pub fn newest_that_fit(mut facts: Vec<FactLine>, chars: usize) -> Vec<FactLine> {
+    facts.sort_by_key(|fact| std::cmp::Reverse(fact.change));
+    let mut left = chars;
+    let fits = facts.iter().take_while(|fact| {
+        let rest = left.checked_sub(fact.line.chars().count());
+        left = rest.unwrap_or_default();
+        rest.is_some()
+    });
+    let kept = fits.count();
+    facts.truncate(kept);
+    facts.sort_by_key(|fact| fact.fact);
+    facts
+}
+
 /// A fact in one line, as the bot's agent reads it, with the days that `day_of` gives. None for a removed one.
 pub fn fact_line(versions: &[FactVersion], day_of: impl Fn(&str) -> String) -> Option<String> {
     let newest = versions.first().filter(|newest| !newest.removed)?;

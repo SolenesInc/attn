@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use attn_asks::ask;
 use attn_documents::bot::memory::{
-    FactChange, FactVersion, Memory, Quote, fact_line, memory_of, words_of_user,
+    FactChange, FactLine, FactVersion, Memory, Quote, fact_line, fact_lines, memory_of,
+    newest_that_fit, words_of_user,
 };
 use attn_documents::bot::{Bot, Maker};
 use attn_foundation::command::{
@@ -32,6 +33,16 @@ const MEMORY_CHANGE_CARDS: &str = "memory/";
 /// The limit that bots kept to in the trials of December 2026.
 const FACT_CHARS: usize = 500;
 
+/// How much of a bot's memory its agent is given. In the trials of December 2026 this much of 2,500 facts and a search
+/// did nearly as well as all of them.
+const NOTE_CHARS: usize = 20_000;
+
+/// A search in the same trials answered with this many facts, which held the one sought in 71 of 77 cases.
+pub(super) const FOUND_FACTS: usize = 20;
+
+/// Of 24 facts saved in the same trials, the older one on the same thing was the first or second match.
+const SIMILAR_FACTS: usize = 3;
+
 const CHAT_PAGE: i64 = 64;
 
 pub(super) enum FactEdit {
@@ -47,18 +58,31 @@ pub(super) enum FactEdit {
 #[derive(Clone, Copy)]
 pub(super) enum MemoryRead {
     All,
+    Newest,
     Changes,
     Asked,
+    Searched,
 }
 
 impl MemoryRead {
     fn as_str(self) -> &'static str {
         match self {
             MemoryRead::All => "all",
+            MemoryRead::Newest => "newest",
             MemoryRead::Changes => "changes",
             MemoryRead::Asked => "asked",
+            MemoryRead::Searched => "searched",
         }
     }
+}
+
+fn chars_of(lines: &[FactLine]) -> usize {
+    lines.iter().map(|fact| fact.line.chars().count()).sum()
+}
+
+fn joined(lines: &[FactLine]) -> String {
+    let lines: Vec<&str> = lines.iter().map(|fact| &*fact.line).collect();
+    lines.join("\n")
 }
 
 fn one_line(text: &str) -> String {
@@ -303,9 +327,9 @@ impl Daemon {
         bot: &Bot,
         session: &str,
         read: MemoryRead,
-        lines: &[String],
+        lines: &[FactLine],
     ) {
-        let chars: usize = lines.iter().map(|line| line.chars().count()).sum();
+        let chars = chars_of(lines);
         let props = json!({
             "what": read.as_str(), "in_bot_chat": session == bot.session_id, "facts": lines.len(),
             "chars": chars,
@@ -313,8 +337,30 @@ impl Daemon {
         self.record_sample("bot_memory_read", session, props).await;
     }
 
-    /// What the agent of the session is told of the bot's memory: all of it when it was told nothing yet, then only what
-    /// others changed since `had`. Gives the number of the newest change with it.
+    pub(super) async fn fact_lines_of(&self, memory: &Memory) -> Vec<FactLine> {
+        let zone = home_zone().await;
+        fact_lines(memory, |at| zone.day(at))
+    }
+
+    /// Older facts that share words with a new one, as its agent reads them. None when the agent has them all.
+    pub(super) async fn similar_facts(
+        &self,
+        bot: &Bot,
+        new: &FactVersion,
+    ) -> Result<Vec<String>, HandlerError> {
+        let mut facts = self.fact_lines_of(&self.memory_of_bot(bot).await?).await;
+        if chars_of(&facts) <= NOTE_CHARS {
+            return Ok(Vec::new());
+        }
+        facts.retain(|fact| fact.fact != new.fact);
+        let similar = self.store.search_facts(facts, &new.text).await?;
+        let similar = similar.into_iter().take(SIMILAR_FACTS);
+        Ok(similar.map(|fact| fact.line).collect())
+    }
+
+    /// What the agent of the session is told of the bot's memory: when it was told nothing yet, all of it or as much of
+    /// the newest as `NOTE_CHARS` holds, then only what others changed since `had`. Gives the number of the newest change
+    /// with it.
     pub(super) async fn memory_note(
         &self,
         bot: &Bot,
@@ -325,31 +371,52 @@ impl Daemon {
             return Ok((String::new(), bot.memory_version));
         }
         let memory = self.memory_of_bot(bot).await?;
-        let read = match had {
-            None => MemoryRead::All,
-            Some(_) => MemoryRead::Changes,
+        let Some(had) = had else {
+            let note = self.memory_at_start(bot, session, &memory).await;
+            return Ok((note, bot.memory_version));
         };
-        let is_news = |version: &FactVersion| {
-            had.is_some_and(|had| version.change > had && version.made_in != session)
-        };
+        let is_news = |version: &FactVersion| version.change > had && version.made_in != session;
         let zone = home_zone().await;
-        let line = |of: &Vec<FactVersion>| fact_line(of, |at| zone.day(at));
-        let lines: Vec<String> = match had {
-            None => memory.values().filter_map(line).collect(),
-            Some(_) => (memory.iter())
-                .filter(|(_, versions)| versions.iter().any(is_news))
-                .map(|(fact, of)| line(of).unwrap_or(format!("{fact}. Removed.")))
-                .collect(),
-        };
+        let news = memory
+            .iter()
+            .filter(|(_, versions)| versions.iter().any(is_news));
+        let lines: Vec<FactLine> = news
+            .map(|(&fact, versions)| FactLine {
+                fact,
+                change: versions[0].change,
+                line: fact_line(versions, |at| zone.day(at)).unwrap_or(format!("{fact}. Removed.")),
+            })
+            .collect();
         if lines.is_empty() {
             return Ok((String::new(), bot.memory_version));
         }
-        self.record_memory_read(bot, session, read, &lines).await;
-        let event = match read {
-            MemoryRead::All => "memory-list",
-            _ => "memory-note",
-        };
-        let note = render_text("session", event, &[("bot_memory", &lines.join("\n"))]);
+        self.record_memory_read(bot, session, MemoryRead::Changes, &lines)
+            .await;
+        let note = render_text("session", "memory-note", &[("bot_memory", &joined(&lines))]);
         Ok((note, bot.memory_version))
+    }
+
+    /// The first note on the memory, empty for a bot that remembers nothing.
+    async fn memory_at_start(&self, bot: &Bot, session: &str, memory: &Memory) -> String {
+        let facts = self.fact_lines_of(memory).await;
+        let total = facts.len();
+        let shown = newest_that_fit(facts, NOTE_CHARS);
+        if total == 0 {
+            return String::new();
+        }
+        let facts = joined(&shown);
+        if shown.len() == total {
+            self.record_memory_read(bot, session, MemoryRead::All, &shown)
+                .await;
+            return render_text("session", "memory-list", &[("bot_memory", &facts)]);
+        }
+        self.record_memory_read(bot, session, MemoryRead::Newest, &shown)
+            .await;
+        let of_note = [
+            ("bot_memory", &*facts),
+            ("bot_facts_shown", &shown.len().to_string()),
+            ("bot_facts_total", &total.to_string()),
+        ];
+        render_text("session", "memory-newest", &of_note)
     }
 }

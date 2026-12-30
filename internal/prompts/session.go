@@ -25,6 +25,8 @@ var (
 	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
 	botSkills              = Trimmed(TextField("bot_skills", "The list of that bot's skills, one line for each, empty for none."))
 	botMemory              = Trimmed(TextField("bot_memory", "Facts in that bot's memory, one line for each."))
+	botFactsShown          = TextField("bot_facts_shown", "How many facts the note holds.")
+	botFactsTotal          = TextField("bot_facts_total", "How many facts the bot remembers.")
 	botInstructions        = Trimmed(TextField("bot_instructions", "That bot's instructions, as the bot or the user last wrote them."))
 	botChat                = FlagField("bot_chat", "This session is the bot chat, where the user talks with that bot, and not one of the bot's routine chats.")
 	botInstructionsCleared = FlagField("bot_instructions_cleared", "That bot's instructions were cleared after it had some.")

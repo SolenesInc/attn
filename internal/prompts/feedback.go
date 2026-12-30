@@ -13,6 +13,8 @@ func feedbackEvents() []Event {
 		skillsNoteEvent(),
 		On("memory-list", "message_fragment", "In front of the next prompt of a bot's chat or of a routine's run, when its conversation starts or was compacted and the bot remembers something.",
 			Use("session.memory-list", "content/bots/memory-list.md", Bind("memory", Input(botMemory)))),
+		On("memory-newest", "message_fragment", "In place of memory-list when the facts of the bot are too long to give whole. Holds those that changed last.",
+			Use("session.memory-newest", "content/bots/memory-newest.md", Bind("memory", Input(botMemory)), Bind("shown", Input(botFactsShown)), Bind("total", Input(botFactsTotal)))),
 		On("memory-note", "message_fragment", "In front of the next prompt of a bot's chat or of a routine's run, after a change of the bot's memory that this conversation did not make.",
 			Use("session.memory-note", "content/bots/memory-note.md", Bind("memory", Input(botMemory)))),
 		On("inbox-empty", "cli_output", "No unread items remain.", Use("session.inbox-empty", "content/session/inbox-empty.md")),

@@ -212,6 +212,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"bot skill ls":            {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists."}},
 		"bot skill revert":        {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "nothing_to_revert": "Name a skill that bot_skill_ls lists, or one that was removed, or write the files you want.", "not_newest": "Read the skills with bot_skill_ls, then revert the newest version if you still want to.", "unreadable": "Repair the folder as bot_skill_ls says, then revert."}},
 		"bot memory ls":           {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists."}},
+		"bot memory search":       {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists."}},
 		"bot memory save":         {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Tell the bot with agent_msg; a bot saves its own facts.", "fact_not_found": "Name a fact that bot_memory_ls lists, or leave {fact} out.", "bad_fact": "Give the fact in one sentence of at most 500 characters, or save several facts.", "quote_not_found": "Copy {quote} again, exactly as the user wrote it in one of their messages or answers."}},
 		"bot memory doubt":        {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Tell the bot with agent_msg; a bot keeps its own memory.", "fact_not_found": "Name a fact that bot_memory_ls lists.", "quote_not_found": "Copy {quote} again, exactly as the user wrote it in one of their messages or answers."}},
 		"bot memory remove":       {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Tell the bot with agent_msg; a bot keeps its own memory.", "fact_not_found": "Name a fact that bot_memory_ls lists."}},
@@ -652,6 +653,11 @@ type BotSkillRevertArgs struct {
 
 type BotMemoryLsArgs struct {
 	Bot string `json:"bot,omitempty"`
+}
+
+type BotMemorySearchArgs struct {
+	Query string `json:"query,omitempty"`
+	Bot   string `json:"bot,omitempty"`
 }
 
 type BotMemorySaveArgs struct {

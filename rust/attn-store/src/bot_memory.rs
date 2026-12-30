@@ -1,8 +1,10 @@
+use std::collections::HashMap;
+
 use attn_documents::bot::Maker;
-use attn_documents::bot::memory::{FactVersion, Quote};
+use attn_documents::bot::memory::{FactLine, FactVersion, Quote};
 use attn_foundation::protocol;
 use attn_rt::bus::Event;
-use rusqlite::params;
+use rusqlite::{Connection, params};
 
 use crate::bots::bot_in;
 use crate::bus::append;
@@ -32,6 +34,29 @@ fn version_row(row: &Row) -> rusqlite::Result<FactVersion> {
     })
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "it stays on the thread that asks for it"
+)]
+fn matching(mut facts: Vec<FactLine>, query: &str) -> rusqlite::Result<Vec<FactLine>> {
+    let index = Connection::open_in_memory()?;
+    index.execute_batch(
+        "CREATE VIRTUAL TABLE facts USING fts5(line, tokenize = 'porter unicode61'); BEGIN",
+    )?;
+    let mut insert = index.prepare("INSERT INTO facts (rowid, line) VALUES (?, ?)")?;
+    for fact in &facts {
+        insert.execute(params![fact.fact, fact.line])?;
+    }
+    let mut found =
+        index.prepare("SELECT rowid FROM facts WHERE facts MATCH ? ORDER BY rank, rowid DESC")?;
+    let found = found.query_map([query], |row| row.get(0))?;
+    let places = found.enumerate().map(|(place, fact)| Ok((fact?, place)));
+    let places: HashMap<i64, usize> = places.collect::<rusqlite::Result<_>>()?;
+    facts.retain(|fact| places.contains_key(&fact.fact));
+    facts.sort_by_key(|fact| places[&fact.fact]);
+    Ok(facts)
+}
+
 impl Store {
     /// Every version of every fact of a bot, the oldest change first.
     pub async fn bot_memory(&self, bot: &str) -> Result<Vec<FactVersion>> {
@@ -43,6 +68,19 @@ impl Store {
                 );
                 Ok(files.home().all(&query, [bot], version_row)?)
             })
+            .await
+    }
+
+    /// The facts whose line has one of the words, or another form of an English one, the best match first.
+    pub async fn search_facts(&self, facts: Vec<FactLine>, words: &str) -> Result<Vec<FactLine>> {
+        let letters = |c: char| !c.is_alphanumeric();
+        let words = words.split(letters).filter(|word| !word.is_empty());
+        let words: Vec<String> = words.map(|word| format!("\"{word}\"")).collect();
+        if words.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.0
+            .read(move |_| Ok(matching(facts, &words.join(" OR "))?))
             .await
     }
 

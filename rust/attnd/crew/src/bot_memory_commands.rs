@@ -1,23 +1,22 @@
 use std::sync::Arc;
 
 use attn_documents::bot::Bot;
-use attn_documents::bot::memory::{FactVersion, Quote, fact_line};
+use attn_documents::bot::memory::{FactLine, FactVersion, Quote};
 use attn_foundation::command::{
     BotMemoryDoubtArgs, BotMemoryLsArgs, BotMemoryRemoveArgs, BotMemoryRevertArgs,
-    BotMemorySaveArgs, CODE_NO_BOT, Caller, HandlerError, Then, refuse,
+    BotMemorySaveArgs, BotMemorySearchArgs, CODE_NO_BOT, Caller, HandlerError, Then, refuse,
 };
 use attn_protocol::{
     BotFact, BotFactVersion, BotMemoryChangeResult, BotMemoryGetMessage, BotMemoryKeepMessage,
     BotMemoryListResult, BotMemoryMessage, BotMemoryRemoveMessage, BotMemoryRevertMessage,
-    BotMemorySetMessage, BotQuote,
+    BotMemorySearchResult, BotMemorySetMessage, BotQuote,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
 
 use crate::bot_commands::answers_request;
-use crate::bot_memory::{FactEdit, MemoryRead};
+use crate::bot_memory::{FOUND_FACTS, FactEdit, MemoryRead};
 use crate::prelude::*;
-use crate::routines::home_zone;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -25,6 +24,7 @@ use attnd_state::daemon::websocket::WsClient;
 
 pub fn register(f: &mut Features) {
     f.catalog("bot memory ls", Daemon::run_bot_memory_ls);
+    f.catalog("bot memory search", Daemon::run_bot_memory_search);
     f.catalog("bot memory save", Daemon::run_bot_memory_save);
     f.catalog("bot memory doubt", Daemon::run_bot_memory_doubt);
     f.catalog("bot memory remove", Daemon::run_bot_memory_remove);
@@ -107,7 +107,12 @@ fn is_removed(fact: &BotFact) -> bool {
 }
 
 fn answer(saved: FactVersion) -> Result<Then, HandlerError> {
+    answer_beside(saved, Vec::new())
+}
+
+fn answer_beside(saved: FactVersion, similar: Vec<String>) -> Result<Then, HandlerError> {
     Then::answer(&BotMemoryChangeResult {
+        similar: Some(similar).filter(|similar| !similar.is_empty()),
         fact: saved.fact,
         version: saved.version,
         text: saved.text,
@@ -201,18 +206,45 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let bot = self.bot_asked(&caller, &args.bot).await?;
         let memory = self.memory_of_bot(&bot).await?;
-        let running = self.bot_running(&caller.session).await;
-        if running.is_some_and(|running| running.id == bot.id) {
-            let zone = home_zone().await;
-            let line = |of: &Vec<FactVersion>| fact_line(of, |at| zone.day(at));
-            let lines: Vec<_> = memory.values().filter_map(line).collect();
-            self.record_memory_read(&bot, &caller.session, MemoryRead::Asked, &lines)
-                .await;
-        }
+        let lines = self.fact_lines_of(&memory).await;
+        self.record_own_read(&bot, &caller, MemoryRead::Asked, &lines)
+            .await;
         let shown = memory.into_iter().map(|(fact, of)| fact_wire(fact, of));
         let (removed, facts): (Vec<_>, Vec<_>) = shown.partition(is_removed);
         let removed = Some(removed).filter(|removed| !removed.is_empty());
         Then::answer(&BotMemoryListResult { facts, removed })
+    }
+
+    /// Records a read by the bot's own agent.
+    async fn record_own_read(
+        &self,
+        bot: &Bot,
+        caller: &Caller,
+        read: MemoryRead,
+        lines: &[FactLine],
+    ) {
+        let running = self.bot_running(&caller.session).await;
+        if running.is_some_and(|running| running.id == bot.id) {
+            self.record_memory_read(bot, &caller.session, read, lines)
+                .await;
+        }
+    }
+
+    async fn run_bot_memory_search(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: BotMemorySearchArgs,
+    ) -> Result<Then, HandlerError> {
+        let bot = self.bot_asked(&caller, &args.bot).await?;
+        let facts = self.fact_lines_of(&self.memory_of_bot(&bot).await?).await;
+        let mut found = self.store.search_facts(facts, &args.query).await?;
+        let matched = found.len() as i64;
+        found.truncate(FOUND_FACTS);
+        self.record_own_read(&bot, &caller, MemoryRead::Searched, &found)
+            .await;
+        let facts = found.into_iter().map(|fact| fact.line).collect();
+        Then::answer(&BotMemorySearchResult { facts, matched })
     }
 
     async fn run_bot_memory_save(
@@ -226,7 +258,16 @@ impl Daemon {
         let quote = self.quote_from_user(&bot, session, &args.quote).await?;
         let fact = (args.fact.unwrap_or_default(), 0);
         let says = FactEdit::Says(args.text, Some(quote));
-        answer(self.change_memory(&bot, fact, says, session).await?)
+        let saved = self.change_memory(&bot, fact, says, session).await?;
+        let similar = match args.fact {
+            Some(_) => Vec::new(),
+            None => (self.similar_facts(&bot, &saved).await).unwrap_or_else(|err| {
+                let id = &bot.id;
+                self.logf(&format!("bots: search the memory of {id}: {err}"));
+                Vec::new()
+            }),
+        };
+        answer_beside(saved, similar)
     }
 
     async fn run_bot_memory_doubt(

@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "6f4e2c9dcd25";
+pub const PROTOCOL_VERSION: &str = "1affc67b3473";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -3306,11 +3306,13 @@ read_object!(BotListResult requires [0] reads [0 "bots" bots many]);
 pub struct BotMemoryChangeResult {
     pub fact: i64,
     pub removed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub similar: Option<Vec<String>>,
     pub text: String,
     pub version: i64,
 }
 
-read_object!(BotMemoryChangeResult requires [0, 1, 2, 3] reads [0 "fact" fact required, 1 "removed" removed required, 2 "text" text required, 3 "version" version required]);
+read_object!(BotMemoryChangeResult requires [0, 1, 3, 4] reads [0 "fact" fact required, 1 "removed" removed required, 2 "similar" similar many_or_none, 3 "text" text required, 4 "version" version required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct BotMemoryGetMessage {
     pub bot: String,
@@ -3473,6 +3475,13 @@ impl BotMemoryRevertMessage {
 impl Command for BotMemoryRevertMessage {
     const CMD: &'static str = "bot_memory_revert";
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct BotMemorySearchResult {
+    pub facts: Vec<String>,
+    pub matched: i64,
+}
+
+read_object!(BotMemorySearchResult requires [0, 1] reads [0 "facts" facts many, 1 "matched" matched required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct BotMemorySetMessage {
     pub bot: String,

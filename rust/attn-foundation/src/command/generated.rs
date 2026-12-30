@@ -201,6 +201,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "bot memory remove", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Tell the bot with agent_msg; a bot keeps its own memory."), ("fact_not_found", "Name a fact that bot_memory_ls lists.")] },
     Spec { name: "bot memory revert", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Tell the bot with agent_msg; a bot keeps its own memory."), ("fact_not_found", "Name a fact that bot_memory_ls lists, under `removed` too."), ("not_newest", "Read the facts with bot_memory_ls, then revert the newest version if you still want to.")] },
     Spec { name: "bot memory save", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Tell the bot with agent_msg; a bot saves its own facts."), ("fact_not_found", "Name a fact that bot_memory_ls lists, or leave {fact} out."), ("bad_fact", "Give the fact in one sentence of at most 500 characters, or save several facts."), ("quote_not_found", "Copy {quote} again, exactly as the user wrote it in one of their messages or answers.")] },
+    Spec { name: "bot memory search", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists.")] },
     Spec { name: "bot new", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("bad_name", "Give the bot a name of one line that does not look like a bot id."), ("exists", "Pick another {name}, or change that bot with bot_set.")] },
     Spec { name: "bot remove", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a bot that bot_ls lists.")] },
     Spec { name: "bot revert", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a bot that bot_ls lists."), ("nothing_to_revert", "Set the text you want with bot_set."), ("not_newest", "Read the bot with bot_show, then revert its newest version if you still want to.")] },
@@ -758,6 +759,15 @@ pub struct BotMemorySaveArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub quote: String,
     pub fact: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BotMemorySearchArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub query: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub bot: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

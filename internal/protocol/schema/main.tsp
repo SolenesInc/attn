@@ -10952,11 +10952,17 @@ model BotMemoryListResult {
   removed?: BotFact[];          // The facts that were removed, by number
 }
 
+model BotMemorySearchResult {
+  facts: string[];              // One line for each, as the bot reads them, the best match first
+  matched: int32;               // How many facts have one of the words
+}
+
 model BotMemoryChangeResult {
   fact: int32;
   version: int32;               // The fact's newest version
   text: string;
   removed: boolean;             // Whether the fact is gone now
+  similar?: string[];           // Older facts that share words with a new one, when the bot does not see all of them
 }
 
 // All that a bot remembers, in answer to bot_memory_get.

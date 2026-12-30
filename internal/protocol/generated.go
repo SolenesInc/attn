@@ -2728,6 +2728,9 @@ type BotMemoryChangeResult struct {
 	// Removed corresponds to the JSON schema field "removed".
 	Removed bool `json:"removed"`
 
+	// Similar corresponds to the JSON schema field "similar".
+	Similar []string `json:"similar,omitempty,omitzero"`
+
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
 
@@ -2811,6 +2814,14 @@ type BotMemoryRevertMessage struct {
 
 	// Version corresponds to the JSON schema field "version".
 	Version *int `json:"version,omitempty,omitzero"`
+}
+
+type BotMemorySearchResult struct {
+	// Facts corresponds to the JSON schema field "facts".
+	Facts []string `json:"facts"`
+
+	// Matched corresponds to the JSON schema field "matched".
+	Matched int `json:"matched"`
 }
 
 type BotMemorySetMessage struct {

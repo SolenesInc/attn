@@ -51,6 +51,7 @@ var CommandRuns = map[string]Locator{
 	"bot skill ls":            LocatorHome,
 	"bot skill revert":        LocatorHome,
 	"bot memory ls":           LocatorHome,
+	"bot memory search":       LocatorHome,
 	"bot memory save":         LocatorHome,
 	"bot memory doubt":        LocatorHome,
 	"bot memory remove":       LocatorHome,

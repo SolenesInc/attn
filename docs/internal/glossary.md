@@ -455,7 +455,9 @@ bot                     a permanent agent the user can message at any time;
 │                       it, and only the bot uses it; the format is that of a
 │                       coding agent's skill (SKILL.md)
 ├─ memory (1)           what the bot keeps of what the user told it, as
-│  │                    facts. Each conversation of the bot starts with it
+│  │                    facts. Each conversation of the bot starts with it,
+│  │                    or with its newest facts when it is long, and the
+│  │                    bot searches it for the others
 │  └─ fact (0..n)       one thing the user told the bot, in one sentence. One
 │                       that the bot saved rests on the user's own words, and
 │                       one that the user wrote has none. A fact in doubt also

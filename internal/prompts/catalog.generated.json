@@ -2463,6 +2463,52 @@
           }
         },
         {
+          "id": "memory-newest",
+          "delivery": "message_fragment",
+          "description": "In place of memory-list when the facts of the bot are too long to give whole. Holds those that changed last.",
+          "body": {
+            "kind": "text",
+            "id": "session.memory-newest",
+            "source": "content/bots/memory-newest.md",
+            "bindings": [
+              {
+                "name": "memory",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "bot_memory",
+                    "kind": "text",
+                    "description": "Facts in that bot's memory, one line for each.",
+                    "trim_space": true
+                  }
+                }
+              },
+              {
+                "name": "shown",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "bot_facts_shown",
+                    "kind": "text",
+                    "description": "How many facts the note holds."
+                  }
+                }
+              },
+              {
+                "name": "total",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "bot_facts_total",
+                    "kind": "text",
+                    "description": "How many facts the bot remembers."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
           "id": "memory-note",
           "delivery": "message_fragment",
           "description": "In front of the next prompt of a bot's chat or of a routine's run, after a change of the bot's memory that this conversation did not make.",
@@ -14590,5 +14636,5 @@
       ]
     }
   ],
-  "definitions_hash": "a32663074be7ede9812b037fd08d018f0839f90baef582d00e60c00041fe5418"
+  "definitions_hash": "6a4d7ee64ab96a954c4514f26c61f0ae75d3fb76ffa77f90b58fc0902a01e9cc"
 }
