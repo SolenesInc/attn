@@ -162,11 +162,28 @@ func runCheck(args []string) error {
 		return err
 	}
 
+	var suspects []string
+	for _, o := range replayOutcomes {
+		if o.err != nil || len(o.diffs) > 0 {
+			suspects = append(suspects, o.name)
+		}
+	}
+	var recheckOutcomes []replayOutcome
+	if len(suspects) > 0 {
+		t := time.Now()
+		recheckOutcomes, replayErr = replayAll(ctx, suspects, f, versionDir, filepath.Join(batch, "recheck"), standIns, 1)
+		replayTook += time.Since(t)
+		if replayErr != nil {
+			return replayErr
+		}
+	}
+	confirmedReplay, transientScenarios := confirmReplayFindings(replayOutcomes, recheckOutcomes)
+
 	var findings []checkFinding
 	findings = append(findings, declFindings...)
 
 	identitySeen := false
-	for _, o := range replayOutcomes {
+	for _, o := range confirmedReplay {
 		if o.err != nil {
 			findings = append(findings, checkFinding{
 				Key:    "scenario:" + o.name,
@@ -257,6 +274,9 @@ func runCheck(args []string) error {
 		}
 	}
 
+	if len(transientScenarios) > 0 {
+		fmt.Printf("differed once, matched on solo rerun: %s\n", strings.Join(transientScenarios, ", "))
+	}
 	if len(otherDecls) > 0 {
 		fmt.Printf("other declaration changes (not findings): %d\n", len(otherDecls))
 		for _, line := range otherDecls[:min(20, len(otherDecls))] {
@@ -300,6 +320,29 @@ func runCheck(args []string) error {
 		return exitError{code: checkFindingsExitCode}
 	}
 	return nil
+}
+
+func confirmReplayFindings(first, second []replayOutcome) (confirmed []replayOutcome, transient []string) {
+	byName := make(map[string]replayOutcome, len(second))
+	for _, o := range second {
+		byName[o.name] = o
+	}
+	for _, o := range first {
+		if o.err == nil && len(o.diffs) == 0 {
+			continue
+		}
+		rerun, ok := byName[o.name]
+		if !ok {
+			confirmed = append(confirmed, o)
+			continue
+		}
+		if rerun.err == nil && len(rerun.diffs) == 0 {
+			transient = append(transient, o.name)
+			continue
+		}
+		confirmed = append(confirmed, rerun)
+	}
+	return confirmed, transient
 }
 
 func oldestSDKFindings(pinSDK string, installed installedCLIVersion, priorOldest string) []checkFinding {

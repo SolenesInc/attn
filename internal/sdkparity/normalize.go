@@ -226,6 +226,9 @@ func normalizeChannel(c Channel, items []Item) []Item {
 			if c == ChannelAPI {
 				v = dropHeaders(v)
 			}
+			if c == ChannelCallbacks {
+				v = dropPlatformEnv(v)
+			}
 			out[i] = Item{Thread: name, Value: canonical(v)}
 		}
 	}
@@ -346,6 +349,30 @@ func dropHeaders(v any) any {
 			delete(headers, h)
 		}
 	}
+	return m
+}
+
+func dropPlatformEnv(v any) any {
+	m, ok := v.(map[string]any)
+	if !ok || m["callback"] != "spawnClaudeCodeProcess" {
+		return v
+	}
+	input, ok := m["input"].(map[string]any)
+	if !ok {
+		return v
+	}
+	env, ok := input["env"].([]any)
+	if !ok {
+		return v
+	}
+	kept := make([]any, 0, len(env))
+	for _, item := range env {
+		if name, ok := item.(string); ok && slices.Contains(platformEnv, name) {
+			continue
+		}
+		kept = append(kept, item)
+	}
+	input["env"] = kept
 	return m
 }
 

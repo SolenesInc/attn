@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -118,5 +119,35 @@ func TestOldestSDKFindingsOnlyTriggerOnMoveOrPinBelow(t *testing.T) {
 	below := oldestSDKFindings("0.3.279", cli, "0.3.280")
 	if len(below) != 1 || below[0].Key != "oldest-sdk:pin-below:0.3.280" {
 		t.Fatalf("pin below oldest = %v, want oldest-sdk:pin-below:0.3.280", below)
+	}
+}
+
+func TestConfirmReplayFindingsFiltersOneOffDiffs(t *testing.T) {
+	diff := []sdkparity.Difference{{Channel: sdkparity.ChannelArgv, Detail: "argv differs"}}
+	first := []replayOutcome{
+		{name: "turns/plain-turn"},
+		{name: "settings/startup-settings-unconfirmed", diffs: diff},
+		{name: "settings/sandbox-merge-ask", diffs: diff},
+		{name: "lifecycle/broken", err: errors.New("boom")},
+	}
+	second := []replayOutcome{
+		{name: "settings/startup-settings-unconfirmed"},
+		{name: "settings/sandbox-merge-ask", diffs: diff},
+		{name: "lifecycle/broken", err: errors.New("boom again")},
+	}
+	confirmed, transient := confirmReplayFindings(first, second)
+	if !slices.Equal(transient, []string{"settings/startup-settings-unconfirmed"}) {
+		t.Fatalf("transient = %v, want [settings/startup-settings-unconfirmed]", transient)
+	}
+	var names []string
+	for _, o := range confirmed {
+		names = append(names, o.name)
+	}
+	want := []string{"settings/sandbox-merge-ask", "lifecycle/broken"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("confirmed = %v, want %v", names, want)
+	}
+	if confirmed[1].err == nil || confirmed[1].err.Error() != "boom again" {
+		t.Fatalf("confirmed error = %v, want rerun error", confirmed[1].err)
 	}
 }

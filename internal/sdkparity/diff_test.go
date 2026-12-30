@@ -196,3 +196,31 @@ func TestNormalizeMasksOnlyTheRecordingsOwnSDKVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeDropsPlatformEnvFromSpawnCallback(t *testing.T) {
+	cb := func(env string) sdkparity.Recording {
+		return sdkparity.Recording{
+			Callbacks: []json.RawMessage{
+				json.RawMessage(`{"callback":"spawnClaudeCodeProcess","input":{"command":"<root>/bin/claude","env":[` + env + `],"signal":true}}`),
+			},
+		}
+	}
+	want := cb(`"HOME","PATH","USER"`)
+	cases := []struct {
+		name        string
+		got         sdkparity.Recording
+		differences int
+	}{
+		{"macOS platform env variable is dropped", cb(`"HOME","PATH","USER","__CF_USER_TEXT_ENCODING"`), 0},
+		{"a new SDK env variable still differs", cb(`"HOME","PATH","USER","CLAUDE_SDK_EXTRA"`), 1},
+		{"a missing env variable still differs", cb(`"HOME","PATH"`), 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			diffs := sdkparity.Diff("spawn/spawn-hook", sdkparity.Normalize(want), sdkparity.Normalize(c.got), sdkparity.Replay, nil)
+			if len(diffs) != c.differences {
+				t.Errorf("%d differences, want %d: %v", len(diffs), c.differences, diffs)
+			}
+		})
+	}
+}
