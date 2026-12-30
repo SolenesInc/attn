@@ -65,8 +65,9 @@ fn an_agent_keeps_its_time_while_the_machine_sleeps() {
     let (app, gate, chat) = waits_for_a_session(&mut w);
     w.advance(OPEN_TRIPWIRE / HALF);
     w.sleep(OPEN_TRIPWIRE);
-    app.send_to_chat(&chat, "are you there?");
-    w.settle();
+    let looked_at_its_time = w.pause_at("chat-rests");
+    app.say_to_chat(&chat, "are you there?");
+    looked_at_its_time.held().release();
     has_not_failed(&app, &chat);
     w.advance(OPEN_TRIPWIRE / HALF);
     was_given_up_and_goes_on(&app, gate, &chat);
