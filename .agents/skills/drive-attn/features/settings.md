@@ -9,7 +9,7 @@ Settings lets you change how attn looks and works in a dialog that saves each ch
   - You start an update from "Update attn" in Updates or in the palette, or from "Update" on a notification. That notification comes either from an agent that asks for an update or from attn when a release is out. Once an update starts, a band under the title bar shows the update's progress and how it ended.
   - When an agent changes a setting, the open settings dialog shows the new value at once, and a new theme, color scheme, or text size repaints the window.
 - **Agents:** agents run `attn settings`, or call the `settings_list`, `settings_get`, and `settings_set` tools. An agent asks the user for an update with `attn update request`, and `attn update status` reports how attn was installed and how the last update ended.
-- **Triggers:** a release app or release binary checks for a newer release when its daemon starts and every six hours after that.
+- **Triggers:** a release app or release binary checks for a newer version when its daemon starts, every six hours after that, and when `update_channel` changes. An install follows releases or nightlies, never both: the line of its own version until somebody picks one under Get in Updates.
 
 ## Sections
 
@@ -65,7 +65,7 @@ The model picker (`settings.route-picker`) lets you choose a harness, a model, a
 ## By hand
 
 - **A full update:** commit everything in the worktree that the instance was installed from, then press "Update attn". The update band goes through building, staging, and applying. The app quits and restarts, and the band reads "attn is now running …" and closes after five seconds. Once the band closes, it does not return for that update when you restart the app. attn still builds a named instance even when it already runs that commit, and in that case the band ends with "Already running …".
-- **A release offer:** this check needs a release app or release binary whose release source has a newer build. The `notifications.row.update_available:<version>` notification offers "Update", and the button in Updates reads "Update to <version>".
+- **A release offer:** this check needs a release app or release binary whose release source has a newer build. The `notifications.row.update_available:<version>` notification offers "Update", and the button in Updates reads "Update to <version>". Changing Get between Releases and Nightly drops the offer of the other line.
 - **Updating a home from the machine that dials it** ([outposts.md](outposts.md)): under `settings.updates.machines`, Updates lists the home, this machine, and each outpost with its build. After the update, any machine that did not follow says why and may show its own button.
 - **Settings on an outpost** ([outposts.md](outposts.md)): on the outpost, `attn settings list` prints `set at the home` beside each home setting. If you set `theme` on the outpost, the home gets the new value. If you set `worktree_sweep_enabled` on the outpost, the home keeps its own value. When you stop the bridge, you can still read `theme` on the outpost, but setting `theme` fails.
 - **No update on an outpost:** open the app on an outpost that the home connects to. The palette does not find "Update attn", and Updates shows the install as Outpost with no button.

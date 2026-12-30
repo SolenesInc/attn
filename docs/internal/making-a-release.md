@@ -133,6 +133,37 @@ built. The command waits until everything but the Mac tests has passed:
   contains it. The new run replaces the old one, and the notes gain the fix.
 - **The version is public already.** Release the fix as the next patch version.
 
+## Nightlies
+
+The workflow `Release nightly` makes a nightly of the newest reviewed commit
+whose CI run on `main` passed. It makes none when that commit is already in a
+nightly or in the latest release. To start it by hand:
+
+```sh
+gh workflow run release-nightly.yml
+```
+
+- **Version:** `X.Y.Z-nightly.YYYYMMDD`, one patch above the latest release, with
+  the day in Stockholm. A second nightly of a day ends in `.2`.
+- **What users get:** a GitHub prerelease, which GitHub never calls the latest
+  release. Only installs that follow nightlies are offered it. The app finds it
+  in the repository's `releases.atom`.
+- **Speed:** a Mac needs 45 minutes to compile attn. So ARM Linux machines
+  compile the Mac's programs (`scripts/mac-link/compile`), and the Mac only
+  links, signs and tests them (`scripts/mac-link/link`).
+- **Checks:** CI has tested the commit already, so the run tests only what CI
+  does not: the app itself, on a Mac, while Apple notarizes it.
+- **A failed night:** nothing is published, and the issue "No nightly came out"
+  opens with the run. `Restart lost macOS jobs` starts a Mac job again that no
+  machine picked up. If something else failed and the code is fine, use
+  `gh run rerun <run id> --failed`. The next nightly closes the issue.
+- **Old nightlies:** a run that publishes also deletes the nightlies of more than
+  30 days ago, and the drafts that failed nights left.
+
+To rehearse a change to any of this, push your commit to `rehearsal/nightly`. The
+run publishes nothing and keeps the builds as artifacts. Delete the branch
+afterwards.
+
 ## Rehearse without releasing
 
 `./scripts/release.sh vX.Y.Z --rehearse` does everything on the branch

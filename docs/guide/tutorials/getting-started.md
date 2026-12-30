@@ -37,6 +37,19 @@ upgrade the database, Attn first saves a snapshot in `~/.attn/backups/`. Attn
 is designed to restart without interrupting you or your agents, so you can
 update at any time.
 
+#### Nightlies
+
+A nightly is a build of the newest reviewed code, made on most nights. It has
+more bugs than a release, and it uses the same data and settings.
+
+To get nightlies, open **Settings → Updates** and set **Get** to **Nightly**.
+Attn then offers you each nightly, and no releases. Update in the app, not with
+`brew upgrade`, which would put the latest release over your nightly. That older
+version cannot open a database that a nightly has upgraded.
+
+To go back, set **Get** to **Releases**. You keep your nightly until the next
+release comes out, and Attn then offers you that release. Your data comes along.
+
 To build from source instead, install the [build tools](#build-tools) and the
 Xcode Command Line Tools (`xcode-select --install`), then follow
 [Build from source](#build-from-source). On a Mac, `make` installs the app in
