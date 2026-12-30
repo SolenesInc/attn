@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: module guide test still expected the old heading",
+  "at": "2026-12-30T16:32:41.330Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52787982595",
+  "repairs": "80b5234cd0"
+}
