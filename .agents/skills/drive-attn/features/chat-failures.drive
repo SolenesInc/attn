@@ -1,0 +1,91 @@
+app
+W=$(folder)
+MOCKS=$PWD/app/scripts/real-app-harness
+CHATS=
+setting chat_agents_enabled true
+setting your_name Ada
+
+chats_desktop() {
+  local shown='.view == "Desktop" and (.current_desktop | endswith("desktop_1"))'
+  if ! _state_is window "$shown"; then
+    key desktop.select1
+    state window "$shown"
+  fi
+}
+tile_of() { bridge state '{"of": "desktops"}' | jq -r --arg id "$1" '.[].panes[] | select(.session_id == $id) | "tile." + .pane_id + ".chat"'; }
+go_to() {
+  CHAT=$1
+  press "sidebar.session.$CHAT"
+  onscreen "$CHAT"
+  T=$(tile_of "$CHAT")
+}
+chat() {
+  chats_desktop
+  OUT=$(wsctl add-session --label "$1" --cwd "$2" --agent "${3:-claude}" --chat 2>&1) || _fail "$1 did not start" "$OUT"
+  CHATS="$CHATS $(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')"
+  trap 'for id in $CHATS; do wsctl rm-session --id "$id"; done' EXIT
+  go_to "${CHATS##* }"
+}
+tell() {
+  press "$T.composer"
+  text "$1"
+  key enter
+}
+says() { holds "$T" "$1"; }
+rows() { wsctl chat-rows --session "$CHAT" --out "$W/rows.json" > /dev/null && jq -r "$1" "$W/rows.json"; }
+request() { run wsctl request --event chat_result --json "$(jq -nc --arg id "$CHAT" --argjson more "$1" '{request_id: "drive", session_id: $id} + $more')"; }
+
+drive "Words sent to a working chat steer it, and stopping it brings them back"
+  chat steered "$W"
+  tell "hold first"
+  says "holding first"
+  holds "$T.status" "Working"
+  named "$T.send" Steer
+  text "only the last one"
+  key enter
+  holds "$T.queue_tray" "Steering"
+  holds "$T.queue_tray" "only the last one"
+  key escape
+  says "Ada interrupted"
+  holds "$T.composer" "only the last one"
+  hides "$T.queue_tray"
+  key mod+a
+  key backspace
+  shows "$T.continue"
+  key mod+enter
+  hides "$T.continue"
+
+drive "A stop request records its id and returns unread words to the composer"
+  chat stopped "$W"
+  request '{"cmd": "chat_send", "text": "hold on"}'
+  prints '"success": true'
+  says "holding on"
+  request '{"cmd": "chat_send", "request_id": "more", "text": "more words"}'
+  holds "$T.queue_tray" "more words"
+  request '{"cmd": "chat_stop", "request_id": "the-stop"}'
+  says "Ada interrupted"
+  [ "$(rows '.rows[] | select(.event == "interrupted") | .requestId')" = "the-stop" ] || _fail "the stop does not record its request id" "$(cat "$W/rows.json")"
+  holds "$T.composer" "more words"
+  hides "$T.queue_tray"
+
+drive "An agent that does not start leaves a card that can be dismissed, returns the message, and sends it once it can"
+  chat fails "$W"
+  cp "$MOCKS/mockClaudeChat.mjs" "$W/gone.mjs"
+  setting claude_chat_executable "$W/gone.mjs"
+  mv "$W/gone.mjs" "$W/moved.mjs"
+  tell hello
+  holds "$T.stage" "Agent did not start"
+  holds "$T.composer" "hello"
+  F="$T.failed.$(rows '[.rows[] | select(._tag == "end") | .id] | last')"
+  shows "$F.card"
+  press "$F.details"
+  shows "$F.error"
+  press "$F.dismiss"
+  hides "$F.card"
+  press "$F.fold"
+  shows "$F.error"
+  attn settings set claude_chat_executable ""
+  press "$T.composer"
+  key enter
+  says "you said: hello"
+  hides "$F.card"

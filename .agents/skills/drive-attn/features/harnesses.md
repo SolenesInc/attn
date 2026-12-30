@@ -26,11 +26,11 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - **States:** [agent-state.md](agent-state.md) describes how each harness reports what its agent does.
 - **Slash commands:** `/` lists `/compact`, `/effort`, and `/model` beside harness commands. Bare `/effort` and `/model` open pickers; arguments switch directly. OpenCode and no-effort models omit `/effort`. Claude Code, Codex, Pi, and Attnx mark skills.
 - **Background tasks:** a Claude chat's commands and subagents, and an Attnx chat's commands, show over the composer after the turn ends. The agent reads working meanwhile, unless attn judges it waits on the user.
-- **Failed run:** the card says what is wrong, such as "Account is out of credit", with a button per fix. Out of sight, a bar over the composer says it. At the newest message, `⌘↩` takes the first fix. Fixed or dismissed (`×`, Esc), it is a line. The sidebar shows it as failed until then or the next message. A stopped run ends on Continue. At a limit, a warning holds both.
+- **Failures and stops:** failure cards, press and pick bars, stopping, Continue, and returned unread messages are covered in [chat-failures.md](chat-failures.md).
 - **Live line:** it folds calls and heading-only thoughts. Prose stays, as do calls that wait, run in the background, hold other calls, made a rule or were refused or cancelled.
 - **Rules:** a session rule counts in its chat alone, while an "Always" rule applies to the profile.
 - **Stash and prompt history:** chats in a profile share a stash that survives closing a chat. Prompt history keeps text alone.
-- **Drafts:** a popped-out chat keeps its composer. Edits on two devices show both versions ([phones.md](phones.md)). At quit, pending uploads return as unsent drafts. A message no agent read returns before newly typed text. Closing a chat drops its draft.
+- **Drafts:** a popped-out chat keeps its composer. Edits on two devices show both versions ([phones.md](phones.md)). At quit, pending uploads return as unsent drafts. Closing a chat drops its draft.
 - **Files:** a file goes to the agent's machine, and the agent gets its path there. A folder goes only to an agent on the app's machine. If a file or picture cannot be brought, the message returns without that attachment. Removing a file does not stop its transfer.
 - **Branch files:** ignored files always stay. attn skips copying an oversize new folder and counts it in the change list. Closing the chat drops attn's copies.
 - **Keyboard:** composer keys have no action id. With `vim_mode_enabled`, `j`, `k`, `gg`, and `G` walk the timeline and `i` enters the composer.
@@ -49,7 +49,7 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - While attn checks for a harness on the machine, the launcher and Settings mark it "checking", and it can still be picked.
 - A chat from `wsctl add-session --chat` starts on YOLO, which draws no cards. Pick Accept edits first.
 - A card takes keys only while the composer lacks focus. When the card is not wholly in sight, the first `Return` scrolls to it, and the next answers.
-- Sending a message while a call waits refuses that call. While a file transfers, sending shows a notice instead.
+- Sending a message while a call waits refuses that call.
 - Finished calls fold into one row, so read them with `wsctl chat-rows`.
 - Mock agents add no commands or skills, leaving only attn's built-ins.
 - The mock Claude never says what became of a steer. A steer arriving right after a turn ends leaves the chat stuck working, so wait for each answer before sending more.
@@ -76,7 +76,6 @@ Wrap real harnesses in `$ATTN_TOOL_HOME/bin` so they never read your sign-in, an
   - Signed out, OpenCode still opens, while Pi's first run fails with `Authentication required`.
 - **OpenCode in a terminal:** wrap real `opencode` with `OPENCODE_SIMULATE=1`, because its per-profile server takes the login environment. Fake `opencode` runs only in Go tests.
 - **Branches on a real harness:** give the chat three facts, edit the second, and ask what it knows. The agent names only the first fact. With "Add a summary", it also names the others from the summary. A `codex-acp` older than attn downloads gives no rewind point, so messages have no "Edit".
-- **A chat whose agent does not start:** the check breaks and restores `claude_chat_executable`. A bot's chat shows the same failure ([bots.md](bots.md)).
 - `chat-sign-in`: use the model picker and **Settings → Chat** to sign in and out, and download, update, and remove harnesses on the home and each outpost. This check needs a test account or a download. A sign-in terminal opens inside the picker, and `attn connections` follows.
 - **Attnx with a fake provider:** before the daemon starts, export `ATTN_ATTNX_CHAT_EXECUTABLE`, a stub that prints `attnx 0.1.11` for `--version` and otherwise runs `./scripts/fakeagent`, built as `attnx`. Beside it, `fakeagent.json` with `{"control":"<socket>"}` names a Unix socket answering each line with `{"jsonrpc":"2.0","id":<its id>,"result":null}`. Export `ATTN_ATTNX_TEST_SERVER`, a server answering `GET /v1/models` and `GET /inference/v1/models` with `{"data":[]}` and `GET /inference/go/v1/usage` with 403 and `{"error":{"type":"EntitlementError"}}`. Enable both chat settings.
   - **Who pays:** pipe a key to `attn settings set attnx.opencode_key -`. `attn connections` reads `unsubscribed` for Go and `connected` for OpenCode.

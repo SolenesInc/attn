@@ -68,6 +68,7 @@ is for while it has said nothing, and the time of that message.
 - **A glow** around the picture: a worker or a routine runs for the bot.
 - **A number**: messages you have not read.
 - **A pink ?**: the bot, or an agent that works for it, waits for your answer.
+- **A red dot**: the bot's chat is in a failed state.
 
 Tap the row to open the bot's chat. While a question waits, its **?** also shows
 at the top of the chat: tap it to go to the oldest question, whose border lights
@@ -131,9 +132,14 @@ Android has no share sheet for attn yet.
 ## Read and drive a chat
 
 An agent that you started as a chat opens on the phone as a conversation, not a
-terminal. Each turn's work folds into one line above its answer. Tap the
-line to read the steps, and tap a step to read what it did. A bot's own chat
-shows its messages, its cards and the calls that wait for you, and no other work.
+terminal. Each chat row in **Queue** and the chat header show the chat's agent
+logo in the color of its state (offline, failed, needs approval, waiting,
+working, or idle), while bots keep their picture and status dot. Against an
+older attn on your computer, chats show the generic agent mark instead of agent
+logos. Each turn's
+work folds into one line above its answer. Tap the line to read the steps, and
+tap a step to read what it did. A bot's own chat shows its messages, its cards
+and the calls that wait for you, and no other work.
 
 The button beside the message field changes with the chat:
 
@@ -147,10 +153,10 @@ The button beside the message field changes with the chat:
   and your message has words, pictures or files. The message waits until that is
   done.
 
-The header counts the messages that wait. Tap the count to read them. When you
-stop a turn, your waiting messages return to the message field, ahead of anything
-you typed since, with their pictures above the words. **Show start** goes to the
-first of the words.
+The header counts the messages that wait. Tap the count to read them. When a run
+fails, you stop a turn, or going back fails, your unread messages return to the
+message field, ahead of anything you typed since, with their pictures above the
+words. **Show start** goes to the first of the words.
 
 Messages show pictures attached from the computer or the phone. Tap one to see
 it full screen. The computer sends the phone a smaller copy of a very large
@@ -169,9 +175,33 @@ an ask. Against an older attn on your computer, the phone hides **Attach** in
 chats and ask notes, and shows file questions as "Answer this in attn on your
 computer."
 
-After you stop a turn, **Continue** lets the agent go on. After a run that
-failed, send a message instead. When the agent needs an approval, a panel
-above the message field shows the request and your answers.
+While a turn is stopping, a **Stopping** line with a ticking clock shows above
+the message field. After you stop a turn, **Continue** lets the agent go on.
+
+- **Failed runs:** a card in the chat says what went wrong, with **Compact**
+  when the conversation is too long for the model, **Details** to read the
+  error, and **×** to dismiss. Fix the issue or pick another model on your
+  computer if needed, then send a message when you are ready. When the card
+  scrolls out of view, a bar above the message field shows the same failure.
+  Dismissed or fixed, the card becomes a one-line row that opens to the error
+  when details are available.
+- **Failed presses and computer picks:** a press that did not work (such as
+  sending, stopping, continuing, compacting, going back, attaching, dismissing,
+  or answering an approval), or a model, effort, or mode choice made on your
+  computer that fails after it is accepted, shows a bar above the message field.
+- **Failed mark:** a resting chat with a failed run shows a failed mark on its
+  agent logo (or a red dot for a bot) and appears under **Your turn** until you
+  dismiss it, send a message, or compact a full conversation. A failed model,
+  effort, or mode choice made on your computer keeps the failed mark until you
+  dismiss it or make a newer choice on your computer.
+
+Failed marks in **Queue** and **Bots**, computer pick failures, synced
+dismissal, and **Stopping** started from another device need an updated attn on
+your computer (against an older one, dismissing a failure card hides it only on
+the phone).
+
+When the agent needs an approval, a panel above the message field shows the
+request and your answers.
 
 Each chat has one unsent message, with its pictures, which the phone and your
 computer share. Start it on one and finish it on the other. It stays when you
@@ -231,9 +261,9 @@ A stop that one of attn's own notifications started, such as a delegate's
 message or a pull request update, sends nothing to the phone in any flow. In
 queue flow with quiet notifications off, the agent still goes into your queue,
 and the phone stays silent. If the agent opened its turn, such stops notify you
-once for that turn. A run that Claude Code reports as failed, such as on a usage
-limit, notifies you in any flow with "run failed" and no message text, so an
-earlier answer never reads as the result of that run.
+once for that turn. A failed run, such as on a usage limit, notifies you in any flow with "run
+failed" and no message text, so an earlier answer never reads as the result of
+that run.
 
 While you are at a computer that runs attn, the phone stays silent. You count
 as away once `activity.presence_idle_seconds` (90 by default) have passed since

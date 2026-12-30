@@ -1461,7 +1461,7 @@ drive "In the phone app, the user can continue a turn they stopped, while a fail
   becomes "Carry on from where you stopped" answers
   enters "Message.*" "break now"
   tap Send
-  app_shows "The run failed.*"
+  app_shows "Something went wrong"
   _off_handset Continue || _fail "the phone app offers Continue after a run that failed"
 
 drive "In the phone app, a seed's id and its slug become links in a chat, including inside backticks, while a one-word slug does not"
