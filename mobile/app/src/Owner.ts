@@ -2,6 +2,7 @@ import { AppState, Appearance, Keyboard, Linking, StatusBar } from '@effect/ui-n
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
+import { DeleteBoard, RenameBoard } from './boardChanges'
 import {
   answersInOneTap,
   askFrom,
@@ -1130,6 +1131,10 @@ const askingFiles = (homes: OwnerModel['homes'], chatDrafts: OwnerModel['chatDra
   }
 }
 
+const boardError = ({ boardErrors }: OwnerModel, pairingId: string, error: string) => ({
+  boardErrors: { ...boardErrors, [pairingId]: error },
+})
+
 const unconfirmedIn = (drafts: OwnerModel['chatDrafts'], pairingId: string) => {
   const prefix = composerKey({ pairingId, sessionId: '' })
   return Object.entries(drafts).flatMap(([key, { sending }]) =>
@@ -1878,6 +1883,7 @@ export const initialModel: OwnerModel = {
   logosAsked: {},
   diagrams: {},
   notebookOf: null,
+  boardErrors: {},
   commentDrafts: {},
   comments: [],
   unstoredComments: [],
@@ -3149,6 +3155,11 @@ export const Owner = Native.component({
     },
     FailedAddNote: ($, { key, message }) =>
       withNote($.model, key, (note) => ({ ...note, sending: false, error: `Not added: ${message}` })),
+    NamedBoard: ($, renamed) =>
+      $.evolve(boardError($.model, renamed.pairingId, '')).run(RenameBoard.make(renamed)),
+    PressedDeleteBoard: ($, deleted) =>
+      $.evolve(boardError($.model, deleted.pairingId, '')).run(DeleteBoard.make(deleted)),
+    EndedBoardChange: ($, { pairingId, error }) => $.evolve(boardError($.model, pairingId, error)),
     ChoseNotebook: ($, { pairingId }) => $.evolve({ notebookOf: pairingId }),
     ChangedComment: ($, { file, value }) =>
       withComment($.model, file, (draft) => ({ ...draft, text: value })),

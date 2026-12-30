@@ -2,7 +2,7 @@ import { Pressable } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
-import { boardData, boardModule, boardsIn, pathsOf } from 'attn-phone-core/boards'
+import { boardData, boardModule, boardsIn } from 'attn-phone-core/boards'
 import { homeNotebookApi } from 'attn-phone-core/link'
 import type { Home } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
@@ -99,84 +99,6 @@ export class FindNotes extends Command.Service<FindNotes>()('attn/FindNotes', {
             Effect.map((listing) => AppMessage.FoundNotes({ listing })),
             Effect.provideService(Phone, phone),
           ),
-    ),
-  )
-}
-
-/** Writes one place of the Board's data, or removes it with no value, and says why it did not. */
-const writeBoard = (
-  phone: typeof Phone.Service,
-  pairingId: string,
-  path: ReadonlyArray<string>,
-  value?: string,
-) =>
-  phone
-    .request(pairingId, {
-      cmd: 'module_write',
-      module: boardModule,
-      path,
-      ...(value === undefined ? {} : { value }),
-    })
-    .pipe(
-      Effect.match({
-        onFailure: ({ message }) => message,
-        onSuccess: (reply) => {
-          if (reply.event !== 'module_result') return replyFailure(reply.event)
-          return reply.outcome === 'ok' ? '' : (reply.reason ?? 'attn did not say why.')
-        },
-      }),
-    )
-
-export class RenameBoard extends Command.Service<RenameBoard>()('attn/RenameBoard', {
-  args: { pairingId: Schema.String, board: Schema.String, name: Schema.String },
-  success: AppMessage,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.map(
-      Phone,
-      (phone) =>
-        ({ pairingId, board, name }) =>
-          writeBoard(phone, pairingId, ['boards', board, 'name'], name).pipe(
-            Effect.map((why) =>
-              AppMessage.EndedBoardChange({ board, error: why === '' ? '' : `Not renamed: ${why}` }),
-            ),
-          ),
-    ),
-  )
-}
-
-/** Deletes a board with all its pages, once the person has agreed. */
-export class DeleteBoard extends Command.Service<DeleteBoard>()('attn/DeleteBoard', {
-  args: { pairingId: Schema.String, board: Board },
-  success: AppMessage,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.map(
-      Phone,
-      (phone) =>
-        ({ pairingId, board }) =>
-          Effect.gen(function* () {
-            const ended = (error: string) => AppMessage.EndedBoardChange({ board: board.id, error })
-            const count = board.pages.length
-            const all =
-              count === 1 ? 'its page and everything on it' : `its ${count} pages and everything on them`
-            const agreed = yield* phone.confirm({
-              title: `Delete “${board.name}”?`,
-              lead: `Deletes ${all}. This cannot be undone.`,
-              yes: 'Delete board',
-            })
-            if (!agreed) return ended('')
-            const [itself, ...rest] = pathsOf(board)
-            const why = yield* writeBoard(phone, pairingId, itself!)
-            if (why !== '') return ended(`“${board.name}” was not deleted: ${why}`)
-            const left = yield* Effect.forEach(rest, (path) => writeBoard(phone, pairingId, path))
-            const stayed = left.find((why) => why !== '')
-            return ended(
-              stayed === undefined
-                ? ''
-                : `“${board.name}” is deleted, but some of its data stayed: ${stayed}`,
-            )
-          }),
     ),
   )
 }
@@ -326,6 +248,7 @@ const BoardOptions = (h: H, palette: Palette, { id, name }: Board, changes: bool
   })
     .key('more')
     .prop('testID', 'notebook-board-options')
+    .prop('accessible', true)
     .prop('accessibilityRole', 'button')
     .prop('accessibilityLabel', `Options of ${name}`)
     .prop('accessibilityState', { disabled: !changes, expanded: isOpen })
@@ -394,7 +317,7 @@ const ItemView = (h: H, palette: Palette, pairingId: string, item: Item, now: nu
                 .style({ flexDirection: 'row', gap: 28, paddingVertical: 14, paddingHorizontal: 14 })
                 .children(
                   QuietButton(h, palette, 'Rename', AppMessage.PressedRenameBoard({ name: board.name })),
-                  QuietButton(h, palette, 'Delete', AppMessage.PressedDeleteBoard({ board })),
+                  QuietButton(h, palette, 'Delete', AppMessage.PressedDeleteBoard({ pairingId, board })),
                 )
             : h.view
                 .key('naming')
@@ -540,8 +463,6 @@ export const Notebook = Native.component({
     boards: Schema.NullOr(Schema.Struct(BoardsOf)),
     showsAllBoards: Schema.Boolean,
     editedBoard: EditedBoard,
-    /** Why the last rename or deletion of a board was not all done, until the next one starts. */
-    boardError: Schema.String,
   }),
   message: AppMessage,
   reads: {
@@ -559,7 +480,6 @@ export const Notebook = Native.component({
       boards: null,
       showsAllBoards: false,
       editedBoard: null,
-      boardError: '',
     }).run(mounted),
   update: ($, message) => {
     const { model } = $
@@ -576,9 +496,7 @@ export const Notebook = Native.component({
         const boardsOf = home?.board ? home.pairing.id : null
         const next = $.evolve({
           servedOf: served,
-          ...(boardsOf === model.boardsOf
-            ? {}
-            : { boardsOf, showsAllBoards: false, editedBoard: null, boardError: '' }),
+          ...(boardsOf === model.boardsOf ? {} : { boardsOf, showsAllBoards: false, editedBoard: null }),
         })
         return served === model.servedOf || served === null ? next : next.run(...asks(served))
       }
@@ -589,7 +507,7 @@ export const Notebook = Native.component({
       case 'PressedBoardOptions': {
         const { board } = message
         const closes = model.editedBoard?.board === board
-        return $.evolve({ editedBoard: closes ? null : { board, name: null }, boardError: '' })
+        return $.evolve({ editedBoard: closes ? null : { board, name: null } })
       }
       case 'PressedRenameBoard':
         return model.editedBoard === null
@@ -603,22 +521,11 @@ export const Notebook = Native.component({
         const name = model.editedBoard?.name?.trim() ?? ''
         const board = model.boards?.boards?.find(({ id }) => id === model.editedBoard?.board)
         if (name === '' || board === undefined || model.boardsOf === null) return model
-        const next = $.evolve({ editedBoard: null, boardError: '' })
+        const next = $.evolve({ editedBoard: null })
         return name === board.name
           ? next
-          : next.run(RenameBoard.make({ pairingId: model.boardsOf, board: board.id, name }))
+          : next.send(Owner, AppMessage.NamedBoard({ pairingId: model.boardsOf, board: board.id, name }))
       }
-      case 'PressedDeleteBoard':
-        return model.boardsOf === null
-          ? model
-          : $.evolve({ boardError: '' }).run(
-              DeleteBoard.make({ pairingId: model.boardsOf, board: message.board }),
-            )
-      case 'EndedBoardChange':
-        return $.evolve({
-          boardError: message.error,
-          editedBoard: model.editedBoard?.board === message.board ? null : model.editedBoard,
-        })
       case 'PressedRetryNotebook':
         return served === null
           ? model
@@ -667,12 +574,13 @@ export const Notebook = Native.component({
     const away = absence(home, recent !== null || folder !== null)
     const waits = away === null ? 'Loading…' : null
     const boards = model.boards?.pairingId === id ? model.boards.boards : null
+    const boardError = owner.boardErrors[id] ?? ''
     const named = home.board && words !== '' ? boardsNamed(boards ?? [], words) : []
     const items =
       words === ''
         ? [
             ...(home.board
-              ? boardItems(boards, model.showsAllBoards, waits, model.editedBoard, model.boardError)
+              ? boardItems(boards, model.showsAllBoards, waits, model.editedBoard, boardError)
               : []),
             ...section(
               'recent',
@@ -686,7 +594,7 @@ export const Notebook = Native.component({
             ...folderItems(folder, waits, 'Folders and files'),
           ]
         : [
-            ...(home.board ? boardItems(named, true, waits, model.editedBoard, model.boardError) : []),
+            ...(home.board ? boardItems(named, true, waits, model.editedBoard, boardError) : []),
             ...section(
               'found',
               named.length === 0 ? null : 'Notes',

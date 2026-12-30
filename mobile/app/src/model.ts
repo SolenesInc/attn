@@ -477,6 +477,8 @@ export const OwnerModel = Schema.Struct({
   diagrams: Schema.Record(Schema.String, DiagramState),
   /** The pairing whose Notebook the phone shows, or null for the first one. */
   notebookOf: Schema.NullOr(Schema.String),
+  /** By pairing, why the last rename or deletion of a board was not all done, until the next one starts. */
+  boardErrors: Schema.Record(Schema.String, Schema.String),
   surfaces: Schema.Record(Schema.String, SurfaceWork),
   /** How many surface actions ran since the app started, which numbers each run. */
   surfaceRuns: Schema.Finite,
@@ -675,6 +677,10 @@ const ownerCases = {
   PressedKeepWaiting: Seeded,
   PressedConfirmCancelWait: Seeded,
   SucceededEndWait: { key: Schema.String },
+  NamedBoard: { pairingId: Schema.String, board: Schema.String, name: Schema.String },
+  PressedDeleteBoard: { pairingId: Schema.String, board: Board },
+  /** A rename or a deletion ended. `error` says why not all of it was done. */
+  EndedBoardChange: { pairingId: Schema.String, error: Schema.String },
   FailedEndWait: { key: Schema.String, message: Schema.String },
   ReceivedPushToken: { pushToken: PushToken },
   RefusedPush: { message: Schema.String },
@@ -833,9 +839,6 @@ const screenCases = {
   PressedRenameBoard: { name: Schema.String },
   TypedBoardName: { value: Schema.String },
   PressedSaveBoardName: {},
-  PressedDeleteBoard: { board: Board },
-  /** A rename or a deletion ended. `error` says why not all of it was done. */
-  EndedBoardChange: { board: Schema.String, error: Schema.String },
   ChangedBoards: BoardsOf,
   PressedRetrySessionFiles: {},
   PressedNotebookFolder: { pairingId: Schema.String, folder: Schema.String },

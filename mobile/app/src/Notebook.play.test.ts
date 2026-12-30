@@ -403,12 +403,9 @@ describe('the Notebook on the phone', () => {
         const pages = { path: ['draw', 'pages', 'b2'], value: { 'b2/9': { place: 1 } } }
         yield* w.home(personal).moduleChanged({ module: 'draw', changes: [pages] })
         const writes = () => w.sent().filter(({ command }) => command.cmd === 'module_write')
-        const deletes = Effect.gen(function* () {
-          yield* w.press(role('button', 'Options of Board 2'))
-          yield* w.press(role('button', 'Delete'))
-          return w.take('confirm')
-        })
-        const first = yield* deletes
+        yield* w.press(role('button', 'Options of Board 2'))
+        yield* w.press(role('button', 'Delete'))
+        const first = w.take('confirm')
         assert.deepStrictEqual(first.question, {
           title: 'Delete “Board 2”?',
           lead: 'Deletes its 2 pages and everything on them. This cannot be undone.',
@@ -417,7 +414,8 @@ describe('the Notebook on the phone', () => {
         yield* w.answer(first, false)
         assert.strictEqual(writes().length, 0)
 
-        yield* w.answer(yield* deletes, true)
+        yield* w.press(role('button', 'Delete'))
+        yield* w.answer(w.take('confirm'), true)
         const removed: Array<unknown> = []
         for (let left = 7; left > 0; left--) {
           const write = w.home(personal).request('module_write')
@@ -440,6 +438,63 @@ describe('the Notebook on the phone', () => {
           .moduleChanged({ module: 'draw', changes: [{ path: ['draw', 'boards', 'b2'] }] })
         assert.strictEqual((yield* w.texts(testId('notebook-board'))).length, 1)
         yield* w.expect(role('alert')).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect(
+    'goes on deleting a board after the person leaves the Notebook, with a page it got meanwhile',
+    () =>
+      onNotebook((w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).sessions([], [], [], true)
+          yield* w.home(personal).moduleChanged(keptBoards(2))
+          yield* w.press(role('button', 'Options of Board 1'))
+          yield* w.press(role('button', 'Delete'))
+          yield* w.answer(w.take('confirm'), true)
+          yield* w.press(role('tab', 'Queue'))
+          const removed: Array<unknown> = []
+          for (let left = 6; left > 0; left--) {
+            const write = w.home(personal).request('module_write')
+            removed.push(write.command['path'])
+            yield* w.replyTo(write, { event: 'module_result', outcome: 'ok' })
+            if (removed.length > 1) continue
+            const pages = { path: ['draw', 'pages', 'b1'], value: { 'b1/7': { place: 1 } } }
+            const { changes, ...sent } = keptBoards(2)
+            yield* w.home(personal).moduleChanged({ ...sent, changes: [...changes.slice(1), pages] })
+          }
+          assert.deepStrictEqual(removed, [
+            ['boards', 'b1'],
+            ['items', 'b1'],
+            ['items', 'b1/7'],
+            ['pages', 'b1'],
+            ['last', 'opened', 'b1'],
+            ['last', 'pages', 'b1'],
+          ])
+        }),
+      ),
+  )
+
+  it.effect('removes nothing more of a board that its home refuses to delete, and says so there only', () =>
+    onNotebook((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions([], [], [], true)
+        yield* w.home(personal).moduleChanged(keptBoards(2))
+        const writes = () => w.sent().filter(({ command }) => command.cmd === 'module_write')
+        yield* w.press(role('button', 'Options of Board 1'))
+        yield* w.press(role('button', 'Delete'))
+        yield* w.answer(w.take('confirm'), true)
+        const write = w.home(personal).request('module_write')
+        yield* w.replyTo(write, { event: 'module_result', outcome: 'unknown', reason: 'no answer' })
+        assert.strictEqual(writes().length, 1)
+        yield* TestClock.adjust('2 seconds')
+        assert.strictEqual(writes().length, 2)
+        const again = w.home(personal).request('module_write')
+        assert.deepStrictEqual(again.command['path'], ['boards', 'b1'])
+        yield* w.replyTo(again, { event: 'module_result', outcome: 'refused', reason: 'the disk is full' })
+        yield* TestClock.adjust('10 seconds')
+        assert.strictEqual(writes().length, 2)
+        yield* w.expect(role('alert', '“Board 1” may not be deleted: the disk is full')).toExist()
       }),
     ),
   )

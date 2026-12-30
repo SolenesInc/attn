@@ -70,14 +70,8 @@ import {
   hideKeyboard,
 } from './Owner'
 import { KeepComment, ReadComments, SendComment } from './fileComments'
-import {
-  DeleteBoard,
-  FindNotes,
-  ListNotebookFolder,
-  Notebook,
-  NotebookFolder,
-  RenameBoard,
-} from './NotebookScreen'
+import { DeleteBoard, RenameBoard } from './boardChanges'
+import { FindNotes, ListNotebookFolder, Notebook, NotebookFolder } from './NotebookScreen'
 import { paletteOf } from './Page'
 import { Pairings } from './PairingsScreen'
 import { Phone } from './Phone'
